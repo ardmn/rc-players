@@ -3,13 +3,13 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
 
-/// `paintCommands(shownComponents:)`: while a size animates, a canvas paints as a full resolution
-/// at the shown size would. AndroidX eea249910d72 publishes the shown size as the component value
-/// (Component.java:842-845) and re-evaluates every operation in document order before paint
-/// (CoreDocument.java:2298-2308).
+/// `paintCommands(shownComponents:)` paints a canvas as a full resolution at the shown size would
+/// (AndroidX eea249910d72 Component.java:842-845, CoreDocument.java:2298-2308).
 @Suite struct NativeSwiftComponentPaintTests {
   /// The box whose size the documents bind, the value holding its width, and the canvas drawing.
-  private static let (boxID, boxWidthID, canvasID) = (5, 90, 16)
+  private static let boxID = 5
+  private static let boxWidthID = 90
+  private static let canvasID = 16
   /// The box's size as laid out, and the width it shows mid-animation.
   private static let laidOut = NativeSwiftMeasuredSize(width: 40, height: 40)
   private static let shownWidth: Float = 60
@@ -67,7 +67,9 @@ import Testing
 
   @Test(arguments: MapKey.allCases)
   func aDataMapLookupOverTheWidthPaintsTheShownWidth(key: MapKey) throws {
-    let (keyTextID, mapID, lookupID) = (72, 70, 73)
+    let keyTextID = 72
+    let mapID = 70
+    let lookupID = 73
     let session = try Self.laidOutSession(
       values: { document in
         document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
@@ -79,8 +81,9 @@ import Testing
           let laidOutWidthID = 74
           document.floatConstant(laidOutWidthID, Self.laidOut.width)
           document.textFromFloat(keyTextID, .variable(Self.boxWidthID))
+          let (laidOutKey, shownKey) = (Int(Self.laidOut.width), Int(Self.shownWidth))
           document.floatMap(
-            into: mapID, entries: ["40": laidOutWidthID, "60": Self.boxWidthID])
+            into: mapID, entries: ["\(laidOutKey)": laidOutWidthID, "\(shownKey)": Self.boxWidthID])
         }
         document.dataMapLookup(into: lookupID, map: mapID, keyTextID: keyTextID)
       },
@@ -158,7 +161,8 @@ import Testing
 
   @Test(arguments: WriterOrder.allCases)
   func theLaterWriterOfOneIDWinsOverAnAnimatedFloat(order: WriterOrder) throws {
-    let (sharedID, animatedTarget): (Int, Float) = (73, 99)
+    let sharedID = 73
+    let animatedTarget: Float = 99
     let session = try Self.laidOutSession(
       values: { document in
         document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
@@ -181,7 +185,8 @@ import Testing
   }
 
   @Test func paintingTheShownSizeLeavesTheSessionAsLaidOut() throws {
-    let (formattedID, doubledID) = (72, 91)
+    let formattedID = 72
+    let doubledID = 91
     let session = try Self.laidOutSession(
       values: { document in
         document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
@@ -216,18 +221,25 @@ import Testing
         canvas.drawRect(widthFrom: animatedID)
         canvas.drawRect(widthFrom: Self.boxWidthID)
       })
-    // The width moves from 40 to 80 at t=1, so the tween is halfway at t=1.5 and done at t=2.
+    // The width grows at `tweenStart`, so the one-second linear tween is halfway at `halfway`.
     let grownBox = NativeSwiftMeasuredSize(width: 80, height: Self.laidOut.height)
-    let (tweenStart, halfway, quarterLeft) = (1.0, 1.5, 1.75)
+    let tweenStart = 1.0
+    let halfwayFraction: Float = 0.5
+    let threeQuartersFraction: Float = 0.75
+    let halfway = tweenStart + Double(halfwayFraction)
+    let threeQuarters = tweenStart + Double(threeQuartersFraction)
+    func tweenedWidth(at fraction: Float) -> Float {
+      Self.laidOut.width + (grownBox.width - Self.laidOut.width) * fraction
+    }
     _ = try session.snapshot(timeSeconds: tweenStart, measuredComponents: [Self.boxID: grownBox])
     _ = try session.snapshot(timeSeconds: halfway, measuredComponents: [Self.boxID: grownBox])
 
     let paint = try Self.shownPaint(session)
 
-    #expect(Self.rectWidths(paint) == [60, Self.shownWidth])
+    #expect(Self.rectWidths(paint) == [tweenedWidth(at: halfwayFraction), Self.shownWidth])
     let later = try session.snapshot(
-      timeSeconds: quarterLeft, measuredComponents: [Self.boxID: grownBox])
-    #expect(later.drawnWidths == [70, grownBox.width])
+      timeSeconds: threeQuarters, measuredComponents: [Self.boxID: grownBox])
+    #expect(later.drawnWidths == [tweenedWidth(at: threeQuartersFraction), grownBox.width])
   }
 
   /// A float a document action wrote, plain or animated.
@@ -235,7 +247,8 @@ import Testing
 
   @Test(arguments: OverriddenFloat.allCases)
   func aFloatAnActionWroteKeepsTheWrittenValue(kind: OverriddenFloat) throws {
-    let (overriddenID, written): (Int, Float) = (75, 7)
+    let overriddenID = 75
+    let written: Float = 7
     let session = try NativeSwiftDocumentSession.open(
       data: ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
         document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
@@ -267,9 +280,10 @@ extension Writer {
   fileprivate func componentOffscreenBuffer(_ bitmapID: Int) {
     let placeholderSide = 1
     let emptyPayload = 0
+    let halfWordBits = 16
     u8(NativeSwiftWireOpcode.dataBitmap).int(bitmapID)
-      .int(NativeSwiftBitmapType.raw8888 << 16 | placeholderSide)
-      .int(NativeSwiftBitmapEncoding.componentOffscreenBuffer << 16 | placeholderSide)
+      .int(NativeSwiftBitmapType.raw8888 << halfWordBits | placeholderSide)
+      .int(NativeSwiftBitmapEncoding.componentOffscreenBuffer << halfWordBits | placeholderSide)
       .int(emptyPayload)
   }
 

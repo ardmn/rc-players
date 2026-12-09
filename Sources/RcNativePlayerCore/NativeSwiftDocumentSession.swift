@@ -443,12 +443,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     document.componentPaintNodeIDs
   }
 
-  /// The paint of each canvas in `componentSizePaintIDs` as if `shownComponents` were laid out;
-  /// empty when no component value moves. The session's state is left as it was.
-  ///
-  /// AndroidX eea249910d72 publishes the animated size as the component value
-  /// (`Component.animatingBounds`, Component.java:842-845) and re-evaluates every operation in
-  /// document order before paint (`CoreDocument.updateVariables`, CoreDocument.java:2298-2308).
+  /// Each `componentSizePaintIDs` canvas's paint with `shownComponents` laid out, [:] if none moved,
+  /// as AndroidX eea249910d72 paints (Component.java:842-845, CoreDocument.java:2298-2308).
   @_spi(LayoutAnimation) public func paintCommands(
     shownComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> [Int: [NativeSwiftDrawCommandSnapshot]] {

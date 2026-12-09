@@ -187,11 +187,11 @@ extension NativeSwiftDocumentSession {
     _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true
   ) throws {
     guard !overriddenFloats.contains(expression.id) else { return }
-    let value = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
+    let resolved = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
     if resolveAnimatedValues, expression.animationWords != nil {
-      easedAnimatedFloats[expression.id] = value
+      easedAnimatedFloats[expression.id] = resolved
     }
-    setFloat(expression.id, value)
+    setFloat(expression.id, resolved)
   }
 
   /// A step of `paintCommands`' pass. An animated float writes its eased value, as its clock must

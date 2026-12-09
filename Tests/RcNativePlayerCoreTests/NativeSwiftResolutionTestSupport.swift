@@ -171,7 +171,9 @@ extension Writer {
   /// goes in the high half, the value word's in the low (`FloatExpression.java:358-359`).
   func animatedFloat(_ valueID: Int, _ value: FloatWord, animation: [Int]) {
     let valueWords = 1
-    u8(NativeSwiftWireOpcode.animatedFloat).int(valueID).int((animation.count << 16) | valueWords)
+    let halfWordBits = 16
+    u8(NativeSwiftWireOpcode.animatedFloat).int(valueID)
+      .int((animation.count << halfWordBits) | valueWords)
       .int(value.wireWord)
     for animationWord in animation { int(animationWord) }
   }
