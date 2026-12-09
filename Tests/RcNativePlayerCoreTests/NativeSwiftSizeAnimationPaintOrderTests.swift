@@ -38,6 +38,12 @@ import Testing
     case drawSelectedPath
     /// `MatrixVectorMath` writing both float registers at once.
     case writeBothRegistersFromMatrix
+    /// `PaintData` whose stroke width reads `register`, and nothing else.
+    case paintStrokeWidth(register: Int)
+    /// The shader matrix = a translation by the shader input register, by a `MatrixExpression`.
+    case computeShaderMatrix
+    /// `PaintData` setting a gradient shader whose local matrix is the shader matrix.
+    case paintWithShaderMatrix
 
     var description: String {
       switch self {
@@ -54,6 +60,9 @@ import Testing
       case .selectPath(let pathIndex): "i=path\(pathIndex)"
       case .drawSelectedPath: "draw path[i]"
       case .writeBothRegistersFromMatrix: "(r0,r1)=matrix*v"
+      case .paintStrokeWidth(let register): "paint stroke r\(register)"
+      case .computeShaderMatrix: "m=translate(shader input)"
+      case .paintWithShaderMatrix: "paint shader m"
       }
     }
 
@@ -64,21 +73,34 @@ import Testing
       default: false
       }
     }
+
+    /// Whether the step is a `PaintData`.
+    var paints: Bool {
+      switch self {
+      case .paintWithColorRegister, .paintStrokeWidth, .paintWithShaderMatrix: true
+      default: false
+      }
+    }
   }
 
-  /// One observed draw: a rect's right edge and, once a program paints, its colour; a text; or
-  /// the farthest coordinate a path reaches.
+  /// One observed draw: a rect's right edge and each paint field the program sets (its colour,
+  /// stroke width, shader matrix x translation); a text; or the farthest coordinate a path reaches.
   enum Drawn: Equatable, CustomStringConvertible {
-    case rect(rightEdge: Float, color: UInt32?)
+    case rect(
+      rightEdge: Float, color: UInt32?, strokeWidth: Float? = nil, shaderTranslationX: Float? = nil)
     case text(String)
     case path(farthestCoordinate: Float)
 
     var description: String {
       switch self {
-      case .rect(let rightEdge, nil): "rect \(rightEdge)"
-      case .rect(let rightEdge, let color?): "rect \(rightEdge) #\(String(color, radix: 16))"
-      case .text(let text): "text \(text)"
-      case .path(let farthestCoordinate): "path to \(farthestCoordinate)"
+      case .rect(let rightEdge, let color, let strokeWidth, let shaderTranslationX):
+        let paintFields = [
+          color.map { "#\(String($0, radix: 16))" }, strokeWidth.map { "stroke \($0)" },
+          shaderTranslationX.map { "shader dx \($0)" },
+        ]
+        return (["rect \(rightEdge)"] + paintFields.compactMap { $0 }).joined(separator: " ")
+      case .text(let text): return "text \(text)"
+      case .path(let farthestCoordinate): return "path to \(farthestCoordinate)"
       }
     }
   }
@@ -121,6 +143,19 @@ import Testing
   private static let matrixTranslation: [Float] = [2, 3]
   private static let matrixInput: [Float] = [4, 5]
 
+  /// The matrix a shader paint uses, a translation by `shaderInputRegisterID` along x, and the
+  /// gradient it sets: a sweep of the palette around the origin.
+  private static let shaderMatrixID = 345
+  private static let shaderInputRegisterID = registerIDs[1]
+  private static let shaderTranslationY: Float = 0
+  private static let gradientCenter: Float = 0
+  /// Android's `Matrix.MTRANS_X`: the x translation's index in the 3x3 matrix AndroidX's View
+  /// player gives the shader (AndroidPaintContext.java:1086-1088@eea249910d72).
+  private static let shaderTranslationXIndex = 2
+  /// The longest program over the paint alphabets: a field set, its source rewritten, another
+  /// `PaintData`, then a draw.
+  private static let longestPaintProgram = 5
+
   /// The steps float programs are made of: each register written from the width, from the other
   /// register, or as a constant, and read.
   private static let floatAlphabet: [Step] = [
@@ -146,13 +181,36 @@ import Testing
     .drawTextRegister,
   ]
 
+  /// The steps paint-field programs are made of: a float and a colour, each written two ways,
+  /// a `PaintData` reading each, and a draw reading the float.
+  private static let paintFieldAlphabet: [Step] = [
+    .writeFromWidth(register: registerIDs[0], scale: doubleScale, offset: offsets[0]),
+    .writeConstant(register: registerIDs[0], constant: constants[0]),
+    .read(register: registerIDs[0]),
+    .writeColor(paletteIndex: 0),
+    .writeColor(paletteIndex: 1),
+    .paintWithColorRegister,
+    .paintStrokeWidth(register: registerIDs[0]),
+  ]
+
+  /// The steps shader programs are made of: the shader input written two ways, the shader matrix
+  /// computed from it, a shader paint and a draw reading the same input.
+  private static let shaderAlphabet: [Step] = [
+    .writeFromWidth(register: shaderInputRegisterID, scale: 1, offset: offsets[1]),
+    .writeConstant(register: shaderInputRegisterID, constant: constants[0]),
+    .computeShaderMatrix,
+    .paintWithShaderMatrix,
+    .read(register: shaderInputRegisterID),
+  ]
+
   /// Whether `program` draws something, reads a register through another only after that one
-  /// was written in the same paint, and, if it paints, paints before every rect: so a steady
-  /// shown width gives steady values.
+  /// was written in the same paint, computes the shader matrix before a shader paint, and runs
+  /// each of its `PaintData` before every rect: so a steady shown width gives steady values.
   static func isSteady(_ program: [Step]) -> Bool {
-    let paints = program.contains(.paintWithColorRegister)
+    let paintSteps = program.filter(\.paints)
     var written: Set<Int> = []
-    var painted = false
+    var applied: [Step] = []
+    var computedShaderMatrix = false
     for step in program {
       switch step {
       case .writeFromRegister(let register, let source, _):
@@ -160,17 +218,21 @@ import Testing
         written.insert(register)
       case .writeFromWidth(let register, _, _), .writeConstant(let register, _):
         written.insert(register)
-      case .paintWithColorRegister: painted = true
-      case .read: if paints && !painted { return false }
+      case .computeShaderMatrix: computedShaderMatrix = true
+      case .paintWithShaderMatrix:
+        guard computedShaderMatrix else { return false }
+        applied.append(step)
+      case .paintWithColorRegister, .paintStrokeWidth: applied.append(step)
+      case .read: guard paintSteps.allSatisfy(applied.contains) else { return false }
       default: continue
       }
     }
     return program.contains(where: \.draws)
   }
 
-  /// Every steady program of 1 to `longestProgram` steps over `alphabet`.
-  static func programs(over alphabet: [Step]) -> [[Step]] {
-    (1...longestProgram).flatMap { length in
+  /// Every steady program of 1 to `longest` steps over `alphabet`.
+  static func programs(over alphabet: [Step], longest: Int = longestProgram) -> [[Step]] {
+    (1...longest).flatMap { length in
       (1..<length).reduce(alphabet.map { [$0] }) { prefixes, _ in
         prefixes.flatMap { prefix in alphabet.map { prefix + [$0] } }
       }
@@ -179,6 +241,8 @@ import Testing
 
   static let floatPrograms = programs(over: floatAlphabet)
   static let mixedPrograms = programs(over: mixedAlphabet)
+  static let paintFieldPrograms = programs(over: paintFieldAlphabet, longest: longestPaintProgram)
+  static let shaderPrograms = programs(over: shaderAlphabet, longest: longestPaintProgram)
 
   /// What the variables hold between steps, as AndroidX's `RemoteComposeState` keeps them.
   struct Variables {
@@ -188,6 +252,11 @@ import Testing
     var pathIndex = initialPathIndex
     /// The colour the last `PaintData` set; nil before a program paints.
     var paintColor: UInt32?
+    /// The x translation the shader matrix holds; nil before a program computes it.
+    var shaderMatrixTranslationX: Float?
+    /// The stroke width and shader matrix x translation the last `PaintData` setting each set.
+    var paintStrokeWidth: Float?
+    var paintShaderTranslationX: Float?
   }
 
   /// The reference: AndroidX's paint of `program` over `variables`, applying each step in wire
@@ -205,7 +274,10 @@ import Testing
       case .writeConstant(let register, let constant): variables.floats[register] = constant
       case .read(let register):
         drawn.append(
-          .rect(rightEdge: variables.floats[register, default: 0], color: variables.paintColor))
+          .rect(
+            rightEdge: variables.floats[register, default: 0], color: variables.paintColor,
+            strokeWidth: variables.paintStrokeWidth,
+            shaderTranslationX: variables.paintShaderTranslationX))
       case .writeColor(let paletteIndex): variables.color = palette[paletteIndex]
       case .paintWithColorRegister: variables.paintColor = variables.color
       case .writeText(let order): variables.text = mergedText(order)
@@ -216,6 +288,12 @@ import Testing
         for (register, component) in zip(registerIDs, zip(matrixInput, matrixTranslation)) {
           variables.floats[register] = component.0 + component.1
         }
+      case .paintStrokeWidth(let register):
+        variables.paintStrokeWidth = variables.floats[register, default: 0]
+      case .computeShaderMatrix:
+        variables.shaderMatrixTranslationX = variables.floats[shaderInputRegisterID, default: 0]
+      case .paintWithShaderMatrix:
+        variables.paintShaderTranslationX = variables.shaderMatrixTranslationX
       }
     }
     return drawn
@@ -262,8 +340,28 @@ import Testing
     case .drawSelectedPath: canvas.drawPath(selectedBy: pathSelectorID)
     case .writeBothRegistersFromMatrix:
       canvas.multiply(matrixID, by: matrixInput, into: registerIDs)
+    case .paintStrokeWidth(let register):
+      canvas.paintValues([
+        NativeSwiftPaintCommand.strokeWidth, FloatWord.variable(register).wireWord,
+      ])
+    case .computeShaderMatrix:
+      canvas.matrixTranslate(
+        shaderMatrixID, x: .variable(shaderInputRegisterID), y: .literal(shaderTranslationY))
+    case .paintWithShaderMatrix: canvas.paintValues(shaderPaintWords)
     }
   }
+
+  /// `PaintData` of a sweep gradient over the palette, then the shader matrix
+  /// (PaintBundle.java:940-960 and 1251-1255@eea249910d72).
+  private static let shaderPaintWords: [Int] = {
+    let highHalfShift = 16
+    let (noColorIDs, noStops) = (0, 0)
+    let sweepGradient =
+      NativeSwiftPaintCommand.gradient | NativeSwiftPaintGradientKind.sweep << highHalfShift
+    return [sweepGradient, noColorIDs << highHalfShift | palette.count] + palette.map(argbWord)
+      + [noStops, Writer.literal(gradientCenter), Writer.literal(gradientCenter)]
+      + [NativeSwiftPaintCommand.shaderMatrix, Writer.nanReference(shaderMatrixID)]
+  }()
 
   private static func session(_ program: [Step]) throws -> NativeSwiftDocumentSession {
     try Spec.laidOutSession(
@@ -288,16 +386,25 @@ import Testing
       })
   }
 
-  /// The draws of `commands` the programs observe; rect colours only when `program` paints.
+  /// The draws of `commands` the programs observe; a rect's paint fields only those `program`
+  /// sets.
   static func observedDraws(
     _ commands: [NativeSwiftDrawCommandSnapshot], of program: [Step]
   ) -> [Drawn] {
     let rightEdge = 2
-    let paints = program.contains(.paintWithColorRegister)
+    let setsColor = program.contains(.paintWithColorRegister)
+    let setsStrokeWidth = program.contains {
+      if case .paintStrokeWidth = $0 { true } else { false }
+    }
+    let setsShader = program.contains(.paintWithShaderMatrix)
     return commands.compactMap { command in
       switch command.kind {
       case NativeSwiftDrawKind.rect:
-        .rect(rightEdge: command.values[rightEdge], color: paints ? command.colorARGB : nil)
+        .rect(
+          rightEdge: command.values[rightEdge], color: setsColor ? command.colorARGB : nil,
+          strokeWidth: setsStrokeWidth ? command.strokeWidth : nil,
+          shaderTranslationX: setsShader
+            ? command.shaderMatrix?.dropFirst(shaderTranslationXIndex).first : nil)
       case NativeSwiftDrawKind.text: .text(command.text ?? "")
       case NativeSwiftDrawKind.path:
         .path(farthestCoordinate: command.path.flatMap(\.values).max() ?? 0)
@@ -368,6 +475,36 @@ import Testing
       Self.mixedPrograms, width: Spec.laidOutWidth, paint: Self.paintedAtRest)
 
     #expect(found.isEmpty, "\(found.count) of \(Self.mixedPrograms.count): \(found.prefix(3))")
+  }
+
+  @Test func paintFieldsKeepTheValueOfThePaintDataThatSetThemAtTheShownWidth() throws {
+    let found = try Self.mismatches(
+      Self.paintFieldPrograms, width: Spec.shownWidth, paint: Self.paintedMidMotion)
+
+    #expect(
+      found.isEmpty, "\(found.count) of \(Self.paintFieldPrograms.count): \(found.prefix(3))")
+  }
+
+  @Test func paintFieldsKeepTheValueOfThePaintDataThatSetThemAtRest() throws {
+    let found = try Self.mismatches(
+      Self.paintFieldPrograms, width: Spec.laidOutWidth, paint: Self.paintedAtRest)
+
+    #expect(
+      found.isEmpty, "\(found.count) of \(Self.paintFieldPrograms.count): \(found.prefix(3))")
+  }
+
+  @Test func aShaderKeepsTheMatrixAsAtItsPaintDataAtTheShownWidth() throws {
+    let found = try Self.mismatches(
+      Self.shaderPrograms, width: Spec.shownWidth, paint: Self.paintedMidMotion)
+
+    #expect(found.isEmpty, "\(found.count) of \(Self.shaderPrograms.count): \(found.prefix(3))")
+  }
+
+  @Test func aShaderKeepsTheMatrixAsAtItsPaintDataAtRest() throws {
+    let found = try Self.mismatches(
+      Self.shaderPrograms, width: Spec.laidOutWidth, paint: Self.paintedAtRest)
+
+    #expect(found.isEmpty, "\(found.count) of \(Self.shaderPrograms.count): \(found.prefix(3))")
   }
 
   // The named cells of the generators' space, each as one fixed program.
@@ -464,6 +601,33 @@ import Testing
     OrderingCase(
       name: "a register written only by a matrix after the draw",
       program: [.read(register: otherRegister), .writeBothRegistersFromMatrix]),
+    // A PaintData resolves its fields where it stands and sets only those
+    // (PaintBundle.java:1530-1546, 198-204@eea249910d72).
+    OrderingCase(
+      name: "a colour set by one paint, its source rewritten, then a paint of the stroke width",
+      program: [
+        .writeFromWidth(register: register, scale: unitScale, offset: noOffset),
+        .writeColor(paletteIndex: 0), .paintWithColorRegister, .writeColor(paletteIndex: 1),
+        .paintStrokeWidth(register: register), .read(register: register),
+      ]),
+    OrderingCase(
+      name: "a register read as the stroke width, rewritten, then read as the rect's edge",
+      program: [
+        .writeFromWidth(register: register, scale: doubleScale, offset: noOffset),
+        .paintStrokeWidth(register: register),
+        .writeConstant(register: register, constant: independentConstant),
+        .read(register: register),
+      ]),
+    // The View player applies the shader matrix when PaintData applies
+    // (AndroidPaintContext.java:1081-1089@eea249910d72).
+    OrderingCase(
+      name: "a shader matrix recomputed between its paint and the draw",
+      program: [
+        .writeFromWidth(register: otherRegister, scale: unitScale, offset: offsets[1]),
+        .computeShaderMatrix, .paintWithShaderMatrix,
+        .writeConstant(register: otherRegister, constant: independentConstant),
+        .computeShaderMatrix, .read(register: otherRegister),
+      ]),
   ]
 
   @Test(arguments: orderingCases)
