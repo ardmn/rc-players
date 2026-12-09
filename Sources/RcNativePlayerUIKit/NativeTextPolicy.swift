@@ -71,3 +71,50 @@ enum NativeTextPolicy {
     }
   }
 }
+
+/// The parts of a text snapshot the hosts lay its label out and draw it with.
+struct NativeTextStyle: Equatable {
+  let fontStyle: Int
+  let fontFamilyID: Int
+  let fontFamilyName: String?
+  let alignment: NativeSwiftTextAlignment
+  let overflow: Int
+  let maxLines: Int
+  let letterSpacing: CGFloat
+  let lineHeightAdd: CGFloat
+  let lineHeightMultiplier: CGFloat
+  let breakStrategy: Int
+  let hyphenation: Int
+  let isJustified: Bool
+  let isUnderlined: Bool
+  let isStruckThrough: Bool
+  /// Whether `CoreText` autosizes the text, which lays it out as lines.
+  let isAutosized: Bool
+  /// `CoreText`'s variation axes and layout features, in the one list the document wrote.
+  let fontSettings: [NativeSwiftFontSetting]
+
+  static let `default` = NativeTextStyle(
+    swiftSnapshot: NativeSwiftTextSnapshot(
+      value: "", colorARGB: 0xff00_0000, size: 16, style: NativeSwiftFontStyle.normal,
+      weight: 400, familyID: -1, alignment: .left, overflow: NativeSwiftTextOverflow.clip,
+      maximumLines: Int.max))
+
+  init(swiftSnapshot snapshot: NativeSwiftTextSnapshot) {
+    fontStyle = snapshot.style
+    fontFamilyID = snapshot.familyID
+    fontFamilyName = snapshot.familyName
+    alignment = snapshot.alignment
+    overflow = snapshot.overflow
+    maxLines = snapshot.maximumLines
+    letterSpacing = 0
+    lineHeightAdd = 0
+    lineHeightMultiplier = 1
+    breakStrategy = 0
+    hyphenation = 0
+    isJustified = false
+    isUnderlined = false
+    isStruckThrough = false
+    isAutosized = snapshot.autosize != nil
+    fontSettings = snapshot.fontSettings
+  }
+}

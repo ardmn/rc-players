@@ -3554,7 +3554,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate 
           alignment: text.alignment, overflow: text.overflow,
           maximumLines: text.maximumLines,
           isCoreText: node.componentKind == NativeSwiftComponentKind.coreText,
-          hasLineLayoutProperty: text.autosizeForcesLineLayout)
+          hasLineLayoutProperty: NativeTextStyle(swiftSnapshot: text).hasLineLayoutProperty)
         // AppKit lays the document out at one point per document unit.
         let paint = sizeAnimating.paint(
           style: paintStyle, ascent: label.font?.ascender ?? 0, pointsPerDocumentUnit: 1,

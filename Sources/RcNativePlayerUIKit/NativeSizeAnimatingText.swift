@@ -246,22 +246,14 @@ extension NativeSwiftTextAlignment {
   }
 }
 
-extension NativeSwiftTextSnapshot {
-  /// Whether `CoreText` measures this text as lines whatever its width: autosize does
-  /// (CoreText.java:718-756).
-  var autosizeForcesLineLayout: Bool { autosize != nil }
-}
-
-#if canImport(UIKit)
-  extension NativeTextStyle {
-    /// Whether the style has a property `CoreText` always lays out as lines
-    /// (CoreText.java:718-756, 800-810).
-    var hasLineLayoutProperty: Bool {
-      isAutosized || letterSpacing != 0 || lineHeightMultiplier != 1 || lineHeightAdd > 0
-        || isUnderlined || isStruckThrough || isJustified || breakStrategy > 0 || hyphenation > 0
-    }
+extension NativeTextStyle {
+  /// Whether the style has a property `CoreText` always lays out as lines
+  /// (CoreText.java:718-756, 800-810).
+  var hasLineLayoutProperty: Bool {
+    isAutosized || letterSpacing != 0 || lineHeightMultiplier != 1 || lineHeightAdd > 0
+      || isUnderlined || isStruckThrough || isJustified || breakStrategy > 0 || hyphenation > 0
   }
-#endif
+}
 
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   final class NativeMacTextLabel: NSTextField {
