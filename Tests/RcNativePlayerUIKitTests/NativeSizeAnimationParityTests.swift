@@ -25,6 +25,20 @@ import Testing
     #expect(mismatches.count == 1, "\(mismatches)")
   }
 
+  /// The comparison itself: a laid-out bound that is not a number matches no oracle bound.
+  @Test(arguments: [CGFloat.nan, .infinity, -.infinity])
+  func aNonFiniteLaidOutWidthIsAMismatch(laidOutWidth: CGFloat) {
+    let componentID = 1
+    let expected = CGRect(x: 0, y: 0, width: 16, height: 16)
+    var laidOut = expected
+    laidOut.size.width = laidOutWidth
+
+    let mismatches = sizeAnimationMismatches(
+      expected: [[componentID: expected]], actual: [[componentID: laidOut]])
+
+    #expect(mismatches.count == 1, "\(mismatches)")
+  }
+
   @Test func aHeightChangeAnimates() throws {
     try expectSizeAnimationMatchesOracle(OracleName.heightChange)
   }

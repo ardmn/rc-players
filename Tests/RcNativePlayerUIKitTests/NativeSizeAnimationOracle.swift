@@ -357,7 +357,8 @@ func sizeAnimationMismatches(
         bounds.minX - laidOut.minX, bounds.minY - laidOut.minY,
         bounds.width - laidOut.width, bounds.height - laidOut.height,
       ]
-      return edgeErrors.contains { abs($0) > tolerance }
+      // Asked as "within", so a NaN error, never within, is a mismatch.
+      return !edgeErrors.allSatisfy { abs($0) <= tolerance }
     }
     return differs ? "frame \(index + 1): expected \(expectedFrame), laid out \(actualFrame)" : nil
   }
