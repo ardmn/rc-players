@@ -45,6 +45,24 @@ import Testing
     #expect(!host.animatedViews.needsNextFrame)
   }
 
+  /// A component laid out hidden shows its next layout at once, as one returning from GONE
+  /// (Component.java:1387-1405), even when its host never hid it separately.
+  @Test func aComponentLaidOutHiddenShowsItsNextLayoutAtOnce() {
+    var host = AnimatingHost()
+    host.frame(at: 0, layingOut: Bounds.narrow)
+    host.animatedViews.beginFrame(at: Clock.oracleStepSeconds)
+    _ = host.animatedViews.layOut(
+      NativeSwiftLaidOutComponent(
+        componentID: Self.componentID, bounds: Bounds.narrow, isHidden: true,
+        animationSpecID: nil, animationSpec: nil),
+      in: host.view)
+
+    let shown = host.frame(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wide)
+
+    #expect(shown == Bounds.wide)
+    #expect(!host.animatedViews.needsNextFrame)
+  }
+
   /// A later layout pass of the same frame leaves unplaced, and so hides, a component an earlier
   /// pass placed: it shows again at its bounds at once.
   @Test func aComponentHiddenUnplacedByARepeatPassShowsAgainAtOnce() {
