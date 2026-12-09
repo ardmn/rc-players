@@ -47,7 +47,7 @@ extension NativeLayoutEngine {
     return looksThrough ? lastLayoutChild(of: last) ?? last : last
   }
 
-  /// Where `offsetFrame` placed `frame` from.
+  /// Where `placement(of:at:textMeasurementWidth:)` placed `frame` from, before the offset.
   private func removingOffset(_ node: NativeLayoutNode, from frame: CGRect) -> CGRect {
     frame.offsetBy(
       dx: -node.offset.x * context.documentScale,

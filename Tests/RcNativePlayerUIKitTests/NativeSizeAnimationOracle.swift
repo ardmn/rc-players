@@ -329,7 +329,7 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
 
     let arrangement = engine.arrange(self, in: arrangedBounds)
     for change in arrangement.visibilityChanges { change.item.isHidden = change.isHidden }
-    place(arrangement, engine: engine)
+    place(arrangement)
   }
 
   /// The first item in this subtree laying out `componentID`, parents first.
