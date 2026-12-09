@@ -60,7 +60,7 @@ struct NativeSizeAnimatingText {
       alignmentShift: style.alignment.shareOfExtraWidth * (shownContent.width - lineWidth)
         + (runCorrection ?? 0),
       clip: clips ? shownContent : nil,
-      labelHeightLimit: oneRunWidth == nil
+      labelHeightLimit: oneRunWidth == nil && style.clipsByOverflow
         ? max(laidOutContent.height, shownContent.height) : nil)
   }
 
@@ -81,9 +81,10 @@ struct NativeSizeAnimatingTextPaint: Equatable {
   let alignmentShift: CGFloat
   /// The shown content box the text clips to, or nil when it does not clip.
   let clip: CGRect?
-  /// The most height the label takes, or nil for a one run, which keeps its natural height.
-  /// Lines keep their layout up to the taller of the laid-out and shown boxes, so only `clip` cuts
-  /// them by the shown height (TextLayout.java:355-366).
+  /// The most height the label takes, or nil when it keeps its natural height: a one run, or
+  /// `VISIBLE` lines, which AndroidX does not clip. Other lines keep their layout up to the taller
+  /// of the laid-out and shown boxes, so only `clip` cuts them by the shown height
+  /// (TextLayout.java:355-366).
   let labelHeightLimit: CGFloat?
 
   /// The width to measure the label's height at: unbounded for one run, so its one-line
@@ -144,13 +145,15 @@ struct NativeSizeAnimatingTextStyle {
     ].contains(overflow)
   }
 
+  /// Whether the overflow clips: every value but `VISIBLE` (TextLayout.java:357,
+  /// CoreText.java:563).
+  fileprivate var clipsByOverflow: Bool { overflow != NativeSwiftTextOverflow.visible }
+
   /// Whether the text clips to its shown box while it resizes: lines by their overflow, a one run
   /// when wider than the box, or by its overflow in `CoreText` (TextLayout.java:355-378,
   /// CoreText.java:549-572).
   fileprivate func clips(oneRunWidth: CGFloat?, shownWidth: CGFloat) -> Bool {
-    let clipsByOverflow = overflow != NativeSwiftTextOverflow.visible
-    return oneRunWidth.map { $0 > shownWidth || (isCoreText && clipsByOverflow) }
-      ?? clipsByOverflow
+    oneRunWidth.map { $0 > shownWidth || (isCoreText && clipsByOverflow) } ?? clipsByOverflow
   }
 }
 
