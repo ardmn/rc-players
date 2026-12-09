@@ -50,12 +50,15 @@ struct NativeSizeAnimatingText {
       oneRunWidth.map { max(laidOutContent.width, shownContent.width, $0) }
       ?? laidOutContent.width
     let clips = style.clips(oneRunWidth: oneRunWidth, shownWidth: shownContent.width)
-    let shareOfExtraWidth = NativeTextPolicy.alignment(
-      value: style.alignment, justified: false, direction: style.direction
-    ).shareOfExtraWidth
+    // The label aligns a run in its line by direction; AndroidX places it by the alignment value
+    // alone, so the label moves by the difference.
+    let runCorrection = oneRunWidth.map { runWidth in
+      (style.alignment.shareOfExtraWidth - style.labelShareOfExtraWidth) * (lineWidth - runWidth)
+    }
     return NativeSizeAnimatingTextPaint(
       lineWidth: lineWidth, oneRunWidth: oneRunWidth,
-      alignmentShift: shareOfExtraWidth * (shownContent.width - lineWidth),
+      alignmentShift: style.alignment.shareOfExtraWidth * (shownContent.width - lineWidth)
+        + (runCorrection ?? 0),
       clip: clips ? shownContent : nil,
       labelHeightLimit: oneRunWidth == nil
         ? max(laidOutContent.height, shownContent.height) : nil)
@@ -105,8 +108,7 @@ extension NativeSizeAnimatingTextPaint {
 /// The parts of a text's style that decide how it paints while its box animates.
 struct NativeSizeAnimatingTextStyle {
   let alignment: NativeSwiftTextAlignment
-  /// The direction the label resolves `alignment` in, so start and end keep to the edge they
-  /// keep to once the text settles.
+  /// The direction the label resolves `alignment` in.
   let direction: NativeTextDirection
   /// A `NativeSwiftTextOverflow` value.
   let overflow: Int
@@ -128,6 +130,12 @@ struct NativeSizeAnimatingTextStyle {
   /// Whether a line or tab break lays the text out as lines; a one-line ellipsized `TextLayout`
   /// skips that scan (TextLayout.java:511-527).
   fileprivate var scansForLineBreaks: Bool { !(maximumLines == 1 && ellipsizes) }
+
+  /// The share of extra width the label puts before a run, aligning it by `direction`.
+  fileprivate var labelShareOfExtraWidth: CGFloat {
+    NativeTextPolicy.alignment(value: alignment, justified: false, direction: direction)
+      .shareOfExtraWidth
+  }
 
   private var ellipsizes: Bool {
     [
@@ -239,9 +247,20 @@ extension CALayer {
   }
 }
 
+extension NativeSwiftTextAlignment {
+  /// The part of a box's extra width that goes before a block aligned this way: matches AndroidX
+  /// TextLayout paint, which reads the value alone (TextLayout.java:339-353@eea249910d72).
+  fileprivate var shareOfExtraWidth: CGFloat {
+    switch self {
+    case .left, .start, .justify: 0
+    case .center: 0.5
+    case .right, .end: 1
+    }
+  }
+}
+
 extension NativeResolvedTextAlignment {
-  /// The part of a box's extra width that goes before a block aligned this way
-  /// (TextLayout.java:339-353).
+  /// The part of a box's extra width a label aligned this way puts before its text.
   fileprivate var shareOfExtraWidth: CGFloat {
     switch self {
     case .left, .justified: 0

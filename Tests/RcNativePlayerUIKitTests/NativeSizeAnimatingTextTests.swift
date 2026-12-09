@@ -208,11 +208,6 @@ import Testing
     AlignmentCase(alignment: .end, edge: .right),
     AlignmentCase(alignment: .justify, edge: .left),
   ]
-  /// Start and end under a right-to-left host, and the edge a settled label keeps them to there.
-  static let rightToLeftHostStartAndEndCases: [AlignmentCase] = [
-    AlignmentCase(alignment: .start, edge: .right),
-    AlignmentCase(alignment: .end, edge: .left),
-  ]
   /// The alignments that name an edge whatever the direction.
   static let physicalAlignmentCases = alignmentCases.filter {
     [.left, .center, .right].contains($0.alignment)

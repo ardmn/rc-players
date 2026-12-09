@@ -94,10 +94,10 @@
         try expectLines(of: text, keepTo: alignment.edge)
       }
 
-      /// A right-to-left host's start or end run keeps mid-animation to the edge of the shown box it
-      /// keeps to once settled, rather than to the edge of its wider laid-out line.
-      @Test(arguments: TextCases.rightToLeftHostStartAndEndCases)
-      func aRightToLeftHostsStartOrEndRunKeepsToItsSettledEdgeOfTheAnimatedBox(
+      /// A right-to-left host's start or end run keeps mid-animation to the physical edge its
+      /// alignment names: matches AndroidX TextLayout paint (TextLayout.java:339-353@eea249910d72).
+      @Test(arguments: TextCases.alignmentCases.filter { [.start, .end].contains($0.alignment) })
+      func aRightToLeftOneRunKeepsToTheEdgeItsStartOrEndAlignmentNames(
         _ alignment: TextCases.AlignmentCase
       ) throws {
         let text = try AppKitResizingText.frames(
@@ -106,7 +106,8 @@
           resizedTo: Documents.widerTextBoxWidth, showing: Documents.rightToLeftWord,
           hostDirection: .rightToLeft)
 
-        try expectLines(of: text, keepTo: alignment.edge)
+        try #require(text.midAnimation.textBox.width != text.settled.textBox.width, "it animates")
+        try alignment.edge.expect(ink: text.midAnimation.ink, keepsTo: text.midAnimation.content)
       }
 
       /// AndroidX keeps a text's laid-out lines while its box shrinks and only clips them to the

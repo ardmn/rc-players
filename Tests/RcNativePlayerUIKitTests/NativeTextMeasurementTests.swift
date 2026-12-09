@@ -49,10 +49,8 @@
       #expect(mask.frame.height == shown.height)
     }
 
-    /// A right-to-left start or end run keeps while it resizes to the half of the box it keeps to
-    /// once settled.
     @Test(arguments: [NativeSwiftTextAlignment.start, .end], [false, true])
-    func rtlOneRunKeepsToItsSettledHalfWhileResizing(
+    func rtlOneRunFollowsItsPhysicalEdgeOnlyWhileResizing(
       alignment: NativeSwiftTextAlignment, grows: Bool
     ) throws {
       let samples = [
@@ -89,8 +87,7 @@
 
       layout(shown: shown)
       let moving = try drawnBitmap(of: label, drawnSize: shown.size)
-      // Right to left, start resolves to the right edge and end to the left one.
-      let anchorsLeft = alignment == .end
+      let anchorsLeft = alignment == .start
       #expect(hasInk(moving, inLeftHalf: anchorsLeft, width: shown.width), "\(text)")
       #expect(!hasInk(moving, inLeftHalf: !anchorsLeft, width: shown.width), "\(text)")
 
@@ -100,8 +97,7 @@
       let settled = try drawnBitmap(of: label, drawnSize: target.size)
       let stationary = try drawnBitmap(of: stationaryLabel, drawnSize: target.size)
       #expect(settled == stationary, "\(text)")
-      #expect(hasInk(settled, inLeftHalf: anchorsLeft, width: target.width), "\(text)")
-      #expect(!hasInk(settled, inLeftHalf: !anchorsLeft, width: target.width), "\(text)")
+      #expect(hasInk(settled, inLeftHalf: !anchorsLeft, width: target.width), "\(text)")
       #expect(inkPixelCount(moving) == inkPixelCount(stationary), "\(text)")
     }
 
