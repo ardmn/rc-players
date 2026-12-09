@@ -4348,12 +4348,13 @@ private func nativeSystemWallClock() -> NativeSwiftWallClock {
     epochMillis: Int64((date.timeIntervalSince1970 * 1000).rounded()),
     offsetSeconds: TimeZone.current.secondsFromGMT(for: date), timeZone: .current)
 }
-#endif
 
-// The nonisolated engine reaches this view only from main-actor code. Swift 6.2 checks that when
-// compiling (SE-0470), so layout pays no per-access actor check; older compilers check at run time.
-#if compiler(>=6.2)
-  extension NativeMacComponentView: @MainActor NativeAnimatedLayoutItem {}
-#else
-  extension NativeMacComponentView: @preconcurrency NativeAnimatedLayoutItem {}
+  // The nonisolated engine reaches this view only from main-actor code. Swift 6.2 checks that when
+  // compiling (SE-0470), so layout pays no per-access actor check; older compilers check at run
+  // time.
+  #if compiler(>=6.2)
+    extension NativeMacComponentView: @MainActor NativeAnimatedLayoutItem {}
+  #else
+    extension NativeMacComponentView: @preconcurrency NativeAnimatedLayoutItem {}
+  #endif
 #endif
