@@ -332,6 +332,39 @@ import Testing
     #expect(later.drawnWidths == [tweenedWidth(at: threeQuartersFraction), grownBox.width])
   }
 
+  @Test func aScrollReleaseLeavesAnAnimatedFloatAsTheFrameShowedIt() throws {
+    let animatedID = 59
+    let scrollBoxID = 9
+    let laidOut = try Self.laidOut(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.animatedFloat(animatedID, .variable(Self.boxWidthID), animation: Self.linearTween)
+      },
+      beside: { $0.box(componentID: scrollBoxID) { $0.scrollSettlingOnEvenNotches() } },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: animatedID)
+        canvas.drawRect(widthFrom: Self.boxWidthID)
+      })
+    // The width grows at `tweenStart`, so the one-second linear tween is halfway at `halfway`.
+    let grownBox = NativeSwiftMeasuredSize(width: 80, height: Self.laidOut.height)
+    let tweenStart = 1.0
+    let halfway = 1.5
+    let release = 1.6
+    let halfwayWidth: Float = 60
+    _ = try laidOut.session.snapshot(
+      timeSeconds: tweenStart, measuredComponents: [Self.boxID: grownBox])
+    let shownFrame = try laidOut.session.snapshot(
+      timeSeconds: halfway, measuredComponents: [Self.boxID: grownBox])
+    let atRest = NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: 0)
+    _ = try laidOut.session.releaseScroll(
+      componentID: scrollBoxID, sample: atRest, measurement: nil, timeSeconds: release)
+
+    let paint = try Self.shownPaint(laidOut.session)
+
+    #expect(shownFrame.drawnWidths == [halfwayWidth, grownBox.width])
+    #expect(Self.rectWidths(paint) == [halfwayWidth, Self.shownWidth])
+  }
+
   /// Where a counter no size reaches is drawn: beside the width's canvas, or in it.
   enum CounterCanvas: CaseIterable { case neighbour, widthCanvas }
 
@@ -483,6 +516,23 @@ import Testing
 }
 
 extension Writer {
+  /// A vertical scroll modifier whose drag settles on even notches, its position, maximum and
+  /// notch maximum in fresh variables (`TouchExpression`, stop mode `notchesEven`).
+  fileprivate func scrollSettlingOnEvenNotches() {
+    let (positionID, maximumID, notchMaximumID) = (95, 96, 97)
+    let (noVelocityID, noEffects, notchCount): (Float, Int, Float) = (0, 0, 2)
+    let stopModeShift = 16
+    u8(NativeSwiftWireOpcode.modifierScroll).int(NativeSwiftScrollDirection.vertical.rawValue)
+      .int(Writer.nanReference(positionID)).int(Writer.nanReference(maximumID))
+      .int(Writer.nanReference(notchMaximumID))
+    u8(NativeSwiftWireOpcode.touchExpression).int(positionID).float(0).float(0)
+      .int(Writer.nanReference(maximumID)).float(noVelocityID).int(noEffects)
+      .int(1).int(Writer.nanReference(positionID))
+      .int(NativeSwiftTouchStopMode.notchesEven << stopModeShift | 1).float(notchCount)
+      .int(0)
+    closeContainer()
+  }
+
   /// A component offscreen buffer for the component a redirect into it captures
   /// (`createOffscreenBitmap`: RAW8888, a placeholder 1x1, encoding 4, an empty payload).
   func componentOffscreenBuffer(_ bitmapID: Int) {

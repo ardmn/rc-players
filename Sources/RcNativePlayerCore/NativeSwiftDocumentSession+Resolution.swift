@@ -191,30 +191,29 @@ extension NativeSwiftDocumentSession {
       expression.id, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
   }
 
-  /// A step of `paintCommands`' pass. An animated float writes its eased value, as its clock must
-  /// not move. A step that throws keeps its laid-out value: the frame's last pass ran it without
-  /// throwing (`resolveFrame` reruns a failed step and throws if it fails again), so the shown size
-  /// made it fail, as Swift refuses a non-finite result AndroidX stores; a host write since the
-  /// frame would make the next frame throw itself.
+  /// A step of `paintCommands`' pass, with animations held still. A step that throws keeps its
+  /// laid-out value: the frame's last pass ran it without throwing (`resolveFrame` reruns a failed
+  /// step and throws if it fails again), so the shown size made it fail, as Swift refuses a
+  /// non-finite result AndroidX stores; a host write since the frame makes the next frame throw.
   func applyStepAtShownSizes(_ step: ParsedResolutionStep) {
-    guard case .floatExpression(let expression) = step, expression.animationWords != nil else {
-      try? applyStep(step, resolveAnimatedValues: false)
-      return
-    }
-    if !overriddenFloats.contains(expression.id),
-      let eased = floatAnimationRuntimes[expression.id]?.lastEasedValue
-    {
-      setFloat(expression.id, eased)
-    }
+    try? applyStep(step, resolveAnimatedValues: false)
   }
 
-  /// The value `expression` gives now, eased by its animation when it has one.
+  /// The value `expression` gives now, eased by its animation when it has one. Without
+  /// `resolveAnimatedValues` the animation's clock stays still and it gives the value it last eased
+  /// to, the value AndroidX's state holds (4cd983e99fe1 FloatExpression.java:210-215).
   func evaluatedFloat(_ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true)
     throws -> Float
   {
+    let isAnimated = expression.animationWords != nil
+    if isAnimated, !resolveAnimatedValues,
+      let eased = floatAnimationRuntimes[expression.id]?.lastEasedValue
+    {
+      return eased
+    }
     let target = try NativeSwiftFloatExpression.evaluate(
       expression.words, values: floats, opcode: expression.opcode, offset: expression.offset)
-    guard resolveAnimatedValues, expression.animationWords != nil else { return target }
+    guard resolveAnimatedValues, isAnimated else { return target }
     return try animationRuntime(for: expression).evaluate(
       target: target, at: Float(frameTimeSeconds))
   }
