@@ -415,6 +415,31 @@ import Testing
     #expect(later.drawnWidths == [tweenedWidth(at: threeQuartersFraction), grownBox.width])
   }
 
+  /// A matrix product writing [shared], which the width also writes, is replayed by the paint
+  /// pass; its side output [x] is assigned again before the draw. The draw reads that assignment,
+  /// 50, as AndroidX applies operations in wire order (CanvasLayout.java:214-229@eea249910d72).
+  @Test func aDrawReadsAnAssignmentAfterAReplayedSideOutput() throws {
+    let (matrixID, sharedID, sideOutputID) = (20, 30, 31)
+    let (sharedOutput, sideOutput, assigned, laterAssigned): (Float, Float, Float, Float) =
+      (10, 20, 50, 80)
+    let session = try Self.laidOutSession(
+      values: { $0.componentWidth(of: Self.boxID, into: Self.boxWidthID) },
+      canvas: { canvas in
+        canvas.floatExpression(sharedID, [.variable(Self.boxWidthID)])
+        canvas.matrixTranslate(matrixID, x: .literal(sharedOutput), y: .literal(sideOutput))
+        canvas.multiply(matrixID, by: [0, 0], into: [sharedID, sideOutputID])
+        canvas.floatExpression(sideOutputID, [.literal(assigned)])
+        canvas.drawRect(widthFrom: sideOutputID)
+        canvas.drawRect(widthFrom: sharedID)
+        canvas.floatExpression(sideOutputID, [.literal(laterAssigned)])
+      })
+
+    let paint = try Self.shownPaint(session)
+
+    #expect(Self.rectWidths(paint) == [assigned, sharedOutput])
+    #expect(paint == (try Self.fullResolutionPaint(session)))
+  }
+
   @Test func aScrollReleaseLeavesAnAnimatedFloatAsTheFrameShowedIt() throws {
     let animatedID = 59
     let scrollBoxID = 9

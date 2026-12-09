@@ -60,10 +60,44 @@ import Testing
 
     let widths = try session.snapshot().drawnWidths
 
-    #expect(widths.last == Self.secondWidth, "the last bar reads the last assignment")
-    withKnownIssue("expressions resolve before drawing, so every bar reads the last assignment") {
-      #expect(widths == [Self.firstWidth, Self.secondWidth], "\(widths)")
+    #expect(widths == [Self.firstWidth, Self.secondWidth], "\(widths)")
+  }
+
+  /// AndroidX applies each canvas operation after its variables update, in wire order
+  /// (CanvasLayout.java:214-229@eea249910d72): T merged to "A", drawn, merged to "B", drawn.
+  @Test func aReassignedTextDrawsTheMergeBeforeIt() throws {
+    let (firstID, secondID, unwrittenID, mergedID) = (43, 44, 45, 46)
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: firstID, "A")
+      document.text(id: secondID, "B")
+      document.textMerge(into: mergedID, firstID, unwrittenID)
+      document.drawText(mergedID)
+      document.textMerge(into: mergedID, secondID, unwrittenID)
+      document.drawText(mergedID)
     }
+
+    let texts = try session.snapshot().drawnTexts
+
+    #expect(texts == ["A", "B"], "\(texts)")
+  }
+
+  /// As `aReassignedTextDrawsTheMergeBeforeIt`, for the integer that selects a drawn path: each
+  /// draw takes the path selected just before it.
+  @Test func aReselectedPathDrawsThePathSelectedBeforeIt() throws {
+    let (firstPathID, secondPathID, selectorID) = (43, 44, 45)
+    let session = try ResolutionTestDocument.session { document in
+      document.pathData(firstPathID, lineTo: Self.firstWidth)
+      document.pathData(secondPathID, lineTo: Self.secondWidth)
+      document.integerExpression(selectorID, [.literal(firstPathID)])
+      document.drawPath(selectedBy: selectorID)
+      document.integerExpression(selectorID, [.literal(secondPathID)])
+      document.drawPath(selectedBy: selectorID)
+    }
+
+    let pathEnds = try session.snapshot().allDrawCommands
+      .filter { $0.kind == NativeSwiftDrawKind.path }.map { $0.path.last?.values.last }
+
+    #expect(pathEnds == [Self.firstWidth, Self.secondWidth], "\(pathEnds)")
   }
 
   /// `RcPlayerImperativeExpressionTest.conditionalAssignment_readsTheBranchValue`: width = 20,
