@@ -38,8 +38,7 @@ import Testing
   }
 
   /// AndroidX shows an idle write a frame late; this player, as the reference player, starts its
-  /// motion on the write's own frame. Every oracle whose inputs all come while nothing animates,
-  /// on an even clock.
+  /// motion on the write's own frame, in every oracle whose inputs all come while nothing animates.
   @Test(arguments: [
     sizeAnimationWidthOracle, OracleName.heightChange, OracleName.rowShift, OracleName.disabledSpec,
     OracleName.densityBetweenFrames,
@@ -49,12 +48,12 @@ import Testing
     try expectSizeAnimationRunsOneFrameAheadOfOracle(OracleName.animationsOff(oracleName))
   }
 
-  /// Restarts from the width shown then over the whole motion: CL 4474075's fix of AndroidX bug
-  /// D42. The oracle keeps the start time and jumps part way.
+  /// Restarts from the width shown over a whole motion, where AndroidX keeps the old start time
+  /// and jumps part way (AnimateMeasure.java:641-650@eea249910d72, `updateTarget`).
   @Test func aChangeMidAnimationRestartsFromTheBoundsItShows() throws {
     let restartOrigin = try Self.defaultMotionWidth(
       move: (from: Self.retargetStartWidth, to: Self.retargetFirstWidth),
-      framesAfterItsStart: Self.framesFromFirstMoveToRetarget)
+      framesAfterItsStart: Self.framesFromFirstMoveToRetarget(in: OracleName.retarget))
 
     try expectRestarts(
       oracleName: OracleName.retarget,
@@ -64,16 +63,15 @@ import Testing
   @Test func aDensityChangeMidAnimationRestartsFromTheBoundsItShows() throws {
     let restartOrigin = try Self.defaultMotionWidth(
       move: (from: Self.densityStartWidth, to: Self.densityFirstWidth),
-      framesAfterItsStart: Self.framesFromFirstMoveToRetarget)
+      framesAfterItsStart: Self.framesFromFirstMoveToRetarget(in: OracleName.densityMidAnimation))
 
     try expectRestarts(
       oracleName: OracleName.densityMidAnimation,
       move: (from: restartOrigin, to: Self.densityFirstWidth * Self.densityAfterTheChange))
   }
 
-  /// A child's position LayoutCompute is applied after its measure ones, so the last one with a
-  /// bounds array decides: one that turns animation off makes the change land under a Box
-  /// (LayoutComputeOperation.java:226-274@4cd983e99fe1, Component.java:779).
+  /// The last applied LayoutCompute with a bounds array decides; position ones apply after
+  /// measure ones (LayoutComputeOperation.java:226-274@ef999e6c39ee, Component.java:779).
   @Test func aLastAppliedLayoutComputeTurningAnimationOffLandsAChangeUnderABox() {
     let tree = LayoutComputeTree(
       container: .box,
@@ -82,14 +80,13 @@ import Testing
         Self.layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: true),
       ])
 
-    let shownWidth = tree.widthShownAfterTheChildWidens()
+    let shown = tree.widthsShownAfterTheChildWidens()
 
-    #expect(shownWidth == LayoutComputeTree.wideWidth)
+    #expect(shown.atTheChange == LayoutComputeTree.wideWidth)
   }
 
-  /// The position LayoutCompute, applied last, calls `setAllowsAnimation(isAnimating())` after a
-  /// measure one turned animation off, so the change animates
-  /// (LayoutComputeOperation.java:273@4cd983e99fe1).
+  /// A position LayoutCompute, applied after a measure one that turned animation off, turns it
+  /// back on (`setAllowsAnimation`, LayoutComputeOperation.java:273@ef999e6c39ee).
   @Test func aLastAppliedLayoutComputeTurningAnimationOnAnimatesAChangeUnderABox() {
     let tree = LayoutComputeTree(
       container: .box,
@@ -98,12 +95,13 @@ import Testing
         Self.layoutCompute(NativeSwiftLayoutComputeType.position, animatesChanges: true),
       ])
 
-    let shownWidth = tree.widthShownAfterTheChildWidens()
+    let shown = tree.widthsShownAfterTheChildWidens()
 
-    #expect(shownWidth == LayoutComputeTree.narrowWidth)
+    #expect(shown.atTheChange == LayoutComputeTree.narrowWidth)
+    #expect(shown.afterTheMotion == LayoutComputeTree.wideWidth)
   }
 
-  /// Only `BoxLayout` runs a child's LayoutComputes (BoxLayout.java:126-191@4cd983e99fe1, the only
+  /// Only `BoxLayout` runs a child's LayoutComputes (BoxLayout.java:126-191@ef999e6c39ee, the only
   /// layout manager calling `applyComputedLayout`); under a Row the same child animates its change.
   @Test func aLayoutComputeUnderARowDoesNotStopAChangeAnimating() {
     let tree = LayoutComputeTree(
@@ -113,13 +111,14 @@ import Testing
         Self.layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: true),
       ])
 
-    let shownWidth = tree.widthShownAfterTheChildWidens()
+    let shown = tree.widthsShownAfterTheChildWidens()
 
-    #expect(shownWidth == LayoutComputeTree.narrowWidth)
+    #expect(shown.atTheChange == LayoutComputeTree.narrowWidth)
+    #expect(shown.afterTheMotion == LayoutComputeTree.wideWidth)
   }
 
-  /// AndroidX skips a LayoutCompute without a bounds array (LayoutComputeOperation.java:226-229), so
-  /// the one applied before it decides whether the change animates.
+  /// AndroidX skips a LayoutCompute without a bounds array (LayoutComputeOperation.java:226-229),
+  /// so the one applied before it decides whether the change animates.
   @Test func aLayoutComputeWithoutABoundsArrayLeavesTheDecisionToTheOneBefore() {
     let tree = LayoutComputeTree(
       container: .box,
@@ -129,9 +128,9 @@ import Testing
           NativeSwiftLayoutComputeType.measure, animatesChanges: true, hasBoundsArray: false),
       ])
 
-    let shownWidth = tree.widthShownAfterTheChildWidens()
+    let shown = tree.widthsShownAfterTheChildWidens()
 
-    #expect(shownWidth == LayoutComputeTree.wideWidth)
+    #expect(shown.atTheChange == LayoutComputeTree.wideWidth)
   }
 
   /// A LayoutCompute of `computeType` that leaves the bounds as they are, its bounds array seeded
@@ -176,23 +175,24 @@ import Testing
   }
 
   /// The width `move` shows `frames` oracle steps after it starts, eased as `width-step100`'s
-  /// 0 -> 16 move.
+  /// first move.
   private static func defaultMotionWidth(
     move: (from: CGFloat, to: CGFloat), framesAfterItsStart frames: Int
   ) throws -> CGFloat {
-    let curve = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
-    let componentID = try #require(curve.expectedBounds.first?.keys.first)
-    let curveFrame = min(widthOracleMoveStartIndex + frames, widthOracleMoveEndIndex)
-    let curveWidth = try #require(curve.expectedBounds[curveFrame][componentID]).width
-    let progress = curveWidth / widthOracleMoveWidth
+    let curve = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.firstMove)
+    let curveWidth = curve.widths[min(frames, curve.widths.count - 1)]
+    let progress = (curveWidth - curve.origin) / (curve.target - curve.origin)
     return move.from + progress * (move.to - move.from)
+  }
+
+  /// Oracle frames from the start of `oracleName`'s first move to `retargetFrame`.
+  private static func framesFromFirstMoveToRetarget(in oracleName: String) throws -> Int {
+    let oracle = try NativeSizeAnimationOracle.load(oracleName)
+    return retargetFrame - (try #require(oracle.firstMotionStartFrame))
   }
 
   /// The frame `width-retarget` and `density-mid` change their target on, mid-animation.
   private static let retargetFrame = 4
-  /// The frame their first move starts on: AndroidX lays the idle write before frame 2 out on 3.
-  private static let firstMoveStartFrame = 3
-  private static let framesFromFirstMoveToRetarget = retargetFrame - firstMoveStartFrame
   /// `width-retarget`'s widths: before the writes, after frame 2's, after frame 4's.
   private static let retargetStartWidth: CGFloat = 0
   private static let retargetFirstWidth: CGFloat = 16
@@ -203,10 +203,6 @@ import Testing
   private static let densityAfterTheChange: CGFloat = 2
   /// The oracle curve's 0.005 px rounding over 16 px, scaled to a move of up to 93 px: < 0.03 px.
   private static let restartTolerance: CGFloat = 0.05
-  /// `width-step100`'s move: 0 -> 16 from frame 3 (index 2), landed by frame 6 (index 5).
-  private static let widthOracleMoveStartIndex = 2
-  private static let widthOracleMoveEndIndex = 5
-  private static let widthOracleMoveWidth: CGFloat = 16
 }
 
 /// A Box or Row container holding one child with LayoutComputes, laid out through the size
@@ -222,10 +218,11 @@ import Testing
   private let container: NativeSizeAnimationLayoutItem
   private let child: NativeSizeAnimationLayoutItem
 
-  /// The reference layout manager a container of `kind` runs.
-  enum ContainerKind {
-    case box
-    case row
+  /// The reference layout manager a container runs, by the component kind the decoder names it
+  /// (NativeSwiftDocumentDecoder.swift `componentKind`).
+  enum ContainerKind: String {
+    case box = "BoxLayout"
+    case row = "RowLayout"
   }
 
   init(container kind: ContainerKind, childComputes: [NativeSwiftLayoutComputeSnapshot]) {
@@ -237,22 +234,24 @@ import Testing
     childNode.heightValue = Self.childHeight
     var containerNode = NativeLayoutNode(
       kind: kind == .box ? .box : .row, componentID: Self.containerID)
-    containerNode.componentKind = kind == .box ? "BoxLayout" : "RowLayout"
+    containerNode.componentKind = kind.rawValue
     child = NativeSizeAnimationLayoutItem(node: childNode)
     container = NativeSizeAnimationLayoutItem(node: containerNode, children: [child])
   }
 
-  /// Lays the child out narrow, widens it and lays it out again at the same time; returns the
-  /// width it shows then: narrow while a motion starts, wide when the change lands.
-  func widthShownAfterTheChildWidens() -> CGFloat {
-    layOut()
+  /// Lays the child out narrow, widens it, and returns the width it shows at that time (narrow
+  /// while a motion starts, wide once landed) and a whole default motion later.
+  func widthsShownAfterTheChildWidens() -> (atTheChange: CGFloat, afterTheMotion: CGFloat) {
+    layOut(atSeconds: 0)
     child.layoutNode.widthValue = Self.wideWidth
-    layOut()
-    return child.frame.width
+    layOut(atSeconds: 0)
+    let atTheChange = child.frame.width
+    layOut(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds)
+    return (atTheChange, child.frame.width)
   }
 
-  private func layOut() {
-    layoutAnimations.beginFrame(at: 0)
+  private func layOut(atSeconds seconds: TimeInterval) {
+    layoutAnimations.beginFrame(at: seconds)
     container.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
     container.layoutAnimations = layoutAnimations
     for item in [container, child] { item.layoutCache.removeAll() }

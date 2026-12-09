@@ -76,9 +76,8 @@ import Testing
     #expect(paint.clip == nil)
   }
 
-  /// An ellipsis lays a text out as lines in `CoreText` (CoreText.java:794-798), which keep their
-  /// laid-out width, and leaves a one-line `TextLayout` as one run (TextLayout.java:511-517), drawn
-  /// whole at its measured width.
+  /// An ellipsis lays a `CoreText` out as lines of their laid-out width (CoreText.java:794-798) and
+  /// leaves a one-line `TextLayout` one run drawn whole (TextLayout.java:511-517).
   @Test func anEllipsizedTextKeepsItsLaidOutLinesInCoreTextAndIsDrawnWholeInTextLayout() {
     let box = BoxChange.grows.box(padding: 0)
     let runWiderThanBothBoxes = Inputs.wideWidth * 2
@@ -142,6 +141,15 @@ import Testing
       return NativeSizeAnimatingText(
         laidOutContent: content(width: laidOutWidth), shownContent: content(width: shownWidth))
     }
+
+    /// The width a host writes to shrink or grow `textWithAHostWidth()`'s box.
+    var writtenTextWidth: Float {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      return switch self {
+      case .shrinks: Documents.narrowerTextBoxWidth
+      case .grows: Documents.widerTextBoxWidth
+      }
+    }
   }
 
   /// The edge of a box an aligned block keeps to.
@@ -162,6 +170,19 @@ import Testing
     func offset(of block: CGRect, from box: CGRect) -> CGFloat {
       position(of: block) - position(of: box)
     }
+
+    /// Whether `ink`'s edge is `box`'s, to `inkEdgeTolerance`.
+    func keeps(_ ink: CGRect, to box: CGRect) -> Bool {
+      abs(offset(of: ink, from: box)) <= NativeSizeAnimatingTextTests.inkEdgeTolerance
+    }
+
+    /// Expects a label to ink, and its ink to keep to this edge of `content`.
+    func expect(
+      ink: CGRect?, keepsTo content: CGRect, sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+      let ink = try #require(ink, "the label inks", sourceLocation: sourceLocation)
+      #expect(keeps(ink, to: content), "ink \(ink) in \(content)", sourceLocation: sourceLocation)
+    }
   }
 
   /// An alignment, and the edge of the shown box the block keeps to under it.
@@ -172,6 +193,12 @@ import Testing
     var testDescription: String { "\(alignment)" }
   }
 
+  /// A glyph's side bearing at 16 pt plus the one-point ink grid; a line of the test texts leaves
+  /// at least 6 pt of its box unfilled, so a misaligned line is further off.
+  static let inkEdgeTolerance: CGFloat = 2
+  /// Label shifts come from bounds that pass through `Float`: one ulp at 100 pt is under 1e-5 pt.
+  static let floatRoundingTolerance: CGFloat = 0.001
+
   /// TextLayout.java:339-353's alignments; justify falls to the switch's default.
   static let alignmentCases: [AlignmentCase] = [
     AlignmentCase(alignment: .left, edge: .left),
@@ -181,6 +208,10 @@ import Testing
     AlignmentCase(alignment: .end, edge: .right),
     AlignmentCase(alignment: .justify, edge: .left),
   ]
+  /// The alignments that name an edge whatever the direction.
+  static let physicalAlignmentCases = alignmentCases.filter {
+    [.left, .center, .right].contains($0.alignment)
+  }
 }
 
 extension NativeSizeAnimatingText {

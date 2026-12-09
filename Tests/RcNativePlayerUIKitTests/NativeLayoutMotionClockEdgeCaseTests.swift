@@ -5,9 +5,8 @@ import Testing
 @_spi(LayoutAnimation) @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
-/// A box's size motion under a document clock that moves, freezes, goes back or is not a number:
-/// system time carries it while the document clock stands still, as AndroidX's `mClock.millis()`
-/// (RemoteComposeView.java:1351@4cd983e99fe1). Expected widths are `width-step100`'s.
+/// Size motion under a moving, frozen, backward or non-finite document clock, carried by system
+/// time while it stands still (RemoteComposeView.java:1351@ef999e6c39ee); `width-step100` widths.
 @MainActor @Suite struct NativeLayoutMotionClockEdgeCaseTests {
   /// A document time well after 0, so a jump back goes back a long way.
   nonisolated private static let laterDocumentSeconds: TimeInterval = 10
@@ -30,7 +29,7 @@ import Testing
       return (documentSeconds, documentSeconds * Self.systemSecondsPerDocumentSecond)
     }
 
-    #expect(Self.widths(widths, match: move.widths), "\(widths)")
+    #expect(sizeAnimationWidths(widths, match: move.widths), "\(widths)")
   }
 
   /// A document clock frozen on every frame, near zero or so far from it that its steps round
@@ -44,7 +43,7 @@ import Testing
       (frozenSeconds, move.seconds(ofStep: step))
     }
 
-    #expect(Self.widths(widths, match: move.widths), "\(widths)")
+    #expect(sizeAnimationWidths(widths, match: move.widths), "\(widths)")
   }
 
   /// A document time repeated by a frame between display frames (an input) moves on the system
@@ -61,7 +60,7 @@ import Testing
         documentSeconds: move.seconds(ofStep: step), systemSeconds: move.seconds(ofStep: step))
     }
 
-    #expect(Self.widths(widths, match: [move.widths[1], move.widths[2]]), "\(widths)")
+    #expect(sizeAnimationWidths(widths, match: [move.widths[1], move.widths[2]]), "\(widths)")
   }
 
   /// A document clock that is not a number and then turns finite far from zero carries the motion
@@ -76,7 +75,8 @@ import Testing
       return (documentSeconds, move.seconds(ofStep: step))
     }
 
-    #expect(Self.widths(widths, match: Array(move.widths.prefix(widths.count))), "\(widths)")
+    #expect(
+      sizeAnimationWidths(widths, match: Array(move.widths.prefix(widths.count))), "\(widths)")
   }
 
   /// A document clock that goes back takes a running motion back with it, then moves on: AndroidX
@@ -94,7 +94,7 @@ import Testing
       )
     }
 
-    #expect(Self.widths(widths, match: documentSteps.map { move.widths[$0] }), "\(widths)")
+    #expect(sizeAnimationWidths(widths, match: documentSteps.map { move.widths[$0] }), "\(widths)")
   }
 
   /// A document clock far from zero, as an epoch clock, times motions by its steps.
@@ -106,12 +106,11 @@ import Testing
       (move.seconds(ofStep: step, after: Self.epochDocumentSeconds), move.seconds(ofStep: step))
     }
 
-    #expect(Self.widths(widths, match: move.widths), "\(widths)")
+    #expect(sizeAnimationWidths(widths, match: move.widths), "\(widths)")
   }
 
-  /// A document clock that jumps so far that motion time loses its millisecond precision lands a
-  /// running motion, as a jump past its end does (`clock-jump-mid` oracle); later motions run on
-  /// the system clock while the document clock stays there.
+  /// A clock jump past millisecond precision lands a running motion, as one past its end does
+  /// (`clock-jump-mid`); later motions run on the system clock while the document clock stays.
   @Test(arguments: [0, -TimeInterval.greatestFiniteMagnitude])
   func aClockJumpPastMillisecondPrecisionLandsTheMotion(initialSeconds: TimeInterval) throws {
     let firstMove = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.firstMove)
@@ -128,7 +127,7 @@ import Testing
     }
 
     #expect(landedWidth == firstMove.target)
-    #expect(Self.widths(nextWidths, match: secondMove.widths), "\(nextWidths)")
+    #expect(sizeAnimationWidths(nextWidths, match: secondMove.widths), "\(nextWidths)")
   }
 
   /// A document clock that is not a number or infinite after a finite frame moves motions by the
@@ -142,13 +141,7 @@ import Testing
       (documentSeconds, move.seconds(ofStep: step))
     }
 
-    #expect(Self.widths(widths, match: move.widths), "\(widths)")
-  }
-
-  /// Whether `shown` is `expected`, width for width, to the oracles' rounding.
-  private static func widths(_ shown: [CGFloat], match expected: [CGFloat]) -> Bool {
-    shown.count == expected.count
-      && zip(shown, expected).allSatisfy { abs($0 - $1) <= sizeAnimationBoundsTolerance }
+    #expect(sizeAnimationWidths(widths, match: move.widths), "\(widths)")
   }
 }
 

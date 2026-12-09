@@ -86,9 +86,8 @@ import Testing
     #expect(tree.hostAsksForFrames)
   }
 
-  /// AndroidX stops at a component no container lays out. A frame cannot tell a removed view from
-  /// one its layout has not reached yet, so the frame after the removal may still ask for one more;
-  /// that one begins asking for none. The clock stands still, so only the removal stops the frames.
+  /// AndroidX stops at a component no container lays out; on a still clock, frame demand ends by
+  /// the second frame after the removal: the first cannot tell a removed view from one not reached.
   @Test func removingTheOnlyMovingChildStopsFrameDemandByTheSecondFrame() {
     let tree = FillingChildTree()
     tree.startMotion(to: Self.wideWidth)
@@ -335,9 +334,8 @@ import Testing
     #expect(tree.frameDemandChanges == [true, false])
   }
 
-  /// Known limitation, not the spec: a root width change lands at once even when the root height
-  /// follows the document, while AndroidX animates a root resize (RemoteComposeView.java:1288
-  /// @449a15fdeb68). Change it when root resize animation lands.
+  /// Known limitation, not the spec: a root width change lands at once, while AndroidX animates a
+  /// root resize (RemoteComposeView.java:1288@449a15fdeb68). Change it when that lands.
   @Test func aRootWidthChangeLandsAtOnceWhenTheRootHeightFollowsTheDocument() throws {
     let tree = FillingChildTree(containerFillsTheRoot: true)
     let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)

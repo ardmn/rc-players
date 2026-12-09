@@ -140,10 +140,8 @@ enum NativeSizeAnimationTestDocuments {
   static let stateIndexVariableID = 572
   static let stateIndexName = "branch"
 
-  /// Box `NativeTestDocuments.boxID` as wide as the float named `sizeAnimationHostValueName`
-  /// (the oracle documents' write, `initialWidth` until then), beside a StateLayout whose branch
-  /// the integer named `stateIndexName` picks, branch `i` a square of side `branchSides[i]`: a
-  /// branch switch rebuilds the AppKit view tree.
+  /// Box `boxID`, as wide as the oracle write (`initialWidth` until then), beside a StateLayout
+  /// whose branch `i`, picked by `stateIndexName`, is a square of side `branchSides[i]`.
   static func boxBesideAStateLayout(
     initialWidth: Float, branchSides: [Float] = stateBranchSides
   ) -> Data {
@@ -187,10 +185,19 @@ enum NativeSizeAnimationTestDocuments {
   static let textID = 12
   static let textStringID = 574
   static let wrappingText = "MMMM MMMM MMMM MMMM"
+  /// Four Hebrew words, as `wrappingText` four Latin ones.
+  static let rightToLeftWrappingText = "שלום שלום שלום שלום"
+  /// One Hebrew word: a one run narrower than `narrowerTextBoxWidth`.
+  static let rightToLeftWord = "שלום"
+  /// A width narrower than `initialMeasuredBoxWidth`, where `wrappingText` takes a word a line.
+  static let narrowerTextBoxWidth: Float = 40
+  /// A width wider than `initialMeasuredBoxWidth`, still inside the document.
+  static let widerTextBoxWidth = Float(sizeAnimationDocumentSize.width)
+  /// The padding on every side of a padded text: any that leaves its lines room.
+  static let textPadding: Float = 7
 
-  /// Text `textID` (`NativeTestWire.text`'s style), aligned as `alignment` says, overflowing as
-  /// `overflow` says on at most `maximumLines` lines, as wide as the float named
-  /// `measuredBoxWidthName` and `textBoxHeight` tall, `padding` inside that on every side.
+  /// Text `textID` showing `text` in `alignment` and `overflow` on up to `maximumLines` lines, as
+  /// wide as `measuredBoxWidthName` and `textBoxHeight` tall, with `padding` on every side.
   static func textWithAHostWidth(
     alignment: NativeSwiftTextAlignment = .left, overflow: Int = NativeSwiftTextOverflow.clip,
     maximumLines: Int = wrappingTextLines, text: String = wrappingText, padding: Float = 0

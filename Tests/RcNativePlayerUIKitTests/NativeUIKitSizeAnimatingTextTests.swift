@@ -11,6 +11,8 @@
   /// and clipped to the box it animates through; the UIKit labels do the same, as on AppKit.
   @MainActor @Suite struct NativeUIKitSizeAnimatingTextTests {
     typealias Documents = NativeSizeAnimationTestDocuments
+    typealias TextCases = NativeSizeAnimatingTextTests
+    typealias BoxChange = NativeSizeAnimatingTextTests.BoxChange
 
     /// An autosized `CoreText` is measured as lines (CoreText.java:718-756), so the UIKit style
     /// treats autosize as a property that forces lines, as AppKit's does.
@@ -49,22 +51,115 @@
       // TextLayout centres the block by half the content width it does not fill.
       let centringShift = (text.midAnimation.textBox.width - text.settled.textBox.width) / 2
       let shift = text.midAnimation.label.minX - text.settled.label.minX
-      #expect(abs(shift - centringShift) <= sizeAnimationBoundsTolerance, "shift \(shift)")
+      #expect(abs(shift - centringShift) <= TextCases.floatRoundingTolerance, "shift \(shift)")
       let clip = try #require(text.midAnimation.clip, "the text clips to its animated box")
       #expect(clip == CGRect(origin: .zero, size: text.midAnimation.textBox.size))
       #expect(text.settled.clip == nil, "settled text clips to its label only")
+    }
+
+    /// Wrapped lines keep to their aligned edge of the box they animate through, by the alignment
+    /// value alone (TextLayout.java:339-353@ef999e6c39ee).
+    @Test(arguments: TextCases.alignmentCases, BoxChange.allCases)
+    func sizeAnimatingLinesKeepToTheirAlignedEdgeOfTheAnimatedBox(
+      _ alignment: TextCases.AlignmentCase, change: BoxChange
+    ) async throws {
+      let text = try await UIKitResizingText.frames(
+        of: Documents.textWithAHostWidth(alignment: alignment.alignment),
+        resizedTo: change.writtenTextWidth)
+
+      try expectLines(of: text, keepTo: alignment.edge)
+    }
+
+    /// AndroidX picks the edge by the alignment value alone, not the text's direction
+    /// (TextLayout.java:339-353@ef999e6c39ee): right-to-left lines keep to the same edge.
+    @Test(arguments: TextCases.alignmentCases, BoxChange.allCases)
+    func rightToLeftSizeAnimatingLinesKeepToTheEdgeTheirAlignmentNames(
+      _ alignment: TextCases.AlignmentCase, change: BoxChange
+    ) async throws {
+      let text = try await UIKitResizingText.frames(
+        of: Documents.textWithAHostWidth(
+          alignment: alignment.alignment, text: Documents.rightToLeftWrappingText),
+        resizedTo: change.writtenTextWidth)
+
+      try expectLines(of: text, keepTo: alignment.edge)
+    }
+
+    /// Under a right-to-left host, left, centre and right still name the edge AndroidX aligns the
+    /// lines to (TextLayout.java:339-353@ef999e6c39ee).
+    @Test(arguments: TextCases.physicalAlignmentCases, BoxChange.allCases)
+    func rightToLeftHostKeepsLinesToThePhysicalEdgeTheirAlignmentNames(
+      _ alignment: TextCases.AlignmentCase, change: BoxChange
+    ) async throws {
+      let text = try await UIKitResizingText.frames(
+        of: Documents.textWithAHostWidth(
+          alignment: alignment.alignment, text: Documents.rightToLeftWrappingText),
+        resizedTo: change.writtenTextWidth, hostDirection: .forceRightToLeft)
+
+      try expectLines(of: text, keepTo: alignment.edge)
+    }
+
+    /// AndroidX draws a one run at `px` 0 for start and `contentW - mTextW` for end whatever the
+    /// direction (TextLayout.java:339-353@ef999e6c39ee), so under a right-to-left host too.
+    @Test(arguments: TextCases.alignmentCases.filter { [.start, .end].contains($0.alignment) })
+    func aRightToLeftOneRunKeepsToTheEdgeItsStartOrEndAlignmentNames(
+      _ alignment: TextCases.AlignmentCase
+    ) async throws {
+      let text = try await UIKitResizingText.frames(
+        of: Documents.textWithAHostWidth(
+          alignment: alignment.alignment, maximumLines: 1, text: Documents.rightToLeftWord),
+        resizedTo: Documents.widerTextBoxWidth, hostDirection: .forceRightToLeft)
+
+      try #require(text.midAnimation.textBox.width != text.settled.textBox.width, "it animates")
+      try alignment.edge.expect(ink: text.midAnimation.ink, keepsTo: text.midAnimation.content)
+    }
+
+    /// Expects `text`'s box to animate and its lines' ink to keep to `edge` of the content box
+    /// mid-animation and once settled.
+    private func expectLines(
+      of text: UIKitResizingText, keepTo edge: TextCases.AlignedEdge,
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+      try #require(
+        text.midAnimation.textBox.width != text.settled.textBox.width, "the box animates",
+        sourceLocation: sourceLocation)
+      for frame in [text.midAnimation, text.settled] {
+        try edge.expect(ink: frame.ink, keepsTo: frame.content, sourceLocation: sourceLocation)
+      }
+    }
+
+    /// AndroidX aligns a padded text inside its padding and clips it to its content box there
+    /// (TextLayout.java:321-323, 339-361).
+    @Test(arguments: BoxChange.allCases)
+    func aPaddedSizeAnimatingTextIsAlignedAndClippedInItsContentBox(change: BoxChange)
+      async throws
+    {
+      let padding = CGFloat(Documents.textPadding)
+      let text = try await UIKitResizingText.frames(
+        of: Documents.textWithAHostWidth(alignment: .right, padding: Documents.textPadding),
+        resizedTo: change.writtenTextWidth, padding: padding)
+      let unpadded = try await UIKitResizingText.frames(
+        of: Documents.textWithAHostWidth(alignment: .right), resizedTo: change.writtenTextWidth)
+
+      withKnownIssue("UIKit lays a text out across its padding: tracked separately") {
+        #expect(text.settled.label.width == unpadded.settled.label.width - 2 * padding)
+        for frame in [text.midAnimation, text.settled] {
+          try TextCases.AlignedEdge.right.expect(ink: frame.ink, keepsTo: frame.content)
+        }
+        #expect(text.midAnimation.clip == text.midAnimation.content)
+      }
     }
 
     /// AndroidX keeps a right-aligned text's block at the right edge of a box growing around it
     /// and clips it to that box (TextLayout.java:339-361).
     @Test func aGrowingRightAlignedTextKeepsToTheRightEdgeOfItsAnimatedBox() async throws {
       let text = try await UIKitResizingText.frames(
-        of: Documents.textWithAHostWidth(alignment: .right), resizedTo: Self.grownWidth)
+        of: Documents.textWithAHostWidth(alignment: .right), resizedTo: Documents.widerTextBoxWidth)
 
       #expect(text.midAnimation.textBox.width < text.settled.textBox.width, "the box grows")
       let shift = text.midAnimation.label.maxX - text.settled.label.maxX
       let shownWidthShortfall = text.midAnimation.textBox.width - text.settled.textBox.width
-      #expect(abs(shift - shownWidthShortfall) <= sizeAnimationBoundsTolerance, "shift \(shift)")
+      #expect(
+        abs(shift - shownWidthShortfall) <= TextCases.floatRoundingTolerance, "shift \(shift)")
       let clip = try #require(text.midAnimation.clip, "the text clips to its animated box")
       #expect(clip == CGRect(origin: .zero, size: text.midAnimation.textBox.size))
     }
@@ -131,16 +226,17 @@
       #expect(mid.textBox.width < settled.textBox.width, "the intrinsic box is still growing")
       #expect(mid.clip == CGRect(origin: .zero, size: mid.textBox.size))
     }
-
-    /// Wider than `Documents.initialMeasuredBoxWidth`, and still inside the document.
-    private static let grownWidth = Float(sizeAnimationDocumentSize.width)
   }
 
   /// `Documents.textID` and its label, as one frame shows them.
   private struct UIKitTextFrames {
     /// The text component view's frame.
     let textBox: CGRect
+    /// The text's content box in its own coordinates: its bounds inside its padding.
+    let content: CGRect
     let label: CGRect
+    /// The columns the label inks, in the text's coordinates; nil when it inks none.
+    let ink: CGRect?
     /// The label's mask in the text's coordinates, or nil when it is unmasked.
     let clip: CGRect?
   }
@@ -152,32 +248,51 @@
     let midAnimation: UIKitTextFrames
     let settled: UIKitTextFrames
 
-    /// Opens `document` without a window, writes `width` to the float named
-    /// `measuredBoxWidthName`, renders `textWidthWriteFrame`, and reads the text on
-    /// `textMidAnimationFrame` and once settled.
-    @MainActor static func frames(of document: Data, resizedTo width: Float) async throws
-      -> UIKitResizingText
-    {
+    /// Opens `document` (its text `padding` inside its box) without a window in `hostDirection`,
+    /// writes `width` on `textWidthWriteFrame`, and reads it mid-animation and once settled.
+    @MainActor static func frames(
+      of document: Data, resizedTo width: Float, padding: CGFloat = 0,
+      hostDirection: UISemanticContentAttribute = .unspecified
+    ) async throws -> UIKitResizingText {
       let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
         documentBytes: document)
+      try player.shownDocumentView().semanticContentAttribute = hostDirection
+      player.layoutIfNeeded()
 
       try await player.writeHostValue(width, named: Documents.measuredBoxWidthName)
       try await player.renderSixtyHertzFrame(Documents.textWidthWriteFrame)
-      let midAnimation = try await player.textFrames(atFrame: Documents.textMidAnimationFrame)
-      let settled = try await player.textFrames(atFrame: SizeAnimationFrameClock.settledFrame)
+      let midAnimation = try await player.textFrames(
+        atFrame: Documents.textMidAnimationFrame, padding: padding)
+      let settled = try await player.textFrames(
+        atFrame: SizeAnimationFrameClock.settledFrame, padding: padding)
       return UIKitResizingText(midAnimation: midAnimation, settled: settled)
     }
   }
 
   extension RemoteComposeNativePlayerView {
-    /// Renders 60 Hz frame `frame` and reads `Documents.textID` and its label there.
-    fileprivate func textFrames(atFrame frame: Int) async throws -> UIKitTextFrames {
+    /// Renders 60 Hz frame `frame` and reads `Documents.textID`, `padding` inside its box, and its
+    /// label there.
+    fileprivate func textFrames(atFrame frame: Int, padding: CGFloat = 0) async throws
+      -> UIKitTextFrames
+    {
       try await renderSixtyHertzFrame(frame)
       let text = try #require(componentView(showing: NativeSizeAnimationTestDocuments.textID))
       let label = try #require(text.subviews.lazy.compactMap { $0 as? NativeTextLabel }.first)
       return UIKitTextFrames(
-        textBox: text.frame, label: label.frame,
+        textBox: text.frame,
+        content: CGRect(origin: .zero, size: text.frame.size).insetBy(dx: padding, dy: padding),
+        label: label.frame, ink: try Self.ink(of: label),
         clip: label.layer.mask.map { label.convert($0.frame, to: text) })
+    }
+
+    /// The columns `label` inks, in its superview's coordinates; nil when it inks none.
+    private static func ink(of label: NativeTextLabel) throws -> CGRect? {
+      let ink = try DrawnInk.columns(size: label.bounds.size) { context in
+        UIGraphicsPushContext(context)
+        label.drawText(in: label.bounds)
+        UIGraphicsPopContext()
+      }
+      return ink?.offsetBy(dx: label.frame.minX, dy: label.frame.minY)
     }
   }
 #endif

@@ -73,12 +73,12 @@
 
       let expectedWidths = try Self.oracleBoxWidths(of: oracle)
       #expect(
-        Self.widths(shownWidths, match: expectedWidths),
+        sizeAnimationWidths(shownWidths, match: expectedWidths),
         "expected \(expectedWidths), shown \(shownWidths)")
     }
 
-    /// The views of a tree a StateLayout switch replaces mid-motion stay for the cross-fade but hand
-    /// their motion over: laid out again on every later frame, none of them moves.
+    /// The views a StateLayout switch replaces mid-motion stay for the cross-fade but hand their
+    /// motion over: laid out again on every later frame, none of them moves.
     @Test func theViewsKeptForAStateLayoutCrossFadeNoLongerMove() throws {
       let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
 
@@ -88,8 +88,7 @@
     }
 
     /// Across a StateLayout switch mid-motion the host asks for frames exactly while the oracle's
-    /// next frame, each write on its own frame, shows other bounds: the new branch's views show
-    /// their first layout at once, so the switch starts no motion of its own.
+    /// next frame differs: the new branch shows its first layout at once, starting no motion.
     @Test func aStateLayoutSwitchMidMotionAsksForFramesExactlyWhileTheOraclesNextFrameDiffers()
       throws
     {
@@ -110,9 +109,8 @@
       let requestsFrames: [Bool]
     }
 
-    /// Plays `oracle`'s writes on `boxBesideAStateLayout` with branches of one size, so only the box
-    /// moves, switching the branch `framesIntoTheMotionBeforeARebuild` into its motion; lays every
-    /// view out again each frame, as AppKit may while the replaced tree is still in the window.
+    /// Plays `oracle` beside same-size StateLayout branches, switching branch mid-motion and laying
+    /// every view out again each frame, as AppKit may while the old tree is in the window.
     private static func playStateLayoutSwitchMidMotion(
       of oracle: NativeSizeAnimationOracle
     ) throws -> StateLayoutSwitchRun {
@@ -148,7 +146,7 @@
         requestsFrames: requestsFrames)
     }
 
-    /// Oracle frames from the write that starts a motion to a rebuild inside it: any before it ends.
+    /// Oracle frames from the write starting a motion to a rebuild inside it: any before it ends.
     private static let framesIntoTheMotionBeforeARebuild = 2
 
     /// `oracle`'s box width on each frame, each write on its own frame.
@@ -156,12 +154,6 @@
       try oracle.expectedBoundsWithWritesOnTheirOwnFrame.map {
         try #require($0[NativeTestDocuments.boxID]).width
       }
-    }
-
-    /// Whether `shown` has a width within the oracles' rounding of each of `expected`.
-    private static func widths(_ shown: [CGFloat], match expected: [CGFloat]) -> Bool {
-      shown.count == expected.count
-        && zip(expected, shown).allSatisfy { abs($0 - $1) <= sizeAnimationBoundsTolerance }
     }
 
     /// For each frame of `frames`, whether the next one differs from it; false for the last.
@@ -182,10 +174,6 @@
       let frames: [(bounds: [Int: CGRect], requestsFrames: Bool)]
 
       var bounds: [[Int: CGRect]] { frames.map(\.bounds) }
-      var frameCount: Int { frames.count }
-
-      /// Whether the view asked for another frame after showing 1-based frame `frame`.
-      func asksForAnotherFrame(after frame: Int) -> Bool { frames[frame - 1].requestsFrames }
     }
 
     /// Plays `oracle` as a host that writes named values does: each write goes to the session,

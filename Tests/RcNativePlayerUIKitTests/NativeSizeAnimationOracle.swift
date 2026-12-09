@@ -49,9 +49,8 @@ struct NativeSizeAnimationOracle {
     expectedBounds.indices.map { frame in expectedBounds[min(frame + 1, expectedBounds.count - 1)] }
   }
 
-  /// The 1-based frame each host input applies on: a frame late while settled (two equal frames),
-  /// as AndroidX updates variables after layout (CoreDocument.java:103@4cd983e99fe1), and on its own
-  /// frame mid-motion, as `width-retarget` and `density-mid` show.
+  /// The 1-based frame each input applies on: a frame late while settled, as AndroidX updates
+  /// variables after layout (CoreDocument.java:103@ef999e6c39ee), and on its own frame mid-motion.
   var inputFramesAsAndroidXAppliesThem: [Int: Int] {
     var appliedFrames: [Int: Int] = [:]  // lint-ok: filled through its subscript below
     var settledFrame = 0
@@ -176,8 +175,8 @@ struct NativeSizeAnimationHostSteps {
   var unrelatedFrameBefore: Int?
   /// The host clock by frame (from 1) and oracle clock; nil reads the oracle's clock.
   var hostClock: ((_ frame: Int, _ oracleClockSeconds: TimeInterval) -> TimeInterval)?
-  /// Applies each input on the frame AndroidX applied it on (`inputFramesAsAndroidXAppliesThem`), so
-  /// the oracle's frames line up with this player's; false applies every input on its own frame.
+  /// Applies each input on AndroidX's frame for it (`inputFramesAsAndroidXAppliesThem`), so the
+  /// oracle's frames line up with this player's; false applies every input on its own frame.
   var writesWhileIdleLandAFrameLate = true
   /// Reports each density change to the animations as the host's own (`hostLaidOutRoot`), as a
   /// host whose display density changed does; by default only the session reads it.
@@ -367,6 +366,12 @@ func sizeAnimationMismatches(
 
 /// The oracles round AndroidX's float bounds to two decimals: a correct frame is off by <= 0.005 px.
 let sizeAnimationBoundsTolerance: CGFloat = 0.01
+
+/// Whether `shown` is `expected`, width for width, to the oracles' rounding.
+func sizeAnimationWidths(_ shown: [CGFloat], match expected: [CGFloat]) -> Bool {
+  shown.count == expected.count
+    && zip(shown, expected).allSatisfy { abs($0 - $1) <= sizeAnimationBoundsTolerance }
+}
 
 /// The oracle of one width change animating over the default spec, frames 100 ms apart.
 let sizeAnimationWidthOracle = "width-step100"
