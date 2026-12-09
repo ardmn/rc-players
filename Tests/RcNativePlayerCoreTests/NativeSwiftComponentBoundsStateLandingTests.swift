@@ -21,9 +21,9 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// With animations off a new target mid-motion shows at once; AndroidX plays the old motion on
-  /// (Component.java:776-821) and no oracle covers this case.
-  @Test func withAnimationsOffANewTargetMidAnimationShowsAtOnce() {
+  /// Under Reduce Motion (animations off) a new target mid-motion shows at once, honouring the
+  /// setting where AndroidX plays the old motion on (Component.java:776-821; design 4.3).
+  @Test func underReduceMotionANewTargetMidAnimationShowsAtOnce() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
     host.animatedViews.animationsEnabled = false
