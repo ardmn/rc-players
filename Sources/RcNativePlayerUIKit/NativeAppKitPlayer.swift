@@ -1994,11 +1994,14 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   }
 
   /// Marks every view above a moving one for layout: a container whose own size holds still
-  /// would otherwise not place its moving child again. O(moving views x depth).
+  /// would otherwise not place its moving child again. Each container once: O(moving views +
+  /// their containers).
   private func layoutContainersOfMovingViews() {
+    var marked: Set<ObjectIdentifier> = []
     layoutAnimations?.forEachMovingView { view in
       var container = (view as? NSView)?.superview
-      while let next = container, next !== self {
+      // Everything above a container marked in this pass is marked already.
+      while let next = container, next !== self, marked.insert(ObjectIdentifier(next)).inserted {
         next.needsLayout = true
         container = next.superview
       }
