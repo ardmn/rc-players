@@ -4,6 +4,9 @@ import Foundation
 /// same point as every other draw value. Colour words are literal ARGB unless its bit is set in
 /// `colorRegister`, in which case they are colour IDs to look up.
 struct ParsedGradient {
+  /// How many colour words the register can mark as colour ids: its low sixteen bits.
+  static let maximumColorIDs = 16
+
   var kind: Int
   var colorWords: [Int]
   var colorRegister: Int
@@ -86,4 +89,55 @@ struct ParsedPaint {
   /// said, which leaves the renderer's default in place.
   var filterQuality: Int?
   var textSize: UInt32 = Float(16).bitPattern
+}
+
+/// Where a draw command reads values, so a reference added to a command is found in one place.
+enum ParsedPaintInputSlot: CaseIterable {
+  case geometry, paintScalars, paintColors, gradient, shaderMatrix, path, image, imageDescription
+  case text, offscreenTarget
+}
+
+extension ParsedDrawCommand {
+  /// A visitor over the value ids the command reads when it resolves, slot by slot.
+  func forEachPaintInput(matrices: [Int: ParsedMatrixExpression], _ body: (Int) -> Void) {
+    func words(_ floatWords: [UInt32]) {
+      for floatWord in floatWords {
+        if let inputID = NativeSwiftFloatExpression.referenceID(floatWord) { body(inputID) }
+      }
+    }
+    func visit(_ match: Int) -> Bool {
+      body(match)
+      return false
+    }
+    for slot in ParsedPaintInputSlot.allCases {
+      switch slot {
+      case .geometry: words(self.words)
+      case .paintScalars: words([paint.textSize, paint.strokeWidth, alphaWord ?? paint.alpha])
+      case .paintColors: [paint.colorID, paint.colorFilterID].compactMap { $0 }.forEach(body)
+      case .gradient:
+        guard let gradient = paint.gradient else { continue }
+        words(gradient.coordinateWords + gradient.stopWords)
+        for (index, word) in gradient.colorWords.enumerated()
+        where index < ParsedGradient.maximumColorIDs && gradient.colorRegister & (1 << index) != 0 {
+          body(word)
+        }
+      case .shaderMatrix:
+        if let matrixID = paint.shaderMatrixID, let matrix = matrices[matrixID] {
+          words(matrix.words)
+        }
+      case .path: _ = path?.references(where: visit)
+      case .image:
+        if let image { words(image.source + image.destination + [image.scaleFactor]) }
+      case .imageDescription:
+        if let image, image.contentDescriptionID != 0 { body(image.contentDescriptionID) }
+      case .text: if let textID { body(textID) }
+      case .offscreenTarget:
+        guard let target = offscreenTarget else { continue }
+        if target.bufferComponentID != NativeSwiftComponentOffscreenBuffer.activeComponent {
+          body(target.bufferComponentID)
+        }
+        if let capturedID = target.capturedComponentID, capturedID > 0 { body(capturedID) }
+      }
+    }
+  }
 }

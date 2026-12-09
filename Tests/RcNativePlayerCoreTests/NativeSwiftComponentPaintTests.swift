@@ -218,6 +218,89 @@ import Testing
     #expect(paint == (try Self.fullResolutionPaint(session)))
   }
 
+  /// Shown widths whose product with a scale rounds differently from the laid-out one.
+  @Test(arguments: [Float(58.28853), 76.82935])
+  func aStepReadsTheOperandAsItWasBeforeALaterStepWroteIt(shownWidth: Float) throws {
+    let scaleID = 72
+    let productID = 73
+    let (scaleAtRead, scaleWrittenLater): (Float, Float) = (3, 5)
+    let session = try Self.laidOutSession(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.floatExpression(scaleID, [.literal(scaleAtRead)])
+        document.floatExpression(
+          productID, [.variable(Self.boxWidthID), .variable(scaleID), .multiply])
+        document.floatExpression(scaleID, [.literal(scaleWrittenLater)])
+      },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: productID)
+        canvas.drawRect(widthFrom: scaleID)
+      })
+    let shownBox = NativeSwiftMeasuredSize(width: shownWidth, height: Self.laidOut.height)
+
+    let paint = try Self.shownPaint(session, boxAt: shownBox)
+
+    #expect(Self.rectWidths(paint) == [shownWidth * scaleAtRead, scaleWrittenLater])
+    #expect(paint == (try Self.fullResolutionPaint(session, boxAt: shownBox)))
+  }
+
+  @Test func aPathPickedByTheWidthIsThePathOfTheShownWidth() throws {
+    // Each path ends at the width that picks it.
+    let (laidOutEnd, shownEnd) = (Self.laidOut.width, Self.shownWidth)
+    let session = try Self.laidOutSession(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.pathData(Int(Self.laidOut.width), lineTo: laidOutEnd)
+        document.pathData(Int(Self.shownWidth), lineTo: shownEnd)
+      },
+      canvas: { $0.drawPath(selectedBy: Self.boxWidthID) })
+
+    let paint = try Self.shownPaint(session)
+
+    let lineEnds = paint.compactMap { $0.path.last?.values.last }
+    #expect(lineEnds == [shownEnd])
+    #expect(paint == (try Self.fullResolutionPaint(session)))
+  }
+
+  @Test func aBitmapDescribedByTheWidthIsDescribedByTheShownWidth() throws {
+    let bitmapID = 50
+    let descriptionID = 91
+    let session = try Self.laidOutSession(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.textFromFloat(descriptionID, .variable(Self.boxWidthID))
+        document.componentOffscreenBuffer(bitmapID)
+      },
+      canvas: {
+        $0.drawBitmap(bitmapID, right: .literal(Self.shownWidth), describedBy: descriptionID)
+      })
+
+    let paint = try Self.shownPaint(session)
+
+    let descriptions = paint.compactMap { $0.image?.contentDescription }
+    #expect(descriptions == ["\(Int(Self.shownWidth))"])
+    #expect(paint == (try Self.fullResolutionPaint(session)))
+  }
+
+  @Test func stepsReadingTheWidthThatNoCanvasReadsAreNotReplayed() throws {
+    let unreadCounts = [0, 100]
+    let replayedSteps = try unreadCounts.map { unreadCount in
+      try Self.laidOutSession(
+        values: { document in
+          document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+          let firstUnreadID = 200
+          for unreadID in firstUnreadID..<(firstUnreadID + unreadCount) {
+            document.floatExpression(
+              unreadID, [.variable(Self.boxWidthID), .literal(2), .multiply])
+          }
+        },
+        canvas: { $0.drawRect(widthFrom: Self.boxWidthID) }
+      ).document.componentPaintPlan.steps.count
+    }
+
+    #expect(replayedSteps == [0, 0])
+  }
+
   @Test func paintingTheShownSizeLeavesTheSessionAsLaidOut() throws {
     let formattedID = 72
     let doubledID = 91
@@ -548,7 +631,7 @@ extension Writer {
   }
 
   /// Draws the component whose id `[valueID]` holds into `bitmapID`, then returns to the canvas.
-  fileprivate func capture(componentNamedBy valueID: Int, into bitmapID: Int) {
+  func capture(componentNamedBy valueID: Int, into bitmapID: Int) {
     let mainCanvas = NativeSwiftDrawToBitmapID.mainCanvas
     u8(NativeSwiftWireOpcode.drawToBitmap).int(bitmapID)
       .int(NativeSwiftDrawToBitmapMode.componentID).int(valueID)

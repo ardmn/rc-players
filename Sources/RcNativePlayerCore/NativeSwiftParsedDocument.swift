@@ -134,64 +134,116 @@ enum ParsedResolutionStep {
 /// What `paintCommands` reruns at shown sizes, as AndroidX re-evaluates only dirty operations
 /// (eea249910d72 CoreDocument.java:2298-2308).
 struct ParsedComponentPaintPlan {
-  /// The steps reading a reached value, and every writer of one so the last writer still wins, in
-  /// wire order; empty when no canvas reads a reached value.
+  /// The positions in `resolutionSteps` of the steps writing an id that both a ComponentValue
+  /// reaches and a canvas reads through steps, in wire order; empty when no canvas reads one.
+  let stepIndices: [Int]
+  /// The steps at `stepIndices`.
   let steps: [ParsedResolutionStep]
+  /// For each of `steps`, the inputs neither a ComponentValue nor an earlier plan step writes:
+  /// the frame records their values where the step reads them, and the pass feeds them back.
+  let recordedInputIDs: [[Int]]
+  /// The recorded inputs no plan step writes, restored before the canvases resolve.
+  let inputOnlyIDs: [Int]
   /// The canvases whose commands read a reached value.
   let nodes: [ParsedNode]
   /// The component ids of `nodes`.
   let nodeIDs: Set<Int>
-  /// The ids the pass writes, the bindings' and the steps' outputs, so it restores only those.
+  /// The ids the bindings and the steps write, so the pass restores only those.
   let writtenIDs: [Int]
 
+  /// The plan for `canvases`, whose commands read `canvasInputIDs`; `stepInputIDs` lists each
+  /// step's `forEachInputID`. O(steps + reads).
   init(
-    componentValues: [ParsedComponentValue], steps: [ParsedResolutionStep],
-    reaching reached: Set<Int>, canvases nodes: [ParsedNode]
+    componentValues: [ParsedComponentValue], steps allSteps: [ParsedResolutionStep],
+    stepInputIDs: [[Int]], reaching reached: Set<Int>, canvases nodes: [ParsedNode],
+    canvasInputIDs: Set<Int>
   ) {
     self.nodes = nodes
     nodeIDs = Set(nodes.map(\.componentID))
     guard !nodes.isEmpty else {
-      self.steps = []
-      writtenIDs = []
+      (stepIndices, steps, recordedInputIDs, inputOnlyIDs, writtenIDs) = ([], [], [], [], [])
       return
     }
-    // A step reading a reached id writes one, so this keeps the readers as well as the writers.
-    self.steps = steps.filter { step in
-      var writesReached = false
-      step.forEachOutputID { outputID, _ in
-        writesReached = writesReached || reached.contains(outputID)
+    let readByCanvases = Self.closure(
+      of: canvasInputIDs, through: Self.writers(of: allSteps), reading: stepInputIDs)
+    stepIndices = allSteps.indices.filter { index in
+      var feedsACanvas = false
+      allSteps[index].forEachOutputID { outputID, _ in
+        let movesARead = reached.contains(outputID) && readByCanvases.contains(outputID)
+        feedsACanvas = feedsACanvas || movesARead
       }
-      return writesReached
+      return feedsACanvas
     }
+    steps = stepIndices.map { allSteps[$0] }
     var written = Set(componentValues.map(\.valueID))
-    for step in self.steps { step.forEachOutputID { outputID, _ in written.insert(outputID) } }
+    var recorded: [[Int]] = []
+    for (stepIndex, step) in zip(stepIndices, steps) {
+      recorded.append(Array(Set(stepInputIDs[stepIndex]).subtracting(written)))
+      step.forEachOutputID { outputID, _ in written.insert(outputID) }
+    }
+    recordedInputIDs = recorded
+    inputOnlyIDs = Array(Set(recorded.joined()).subtracting(written))
     writtenIDs = Array(written)
+  }
+
+  /// Each step's `forEachInputID`, by position. O(steps + reads).
+  static func inputIDs(
+    of steps: [ParsedResolutionStep], idLists: [Int: [Int]],
+    matrices: [Int: ParsedMatrixExpression], dataMaps: [Int: [String: (type: Int, valueID: Int)]]
+  ) -> [[Int]] {
+    steps.map { step in
+      var inputIDs: [Int] = []
+      step.forEachInputID(idLists: idLists, matrices: matrices, dataMaps: dataMaps) {
+        inputIDs.append($0)
+      }
+      return inputIDs
+    }
   }
 
   /// The ids a ComponentValue moves: its own, and the outputs of every step reading a moved id.
   /// O(steps + reads).
   static func reachedValueIDs(
     componentValues: [ParsedComponentValue], steps: [ParsedResolutionStep],
-    idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression],
-    dataMaps: [Int: [String: (type: Int, valueID: Int)]]
+    stepInputIDs: [[Int]]
   ) -> Set<Int> {
-    var reached = Set(componentValues.map(\.valueID))
-    guard !reached.isEmpty else { return [] }
     var readersByInputID: [Int: [Int]] = [:]
-    for (index, step) in steps.enumerated() {
-      step.forEachInputID(idLists: idLists, matrices: matrices, dataMaps: dataMaps) {
-        readersByInputID[$0, default: []].append(index)
+    for (index, inputIDs) in stepInputIDs.enumerated() {
+      for inputID in inputIDs { readersByInputID[inputID, default: []].append(index) }
+    }
+    let readersOutputs = readersByInputID.mapValues { readers in
+      readers.flatMap { reader in
+        var outputIDs: [Int] = []
+        steps[reader].forEachOutputID { outputID, _ in outputIDs.append(outputID) }
+        return outputIDs
       }
     }
-    var pendingIDs = Array(reached)
+    return closure(of: Set(componentValues.map(\.valueID)), through: readersOutputs)
+  }
+
+  /// The step positions writing each id.
+  private static func writers(of steps: [ParsedResolutionStep]) -> [Int: [Int]] {
+    steps.indices.reduce(into: [:]) { writers, index in
+      steps[index].forEachOutputID { outputID, _ in writers[outputID, default: []].append(index) }
+    }
+  }
+
+  /// `seeds` and every id that a writer of an id in the result reads.
+  private static func closure(
+    of seeds: Set<Int>, through writers: [Int: [Int]], reading stepInputIDs: [[Int]]
+  ) -> Set<Int> {
+    closure(of: seeds, through: writers.mapValues { $0.flatMap { stepInputIDs[$0] } })
+  }
+
+  /// `seeds` and every id `next` gives for an id in the result. O(ids + edges).
+  private static func closure(of seeds: Set<Int>, through next: [Int: [Int]]) -> Set<Int> {
+    var result = seeds
+    var pendingIDs = Array(seeds)
     while let valueID = pendingIDs.popLast() {
-      for reader in readersByInputID.removeValue(forKey: valueID) ?? [] {
-        steps[reader].forEachOutputID { outputID, _ in
-          if reached.insert(outputID).inserted { pendingIDs.append(outputID) }
-        }
+      for nextID in next[valueID] ?? [] where result.insert(nextID).inserted {
+        pendingIDs.append(nextID)
       }
     }
-    return reached
+    return result
   }
 }
 
@@ -630,50 +682,6 @@ struct ParsedDrawCommand {
       || (path?.sourceReferences(where: componentValueIDs.contains) ?? false)
   }
 
-  func referencesPaintValue(
-    where matches: (Int) -> Bool, matrices: [Int: ParsedMatrixExpression]
-  ) -> Bool {
-    func reads(_ words: [UInt32]) -> Bool {
-      words.contains { word in NativeSwiftFloatExpression.referenceID(word).map(matches) ?? false }
-    }
-    if reads(words) || reads([paint.textSize, paint.strokeWidth, alphaWord ?? paint.alpha])
-      || (path?.references(where: matches) ?? false)
-      || [textID, paint.colorID, paint.colorFilterID].compactMap({ $0 }).contains(where: matches)
-    {
-      return true
-    }
-    if let image, reads(image.source) || reads(image.destination) || reads([image.scaleFactor]) {
-      return true
-    }
-    if let gradient = paint.gradient,
-      reads(gradient.coordinateWords) || reads(gradient.stopWords)
-        || gradient.colorWords.enumerated().contains(where: { index, word in
-          index < 16 && gradient.colorRegister & (1 << index) != 0 && matches(word)
-        })
-    {
-      return true
-    }
-    if let target = offscreenTarget, readsOffscreenComponent(of: target, where: matches) {
-      return true
-    }
-    if let matrixID = paint.shaderMatrixID, let matrix = matrices[matrixID] {
-      return reads(matrix.words)
-    }
-    return false
-  }
-
-  /// Whether the redirect names its component through an id `matches`, as
-  /// `NativeSwiftOffscreenTargetSnapshot.resolvingComponents` resolves it.
-  private func readsOffscreenComponent(
-    of target: NativeSwiftOffscreenTargetSnapshot, where matches: (Int) -> Bool
-  ) -> Bool {
-    let namesBuffer =
-      target.bufferComponentID != NativeSwiftComponentOffscreenBuffer.activeComponent
-      && matches(target.bufferComponentID)
-    let namesCapture = target.capturedComponentID.map { $0 > 0 && matches($0) } ?? false
-    return namesBuffer || namesCapture
-  }
-
   func resolve(
     values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: [Int: String],
     matrices: [Int: ParsedMatrixExpression]
@@ -730,7 +738,7 @@ struct ParsedDrawCommand {
           // A colour word is a literal ARGB unless its bit is set in the register, where it is an
           // ID resolved from the same colour table every other paint colour comes from.
           colorsARGB: gradient.colorWords.enumerated().map { index, word in
-            if index < 16, gradient.colorRegister & (1 << index) != 0 {
+            if index < ParsedGradient.maximumColorIDs, gradient.colorRegister & (1 << index) != 0 {
               return colors[word] ?? 0
             }
             return UInt32(bitPattern: Int32(word))

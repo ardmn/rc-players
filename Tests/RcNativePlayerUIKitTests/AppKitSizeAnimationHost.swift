@@ -65,6 +65,12 @@
       layOut()
     }
 
+    /// Resizes the window's content, and with it the view, to `size`, and lays it out.
+    func resizeWindow(to size: CGSize) {
+      window?.setContentSize(size)
+      layOut()
+    }
+
     /// Tells the view the app resigned active, as AppKit does, on its own notification centre.
     func postAppResignedActive() {
       hostConditions.appNotifications.post(
@@ -125,6 +131,18 @@
     /// `NativeTestDocuments.boxID`'s bounds.
     func boxBounds() throws -> CGRect {
       try bounds(of: NativeTestDocuments.boxID)
+    }
+
+    /// The width of the first rect the document's first canvas paints.
+    func drawnRectWidth() throws -> CGFloat {
+      var pending: [NSView] = [view]
+      var canvas: NativeMacCanvasView?
+      while canvas == nil, let next = pending.popLast() {
+        canvas = next as? NativeMacCanvasView
+        pending.append(contentsOf: next.subviews)
+      }
+      let rect = try #require(canvas?.commands.first { $0.kind == NativeSwiftDrawKind.rect })
+      return CGFloat(rect.geometryValues[2])
     }
 
     /// Whether the size animations asked for another frame.

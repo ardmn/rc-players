@@ -12,7 +12,7 @@ import QuartzCore
   @_spi(LayoutAnimation) import RcNativePlayerCore
 #endif
 
-/// How a text paints while its box animates: wrapped lines keep their laid-out width, a one-line
+/// How a text paints while its box animates: wrapped lines keep their laid-out size, a one-line
 /// run is drawn whole, and the block is aligned in and clipped to the animated box
 /// (TextLayout.java:339-378, CoreText.java:533-572).
 struct NativeSizeAnimatingText {
@@ -46,14 +46,16 @@ struct NativeSizeAnimatingText {
     let oneRunWidth = run.oneRunWidth(
       laidOutIn: measurementWidth ?? laidOutContent.width, hasLineBreaks: hasLineBreaks,
       oneLineWidth: oneLineWidth)
-    let lineWidth =
-      oneRunWidth.map { max(laidOutContent.width, shownContent.width, $0) }
-      ?? laidOutContent.width
+    // A run's label is exactly the run wide, placed by the alignment value alone as AndroidX
+    // places the run (TextLayout.java:339-353).
+    let lineWidth = oneRunWidth ?? laidOutContent.width
     let clips = style.clips(oneRunWidth: oneRunWidth, shownWidth: shownContent.width)
     return NativeSizeAnimatingTextPaint(
       lineWidth: lineWidth, oneRunWidth: oneRunWidth,
       alignmentShift: style.alignment.shareOfExtraWidth * (shownContent.width - lineWidth),
-      clip: clips ? shownContent : nil)
+      clip: clips ? shownContent : nil,
+      labelHeightLimit: oneRunWidth == nil && style.clipsByOverflow
+        ? max(laidOutContent.height, shownContent.height) : nil)
   }
 
   private var isResizing: Bool {
@@ -73,21 +75,26 @@ struct NativeSizeAnimatingTextPaint: Equatable {
   let alignmentShift: CGFloat
   /// The shown content box the text clips to, or nil when it does not clip.
   let clip: CGRect?
+  /// The most height the label takes; nil keeps its natural height (one run, or `VISIBLE` lines,
+  /// which AndroidX TextLayout.java:355-366 does not clip). Otherwise `clip` cuts the shown height.
+  let labelHeightLimit: CGFloat?
 
   /// The width to measure the label's height at: unbounded for one run, so its one-line
   /// measurement is reused every frame.
   var measuringWidth: CGFloat { isOneRun ? .greatestFiniteMagnitude : lineWidth }
 
-  /// A single line keeps its natural height until the shown box clips it.
-  func labelHeight(measured: CGFloat, laidOut: CGFloat) -> CGFloat {
-    isOneRun ? measured : min(measured, laidOut)
+  /// The label's height for text `measured` tall at `measuringWidth`.
+  func labelHeight(measured: CGFloat) -> CGFloat {
+    labelHeightLimit.map { min(measured, $0) } ?? measured
   }
 }
 
 extension NativeSizeAnimatingTextPaint {
   /// `laidOutContent`'s label, unmoved and unclipped.
   init(settledIn laidOutContent: CGRect) {
-    self.init(lineWidth: laidOutContent.width, oneRunWidth: nil, alignmentShift: 0, clip: nil)
+    self.init(
+      lineWidth: laidOutContent.width, oneRunWidth: nil, alignmentShift: 0, clip: nil,
+      labelHeightLimit: laidOutContent.height)
   }
 }
 
@@ -122,13 +129,15 @@ struct NativeSizeAnimatingTextStyle {
     ].contains(overflow)
   }
 
+  /// Whether the overflow clips: every value but `VISIBLE` (TextLayout.java:357,
+  /// CoreText.java:563).
+  fileprivate var clipsByOverflow: Bool { overflow != NativeSwiftTextOverflow.visible }
+
   /// Whether the text clips to its shown box while it resizes: lines by their overflow, a one run
   /// when wider than the box, or by its overflow in `CoreText` (TextLayout.java:355-378,
   /// CoreText.java:549-572).
   fileprivate func clips(oneRunWidth: CGFloat?, shownWidth: CGFloat) -> Bool {
-    let clipsByOverflow = overflow != NativeSwiftTextOverflow.visible
-    return oneRunWidth.map { $0 > shownWidth || (isCoreText && clipsByOverflow) }
-      ?? clipsByOverflow
+    oneRunWidth.map { $0 > shownWidth || (isCoreText && clipsByOverflow) } ?? clipsByOverflow
   }
 }
 
@@ -226,8 +235,8 @@ extension CALayer {
 }
 
 extension NativeSwiftTextAlignment {
-  /// The part of a box's extra width that goes before a block aligned this way: AndroidX reads
-  /// the alignment value alone, whatever the direction (TextLayout.java:339-353).
+  /// The part of a box's extra width that goes before a block aligned this way: matches AndroidX
+  /// TextLayout paint, which reads the value alone (TextLayout.java:339-353@eea249910d72).
   fileprivate var shareOfExtraWidth: CGFloat {
     switch self {
     case .left, .start, .justify: 0
@@ -237,29 +246,28 @@ extension NativeSwiftTextAlignment {
   }
 }
 
-extension NativeSwiftTextSnapshot {
-  /// Whether `CoreText` measures this text as lines whatever its width: autosize does
-  /// (CoreText.java:718-756).
-  var autosizeForcesLineLayout: Bool { autosize != nil }
-}
-
-#if canImport(UIKit)
-  extension NativeTextStyle {
-    /// Whether the style has a property `CoreText` always lays out as lines
-    /// (CoreText.java:718-756, 800-810).
-    var hasLineLayoutProperty: Bool {
-      isAutosized || letterSpacing != 0 || lineHeightMultiplier != 1 || lineHeightAdd > 0
-        || isUnderlined || isStruckThrough || isJustified || breakStrategy > 0 || hyphenation > 0
-    }
+extension NativeTextStyle {
+  /// Whether the style has a property `CoreText` always lays out as lines
+  /// (CoreText.java:718-756, 800-810).
+  var hasLineLayoutProperty: Bool {
+    isAutosized || letterSpacing != 0 || lineHeightMultiplier != 1 || lineHeightAdd > 0
+      || isUnderlined || isStruckThrough || isJustified || breakStrategy > 0 || hyphenation > 0
   }
-#endif
+}
 
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   final class NativeMacTextLabel: NSTextField {
     var lineBreaks = NativeTextLineBreakCache()
-    var measurements = NativeTextMeasurementCache()
+    private var measurements = NativeTextMeasurementCache()
     var measurementOverflow: Int?
     private var naturalWidth: CGFloat?
+
+    /// The horizontal padding the field's cell draws its text inside, on each side. A label asked
+    /// to fit `core_text_simple`'s 228-point line answered 232.
+    private static let inset: CGFloat = 2
+    /// A centred cell's padding on each side: a centred field needs its text's advance plus 8
+    /// points to keep it on one line, a leading or trailing one plus 4.
+    private static let centeredInset: CGFloat = 4
 
     /// The attributed text's advance, with no horizontal padding from the field's cell.
     func unboundedWidth() -> CGFloat {
@@ -274,6 +282,138 @@ extension NativeSwiftTextSnapshot {
       measurements.removeAll()
     }
 
+    /// Lays `text` out in `contentBoxes`' laid-out content box and shows it in its shown one, or
+    /// slides it as a marquee.
+    ///
+    /// - Parameters:
+    ///   - isCoreText: Whether the component is a `CoreText`, which clips differently.
+    ///   - autosized: The sizes autosize chose for the spaces the component was measured in.
+    ///   - marqueeOffset: Slides the marquee for the text's unbounded width and returns its
+    ///     offset; nil when the text has no marquee.
+    ///   - component: The view the content boxes are in.
+    func layoutInComponent(
+      _ contentBoxes: NativeSizeAnimatingText, text: NativeSwiftTextSnapshot, isCoreText: Bool,
+      autosized: some Collection<MacAutosizedText>,
+      marqueeOffset: ((_ naturalWidth: CGFloat) -> CGFloat)?, in component: NSView
+    ) {
+      let content = contentBoxes.laidOutContent
+      if let autosize = text.autosize {
+        applyAutosize(autosize, of: text, chosenFrom: autosized, toFill: content.size)
+      }
+      let style = NativeSizeAnimatingTextStyle(
+        alignment: text.alignment, overflow: text.overflow, maximumLines: text.maximumLines,
+        isCoreText: isCoreText,
+        hasLineLayoutProperty: NativeTextStyle(swiftSnapshot: text).hasLineLayoutProperty)
+      // AppKit lays the document out at one point per document unit.
+      let paint = contentBoxes.paint(
+        style: style, ascent: font?.ascender ?? 0, pointsPerDocumentUnit: 1,
+        hasLineBreaks: { lineBreaks.hasBreaks(in: text.value) },
+        oneLineWidth: { unboundedWidth() })
+      let height = paint.labelHeight(
+        measured: measuredSize(of: text, maxWidth: paint.measuringWidth).height)
+      if let marqueeOffset {
+        // A marquee measures its content unbounded along x and slides it under the component's
+        // clip (`applyAndroidXMarquee`).
+        let natural = unboundedWidth()
+        frame = NSRect(
+          x: content.minX + marqueeOffset(natural) - Self.inset, y: content.minY,
+          width: max(content.width, natural) + Self.inset * 2, height: height)
+      } else {
+        // The field draws its text inset by its cell's padding, so it is widened by that much
+        // either side and the glyphs start where the measured box does. A run's label is exactly
+        // the run wide, so it needs a centred cell's larger padding to stay on one line.
+        let inset = paint.isOneRun && alignment == .center ? Self.centeredInset : Self.inset
+        frame = NSRect(
+          x: content.minX + paint.alignmentShift - inset, y: content.minY,
+          width: paint.lineWidth + inset * 2, height: height)
+      }
+      // A label gets its own layer only while it needs a mask; otherwise it draws into its
+      // parent's layer.
+      if paint.clip != nil { wantsLayer = true }
+      layer?.mask(to: paint.clip.map { convert($0, from: component) })
+      if paint.clip == nil, wantsLayer { wantsLayer = false }
+    }
+
+    /// Sets the font to the size autosize chose for the space whose block is nearest `content`,
+    /// searching afresh with `content` itself when none was measured.
+    private func applyAutosize(
+      _ autosize: NativeSwiftTextAutosize, of text: NativeSwiftTextSnapshot,
+      chosenFrom autosized: some Collection<MacAutosizedText>, toFill content: CGSize
+    ) {
+      guard let font else { return }
+
+      let chosen =
+        autosized.min {
+          abs($0.size.width - content.width) + abs($0.size.height - content.height)
+            < abs($1.size.width - content.width) + abs($1.size.height - content.height)
+        } ?? autosizedText(text, autosize: autosize, available: content)
+      if let chosen, font.pointSize != chosen.fontSize {
+        self.font = Self.resized(font, to: chosen.fontSize)
+        invalidateMeasurements()
+      }
+    }
+
+    /// The size TextKit lays `text` out in within `maxWidth`, as the UIKit renderer measures it. The
+    /// field's own fitting size adds its cell padding (a 228-point line answers 232), and a
+    /// truncating mode makes it one line where TextKit truncates only the last line it keeps.
+    func measuredSize(of text: NativeSwiftTextSnapshot, maxWidth: CGFloat) -> CGSize {
+      guard let font, maxWidth > 0 else { return .zero }
+      if let cached = measurements[maxWidth] { return cached }
+      let size = Self.textLayoutSize(
+        text, font: font, maxWidth: maxWidth,
+        maximumLines: NativeTextPolicy.numberOfLines(
+          overflow: text.overflow, maximum: text.maximumLines))
+      let measured = CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
+      measurements.store(measured, at: maxWidth)
+      return measured
+    }
+
+    /// The font size `CoreText` autosize chooses within `available`, testing the declared `maxLines`
+    /// block with TextKit, and that block; unrounded, as `core_text_autosize_height_driven`
+    /// records (23.5 in a 24-point box).
+    func autosizedText(
+      _ text: NativeSwiftTextSnapshot, autosize: NativeSwiftTextAutosize, available: CGSize
+    ) -> MacAutosizedText? {
+      guard let font else { return nil }
+
+      let lineCap = text.maximumLines == Int.max ? 0 : text.maximumLines
+      func block(_ size: Float) -> CGSize {
+        Self.textLayoutSize(
+          text, font: Self.resized(font, to: CGFloat(size)), maxWidth: available.width,
+          maximumLines: lineCap)
+      }
+      let fontSize = autosize.fontSize { block($0).height < available.height }
+      return MacAutosizedText(fontSize: CGFloat(fontSize), size: block(fontSize))
+    }
+
+    /// The block TextKit lays `text` out in at `font`, within `maxWidth` and at most
+    /// `maximumLines` lines (0 for no cap).
+    private static func textLayoutSize(
+      _ text: NativeSwiftTextSnapshot, font: NSFont, maxWidth: CGFloat, maximumLines: Int
+    ) -> CGSize {
+      guard maxWidth > 0 else { return .zero }
+      let storage = NSTextStorage(string: text.value, attributes: [.font: font])
+      let manager = NSLayoutManager()
+      let container = NSTextContainer(
+        size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
+      container.lineFragmentPadding = 0
+      container.maximumNumberOfLines = maximumLines
+      container.lineBreakMode = lineBreakMode(overflow: text.overflow, maximumLines: 1)
+      if maximumLines != 1, NativeTextPolicy.lineBreak(overflow: text.overflow) == .clip {
+        container.lineBreakMode = .byWordWrapping
+      }
+      manager.addTextContainer(container)
+      storage.addLayoutManager(manager)
+      manager.ensureLayout(for: container)
+      let used = manager.usedRect(for: container)
+      return CGSize(width: min(used.width, maxWidth), height: used.height)
+    }
+
+    /// `font` at another point size, the rest of its description kept.
+    private static func resized(_ font: NSFont, to size: CGFloat) -> NSFont {
+      NSFont(descriptor: font.fontDescriptor, size: size) ?? font
+    }
+
     /// The shared `NativeTextPolicy` line break. An `NSTextField` only wraps under a wrapping mode,
     /// so a multi-line clipped label wraps and is clipped by its frame rather than being cut to one
     /// line by `.byClipping`.
@@ -286,5 +426,11 @@ extension NativeSwiftTextSnapshot {
       case .middle: return maximumLines > 1 ? .byWordWrapping : .byTruncatingMiddle
       }
     }
+  }
+
+  /// The font size `CoreText` autosize chose, and the block the text takes at it.
+  struct MacAutosizedText {
+    let fontSize: CGFloat
+    let size: CGSize
   }
 #endif

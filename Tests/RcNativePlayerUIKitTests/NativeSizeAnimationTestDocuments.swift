@@ -187,6 +187,52 @@ enum NativeSizeAnimationTestDocuments {
     return try #require(canvas(in: snapshot.root)).commands
   }
 
+  /// The ImageLayout in `imageFadingWithAMeasuredWidth(png:)`, its bitmap and its alpha float.
+  static let fadingImageID = 13
+  static let fadingImageBitmapID = 583
+  static let fadingImageAlphaVariableID = 584
+  /// The box width at which that image is opaque: its alpha is the box's width over this one, so
+  /// every width between `resizedMeasuredBoxSide` and `initialMeasuredBoxWidth` is a distinct alpha.
+  static let opaqueImageBoxWidth: Float = 100
+  /// The image's side: any that shows it.
+  static let fadingImageSide: Float = 20
+  /// How far a shown alpha may be from `fadingImageAlpha(atBoxWidth:)`: the core divides the
+  /// width as a `Float`, which a `CGFloat` width loses digits to.
+  static let fadingImageAlphaTolerance: CGFloat = 1e-4
+
+  /// The alpha `imageFadingWithAMeasuredWidth(png:)`'s image has while its box measures `width`.
+  static func fadingImageAlpha(atBoxWidth width: CGFloat) -> CGFloat {
+    width / CGFloat(opaqueImageBoxWidth)
+  }
+
+  /// Box `NativeTestDocuments.boxID` as wide as the float named `measuredBoxWidthName`, and
+  /// ImageLayout `fadingImageID` showing `png`, a 1×1 PNG, at `fadingImageAlpha(atBoxWidth:)` of
+  /// the box's measured width.
+  static func imageFadingWithAMeasuredWidth(png: Data) -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let alphaWords: [NativeTestDocuments.FloatWord] = [
+      .variable(measuredWidthVariableID), .literal(opaqueImageBoxWidth),
+      operation(NativeSwiftFloatOperator.div),
+    ]
+    return document { wire in
+      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
+      wire.storeMeasuredWidth(of: NativeTestDocuments.boxID, in: measuredWidthVariableID)
+      wire.u8(Op.animatedFloat).int(fadingImageAlphaVariableID).int(alphaWords.count)
+      for expressionWord in alphaWords { wire.int(expressionWord.bits) }
+      wire.inlinePNG(id: fadingImageBitmapID, png, width: 1, height: 1)
+      wire.root {
+        wire.box(
+          id: NativeTestDocuments.boxID, size: floatReading(hostWidthVariableID),
+          height: boxHeight)
+        wire.u8(Op.layoutImage).int(fadingImageID).int(NativeTestWire.noLayoutAnimation)
+          .int(fadingImageBitmapID).int(NativeSwiftImageScaleType.fit)
+          .float(floatReading(fadingImageAlphaVariableID))
+        wire.exactSize(width: fadingImageSide, height: fadingImageSide)
+        wire.end()
+      }
+    }
+  }
+
   private static func operation(_ floatOperator: Int) -> NativeTestDocuments.FloatWord {
     .raw(NativeSwiftFloatExpression.operatorWord(floatOperator))
   }
@@ -222,7 +268,8 @@ enum NativeSizeAnimationTestDocuments {
     }
   }
 
-  /// The float named `boxHeightName`, which sets the box's height in `boxWithAHostHeight()`.
+  /// The float named `boxHeightName`, which sets the box's height in `boxWithAHostHeight()` and
+  /// the text's in `textWithAHostHeight()`.
   static let hostHeightVariableID = 575
   /// The name a host writes the box's height under in `boxWithAHostHeight()`.
   static let boxHeightName = "boxHeight"
@@ -368,6 +415,26 @@ enum NativeSizeAnimationTestDocuments {
     }
   }
 
+  /// Text `textID` showing `wrappingText` on lines, `initialMeasuredBoxWidth` wide and as tall as
+  /// the float named `boxHeightName`, `textBoxHeight` until written.
+  static func textWithAHostHeight() -> Data {
+    document { wire in
+      wire.declareNamedFloat(hostHeightVariableID, name: boxHeightName, initialValue: textBoxHeight)
+      wire.u8(NativeSwiftWireOpcode.dataText).int(textStringID).utf8(wrappingText)
+      wire.root {
+        wire.text(
+          id: textID, stringID: textStringID, alignment: .left,
+          overflow: NativeSwiftTextOverflow.clip, maximumLines: wrappingTextLines,
+          fontSize: NativeTestWire.textSize)
+        wire.exactSize(width: initialMeasuredBoxWidth, height: floatReading(hostHeightVariableID))
+        wire.end()
+      }
+    }
+  }
+
+  /// A height that hides a box once it settles.
+  static let noHeight: Float = 0
+
   // The larger run fits the parent's proposal, which exceeds the text's intrinsic width.
   static let shorterIntrinsicText = "MM"
   static let longerIntrinsicText = "MMMMM"
@@ -417,7 +484,7 @@ enum NativeSizeAnimationTestDocuments {
   /// The lines `wrappingText` may take: one per word.
   static let wrappingTextLines = 4
   /// Tall enough for `wrappingText` on `wrappingTextLines` lines at `NativeTestWire.text`'s 16 pt.
-  private static let textBoxHeight: Float = 80
+  static let textBoxHeight: Float = 80
 
   /// The FitBox in `fitBoxWithAHostWidth()`, and its one alternative.
   static let fitBoxID = 13

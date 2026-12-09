@@ -150,20 +150,9 @@
         hasLineBreaks: { lineBreaks.hasBreaks(in: command.text ?? "") },
         oneLineWidth: { preferredSize(maximumWidth: .greatestFiniteMagnitude).width })
       let preferred = preferredSize(maximumWidth: paint.measuringWidth)
-      var labelX = laidOut.minX + paint.alignmentShift
-      if layoutDirection == .rightToLeft, let runWidth = paint.oneRunWidth,
-        style.alignment == .start || style.alignment == .end
-      {
-        // Offset the RTL paragraph's placement to AndroidX's physical edge. Keeping the label's
-        // width preserves UILabel's shaping and line breaking, including overhanging glyphs.
-        let shown = contentBoxes.shownContent
-        labelX =
-          style.alignment == .start
-          ? shown.minX - (paint.lineWidth - runWidth) : shown.maxX - runWidth
-      }
       frame = CGRect(
-        x: labelX, y: laidOut.minY, width: paint.lineWidth,
-        height: paint.labelHeight(measured: preferred.height, laidOut: laidOut.height))
+        x: laidOut.minX + paint.alignmentShift, y: laidOut.minY, width: paint.lineWidth,
+        height: paint.labelHeight(measured: preferred.height))
       layer.mask(to: paint.clip.map { convert($0, from: superview) })
     }
 
