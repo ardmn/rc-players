@@ -612,8 +612,8 @@ enum NativeSwiftImpulsePhase {
 struct ParsedDrawCommand {
   /// Set when the command is drawn by an impulse, which shows it only in the matching phase.
   var impulseGate: ParsedImpulseGate?
-  /// Whether a geometry word reads a component-value binding of its own or an enclosing component,
-  /// a size a host may lay out only after the draw resolved. The bindings are only all known once
+  /// Whether a geometry word reads a component-value binding of the component that draws it, a size
+  /// a host may lay out only after the draw resolved. The bindings are only all known once
   /// the whole document has decoded, so the decoder settles it then with
   /// `markComponentGeometry(_:)` rather than every frame rebuilding the set and the word list.
   private(set) var usesComponentGeometry = false

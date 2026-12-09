@@ -3218,10 +3218,10 @@ enum NativeSwiftDocumentDecoder {
       let boundValueIDs = Dictionary(
         grouping: componentValues, by: \.componentID
       ).mapValues { Set($0.map(\.valueID)) }
-      // A draw's own geometry is its node's or an enclosing node's: a sibling's size is not.
-      var pending: [(node: ParsedNode, ownGeometryIDs: Set<Int>)] = [(root, [])]
-      while let (node, enclosingGeometryIDs) = pending.popLast() {
-        let ownGeometryIDs = enclosingGeometryIDs.union(boundValueIDs[node.componentID] ?? [])
+      // Only the node's own size: an ancestor's, a sibling's or a child's is drawn as given.
+      var pending = [root]
+      while let node = pending.popLast() {
+        let ownGeometryIDs = boundValueIDs[node.componentID] ?? []
         var readsReachedValue = false
         for index in node.commands.indices {
           node.commands[index].markComponentGeometry(ownGeometryIDs)
@@ -3231,7 +3231,7 @@ enum NativeSwiftDocumentDecoder {
           }
         }
         if readsReachedValue { paintCandidates.append(node) }
-        pending.append(contentsOf: node.children.map { ($0, ownGeometryIDs) })
+        pending.append(contentsOf: node.children)
       }
     }
     let floatExpressionsReadForward = ParsedResolutionStep.floatExpressionsReadForward(
