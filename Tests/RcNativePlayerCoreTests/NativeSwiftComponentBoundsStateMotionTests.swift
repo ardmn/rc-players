@@ -9,8 +9,8 @@ import Testing
   private typealias Bounds = BoundsStateTestBounds
   private typealias Clock = BoundsStateTestClock
 
-  /// Starts on the change's own frame, as the reference player's tween; AndroidX's frame of lag
-  /// (`UPDATE_VARIABLES_BEFORE_LAYOUT`, CoreDocument.java:103) is not kept.
+  /// Starts on the change's own frame; this player deliberately drops AndroidX's frame of lag
+  /// (`UPDATE_VARIABLES_BEFORE_LAYOUT`, CoreDocument.java:103@eea249910d72).
   @Test func aLaidOutChangeStartsItsMotionOnItsOwnFrame() {
     var host = AnimatingHost()
 
@@ -42,8 +42,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A progress bar written every frame moves smoothly: no frame jumps past the writes, so there
-  /// is no periodic catch-up (AndroidX bug D42).
+  /// A width written every frame never jumps past the writes; AndroidX keeps the old start time
+  /// on a new target and jumps (AnimateMeasure.java:641-650@eea249910d72): this player differs.
   @Test func aWidthWrittenOnEveryFrameNeverMovesFurtherThanTheWrites() {
     let displayFramesPerSecond = 60
     let writeDurationSeconds = 2
@@ -81,7 +81,7 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// An overshoot towards a huge but finite target stays finite: the spec's "nothing NaN" rule.
+  /// An overshoot towards a huge but finite target stays finite: a finite layout never shows NaN.
   @Test func aFiniteTargetDoesNotProduceInfiniteOvershoot() {
     var host = AnimatingHost(spec: .motion(easing: .cubicOvershoot))
     var target = Bounds.wide
@@ -97,7 +97,7 @@ import Testing
     #expect(retargeted.isFinite)
   }
 
-  /// Mirrors the reference player's `anAnticipatingCurveNeverMakesASizeNegative`.
+  /// An anticipating curve growing from 0 never shows a negative size.
   @Test func anAnticipatingCurveNeverMakesASizeNegative() {
     var host = AnimatingHost(spec: .motion(easing: .cubicAnticipate))
     host.startAnimation(from: Bounds.zeroWidth, to: Bounds.wide)
@@ -108,7 +108,7 @@ import Testing
     #expect(widths.last == Bounds.wide.width)
   }
 
-  /// Mirrors the reference player's `anOvershootingCurveNeverMakesASizeNegative`.
+  /// An overshooting curve shrinking to 0 never shows a negative size.
   @Test func anOvershootingCurveNeverMakesASizeNegative() {
     var host = AnimatingHost(spec: .motion(easing: .cubicOvershoot))
     host.startAnimation(from: Bounds.wide, to: Bounds.zeroWidth)
@@ -133,8 +133,8 @@ import Testing
     #expect(heights.last == Bounds.zeroHeight.height)
   }
 
-  /// An overshooting motion runs on past its target until its time is up, where
-  /// AndroidX ends on eased progress, AnimateMeasure.java:538-545, bug D43, CL 4474075).
+  /// An overshooting motion runs on past its target until its time is up; AndroidX ends it on eased
+  /// progress (AnimateMeasure.java:538-546@eea249910d72): this player differs deliberately.
   @Test func anOvershootingAnimationRunsOnWhileItIsPastItsTarget() {
     // A fraction of the motion where `CUBIC_OVERSHOOT` (0.34, 1.56, 0.64, 1) is past 1.
     let overshootingFraction: TimeInterval = 0.7
@@ -152,8 +152,8 @@ import Testing
     #expect(host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A motion ends when its motion duration ends, not after a longer visibility duration (design
-  /// decision 2; `isDone`, AnimateMeasure.java:538-545).
+  /// A motion ends with its motion duration; AndroidX's `isDone` also waits for a longer visibility
+  /// duration (AnimateMeasure.java:538-546@eea249910d72): this player differs deliberately.
   @Test func anAnimationEndsWithItsMotionDurationNotALongerVisibilityDuration() {
     var host = AnimatingHost(spec: .motion(visibilityDurationMillis: Self.longMotionMillis))
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)

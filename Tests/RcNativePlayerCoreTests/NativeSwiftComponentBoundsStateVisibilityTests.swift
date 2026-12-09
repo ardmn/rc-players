@@ -16,8 +16,8 @@ import Testing
     TimeInterval(step) * Clock.oracleStepSeconds
   }
 
-  /// A child placed by a container that hid itself in its own layout lands, as under an ancestor
-  /// returning from GONE (Component.java:1387-1405@2aaa8d5aa2cf).
+  /// A child of a container that hid itself in its own layout lands, by analogy with an ancestor
+  /// entering from GONE (Component.java:1387-1405@2aaa8d5aa2cf).
   @Test func theChildOfAContainerThatHidItselfShowsItsNewLayoutAtOnce() {
     var host = AnimatingHost()
     let child = AnimatedTestView()

@@ -9,7 +9,7 @@ import Testing
   private typealias Bounds = BoundsStateTestBounds
   private typealias Clock = BoundsStateTestClock
 
-  /// With animations off a change shows on its own frame (Component.java:777; oracle
+  /// With animations off a change shows on its own frame (Component.java:777@eea249910d72; oracle
   /// `anim-off-mid`, frame 9 shows the write of 100 at once).
   @Test func withAnimationsOffALaidOutChangeShowsOnItsOwnFrame() {
     var host = AnimatingHost()
@@ -35,7 +35,7 @@ import Testing
   }
 
   /// A LayoutCompute change that may not animate lets the running motion play on, then shows the
-  /// new layout (Component.java:776-821, AndroidX keeps applying its `AnimateMeasure`).
+  /// new layout: AndroidX keeps applying its AnimateMeasure (Component.java:776-821@eea249910d72).
   @Test func aChangeTheComponentMayNotAnimatePlaysTheRunningMotionOn() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
@@ -71,7 +71,7 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// Bounds that are not finite show as laid out and never animate: the spec's "nothing NaN" rule.
+  /// Bounds that are not finite show as laid out and never animate: no motion mixes in NaN.
   @Test func boundsThatAreNotFiniteShowAsLaidOutAndAskForNoFrame() {
     let notFinite = NativeSwiftComponentBounds(x: 0, y: 0, width: .nan, height: .infinity)
     var host = AnimatingHost()
@@ -105,7 +105,7 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// The reference player rounds a motion to whole milliseconds (`rcMotionDurationMillis`).
+  /// A duration that rounds to 0 ms is no motion: the change shows on its own frame.
   @Test func aMotionUnderHalfAMillisecondLandsWithoutAnimating() {
     let underHalfAMillisecond: Float = 0.4
     var host = AnimatingHost(spec: .motion(durationMillis: underHalfAMillisecond))
@@ -128,7 +128,7 @@ import Testing
   }
 
   /// A LayoutCompute with `animateChanges == false` makes AndroidX skip the animation
-  /// (`m.getAllowsAnimation()`, Component.java:779).
+  /// (`m.getAllowsAnimation()`, Component.java:779@eea249910d72).
   @Test func aComputedLayoutThatDoesNotAnimateLandsOnItsOwnFrame() {
     var host = AnimatingHost(allowsAnimation: false)
 

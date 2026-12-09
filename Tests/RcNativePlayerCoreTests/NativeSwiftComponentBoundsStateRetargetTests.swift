@@ -8,8 +8,8 @@ import Testing
   private typealias Bounds = BoundsStateTestBounds
   private typealias Clock = BoundsStateTestClock
 
-  /// Restarts from the bounds shown then, CL 4474075's fix of AndroidX bug D42 (keeping the start
-  /// time made the component jump part way to the new target).
+  /// Restarts from the bounds shown then, with a new start time; AndroidX keeps the old one and
+  /// jumps part way (AnimateMeasure.java:641-650@eea249910d72): this player differs deliberately.
   @Test func aChangeMidAnimationRestartsFromTheBoundsItShows() {
     let restartOrigin = WidthStep100Oracle.widthAfterTwoSteps
     let progressAfterOneStep =
@@ -32,7 +32,7 @@ import Testing
   }
 
   /// AndroidX ends the done `AnimateMeasure` and lays the change out again in that frame
-  /// (CoreDocument.java:2446-2451), so a new animation starts from the old target.
+  /// (CoreDocument.java:2446-2451@eea249910d72), so a new animation starts from the old target.
   @Test func aChangeOnTheFrameAnAnimationEndsStartsANewOneFromItsTarget() {
     let changeSeconds = Clock.motionEndSeconds + Clock.oracleStepSeconds
     var host = AnimatingHost()
@@ -47,8 +47,8 @@ import Testing
     #expect(host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A clock that is not a number holds the last finite time, as the reference player's
-  /// `aHostClockThatIsNotANumberHoldsEveryChangeLikeAFrozenClock`; the next finite time moves on.
+  /// A clock that is not a number holds the last finite time; the next finite time moves on (UIKit
+  /// oracle parity test `aHostClockThatIsNotANumberHoldsEveryChangeLikeAFrozenClock`).
   @Test func aClockThatIsNotANumberHoldsTheLastTimeUntilAFiniteOneReturns() {
     var host = AnimatingHost()
     host.frame(at: Clock.laterMotionStartSeconds, layingOut: Bounds.narrow)
@@ -78,8 +78,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A retarget with another spec runs for the new spec's duration from the retarget (design
-  /// decision 1; ComponentAnimation.java:347-358@74b0bdd7c411).
+  /// A retarget with another spec runs for the new spec's duration from the retarget
+  /// (ComponentAnimation.java:347-358@74b0bdd7c411).
   @Test func aRetargetWithAnotherSpecRunsForTheNewSpecsDuration() {
     let longMotionMillis: Float = 1_000
     let retargetSeconds = Clock.oracleStepSeconds
