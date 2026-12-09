@@ -12,7 +12,7 @@ import QuartzCore
   @_spi(LayoutAnimation) import RcNativePlayerCore
 #endif
 
-/// How a text paints while its box animates: wrapped lines keep their laid-out width, a one-line
+/// How a text paints while its box animates: wrapped lines keep their laid-out size, a one-line
 /// run is drawn whole, and the block is aligned in and clipped to the animated box
 /// (TextLayout.java:339-378, CoreText.java:533-572).
 struct NativeSizeAnimatingText {
@@ -50,10 +50,15 @@ struct NativeSizeAnimatingText {
       oneRunWidth.map { max(laidOutContent.width, shownContent.width, $0) }
       ?? laidOutContent.width
     let clips = style.clips(oneRunWidth: oneRunWidth, shownWidth: shownContent.width)
+    let shareOfExtraWidth = NativeTextPolicy.alignment(
+      value: style.alignment, justified: false, direction: style.direction
+    ).shareOfExtraWidth
     return NativeSizeAnimatingTextPaint(
       lineWidth: lineWidth, oneRunWidth: oneRunWidth,
-      alignmentShift: style.alignment.shareOfExtraWidth * (shownContent.width - lineWidth),
-      clip: clips ? shownContent : nil)
+      alignmentShift: shareOfExtraWidth * (shownContent.width - lineWidth),
+      clip: clips ? shownContent : nil,
+      labelHeightLimit: oneRunWidth == nil
+        ? max(laidOutContent.height, shownContent.height) : nil)
   }
 
   private var isResizing: Bool {
@@ -73,27 +78,36 @@ struct NativeSizeAnimatingTextPaint: Equatable {
   let alignmentShift: CGFloat
   /// The shown content box the text clips to, or nil when it does not clip.
   let clip: CGRect?
+  /// The most height the label takes, or nil for a one run, which keeps its natural height.
+  /// Lines keep their layout up to the taller of the laid-out and shown boxes, so only `clip` cuts
+  /// them by the shown height (TextLayout.java:355-366).
+  let labelHeightLimit: CGFloat?
 
   /// The width to measure the label's height at: unbounded for one run, so its one-line
   /// measurement is reused every frame.
   var measuringWidth: CGFloat { isOneRun ? .greatestFiniteMagnitude : lineWidth }
 
-  /// A single line keeps its natural height until the shown box clips it.
-  func labelHeight(measured: CGFloat, laidOut: CGFloat) -> CGFloat {
-    isOneRun ? measured : min(measured, laidOut)
+  /// The label's height for text `measured` tall at `measuringWidth`.
+  func labelHeight(measured: CGFloat) -> CGFloat {
+    labelHeightLimit.map { min(measured, $0) } ?? measured
   }
 }
 
 extension NativeSizeAnimatingTextPaint {
   /// `laidOutContent`'s label, unmoved and unclipped.
   init(settledIn laidOutContent: CGRect) {
-    self.init(lineWidth: laidOutContent.width, oneRunWidth: nil, alignmentShift: 0, clip: nil)
+    self.init(
+      lineWidth: laidOutContent.width, oneRunWidth: nil, alignmentShift: 0, clip: nil,
+      labelHeightLimit: laidOutContent.height)
   }
 }
 
 /// The parts of a text's style that decide how it paints while its box animates.
 struct NativeSizeAnimatingTextStyle {
   let alignment: NativeSwiftTextAlignment
+  /// The direction the label resolves `alignment` in, so start and end keep to the edge they
+  /// keep to once the text settles.
+  let direction: NativeTextDirection
   /// A `NativeSwiftTextOverflow` value.
   let overflow: Int
   /// The most lines the document lets the text take.
@@ -225,14 +239,14 @@ extension CALayer {
   }
 }
 
-extension NativeSwiftTextAlignment {
-  /// The part of a box's extra width that goes before a block aligned this way: AndroidX reads
-  /// the alignment value alone, whatever the direction (TextLayout.java:339-353).
+extension NativeResolvedTextAlignment {
+  /// The part of a box's extra width that goes before a block aligned this way
+  /// (TextLayout.java:339-353).
   fileprivate var shareOfExtraWidth: CGFloat {
     switch self {
-    case .left, .start, .justify: 0
+    case .left, .justified: 0
     case .center: 0.5
-    case .right, .end: 1
+    case .right: 1
     }
   }
 }

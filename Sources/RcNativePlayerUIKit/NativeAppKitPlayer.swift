@@ -3532,8 +3532,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate 
         // The field draws its text inset by its cell's padding, so it is widened by that much
         // either side and the glyphs start where the measured box does.
         let inset = Self.labelInset
+        let direction: NativeTextDirection =
+          label.userInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
         let paintStyle = NativeSizeAnimatingTextStyle(
-          alignment: text.alignment, overflow: text.overflow, maximumLines: text.maximumLines,
+          alignment: text.alignment, direction: direction, overflow: text.overflow,
+          maximumLines: text.maximumLines,
           isCoreText: node.componentKind == NativeSwiftComponentKind.coreText,
           hasLineLayoutProperty: text.autosizeForcesLineLayout)
         // AppKit lays the document out at one point per document unit.
@@ -3542,7 +3545,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate 
           hasLineBreaks: { label.lineBreaks.hasBreaks(in: text.value) },
           oneLineWidth: { label.unboundedWidth() })
         let measured = Self.measuredText(label, text: text, maxWidth: paint.measuringWidth)
-        let height = paint.labelHeight(measured: measured.height, laidOut: content.height)
+        let height = paint.labelHeight(measured: measured.height)
         if let marquee = node.marquee {
           // A marquee measures its content unbounded along x and slides it under the component's
           // clip, by the distance the content and its spacing overrun the box

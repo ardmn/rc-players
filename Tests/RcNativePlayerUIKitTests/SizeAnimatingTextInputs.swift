@@ -21,7 +21,8 @@ enum SizeAnimatingTextInputs {
     maximumLines: Int = 1, isCoreText: Bool = false, hasLineLayoutProperty: Bool = false
   ) -> NativeSizeAnimatingTextStyle {
     NativeSizeAnimatingTextStyle(
-      alignment: alignment, overflow: overflow, maximumLines: maximumLines, isCoreText: isCoreText,
+      alignment: alignment, direction: .leftToRight, overflow: overflow, maximumLines: maximumLines,
+      isCoreText: isCoreText,
       hasLineLayoutProperty: hasLineLayoutProperty)
   }
 

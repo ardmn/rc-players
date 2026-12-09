@@ -94,6 +94,55 @@
         try expectLines(of: text, keepTo: alignment.edge)
       }
 
+      /// A right-to-left host's start or end run keeps mid-animation to the edge of the shown box it
+      /// keeps to once settled, rather than to the edge of its wider laid-out line.
+      @Test(arguments: TextCases.rightToLeftHostStartAndEndCases)
+      func aRightToLeftHostsStartOrEndRunKeepsToItsSettledEdgeOfTheAnimatedBox(
+        _ alignment: TextCases.AlignmentCase
+      ) throws {
+        let text = try AppKitResizingText.frames(
+          of: Documents.textWithAHostWidth(
+            alignment: alignment.alignment, maximumLines: 1, text: Documents.rightToLeftWord),
+          resizedTo: Documents.widerTextBoxWidth, showing: Documents.rightToLeftWord,
+          hostDirection: .rightToLeft)
+
+        try expectLines(of: text, keepTo: alignment.edge)
+      }
+
+      /// AndroidX keeps a text's laid-out lines while its box shrinks and only clips them to the
+      /// height it shows (TextLayout.java:355-366@eea249910d72), so they stay visible mid-animation.
+      @Test func linesShrinkingToNoHeightStayVisibleInTheirAnimatedBox() throws {
+        let host = try AppKitSizeAnimationHost(document: Documents.textWithAHostHeight())
+        defer { host.close() }
+        #expect(host.session.setFloat(Documents.noHeight, for: Documents.boxHeightName))
+        try host.showFrame(Documents.textWidthWriteFrame)
+
+        let mid = try host.textFrames(atFrame: Documents.textMidAnimationFrame)
+
+        try #require(mid.textBox.height > 0, "the box animates")
+        #expect(mid.ink != nil, "label \(mid.label)")
+        #expect(mid.clip == CGRect(origin: .zero, size: mid.textBox.size))
+      }
+
+      /// AndroidX lays lines out once for the box they settle in (TextLayout.java:520-540), so
+      /// lines whose box grows taller keep the height they settle at while it animates.
+      @Test func linesGrowingFromNoHeightKeepTheirSettledHeight() throws {
+        let host = try AppKitSizeAnimationHost(document: Documents.textWithAHostHeight())
+        defer { host.close() }
+        #expect(host.session.setFloat(Documents.noHeight, for: Documents.boxHeightName))
+        try host.showFrame(Documents.textWidthWriteFrame)
+        let settledFrame = SizeAnimationFrameClock.settledFrame
+        try host.showFrame(settledFrame)
+        #expect(host.session.setFloat(Documents.textBoxHeight, for: Documents.boxHeightName))
+        try host.showFrame(settledFrame + Documents.textWidthWriteFrame)
+
+        let mid = try host.textFrames(atFrame: settledFrame + Documents.textMidAnimationFrame)
+        let settled = try host.textFrames(atFrame: 2 * settledFrame)
+
+        try #require(mid.textBox.height < settled.textBox.height, "the box animates")
+        #expect(mid.label.size == settled.label.size)
+      }
+
       /// Expects `text`'s box to animate and its lines' ink to keep to `edge` of the content box
       /// mid-animation and once settled.
       private func expectLines(

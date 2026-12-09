@@ -222,7 +222,8 @@ enum NativeSizeAnimationTestDocuments {
     }
   }
 
-  /// The float named `boxHeightName`, which sets the box's height in `boxWithAHostHeight()`.
+  /// The float named `boxHeightName`, which sets the box's height in `boxWithAHostHeight()` and
+  /// the text's in `textWithAHostHeight()`.
   static let hostHeightVariableID = 575
   /// The name a host writes the box's height under in `boxWithAHostHeight()`.
   static let boxHeightName = "boxHeight"
@@ -368,6 +369,26 @@ enum NativeSizeAnimationTestDocuments {
     }
   }
 
+  /// Text `textID` showing `wrappingText` on lines, `initialMeasuredBoxWidth` wide and as tall as
+  /// the float named `boxHeightName`, `textBoxHeight` until written.
+  static func textWithAHostHeight() -> Data {
+    document { wire in
+      wire.declareNamedFloat(hostHeightVariableID, name: boxHeightName, initialValue: textBoxHeight)
+      wire.u8(NativeSwiftWireOpcode.dataText).int(textStringID).utf8(wrappingText)
+      wire.root {
+        wire.text(
+          id: textID, stringID: textStringID, alignment: .left,
+          overflow: NativeSwiftTextOverflow.clip, maximumLines: wrappingTextLines,
+          fontSize: NativeTestWire.textSize)
+        wire.exactSize(width: initialMeasuredBoxWidth, height: floatReading(hostHeightVariableID))
+        wire.end()
+      }
+    }
+  }
+
+  /// A height that hides a box once it settles.
+  static let noHeight: Float = 0
+
   // The larger run fits the parent's proposal, which exceeds the text's intrinsic width.
   static let shorterIntrinsicText = "MM"
   static let longerIntrinsicText = "MMMMM"
@@ -417,7 +438,7 @@ enum NativeSizeAnimationTestDocuments {
   /// The lines `wrappingText` may take: one per word.
   static let wrappingTextLines = 4
   /// Tall enough for `wrappingText` on `wrappingTextLines` lines at `NativeTestWire.text`'s 16 pt.
-  private static let textBoxHeight: Float = 80
+  static let textBoxHeight: Float = 80
 
   /// The FitBox in `fitBoxWithAHostWidth()`, and its one alternative.
   static let fitBoxID = 13

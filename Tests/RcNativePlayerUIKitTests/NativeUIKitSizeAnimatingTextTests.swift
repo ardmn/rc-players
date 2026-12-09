@@ -98,10 +98,10 @@
       try expectLines(of: text, keepTo: alignment.edge)
     }
 
-    /// AndroidX draws a one run at `px` 0 for start and `contentW - mTextW` for end whatever the
-    /// direction (TextLayout.java:339-353@ef999e6c39ee), so under a right-to-left host too.
-    @Test(arguments: TextCases.alignmentCases.filter { [.start, .end].contains($0.alignment) })
-    func aRightToLeftOneRunKeepsToTheEdgeItsStartOrEndAlignmentNames(
+    /// A right-to-left host's start or end run keeps mid-animation to the edge of the shown box it
+    /// keeps to once settled, rather than jumping to another edge while it moves.
+    @Test(arguments: TextCases.rightToLeftHostStartAndEndCases)
+    func aRightToLeftHostsStartOrEndRunKeepsToItsSettledEdgeOfTheAnimatedBox(
       _ alignment: TextCases.AlignmentCase
     ) async throws {
       let text = try await UIKitResizingText.frames(
@@ -109,8 +109,41 @@
           alignment: alignment.alignment, maximumLines: 1, text: Documents.rightToLeftWord),
         resizedTo: Documents.widerTextBoxWidth, hostDirection: .forceRightToLeft)
 
-      try #require(text.midAnimation.textBox.width != text.settled.textBox.width, "it animates")
-      try alignment.edge.expect(ink: text.midAnimation.ink, keepsTo: text.midAnimation.content)
+      try expectLines(of: text, keepTo: alignment.edge)
+    }
+
+    /// AndroidX keeps a text's laid-out lines while its box shrinks and only clips them to the
+    /// height it shows (TextLayout.java:355-366@eea249910d72), so they stay visible mid-animation.
+    @Test func linesShrinkingToNoHeightStayVisibleInTheirAnimatedBox() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.textWithAHostHeight())
+      try await player.writeHostValue(Documents.noHeight, named: Documents.boxHeightName)
+      try await player.renderSixtyHertzFrame(Documents.textWidthWriteFrame)
+
+      let mid = try await player.textFrames(atFrame: Documents.textMidAnimationFrame)
+
+      try #require(mid.textBox.height > 0, "the box animates")
+      #expect(mid.ink != nil, "label \(mid.label)")
+      #expect(mid.clip == CGRect(origin: .zero, size: mid.textBox.size))
+    }
+
+    /// AndroidX lays lines out once for the box they settle in (TextLayout.java:520-540), so
+    /// lines whose box grows taller keep the height they settle at while it animates.
+    @Test func linesGrowingFromNoHeightKeepTheirSettledHeight() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.textWithAHostHeight())
+      try await player.writeHostValue(Documents.noHeight, named: Documents.boxHeightName)
+      try await player.renderSixtyHertzFrame(Documents.textWidthWriteFrame)
+      let settledFrame = SizeAnimationFrameClock.settledFrame
+      try await player.renderSixtyHertzFrame(settledFrame)
+      try await player.writeHostValue(Documents.textBoxHeight, named: Documents.boxHeightName)
+      try await player.renderSixtyHertzFrame(settledFrame + Documents.textWidthWriteFrame)
+
+      let mid = try await player.textFrames(atFrame: settledFrame + Documents.textMidAnimationFrame)
+      let settled = try await player.textFrames(atFrame: 2 * settledFrame)
+
+      try #require(mid.textBox.height < settled.textBox.height, "the box animates")
+      #expect(mid.label.size == settled.label.size)
     }
 
     /// Expects `text`'s box to animate and its lines' ink to keep to `edge` of the content box
