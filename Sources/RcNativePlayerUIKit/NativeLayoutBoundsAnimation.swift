@@ -279,7 +279,7 @@ struct NativeMovingLayoutViews {
   /// Drops the views that stopped asking for frames as `clock` began a frame: those no layout
   /// reached in the last one, as AndroidX stops at a component no container lays out.
   mutating func dropViewsNotAsking(on clock: NativeSwiftLayoutFrameClock) {
-    // Removing in place: a filtered copy would allocate on every frame of a motion.
+    // Copies the map only on a frame that drops a view, unlike a filter on every frame of a motion.
     for (key, view) in views where !view.boundsState.asksForFrames(on: clock) {
       views[key] = nil
     }

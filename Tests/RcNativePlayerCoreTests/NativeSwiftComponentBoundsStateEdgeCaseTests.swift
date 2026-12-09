@@ -171,6 +171,22 @@ import Testing
 
   // MARK: - View reuse
 
+  /// A view reused for another component shows that component where it is laid out: a component's
+  /// first layout never animates (Component.java:776, `mFirstLayout`), whatever the view showed.
+  @Test func aViewReusedForAnotherComponentShowsItWithoutAnimating() {
+    let reusedView = AnimatedTestView()
+    var animatedViews = AnimatedViews()
+    animatedViews.beginFrame(at: 0)
+    _ = animatedViews.layOut(Self.laidOut(AnimatingHost.componentID, Bounds.narrow), in: reusedView)
+
+    animatedViews.beginFrame(at: Clock.oracleStepSeconds)
+    let shown = animatedViews.layOut(
+      Self.laidOut(AnimatingHost.siblingID, Bounds.wide), in: reusedView)
+
+    #expect(shown == Bounds.wide)
+    #expect(!animatedViews.needsNextFrame)
+  }
+
   /// A component whose view is rebuilt mid-motion keeps to the motion's path and lands once the
   /// host hands the state to the new view: AndroidX components are not rebuilt with their views.
   @Test func aComponentPlacedByANewViewMidAnimationKeepsItsMotion() {

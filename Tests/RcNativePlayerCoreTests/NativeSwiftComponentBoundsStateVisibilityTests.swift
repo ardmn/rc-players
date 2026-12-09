@@ -3,8 +3,8 @@ import Testing
 
 @_spi(LayoutAnimation) @testable import RcNativePlayerCore
 
-/// Components that are hidden, not laid out, or placed by two views: they show as laid out at once
-/// instead of animating.
+/// Components that are hidden, skipped by a frame, or placed by two views: which of them show as
+/// laid out at once and which animate.
 @Suite struct NativeSwiftComponentBoundsStateVisibilityTests {
   private typealias Bounds = BoundsStateTestBounds
   private typealias Clock = BoundsStateTestClock
@@ -40,6 +40,20 @@ import Testing
     host.animatedViews.hide(host.view)
 
     let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
+
+    #expect(shown == Bounds.wide)
+    #expect(!host.animatedViews.needsNextFrame)
+  }
+
+  /// A component laid out hidden shows its next layout at once, as one returning from GONE
+  /// (Component.java:1387-1405 at 2aaa8d5aa2cf), even when its host never hid it separately.
+  @Test func aComponentLaidOutHiddenShowsItsNextLayoutAtOnce() {
+    var host = AnimatingHost()
+    host.frame(at: 0, layingOut: Bounds.narrow)
+    host.animatedViews.beginFrame(at: Clock.oracleStepSeconds)
+    _ = host.animatedViews.layOut(Self.laidOutHidden(Bounds.narrow), in: host.view)
+
+    let shown = host.frame(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
     #expect(shown == Bounds.wide)
     #expect(!host.animatedViews.needsNextFrame)
@@ -96,5 +110,14 @@ import Testing
     #expect(shown[0] == shown[1])
     #expect(shown[0].width > Bounds.narrow.width && shown[0].width < Bounds.wide.width)
     #expect(views.animatedViews.needsNextFrame)
+  }
+
+  /// The tested component laid out hidden at `bounds` with the default spec.
+  private static func laidOutHidden(
+    _ bounds: NativeSwiftComponentBounds
+  ) -> NativeSwiftLaidOutComponent {
+    NativeSwiftLaidOutComponent(
+      componentID: componentID, bounds: bounds, isHidden: true, animationSpecID: nil,
+      animationSpec: nil)
   }
 }

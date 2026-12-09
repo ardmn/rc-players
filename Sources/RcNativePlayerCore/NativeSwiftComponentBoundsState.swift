@@ -27,6 +27,8 @@ import Foundation
   private var shownAtOnceFrameNumber: UInt64?
   /// The last frame that laid it out or hid it; nil before its first layout.
   public private(set) var frameNumber: UInt64?
+  /// The component it last laid out; a view laid out as another component starts afresh.
+  private var componentID: Int?
 
   /// A component not laid out yet: its first layout shows at once.
   public init() {}
@@ -51,7 +53,8 @@ import Foundation
   }
 
   /// Lays the component out as `component` in `frame` and returns the bounds to show. Bounds that
-  /// are not finite show as laid out and reset the state, so they never animate.
+  /// are not finite show as laid out and reset the state, so they never animate; a component other
+  /// than the one last laid out starts afresh, as a first layout.
   ///
   /// - Parameter containerShownAtOnce: Whether its container showed its own bounds at once in this
   ///   frame; its children then do too.
@@ -64,6 +67,8 @@ import Foundation
       return component.bounds
     }
 
+    if componentID != component.componentID { self = Self() }
+    componentID = component.componentID
     if frameNumber != frame.number { placementAtFrameStart = placement }
     frameNumber = frame.number
     if placementAtFrameStart.laidOutBounds == nil || frame.landsAtOnce || containerShownAtOnce
