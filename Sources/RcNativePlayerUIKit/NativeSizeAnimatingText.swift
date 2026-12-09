@@ -81,10 +81,8 @@ struct NativeSizeAnimatingTextPaint: Equatable {
   let alignmentShift: CGFloat
   /// The shown content box the text clips to, or nil when it does not clip.
   let clip: CGRect?
-  /// The most height the label takes, or nil when it keeps its natural height: a one run, or
-  /// `VISIBLE` lines, which AndroidX does not clip. Other lines keep their layout up to the taller
-  /// of the laid-out and shown boxes, so only `clip` cuts them by the shown height
-  /// (TextLayout.java:355-366).
+  /// The most height the label takes; nil keeps its natural height (one run, or `VISIBLE` lines,
+  /// which AndroidX TextLayout.java:355-366 does not clip). Otherwise `clip` cuts the shown height.
   let labelHeightLimit: CGFloat?
 
   /// The width to measure the label's height at: unbounded for one run, so its one-line
