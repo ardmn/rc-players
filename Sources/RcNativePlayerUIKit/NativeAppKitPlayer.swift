@@ -2518,7 +2518,9 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     guard let layoutAnimations, layoutAnimations.needsNextFrame else { return }
 
     layoutAnimations.hostChangedLayout()
-    component.setSubtreeNeedsLayout()
+    // Marked while the motions are still tracked: the layout below lands and clears them.
+    component.needsLayout = true
+    layoutContainersOfMovingViews()
     layoutSubtreeIfNeeded()
   }
 

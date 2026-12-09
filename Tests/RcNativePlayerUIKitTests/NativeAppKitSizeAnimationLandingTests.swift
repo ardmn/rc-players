@@ -87,6 +87,28 @@
         #expect(!host.requestsFrames)
       }
 
+      /// A box moving inside a container whose size holds still lands too, though nothing makes
+      /// that container lay its children out again but the landing itself.
+      @Test func theAppGoingInactiveLandsABoxInAFixedContainer() throws {
+        let appIsInactive = NativeTestSwitch()
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.boxInAFixedBoxBesideACanvas(
+            initialWidth: Documents.initialMeasuredBoxWidth),
+          hostConditions: .switchable(appIsInactive: appIsInactive))
+        defer { host.close() }
+        #expect(host.session.setFloat(writtenWidth, for: sizeAnimationHostValueName))
+        try host.showFrame(1)
+        try host.showFrame(2)
+        let midAnimationWidth = try host.boxBounds().width
+
+        appIsInactive.isOn = true
+        host.postAppResignedActive()
+
+        #expect(midAnimationWidth != CGFloat(writtenWidth), "the animation was running")
+        #expect(try host.boxBounds().width == CGFloat(writtenWidth))
+        #expect(!host.requestsFrames)
+      }
+
       /// Leaving the window stops its frames as well, so a running animation lands at once.
       @Test func leavingTheWindowMidAnimationLandsIt() throws {
         let host = try AppKitSizeAnimationHost(document: Documents.boxWithAHostWidthAndVisibility())
