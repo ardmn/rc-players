@@ -1,10 +1,10 @@
 #if canImport(UIKit)
   import Foundation
-  import RcNativePlayerCore
   import RcNativePlayerTestDocuments
   import Testing
   import UIKit
 
+  @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
   /// The UIKit player's canvas inks the width a size-animating box shows on every frame (AndroidX
@@ -52,7 +52,9 @@
       let shown = player.shownBoxWidth
       try #require(Self.isMidMotion(shown), "the box shows \(String(describing: shown))")
       let ink = try player.drawnInk()
-      #expect(Self.inks(ink, width: shown), "inked \(String(describing: ink)), box \(String(describing: shown))")
+      #expect(
+        Self.inks(ink, width: shown),
+        "inked \(String(describing: ink)), box \(String(describing: shown))")
     }
 
     /// Reduce Motion lands a running motion on the next frame (docs/design/RC_CONFORMANCE.md:183-186).
@@ -99,7 +101,9 @@
 
       let shown = player.shownBoxWidth
       let ink = try player.drawnInk()
-      #expect(Self.inks(ink, width: shown), "inked \(String(describing: ink)), box \(String(describing: shown))")
+      #expect(
+        Self.inks(ink, width: shown),
+        "inked \(String(describing: ink)), box \(String(describing: shown))")
     }
 
     // MARK: Text

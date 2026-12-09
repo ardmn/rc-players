@@ -181,7 +181,9 @@ import Testing
   private static let pathSelectionStep: Float = 50
 
   @Test func aDrawPathSelectorPicksThePathOfTheShownWidth() throws {
-    let (listID, indexID, selectorID) = (40, 92, 93)
+    let listID = 40
+    let indexID = 92
+    let selectorID = 93
     let session = try Spec.laidOutSession(
       values: { document in
         document.polyline(
@@ -209,9 +211,14 @@ import Testing
   }
 
   @Test func aScaledBitmapsDescriptionIsTheShownWidthsText() throws {
-    let (bitmapID, descriptionID) = (31, 72)
+    let bitmapID = 31
+    let descriptionID = 72
     let bitmapSide = 2
-    let destination: [FloatWord] = [.literal(0), .literal(0), .literal(10), .literal(10)]
+    // Any destination: the test reads the description.
+    let destinationSide: Float = 10
+    let destination: [FloatWord] = [
+      .literal(0), .literal(0), .literal(destinationSide), .literal(destinationSide),
+    ]
     let session = try Spec.laidOutSession(
       values: { document in
         document.opaqueBitmap(bitmapID, side: bitmapSide)
@@ -234,8 +241,12 @@ import Testing
   }
 
   @Test func aTweenPathAtAFractionOfTheWidthPaintsTheShownFraction() throws {
-    let (fromPathID, toPathID, tweenID) = (71, 72, 96)
-    let (pathLength, toPathHeight): (Float, Float) = (10, 10)
+    let fromPathID = 71
+    let toPathID = 72
+    let tweenID = 96
+    // Any length; a height of 10 makes each tween step a whole tenth.
+    let pathLength: Float = 10
+    let toPathHeight: Float = 10
     // tween = width / 100: 0.4 laid out, 0.6 shown.
     let tweenPerWidth: Float = 100
     let (wholePathStart, wholePathEnd): (Float, Float) = (0, 1)
@@ -256,7 +267,8 @@ import Testing
       Set(commands.flatMap(\.path).flatMap(\.values))
     }
     try #require(
-      pathNumbers(Spec.laidOutCommands(session)).contains(tweenedHeight(atWidth: Spec.laidOutWidth)))
+      pathNumbers(Spec.laidOutCommands(session)).contains(tweenedHeight(atWidth: Spec.laidOutWidth))
+    )
 
     let shown = pathNumbers(try Spec.hostPaint(session, boxWidth: Spec.shownWidth))
 
@@ -279,7 +291,8 @@ import Testing
   }
 
   @Test func aTextLengthOfTheWidthsTextPaintsTheShownLength() throws {
-    let (textID, lengthID) = (72, 80)
+    let textID = 72
+    let lengthID = 80
     // Two digits laid out, three shown, so the length changes with the width.
     let threeDigitWidth: Float = 100
     let session = try Spec.laidOutSession(
@@ -316,7 +329,9 @@ import Testing
   // MARK: (f) ImageLayout properties derived from the size
 
   @Test func anImagesAlphaFromTheWidthPaintsTheShownAlpha() throws {
-    let (imageID, bitmapID, alphaID) = (30, 31, 95)
+    let imageID = 30
+    let bitmapID = 31
+    let alphaID = 95
     let imageSide: Float = 20
     let bitmapSide = 2
     // alpha = width / 100: 0.4 laid out, 0.6 shown.

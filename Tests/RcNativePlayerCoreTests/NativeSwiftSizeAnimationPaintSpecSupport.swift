@@ -83,7 +83,7 @@ extension Writer {
       words += [Writer.literal(point.x), Writer.literal(point.y)]
     }
     u8(NativeSwiftWireOpcode.dataPath).int(pathID).int(words.count)
-    for word in words { int(word) }
+    for pathWord in words { int(pathWord) }
   }
 
   /// `DrawPath` of the path whose id the integer at `selectorID` holds (PaintOperation.java:88-94).
@@ -117,31 +117,11 @@ extension Writer {
   /// `ImageLayout` `componentID` of `bitmapID`, scaled to fill a `width` x `height` box, painted
   /// at the alpha `alpha` gives (ImageLayout.java:299-305@eea249910d72).
   func image(componentID: Int, bitmapID: Int, alpha: FloatWord, width: Float, height: Float) {
-    container({ image in
-      image.width(.literal(width))
-      image.height(.literal(height))
-    }) {
-      $0.u8(NativeSwiftWireOpcode.layoutImage).int(componentID)
-        .int(ResolutionTestDocument.noLayoutAnimation).int(bitmapID)
-        .int(NativeSwiftImageScaleType.fillBounds).int(alpha.wireWord)
-    }
-  }
-}
-
-/// A seeded SplitMix64 generator, so a failing generated case replays from its seed.
-struct SeededGenerator: RandomNumberGenerator {
-  private var state: UInt64
-
-  init(seed: UInt64) { state = seed }
-
-  mutating func next() -> UInt64 {
-    let (golden, mixFirst, mixSecond): (UInt64, UInt64, UInt64) = (
-      0x9E37_79B9_7F4A_7C15, 0xBF58_476D_1CE4_E5B9, 0x94D0_49BB_1331_11EB
-    )
-    state &+= golden
-    var mixed = state
-    mixed = (mixed ^ (mixed >> 30)) &* mixFirst
-    mixed = (mixed ^ (mixed >> 27)) &* mixSecond
-    return mixed ^ (mixed >> 31)
+    u8(NativeSwiftWireOpcode.layoutImage).int(componentID)
+      .int(ResolutionTestDocument.noLayoutAnimation).int(bitmapID)
+      .int(NativeSwiftImageScaleType.fillBounds).int(alpha.wireWord)
+    self.width(.literal(width))
+    self.height(.literal(height))
+    closeContainer()
   }
 }

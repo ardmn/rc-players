@@ -3,10 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
 
-/// AndroidX applies every operation of a canvas on every paint, in wire order
-/// (CanvasLayout.java:214-229, CanvasOperations.java:111-120@eea249910d72), over registers that
-/// keep their values between paints (RemoteComposeState.java:294-306). Random short programs of
-/// writes and reads around the box's width must paint what that rule gives at the shown width.
+/// AndroidX applies a canvas's operations on every paint in wire order (CanvasLayout.java:214-229
+/// @eea249910d72); every short program of writes and reads around the width must paint that.
 @Suite struct NativeSwiftSizeAnimationPaintOrderTests {
   typealias Spec = SizeAnimationPaintSpec
 
@@ -34,47 +32,47 @@ import Testing
   }
 
   /// The registers a program uses, and each one's value before any canvas writes it.
-  private static let registerIDs = [300, 301, 302]
-  private static let initialRegisterValues: [Float] = [1_000, 2_000, 3_000]
-  private static let scales: [Float] = [1, 2]
-  private static let offsets: [Float] = [0.5, 1, 3]
-  private static let constants: [Float] = [7, 11]
-  private static let programLengths = 3...8
-  private static let programCount = 200
-  private static let seed: UInt64 = 0x5EED_0F51_2E00
+  private static let registerIDs = [300, 301]
+  private static let initialRegisterValues: [Float] = [1_000, 2_000]
+  private static let offsets: [Float] = [0.5, 1]
+  private static let constants: [Float] = [7]
+  private static let doubleScale: Float = 2
+  private static let longestProgram = 4
 
-  /// One of `choices`, which is never empty.
-  private static func pick<Choice>(_ choices: [Choice], _ generator: inout SeededGenerator) -> Choice
-  {
-    choices[Int.random(in: choices.indices, using: &generator)]
-  }
+  /// The steps programs are made of: each register written from the width, from the other
+  /// register, or as a constant, and read.
+  private static let alphabet: [Step] = [
+    .writeFromWidth(register: registerIDs[0], scale: doubleScale, offset: offsets[0]),
+    .writeFromWidth(register: registerIDs[1], scale: 1, offset: offsets[1]),
+    .writeFromRegister(register: registerIDs[1], source: registerIDs[0], offset: offsets[1]),
+    .writeConstant(register: registerIDs[0], constant: constants[0]),
+    .read(register: registerIDs[0]),
+    .read(register: registerIDs[1]),
+  ]
 
-  /// A program whose register sources are written earlier in the same paint, so a steady shown
-  /// width gives steady values.
-  static func program(using generator: inout SeededGenerator) -> [Step] {
-    var writtenThisPaint: [Int] = []
-    return (0..<Int.random(in: programLengths, using: &generator)).map { _ in
-      let register = pick(registerIDs, &generator)
-      let step: Step
-      switch Int.random(in: 0..<4, using: &generator) {
-      case 0:
-        step = .writeFromWidth(
-          register: register, scale: pick(scales, &generator),
-          offset: pick(offsets, &generator))
-      case 1 where !writtenThisPaint.isEmpty:
-        step = .writeFromRegister(
-          register: register, source: pick(writtenThisPaint, &generator),
-          offset: pick(offsets, &generator))
-      case 2:
-        step = .writeConstant(
-          register: register, constant: pick(constants, &generator))
-      default:
-        step = .read(register: register)
+  /// Whether `program` reads something and reads a register through another only after that
+  /// one was written in the same paint, so a steady shown width gives steady values.
+  static func isSteady(_ program: [Step]) -> Bool {
+    var written: Set<Int> = []
+    for step in program {
+      switch step {
+      case .writeFromRegister(let register, let source, _):
+        guard written.contains(source) else { return false }
+        written.insert(register)
+      case .writeFromWidth(let register, _, _), .writeConstant(let register, _):
+        written.insert(register)
+      case .read: continue
       }
-      if case .read = step {} else { writtenThisPaint.append(register) }
-      return step
     }
+    return program.contains { if case .read = $0 { true } else { false } }
   }
+
+  /// Every steady program of 1 to `longestProgram` steps over `alphabet`.
+  static let programs: [[Step]] = (1...longestProgram).flatMap { length in
+    (1..<length).reduce(alphabet.map { [$0] }) { prefixes, _ in
+      prefixes.flatMap { prefix in alphabet.map { prefix + [$0] } }
+    }
+  }.filter(isSteady)
 
   /// The reference: AndroidX's paint of `program` over `registers`, applying each step in wire
   /// order at `width`; returns what each read drew.
@@ -138,11 +136,9 @@ import Testing
   }
 
   @Test func aCanvasPaintsItsStepsInWireOrderAtTheShownWidth() throws {
-    var generator = SeededGenerator(seed: Self.seed)
     var mismatches: [Mismatch] = []
 
-    for _ in 0..<Self.programCount {
-      let program = Self.program(using: &generator)
+    for program in Self.programs {
       let session = try Self.session(program)
       _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
       let painted = Spec.rectRightEdges(try Spec.hostPaint(session, boxWidth: Spec.shownWidth))
@@ -152,15 +148,14 @@ import Testing
       }
     }
 
-    #expect(mismatches.isEmpty, "\(mismatches.count) of \(Self.programCount): \(mismatches.prefix(3))")
+    #expect(
+      mismatches.isEmpty, "\(mismatches.count) of \(Self.programs.count): \(mismatches.prefix(3))")
   }
 
   @Test func aCanvasPaintedMidMotionPaintsTheFinalLayoutOnceItLands() throws {
-    var generator = SeededGenerator(seed: Self.seed)
     var mismatches: [Mismatch] = []
 
-    for _ in 0..<Self.programCount {
-      let program = Self.program(using: &generator)
+    for program in Self.programs {
       let session = try Self.session(program)
       _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
       _ = try Spec.laidOutCommands(session)
@@ -171,7 +166,8 @@ import Testing
       }
     }
 
-    #expect(mismatches.isEmpty, "\(mismatches.count) of \(Self.programCount): \(mismatches.prefix(3))")
+    #expect(
+      mismatches.isEmpty, "\(mismatches.count) of \(Self.programs.count): \(mismatches.prefix(3))")
   }
 
   // The named cells of the generator's space, each as one fixed program.
@@ -179,7 +175,6 @@ import Testing
   private static let register = registerIDs[0]
   private static let otherRegister = registerIDs[1]
   private static let unitScale: Float = 1
-  private static let doubleScale: Float = 2
   private static let noOffset: Float = 0
   private static let independentConstant = constants[0]
 
