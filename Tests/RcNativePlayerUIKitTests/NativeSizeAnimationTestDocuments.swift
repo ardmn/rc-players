@@ -146,6 +146,24 @@ enum NativeSizeAnimationTestDocuments {
     return try #require(commands[measuredCanvasID])
   }
 
+  /// The commands canvas `measuredCanvasID` of `canvasWritingAMeasuredWidth(number)` draws at its
+  /// box's laid-out width `initialMeasuredBoxWidth`: the ones a frame accounts.
+  static func laidOutCircleCommands(_ number: CircleNumber) throws
+    -> [NativeSwiftDrawCommandSnapshot]
+  {
+    func canvas(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
+      node.componentID == measuredCanvasID
+        ? node : node.children.lazy.compactMap(canvas(in:)).first
+    }
+    let session = try NativeSwiftDocumentSession.open(data: canvasWritingAMeasuredWidth(number))
+    let snapshot = try session.snapshot(
+      measuredComponents: [
+        NativeTestDocuments.boxID: NativeSwiftMeasuredSize(
+          width: initialMeasuredBoxWidth, height: boxHeight)
+      ])
+    return try #require(canvas(in: snapshot.root)).commands
+  }
+
   private static func operation(_ floatOperator: Int) -> NativeTestDocuments.FloatWord {
     .raw(NativeSwiftFloatExpression.operatorWord(floatOperator))
   }

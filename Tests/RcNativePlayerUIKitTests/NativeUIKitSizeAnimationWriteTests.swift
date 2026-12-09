@@ -128,8 +128,9 @@
         .width, shownWidth: Documents.resizedMeasuredBoxSide)
       let moreDigits = try Documents.circleCommands(.width, shownWidth: threeDigitWidth)
 
-      #expect(canvas.hasPaintCost(of: sameDigits, accountedIn: NativeFrameBudget()))
-      #expect(!canvas.hasPaintCost(of: moreDigits, accountedIn: NativeFrameBudget()))
+      let accounted = canvas.accountedCommands
+      #expect(NativeFrameBudget().chargesTheSame(accounted, as: sameDigits))
+      #expect(!NativeFrameBudget().chargesTheSame(accounted, as: moreDigits))
     }
 
     @Test func aCircleTextLongerMidMotionThanTheCountedOneIsRefusedOverTheTextLimit()

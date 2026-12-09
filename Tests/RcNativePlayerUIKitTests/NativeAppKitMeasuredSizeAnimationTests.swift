@@ -107,6 +107,19 @@
         #expect(try circleText(in: host) == String(Int(shownWidth)))
       }
 
+      /// AppKit keeps the accounted commands as the core's snapshots.
+      @Test func aCircleTextAsLongAsTheCountedOneKeepsTheFramesAccounting() throws {
+        let threeDigitWidth: Float = 100
+        let accounted = try Documents.laidOutCircleCommands(.width)
+
+        let sameDigits = try Documents.circleCommands(
+          .width, shownWidth: Documents.resizedMeasuredBoxSide)
+        let moreDigits = try Documents.circleCommands(.width, shownWidth: threeDigitWidth)
+
+        #expect(NativeFrameBudget().chargesTheSame(accounted, as: sameDigits))
+        #expect(!NativeFrameBudget().chargesTheSame(accounted, as: moreDigits))
+      }
+
       @Test func aCircleTextLongerThanTheCountedOneIsRefusedMidMotionOverTheTextLimit() throws {
         var errors: [String] = []
         let limitBytes = Self.peakDigits - 1

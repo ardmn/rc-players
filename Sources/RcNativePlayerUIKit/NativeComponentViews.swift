@@ -120,8 +120,7 @@
       guard let sessionCopy else { return [:] }
       let commands = try sessionCopy.paintCommands(shown: measured.shown)
       let costChanged = try measured.paintRequiresNewAccounting(
-        commands, budget: executionBudget, limits: limits
-      ) { $0.hasPaintCost(of: $1, accountedIn: $2) }
+        commands, budget: executionBudget, limits: limits, accountedCommands: \.accountedCommands)
       if costChanged, let paintSnapshot {
         let refined = try NativeDocument(
           swiftSnapshot: paintSnapshot.replacingPaint(with: commands), timeSeconds: timeSeconds,
@@ -592,6 +591,10 @@
     var interpolationQuality: CGInterpolationQuality {
       NativeTexturePolicy.interpolationQuality(forFilterQuality: filterQuality)
     }
+  }
+
+  extension NativeDrawCommand: NativeAccountedDrawCommand {
+    var pathElementCount: Int { path.count }
   }
 
   struct NativeImageDraw: Equatable {
@@ -1539,18 +1542,8 @@
       }
     }
 
-    /// Whether `commands` spend what this canvas's commands spent in `budget`, the frame that
-    /// accounted them: so replacing them needs no new accounting.
-    func hasPaintCost(
-      of commands: [NativeSwiftDrawCommandSnapshot], accountedIn budget: NativeFrameBudget
-    ) -> Bool {
-      guard node.commands.count == commands.count else { return false }
-      return zip(node.commands, commands).allSatisfy { previous, next in
-        previous.path.count == next.path.count
-          && (next.kind != NativeSwiftDrawKind.textOnCircle
-            || budget.chargesTheSame(previous.text, as: next.text))
-      }
-    }
+    /// The draw commands the frame that built this view accounted for it.
+    var accountedCommands: [NativeDrawCommand] { node.commands }
 
     func showPaintCommands(_ commands: [NativeSwiftDrawCommandSnapshot]?) {
       guard let canvasView else { return }

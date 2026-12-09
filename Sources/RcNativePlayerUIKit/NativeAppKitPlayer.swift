@@ -2280,8 +2280,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     do {
       let commands = try session.paintCommands(shownComponents: measurement.shown)
       let costChanged = try measurement.paintRequiresNewAccounting(
-        commands, budget: installedPaintPolicy.budget, limits: executionLimits
-      ) { $0.hasPaintCost(of: $1, accountedIn: $2) }
+        commands, budget: installedPaintPolicy.budget, limits: executionLimits,
+        accountedCommands: \.node.commands)
       if costChanged {
         try NativeMacPolicy.validateRefinedPaint(
           snapshot.replacingPaint(with: commands), events: paintFrameEvents,
@@ -3247,19 +3247,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate 
       node.componentID, owner: self, target: target, current: shown, scroll: scrollMeasurement)
     for child in componentChildren {
       child.collectMeasurements(into: &result, inheritedTarget: target, inheritedShown: shown)
-    }
-  }
-
-  /// Whether `commands` spend what this canvas's commands spent in `budget`, the frame that
-  /// accounted them: so replacing them needs no new accounting.
-  func hasPaintCost(
-    of commands: [NativeSwiftDrawCommandSnapshot], accountedIn budget: NativeFrameBudget
-  ) -> Bool {
-    guard node.commands.count == commands.count else { return false }
-    return zip(node.commands, commands).allSatisfy { previous, next in
-      previous.path.count == next.path.count
-        && (next.kind != NativeSwiftDrawKind.textOnCircle
-          || budget.chargesTheSame(previous.text, as: next.text))
     }
   }
 

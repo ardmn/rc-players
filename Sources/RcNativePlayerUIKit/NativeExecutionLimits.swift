@@ -198,6 +198,16 @@ public enum RemoteComposeNativeLimitError: Error, Equatable, LocalizedError, Sen
   }
 }
 
+/// A draw command as a host keeps it, read for what `NativeFrameBudget` charged for it.
+protocol NativeAccountedDrawCommand {
+  var pathElementCount: Int { get }
+  var text: String? { get }
+}
+
+extension NativeSwiftDrawCommandSnapshot: NativeAccountedDrawCommand {
+  var pathElementCount: Int { path.count }
+}
+
 struct NativeFrameBudget: Equatable, Sendable {
   static let paintField = "paint"
 
@@ -266,6 +276,20 @@ struct NativeFrameBudget: Equatable, Sendable {
     else { return NativeRedrawEquality.same(previous, next) }
 
     return previous.utf8.count == next.utf8.count
+  }
+
+  /// Whether `next` spends what `previous`, the commands this frame accounted, spent: then
+  /// replacing them needs no new accounting.
+  func chargesTheSame(
+    _ previous: [some NativeAccountedDrawCommand], as next: [NativeSwiftDrawCommandSnapshot]
+  ) -> Bool {
+    guard previous.count == next.count else { return false }
+
+    return zip(previous, next).allSatisfy { previous, next in
+      previous.pathElementCount == next.path.count
+        && (next.kind != NativeSwiftDrawKind.textOnCircle
+          || chargesTheSame(previous.text, as: next.text))
+    }
   }
 
   /// Whether `recordStrings` charges `string` in full at each placement rather than once a frame.
