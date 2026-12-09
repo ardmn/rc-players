@@ -64,6 +64,29 @@
       #expect(shown.maxY <= box.maxY + TextCell.tolerance, "lines reach \(shown.maxY) in \(box)")
     }
 
+    @Test(arguments: GrowingHeightTextCell.all)
+    func growingLinesShowOnlyWhatTheShownHeightHolds(_ cell: GrowingHeightTextCell) throws {
+      let host = try AppKitSizeAnimationHost.showingText(cell.document)
+      defer { host.close() }
+      if cell.rightToLeft { host.view.setLayoutDirectionOfTheTree(.rightToLeft) }
+      #expect(host.session.setFloat(GrowingHeightTextCell.grownHeight, for: Documents.heightName))
+      try host.showFrame(atSeconds: Self.motionStartSeconds)
+      try host.showFrame(
+        atSeconds: Self.motionStartSeconds + GrowingHeightTextCell.midMotionSeconds)
+      let box = try host.bounds(of: Documents.textID)
+      try #require(GrowingHeightTextCell.isMidMotion(box), "box \(box)")
+
+      let visible = try host.view.compositedPixels().ink()
+      try host.showFrame(atSeconds: Self.settledSeconds)
+      let allLines = try #require(
+        try host.view.compositedPixels().ink(), "the grown box shows no line")
+
+      let shown = try #require(visible, "a \(box.height) pt box shows no line")
+      #expect(shown.maxY <= box.maxY + TextCell.tolerance, "lines reach \(shown.maxY) in \(box)")
+      // Otherwise nothing needed clipping and the cell proves nothing.
+      #expect(allLines.maxY > box.maxY + TextCell.tolerance, "all lines end at \(allLines.maxY)")
+    }
+
     @Test(arguments: TextCell.all)
     func midMotionATextShowsWhatTextLayoutPaintsInTheShownBox(_ cell: TextCell) throws {
       let host = try AppKitSizeAnimationHost.showingText(cell.document)

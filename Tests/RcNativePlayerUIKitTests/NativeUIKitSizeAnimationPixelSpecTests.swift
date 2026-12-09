@@ -60,6 +60,27 @@
       #expect(shown.maxY <= box.maxY + TextCell.tolerance, "lines reach \(shown.maxY) in \(box)")
     }
 
+    @Test(arguments: GrowingHeightTextCell.all)
+    func growingLinesShowOnlyWhatTheShownHeightHolds(_ cell: GrowingHeightTextCell) async throws {
+      let player = try await RemoteComposeNativePlayerView.showingText(cell.document)
+      if cell.rightToLeft { player.setLayoutDirectionOfTheTree(.forceRightToLeft) }
+      try await player.writeHostValue(
+        GrowingHeightTextCell.grownHeight, named: Documents.heightName)
+      try await player.renderAndInstallFrame(atSeconds: GrowingHeightTextCell.midMotionSeconds)
+      let box = try player.shownFrame(of: Documents.textID)
+      try #require(GrowingHeightTextCell.isMidMotion(box), "box \(box)")
+
+      let visible = try player.compositedPixels().ink()
+      try await player.renderAndInstallFrame(atSeconds: Self.settledSeconds)
+      let allLines = try #require(
+        try player.compositedPixels().ink(), "the grown box shows no line")
+
+      let shown = try #require(visible, "a \(box.height) pt box shows no line")
+      #expect(shown.maxY <= box.maxY + TextCell.tolerance, "lines reach \(shown.maxY) in \(box)")
+      // Otherwise nothing needed clipping and the cell proves nothing.
+      #expect(allLines.maxY > box.maxY + TextCell.tolerance, "all lines end at \(allLines.maxY)")
+    }
+
     @Test(arguments: TextCell.all)
     func midMotionATextShowsWhatTextLayoutPaintsInTheShownBox(_ cell: TextCell) async throws {
       let player = try await RemoteComposeNativePlayerView.showingText(cell.document)
@@ -93,7 +114,9 @@
 
       let ink = try player.canvasInk()
 
-      withKnownIssue("pre-existing: the UIKit host stretches a fill drawn from another component's size to the whole canvas; fixed separately") {
+      withKnownIssue(
+        "pre-existing: the UIKit host stretches a fill drawn from another component's size to the whole canvas; fixed separately"
+      ) {
         #expect(
           ink?.width == CGFloat(NativeSizeAnimationTestDocuments.initialMeasuredBoxWidth),
           "inked \(String(describing: ink))")
@@ -138,7 +161,9 @@
 
       let ink = try player.canvasInk()
       #expect(try player.showsBoxWidth(Self.newDocumentWidth))
-      withKnownIssue("pre-existing: the UIKit host stretches a fill drawn from another component's size to the whole canvas; fixed separately") {
+      withKnownIssue(
+        "pre-existing: the UIKit host stretches a fill drawn from another component's size to the whole canvas; fixed separately"
+      ) {
         #expect(ink?.width == CGFloat(Self.newDocumentWidth), "inked \(String(describing: ink))")
       }
     }

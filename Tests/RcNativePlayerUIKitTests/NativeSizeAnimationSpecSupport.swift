@@ -439,3 +439,46 @@ struct SizeAnimatingTextCell: CustomTestStringConvertible, Sendable {
       ? ["lines reach \(visible.maxY), the box ends at \(box.maxY)"] : []
   }
 }
+
+/// Three wrapped lines in a box whose height grows from one line's to all three's, read
+/// mid-motion: AndroidX lays the lines out at the target size and clips them to the shown height
+/// unless the overflow is VISIBLE (TextLayout.java:355-366@eea249910d72).
+struct GrowingHeightTextCell: CustomTestStringConvertible, Sendable {
+  let overflow: Int
+  let rightToLeft: Bool
+
+  static let all: [GrowingHeightTextCell] = [
+    NativeSwiftTextOverflow.clip, NativeSwiftTextOverflow.ellipsis,
+  ].flatMap { overflow in
+    [false, true].map { GrowingHeightTextCell(overflow: overflow, rightToLeft: $0) }
+  }
+
+  /// About one 16 pt line.
+  static let initialHeight: Float = 20
+  /// Room for all three lines.
+  static let grownHeight = SizeAnimatingTextCell.initialSide
+  static let width = SizeAnimatingTextCell.initialSide
+  /// Early in the default 300 ms motion: the box shows less than the three lines need.
+  static let midMotionSeconds: TimeInterval = 0.05
+
+  /// Three words, each wider than half of `width` and narrower than it: one a line.
+  var content: String {
+    rightToLeft ? "שלוםשלום שלוםשלום שלוםשלום" : SizeAnimatingTextCell.threeLineText
+  }
+
+  var document: Data {
+    SizeAnimationSpecDocuments.text(
+      content, alignment: .start, overflow: overflow,
+      maximumLines: SizeAnimatingTextCell.threeLines, width: Self.width,
+      height: Self.initialHeight)
+  }
+
+  var testDescription: String {
+    "\(overflow == NativeSwiftTextOverflow.clip ? "clip" : "ellipsis") \(rightToLeft ? "RTL" : "LTR")"
+  }
+
+  /// Whether the box is strictly between the motion's ends.
+  static func isMidMotion(_ box: CGRect) -> Bool {
+    box.height > CGFloat(initialHeight) && box.height < CGFloat(grownHeight)
+  }
+}
