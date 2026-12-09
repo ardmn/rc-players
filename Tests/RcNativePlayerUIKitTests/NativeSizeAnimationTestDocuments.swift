@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import RcNativePlayerTestDocuments
 
-@testable import RcNativePlayerCore
+@_spi(LayoutAnimation) @testable import RcNativePlayerCore
 
 /// A host size other than `sizeAnimationDocumentSize` in both dimensions, for resizes and captures.
 let sizeAnimationResizedViewport = CGSize(width: 200, height: 150)
@@ -68,6 +68,84 @@ enum NativeSizeAnimationTestDocuments {
         }
       }
     }
+  }
+
+  /// The circle text `canvasWritingAMeasuredWidth(_:)` draws, and the float it formats.
+  static let circleTextID = 580
+  static let circleNumberID = 581
+
+  /// What the canvas in `canvasWritingAMeasuredWidth(_:)` writes on its circle, from the box's
+  /// width `w`.
+  enum CircleNumber {
+    /// `w`: two digits at every width a motion between `initialMeasuredBoxWidth` and
+    /// `resizedMeasuredBoxSide` shows.
+    case width
+    /// `max((w - resizedMeasuredBoxSide) * (initialMeasuredBoxWidth - w), 0)`: 0 at both ends of
+    /// that motion and at the width estimated before layout, three digits half-way.
+    case peakingMidMotion
+  }
+
+  /// Box `NativeTestDocuments.boxID` as wide as the float named `measuredBoxWidthName`, and a
+  /// fixed canvas `measuredCanvasID` writing `number` on a circle, unpadded: one text-on-circle
+  /// command, the frame's only text.
+  static func canvasWritingAMeasuredWidth(_ number: CircleNumber) -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let mostDigits = 3
+    // AndroidX `TextFromFloat` packs the digits before the point above 16 bits, those after below.
+    let digitsBeforeShift = 16
+    let unpadded =
+      NativeSwiftTextFormatter.Flag.padBeforeNone | NativeSwiftTextFormatter.Flag.padAfterNone
+    // Any circle inside the canvas: the tests read its string, not its pixels.
+    let circleCenter = Float(sizeAnimationDocumentSize.width) / 2
+    let circle = (radius: circleCenter / 2, startAngle: Float(0), warp: Float(0))
+    return document { wire in
+      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
+      wire.storeMeasuredWidth(of: NativeTestDocuments.boxID, in: measuredWidthVariableID)
+      let width = NativeTestDocuments.FloatWord.variable(measuredWidthVariableID)
+      let words: [NativeTestDocuments.FloatWord] =
+        switch number {
+        case .width: [width]
+        case .peakingMidMotion:
+          [
+            width, .literal(resizedMeasuredBoxSide), operation(NativeSwiftFloatOperator.sub),
+            .literal(initialMeasuredBoxWidth), width, operation(NativeSwiftFloatOperator.sub),
+            operation(NativeSwiftFloatOperator.mul), .literal(0),
+            operation(NativeSwiftFloatOperator.max),
+          ]
+        }
+      wire.u8(Op.animatedFloat).int(circleNumberID).int(words.count)
+      for expressionWord in words { wire.int(expressionWord.bits) }
+      wire.u8(Op.textFromFloat).int(circleTextID).float(floatReading(circleNumberID))
+        .int(mostDigits << digitsBeforeShift).int(unpadded)
+      wire.root {
+        wire.box(
+          id: NativeTestDocuments.boxID, size: floatReading(hostWidthVariableID),
+          height: boxHeight)
+        wire.canvas(id: measuredCanvasID, extent: Float(sizeAnimationDocumentSize.width)) {
+          wire.u8(Op.drawTextOnCircle).int(circleTextID).float(circleCenter)
+            .float(circleCenter).float(circle.radius).float(circle.startAngle)
+            .float(circle.warp).u8(0).u8(0)
+        }
+      }
+    }
+  }
+
+  /// The commands canvas `measuredCanvasID` of `canvasWritingAMeasuredWidth(number)` draws while
+  /// its box, laid out `initialMeasuredBoxWidth` wide, shows `shownWidth`.
+  static func circleCommands(_ number: CircleNumber, shownWidth: Float) throws
+    -> [NativeSwiftDrawCommandSnapshot]
+  {
+    func boxSize(width: Float) -> [Int: NativeSwiftMeasuredSize] {
+      [NativeTestDocuments.boxID: NativeSwiftMeasuredSize(width: width, height: boxHeight)]
+    }
+    let session = try NativeSwiftDocumentSession.open(data: canvasWritingAMeasuredWidth(number))
+    _ = try session.snapshot(measuredComponents: boxSize(width: initialMeasuredBoxWidth))
+    let commands = try session.paintCommands(shownComponents: boxSize(width: shownWidth))
+    return commands[measuredCanvasID] ?? []
+  }
+
+  private static func operation(_ floatOperator: Int) -> NativeTestDocuments.FloatWord {
+    .raw(NativeSwiftFloatExpression.operatorWord(floatOperator))
   }
 
   /// Box `NativeTestDocuments.boxID` as wide as the float named `measuredBoxWidthName`, and box

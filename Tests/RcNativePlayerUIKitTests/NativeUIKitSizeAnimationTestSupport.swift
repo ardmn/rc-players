@@ -92,17 +92,20 @@
   }
 
   extension RemoteComposeNativePlayerView {
-    /// A window-less player showing `documentBytes` with motion on; when `hostRendersFrames`, the
-    /// host renders its frame 0. `clock` also stands in for the system clock.
+    /// A window-less player showing `documentBytes` under `executionLimits` with motion on; when
+    /// `hostRendersFrames`, the host renders its frame 0. `clock` also stands in for the system
+    /// clock.
     static func openedWithoutAWindow(
       documentBytes: Data, hostRendersFrames: Bool = true,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
       clock: NativeManualPlayerClock = NativeManualPlayerClock()
     ) async throws -> RemoteComposeNativePlayerView {
       var errors: [RemoteComposeNativePlayerError] = []
       let player = RemoteComposeNativePlayerView(
-        data: documentBytes, androidCompatibility: androidCompatibility, resourceResolver: nil,
-        clock: clock, onError: { errors.append($0) })
+        data: documentBytes, androidCompatibility: androidCompatibility,
+        executionLimits: executionLimits, resourceResolver: nil, clock: clock,
+        onError: { errors.append($0) })
       player.layoutAnimationSystemSeconds = { clock.now() }
       // Motion on, whatever the simulator's Reduce Motion setting.
       player.reducesMotion = { false }

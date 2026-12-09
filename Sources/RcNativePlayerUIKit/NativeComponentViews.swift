@@ -121,7 +121,7 @@
       let commands = try sessionCopy.paintCommands(shown: measured.shown)
       let costChanged = try measured.paintRequiresNewAccounting(
         commands, budget: executionBudget, limits: limits
-      ) { $0.hasPaintCost(of: $1) }
+      ) { $0.hasPaintCost(of: $1, accountedIn: $2) }
       if costChanged, let paintSnapshot {
         let refined = try NativeDocument(
           swiftSnapshot: paintSnapshot.replacingPaint(with: commands), timeSeconds: timeSeconds,
@@ -1539,12 +1539,16 @@
       }
     }
 
-    func hasPaintCost(of commands: [NativeSwiftDrawCommandSnapshot]) -> Bool {
+    /// Whether `commands` spend what this canvas's commands spent in `budget`, the frame that
+    /// accounted them: so replacing them needs no new accounting.
+    func hasPaintCost(
+      of commands: [NativeSwiftDrawCommandSnapshot], accountedIn budget: NativeFrameBudget
+    ) -> Bool {
       guard node.commands.count == commands.count else { return false }
       return zip(node.commands, commands).allSatisfy { previous, next in
         previous.path.count == next.path.count
           && (next.kind != NativeSwiftDrawKind.textOnCircle
-            || NativeRedrawEquality.same(previous.text, next.text))
+            || budget.chargesTheSame(previous.text, as: next.text))
       }
     }
 

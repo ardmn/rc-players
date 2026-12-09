@@ -258,6 +258,22 @@ struct NativeFrameBudget: Equatable, Sendable {
     }
   }
 
+  /// True when `next` spends the text budget and work `previous` spent in this accounted frame:
+  /// document text costs its UTF-8 length at each placement, so a string of the same length costs
+  /// the same; a host or longer string, charged once per frame, only when it is the same string.
+  func chargesTheSame(_ previous: String?, as next: String?) -> Bool {
+    guard let previous, let next, chargesAtEachPlacement(previous), chargesAtEachPlacement(next)
+    else { return NativeRedrawEquality.same(previous, next) }
+
+    return previous.utf8.count == next.utf8.count
+  }
+
+  /// Whether `recordStrings` charges `string` in full at each placement rather than once a frame.
+  private func chargesAtEachPlacement(_ string: String) -> Bool {
+    string.utf8.count <= RemoteComposeNativeExecutionLimits.longestDocumentTextBytes
+      && onceChargedStrings.position(of: string) == nil
+  }
+
   mutating func recordCommand(
     pathElementCount: Int, additionalWork: Int = 0, strings: [String?] = [],
     limits: RemoteComposeNativeExecutionLimits

@@ -562,9 +562,10 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   /// `animatesLayout` it shows each layout without size animations.
   static func makeView(
     session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock,
-    hostConditions: NativeMacHostConditions = .system, animatesLayout: Bool = true
+    hostConditions: NativeMacHostConditions = .system, animatesLayout: Bool = true,
+    executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    onError: @escaping (String) -> Void = { _ in }
   ) throws -> any NativeMacDocumentFrames {
-    let executionLimits = RemoteComposeNativeExecutionLimits()
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     return try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session,
@@ -573,7 +574,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
         snapshot, compatibility: .compatible, executionLimits: executionLimits),
       fonts: NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:]),
       animatesLayout: animatesLayout, hostConditions: hostConditions, onEvent: { _ in },
-      onDiagnostics: { _ in }, onError: { _ in })
+      onDiagnostics: { _ in }, onError: onError)
   }
 
   /// One captured frame and the tree it was laid out as.
@@ -2267,7 +2268,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
       let commands = try session.paintCommands(shownComponents: measurement.shown)
       let costChanged = try measurement.paintRequiresNewAccounting(
         commands, budget: installedPaintPolicy.budget, limits: executionLimits
-      ) { $0.hasPaintCost(of: $1) }
+      ) { $0.hasPaintCost(of: $1, accountedIn: $2) }
       if costChanged {
         try NativeMacPolicy.validateRefinedPaint(
           snapshot.replacingPaint(with: commands), events: paintFrameEvents,
@@ -3241,12 +3242,16 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
   }
 
-  func hasPaintCost(of commands: [NativeSwiftDrawCommandSnapshot]) -> Bool {
+  /// Whether `commands` spend what this canvas's commands spent in `budget`, the frame that
+  /// accounted them: so replacing them needs no new accounting.
+  func hasPaintCost(
+    of commands: [NativeSwiftDrawCommandSnapshot], accountedIn budget: NativeFrameBudget
+  ) -> Bool {
     guard node.commands.count == commands.count else { return false }
     return zip(node.commands, commands).allSatisfy { previous, next in
       previous.path.count == next.path.count
         && (next.kind != NativeSwiftDrawKind.textOnCircle
-          || NativeRedrawEquality.same(previous.text, next.text))
+          || budget.chargesTheSame(previous.text, as: next.text))
     }
   }
 
