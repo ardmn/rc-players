@@ -3285,9 +3285,8 @@ enum NativeSwiftDocumentDecoder {
       floatExpressionsReadForward: floatExpressionsReadForward,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(where: componentValueIDs.contains),
-      componentPaint: ParsedComponentPaintPlan(
-        candidates: paintCandidates, componentValues: componentValues,
-        steps: resolutionSteps, idLists: idLists, matrices: matrixExpressions))
+      componentPaintNodes: paintCandidates,
+      componentPaintNodeIDs: Set(paintCandidates.map(\.componentID)))
   }
 
   private static func applyPaint(_ words: [Int], to paint: inout ParsedPaint, input: WireReader)

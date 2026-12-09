@@ -187,8 +187,24 @@ extension NativeSwiftDocumentSession {
     _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true
   ) throws {
     guard !overriddenFloats.contains(expression.id) else { return }
-    setFloat(
-      expression.id, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
+    let value = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
+    if resolveAnimatedValues, expression.animationWords != nil {
+      easedAnimatedFloats[expression.id] = value
+    }
+    setFloat(expression.id, value)
+  }
+
+  /// A step of `paintCommands`' pass. An animated float writes its eased value, as its clock must
+  /// not move. A step that fails at the shown size keeps its laid-out value: Swift refuses a
+  /// non-finite result where AndroidX stores it, and that must not drop the whole paint.
+  func applyStepAtShownSizes(_ step: ParsedResolutionStep) {
+    guard case .floatExpression(let expression) = step, expression.animationWords != nil else {
+      try? applyStep(step, resolveAnimatedValues: false)
+      return
+    }
+    if !overriddenFloats.contains(expression.id), let eased = easedAnimatedFloats[expression.id] {
+      setFloat(expression.id, eased)
+    }
   }
 
   /// The value `expression` gives now, eased by its animation when it has one.
@@ -251,7 +267,7 @@ extension NativeSwiftDocumentSession {
 
   /// `RcPlayerState.publishComponentValues`: the host's measurement, else this core's estimate,
   /// stored only when it moved. Returns whether any moved.
-  private func publishComponentValues(
+  func publishComponentValues(
     _ measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) -> Bool {
     var changed = false

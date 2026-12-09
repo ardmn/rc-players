@@ -71,6 +71,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// The host's last measured sizes of bound components, used by probes over the estimate.
   var lastMeasuredComponents: [Int: NativeSwiftMeasuredSize] = [:]
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
+  /// Each animated float's eased value from its last resolution, which `paintCommands` replays.
+  var easedAnimatedFloats: [Int: Float] = [:]
   var particleSystems: [Int: NativeSwiftParticleSystemRuntime] = [:]
   /// AndroidX's per-impulse "first frame in the window" bit, and each impulse's phase at the frame
   /// last advanced to.
@@ -245,6 +247,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
     floatAnimationRuntimes = other.floatAnimationRuntimes.mapValues { $0.detachedCopy() }
+    easedAnimatedFloats = other.easedAnimatedFloats
     particleSystems = other.particleSystems.mapValues { $0.detachedCopy() }
     impulseInitialPass = other.impulseInitialPass
     requestedTheme = other.requestedTheme
@@ -437,11 +440,15 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// True only when a canvas can observe a component's animated dimensions.
   @_spi(LayoutAnimation) public var componentSizePaintIDs: Set<Int> {
-    document.componentPaint.nodeIDs
+    document.componentPaintNodeIDs
   }
 
-  /// Resolves the paint that can see shown dimensions after layout has placed the animated
-  /// components. The canonical snapshot and live session keep their target geometry.
+  /// The paint of each canvas in `componentSizePaintIDs` as if `shownComponents` were laid out;
+  /// empty when no component value moves. The session's state is left as it was.
+  ///
+  /// AndroidX eea249910d72 publishes the animated size as the component value
+  /// (`Component.animatingBounds`, Component.java:842-845) and re-evaluates every operation in
+  /// document order before paint (`CoreDocument.updateVariables`, CoreDocument.java:2298-2308).
   @_spi(LayoutAnimation) public func paintCommands(
     shownComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> [Int: [NativeSwiftDrawCommandSnapshot]] {
@@ -449,47 +456,25 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
 
-    let plan = document.componentPaint
-    let writes = plan.bindings.compactMap { binding -> (Int, Float)? in
-      guard let shownSize = shownComponents[binding.componentID],
-        !overriddenFloats.contains(binding.valueID)
-      else { return nil }
-      let shownExtent: Float
-      switch binding.type {
-      case NativeSwiftComponentValueType.width: shownExtent = shownSize.width
-      case NativeSwiftComponentValueType.height: shownExtent = shownSize.height
-      default: return nil
-      }
-      guard shownExtent.isFinite, shownExtent >= 0,
-        floats[binding.valueID]?.bitPattern != shownExtent.bitPattern
-      else { return nil }
-      return (binding.valueID, shownExtent)
-    }
-    guard !writes.isEmpty else { return [:] }
-
-    // Canvas changes must not become the next layout's inputs or alter any persistent clock,
-    // scroll settle, text reset or system-id ownership.
-    let saved = plan.valueIDs.map { id in (id, floats[id], integers[id], colors[id], texts[id]) }
+    // Paint must not become the next layout's inputs or move a settle, text reset or system-id
+    // claim. The tables are copy-on-write, so only those the pass writes are copied.
+    let laidOutValues = (floats, integers, colors, texts)
     let textWrites = textIDsWrittenSinceFrameStart
     let claims = claimedSystemIDs
     let settles = scrollSettles
     defer {
-      for (id, float, integer, color, text) in saved {
-        if floats[id]?.bitPattern != float?.bitPattern { floats[id] = float }
-        if integers[id] != integer { integers[id] = integer }
-        if colors[id] != color { colors[id] = color }
-        if !NativeSwiftKotlinEquality.sameCodeUnits(texts[id], text) { texts[id] = text }
-      }
+      (floats, integers, colors, texts) = laidOutValues
       textIDsWrittenSinceFrameStart = textWrites
       claimedSystemIDs = claims
       scrollSettles = settles
     }
 
-    for (id, value) in writes { writeFloatViews(variableID: id, value: value) }
-    for step in plan.steps { try applyStep(step, resolveAnimatedValues: false) }
+    let shownMeasurements = lastMeasuredComponents.merging(shownComponents) { _, shown in shown }
+    guard publishComponentValues(shownMeasurements) else { return [:] }
+    for step in document.resolutionSteps { applyStepAtShownSizes(step) }
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
-    result.reserveCapacity(plan.nodes.count)
-    for node in plan.nodes {
+    result.reserveCapacity(document.componentPaintNodes.count)
+    for node in document.componentPaintNodes {
       result[node.componentID] = try resolvedPaintCommands(
         of: node, values: floats, colors: colors)
     }
