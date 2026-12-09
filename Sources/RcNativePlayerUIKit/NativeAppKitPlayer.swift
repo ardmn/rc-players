@@ -2858,11 +2858,7 @@ final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDele
   }
 }
 
-// Isolated conformance (SE-0470): the nonisolated engine reaches this view only from main-actor
-// code, checked when compiled, so layout pays no per-access actor check.
-private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
-  @MainActor NativeAnimatedLayoutItem
-{
+private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate {
   /// The resolved component this view draws. Read by the document view's tree dump, which the
   /// conformance corpus's `tree` probe reads.
   ///
@@ -4362,4 +4358,12 @@ private func nativeSystemWallClock() -> NativeSwiftWallClock {
     epochMillis: Int64((date.timeIntervalSince1970 * 1000).rounded()),
     offsetSeconds: TimeZone.current.secondsFromGMT(for: date), timeZone: .current)
 }
+#endif
+
+// The nonisolated engine reaches this view only from main-actor code. Swift 6.2 checks that when
+// compiling (SE-0470), so layout pays no per-access actor check; older compilers check at run time.
+#if compiler(>=6.2)
+  extension NativeMacComponentView: @MainActor NativeAnimatedLayoutItem {}
+#else
+  extension NativeMacComponentView: @preconcurrency NativeAnimatedLayoutItem {}
 #endif
