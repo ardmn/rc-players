@@ -970,6 +970,10 @@
       setNeedsLayout()
     }
 
+    /// Whether the canvases show paint refined from shown sizes, so the next pass repaints them
+    /// even once the sizes settle.
+    private var paintWasRefined = false
+
     /// Re-resolves the document against the geometry its components were just laid out at.
     ///
     /// A document may bind a component's measured size to a float and derive geometry from it — an
@@ -981,8 +985,6 @@
     /// Once per layout, and only while the sizes keep changing. A refinement can change a size —
     /// that is the point — so this would otherwise oscillate; comparing against the sizes the
     /// current tree was built from is what terminates it.
-    private var paintWasRefined = false
-
     private func refineBoundGeometry(measuresPaint: Bool) {
       guard !document.boundComponents.isEmpty, document.sessionCopy != nil else { return }
       var presentation = NativeAnimationMeasurements<NativeComponentView>(
