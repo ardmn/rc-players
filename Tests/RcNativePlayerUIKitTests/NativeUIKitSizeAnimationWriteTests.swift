@@ -150,24 +150,38 @@
       #expect(NativeFrameBudget().chargesTheSame(accounted, as: grownCircle))
     }
 
+    /// An early frame, whose number fits the limit, shows the shown width's number; half-way the
+    /// number outgrows the limit and the frame keeps the landed text.
     @Test func aCircleTextLongerMidMotionThanTheCountedOneIsRefusedOverTheTextLimit()
       async throws
     {
-      let landedText = "0"
-      let peakDigits = 3
+      let limitBytes = Documents.peakingNumberDigitsHalfWay - 1
       let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
         documentBytes: Documents.canvasWritingAMeasuredWidth(.peakingMidMotion),
-        executionLimits: try RemoteComposeNativeExecutionLimits(maximumTextBytes: peakDigits - 1))
+        executionLimits: try RemoteComposeNativeExecutionLimits(maximumTextBytes: limitBytes))
+      let box = try #require(player.componentView(showing: NativeTestDocuments.boxID))
       let component = try #require(player.componentView(showing: Documents.measuredCanvasID))
       let canvas = try #require(component.subviews.compactMap { $0 as? NativeCanvasView }.first)
 
       try await player.writeHostValue(
         Documents.resizedMeasuredBoxSide, named: Documents.measuredBoxWidthName)
+      try await player.renderAndInstallFrame(atSeconds: Self.secondsWhileThePeakingNumberFits)
+      let earlyNumber = Documents.peakingNumber(atWidth: Float(box.bounds.width))
+      let earlyText = try #require(circleText(of: canvas))
       try await player.renderAndInstallFrame(
         atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
 
-      #expect(circleText(of: canvas) == landedText)
+      try #require(earlyNumber >= 1 && earlyText.utf8.count <= limitBytes, "\(earlyText)")
+      #expect(abs((Float(earlyText) ?? -1) - earlyNumber) <= Self.formattedNumberTolerance)
+      #expect(circleText(of: canvas) == Documents.peakingNumberTextAtTheEnds)
     }
+
+    /// The first 60 Hz frame of the motion, where the `.peakingMidMotion` number has at most two
+    /// digits.
+    private static let secondsWhileThePeakingNumberFits =
+      SizeAnimationFrameClock.seconds(ofFrame: 1)
+    /// A number formatted without decimals is off by less than one, rounded or truncated.
+    private static let formattedNumberTolerance: Float = 1
 
     @Test func aCircleTextAsLongAsTheCountedOneIsShownMidMotion() async throws {
       let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(

@@ -122,26 +122,22 @@
 
       @Test func aCircleTextLongerThanTheCountedOneIsRefusedMidMotionOverTheTextLimit() throws {
         var errors: [String] = []
-        let limitBytes = Self.peakDigits - 1
+        let limitBytes = Documents.peakingNumberDigitsHalfWay - 1
         let host = try AppKitSizeAnimationHost(
           document: Documents.canvasWritingAMeasuredWidth(.peakingMidMotion),
           executionLimits: try RemoteComposeNativeExecutionLimits(maximumTextBytes: limitBytes),
           onError: { errors.append($0) })
         defer { host.close() }
-        let landedText = "0"
 
         host.writeBoxWidth(Documents.resizedMeasuredBoxSide)
         try host.showFrame(atSeconds: 0)
         try host.showFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
 
         let refusal = RemoteComposeNativeLimitError.textTooLong(
-          actual: Self.peakDigits, maximum: limitBytes)
+          actual: Documents.peakingNumberDigitsHalfWay, maximum: limitBytes)
         #expect(errors.contains { $0.contains(refusal.localizedDescription) }, "\(errors)")
-        #expect(try circleText(in: host) == landedText)
+        #expect(try circleText(in: host) == Documents.peakingNumberTextAtTheEnds)
       }
-
-      /// Digits in the `.peakingMidMotion` circle's number half-way through the motion.
-      static let peakDigits = 3
 
       private func circleText(in host: AppKitSizeAnimationHost) throws -> String? {
         let canvas = try #require(canvases(in: host).first)

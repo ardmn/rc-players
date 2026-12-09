@@ -76,6 +76,10 @@ enum NativeSizeAnimationTestDocuments {
   static let circleNumberID = 581
   /// The circle's radius in `canvasWritingAMeasuredWidth(_:radiusGrowsAsTheBoxShrinks:)`.
   static let circleRadiusID = 582
+  /// Digits in the `.peakingMidMotion` circle's number half-way through the motion.
+  static let peakingNumberDigitsHalfWay = 3
+  /// The `.peakingMidMotion` circle's text at both ends of the motion.
+  static let peakingNumberTextAtTheEnds = "0"
 
   /// What the canvas in `canvasWritingAMeasuredWidth(_:)` writes on its circle, from the box's
   /// width `w`.
@@ -143,6 +147,11 @@ enum NativeSizeAnimationTestDocuments {
         }
       }
     }
+  }
+
+  /// The `.peakingMidMotion` circle's number while the box shows `width`.
+  static func peakingNumber(atWidth width: Float) -> Float {
+    max((width - resizedMeasuredBoxSide) * (initialMeasuredBoxWidth - width), 0)
   }
 
   /// The commands canvas `measuredCanvasID` of `canvasWritingAMeasuredWidth(number,
