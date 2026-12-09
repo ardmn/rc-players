@@ -23,21 +23,23 @@ import Testing
       WidthStep100Oracle.matches(nextFrame.width, expected: WidthStep100Oracle.widthAfterOneStep))
   }
 
+  /// A laid-out change starts a motion, which asks for the frames that play it (design 4.3, 4.5).
   @Test func aLaidOutChangeAsksForTheFramesThatAnimateIt() {
     var host = AnimatingHost()
 
     let shown = host.change(from: Bounds.narrow, to: Bounds.wide, at: 0)
 
     #expect(shown == Bounds.narrow)
-    #expect(host.animatedViews.needsNextFrame)
+    #expect(host.animatedViews.anyViewAsksForFrames)
   }
 
+  /// A layout that does not change starts no motion and asks for no frame (design 4.3, 4.5).
   @Test func aSettledLayoutAsksForNoFrame() {
     var host = AnimatingHost()
 
     host.change(from: Bounds.narrow, to: Bounds.narrow)
 
-    #expect(!host.animatedViews.needsNextFrame)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
   /// A progress bar written every frame moves smoothly: no frame jumps past the writes, so there
@@ -76,9 +78,10 @@ import Testing
     #expect(pastTheTarget.width > Bounds.wide.width)
     #expect(atTheEnd == Bounds.wide)
     #expect(afterTheEnd == Bounds.wide)
-    #expect(!host.animatedViews.needsNextFrame)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
+  /// An overshoot towards a huge but finite target stays finite: the spec's "nothing NaN" rule.
   @Test func aFiniteTargetDoesNotProduceInfiniteOvershoot() {
     var host = AnimatingHost(spec: .motion(easing: .cubicOvershoot))
     var target = Bounds.wide
@@ -116,29 +119,40 @@ import Testing
     #expect(widths.last == Bounds.zeroWidth.width)
   }
 
-  /// Ends when the motion's time is up, not when an overshoot first reaches 1 nor after a longer
-  /// visibility duration: AndroidX `isDone` (AnimateMeasure.java:538-545) bug D43, CL 4474075.
-  @Test func anAnimationEndsWhenItsMotionDurationEnds() {
-    let longMotionMillis: Float = 1_000
-    let shortVisibilityMillis: Float = 100
-    // A fraction of the motion where `CUBIC_OVERSHOOT` is past 1.
+  /// An overshooting motion still runs past the point where its curve first reaches the target:
+  /// it ends when its time is up (design decision 2; AndroidX ends on eased progress instead,
+  /// `isDone`, AnimateMeasure.java:538-545, bug D43, CL 4474075).
+  @Test func anOvershootingAnimationRunsOnWhileItIsPastItsTarget() {
+    // A fraction of the motion where `CUBIC_OVERSHOOT` (0.34, 1.56, 0.64, 1) is past 1.
     let overshootingFraction: TimeInterval = 0.7
     let overshootSeconds =
-      TimeInterval(longMotionMillis) * overshootingFraction / Clock.millisecondsPerSecond
-    var overshooting = AnimatingHost(
+      TimeInterval(Self.longMotionMillis) * overshootingFraction / Clock.millisecondsPerSecond
+    var host = AnimatingHost(
       spec: .motion(
-        durationMillis: longMotionMillis, easing: .cubicOvershoot,
-        visibilityDurationMillis: shortVisibilityMillis))
-    var longVisibility = AnimatingHost(spec: .motion(visibilityDurationMillis: longMotionMillis))
-    overshooting.startAnimation(from: Bounds.narrow, to: Bounds.wide)
-    longVisibility.startAnimation(from: Bounds.narrow, to: Bounds.wide)
+        durationMillis: Self.longMotionMillis, easing: .cubicOvershoot,
+        visibilityDurationMillis: Self.shortVisibilityMillis))
+    host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
 
-    let pastTheTarget = overshooting.frame(at: overshootSeconds, layingOut: Bounds.wide)
-    let afterTheMotion = longVisibility.frame(at: Clock.motionEndSeconds, layingOut: Bounds.wide)
+    let pastTheTarget = host.frame(at: overshootSeconds, layingOut: Bounds.wide)
 
     #expect(pastTheTarget.width > Bounds.wide.width)
-    #expect(overshooting.animatedViews.needsNextFrame)
-    #expect(afterTheMotion == Bounds.wide)
-    #expect(!longVisibility.animatedViews.needsNextFrame)
+    #expect(host.animatedViews.anyViewAsksForFrames)
   }
+
+  /// A motion ends when its motion duration ends, not after a longer visibility duration (design
+  /// decision 2; `isDone`, AnimateMeasure.java:538-545).
+  @Test func anAnimationEndsWithItsMotionDurationNotALongerVisibilityDuration() {
+    var host = AnimatingHost(spec: .motion(visibilityDurationMillis: Self.longMotionMillis))
+    host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
+
+    let afterTheMotion = host.frame(at: Clock.motionEndSeconds, layingOut: Bounds.wide)
+
+    #expect(afterTheMotion == Bounds.wide)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
+  }
+
+  /// A duration longer than the default motion, so a fraction of it is far from both ends.
+  private static let longMotionMillis: Float = 1_000
+  /// A visibility duration shorter than `longMotionMillis`, which must not end the motion.
+  private static let shortVisibilityMillis: Float = 100
 }

@@ -8,6 +8,8 @@ import Testing
   private typealias Bounds = BoundsStateTestBounds
   private typealias Clock = BoundsStateTestClock
 
+  /// Another pass of a motion's change frame keeps the motion on `width-step100`'s path: AndroidX
+  /// lays a frame out once, so a repeat pass is the same layout.
   @Test func layingTheChangeFrameOutAgainKeepsItsMotion() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
@@ -17,7 +19,7 @@ import Testing
 
     #expect(
       WidthStep100Oracle.matches(nextFrame.width, expected: WidthStep100Oracle.widthAfterOneStep))
-    #expect(host.animatedViews.needsNextFrame)
+    #expect(host.animatedViews.anyViewAsksForFrames)
   }
 
   /// A component's first layout shows at once (Component.java:776, `mFirstLayout`), and so does
@@ -29,9 +31,11 @@ import Testing
     let shown = host.layOutAgain(bounds: Bounds.wide)
 
     #expect(shown == Bounds.wide)
-    #expect(!host.animatedViews.needsNextFrame)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
+  /// Another pass of a frame that lays the old bounds out again shows them, with no motion: each
+  /// frame counts as its last pass only (AndroidX lays a frame out once).
   @Test func aFrameLaidOutAgainTakesItsNewLayoutInsteadOfAddingToTheOld() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
@@ -39,7 +43,7 @@ import Testing
     let shown = host.layOutAgain(bounds: Bounds.narrow)
 
     #expect(shown == Bounds.narrow)
-    #expect(!host.animatedViews.needsNextFrame)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
   /// A host may start several frames before one layout pass (two installs, or a failed one): only
@@ -53,6 +57,6 @@ import Testing
 
     #expect(WidthStep100Oracle.matches(shown.width, expected: WidthStep100Oracle.widthAfterOneStep))
     #expect(shown.height == WidthStep100Oracle.target.height)
-    #expect(host.animatedViews.needsNextFrame)
+    #expect(host.animatedViews.anyViewAsksForFrames)
   }
 }

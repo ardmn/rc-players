@@ -44,7 +44,7 @@ import Testing
 
     #expect(changeFrame == Bounds.wide, "the new animation starts on this frame, at its origin")
     #expect(nextFrame.width > Bounds.wide.width && nextFrame.width < Bounds.wider.width)
-    #expect(host.animatedViews.needsNextFrame)
+    #expect(host.animatedViews.anyViewAsksForFrames)
   }
 
   /// A clock that is not a number holds the last finite time, as the reference player's
@@ -63,7 +63,7 @@ import Testing
     #expect(shownMidAnimation != Bounds.narrow)
     #expect(held == shownMidAnimation)
     #expect(landed == Bounds.wide)
-    #expect(!host.animatedViews.needsNextFrame)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
   /// After the clock went back before the motion's start, a retarget restarts from the last shown

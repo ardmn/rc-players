@@ -9,40 +9,59 @@ import Testing
   private typealias Bounds = BoundsStateTestBounds
   private typealias Clock = BoundsStateTestClock
   private static let componentID = AnimatingHost.componentID
-
-  @Test func aContainerThatHidItselfIsShownAtOnce() {
-    var host = AnimatingHost()
-    host.change(from: Bounds.narrow, to: Bounds.wide)
-
-    host.animatedViews.hide(host.view)
-
-    #expect(host.animatedViews.isShownAtOnce(host.view))
+  /// A motion long enough that every frame of `framesInsideTheLongMotion` is mid-motion.
+  private static let longMotionMillis: Float = 1_000
+  /// Several oracle steps, all well inside `longMotionMillis`.
+  private static let framesInsideTheLongMotion = (1...5).map { step in
+    TimeInterval(step) * Clock.oracleStepSeconds
   }
 
-  /// A gone container is shown at once, so the children its own layout places land instead of
-  /// animating invisibly and asking for frames.
-  @Test func aContainerHiddenUnplacedIsShownAtOnce() {
+  /// A container that hides itself in its own layout (a collapsible row, an empty FitBox) shows at
+  /// once, so a child it places in that frame lands, as one returning from GONE (design 4.4,
+  /// Component.java:1387-1405 at 2aaa8d5aa2cf).
+  @Test func theChildOfAContainerThatHidItselfShowsItsNewLayoutAtOnce() {
     var host = AnimatingHost()
+    let child = AnimatedTestView()
     host.frame(at: 0, layingOut: Bounds.narrow)
+    host.layOutChild(child, at: Bounds.narrow)
+    host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
+    host.layOutChild(child, at: Bounds.narrow)
+
+    host.animatedViews.hide(host.view)
+    let childShown = host.layOutChild(child, at: Bounds.wide)
+
+    #expect(childShown == Bounds.wide)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
+  }
+
+  /// A gone container its parent did not place in this frame shows at once too, so its children
+  /// land instead of animating invisibly and asking for frames (design 4.4, Component.java:1387-1405
+  /// at 2aaa8d5aa2cf).
+  @Test func theChildOfAContainerHiddenUnplacedShowsItsNewLayoutAtOnce() {
+    var host = AnimatingHost()
+    let child = AnimatedTestView()
+    host.frame(at: 0, layingOut: Bounds.narrow)
+    host.layOutChild(child, at: Bounds.narrow)
     host.layOutOnlyAnotherComponent(at: Clock.oracleStepSeconds)
 
     host.animatedViews.hide(host.view)
+    let childShown = host.layOutChild(child, at: Bounds.wide)
 
-    #expect(host.animatedViews.isShownAtOnce(host.view))
+    #expect(childShown == Bounds.wide)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A container that hides itself in its own layout (a collapsible row, an empty FitBox) shows
-  /// again at its bounds at once.
+  /// A component hidden in a frame of its own shows its next layout at once, as one returning from
+  /// GONE (design 4.4, Component.java:1387-1405 at 2aaa8d5aa2cf).
   @Test func aComponentHiddenAfterItWasPlacedShowsAgainAtOnce() {
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
-    host.frame(at: 0, layingOut: Bounds.narrow)
-    host.animatedViews.hide(host.view)
+    host.hideInANewFrame(at: Clock.oracleStepSeconds)
 
-    let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
+    let shown = host.frame(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
     #expect(shown == Bounds.wide)
-    #expect(!host.animatedViews.needsNextFrame)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
   /// A component laid out hidden shows its next layout at once, as one returning from GONE
@@ -56,21 +75,21 @@ import Testing
     let shown = host.frame(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
     #expect(shown == Bounds.wide)
-    #expect(!host.animatedViews.needsNextFrame)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A later layout pass of the same frame leaves unplaced, and so hides, a component an earlier
-  /// pass placed: it shows again at its bounds at once.
-  @Test func aComponentHiddenUnplacedByARepeatPassShowsAgainAtOnce() {
+  /// A later pass of the same frame hides a component an earlier pass laid out: its next frame's
+  /// layout shows at once, as one returning from GONE (design 4.4).
+  @Test func aComponentHiddenByARepeatPassOfItsFrameShowsAgainAtOnce() {
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
-    host.frame(at: 0, layingOut: Bounds.narrow)
+    host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.narrow)
     host.animatedViews.hide(host.view)
 
-    let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
+    let shown = host.frame(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
     #expect(shown == Bounds.wide)
-    #expect(!host.animatedViews.needsNextFrame)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
   /// A component a frame skipped without hiding it (its container was not laid out again) animates
@@ -85,17 +104,24 @@ import Testing
     let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
     #expect(shown.width > Bounds.narrow.width && shown.width < Bounds.wide.width)
-    #expect(host.animatedViews.needsNextFrame)
+    #expect(host.animatedViews.anyViewAsksForFrames)
   }
 
-  @Test func aComponentNoLongerLaidOutStopsAskingForFrames() {
-    var host = AnimatingHost()
-    host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
+  /// Mid-motion, a component no container lays out any more stops asking for frames while one
+  /// still laid out keeps asking (design 4.5: only laid-out components animate, as in AndroidX).
+  @Test func aComponentNoLongerLaidOutStopsAskingForFramesWhileOneLaidOutKeepsAsking() {
+    var host = AnimatingHost(spec: .motion(durationMillis: Self.longMotionMillis))
+    host.frame(at: 0, layingOut: Bounds.narrow)
+    host.layOutSibling(at: Bounds.wide)
+    host.frame(at: 0, layingOut: Bounds.wide)
+    host.layOutSibling(at: Bounds.narrow)
 
-    host.layOutOnlyAnotherComponent(at: Clock.oracleStepSeconds)
-    host.layOutOnlyAnotherComponent(at: Clock.oracleStepSeconds)
+    for seconds in Self.framesInsideTheLongMotion {
+      host.layOutOnlyAnotherComponent(at: seconds, siblingBounds: Bounds.narrow)
+    }
 
-    #expect(!host.animatedViews.needsNextFrame)
+    #expect(!host.animatedViews.asksForFrames(host.view))
+    #expect(host.animatedViews.asksForFrames(host.siblingView))
   }
 
   /// Each view keeps its own animation, so two views placing one component id animate apart: a
@@ -109,7 +135,7 @@ import Testing
 
     #expect(shown[0] == shown[1])
     #expect(shown[0].width > Bounds.narrow.width && shown[0].width < Bounds.wide.width)
-    #expect(views.animatedViews.needsNextFrame)
+    #expect(views.animatedViews.anyViewAsksForFrames)
   }
 
   /// The tested component laid out hidden at `bounds` with the default spec.
