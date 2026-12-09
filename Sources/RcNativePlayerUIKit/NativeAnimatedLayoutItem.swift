@@ -159,14 +159,19 @@ extension NativeLayoutEngine {
   static func forEachCoveredLayoutItem<Item: NativeLayoutItem>(
     of item: Item, _ body: (Item) -> Void
   ) {
-    let looksThroughFitBoxContent = isFitBox(item.layoutNode)
+    let inFitBox = isFitBox(item.layoutNode)
     for child in item.layoutChildren {
       body(child)
-      let looksThrough =
-        isStructural(child.layoutNode)
-        || (looksThroughFitBoxContent && isFitBoxContent(child.layoutNode))
-      if looksThrough { forEachCoveredLayoutItem(of: child, body) }
+      if coversChildren(of: child.layoutNode, inFitBox: inFitBox) {
+        forEachCoveredLayoutItem(of: child, body)
+      }
     }
+  }
+
+  /// Whether a container's layout also covers the children of its child `node`: a structural
+  /// wrapper, or a FitBox's content when the container is a FitBox (`inFitBox`).
+  static func coversChildren(of node: NativeLayoutNode, inFitBox: Bool) -> Bool {
+    isStructural(node) || (inFitBox && isFitBoxContent(node))
   }
 }
 

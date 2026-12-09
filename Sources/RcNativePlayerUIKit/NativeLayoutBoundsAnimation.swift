@@ -163,14 +163,32 @@ final class NativeLayoutAnimations {
   }
 
   /// Whether `arrangement` places each of `container`'s children, in order: then the items it
-  /// covers are the placed ones, with no gone or structural child to walk. O(children).
+  /// covers are the placed ones. The engine never places a gone child or one whose children the
+  /// container covers (it places theirs), so none is left to walk; a placed hidden child settles
+  /// in its own layout, as `hide` would. O(children).
   private static func placesEveryChild<Item: NativeAnimatedLayoutItem>(
     of container: Item, in arrangement: NativeLayoutArrangement<Item>
   ) -> Bool {
     let children = container.layoutChildren
     let placements = arrangement.placements
-    return children.count == placements.count
+    let placesEveryChild =
+      children.count == placements.count
       && children.indices.allSatisfy { children[$0] === placements[$0].item }
+    // Checked only in debug builds: every layout pass runs this.
+    assert(
+      !placesEveryChild || !coversChildrenOfAChild(of: container),
+      "the engine placed a child whose children its container covers")
+    return placesEveryChild
+  }
+
+  /// Whether `container`'s layout covers the children of any of its children.
+  private static func coversChildrenOfAChild<Item: NativeAnimatedLayoutItem>(
+    of container: Item
+  ) -> Bool {
+    let inFitBox = NativeLayoutEngine.isFitBox(container.layoutNode)
+    return container.layoutChildren.contains {
+      NativeLayoutEngine.coversChildren(of: $0.layoutNode, inFitBox: inFitBox)
+    }
   }
 
   /// Shows `placement` where it is laid out, in a frame that lands every layout at once: its state
