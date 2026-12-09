@@ -198,6 +198,59 @@
       #expect(circleText(of: canvas) == String(Int(box.bounds.width)))
     }
 
+    /// AndroidX repaints an ImageLayout each frame at its alpha of that frame
+    /// (ImageLayout.java:76 and :169 at eea249910d72), which reads the box's shown width.
+    @Test func anImageShowsTheAlphaOfTheShownWidthMidMotion() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.imageFadingWithAMeasuredWidth(png: try onePixelPNG()))
+      let box = try #require(player.componentView(showing: NativeTestDocuments.boxID))
+      let image = try fadingImageView(in: player)
+
+      try await player.writeHostValue(
+        Documents.resizedMeasuredBoxSide, named: Documents.measuredBoxWidthName)
+      try await player.renderAndInstallFrame(
+        atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+
+      let expected = Documents.fadingImageAlpha(atBoxWidth: box.bounds.width)
+      #expect(
+        abs(image.alpha - expected) <= Documents.fadingImageAlphaTolerance, "shown \(image.alpha)")
+    }
+
+    @Test func anImageShowsTheAlphaOfTheTargetWidthOnceTheMotionLands() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.imageFadingWithAMeasuredWidth(png: try onePixelPNG()))
+      let image = try fadingImageView(in: player)
+
+      try await player.writeHostValue(
+        Documents.resizedMeasuredBoxSide, named: Documents.measuredBoxWidthName)
+      try await player.renderAndInstallFrame(
+        atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+      try await player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame)
+
+      let expected = Documents.fadingImageAlpha(
+        atBoxWidth: CGFloat(Documents.resizedMeasuredBoxSide))
+      #expect(
+        abs(image.alpha - expected) <= Documents.fadingImageAlphaTolerance, "shown \(image.alpha)")
+      #expect(await !player.requestsNextFrameOnceDemandSettles())
+    }
+
+    private func onePixelPNG() throws -> Data {
+      let onePixel = CGSize(width: 1, height: 1)
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      let image = UIGraphicsImageRenderer(size: onePixel, format: format).image { _ in }
+      return try #require(image.pngData())
+    }
+
+    /// The image view that shows `Documents.fadingImageID`'s bitmap.
+    private func fadingImageView(
+      in player: RemoteComposeNativePlayerView
+    ) throws -> NativeImageView {
+      let component = try #require(player.componentView(showing: Documents.fadingImageID))
+      return try #require(
+        component.subviews.lazy.compactMap { $0 as? NativeImageView }.first)
+    }
+
     private func circleText(of canvas: NativeCanvasView) -> String? {
       canvas.commands.first { $0.kind == NativeSwiftDrawKind.textOnCircle }?.text
     }

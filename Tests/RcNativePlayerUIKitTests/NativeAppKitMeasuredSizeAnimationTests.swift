@@ -139,6 +139,51 @@
         #expect(try circleText(in: host) == Documents.peakingNumberTextAtTheEnds)
       }
 
+      /// AndroidX repaints an ImageLayout each frame at its alpha of that frame
+      /// (ImageLayout.java:76 and :169 at eea249910d72), which reads the box's shown width.
+      @Test func anImageShowsTheAlphaOfTheShownWidthMidMotion() throws {
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.imageFadingWithAMeasuredWidth(png: try onePixelPNG()))
+        defer { host.close() }
+
+        host.writeBoxWidth(Documents.resizedMeasuredBoxSide)
+        try host.showFrame(atSeconds: 0)
+        try host.showFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+
+        let expected = Documents.fadingImageAlpha(atBoxWidth: try host.boxBounds().width)
+        let shown = try imageAlpha(in: host)
+        #expect(abs(shown - expected) <= Documents.fadingImageAlphaTolerance, "shown \(shown)")
+      }
+
+      @Test func anImageShowsTheAlphaOfTheTargetWidthOnceTheMotionLands() throws {
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.imageFadingWithAMeasuredWidth(png: try onePixelPNG()))
+        defer { host.close() }
+
+        host.writeBoxWidth(Documents.resizedMeasuredBoxSide)
+        try host.showFrame(atSeconds: 0)
+        try host.showFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+        try host.showFrame(SizeAnimationFrameClock.settledFrame)
+
+        let expected = Documents.fadingImageAlpha(
+          atBoxWidth: CGFloat(Documents.resizedMeasuredBoxSide))
+        let shown = try imageAlpha(in: host)
+        #expect(abs(shown - expected) <= Documents.fadingImageAlphaTolerance, "shown \(shown)")
+        #expect(!host.requestsFrames)
+      }
+
+      private func onePixelPNG() throws -> Data {
+        try NativeAppKitCanvasOperandTests.transparentPNG(width: 1, height: 1)
+      }
+
+      /// The alpha of the document's only image view, `Documents.fadingImageID`'s.
+      private func imageAlpha(in host: AppKitSizeAnimationHost) throws -> CGFloat {
+        func imageView(in view: NSView) -> NSImageView? {
+          (view as? NSImageView) ?? view.subviews.lazy.compactMap(imageView(in:)).first
+        }
+        return try #require(imageView(in: host.view)).alphaValue
+      }
+
       private func circleText(in host: AppKitSizeAnimationHost) throws -> String? {
         let canvas = try #require(canvases(in: host).first)
         return canvas.commands.first { $0.kind == NativeSwiftDrawKind.textOnCircle }?.text
