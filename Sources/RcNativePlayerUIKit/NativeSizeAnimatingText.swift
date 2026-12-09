@@ -353,13 +353,9 @@ extension NativeTextStyle {
       }
     }
 
-    /// The size a `CoreText` component's text takes within `maxWidth`, laid out by TextKit as the
-    /// UIKit renderer measures it: no line-fragment padding, the policy's line count, and a
-    /// truncating last line under an ellipsis. The field's own fitting size is not used — it adds
-    /// its cell padding (`core_text_simple`'s 228-point line answered 232) — and a truncating
-    /// line-break mode there makes it one line, where TextKit truncates only the last it keeps.
-    /// Line breaking is TextKit's own: where it wraps differently from Android, that is an
-    /// accepted difference, not something this host imitates.
+    /// The size TextKit lays `text` out in within `maxWidth`, as the UIKit renderer measures it. The
+    /// field's own fitting size adds its cell padding (a 228-point line answers 232), and a
+    /// truncating mode makes it one line where TextKit truncates only the last line it keeps.
     func measuredSize(of text: NativeSwiftTextSnapshot, maxWidth: CGFloat) -> CGSize {
       guard let font, maxWidth > 0 else { return .zero }
       if let cached = measurements[maxWidth] { return cached }
@@ -372,13 +368,9 @@ extension NativeTextStyle {
       return measured
     }
 
-    /// `CoreText` autosize within `available`: the font size `NativeSwiftTextAutosize.fontSize`
-    /// chooses, testing each candidate with TextKit's own layout, and the block it takes.
-    ///
-    /// The candidate block is the declared `maxLines` of text, whatever the overflow, as the
-    /// reference measures it; it fits when it is strictly shorter than the space. The size is not
-    /// rounded: a half-point font lays out a half-point block, as
-    /// `core_text_autosize_height_driven` records (23.5 in a 24-point box).
+    /// The font size `CoreText` autosize chooses within `available`, testing the declared `maxLines`
+    /// block with TextKit, and that block; unrounded, as `core_text_autosize_height_driven`
+    /// records (23.5 in a 24-point box).
     func autosizedText(
       _ text: NativeSwiftTextSnapshot, autosize: NativeSwiftTextAutosize, available: CGSize
     ) -> MacAutosizedText? {
