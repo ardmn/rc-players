@@ -180,6 +180,9 @@ struct NativeLayoutArrangement<Item: AnyObject> {
     let offset: CGVector
     /// The placed component's id.
     let componentID: Int
+
+    /// Where the container placed the item, before its offset modifier moved it.
+    var frameBeforeOffset: CGRect { frame.offsetBy(dx: -offset.dx, dy: -offset.dy) }
   }
 
   struct VisibilityChange {

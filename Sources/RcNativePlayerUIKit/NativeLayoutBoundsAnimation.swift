@@ -236,8 +236,7 @@ final class NativeLayoutAnimations {
   private static func laidOutBounds<Item>(
     of placement: NativeLayoutArrangement<Item>.Placement
   ) -> NativeSwiftComponentBounds {
-    NativeSwiftComponentBounds(
-      placement.frame.offsetBy(dx: -placement.offset.dx, dy: -placement.offset.dy))
+    NativeSwiftComponentBounds(placement.frameBeforeOffset)
   }
 
   /// Remembers that `view` left the tree in the current update, so `takeDepartedViews()` can hand

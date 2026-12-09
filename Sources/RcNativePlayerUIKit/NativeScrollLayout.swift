@@ -18,7 +18,7 @@ extension NativeLayoutEngine {
     let content = contentRect(of: container, in: bounds)
     let horizontal = direction == .horizontal
     let contentStart = horizontal ? content.minX : content.minY
-    let frames = placements.map { removingOffset($0.item.layoutNode, from: $0.frame) }
+    let frames = placements.map(\.frameBeforeOffset)
     let childStart = frames.map { horizontal ? $0.minX : $0.minY }.min() ?? contentStart
     let childEnd = frames.map { horizontal ? $0.maxX : $0.maxY }.max() ?? contentStart
     // Right to left, a row's children run leftward from its end, so its last child starts at its
@@ -45,13 +45,6 @@ extension NativeLayoutEngine {
     let looksThrough =
       last.layoutNode.visibility != NativeSwiftVisibility.gone && isStructural(last.layoutNode)
     return looksThrough ? lastLayoutChild(of: last) ?? last : last
-  }
-
-  /// Where `placement(of:at:textMeasurementWidth:)` placed `frame` from, before the offset.
-  private func removingOffset(_ node: NativeLayoutNode, from frame: CGRect) -> CGRect {
-    frame.offsetBy(
-      dx: -node.offset.x * context.documentScale,
-      dy: -node.offset.y * context.documentScale)
   }
 }
 
