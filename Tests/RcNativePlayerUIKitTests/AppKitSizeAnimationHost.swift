@@ -119,6 +119,15 @@
       try NativeSizeAnimationTree(view.layoutTree()).bounds(of: componentID)
     }
 
+    /// The bounds the conformance tree probe reports for every component, by id.
+    func everyComponentsBounds() throws -> [Int: CGRect] {
+      let tree = NativeSizeAnimationTree(view.layoutTree())
+      return try Dictionary(
+        uniqueKeysWithValues: tree.componentIDs.map { componentID in
+          (componentID, try tree.bounds(of: componentID))
+        })
+    }
+
     /// `NativeTestDocuments.boxID`'s bounds.
     func boxBounds() throws -> CGRect {
       try bounds(of: NativeTestDocuments.boxID)
@@ -223,6 +232,9 @@
     let nodes: [[String: Any]]
 
     init(_ nodes: [[String: Any]]) { self.nodes = nodes }
+
+    /// The ids of the components the probe reports.
+    var componentIDs: [Int] { nodes.compactMap { $0["id"] as? Int } }
 
     /// The bounds the probe reports for `componentID`.
     func bounds(of componentID: Int) throws -> CGRect {

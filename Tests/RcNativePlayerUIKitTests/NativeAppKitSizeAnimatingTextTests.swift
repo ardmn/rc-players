@@ -50,6 +50,60 @@
         #expect(text.settled.clip == nil, "settled text clips to its label only")
       }
 
+      /// AndroidX places wrapped lines in the shown content box by the alignment value alone (left
+      /// and start 0, centre half, right and end all of the width they do not fill:
+      /// TextLayout.java:339-353), whatever the direction: the label keeps to that edge of the box
+      /// it animates through, as it does settled.
+      @Test(arguments: NativeSizeAnimatingTextTests.alignmentCases, BoxChange.allCases)
+      func sizeAnimatingLinesKeepToTheirAlignedEdgeOfTheAnimatedBox(
+        _ alignment: NativeSizeAnimatingTextTests.AlignmentCase, change: BoxChange
+      ) throws {
+        let text = try AppKitResizingText.frames(
+          of: Documents.textWithAHostWidth(alignment: alignment.alignment),
+          resizedTo: change.writtenWidth)
+
+        #expect(text.midAnimation.textBox.width != text.settled.textBox.width, "the box animates")
+        let midAnimationOffset = alignment.edge.offset(of: text.midAnimation.label, from: text.midAnimation.content)
+        let settledOffset = alignment.edge.offset(of: text.settled.label, from: text.settled.content)
+        #expect(abs(midAnimationOffset - settledOffset) <= sizeAnimationBoundsTolerance)
+      }
+
+      /// AndroidX aligns a padded text inside its padding and clips it to its content box there
+      /// (TextLayout.java:321-323, 339-361).
+      @Test(arguments: BoxChange.allCases)
+      func aPaddedSizeAnimatingTextIsAlignedAndClippedInItsContentBox(change: BoxChange) throws {
+        let text = try AppKitResizingText.frames(
+          of: Documents.textWithAHostWidth(alignment: .right, padding: Self.padding),
+          resizedTo: change.writtenWidth, padding: CGFloat(Self.padding))
+        let unpadded = try AppKitResizingText.frames(
+          of: Documents.textWithAHostWidth(alignment: .right), resizedTo: change.writtenWidth)
+
+        let midAnimation = text.midAnimation
+        let padding = CGFloat(Self.padding)
+        #expect(text.settled.label.width == unpadded.settled.label.width - 2 * padding)
+        let rightEdgeOffset = midAnimation.label.maxX - midAnimation.content.maxX
+        let settledRightEdgeOffset = text.settled.label.maxX - text.settled.content.maxX
+        #expect(abs(rightEdgeOffset - settledRightEdgeOffset) <= sizeAnimationBoundsTolerance)
+        #expect(midAnimation.clip == midAnimation.content)
+      }
+
+      /// The padding on every side of the padded text.
+      private static let padding: Float = 7
+
+      /// Whether the written width shrinks or grows the text's box.
+      enum BoxChange: CaseIterable, Sendable {
+        case shrinks
+        case grows
+
+        /// The width written to shrink or grow `Documents.initialMeasuredBoxWidth`.
+        @MainActor var writtenWidth: Float {
+          switch self {
+          case .shrinks: AppKitSizeAnimationHost.writtenBoxWidth
+          case .grows: Float(sizeAnimationDocumentSize.width)
+          }
+        }
+      }
+
       /// AndroidX keeps a right-aligned text's block at the right edge of a box growing around it
       /// and clips it to that box (TextLayout.java:339-361).
       @Test func aGrowingRightAlignedTextKeepsToTheRightEdgeOfItsAnimatedBox() throws {
@@ -169,6 +223,8 @@
   private struct AppKitTextFrames {
     /// The text component's bounds in the conformance tree probe.
     let textBox: CGRect
+    /// The text's content box in its own coordinates: its bounds inside its padding.
+    let content: CGRect
     let label: CGRect
     /// The label's mask in the text's coordinates, or nil when it is unmasked.
     let clip: CGRect?
@@ -183,30 +239,35 @@
     let midAnimation: AppKitTextFrames
     let settled: AppKitTextFrames
 
-    /// Opens `document`, writes `width` to the float named `measuredBoxWidthName` on
-    /// `textWidthWriteFrame`, and reads the text on `textMidAnimationFrame` and once settled.
-    @MainActor static func frames(of document: Data, resizedTo width: Float) throws
-      -> AppKitResizingText
-    {
+    /// Opens `document`, whose text has `padding` on every side, writes `width` to the float named
+    /// `measuredBoxWidthName` on `textWidthWriteFrame`, and reads the text on
+    /// `textMidAnimationFrame` and once settled.
+    @MainActor static func frames(
+      of document: Data, resizedTo width: Float, padding: CGFloat = 0
+    ) throws -> AppKitResizingText {
       let host = try AppKitSizeAnimationHost(document: document)
       defer { host.close() }
 
       try host.showBoxWidth(width, atFrame: Documents.textWidthWriteFrame)
-      let midAnimation = try host.textFrames(atFrame: Documents.textMidAnimationFrame)
-      let settled = try host.textFrames(atFrame: SizeAnimationFrameClock.settledFrame)
+      let midAnimation = try host.textFrames(
+        atFrame: Documents.textMidAnimationFrame, padding: padding)
+      let settled = try host.textFrames(atFrame: SizeAnimationFrameClock.settledFrame, padding: padding)
       return AppKitResizingText(midAnimation: midAnimation, settled: settled)
     }
   }
 
   extension AppKitSizeAnimationHost {
-    /// Shows 60 Hz frame `frame` and reads the text and its label there.
+    /// Shows 60 Hz frame `frame` and reads the text, `padding` inside its box, and its label there.
     fileprivate func textFrames(
-      atFrame frame: Int, showing value: String = Documents.wrappingText
+      atFrame frame: Int, showing value: String = Documents.wrappingText, padding: CGFloat = 0
     ) throws -> AppKitTextFrames {
       try showFrame(frame)
       let label = try #require(textLabel(showing: value))
+      let textBox = try bounds(of: Documents.textID)
       return AppKitTextFrames(
-        textBox: try bounds(of: Documents.textID), label: label.frame,
+        textBox: textBox,
+        content: CGRect(origin: .zero, size: textBox.size).insetBy(dx: padding, dy: padding),
+        label: label.frame,
         clip: label.layer?.mask.map { label.convert($0.frame, to: label.superview) },
         labelOwnsLayer: label.wantsLayer)
     }

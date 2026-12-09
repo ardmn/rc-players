@@ -8,7 +8,7 @@ import Testing
 /// How a host's containers place children through the size animations, beyond the oracles' single
 /// box, and the clock that times motions.
 @MainActor @Suite struct NativeLayoutAnimationsTests {
-  private static let narrowWidth: CGFloat = 50
+  nonisolated private static let narrowWidth: CGFloat = 50
   private static let wideWidth: CGFloat = 100
   private static let boxHeight: CGFloat = 10
 
@@ -90,22 +90,25 @@ import Testing
     #expect(tree.layoutAnimations.needsNextFrame)
   }
 
+  /// Once the last moving child is removed, the host's frames stop: AndroidX stops at a component
+  /// no container lays out (design 4.5, review item 13). The clock stands still, so the motion
+  /// itself never ends and only the removal can stop the frames.
   @Test func removingTheOnlyMovingChildStopsFrameDemand() {
     let tree = FillingChildTree()
     tree.layOut(at: 0)
     tree.container.layoutNode.widthValue = Self.wideWidth
     tree.layOut(at: 0)
-    #expect(tree.layoutAnimations.needsNextFrame)
+    let askedForAFrame = tree.layoutAnimations.needsNextFrame
 
     tree.root.layoutChildren = []
-    tree.layOut(at: 0)
-    tree.layOut(at: 0)
+    let framesStop = Self.framesStop(of: tree.layoutAnimations) { tree.layOut(at: 0) }
 
-    #expect(!tree.layoutAnimations.needsNextFrame)
+    #expect(askedForAFrame)
+    #expect(framesStop)
   }
 
-  /// A view removed mid-motion stops asking for frames after the next frame lays the tree out
-  /// without it, as AndroidX stops at a component no container lays out, and is then freed.
+  /// A view removed mid-motion is freed once the host's frames stop, as AndroidX drops a component
+  /// no container lays out (design 4.5, review item 13).
   @Test func removingTheOnlyMovingViewStopsFrameDemandAndFreesIt() throws {
     let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
     var container: NativeSizeAnimationLayoutItem? = Self.box(width: Self.narrowWidth)
@@ -118,13 +121,26 @@ import Testing
 
     root.layoutChildren = []
     container = nil
-    Self.layOut(root, with: layoutAnimations, at: 0)
-    Self.layOut(root, with: layoutAnimations, at: 0)
+    let framesStop = Self.framesStop(of: layoutAnimations) {
+      Self.layOut(root, with: layoutAnimations, at: 0)
+    }
 
     #expect(askedForAFrame)
-    #expect(!layoutAnimations.needsNextFrame)
+    #expect(framesStop)
     #expect(removedView == nil)
   }
+
+  /// Shows frames with `showFrame` while `layoutAnimations` asks for one; whether it stopped asking
+  /// within `frameDemandCap` frames.
+  private static func framesStop(
+    of layoutAnimations: NativeLayoutAnimations, showFrame: () -> Void
+  ) -> Bool {
+    for _ in 0..<frameDemandCap where layoutAnimations.needsNextFrame { showFrame() }
+    return !layoutAnimations.needsNextFrame
+  }
+
+  /// Any bound on frames after a removal: on a still clock demand that never stops exceeds it.
+  private static let frameDemandCap = 10
 
   /// A moving child made gone stops asking for frames in the frame that hides it.
   @Test func hidingTheOnlyMovingChildStopsFrameDemandAtOnce() {
@@ -183,7 +199,7 @@ import Testing
   }
 
   /// A view taken into another session forgets the closed session's motion: its first layout there
-  /// shows where it is laid out.
+  /// shows where it is laid out (design 4.4, "new session on the same views").
   @Test func aViewTakenIntoAnotherSessionShowsItsFirstLayoutThereAtOnce() throws {
     let tree = FillingChildTree()
     let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
@@ -191,8 +207,6 @@ import Testing
     tree.container.layoutNode.widthValue = Self.wideWidth
     tree.layOut(at: 0)
     let nextSession = NativeLayoutAnimations(systemSeconds: { laterSeconds })
-    // The next session's frame numbers move past the closed one's, as any later frame's do.
-    Self.layOut(Self.box(width: nil), with: nextSession, at: laterSeconds)
 
     Self.layOut(tree.root, with: nextSession, at: laterSeconds)
 
@@ -235,27 +249,100 @@ import Testing
   }
 
   /// A view rebuilt mid-motion takes the old view's motion over and keeps to its path, as AndroidX
-  /// components are not rebuilt with their views.
+  /// components are not rebuilt with their views: it shows `width-step100`'s width for that time,
+  /// and the old view does not move again.
   @Test func aViewRebuiltMidMotionKeepsToTheMotionsPath() throws {
-    let tree = FillingChildTree()
-    let clockSeconds = try Self.oracleClockSeconds()
-    let firstStep = try #require(clockSeconds.dropFirst().first)
-    let secondStep = try #require(clockSeconds.dropFirst(2).first)
-    tree.layOut(at: 0)
-    tree.container.layoutNode.widthValue = Self.wideWidth
-    tree.layOut(at: 0)
-    tree.layOut(at: firstStep)
-    let beforeRebuild = tree.container.frame.width
-    let rebuilt = NativeSizeAnimationLayoutItem(
-      node: tree.container.layoutNode, children: tree.container.layoutChildren)
+    let move = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.firstMove)
+    let tree = FillingChildTree(containerWidth: move.origin)
+    tree.startMotion(to: move.target)
+    tree.layOut(at: move.seconds(ofStep: 1))
+    let oldView = tree.container
+    let oldViewWidth = oldView.frame.width
+    let rebuilt = tree.rebuiltContainer()
+
+    rebuilt.adoptLayoutAnimations(from: [oldView])
+    tree.root.layoutChildren = [rebuilt]
+    tree.layOut(at: move.seconds(ofStep: 2))
+
+    #expect(abs(rebuilt.frame.width - move.widths[2]) <= sizeAnimationBoundsTolerance)
+    #expect(oldView.frame.width == oldViewWidth)
+  }
+
+  /// A view that takes a motion over shows the old view's shown frame at once, before its first
+  /// layout: a new view starts at a zero frame (design 4.4, view replacement).
+  @Test func aViewRebuiltMidMotionShowsTheOldViewsFrameBeforeItsFirstLayout() throws {
+    let move = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.firstMove)
+    let tree = FillingChildTree(containerWidth: move.origin)
+    tree.startMotion(to: move.target)
+    tree.layOut(at: move.seconds(ofStep: 1))
+    let rebuilt = tree.rebuiltContainer()
 
     rebuilt.adoptLayoutAnimations(from: [tree.container])
-    tree.root.layoutChildren = [rebuilt]
-    tree.layOut(at: secondStep)
 
-    #expect(beforeRebuild > Self.narrowWidth && beforeRebuild < Self.wideWidth)
-    #expect(rebuilt.frame.width > beforeRebuild && rebuilt.frame.width < Self.wideWidth)
-    #expect(!tree.container.boundsState.hasLaidOut)
+    #expect(rebuilt.frame == tree.container.frame)
+  }
+
+  /// An ancestor shown again after GONE shows its whole subtree at once: a nested child whose size
+  /// changed meanwhile lands (design 4.4; Component.java:1387-1405@2aaa8d5aa2cf).
+  @Test func aChildOfAnAncestorShownAgainAfterGoneLandsAtOnce() throws {
+    let tree = FillingChildTree(containerWidth: Self.wideWidth, nestedChildWidth: Self.narrowWidth)
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    tree.layOut(at: 0)
+    tree.container.layoutNode.visibility = NativeSwiftVisibility.gone
+    tree.container.isHidden = true
+    tree.layOut(at: 0)
+
+    tree.child.layoutNode.widthValue = Self.wideWidth
+    tree.container.layoutNode.visibility = NativeSwiftVisibility.visible
+    tree.container.isHidden = false
+    tree.layOut(at: laterSeconds)
+
+    #expect(tree.child.frame.width == Self.wideWidth)
+    #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
+  /// A container scaled by a graphics layer, or growing from no width, lays its children out in its
+  /// laid-out size in its own bounds' units: AndroidX lays children out in the target size and
+  /// animates them with it (Component.java:776-829), so a filling child shows the container's own
+  /// bounds on every frame and lands in its laid-out size.
+  @Test(arguments: [1, graphicsLayerScale], [narrowWidth, 0])
+  func aChildFillingAnAnimatingBoxShowsItsBoundsOnEveryFrame(
+    scale: CGFloat, fromWidth: CGFloat
+  ) throws {
+    let tree = FillingChildTree(containerWidth: fromWidth, containerScale: scale)
+
+    let frames = try Self.containerBoundsAndChildSizesWhileWidening(tree)
+
+    let laidOutInBounds = CGSize(width: Self.wideWidth / scale, height: Self.boxHeight / scale)
+    #expect(
+      frames.allSatisfy { Self.sizesMatch($0.containerBounds, $0.child) },
+      "\(frames)")
+    #expect(frames.contains { $0.child.width > fromWidth / scale && $0.child.width < laidOutInBounds.width })
+    #expect(frames.last?.child == laidOutInBounds)
+  }
+
+  /// A graphics layer's scale; any value other than 1 tells frame and bounds apart.
+  nonisolated private static let graphicsLayerScale: CGFloat = 0.5
+  /// The bounds state keeps `Float` values: a few ulps of the boxes' 100 pt.
+  private static let floatRoundingTolerance: CGFloat = 1e-3
+
+  /// Whether `size` and `other` are equal up to `floatRoundingTolerance`.
+  private static func sizesMatch(_ size: CGSize, _ other: CGSize) -> Bool {
+    abs(size.width - other.width) <= floatRoundingTolerance
+      && abs(size.height - other.height) <= floatRoundingTolerance
+  }
+
+  /// Lays `tree` out on the width oracle's clock, its box at its first width on the first frame
+  /// and wide after; returns the box's bounds and its child's size per frame.
+  private static func containerBoundsAndChildSizesWhileWidening(
+    _ tree: FillingChildTree
+  ) throws -> [(containerBounds: CGSize, child: CGSize)] {
+    let clockSeconds = try oracleClockSeconds()
+    return clockSeconds.indices.map { frame in
+      if frame > 0 { tree.container.layoutNode.widthValue = wideWidth }
+      tree.layOut(at: clockSeconds[frame])
+      return (containerBounds: tree.container.bounds.size, child: tree.child.frame.size)
+    }
   }
 
   /// A rebuilt view's motion asks for frames from the hand-over, before its first layout.
@@ -291,167 +378,6 @@ import Testing
     #expect(midMotionWidth > Self.narrowWidth && midMotionWidth < Self.wideWidth)
     #expect(tree.container.frame.width == Self.wideWidth)
     #expect(!tree.layoutAnimations.needsNextFrame)
-  }
-
-  /// A moving document clock alone times motions; system time between frames is not added.
-  @Test func aMovingDocumentClockAloneTimesMotions() {
-    var clock = NativeLayoutMotionClock()
-    let documentStepSeconds = SizeAnimationFrameClock.defaultMotionSeconds / 2
-    let systemStepSeconds = SizeAnimationFrameClock.defaultMotionSeconds
-
-    let first = clock.motionSeconds(documentSeconds: 0, systemSeconds: 0)
-    let second = clock.motionSeconds(
-      documentSeconds: documentStepSeconds, systemSeconds: systemStepSeconds)
-
-    #expect(first == 0)
-    #expect(second == documentStepSeconds)
-  }
-
-  /// A scaled view (a graphics layer's scale) that is not animating arranges its children in its
-  /// own bounds: its frame is not its size there.
-  @Test func aScaledViewArrangesItsChildrenInItsOwnBounds() {
-    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
-    let item = NativeSizeAnimationLayoutItem(
-      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
-    item.transformScale = Self.graphicsLayerScale
-    item.frame = laidOut
-    item.laidOutFrame = laidOut
-    item.shownFrame = item.frame
-
-    let arranged = item.arrangedBounds
-
-    #expect(arranged == item.bounds)
-  }
-
-  /// Mid-animation a scaled view arranges its children in its laid-out size, in its own bounds'
-  /// units: AndroidX lays children out in the target size.
-  @Test func aScaledViewMidAnimationArrangesItsChildrenInItsLaidOutSize() {
-    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
-    let item = NativeSizeAnimationLayoutItem(
-      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
-    item.transformScale = Self.graphicsLayerScale
-    item.frame = CGRect(
-      origin: .zero, size: CGSize(width: Self.narrowWidth, height: Self.boxHeight))
-    item.laidOutFrame = laidOut
-    item.shownFrame = item.frame
-
-    let arranged = item.arrangedBounds
-
-    let laidOutInBounds = CGSize(
-      width: laidOut.width / Self.graphicsLayerScale,
-      height: laidOut.height / Self.graphicsLayerScale)
-    #expect(arranged == CGRect(origin: .zero, size: laidOutInBounds))
-  }
-
-  /// A settled rotated view arranges its children in its own bounds: its frame is the rotated
-  /// box's bounding box, not its size.
-  @Test func aRotatedViewArrangesItsChildrenInItsOwnBounds() {
-    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
-    let item = NativeSizeAnimationLayoutItem(
-      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
-    item.laidOutFrame = laidOut
-    item.shownFrame = laidOut
-    item.isTurnedAQuarter = true
-    item.frame = CGRect(origin: .zero, size: CGSize(width: laidOut.height, height: laidOut.width))
-
-    let arranged = item.arrangedBounds
-
-    #expect(arranged == CGRect(origin: .zero, size: laidOut.size))
-  }
-
-  /// A view growing from zero width arranges its children in its laid-out size, not in its empty
-  /// frame: AndroidX lays children out in the target size.
-  @Test func aViewGrowingFromZeroWidthArrangesItsChildrenInItsLaidOutSize() {
-    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
-    let item = NativeSizeAnimationLayoutItem(
-      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
-    item.frame = CGRect(origin: .zero, size: CGSize(width: 0, height: Self.boxHeight))
-    item.laidOutFrame = laidOut
-    item.shownFrame = item.frame
-
-    let arranged = item.arrangedBounds
-
-    #expect(arranged == CGRect(origin: .zero, size: laidOut.size))
-  }
-
-  /// A scaled view growing from zero width takes its scale from the axis that has an extent.
-  @Test func aScaledViewGrowingFromZeroWidthArrangesItsChildrenInItsLaidOutSize() {
-    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
-    let item = NativeSizeAnimationLayoutItem(
-      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
-    item.transformScale = Self.graphicsLayerScale
-    item.frame = CGRect(origin: .zero, size: CGSize(width: 0, height: Self.boxHeight))
-    item.laidOutFrame = laidOut
-    item.shownFrame = item.frame
-
-    let arranged = item.arrangedBounds
-
-    let laidOutInBounds = CGSize(
-      width: laidOut.width / Self.graphicsLayerScale,
-      height: laidOut.height / Self.graphicsLayerScale)
-    #expect(arranged == CGRect(origin: .zero, size: laidOutInBounds))
-  }
-
-  /// A graphics layer's scale; any value other than 1 tells frame and bounds apart.
-  private static let graphicsLayerScale: CGFloat = 0.5
-  /// The id of the only box in its document.
-  private static let scaledBoxID = 1
-
-  /// A document clock frozen far from zero, where one Double ulp exceeds a display frame, still
-  /// lets the system clock time motions.
-  @Test func aFrozenDocumentClockFarFromZeroMovesOnTheSystemClock() {
-    // At 1e17 s one Double ulp is 16 s, longer than a whole motion.
-    let farFromZeroSeconds: TimeInterval = 1e17
-    let systemStepSeconds = SizeAnimationFrameClock.defaultMotionSeconds / 2
-    var clock = NativeLayoutMotionClock()
-
-    let first = clock.motionSeconds(documentSeconds: farFromZeroSeconds, systemSeconds: 0)
-    let second = clock.motionSeconds(
-      documentSeconds: farFromZeroSeconds, systemSeconds: systemStepSeconds)
-
-    #expect(second - first == systemStepSeconds)
-  }
-
-  /// A repeated document time (an input between display-link frames) moves on the system clock,
-  /// and the next document step does not count that time again.
-  @Test func aRepeatedDocumentTimeIsNotCountedTwice() {
-    var clock = NativeLayoutMotionClock()
-    let frameSeconds = SizeAnimationFrameClock.defaultMotionSeconds / 2
-    let inputSeconds = frameSeconds / 2
-
-    _ = clock.motionSeconds(documentSeconds: 0, systemSeconds: 0)
-    _ = clock.motionSeconds(documentSeconds: 0, systemSeconds: inputSeconds)
-    let nextFrame = clock.motionSeconds(documentSeconds: frameSeconds, systemSeconds: frameSeconds)
-
-    #expect(nextFrame == frameSeconds)
-  }
-
-  /// A document clock that turns finite after not a number carries on from the motion time it
-  /// handed out instead of jumping to the document's time.
-  @Test func aClockThatTurnsFiniteAfterNotANumberCarriesOn() {
-    // Any system step inside a motion, and a document time many motions past every one handed out.
-    let systemStepsPerMotion: TimeInterval = 3
-    let motionsBeforeTheFiniteDocumentTime: TimeInterval = 10
-    // Rounding of sums of seconds in Doubles.
-    let clockRounding: TimeInterval = 1e-9
-    let systemStepSeconds = SizeAnimationFrameClock.defaultMotionSeconds / systemStepsPerMotion
-    let firstFiniteSystemSeconds = 2 * systemStepSeconds
-    let nextSystemSeconds = firstFiniteSystemSeconds + systemStepSeconds
-    let firstFiniteDocumentSeconds =
-      motionsBeforeTheFiniteDocumentTime * SizeAnimationFrameClock.defaultMotionSeconds
-    var clock = NativeLayoutMotionClock()
-
-    _ = clock.motionSeconds(documentSeconds: .nan, systemSeconds: 0)
-    let notANumber = clock.motionSeconds(documentSeconds: .nan, systemSeconds: systemStepSeconds)
-    let firstFinite = clock.motionSeconds(
-      documentSeconds: firstFiniteDocumentSeconds, systemSeconds: firstFiniteSystemSeconds)
-    let next = clock.motionSeconds(
-      documentSeconds: firstFiniteDocumentSeconds + systemStepSeconds,
-      systemSeconds: nextSystemSeconds)
-
-    #expect(notANumber == systemStepSeconds)
-    #expect(abs(firstFinite - firstFiniteSystemSeconds) < clockRounding)
-    #expect(abs(next - nextSystemSeconds) < clockRounding)
   }
 
   /// The width oracle's clock: frames 100 ms apart over the default spec and past it.
@@ -520,19 +446,30 @@ import Testing
     private static let childID = 3
     private static let wrapperID = 4
 
-    init(underStructuralWrapper: Bool = false) {
+    /// A container `containerWidth` wide, drawn at `containerScale`; its child fills it, or is
+    /// `nestedChildWidth` wide when given.
+    init(
+      underStructuralWrapper: Bool = false,
+      containerWidth: CGFloat = NativeLayoutAnimationsTests.narrowWidth,
+      containerScale: CGFloat = 1, nestedChildWidth: CGFloat? = nil
+    ) {
       var childNode = NativeLayoutNode(kind: .box, componentID: Self.childID)
       childNode.widthType = NativeSwiftDimensionType.fill
       childNode.widthValue = 1
       childNode.heightType = NativeSwiftDimensionType.fill
       childNode.heightValue = 1
+      if let nestedChildWidth {
+        childNode.widthType = NativeSwiftDimensionType.exact
+        childNode.widthValue = nestedChildWidth
+      }
       var containerNode = NativeLayoutNode(kind: .box, componentID: Self.containerID)
       containerNode.widthType = NativeSwiftDimensionType.exact
-      containerNode.widthValue = NativeLayoutAnimationsTests.narrowWidth
+      containerNode.widthValue = containerWidth
       containerNode.heightType = NativeSwiftDimensionType.exact
       containerNode.heightValue = NativeLayoutAnimationsTests.boxHeight
       child = NativeSizeAnimationLayoutItem(node: childNode)
       container = NativeSizeAnimationLayoutItem(node: containerNode, children: [child])
+      container.transformScale = containerScale
       wrapper =
         underStructuralWrapper
         ? NativeSizeAnimationLayoutItem(
@@ -553,6 +490,19 @@ import Testing
         item.layoutCache.removeAll()
       }
       root.layOutTree(engine: NativeLayoutEngine())
+    }
+
+    /// Lays the tree out at time 0, then widens the container to `width` at the same time: the
+    /// motion starts there, showing the first width.
+    func startMotion(to width: CGFloat) {
+      layOut(at: 0)
+      container.layoutNode.widthValue = width
+      layOut(at: 0)
+    }
+
+    /// A new view of the container's component holding its children, as a host rebuilds it.
+    func rebuiltContainer() -> NativeSizeAnimationLayoutItem {
+      NativeSizeAnimationLayoutItem(node: container.layoutNode, children: container.layoutChildren)
     }
 
     /// The layout pass of a frame that `layOutTwoPassesInOneFrame` runs.

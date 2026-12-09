@@ -38,17 +38,8 @@ import Testing
   }
 
   /// AndroidX shows an idle write a frame late; this player, as the reference player, starts its
-  /// motion on the write's own frame.
-  @Test func aHostWriteStartsItsMotionOnItsOwnFrame() throws {
-    try expectSizeAnimationRunsOneFrameAheadOfOracle(sizeAnimationWidthOracle)
-  }
-
-  @Test func withAnimationsOffAHostWriteShowsOnItsOwnFrame() throws {
-    try expectSizeAnimationRunsOneFrameAheadOfOracle(
-      OracleName.animationsOff(sizeAnimationWidthOracle))
-  }
-
-  /// Every oracle whose inputs all come while nothing animates, on an even clock.
+  /// motion on the write's own frame. Every oracle whose inputs all come while nothing animates,
+  /// on an even clock.
   @Test(arguments: [
     sizeAnimationWidthOracle, OracleName.heightChange, OracleName.rowShift, OracleName.disabledSpec,
     OracleName.densityBetweenFrames,
@@ -80,56 +71,63 @@ import Testing
       move: (from: restartOrigin, to: Self.densityFirstWidth * Self.densityAfterTheChange))
   }
 
-  /// Only `BoxLayout` applies a child's LayoutComputes, measure then position, each only with its
-  /// bounds array; the last one applied sets `animateChanges` (LayoutComputeOperation.java:226-274,
-  /// Component.java:779).
-  @Test func theLayoutComputeABoxAppliesLastDecidesWhetherBoundsAnimate() {
-    // The reference's `componentKind` of a box and of a row container.
-    let boxLayout = "BoxLayout"
-    let rowLayout = "RowLayout"
-    // Any list id: the test seeds only this one.
-    let boundsListID = 1
-    // A container laid out by the reference's `layoutManager`.
-    func container(_ layoutManager: String) -> NativeLayoutNode {
-      var node = NativeLayoutNode(kind: .box)
-      node.componentKind = layoutManager
-      return node
-    }
-    // A LayoutCompute of `computeType`, its bounds array seeded as a dynamic list unless
-    // `hasBoundsArray` is false.
-    func layoutCompute(
-      _ computeType: Int, animatesChanges: Bool, hasBoundsArray: Bool = true
-    ) -> NativeSwiftLayoutComputeSnapshot {
-      NativeSwiftLayoutComputeSnapshot(
-        type: computeType, boundsID: boundsListID, animateChanges: animatesChanges, steps: [],
-        dynamicListIDs: hasBoundsArray ? [boundsListID] : [], lists: [:], values: [:])
-    }
-    let boxRunsComputes = NativeLayoutEngine.runsLayoutComputes(container(boxLayout))
-    let rowRunsComputes = NativeLayoutEngine.runsLayoutComputes(container(rowLayout))
-    let positionComputeLast = NativeLayoutNode(
-      kind: .box,
-      layoutComputes: [
-        layoutCompute(NativeSwiftLayoutComputeType.position, animatesChanges: false),
-        layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: true),
+  /// A child's position LayoutCompute is applied after its measure ones, so the last one with a
+  /// bounds array decides: one that turns animation off makes the change land under a Box
+  /// (LayoutComputeOperation.java:226-274, Component.java:779).
+  @Test func aLastAppliedLayoutComputeTurningAnimationOffLandsAChangeUnderABox() {
+    let tree = LayoutComputeTree(
+      container: .box,
+      childComputes: [
+        Self.layoutCompute(NativeSwiftLayoutComputeType.position, animatesChanges: false),
+        Self.layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: true),
       ])
-    let lastComputeWithoutBoundsArray = NativeLayoutNode(
-      kind: .box,
-      layoutComputes: [
-        layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: false),
-        layoutCompute(
+
+    let shownWidth = tree.widthShownAfterTheChildWidens()
+
+    #expect(shownWidth == LayoutComputeTree.wideWidth)
+  }
+
+  /// Only `BoxLayout` runs a child's LayoutComputes (BoxLayout.java:126-191@4cd983e99fe1, the only
+  /// layout manager calling `applyComputedLayout`); under a Row the same child animates its change.
+  @Test func aLayoutComputeUnderARowDoesNotStopAChangeAnimating() {
+    let tree = LayoutComputeTree(
+      container: .row,
+      childComputes: [
+        Self.layoutCompute(NativeSwiftLayoutComputeType.position, animatesChanges: false),
+        Self.layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: true),
+      ])
+
+    let shownWidth = tree.widthShownAfterTheChildWidens()
+
+    #expect(shownWidth == LayoutComputeTree.narrowWidth)
+  }
+
+  /// AndroidX skips a LayoutCompute without a bounds array (LayoutComputeOperation.java:226-229), so
+  /// the one applied before it decides whether the change animates.
+  @Test func aLayoutComputeWithoutABoundsArrayLeavesTheDecisionToTheOneBefore() {
+    let tree = LayoutComputeTree(
+      container: .box,
+      childComputes: [
+        Self.layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: false),
+        Self.layoutCompute(
           NativeSwiftLayoutComputeType.measure, animatesChanges: true, hasBoundsArray: false),
       ])
-    let withoutComputes = NativeLayoutNode(kind: .box)
 
-    #expect(
-      !positionComputeLast.allowsBoundsAnimation(inContainerRunningLayoutComputes: boxRunsComputes))
-    #expect(
-      positionComputeLast.allowsBoundsAnimation(inContainerRunningLayoutComputes: rowRunsComputes))
-    #expect(
-      !lastComputeWithoutBoundsArray.allowsBoundsAnimation(
-        inContainerRunningLayoutComputes: boxRunsComputes))
-    #expect(
-      withoutComputes.allowsBoundsAnimation(inContainerRunningLayoutComputes: boxRunsComputes))
+    let shownWidth = tree.widthShownAfterTheChildWidens()
+
+    #expect(shownWidth == LayoutComputeTree.wideWidth)
+  }
+
+  /// A LayoutCompute of `computeType` that leaves the bounds as they are, its bounds array seeded
+  /// as a dynamic list unless `hasBoundsArray` is false.
+  private static func layoutCompute(
+    _ computeType: Int, animatesChanges: Bool, hasBoundsArray: Bool = true
+  ) -> NativeSwiftLayoutComputeSnapshot {
+    // Any list id: the computation seeds only this one.
+    let boundsListID = 1
+    return NativeSwiftLayoutComputeSnapshot(
+      type: computeType, boundsID: boundsListID, animateChanges: animatesChanges, steps: [],
+      dynamicListIDs: hasBoundsArray ? [boundsListID] : [], lists: [:], values: [:])
   }
 
   /// Plays `oracleName`: the oracle's frames before `retargetFrame`, then the component's width
@@ -193,4 +191,55 @@ import Testing
   private static let widthOracleMoveStartIndex = 2
   private static let widthOracleMoveEndIndex = 5
   private static let widthOracleMoveWidth: CGFloat = 16
+}
+
+/// A Box or Row container holding one child with LayoutComputes, laid out through the size
+/// animations on a still clock.
+@MainActor private final class LayoutComputeTree {
+  static let narrowWidth: CGFloat = 50
+  static let wideWidth: CGFloat = 100
+  private static let childHeight: CGFloat = 10
+  private static let containerID = 1
+  private static let childID = 2
+
+  private let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
+  private let container: NativeSizeAnimationLayoutItem
+  private let child: NativeSizeAnimationLayoutItem
+
+  /// The reference layout manager a container of `kind` runs.
+  enum ContainerKind {
+    case box
+    case row
+  }
+
+  init(container kind: ContainerKind, childComputes: [NativeSwiftLayoutComputeSnapshot]) {
+    var childNode = NativeLayoutNode(
+      kind: .box, componentID: Self.childID, layoutComputes: childComputes)
+    childNode.widthType = NativeSwiftDimensionType.exact
+    childNode.widthValue = Self.narrowWidth
+    childNode.heightType = NativeSwiftDimensionType.exact
+    childNode.heightValue = Self.childHeight
+    var containerNode = NativeLayoutNode(
+      kind: kind == .box ? .box : .row, componentID: Self.containerID)
+    containerNode.componentKind = kind == .box ? "BoxLayout" : "RowLayout"
+    child = NativeSizeAnimationLayoutItem(node: childNode)
+    container = NativeSizeAnimationLayoutItem(node: containerNode, children: [child])
+  }
+
+  /// Lays the child out narrow, widens it and lays it out again at the same time; returns the
+  /// width it shows then: narrow while a motion starts, wide when the change lands.
+  func widthShownAfterTheChildWidens() -> CGFloat {
+    layOut()
+    child.layoutNode.widthValue = Self.wideWidth
+    layOut()
+    return child.frame.width
+  }
+
+  private func layOut() {
+    layoutAnimations.beginFrame(at: 0)
+    container.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
+    container.layoutAnimations = layoutAnimations
+    for item in [container, child] { item.layoutCache.removeAll() }
+    container.layOutTree(engine: NativeLayoutEngine())
+  }
 }

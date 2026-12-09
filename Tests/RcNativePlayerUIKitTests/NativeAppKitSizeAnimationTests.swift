@@ -26,18 +26,15 @@
           expected: oracle.expectedBoundsWithWritesOnTheirOwnFrame, actual: run.bounds) == [])
     }
 
-    /// The frame before the first write asks for no frame, the write's own frame asks for the next
-    /// one, and the last frame, after every write has landed, asks for none.
-    @Test func theAppKitHostAsksForFramesUntilTheChangeHasLanded() throws {
+    /// On every frame the host asks for another exactly while the next frame shows other bounds:
+    /// the oracle's next frame, each write on its own frame, differs from this one.
+    @Test func theAppKitHostAsksForFramesExactlyWhileTheNextFrameDiffers() throws {
       let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
-      let firstWriteFrame = try #require(oracle.hostValueWrites.keys.min())
-      try #require(firstWriteFrame >= 2, "the oracle has a frame before the write")
 
       let run = try playOnAppKit(oracle)
 
-      #expect(!run.asksForAnotherFrame(after: firstWriteFrame - 1), "nothing changed yet")
-      #expect(run.asksForAnotherFrame(after: firstWriteFrame), "the write starts the animation")
-      #expect(!run.asksForAnotherFrame(after: run.frameCount), "the last write has landed")
+      let expected = oracle.expectedBoundsWithWritesOnTheirOwnFrame
+      #expect(run.frames.map(\.requestsFrames) == Self.nextFrameDiffers(in: expected))
     }
 
     @Test func layingEveryFrameOutAgainDoesNotChangeTheAnimation() throws {
@@ -83,6 +80,52 @@
             abs($0 - $1) <= sizeAnimationBoundsTolerance
           },
         "expected \(expectedWidths), shown \(shownWidths)")
+    }
+
+    /// The views of a tree a StateLayout switch replaces mid-motion stay for the cross-fade but hand
+    /// their motion over (design 4.4): none of them moves again, and the host asks for frames
+    /// exactly while the document's next frame shows other bounds.
+    @Test func theViewsKeptForAStateLayoutCrossFadeNoLongerMove() throws {
+      // The document starts on branch 0 and switches two frames into the motion the write starts.
+      let secondStateBranch = 1
+      let framesIntoTheAnimation = 2
+      let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+      let initialWidth = try #require(oracle.expectedBounds.first?[NativeTestDocuments.boxID]).width
+      let host = try AppKitSizeAnimationHost(
+        document: Documents.boxBesideAStateLayout(initialWidth: Float(initialWidth)))
+      defer { host.close() }
+      let switchFrame =
+        try #require(oracle.hostValueWrites.keys.min()) + framesIntoTheAnimation
+      var replacedViews: [NSView] = []
+      var replacedFramesAtTheSwitch: [CGRect] = []
+
+      let frames = try oracle.documentClockSeconds.enumerated().map { index, clockSeconds in
+        let frame = index + 1
+        host.writeHostValue(of: oracle, onFrame: frame)
+        if frame == switchFrame {
+          replacedViews = host.view.subviews.flatMap(Self.viewAndDescendants)
+          #expect(host.session.setInteger(secondStateBranch, for: Documents.stateIndexName))
+        }
+        try host.showFrame(atSeconds: clockSeconds)
+        // Lays the kept tree out too, as AppKit may while it is still in the window.
+        host.layOutEveryViewAgain()
+        if frame == switchFrame { replacedFramesAtTheSwitch = replacedViews.map(\.frame) }
+        return (bounds: try host.everyComponentsBounds(), requestsFrames: host.requestsFrames)
+      }
+
+      #expect(replacedViews.allSatisfy { $0.window != nil }, "kept for the cross-fade")
+      #expect(replacedViews.map(\.frame) == replacedFramesAtTheSwitch)
+      #expect(frames.map(\.requestsFrames) == Self.nextFrameDiffers(in: frames.map(\.bounds)))
+    }
+
+    /// For each frame of `frames`, whether the next one differs from it; false for the last.
+    private static func nextFrameDiffers(in frames: [[Int: CGRect]]) -> [Bool] {
+      frames.indices.map { frame in frame + 1 < frames.count && frames[frame + 1] != frames[frame] }
+    }
+
+    /// `view` and every view below it.
+    private static func viewAndDescendants(_ view: NSView) -> [NSView] {
+      [view] + view.subviews.flatMap(viewAndDescendants)
     }
 
     typealias Documents = NativeSizeAnimationTestDocuments

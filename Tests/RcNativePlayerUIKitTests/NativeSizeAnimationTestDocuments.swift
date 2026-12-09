@@ -184,10 +184,10 @@ enum NativeSizeAnimationTestDocuments {
 
   /// Text `textID` (`NativeTestWire.text`'s style), aligned as `alignment` says, overflowing as
   /// `overflow` says on at most `maximumLines` lines, as wide as the float named
-  /// `measuredBoxWidthName` and `textBoxHeight` tall.
+  /// `measuredBoxWidthName` and `textBoxHeight` tall, `padding` inside that on every side.
   static func textWithAHostWidth(
     alignment: NativeSwiftTextAlignment = .left, overflow: Int = NativeSwiftTextOverflow.clip,
-    maximumLines: Int = wrappingTextLines, text: String = wrappingText
+    maximumLines: Int = wrappingTextLines, text: String = wrappingText, padding: Float = 0
   ) -> Data {
     document { wire in
       wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
@@ -200,6 +200,7 @@ enum NativeSizeAnimationTestDocuments {
           id: textID, stringID: textStringID, alignment: alignment, overflow: overflow,
           maximumLines: maximumLines, fontSize: floatReading(textSizeVariableID))
         wire.exactSize(width: floatReading(hostWidthVariableID), height: textBoxHeight)
+        if padding != 0 { wire.padding(padding) }
         wire.end()
       }
     }
@@ -453,6 +454,11 @@ extension NativeTestWire {
       .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
     writeBody()
     end()
+  }
+
+  /// A padding modifier insetting the component's content by `inset` on every side.
+  fileprivate func padding(_ inset: Float) {
+    u8(NativeSwiftWireOpcode.modifierPadding).float(inset).float(inset).float(inset).float(inset)
   }
 
   /// An offset modifier moving the component by (`x`, `y`) when painted.
