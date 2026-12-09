@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import Testing
 
-@testable import RcNativePlayerCore
+@_spi(LayoutAnimation) @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
 /// How a host's containers place children through the size animations, beyond the oracles' single
@@ -51,6 +51,26 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
+  /// A box hidden by one layout pass and shown wider by the next pass of the same frame animates
+  /// from where the frame started, its filling child with it: each pass starts from the frame's
+  /// start, so a target passed through on the way does not land the change.
+  @Test func aBoxHiddenOnlyInAnEarlierPassOfTheFrameAnimates() {
+    let tree = FillingChildTree()
+    tree.layOut(at: 0)
+
+    tree.layOutTwoPassesInOneFrame(at: 0) { pass in
+      let hidden = pass == .first
+      tree.container.layoutNode.visibility =
+        hidden ? NativeSwiftVisibility.gone : NativeSwiftVisibility.visible
+      tree.container.isHidden = hidden
+      if !hidden { tree.container.layoutNode.widthValue = Self.wideWidth }
+    }
+
+    #expect(tree.container.frame.width == Self.narrowWidth)
+    #expect(tree.child.frame.width == Self.narrowWidth)
+    #expect(tree.layoutAnimations.needsNextFrame)
+  }
+
   @Test func removingTheOnlyMovingChildStopsFrameDemand() {
     let tree = FillingChildTree()
     tree.layOut(at: 0)
@@ -63,6 +83,175 @@ import Testing
     tree.layOut(at: 0)
 
     #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
+  /// A view removed mid-motion stops asking for frames after the next frame lays the tree out
+  /// without it, as AndroidX stops at a component no container lays out, and is then freed.
+  @Test func removingTheOnlyMovingViewStopsFrameDemandAndFreesIt() throws {
+    let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
+    var container: NativeSizeAnimationLayoutItem? = Self.box(width: Self.narrowWidth)
+    weak let removedView = container
+    let root = Self.box(width: nil, children: [try #require(container)])
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    container?.layoutNode.widthValue = Self.wideWidth
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    let askedForAFrame = layoutAnimations.needsNextFrame
+
+    root.layoutChildren = []
+    container = nil
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    Self.layOut(root, with: layoutAnimations, at: 0)
+
+    #expect(askedForAFrame)
+    #expect(!layoutAnimations.needsNextFrame)
+    #expect(removedView == nil)
+  }
+
+  /// A moving child made gone stops asking for frames in the frame that hides it.
+  @Test func hidingTheOnlyMovingChildStopsFrameDemandAtOnce() {
+    let tree = FillingChildTree()
+    tree.layOut(at: 0)
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: 0)
+    let askedForAFrame = tree.layoutAnimations.needsNextFrame
+
+    tree.container.layoutNode.visibility = NativeSwiftVisibility.gone
+    tree.container.isHidden = true
+    tree.layOut(at: 0)
+
+    #expect(askedForAFrame)
+    #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
+  /// A session closed mid-motion frees its animations and its views: a moving view does not keep
+  /// them alive.
+  @Test func aSessionClosedMidMotionFreesItsAnimationsAndViews() throws {
+    var layoutAnimations: NativeLayoutAnimations? = NativeLayoutAnimations(systemSeconds: { 0 })
+    var root: NativeSizeAnimationLayoutItem? = Self.box(
+      width: nil, children: [Self.box(width: Self.narrowWidth)])
+    weak let closedAnimations = layoutAnimations
+    weak let movingView = root?.layoutChildren.first
+    Self.layOut(try #require(root), with: try #require(layoutAnimations), at: 0)
+    root?.layoutChildren.first?.layoutNode.widthValue = Self.wideWidth
+    Self.layOut(try #require(root), with: try #require(layoutAnimations), at: 0)
+    let askedForAFrame = layoutAnimations?.needsNextFrame == true
+
+    layoutAnimations = nil
+    root = nil
+
+    #expect(askedForAFrame)
+    #expect(closedAnimations == nil)
+    #expect(movingView == nil)
+  }
+
+  /// A view rebuilt mid-motion hands its motion over and is freed at once.
+  @Test func aViewRebuiltMidMotionFreesTheOldView() throws {
+    let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
+    var container: NativeSizeAnimationLayoutItem? = Self.box(width: Self.narrowWidth)
+    weak let oldView = container
+    let root = Self.box(width: nil, children: [try #require(container)])
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    container?.layoutNode.widthValue = Self.wideWidth
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    let rebuilt = NativeSizeAnimationLayoutItem(node: try #require(container).layoutNode)
+
+    rebuilt.adoptLayoutAnimations(from: [try #require(container)])
+    root.layoutChildren = [rebuilt]
+    container = nil
+
+    #expect(oldView == nil)
+    #expect(layoutAnimations.needsNextFrame)
+  }
+
+  /// A view taken into another session forgets the closed session's motion: its first layout there
+  /// shows where it is laid out.
+  @Test func aViewTakenIntoAnotherSessionShowsItsFirstLayoutThereAtOnce() throws {
+    let tree = FillingChildTree()
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    tree.layOut(at: 0)
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: 0)
+    let nextSession = NativeLayoutAnimations(systemSeconds: { laterSeconds })
+    // The next session's frame numbers move past the closed one's, as any later frame's do.
+    Self.layOut(Self.box(width: nil), with: nextSession, at: laterSeconds)
+
+    Self.layOut(tree.root, with: nextSession, at: laterSeconds)
+
+    #expect(tree.container.frame.width == Self.wideWidth)
+    #expect(!nextSession.needsNextFrame)
+  }
+
+  /// A settled view rebuilt in the update that changes its layout animates the change, as an
+  /// AndroidX component, which is not rebuilt, does.
+  @Test func aSettledViewRebuiltWithANewLayoutAnimatesIt() {
+    let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
+    let container = Self.box(width: Self.narrowWidth)
+    let root = Self.box(width: nil, children: [container])
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    var widerNode = container.layoutNode
+    widerNode.widthValue = Self.wideWidth
+    let rebuilt = NativeSizeAnimationLayoutItem(node: widerNode)
+
+    rebuilt.adoptLayoutAnimations(from: [container])
+    root.layoutChildren = [rebuilt]
+    Self.layOut(root, with: layoutAnimations, at: 0)
+
+    #expect(rebuilt.frame.width == Self.narrowWidth)
+    #expect(layoutAnimations.needsNextFrame)
+  }
+
+  /// Rebuilt views of a repeated id take the departed views' animations over in document order.
+  @Test func rebuiltViewsOfARepeatedIDTakeTheAnimationsOverInOrder() {
+    let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
+    let narrowBox = Self.box(width: Self.narrowWidth)
+    let wideBox = Self.box(width: Self.wideWidth)
+    let root = Self.box(width: nil, children: [narrowBox, wideBox])
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    let rebuilt = [narrowBox, wideBox].map { NativeSizeAnimationLayoutItem(node: $0.layoutNode) }
+
+    root.layoutChildren = rebuilt
+    root.adoptLayoutAnimations(from: [narrowBox, wideBox])
+
+    #expect(rebuilt.map { $0.frame.width } == [Self.narrowWidth, Self.wideWidth])
+  }
+
+  /// A view rebuilt mid-motion takes the old view's motion over and keeps to its path, as AndroidX
+  /// components are not rebuilt with their views.
+  @Test func aViewRebuiltMidMotionKeepsToTheMotionsPath() throws {
+    let tree = FillingChildTree()
+    let clockSeconds = try Self.oracleClockSeconds()
+    let firstStep = try #require(clockSeconds.dropFirst().first)
+    let secondStep = try #require(clockSeconds.dropFirst(2).first)
+    tree.layOut(at: 0)
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: 0)
+    tree.layOut(at: firstStep)
+    let beforeRebuild = tree.container.frame.width
+    let rebuilt = NativeSizeAnimationLayoutItem(
+      node: tree.container.layoutNode, children: tree.container.layoutChildren)
+
+    rebuilt.adoptLayoutAnimations(from: [tree.container])
+    tree.root.layoutChildren = [rebuilt]
+    tree.layOut(at: secondStep)
+
+    #expect(beforeRebuild > Self.narrowWidth && beforeRebuild < Self.wideWidth)
+    #expect(rebuilt.frame.width > beforeRebuild && rebuilt.frame.width < Self.wideWidth)
+    #expect(!tree.container.boundsState.hasLaidOut)
+  }
+
+  /// A rebuilt view's motion asks for frames from the hand-over, before its first layout.
+  @Test func aViewRebuiltMidMotionAsksForFramesAtOnce() {
+    let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
+    let container = Self.box(width: Self.narrowWidth)
+    let root = Self.box(width: nil, children: [container])
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    container.layoutNode.widthValue = Self.wideWidth
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    let rebuilt = NativeSizeAnimationLayoutItem(node: container.layoutNode)
+
+    rebuilt.adoptLayoutAnimations(from: [container])
+
+    #expect(layoutAnimations.needsNextFrame)
   }
 
   /// A stopped host clock (frozen or not a number) does not hold a motion: the system clock times
@@ -264,6 +453,37 @@ import Testing
     }
   }
 
+  /// The component ids of the root and the box `box(width:children:)` builds.
+  private static let rootBoxID = 1
+  private static let leafBoxID = 2
+
+  /// A box `width` wide, or as wide as its parent when nil; the root when it has children.
+  private static func box(
+    width: CGFloat?, children: [NativeSizeAnimationLayoutItem] = []
+  ) -> NativeSizeAnimationLayoutItem {
+    var node = NativeLayoutNode(
+      kind: .box, componentID: children.isEmpty ? leafBoxID : rootBoxID)
+    if let width {
+      node.widthType = NativeSwiftDimensionType.exact
+      node.widthValue = width
+      node.heightType = NativeSwiftDimensionType.exact
+      node.heightValue = boxHeight
+    }
+    return NativeSizeAnimationLayoutItem(node: node, children: children)
+  }
+
+  /// Starts a frame of `layoutAnimations` at `timeSeconds` and lays `root` out through it.
+  private static func layOut(
+    _ root: NativeSizeAnimationLayoutItem, with layoutAnimations: NativeLayoutAnimations,
+    at timeSeconds: TimeInterval
+  ) {
+    layoutAnimations.beginFrame(at: timeSeconds)
+    root.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
+    root.layoutAnimations = layoutAnimations
+    for item in [root] + root.layoutChildren { item.layoutCache.removeAll() }
+    root.layOutTree(engine: NativeLayoutEngine())
+  }
+
   /// A root box holding a fixed-size box whose child fills it, directly or through a wrapper.
   @MainActor private final class FillingChildTree {
     /// The system clock's seconds, which tests move by hand.
@@ -314,6 +534,23 @@ import Testing
         item.layoutCache.removeAll()
       }
       root.layOutTree(engine: NativeLayoutEngine())
+    }
+
+    /// The layout pass of a frame that `layOutTwoPassesInOneFrame` runs.
+    enum Pass { case first, second }
+
+    /// Begins one frame at `timeSeconds` and lays the tree out twice in it, after `change` sets
+    /// up each pass, as a host re-laying out with refined measurements does.
+    func layOutTwoPassesInOneFrame(at timeSeconds: TimeInterval, change: (Pass) -> Void) {
+      layoutAnimations.beginFrame(at: timeSeconds)
+      root.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
+      for pass in [Pass.first, .second] {
+        change(pass)
+        for item in [root, wrapper, container, child].compactMap({ $0 }) {
+          item.layoutCache.removeAll()
+        }
+        root.layOutTree(engine: NativeLayoutEngine())
+      }
     }
   }
 }

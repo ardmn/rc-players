@@ -8,7 +8,7 @@ struct NativeLayoutMotionClock {
   private var lastSystemSeconds: TimeInterval?
   /// The motion time last handed out; nil until a frame had a finite time to hand out.
   private var motionSeconds: TimeInterval?
-  /// A clock jump exceeded the precision of the animator's whole milliseconds.
+  /// A clock jump exceeded the motion time's millisecond precision.
   private(set) var rebased = false
   /// System time counted since the document clock last moved; its next step already covers it.
   private var countedStillSeconds: TimeInterval = 0

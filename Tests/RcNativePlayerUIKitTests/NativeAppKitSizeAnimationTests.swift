@@ -50,11 +50,12 @@
           expected: oracle.expectedBoundsWithWritesOnTheirOwnFrame, actual: run.bounds) == [])
     }
 
-    /// A StateLayout branch switch rebuilds the AppKit view tree; an unrelated box animating
-    /// meanwhile keeps animating, as it does on AndroidX, whose components are not rebuilt.
-    @Test func aStateLayoutSwitchMidAnimationLeavesAnotherBoxAnimating() throws {
-      // Mid-animation: two frames after the first write. The document starts on branch 0.
-      let framesIntoTheAnimation = 2
+    /// A StateLayout branch switch rebuilds the AppKit view tree; an unrelated box animates as it
+    /// does on AndroidX, whose components are not rebuilt: whether the switch comes with the box's
+    /// change (0 frames in) or mid-animation.
+    @Test(arguments: [0, 2])
+    func aStateLayoutSwitchLeavesAnotherBoxAnimating(framesIntoTheAnimation: Int) throws {
+      // The document starts on branch 0.
       let secondStateBranch = 1
       let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
       let initialWidth = try #require(oracle.expectedBounds.first?[NativeTestDocuments.boxID]).width

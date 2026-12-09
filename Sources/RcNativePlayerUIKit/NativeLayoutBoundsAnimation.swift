@@ -16,7 +16,16 @@ import QuartzCore
 /// place them. Main-actor isolated, like the views.
 @MainActor
 final class NativeLayoutAnimations {
-  private var animator = NativeSwiftBoundsAnimator()
+  private var clock = NativeSwiftLayoutFrameClock()
+  /// This session's number, unique in the process: `claim` reads it, not the view's weak
+  /// reference, to tell a view from a closed session.
+  let sessionNumber = NativeLayoutAnimations.takeSessionNumber()
+  /// The last number `takeSessionNumber()` gave out.
+  private static var lastSessionNumber: UInt64 = 0
+  /// The views whose motion asks for frames.
+  private var movingViews = NativeMovingLayoutViews()
+  /// Views that left the tree in the current update; see `noteDeparted(_:)`.
+  private var departedViews: [AnyObject] = []
   private var motionClock = NativeLayoutMotionClock()
   /// The root size and density the host last laid the document out in.
   private var hostLayout: (rootSize: CGSize, densityScale: CGFloat)?
@@ -36,15 +45,19 @@ final class NativeLayoutAnimations {
 
   /// Called with `needsNextFrame` each time it changes; set by `start`.
   private(set) var onFrameDemandChange: @MainActor (Bool) -> Void = { _ in }
+  /// The demand last passed to `onFrameDemandChange`.
+  private var reportedDemand = false
 
   /// Whether a layout change may start or retarget an animation; off under Reduce Motion.
   var animationsEnabled: Bool {
-    get { animator.animationsEnabled }
-    set { animator.animationsEnabled = newValue }
+    get { clock.animationsEnabled }
+    set { clock.animationsEnabled = newValue }
   }
 
   /// Whether a later frame would show something else with nothing new written.
-  var needsNextFrame: Bool { animator.needsNextFrame }
+  var needsNextFrame: Bool {
+    !movingViews.isEmpty
+  }
 
   /// Begins a frame at `timeSeconds` under the current Reduce Motion setting and reports frame
   /// demand to `onFrameDemandChange`; a host calls it for each frame it installs.
@@ -62,6 +75,11 @@ final class NativeLayoutAnimations {
     animationsEnabled = !reducesMotion()
   }
 
+  private static func takeSessionNumber() -> UInt64 {
+    lastSessionNumber += 1
+    return lastSessionNumber
+  }
+
   /// Whether the system's Reduce Motion is on.
   static func systemReducesMotion() -> Bool {
     #if canImport(UIKit)
@@ -76,7 +94,10 @@ final class NativeLayoutAnimations {
   func beginFrame(at timeSeconds: TimeInterval, framesFollow: Bool = true) {
     let motionSeconds = motionClock.motionSeconds(
       documentSeconds: timeSeconds, systemSeconds: systemSeconds())
-    updatingDemand { $0.beginFrame(at: motionSeconds) }
+    updatingDemand {
+      clock.beginFrame(at: motionSeconds)
+      movingViews.dropViewsNotAsking(on: clock)
+    }
     if !framesFollow || motionClock.rebased { hostChangedLayout() }
   }
 
@@ -95,7 +116,7 @@ final class NativeLayoutAnimations {
 
   /// Lands this frame's layout without animating: the host itself changed it (text size, say).
   func hostChangedLayout() {
-    animator.landUntilNextFrame()
+    clock.landUntilNextFrame()
   }
 
   /// Writes `arrangement`'s placements as the animations show them and attaches these animations
@@ -105,29 +126,26 @@ final class NativeLayoutAnimations {
   ) {
     let containerNode = container.layoutNode
     let containerRunsLayoutComputes = NativeLayoutEngine.runsLayoutComputes(containerNode)
-    updatingDemand { animator in
-      animator.recordLayoutPass()
+    updatingDemand {
+      claim(container)
+      let frame = clock.frameForLayout(placesComponents: !arrangement.placements.isEmpty)
       // A collapsible row or an empty FitBox hid itself: it shows again at once.
-      if arrangement.containerIsHidden == true {
-        animator.hideInCurrentFrame(componentID: containerNode.componentID)
+      if arrangement.containerIsHidden == true { hide(container, in: frame) }
+      // Every placed item is covered: claimed here, before its state is read below. Even an
+      // unplaced one is claimed, so a reused view never keeps a closed session's animations.
+      NativeLayoutEngine.forEachCoveredLayoutItem(of: container) { item in
+        claim(item)
+        // A gone item is not placed but must still show again at once.
+        if item.isHiddenFromLayout { hide(item, in: frame) }
       }
-      let containerShownAtOnce = animator.isShownAtOnce(componentID: containerNode.componentID)
+      let containerShownAtOnce = container.boundsState.isShownAtOnce(in: frame)
       for placement in arrangement.placements {
         Self.recordLaidOutFrame(of: placement)
-        let shown = Self.layOut(
-          placement, inContainerShownAtOnce: containerShownAtOnce,
-          containerRunsLayoutComputes: containerRunsLayoutComputes, animator: &animator,
-          engine: engine)
+        let shown = layOut(
+          placement, in: frame, containerShownAtOnce: containerShownAtOnce,
+          containerRunsLayoutComputes: containerRunsLayoutComputes, engine: engine)
         placement.item.frame = shown
         placement.item.shownFrame = shown
-      }
-      NativeLayoutEngine.forEachCoveredLayoutItem(of: container) { item in
-        // Even unplaced, so a reused view never keeps a closed session's animations.
-        if item.layoutAnimations !== self { item.layoutAnimations = self }
-        // A gone item is not placed but must still show again at once.
-        if item.isHiddenFromLayout {
-          animator.hideUnplaced(componentID: item.layoutNode.componentID)
-        }
       }
     }
   }
@@ -152,34 +170,119 @@ final class NativeLayoutAnimations {
     item.laidOutFrame = placement.frame
   }
 
-  /// Lays `placement` out through `animator` and returns the frame to show for it.
-  private static func layOut<Item: NativeAnimatedLayoutItem>(
-    _ placement: NativeLayoutArrangement<Item>.Placement, inContainerShownAtOnce: Bool,
-    containerRunsLayoutComputes: Bool, animator: inout NativeSwiftBoundsAnimator,
-    engine: NativeLayoutEngine
+  /// Lays `placement` out in `frame`, keeps its item's state and returns the frame to show for it.
+  private func layOut<Item: NativeAnimatedLayoutItem>(
+    _ placement: NativeLayoutArrangement<Item>.Placement, in frame: NativeSwiftLayoutFrame,
+    containerShownAtOnce: Bool, containerRunsLayoutComputes: Bool, engine: NativeLayoutEngine
   ) -> CGRect {
-    let node = placement.item.layoutNode
+    let item = placement.item
+    let node = item.layoutNode
     // AndroidX applies offsets when painting, so only the placement animates.
     let offset = engine.placementOffset(of: node)
     let laidOut = NativeSwiftComponentBounds(
       placement.frame.offsetBy(dx: -offset.dx, dy: -offset.dy))
-    let shown = animator.layOut(
-      NativeSwiftLaidOutComponent(
-        componentID: node.componentID, bounds: laidOut, isHidden: placement.item.isHiddenFromLayout,
-        animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
-        allowsAnimation: node.allowsBoundsAnimation(
-          inContainerRunningLayoutComputes: containerRunsLayoutComputes)),
-      placedBy: ObjectIdentifier(placement.item), inContainerShownAtOnce: inContainerShownAtOnce)
-    // A settled frame keeps the CGFloat layout values instead of the animator's Float round trip.
+    let component = NativeSwiftLaidOutComponent(
+      componentID: node.componentID, bounds: laidOut, isHidden: item.isHiddenFromLayout,
+      animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
+      allowsAnimation: node.allowsBoundsAnimation(
+        inContainerRunningLayoutComputes: containerRunsLayoutComputes))
+    let (shown, isMoving) = Self.layOut(
+      component, in: frame, containerShownAtOnce: containerShownAtOnce, state: &item.boundsState)
+    // Laid out on this frame, it asks for frames exactly while it moves.
+    movingViews.track(item, asksForFrames: isMoving)
+    // A settled frame keeps the CGFloat layout values instead of the Float round trip.
     return shown == laidOut
       ? placement.frame : CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy)
   }
 
-  /// Applies `change` and reports a change of frame demand.
-  private func updatingDemand(_ change: (inout NativeSwiftBoundsAnimator) -> Void) {
-    let neededNextFrame = animator.needsNextFrame
-    change(&animator)
-    if animator.needsNextFrame != neededNextFrame { onFrameDemandChange(animator.needsNextFrame) }
+  /// Remembers that `view` left the tree in the current update, so `takeDepartedViews()` can hand
+  /// its animation to the view that replaces it.
+  func noteDeparted(_ view: some NativeAnimatedLayoutItem) {
+    departedViews.append(view)
+  }
+
+  /// The views noted as departed since the last call, of `Item`'s type.
+  func takeDepartedViews<Item: NativeAnimatedLayoutItem>(of _: Item.Type) -> [Item] {
+    defer { departedViews = [] }
+    return departedViews.compactMap { $0 as? Item }
+  }
+
+  /// Lays `component` out through `state` in one access to it, which a view's state copied out and
+  /// back per read would cost several times over; returns the bounds to show and whether it moves.
+  private static func layOut(
+    _ component: NativeSwiftLaidOutComponent, in frame: NativeSwiftLayoutFrame,
+    containerShownAtOnce: Bool, state: inout NativeSwiftComponentBoundsState
+  ) -> (shown: NativeSwiftComponentBounds, isMoving: Bool) {
+    let shown = state.layOut(component, in: frame, containerShownAtOnce: containerShownAtOnce)
+    return (shown, state.isMoving)
+  }
+
+  /// Moves `previous`'s animation to `rebuilt`, a new view of the same component.
+  func handOver<Item: NativeAnimatedLayoutItem>(from previous: Item, to rebuilt: Item) {
+    rebuilt.layoutAnimations = self
+    rebuilt.layoutSessionNumber = sessionNumber
+    rebuilt.boundsState = previous.boundsState
+    rebuilt.laidOutFrame = previous.laidOutFrame
+    rebuilt.shownFrame = previous.shownFrame
+    // A new view starts at a zero frame; show it where the old one was until its next placement.
+    if let shown = previous.shownFrame { rebuilt.frame = shown }
+    previous.boundsState = NativeSwiftComponentBoundsState()
+    movingViews.track(previous, asksForFrames: false)
+    movingViews.track(rebuilt, asksForFrames: rebuilt.boundsState.asksForFrames(on: clock))
+  }
+
+  /// Hides `item` in `frame`: it stops moving and shows its next layout at once.
+  private func hide(_ item: some NativeAnimatedLayoutItem, in frame: NativeSwiftLayoutFrame) {
+    item.boundsState.hide(in: frame)
+    movingViews.track(item, asksForFrames: false)
+  }
+
+  /// Attaches `item` to these animations; a view reused from a closed session starts afresh.
+  private func claim(_ item: some NativeAnimatedLayoutItem) {
+    guard item.layoutSessionNumber != sessionNumber else { return }
+
+    item.layoutAnimations = self
+    item.layoutSessionNumber = sessionNumber
+    item.boundsState = NativeSwiftComponentBoundsState()
+  }
+
+  /// Applies `change` and reports frame demand when it differs from the last report.
+  private func updatingDemand(_ change: () -> Void) {
+    change()
+    let demand = needsNextFrame
+    if demand != reportedDemand {
+      reportedDemand = demand
+      onFrameDemandChange(demand)
+    }
+  }
+}
+
+/// The views whose motion asks for frames, so frame demand is whether any is left. Held strongly,
+/// since a weak reference slows every retain of its view.
+@MainActor
+struct NativeMovingLayoutViews {
+  private var views: [ObjectIdentifier: any NativeAnimatedLayoutItem] = [:]
+
+  /// Whether no view asks for frames.
+  var isEmpty: Bool { views.isEmpty }
+
+  /// Keeps `view` while `asksForFrames`, as its bounds state answers it, and drops it otherwise.
+  mutating func track(_ view: some NativeAnimatedLayoutItem, asksForFrames: Bool) {
+    if asksForFrames {
+      views[ObjectIdentifier(view)] = view
+    } else if !views.isEmpty {
+      // Most views are settled: skip the hash lookup while nothing moves.
+      views[ObjectIdentifier(view)] = nil
+    }
+  }
+
+  /// Drops the views that stopped asking for frames as `clock` began a frame: those no layout
+  /// reached in the last one, as AndroidX stops at a component no container lays out.
+  mutating func dropViewsNotAsking(on clock: NativeSwiftLayoutFrameClock) {
+    // Removing in place: a filtered copy would allocate on every frame of a motion.
+    for (key, view) in views where !view.boundsState.asksForFrames(on: clock) {
+      views[key] = nil
+    }
   }
 }
 

@@ -5,32 +5,53 @@ import Testing
 
 /// Changes that land on their own frame without animating: animations off, a spec or layout that
 /// does not animate, bounds that are not finite, and host layout changes.
-@Suite struct NativeSwiftBoundsAnimatorLandingTests {
-  private typealias Bounds = AnimatorTestBounds
-  private typealias Clock = AnimatorTestClock
+@Suite struct NativeSwiftComponentBoundsStateLandingTests {
+  private typealias Bounds = BoundsStateTestBounds
+  private typealias Clock = BoundsStateTestClock
 
   /// AndroidX lands a change without animating it when animations are off (Component.java:777).
   @Test func withAnimationsOffALaidOutChangeShowsOnItsOwnFrame() {
     var host = AnimatingHost()
-    host.animator.animationsEnabled = false
+    host.animatedViews.animationsEnabled = false
 
     let shown = host.change(from: Bounds.narrow, to: Bounds.wide)
 
     #expect(shown == Bounds.wide)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
-  /// A change with animations off does not wait for a running animation to end. AndroidX plays on
-  /// to the old target and shows the new one only on a later layout (Component.java:776-821).
+  /// Under Reduce Motion a change mid-animation shows at once. AndroidX would play the old motion
+  /// on (Component.java:776-821), but the platform setting wins.
   @Test func withAnimationsOffAChangeMidAnimationShowsAtOnce() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
-    host.animator.animationsEnabled = false
+    host.animatedViews.animationsEnabled = false
 
     let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wider)
 
     #expect(shown == Bounds.wider)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
+  }
+
+  /// A change the component may not animate (a disabled spec, a LayoutCompute container) lets the
+  /// running motion play on to its old target, as AndroidX keeps applying its `AnimateMeasure`
+  /// (Component.java:776-821); the motion's end shows the new layout.
+  @Test func aChangeTheComponentMayNotAnimatePlaysTheRunningMotionOn() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
+
+    let midAnimation = host.frame(
+      at: Clock.oracleStepSeconds, layingOut: Bounds.wider, allowsAnimation: false)
+    let askedForAFrame = host.animatedViews.needsNextFrame
+    let atTheEnd = host.frame(
+      at: Clock.motionEndSeconds, layingOut: Bounds.wider, allowsAnimation: false)
+
+    #expect(
+      WidthStep100Oracle.matches(midAnimation.width, expected: WidthStep100Oracle.widthAfterOneStep)
+    )
+    #expect(askedForAFrame)
+    #expect(atTheEnd == Bounds.wider)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   /// Turning animations off starts no new one (Component.java:777), but a running one plays to its
@@ -38,7 +59,7 @@ import Testing
   @Test func withAnimationsOffARunningAnimationPlaysToItsEnd() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
-    host.animator.animationsEnabled = false
+    host.animatedViews.animationsEnabled = false
 
     let midAnimation = host.frame(at: Clock.oracleStepSeconds, layingOut: WidthStep100Oracle.target)
     let atTheEnd = host.frame(at: Clock.motionEndSeconds, layingOut: WidthStep100Oracle.target)
@@ -47,7 +68,7 @@ import Testing
       WidthStep100Oracle.matches(midAnimation.width, expected: WidthStep100Oracle.widthAfterOneStep)
     )
     #expect(atTheEnd == WidthStep100Oracle.target)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   @Test func boundsThatAreNotFiniteShowAsLaidOutAndAskForNoFrame() {
@@ -59,7 +80,7 @@ import Testing
 
     #expect(changeFrame.height == notFinite.height)
     #expect(nextFrame.height == notFinite.height)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   @Test func aZeroDurationSpecLandsWithoutAnimating() {
@@ -68,7 +89,7 @@ import Testing
     let changeFrame = host.change(from: Bounds.narrow, to: Bounds.wide)
 
     #expect(changeFrame == Bounds.wide)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   @Test(arguments: [Float.nan, .infinity])
@@ -78,7 +99,7 @@ import Testing
     let shown = host.change(from: Bounds.narrow, to: Bounds.wide)
 
     #expect(shown == Bounds.wide)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   /// The reference player rounds a motion to whole milliseconds (`rcMotionDurationMillis`).
@@ -89,7 +110,7 @@ import Testing
     let shown = host.change(from: Bounds.narrow, to: Bounds.wide)
 
     #expect(shown == Bounds.wide)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   /// A LayoutCompute with `animateChanges == false` makes AndroidX skip the animation
@@ -100,19 +121,19 @@ import Testing
     let shown = host.change(from: Bounds.narrow, to: Bounds.wide)
 
     #expect(shown == Bounds.wide)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   @Test func aHostLayoutChangeLandsAtOnceEvenMidAnimation() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
-    host.animator.beginFrame(at: Clock.oracleStepSeconds)
+    host.animatedViews.beginFrame(at: Clock.oracleStepSeconds)
 
-    host.animator.landUntilNextFrame()
+    host.animatedViews.landUntilNextFrame()
     let resized = host.layOutAgain(bounds: Bounds.wider)
 
     #expect(resized == Bounds.wider)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   /// A host change reported before its layout pass (a text size change, then a new frame) still
@@ -121,11 +142,11 @@ import Testing
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
 
-    host.animator.landUntilNextFrame()
+    host.animatedViews.landUntilNextFrame()
     let resized = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wider)
 
     #expect(resized == Bounds.wider)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   /// A host change reported right after a frame that landed an earlier one still lands on the
@@ -133,13 +154,13 @@ import Testing
   @Test func aHostLayoutChangeAfterALandedFrameLandsToo() {
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
-    host.animator.landUntilNextFrame()
+    host.animatedViews.landUntilNextFrame()
     host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
-    host.animator.landUntilNextFrame()
+    host.animatedViews.landUntilNextFrame()
     let resized = host.frame(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wider)
 
     #expect(resized == Bounds.wider)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 }

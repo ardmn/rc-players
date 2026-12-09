@@ -2064,6 +2064,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
       current.update(
         node: snapshot.root, images: images, fontNames: fonts.namesByID,
         conformanceFontName: conformanceFontName)
+      adoptDepartedLayoutAnimations()
       finishInstall()
       return
     }
@@ -2079,6 +2080,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     }
     // Before any layout of the new tree, so its first pass already animates.
     component.layoutAnimations = layoutAnimations
+    if let outgoing { layoutAnimations?.noteDeparted(outgoing) }
+    adoptDepartedLayoutAnimations()
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
     if let changedStateLayoutID = changedStateLayoutIDs.first, let outgoing {
@@ -2110,6 +2113,15 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
       }
     }
     finishInstall()
+  }
+
+  /// Hands the animations of the views the install replaced to their new views.
+  private func adoptDepartedLayoutAnimations() {
+    guard let departed = layoutAnimations?.takeDepartedViews(of: NativeMacComponentView.self),
+      !departed.isEmpty
+    else { return }
+
+    component.adoptLayoutAnimations(from: departed)
   }
 
   private func finishInstall() {
@@ -3043,6 +3055,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           || (!previousIDs.contains(ObjectIdentifier(incoming))
             && !keptIDs.contains(ObjectIdentifier(outgoing)))
       }
+    // The document hands a removed view's animation to the view that replaces it.
+    for child in previous where !keptIDs.contains(ObjectIdentifier(child)) {
+      child.layoutAnimations?.noteDeparted(child)
+    }
     if positional {
       for (incoming, outgoing) in zip(next, previous) where incoming !== outgoing {
         replaceSubview(outgoing, with: incoming)
@@ -3600,7 +3616,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var layoutChildren: [NativeMacComponentView] { componentChildren }
   var laidOutFrame: CGRect?
   var shownFrame: CGRect?
-  var layoutAnimations: NativeLayoutAnimations?
+  var boundsState = NativeSwiftComponentBoundsState()
+  weak var layoutAnimations: NativeLayoutAnimations?
+  var layoutSessionNumber: UInt64 = 0
   func setNeedsLayout() { needsLayout = true }
 
   /// What this view draws itself, for the engine's text and image measurements. This renderer has

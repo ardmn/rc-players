@@ -4,9 +4,9 @@ import Testing
 @_spi(LayoutAnimation) @testable import RcNativePlayerCore
 
 /// Which frames count: a frame laid out twice, and frames a host starts without a layout pass.
-@Suite struct NativeSwiftBoundsAnimatorFrameTests {
-  private typealias Bounds = AnimatorTestBounds
-  private typealias Clock = AnimatorTestClock
+@Suite struct NativeSwiftComponentBoundsStateFrameTests {
+  private typealias Bounds = BoundsStateTestBounds
+  private typealias Clock = BoundsStateTestClock
 
   @Test func layingTheChangeFrameOutAgainKeepsItsMotion() {
     var host = AnimatingHost()
@@ -17,7 +17,19 @@ import Testing
 
     #expect(
       WidthStep100Oracle.matches(nextFrame.width, expected: WidthStep100Oracle.widthAfterOneStep))
-    #expect(host.animator.needsNextFrame)
+    #expect(host.animatedViews.needsNextFrame)
+  }
+
+  /// A component's first layout shows at once (Component.java:776, `mFirstLayout`), and so does
+  /// another pass of that frame, which lays the same first frame out again.
+  @Test func aFirstLayoutLaidOutAgainInItsFrameShowsTheNewLayoutAtOnce() {
+    var host = AnimatingHost()
+    host.frame(at: 0, layingOut: Bounds.narrow)
+
+    let shown = host.layOutAgain(bounds: Bounds.wide)
+
+    #expect(shown == Bounds.wide)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   @Test func aFrameLaidOutAgainTakesItsNewLayoutInsteadOfAddingToTheOld() {
@@ -27,7 +39,7 @@ import Testing
     let shown = host.layOutAgain(bounds: Bounds.narrow)
 
     #expect(shown == Bounds.narrow)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   /// A host may start several frames before one layout pass (two installs, or a failed one): only
@@ -36,25 +48,11 @@ import Testing
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
 
-    host.animator.beginFrame(at: Clock.oracleStepSeconds)
+    host.animatedViews.beginFrame(at: Clock.oracleStepSeconds)
     let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: WidthStep100Oracle.target)
 
     #expect(WidthStep100Oracle.matches(shown.width, expected: WidthStep100Oracle.widthAfterOneStep))
     #expect(shown.height == WidthStep100Oracle.target.height)
-    #expect(host.animator.needsNextFrame)
-  }
-
-  /// A component the last frame did not lay out is forgotten, also when that frame stopped
-  /// tracking an id two views share.
-  @Test func aComponentTheLastFrameDidNotLayOutIsForgottenAfterASharedIDIsDropped() {
-    var views = TwoViewsSharingAComponent()
-    views.animator.beginFrame(at: 0)
-    views.layOut(Bounds.narrow, inView: views.firstView)
-    views.layOutSibling()
-    views.frameInBothViews(at: Clock.oracleStepSeconds, layingOut: Bounds.narrow)
-
-    views.animator.beginFrame(at: Clock.oracleStepSeconds * 2)
-
-    #expect(views.animator.trackedComponentCount == 0)
+    #expect(host.animatedViews.needsNextFrame)
   }
 }
