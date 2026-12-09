@@ -48,8 +48,7 @@ final class NativeLayoutAnimations {
   /// The demand last passed to `onFrameDemandChange`.
   private var reportedDemand = false
 
-  /// Whether a layout change may start or retarget an animation; off under Reduce Motion, when the
-  /// host also lands the running ones.
+  /// Whether a layout change may start or retarget an animation; off under Reduce Motion.
   var animationsEnabled: Bool {
     get { clock.animationsEnabled }
     set { clock.animationsEnabled = newValue }
