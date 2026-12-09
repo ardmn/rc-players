@@ -10,7 +10,7 @@ import Foundation
     var laidOutBounds: NativeSwiftComponentBounds?
     var shownBounds: NativeSwiftComponentBounds
     /// When `shownBounds` was shown: a clock that went back since keeps them instead of replaying.
-    var shownAtSeconds: TimeInterval
+    let shownAtSeconds: TimeInterval
     var motion: Motion?
 
     static let notLaidOut = Self(
@@ -33,6 +33,14 @@ import Foundation
 
   /// Whether a later frame would show other bounds with nothing new laid out.
   public var isMoving: Bool { placement.motion != nil }
+
+  /// Whether a later frame of `clock` would advance its motion: it moves and was laid out on the
+  /// current frame or the last one that laid anything out.
+  public func asksForFrames(on clock: NativeSwiftLayoutFrameClock) -> Bool {
+    guard isMoving, let frameNumber else { return false }
+
+    return clock.isCurrent(laidOutIn: frameNumber)
+  }
 
   /// Whether a layout has placed it since it was created or reset.
   public var hasLaidOut: Bool { frameNumber != nil }
@@ -68,10 +76,8 @@ import Foundation
     return placement.shownBounds
   }
 
-  /// Records that the component is hidden in `frame`, placed or not (a collapsible container, an
-  /// empty FitBox, a gone component): it stops moving and shows its next layout at once, as
-  /// AndroidX snaps a component entering from GONE (ComponentAnimation.java:316-345 at
-  /// 02ee036d85c7).
+  /// Hides the component in `frame`, placed or not: it stops, and its next layout shows at once, as
+  /// AndroidX snaps one entering from GONE (ComponentAnimation.java:316-345 at 02ee036d85c7).
   public mutating func hide(in frame: NativeSwiftLayoutFrame) {
     guard hasLaidOut else { return }
 
@@ -129,7 +135,7 @@ import Foundation
       break
     }
     // A finished motion, or one restarted back to where it shows, ends. Its end shows the latest
-    // layout, which differs from its target when it played on.
+    // layout; AndroidX shows the played-on target until its next layout (Component.java:846-860).
     let running = motion.flatMap { $0.isDone(at: now) || $0.origin == $0.target ? nil : $0 }
     return Placement(
       laidOutBounds: target, shownBounds: running?.bounds(at: now) ?? target,

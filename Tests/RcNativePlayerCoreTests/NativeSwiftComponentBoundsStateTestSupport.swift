@@ -74,8 +74,7 @@ struct AnimatedViews {
   /// Whether a later frame would advance a motion of a view laid out on the last frame.
   var needsNextFrame: Bool {
     laidOutViews.contains { view in
-      view.boundsState.isMoving
-        && view.boundsState.frameNumber.map { clock.isCurrent(laidOutIn: $0) } == true
+      view.boundsState.asksForFrames(on: clock)
     }
   }
 

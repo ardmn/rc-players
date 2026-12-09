@@ -52,13 +52,8 @@ final class NativeLayoutAnimations {
   }
 
   /// Whether a later frame would show something else with nothing new written.
-  var needsNextFrame: Bool { movingViews.values.contains { isRunning($0.boundsState) } }
-
-  /// Whether `state` belongs to a view whose motion a later frame would advance.
-  private func isRunning(_ state: NativeSwiftComponentBoundsState) -> Bool {
-    guard state.isMoving, let frameNumber = state.frameNumber else { return false }
-
-    return clock.isCurrent(laidOutIn: frameNumber)
+  var needsNextFrame: Bool {
+    movingViews.values.contains { $0.boundsState.asksForFrames(on: clock) }
   }
 
   /// Begins a frame at `timeSeconds` under the current Reduce Motion setting and reports frame
@@ -94,7 +89,9 @@ final class NativeLayoutAnimations {
     updatingDemand {
       clock.beginFrame(at: motionSeconds)
       // Removing in place: a filtered copy would allocate on every frame of a motion.
-      for (key, view) in movingViews where !isRunning(view.boundsState) { movingViews[key] = nil }
+      for (key, view) in movingViews where !view.boundsState.asksForFrames(on: clock) {
+        movingViews[key] = nil
+      }
     }
     if !framesFollow || motionClock.rebased { hostChangedLayout() }
   }
