@@ -21,13 +21,9 @@ extension NativeSwiftDocumentSession {
     let bindsComponentValues = !document.componentValues.isEmpty
     let mayWait = bindsComponentValues || document.floatExpressionsReadForward
     var stepFailedWaiting = false
-    for step in document.resolutionSteps {
-      do {
-        try applyStep(step, resolveAnimatedValues: resolveAnimatedValues)
-      } catch {
-        guard mayWait else { throw error }
-        stepFailedWaiting = true
-      }
+    try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues) { error in
+      guard mayWait else { throw error }
+      stepFailedWaiting = true
     }
     // A settle pass, as Kotlin's `RcSettledLayout` runs on first layout, on any frame where a
     // component value moved or a step failed waiting.
@@ -51,8 +47,30 @@ extension NativeSwiftDocumentSession {
 
   /// Every step again at the same instant, without `beginFrame`, as Kotlin's settle pass does.
   func reapplyResolutionSteps(resolveAnimatedValues: Bool = true) throws {
+    try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues) { throw $0 }
+  }
+
+  /// Every step once in wire order, a failing one handed to `onFailure`. Before a paint plan step
+  /// runs, records what it reads, so `paintCommands` replays it with those operands.
+  private func applyResolutionSteps(
+    resolveAnimatedValues: Bool, onFailure: (any Error) throws -> Void
+  ) rethrows {
+    let paintPlanStepIndices = document.componentPaintPlan.stepIndices
+    var planOrdinal = 0
+    // A counter, not `enumerated()`, which measured 7% slower on 1000 steps.
+    var index = 0
     for step in document.resolutionSteps {
-      try applyStep(step, resolveAnimatedValues: resolveAnimatedValues)
+      defer { index += 1 }
+      if planOrdinal < paintPlanStepIndices.count, paintPlanStepIndices[planOrdinal] == index {
+        paintPlanReads[planOrdinal] = document.componentPaintPlan.recordedInputIDs[planOrdinal]
+          .map { TableValues(of: $0, in: self) }
+        planOrdinal += 1
+      }
+      do {
+        try applyStep(step, resolveAnimatedValues: resolveAnimatedValues)
+      } catch {
+        try onFailure(error)
+      }
     }
   }
 

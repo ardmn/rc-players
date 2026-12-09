@@ -119,14 +119,17 @@ struct ParsedPath {
   }
 
   /// Whether the geometry `source` generates reads an id `isTarget` accepts: an expression's
-  /// operands, or a tween's fraction, its trim, and the two paths it reads.
+  /// operands, a tween's fraction, its trim and the two paths it reads, or a dereference's
+  /// variable and candidates.
   func sourceReferences(where isTarget: (Int) -> Bool) -> Bool {
     switch source {
     case .words: return false
     case .expression(let expression): return expression.references(where: isTarget)
     case .tween(let tween): return tween.references(where: isTarget)
     case .dereferenced(let dereference):
-      return dereference.candidates.values.contains { $0.references(where: isTarget) }
+      let readsVariable = isTarget(dereference.variableID)
+      return readsVariable
+        || dereference.candidates.values.contains { $0.references(where: isTarget) }
     }
   }
 

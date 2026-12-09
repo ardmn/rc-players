@@ -73,6 +73,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// What the last `publishComponentValues` gave each of `document.componentValues`, by index; nil
   /// before the first. `paintCommands` writes it for a binding whose component it does not show.
   var publishedComponentValues: [Float?]
+  /// What each `componentPaintPlan` step read at its `recordedInputIDs` in the last resolution.
+  var paintPlanReads: [[TableValues]]
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
   var particleSystems: [Int: NativeSwiftParticleSystemRuntime] = [:]
   /// AndroidX's per-impulse "first frame in the window" bit, and each impulse's phase at the frame
@@ -110,6 +112,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     texts = document.texts
     colors = document.colors
     publishedComponentValues = Array(repeating: nil, count: document.componentValues.count)
+    paintPlanReads = Array(repeating: [], count: document.componentPaintPlan.steps.count)
     let (floats, integers) = Self.initialNumericViews(of: document)
     (self.floats, self.integers) = (floats, integers)
     (recordedFloats, recordedIntegers) = (floats, integers)
@@ -247,6 +250,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     resolvedFrameTime = other.resolvedFrameTime
     lastMeasuredComponents = other.lastMeasuredComponents
     publishedComponentValues = other.publishedComponentValues
+    paintPlanReads = other.paintPlanReads
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
     floatAnimationRuntimes = other.floatAnimationRuntimes.mapValues { $0.detachedCopy() }
@@ -460,7 +464,16 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     let scratch = PaintScratch(capturing: self, writtenIDs: plan.writtenIDs)
     defer { scratch.restore(into: self) }
     guard publishShownComponentValues(shownComponents) else { return [:] }
-    for step in plan.steps { applyStepAtShownSizes(step) }
+    let inputOnlyValues = plan.inputOnlyIDs.map { TableValues(of: $0, in: self) }
+    for (ordinal, step) in plan.steps.enumerated() {
+      for (inputID, read) in zip(plan.recordedInputIDs[ordinal], paintPlanReads[ordinal]) {
+        read.store(at: inputID, in: self)
+      }
+      applyStepAtShownSizes(step)
+    }
+    for (inputID, laidOut) in zip(plan.inputOnlyIDs, inputOnlyValues) {
+      laidOut.store(at: inputID, in: self)
+    }
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
     result.reserveCapacity(plan.nodes.count)
     for node in plan.nodes {
@@ -690,7 +703,7 @@ extension NativeSwiftDocumentSession {
   /// written since the frame started, the claimed system ids and the settling scrolls.
   struct PaintScratch {
     private let writtenIDs: [Int]
-    private let laidOutValues: [(float: Float?, integer: Int?, color: UInt32?, text: String?)]
+    private let laidOutValues: [TableValues]
     private let textIDsWrittenSinceFrameStart: Set<Int>
     private let claimedSystemIDs: Set<Int>
     private let scrollSettles: NativeSwiftSettlingScrolls
@@ -698,9 +711,7 @@ extension NativeSwiftDocumentSession {
     /// The state of `session` that a paint writing `writtenIDs` can change.
     init(capturing session: NativeSwiftDocumentSession, writtenIDs: [Int]) {
       self.writtenIDs = writtenIDs
-      laidOutValues = writtenIDs.map {
-        (session.floats[$0], session.integers[$0], session.colors[$0], session.texts[$0])
-      }
+      laidOutValues = writtenIDs.map { TableValues(of: $0, in: session) }
       textIDsWrittenSinceFrameStart = session.textIDsWrittenSinceFrameStart
       claimedSystemIDs = session.claimedSystemIDs
       scrollSettles = session.scrollSettles
@@ -709,14 +720,34 @@ extension NativeSwiftDocumentSession {
     /// Gives `session` back the captured state.
     func restore(into session: NativeSwiftDocumentSession) {
       for (valueID, laidOut) in zip(writtenIDs, laidOutValues) {
-        session.floats[valueID] = laidOut.float
-        session.integers[valueID] = laidOut.integer
-        session.colors[valueID] = laidOut.color
-        session.texts[valueID] = laidOut.text
+        laidOut.store(at: valueID, in: session)
       }
       session.textIDsWrittenSinceFrameStart = textIDsWrittenSinceFrameStart
       session.claimedSystemIDs = claimedSystemIDs
       session.scrollSettles = scrollSettles
+    }
+  }
+
+  /// What one id holds in each of the session's value tables.
+  struct TableValues {
+    let float: Float?
+    let integer: Int?
+    let color: UInt32?
+    let text: String?
+
+    init(of valueID: Int, in session: NativeSwiftDocumentSession) {
+      float = session.floats[valueID]
+      integer = session.integers[valueID]
+      color = session.colors[valueID]
+      text = session.texts[valueID]
+    }
+
+    /// Puts these values back at `valueID`, unset where they were unset.
+    func store(at valueID: Int, in session: NativeSwiftDocumentSession) {
+      session.floats[valueID] = float
+      session.integers[valueID] = integer
+      session.colors[valueID] = color
+      session.texts[valueID] = text
     }
   }
 }

@@ -145,7 +145,9 @@ import Testing
     var replayedKinds: Set<StepKind> = []
 
     let corpus = try Self.corpus().map { ($0.lastPathComponent, try Data(contentsOf: $0)) }
-    let synthetic = Self.syntheticDocuments.map { ("synthetic \($0.key)", $0.value) }
+    let synthetic =
+      Self.syntheticDocuments.map { ("synthetic \($0.key)", $0.value) }
+      + Self.slotDocuments.map { ("slot \($0.key)", $0.value) }
     for (name, data) in corpus + synthetic {
       switch Self.compare(data) {
       case .notApplicable: continue
@@ -178,6 +180,20 @@ import Testing
       #expect(repaintedCanvases > 0, "\(kind)")
       #expect(differences.isEmpty, "\(kind): \(differences)")
     }
+  }
+
+  @Test(arguments: ParsedPaintInputSlot.allCases)
+  func aWidthReadInEachPaintSlotRepaintsAsAFullResolution(slot: ParsedPaintInputSlot) throws {
+    let data = try #require(Self.slotDocuments[slot])
+
+    let outcome = Self.compare(data)
+
+    guard case .compared(let differences, let repaintedCanvases, _) = outcome else {
+      Issue.record("\(outcome)")
+      return
+    }
+    #expect(repaintedCanvases > 0)
+    #expect(differences.isEmpty, "\(differences)")
   }
 
   // MARK: Synthetic documents
@@ -303,9 +319,109 @@ import Testing
         draws: { $0.drawRect(widthFrom: firstOutputID) }),
     ]
   }()
+
+  /// For each slot of `ParsedDrawCommand.forEachPaintInput`, a canvas reading the box's width
+  /// only through that slot.
+  static let slotDocuments: [ParsedPaintInputSlot: Data] = {
+    let colorID = 106
+    let blackID = 107
+    let whiteID = 108
+    let fractionID = 109
+    let bitmapID = 111
+    let matrixID = 112
+    let textID = 100
+    let fractionScale: Float = 100
+    let anyEdge: Float = 10
+    let anyColor: UInt32 = 0xff33_6699
+    let drawsARect: (Writer) -> Void = {
+      $0.drawRect(left: .literal(0), top: .literal(0), right: .literal(anyEdge))
+    }
+    func painted(_ paintWords: [Int]) -> (Writer) -> Void {
+      { canvas in
+        canvas.paintValues(paintWords)
+        drawsARect(canvas)
+      }
+    }
+    let widthWord = FloatWord.variable(boxWidthID).wireWord
+    let (noColorIDs, noStops) = (0, 0)
+    let oneLiteralColor = 1
+    let sweepGradient = NativeSwiftPaintCommand.gradient | NativeSwiftPaintGradientKind.sweep << 16
+    return [
+      .geometry: syntheticDocument(values: { _ in }, draws: { $0.drawRect(widthFrom: boxWidthID) }),
+      .paintScalars: syntheticDocument(
+        values: { _ in }, draws: painted([NativeSwiftPaintCommand.strokeWidth, widthWord])),
+      .paintColors: syntheticDocument(
+        values: { document in
+          document.colorConstant(blackID, 0xff00_0000)
+          document.colorConstant(whiteID, 0xffff_ffff)
+          document.floatExpression(
+            fractionID, [.variable(boxWidthID), .literal(fractionScale), .divide])
+          document.colorInterpolation(
+            into: colorID, from: blackID, to: whiteID, at: .variable(fractionID))
+        },
+        draws: painted([NativeSwiftPaintCommand.colorID, colorID])),
+      .gradient: syntheticDocument(
+        values: { _ in },
+        draws: painted([
+          sweepGradient, noColorIDs << 16 | oneLiteralColor, argbWord(anyColor), noStops,
+          widthWord, Writer.literal(0),
+        ])),
+      .shaderMatrix: syntheticDocument(
+        values: { $0.matrixTranslate(matrixID, x: .variable(boxWidthID), y: .literal(0)) },
+        draws: painted([NativeSwiftPaintCommand.shaderMatrix, Writer.nanReference(matrixID)])),
+      .path: syntheticDocument(
+        values: { $0.pathData(Int(laidOut.width), lineTo: anyEdge) },
+        draws: { $0.drawPath(selectedBy: boxWidthID) }),
+      .image: syntheticDocument(
+        values: { $0.componentOffscreenBuffer(bitmapID) },
+        draws: { $0.drawBitmap(bitmapID, right: .variable(boxWidthID), describedBy: 0) }),
+      .imageDescription: syntheticDocument(
+        values: { document in
+          document.textFromFloat(textID, .variable(boxWidthID))
+          document.componentOffscreenBuffer(bitmapID)
+        },
+        draws: { $0.drawBitmap(bitmapID, right: .literal(anyEdge), describedBy: textID) }),
+      .text: syntheticDocument(
+        values: { $0.textFromFloat(textID, .variable(boxWidthID)) },
+        draws: { $0.drawText(textID) }),
+      .offscreenTarget: syntheticDocument(
+        values: { $0.componentOffscreenBuffer(bitmapID) },
+        draws: { $0.capture(componentNamedBy: boxWidthID, into: bitmapID) }),
+    ]
+  }()
 }
 
 extension Writer {
+  /// `PAINT_VALUES` of `paintWords`: each command word followed by its arguments.
+  func paintValues(_ paintWords: [Int]) {
+    u8(NativeSwiftWireOpcode.paintValues).int(paintWords.count)
+    for paintWord in paintWords { int(paintWord) }
+  }
+
+  /// `PATH_DATA` at `pathID`: a move to the origin and a line to (`end`, `end`).
+  func pathData(_ pathID: Int, lineTo end: Float) {
+    let linePadding = [0, 0]
+    let words =
+      [Writer.nanReference(NativeSwiftPathCommand.move), Writer.literal(0), Writer.literal(0)]
+      + [Writer.nanReference(NativeSwiftPathCommand.line)] + linePadding
+      + [Writer.literal(end), Writer.literal(end)]
+    u8(NativeSwiftWireOpcode.dataPath).int(pathID).int(words.count)
+    for pathWord in words { int(pathWord) }
+  }
+
+  /// `DRAW_PATH` of the path whose id the integer at `valueID` holds.
+  func drawPath(selectedBy valueID: Int) {
+    u8(NativeSwiftWireOpcode.drawPath).int(NativeSwiftPaintOperationID.pointerDereference | valueID)
+  }
+
+  /// `DRAW_BITMAP` of `bitmapID` from the origin to `right`, described by the text at
+  /// `descriptionID` (0 for none).
+  func drawBitmap(_ bitmapID: Int, right: FloatWord, describedBy descriptionID: Int) {
+    let anyBottom: Float = 10
+    u8(NativeSwiftWireOpcode.drawBitmap).int(bitmapID).float(0).float(0).int(right.wireWord)
+      .float(anyBottom).int(descriptionID)
+  }
+
   /// `ColorTheme` of `colorID` with no colour group, so the fallbacks are its colours.
   fileprivate func colorTheme(_ colorID: Int, light: UInt32, dark: UInt32) {
     let (noGroup, noIndex) = (0, 0)

@@ -4,6 +4,9 @@ import Foundation
 /// same point as every other draw value. Colour words are literal ARGB unless its bit is set in
 /// `colorRegister`, in which case they are colour IDs to look up.
 struct ParsedGradient {
+  /// How many colour words the register can mark as colour ids: its low sixteen bits.
+  static let maximumColorIDs = 16
+
   var kind: Int
   var colorWords: [Int]
   var colorRegister: Int

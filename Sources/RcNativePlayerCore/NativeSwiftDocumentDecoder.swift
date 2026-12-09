@@ -3205,21 +3205,27 @@ enum NativeSwiftDocumentDecoder {
     // rather than on every frame. The walk is iterative: the tree is up to `maximumNestingDepth`
     // deep and decode may run on a small secondary-thread stack.
     let componentValueIDs = Set(componentValues.map(\.valueID))
+    let stepInputIDs =
+      componentValueIDs.isEmpty
+      ? []
+      : ParsedComponentPaintPlan.inputIDs(
+        of: resolutionSteps, idLists: idLists, matrices: matrixExpressions, dataMaps: dataMaps)
     let paintReachedIDs = ParsedComponentPaintPlan.reachedValueIDs(
-      componentValues: componentValues, steps: resolutionSteps, idLists: idLists,
-      matrices: matrixExpressions, dataMaps: dataMaps)
+      componentValues: componentValues, steps: resolutionSteps, stepInputIDs: stepInputIDs)
     var paintCandidates: [ParsedNode] = []
+    var canvasInputIDs: Set<Int> = []
     if !componentValueIDs.isEmpty {
       var pending = [root]
       while let node = pending.popLast() {
+        var readsReachedValue = false
         for index in node.commands.indices {
           node.commands[index].markComponentGeometry(componentValueIDs)
+          node.commands[index].forEachPaintInput(matrices: matrixExpressions) { inputID in
+            canvasInputIDs.insert(inputID)
+            readsReachedValue = readsReachedValue || paintReachedIDs.contains(inputID)
+          }
         }
-        if node.commands.contains(where: {
-          $0.referencesPaintValue(where: paintReachedIDs.contains, matrices: matrixExpressions)
-        }) {
-          paintCandidates.append(node)
-        }
+        if readsReachedValue { paintCandidates.append(node) }
         pending.append(contentsOf: node.children)
       }
     }
@@ -3289,8 +3295,8 @@ enum NativeSwiftDocumentDecoder {
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(where: componentValueIDs.contains),
       componentPaintPlan: ParsedComponentPaintPlan(
-        componentValues: componentValues, steps: resolutionSteps, reaching: paintReachedIDs,
-        canvases: paintCandidates))
+        componentValues: componentValues, steps: resolutionSteps, stepInputIDs: stepInputIDs,
+        reaching: paintReachedIDs, canvases: paintCandidates, canvasInputIDs: canvasInputIDs))
   }
 
   private static func applyPaint(_ words: [Int], to paint: inout ParsedPaint, input: WireReader)
