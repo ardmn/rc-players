@@ -114,13 +114,9 @@
 
       let ink = try player.canvasInk()
 
-      withKnownIssue(
-        "pre-existing: the UIKit host stretches a fill drawn from another component's size to the whole canvas; fixed separately"
-      ) {
-        #expect(
-          ink?.width == CGFloat(NativeSizeAnimationTestDocuments.initialMeasuredBoxWidth),
-          "inked \(String(describing: ink))")
-      }
+      #expect(
+        ink?.width == CGFloat(NativeSizeAnimationTestDocuments.initialMeasuredBoxWidth),
+        "inked \(String(describing: ink))")
     }
 
     /// Any width other than the box's.
@@ -161,11 +157,7 @@
 
       let ink = try player.canvasInk()
       #expect(try player.showsBoxWidth(Self.newDocumentWidth))
-      withKnownIssue(
-        "pre-existing: the UIKit host stretches a fill drawn from another component's size to the whole canvas; fixed separately"
-      ) {
-        #expect(ink?.width == CGFloat(Self.newDocumentWidth), "inked \(String(describing: ink))")
-      }
+      #expect(ink?.width == CGFloat(Self.newDocumentWidth), "inked \(String(describing: ink))")
     }
   }
 
