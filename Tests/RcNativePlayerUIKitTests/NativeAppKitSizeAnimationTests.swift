@@ -71,51 +71,97 @@
         try host.boxBounds().width
       }
 
-      let expectedWidths = try oracle.expectedBoundsWithWritesOnTheirOwnFrame.map {
-        try #require($0[NativeTestDocuments.boxID]).width
-      }
+      let expectedWidths = try Self.oracleBoxWidths(of: oracle)
       #expect(
-        shownWidths.count == expectedWidths.count
-          && zip(expectedWidths, shownWidths).allSatisfy {
-            abs($0 - $1) <= sizeAnimationBoundsTolerance
-          },
+        Self.widths(shownWidths, match: expectedWidths),
         "expected \(expectedWidths), shown \(shownWidths)")
     }
 
     /// The views of a tree a StateLayout switch replaces mid-motion stay for the cross-fade but hand
-    /// their motion over (design 4.4): none of them moves again, and the host asks for frames
-    /// exactly while the document's next frame shows other bounds.
+    /// their motion over: laid out again on every later frame, none of them moves.
     @Test func theViewsKeptForAStateLayoutCrossFadeNoLongerMove() throws {
-      // The document starts on branch 0 and switches two frames into the motion the write starts.
-      let secondStateBranch = 1
-      let framesIntoTheAnimation = 2
       let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+
+      let run = try Self.playStateLayoutSwitchMidMotion(of: oracle)
+
+      #expect(run.replacedViews.map(\.frame) == run.replacedFramesAtTheSwitch)
+    }
+
+    /// Across a StateLayout switch mid-motion the host asks for frames exactly while the oracle's
+    /// next frame, each write on its own frame, shows other bounds: the new branch's views show
+    /// their first layout at once, so the switch starts no motion of its own.
+    @Test func aStateLayoutSwitchMidMotionAsksForFramesExactlyWhileTheOraclesNextFrameDiffers()
+      throws
+    {
+      let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+
+      let run = try Self.playStateLayoutSwitchMidMotion(of: oracle)
+
+      #expect(
+        run.requestsFrames
+          == Self.nextFrameDiffers(in: oracle.expectedBoundsWithWritesOnTheirOwnFrame))
+    }
+
+    /// What `playStateLayoutSwitchMidMotion(of:)` saw: the views the switch replaced, their frames
+    /// on the switch frame and at the end, and whether the host asked for a frame after each one.
+    private struct StateLayoutSwitchRun {
+      let replacedViews: [NSView]
+      let replacedFramesAtTheSwitch: [CGRect]
+      let requestsFrames: [Bool]
+    }
+
+    /// Plays `oracle`'s writes on `boxBesideAStateLayout` with branches of one size, so only the box
+    /// moves, switching the branch `framesIntoTheMotionBeforeARebuild` into its motion; lays every
+    /// view out again each frame, as AppKit may while the replaced tree is still in the window.
+    private static func playStateLayoutSwitchMidMotion(
+      of oracle: NativeSizeAnimationOracle
+    ) throws -> StateLayoutSwitchRun {
+      // The document starts on branch 0.
+      let secondStateBranch = 1
       let initialWidth = try #require(oracle.expectedBounds.first?[NativeTestDocuments.boxID]).width
       let host = try AppKitSizeAnimationHost(
-        document: Documents.boxBesideAStateLayout(initialWidth: Float(initialWidth)))
+        document: Documents.boxBesideAStateLayout(
+          initialWidth: Float(initialWidth), branchSides: Documents.sameSizeStateBranchSides))
       defer { host.close() }
       let switchFrame =
-        try #require(oracle.hostValueWrites.keys.min()) + framesIntoTheAnimation
+        try #require(oracle.hostValueWrites.keys.min()) + framesIntoTheMotionBeforeARebuild
       var replacedViews: [NSView] = []
       var replacedFramesAtTheSwitch: [CGRect] = []
 
-      let frames = try oracle.documentClockSeconds.enumerated().map { index, clockSeconds in
-        let frame = index + 1
+      let requestsFrames = try host.showFrames(of: oracle) { frame in
         host.writeHostValue(of: oracle, onFrame: frame)
         if frame == switchFrame {
-          replacedViews = host.view.subviews.flatMap(Self.viewAndDescendants)
+          replacedViews = host.view.subviews.flatMap(Self.viewsAndDescendants(of:))
+          try #require(!replacedViews.isEmpty)
           #expect(host.session.setInteger(secondStateBranch, for: Documents.stateIndexName))
         }
-        try host.showFrame(atSeconds: clockSeconds)
-        // Lays the kept tree out too, as AppKit may while it is still in the window.
+      } readFrame: {
         host.layOutEveryViewAgain()
-        if frame == switchFrame { replacedFramesAtTheSwitch = replacedViews.map(\.frame) }
-        return (bounds: try host.everyComponentsBounds(), requestsFrames: host.requestsFrames)
+        if replacedFramesAtTheSwitch.isEmpty, !replacedViews.isEmpty {
+          try #require(replacedViews.allSatisfy { $0.window != nil }, "kept for the cross-fade")
+          replacedFramesAtTheSwitch = replacedViews.map(\.frame)
+        }
+        return host.requestsFrames
       }
+      return StateLayoutSwitchRun(
+        replacedViews: replacedViews, replacedFramesAtTheSwitch: replacedFramesAtTheSwitch,
+        requestsFrames: requestsFrames)
+    }
 
-      #expect(replacedViews.allSatisfy { $0.window != nil }, "kept for the cross-fade")
-      #expect(replacedViews.map(\.frame) == replacedFramesAtTheSwitch)
-      #expect(frames.map(\.requestsFrames) == Self.nextFrameDiffers(in: frames.map(\.bounds)))
+    /// Oracle frames from the write that starts a motion to a rebuild inside it: any before it ends.
+    private static let framesIntoTheMotionBeforeARebuild = 2
+
+    /// `oracle`'s box width on each frame, each write on its own frame.
+    private static func oracleBoxWidths(of oracle: NativeSizeAnimationOracle) throws -> [CGFloat] {
+      try oracle.expectedBoundsWithWritesOnTheirOwnFrame.map {
+        try #require($0[NativeTestDocuments.boxID]).width
+      }
+    }
+
+    /// Whether `shown` has a width within the oracles' rounding of each of `expected`.
+    private static func widths(_ shown: [CGFloat], match expected: [CGFloat]) -> Bool {
+      shown.count == expected.count
+        && zip(expected, shown).allSatisfy { abs($0 - $1) <= sizeAnimationBoundsTolerance }
     }
 
     /// For each frame of `frames`, whether the next one differs from it; false for the last.
@@ -124,8 +170,8 @@
     }
 
     /// `view` and every view below it.
-    private static func viewAndDescendants(_ view: NSView) -> [NSView] {
-      [view] + view.subviews.flatMap(viewAndDescendants)
+    private static func viewsAndDescendants(of view: NSView) -> [NSView] {
+      [view] + view.subviews.flatMap(viewsAndDescendants(of:))
     }
 
     typealias Documents = NativeSizeAnimationTestDocuments

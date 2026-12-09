@@ -73,7 +73,7 @@ import Testing
 
   /// A child's position LayoutCompute is applied after its measure ones, so the last one with a
   /// bounds array decides: one that turns animation off makes the change land under a Box
-  /// (LayoutComputeOperation.java:226-274, Component.java:779).
+  /// (LayoutComputeOperation.java:226-274@4cd983e99fe1, Component.java:779).
   @Test func aLastAppliedLayoutComputeTurningAnimationOffLandsAChangeUnderABox() {
     let tree = LayoutComputeTree(
       container: .box,
@@ -85,6 +85,22 @@ import Testing
     let shownWidth = tree.widthShownAfterTheChildWidens()
 
     #expect(shownWidth == LayoutComputeTree.wideWidth)
+  }
+
+  /// The position LayoutCompute, applied last, calls `setAllowsAnimation(isAnimating())` after a
+  /// measure one turned animation off, so the change animates
+  /// (LayoutComputeOperation.java:273@4cd983e99fe1).
+  @Test func aLastAppliedLayoutComputeTurningAnimationOnAnimatesAChangeUnderABox() {
+    let tree = LayoutComputeTree(
+      container: .box,
+      childComputes: [
+        Self.layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: false),
+        Self.layoutCompute(NativeSwiftLayoutComputeType.position, animatesChanges: true),
+      ])
+
+    let shownWidth = tree.widthShownAfterTheChildWidens()
+
+    #expect(shownWidth == LayoutComputeTree.narrowWidth)
   }
 
   /// Only `BoxLayout` runs a child's LayoutComputes (BoxLayout.java:126-191@4cd983e99fe1, the only

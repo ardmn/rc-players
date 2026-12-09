@@ -51,7 +51,7 @@
       }
 
       /// Wrapped lines keep to their aligned edge of the box they animate through, by the alignment
-      /// value alone whatever the direction (TextLayout.java:339-353).
+      /// value alone (TextLayout.java:339-353@4cd983e99fe1).
       @Test(arguments: NativeSizeAnimatingTextTests.alignmentCases, BoxChange.allCases)
       func sizeAnimatingLinesKeepToTheirAlignedEdgeOfTheAnimatedBox(
         _ alignment: NativeSizeAnimatingTextTests.AlignmentCase, change: BoxChange
@@ -60,12 +60,41 @@
           of: Documents.textWithAHostWidth(alignment: alignment.alignment),
           resizedTo: change.writtenWidth)
 
-        #expect(text.midAnimation.textBox.width != text.settled.textBox.width, "the box animates")
-        let midAnimationOffset = alignment.edge.offset(
+        try expectLines(of: text, keepTo: alignment.edge)
+      }
+
+      /// AndroidX picks the edge by the alignment value alone, not the text's direction
+      /// (TextLayout.java:339-353@4cd983e99fe1): right-to-left lines keep to the same edge.
+      @Test(arguments: NativeSizeAnimatingTextTests.alignmentCases)
+      func rightToLeftSizeAnimatingLinesKeepToTheEdgeTheirAlignmentNames(
+        _ alignment: NativeSizeAnimatingTextTests.AlignmentCase
+      ) throws {
+        let text = try AppKitResizingText.frames(
+          of: Documents.textWithAHostWidth(
+            alignment: alignment.alignment, text: Self.rightToLeftText),
+          resizedTo: AppKitSizeAnimationHost.writtenBoxWidth, showing: Self.rightToLeftText)
+
+        try expectLines(of: text, keepTo: alignment.edge)
+      }
+
+      /// Four Hebrew words, as `Documents.wrappingText` four Latin ones.
+      private static let rightToLeftText = "שלום שלום שלום שלום"
+
+      /// Expects `text`'s box to animate and its label to keep the same offset from `edge` of the
+      /// content box mid-animation as once settled.
+      private func expectLines(
+        of text: AppKitResizingText, keepTo edge: NativeSizeAnimatingTextTests.AlignedEdge,
+        sourceLocation: SourceLocation = #_sourceLocation
+      ) throws {
+        try #require(
+          text.midAnimation.textBox.width != text.settled.textBox.width, "the box animates",
+          sourceLocation: sourceLocation)
+        let midAnimationOffset = edge.offset(
           of: text.midAnimation.label, from: text.midAnimation.content)
-        let settledOffset = alignment.edge.offset(
-          of: text.settled.label, from: text.settled.content)
-        #expect(abs(midAnimationOffset - settledOffset) <= sizeAnimationBoundsTolerance)
+        let settledOffset = edge.offset(of: text.settled.label, from: text.settled.content)
+        #expect(
+          abs(midAnimationOffset - settledOffset) <= sizeAnimationBoundsTolerance,
+          sourceLocation: sourceLocation)
       }
 
       /// AndroidX aligns a padded text inside its padding and clips it to its content box there
@@ -240,19 +269,20 @@
     let settled: AppKitTextFrames
 
     /// Opens `document`, whose text has `padding` on every side, writes `width` to the float named
-    /// `measuredBoxWidthName` on `textWidthWriteFrame`, and reads the text on
+    /// `measuredBoxWidthName` on `textWidthWriteFrame`, and reads the label showing `shownText` on
     /// `textMidAnimationFrame` and once settled.
     @MainActor static func frames(
-      of document: Data, resizedTo width: Float, padding: CGFloat = 0
+      of document: Data, resizedTo width: Float, padding: CGFloat = 0,
+      showing shownText: String = Documents.wrappingText
     ) throws -> AppKitResizingText {
       let host = try AppKitSizeAnimationHost(document: document)
       defer { host.close() }
 
       try host.showBoxWidth(width, atFrame: Documents.textWidthWriteFrame)
       let midAnimation = try host.textFrames(
-        atFrame: Documents.textMidAnimationFrame, padding: padding)
+        atFrame: Documents.textMidAnimationFrame, showing: shownText, padding: padding)
       let settled = try host.textFrames(
-        atFrame: SizeAnimationFrameClock.settledFrame, padding: padding)
+        atFrame: SizeAnimationFrameClock.settledFrame, showing: shownText, padding: padding)
       return AppKitResizingText(midAnimation: midAnimation, settled: settled)
     }
   }

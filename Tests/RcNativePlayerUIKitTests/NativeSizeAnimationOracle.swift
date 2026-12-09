@@ -50,7 +50,9 @@ struct NativeSizeAnimationOracle {
   }
 
   /// The 1-based frame each host input applies on: a frame late while the oracle's bounds are
-  /// settled, as AndroidX (CoreDocument.java:103), and on its own frame mid-motion.
+  /// settled, as AndroidX updates variables after layout (CoreDocument.java:103@4cd983e99fe1), and
+  /// on its own frame mid-motion, where `width-retarget` and `density-mid` show it retargeting.
+  /// Settled means two consecutive frames with equal bounds.
   var inputFramesAsAndroidXAppliesThem: [Int: Int] {
     var appliedFrames: [Int: Int] = [:]  // lint-ok: filled through its subscript below
     var settledFrame = 0

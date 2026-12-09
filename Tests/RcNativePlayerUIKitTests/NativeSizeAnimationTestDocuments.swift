@@ -142,8 +142,11 @@ enum NativeSizeAnimationTestDocuments {
 
   /// Box `NativeTestDocuments.boxID` as wide as the float named `sizeAnimationHostValueName`
   /// (the oracle documents' write, `initialWidth` until then), beside a StateLayout whose branch
-  /// the integer named `stateIndexName` picks: a branch switch rebuilds the AppKit view tree.
-  static func boxBesideAStateLayout(initialWidth: Float) -> Data {
+  /// the integer named `stateIndexName` picks, branch `i` a square of side `branchSides[i]`: a
+  /// branch switch rebuilds the AppKit view tree.
+  static func boxBesideAStateLayout(
+    initialWidth: Float, branchSides: [Float] = stateBranchSides
+  ) -> Data {
     document { wire in
       wire.declareHostWidth(name: sizeAnimationHostValueName, initialWidth: initialWidth)
       wire.declareNamedInteger(
@@ -153,7 +156,7 @@ enum NativeSizeAnimationTestDocuments {
           id: NativeTestDocuments.boxID, size: floatReading(hostWidthVariableID),
           height: boxHeight)
         wire.stateLayout(id: stateLayoutID, branchIndexVariableID: stateIndexVariableID) {
-          for (branch, side) in stateBranchSides.enumerated() {
+          for (branch, side) in branchSides.enumerated() {
             wire.box(id: stateLayoutID + 1 + branch, size: side)
           }
         }
@@ -162,7 +165,9 @@ enum NativeSizeAnimationTestDocuments {
   }
 
   /// The StateLayout's two branches, as squares of these sides: any two sizes.
-  private static let stateBranchSides: [Float] = [10, 20]
+  static let stateBranchSides: [Float] = [10, 20]
+  /// Two branches of one size, so a switch changes no StateLayout bounds.
+  static let sameSizeStateBranchSides: [Float] = [10, 10]
   /// The branch the StateLayout shows until the host picks another.
   private static let firstStateBranch = 0
 

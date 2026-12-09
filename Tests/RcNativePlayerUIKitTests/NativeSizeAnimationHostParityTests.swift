@@ -15,8 +15,9 @@ import Testing
     try expectSizeAnimationMatchesOracle(OracleName.densityBetweenFrames)
   }
 
-  /// A density change the host itself makes shows at once (design 4.4, last row): the box lands as
-  /// AndroidX's `density-between` run with animations off does.
+  /// A density change the host itself makes shows at once: AndroidX's view reads density only for
+  /// a new document or attach (RemoteComposeView.java:316-317, 361-362@4cd983e99fe1), whose first
+  /// layout does not animate. The box lands as AndroidX's `density-between` run with animations off.
   @Test func aHostDensityChangeLandsAtOnce() throws {
     let animated = try NativeSizeAnimationOracle.load(OracleName.densityBetweenFrames)
     let landed = try NativeSizeAnimationOracle.load(

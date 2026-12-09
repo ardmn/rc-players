@@ -87,7 +87,8 @@
       let canvas = try #require(component.subviews.compactMap { $0 as? NativeCanvasView }.first)
 
       try await player.writeHostValue(0, named: Documents.measuredBoxWidthName)
-      try await player.renderAndInstallFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+      try await player.renderAndInstallFrame(
+        atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
       let shown = source.bounds.size
       #expect(shown.width > 0)
       #expect(abs(follower.bounds.width - shown.width) <= sizeAnimationBoundsTolerance)
@@ -123,15 +124,50 @@
         started + rest, matchOracleFrames: UIKitSizeAnimation.animationFrames)
     }
 
-    @Test func anotherDocumentMidAnimationIsShownWithoutAnimating() async throws {
+    /// A custom component registered mid-motion on the player's registry makes the document view
+    /// refuse the next frame's update, so that frame rebuilds the views in the same session; the
+    /// box keeps to the oracle's path, as the AndroidX component, not rebuilt with its view, does.
+    @Test func aBoxRebuiltMidMotionKeepsToTheOraclesPath() async throws {
       let animated = try await WidthOraclePlayer.opened()
       try await animated.writeTheOracleWidth()
+      // One frame in, so a frame of the motion still follows the rebuild before it lands.
+      let framesBeforeUpdate = 1
+      let started = try await animated.renderAnimationFrames(count: framesBeforeUpdate)
+      let movingView = animated.player.componentView(showing: UIKitSizeAnimation.componentID)
+
+      animated.player.customComponents.register(Self.registeredMidMotionName) { _ in UIView() }
+      let rest = try await animated.renderAnimationFrames(
+        count: UIKitSizeAnimation.animationFrames.count - framesBeforeUpdate,
+        fromStep: framesBeforeUpdate)
+      try #require(
+        animated.player.componentView(showing: UIKitSizeAnimation.componentID) !== movingView,
+        "the views are rebuilt")
+
+      animated.expectBoxWidths(
+        started + rest, matchOracleFrames: UIKitSizeAnimation.animationFrames)
+    }
+
+    /// A custom component name the document does not use.
+    private static let registeredMidMotionName = "registeredMidMotion"
+
+    /// A new document opened mid-motion over the same views shows its first layout at once, as a
+    /// new AndroidX document does (`new-doc-mid`): a reused view keeps nothing of the old motion.
+    /// In a window, so frames follow and the open itself does not land every motion.
+    @Test func aNewDocumentOpenedMidMotionOnReusedViewsShowsItsLayoutAtOnce() async throws {
+      let animated = try await WidthOraclePlayer.opened()
+      let window = UIWindow.shown(holding: animated.player)
+      defer { window.isHidden = true }
+      try await animated.writeTheOracleWidth()
       _ = try await animated.renderAnimationFrames(count: UIKitSizeAnimation.framesBeforeUpdate)
+      let movingView = animated.player.componentView(showing: UIKitSizeAnimation.componentID)
 
       animated.player.load(
         try NativeSizeAnimationOracle.documentData(named: sizeAnimationNextDocumentName))
       try await animated.player.waitUntilTheDocumentOpens()
 
+      try #require(
+        animated.player.componentView(showing: UIKitSizeAnimation.componentID) === movingView,
+        "the views are reused")
       let newDocument = try NativeSizeAnimationOracle.load(sizeAnimationNewDocumentOracle)
       let shown = try #require(animated.player.shownBoxWidth)
       let expected = try #require(
