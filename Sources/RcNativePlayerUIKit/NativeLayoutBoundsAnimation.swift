@@ -17,10 +17,12 @@ import QuartzCore
 @MainActor
 final class NativeLayoutAnimations {
   private var clock = NativeSwiftLayoutFrameClock()
-  /// The state of each view whose animation may still be running, read through a weak reference:
-  /// a view freed mid-animation stops asking for frames.
-  private var movingStates: [ObjectIdentifier: @MainActor () -> NativeSwiftComponentBoundsState?] =
-    [:]
+  /// The views whose animation may still be running. Held strongly, since a weak reference slows
+  /// every retain of its view; `beginFrame` drops a view no layout reaches any more, as AndroidX
+  /// stops at a component no container lays out.
+  private var movingViews: [ObjectIdentifier: any NativeAnimatedLayoutItem] = [:]
+  /// Views that left the tree in the current update; see `noteDeparted(_:)`.
+  private var departedViews: [AnyObject] = []
   private var motionClock = NativeLayoutMotionClock()
   /// The root size and density the host last laid the document out in.
   private var hostLayout: (rootSize: CGSize, densityScale: CGFloat)?
@@ -50,13 +52,13 @@ final class NativeLayoutAnimations {
   }
 
   /// Whether a later frame would show something else with nothing new written.
-  var needsNextFrame: Bool { movingStates.values.contains { isRunning($0()) } }
+  var needsNextFrame: Bool { movingViews.values.contains { isRunning($0.boundsState) } }
 
   /// Whether `state` belongs to a view whose motion a later frame would advance.
-  private func isRunning(_ state: NativeSwiftComponentBoundsState?) -> Bool {
-    guard let state else { return false }
+  private func isRunning(_ state: NativeSwiftComponentBoundsState) -> Bool {
+    guard state.isMoving, let frameNumber = state.frameNumber else { return false }
 
-    return state.isMoving && clock.isCurrent(laidOutIn: state.frameNumber)
+    return clock.isCurrent(laidOutIn: frameNumber)
   }
 
   /// Begins a frame at `timeSeconds` under the current Reduce Motion setting and reports frame
@@ -91,7 +93,8 @@ final class NativeLayoutAnimations {
       documentSeconds: timeSeconds, systemSeconds: systemSeconds())
     updatingDemand {
       clock.beginFrame(at: motionSeconds)
-      movingStates = movingStates.filter { isRunning($0.value()) }
+      // Removing in place: a filtered copy would allocate on every frame of a motion.
+      for (key, view) in movingViews where !isRunning(view.boundsState) { movingViews[key] = nil }
     }
     if !framesFollow || motionClock.rebased { hostChangedLayout() }
   }
@@ -126,21 +129,21 @@ final class NativeLayoutAnimations {
       let frame = clock.frameForLayout(placesComponents: !arrangement.placements.isEmpty)
       // A collapsible row or an empty FitBox hid itself: it shows again at once.
       if arrangement.containerIsHidden == true { hide(container, in: frame) }
-      let containerShownAtOnce = container.boundsState?.isShownAtOnce(in: frame) ?? false
+      // Every placed item is covered: claimed here, before its state is read below. Even an
+      // unplaced one is claimed, so a reused view never keeps a closed session's animations.
+      NativeLayoutEngine.forEachCoveredLayoutItem(of: container) { item in
+        claim(item)
+        // A gone item is not placed but must still show again at once.
+        if item.isHiddenFromLayout { hide(item, in: frame) }
+      }
+      let containerShownAtOnce = container.boundsState.isShownAtOnce(in: frame)
       for placement in arrangement.placements {
-        claim(placement.item)
         Self.recordLaidOutFrame(of: placement)
         let shown = layOut(
           placement, in: frame, containerShownAtOnce: containerShownAtOnce,
           containerRunsLayoutComputes: containerRunsLayoutComputes, engine: engine)
         placement.item.frame = shown
         placement.item.shownFrame = shown
-      }
-      NativeLayoutEngine.forEachCoveredLayoutItem(of: container) { item in
-        // Even unplaced, so a reused view never keeps a closed session's animations.
-        claim(item)
-        // A gone item is not placed but must still show again at once.
-        if item.isHiddenFromLayout { hide(item, in: frame) }
       }
     }
   }
@@ -176,20 +179,39 @@ final class NativeLayoutAnimations {
     let offset = engine.placementOffset(of: node)
     let laidOut = NativeSwiftComponentBounds(
       placement.frame.offsetBy(dx: -offset.dx, dy: -offset.dy))
-    let state = NativeSwiftComponentBoundsState.next(
-      after: item.boundsState,
-      laidOut: NativeSwiftLaidOutComponent(
-        componentID: node.componentID, bounds: laidOut, isHidden: item.isHiddenFromLayout,
-        animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
-        allowsAnimation: node.allowsBoundsAnimation(
-          inContainerRunningLayoutComputes: containerRunsLayoutComputes)),
-      in: frame, containerShownAtOnce: containerShownAtOnce)
-    item.boundsState = state
-    track(item)
-    let shown = state?.shownBounds ?? laidOut
+    let component = NativeSwiftLaidOutComponent(
+      componentID: node.componentID, bounds: laidOut, isHidden: item.isHiddenFromLayout,
+      animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
+      allowsAnimation: node.allowsBoundsAnimation(
+        inContainerRunningLayoutComputes: containerRunsLayoutComputes))
+    let (shown, isMoving) = Self.layOut(
+      component, in: frame, containerShownAtOnce: containerShownAtOnce, state: &item.boundsState)
+    if isMoving { trackMoving(item) }
     // A settled frame keeps the CGFloat layout values instead of the Float round trip.
     return shown == laidOut
       ? placement.frame : CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy)
+  }
+
+  /// Remembers that `view` left the tree in the current update, so `takeDepartedViews()` can hand
+  /// its animation to the view that replaces it.
+  func noteDeparted(_ view: some NativeAnimatedLayoutItem) {
+    departedViews.append(view)
+  }
+
+  /// The views noted as departed since the last call, of `Item`'s type.
+  func takeDepartedViews<Item: NativeAnimatedLayoutItem>(of _: Item.Type) -> [Item] {
+    defer { departedViews = [] }
+    return departedViews.compactMap { $0 as? Item }
+  }
+
+  /// Lays `component` out through `state` in one access to it, which a view's state copied out and
+  /// back per read would cost several times over; returns the bounds to show and whether it moves.
+  private static func layOut(
+    _ component: NativeSwiftLaidOutComponent, in frame: NativeSwiftLayoutFrame,
+    containerShownAtOnce: Bool, state: inout NativeSwiftComponentBoundsState
+  ) -> (shown: NativeSwiftComponentBounds, isMoving: Bool) {
+    let shown = state.layOut(component, in: frame, containerShownAtOnce: containerShownAtOnce)
+    return (shown, state.isMoving)
   }
 
   /// Moves `previous`'s animation to `rebuilt`, a new view of the same component.
@@ -200,28 +222,19 @@ final class NativeLayoutAnimations {
     rebuilt.shownFrame = previous.shownFrame
     // A new view starts at a zero frame; show it where the old one was until its next placement.
     if let shown = previous.shownFrame { rebuilt.frame = shown }
-    previous.boundsState = nil
-    track(previous)
-    track(rebuilt)
+    previous.boundsState = NativeSwiftComponentBoundsState()
+    if rebuilt.boundsState.isMoving { trackMoving(rebuilt) }
   }
 
   /// Hides `item` in `frame`: it stops moving and shows its next layout at once.
   private func hide(_ item: some NativeAnimatedLayoutItem, in frame: NativeSwiftLayoutFrame) {
-    item.boundsState?.hide(in: frame)
-    track(item)
+    item.boundsState.hide(in: frame)
   }
 
-  /// Keeps `item` counted towards frame demand exactly while its motion runs, so a settled view
-  /// costs the demand check nothing. A new entry replaces one whose view was freed, since a new
-  /// view can reuse the freed one's identifier.
-  private func track(_ item: some NativeAnimatedLayoutItem) {
-    let key = ObjectIdentifier(item)
-    guard item.boundsState?.isMoving == true else {
-      movingStates[key] = nil
-      return
-    }
-
-    if movingStates[key]?() == nil { movingStates[key] = { [weak item] in item?.boundsState } }
+  /// Counts moving `item` towards frame demand; `beginFrame` drops it once it stops or no layout
+  /// reaches it, so a settled view costs the demand check nothing.
+  private func trackMoving(_ item: some NativeAnimatedLayoutItem) {
+    movingViews[ObjectIdentifier(item)] = item
   }
 
   /// Attaches `item` to these animations; a view reused from a closed session starts afresh.
@@ -229,11 +242,10 @@ final class NativeLayoutAnimations {
     guard item.layoutAnimations !== self else { return }
 
     item.layoutAnimations = self
-    item.boundsState = nil
+    item.boundsState = NativeSwiftComponentBoundsState()
   }
 
-  /// Applies `change` and reports frame demand when it differs from the last report, which also
-  /// catches demand a freed view dropped between changes.
+  /// Applies `change` and reports frame demand when it differs from the last report.
   private func updatingDemand(_ change: () -> Void) {
     change()
     let demand = needsNextFrame

@@ -35,8 +35,8 @@ import Foundation
   /// The frame whose passes all land, once a pass placed a component after a landing request.
   private var landingFrameNumber: UInt64?
 
-  /// Whether a layout change may start or retarget a motion. Off, a running motion plays on to its
-  /// old target, as AndroidX keeps applying its `AnimateMeasure` (Component.java:776-821).
+  /// Whether a layout change may start or retarget a motion; off under Reduce Motion. A running
+  /// motion then plays on to its target, and a new target shows at once.
   public var animationsEnabled = true
 
   public init() {}

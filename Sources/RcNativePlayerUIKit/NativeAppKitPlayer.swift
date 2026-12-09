@@ -2040,8 +2040,6 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     try NativeMacPolicy.validate(
       events: events, against: report, executionLimits: executionLimits)
     let outgoing = component
-    // Collected before the update rebuilds or moves any view, so their motions carry over.
-    let movingViews = outgoing?.movingLayoutViews() ?? [:]
     let changedStateLayoutIDs = changedStateLayouts(
       from: snapshot.root, to: next.root)
     snapshot = next
@@ -2066,7 +2064,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
       current.update(
         node: snapshot.root, images: images, fontNames: fonts.namesByID,
         conformanceFontName: conformanceFontName)
-      finishInstall(adopting: movingViews)
+      adoptDepartedLayoutAnimations()
+      finishInstall()
       return
     }
     let presentationAlpha = refreshingTransition.flatMap { transition in
@@ -2081,7 +2080,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     }
     // Before any layout of the new tree, so its first pass already animates.
     component.layoutAnimations = layoutAnimations
-    component.adoptLayoutAnimations(movingViews)
+    if let outgoing { layoutAnimations?.noteDeparted(outgoing) }
+    adoptDepartedLayoutAnimations()
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
     if let changedStateLayoutID = changedStateLayoutIDs.first, let outgoing {
@@ -2115,11 +2115,16 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     finishInstall()
   }
 
-  /// Ends an install; `movingViews`' motions, collected before it, carry over to the new views.
-  private func finishInstall(
-    adopting movingViews: [Int: ArraySlice<NativeMacComponentView>] = [:]
-  ) {
-    component.adoptLayoutAnimations(movingViews)
+  /// Hands the animations of the views the install replaced to their new views.
+  private func adoptDepartedLayoutAnimations() {
+    guard let departed = layoutAnimations?.takeDepartedViews(of: NativeMacComponentView.self),
+      !departed.isEmpty
+    else { return }
+
+    component.adoptLayoutAnimations(from: departed)
+  }
+
+  private func finishInstall() {
     // A document that reads a discrete wall-clock field has to be re-resolved at least once a
     // second, or its clock freezes on the first frame; one with a WAKE_IN or an impulse asks for
     // its own time. The driver re-arms this after each wake.
@@ -3050,6 +3055,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           || (!previousIDs.contains(ObjectIdentifier(incoming))
             && !keptIDs.contains(ObjectIdentifier(outgoing)))
       }
+    // The document hands a removed view's animation to the view that replaces it.
+    for child in previous where !keptIDs.contains(ObjectIdentifier(child)) {
+      child.layoutAnimations?.noteDeparted(child)
+    }
     if positional {
       for (incoming, outgoing) in zip(next, previous) where incoming !== outgoing {
         replaceSubview(outgoing, with: incoming)
@@ -3607,7 +3616,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var layoutChildren: [NativeMacComponentView] { componentChildren }
   var laidOutFrame: CGRect?
   var shownFrame: CGRect?
-  var boundsState: NativeSwiftComponentBoundsState?
+  var boundsState = NativeSwiftComponentBoundsState()
   var layoutAnimations: NativeLayoutAnimations?
   func setNeedsLayout() { needsLayout = true }
 

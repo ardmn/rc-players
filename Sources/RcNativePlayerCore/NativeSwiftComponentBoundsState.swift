@@ -3,59 +3,113 @@ import Foundation
 /// One component's size and position animation, kept by the view that shows it, as AndroidX keeps
 /// `mAnimateMeasure` on the component (Component.java:776-821 at eea249910d72).
 @_spi(LayoutAnimation) public struct NativeSwiftComponentBoundsState: Sendable {
-  /// The component it animates: a view reused for another one starts afresh.
-  public let componentID: Int
-  /// Where layout last put it; nil while hidden, so its next layout shows at once.
-  private var laidOutBounds: NativeSwiftComponentBounds?
-  /// The bounds shown on the last frame that laid it out.
-  public private(set) var shownBounds: NativeSwiftComponentBounds
-  /// When `shownBounds` was shown: a clock that went back since keeps them instead of replaying.
-  private var shownAtSeconds: TimeInterval
-  private var motion: Motion?
+  /// Where the component is laid out and what it shows.
+  private struct Placement: Sendable {
+    /// Where layout last put it; nil before its first layout and while hidden, so its next layout
+    /// shows at once.
+    var laidOutBounds: NativeSwiftComponentBounds?
+    var shownBounds: NativeSwiftComponentBounds
+    /// When `shownBounds` was shown: a clock that went back since keeps them instead of replaying.
+    var shownAtSeconds: TimeInterval
+    var motion: Motion?
+
+    static let notLaidOut = Self(
+      laidOutBounds: nil, shownBounds: NativeSwiftComponentBounds(x: 0, y: 0, width: 0, height: 0),
+      shownAtSeconds: 0, motion: nil)
+  }
+
+  private var placement = Placement.notLaidOut
+  /// The placement before the first pass of `frameNumber`: every pass of a frame starts from it,
+  /// so the targets a host passes through on the way do not restart the motion.
+  private var placementAtFrameStart = Placement.notLaidOut
   /// The frame in which it last showed its laid-out bounds at once; later passes of that frame,
   /// and its children, show theirs at once too.
-  private var shownAtOnceFrameNumber: UInt64
-  /// The last frame that laid it out or hid it.
-  public private(set) var frameNumber: UInt64
+  private var shownAtOnceFrameNumber: UInt64?
+  /// The last frame that laid it out or hid it; nil before its first layout.
+  public private(set) var frameNumber: UInt64?
+
+  /// A component not laid out yet: its first layout shows at once.
+  public init() {}
 
   /// Whether a later frame would show other bounds with nothing new laid out.
-  public var isMoving: Bool { motion != nil }
+  public var isMoving: Bool { placement.motion != nil }
+
+  /// Whether a layout has placed it since it was created or reset.
+  public var hasLaidOut: Bool { frameNumber != nil }
 
   /// Whether it showed its laid-out bounds at once in `frame`.
   public func isShownAtOnce(in frame: NativeSwiftLayoutFrame) -> Bool {
     shownAtOnceFrameNumber == frame.number
   }
 
-  /// The state after `frame` laid the component out as `component`, from `previous`, its state
-  /// before; nil for bounds that are not finite, which show as laid out and never animate.
+  /// Lays the component out as `component` in `frame` and returns the bounds to show. Bounds that
+  /// are not finite show as laid out and reset the state, so they never animate.
   ///
   /// - Parameter containerShownAtOnce: Whether its container showed its own bounds at once in this
   ///   frame; its children then do too.
-  public static func next(
-    after previous: Self?, laidOut component: NativeSwiftLaidOutComponent,
-    in frame: NativeSwiftLayoutFrame, containerShownAtOnce: Bool = false
-  ) -> Self? {
-    let target = component.bounds
-    guard target.isFinite else { return nil }
-    guard var state = previous, state.componentID == component.componentID,
-      state.laidOutBounds != nil, !state.isShownAtOnce(in: frame), !frame.landsAtOnce,
-      !containerShownAtOnce, !component.isHidden
-    else {
-      var settled = Self(settledAt: component, in: frame)
-      if component.isHidden { settled.hide(in: frame) }
-      return settled
+  public mutating func layOut(
+    _ component: NativeSwiftLaidOutComponent, in frame: NativeSwiftLayoutFrame,
+    containerShownAtOnce: Bool = false
+  ) -> NativeSwiftComponentBounds {
+    guard component.bounds.isFinite else {
+      self = Self()
+      return component.bounds
     }
 
+    if frameNumber != frame.number { placementAtFrameStart = placement }
+    frameNumber = frame.number
+    if placementAtFrameStart.laidOutBounds == nil || isShownAtOnce(in: frame) || frame.landsAtOnce
+      || containerShownAtOnce || component.isHidden
+    {
+      settle(at: component, in: frame)
+    } else {
+      placement = Self.placed(placementAtFrameStart, laidOut: component, in: frame)
+    }
+    return placement.shownBounds
+  }
+
+  /// Records that the component is hidden in `frame`, placed or not (a collapsible container, an
+  /// empty FitBox, a gone component): it stops moving and shows its next layout at once, as
+  /// AndroidX snaps a component entering from GONE (ComponentAnimation.java:316-345 at
+  /// 02ee036d85c7).
+  public mutating func hide(in frame: NativeSwiftLayoutFrame) {
+    guard hasLaidOut else { return }
+
+    if frameNumber != frame.number { placementAtFrameStart = placement }
+    placement.motion = nil
+    placement.shownBounds = placement.laidOutBounds ?? placement.shownBounds
+    placement.laidOutBounds = nil
+    shownAtOnceFrameNumber = frame.number
+    frameNumber = frame.number
+  }
+
+  /// Shows `component` where it is laid out in `frame`, with nothing running; hidden, its next
+  /// layout lands too.
+  private mutating func settle(
+    at component: NativeSwiftLaidOutComponent, in frame: NativeSwiftLayoutFrame
+  ) {
+    placement = Placement(
+      laidOutBounds: component.isHidden ? nil : component.bounds, shownBounds: component.bounds,
+      shownAtSeconds: frame.timeSeconds, motion: nil)
+    shownAtOnceFrameNumber = frame.number
+  }
+
+  /// `start` after `frame` lays the visible, previously laid-out component out as `component`.
+  private static func placed(
+    _ start: Placement, laidOut component: NativeSwiftLaidOutComponent,
+    in frame: NativeSwiftLayoutFrame
+  ) -> Placement {
+    let target = component.bounds
     let now = frame.timeSeconds
     let componentAnimates =
       component.allowsAnimation && component.animationSpecID != NativeSwiftAnimationSpec.disabledID
-    var motion = state.motion
+    var motion = start.motion
     if motion?.startSeconds == nil { motion?.startSeconds = frame.motionStartSeconds }
     switch motion {
     case .some(let running) where running.target == target:
       break
     case .some where !frame.startsMotion:
-      // Reduce Motion: the change shows now, though AndroidX would play the old motion on.
+      // A new target under Reduce Motion shows now, though AndroidX would play the old motion on.
       motion = nil
     case .some where !componentAnimates:
       // The component may not animate this change: the running motion plays on to its target, as
@@ -63,12 +117,12 @@ import Foundation
       break
     case .some(let running):
       motion = running.restarted(
-        towards: target, at: now, shownBounds: state.shownBounds,
-        clockWentBackSinceShown: now < state.shownAtSeconds,
+        towards: target, at: now, shownBounds: start.shownBounds,
+        clockWentBackSinceShown: now < start.shownAtSeconds,
         startingAt: frame.motionStartSeconds, spec: component.animationSpec)
-    case .none where frame.startsMotion && componentAnimates && target != state.shownBounds:
+    case .none where frame.startsMotion && componentAnimates && target != start.shownBounds:
       motion = Motion(
-        origin: state.shownBounds, target: target, startSeconds: frame.motionStartSeconds,
+        origin: start.shownBounds, target: target, startSeconds: frame.motionStartSeconds,
         spec: component.animationSpec ?? .default)
     case .none:
       // Nothing to animate, or animations are off: the change shows on this frame.
@@ -76,32 +130,9 @@ import Foundation
     }
     // A finished motion, or one restarted back to where it shows, ends. Its end shows the latest
     // layout, which differs from its target when it played on.
-    state.motion = motion.flatMap { $0.isDone(at: now) || $0.origin == $0.target ? nil : $0 }
-    state.shownBounds = state.motion?.bounds(at: now) ?? target
-    state.shownAtSeconds = now
-    state.laidOutBounds = target
-    state.frameNumber = frame.number
-    return state
-  }
-
-  /// Records that the component is hidden in `frame`, placed or not (a collapsible container, an
-  /// empty FitBox, a gone component): it stops moving and shows its next layout at once.
-  public mutating func hide(in frame: NativeSwiftLayoutFrame) {
-    motion = nil
-    shownBounds = laidOutBounds ?? shownBounds
-    laidOutBounds = nil
-    shownAtOnceFrameNumber = frame.number
-    frameNumber = frame.number
-  }
-
-  /// A component shown where `component` is laid out in `frame`, with nothing running.
-  private init(settledAt component: NativeSwiftLaidOutComponent, in frame: NativeSwiftLayoutFrame) {
-    componentID = component.componentID
-    laidOutBounds = component.bounds
-    shownBounds = component.bounds
-    shownAtSeconds = frame.timeSeconds
-    motion = nil
-    shownAtOnceFrameNumber = frame.number
-    frameNumber = frame.number
+    let running = motion.flatMap { $0.isDone(at: now) || $0.origin == $0.target ? nil : $0 }
+    return Placement(
+      laidOutBounds: target, shownBounds: running?.bounds(at: now) ?? target,
+      shownAtSeconds: now, motion: running)
   }
 }

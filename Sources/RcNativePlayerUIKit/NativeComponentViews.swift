@@ -671,10 +671,9 @@
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
 
-    /// Hands `previous`'s running layout animations to this document's views of the same
-    /// components.
+    /// Hands `previous`'s layout animations to this document's views of the same components.
     func adoptLayoutAnimations(from previous: NativeDocumentView) {
-      componentView.adoptLayoutAnimations(previous.componentView.movingLayoutViews())
+      componentView.adoptLayoutAnimations(from: [previous.componentView])
     }
     /// The sizes the host last measured this view at, newest last: a wrapping host laid out at one
     /// follows the document's height, one laid out at another height pinned it. Several are kept
@@ -1777,7 +1776,7 @@
       didSet { isHiddenForVisibilityOverlay = false }
     }
     var shownFrame: CGRect?
-    var boundsState: NativeSwiftComponentBoundsState?
+    var boundsState = NativeSwiftComponentBoundsState()
     var layoutAnimations: NativeLayoutAnimations?
 
     /// Placing a view under a graphics layer sets its bounds and center: UIKit leaves `frame`

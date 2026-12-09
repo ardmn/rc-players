@@ -28,7 +28,7 @@ protocol NativeAnimatedLayoutItem: NativeLayoutItem {
   /// rotation.
   var shownFrame: CGRect? { get set }
   /// Its size and position animation; nil before its first layout in the current session.
-  var boundsState: NativeSwiftComponentBoundsState? { get set }
+  var boundsState: NativeSwiftComponentBoundsState { get set }
   /// The animations its container placed it through; nil for a host without them.
   var layoutAnimations: NativeLayoutAnimations? { get set }
   func setNeedsLayout()
@@ -67,31 +67,23 @@ extension NativeAnimatedLayoutItem {
     for child in layoutChildren { child.setSubtreeNeedsLayout() }
   }
 
-  /// The views of this subtree whose motion runs, by component id in document order: a host
-  /// collects them before it updates or rebuilds the tree, then `adoptLayoutAnimations(_:)`.
-  func movingLayoutViews() -> [Int: ArraySlice<Self>] {
-    var moving: [Int: ArraySlice<Self>] = [:]  // lint-ok: filled through its subscript below
-    forEachInSubtree { view in
-      guard view.layoutAnimations != nil, view.boundsState?.isMoving == true else { return }
+  /// Hands the layout animations of `departed`, views that just left the tree, to the views here
+  /// that show the same components and have none yet, in order for a repeated id: AndroidX does not
+  /// rebuild components with their views. O(views in both); runs only when a view departed.
+  func adoptLayoutAnimations(from departed: [Self]) {
+    var departedViews: [Int: ArraySlice<Self>] = [:]  // lint-ok: filled through its subscript below
+    for root in departed {
+      root.forEachInSubtree { view in
+        guard view.boundsState.hasLaidOut else { return }
 
-      moving[view.layoutNode.componentID, default: []].append(view)
+        departedViews[view.layoutNode.componentID, default: []].append(view)
+      }
     }
-    return moving
-  }
+    guard !departedViews.isEmpty else { return }
 
-  /// Hands the motions in `moving` whose views left this subtree to its new views of the same
-  /// components, in order for a repeated id: AndroidX does not rebuild components with views.
-  func adoptLayoutAnimations(_ moving: [Int: ArraySlice<Self>]) {
-    guard !moving.isEmpty else { return }
-
-    var viewsHere = Set<ObjectIdentifier>()
-    forEachInSubtree { viewsHere.insert(ObjectIdentifier($0)) }
-    var departed = moving.mapValues { views in
-      ArraySlice(views.filter { !viewsHere.contains(ObjectIdentifier($0)) })
-    }
     forEachInSubtree { view in
-      guard view.boundsState == nil,
-        let old = departed[view.layoutNode.componentID]?.popFirst()
+      guard !view.boundsState.hasLaidOut,
+        let old = departedViews[view.layoutNode.componentID]?.popFirst()
       else { return }
 
       old.layoutAnimations?.handOver(from: old, to: view)

@@ -65,11 +65,13 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
-  /// The animation lives on the view: a view freed mid-motion stops asking for frames at once.
-  @Test func freeingTheOnlyMovingViewStopsFrameDemand() {
+  /// A view removed mid-motion stops asking for frames after the next frame lays the tree out
+  /// without it, as AndroidX stops at a component no container lays out, and is then freed.
+  @Test func removingTheOnlyMovingViewStopsFrameDemandAndFreesIt() throws {
     let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
     var container: NativeSizeAnimationLayoutItem? = Self.box(width: Self.narrowWidth)
-    let root = Self.box(width: nil, children: [container].compactMap { $0 })
+    weak let removedView = container
+    let root = Self.box(width: nil, children: [try #require(container)])
     Self.layOut(root, with: layoutAnimations, at: 0)
     container?.layoutNode.widthValue = Self.wideWidth
     Self.layOut(root, with: layoutAnimations, at: 0)
@@ -77,9 +79,12 @@ import Testing
 
     root.layoutChildren = []
     container = nil
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    Self.layOut(root, with: layoutAnimations, at: 0)
 
     #expect(askedForAFrame)
     #expect(!layoutAnimations.needsNextFrame)
+    #expect(removedView == nil)
   }
 
   /// A view taken into another session forgets the closed session's motion: its first layout there
@@ -100,23 +105,38 @@ import Testing
     #expect(!nextSession.needsNextFrame)
   }
 
-  /// A view that stays in the tree keeps its own motion when a new view of the same component
-  /// adopts the departed ones.
-  @Test func adoptingMotionsLeavesAViewThatStayedItsOwnMotion() {
+  /// A settled view rebuilt in the update that changes its layout animates the change, as an
+  /// AndroidX component, which is not rebuilt, does.
+  @Test func aSettledViewRebuiltWithANewLayoutAnimatesIt() {
     let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
     let container = Self.box(width: Self.narrowWidth)
     let root = Self.box(width: nil, children: [container])
     Self.layOut(root, with: layoutAnimations, at: 0)
-    container.layoutNode.widthValue = Self.wideWidth
+    var widerNode = container.layoutNode
+    widerNode.widthValue = Self.wideWidth
+    let rebuilt = NativeSizeAnimationLayoutItem(node: widerNode)
+
+    rebuilt.adoptLayoutAnimations(from: [container])
+    root.layoutChildren = [rebuilt]
     Self.layOut(root, with: layoutAnimations, at: 0)
-    let moving = root.movingLayoutViews()
-    let newView = NativeSizeAnimationLayoutItem(node: container.layoutNode)
-    root.layoutChildren = [container, newView]
 
-    root.adoptLayoutAnimations(moving)
+    #expect(rebuilt.frame.width == Self.narrowWidth)
+    #expect(layoutAnimations.needsNextFrame)
+  }
 
-    #expect(container.boundsState?.isMoving == true)
-    #expect(newView.boundsState == nil)
+  /// Rebuilt views of a repeated id take the departed views' animations over in document order.
+  @Test func rebuiltViewsOfARepeatedIDTakeTheAnimationsOverInOrder() {
+    let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
+    let narrowBox = Self.box(width: Self.narrowWidth)
+    let wideBox = Self.box(width: Self.wideWidth)
+    let root = Self.box(width: nil, children: [narrowBox, wideBox])
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    let rebuilt = [narrowBox, wideBox].map { NativeSizeAnimationLayoutItem(node: $0.layoutNode) }
+
+    root.layoutChildren = rebuilt
+    root.adoptLayoutAnimations(from: [narrowBox, wideBox])
+
+    #expect(rebuilt.map { $0.frame.width } == [Self.narrowWidth, Self.wideWidth])
   }
 
   /// A view rebuilt mid-motion takes the old view's motion over and keeps to its path, as AndroidX
@@ -134,13 +154,13 @@ import Testing
     let rebuilt = NativeSizeAnimationLayoutItem(
       node: tree.container.layoutNode, children: tree.container.layoutChildren)
 
-    rebuilt.adoptLayoutAnimations(tree.container.movingLayoutViews())
+    rebuilt.adoptLayoutAnimations(from: [tree.container])
     tree.root.layoutChildren = [rebuilt]
     tree.layOut(at: secondStep)
 
     #expect(beforeRebuild > Self.narrowWidth && beforeRebuild < Self.wideWidth)
     #expect(rebuilt.frame.width > beforeRebuild && rebuilt.frame.width < Self.wideWidth)
-    #expect(tree.container.boundsState == nil)
+    #expect(!tree.container.boundsState.hasLaidOut)
   }
 
   /// A rebuilt view's motion asks for frames from the hand-over, before its first layout.
@@ -153,7 +173,7 @@ import Testing
     Self.layOut(root, with: layoutAnimations, at: 0)
     let rebuilt = NativeSizeAnimationLayoutItem(node: container.layoutNode)
 
-    rebuilt.adoptLayoutAnimations(container.movingLayoutViews())
+    rebuilt.adoptLayoutAnimations(from: [container])
 
     #expect(layoutAnimations.needsNextFrame)
   }

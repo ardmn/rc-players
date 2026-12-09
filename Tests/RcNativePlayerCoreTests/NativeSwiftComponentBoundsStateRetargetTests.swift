@@ -4,9 +4,9 @@ import Testing
 @_spi(LayoutAnimation) @testable import RcNativePlayerCore
 
 /// Where a new target restarts a motion from, and how a clock that stops or goes back moves it.
-@Suite struct NativeSwiftBoundsAnimatorRetargetTests {
-  private typealias Bounds = AnimatorTestBounds
-  private typealias Clock = AnimatorTestClock
+@Suite struct NativeSwiftComponentBoundsStateRetargetTests {
+  private typealias Bounds = BoundsStateTestBounds
+  private typealias Clock = BoundsStateTestClock
 
   /// Restarts from the bounds shown then, CL 4474075's fix of AndroidX bug D42 (keeping the start
   /// time made the component jump part way to the new target).
@@ -44,7 +44,7 @@ import Testing
 
     #expect(changeFrame == Bounds.wide, "the new animation starts on this frame, at its origin")
     #expect(nextFrame.width > Bounds.wide.width && nextFrame.width < Bounds.wider.width)
-    #expect(host.animator.needsNextFrame)
+    #expect(host.animatedViews.needsNextFrame)
   }
 
   /// A clock that is not a number holds the last finite time, as the reference player's
@@ -63,7 +63,7 @@ import Testing
     #expect(shownMidAnimation != Bounds.narrow)
     #expect(held == shownMidAnimation)
     #expect(landed == Bounds.wide)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   /// After the clock went back before the motion's start, a retarget restarts from the last shown
@@ -96,10 +96,11 @@ import Testing
 extension AnimatingHost {
   /// Starts `width-step100`'s move at `laterMotionStartSeconds` and returns its frame a step later.
   fileprivate mutating func showOneStepOfALaterWidthOracleMove() -> NativeSwiftComponentBounds {
-    frame(at: AnimatorTestClock.laterMotionStartSeconds, layingOut: AnimatorTestBounds.zeroWidth)
-    frame(at: AnimatorTestClock.laterMotionStartSeconds, layingOut: WidthStep100Oracle.target)
+    frame(
+      at: BoundsStateTestClock.laterMotionStartSeconds, layingOut: BoundsStateTestBounds.zeroWidth)
+    frame(at: BoundsStateTestClock.laterMotionStartSeconds, layingOut: WidthStep100Oracle.target)
     return frame(
-      at: AnimatorTestClock.laterMotionStartSeconds + AnimatorTestClock.oracleStepSeconds,
+      at: BoundsStateTestClock.laterMotionStartSeconds + BoundsStateTestClock.oracleStepSeconds,
       layingOut: WidthStep100Oracle.target)
   }
 }

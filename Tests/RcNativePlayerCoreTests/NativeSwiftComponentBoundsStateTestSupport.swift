@@ -2,8 +2,8 @@ import Foundation
 
 @_spi(LayoutAnimation) @testable import RcNativePlayerCore
 
-/// Bounds the animator tests lay a component out at: any widths with narrow < wide < wider.
-enum AnimatorTestBounds {
+/// Bounds the animatedViews tests lay a component out at: any widths with narrow < wide < wider.
+enum BoundsStateTestBounds {
   static let narrow = bounds(width: 10)
   static let wide = bounds(width: 50)
   static let wider = bounds(width: 100)
@@ -20,7 +20,7 @@ enum AnimatorTestBounds {
 }
 
 /// Frame times from the default spec's 300 ms motion and the AndroidX oracles' 100 ms clock step.
-enum AnimatorTestClock {
+enum BoundsStateTestClock {
   static let millisecondsPerSecond: TimeInterval = 1_000
   /// AndroidX's default motion duration (AnimationSpec.java:43).
   static let androidXDefaultMotionMilliseconds: TimeInterval = 300
@@ -40,7 +40,7 @@ enum AnimatorTestClock {
 /// AndroidX's `width-step100` oracle (Fixtures/size-animation): a 0 -> 16 width move over the
 /// default spec, starting on frame 3.
 enum WidthStep100Oracle {
-  static let target = AnimatorTestBounds.bounds(width: 16)
+  static let target = BoundsStateTestBounds.bounds(width: 16)
   /// Frame 4, one oracle step after the move starts.
   static let widthAfterOneStep: Float = 7.32
   /// Frame 5, two steps after.
@@ -57,7 +57,7 @@ enum WidthStep100Oracle {
 /// A host view that keeps the animation of the component it shows, as the UIKit and AppKit views
 /// do.
 final class AnimatedTestView {
-  var boundsState: NativeSwiftComponentBoundsState?
+  var boundsState = NativeSwiftComponentBoundsState()
 }
 
 /// A frame clock and the views laid out through it: the pure core as a host drives it.
@@ -74,7 +74,8 @@ struct AnimatedViews {
   /// Whether a later frame would advance a motion of a view laid out on the last frame.
   var needsNextFrame: Bool {
     laidOutViews.contains { view in
-      view.boundsState.map { $0.isMoving && clock.isCurrent(laidOutIn: $0.frameNumber) } ?? false
+      view.boundsState.isMoving
+        && view.boundsState.frameNumber.map { clock.isCurrent(laidOutIn: $0) } == true
     }
   }
 
@@ -88,29 +89,28 @@ struct AnimatedViews {
     inContainerShownAtOnce containerShownAtOnce: Bool = false
   ) -> NativeSwiftComponentBounds {
     if !laidOutViews.contains(where: { $0 === view }) { laidOutViews.append(view) }
-    view.boundsState = NativeSwiftComponentBoundsState.next(
-      after: view.boundsState, laidOut: component,
-      in: clock.frameForLayout(placesComponents: true), containerShownAtOnce: containerShownAtOnce)
-    return view.boundsState?.shownBounds ?? component.bounds
+    return view.boundsState.layOut(
+      component, in: clock.frameForLayout(placesComponents: true),
+      containerShownAtOnce: containerShownAtOnce)
   }
 
   /// Hides `view` in the current frame, through a pass that places nothing.
   mutating func hide(_ view: AnimatedTestView) {
-    view.boundsState?.hide(in: clock.frameForLayout(placesComponents: false))
+    view.boundsState.hide(in: clock.frameForLayout(placesComponents: false))
   }
 
   /// Whether `view` showed its laid-out bounds at once in the current frame.
   func isShownAtOnce(_ view: AnimatedTestView) -> Bool {
-    view.boundsState?.isShownAtOnce(in: clock.currentFrame) ?? false
+    view.boundsState.isShownAtOnce(in: clock.currentFrame)
   }
 }
 
-/// A host that lays one component out per frame through an animator.
+/// A host that lays one component out per frame through animated views.
 struct AnimatingHost {
   static let componentID = 10
   /// Another component of the same document, which some frames lay out instead.
   static let siblingID = 11
-  var animator = AnimatedViews()
+  var animatedViews = AnimatedViews()
   let spec: NativeSwiftAnimationSpec?
   let allowsAnimation: Bool
   let view = AnimatedTestView()
@@ -127,7 +127,7 @@ struct AnimatingHost {
     at timeSeconds: TimeInterval, layingOut bounds: NativeSwiftComponentBounds,
     allowsAnimation: Bool? = nil
   ) -> NativeSwiftComponentBounds {
-    animator.beginFrame(at: timeSeconds)
+    animatedViews.beginFrame(at: timeSeconds)
     return layOutAgain(bounds: bounds, allowsAnimation: allowsAnimation)
   }
 
@@ -137,7 +137,7 @@ struct AnimatingHost {
   mutating func layOutAgain(
     bounds: NativeSwiftComponentBounds, allowsAnimation: Bool? = nil
   ) -> NativeSwiftComponentBounds {
-    animator.layOut(
+    animatedViews.layOut(
       NativeSwiftLaidOutComponent(
         componentID: Self.componentID, bounds: bounds, isHidden: false, animationSpecID: nil,
         animationSpec: spec, allowsAnimation: allowsAnimation ?? self.allowsAnimation),
@@ -153,10 +153,10 @@ struct AnimatingHost {
 
   /// Starts a frame that lays out a sibling but not this component, as when it is gone or hidden.
   mutating func layOutOnlyAnotherComponent(at timeSeconds: TimeInterval) {
-    animator.beginFrame(at: timeSeconds)
-    _ = animator.layOut(
+    animatedViews.beginFrame(at: timeSeconds)
+    _ = animatedViews.layOut(
       NativeSwiftLaidOutComponent(
-        componentID: Self.siblingID, bounds: AnimatorTestBounds.empty, isHidden: false,
+        componentID: Self.siblingID, bounds: BoundsStateTestBounds.empty, isHidden: false,
         animationSpecID: nil, animationSpec: spec),
       in: siblingView)
   }
@@ -173,7 +173,7 @@ struct AnimatingHost {
   @discardableResult
   mutating func change(
     from origin: NativeSwiftComponentBounds, to target: NativeSwiftComponentBounds,
-    at changeSeconds: TimeInterval = AnimatorTestClock.oracleStepSeconds
+    at changeSeconds: TimeInterval = BoundsStateTestClock.oracleStepSeconds
   ) -> NativeSwiftComponentBounds {
     frame(at: 0, layingOut: origin)
     return frame(at: changeSeconds, layingOut: target)
@@ -182,7 +182,7 @@ struct AnimatingHost {
 
 /// Two host views that both place `AnimatingHost.componentID`, as a document sharing an id does.
 struct TwoViewsSharingAComponent {
-  var animator = AnimatedViews()
+  var animatedViews = AnimatedViews()
   let firstView = AnimatedTestView()
   let secondView = AnimatedTestView()
 
@@ -191,7 +191,7 @@ struct TwoViewsSharingAComponent {
   mutating func layOut(
     _ bounds: NativeSwiftComponentBounds, inView view: AnimatedTestView
   ) -> NativeSwiftComponentBounds {
-    animator.layOut(
+    animatedViews.layOut(
       NativeSwiftLaidOutComponent(
         componentID: AnimatingHost.componentID, bounds: bounds, isHidden: false,
         animationSpecID: nil, animationSpec: nil),
@@ -203,7 +203,7 @@ struct TwoViewsSharingAComponent {
   mutating func frameInBothViews(
     at timeSeconds: TimeInterval, layingOut bounds: NativeSwiftComponentBounds
   ) -> [NativeSwiftComponentBounds] {
-    animator.beginFrame(at: timeSeconds)
+    animatedViews.beginFrame(at: timeSeconds)
     return [firstView, secondView].map { layOut(bounds, inView: $0) }
   }
 }

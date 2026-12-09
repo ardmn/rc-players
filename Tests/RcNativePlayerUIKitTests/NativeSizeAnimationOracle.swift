@@ -240,7 +240,7 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
   var isHidden = false
   var laidOutFrame: CGRect?
   var shownFrame: CGRect?
-  var boundsState: NativeSwiftComponentBoundsState?
+  var boundsState = NativeSwiftComponentBoundsState()
   var layoutAnimations: NativeLayoutAnimations?
 
   init(snapshot: NativeSwiftNodeSnapshot) {

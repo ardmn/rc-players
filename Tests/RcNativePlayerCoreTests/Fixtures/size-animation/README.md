@@ -78,8 +78,8 @@ frame	clockMs	paints	c10 x,y,w,h
 - `NativeSizeAnimationParityTests.swift`, `NativeSizeAnimationClockParityTests.swift`,
   `NativeSizeAnimationHostParityTests.swift` and `NativeLayoutAnimationsTests.swift` in the same
   directory replay them through the native player.
-- `Tests/RcNativePlayerCoreTests/NativeSwiftBoundsAnimatorTestSupport.swift` (`WidthStep100Oracle`)
-  holds values from `width-step100` (7.32 and 14.73) for the `NativeSwiftBoundsAnimator*Tests`.
+- `Tests/RcNativePlayerCoreTests/NativeSwiftComponentBoundsStateTestSupport.swift` (`WidthStep100Oracle`)
+  holds values from `width-step100` (7.32 and 14.73) for the `NativeSwiftComponentBoundsState*Tests`.
 
 ## How they were made
 

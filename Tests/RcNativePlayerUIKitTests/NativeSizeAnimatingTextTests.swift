@@ -213,7 +213,7 @@ import Testing
 }
 
 extension NativeSizeAnimatingText {
-  /// A box moved by `moveDistance` whose size came back through `Float`, as the bounds animator
+  /// A box moved by `moveDistance` whose size came back through `Float`, as the bounds state
   /// hands it back, from a width a `Float` does not hold exactly.
   fileprivate static func onlyMovedThroughAFloat() -> NativeSizeAnimatingText {
     let laidOut = CGRect(
