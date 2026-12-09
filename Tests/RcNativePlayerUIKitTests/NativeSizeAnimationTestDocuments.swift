@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import RcNativePlayerTestDocuments
+import Testing
 
 @_spi(LayoutAnimation) @testable import RcNativePlayerCore
 
@@ -124,7 +125,8 @@ enum NativeSizeAnimationTestDocuments {
         wire.canvas(id: measuredCanvasID, extent: Float(sizeAnimationDocumentSize.width)) {
           wire.u8(Op.drawTextOnCircle).int(circleTextID).float(circleCenter)
             .float(circleCenter).float(circle.radius).float(circle.startAngle)
-            .float(circle.warp).u8(0).u8(0)
+            .float(circle.warp).u8(NativeSwiftTextOnCircleAlignment.start)
+            .u8(NativeSwiftTextOnCirclePlacement.outside)
         }
       }
     }
@@ -141,7 +143,7 @@ enum NativeSizeAnimationTestDocuments {
     let session = try NativeSwiftDocumentSession.open(data: canvasWritingAMeasuredWidth(number))
     _ = try session.snapshot(measuredComponents: boxSize(width: initialMeasuredBoxWidth))
     let commands = try session.paintCommands(shownComponents: boxSize(width: shownWidth))
-    return commands[measuredCanvasID] ?? []
+    return try #require(commands[measuredCanvasID])
   }
 
   private static func operation(_ floatOperator: Int) -> NativeTestDocuments.FloatWord {
