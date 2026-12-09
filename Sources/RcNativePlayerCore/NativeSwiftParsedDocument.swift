@@ -31,18 +31,77 @@ enum ParsedResolutionStep {
   case timeAttribute(ParsedTimeAttribute)
   case matrixVectorMath(ParsedMatrixVectorMath)
 
-  /// A visitor over the numeric ids the step writes, so the decode-time scan allocates nothing.
-  func forEachNumericOutputID(_ body: (Int) -> Void) {
+  /// A visitor over the ids the step writes; `isNumeric` is false for a colour or a text. A data-map
+  /// lookup counts as numeric: only its entry, picked at run time, says which it writes.
+  func forEachOutputID(_ body: (_ id: Int, _ isNumeric: Bool) -> Void) {
     switch self {
-    case .floatExpression(let expression): body(expression.id)
-    case .integerExpression(let outputID, _), .imageSize(let outputID, _): body(outputID)
-    case .colorAttribute(let attribute): body(attribute.outputID)
-    case .idLookup(let lookup): body(lookup.outputID)
-    case .dataMapLookup(let lookup): body(lookup.outputID)
-    case .textLength(let length): body(length.outputID)
-    case .timeAttribute(let attribute): body(attribute.outputID)
-    case .matrixVectorMath(let operation): operation.outputIDs.forEach(body)
-    case .colorExpression, .colorTheme, .text: break
+    case .floatExpression(let expression): body(expression.id, true)
+    case .integerExpression(let outputID, _), .imageSize(let outputID, _): body(outputID, true)
+    case .colorExpression(let expression): body(expression.outputID, false)
+    case .colorTheme(let outputID, _, _): body(outputID, false)
+    case .colorAttribute(let attribute): body(attribute.outputID, true)
+    case .idLookup(let lookup): body(lookup.outputID, true)
+    case .dataMapLookup(let lookup): body(lookup.outputID, true)
+    case .text(let operation): body(operation.outputID, false)
+    case .textLength(let length): body(length.outputID, true)
+    case .timeAttribute(let attribute): body(attribute.outputID, true)
+    case .matrixVectorMath(let operation):
+      for outputID in operation.outputIDs { body(outputID, true) }
+    }
+  }
+
+  /// A visitor over the value ids the step reads as `applyStepAtShownSizes` runs it.
+  func forEachInputID(
+    idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression],
+    dataMaps: [Int: [String: (type: Int, valueID: Int)]], _ body: (Int) -> Void
+  ) {
+    func words(_ floatWords: [UInt32]) {
+      for floatWord in floatWords {
+        if let inputID = NativeSwiftFloatExpression.referenceID(floatWord) { body(inputID) }
+      }
+    }
+    switch self {
+    case .floatExpression(let expression):
+      // An animated float writes its eased value there, which no input moves.
+      if expression.animationWords == nil { words(expression.words) }
+    case .integerExpression(_, let expression):
+      _ = NativeSwiftIntegerExpression.references(
+        where: {
+          body($0)
+          return false
+        }, mask: expression.mask, tokens: expression.tokens)
+    case .colorExpression(let expression):
+      typealias Mode = NativeSwiftColorExpressionMode
+      words(expression.floatWords)
+      let mode = expression.modeAndAlpha & 0xff
+      if (Mode.colorColorInterpolate...Mode.idIDInterpolate).contains(mode) {
+        if mode & Mode.idColorInterpolate != 0 { body(expression.first) }
+        if mode & Mode.colorIDInterpolate != 0 { body(expression.second) }
+      }
+    case .colorAttribute(let attribute): body(attribute.colorID)
+    case .idLookup(let lookup): words([lookup.index])
+    case .dataMapLookup(let lookup):
+      body(lookup.keyTextID)
+      // The key picks the entry at run time, so every entry's value is read.
+      if let entries = dataMaps[lookup.mapID]?.values {
+        for entry in entries { body(entry.valueID) }
+      }
+    case .text(let operation):
+      operation.textInputs(idLists: idLists).forEach(body)
+      switch operation {
+      case .fromFloat(let conversion): words([conversion.value])
+      case .lookupInt(let lookup): body(lookup.indexID)
+      case .lookup(let lookup): words([lookup.index])
+      case .transform(let transform), .subtext(let transform):
+        words([transform.start, transform.length])
+      case .merge: break
+      }
+    case .textLength(let length): body(length.textID)
+    case .matrixVectorMath(let operation):
+      words(operation.inputWords)
+      if let matrix = matrices[operation.matrixID] { words(matrix.words) }
+    // A time attribute reads longs and the clock, which no step writes.
+    case .colorTheme, .imageSize, .timeAttribute: break
     }
   }
 
@@ -57,7 +116,9 @@ enum ParsedResolutionStep {
     var lastWriterIndex: [Int: Int] = [:]
     lastWriterIndex.reserveCapacity(steps.count)
     for (index, step) in steps.enumerated() {
-      step.forEachNumericOutputID { lastWriterIndex[$0] = index }
+      step.forEachOutputID { outputID, isNumeric in
+        if isNumeric { lastWriterIndex[outputID] = index }
+      }
     }
     let floatExpressions = steps.enumerated().lazy.compactMap { index, step in
       if case .floatExpression(let expression) = step { (index, expression) } else { nil }
@@ -67,6 +128,70 @@ enum ParsedResolutionStep {
         lastWriterIndex[id].map { $0 >= index } ?? false
       }
     }
+  }
+}
+
+/// What `paintCommands` reruns at shown sizes, as AndroidX re-evaluates only dirty operations
+/// (eea249910d72 CoreDocument.java:2298-2308).
+struct ParsedComponentPaintPlan {
+  /// The steps reading a reached value, and every writer of one so the last writer still wins, in
+  /// wire order; empty when no canvas reads a reached value.
+  let steps: [ParsedResolutionStep]
+  /// The canvases whose commands read a reached value.
+  let nodes: [ParsedNode]
+  /// The component ids of `nodes`.
+  let nodeIDs: Set<Int>
+  /// The ids the pass writes, the bindings' and the steps' outputs, so it restores only those.
+  let writtenIDs: [Int]
+
+  init(
+    componentValues: [ParsedComponentValue], steps: [ParsedResolutionStep],
+    reaching reached: Set<Int>, canvases nodes: [ParsedNode]
+  ) {
+    self.nodes = nodes
+    nodeIDs = Set(nodes.map(\.componentID))
+    guard !nodes.isEmpty else {
+      self.steps = []
+      writtenIDs = []
+      return
+    }
+    // A step reading a reached id writes one, so this keeps the readers as well as the writers.
+    self.steps = steps.filter { step in
+      var writesReached = false
+      step.forEachOutputID { outputID, _ in
+        writesReached = writesReached || reached.contains(outputID)
+      }
+      return writesReached
+    }
+    var written = Set(componentValues.map(\.valueID))
+    for step in self.steps { step.forEachOutputID { outputID, _ in written.insert(outputID) } }
+    writtenIDs = Array(written)
+  }
+
+  /// The ids a ComponentValue moves: its own, and the outputs of every step reading a moved id.
+  /// O(steps + reads).
+  static func reachedValueIDs(
+    componentValues: [ParsedComponentValue], steps: [ParsedResolutionStep],
+    idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression],
+    dataMaps: [Int: [String: (type: Int, valueID: Int)]]
+  ) -> Set<Int> {
+    var reached = Set(componentValues.map(\.valueID))
+    guard !reached.isEmpty else { return [] }
+    var readersByInputID: [Int: [Int]] = [:]
+    for (index, step) in steps.enumerated() {
+      step.forEachInputID(idLists: idLists, matrices: matrices, dataMaps: dataMaps) {
+        readersByInputID[$0, default: []].append(index)
+      }
+    }
+    var pendingIDs = Array(reached)
+    while let valueID = pendingIDs.popLast() {
+      for reader in readersByInputID.removeValue(forKey: valueID) ?? [] {
+        steps[reader].forEachOutputID { outputID, _ in
+          if reached.insert(outputID).inserted { pendingIDs.append(outputID) }
+        }
+      }
+    }
+    return reached
   }
 }
 
@@ -169,9 +294,8 @@ struct ParsedDocument {
   /// Whether a layout word reads a component-value output, so writing one invalidates subtree
   /// estimates (see `publishComponentValues`).
   let layoutReadsComponentValues: Bool
-  /// The canvases whose commands read a value, so their paint can see a shown ComponentValue.
-  let componentPaintNodes: [ParsedNode]
-  let componentPaintNodeIDs: Set<Int>
+  /// What `paintCommands` reruns and repaints when a component shows another size.
+  let componentPaintPlan: ParsedComponentPaintPlan
 }
 
 struct ParsedDynamicFloatList {

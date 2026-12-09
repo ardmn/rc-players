@@ -187,11 +187,8 @@ extension NativeSwiftDocumentSession {
     _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true
   ) throws {
     guard !overriddenFloats.contains(expression.id) else { return }
-    let resolved = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
-    if resolveAnimatedValues, expression.animationWords != nil {
-      easedAnimatedFloats[expression.id] = resolved
-    }
-    setFloat(expression.id, resolved)
+    setFloat(
+      expression.id, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
   }
 
   /// A step of `paintCommands`' pass. An animated float writes its eased value, as its clock must
@@ -202,7 +199,9 @@ extension NativeSwiftDocumentSession {
       try? applyStep(step, resolveAnimatedValues: false)
       return
     }
-    if !overriddenFloats.contains(expression.id), let eased = easedAnimatedFloats[expression.id] {
+    if !overriddenFloats.contains(expression.id),
+      let eased = floatAnimationRuntimes[expression.id]?.lastEasedValue
+    {
       setFloat(expression.id, eased)
     }
   }
@@ -282,7 +281,7 @@ extension NativeSwiftDocumentSession {
       let measuredSize = measuredComponents[binding.componentID].map {
         isWidth ? $0.width : $0.height
       }
-      if let measuredSize, measuredSize.isFinite, measuredSize >= 0 {
+      if let measuredSize, Self.isSize(measuredSize) {
         // A non-finite or negative measurement would stick in the live store, so it is ignored.
         componentSize = measuredSize
       } else if let node = document.nodes[binding.componentID] {
@@ -300,6 +299,9 @@ extension NativeSwiftDocumentSession {
     }
     return changed
   }
+
+  /// Whether a measured dimension is finite and not negative.
+  static func isSize(_ dimension: Float) -> Bool { dimension.isFinite && dimension >= 0 }
 
   private func resolvedMatrix(_ id: Int, values: [Int: Float]) -> [Float]? {
     if let constant = document.matrixConstants[id] {

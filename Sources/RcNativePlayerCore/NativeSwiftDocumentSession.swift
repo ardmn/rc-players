@@ -71,8 +71,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// The host's last measured sizes of bound components, used by probes over the estimate.
   var lastMeasuredComponents: [Int: NativeSwiftMeasuredSize] = [:]
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
-  /// Each animated float's eased value from its last resolution, which `paintCommands` replays.
-  var easedAnimatedFloats: [Int: Float] = [:]
   var particleSystems: [Int: NativeSwiftParticleSystemRuntime] = [:]
   /// AndroidX's per-impulse "first frame in the window" bit, and each impulse's phase at the frame
   /// last advanced to.
@@ -247,7 +245,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
     floatAnimationRuntimes = other.floatAnimationRuntimes.mapValues { $0.detachedCopy() }
-    easedAnimatedFloats = other.easedAnimatedFloats
     particleSystems = other.particleSystems.mapValues { $0.detachedCopy() }
     impulseInitialPass = other.impulseInitialPass
     requestedTheme = other.requestedTheme
@@ -438,43 +435,64 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return snapshot
   }
 
-  /// True only when a canvas can observe a component's animated dimensions.
+  /// The canvases `paintCommands` repaints: those whose commands read a value a component's
+  /// width or height reaches.
   @_spi(LayoutAnimation) public var componentSizePaintIDs: Set<Int> {
-    document.componentPaintNodeIDs
+    document.componentPaintPlan.nodeIDs
   }
 
   /// Each `componentSizePaintIDs` canvas's paint with `shownComponents` laid out, [:] if none moved,
-  /// as AndroidX eea249910d72 paints (Component.java:842-845, CoreDocument.java:2298-2308).
+  /// as AndroidX eea249910d72 paints (Component.java:842-845, CoreDocument.java:2298-2308). A shown
+  /// dimension that is not a size keeps the laid-out one.
   @_spi(LayoutAnimation) public func paintCommands(
     shownComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> [Int: [NativeSwiftDrawCommandSnapshot]] {
-    guard !shownComponents.isEmpty, !componentSizePaintIDs.isEmpty else { return [:] }
+    let plan = document.componentPaintPlan
+    guard !shownComponents.isEmpty, !plan.nodes.isEmpty else { return [:] }
     stateLock.lock()
     defer { stateLock.unlock() }
 
     // Paint must not become the next layout's inputs or move a settle, text reset or system-id
-    // claim. The tables are copy-on-write, so only those the pass writes are copied.
-    let laidOutValues = (floats, integers, colors, texts)
+    // claim. Saving whole tables would copy them on the first write: O(values) per frame.
+    let laidOutValues = plan.writtenIDs.map { (floats[$0], integers[$0], colors[$0], texts[$0]) }
     let textWrites = textIDsWrittenSinceFrameStart
     let claims = claimedSystemIDs
     let settles = scrollSettles
     defer {
-      (floats, integers, colors, texts) = laidOutValues
+      for (valueID, laidOut) in zip(plan.writtenIDs, laidOutValues) {
+        (floats[valueID], integers[valueID], colors[valueID], texts[valueID]) = laidOut
+      }
       textIDsWrittenSinceFrameStart = textWrites
       claimedSystemIDs = claims
       scrollSettles = settles
     }
 
-    let shownMeasurements = lastMeasuredComponents.merging(shownComponents) { _, shown in shown }
+    let shownMeasurements = lastMeasuredComponents.merging(
+      shownComponents.map { componentID, shown in
+        (componentID, Self.measurement(shown, else: lastMeasuredComponents[componentID]))
+      }
+    ) { _, shown in shown }
     guard publishComponentValues(shownMeasurements) else { return [:] }
-    for step in document.resolutionSteps { applyStepAtShownSizes(step) }
+    for step in plan.steps { applyStepAtShownSizes(step) }
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
-    result.reserveCapacity(document.componentPaintNodes.count)
-    for node in document.componentPaintNodes {
+    result.reserveCapacity(plan.nodes.count)
+    for node in plan.nodes {
       result[node.componentID] = try resolvedPaintCommands(
         of: node, values: floats, colors: colors)
     }
     return result
+  }
+
+  /// `shown`, with each dimension that is not a size taken from `laidOut` when there is one.
+  private static func measurement(
+    _ shown: NativeSwiftMeasuredSize, else laidOut: NativeSwiftMeasuredSize?
+  ) -> NativeSwiftMeasuredSize {
+    func dimension(_ shown: Float, _ laidOut: Float?) -> Float {
+      isSize(shown) ? shown : laidOut ?? shown
+    }
+    return NativeSwiftMeasuredSize(
+      width: dimension(shown.width, laidOut?.width),
+      height: dimension(shown.height, laidOut?.height), scroll: shown.scroll)
   }
 
   /// AndroidX `ImpulseOperation`: waiting before the window, initializing on the first frame inside

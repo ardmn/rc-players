@@ -17,22 +17,54 @@ import Testing
     NativeSwiftMeasuredSize(width: shownWidth, height: laidOut.height)
   }
 
-  /// A session over `values`, then a root holding the box and a canvas of `draws`, resolved once
-  /// with the box at `laidOut` size.
-  private static func laidOutSession(
+  /// A second canvas, beside the one drawing the box's width.
+  private static let neighbourCanvasID = 17
+
+  /// A session and the snapshot it laid out.
+  private struct LaidOut {
+    let session: NativeSwiftDocumentSession
+    let snapshot: NativeSwiftDocumentSnapshot
+
+    /// The commands the snapshot drew in canvas `componentID`.
+    func commands(of componentID: Int) throws -> [NativeSwiftDrawCommandSnapshot] {
+      try #require(snapshot.root.children.first { $0.componentID == componentID }).commands
+    }
+
+    /// What a host draws in canvas `componentID` with the box at `size`: the paint pass's commands,
+    /// else the laid-out ones.
+    func hostPaint(
+      of componentID: Int, boxAt size: NativeSwiftMeasuredSize
+    ) throws -> [NativeSwiftDrawCommandSnapshot] {
+      let shownPaint = try session.paintCommands(shownComponents: [boxID: size])
+      return try shownPaint[componentID] ?? commands(of: componentID)
+    }
+  }
+
+  /// A session over `values`, then a root holding the box, a canvas of `draws` and, when given, a
+  /// neighbour canvas, resolved once with the box at `boxSize`.
+  private static func laidOut(
     boxSize: NativeSwiftMeasuredSize = laidOut, values: (Writer) -> Void,
-    canvas draws: (Writer) -> Void
-  ) throws -> NativeSwiftDocumentSession {
+    canvas draws: (Writer) -> Void, neighbour: ((Writer) -> Void)? = nil
+  ) throws -> LaidOut {
     let session = try NativeSwiftDocumentSession.open(
       data: ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
         values(document)
         document.root { root in
           root.box(componentID: boxID)
           root.canvas(componentID: canvasID, draws)
+          if let neighbour { root.canvas(componentID: neighbourCanvasID, neighbour) }
         }
       })
-    _ = try session.snapshot(measuredComponents: [boxID: boxSize])
-    return session
+    let snapshot = try session.snapshot(measuredComponents: [boxID: boxSize])
+    return LaidOut(session: session, snapshot: snapshot)
+  }
+
+  /// `laidOut`'s session.
+  private static func laidOutSession(
+    boxSize: NativeSwiftMeasuredSize = laidOut, values: (Writer) -> Void,
+    canvas draws: (Writer) -> Void
+  ) throws -> NativeSwiftDocumentSession {
+    try laidOut(boxSize: boxSize, values: values, canvas: draws).session
   }
 
   /// The canvas commands `paintCommands` gives with the box at `size`.
@@ -242,6 +274,62 @@ import Testing
     #expect(later.drawnWidths == [tweenedWidth(at: threeQuartersFraction), grownBox.width])
   }
 
+  /// Where a counter no size reaches is drawn: beside the width's canvas, or in it.
+  enum CounterCanvas: CaseIterable { case neighbour, widthCanvas }
+
+  @Test(arguments: CounterCanvas.allCases)
+  func aStepThatReadsItsOwnOutputButNoSizeKeepsItsLaidOutValue(drawnIn: CounterCanvas) throws {
+    let counterID = 76
+    let drawsCounter: (Writer) -> Void = { $0.drawRect(widthFrom: counterID) }
+    let laidOut = try Self.laidOut(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.floatExpression(counterID, [.variable(counterID), .literal(1), .add])
+      },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: Self.boxWidthID)
+        if drawnIn == .widthCanvas { drawsCounter(canvas) }
+      },
+      neighbour: drawnIn == .neighbour ? drawsCounter : nil)
+    let counterCanvasID = drawnIn == .neighbour ? Self.neighbourCanvasID : Self.canvasID
+    let laidOutCounter = try #require(Self.rectWidths(laidOut.commands(of: counterCanvasID)).last)
+
+    let paint = try laidOut.hostPaint(of: counterCanvasID, boxAt: Self.shown)
+
+    #expect(Self.rectWidths(paint).last == laidOutCounter)
+  }
+
+  @Test func aCanvasReadingOnlyValuesNoSizeReachesIsNotRepainted() throws {
+    let unrelatedID = 77
+    let unrelatedConstantID = 78
+    let laidOut = try Self.laidOut(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.floatConstant(unrelatedConstantID, Self.laidOut.width)
+        document.floatExpression(
+          unrelatedID, [.variable(unrelatedConstantID), .literal(2), .multiply])
+      },
+      canvas: { $0.drawRect(widthFrom: Self.boxWidthID) },
+      neighbour: { $0.drawRect(widthFrom: unrelatedID) })
+
+    let paint = try laidOut.session.paintCommands(shownComponents: [Self.boxID: Self.shown])
+
+    #expect(laidOut.session.componentSizePaintIDs == [Self.canvasID])
+    #expect(paint.keys.sorted() == [Self.canvasID])
+  }
+
+  @Test(arguments: [Float.nan, -shownWidth, .infinity])
+  func aShownWidthThatIsNoSizeKeepsTheLaidOutPaint(shownWidth: Float) throws {
+    let laidOut = try Self.laidOut(
+      values: { $0.componentWidth(of: Self.boxID, into: Self.boxWidthID) },
+      canvas: { $0.drawRect(widthFrom: Self.boxWidthID) })
+    let shownBox = NativeSwiftMeasuredSize(width: shownWidth, height: Self.laidOut.height)
+
+    let paint = try laidOut.hostPaint(of: Self.canvasID, boxAt: shownBox)
+
+    #expect(Self.rectWidths(paint) == [Self.laidOut.width])
+  }
+
   /// A float a document action wrote, plain or animated.
   enum OverriddenFloat: CaseIterable { case plain, animated }
 
@@ -266,9 +354,11 @@ import Testing
       })
     _ = try session.snapshot(measuredComponents: [Self.boxID: Self.laidOut])
     _ = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
-    _ = try session.snapshot(measuredComponents: [Self.boxID: Self.laidOut])
+    let laidOut = LaidOut(
+      session: session,
+      snapshot: try session.snapshot(measuredComponents: [Self.boxID: Self.laidOut]))
 
-    let paint = try Self.shownPaint(session)
+    let paint = try laidOut.hostPaint(of: Self.canvasID, boxAt: Self.shown)
 
     #expect(Self.rectWidths(paint) == [written])
   }
