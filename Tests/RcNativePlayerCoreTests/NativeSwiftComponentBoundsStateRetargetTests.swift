@@ -66,9 +66,9 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A retarget to exactly the bounds shown leaves nothing to move: it shows them and asks for no
-  /// frame, since frame demand means a later frame would show something else (design 4.3, 4.5).
-  @Test func aRetargetToTheShownBoundsAsksForNoFrame() {
+  /// After the clock went back, a retarget to exactly the bounds shown leaves nothing to move, so it
+  /// asks for no frame (design 4.3, 4.5).
+  @Test func aRetargetToTheShownBoundsAfterTheClockWentBackAsksForNoFrame() {
     var host = AnimatingHost()
     let shownBeforeClockWentBack = host.showOneStepOfALaterWidthOracleMove()
 
@@ -78,9 +78,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A retarget carrying another spec runs for the new spec's motion duration from the retarget,
-  /// as AndroidX restarts the geometry track with the new spec (ComponentAnimation.java:347-358 at
-  /// 74b0bdd7c411; design decision 1).
+  /// A retarget with another spec runs for the new spec's duration from the retarget (design
+  /// decision 1; ComponentAnimation.java:347-358@74b0bdd7c411).
   @Test func aRetargetWithAnotherSpecRunsForTheNewSpecsDuration() {
     let longMotionMillis: Float = 1_000
     let retargetSeconds = Clock.oracleStepSeconds
@@ -102,9 +101,21 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A change laid out while the host clock is not a number does not move until a frame with a
-  /// numeric time, then plays `width-step100` from there (oracle parity test
-  /// `aHostClockThatIsNotANumberHoldsAChangeUntilItIsOne`).
+  /// A running motion retargeted with a 0 ms spec shows the new target at once and asks for no
+  /// frames (design 4.3: a restart over 0 ms gives no motion).
+  @Test func aRetargetWithAZeroDurationSpecShowsTheNewTargetAtOnce() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
+    host.spec = .motion(durationMillis: 0)
+
+    let retargetFrame = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wider)
+
+    #expect(retargetFrame == Bounds.wider)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
+  }
+
+  /// A change laid out on a non-numeric clock waits for a numeric frame, then plays `width-step100`
+  /// (oracle parity test `aHostClockThatIsNotANumberHoldsAChangeUntilItIsOne`).
   @Test func aChangeLaidOutOnANonNumericClockStartsOnTheNextNumericFrame() {
     let numericAgainSeconds = Clock.laterMotionStartSeconds + Clock.oracleStepSeconds
     var host = AnimatingHost()

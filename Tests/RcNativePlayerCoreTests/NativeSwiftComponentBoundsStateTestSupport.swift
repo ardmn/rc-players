@@ -10,7 +10,7 @@ enum BoundsStateTestBounds {
   static let zeroWidth = bounds(width: 0)
   /// `wide` with no height, for the height counterparts of width rules.
   static let zeroHeight = NativeSwiftComponentBounds(x: 0, y: 0, width: wide.width, height: 0)
-  /// Bounds no width-only test reads; a sibling laid out instead of the tested component.
+  /// No width and no height: a zero-area origin, and a sibling's default bounds.
   static let empty = NativeSwiftComponentBounds(x: 0, y: 0, width: 0, height: 0)
 
   /// Any height: the tests move widths only.
@@ -131,13 +131,18 @@ struct AnimatingHost {
   var animatedViews = AnimatedViews()
   /// The spec each layout carries; a test may change it between frames.
   var spec: NativeSwiftAnimationSpec?
+  /// The spec id each layout carries; `NativeSwiftAnimationSpec.disabledID` never animates.
+  let animationSpecID: Int?
   let allowsAnimation: Bool
   let view = AnimatedTestView()
   /// The view of `siblingID`.
   let siblingView = AnimatedTestView()
 
-  init(spec: NativeSwiftAnimationSpec? = nil, allowsAnimation: Bool = true) {
+  init(
+    spec: NativeSwiftAnimationSpec? = nil, animationSpecID: Int? = nil, allowsAnimation: Bool = true
+  ) {
     self.spec = spec
+    self.animationSpecID = animationSpecID
     self.allowsAnimation = allowsAnimation
   }
 
@@ -159,8 +164,9 @@ struct AnimatingHost {
   ) -> NativeSwiftComponentBounds {
     animatedViews.layOut(
       NativeSwiftLaidOutComponent(
-        componentID: Self.componentID, bounds: bounds, isHidden: false, animationSpecID: nil,
-        animationSpec: spec, allowsAnimation: allowsAnimation ?? self.allowsAnimation),
+        componentID: Self.componentID, bounds: bounds, isHidden: false,
+        animationSpecID: animationSpecID, animationSpec: spec,
+        allowsAnimation: allowsAnimation ?? self.allowsAnimation),
       in: view)
   }
 

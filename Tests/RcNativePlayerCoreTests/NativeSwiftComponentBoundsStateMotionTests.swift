@@ -59,7 +59,7 @@ import Testing
     }
 
     let steps = zip(widths, widths.dropFirst()).map { $1 - $0 }
-    let largestStep = widthWrittenPerFrame + WidthStep100Oracle.printRounding
+    let largestStep = widthWrittenPerFrame + Self.floatRoundingTolerance
     #expect(steps.allSatisfy { $0 >= 0 && $0 <= largestStep }, "\(steps)")
   }
 
@@ -133,9 +133,8 @@ import Testing
     #expect(heights.last == Bounds.zeroHeight.height)
   }
 
-  /// An overshooting motion still runs past the point where its curve first reaches the target:
-  /// it ends when its time is up (design decision 2; AndroidX ends on eased progress instead,
-  /// `isDone`, AnimateMeasure.java:538-545, bug D43, CL 4474075).
+  /// An overshooting motion runs on past its target until its time is up (design decision 2;
+  /// AndroidX ends on eased progress, AnimateMeasure.java:538-545, bug D43, CL 4474075).
   @Test func anOvershootingAnimationRunsOnWhileItIsPastItsTarget() {
     // A fraction of the motion where `CUBIC_OVERSHOOT` (0.34, 1.56, 0.64, 1) is past 1.
     let overshootingFraction: TimeInterval = 0.7
@@ -165,6 +164,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
+  /// How far an eased step may exceed the written step: Float rounding only, far below a pixel.
+  private static let floatRoundingTolerance: Float = 1e-3
   /// A duration longer than the default motion, so a fraction of it is far from both ends.
   private static let longMotionMillis: Float = 1_000
   /// A visibility duration shorter than `longMotionMillis`, which must not end the motion.

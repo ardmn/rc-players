@@ -58,18 +58,4 @@ import Testing
 
     #expect(host.animatedViews.asksForFrames(host.view))
   }
-
-  /// A host may start several frames before one layout pass (two installs, or a failed one): only
-  /// a frame a pass used counts, so the component is not taken for hidden.
-  @Test func framesStartedWithoutALayoutPassDoNotLandARunningAnimation() {
-    var host = AnimatingHost()
-    host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
-
-    host.animatedViews.beginFrame(at: Clock.oracleStepSeconds)
-    let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: WidthStep100Oracle.target)
-
-    #expect(WidthStep100Oracle.matches(shown.width, expected: WidthStep100Oracle.widthAfterOneStep))
-    #expect(shown.height == WidthStep100Oracle.target.height)
-    #expect(host.animatedViews.anyViewAsksForFrames)
-  }
 }

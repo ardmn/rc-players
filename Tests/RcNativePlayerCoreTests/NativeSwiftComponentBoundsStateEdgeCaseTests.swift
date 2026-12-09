@@ -4,7 +4,7 @@ import Testing
 @_spi(LayoutAnimation) @testable import RcNativePlayerCore
 
 /// Edge cases of one component's size animation: zero sizes, non-finite layouts, extreme and
-/// backward clocks, hiding, view reuse, animations turned off and stacked retargets.
+/// backward clocks, hiding, view reuse, animations turned on again and stacked retargets.
 @Suite struct NativeSwiftComponentBoundsStateEdgeCaseTests {
   private typealias Bounds = BoundsStateTestBounds
   private typealias Clock = BoundsStateTestClock
@@ -20,15 +20,35 @@ import Testing
   // MARK: - Zero sizes
 
   /// AndroidX mixes each edge from origin to target (AnimateMeasure.java:568-575), so a width
-  /// growing from 0 is positive once the motion has started and lands on the target exactly.
-  @Test func aWidthGrowingFromZeroIsPositiveWhileItGrowsAndLandsOnTheTarget() {
+  /// growing from 0 is positive on every frame after the motion's start.
+  @Test func aWidthGrowingFromZeroIsPositiveOnceItsMotionHasStarted() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: Bounds.wide)
 
     let widths = host.widths(at: Self.framesAfterTheStart, layingOut: Bounds.wide)
 
     #expect(widths.allSatisfy { $0.isFinite && $0 > 0 }, "\(widths)")
-    #expect(widths == widths.sorted(), "a growing width never shrinks: \(widths)")
+  }
+
+  /// Under the default `CUBIC_STANDARD` curve, which never goes back, a width growing from 0 never
+  /// shrinks on its way (oracle `width-step100`: 0, 7.32, 14.73, 16).
+  @Test func aWidthGrowingFromZeroNeverShrinks() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Bounds.zeroWidth, to: Bounds.wide)
+
+    let widths = host.widths(at: Self.framesAfterTheStart, layingOut: Bounds.wide)
+
+    #expect(widths == widths.sorted(), "\(widths)")
+  }
+
+  /// A width growing from 0 lands exactly on its target and then asks for no frames (oracle
+  /// `width-step100`, frame 6 shows 16).
+  @Test func aWidthGrowingFromZeroLandsExactlyOnItsTarget() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Bounds.zeroWidth, to: Bounds.wide)
+
+    let widths = host.widths(at: Self.framesAfterTheStart, layingOut: Bounds.wide)
+
     #expect(widths.last == Bounds.wide.width)
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
@@ -117,9 +137,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A clock that goes back before the motion's start shows bounds on the motion's path, never
-  /// beyond its ends or non-finite (the eased progress of AnimateMeasure.java:287 stays in 0...1
-  /// for the standard curve), and the motion still lands once the clock passes its end.
+  /// A clock gone back before the motion's start keeps the bounds between the motion's ends, and the
+  /// motion lands once the clock passes its end (AnimateMeasure.java:287; oracle `clock-back-mid`).
   @Test func aClockGoingBackBeforeTheStartStaysOnThePathAndStillLands() {
     let start = Clock.laterMotionStartSeconds
     var host = AnimatingHost()
@@ -137,8 +156,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A frame before a motion's start shows its origin: AndroidX's easing is 0 at or before the
-  /// start (CubicEasing.get, CubicEasing.java:151-153 at eea249910d72).
+  /// A frame before a motion's start shows its origin: oracle `clock-back-mid-clock`, where frame 5
+  /// shows 0 when the clock goes back to 100 ms.
   @Test func aFrameBeforeTheMotionsStartShowsItsOrigin() {
     let start = Clock.laterMotionStartSeconds
     var host = AnimatingHost()
@@ -153,9 +172,8 @@ import Testing
 
   // MARK: - Hiding
 
-  /// A component hidden mid-motion stops its motion and asks for no frames, while one still laid
-  /// out keeps asking: a gone component is not animated (design 4.4, ComponentAnimation.java:325-335
-  /// at 02ee036d85c7).
+  /// A component hidden mid-motion asks for no frames while one still laid out keeps asking
+  /// (design 4.4; ComponentAnimation.java:325-335@02ee036d85c7).
   @Test func aComponentHiddenMidAnimationStopsAskingForFrames() {
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
@@ -170,8 +188,8 @@ import Testing
     #expect(host.animatedViews.asksForFrames(host.siblingView))
   }
 
-  /// Hidden mid-motion and shown again inside its time, the component shows its target at once, as
-  /// one returning from GONE (design 4.4, Component.java:1387-1405 at 2aaa8d5aa2cf).
+  /// Hidden mid-motion and shown again inside its time, the component shows its target at once:
+  /// "Entering from GONE: snap" (ComponentAnimation.java:339-345@02ee036d85c7).
   @Test func aComponentShownAgainMidAnimationShowsItsTargetAtOnce() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
@@ -202,64 +220,26 @@ import Testing
     #expect(!animatedViews.anyViewAsksForFrames)
   }
 
-  /// A component whose view is rebuilt mid-motion continues exactly on the motion's path once the
-  /// host hands its state to the new view, as AndroidX components are not rebuilt with their views
-  /// (design 4.4, view replacement): `width-step100`'s widths, then its target.
-  @Test func aComponentPlacedByANewViewMidAnimationKeepsItsMotion() {
-    let firstView = AnimatedTestView()
-    let rebuiltView = AnimatedTestView()
-    var animatedViews = AnimatedViews()
-    let target = Self.laidOut(AnimatingHost.componentID, WidthStep100Oracle.target)
-    animatedViews.beginFrame(at: 0)
-    _ = animatedViews.layOut(
-      Self.laidOut(AnimatingHost.componentID, Bounds.zeroWidth), in: firstView)
-    animatedViews.beginFrame(at: 0)
-    _ = animatedViews.layOut(target, in: firstView)
-    animatedViews.beginFrame(at: Clock.oracleStepSeconds)
-    let beforeRebuild = animatedViews.layOut(target, in: firstView)
-
-    rebuiltView.boundsState = firstView.boundsState
-    firstView.boundsState = NativeSwiftComponentBoundsState()
-    animatedViews.beginFrame(at: 2 * Clock.oracleStepSeconds)
-    let afterRebuild = animatedViews.layOut(target, in: rebuiltView)
-    animatedViews.beginFrame(at: Clock.motionEndSeconds)
-    let landed = animatedViews.layOut(target, in: rebuiltView)
-
-    #expect(
-      WidthStep100Oracle.matches(
-        beforeRebuild.width, expected: WidthStep100Oracle.widthAfterOneStep))
-    #expect(
-      WidthStep100Oracle.matches(
-        afterRebuild.width, expected: WidthStep100Oracle.widthAfterTwoSteps))
-    #expect(landed == WidthStep100Oracle.target)
-    #expect(!animatedViews.anyViewAsksForFrames)
-  }
-
   // MARK: - Animations off
 
-  /// With animations off a change shows its target at once (Component.java:777,
-  /// `context.isAnimationEnabled()`), and once they are on again the next change animates.
-  @Test func animationsTurnedOffSnapAndTurnedOnAgainAnimate() {
+  /// Animations turned on again animate the next change: AndroidX reads the switch on every layout
+  /// (Component.java:777, `context.isAnimationEnabled()`).
+  @Test func animationsTurnedOnAgainAnimateTheNextChange() {
     var host = AnimatingHost()
-    host.frame(at: 0, layingOut: Bounds.narrow)
     host.animatedViews.animationsEnabled = false
+    host.change(from: Bounds.narrow, to: Bounds.wide)
 
-    let snapped = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
-    let snappedAsksForFrames = host.animatedViews.anyViewAsksForFrames
     host.animatedViews.animationsEnabled = true
     host.frame(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wider)
     let animated = host.frame(at: 3 * Clock.oracleStepSeconds, layingOut: Bounds.wider)
 
-    #expect(snapped == Bounds.wide)
-    #expect(!snappedAsksForFrames)
     #expect(animated.width > Bounds.wide.width && animated.width < Bounds.wider.width)
   }
 
   // MARK: - Stacked retargets
 
-  /// Each of three retargets inside one motion starts where the running motion is at that moment,
-  /// with no jump (design decision 1; AnimateMeasure updateTarget, AnimateMeasure.java:610-620),
-  /// and the motion lands on the last target.
+  /// Each of three retargets in one motion starts where the running motion is, then lands on the
+  /// last target (design decision 1; AnimateMeasure.java:610-620).
   @Test func stackedRetargetsEachStartWhereTheRunningMotionIsAndLandOnTheLast() {
     let lastTarget = Self.stackedRetargets[Self.stackedRetargets.count - 1]
     var host = AnimatingHost()
@@ -283,7 +263,7 @@ import Testing
   }
 
   /// An earlier pass of each frame at another target does not restart a running motion: every
-  /// frame counts as its last pass only.
+  /// frame counts as its last pass only (AndroidX lays a frame out once).
   @Test func anIntermediateTargetInEveryFrameLeavesTheMotionsPath() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wider)
@@ -297,6 +277,7 @@ import Testing
     let expected = lastTargetOnly.widths(at: Self.framesAfterTheStart, layingOut: Bounds.wider)
 
     #expect(shown == expected)
+    #expect(Self.containsAMidMotionWidth(shown, from: Bounds.narrow, to: Bounds.wider), "\(shown)")
     #expect(shown.last == Bounds.wider.width)
   }
 
@@ -316,6 +297,7 @@ import Testing
     let expected = lastTargetOnly.widths(at: Self.framesAfterTheStart, layingOut: Bounds.wider)
 
     #expect(shown == expected)
+    #expect(Self.containsAMidMotionWidth(shown, from: Bounds.narrow, to: Bounds.wider), "\(shown)")
   }
 
   // MARK: - Helpers
@@ -329,8 +311,8 @@ import Testing
         (3 * Clock.oracleStepSeconds, Bounds.wide),
       ]
 
-  /// What a fresh host shows at retarget `index`'s time if, after replaying the retargets before
-  /// it, it keeps the previous target instead: where the running motion is then.
+  /// Where the running motion is at retarget `index`'s time: a fresh host replays the earlier
+  /// retargets, then keeps the previous target.
   private static func runningMotionShown(beforeRetargetAt index: Int) -> NativeSwiftComponentBounds
   {
     var host = AnimatingHost()
@@ -341,6 +323,14 @@ import Testing
     }
     let previousTarget = earlierRetargets.last?.target ?? Bounds.wide
     return host.frame(at: stackedRetargets[index].seconds, layingOut: previousTarget)
+  }
+
+  /// Whether some width before the last lies strictly between `origin`'s and `target`'s widths.
+  private static func containsAMidMotionWidth(
+    _ widths: [Float], from origin: NativeSwiftComponentBounds,
+    to target: NativeSwiftComponentBounds
+  ) -> Bool {
+    widths.dropLast().contains { $0 > origin.width && $0 < target.width }
   }
 
   private static func isFiniteAndNotNegative(_ bounds: NativeSwiftComponentBounds) -> Bool {

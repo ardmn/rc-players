@@ -16,9 +16,8 @@ import Testing
     TimeInterval(step) * Clock.oracleStepSeconds
   }
 
-  /// A container that hides itself in its own layout (a collapsible row, an empty FitBox) shows at
-  /// once, so a child it places in that frame lands, as one returning from GONE (design 4.4,
-  /// Component.java:1387-1405 at 2aaa8d5aa2cf).
+  /// A child placed by a container that hid itself in its own layout lands, as under an ancestor
+  /// returning from GONE (design 4.4; Component.java:1387-1405@2aaa8d5aa2cf).
   @Test func theChildOfAContainerThatHidItselfShowsItsNewLayoutAtOnce() {
     var host = AnimatingHost()
     let child = AnimatedTestView()
@@ -34,9 +33,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A gone container its parent did not place in this frame shows at once too, so its children
-  /// land instead of animating invisibly and asking for frames (design 4.4, Component.java:1387-1405
-  /// at 2aaa8d5aa2cf).
+  /// A child of a gone container its parent did not place lands instead of animating invisibly
+  /// (design 4.4; Component.java:1387-1405@2aaa8d5aa2cf).
   @Test func theChildOfAContainerHiddenUnplacedShowsItsNewLayoutAtOnce() {
     var host = AnimatingHost()
     let child = AnimatedTestView()
@@ -51,8 +49,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A component hidden in a frame of its own shows its next layout at once, as one returning from
-  /// GONE (design 4.4, Component.java:1387-1405 at 2aaa8d5aa2cf).
+  /// A component hidden in a frame of its own shows its next layout at once: "Entering from GONE:
+  /// snap" (ComponentAnimation.java:339-345@02ee036d85c7).
   @Test func aComponentHiddenAfterItWasPlacedShowsAgainAtOnce() {
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
@@ -64,8 +62,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A component laid out hidden shows its next layout at once, as one returning from GONE
-  /// (Component.java:1387-1405 at 2aaa8d5aa2cf), even when its host never hid it separately.
+  /// A component laid out hidden shows its next layout at once: "Entering from GONE: snap"
+  /// (ComponentAnimation.java:339-345@02ee036d85c7).
   @Test func aComponentLaidOutHiddenShowsItsNextLayoutAtOnce() {
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
@@ -78,8 +76,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A later pass of the same frame hides a component an earlier pass laid out: its next frame's
-  /// layout shows at once, as one returning from GONE (design 4.4).
+  /// A component hidden by a later pass of its frame shows its next layout at once: "Entering from
+  /// GONE: snap" (ComponentAnimation.java:339-345@02ee036d85c7).
   @Test func aComponentHiddenByARepeatPassOfItsFrameShowsAgainAtOnce() {
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
@@ -92,9 +90,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A component a frame skipped without hiding it (its container was not laid out again) animates
-  /// its next change: only hiding makes it land, as AndroidX snaps only a component entering from
-  /// GONE (ComponentAnimation.java:316-345 at 02ee036d85c7).
+  /// A component a frame skipped without hiding it animates its next change: AndroidX snaps only one
+  /// entering from GONE (ComponentAnimation.java:316-345@02ee036d85c7).
   @Test func aComponentAFrameSkippedAnimatesItsNextChange() {
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)

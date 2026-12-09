@@ -9,7 +9,8 @@ import Testing
   private typealias Bounds = BoundsStateTestBounds
   private typealias Clock = BoundsStateTestClock
 
-  /// AndroidX lands a change without animating it when animations are off (Component.java:777).
+  /// With animations off a change shows on its own frame (Component.java:777; oracle
+  /// `anim-off-mid`, frame 9 shows the write of 100 at once).
   @Test func withAnimationsOffALaidOutChangeShowsOnItsOwnFrame() {
     var host = AnimatingHost()
     host.animatedViews.animationsEnabled = false
@@ -20,9 +21,9 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// Under Reduce Motion a change mid-animation shows at once. AndroidX would play the old motion
-  /// on (Component.java:776-821), but the platform setting wins.
-  @Test func withAnimationsOffAChangeMidAnimationShowsAtOnce() {
+  /// With animations off a new target mid-motion shows at once; AndroidX plays the old motion on
+  /// (Component.java:776-821) and no oracle covers this case.
+  @Test func withAnimationsOffANewTargetMidAnimationShowsAtOnce() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
     host.animatedViews.animationsEnabled = false
@@ -33,9 +34,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A change the component may not animate (a disabled spec, a LayoutCompute container) lets the
-  /// running motion play on to its old target, as AndroidX keeps applying its `AnimateMeasure`
-  /// (Component.java:776-821); the motion's end shows the new layout.
+  /// A LayoutCompute change that may not animate lets the running motion play on, then shows the
+  /// new layout (Component.java:776-821, AndroidX keeps applying its `AnimateMeasure`).
   @Test func aChangeTheComponentMayNotAnimatePlaysTheRunningMotionOn() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
@@ -54,8 +54,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// Turning animations off starts no new one (Component.java:777), but a running one plays to its
-  /// end, as AndroidX keeps applying its `AnimateMeasure`.
+  /// Turning animations off mid-motion lets the running motion play to its end: oracle
+  /// `anim-off-mid`, off before frame 4, still shows 7.32 there and lands on 16.
   @Test func withAnimationsOffARunningAnimationPlaysToItsEnd() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
@@ -116,6 +116,17 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
+  /// A disabled spec (id 0, `AnimationSpec.DISABLED`) shows a change on its own frame: oracle
+  /// `width-disabled-step100` goes from 0 straight to 16.
+  @Test func aDisabledSpecLandsAChangeWithoutAnimating() {
+    var host = AnimatingHost(animationSpecID: NativeSwiftAnimationSpec.disabledID)
+
+    let changeFrame = host.change(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
+
+    #expect(changeFrame == WidthStep100Oracle.target)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
+  }
+
   /// A LayoutCompute with `animateChanges == false` makes AndroidX skip the animation
   /// (`m.getAllowsAnimation()`, Component.java:779).
   @Test func aComputedLayoutThatDoesNotAnimateLandsOnItsOwnFrame() {
@@ -127,8 +138,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A host's own layout change (size, density, text size) lands at once, even mid-motion (design
-  /// 4.4, `hostChangedLayout`).
+  /// A host's own layout change (density, text size) lands at once, even mid-motion (design 4.4,
+  /// `hostChangedLayout`).
   @Test func aHostLayoutChangeLandsAtOnceEvenMidAnimation() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
@@ -154,8 +165,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A host change lands on the next pass that places components, even when a frame's only pass
-  /// placed nothing first (fix a0b888b3: a landing request is kept until it is applied).
+  /// A host change lands on the next pass that places components, even after a frame whose only
+  /// pass placed nothing (a landing request is kept until it is applied).
   @Test func aHostLayoutChangeSkipsAPassThatPlacesNothing() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
