@@ -8,7 +8,9 @@ enum BoundsStateTestBounds {
   static let wide = bounds(width: 50)
   static let wider = bounds(width: 100)
   static let zeroWidth = bounds(width: 0)
-  /// Bounds no width-only test reads; a sibling laid out instead of the tested component.
+  /// `wide` with no height, for the height counterparts of width rules.
+  static let zeroHeight = NativeSwiftComponentBounds(x: 0, y: 0, width: wide.width, height: 0)
+  /// No width and no height: a zero-area origin, and a sibling's default bounds.
   static let empty = NativeSwiftComponentBounds(x: 0, y: 0, width: 0, height: 0)
 
   /// Any height: the tests move widths only.
@@ -22,7 +24,7 @@ enum BoundsStateTestBounds {
 /// Frame times from the default spec's 300 ms motion and the AndroidX oracles' 100 ms clock step.
 enum BoundsStateTestClock {
   static let millisecondsPerSecond: TimeInterval = 1_000
-  /// AndroidX's default motion duration (AnimationSpec.java:43).
+  /// AndroidX's default motion duration (AnimationSpec.java:43@eea249910d72).
   static let androidXDefaultMotionMilliseconds: TimeInterval = 300
   /// A default motion started at 0 is done at this time.
   static let motionEndSeconds = androidXDefaultMotionMilliseconds / millisecondsPerSecond
@@ -71,11 +73,15 @@ struct AnimatedViews {
     set { clock.animationsEnabled = newValue }
   }
 
-  /// Whether a later frame would advance a motion of a view laid out on the last frame.
-  var needsNextFrame: Bool {
-    laidOutViews.contains { view in
-      view.boundsState.asksForFrames(on: clock)
-    }
+  /// Whether any view laid out so far asks for frames, by the core's own per-view answer; the
+  /// hosts' bookkeeping of moving views (NativeMovingLayoutViews) is tested with the hosts.
+  var anyViewAsksForFrames: Bool {
+    laidOutViews.contains(where: asksForFrames)
+  }
+
+  /// Whether a later frame would advance `view`'s motion, as its bounds state answers.
+  func asksForFrames(_ view: AnimatedTestView) -> Bool {
+    view.boundsState.asksForFrames(on: clock)
   }
 
   mutating func beginFrame(at timeSeconds: TimeInterval) { clock.beginFrame(at: timeSeconds) }
@@ -93,14 +99,25 @@ struct AnimatedViews {
       containerShownAtOnce: containerShownAtOnce)
   }
 
+  /// Runs a layout pass in the current frame that places no component, as an empty container's.
+  mutating func layOutNothing() {
+    _ = clock.frameForLayout(placesComponents: false)
+  }
+
   /// Hides `view` in the current frame, through a pass that places nothing.
   mutating func hide(_ view: AnimatedTestView) {
     view.boundsState.hide(in: clock.frameForLayout(placesComponents: false))
   }
 
-  /// Whether `view` showed its laid-out bounds at once in the current frame.
-  func isShownAtOnce(_ view: AnimatedTestView) -> Bool {
-    view.boundsState.isShownAtOnce(in: clock.currentFrame)
+  /// Lays `component` out in `child` of `container` in the current frame, telling it whether the
+  /// container showed its bounds at once, as the hosts' `place` does; returns what `child` shows.
+  mutating func layOut(
+    _ component: NativeSwiftLaidOutComponent, in child: AnimatedTestView,
+    ofContainer container: AnimatedTestView
+  ) -> NativeSwiftComponentBounds {
+    layOut(
+      component, in: child,
+      inContainerShownAtOnce: container.boundsState.isShownAtOnce(in: clock.currentFrame))
   }
 }
 
@@ -109,14 +126,23 @@ struct AnimatingHost {
   static let componentID = 10
   /// Another component of the same document, which some frames lay out instead.
   static let siblingID = 11
+  /// A component this one contains, in the tests where it is a container.
+  static let childID = 12
   var animatedViews = AnimatedViews()
-  let spec: NativeSwiftAnimationSpec?
+  /// The spec each layout carries; a test may change it between frames.
+  var spec: NativeSwiftAnimationSpec?
+  /// The spec id each layout carries; `NativeSwiftAnimationSpec.disabledID` never animates.
+  let animationSpecID: Int?
   let allowsAnimation: Bool
   let view = AnimatedTestView()
-  private let siblingView = AnimatedTestView()
+  /// The view of `siblingID`.
+  let siblingView = AnimatedTestView()
 
-  init(spec: NativeSwiftAnimationSpec? = nil, allowsAnimation: Bool = true) {
+  init(
+    spec: NativeSwiftAnimationSpec? = nil, animationSpecID: Int? = nil, allowsAnimation: Bool = true
+  ) {
     self.spec = spec
+    self.animationSpecID = animationSpecID
     self.allowsAnimation = allowsAnimation
   }
 
@@ -138,8 +164,9 @@ struct AnimatingHost {
   ) -> NativeSwiftComponentBounds {
     animatedViews.layOut(
       NativeSwiftLaidOutComponent(
-        componentID: Self.componentID, bounds: bounds, isHidden: false, animationSpecID: nil,
-        animationSpec: spec, allowsAnimation: allowsAnimation ?? self.allowsAnimation),
+        componentID: Self.componentID, bounds: bounds, isHidden: false,
+        animationSpecID: animationSpecID, animationSpec: spec,
+        allowsAnimation: allowsAnimation ?? self.allowsAnimation),
       in: view)
   }
 
@@ -150,14 +177,42 @@ struct AnimatingHost {
     timesSeconds.map { frame(at: $0, layingOut: bounds).width }
   }
 
-  /// Starts a frame that lays out a sibling but not this component, as when it is gone or hidden.
-  mutating func layOutOnlyAnotherComponent(at timeSeconds: TimeInterval) {
+  /// Starts a frame that lays out a sibling at `siblingBounds` but not this component, as when its
+  /// container was not laid out again.
+  mutating func layOutOnlyAnotherComponent(
+    at timeSeconds: TimeInterval,
+    siblingBounds: NativeSwiftComponentBounds = BoundsStateTestBounds.empty
+  ) {
     animatedViews.beginFrame(at: timeSeconds)
+    layOutSibling(at: siblingBounds)
+  }
+
+  /// Lays the sibling out at `bounds` in the current frame.
+  mutating func layOutSibling(at bounds: NativeSwiftComponentBounds) {
     _ = animatedViews.layOut(
       NativeSwiftLaidOutComponent(
-        componentID: Self.siblingID, bounds: BoundsStateTestBounds.empty, isHidden: false,
-        animationSpecID: nil, animationSpec: spec),
+        componentID: Self.siblingID, bounds: bounds, isHidden: false, animationSpecID: nil,
+        animationSpec: spec),
       in: siblingView)
+  }
+
+  /// Starts a frame at `timeSeconds` that hides the component and lays nothing out.
+  mutating func hideInANewFrame(at timeSeconds: TimeInterval) {
+    animatedViews.beginFrame(at: timeSeconds)
+    animatedViews.hide(view)
+  }
+
+  /// Lays out the child of this component at `bounds` in `child`, in the current frame, after this
+  /// component's own layout or hiding; returns what `child` shows.
+  @discardableResult
+  mutating func layOutChild(
+    _ child: AnimatedTestView, at bounds: NativeSwiftComponentBounds
+  ) -> NativeSwiftComponentBounds {
+    animatedViews.layOut(
+      NativeSwiftLaidOutComponent(
+        componentID: Self.childID, bounds: bounds, isHidden: false, animationSpecID: nil,
+        animationSpec: spec),
+      in: child, ofContainer: view)
   }
 
   /// Shows `origin`, then lays out `target` at time 0, which starts the animation from `origin`.

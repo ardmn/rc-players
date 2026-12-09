@@ -89,7 +89,6 @@ import Foundation
 
     if frameNumber != frame.number { placementAtFrameStart = placement }
     placement.motion = nil
-    placement.shownBounds = placement.laidOutBounds ?? placement.shownBounds
     placement.laidOutBounds = nil
     shownAtOnceFrameNumber = frame.number
     frameNumber = frame.number
