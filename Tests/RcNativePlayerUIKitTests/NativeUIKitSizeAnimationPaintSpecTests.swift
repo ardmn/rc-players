@@ -51,7 +51,7 @@
 
       let shown = player.shownBoxWidth
       try #require(Self.isMidMotion(shown), "the box shows \(String(describing: shown))")
-      let ink = try player.drawnInk()
+      let ink = try player.canvasInk()
       #expect(
         Self.inks(ink, width: shown),
         "inked \(String(describing: ink)), box \(String(describing: shown))")
@@ -67,7 +67,7 @@
       player.reducesMotion = { true }
       try await player.renderAndInstallFrame(atSeconds: 2 * Self.midMotionSeconds)
 
-      let ink = try player.drawnInk()
+      let ink = try player.canvasInk()
       #expect(try player.showsBoxWidth(Self.writtenWidth))
       #expect(Self.inks(ink, width: CGFloat(Self.writtenWidth)), "inked \(String(describing: ink))")
     }
@@ -83,7 +83,7 @@
       player.removeFromSuperview()
       player.layoutIfNeeded()
 
-      let ink = try player.drawnInk()
+      let ink = try player.canvasInk()
       #expect(try player.showsBoxWidth(Self.writtenWidth))
       #expect(Self.inks(ink, width: CGFloat(Self.writtenWidth)), "inked \(String(describing: ink))")
     }
@@ -100,7 +100,7 @@
       player.layoutIfNeeded()
 
       let shown = player.shownBoxWidth
-      let ink = try player.drawnInk()
+      let ink = try player.canvasInk()
       #expect(
         Self.inks(ink, width: shown),
         "inked \(String(describing: ink)), box \(String(describing: shown))")
@@ -137,9 +137,10 @@
       let textBox = try #require(player.componentView(showing: Documents.textID)?.frame)
       try #require(textBox.width > CGFloat(Documents.narrowerTextBoxWidth), "the box animates")
 
-      let ink = try #require(try player.drawnInk())
+      let text = try #require(player.componentView(showing: Documents.textID))
+      let ink = try #require(try text.drawnInk())
 
-      let inkStart = ink.minX - textBox.minX
+      let inkStart = ink.minX
       let expectedStart = run.runStart(textBox.width, ink.width)
       #expect(
         abs(inkStart - expectedStart) <= Self.sideBearingTolerance,
@@ -215,6 +216,14 @@
       wire.u8(Op.containerEnd)
       wire.u8(Op.containerEnd)
       return wire.data
+    }
+  }
+
+  extension RemoteComposeNativePlayerView {
+    /// The columns the canvas drawing the box's measured width inks, in its own coordinates.
+    func canvasInk() throws -> CGRect? {
+      try #require(componentView(showing: NativeSizeAnimationTestDocuments.measuredCanvasID))
+        .drawnInk()
     }
   }
 
