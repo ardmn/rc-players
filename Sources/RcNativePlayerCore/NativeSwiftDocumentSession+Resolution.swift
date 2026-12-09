@@ -192,8 +192,10 @@ extension NativeSwiftDocumentSession {
   }
 
   /// A step of `paintCommands`' pass. An animated float writes its eased value, as its clock must
-  /// not move. A step that fails at the shown size keeps its laid-out value: Swift refuses a
-  /// non-finite result where AndroidX stores it, and that must not drop the whole paint.
+  /// not move. A step that throws keeps its laid-out value: the frame's last pass ran it without
+  /// throwing (`resolveFrame` reruns a failed step and throws if it fails again), so the shown size
+  /// made it fail, as Swift refuses a non-finite result AndroidX stores; a host write since the
+  /// frame would make the next frame throw itself.
   func applyStepAtShownSizes(_ step: ParsedResolutionStep) {
     guard case .floatExpression(let expression) = step, expression.animationWords != nil else {
       try? applyStep(step, resolveAnimatedValues: false)
