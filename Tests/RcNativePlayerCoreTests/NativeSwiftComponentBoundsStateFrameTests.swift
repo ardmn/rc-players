@@ -8,19 +8,26 @@ import Testing
   private typealias Bounds = BoundsStateTestBounds
   private typealias Clock = BoundsStateTestClock
 
-  @Test func layingTheChangeFrameOutAgainKeepsItsMotion() {
+  /// A mid-motion frame laid out at another target, then again at the motion's target, keeps
+  /// `width-step100`'s path: the frame counts as its last pass (AndroidX lays a frame out once).
+  @Test func aFrameLaidOutAgainAtTheMotionsTargetKeepsItsPath() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
+    host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wider)
 
-    host.layOutAgain(bounds: WidthStep100Oracle.target)
-    let nextFrame = host.frame(at: Clock.oracleStepSeconds, layingOut: WidthStep100Oracle.target)
+    let laidOutAgain = host.layOutAgain(bounds: WidthStep100Oracle.target)
+    let nextFrame = host.frame(
+      at: 2 * Clock.oracleStepSeconds, layingOut: WidthStep100Oracle.target)
 
     #expect(
-      WidthStep100Oracle.matches(nextFrame.width, expected: WidthStep100Oracle.widthAfterOneStep))
-    #expect(host.animatedViews.needsNextFrame)
+      WidthStep100Oracle.matches(laidOutAgain.width, expected: WidthStep100Oracle.widthAfterOneStep)
+    )
+    #expect(
+      WidthStep100Oracle.matches(nextFrame.width, expected: WidthStep100Oracle.widthAfterTwoSteps))
+    #expect(host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A component's first layout shows at once (Component.java:776, `mFirstLayout`), and so does
+  /// A component's first layout shows at once (Component.java:776@eea249910d72), and so does
   /// another pass of that frame, which lays the same first frame out again.
   @Test func aFirstLayoutLaidOutAgainInItsFrameShowsTheNewLayoutAtOnce() {
     var host = AnimatingHost()
@@ -29,30 +36,19 @@ import Testing
     let shown = host.layOutAgain(bounds: Bounds.wide)
 
     #expect(shown == Bounds.wide)
-    #expect(!host.animatedViews.needsNextFrame)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  @Test func aFrameLaidOutAgainTakesItsNewLayoutInsteadOfAddingToTheOld() {
+  /// A running motion keeps asking for frames across frames in which nothing was laid out: the host
+  /// keeps installing frames while it moves (a frame without a full layout).
+  @Test func aRunningMotionKeepsAskingAcrossFramesWithNoLayoutPass() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
 
-    let shown = host.layOutAgain(bounds: Bounds.narrow)
+    for seconds in [Clock.oracleStepSeconds, 2 * Clock.oracleStepSeconds] {
+      host.animatedViews.beginFrame(at: seconds)
+    }
 
-    #expect(shown == Bounds.narrow)
-    #expect(!host.animatedViews.needsNextFrame)
-  }
-
-  /// A host may start several frames before one layout pass (two installs, or a failed one): only
-  /// a frame a pass used counts, so the component is not taken for hidden.
-  @Test func framesStartedWithoutALayoutPassDoNotLandARunningAnimation() {
-    var host = AnimatingHost()
-    host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
-
-    host.animatedViews.beginFrame(at: Clock.oracleStepSeconds)
-    let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: WidthStep100Oracle.target)
-
-    #expect(WidthStep100Oracle.matches(shown.width, expected: WidthStep100Oracle.widthAfterOneStep))
-    #expect(shown.height == WidthStep100Oracle.target.height)
-    #expect(host.animatedViews.needsNextFrame)
+    #expect(host.animatedViews.asksForFrames(host.view))
   }
 }
