@@ -67,7 +67,7 @@ enum SizeAnimationSpecDocuments {
 
   /// Any paint the canvas background is not: opaque red.
   static let canvasPaintColor = Int(Int32(bitPattern: 0xffff_0000))
-  static let canvasPaintRGB: (red: UInt8, green: UInt8, blue: UInt8) = (0xff, 0, 0)
+  static let canvasPaintRGB: (red: UInt8, green: UInt8, blue: UInt8) = (.max, .min, .min)
 
   /// `NativeSizeAnimationTestDocuments.boxInAFixedBoxBesideACanvas(initialWidth:)` with the
   /// canvas painting the box's measured width (or `literalRectangleWidth`, when given) in
@@ -129,7 +129,7 @@ enum SizeAnimationSpecDocuments {
   static func opaqueBlackPNG(side: Int) throws -> Data {
     let bytesPerPixel = 4
     let bitsPerComponent = 8
-    let opaqueBlackPixel: [UInt8] = [0, 0, 0, 0xff]
+    let opaqueBlackPixel: [UInt8] = [.min, .min, .min, .max]
     let pixels = Array(repeating: opaqueBlackPixel, count: side * side).flatMap { $0 }
     let provider = try #require(CGDataProvider(data: Data(pixels) as CFData))
     let image = try #require(
