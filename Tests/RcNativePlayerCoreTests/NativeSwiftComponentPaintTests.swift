@@ -245,7 +245,8 @@ import Testing
   }
 
   @Test func aPathPickedByTheWidthIsThePathOfTheShownWidth() throws {
-    let (laidOutEnd, shownEnd): (Float, Float) = (10, 30)
+    // Each path ends at the width that picks it.
+    let (laidOutEnd, shownEnd) = (Self.laidOut.width, Self.shownWidth)
     let session = try Self.laidOutSession(
       values: { document in
         document.componentWidth(of: Self.boxID, into: Self.boxWidthID)

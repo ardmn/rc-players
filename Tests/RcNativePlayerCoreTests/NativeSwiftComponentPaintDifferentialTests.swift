@@ -184,9 +184,9 @@ import Testing
 
   @Test(arguments: ParsedPaintInputSlot.allCases)
   func aWidthReadInEachPaintSlotRepaintsAsAFullResolution(slot: ParsedPaintInputSlot) throws {
-    let data = try #require(Self.slotDocuments[slot])
+    let slotDocument = try #require(Self.slotDocuments[slot])
 
-    let outcome = Self.compare(data)
+    let outcome = Self.compare(slotDocument)
 
     guard case .compared(let differences, let repaintedCanvases, _) = outcome else {
       Issue.record("\(outcome)")
@@ -345,15 +345,19 @@ import Testing
     let widthWord = FloatWord.variable(boxWidthID).wireWord
     let (noColorIDs, noStops) = (0, 0)
     let oneLiteralColor = 1
-    let sweepGradient = NativeSwiftPaintCommand.gradient | NativeSwiftPaintGradientKind.sweep << 16
+    /// A paint command word and a gradient's meta word carry their second field in the high half.
+    let highHalfShift = 16
+    let sweepGradient =
+      NativeSwiftPaintCommand.gradient | NativeSwiftPaintGradientKind.sweep << highHalfShift
+    let (opaqueBlack, opaqueWhite): (UInt32, UInt32) = (0xff00_0000, 0xffff_ffff)
     return [
       .geometry: syntheticDocument(values: { _ in }, draws: { $0.drawRect(widthFrom: boxWidthID) }),
       .paintScalars: syntheticDocument(
         values: { _ in }, draws: painted([NativeSwiftPaintCommand.strokeWidth, widthWord])),
       .paintColors: syntheticDocument(
         values: { document in
-          document.colorConstant(blackID, 0xff00_0000)
-          document.colorConstant(whiteID, 0xffff_ffff)
+          document.colorConstant(blackID, opaqueBlack)
+          document.colorConstant(whiteID, opaqueWhite)
           document.floatExpression(
             fractionID, [.variable(boxWidthID), .literal(fractionScale), .divide])
           document.colorInterpolation(
@@ -363,7 +367,7 @@ import Testing
       .gradient: syntheticDocument(
         values: { _ in },
         draws: painted([
-          sweepGradient, noColorIDs << 16 | oneLiteralColor, argbWord(anyColor), noStops,
+          sweepGradient, noColorIDs << highHalfShift | oneLiteralColor, argbWord(anyColor), noStops,
           widthWord, Writer.literal(0),
         ])),
       .shaderMatrix: syntheticDocument(
