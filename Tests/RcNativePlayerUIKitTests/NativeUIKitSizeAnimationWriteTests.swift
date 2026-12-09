@@ -1,6 +1,6 @@
 #if canImport(UIKit)
   import Foundation
-  import RcNativePlayerCore
+  @_spi(LayoutAnimation) import RcNativePlayerCore
   import RcNativePlayerTestDocuments
   import Testing
   import UIKit
@@ -99,6 +99,58 @@
       try await player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame)
       #expect(try drawnSize(of: canvas) == .zero)
       #expect(follower.bounds.width == 0)
+    }
+
+    @Test func aCircleTextAsLongAsTheCountedOneKeepsTheFramesAccounting() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.canvasWritingAMeasuredWidth(.width))
+      let canvas = try #require(player.componentView(showing: Documents.measuredCanvasID))
+      let threeDigitWidth: Float = 100
+
+      let sameDigits = try Documents.circleCommands(
+        .width, shownWidth: Documents.resizedMeasuredBoxSide)
+      let moreDigits = try Documents.circleCommands(.width, shownWidth: threeDigitWidth)
+
+      #expect(canvas.hasPaintCost(of: sameDigits, accountedIn: NativeFrameBudget()))
+      #expect(!canvas.hasPaintCost(of: moreDigits, accountedIn: NativeFrameBudget()))
+    }
+
+    @Test func aCircleTextLongerMidMotionThanTheCountedOneIsRefusedOverTheTextLimit()
+      async throws
+    {
+      let landedText = "0"
+      let peakDigits = 3
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.canvasWritingAMeasuredWidth(.peakingMidMotion),
+        executionLimits: try RemoteComposeNativeExecutionLimits(maximumTextBytes: peakDigits - 1))
+      let component = try #require(player.componentView(showing: Documents.measuredCanvasID))
+      let canvas = try #require(component.subviews.compactMap { $0 as? NativeCanvasView }.first)
+
+      try await player.writeHostValue(
+        Documents.resizedMeasuredBoxSide, named: Documents.measuredBoxWidthName)
+      try await player.renderAndInstallFrame(
+        atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+
+      #expect(circleText(of: canvas) == landedText)
+    }
+
+    @Test func aCircleTextAsLongAsTheCountedOneIsShownMidMotion() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.canvasWritingAMeasuredWidth(.width))
+      let box = try #require(player.componentView(showing: NativeTestDocuments.boxID))
+      let component = try #require(player.componentView(showing: Documents.measuredCanvasID))
+      let canvas = try #require(component.subviews.compactMap { $0 as? NativeCanvasView }.first)
+
+      try await player.writeHostValue(
+        Documents.resizedMeasuredBoxSide, named: Documents.measuredBoxWidthName)
+      try await player.renderAndInstallFrame(
+        atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+
+      #expect(circleText(of: canvas) == String(Int(box.bounds.width)))
+    }
+
+    private func circleText(of canvas: NativeCanvasView) -> String? {
+      canvas.commands.first { $0.kind == NativeSwiftDrawKind.textOnCircle }?.text
     }
 
     private func drawnSize(of canvas: NativeCanvasView) throws -> CGSize {

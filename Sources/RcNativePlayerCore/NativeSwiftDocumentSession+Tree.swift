@@ -286,8 +286,8 @@ extension NativeSwiftDocumentSession {
       visibilityTransition: visibilityTransition)
   }
 
-  /// A component's `LayoutComputeOperation` with the frame's values and lists its body reads, so a
-  /// host's layout pass can run it without reaching back into the session.
+  /// `node`'s draw commands resolved with the frame's values and colours, less those an impulse
+  /// gates off.
   func resolvedPaintCommands(
     of node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32]
   ) throws -> [NativeSwiftDrawCommandSnapshot] {
@@ -299,6 +299,8 @@ extension NativeSwiftDocumentSession {
     }
   }
 
+  /// A component's `LayoutComputeOperation` with the frame's values and lists its body reads, so a
+  /// host's layout pass can run it without reaching back into the session.
   private func resolvedLayoutCompute(
     _ compute: ParsedLayoutCompute, values: [Int: Float]
   ) -> NativeSwiftLayoutComputeSnapshot {

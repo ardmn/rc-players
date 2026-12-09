@@ -121,7 +121,7 @@
       let commands = try sessionCopy.paintCommands(shown: measured.shown)
       let costChanged = try measured.paintRequiresNewAccounting(
         commands, budget: executionBudget, limits: limits
-      ) { $0.hasPaintCost(of: $1) }
+      ) { $0.hasPaintCost(of: $1, accountedIn: $2) }
       if costChanged, let paintSnapshot {
         let refined = try NativeDocument(
           swiftSnapshot: paintSnapshot.replacingPaint(with: commands), timeSeconds: timeSeconds,
@@ -970,6 +970,10 @@
       setNeedsLayout()
     }
 
+    /// Whether the canvases show paint refined from shown sizes, so the next pass repaints them
+    /// even once the sizes settle.
+    private var paintWasRefined = false
+
     /// Re-resolves the document against the geometry its components were just laid out at.
     ///
     /// A document may bind a component's measured size to a float and derive geometry from it — an
@@ -981,8 +985,6 @@
     /// Once per layout, and only while the sizes keep changing. A refinement can change a size —
     /// that is the point — so this would otherwise oscillate; comparing against the sizes the
     /// current tree was built from is what terminates it.
-    private var paintWasRefined = false
-
     private func refineBoundGeometry(measuresPaint: Bool) {
       guard !document.boundComponents.isEmpty, document.sessionCopy != nil else { return }
       var presentation = NativeAnimationMeasurements<NativeComponentView>(
@@ -1539,12 +1541,16 @@
       }
     }
 
-    func hasPaintCost(of commands: [NativeSwiftDrawCommandSnapshot]) -> Bool {
+    /// Whether `commands` spend what this canvas's commands spent in `budget`, the frame that
+    /// accounted them: so replacing them needs no new accounting.
+    func hasPaintCost(
+      of commands: [NativeSwiftDrawCommandSnapshot], accountedIn budget: NativeFrameBudget
+    ) -> Bool {
       guard node.commands.count == commands.count else { return false }
       return zip(node.commands, commands).allSatisfy { previous, next in
         previous.path.count == next.path.count
           && (next.kind != NativeSwiftDrawKind.textOnCircle
-            || NativeRedrawEquality.same(previous.text, next.text))
+            || budget.chargesTheSame(previous.text, as: next.text))
       }
     }
 

@@ -89,6 +89,31 @@ import Testing
     #expect(budget.work == Self.placementWork)
   }
 
+  @Test func aDocumentStringOfTheSameLengthSpendsTheSameText() {
+    let budget = NativeFrameBudget()
+
+    #expect(budget.chargesTheSame("40", as: "60"))
+    #expect(!budget.chargesTheSame("40", as: "100"))
+  }
+
+  @Test func aHostStringSpendsTheSameTextOnlyAsItself() {
+    let hostString = "60"
+    let budget = NativeFrameBudget(hostStrings: [hostString])
+
+    #expect(!budget.chargesTheSame("40", as: hostString))
+    #expect(!budget.chargesTheSame(hostString, as: "40"))
+    #expect(budget.chargesTheSame(hostString, as: hostString))
+  }
+
+  @Test func aStringLongerThanAnyDocumentTextSpendsTheSameTextOnlyAsItself() {
+    let longerThanADocument = Self.hostString(bytes: Self.longest + 1, filler: "l")
+    let anotherOfItsLength = Self.hostString(bytes: Self.longest + 1, filler: "m")
+    let budget = NativeFrameBudget()
+
+    #expect(!budget.chargesTheSame(longerThanADocument, as: anotherOfItsLength))
+    #expect(budget.chargesTheSame(longerThanADocument, as: longerThanADocument))
+  }
+
   @Test func theLongestDocumentTextIsAFullTextMergeInUTF8() {
     let textMergeUTF16Units = 16_384
     let utf8BytesPerUTF16Unit = 3
