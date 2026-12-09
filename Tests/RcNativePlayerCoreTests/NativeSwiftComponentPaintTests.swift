@@ -40,16 +40,18 @@ import Testing
     }
   }
 
-  /// A session over `values`, then a root holding the box, a canvas of `draws` and, when given, a
-  /// neighbour canvas, resolved once with the box at `boxSize`.
+  /// A session over `values`, then a root holding what `beside` writes, the box, a canvas of
+  /// `draws` and, when given, a neighbour canvas, resolved once with the box at `boxSize`.
   private static func laidOut(
     boxSize: NativeSwiftMeasuredSize = laidOut, values: (Writer) -> Void,
-    canvas draws: (Writer) -> Void, neighbour: ((Writer) -> Void)? = nil
+    beside: (Writer) -> Void = { _ in }, canvas draws: (Writer) -> Void,
+    neighbour: ((Writer) -> Void)? = nil
   ) throws -> LaidOut {
     let session = try NativeSwiftDocumentSession.open(
       data: ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
         values(document)
         document.root { root in
+          beside(root)
           root.box(componentID: boxID)
           root.canvas(componentID: canvasID, draws)
           if let neighbour { root.canvas(componentID: neighbourCanvasID, neighbour) }
@@ -361,6 +363,66 @@ import Testing
     let paint = try laidOut.hostPaint(of: Self.canvasID, boxAt: Self.shown)
 
     #expect(Self.rectWidths(paint) == [written])
+  }
+
+  @Test func aRunActionWritingTheBoundIDKeepsItsValueDuringMotion() throws {
+    let written: Float = 7
+    let laidOut = try Self.laidOut(
+      values: { $0.componentWidth(of: Self.boxID, into: Self.boxWidthID) },
+      beside: { $0.runAction { $0.setFloat(Self.boxWidthID, to: written) } },
+      canvas: { $0.drawRect(widthFrom: Self.boxWidthID) })
+
+    let paint = try laidOut.hostPaint(of: Self.canvasID, boxAt: Self.shown)
+
+    #expect(Self.rectWidths(try laidOut.commands(of: Self.canvasID)) == [written])
+    #expect(Self.rectWidths(paint) == [written])
+  }
+
+  @Test func aLaterBindingOfAnotherComponentStillWinsTheSharedID() throws {
+    let otherBoxID = 8
+    let otherBoxWidth: Float = 30
+    let laidOut = try Self.laidOut(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.componentWidth(of: otherBoxID, into: Self.boxWidthID)
+      },
+      beside: { root in root.box(componentID: otherBoxID) { $0.width(.literal(otherBoxWidth)) } },
+      canvas: { $0.drawRect(widthFrom: Self.boxWidthID) })
+
+    let paint = try laidOut.hostPaint(of: Self.canvasID, boxAt: Self.shown)
+
+    #expect(Self.rectWidths(paint) == [otherBoxWidth])
+  }
+
+  /// A box the host does not measure, in a wrapper as wide as an expression over the measured
+  /// box's width and as tall as that width itself, so a layout word reads a component value.
+  private static let unmeasuredBoxID = 6
+  private static let unmeasuredWidthID = 92
+  private static let wrapperWidthID = 93
+  private static let wrapperID = 7
+
+  @Test func anUnmeasuredBoxKeepsTheWidthItWasLaidOutWithDuringMotion() throws {
+    let laidOut = try Self.laidOut(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.componentWidth(of: Self.unmeasuredBoxID, into: Self.unmeasuredWidthID)
+        document.floatExpression(Self.wrapperWidthID, [.variable(Self.boxWidthID)])
+      },
+      beside: { root in
+        root.box(componentID: Self.wrapperID) { wrapper in
+          wrapper.width(.variable(Self.wrapperWidthID))
+          wrapper.height(.variable(Self.boxWidthID))
+          wrapper.box(componentID: Self.unmeasuredBoxID)
+        }
+      },
+      canvas: { $0.drawRect(widthFrom: Self.unmeasuredWidthID) })
+    let laidOutPaint = try laidOut.commands(of: Self.canvasID)
+
+    let unmoved = try laidOut.session.paintCommands(shownComponents: [Self.boxID: Self.laidOut])
+    let paint = try laidOut.hostPaint(of: Self.canvasID, boxAt: Self.shown)
+
+    #expect(unmoved.isEmpty)
+    #expect(Self.rectWidths(paint) == Self.rectWidths(laidOutPaint))
   }
 }
 

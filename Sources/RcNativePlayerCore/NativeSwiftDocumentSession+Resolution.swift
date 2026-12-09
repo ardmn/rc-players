@@ -273,7 +273,7 @@ extension NativeSwiftDocumentSession {
     // Estimates are shared across bindings for one `floats` table; when a layout word reads a bound
     // value, each binding's write invalidates them: O(bindings x subtree) on an unmeasured frame.
     var estimates: [NativeSwiftEstimateKey: Float] = [:]
-    for binding in document.componentValues {
+    for (index, binding) in document.componentValues.enumerated() {
       // The decoder accepts only width and height.
       let isWidth = binding.type == NativeSwiftComponentValueType.width
       let documentSize = Float(isWidth ? document.width : document.height)
@@ -293,11 +293,34 @@ extension NativeSwiftDocumentSession {
         // As in Kotlin: an unknown component resolves to the document's size, not unset.
         componentSize = documentSize
       }
-      guard floats[binding.valueID]?.bitPattern != componentSize.bitPattern else { continue }
-      storeFloat(binding.valueID, componentSize)
-      changed = true
+      publishedComponentValues[index] = componentSize
+      changed = storeComponentValue(binding.valueID, componentSize) || changed
     }
     return changed
+  }
+
+  /// `paintCommands`' publish: a binding of a shown component writes its shown size; any other
+  /// writes what the frame's `publishComponentValues` gave it, not an estimate from this frame's
+  /// final values; an id an action wrote keeps that value. Returns whether any value moved.
+  func publishShownComponentValues(_ shownComponents: [Int: NativeSwiftMeasuredSize]) -> Bool {
+    var changed = false
+    for (binding, published) in zip(document.componentValues, publishedComponentValues)
+    where !overriddenFloats.contains(binding.valueID) {
+      let shownDimension = shownComponents[binding.componentID].map {
+        binding.type == NativeSwiftComponentValueType.width ? $0.width : $0.height
+      }
+      let shownSize = shownDimension.flatMap { Self.isSize($0) ? $0 : nil }
+      guard let value = shownSize ?? published else { continue }
+      changed = storeComponentValue(binding.valueID, value) || changed
+    }
+    return changed
+  }
+
+  /// Stores a component value unless `valueID` already holds its bits; returns whether it moved.
+  private func storeComponentValue(_ valueID: Int, _ value: Float) -> Bool {
+    guard floats[valueID]?.bitPattern != value.bitPattern else { return false }
+    storeFloat(valueID, value)
+    return true
   }
 
   /// Whether a measured dimension is finite and not negative.

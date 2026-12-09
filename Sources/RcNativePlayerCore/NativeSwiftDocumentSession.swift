@@ -70,6 +70,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var resolvedFrameTime: TimeInterval?
   /// The host's last measured sizes of bound components, used by probes over the estimate.
   var lastMeasuredComponents: [Int: NativeSwiftMeasuredSize] = [:]
+  /// What the last `publishComponentValues` gave each of `document.componentValues`, by index; nil
+  /// before the first. `paintCommands` writes it for a binding whose component it does not show.
+  var publishedComponentValues: [Float?]
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
   var particleSystems: [Int: NativeSwiftParticleSystemRuntime] = [:]
   /// AndroidX's per-impulse "first frame in the window" bit, and each impulse's phase at the frame
@@ -106,6 +109,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       variables: document.namedVariables)
     texts = document.texts
     colors = document.colors
+    publishedComponentValues = Array(repeating: nil, count: document.componentValues.count)
     let (floats, integers) = Self.initialNumericViews(of: document)
     (self.floats, self.integers) = (floats, integers)
     (recordedFloats, recordedIntegers) = (floats, integers)
@@ -242,6 +246,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     frameTimeSeconds = other.frameTimeSeconds
     resolvedFrameTime = other.resolvedFrameTime
     lastMeasuredComponents = other.lastMeasuredComponents
+    publishedComponentValues = other.publishedComponentValues
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
     floatAnimationRuntimes = other.floatAnimationRuntimes.mapValues { $0.detachedCopy() }
@@ -467,12 +472,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       scrollSettles = settles
     }
 
-    let shownMeasurements = lastMeasuredComponents.merging(
-      shownComponents.map { componentID, shown in
-        (componentID, Self.measurement(shown, else: lastMeasuredComponents[componentID]))
-      }
-    ) { _, shown in shown }
-    guard publishComponentValues(shownMeasurements) else { return [:] }
+    guard publishShownComponentValues(shownComponents) else { return [:] }
     for step in plan.steps { applyStepAtShownSizes(step) }
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
     result.reserveCapacity(plan.nodes.count)
@@ -481,18 +481,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         of: node, values: floats, colors: colors)
     }
     return result
-  }
-
-  /// `shown`, with each dimension that is not a size taken from `laidOut` when there is one.
-  private static func measurement(
-    _ shown: NativeSwiftMeasuredSize, else laidOut: NativeSwiftMeasuredSize?
-  ) -> NativeSwiftMeasuredSize {
-    func dimension(_ shown: Float, _ laidOut: Float?) -> Float {
-      isSize(shown) ? shown : laidOut ?? shown
-    }
-    return NativeSwiftMeasuredSize(
-      width: dimension(shown.width, laidOut?.width),
-      height: dimension(shown.height, laidOut?.height), scroll: shown.scroll)
   }
 
   /// AndroidX `ImpulseOperation`: waiting before the window, initializing on the first frame inside
