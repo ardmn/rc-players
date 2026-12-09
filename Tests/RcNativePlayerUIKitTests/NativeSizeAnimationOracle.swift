@@ -298,19 +298,38 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
   /// The oracle documents hold boxes only: nothing to measure.
   func layoutContentSize(fitting available: CGSize) -> CGSize { .zero }
 
-  func setNeedsLayout() {}
+  /// Whether `setNeedsLayout()` asked for a layout that `layOutViewsUIKitWould` has not run yet.
+  private var needsLayout = false
+  /// The bounds size this view last arranged its children in; nil before its first layout.
+  private var arrangedSize: CGSize?
+
+  func setNeedsLayout() { needsLayout = true }
 
   /// Lays this subtree out, parents first.
   func layOutTree(engine: NativeLayoutEngine) {
+    arrangeChildren(engine: engine)
+    for child in layoutChildren { child.layOutTree(engine: engine) }
+  }
+
+  /// Lays out, parents first, only the views UIKit lays out: those marked by `setNeedsLayout()` or
+  /// whose bounds size changed since their last layout (UIView `layoutSubviews`).
+  func layOutViewsUIKitWould(engine: NativeLayoutEngine) {
+    if needsLayout || arrangedSize != bounds.size { arrangeChildren(engine: engine) }
+    for child in layoutChildren { child.layOutViewsUIKitWould(engine: engine) }
+  }
+
+  /// Arranges and places this view's children in its arranged bounds.
+  private func arrangeChildren(engine: NativeLayoutEngine) {
+    needsLayout = false
+    arrangedSize = bounds.size
     for child in layoutChildren where NativeLayoutEngine.isStructural(child.layoutNode) {
       child.frame = arrangedBounds
     }
-    if !NativeLayoutEngine.isStructural(layoutNode) {
-      let arrangement = engine.arrange(self, in: arrangedBounds)
-      for change in arrangement.visibilityChanges { change.item.isHidden = change.isHidden }
-      place(arrangement, engine: engine)
-    }
-    for child in layoutChildren { child.layOutTree(engine: engine) }
+    guard !NativeLayoutEngine.isStructural(layoutNode) else { return }
+
+    let arrangement = engine.arrange(self, in: arrangedBounds)
+    for change in arrangement.visibilityChanges { change.item.isHidden = change.isHidden }
+    place(arrangement, engine: engine)
   }
 
   /// The first item in this subtree laying out `componentID`, parents first.

@@ -361,6 +361,93 @@ import Testing
     #expect(layoutAnimations.needsNextFrame)
   }
 
+  /// The host hears frame demand only when it changes, and a running motion keeps it: one rise as
+  /// the motion starts, one fall on the frame it lands (design 4.5; `onFrameDemandChange`).
+  @Test func aMotionRaisesFrameDemandOnceAndDropsItOnceWhenItLands() throws {
+    let tree = FillingChildTree()
+
+    _ = try Self.containerAndChildWidthsWhileWidening(tree)
+
+    #expect(tree.frameDemandChanges == [true, false])
+  }
+
+  /// A root width change lands every component at once even when the root height follows the
+  /// document: only root resizes animate later (design decision 5, phase 2).
+  @Test func aRootWidthChangeLandsAtOnceWhenTheRootHeightFollowsTheDocument() throws {
+    let tree = FillingChildTree(containerFillsTheRoot: true)
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    let widerRoot = CGSize(
+      width: sizeAnimationResizedViewport.width, height: sizeAnimationDocumentSize.height)
+    tree.showFrame(at: 0)
+    tree.showFrame(at: laterSeconds)
+
+    tree.resizeRootInThisFrame(to: widerRoot)
+
+    #expect(tree.container.frame.size == widerRoot)
+    #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
+  /// A box a root height change retargets lays its children out in the new target before it moves:
+  /// its filling child shows its bounds on every frame (Component.java:776-829@eea249910d72).
+  @Test func aChildFillsABoxThatARootHeightChangeRetargetsOnEveryFrame() throws {
+    let tree = FillingChildTree(containerFillsTheRoot: true)
+    let clockSeconds = try Self.oracleClockSeconds()
+    let tallerRoot = CGSize(
+      width: sizeAnimationDocumentSize.width, height: sizeAnimationResizedViewport.height)
+    tree.showFrame(at: 0)
+    // Every pass of the first frame shows at once, so the resize comes on the next one.
+    tree.showFrame(at: 0)
+
+    tree.resizeRootInThisFrame(to: tallerRoot)
+    let frames = clockSeconds.dropFirst().map { seconds in
+      tree.showFrame(at: seconds)
+      return (containerBounds: tree.container.bounds.size, child: tree.child.frame.size)
+    }
+
+    #expect(frames.allSatisfy { Self.sizesMatch($0.containerBounds, $0.child) }, "\(frames)")
+    #expect(
+      frames.contains {
+        $0.child.height > sizeAnimationDocumentSize.height && $0.child.height < tallerRoot.height
+      })
+    #expect(frames.last?.child == tallerRoot)
+  }
+
+  /// A kept view keeps its own state when its repeated-id twin departs: only a new view takes a
+  /// motion over (design 4.4; Component.java:776-821@eea249910d72 keeps it on the component).
+  @Test func aKeptViewOfARepeatedIDKeepsItsStateWhenItsTwinDeparts() throws {
+    let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    let kept = Self.box(width: Self.narrowWidth)
+    let departing = Self.box(width: Self.narrowWidth)
+    let root = Self.box(width: nil, children: [kept, departing])
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    departing.layoutNode.widthValue = Self.wideWidth
+    Self.layOut(root, with: layoutAnimations, at: 0)
+
+    root.layoutChildren = [kept]
+    root.adoptLayoutAnimations(from: [departing])
+    Self.layOut(root, with: layoutAnimations, at: laterSeconds)
+
+    #expect(kept.frame.width == Self.narrowWidth)
+  }
+
+  /// A departed view no layout reached has no motion to hand over: the rebuilt view of a repeated
+  /// id takes the moving one's and keeps to `width-step100`'s path (design 4.4, view replacement).
+  @Test func aRebuiltViewTakesTheMotionOverFromItsMovingTwinNotANeverLaidOutOne() throws {
+    let move = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.firstMove)
+    let tree = FillingChildTree(containerWidth: move.origin)
+    tree.startMotion(to: move.target)
+    tree.layOut(at: move.seconds(ofStep: 1))
+    let neverLaidOut = NativeSizeAnimationLayoutItem(node: tree.container.layoutNode)
+    let rebuilt = tree.rebuiltContainer()
+
+    rebuilt.adoptLayoutAnimations(from: [neverLaidOut, tree.container])
+    tree.root.layoutChildren = [rebuilt]
+    tree.layOut(at: move.seconds(ofStep: 2))
+
+    #expect(abs(rebuilt.frame.width - move.widths[2]) <= sizeAnimationBoundsTolerance)
+  }
+
   /// A stopped host clock (frozen or not a number) does not hold a motion: the system clock times
   /// it, as in AndroidX (RemoteComposeView.java:1351).
   @Test(arguments: [0, TimeInterval.nan])
@@ -434,9 +521,12 @@ import Testing
   @MainActor private final class FillingChildTree {
     /// The system clock's seconds, which tests move by hand.
     var systemSeconds: TimeInterval = 0
-    lazy var layoutAnimations = NativeLayoutAnimations(systemSeconds: { [unowned self] in
-      self.systemSeconds
-    })
+    lazy var layoutAnimations = NativeLayoutAnimations(
+      reducesMotion: { false }, systemSeconds: { [unowned self] in self.systemSeconds })
+    /// Every frame demand `layoutAnimations` reported to this host, in order.
+    private(set) var frameDemandChanges: [Bool] = []
+    /// The root's size in the passes of `showFrame(at:)` and `resizeRootInThisFrame(to:)`.
+    private var rootSize = sizeAnimationDocumentSize
     let child: NativeSizeAnimationLayoutItem
     let container: NativeSizeAnimationLayoutItem
     let root: NativeSizeAnimationLayoutItem
@@ -452,7 +542,8 @@ import Testing
     init(
       underStructuralWrapper: Bool = false,
       containerWidth: CGFloat = NativeLayoutAnimationsTests.narrowWidth,
-      containerScale: CGFloat = 1, nestedChildWidth: CGFloat? = nil
+      containerScale: CGFloat = 1, nestedChildWidth: CGFloat? = nil,
+      containerFillsTheRoot: Bool = false
     ) {
       var childNode = NativeLayoutNode(kind: .box, componentID: Self.childID)
       childNode.widthType = NativeSwiftDimensionType.fill
@@ -468,6 +559,12 @@ import Testing
       containerNode.widthValue = containerWidth
       containerNode.heightType = NativeSwiftDimensionType.exact
       containerNode.heightValue = NativeLayoutAnimationsTests.boxHeight
+      if containerFillsTheRoot {
+        containerNode.widthType = NativeSwiftDimensionType.fill
+        containerNode.widthValue = 1
+        containerNode.heightType = NativeSwiftDimensionType.fill
+        containerNode.heightValue = 1
+      }
       child = NativeSizeAnimationLayoutItem(node: childNode)
       container = NativeSizeAnimationLayoutItem(node: containerNode, children: [child])
       container.transformScale = containerScale
@@ -482,15 +579,44 @@ import Testing
         children: [wrapper ?? container])
     }
 
-    /// Starts a frame at `timeSeconds` and lays the tree out in the oracle documents' size.
+    /// Starts a frame at `timeSeconds` as a host does, recording its frame demand, and lays the
+    /// tree out in the oracle documents' size.
     func layOut(at timeSeconds: TimeInterval) {
-      layoutAnimations.beginFrame(at: timeSeconds)
+      layoutAnimations.start(at: timeSeconds, framesFollow: true) { [unowned self] demand in
+        self.frameDemandChanges.append(demand)
+      }
       root.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
       root.layoutAnimations = layoutAnimations
       for item in [root, wrapper, container, child].compactMap({ $0 }) {
         item.layoutCache.removeAll()
       }
       root.layOutTree(engine: NativeLayoutEngine())
+    }
+
+    /// Starts a frame at `timeSeconds` as a host whose root height follows the document does: its
+    /// update marks every view, and its pass lays out the views UIKit would.
+    func showFrame(at timeSeconds: TimeInterval) {
+      layoutAnimations.beginFrame(at: timeSeconds)
+      for item in [root, wrapper, container, child].compactMap({ $0 }) {
+        item.layoutCache.removeAll()
+      }
+      root.setSubtreeNeedsLayout()
+      layOutRootFollowingTheDocumentHeight()
+    }
+
+    /// Resizes the root to `size` in a pass of the current frame with no update, as a host sizing
+    /// itself to its measured height after a frame does.
+    func resizeRootInThisFrame(to size: CGSize) {
+      rootSize = size
+      layOutRootFollowingTheDocumentHeight()
+    }
+
+    private func layOutRootFollowingTheDocumentHeight() {
+      root.frame = CGRect(origin: .zero, size: rootSize)
+      root.layoutAnimations = layoutAnimations
+      layoutAnimations.hostLaidOutRoot(
+        size: rootSize, densityScale: 1, heightFollowsDocument: true)
+      root.layOutViewsUIKitWould(engine: NativeLayoutEngine())
     }
 
     /// Lays the tree out at time 0, then widens the container to `width` at the same time: the
