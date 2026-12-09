@@ -50,10 +50,8 @@
         #expect(text.settled.clip == nil, "settled text clips to its label only")
       }
 
-      /// AndroidX places wrapped lines in the shown content box by the alignment value alone (left
-      /// and start 0, centre half, right and end all of the width they do not fill:
-      /// TextLayout.java:339-353), whatever the direction: the label keeps to that edge of the box
-      /// it animates through, as it does settled.
+      /// Wrapped lines keep to their aligned edge of the box they animate through, by the alignment
+      /// value alone whatever the direction (TextLayout.java:339-353).
       @Test(arguments: NativeSizeAnimatingTextTests.alignmentCases, BoxChange.allCases)
       func sizeAnimatingLinesKeepToTheirAlignedEdgeOfTheAnimatedBox(
         _ alignment: NativeSizeAnimatingTextTests.AlignmentCase, change: BoxChange
@@ -63,8 +61,10 @@
           resizedTo: change.writtenWidth)
 
         #expect(text.midAnimation.textBox.width != text.settled.textBox.width, "the box animates")
-        let midAnimationOffset = alignment.edge.offset(of: text.midAnimation.label, from: text.midAnimation.content)
-        let settledOffset = alignment.edge.offset(of: text.settled.label, from: text.settled.content)
+        let midAnimationOffset = alignment.edge.offset(
+          of: text.midAnimation.label, from: text.midAnimation.content)
+        let settledOffset = alignment.edge.offset(
+          of: text.settled.label, from: text.settled.content)
         #expect(abs(midAnimationOffset - settledOffset) <= sizeAnimationBoundsTolerance)
       }
 
@@ -251,7 +251,8 @@
       try host.showBoxWidth(width, atFrame: Documents.textWidthWriteFrame)
       let midAnimation = try host.textFrames(
         atFrame: Documents.textMidAnimationFrame, padding: padding)
-      let settled = try host.textFrames(atFrame: SizeAnimationFrameClock.settledFrame, padding: padding)
+      let settled = try host.textFrames(
+        atFrame: SizeAnimationFrameClock.settledFrame, padding: padding)
       return AppKitResizingText(midAnimation: midAnimation, settled: settled)
     }
   }

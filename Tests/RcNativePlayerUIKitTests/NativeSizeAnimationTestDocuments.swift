@@ -58,7 +58,8 @@ enum NativeSizeAnimationTestDocuments {
         }
         wire.canvas(id: measuredCanvasID, extent: canvasSide) {
           wire.u8(Op.drawRect).float(0).float(0)
-            .float(floatReading(derivedWidthID)).float(floatReading(measuredContentHeightVariableID))
+            .float(floatReading(derivedWidthID)).float(
+              floatReading(measuredContentHeightVariableID))
         }
         if repeatsCanvasID {
           wire.canvas(id: measuredCanvasID, extent: canvasSide) {

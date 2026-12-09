@@ -5,11 +5,9 @@ import Testing
 @_spi(LayoutAnimation) @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
-/// How fast a box's size motion runs when the host's document clock moves, freezes, goes back, is
-/// far from zero or is not a number, and the system clock moves on. AndroidX times motions on the
-/// view's own clock (`currentTime = mClock.millis()`, RemoteComposeView.java:1351@4cd983e99fe1),
-/// which this player follows while the document clock stands still (design decision 4); every
-/// expected width is `width-step100`'s at that motion time.
+/// A box's size motion under a document clock that moves, freezes, goes back or is not a number:
+/// system time carries it while the document clock stands still, as AndroidX's `mClock.millis()`
+/// (RemoteComposeView.java:1351@4cd983e99fe1). Expected widths are `width-step100`'s.
 @MainActor @Suite struct NativeLayoutMotionClockEdgeCaseTests {
   /// A document time well after 0, so a jump back goes back a long way.
   nonisolated private static let laterDocumentSeconds: TimeInterval = 10
@@ -59,7 +57,8 @@ import Testing
     tree.show(documentSeconds: 0, systemSeconds: inputSeconds)
 
     let widths = [1, 2].map { step in
-      tree.show(documentSeconds: move.seconds(ofStep: step), systemSeconds: move.seconds(ofStep: step))
+      tree.show(
+        documentSeconds: move.seconds(ofStep: step), systemSeconds: move.seconds(ofStep: step))
     }
 
     #expect(Self.widths(widths, match: [move.widths[1], move.widths[2]]), "\(widths)")

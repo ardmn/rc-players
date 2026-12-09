@@ -49,11 +49,8 @@ struct NativeSizeAnimationOracle {
     expectedBounds.indices.map { frame in expectedBounds[min(frame + 1, expectedBounds.count - 1)] }
   }
 
-  /// The 1-based frame each host input (a write or a density change) applies on, by the frame the
-  /// oracle's host gave it: AndroidX applies an input that comes while nothing moves a frame late
-  /// (CoreDocument.java:103, `UPDATE_VARIABLES_BEFORE_LAYOUT = false`) and one that comes mid-motion
-  /// on its own frame. Whether something moves is read from the oracle's own bounds: a change
-  /// moves from the frame it applies on until the first frame its bounds stop changing.
+  /// The 1-based frame each host input applies on: a frame late while the oracle's bounds are
+  /// settled, as AndroidX (CoreDocument.java:103), and on its own frame mid-motion.
   var inputFramesAsAndroidXAppliesThem: [Int: Int] {
     var appliedFrames: [Int: Int] = [:]  // lint-ok: filled through its subscript below
     var settledFrame = 0

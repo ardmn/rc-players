@@ -301,10 +301,8 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
-  /// A container scaled by a graphics layer, or growing from no width, lays its children out in its
-  /// laid-out size in its own bounds' units: AndroidX lays children out in the target size and
-  /// animates them with it (Component.java:776-829), so a filling child shows the container's own
-  /// bounds on every frame and lands in its laid-out size.
+  /// A filling child of a scaled or zero-width animating box shows the box's own bounds on every
+  /// frame: AndroidX lays children out in the target size (Component.java:776-829).
   @Test(arguments: [1, graphicsLayerScale], [narrowWidth, 0])
   func aChildFillingAnAnimatingBoxShowsItsBoundsOnEveryFrame(
     scale: CGFloat, fromWidth: CGFloat
@@ -317,7 +315,10 @@ import Testing
     #expect(
       frames.allSatisfy { Self.sizesMatch($0.containerBounds, $0.child) },
       "\(frames)")
-    #expect(frames.contains { $0.child.width > fromWidth / scale && $0.child.width < laidOutInBounds.width })
+    #expect(
+      frames.contains {
+        $0.child.width > fromWidth / scale && $0.child.width < laidOutInBounds.width
+      })
     #expect(frames.last?.child == laidOutInBounds)
   }
 
