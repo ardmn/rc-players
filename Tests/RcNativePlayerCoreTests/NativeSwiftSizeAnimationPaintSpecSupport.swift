@@ -86,12 +86,6 @@ extension Writer {
     for pathWord in words { int(pathWord) }
   }
 
-  /// `DrawPath` of the path whose id the integer at `selectorID` holds (PaintOperation.java:88-94).
-  func drawPath(selectedBy selectorID: Int) {
-    u8(NativeSwiftWireOpcode.drawPath)
-      .int(NativeSwiftPaintOperationID.pointerDereference | selectorID)
-  }
-
   /// An inline RAW8888 bitmap `bitmapID`, `side` x `side`, every pixel opaque black.
   func opaqueBitmap(_ bitmapID: Int, side: Int) {
     let halfWordBits = 16
