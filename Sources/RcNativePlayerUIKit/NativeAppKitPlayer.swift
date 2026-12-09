@@ -3256,12 +3256,24 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate 
   }
 
   func showPaintCommands(_ commands: [NativeSwiftDrawCommandSnapshot]?) {
+    showImagePaint(commands ?? node.commands)
     guard let canvas else { return }
     let drawing =
       commands.map { commands in
         commands.filter { !(node.kind == .image && $0.kind == NativeSwiftDrawKind.bitmap) }
       } ?? Self.canvasCommands(for: node)
     canvas.update(commands: drawing)
+  }
+
+  /// Gives the image views the alpha and scaling of `commands`' bitmaps, as AndroidX repaints an
+  /// ImageLayout each frame (ImageLayout.java:169 at eea249910d72). The bitmap is fixed at decode.
+  private func showImagePaint(_ commands: [NativeSwiftDrawCommandSnapshot]) {
+    guard !imageViews.isEmpty else { return }
+    let bitmaps = commands.filter { $0.kind == NativeSwiftDrawKind.bitmap }
+    for (view, command) in zip(imageViews, bitmaps) {
+      guard let image = view.image, let draw = command.image else { continue }
+      Self.configure(view, image: image, draw: draw, alpha: command.alpha)
+    }
   }
 
   /// The elements VoiceOver reaches in this subtree, in document order, the same list the UIKit

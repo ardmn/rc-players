@@ -1148,15 +1148,9 @@
         } : []
       imageViews =
         promotesImage
-        ? node.commands.compactMap { command in
-          guard command.kind == NativeSwiftDrawKind.bitmap, let draw = command.image,
-            let image = images[draw.imageID]
-          else {
-            return nil
-          }
-          return NativeImageView(
-            image: image, draw: draw, alpha: command.alpha,
-            filterQuality: command.filterQuality)
+        ? Self.imageItems(in: node.commands, images: images).map {
+          NativeImageView(
+            image: $0.image, draw: $0.draw, alpha: $0.alpha, filterQuality: $0.filterQuality)
         } : []
       customView = node.custom.flatMap {
         NativeCustomComponentView(
@@ -1364,16 +1358,20 @@
           && !(promotesImage && $0.kind == NativeSwiftDrawKind.bitmap)
       }
       let text = promotesText ? node.commands.filter { $0.kind == NativeSwiftDrawKind.text } : []
-      let imageItems =
-        promotesImage
-        ? node.commands.compactMap {
-          command -> (UIImage, NativeImageDraw, CGFloat, Int?)? in
-          guard command.kind == NativeSwiftDrawKind.bitmap, let draw = command.image,
-            let image = images[draw.imageID]
-          else { return nil }
-          return (image, draw, command.alpha, command.filterQuality)
-        } : []
+      let imageItems = promotesImage ? Self.imageItems(in: node.commands, images: images) : []
       return (drawing, text, imageItems)
+    }
+
+    /// The bitmaps of `commands` that `images` holds, as an image view shows them.
+    private static func imageItems(
+      in commands: [NativeDrawCommand], images: [Int: UIImage]
+    ) -> [(image: UIImage, draw: NativeImageDraw, alpha: CGFloat, filterQuality: Int?)] {
+      commands.compactMap { command in
+        guard command.kind == NativeSwiftDrawKind.bitmap, let draw = command.image,
+          let image = images[draw.imageID]
+        else { return nil }
+        return (image, draw, command.alpha, command.filterQuality)
+      }
     }
 
     var accessibilityOrder: [Any] {
@@ -1547,6 +1545,7 @@
     var accountedCommands: [NativeDrawCommand] { node.commands }
 
     func showPaintCommands(_ commands: [NativeSwiftDrawCommandSnapshot]?) {
+      showImagePaint(commands?.map(NativeDrawCommand.init) ?? node.commands)
       guard let canvasView else { return }
       // Promoted text and intrinsic image measurement stay with the target snapshot.
       let drawing =
@@ -1556,6 +1555,17 @@
           return NativeDrawCommand(command)
         } ?? Self.localContent(for: node, images: images).drawing
       canvasView.update(commands: drawing, images: images, fontNames: fontNames)
+    }
+
+    /// Gives the image views the alpha and drawing of `commands`' bitmaps, as AndroidX repaints an
+    /// ImageLayout each frame (ImageLayout.java:169 at eea249910d72).
+    private func showImagePaint(_ commands: [NativeDrawCommand]) {
+      guard !imageViews.isEmpty else { return }
+      for (imageView, item) in zip(imageViews, Self.imageItems(in: commands, images: images)) {
+        imageView.update(
+          image: item.image, draw: item.draw, alpha: item.alpha,
+          filterQuality: item.filterQuality)
+      }
     }
 
     override func layoutSubviews() {

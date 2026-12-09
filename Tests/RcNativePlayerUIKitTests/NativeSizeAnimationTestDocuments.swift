@@ -187,6 +187,52 @@ enum NativeSizeAnimationTestDocuments {
     return try #require(canvas(in: snapshot.root)).commands
   }
 
+  /// The ImageLayout in `imageFadingWithAMeasuredWidth(png:)`, its bitmap and its alpha float.
+  static let fadingImageID = 13
+  static let fadingImageBitmapID = 583
+  static let fadingImageAlphaVariableID = 584
+  /// The box width at which that image is opaque: its alpha is the box's width over this one, so
+  /// every width between `resizedMeasuredBoxSide` and `initialMeasuredBoxWidth` is a distinct alpha.
+  static let opaqueImageBoxWidth: Float = 100
+  /// The image's side: any that shows it.
+  static let fadingImageSide: Float = 20
+  /// How far a shown alpha may be from `fadingImageAlpha(atBoxWidth:)`: the core divides the
+  /// width as a `Float`, which a `CGFloat` width loses digits to.
+  static let fadingImageAlphaTolerance: CGFloat = 1e-4
+
+  /// The alpha `imageFadingWithAMeasuredWidth(png:)`'s image has while its box measures `width`.
+  static func fadingImageAlpha(atBoxWidth width: CGFloat) -> CGFloat {
+    width / CGFloat(opaqueImageBoxWidth)
+  }
+
+  /// Box `NativeTestDocuments.boxID` as wide as the float named `measuredBoxWidthName`, and
+  /// ImageLayout `fadingImageID` showing `png`, a 1×1 PNG, at `fadingImageAlpha(atBoxWidth:)` of
+  /// the box's measured width.
+  static func imageFadingWithAMeasuredWidth(png: Data) -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let alphaWords: [NativeTestDocuments.FloatWord] = [
+      .variable(measuredWidthVariableID), .literal(opaqueImageBoxWidth),
+      operation(NativeSwiftFloatOperator.div),
+    ]
+    return document { wire in
+      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
+      wire.storeMeasuredWidth(of: NativeTestDocuments.boxID, in: measuredWidthVariableID)
+      wire.u8(Op.animatedFloat).int(fadingImageAlphaVariableID).int(alphaWords.count)
+      for expressionWord in alphaWords { wire.int(expressionWord.bits) }
+      wire.inlinePNG(id: fadingImageBitmapID, png, width: 1, height: 1)
+      wire.root {
+        wire.box(
+          id: NativeTestDocuments.boxID, size: floatReading(hostWidthVariableID),
+          height: boxHeight)
+        wire.u8(Op.layoutImage).int(fadingImageID).int(NativeTestWire.noLayoutAnimation)
+          .int(fadingImageBitmapID).int(NativeSwiftImageScaleType.fit)
+          .float(floatReading(fadingImageAlphaVariableID))
+        wire.exactSize(width: fadingImageSide, height: fadingImageSide)
+        wire.end()
+      }
+    }
+  }
+
   private static func operation(_ floatOperator: Int) -> NativeTestDocuments.FloatWord {
     .raw(NativeSwiftFloatExpression.operatorWord(floatOperator))
   }
