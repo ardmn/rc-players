@@ -19,12 +19,13 @@
     /// The first frame after the write's own one, inside the default 300 ms motion.
     static let midMotionSeconds = UIKitSizeAnimation.oracleStepSeconds
 
-    /// A player showing a box at `Documents.initialMeasuredBoxWidth` and a canvas inking its width.
+    /// A player showing a box at `Documents.initialMeasuredBoxWidth` and a canvas painting its
+    /// width in a colour no background has.
     static func boxAndCanvas(hostRendersFrames: Bool = true) async throws
       -> RemoteComposeNativePlayerView
     {
       try await RemoteComposeNativePlayerView.openedWithoutAWindow(
-        documentBytes: Documents.boxInAFixedBoxBesideACanvas(
+        documentBytes: SizeAnimationSpecDocuments.boxBesideACanvasPaintingItsWidth(
           initialWidth: Documents.initialMeasuredBoxWidth),
         hostRendersFrames: hostRendersFrames)
     }

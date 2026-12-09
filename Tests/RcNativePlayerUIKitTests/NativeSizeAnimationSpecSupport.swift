@@ -32,8 +32,14 @@ enum SizeAnimationSpecDocuments {
   private static let normalWeight: Float = 400
   private static let noFontFamily = -1
   private static let noLayoutAnimation = -1
-  /// `DIV`: asNan(0x310_000 + 4), AnimatedFloatExpression.java:35,47 and Utils.java:34-35.
-  private static let divideOperatorWord: UInt32 = 0xff80_0000 | (0x310_000 + 4)
+  /// `AnimatedFloatExpression.OFFSET` (AnimatedFloatExpression.java:35).
+  private static let floatOperatorOffset: UInt32 = 0x310_000
+  /// `DIV` is `OFFSET + 4` (AnimatedFloatExpression.java:47).
+  private static let divideOperatorIndex: UInt32 = 4
+  /// `asNan(v)` sets these bits (`v | -0x800000`, Utils.java:34-35).
+  private static let nanOperatorBits: UInt32 = 0xff80_0000
+  private static let divideOperatorWord =
+    nanOperatorBits | (floatOperatorOffset + divideOperatorIndex)
 
   /// Box `boxID` as wide as the float named `widthName` (`initialWidth` until written), and image
   /// `imageID`, an opaque black square painted at alpha = the box's measured width / 100.
@@ -58,6 +64,45 @@ enum SizeAnimationSpecDocuments {
     wire.end(2)
     return wire.data
   }
+
+  /// Any paint the canvas background is not: opaque red.
+  static let canvasPaintColor = Int(Int32(bitPattern: 0xffff_0000))
+  static let canvasPaintRGB: (red: UInt8, green: UInt8, blue: UInt8) = (0xff, 0, 0)
+
+  /// `NativeSizeAnimationTestDocuments.boxInAFixedBoxBesideACanvas(initialWidth:)` with the
+  /// canvas painting the box's measured width (or `literalRectangleWidth`, when given) in
+  /// `canvasPaintColor`, told apart from any background the canvas view has.
+  static func boxBesideACanvasPaintingItsWidth(
+    initialWidth: Float, literalRectangleWidth: Float? = nil
+  ) -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    typealias SizeDocuments = NativeSizeAnimationTestDocuments
+    let side = Float(sizeAnimationDocumentSize.width)
+    let wire = documentWire()
+    declareNamedFloat(wire, widthID, name: sizeAnimationHostValueName, initialValue: initialWidth)
+    wire.u8(Op.componentValue).int(NativeSwiftComponentValueType.width).int(boxID)
+      .int(measuredWidthID)
+    wire.beginRoot()
+    wire.u8(Op.layoutBox).int(SizeDocuments.fixedContainerID).int(noLayoutAnimation)
+      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
+    exactSize(wire, width: side, height: side)
+    wire.u8(Op.layoutContent).int(SizeDocuments.fixedContainerID + containerContentIDOffset)
+    wire.box(id: boxID, size: reference(widthID), height: SizeDocuments.boxHeight)
+    wire.end(2)
+    wire.u8(Op.layoutCanvas).int(SizeDocuments.measuredCanvasID).int(noLayoutAnimation)
+    exactSize(wire, width: side, height: side)
+    wire.u8(Op.canvasOperations)
+    wire.u8(Op.paintValues).int(2).int(NativeTestWire.PaintKey.color).int(canvasPaintColor)
+    wire.u8(Op.drawRect).float(0).float(0).float(
+      literalRectangleWidth ?? reference(measuredWidthID)
+    )
+    .float(SizeDocuments.boxHeight)
+    wire.end(3)
+    return wire.data
+  }
+
+  /// A container's content id: its own id plus this, as the size-animation documents number them.
+  private static let containerContentIDOffset = 100
 
   /// Text `textID` showing `content` in black, `alignment`, `overflow`, at most `maximumLines`
   /// lines, as wide as the float named `widthName` and as tall as the one named `heightName`.
@@ -170,24 +215,19 @@ struct RenderedPixels {
 
   /// The most frequent pixel: what the drawing shows where nothing is painted.
   var background: Pixel {
-    let counts = Dictionary(grouping: allPixels, by: Self.key).mapValues(\.count)
-    let key = counts.max { $0.value < $1.value }?.key ?? 0
-    return (
-      UInt8(key >> 24 & 0xff), UInt8(key >> 16 & 0xff), UInt8(key >> 8 & 0xff), UInt8(key & 0xff)
-    )
+    let counts = Dictionary(grouping: allPixels, by: Self.channels).mapValues(\.count)
+    let mostFrequent = counts.max { $0.value < $1.value }?.key
+    return allPixels.first { Self.channels($0) == mostFrequent } ?? (0, 0, 0, 0)
   }
 
-  private static func key(_ pixel: Pixel) -> UInt32 {
-    UInt32(pixel.red) << 24 | UInt32(pixel.green) << 16 | UInt32(pixel.blue) << 8
-      | UInt32(pixel.alpha)
+  private static func channels(_ pixel: Pixel) -> [UInt8] {
+    [pixel.red, pixel.green, pixel.blue, pixel.alpha]
   }
 
   private static func differs(_ pixel: Pixel, from background: Pixel) -> Bool {
-    let channels = [
-      (pixel.red, background.red), (pixel.green, background.green),
-      (pixel.blue, background.blue), (pixel.alpha, background.alpha),
-    ]
-    return channels.contains { abs(Int($0.0) - Int($0.1)) >= inkThreshold }
+    zip(channels(pixel), channels(background)).contains { drawn, behind in
+      abs(Int(drawn) - Int(behind)) >= inkThreshold
+    }
   }
 
   /// The box around every pixel that differs from `background`, rows from the top; nil if none.
@@ -209,12 +249,15 @@ struct RenderedPixels {
     return CGRect(x: left, y: top, width: right + 1 - left, height: bottom + 1 - top)
   }
 
-  /// The box around the opaque black paint inside `region`, rows from the top; nil if none.
-  func blackPaint(within region: CGRect) -> CGRect? {
+  /// The box around the opaque paint of colour `rgb` inside `region`, rows from the top; nil
+  /// if none.
+  func paint(
+    _ rgb: (red: UInt8, green: UInt8, blue: UInt8), within region: CGRect
+  ) -> CGRect? {
     let columns = max(Int(region.minX), 0)..<min(Int(region.maxX.rounded(.up)), width)
     let rows = max(Int(region.minY), 0)..<min(Int(region.maxY.rounded(.up)), height)
     let painted = rows.flatMap { row in
-      columns.filter { Self.isOpaqueBlack(pixel(column: $0, row: row)) }.map {
+      columns.filter { Self.isOpaque(rgb, pixel(column: $0, row: row)) }.map {
         (column: $0, row: row)
       }
     }
@@ -225,10 +268,16 @@ struct RenderedPixels {
     return CGRect(x: left, y: top, width: right + 1 - left, height: bottom + 1 - top)
   }
 
-  /// Black paint at more than half coverage: dark and mostly opaque.
-  private static func isOpaqueBlack(_ pixel: Pixel) -> Bool {
-    let halfCoverage = UInt8(channelMaximum / 2)
-    return pixel.alpha > halfCoverage && max(pixel.red, pixel.green, pixel.blue) < halfCoverage
+  /// Paint of colour `rgb` at more than half coverage, over any background.
+  private static func isOpaque(_ rgb: (red: UInt8, green: UInt8, blue: UInt8), _ pixel: Pixel)
+    -> Bool
+  {
+    let halfCoverage = Int(channelMaximum / 2)
+    let drawnColor = [pixel.red, pixel.green, pixel.blue]
+    return Int(pixel.alpha) > halfCoverage
+      && zip(drawnColor, [rgb.red, rgb.green, rgb.blue]).allSatisfy { drawn, paint in
+        abs(Int(drawn) - Int(paint)) < halfCoverage
+      }
   }
 
   /// The largest alpha a black paint shows over `background`: from the alpha channel over a
@@ -378,7 +427,7 @@ struct SizeAnimatingTextCell: CustomTestStringConvertible, Sendable {
         (visible.minX, expected.minX), (visible.maxX, expected.maxX),
         (visible.maxY, expected.maxY),
       ]
-      return edges.contains { abs($0.0 - $0.1) > tolerance }
+      return edges.contains { shownEdge, expectedEdge in abs(shownEdge - expectedEdge) > tolerance }
         ? ["shows \(visible), expected \(expected)"] : []
     }
     // TextLayout.java:355-366: wrapped lines clip to the shown box unless VISIBLE.

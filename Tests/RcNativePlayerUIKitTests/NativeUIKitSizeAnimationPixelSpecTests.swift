@@ -88,7 +88,7 @@
     /// the initial host value (Component.java:251-330).
     @Test func aStillCanvasInksTheBoxsMeasuredWidth() async throws {
       let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
-        documentBytes: NativeSizeAnimationTestDocuments.boxInAFixedBoxBesideACanvas(
+        documentBytes: Documents.boxBesideACanvasPaintingItsWidth(
           initialWidth: NativeSizeAnimationTestDocuments.initialMeasuredBoxWidth))
 
       let ink = try player.canvasInk()
@@ -96,6 +96,22 @@
       #expect(
         ink?.width == CGFloat(NativeSizeAnimationTestDocuments.initialMeasuredBoxWidth),
         "inked \(String(describing: ink))")
+
+    }
+
+    /// Any width other than the box's.
+    static let literalRectangleWidth: Float = 30
+
+    /// The control for the control: a rectangle of a literal width inks that width.
+    @Test func aStillCanvasInksALiteralRectanglesWidth() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.boxBesideACanvasPaintingItsWidth(
+          initialWidth: NativeSizeAnimationTestDocuments.initialMeasuredBoxWidth,
+          literalRectangleWidth: Self.literalRectangleWidth))
+
+      let ink = try player.canvasInk()
+
+      #expect(ink?.width == CGFloat(Self.literalRectangleWidth), "inked \(String(describing: ink))")
     }
 
     // MARK: Document change
@@ -109,13 +125,13 @@
     @Test func aNewDocumentOpenedMidMotionShowsItsOwnWidthAtOnce() async throws {
       typealias SizeDocuments = NativeSizeAnimationTestDocuments
       let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
-        documentBytes: SizeDocuments.boxInAFixedBoxBesideACanvas(
+        documentBytes: Documents.boxBesideACanvasPaintingItsWidth(
           initialWidth: SizeDocuments.initialMeasuredBoxWidth))
       try await player.writeHostValue(UIKitSizeAnimation.otherWrittenWidth)
       try await player.renderAndInstallFrame(atSeconds: UIKitSizeAnimation.oracleStepSeconds)
       try #require(!(try player.showsBoxWidth(UIKitSizeAnimation.otherWrittenWidth)), "animating")
 
-      player.load(SizeDocuments.boxInAFixedBoxBesideACanvas(initialWidth: Self.newDocumentWidth))
+      player.load(Documents.boxBesideACanvasPaintingItsWidth(initialWidth: Self.newDocumentWidth))
       try await player.waitUntilTheDocumentOpens()
       try await player.renderAndInstallFrame(atSeconds: 2 * UIKitSizeAnimation.oracleStepSeconds)
 
@@ -140,17 +156,21 @@
       return component.convert(component.bounds, to: self)
     }
 
-    /// The black paint inside the canvas drawing the box's measured width, in the player's
-    /// coordinates: what the screen shows of its rectangle, not the canvas's background.
+    /// The paint the canvas drawing the box's measured width shows, in its points: its
+    /// rectangle, not the canvas's background.
     func canvasInk() throws -> CGRect? {
-      let canvas = try shownFrame(of: NativeSizeAnimationTestDocuments.measuredCanvasID)
-      return try compositedPixels().blackPaint(within: canvas)
+      let canvas = try #require(
+        componentView(showing: NativeSizeAnimationTestDocuments.measuredCanvasID))
+      return try canvas.compositedPixels().paint(
+        SizeAnimationSpecDocuments.canvasPaintRGB,
+        within: CGRect(origin: .zero, size: canvas.bounds.size))
     }
   }
 
   extension UIView {
     /// The view as its layer tree composites it (masks and opacity included), a pixel a point,
-    /// after the layout and display passes a screen update runs.
+    /// after the layout and display passes a screen update runs; rendered in a standard-range
+    /// image renderer, as `NativeTextOnCircleRenderTests` renders a canvas.
     func compositedPixels() throws -> RenderedPixels {
       layoutIfNeeded()
       var pending: [CALayer] = [layer]
@@ -158,12 +178,17 @@
         next.displayIfNeeded()
         pending.append(contentsOf: next.sublayers ?? [])
       }
-      let height = bounds.height
-      return try RenderedPixels(size: bounds.size) { context in
-        // UIKit draws y-down, as UIGraphicsImageRenderer's context does.
-        context.translateBy(x: 0, y: height)
-        context.scaleBy(x: 1, y: -1)
-        layer.render(in: context)
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      format.opaque = false
+      format.preferredRange = .standard
+      let rendered = UIGraphicsImageRenderer(bounds: bounds, format: format).image { context in
+        layer.render(in: context.cgContext)
+      }
+      let image = try #require(rendered.cgImage)
+      let size = bounds.size
+      return try RenderedPixels(size: size) { context in
+        context.draw(image, in: CGRect(origin: .zero, size: size))
       }
     }
 
