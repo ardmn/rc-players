@@ -3,10 +3,8 @@ import Testing
 
 @testable import RcNativePlayerCore
 
-/// `usesComponentGeometry` marks a draw a host may stretch to its component's bounds: one built
-/// from that component's own size before layout decided it (the title card and image button
-/// fixtures). Any other component's size is drawn as given, as AndroidX draws a canvas's
-/// commands (CanvasLayout.java:214-229@eea249910d72).
+/// `usesComponentGeometry` marks only a draw read from its own component's size; any other size is
+/// drawn as given, as AndroidX does (CanvasLayout.java:214-229@eea249910d72).
 @Suite struct NativeSwiftComponentGeometryFlagTests {
   /// The component that draws, the one whose width it reads, and the value holding that width.
   private static let drawingID = 16
