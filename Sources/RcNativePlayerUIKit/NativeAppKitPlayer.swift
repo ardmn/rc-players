@@ -3617,7 +3617,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var laidOutFrame: CGRect?
   var shownFrame: CGRect?
   var boundsState = NativeSwiftComponentBoundsState()
-  var layoutAnimations: NativeLayoutAnimations?
+  weak var layoutAnimations: NativeLayoutAnimations?
+  var layoutSessionNumber: UInt64 = 0
   func setNeedsLayout() { needsLayout = true }
 
   /// What this view draws itself, for the engine's text and image measurements. This renderer has

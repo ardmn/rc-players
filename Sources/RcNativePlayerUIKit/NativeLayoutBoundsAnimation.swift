@@ -17,10 +17,13 @@ import QuartzCore
 @MainActor
 final class NativeLayoutAnimations {
   private var clock = NativeSwiftLayoutFrameClock()
-  /// The views whose animation may still be running. Held strongly, since a weak reference slows
-  /// every retain of its view; `beginFrame` drops a view no layout reaches any more, as AndroidX
-  /// stops at a component no container lays out.
-  private var movingViews: [ObjectIdentifier: any NativeAnimatedLayoutItem] = [:]
+  /// This session's number, unique in the process: `claim` reads it, not the view's weak
+  /// reference, to tell a view from a closed session.
+  let sessionNumber = NativeLayoutAnimations.takeSessionNumber()
+  /// The last number `takeSessionNumber()` gave out.
+  private static var lastSessionNumber: UInt64 = 0
+  /// The views whose motion asks for frames.
+  private var movingViews = NativeMovingLayoutViews()
   /// Views that left the tree in the current update; see `noteDeparted(_:)`.
   private var departedViews: [AnyObject] = []
   private var motionClock = NativeLayoutMotionClock()
@@ -53,7 +56,7 @@ final class NativeLayoutAnimations {
 
   /// Whether a later frame would show something else with nothing new written.
   var needsNextFrame: Bool {
-    movingViews.values.contains { $0.boundsState.asksForFrames(on: clock) }
+    !movingViews.isEmpty
   }
 
   /// Begins a frame at `timeSeconds` under the current Reduce Motion setting and reports frame
@@ -72,6 +75,11 @@ final class NativeLayoutAnimations {
     animationsEnabled = !reducesMotion()
   }
 
+  private static func takeSessionNumber() -> UInt64 {
+    lastSessionNumber += 1
+    return lastSessionNumber
+  }
+
   /// Whether the system's Reduce Motion is on.
   static func systemReducesMotion() -> Bool {
     #if canImport(UIKit)
@@ -88,10 +96,7 @@ final class NativeLayoutAnimations {
       documentSeconds: timeSeconds, systemSeconds: systemSeconds())
     updatingDemand {
       clock.beginFrame(at: motionSeconds)
-      // Removing in place: a filtered copy would allocate on every frame of a motion.
-      for (key, view) in movingViews where !view.boundsState.asksForFrames(on: clock) {
-        movingViews[key] = nil
-      }
+      movingViews.dropViewsNotAsking(on: clock)
     }
     if !framesFollow || motionClock.rebased { hostChangedLayout() }
   }
@@ -183,7 +188,8 @@ final class NativeLayoutAnimations {
         inContainerRunningLayoutComputes: containerRunsLayoutComputes))
     let (shown, isMoving) = Self.layOut(
       component, in: frame, containerShownAtOnce: containerShownAtOnce, state: &item.boundsState)
-    if isMoving { trackMoving(item) }
+    // Laid out on this frame, it asks for frames exactly while it moves.
+    movingViews.track(item, asksForFrames: isMoving)
     // A settled frame keeps the CGFloat layout values instead of the Float round trip.
     return shown == laidOut
       ? placement.frame : CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy)
@@ -214,31 +220,29 @@ final class NativeLayoutAnimations {
   /// Moves `previous`'s animation to `rebuilt`, a new view of the same component.
   func handOver<Item: NativeAnimatedLayoutItem>(from previous: Item, to rebuilt: Item) {
     rebuilt.layoutAnimations = self
+    rebuilt.layoutSessionNumber = sessionNumber
     rebuilt.boundsState = previous.boundsState
     rebuilt.laidOutFrame = previous.laidOutFrame
     rebuilt.shownFrame = previous.shownFrame
     // A new view starts at a zero frame; show it where the old one was until its next placement.
     if let shown = previous.shownFrame { rebuilt.frame = shown }
     previous.boundsState = NativeSwiftComponentBoundsState()
-    if rebuilt.boundsState.isMoving { trackMoving(rebuilt) }
+    movingViews.track(previous, asksForFrames: false)
+    movingViews.track(rebuilt, asksForFrames: rebuilt.boundsState.asksForFrames(on: clock))
   }
 
   /// Hides `item` in `frame`: it stops moving and shows its next layout at once.
   private func hide(_ item: some NativeAnimatedLayoutItem, in frame: NativeSwiftLayoutFrame) {
     item.boundsState.hide(in: frame)
-  }
-
-  /// Counts moving `item` towards frame demand; `beginFrame` drops it once it stops or no layout
-  /// reaches it, so a settled view costs the demand check nothing.
-  private func trackMoving(_ item: some NativeAnimatedLayoutItem) {
-    movingViews[ObjectIdentifier(item)] = item
+    movingViews.track(item, asksForFrames: false)
   }
 
   /// Attaches `item` to these animations; a view reused from a closed session starts afresh.
   private func claim(_ item: some NativeAnimatedLayoutItem) {
-    guard item.layoutAnimations !== self else { return }
+    guard item.layoutSessionNumber != sessionNumber else { return }
 
     item.layoutAnimations = self
+    item.layoutSessionNumber = sessionNumber
     item.boundsState = NativeSwiftComponentBoundsState()
   }
 
@@ -249,6 +253,35 @@ final class NativeLayoutAnimations {
     if demand != reportedDemand {
       reportedDemand = demand
       onFrameDemandChange(demand)
+    }
+  }
+}
+
+/// The views whose motion asks for frames, so frame demand is whether any is left. Held strongly,
+/// since a weak reference slows every retain of its view.
+@MainActor
+struct NativeMovingLayoutViews {
+  private var views: [ObjectIdentifier: any NativeAnimatedLayoutItem] = [:]
+
+  /// Whether no view asks for frames.
+  var isEmpty: Bool { views.isEmpty }
+
+  /// Keeps `view` while `asksForFrames`, as its bounds state answers it, and drops it otherwise.
+  mutating func track(_ view: some NativeAnimatedLayoutItem, asksForFrames: Bool) {
+    if asksForFrames {
+      views[ObjectIdentifier(view)] = view
+    } else if !views.isEmpty {
+      // Most views are settled: skip the hash lookup while nothing moves.
+      views[ObjectIdentifier(view)] = nil
+    }
+  }
+
+  /// Drops the views that stopped asking for frames as `clock` began a frame: those no layout
+  /// reached in the last one, as AndroidX stops at a component no container lays out.
+  mutating func dropViewsNotAsking(on clock: NativeSwiftLayoutFrameClock) {
+    // Removing in place: a filtered copy would allocate on every frame of a motion.
+    for (key, view) in views where !view.boundsState.asksForFrames(on: clock) {
+      views[key] = nil
     }
   }
 }

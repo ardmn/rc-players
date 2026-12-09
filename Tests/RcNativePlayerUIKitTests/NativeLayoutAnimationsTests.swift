@@ -51,6 +51,26 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
+  /// A box hidden by one layout pass and shown wider by the next pass of the same frame animates
+  /// from where the frame started, its filling child with it: each pass starts from the frame's
+  /// start, so a target passed through on the way does not land the change.
+  @Test func aBoxHiddenOnlyInAnEarlierPassOfTheFrameAnimates() {
+    let tree = FillingChildTree()
+    tree.layOut(at: 0)
+
+    tree.layOutTwoPassesInOneFrame(at: 0) { pass in
+      let hidden = pass == .first
+      tree.container.layoutNode.visibility =
+        hidden ? NativeSwiftVisibility.gone : NativeSwiftVisibility.visible
+      tree.container.isHidden = hidden
+      if !hidden { tree.container.layoutNode.widthValue = Self.wideWidth }
+    }
+
+    #expect(tree.container.frame.width == Self.narrowWidth)
+    #expect(tree.child.frame.width == Self.narrowWidth)
+    #expect(tree.layoutAnimations.needsNextFrame)
+  }
+
   @Test func removingTheOnlyMovingChildStopsFrameDemand() {
     let tree = FillingChildTree()
     tree.layOut(at: 0)
@@ -85,6 +105,62 @@ import Testing
     #expect(askedForAFrame)
     #expect(!layoutAnimations.needsNextFrame)
     #expect(removedView == nil)
+  }
+
+  /// A moving child made gone stops asking for frames in the frame that hides it.
+  @Test func hidingTheOnlyMovingChildStopsFrameDemandAtOnce() {
+    let tree = FillingChildTree()
+    tree.layOut(at: 0)
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: 0)
+    let askedForAFrame = tree.layoutAnimations.needsNextFrame
+
+    tree.container.layoutNode.visibility = NativeSwiftVisibility.gone
+    tree.container.isHidden = true
+    tree.layOut(at: 0)
+
+    #expect(askedForAFrame)
+    #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
+  /// A session closed mid-motion frees its animations and its views: a moving view does not keep
+  /// them alive.
+  @Test func aSessionClosedMidMotionFreesItsAnimationsAndViews() throws {
+    var layoutAnimations: NativeLayoutAnimations? = NativeLayoutAnimations(systemSeconds: { 0 })
+    var root: NativeSizeAnimationLayoutItem? = Self.box(
+      width: nil, children: [Self.box(width: Self.narrowWidth)])
+    weak let closedAnimations = layoutAnimations
+    weak let movingView = root?.layoutChildren.first
+    Self.layOut(try #require(root), with: try #require(layoutAnimations), at: 0)
+    root?.layoutChildren.first?.layoutNode.widthValue = Self.wideWidth
+    Self.layOut(try #require(root), with: try #require(layoutAnimations), at: 0)
+    let askedForAFrame = layoutAnimations?.needsNextFrame == true
+
+    layoutAnimations = nil
+    root = nil
+
+    #expect(askedForAFrame)
+    #expect(closedAnimations == nil)
+    #expect(movingView == nil)
+  }
+
+  /// A view rebuilt mid-motion hands its motion over and is freed at once.
+  @Test func aViewRebuiltMidMotionFreesTheOldView() throws {
+    let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
+    var container: NativeSizeAnimationLayoutItem? = Self.box(width: Self.narrowWidth)
+    weak let oldView = container
+    let root = Self.box(width: nil, children: [try #require(container)])
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    container?.layoutNode.widthValue = Self.wideWidth
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    let rebuilt = NativeSizeAnimationLayoutItem(node: try #require(container).layoutNode)
+
+    rebuilt.adoptLayoutAnimations(from: [try #require(container)])
+    root.layoutChildren = [rebuilt]
+    container = nil
+
+    #expect(oldView == nil)
+    #expect(layoutAnimations.needsNextFrame)
   }
 
   /// A view taken into another session forgets the closed session's motion: its first layout there
@@ -458,6 +534,23 @@ import Testing
         item.layoutCache.removeAll()
       }
       root.layOutTree(engine: NativeLayoutEngine())
+    }
+
+    /// The layout pass of a frame that `layOutTwoPassesInOneFrame` runs.
+    enum Pass { case first, second }
+
+    /// Begins one frame at `timeSeconds` and lays the tree out twice in it, after `change` sets
+    /// up each pass, as a host re-laying out with refined measurements does.
+    func layOutTwoPassesInOneFrame(at timeSeconds: TimeInterval, change: (Pass) -> Void) {
+      layoutAnimations.beginFrame(at: timeSeconds)
+      root.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
+      for pass in [Pass.first, .second] {
+        change(pass)
+        for item in [root, wrapper, container, child].compactMap({ $0 }) {
+          item.layoutCache.removeAll()
+        }
+        root.layOutTree(engine: NativeLayoutEngine())
+      }
     }
   }
 }

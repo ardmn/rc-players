@@ -699,7 +699,7 @@
       }
     }
     /// The open document's size and position animations; nil shows each layout unanimated.
-    var layoutAnimations: NativeLayoutAnimations? {
+    weak var layoutAnimations: NativeLayoutAnimations? {
       didSet { componentView.layoutAnimations = layoutAnimations }
     }
     /// The document's `DrawToBitmap` targets, shared by every canvas in the component tree so a
@@ -1777,7 +1777,8 @@
     }
     var shownFrame: CGRect?
     var boundsState = NativeSwiftComponentBoundsState()
-    var layoutAnimations: NativeLayoutAnimations?
+    weak var layoutAnimations: NativeLayoutAnimations?
+    var layoutSessionNumber: UInt64 = 0
 
     /// Placing a view under a graphics layer sets its bounds and center: UIKit leaves `frame`
     /// undefined under a transform, and a rotated view would take its rotated box as its size.

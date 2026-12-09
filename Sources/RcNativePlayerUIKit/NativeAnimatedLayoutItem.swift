@@ -27,10 +27,13 @@ protocol NativeAnimatedLayoutItem: NativeLayoutItem {
   /// Where its container's animations last showed it; its frame reads differently under a
   /// rotation.
   var shownFrame: CGRect? { get set }
-  /// Its size and position animation; nil before its first layout in the current session.
+  /// Its size and position animation; empty before its first layout in the current session.
   var boundsState: NativeSwiftComponentBoundsState { get set }
-  /// The animations its container placed it through; nil for a host without them.
+  /// The animations its container placed it through; nil for a host without them. Held weakly:
+  /// the animations hold their moving views, which would keep a closed session alive.
   var layoutAnimations: NativeLayoutAnimations? { get set }
+  /// The `sessionNumber` of the animations that last claimed it; 0 before any.
+  var layoutSessionNumber: UInt64 { get set }
   func setNeedsLayout()
 }
 

@@ -30,10 +30,8 @@ import Foundation
   private var frameTimeSeconds: TimeInterval = 0
   /// Whether the current frame's time is finite: only then can a motion start on it.
   private var frameTimeIsFinite = true
-  /// Set by `landUntilNextFrame()` until a pass places a component.
-  private var isLandingRequested = false
-  /// The frame whose passes all land, once a pass placed a component after a landing request.
-  private var landingFrameNumber: UInt64?
+  /// Whether, and on which frame, layouts land at once.
+  private var landing = Landing.none
 
   /// Whether a layout change may start or retarget a motion; off under Reduce Motion. A running
   /// motion then plays on to its target, and a new target shows at once.
@@ -54,16 +52,13 @@ import Foundation
   /// Shows every component placed from now until the next frame at its new bounds without
   /// animating: the host itself changed the layout (its size, density or text size).
   public mutating func landUntilNextFrame() {
-    isLandingRequested = true
+    landing = .requested
   }
 
   /// The current frame, for a layout pass; one that places a component takes up a landing request.
   public mutating func frameForLayout(placesComponents: Bool) -> NativeSwiftLayoutFrame {
     hasLaidOutCurrentFrame = true
-    if placesComponents, isLandingRequested {
-      isLandingRequested = false
-      landingFrameNumber = frameNumber
-    }
+    if placesComponents, case .requested = landing { landing = .onFrame(frameNumber) }
     return currentFrame
   }
 
@@ -78,7 +73,18 @@ import Foundation
     NativeSwiftLayoutFrame(
       number: frameNumber, timeSeconds: frameTimeSeconds,
       motionStartSeconds: frameTimeIsFinite ? frameTimeSeconds : nil,
-      landsAtOnce: isLandingRequested || landingFrameNumber == frameNumber,
+      landsAtOnce: landing == .onFrame(frameNumber),
       startsMotion: animationsEnabled)
+  }
+}
+
+extension NativeSwiftLayoutFrameClock {
+  /// A host's request to land layouts at once.
+  private enum Landing: Equatable, Sendable {
+    case none
+    /// Asked by `landUntilNextFrame()`; taken up by the next pass that places a component.
+    case requested
+    /// Every pass of this frame lands.
+    case onFrame(UInt64)
   }
 }

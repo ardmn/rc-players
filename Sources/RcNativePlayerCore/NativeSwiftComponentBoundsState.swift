@@ -22,8 +22,8 @@ import Foundation
   /// The placement before the first pass of `frameNumber`: every pass of a frame starts from it,
   /// so the targets a host passes through on the way do not restart the motion.
   private var placementAtFrameStart = Placement.notLaidOut
-  /// The frame in which it last showed its laid-out bounds at once; later passes of that frame,
-  /// and its children, show theirs at once too.
+  /// The frame in which its latest pass showed its laid-out bounds at once; its children then
+  /// show theirs at once too.
   private var shownAtOnceFrameNumber: UInt64?
   /// The last frame that laid it out or hid it; nil before its first layout.
   public private(set) var frameNumber: UInt64?
@@ -66,12 +66,13 @@ import Foundation
 
     if frameNumber != frame.number { placementAtFrameStart = placement }
     frameNumber = frame.number
-    if placementAtFrameStart.laidOutBounds == nil || isShownAtOnce(in: frame) || frame.landsAtOnce
-      || containerShownAtOnce || component.isHidden
+    if placementAtFrameStart.laidOutBounds == nil || frame.landsAtOnce || containerShownAtOnce
+      || component.isHidden
     {
       settle(at: component, in: frame)
     } else {
       placement = Self.placed(placementAtFrameStart, laidOut: component, in: frame)
+      shownAtOnceFrameNumber = nil
     }
     return placement.shownBounds
   }
