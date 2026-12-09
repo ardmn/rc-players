@@ -495,7 +495,8 @@
       textSize = textOnCircle == nil ? 16 : CGFloat(snapshot.textSize)
       textSizeIsDensityTyped = false
       textWeight = 400
-      text = textOnCircle == nil ? nil : snapshot.text
+      // Kept for a circle that cannot be drawn too: the frame's text budget charged it.
+      text = snapshot.typesetStrings.first ?? nil
       path = snapshot.path.map {
         NativePathElement(kind: $0.kind, values: $0.values.map(CGFloat.init))
       }

@@ -133,6 +133,23 @@
       #expect(!NativeFrameBudget().chargesTheSame(accounted, as: moreDigits))
     }
 
+    /// A circle of radius 0 draws nothing, but its frame charged its text: a motion that grows the
+    /// circle with text of the same length keeps that frame's accounting.
+    @Test func aCircleGrowingFromRadiusZeroKeepsTheFramesAccounting() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.canvasWritingAMeasuredWidth(
+          .width, radiusGrowsAsTheBoxShrinks: true))
+      let canvas = try #require(player.componentView(showing: Documents.measuredCanvasID))
+      let halfWayWidth = (Documents.initialMeasuredBoxWidth + Documents.resizedMeasuredBoxSide) / 2
+      let accounted = canvas.accountedCommands
+      try #require(accounted.first?.textOnCircle == nil, "the laid-out circle cannot be drawn")
+
+      let grownCircle = try Documents.circleCommands(
+        .width, shownWidth: halfWayWidth, radiusGrowsAsTheBoxShrinks: true)
+
+      #expect(NativeFrameBudget().chargesTheSame(accounted, as: grownCircle))
+    }
+
     @Test func aCircleTextLongerMidMotionThanTheCountedOneIsRefusedOverTheTextLimit()
       async throws
     {

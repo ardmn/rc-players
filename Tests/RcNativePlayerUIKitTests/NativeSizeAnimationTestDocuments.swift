@@ -74,6 +74,8 @@ enum NativeSizeAnimationTestDocuments {
   /// The circle text `canvasWritingAMeasuredWidth(_:)` draws, and the float it formats.
   static let circleTextID = 580
   static let circleNumberID = 581
+  /// The circle's radius in `canvasWritingAMeasuredWidth(_:radiusGrowsAsTheBoxShrinks:)`.
+  static let circleRadiusID = 582
 
   /// What the canvas in `canvasWritingAMeasuredWidth(_:)` writes on its circle, from the box's
   /// width `w`.
@@ -88,8 +90,11 @@ enum NativeSizeAnimationTestDocuments {
 
   /// Box `NativeTestDocuments.boxID` as wide as the float named `measuredBoxWidthName`, and a
   /// fixed canvas `measuredCanvasID` writing `number` on a circle, unpadded: one text-on-circle
-  /// command, the frame's only text.
-  static func canvasWritingAMeasuredWidth(_ number: CircleNumber) -> Data {
+  /// command, the frame's only text. With `radiusGrowsAsTheBoxShrinks` the radius is
+  /// `initialMeasuredBoxWidth - w`: 0, a circle that cannot be drawn, until the box shrinks.
+  static func canvasWritingAMeasuredWidth(
+    _ number: CircleNumber, radiusGrowsAsTheBoxShrinks: Bool = false
+  ) -> Data {
     typealias Op = NativeSwiftWireOpcode
     let mostDigits = 3
     // AndroidX `TextFromFloat` packs the digits before the point above 16 bits, those after below.
@@ -118,13 +123,21 @@ enum NativeSizeAnimationTestDocuments {
       for expressionWord in words { wire.int(expressionWord.bits) }
       wire.u8(Op.textFromFloat).int(circleTextID).float(floatReading(circleNumberID))
         .int(mostDigits << digitsBeforeShift).int(unpadded)
+      if radiusGrowsAsTheBoxShrinks {
+        let radiusWords: [NativeTestDocuments.FloatWord] = [
+          .literal(initialMeasuredBoxWidth), width, operation(NativeSwiftFloatOperator.sub),
+        ]
+        wire.u8(Op.animatedFloat).int(circleRadiusID).int(radiusWords.count)
+        for expressionWord in radiusWords { wire.int(expressionWord.bits) }
+      }
+      let radius = radiusGrowsAsTheBoxShrinks ? floatReading(circleRadiusID) : circle.radius
       wire.root {
         wire.box(
           id: NativeTestDocuments.boxID, size: floatReading(hostWidthVariableID),
           height: boxHeight)
         wire.canvas(id: measuredCanvasID, extent: Float(sizeAnimationDocumentSize.width)) {
           wire.u8(Op.drawTextOnCircle).int(circleTextID).float(circleCenter)
-            .float(circleCenter).float(circle.radius).float(circle.startAngle)
+            .float(circleCenter).float(radius).float(circle.startAngle)
             .float(circle.warp).u8(NativeSwiftTextOnCircleAlignment.start)
             .u8(NativeSwiftTextOnCirclePlacement.outside)
         }
@@ -132,15 +145,18 @@ enum NativeSizeAnimationTestDocuments {
     }
   }
 
-  /// The commands canvas `measuredCanvasID` of `canvasWritingAMeasuredWidth(number)` draws while
-  /// its box, laid out `initialMeasuredBoxWidth` wide, shows `shownWidth`.
-  static func circleCommands(_ number: CircleNumber, shownWidth: Float) throws
-    -> [NativeSwiftDrawCommandSnapshot]
-  {
+  /// The commands canvas `measuredCanvasID` of `canvasWritingAMeasuredWidth(number,
+  /// radiusGrowsAsTheBoxShrinks:)` draws while its box, laid out `initialMeasuredBoxWidth` wide,
+  /// shows `shownWidth`.
+  static func circleCommands(
+    _ number: CircleNumber, shownWidth: Float, radiusGrowsAsTheBoxShrinks: Bool = false
+  ) throws -> [NativeSwiftDrawCommandSnapshot] {
     func boxSize(width: Float) -> [Int: NativeSwiftMeasuredSize] {
       [NativeTestDocuments.boxID: NativeSwiftMeasuredSize(width: width, height: boxHeight)]
     }
-    let session = try NativeSwiftDocumentSession.open(data: canvasWritingAMeasuredWidth(number))
+    let session = try NativeSwiftDocumentSession.open(
+      data: canvasWritingAMeasuredWidth(
+        number, radiusGrowsAsTheBoxShrinks: radiusGrowsAsTheBoxShrinks))
     _ = try session.snapshot(measuredComponents: boxSize(width: initialMeasuredBoxWidth))
     let commands = try session.paintCommands(shownComponents: boxSize(width: shownWidth))
     return try #require(commands[measuredCanvasID])
