@@ -1860,7 +1860,7 @@ enum NativeSwiftDocumentDecoder {
         guard
           (NativeSwiftColorExpressionMode
             .colorColorInterpolate...NativeSwiftColorExpressionMode.idARGB)
-            .contains(expression.modeAndAlpha & 0xff)
+            .contains(expression.mode)
         else {
           throw input.malformed("Unknown color expression mode")
         }

@@ -481,7 +481,7 @@ extension NativeSwiftDocumentSession {
   /// `RcPlayerState.applyColorExpression`; nil for a mode the decoder would have refused.
   private func color(of expression: ParsedColorExpression) -> UInt32? {
     typealias Mode = NativeSwiftColorExpressionMode
-    let mode = expression.modeAndAlpha & 0xff
+    let mode = expression.mode
     func float(_ word: Int) -> Float {
       NativeSwiftFloatExpression.resolve(UInt32(bitPattern: Int32(word)), values: floats)
     }
