@@ -2,7 +2,7 @@ import Foundation
 
 @_spi(LayoutAnimation) @testable import RcNativePlayerCore
 
-/// Bounds the animatedViews tests lay a component out at: any widths with narrow < wide < wider.
+/// Bounds the bounds-state tests lay a component out at: any widths with narrow < wide < wider.
 enum BoundsStateTestBounds {
   static let narrow = bounds(width: 10)
   static let wide = bounds(width: 50)

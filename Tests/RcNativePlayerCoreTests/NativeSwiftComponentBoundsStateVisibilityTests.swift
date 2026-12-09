@@ -3,8 +3,8 @@ import Testing
 
 @_spi(LayoutAnimation) @testable import RcNativePlayerCore
 
-/// Components that are hidden, not laid out, or placed by two views: they show as laid out at once
-/// instead of animating.
+/// Components that are hidden, skipped by a frame, or placed by two views: which of them show as
+/// laid out at once and which animate.
 @Suite struct NativeSwiftComponentBoundsStateVisibilityTests {
   private typealias Bounds = BoundsStateTestBounds
   private typealias Clock = BoundsStateTestClock
