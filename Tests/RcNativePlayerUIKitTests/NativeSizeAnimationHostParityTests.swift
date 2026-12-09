@@ -9,10 +9,23 @@ import Testing
 @MainActor @Suite struct NativeSizeAnimationHostParityTests {
   private typealias OracleName = SizeAnimationOracleName
 
-  /// Checks the layout animations through `setHostDensity`: both shipped hosts land their own
-  /// density change at once.
-  @Test func aDensityChangeBetweenFramesAnimatesToTheNewSize() throws {
+  /// A density the session is given between frames resizes the box as AndroidX's `density-between`
+  /// run does: it animates to the new size.
+  @Test func aSessionDensityChangeBetweenFramesAnimatesToTheNewSize() throws {
     try expectSizeAnimationMatchesOracle(OracleName.densityBetweenFrames)
+  }
+
+  /// A host density change lands as `density-between` with animations off: AndroidX reads density
+  /// only on a new document or attach (RemoteComposeView.java:316-317, 361-362@ef999e6c39ee).
+  @Test func aHostDensityChangeLandsAtOnce() throws {
+    let animated = try NativeSizeAnimationOracle.load(OracleName.densityBetweenFrames)
+    let landed = try NativeSizeAnimationOracle.load(
+      OracleName.animationsOff(OracleName.densityBetweenFrames))
+
+    let laidOut = try playSizeAnimationOracle(
+      animated, hostSteps: NativeSizeAnimationHostSteps(hostReportsDensity: true))
+
+    #expect(sizeAnimationMismatches(expected: landed.expectedBounds, actual: laidOut) == [])
   }
 
   @Test func turningAnimationsOffMidAnimationLetsItFinishAndTheNextChangeLands() throws {

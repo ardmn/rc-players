@@ -1,102 +1,202 @@
+import CoreGraphics
 import Foundation
 import Testing
 
+@_spi(LayoutAnimation) @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
-/// The time size animations run on when the host's document clock freezes, jumps back, is huge or
-/// is not a number. AndroidX times them on the view's clock (RemoteComposeView.java:1351).
-@Suite struct NativeLayoutMotionClockEdgeCaseTests {
-  /// Frames a 100 ms system step apart, as the oracles' clock: a third of the default motion.
-  private static let systemStepSeconds: TimeInterval = 0.1
-  private static let frameCount = 5
-  private static let systemFrameTimes = (0..<frameCount).map {
-    TimeInterval($0) * systemStepSeconds
-  }
-  /// A document time well after 0, so a jump back to 0 goes back a long way.
-  private static let laterDocumentSeconds: TimeInterval = 10
-  /// A host clock far from 0, as one counting from an epoch: a Double still tells 0.125 s apart.
-  private static let hugeDocumentSeconds: TimeInterval = 1e15
-  /// Float rounding of sums of 100 ms steps.
-  private static let secondsTolerance: TimeInterval = 1e-9
+/// Size motion under a moving, frozen, backward or non-finite document clock, carried by system
+/// time while it stands still (RemoteComposeView.java:1351@ef999e6c39ee); `width-step100` widths.
+@MainActor @Suite struct NativeLayoutMotionClockEdgeCaseTests {
+  /// A document time well after 0, so a jump back goes back a long way.
+  nonisolated private static let laterDocumentSeconds: TimeInterval = 10
+  /// A document time so far from 0 that one `Double` ulp (16 s) is longer than a whole motion.
+  nonisolated private static let farFromZeroDocumentSeconds: TimeInterval = 1e17
+  /// A host clock counting seconds since 1970, as an epoch clock does.
+  private static let epochDocumentSeconds: TimeInterval = 1.7e9
+  /// Any rate other than 1, so system time added to a moving document clock would show.
+  private static let systemSecondsPerDocumentSecond: TimeInterval = 3
+  /// A document time many motions after any the test shows before it.
+  private static let manyMotionsLaterSeconds: TimeInterval = 10
 
-  /// A document clock frozen on every frame still moves motions by the system time that passed,
-  /// so a motion ends (RemoteComposeView.java:1351 reads `mClock.millis()` every frame).
-  @Test func aFrozenDocumentClockStillMovesBySystemTime() {
-    var clock = NativeLayoutMotionClock()
+  /// A moving document clock alone times motions: system time between its frames is not added.
+  @Test func aMovingDocumentClockAloneTimesMotions() throws {
+    let move = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.firstMove)
+    let tree = MotionClockTree(width: move.origin)
 
-    let motionTimes = Self.systemFrameTimes.map {
-      clock.motionSeconds(documentSeconds: Self.laterDocumentSeconds, systemSeconds: $0)
+    let widths = tree.showMotion(to: move.target, steps: move.widths.indices) { step in
+      let documentSeconds = move.seconds(ofStep: step)
+      return (documentSeconds, documentSeconds * Self.systemSecondsPerDocumentSecond)
     }
 
-    let elapsedMotion = motionTimes[motionTimes.count - 1] - motionTimes[0]
-    let elapsedSystem = Self.systemFrameTimes[Self.frameCount - 1] - Self.systemFrameTimes[0]
-    #expect(abs(elapsedMotion - elapsedSystem) <= Self.secondsTolerance, "\(motionTimes)")
+    #expect(sizeAnimationWidths(widths, match: move.widths), "\(widths)")
   }
 
-  /// A host clock that jumps back takes motion time back by the same step, then moves on: AndroidX
-  /// reads a host's own clock too (RemoteComposeView.java:285-289, 1351) and times a motion from its
-  /// start (AnimateMeasure.java:284), as the `clock-back-mid` oracle shows.
-  @Test func aDocumentClockGoingBackTakesMotionTimeBackByTheSameStep() {
-    let documentTimes = [
-      Self.laterDocumentSeconds, Self.laterDocumentSeconds + Self.systemStepSeconds, 0,
-      Self.systemStepSeconds, 2 * Self.systemStepSeconds,
-    ]
-    let jumpFrame = 2
-    var clock = NativeLayoutMotionClock()
+  /// A document clock frozen on every frame, near zero or so far from it that its steps round
+  /// away, moves motions by the system time that passed, so they end.
+  @Test(arguments: [laterDocumentSeconds, farFromZeroDocumentSeconds])
+  func aFrozenDocumentClockMovesMotionsOnTheSystemClock(frozenSeconds: TimeInterval) throws {
+    let move = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.firstMove)
+    let tree = MotionClockTree(width: move.origin, firstDocumentSeconds: frozenSeconds)
 
-    let motionTimes = zip(documentTimes, Self.systemFrameTimes).map {
-      clock.motionSeconds(documentSeconds: $0, systemSeconds: $1)
+    let widths = tree.showMotion(to: move.target, steps: move.widths.indices) { step in
+      (frozenSeconds, move.seconds(ofStep: step))
     }
 
-    let motionJump = motionTimes[jumpFrame] - motionTimes[jumpFrame - 1]
-    let documentJump = documentTimes[jumpFrame] - documentTimes[jumpFrame - 1]
-    #expect(abs(motionJump - documentJump) <= Self.secondsTolerance, "\(motionTimes)")
-    #expect(Array(motionTimes[jumpFrame...]) == motionTimes[jumpFrame...].sorted())
+    #expect(sizeAnimationWidths(widths, match: move.widths), "\(widths)")
+  }
+
+  /// A document time repeated by a frame between display frames (an input) moves on the system
+  /// clock, and the next document step does not count that time again.
+  @Test func aRepeatedDocumentTimeIsNotCountedTwice() throws {
+    let move = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.firstMove)
+    let tree = MotionClockTree(width: move.origin)
+    let inputSeconds = move.stepSeconds / 2
+    tree.showMotion(to: move.target, steps: [0]) { _ in (0, 0) }
+    tree.show(documentSeconds: 0, systemSeconds: inputSeconds)
+
+    let widths = [1, 2].map { step in
+      tree.show(
+        documentSeconds: move.seconds(ofStep: step), systemSeconds: move.seconds(ofStep: step))
+    }
+
+    #expect(sizeAnimationWidths(widths, match: [move.widths[1], move.widths[2]]), "\(widths)")
+  }
+
+  /// A document clock that is not a number and then turns finite far from zero carries the motion
+  /// on from the system clock, as AndroidX's view clock does, instead of jumping to its end.
+  @Test func aDocumentClockThatTurnsFiniteCarriesTheMotionOn() throws {
+    let move = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.firstMove)
+    let tree = MotionClockTree(width: move.origin, firstDocumentSeconds: .nan)
+
+    let widths = tree.showMotion(to: move.target, steps: [1, 2, 3]) { step in
+      let documentSeconds =
+        step == 1 ? TimeInterval.nan : Self.manyMotionsLaterSeconds + move.seconds(ofStep: step)
+      return (documentSeconds, move.seconds(ofStep: step))
+    }
+
     #expect(
-      motionTimes[motionTimes.count - 1] > motionTimes[jumpFrame], "it moves on after the jump")
+      sizeAnimationWidths(widths, match: Array(move.widths.prefix(widths.count))), "\(widths)")
   }
 
-  /// A huge document clock still yields finite motion times that move with it.
-  @Test func aHugeDocumentClockMovesMotionTimeByItsSteps() {
-    var clock = NativeLayoutMotionClock()
+  /// A document clock that goes back takes a running motion back with it, then moves on: AndroidX
+  /// times a motion from its start (AnimateMeasure.java:284), as the `clock-back-mid` oracle shows.
+  @Test func theDocumentClockGoingBackTakesTheMotionBackWithIt() throws {
+    let move = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.firstMove)
+    let tree = MotionClockTree(width: move.origin, firstDocumentSeconds: Self.laterDocumentSeconds)
+    // Two steps in, one back, then on to the end; the system clock only moves forward.
+    let documentSteps = [0, 1, 2, 1, 2, 3]
 
-    let motionTimes = Self.systemFrameTimes.map {
-      clock.motionSeconds(documentSeconds: Self.hugeDocumentSeconds + $0, systemSeconds: $0)
+    let widths = tree.showMotion(to: move.target, steps: documentSteps.indices) { frame in
+      (
+        move.seconds(ofStep: documentSteps[frame], after: Self.laterDocumentSeconds),
+        move.seconds(ofStep: frame)
+      )
     }
 
-    #expect(motionTimes.allSatisfy { $0.isFinite }, "\(motionTimes)")
-    #expect(motionTimes == motionTimes.sorted(), "\(motionTimes)")
-    #expect(motionTimes[motionTimes.count - 1] > motionTimes[0])
+    #expect(sizeAnimationWidths(widths, match: documentSteps.map { move.widths[$0] }), "\(widths)")
   }
 
+  /// A document clock far from zero, as an epoch clock, times motions by its steps.
+  @Test func anEpochDocumentClockTimesMotionsByItsSteps() throws {
+    let move = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.firstMove)
+    let tree = MotionClockTree(width: move.origin, firstDocumentSeconds: Self.epochDocumentSeconds)
+
+    let widths = tree.showMotion(to: move.target, steps: move.widths.indices) { step in
+      (move.seconds(ofStep: step, after: Self.epochDocumentSeconds), move.seconds(ofStep: step))
+    }
+
+    #expect(sizeAnimationWidths(widths, match: move.widths), "\(widths)")
+  }
+
+  /// A clock jump past millisecond precision lands a running motion, as one past its end does
+  /// (`clock-jump-mid`); later motions run on the system clock while the document clock stays.
   @Test(arguments: [0, -TimeInterval.greatestFiniteMagnitude])
-  func aFrozenDocumentClockStillAdvancesAfterAHugeJump(initialSeconds: TimeInterval) {
-    var clock = NativeLayoutMotionClock()
-    let jump = TimeInterval.greatestFiniteMagnitude
-    _ = clock.motionSeconds(documentSeconds: initialSeconds, systemSeconds: 0)
+  func aClockJumpPastMillisecondPrecisionLandsTheMotion(initialSeconds: TimeInterval) throws {
+    let firstMove = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.firstMove)
+    let secondMove = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.secondMove)
+    let jumpSeconds = TimeInterval.greatestFiniteMagnitude
+    let tree = MotionClockTree(width: firstMove.origin, firstDocumentSeconds: initialSeconds)
+    tree.showMotion(to: firstMove.target, steps: [0]) { _ in (initialSeconds, 0) }
 
-    let atJump = clock.motionSeconds(documentSeconds: jump, systemSeconds: 1)
-    let rebased = clock.rebased
-    let afterJump = clock.motionSeconds(documentSeconds: jump, systemSeconds: 1.5)
-
-    #expect(rebased)
-    #expect(!clock.rebased)
-    #expect(afterJump - atJump == 0.5)
-  }
-
-  /// A document clock that is not a number never makes motion time non-finite, and system time
-  /// still moves it.
-  @Test(arguments: [TimeInterval.nan, .infinity, -.infinity])
-  func aNonFiniteDocumentClockKeepsMotionTimeFiniteAndMoving(documentSeconds: TimeInterval) {
-    var clock = NativeLayoutMotionClock()
-    _ = clock.motionSeconds(documentSeconds: 0, systemSeconds: 0)
-
-    let motionTimes = Self.systemFrameTimes.dropFirst().map {
-      clock.motionSeconds(documentSeconds: documentSeconds, systemSeconds: $0)
+    let landedWidth = tree.show(
+      documentSeconds: jumpSeconds, systemSeconds: firstMove.seconds(ofStep: 1))
+    let nextWidths = tree.showMotion(to: secondMove.target, steps: secondMove.widths.indices) {
+      step in
+      (jumpSeconds, secondMove.seconds(ofStep: step, after: firstMove.seconds(ofStep: 2)))
     }
 
-    #expect(motionTimes.allSatisfy { $0.isFinite }, "\(motionTimes)")
-    #expect(motionTimes == motionTimes.sorted(), "\(motionTimes)")
-    #expect(motionTimes[motionTimes.count - 1] > motionTimes[0])
+    #expect(landedWidth == firstMove.target)
+    #expect(sizeAnimationWidths(nextWidths, match: secondMove.widths), "\(nextWidths)")
+  }
+
+  /// A document clock that is not a number or infinite after a finite frame moves motions by the
+  /// system time that passed and never shows a size that is not a number.
+  @Test(arguments: [TimeInterval.nan, .infinity, -.infinity])
+  func aNonFiniteDocumentClockMovesMotionsOnTheSystemClock(documentSeconds: TimeInterval) throws {
+    let move = try SizeAnimationOracleMove.ofWidthOracle(SizeAnimationOracleMove.firstMove)
+    let tree = MotionClockTree(width: move.origin)
+
+    let widths = tree.showMotion(to: move.target, steps: move.widths.indices) { step in
+      (documentSeconds, move.seconds(ofStep: step))
+    }
+
+    #expect(sizeAnimationWidths(widths, match: move.widths), "\(widths)")
+  }
+}
+
+/// A root holding one box whose width a test changes, laid out through the size animations on a
+/// document clock and a system clock the test sets per frame.
+@MainActor private final class MotionClockTree {
+  private var systemSeconds: TimeInterval = 0
+  private lazy var layoutAnimations = NativeLayoutAnimations(systemSeconds: { [unowned self] in
+    self.systemSeconds
+  })
+  private let box: NativeSizeAnimationLayoutItem
+  private let root: NativeSizeAnimationLayoutItem
+
+  private static let rootID = 1
+  private static let boxID = 2
+  /// Any height: the motions change only the width.
+  private static let boxHeight: CGFloat = 10
+
+  /// A box `width` wide, laid out first at `firstDocumentSeconds` and system time 0.
+  init(width: CGFloat, firstDocumentSeconds: TimeInterval = 0) {
+    var boxNode = NativeLayoutNode(kind: .box, componentID: Self.boxID)
+    boxNode.widthType = NativeSwiftDimensionType.exact
+    boxNode.widthValue = width
+    boxNode.heightType = NativeSwiftDimensionType.exact
+    boxNode.heightValue = Self.boxHeight
+    box = NativeSizeAnimationLayoutItem(node: boxNode)
+    root = NativeSizeAnimationLayoutItem(
+      node: NativeLayoutNode(kind: .box, componentID: Self.rootID), children: [box])
+    show(documentSeconds: firstDocumentSeconds, systemSeconds: 0)
+  }
+
+  /// Changes the box to `width`, then shows a frame per element of `steps` at the clocks
+  /// `clocks(step)` gives; returns the box's width on each.
+  @discardableResult
+  func showMotion<Steps: Sequence<Int>>(
+    to width: CGFloat, steps: Steps,
+    clocks: (Int) -> (documentSeconds: TimeInterval, systemSeconds: TimeInterval)
+  ) -> [CGFloat] {
+    box.layoutNode.widthValue = width
+    return steps.map { step in
+      let (documentSeconds, systemSeconds) = clocks(step)
+      return show(documentSeconds: documentSeconds, systemSeconds: systemSeconds)
+    }
+  }
+
+  /// Shows a frame at document time `documentSeconds`, the system clock reading `systemSeconds`;
+  /// returns the box's width.
+  @discardableResult
+  func show(documentSeconds: TimeInterval, systemSeconds: TimeInterval) -> CGFloat {
+    self.systemSeconds = systemSeconds
+    layoutAnimations.beginFrame(at: documentSeconds)
+    root.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
+    root.layoutAnimations = layoutAnimations
+    for item in [root, box] { item.layoutCache.removeAll() }
+    root.layOutTree(engine: NativeLayoutEngine())
+    return box.frame.width
   }
 }

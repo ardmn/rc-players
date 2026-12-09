@@ -58,7 +58,8 @@ enum NativeSizeAnimationTestDocuments {
         }
         wire.canvas(id: measuredCanvasID, extent: canvasSide) {
           wire.u8(Op.drawRect).float(0).float(0)
-            .float(floatReading(derivedWidthID)).float(floatReading(measuredContentHeightVariableID))
+            .float(floatReading(derivedWidthID)).float(
+              floatReading(measuredContentHeightVariableID))
         }
         if repeatsCanvasID {
           wire.canvas(id: measuredCanvasID, extent: canvasSide) {
@@ -139,10 +140,11 @@ enum NativeSizeAnimationTestDocuments {
   static let stateIndexVariableID = 572
   static let stateIndexName = "branch"
 
-  /// Box `NativeTestDocuments.boxID` as wide as the float named `sizeAnimationHostValueName`
-  /// (the oracle documents' write, `initialWidth` until then), beside a StateLayout whose branch
-  /// the integer named `stateIndexName` picks: a branch switch rebuilds the AppKit view tree.
-  static func boxBesideAStateLayout(initialWidth: Float) -> Data {
+  /// Box `boxID`, as wide as the oracle write (`initialWidth` until then), beside a StateLayout
+  /// whose branch `i`, picked by `stateIndexName`, is a square of side `branchSides[i]`.
+  static func boxBesideAStateLayout(
+    initialWidth: Float, branchSides: [Float] = stateBranchSides
+  ) -> Data {
     document { wire in
       wire.declareHostWidth(name: sizeAnimationHostValueName, initialWidth: initialWidth)
       wire.declareNamedInteger(
@@ -152,7 +154,7 @@ enum NativeSizeAnimationTestDocuments {
           id: NativeTestDocuments.boxID, size: floatReading(hostWidthVariableID),
           height: boxHeight)
         wire.stateLayout(id: stateLayoutID, branchIndexVariableID: stateIndexVariableID) {
-          for (branch, side) in stateBranchSides.enumerated() {
+          for (branch, side) in branchSides.enumerated() {
             wire.box(id: stateLayoutID + 1 + branch, size: side)
           }
         }
@@ -161,7 +163,9 @@ enum NativeSizeAnimationTestDocuments {
   }
 
   /// The StateLayout's two branches, as squares of these sides: any two sizes.
-  private static let stateBranchSides: [Float] = [10, 20]
+  static let stateBranchSides: [Float] = [10, 20]
+  /// Two branches of one size, so a switch changes no StateLayout bounds.
+  static let sameSizeStateBranchSides: [Float] = [10, 10]
   /// The branch the StateLayout shows until the host picks another.
   private static let firstStateBranch = 0
 
@@ -181,13 +185,22 @@ enum NativeSizeAnimationTestDocuments {
   static let textID = 12
   static let textStringID = 574
   static let wrappingText = "MMMM MMMM MMMM MMMM"
+  /// Four Hebrew words, as `wrappingText` four Latin ones.
+  static let rightToLeftWrappingText = "שלום שלום שלום שלום"
+  /// One Hebrew word: a one run narrower than `narrowerTextBoxWidth`.
+  static let rightToLeftWord = "שלום"
+  /// A width narrower than `initialMeasuredBoxWidth`, where `wrappingText` takes a word a line.
+  static let narrowerTextBoxWidth: Float = 40
+  /// A width wider than `initialMeasuredBoxWidth`, still inside the document.
+  static let widerTextBoxWidth = Float(sizeAnimationDocumentSize.width)
+  /// The padding on every side of a padded text: any that leaves its lines room.
+  static let textPadding: Float = 7
 
-  /// Text `textID` (`NativeTestWire.text`'s style), aligned as `alignment` says, overflowing as
-  /// `overflow` says on at most `maximumLines` lines, as wide as the float named
-  /// `measuredBoxWidthName` and `textBoxHeight` tall.
+  /// Text `textID` showing `text` in `alignment` and `overflow` on up to `maximumLines` lines, as
+  /// wide as `measuredBoxWidthName` and `textBoxHeight` tall, with `padding` on every side.
   static func textWithAHostWidth(
     alignment: NativeSwiftTextAlignment = .left, overflow: Int = NativeSwiftTextOverflow.clip,
-    maximumLines: Int = wrappingTextLines, text: String = wrappingText
+    maximumLines: Int = wrappingTextLines, text: String = wrappingText, padding: Float = 0
   ) -> Data {
     document { wire in
       wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
@@ -200,6 +213,7 @@ enum NativeSizeAnimationTestDocuments {
           id: textID, stringID: textStringID, alignment: alignment, overflow: overflow,
           maximumLines: maximumLines, fontSize: floatReading(textSizeVariableID))
         wire.exactSize(width: floatReading(hostWidthVariableID), height: textBoxHeight)
+        if padding != 0 { wire.padding(padding) }
         wire.end()
       }
     }
@@ -453,6 +467,11 @@ extension NativeTestWire {
       .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
     writeBody()
     end()
+  }
+
+  /// A padding modifier insetting the component's content by `inset` on every side.
+  fileprivate func padding(_ inset: Float) {
+    u8(NativeSwiftWireOpcode.modifierPadding).float(inset).float(inset).float(inset).float(inset)
   }
 
   /// An offset modifier moving the component by (`x`, `y`) when painted.

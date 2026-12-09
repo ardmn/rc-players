@@ -49,6 +49,40 @@ struct NativeSizeAnimationOracle {
     expectedBounds.indices.map { frame in expectedBounds[min(frame + 1, expectedBounds.count - 1)] }
   }
 
+  /// The 1-based frame each input applies on: a frame late while settled, as AndroidX updates
+  /// variables after layout (CoreDocument.java:103@ef999e6c39ee), and on its own frame mid-motion.
+  var inputFramesAsAndroidXAppliesThem: [Int: Int] {
+    var appliedFrames: [Int: Int] = [:]  // lint-ok: filled through its subscript below
+    var settledFrame = 0
+    for inputFrame in Set(hostValueWrites.keys).union(densityChanges.keys).sorted() {
+      let appliedFrame = inputFrame >= settledFrame ? inputFrame + 1 : inputFrame
+      appliedFrames[inputFrame] = appliedFrame
+      settledFrame = firstSettledFrame(from: appliedFrame)
+    }
+    return appliedFrames
+  }
+
+  /// The 1-based frame the oracle's first motion starts on, showing its origin: the frame before
+  /// its bounds first change. Nil when they never change.
+  var firstMotionStartFrame: Int? {
+    // The 0-based index of the first changed frame is the 1-based number of the frame before it.
+    expectedBounds.indices.dropFirst().first { expectedBounds[$0] != expectedBounds[$0 - 1] }
+  }
+
+  /// Each move the oracle shows after an input: the bounds from the frame the input applies on to
+  /// the first frame they stop changing, one per oracle clock step.
+  var moves: [[[Int: CGRect]]] {
+    Set(inputFramesAsAndroidXAppliesThem.values).sorted().map { appliedFrame in
+      Array(expectedBounds[(appliedFrame - 1)..<firstSettledFrame(from: appliedFrame)])
+    }
+  }
+
+  /// The first 1-based frame from `frame` on whose bounds the next frame keeps, or the last frame.
+  private func firstSettledFrame(from frame: Int) -> Int {
+    (frame..<expectedBounds.count).first { expectedBounds[$0 - 1] == expectedBounds[$0] }
+      ?? expectedBounds.count
+  }
+
   /// Reads `androidx-main-core-<oracleName>.tsv`, e.g. `width-step100`.
   static func load(_ oracleName: String) throws -> NativeSizeAnimationOracle {
     let text = try String(
@@ -141,9 +175,12 @@ struct NativeSizeAnimationHostSteps {
   var unrelatedFrameBefore: Int?
   /// The host clock by frame (from 1) and oracle clock; nil reads the oracle's clock.
   var hostClock: ((_ frame: Int, _ oracleClockSeconds: TimeInterval) -> TimeInterval)?
-  /// Hands idle inputs over a frame late, as AndroidX lays them out (CoreDocument.java:103), so the
-  /// oracle's frames line up with this player's.
+  /// Applies each input on AndroidX's frame for it (`inputFramesAsAndroidXAppliesThem`), so the
+  /// oracle's frames line up with this player's; false applies every input on its own frame.
   var writesWhileIdleLandAFrameLate = true
+  /// Reports each density change to the animations as the host's own (`hostLaidOutRoot`), as a
+  /// host whose display density changed does; by default only the session reads it.
+  var hostReportsDensity = false
   /// The fallback clock while the document's clock stands still; still by default, as the oracles
   /// run on one injected clock.
   var systemSeconds: @MainActor () -> TimeInterval = { 0 }
@@ -162,15 +199,22 @@ func playSizeAnimationOracle(
   var density = sizeAnimationDefaultDensity
   session.setHostDensity(density)
   var previousTimeSeconds: TimeInterval = 0
-  var inputsOfTheNextFrame: (write: Float?, density: Float?)?
+  let inputFramesByAppliedFrame = Dictionary(
+    grouping: oracle.inputFramesAsAndroidXAppliesThem.keys.sorted(),
+    by: { inputFrame in
+      hostSteps.writesWhileIdleLandAFrameLate
+        ? oracle.inputFramesAsAndroidXAppliesThem[inputFrame] ?? inputFrame : inputFrame
+    })
   func layOut(at timeSeconds: TimeInterval) throws -> NativeSizeAnimationLayoutItem {
     let snapshot = try session.snapshot(timeSeconds: timeSeconds)
     let item = root ?? NativeSizeAnimationLayoutItem(snapshot: snapshot.root)
     item.update(snapshot.root)
     root = item
     layoutAnimations.beginFrame(at: timeSeconds)
-    // A host whose density changes reopens the session (S9), so only the root's size is reported.
-    layoutAnimations.hostLaidOutRoot(size: sizeAnimationDocumentSize, densityScale: 1)
+    // By default only the session reads a density change, as AndroidX's oracle host sets it.
+    layoutAnimations.hostLaidOutRoot(
+      size: sizeAnimationDocumentSize,
+      densityScale: hostSteps.hostReportsDensity ? CGFloat(density) : 1)
     item.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
     item.layoutAnimations = layoutAnimations
     let engine = NativeLayoutEngine(
@@ -191,20 +235,12 @@ func playSizeAnimationOracle(
     }
     let animationsOff = hostSteps.layoutAnimationsOffFromFrame.map { frame >= $0 } ?? false
     layoutAnimations.animationsEnabled = oracle.layoutAnimationsEnabled && !animationsOff
-    var inputs = (write: oracle.hostValueWrites[frame], density: oracle.densityChanges[frame])
-    let deferred = inputsOfTheNextFrame
-    inputsOfTheNextFrame = nil
-    let hasInputs = inputs.write != nil || inputs.density != nil
-    if hasInputs, hostSteps.writesWhileIdleLandAFrameLate, !layoutAnimations.needsNextFrame {
-      inputsOfTheNextFrame = inputs
-      inputs = (nil, nil)
-    }
-    for applied in [deferred, inputs].compactMap({ $0 }) {
-      if let changed = applied.density {
+    for inputFrame in inputFramesByAppliedFrame[frame] ?? [] {
+      if let changed = oracle.densityChanges[inputFrame] {
         density = changed
         session.setHostDensity(density)
       }
-      if let written = applied.write {
+      if let written = oracle.hostValueWrites[inputFrame] {
         #expect(session.setFloat(written, for: sizeAnimationHostValueName))
       }
     }
@@ -227,15 +263,10 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
   /// The scale a graphics layer applies, as a UIKit layer transform does: its frame is the scaled
   /// bounds.
   var transformScale: CGFloat = 1
-  /// A graphics layer's quarter-turn rotation: its frame is the turned box, width and height
-  /// swapped.
-  var isTurnedAQuarter = false
   var bounds: CGRect {
-    let turnedFrame = isTurnedAQuarter ? CGSize(width: frame.height, height: frame.width) : frame.size
-    return CGRect(
+    CGRect(
       origin: .zero,
-      size: CGSize(
-        width: turnedFrame.width / transformScale, height: turnedFrame.height / transformScale))
+      size: CGSize(width: frame.width / transformScale, height: frame.height / transformScale))
   }
   var isHidden = false
   var laidOutFrame: CGRect?
@@ -267,19 +298,38 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
   /// The oracle documents hold boxes only: nothing to measure.
   func layoutContentSize(fitting available: CGSize) -> CGSize { .zero }
 
-  func setNeedsLayout() {}
+  /// Whether `setNeedsLayout()` asked for a layout that `layOutViewsUIKitWould` has not run yet.
+  private var needsLayout = false
+  /// The bounds size this view last arranged its children in; nil before its first layout.
+  private var arrangedSize: CGSize?
+
+  func setNeedsLayout() { needsLayout = true }
 
   /// Lays this subtree out, parents first.
   func layOutTree(engine: NativeLayoutEngine) {
+    arrangeChildren(engine: engine)
+    for child in layoutChildren { child.layOutTree(engine: engine) }
+  }
+
+  /// Lays out, parents first, only the views UIKit lays out: those marked by `setNeedsLayout()` or
+  /// whose bounds size changed since their last layout (UIView `layoutSubviews`).
+  func layOutViewsUIKitWould(engine: NativeLayoutEngine) {
+    if needsLayout || arrangedSize != bounds.size { arrangeChildren(engine: engine) }
+    for child in layoutChildren { child.layOutViewsUIKitWould(engine: engine) }
+  }
+
+  /// Arranges and places this view's children in its arranged bounds.
+  private func arrangeChildren(engine: NativeLayoutEngine) {
+    needsLayout = false
+    arrangedSize = bounds.size
     for child in layoutChildren where NativeLayoutEngine.isStructural(child.layoutNode) {
       child.frame = arrangedBounds
     }
-    if !NativeLayoutEngine.isStructural(layoutNode) {
-      let arrangement = engine.arrange(self, in: arrangedBounds)
-      for change in arrangement.visibilityChanges { change.item.isHidden = change.isHidden }
-      place(arrangement, engine: engine)
-    }
-    for child in layoutChildren { child.layOutTree(engine: engine) }
+    guard !NativeLayoutEngine.isStructural(layoutNode) else { return }
+
+    let arrangement = engine.arrange(self, in: arrangedBounds)
+    for change in arrangement.visibilityChanges { change.item.isHidden = change.isHidden }
+    place(arrangement, engine: engine)
   }
 
   /// The first item in this subtree laying out `componentID`, parents first.
@@ -317,6 +367,12 @@ func sizeAnimationMismatches(
 /// The oracles round AndroidX's float bounds to two decimals: a correct frame is off by <= 0.005 px.
 let sizeAnimationBoundsTolerance: CGFloat = 0.01
 
+/// Whether `shown` is `expected`, width for width, to the oracles' rounding.
+func sizeAnimationWidths(_ shown: [CGFloat], match expected: [CGFloat]) -> Bool {
+  shown.count == expected.count
+    && zip(shown, expected).allSatisfy { abs($0 - $1) <= sizeAnimationBoundsTolerance }
+}
+
 /// The oracle of one width change animating over the default spec, frames 100 ms apart.
 let sizeAnimationWidthOracle = "width-step100"
 /// The frame `anim-off-mid`, `new-doc-mid` and `reopen-mid` change the host before, mid-animation.
@@ -334,3 +390,35 @@ let sizeAnimationHostValueName = "USER:v"
 
 /// The density AndroidX's oracle runs start at.
 private let sizeAnimationDefaultDensity: Float = 1
+
+/// One move of `width-step100`'s box as AndroidX shows it: its width on each oracle clock step from
+/// the step it starts on (its origin) to the one it lands on (its target).
+struct SizeAnimationOracleMove {
+  /// The width on each step after the move starts; the first is its origin, the last its target.
+  let widths: [CGFloat]
+  /// The time between the oracle's frames.
+  let stepSeconds: TimeInterval
+
+  var origin: CGFloat { widths[0] }
+  var target: CGFloat { widths[widths.count - 1] }
+
+  /// The time `step` oracle steps after a move that starts at `startSeconds`.
+  func seconds(ofStep step: Int, after startSeconds: TimeInterval = 0) -> TimeInterval {
+    startSeconds + TimeInterval(step) * stepSeconds
+  }
+
+  /// `width-step100`'s first move, 0 -> 16, and its second, 16 -> 100.
+  static let firstMove = 0
+  static let secondMove = 1
+
+  /// Move `index` of `width-step100`.
+  static func ofWidthOracle(_ index: Int) throws -> SizeAnimationOracleMove {
+    let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+    let componentID = try #require(oracle.expectedBounds.first?.keys.first)
+    let move = try #require(oracle.moves.dropFirst(index).first)
+    let clock = oracle.documentClockSeconds
+    return SizeAnimationOracleMove(
+      widths: try move.map { try #require($0[componentID]).width },
+      stepSeconds: clock[1] - clock[0])
+  }
+}
