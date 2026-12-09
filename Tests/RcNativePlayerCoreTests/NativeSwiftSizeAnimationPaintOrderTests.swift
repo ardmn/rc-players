@@ -299,10 +299,12 @@ import Testing
     return drawn
   }
 
-  /// What AndroidX draws on a frame that shows `width` again: one paint at it, then the frame's.
+  /// What AndroidX draws on a frame showing `width`: the layout pass at the laid-out width runs the
+  /// canvas first (remote-core run at eea249910d72: a read before its writer draws laid-out w + 0.5
+  /// on every animated frame), then the frame's paint at `width`.
   static func steadyAndroidXPaint(_ program: [Step], width: Float) -> [Drawn] {
     var variables = Variables()
-    _ = androidXPaint(program, width: width, variables: &variables)
+    _ = androidXPaint(program, width: Spec.laidOutWidth, variables: &variables)
     return androidXPaint(program, width: width, variables: &variables)
   }
 
@@ -585,8 +587,8 @@ import Testing
         .writeFromWidth(register: otherRegister, scale: unitScale, offset: offsets[1]),
         .read(register: otherRegister), .writeBothRegistersFromMatrix,
       ]),
-    // Values stay in RemoteComposeState between paints (RemoteComposeState.java:415-421), so a draw
-    // whose value no earlier op writes reads what the previous paint's later writer left.
+    // Values stay in RemoteComposeState between passes (RemoteComposeState.java:415-421), so a draw
+    // whose value no earlier op writes reads what the layout pass's later writer left.
     OrderingCase(
       name: "a paint colour written only after the draw",
       program: [
