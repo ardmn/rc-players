@@ -23,7 +23,7 @@ import Testing
       WidthStep100Oracle.matches(nextFrame.width, expected: WidthStep100Oracle.widthAfterOneStep))
   }
 
-  /// A laid-out change starts a motion, which asks for the frames that play it (design 4.3, 4.5).
+  /// A laid-out change starts a motion, which asks for the frames that play it.
   @Test func aLaidOutChangeAsksForTheFramesThatAnimateIt() {
     var host = AnimatingHost()
 
@@ -33,7 +33,7 @@ import Testing
     #expect(host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A layout that does not change starts no motion and asks for no frame (design 4.3, 4.5).
+  /// A layout that does not change starts no motion and asks for no frame.
   @Test func aSettledLayoutAsksForNoFrame() {
     var host = AnimatingHost()
 
@@ -120,7 +120,7 @@ import Testing
   }
 
   /// The height counterpart of `anOvershootingCurveNeverMakesASizeNegative`: an overshooting
-  /// shrink to 0 never shows a negative height (design decision 2: sizes are never negative).
+  /// shrink to 0 never shows a negative height (a size is never negative).
   @Test func anOvershootingCurveNeverMakesAHeightNegative() {
     var host = AnimatingHost(spec: .motion(easing: .cubicOvershoot))
     host.startAnimation(from: Bounds.wide, to: Bounds.zeroHeight)
@@ -133,7 +133,7 @@ import Testing
     #expect(heights.last == Bounds.zeroHeight.height)
   }
 
-  /// An overshooting motion runs on past its target until its time is up (design decision 2;
+  /// An overshooting motion runs on past its target until its time is up, where
   /// AndroidX ends on eased progress, AnimateMeasure.java:538-545, bug D43, CL 4474075).
   @Test func anOvershootingAnimationRunsOnWhileItIsPastItsTarget() {
     // A fraction of the motion where `CUBIC_OVERSHOOT` (0.34, 1.56, 0.64, 1) is past 1.

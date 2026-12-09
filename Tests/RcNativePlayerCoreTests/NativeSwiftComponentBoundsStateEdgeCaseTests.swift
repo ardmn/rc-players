@@ -173,7 +173,7 @@ import Testing
   // MARK: - Hiding
 
   /// A component hidden mid-motion asks for no frames while one still laid out keeps asking
-  /// (design 4.4; ComponentAnimation.java:325-335@02ee036d85c7).
+  /// (ComponentAnimation.java:325-335@02ee036d85c7).
   @Test func aComponentHiddenMidAnimationStopsAskingForFrames() {
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
@@ -239,7 +239,7 @@ import Testing
   // MARK: - Stacked retargets
 
   /// Each of three retargets in one motion starts where the running motion is, then lands on the
-  /// last target (design decision 1; AnimateMeasure.java:610-620).
+  /// last target (AnimateMeasure.java:610-620@eea249910d72).
   @Test func stackedRetargetsEachStartWhereTheRunningMotionIsAndLandOnTheLast() {
     let lastTarget = Self.stackedRetargets[Self.stackedRetargets.count - 1]
     var host = AnimatingHost()

@@ -22,7 +22,7 @@ import Testing
   }
 
   /// Under Reduce Motion (animations off) a new target mid-motion shows at once, honouring the
-  /// setting where AndroidX plays the old motion on (Component.java:776-821; design 4.3).
+  /// setting where AndroidX plays the old motion on (Component.java:776-821@eea249910d72).
   @Test func underReduceMotionANewTargetMidAnimationShowsAtOnce() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
@@ -84,7 +84,7 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A spec with no motion duration shows a change on its own frame (design 4.3: no motion at 0 ms).
+  /// A spec with no motion duration shows a change on its own frame: a 0 ms motion is no motion.
   @Test func aZeroDurationSpecLandsWithoutAnimating() {
     var host = AnimatingHost(spec: .motion(durationMillis: 0, visibilityDurationMillis: 0))
 
@@ -138,8 +138,8 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
-  /// A host's own layout change (density, text size) lands at once, even mid-motion (design 4.4,
-  /// `hostChangedLayout`).
+  /// A host's own layout change (density, text size) lands at once, even mid-motion: the
+  /// host, not the document, changed it.
   @Test func aHostLayoutChangeLandsAtOnceEvenMidAnimation() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)

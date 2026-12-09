@@ -47,7 +47,7 @@ import Testing
   }
 
   /// A running motion keeps asking for frames across frames in which nothing was laid out: the host
-  /// keeps installing frames while it moves (design 4.5, a frame without a full layout).
+  /// keeps installing frames while it moves (a frame without a full layout).
   @Test func aRunningMotionKeepsAskingAcrossFramesWithNoLayoutPass() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)

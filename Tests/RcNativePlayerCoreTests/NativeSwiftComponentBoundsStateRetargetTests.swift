@@ -67,7 +67,7 @@ import Testing
   }
 
   /// After the clock went back, a retarget to exactly the bounds shown leaves nothing to move, so it
-  /// asks for no frame (design 4.3, 4.5).
+  /// asks for no frame.
   @Test func aRetargetToTheShownBoundsAfterTheClockWentBackAsksForNoFrame() {
     var host = AnimatingHost()
     let shownBeforeClockWentBack = host.showOneStepOfALaterWidthOracleMove()
@@ -102,7 +102,7 @@ import Testing
   }
 
   /// A running motion retargeted with a 0 ms spec shows the new target at once and asks for no
-  /// frames (design 4.3: a restart over 0 ms gives no motion).
+  /// frames: a restart over 0 ms gives no motion.
   @Test func aRetargetWithAZeroDurationSpecShowsTheNewTargetAtOnce() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)

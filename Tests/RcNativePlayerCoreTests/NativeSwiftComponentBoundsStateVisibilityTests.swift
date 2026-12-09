@@ -17,7 +17,7 @@ import Testing
   }
 
   /// A child placed by a container that hid itself in its own layout lands, as under an ancestor
-  /// returning from GONE (design 4.4; Component.java:1387-1405@2aaa8d5aa2cf).
+  /// returning from GONE (Component.java:1387-1405@2aaa8d5aa2cf).
   @Test func theChildOfAContainerThatHidItselfShowsItsNewLayoutAtOnce() {
     var host = AnimatingHost()
     let child = AnimatedTestView()
@@ -34,7 +34,7 @@ import Testing
   }
 
   /// A child of a gone container its parent did not place lands instead of animating invisibly
-  /// (design 4.4; Component.java:1387-1405@2aaa8d5aa2cf).
+  /// (Component.java:1387-1405@2aaa8d5aa2cf).
   @Test func theChildOfAContainerHiddenUnplacedShowsItsNewLayoutAtOnce() {
     var host = AnimatingHost()
     let child = AnimatedTestView()
@@ -105,7 +105,7 @@ import Testing
   }
 
   /// Mid-motion, a component no container lays out any more stops asking for frames while one
-  /// still laid out keeps asking (design 4.5: only laid-out components animate, as in AndroidX).
+  /// still laid out keeps asking (only laid-out components animate, as in AndroidX).
   @Test func aComponentNoLongerLaidOutStopsAskingForFramesWhileOneLaidOutKeepsAsking() {
     var host = AnimatingHost(spec: .motion(durationMillis: Self.longMotionMillis))
     host.frame(at: 0, layingOut: Bounds.narrow)
