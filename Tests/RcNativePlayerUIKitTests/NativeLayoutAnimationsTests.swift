@@ -51,18 +51,20 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
-  /// A box its container still places while it is hidden from layout shows its next layout at
-  /// once, as one shown again after hiding.
+  /// A box its container places on a frame while its view is hidden from layout shows its next
+  /// layout at once.
   @Test func aBoxPlacedWhileHiddenShowsItsNextLayoutAtOnce() throws {
     let tree = FillingChildTree()
-    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    let laterFrames = try Self.oracleClockSeconds().dropFirst()
+    let hiddenSeconds = try #require(laterFrames.first)
+    let shownSeconds = try #require(laterFrames.dropFirst().first)
     tree.layOut(at: 0)
     tree.container.isHidden = true
-    tree.layOut(at: 0)
+    tree.layOut(at: hiddenSeconds)
 
     tree.container.layoutNode.widthValue = Self.wideWidth
     tree.container.isHidden = false
-    tree.layOut(at: laterSeconds)
+    tree.layOut(at: shownSeconds)
 
     #expect(tree.container.frame.width == Self.wideWidth)
     #expect(!tree.layoutAnimations.needsNextFrame)

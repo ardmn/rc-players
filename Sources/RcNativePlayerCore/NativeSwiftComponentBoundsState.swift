@@ -53,7 +53,8 @@ import Foundation
   }
 
   /// Lays the component out as `component` in `frame` and returns the bounds to show. Bounds that
-  /// are not finite show as laid out and reset the state, so they never animate.
+  /// are not finite show as laid out and reset the state, so they never animate; a component other
+  /// than the one last laid out starts afresh, as a first layout.
   ///
   /// - Parameter containerShownAtOnce: Whether its container showed its own bounds at once in this
   ///   frame; its children then do too.

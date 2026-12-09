@@ -46,16 +46,12 @@ import Testing
   }
 
   /// A component laid out hidden shows its next layout at once, as one returning from GONE
-  /// (Component.java:1387-1405), even when its host never hid it separately.
+  /// (Component.java:1387-1405 at 2aaa8d5aa2cf), even when its host never hid it separately.
   @Test func aComponentLaidOutHiddenShowsItsNextLayoutAtOnce() {
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
     host.animatedViews.beginFrame(at: Clock.oracleStepSeconds)
-    _ = host.animatedViews.layOut(
-      NativeSwiftLaidOutComponent(
-        componentID: Self.componentID, bounds: Bounds.narrow, isHidden: true,
-        animationSpecID: nil, animationSpec: nil),
-      in: host.view)
+    _ = host.animatedViews.layOut(Self.laidOutHidden(Bounds.narrow), in: host.view)
 
     let shown = host.frame(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
@@ -114,5 +110,14 @@ import Testing
     #expect(shown[0] == shown[1])
     #expect(shown[0].width > Bounds.narrow.width && shown[0].width < Bounds.wide.width)
     #expect(views.animatedViews.needsNextFrame)
+  }
+
+  /// The tested component laid out hidden at `bounds` with the default spec.
+  private static func laidOutHidden(
+    _ bounds: NativeSwiftComponentBounds
+  ) -> NativeSwiftLaidOutComponent {
+    NativeSwiftLaidOutComponent(
+      componentID: componentID, bounds: bounds, isHidden: true, animationSpecID: nil,
+      animationSpec: nil)
   }
 }
