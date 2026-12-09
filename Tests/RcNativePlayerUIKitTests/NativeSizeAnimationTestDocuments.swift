@@ -92,10 +92,8 @@ enum NativeSizeAnimationTestDocuments {
     case peakingMidMotion
   }
 
-  /// Box `NativeTestDocuments.boxID` as wide as the float named `measuredBoxWidthName`, and a
-  /// fixed canvas `measuredCanvasID` writing `number` on a circle, unpadded: one text-on-circle
-  /// command, the frame's only text. With `radiusGrowsAsTheBoxShrinks` the radius is
-  /// `initialMeasuredBoxWidth - w`: 0, a circle that cannot be drawn, until the box shrinks.
+  /// A box as wide as `measuredBoxWidthName` and a canvas writing `number` on a circle, the
+  /// frame's only text; `radiusGrowsAsTheBoxShrinks` starts the radius at 0 (not drawable).
   static func canvasWritingAMeasuredWidth(
     _ number: CircleNumber, radiusGrowsAsTheBoxShrinks: Bool = false
   ) -> Data {

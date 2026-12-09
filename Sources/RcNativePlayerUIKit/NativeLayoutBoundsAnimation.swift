@@ -162,10 +162,8 @@ final class NativeLayoutAnimations {
     }
   }
 
-  /// Whether `arrangement` places each of `container`'s children, in order: then the items it
-  /// covers are the placed ones. The engine never places a gone child or one whose children the
-  /// container covers (it places theirs), so none is left to walk; a placed hidden child settles
-  /// in its own layout, as `hide` would. O(children).
+  /// Whether `arrangement` places each child of `container` in order, so the placed items are all
+  /// it covers: the engine places no gone or covered-through child. O(children).
   private static func placesEveryChild<Item: NativeAnimatedLayoutItem>(
     of container: Item, in arrangement: NativeLayoutArrangement<Item>
   ) -> Bool {
