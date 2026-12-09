@@ -33,8 +33,8 @@ import Foundation
   /// Whether, and on which frame, layouts land at once.
   private var landing = Landing.none
 
-  /// Whether a layout change may start or retarget a motion; off under Reduce Motion. A running
-  /// motion then plays on to its target, and a new target shows at once.
+  /// Whether a layout change may start or retarget a motion. Off, a running motion plays on to its
+  /// target and a new target shows at once; the host lands running motions for Reduce Motion.
   public var animationsEnabled = true
 
   public init() {}
