@@ -335,10 +335,9 @@ import Testing
     #expect(tree.frameDemandChanges == [true, false])
   }
 
-  /// Pins current behaviour, not the spec: a root width change lands every component at once even
-  /// when the root height follows the document. AndroidX animates a root resize
-  /// (RemoteComposeView.java:1288@449a15fdeb68 boosts frames for it); a known limitation to change
-  /// when root resize animation lands.
+  /// Known limitation, not the spec: a root width change lands at once even when the root height
+  /// follows the document, while AndroidX animates a root resize (RemoteComposeView.java:1288
+  /// @449a15fdeb68). Change it when root resize animation lands.
   @Test func aRootWidthChangeLandsAtOnceWhenTheRootHeightFollowsTheDocument() throws {
     let tree = FillingChildTree(containerFillsTheRoot: true)
     let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
