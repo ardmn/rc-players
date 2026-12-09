@@ -50,7 +50,7 @@ import Foundation
   }
 
   /// Shows every component placed from now until the next frame at its new bounds without
-  /// animating: the host itself changed the layout (its size, density or text size).
+  /// animating: the host itself changed the layout (its size or density).
   public mutating func landUntilNextFrame() {
     landing = .requested
   }

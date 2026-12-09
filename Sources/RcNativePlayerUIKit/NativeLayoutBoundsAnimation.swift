@@ -24,8 +24,6 @@ final class NativeLayoutAnimations {
   private static var lastSessionNumber: UInt64 = 0
   /// The views whose motion asks for frames.
   private var movingViews = NativeMovingLayoutViews()
-  /// Views that left the tree in the current update; see `noteDeparted(_:)`.
-  private var departedViews: [AnyObject] = []
   private var motionClock = NativeLayoutMotionClock()
   /// The root size and density the host last laid the document out in.
   private var hostLayout: (rootSize: CGSize, densityScale: CGFloat)?
@@ -181,18 +179,6 @@ final class NativeLayoutAnimations {
     // A settled frame keeps the CGFloat layout values instead of the Float round trip.
     return shown == laidOut
       ? placement.frame : CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy)
-  }
-
-  /// Remembers that `view` left the tree in the current update, so `takeDepartedViews()` can hand
-  /// its animation to the view that replaces it.
-  func noteDeparted(_ view: some NativeAnimatedLayoutItem) {
-    departedViews.append(view)
-  }
-
-  /// The views noted as departed since the last call, of `Item`'s type.
-  func takeDepartedViews<Item: NativeAnimatedLayoutItem>(of _: Item.Type) -> [Item] {
-    defer { departedViews = [] }
-    return departedViews.compactMap { $0 as? Item }
   }
 
   /// Lays `component` out through `state` in one access to it, which a view's state copied out and
