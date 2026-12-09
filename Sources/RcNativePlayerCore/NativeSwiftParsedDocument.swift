@@ -73,7 +73,7 @@ enum ParsedResolutionStep {
     case .colorExpression(let expression):
       typealias Mode = NativeSwiftColorExpressionMode
       words(expression.floatWords)
-      let mode = expression.modeAndAlpha & 0xff
+      let mode = expression.mode
       if (Mode.colorColorInterpolate...Mode.idIDInterpolate).contains(mode) {
         if mode & Mode.idColorInterpolate != 0 { body(expression.first) }
         if mode & Mode.colorIDInterpolate != 0 { body(expression.second) }
@@ -352,6 +352,13 @@ struct ParsedColorExpression {
   let second: Int
   let third: Int
 
+  /// The low byte of `modeAndAlpha`, which holds the mode (AndroidX eea249910d72
+  /// ColorExpression.java:167).
+  private static let modeMask = 0xff
+
+  /// The `NativeSwiftColorExpressionMode` this expression computes its colour with.
+  var mode: Int { modeAndAlpha & Self.modeMask }
+
   /// The unsigned upper half of `modeAndAlpha`: the alpha byte, fixed-point alpha or alpha float id.
   /// The word is signed on the wire, so an id of 0x8000 or more makes it negative; masking keeps
   /// that id rather than a sign-extended negative value.
@@ -368,7 +375,7 @@ struct ParsedColorExpression {
   /// alpha as a reference in the high half of `modeAndAlpha`.
   var floatWords: [UInt32] {
     func word(_ value: Int) -> UInt32 { UInt32(bitPattern: Int32(truncatingIfNeeded: value)) }
-    switch modeAndAlpha & 0xff {
+    switch mode {
     case NativeSwiftColorExpressionMode
       .colorColorInterpolate...NativeSwiftColorExpressionMode.idIDInterpolate:
       return [word(third)]

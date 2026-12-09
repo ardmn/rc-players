@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
+@testable @_spi(Conformance) @_spi(LayoutAnimation) @_spi(RemoteComposeController) import RcNativePlayerCore
 
 /// `paintCommands(shownComponents:)` paints a canvas as a full resolution at the shown size would
 /// (AndroidX eea249910d72 Component.java:842-845, CoreDocument.java:2298-2308).
@@ -40,16 +40,18 @@ import Testing
     }
   }
 
-  /// A session over `values`, then a root holding the box, a canvas of `draws` and, when given, a
-  /// neighbour canvas, resolved once with the box at `boxSize`.
+  /// A session over `values`, then a root holding what `beside` writes, the box, a canvas of
+  /// `draws` and, when given, a neighbour canvas, resolved once with the box at `boxSize`.
   private static func laidOut(
     boxSize: NativeSwiftMeasuredSize = laidOut, values: (Writer) -> Void,
-    canvas draws: (Writer) -> Void, neighbour: ((Writer) -> Void)? = nil
+    beside: (Writer) -> Void = { _ in }, canvas draws: (Writer) -> Void,
+    neighbour: ((Writer) -> Void)? = nil
   ) throws -> LaidOut {
     let session = try NativeSwiftDocumentSession.open(
       data: ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
         values(document)
         document.root { root in
+          beside(root)
           root.box(componentID: boxID)
           root.canvas(componentID: canvasID, draws)
           if let neighbour { root.canvas(componentID: neighbourCanvasID, neighbour) }
@@ -242,6 +244,62 @@ import Testing
     #expect(next.drawnWidths == [Self.laidOut.width * 2])
   }
 
+  /// What a host can observe of a session: its value tables and written named values, then the
+  /// next frame's draws with the box grown, then a paint of that frame.
+  private struct ObservedSession: Equatable {
+    let floatBits: [Int: UInt32]
+    let integers: [Int: Int]
+    let texts: [Int: String]
+    let colors: [Int: UInt32]
+    let writtenNames: [String]
+    let writtenValues: [NativeSwiftNamedValue]
+    let nextDraws: [NativeSwiftDrawCommandSnapshot]
+    let nextNeedsFrames: Bool
+    let nextPaint: [Int: [NativeSwiftDrawCommandSnapshot]]
+
+    init(_ session: NativeSwiftDocumentSession) throws {
+      let grownBox = NativeSwiftMeasuredSize(width: 80, height: laidOut.height)
+      let nextFrameSeconds = 0.5
+      let values = session.currentValues()
+      (floatBits, integers) = (values.floats.mapValues(\.bitPattern), values.integers)
+      (texts, colors) = (values.texts, values.colors)
+      let written = session.writtenNamedValues()
+      (writtenNames, writtenValues) = (written.map(\.name), written.map(\.value))
+      let next = try session.snapshot(
+        timeSeconds: nextFrameSeconds, measuredComponents: [boxID: grownBox])
+      (nextDraws, nextNeedsFrames) = (next.allDrawCommands, next.needsContinuousFrames)
+      nextPaint = try session.paintCommands(shownComponents: [boxID: shown])
+    }
+  }
+
+  @Test func paintingTwiceLeavesTheSessionAsOneThatNeverPainted() throws {
+    let doubledID = 91
+    let countID = 94
+    let formattedID = 72
+    let easedID = 59
+    let laidOut = try Self.laidOut(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.floatExpression(doubledID, [.variable(Self.boxWidthID), .literal(2), .multiply])
+        document.integerExpression(countID, [.variable(Self.boxWidthID), .literal(1), .add])
+        document.textFromFloat(formattedID, .variable(Self.boxWidthID))
+        document.animatedFloat(easedID, .variable(Self.boxWidthID), animation: Self.linearTween)
+      },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: doubledID)
+        canvas.drawRect(widthFrom: countID)
+        canvas.drawText(formattedID)
+        canvas.drawRect(widthFrom: easedID)
+      })
+    let neverPainted = laidOut.session.detachedCopy()
+    let narrowerBox = NativeSwiftMeasuredSize(width: 25, height: Self.laidOut.height)
+
+    _ = try laidOut.session.paintCommands(shownComponents: [Self.boxID: Self.shown])
+    _ = try laidOut.session.paintCommands(shownComponents: [Self.boxID: narrowerBox])
+
+    #expect(try ObservedSession(laidOut.session) == ObservedSession(neverPainted))
+  }
+
   @Test func anAnimatedFloatMidAnimationKeepsItsEasedValueAndClock() throws {
     let animatedID = 59
     let session = try Self.laidOutSession(
@@ -272,6 +330,39 @@ import Testing
     let later = try session.snapshot(
       timeSeconds: threeQuarters, measuredComponents: [Self.boxID: grownBox])
     #expect(later.drawnWidths == [tweenedWidth(at: threeQuartersFraction), grownBox.width])
+  }
+
+  @Test func aScrollReleaseLeavesAnAnimatedFloatAsTheFrameShowedIt() throws {
+    let animatedID = 59
+    let scrollBoxID = 9
+    let laidOut = try Self.laidOut(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.animatedFloat(animatedID, .variable(Self.boxWidthID), animation: Self.linearTween)
+      },
+      beside: { $0.box(componentID: scrollBoxID) { $0.scrollSettlingOnEvenNotches() } },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: animatedID)
+        canvas.drawRect(widthFrom: Self.boxWidthID)
+      })
+    // The width grows at `tweenStart`, so the one-second linear tween is halfway at `halfway`.
+    let grownBox = NativeSwiftMeasuredSize(width: 80, height: Self.laidOut.height)
+    let tweenStart = 1.0
+    let halfway = 1.5
+    let release = 1.6
+    let halfwayWidth: Float = 60
+    _ = try laidOut.session.snapshot(
+      timeSeconds: tweenStart, measuredComponents: [Self.boxID: grownBox])
+    let shownFrame = try laidOut.session.snapshot(
+      timeSeconds: halfway, measuredComponents: [Self.boxID: grownBox])
+    let atRest = NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: 0)
+    _ = try laidOut.session.releaseScroll(
+      componentID: scrollBoxID, sample: atRest, measurement: nil, timeSeconds: release)
+
+    let paint = try Self.shownPaint(laidOut.session)
+
+    #expect(shownFrame.drawnWidths == [halfwayWidth, grownBox.width])
+    #expect(Self.rectWidths(paint) == [halfwayWidth, Self.shownWidth])
   }
 
   /// Where a counter no size reaches is drawn: beside the width's canvas, or in it.
@@ -362,12 +453,91 @@ import Testing
 
     #expect(Self.rectWidths(paint) == [written])
   }
+
+  @Test func aRunActionWritingTheBoundIDKeepsItsValueDuringMotion() throws {
+    let written: Float = 7
+    let laidOut = try Self.laidOut(
+      values: { $0.componentWidth(of: Self.boxID, into: Self.boxWidthID) },
+      beside: { $0.runAction { $0.setFloat(Self.boxWidthID, to: written) } },
+      canvas: { $0.drawRect(widthFrom: Self.boxWidthID) })
+
+    let paint = try laidOut.hostPaint(of: Self.canvasID, boxAt: Self.shown)
+
+    #expect(Self.rectWidths(try laidOut.commands(of: Self.canvasID)) == [written])
+    #expect(Self.rectWidths(paint) == [written])
+  }
+
+  @Test func aLaterBindingOfAnotherComponentStillWinsTheSharedID() throws {
+    let otherBoxID = 8
+    let otherBoxWidth: Float = 30
+    let laidOut = try Self.laidOut(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.componentWidth(of: otherBoxID, into: Self.boxWidthID)
+      },
+      beside: { root in root.box(componentID: otherBoxID) { $0.width(.literal(otherBoxWidth)) } },
+      canvas: { $0.drawRect(widthFrom: Self.boxWidthID) })
+
+    let paint = try laidOut.hostPaint(of: Self.canvasID, boxAt: Self.shown)
+
+    #expect(Self.rectWidths(paint) == [otherBoxWidth])
+  }
+
+  /// A box the host does not measure, in a wrapper as wide as an expression over the measured
+  /// box's width and as tall as that width itself, so a layout word reads a component value.
+  private static let unmeasuredBoxID = 6
+  private static let unmeasuredWidthID = 92
+  private static let wrapperWidthID = 93
+  private static let wrapperID = 7
+
+  @Test func anUnmeasuredBoxKeepsTheWidthItWasLaidOutWithDuringMotion() throws {
+    let laidOut = try Self.laidOut(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.componentWidth(of: Self.unmeasuredBoxID, into: Self.unmeasuredWidthID)
+        document.floatExpression(Self.wrapperWidthID, [.variable(Self.boxWidthID)])
+      },
+      beside: { root in
+        root.box(componentID: Self.wrapperID) { wrapper in
+          wrapper.width(.variable(Self.wrapperWidthID))
+          wrapper.height(.variable(Self.boxWidthID))
+          wrapper.box(componentID: Self.unmeasuredBoxID)
+        }
+      },
+      canvas: { $0.drawRect(widthFrom: Self.unmeasuredWidthID) })
+    let laidOutPaint = try laidOut.commands(of: Self.canvasID)
+
+    let unmoved = try laidOut.session.paintCommands(shownComponents: [Self.boxID: Self.laidOut])
+    let paint = try laidOut.hostPaint(of: Self.canvasID, boxAt: Self.shown)
+
+    #expect(unmoved.isEmpty)
+    #expect(Self.rectWidths(paint) == Self.rectWidths(laidOutPaint))
+  }
 }
 
 extension Writer {
+  /// A vertical scroll modifier whose drag settles on even notches, its position, maximum and
+  /// notch maximum in fresh variables (`TouchExpression`, stop mode `notchesEven`).
+  fileprivate func scrollSettlingOnEvenNotches() {
+    let positionID = 95
+    let maximumID = 96
+    let notchMaximumID = 97
+    let (noVelocityID, noEffects, notchCount): (Float, Int, Float) = (0, 0, 2)
+    let stopModeShift = 16
+    u8(NativeSwiftWireOpcode.modifierScroll).int(NativeSwiftScrollDirection.vertical.rawValue)
+      .int(Writer.nanReference(positionID)).int(Writer.nanReference(maximumID))
+      .int(Writer.nanReference(notchMaximumID))
+    u8(NativeSwiftWireOpcode.touchExpression).int(positionID).float(0).float(0)
+      .int(Writer.nanReference(maximumID)).float(noVelocityID).int(noEffects)
+      .int(1).int(Writer.nanReference(positionID))
+      .int(NativeSwiftTouchStopMode.notchesEven << stopModeShift | 1).float(notchCount)
+      .int(0)
+    closeContainer()
+  }
+
   /// A component offscreen buffer for the component a redirect into it captures
   /// (`createOffscreenBitmap`: RAW8888, a placeholder 1x1, encoding 4, an empty payload).
-  fileprivate func componentOffscreenBuffer(_ bitmapID: Int) {
+  func componentOffscreenBuffer(_ bitmapID: Int) {
     let placeholderSide = 1
     let emptyPayload = 0
     let halfWordBits = 16
