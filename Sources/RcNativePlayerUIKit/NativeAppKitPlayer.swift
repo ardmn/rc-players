@@ -2237,7 +2237,11 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   override func layout() {
     super.layout()
     component.frame = bounds
-    layoutAnimations?.hostLaidOutRoot(size: bounds.size, densityScale: Self.layoutDensityScale)
+    let rootChangeLands =
+      layoutAnimations?.hostLaidOutRoot(size: bounds.size, densityScale: Self.layoutDensityScale)
+      ?? false
+    // A container whose size holds would skip its pass and leave its moving child mid-motion.
+    if rootChangeLands { layoutContainersOfMovingViews() }
     // Scroll extents and measured sizes exist only after this pass, so a refinement must not
     // animate from an estimate.
     let componentsMeasuredInThisPass =
@@ -2518,7 +2522,9 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     guard let layoutAnimations, layoutAnimations.needsNextFrame else { return }
 
     layoutAnimations.hostChangedLayout()
-    // Marked while the motions are still tracked: the layout below lands and clears them.
+    // Marked while the motions are still tracked: the layout below lands and clears them. This
+    // view's own pass then paints the canvases at the landed sizes.
+    needsLayout = true
     component.needsLayout = true
     layoutContainersOfMovingViews()
     layoutSubtreeIfNeeded()
