@@ -182,6 +182,21 @@ extension NativeSwiftDocumentSession {
       applyTimeAttribute(attribute)
     case .matrixVectorMath(let operation):
       applyMatrixVectorMath(operation)
+    case .paintData(let step):
+      positionedPaints[step.ordinal] = Result {
+        guard var paint = try step.previous.flatMap({ positionedPaints[$0] })?.get() else {
+          return step.paint
+        }
+        try NativeSwiftDocumentDecoder.applyPaint(step.words, to: &paint, offset: step.offset)
+        return paint
+      }.map { $0.fixed(values: floats, colors: colors, matrices: document.matrixExpressions) }
+    case .draw(let draw):
+      positionedDraws[draw.ordinal] = Result {
+        try draw.node.commands[draw.command].resolve(
+          values: floats, integers: integers, colors: colors, texts: texts,
+          matrices: document.matrixExpressions,
+          fixedPaint: try draw.paintData.flatMap { positionedPaints[$0] }?.get())
+      }
     }
   }
 

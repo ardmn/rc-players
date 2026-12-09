@@ -247,6 +247,8 @@ enum NativeSwiftDocumentDecoder {
     /// Nodes an operation drew into while an impulse was open, with their command count before.
     var impulseDrawTargets: [(node: ParsedNode, count: Int)] = []
     var paint = ParsedPaint()
+    /// How many `PaintData` and draw steps outside function bodies so far, and the last PaintData.
+    var (paintDataStepCount, drawStepCount, lastPaintDataStep): (Int, Int, Int?) = (0, 0, nil)
     // AndroidX has two wire forms for MacroDefine: an inline byte body and a container body
     // terminated by ContainerEnd.  Retaining raw bytes lets a call execute its body with the
     // caller's current paint and layout state, rather than treating a definition as drawing work.
@@ -450,8 +452,17 @@ enum NativeSwiftDocumentDecoder {
         opcode: opcode, offset: offset)
     }
 
+    /// The node the next command goes to; outside a function body, also its draw step.
     func drawingNode() throws -> ParsedNode {
       let node = try drawingTarget()
+      if functionScope == nil {
+        resolutionSteps.append(
+          .draw(
+            ParsedCanvasDraw(
+              ordinal: drawStepCount, node: node, command: node.commands.count,
+              paintData: lastPaintDataStep)))
+        drawStepCount += 1
+      }
       if !impulseScopes.isEmpty, !impulseDrawTargets.contains(where: { $0.node === node }) {
         impulseDrawTargets.append((node: node, count: node.commands.count))
       }
@@ -1239,7 +1250,18 @@ enum NativeSwiftDocumentDecoder {
         var words: [Int] = []
         words.reserveCapacity(count)
         for _ in 0..<count { words.append(try input.int("paint word")) }
-        try applyPaint(words, to: &paint, input: input)
+        try applyPaint(words, to: &paint, offset: input.offset)
+        if functionScope == nil {
+          var ownPaint = ParsedPaint()
+          try applyPaint(words, to: &ownPaint, offset: input.offset)
+          resolutionSteps.append(
+            .paintData(
+              ParsedPaintDataStep(
+                ordinal: paintDataStepCount, words: words, offset: input.offset,
+                previous: lastPaintDataStep, paint: ownPaint)))
+          lastPaintDataStep = paintDataStepCount
+          paintDataStepCount += 1
+        }
       case NativeSwiftWireOpcode.dataShader:
         // Runtime shader resource; retain names for decoded-operation records.
         let shaderID = try input.int("shader id")
@@ -3204,6 +3226,9 @@ enum NativeSwiftDocumentDecoder {
     // Which draw commands read a component-value binding is fixed by now; settle it once here
     // rather than on every frame. The walk is iterative: the tree is up to `maximumNestingDepth`
     // deep and decode may run on a small secondary-thread stack.
+    for case .draw(let draw) in resolutionSteps {
+      draw.node.commands[draw.command].drawStep = draw.ordinal
+    }
     let componentValueIDs = Set(componentValues.map(\.valueID))
     let stepInputIDs =
       componentValueIDs.isEmpty
@@ -3299,9 +3324,8 @@ enum NativeSwiftDocumentDecoder {
         reaching: paintReachedIDs, canvases: paintCandidates, canvasInputIDs: canvasInputIDs))
   }
 
-  private static func applyPaint(_ words: [Int], to paint: inout ParsedPaint, input: WireReader)
-    throws
-  {
+  /// Applies one `PaintData` bundle's words, read at byte `offset`, to `paint`.
+  static func applyPaint(_ words: [Int], to paint: inout ParsedPaint, offset: Int) throws {
     var index = 0
     while index < words.count {
       let command = words[index]
@@ -3311,14 +3335,17 @@ enum NativeSwiftDocumentDecoder {
       let highBits = Int(encodedCommand >> 16)
       let argumentCount: Int
       if type == NativeSwiftPaintCommand.gradient {
-        guard index < words.count else { throw input.malformed("Truncated paint gradient") }
+        guard index < words.count else {
+          throw NativeSwiftCoreError.malformed(offset: offset, reason: "Truncated paint gradient")
+        }
         let colorCount = words[index] & 0xff
         guard (1...255).contains(colorCount), index + 1 + colorCount < words.count else {
-          throw input.malformed("Invalid paint gradient")
+          throw NativeSwiftCoreError.malformed(offset: offset, reason: "Invalid paint gradient")
         }
         let stopCount = words[index + 1 + colorCount]
         guard stopCount == 0 || stopCount == colorCount else {
-          throw input.malformed("Invalid paint gradient stops")
+          throw NativeSwiftCoreError.malformed(
+            offset: offset, reason: "Invalid paint gradient stops")
         }
         argumentCount =
           1 + colorCount + 1 + stopCount
@@ -3344,11 +3371,13 @@ enum NativeSwiftDocumentDecoder {
         case NativeSwiftPaintCommand.pathEffect: argumentCount = highBits
         default:
           throw NativeSwiftCoreError.unsupported(
-            opcode: NativeSwiftWireOpcode.paintValues, offset: input.offset,
+            opcode: NativeSwiftWireOpcode.paintValues, offset: offset,
             reason: "paint command \(type)")
         }
       }
-      guard index + argumentCount <= words.count else { throw input.malformed("Truncated paint") }
+      guard index + argumentCount <= words.count else {
+        throw NativeSwiftCoreError.malformed(offset: offset, reason: "Truncated paint")
+      }
       switch type {
       case NativeSwiftPaintCommand.textSize:
         paint.textSize = UInt32(bitPattern: Int32(words[index]))
@@ -3384,12 +3413,12 @@ enum NativeSwiftDocumentDecoder {
         paint.colorFilterARGB = UInt32(bitPattern: Int32(words[index]))
         paint.colorFilterID = nil
         paint.colorFilterMode = NativeSwiftPaintBlendMode(wireValue: highBits)
-        paint.colorFilterOffset = input.offset
+        paint.colorFilterOffset = offset
       case NativeSwiftPaintCommand.colorFilterID:
         paint.colorFilterID = words[index]
         paint.colorFilterARGB = nil
         paint.colorFilterMode = NativeSwiftPaintBlendMode(wireValue: highBits)
-        paint.colorFilterOffset = input.offset
+        paint.colorFilterOffset = offset
       case NativeSwiftPaintCommand.clearColorFilter:
         paint.colorFilterARGB = nil
         paint.colorFilterID = nil
@@ -3407,6 +3436,7 @@ enum NativeSwiftDocumentDecoder {
         // to clear it.
         paint.shaderMatrixID = NativeSwiftMatrixExpression.referenceID(
           word: UInt32(bitPattern: Int32(words[index])))
+        paint.fixedShaderMatrix = nil
       case NativeSwiftPaintCommand.gradient:
         // Layout, matching the reference player: a meta word carrying the colour count and the
         // colour-ID register, that many colour words, a stop count, that many stop words, and then

@@ -286,13 +286,16 @@ extension NativeSwiftDocumentSession {
       visibilityTransition: visibilityTransition)
   }
 
-  /// `node`'s draw commands resolved with the frame's values and colours, less those an impulse
-  /// gates off.
+  /// `node`'s draw commands as their draw steps resolved them, else with the frame's values and
+  /// colours, less those an impulse gates off.
   func resolvedPaintCommands(
     of node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32]
   ) throws -> [NativeSwiftDrawCommandSnapshot] {
     try node.commands.compactMap { command -> NativeSwiftDrawCommandSnapshot? in
       guard impulseAllows(command.impulseGate) else { return nil }
+      if let drawStep = command.drawStep, let positioned = positionedDraws[drawStep] {
+        return try positioned.get()
+      }
       return try command.resolve(
         values: values, integers: integers, colors: resolvedColors, texts: texts,
         matrices: document.matrixExpressions)

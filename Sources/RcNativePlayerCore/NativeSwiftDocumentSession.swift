@@ -75,6 +75,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var publishedComponentValues: [Float?]
   /// What each `componentPaintPlan` step read at its `recordedInputIDs` in the last resolution.
   var paintPlanReads: [[TableValues]]
+  /// Each `PaintData` step's paint as the last walk fixed it there (AndroidX `mOutArray`).
+  var positionedPaints: [Result<ParsedPaint, any Error>?]
+  /// Each draw step's command as the last walk resolved it at its wire position.
+  var positionedDraws: [Result<NativeSwiftDrawCommandSnapshot, any Error>?]
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
   var particleSystems: [Int: NativeSwiftParticleSystemRuntime] = [:]
   /// AndroidX's per-impulse "first frame in the window" bit, and each impulse's phase at the frame
@@ -113,6 +117,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     colors = document.colors
     publishedComponentValues = Array(repeating: nil, count: document.componentValues.count)
     paintPlanReads = Array(repeating: [], count: document.componentPaintPlan.steps.count)
+    var (paintDataSteps, drawSteps) = (0, 0)
+    for step in document.resolutionSteps {
+      if case .paintData = step { paintDataSteps += 1 }
+      if case .draw = step { drawSteps += 1 }
+    }
+    positionedPaints = Array(repeating: nil, count: paintDataSteps)
+    positionedDraws = Array(repeating: nil, count: drawSteps)
     let (floats, integers) = Self.initialNumericViews(of: document)
     (self.floats, self.integers) = (floats, integers)
     (recordedFloats, recordedIntegers) = (floats, integers)
@@ -251,6 +262,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     lastMeasuredComponents = other.lastMeasuredComponents
     publishedComponentValues = other.publishedComponentValues
     paintPlanReads = other.paintPlanReads
+    positionedPaints = other.positionedPaints
+    positionedDraws = other.positionedDraws
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
     floatAnimationRuntimes = other.floatAnimationRuntimes.mapValues { $0.detachedCopy() }
@@ -700,13 +713,16 @@ extension NativeSwiftDocumentSession {
 extension NativeSwiftDocumentSession {
   /// What `paintCommands` writes and gives back so a paint never feeds the next frame: the value
   /// tables at the plan's written ids (not whole tables, which a write would copy), the texts
-  /// written since the frame started, the claimed system ids and the settling scrolls.
+  /// written since the frame started, the claimed system ids, the settling scrolls and the
+  /// positioned paints and draws.
   struct PaintScratch {
     private let writtenIDs: [Int]
     private let laidOutValues: [TableValues]
     private let textIDsWrittenSinceFrameStart: Set<Int>
     private let claimedSystemIDs: Set<Int>
     private let scrollSettles: NativeSwiftSettlingScrolls
+    private let positionedPaints: [Result<ParsedPaint, any Error>?]
+    private let positionedDraws: [Result<NativeSwiftDrawCommandSnapshot, any Error>?]
 
     /// The state of `session` that a paint writing `writtenIDs` can change.
     init(capturing session: NativeSwiftDocumentSession, writtenIDs: [Int]) {
@@ -715,6 +731,8 @@ extension NativeSwiftDocumentSession {
       textIDsWrittenSinceFrameStart = session.textIDsWrittenSinceFrameStart
       claimedSystemIDs = session.claimedSystemIDs
       scrollSettles = session.scrollSettles
+      positionedPaints = session.positionedPaints
+      positionedDraws = session.positionedDraws
     }
 
     /// Gives `session` back the captured state.
@@ -725,6 +743,8 @@ extension NativeSwiftDocumentSession {
       session.textIDsWrittenSinceFrameStart = textIDsWrittenSinceFrameStart
       session.claimedSystemIDs = claimedSystemIDs
       session.scrollSettles = scrollSettles
+      session.positionedPaints = positionedPaints
+      session.positionedDraws = positionedDraws
     }
   }
 

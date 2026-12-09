@@ -30,6 +30,8 @@ enum ParsedResolutionStep {
   case textLength(ParsedTextLength)
   case timeAttribute(ParsedTimeAttribute)
   case matrixVectorMath(ParsedMatrixVectorMath)
+  case paintData(ParsedPaintDataStep)
+  case draw(ParsedCanvasDraw)
 
   /// A visitor over the ids the step writes; `isNumeric` is false for a colour or a text. A data-map
   /// lookup counts as numeric: only its entry, picked at run time, says which it writes.
@@ -47,6 +49,8 @@ enum ParsedResolutionStep {
     case .timeAttribute(let attribute): body(attribute.outputID, true)
     case .matrixVectorMath(let operation):
       for outputID in operation.outputIDs { body(outputID, true) }
+    // Their results are the session's `positionedPaints` and `positionedDraws`, not values.
+    case .paintData, .draw: break
     }
   }
 
@@ -100,6 +104,8 @@ enum ParsedResolutionStep {
     case .matrixVectorMath(let operation):
       words(operation.inputWords)
       if let matrix = matrices[operation.matrixID] { words(matrix.words) }
+    case .paintData(let step): step.paint.forEachReference(matrices: matrices, body)
+    case .draw(let draw): draw.node.commands[draw.command].forEachDrawInput(body)
     // A time attribute reads longs and the clock, which no step writes.
     case .colorTheme, .imageSize, .timeAttribute: break
     }
@@ -134,8 +140,9 @@ enum ParsedResolutionStep {
 /// What `paintCommands` reruns at shown sizes, as AndroidX re-evaluates only dirty operations
 /// (eea249910d72 CoreDocument.java:2298-2308).
 struct ParsedComponentPaintPlan {
-  /// The positions in `resolutionSteps` of the steps writing an id that both a ComponentValue
-  /// reaches and a canvas reads through steps, in wire order; empty when no canvas reads one.
+  /// The positions in `resolutionSteps`, in wire order, of the steps writing an id that both a
+  /// ComponentValue reaches and a canvas reads through steps, of `nodes`' draws, and of the
+  /// PaintData steps reading a reached id or after a replayed one; empty when no canvas reads one.
   let stepIndices: [Int]
   /// The steps at `stepIndices`.
   let steps: [ParsedResolutionStep]
@@ -166,20 +173,48 @@ struct ParsedComponentPaintPlan {
     }
     let readByCanvases = Self.closure(
       of: canvasInputIDs, through: Self.writers(of: allSteps), reading: stepInputIDs)
+    let canvases = Set(nodes.map(ObjectIdentifier.init))
+    // A PaintData step is replayed when it reads a moved value or builds on a replayed one.
+    var replayedPaintData: Set<Int> = []
     stepIndices = allSteps.indices.filter { index in
-      var feedsACanvas = false
-      allSteps[index].forEachOutputID { outputID, _ in
-        let movesARead = reached.contains(outputID) && readByCanvases.contains(outputID)
-        feedsACanvas = feedsACanvas || movesARead
+      switch allSteps[index] {
+      case .draw(let draw): return canvases.contains(ObjectIdentifier(draw.node))
+      case .paintData(let step):
+        let replayed =
+          stepInputIDs[index].contains(where: reached.contains)
+          || step.previous.map(replayedPaintData.contains) ?? false
+        if replayed { replayedPaintData.insert(step.ordinal) }
+        return replayed
+      default:
+        var feedsACanvas = false
+        allSteps[index].forEachOutputID { outputID, _ in
+          let movesARead = reached.contains(outputID) && readByCanvases.contains(outputID)
+          feedsACanvas = feedsACanvas || movesARead
+        }
+        return feedsACanvas
       }
-      return feedsACanvas
     }
     steps = stepIndices.map { allSteps[$0] }
     var written = Set(componentValues.map(\.valueID))
+    // The ids a replayed step wrote last: a later step the pass skips writes over the replay.
+    var replayedLast = written
     var recorded: [[Int]] = []
-    for (stepIndex, step) in zip(stepIndices, steps) {
-      recorded.append(Array(Set(stepInputIDs[stepIndex]).subtracting(written)))
-      step.forEachOutputID { outputID, _ in written.insert(outputID) }
+    var nextPlanPosition = 0
+    for (stepIndex, step) in allSteps.enumerated() {
+      let isReplayed =
+        nextPlanPosition < stepIndices.count && stepIndices[nextPlanPosition] == stepIndex
+      if isReplayed {
+        recorded.append(Array(Set(stepInputIDs[stepIndex]).subtracting(replayedLast)))
+        nextPlanPosition += 1
+      }
+      step.forEachOutputID { outputID, _ in
+        if isReplayed {
+          written.insert(outputID)
+          replayedLast.insert(outputID)
+        } else {
+          replayedLast.remove(outputID)
+        }
+      }
     }
     recordedInputIDs = recorded
     inputOnlyIDs = Array(Set(recorded.joined()).subtracting(written))
@@ -616,6 +651,8 @@ struct ParsedDrawCommand {
   /// the whole document has decoded, so the decoder settles it then with
   /// `markComponentGeometry(_:)` rather than every frame rebuilding the set and the word list.
   private(set) var usesComponentGeometry = false
+  /// The ordinal of its `ParsedResolutionStep.draw`, nil in a function body; set at decode end.
+  var drawStep: Int?
   let kind: Int
   let words: [UInt32]
   /// Literal geometry never depends on a frame's expression table. Keeping the decoded floats
@@ -682,12 +719,14 @@ struct ParsedDrawCommand {
       || (path?.sourceReferences(where: componentValueIDs.contains) ?? false)
   }
 
+  /// The command with `values`, drawn with `fixedPaint` when a `PaintData` step fixed one.
   func resolve(
     values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: [Int: String],
-    matrices: [Int: ParsedMatrixExpression]
+    matrices: [Int: ParsedMatrixExpression], fixedPaint: ParsedPaint? = nil
   ) throws
     -> NativeSwiftDrawCommandSnapshot
   {
+    let paint = fixedPaint ?? paint
     // An unwritten document variable is NaN on the circle, as Kotlin's `RcPlayerState.resolve`
     // leaves it, so the circle draws nothing rather than round the origin.
     let unwrittenDocumentVariable: Float = kind == NativeSwiftDrawKind.textOnCircle ? .nan : 0
@@ -713,7 +752,7 @@ struct ParsedDrawCommand {
     return NativeSwiftDrawCommandSnapshot(
       kind: kind,
       values: commandValues,
-      colorARGB: try resolvePaintColor(colors: colors),
+      colorARGB: try resolvePaintColor(paint, colors: colors),
       alpha: alphaWord.map { NativeSwiftFloatExpression.resolve($0, values: values) }
         ?? min(max(NativeSwiftFloatExpression.resolve(paint.alpha, values: values), 0), 1),
       strokeWidth: NativeSwiftFloatExpression.resolve(paint.strokeWidth, values: values),
@@ -727,9 +766,10 @@ struct ParsedDrawCommand {
       textureImageID: paint.textureImageID,
       textureTileModeX: paint.textureTileModeX,
       textureTileModeY: paint.textureTileModeY,
-      shaderMatrix: paint.shaderMatrixID.flatMap { matrices[$0] }.flatMap {
-        NativeSwiftMatrixExpression.evaluate($0, values: values)
-      },
+      shaderMatrix: paint.fixedShaderMatrix
+        ?? paint.shaderMatrixID.flatMap { matrices[$0] }.flatMap {
+          NativeSwiftMatrixExpression.evaluate($0, values: values)
+        },
       filterQuality: paint.filterQuality,
       usesComponentGeometry: usesComponentGeometry,
       gradient: paint.gradient.map { gradient in
@@ -768,7 +808,7 @@ struct ParsedDrawCommand {
       offscreenTarget: offscreenTarget?.resolvingComponents(values: values, integers: integers))
   }
 
-  private func resolvePaintColor(colors: [Int: UInt32]) throws -> UInt32 {
+  private func resolvePaintColor(_ paint: ParsedPaint, colors: [Int: UInt32]) throws -> UInt32 {
     let destination = paint.colorID.flatMap { colors[$0] } ?? paint.colorARGB
     guard let mode = paint.colorFilterMode else { return destination }
     // These commands carry paint state but do not draw it. Validate when a later command

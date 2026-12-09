@@ -85,10 +85,115 @@ struct ParsedPaint {
   /// The `MatrixAccess` id a `SHADER_MATRIX` field named, or nil when the field was cleared or
   /// never set. Applies to whichever shader the paint currently carries.
   var shaderMatrixID: Int?
+  /// The shader matrix a `PaintData` step fixed `shaderMatrixID` to, as the View and Kotlin
+  /// players read it at the PaintData (AndroidPaintContext.java:1081-1089, RcComposePlayer.kt:8405).
+  var fixedShaderMatrix: [Float]?
   /// How an image or texture is sampled: 0 none, 1 low, 2 medium, 3 high. Nil when the paint never
   /// said, which leaves the renderer's default in place.
   var filterQuality: Int?
   var textSize: UInt32 = Float(16).bitPattern
+}
+
+extension ParsedPaint {
+  /// The paint with each reference handed to `float`, `color` or `shaderMatrix`, which return the
+  /// literal to fix it to, or nil to keep it. The one list of paint fields that hold references.
+  func mapReferences(
+    float: (_ id: Int) -> Float?, color: (_ id: Int) -> UInt32?,
+    shaderMatrix: (_ id: Int) -> [Float]?
+  ) -> ParsedPaint {
+    func fixed(_ word: UInt32) -> UInt32 {
+      NativeSwiftFloatExpression.referenceID(word).flatMap(float)?.bitPattern ?? word
+    }
+    var mapped = self
+    mapped.textSize = fixed(textSize)
+    mapped.strokeWidth = fixed(strokeWidth)
+    mapped.alpha = fixed(alpha)
+    if let colorID, let literal = color(colorID) {
+      (mapped.colorARGB, mapped.colorID) = (literal, nil)
+    }
+    if let colorFilterID, let literal = color(colorFilterID) {
+      (mapped.colorFilterARGB, mapped.colorFilterID) = (literal, nil)
+    }
+    if var gradient {
+      gradient.stopWords = gradient.stopWords.map(fixed)
+      gradient.coordinateWords = gradient.coordinateWords.map(fixed)
+      for index in gradient.colorWords.indices
+      where index < ParsedGradient.maximumColorIDs && gradient.colorRegister & (1 << index) != 0 {
+        guard let literal = color(gradient.colorWords[index]) else { continue }
+        gradient.colorWords[index] = Int(Int32(bitPattern: literal))
+        gradient.colorRegister &= ~(1 << index)
+      }
+      mapped.gradient = gradient
+    }
+    if let shaderMatrixID, let matrix = shaderMatrix(shaderMatrixID) {
+      (mapped.fixedShaderMatrix, mapped.shaderMatrixID) = (matrix, nil)
+    }
+    return mapped
+  }
+
+  /// A visitor over the value ids the paint's fields read, its shader matrix's operands included.
+  func forEachReference(matrices: [Int: ParsedMatrixExpression], _ body: (Int) -> Void) {
+    _ = mapReferences(
+      float: { id in
+        body(id)
+        return nil
+      },
+      color: { id in
+        body(id)
+        return nil
+      },
+      shaderMatrix: { id in
+        for word in matrices[id]?.words ?? [] {
+          if let inputID = NativeSwiftFloatExpression.referenceID(word) { body(inputID) }
+        }
+        return nil
+      })
+  }
+
+  /// The paint with each reference replaced by its value now, as AndroidX
+  /// `PaintBundle.updateVariables` fixes a bundle (eea249910d72 PaintBundle.java:1521-1546). A NaN
+  /// stays a reference: as a literal its bits would read as one.
+  func fixed(
+    values: [Int: Float], colors: [Int: UInt32], matrices: [Int: ParsedMatrixExpression]
+  ) -> ParsedPaint {
+    mapReferences(
+      float: { id in
+        let value = values[id] ?? 0
+        return value.isNaN ? nil : value
+      },
+      color: { colors[$0] },
+      shaderMatrix: { id in
+        matrices[id].flatMap { NativeSwiftMatrixExpression.evaluate($0, values: values) }
+      })
+  }
+}
+
+/// A `PaintData` outside a function body as a resolution step: AndroidX `PaintBundle`'s
+/// `updateVariables` then `apply` (eea249910d72 PaintBundle.java:1521-1546 and :198-204), so each
+/// field it sets keeps the value its references had here.
+struct ParsedPaintDataStep {
+  /// Its index in the session's `positionedPaints`.
+  let ordinal: Int
+  /// The bundle's words, applied over the paint `previous` fixed.
+  let words: [Int]
+  /// The bundle's byte offset, for errors.
+  let offset: Int
+  /// The ordinal of the `PaintData` step before it; nil over the default paint.
+  let previous: Int?
+  /// The bundle applied to the default paint: the fields it sets, and so the ids it reads.
+  let paint: ParsedPaint
+}
+
+/// A draw outside a function body as a resolution step: AndroidX applies it after the operations
+/// before it in wire order (eea249910d72 CanvasLayout.java:214-229).
+struct ParsedCanvasDraw {
+  /// Its index in the session's `positionedDraws`.
+  let ordinal: Int
+  let node: ParsedNode
+  /// Its index in `node.commands`.
+  let command: Int
+  /// The ordinal of the `PaintData` step whose paint it draws with; nil for the default paint.
+  let paintData: Int?
 }
 
 /// Where a draw command reads values, so a reference added to a command is found in one place.
@@ -98,8 +203,14 @@ enum ParsedPaintInputSlot: CaseIterable {
 }
 
 extension ParsedDrawCommand {
-  /// A visitor over the value ids the command reads when it resolves, slot by slot.
+  /// A visitor over the value ids the command reads when it resolves, its paint's included.
   func forEachPaintInput(matrices: [Int: ParsedMatrixExpression], _ body: (Int) -> Void) {
+    forEachDrawInput(body)
+    paint.forEachReference(matrices: matrices, body)
+  }
+
+  /// A visitor over the value ids the command reads outside its paint, slot by slot.
+  func forEachDrawInput(_ body: (Int) -> Void) {
     func words(_ floatWords: [UInt32]) {
       for floatWord in floatWords {
         if let inputID = NativeSwiftFloatExpression.referenceID(floatWord) { body(inputID) }
@@ -112,19 +223,9 @@ extension ParsedDrawCommand {
     for slot in ParsedPaintInputSlot.allCases {
       switch slot {
       case .geometry: words(self.words)
-      case .paintScalars: words([paint.textSize, paint.strokeWidth, alphaWord ?? paint.alpha])
-      case .paintColors: [paint.colorID, paint.colorFilterID].compactMap { $0 }.forEach(body)
-      case .gradient:
-        guard let gradient = paint.gradient else { continue }
-        words(gradient.coordinateWords + gradient.stopWords)
-        for (index, word) in gradient.colorWords.enumerated()
-        where index < ParsedGradient.maximumColorIDs && gradient.colorRegister & (1 << index) != 0 {
-          body(word)
-        }
-      case .shaderMatrix:
-        if let matrixID = paint.shaderMatrixID, let matrix = matrices[matrixID] {
-          words(matrix.words)
-        }
+      case .paintScalars: if let alphaWord { words([alphaWord]) }
+      // The paint's own references: `ParsedPaint.forEachReference`.
+      case .paintColors, .gradient, .shaderMatrix: break
       case .path: _ = path?.references(where: visit)
       case .image:
         if let image { words(image.source + image.destination + [image.scaleFactor]) }
