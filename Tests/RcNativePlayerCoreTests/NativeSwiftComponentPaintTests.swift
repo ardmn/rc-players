@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
+@testable @_spi(Conformance) @_spi(LayoutAnimation) @_spi(RemoteComposeController) import RcNativePlayerCore
 
 /// `paintCommands(shownComponents:)` paints a canvas as a full resolution at the shown size would
 /// (AndroidX eea249910d72 Component.java:842-845, CoreDocument.java:2298-2308).
@@ -242,6 +242,62 @@ import Testing
     #expect(after.colors == before.colors)
     let next = try session.snapshot(measuredComponents: [Self.boxID: Self.laidOut])
     #expect(next.drawnWidths == [Self.laidOut.width * 2])
+  }
+
+  /// What a host can observe of a session: its value tables and written named values, then the
+  /// next frame's draws with the box grown, then a paint of that frame.
+  private struct ObservedSession: Equatable {
+    let floatBits: [Int: UInt32]
+    let integers: [Int: Int]
+    let texts: [Int: String]
+    let colors: [Int: UInt32]
+    let writtenNames: [String]
+    let writtenValues: [NativeSwiftNamedValue]
+    let nextDraws: [NativeSwiftDrawCommandSnapshot]
+    let nextNeedsFrames: Bool
+    let nextPaint: [Int: [NativeSwiftDrawCommandSnapshot]]
+
+    init(_ session: NativeSwiftDocumentSession) throws {
+      let grownBox = NativeSwiftMeasuredSize(width: 80, height: laidOut.height)
+      let nextFrameSeconds = 0.5
+      let values = session.currentValues()
+      (floatBits, integers) = (values.floats.mapValues(\.bitPattern), values.integers)
+      (texts, colors) = (values.texts, values.colors)
+      let written = session.writtenNamedValues()
+      (writtenNames, writtenValues) = (written.map(\.name), written.map(\.value))
+      let next = try session.snapshot(
+        timeSeconds: nextFrameSeconds, measuredComponents: [boxID: grownBox])
+      (nextDraws, nextNeedsFrames) = (next.allDrawCommands, next.needsContinuousFrames)
+      nextPaint = try session.paintCommands(shownComponents: [boxID: shown])
+    }
+  }
+
+  @Test func paintingTwiceLeavesTheSessionAsOneThatNeverPainted() throws {
+    let doubledID = 91
+    let countID = 94
+    let formattedID = 72
+    let easedID = 59
+    let laidOut = try Self.laidOut(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.floatExpression(doubledID, [.variable(Self.boxWidthID), .literal(2), .multiply])
+        document.integerExpression(countID, [.variable(Self.boxWidthID), .literal(1), .add])
+        document.textFromFloat(formattedID, .variable(Self.boxWidthID))
+        document.animatedFloat(easedID, .variable(Self.boxWidthID), animation: Self.linearTween)
+      },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: doubledID)
+        canvas.drawRect(widthFrom: countID)
+        canvas.drawText(formattedID)
+        canvas.drawRect(widthFrom: easedID)
+      })
+    let neverPainted = laidOut.session.detachedCopy()
+    let narrowerBox = NativeSwiftMeasuredSize(width: 25, height: Self.laidOut.height)
+
+    _ = try laidOut.session.paintCommands(shownComponents: [Self.boxID: Self.shown])
+    _ = try laidOut.session.paintCommands(shownComponents: [Self.boxID: narrowerBox])
+
+    #expect(try ObservedSession(laidOut.session) == ObservedSession(neverPainted))
   }
 
   @Test func anAnimatedFloatMidAnimationKeepsItsEasedValueAndClock() throws {

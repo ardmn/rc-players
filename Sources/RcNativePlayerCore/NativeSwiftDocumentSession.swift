@@ -457,21 +457,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
 
-    // Paint must not become the next layout's inputs or move a settle, text reset or system-id
-    // claim. Saving whole tables would copy them on the first write: O(values) per frame.
-    let laidOutValues = plan.writtenIDs.map { (floats[$0], integers[$0], colors[$0], texts[$0]) }
-    let textWrites = textIDsWrittenSinceFrameStart
-    let claims = claimedSystemIDs
-    let settles = scrollSettles
-    defer {
-      for (valueID, laidOut) in zip(plan.writtenIDs, laidOutValues) {
-        (floats[valueID], integers[valueID], colors[valueID], texts[valueID]) = laidOut
-      }
-      textIDsWrittenSinceFrameStart = textWrites
-      claimedSystemIDs = claims
-      scrollSettles = settles
-    }
-
+    let scratch = PaintScratch(capturing: self, writtenIDs: plan.writtenIDs)
+    defer { scratch.restore(into: self) }
     guard publishShownComponentValues(shownComponents) else { return [:] }
     for step in plan.steps { applyStepAtShownSizes(step) }
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
@@ -694,6 +681,44 @@ extension NativeSwiftDocumentSession {
       texts[writtenTextID] = textOverrides[writtenTextID] ?? document.texts[writtenTextID]
     }
     textIDsWrittenSinceFrameStart.removeAll(keepingCapacity: true)
+  }
+}
+
+extension NativeSwiftDocumentSession {
+  /// The state `paintCommands` writes and gives back, so a paint never becomes the next frame's
+  /// input: the value tables at the ids the paint plan writes, the texts written since the frame
+  /// started, the claimed system ids and the settling scrolls. Keeping only the written ids avoids
+  /// copying a whole table on its first write, O(values) per frame.
+  struct PaintScratch {
+    private let writtenIDs: [Int]
+    private let laidOutValues: [(float: Float?, integer: Int?, color: UInt32?, text: String?)]
+    private let textIDsWrittenSinceFrameStart: Set<Int>
+    private let claimedSystemIDs: Set<Int>
+    private let scrollSettles: NativeSwiftSettlingScrolls
+
+    /// The state of `session` that a paint writing `writtenIDs` can change.
+    init(capturing session: NativeSwiftDocumentSession, writtenIDs: [Int]) {
+      self.writtenIDs = writtenIDs
+      laidOutValues = writtenIDs.map {
+        (session.floats[$0], session.integers[$0], session.colors[$0], session.texts[$0])
+      }
+      textIDsWrittenSinceFrameStart = session.textIDsWrittenSinceFrameStart
+      claimedSystemIDs = session.claimedSystemIDs
+      scrollSettles = session.scrollSettles
+    }
+
+    /// Gives `session` back the captured state.
+    func restore(into session: NativeSwiftDocumentSession) {
+      for (valueID, laidOut) in zip(writtenIDs, laidOutValues) {
+        session.floats[valueID] = laidOut.float
+        session.integers[valueID] = laidOut.integer
+        session.colors[valueID] = laidOut.color
+        session.texts[valueID] = laidOut.text
+      }
+      session.textIDsWrittenSinceFrameStart = textIDsWrittenSinceFrameStart
+      session.claimedSystemIDs = claimedSystemIDs
+      session.scrollSettles = scrollSettles
+    }
   }
 }
 
