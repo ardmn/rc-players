@@ -70,6 +70,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var resolvedFrameTime: TimeInterval?
   /// The host's last measured sizes of bound components, used by probes over the estimate.
   var lastMeasuredComponents: [Int: NativeSwiftMeasuredSize] = [:]
+  /// What the last `publishComponentValues` gave each of `document.componentValues`, by index; nil
+  /// before the first. `paintCommands` writes it for a binding whose component it does not show.
+  var publishedComponentValues: [Float?]
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
   var particleSystems: [Int: NativeSwiftParticleSystemRuntime] = [:]
   /// AndroidX's per-impulse "first frame in the window" bit, and each impulse's phase at the frame
@@ -106,6 +109,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       variables: document.namedVariables)
     texts = document.texts
     colors = document.colors
+    publishedComponentValues = Array(repeating: nil, count: document.componentValues.count)
     let (floats, integers) = Self.initialNumericViews(of: document)
     (self.floats, self.integers) = (floats, integers)
     (recordedFloats, recordedIntegers) = (floats, integers)
@@ -242,6 +246,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     frameTimeSeconds = other.frameTimeSeconds
     resolvedFrameTime = other.resolvedFrameTime
     lastMeasuredComponents = other.lastMeasuredComponents
+    publishedComponentValues = other.publishedComponentValues
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
     floatAnimationRuntimes = other.floatAnimationRuntimes.mapValues { $0.detachedCopy() }
@@ -435,58 +440,27 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return snapshot
   }
 
-  /// True only when a canvas can observe a component's animated dimensions.
+  /// The canvases `paintCommands` repaints: those whose commands read a value a component's
+  /// width or height reaches.
   @_spi(LayoutAnimation) public var componentSizePaintIDs: Set<Int> {
-    document.componentPaint.nodeIDs
+    document.componentPaintPlan.nodeIDs
   }
 
-  /// Resolves the paint that can see shown dimensions after layout has placed the animated
-  /// components. The canonical snapshot and live session keep their target geometry.
+  /// Each `componentSizePaintIDs` canvas's paint with `shownComponents` laid out, [:] if none moved,
+  /// as AndroidX eea249910d72 paints (Component.java:842-845, CoreDocument.java:2298-2308). A shown
+  /// dimension that is not a size keeps the laid-out one.
   @_spi(LayoutAnimation) public func paintCommands(
     shownComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> [Int: [NativeSwiftDrawCommandSnapshot]] {
-    guard !shownComponents.isEmpty, !componentSizePaintIDs.isEmpty else { return [:] }
+    let plan = document.componentPaintPlan
+    guard !shownComponents.isEmpty, !plan.nodes.isEmpty else { return [:] }
     stateLock.lock()
     defer { stateLock.unlock() }
 
-    let plan = document.componentPaint
-    let writes = plan.bindings.compactMap { binding -> (Int, Float)? in
-      guard let shownSize = shownComponents[binding.componentID],
-        !overriddenFloats.contains(binding.valueID)
-      else { return nil }
-      let shownExtent: Float
-      switch binding.type {
-      case NativeSwiftComponentValueType.width: shownExtent = shownSize.width
-      case NativeSwiftComponentValueType.height: shownExtent = shownSize.height
-      default: return nil
-      }
-      guard shownExtent.isFinite, shownExtent >= 0,
-        floats[binding.valueID]?.bitPattern != shownExtent.bitPattern
-      else { return nil }
-      return (binding.valueID, shownExtent)
-    }
-    guard !writes.isEmpty else { return [:] }
-
-    // Canvas changes must not become the next layout's inputs or alter any persistent clock,
-    // scroll settle, text reset or system-id ownership.
-    let saved = plan.valueIDs.map { id in (id, floats[id], integers[id], colors[id], texts[id]) }
-    let textWrites = textIDsWrittenSinceFrameStart
-    let claims = claimedSystemIDs
-    let settles = scrollSettles
-    defer {
-      for (id, float, integer, color, text) in saved {
-        if floats[id]?.bitPattern != float?.bitPattern { floats[id] = float }
-        if integers[id] != integer { integers[id] = integer }
-        if colors[id] != color { colors[id] = color }
-        if !NativeSwiftKotlinEquality.sameCodeUnits(texts[id], text) { texts[id] = text }
-      }
-      textIDsWrittenSinceFrameStart = textWrites
-      claimedSystemIDs = claims
-      scrollSettles = settles
-    }
-
-    for (id, value) in writes { writeFloatViews(variableID: id, value: value) }
-    for step in plan.steps { try applyStep(step, resolveAnimatedValues: false) }
+    let scratch = PaintScratch(capturing: self, writtenIDs: plan.writtenIDs)
+    defer { scratch.restore(into: self) }
+    guard publishShownComponentValues(shownComponents) else { return [:] }
+    for step in plan.steps { applyStepAtShownSizes(step) }
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
     result.reserveCapacity(plan.nodes.count)
     for node in plan.nodes {
@@ -707,6 +681,43 @@ extension NativeSwiftDocumentSession {
       texts[writtenTextID] = textOverrides[writtenTextID] ?? document.texts[writtenTextID]
     }
     textIDsWrittenSinceFrameStart.removeAll(keepingCapacity: true)
+  }
+}
+
+extension NativeSwiftDocumentSession {
+  /// What `paintCommands` writes and gives back so a paint never feeds the next frame: the value
+  /// tables at the plan's written ids (not whole tables, which a write would copy), the texts
+  /// written since the frame started, the claimed system ids and the settling scrolls.
+  struct PaintScratch {
+    private let writtenIDs: [Int]
+    private let laidOutValues: [(float: Float?, integer: Int?, color: UInt32?, text: String?)]
+    private let textIDsWrittenSinceFrameStart: Set<Int>
+    private let claimedSystemIDs: Set<Int>
+    private let scrollSettles: NativeSwiftSettlingScrolls
+
+    /// The state of `session` that a paint writing `writtenIDs` can change.
+    init(capturing session: NativeSwiftDocumentSession, writtenIDs: [Int]) {
+      self.writtenIDs = writtenIDs
+      laidOutValues = writtenIDs.map {
+        (session.floats[$0], session.integers[$0], session.colors[$0], session.texts[$0])
+      }
+      textIDsWrittenSinceFrameStart = session.textIDsWrittenSinceFrameStart
+      claimedSystemIDs = session.claimedSystemIDs
+      scrollSettles = session.scrollSettles
+    }
+
+    /// Gives `session` back the captured state.
+    func restore(into session: NativeSwiftDocumentSession) {
+      for (valueID, laidOut) in zip(writtenIDs, laidOutValues) {
+        session.floats[valueID] = laidOut.float
+        session.integers[valueID] = laidOut.integer
+        session.colors[valueID] = laidOut.color
+        session.texts[valueID] = laidOut.text
+      }
+      session.textIDsWrittenSinceFrameStart = textIDsWrittenSinceFrameStart
+      session.claimedSystemIDs = claimedSystemIDs
+      session.scrollSettles = scrollSettles
+    }
   }
 }
 

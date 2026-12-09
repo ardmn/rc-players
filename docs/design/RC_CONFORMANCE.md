@@ -186,9 +186,9 @@ Android's algorithms into the renderer. In particular:
   when its clock stops.
   The AppKit conformance capture lane (`NativeAppKitWindowController.renderFrame`) attaches no size
   animations and applies the new layout at once; only a `StateLayout` switch is a Core Animation
-  cross-fade. Two components that share an id cannot be told apart, so they show as laid out; on
-  the frame a duplicate first appears, the first of the two may still animate from that id's
-  earlier bounds.
+  cross-fade. A document cannot repeat a component id: the wire decoder refuses it. On the live
+  players each view carries its own animation state, not a table by id: a rebuilt view takes over
+  the motion of the view it replaces, in document order, and a view left in the tree keeps its own.
   `interaction_click_button`, `interaction_click_toggle_visibility`,
   `interaction_touch_down_up_press` and `state_layout_state_switch` bind to that instant and stay
   failing on native-appkit; their settled frames match.

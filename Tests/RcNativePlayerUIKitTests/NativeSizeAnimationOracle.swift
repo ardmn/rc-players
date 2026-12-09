@@ -329,7 +329,7 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
 
     let arrangement = engine.arrange(self, in: arrangedBounds)
     for change in arrangement.visibilityChanges { change.item.isHidden = change.isHidden }
-    place(arrangement, engine: engine)
+    place(arrangement)
   }
 
   /// The first item in this subtree laying out `componentID`, parents first.
@@ -357,7 +357,8 @@ func sizeAnimationMismatches(
         bounds.minX - laidOut.minX, bounds.minY - laidOut.minY,
         bounds.width - laidOut.width, bounds.height - laidOut.height,
       ]
-      return edgeErrors.contains { abs($0) > tolerance }
+      // Asked as "within", so a NaN error, never within, is a mismatch.
+      return !edgeErrors.allSatisfy { abs($0) <= tolerance }
     }
     return differs ? "frame \(index + 1): expected \(expectedFrame), laid out \(actualFrame)" : nil
   }

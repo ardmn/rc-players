@@ -31,131 +31,38 @@ enum ParsedResolutionStep {
   case timeAttribute(ParsedTimeAttribute)
   case matrixVectorMath(ParsedMatrixVectorMath)
 
-  /// A visitor over the numeric ids the step writes, so the decode-time scan allocates nothing.
-  func forEachNumericOutputID(_ body: (Int) -> Void) {
+  /// A visitor over the ids the step writes; `isNumeric` is false for a colour or a text. A data-map
+  /// lookup counts as numeric: only its entry, picked at run time, says which it writes.
+  func forEachOutputID(_ body: (_ id: Int, _ isNumeric: Bool) -> Void) {
     switch self {
-    case .floatExpression(let expression): body(expression.id)
-    case .integerExpression(let outputID, _), .imageSize(let outputID, _): body(outputID)
-    case .colorAttribute(let attribute): body(attribute.outputID)
-    case .idLookup(let lookup): body(lookup.outputID)
-    case .dataMapLookup(let lookup): body(lookup.outputID)
-    case .textLength(let length): body(length.outputID)
-    case .timeAttribute(let attribute): body(attribute.outputID)
-    case .matrixVectorMath(let operation): operation.outputIDs.forEach(body)
-    case .colorExpression, .colorTheme, .text: break
+    case .floatExpression(let expression): body(expression.id, true)
+    case .integerExpression(let outputID, _), .imageSize(let outputID, _): body(outputID, true)
+    case .colorExpression(let expression): body(expression.outputID, false)
+    case .colorTheme(let outputID, _, _): body(outputID, false)
+    case .colorAttribute(let attribute): body(attribute.outputID, true)
+    case .idLookup(let lookup): body(lookup.outputID, true)
+    case .dataMapLookup(let lookup): body(lookup.outputID, true)
+    case .text(let operation): body(operation.outputID, false)
+    case .textLength(let length): body(length.outputID, true)
+    case .timeAttribute(let attribute): body(attribute.outputID, true)
+    case .matrixVectorMath(let operation):
+      for outputID in operation.outputIDs { body(outputID, true) }
     }
   }
 
-  /// Whether a float expression reads an id that it or a later step writes last.
-  /// O(steps + float expression words), once per decode.
-  static func floatExpressionsReadForward(_ steps: [ParsedResolutionStep]) -> Bool {
-    // A document without float expressions needs no writer table.
-    let hasFloatExpression = steps.contains {
-      if case .floatExpression = $0 { true } else { false }
-    }
-    guard hasFloatExpression else { return false }
-    var lastWriterIndex: [Int: Int] = [:]
-    lastWriterIndex.reserveCapacity(steps.count)
-    for (index, step) in steps.enumerated() {
-      step.forEachNumericOutputID { lastWriterIndex[$0] = index }
-    }
-    let floatExpressions = steps.enumerated().lazy.compactMap { index, step in
-      if case .floatExpression(let expression) = step { (index, expression) } else { nil }
-    }
-    return floatExpressions.contains { index, expression in
-      expression.words.lazy.compactMap(NativeSwiftFloatExpression.referenceID).contains { id in
-        lastWriterIndex[id].map { $0 >= index } ?? false
-      }
-    }
-  }
-}
-
-/// The value operations and canvases that can read a displayed ComponentValue.
-struct ParsedComponentPaintPlan {
-  let steps: [ParsedResolutionStep]
-  let bindings: [ParsedComponentValue]
-  let valueIDs: Set<Int>
-  let nodes: [ParsedNode]
-  let nodeIDs: Set<Int>
-
-  private init() {
-    steps = []
-    bindings = []
-    valueIDs = []
-    nodes = []
-    nodeIDs = []
-  }
-
-  init(
-    candidates: [ParsedNode], componentValues: [ParsedComponentValue],
-    steps: [ParsedResolutionStep], idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression]
+  /// A visitor over the value ids the step reads as `applyStepAtShownSizes` runs it.
+  func forEachInputID(
+    idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression],
+    dataMaps: [Int: [String: (type: Int, valueID: Int)]], _ body: (Int) -> Void
   ) {
-    guard !candidates.isEmpty else {
-      self = Self()
-      return
-    }
-    var reached = Set(componentValues.map(\.valueID))
-
-    var readers: [Int: [Int]] = [:]
-    for (index, step) in steps.enumerated() {
-      step.forEachPaintInput(idLists: idLists, matrices: matrices) {
-        readers[$0, default: []].append(index)
-      }
-    }
-    var pendingIDs = Array(reached)
-    var visitedSteps: Set<Int> = []
-    while let registerID = pendingIDs.popLast() {
-      for reader in readers.removeValue(forKey: registerID) ?? [] where visitedSteps.insert(reader).inserted
-      {
-        steps[reader].forEachPaintOutput {
-          if reached.insert($0).inserted { pendingIDs.append($0) }
-        }
-      }
-    }
-    let paintNodes = candidates.filter { node in
-      node.commands.contains(where: {
-        $0.referencesPaintValue(where: reached.contains, matrices: matrices)
-      })
-    }
-    guard !paintNodes.isEmpty else {
-      self = Self()
-      return
-    }
-
-    bindings = componentValues
-    self.steps = steps.filter { step in
-      var writesReachedID = false
-      step.forEachPaintOutput { if reached.contains($0) { writesReachedID = true } }
-      return writesReachedID
-    }
-    for step in self.steps { step.forEachPaintOutput { reached.insert($0) } }
-    valueIDs = reached
-    nodes = paintNodes
-    nodeIDs = Set(paintNodes.map(\.componentID))
-  }
-}
-
-extension ParsedResolutionStep {
-  fileprivate func forEachPaintOutput(_ body: (Int) -> Void) {
-    switch self {
-    case .floatExpression(let expression) where expression.animationWords != nil: break
-    case .colorExpression(let expression): body(expression.outputID)
-    case .colorTheme(let outputID, _, _): body(outputID)
-    case .text(let operation): body(operation.outputID)
-    default: forEachNumericOutputID(body)
-    }
-  }
-
-  fileprivate func forEachPaintInput(
-    idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression], _ body: (Int) -> Void
-  ) {
-    func words(_ words: [UInt32]) {
-      for operand in words {
-        if let inputID = NativeSwiftFloatExpression.referenceID(operand) { body(inputID) }
+    func words(_ floatWords: [UInt32]) {
+      for floatWord in floatWords {
+        if let inputID = NativeSwiftFloatExpression.referenceID(floatWord) { body(inputID) }
       }
     }
     switch self {
     case .floatExpression(let expression):
+      // An animated float writes its eased value there, which no input moves.
       if expression.animationWords == nil { words(expression.words) }
     case .integerExpression(_, let expression):
       _ = NativeSwiftIntegerExpression.references(
@@ -164,15 +71,21 @@ extension ParsedResolutionStep {
           return false
         }, mask: expression.mask, tokens: expression.tokens)
     case .colorExpression(let expression):
+      typealias Mode = NativeSwiftColorExpressionMode
       words(expression.floatWords)
-      let mode = expression.modeAndAlpha & 0xff
-      if mode <= NativeSwiftColorExpressionMode.idIDInterpolate {
-        if mode & NativeSwiftColorExpressionMode.idColorInterpolate != 0 { body(expression.first) }
-        if mode & NativeSwiftColorExpressionMode.colorIDInterpolate != 0 { body(expression.second) }
+      let mode = expression.mode
+      if (Mode.colorColorInterpolate...Mode.idIDInterpolate).contains(mode) {
+        if mode & Mode.idColorInterpolate != 0 { body(expression.first) }
+        if mode & Mode.colorIDInterpolate != 0 { body(expression.second) }
       }
     case .colorAttribute(let attribute): body(attribute.colorID)
     case .idLookup(let lookup): words([lookup.index])
-    case .dataMapLookup(let lookup): body(lookup.keyTextID)
+    case .dataMapLookup(let lookup):
+      body(lookup.keyTextID)
+      // The key picks the entry at run time, so every entry's value is read.
+      if let entries = dataMaps[lookup.mapID]?.values {
+        for entry in entries { body(entry.valueID) }
+      }
     case .text(let operation):
       operation.textInputs(idLists: idLists).forEach(body)
       switch operation {
@@ -187,8 +100,98 @@ extension ParsedResolutionStep {
     case .matrixVectorMath(let operation):
       words(operation.inputWords)
       if let matrix = matrices[operation.matrixID] { words(matrix.words) }
+    // A time attribute reads longs and the clock, which no step writes.
     case .colorTheme, .imageSize, .timeAttribute: break
     }
+  }
+
+  /// Whether a float expression reads an id that it or a later step writes last.
+  /// O(steps + float expression words), once per decode.
+  static func floatExpressionsReadForward(_ steps: [ParsedResolutionStep]) -> Bool {
+    // A document without float expressions needs no writer table.
+    let hasFloatExpression = steps.contains {
+      if case .floatExpression = $0 { true } else { false }
+    }
+    guard hasFloatExpression else { return false }
+    var lastWriterIndex: [Int: Int] = [:]
+    lastWriterIndex.reserveCapacity(steps.count)
+    for (index, step) in steps.enumerated() {
+      step.forEachOutputID { outputID, isNumeric in
+        if isNumeric { lastWriterIndex[outputID] = index }
+      }
+    }
+    let floatExpressions = steps.enumerated().lazy.compactMap { index, step in
+      if case .floatExpression(let expression) = step { (index, expression) } else { nil }
+    }
+    return floatExpressions.contains { index, expression in
+      expression.words.lazy.compactMap(NativeSwiftFloatExpression.referenceID).contains { id in
+        lastWriterIndex[id].map { $0 >= index } ?? false
+      }
+    }
+  }
+}
+
+/// What `paintCommands` reruns at shown sizes, as AndroidX re-evaluates only dirty operations
+/// (eea249910d72 CoreDocument.java:2298-2308).
+struct ParsedComponentPaintPlan {
+  /// The steps reading a reached value, and every writer of one so the last writer still wins, in
+  /// wire order; empty when no canvas reads a reached value.
+  let steps: [ParsedResolutionStep]
+  /// The canvases whose commands read a reached value.
+  let nodes: [ParsedNode]
+  /// The component ids of `nodes`.
+  let nodeIDs: Set<Int>
+  /// The ids the pass writes, the bindings' and the steps' outputs, so it restores only those.
+  let writtenIDs: [Int]
+
+  init(
+    componentValues: [ParsedComponentValue], steps: [ParsedResolutionStep],
+    reaching reached: Set<Int>, canvases nodes: [ParsedNode]
+  ) {
+    self.nodes = nodes
+    nodeIDs = Set(nodes.map(\.componentID))
+    guard !nodes.isEmpty else {
+      self.steps = []
+      writtenIDs = []
+      return
+    }
+    // A step reading a reached id writes one, so this keeps the readers as well as the writers.
+    self.steps = steps.filter { step in
+      var writesReached = false
+      step.forEachOutputID { outputID, _ in
+        writesReached = writesReached || reached.contains(outputID)
+      }
+      return writesReached
+    }
+    var written = Set(componentValues.map(\.valueID))
+    for step in self.steps { step.forEachOutputID { outputID, _ in written.insert(outputID) } }
+    writtenIDs = Array(written)
+  }
+
+  /// The ids a ComponentValue moves: its own, and the outputs of every step reading a moved id.
+  /// O(steps + reads).
+  static func reachedValueIDs(
+    componentValues: [ParsedComponentValue], steps: [ParsedResolutionStep],
+    idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression],
+    dataMaps: [Int: [String: (type: Int, valueID: Int)]]
+  ) -> Set<Int> {
+    var reached = Set(componentValues.map(\.valueID))
+    guard !reached.isEmpty else { return [] }
+    var readersByInputID: [Int: [Int]] = [:]
+    for (index, step) in steps.enumerated() {
+      step.forEachInputID(idLists: idLists, matrices: matrices, dataMaps: dataMaps) {
+        readersByInputID[$0, default: []].append(index)
+      }
+    }
+    var pendingIDs = Array(reached)
+    while let valueID = pendingIDs.popLast() {
+      for reader in readersByInputID.removeValue(forKey: valueID) ?? [] {
+        steps[reader].forEachOutputID { outputID, _ in
+          if reached.insert(outputID).inserted { pendingIDs.append(outputID) }
+        }
+      }
+    }
+    return reached
   }
 }
 
@@ -291,7 +294,8 @@ struct ParsedDocument {
   /// Whether a layout word reads a component-value output, so writing one invalidates subtree
   /// estimates (see `publishComponentValues`).
   let layoutReadsComponentValues: Bool
-  let componentPaint: ParsedComponentPaintPlan
+  /// What `paintCommands` reruns and repaints when a component shows another size.
+  let componentPaintPlan: ParsedComponentPaintPlan
 }
 
 struct ParsedDynamicFloatList {
@@ -348,6 +352,13 @@ struct ParsedColorExpression {
   let second: Int
   let third: Int
 
+  /// The low byte of `modeAndAlpha`, which holds the mode (AndroidX eea249910d72
+  /// ColorExpression.java:167).
+  private static let modeMask = 0xff
+
+  /// The `NativeSwiftColorExpressionMode` this expression computes its colour with.
+  var mode: Int { modeAndAlpha & Self.modeMask }
+
   /// The unsigned upper half of `modeAndAlpha`: the alpha byte, fixed-point alpha or alpha float id.
   /// The word is signed on the wire, so an id of 0x8000 or more makes it negative; masking keeps
   /// that id rather than a sign-extended negative value.
@@ -364,7 +375,7 @@ struct ParsedColorExpression {
   /// alpha as a reference in the high half of `modeAndAlpha`.
   var floatWords: [UInt32] {
     func word(_ value: Int) -> UInt32 { UInt32(bitPattern: Int32(truncatingIfNeeded: value)) }
-    switch modeAndAlpha & 0xff {
+    switch mode {
     case NativeSwiftColorExpressionMode
       .colorColorInterpolate...NativeSwiftColorExpressionMode.idIDInterpolate:
       return [word(third)]
@@ -642,10 +653,25 @@ struct ParsedDrawCommand {
     {
       return true
     }
+    if let target = offscreenTarget, readsOffscreenComponent(of: target, where: matches) {
+      return true
+    }
     if let matrixID = paint.shaderMatrixID, let matrix = matrices[matrixID] {
       return reads(matrix.words)
     }
     return false
+  }
+
+  /// Whether the redirect names its component through an id `matches`, as
+  /// `NativeSwiftOffscreenTargetSnapshot.resolvingComponents` resolves it.
+  private func readsOffscreenComponent(
+    of target: NativeSwiftOffscreenTargetSnapshot, where matches: (Int) -> Bool
+  ) -> Bool {
+    let namesBuffer =
+      target.bufferComponentID != NativeSwiftComponentOffscreenBuffer.activeComponent
+      && matches(target.bufferComponentID)
+    let namesCapture = target.capturedComponentID.map { $0 > 0 && matches($0) } ?? false
+    return namesBuffer || namesCapture
   }
 
   func resolve(

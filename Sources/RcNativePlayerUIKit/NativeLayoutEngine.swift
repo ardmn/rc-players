@@ -176,6 +176,13 @@ struct NativeLayoutArrangement<Item: AnyObject> {
     /// In the container's own coordinate space, offset modifier included.
     let frame: CGRect
     var textMeasurementWidth: CGFloat? = nil
+    /// The offset modifier's shift included in `frame`.
+    let offset: CGVector
+    /// The placed component's id.
+    let componentID: Int
+
+    /// Where the container placed the item, before its offset modifier moved it.
+    var frameBeforeOffset: CGRect { frame.offsetBy(dx: -offset.dx, dy: -offset.dy) }
   }
 
   struct VisibilityChange {
@@ -319,9 +326,15 @@ struct NativeLayoutEngine {
         intrinsic: intrinsic.height, available: available.height))
   }
 
-  private func offsetFrame(_ node: NativeLayoutNode, _ frame: CGRect) -> CGRect {
+  /// `item` placed at `frame`, moved by its offset modifier.
+  private func placement<Item: NativeLayoutItem>(
+    of item: Item, at frame: CGRect, textMeasurementWidth: CGFloat?
+  ) -> NativeLayoutArrangement<Item>.Placement {
+    let node = item.layoutNode
     let offset = placementOffset(of: node)
-    return frame.offsetBy(dx: offset.dx, dy: offset.dy)
+    return NativeLayoutArrangement.Placement(
+      item: item, frame: frame.offsetBy(dx: offset.dx, dy: offset.dy),
+      textMeasurementWidth: textMeasurementWidth, offset: offset, componentID: node.componentID)
   }
 
   /// How far `node`'s offset modifier moves it from where its container placed it.
@@ -769,8 +782,8 @@ struct NativeLayoutEngine {
           content: content, parent: bounds.size)
       }
       result.placements.append(
-        .init(
-          item: child, frame: offsetFrame(child.layoutNode, frame),
+        placement(
+          of: child, at: frame,
           textMeasurementWidth: textWidth))
     }
     return result
@@ -806,11 +819,9 @@ struct NativeLayoutEngine {
       // geometry it would have had, which the corpus does not compare for a gone node.
       if let first = measured.first {
         result.placements.append(
-          .init(
-            item: first.item,
-            frame: offsetFrame(
-              first.item.layoutNode,
-              alignedFrame(size: first.measurement.size, in: content, container: node)),
+          placement(
+            of: first.item,
+            at: alignedFrame(size: first.measurement.size, in: content, container: node),
             textMeasurementWidth: first.measurement.textWidth))
       }
       if fitting == nil { result.containerIsHidden = true }
@@ -821,11 +832,9 @@ struct NativeLayoutEngine {
     result.visibilityChanges.append(
       .init(item: winner.item, isHidden: false, resetsAlpha: true, isFitBoxAlternative: true))
     result.placements.append(
-      .init(
-        item: winner.item,
-        frame: offsetFrame(
-          winner.item.layoutNode,
-          alignedFrame(size: winner.measurement.size, in: content, container: node)),
+      placement(
+        of: winner.item,
+        at: alignedFrame(size: winner.measurement.size, in: content, container: node),
         textMeasurementWidth: winner.measurement.textWidth))
     return result
   }
@@ -878,12 +887,10 @@ struct NativeLayoutEngine {
       let size = CGSize(width: measured.size.width, height: heights[index])
       let x = horizontalOrigin(for: size.width, in: content, container: node)
       result.placements.append(
-        .init(
-          item: child,
-          frame: offsetFrame(
-            child.layoutNode,
-            CGRect(
-              x: x, y: content.minY + positions[index], width: size.width, height: size.height)),
+        placement(
+          of: child,
+          at: CGRect(
+            x: x, y: content.minY + positions[index], width: size.width, height: size.height),
           textMeasurementWidth: measured.textWidth))
     }
     return result
@@ -944,12 +951,10 @@ struct NativeLayoutEngine {
       default: y = content.minY
       }
       result.placements.append(
-        .init(
-          item: child,
-          frame: offsetFrame(
-            child.layoutNode,
-            CGRect(
-              x: content.minX + positions[index], y: y, width: size.width, height: size.height)),
+        placement(
+          of: child,
+          at: CGRect(
+            x: content.minX + positions[index], y: y, width: size.width, height: size.height),
           // AndroidX RowLayout remeasures weighted children at their allocated width. An
           // unweighted run keeps the proposal from the natural measurement.
           textMeasurementWidth: weights[index] == nil
@@ -1006,13 +1011,11 @@ struct NativeLayoutEngine {
         result.visibilityChanges.append(
           .init(item: entry.item, isHidden: false, resetsAlpha: false, isFitBoxAlternative: false))
         result.placements.append(
-          .init(
-            item: entry.item,
-            frame: offsetFrame(
-              entry.item.layoutNode,
-              CGRect(
-                x: content.minX + positions[index], y: y + offset, width: entry.size.width,
-                height: entry.size.height)),
+          placement(
+            of: entry.item,
+            at: CGRect(
+              x: content.minX + positions[index], y: y + offset, width: entry.size.width,
+              height: entry.size.height),
             textMeasurementWidth: entry.textWidth))
       }
       y += line.height

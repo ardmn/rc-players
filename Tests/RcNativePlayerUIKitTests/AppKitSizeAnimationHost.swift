@@ -24,15 +24,18 @@
 
     /// Opens `document` in a window (unless `inWindow` is false) and, when `laysOut`, lays it out
     /// as AppKit does before the first frame; `animatesLayout` is the view's own animation switch.
+    /// The view runs under `executionLimits` and reports its errors to `onError`.
     init(
       document: Data, hostConditions: NativeMacHostConditions = .activeAppWithMotion,
-      inWindow: Bool = true, laysOut: Bool = true, animatesLayout: Bool = true
+      inWindow: Bool = true, laysOut: Bool = true, animatesLayout: Bool = true,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+      onError: @escaping (String) -> Void = { _ in }
     ) throws {
       session = try NativeSwiftDocumentSession.open(data: document)
       self.hostConditions = hostConditions
       view = try NativeAppKitWindowController.makeView(
         session: session, wallClock: .capture, hostConditions: hostConditions,
-        animatesLayout: animatesLayout)
+        animatesLayout: animatesLayout, executionLimits: executionLimits, onError: onError)
       window = inWindow ? Self.window(showing: view) : nil
       view.frame = NSRect(origin: .zero, size: sizeAnimationDocumentSize)
       if laysOut { layOut() }

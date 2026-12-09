@@ -191,13 +191,28 @@ extension NativeSwiftDocumentSession {
       expression.id, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
   }
 
-  /// The value `expression` gives now, eased by its animation when it has one.
+  /// A step of `paintCommands`' pass, animations held still. A throw keeps the laid-out value: the
+  /// frame ran the step without one (`resolveFrame` rethrows a rerun's), so the shown size caused
+  /// it, as Swift refuses a non-finite result AndroidX stores.
+  func applyStepAtShownSizes(_ step: ParsedResolutionStep) {
+    try? applyStep(step, resolveAnimatedValues: false)
+  }
+
+  /// The value `expression` gives now, eased by its animation when it has one. Without
+  /// `resolveAnimatedValues` the animation's clock stays still and it gives the value it last eased
+  /// to, the value AndroidX's state holds (eea249910d72 FloatExpression.java:206-207).
   func evaluatedFloat(_ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true)
     throws -> Float
   {
+    let isAnimated = expression.animationWords != nil
+    if isAnimated, !resolveAnimatedValues,
+      let eased = floatAnimationRuntimes[expression.id]?.lastEasedValue
+    {
+      return eased
+    }
     let target = try NativeSwiftFloatExpression.evaluate(
       expression.words, values: floats, opcode: expression.opcode, offset: expression.offset)
-    guard resolveAnimatedValues, expression.animationWords != nil else { return target }
+    guard resolveAnimatedValues, isAnimated else { return target }
     return try animationRuntime(for: expression).evaluate(
       target: target, at: Float(frameTimeSeconds))
   }
@@ -251,14 +266,14 @@ extension NativeSwiftDocumentSession {
 
   /// `RcPlayerState.publishComponentValues`: the host's measurement, else this core's estimate,
   /// stored only when it moved. Returns whether any moved.
-  private func publishComponentValues(
+  func publishComponentValues(
     _ measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) -> Bool {
     var changed = false
     // Estimates are shared across bindings for one `floats` table; when a layout word reads a bound
     // value, each binding's write invalidates them: O(bindings x subtree) on an unmeasured frame.
     var estimates: [NativeSwiftEstimateKey: Float] = [:]
-    for binding in document.componentValues {
+    for (index, binding) in document.componentValues.enumerated() {
       // The decoder accepts only width and height.
       let isWidth = binding.type == NativeSwiftComponentValueType.width
       let documentSize = Float(isWidth ? document.width : document.height)
@@ -266,7 +281,7 @@ extension NativeSwiftDocumentSession {
       let measuredSize = measuredComponents[binding.componentID].map {
         isWidth ? $0.width : $0.height
       }
-      if let measuredSize, measuredSize.isFinite, measuredSize >= 0 {
+      if let measuredSize, Self.isSize(measuredSize) {
         // A non-finite or negative measurement would stick in the live store, so it is ignored.
         componentSize = measuredSize
       } else if let node = document.nodes[binding.componentID] {
@@ -278,12 +293,38 @@ extension NativeSwiftDocumentSession {
         // As in Kotlin: an unknown component resolves to the document's size, not unset.
         componentSize = documentSize
       }
-      guard floats[binding.valueID]?.bitPattern != componentSize.bitPattern else { continue }
-      storeFloat(binding.valueID, componentSize)
-      changed = true
+      publishedComponentValues[index] = componentSize
+      changed = storeComponentValue(binding.valueID, componentSize) || changed
     }
     return changed
   }
+
+  /// `paintCommands`' publish: a binding of a shown component writes its shown size; any other
+  /// writes what the frame's `publishComponentValues` gave it, not an estimate from this frame's
+  /// final values; an id an action wrote keeps that value. Returns whether any value moved.
+  func publishShownComponentValues(_ shownComponents: [Int: NativeSwiftMeasuredSize]) -> Bool {
+    var changed = false
+    for (binding, published) in zip(document.componentValues, publishedComponentValues)
+    where !overriddenFloats.contains(binding.valueID) {
+      let shownDimension = shownComponents[binding.componentID].map {
+        binding.type == NativeSwiftComponentValueType.width ? $0.width : $0.height
+      }
+      let shownSize = shownDimension.flatMap { Self.isSize($0) ? $0 : nil }
+      guard let componentSize = shownSize ?? published else { continue }
+      changed = storeComponentValue(binding.valueID, componentSize) || changed
+    }
+    return changed
+  }
+
+  /// Stores a component value unless `valueID` already holds its bits; returns whether it moved.
+  private func storeComponentValue(_ valueID: Int, _ value: Float) -> Bool {
+    guard floats[valueID]?.bitPattern != value.bitPattern else { return false }
+    storeFloat(valueID, value)
+    return true
+  }
+
+  /// Whether a measured dimension is finite and not negative.
+  static func isSize(_ dimension: Float) -> Bool { dimension.isFinite && dimension >= 0 }
 
   private func resolvedMatrix(_ id: Int, values: [Int: Float]) -> [Float]? {
     if let constant = document.matrixConstants[id] {
@@ -440,7 +481,7 @@ extension NativeSwiftDocumentSession {
   /// `RcPlayerState.applyColorExpression`; nil for a mode the decoder would have refused.
   private func color(of expression: ParsedColorExpression) -> UInt32? {
     typealias Mode = NativeSwiftColorExpressionMode
-    let mode = expression.modeAndAlpha & 0xff
+    let mode = expression.mode
     func float(_ word: Int) -> Float {
       NativeSwiftFloatExpression.resolve(UInt32(bitPattern: Int32(word)), values: floats)
     }

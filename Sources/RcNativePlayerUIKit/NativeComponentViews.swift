@@ -120,8 +120,7 @@
       guard let sessionCopy else { return [:] }
       let commands = try sessionCopy.paintCommands(shown: measured.shown)
       let costChanged = try measured.paintRequiresNewAccounting(
-        commands, budget: executionBudget, limits: limits
-      ) { $0.hasPaintCost(of: $1) }
+        commands, budget: executionBudget, limits: limits, accountedCommands: \.accountedCommands)
       if costChanged, let paintSnapshot {
         let refined = try NativeDocument(
           swiftSnapshot: paintSnapshot.replacingPaint(with: commands), timeSeconds: timeSeconds,
@@ -496,7 +495,8 @@
       textSize = textOnCircle == nil ? 16 : CGFloat(snapshot.textSize)
       textSizeIsDensityTyped = false
       textWeight = 400
-      text = textOnCircle == nil ? nil : snapshot.text
+      // Kept for a circle that cannot be drawn too: the frame's text budget charged it.
+      text = snapshot.typesetStrings.first ?? nil
       path = snapshot.path.map {
         NativePathElement(kind: $0.kind, values: $0.values.map(CGFloat.init))
       }
@@ -592,6 +592,10 @@
     var interpolationQuality: CGInterpolationQuality {
       NativeTexturePolicy.interpolationQuality(forFilterQuality: filterQuality)
     }
+  }
+
+  extension NativeDrawCommand: NativeAccountedDrawCommand {
+    var pathElementCount: Int { path.count }
   }
 
   struct NativeImageDraw: Equatable {
@@ -970,6 +974,10 @@
       setNeedsLayout()
     }
 
+    /// Whether the canvases show paint refined from shown sizes, so the next pass repaints them
+    /// even once the sizes settle.
+    private var paintWasRefined = false
+
     /// Re-resolves the document against the geometry its components were just laid out at.
     ///
     /// A document may bind a component's measured size to a float and derive geometry from it — an
@@ -981,8 +989,6 @@
     /// Once per layout, and only while the sizes keep changing. A refinement can change a size —
     /// that is the point — so this would otherwise oscillate; comparing against the sizes the
     /// current tree was built from is what terminates it.
-    private var paintWasRefined = false
-
     private func refineBoundGeometry(measuresPaint: Bool) {
       guard !document.boundComponents.isEmpty, document.sessionCopy != nil else { return }
       var presentation = NativeAnimationMeasurements<NativeComponentView>(
@@ -1038,9 +1044,7 @@
   /// One UIView per Remote Compose component, with a deliberately small frame-based implementation
   /// of Box, Row, and Column. Structural content wrappers remain visible in the UIKit hierarchy but
   /// are transparent to layout.
-  final class NativeComponentView: UIView, UIGestureRecognizerDelegate,
-    @preconcurrency NativeAnimatedLayoutItem
-  {
+  final class NativeComponentView: UIView, UIGestureRecognizerDelegate {
     private var node: NativeNode
     private var canvasView: NativeCanvasView?
     private var textLabels: [NativeTextLabel]
@@ -1539,14 +1543,8 @@
       }
     }
 
-    func hasPaintCost(of commands: [NativeSwiftDrawCommandSnapshot]) -> Bool {
-      guard node.commands.count == commands.count else { return false }
-      return zip(node.commands, commands).allSatisfy { previous, next in
-        previous.path.count == next.path.count
-          && (next.kind != NativeSwiftDrawKind.textOnCircle
-            || NativeRedrawEquality.same(previous.text, next.text))
-      }
-    }
+    /// The draw commands the frame that built this view accounted for it.
+    var accountedCommands: [NativeDrawCommand] { node.commands }
 
     func showPaintCommands(_ commands: [NativeSwiftDrawCommandSnapshot]?) {
       guard let canvasView else { return }
@@ -1881,7 +1879,7 @@
         isHidden = containerIsHidden
         containerChanged = true
       }
-      place(arrangement, engine: layoutEngine)
+      place(arrangement)
       guard !changedItems.isEmpty || containerChanged else { return }
       // An arranged item can sit below a structural wrapper, whose own element also resolves from
       // it, so the path from each changed item up to this container is refreshed too.
@@ -2840,4 +2838,13 @@
         alpha: CGFloat((value >> 24) & 0xff) / 255)
     }
   }
+
+  // The nonisolated engine reaches this view only from main-actor code. Swift 6.2 checks that
+  // when compiling (SE-0470), so layout pays no per-access actor check; older compilers check at
+  // run time.
+  #if compiler(>=6.2)
+    extension NativeComponentView: @MainActor NativeAnimatedLayoutItem {}
+  #else
+    extension NativeComponentView: @preconcurrency NativeAnimatedLayoutItem {}
+  #endif
 #endif

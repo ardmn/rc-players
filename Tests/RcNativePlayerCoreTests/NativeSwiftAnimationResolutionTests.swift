@@ -17,7 +17,7 @@ import Testing
       document.floatConstant(sourceID, source)
       document.namedVariable(
         id: sourceID, type: NativeSwiftNamedVariableType.float, name: sourceName)
-      document.animatedFloat(animatedID, following: sourceID, animation: animation)
+      document.animatedFloat(animatedID, .variable(sourceID), animation: animation)
       document.root { $0.drawRect(widthFrom: animatedID) }
     }
   }
@@ -301,16 +301,5 @@ import Testing
           sourceLocation: sourceLocation)
       }
     }
-  }
-}
-
-extension Writer {
-  /// An animated float expression at `valueID` reading `[sourceID]`: the animation words' count
-  /// goes in the high half, the one value word in the low (`FloatExpression.java:358-359`).
-  fileprivate func animatedFloat(_ valueID: Int, following sourceID: Int, animation: [Int]) {
-    let valueWords = 1
-    u8(NativeSwiftWireOpcode.animatedFloat).int(valueID).int((animation.count << 16) | valueWords)
-      .int(Writer.nanReference(sourceID))
-    for animationWord in animation { int(animationWord) }
   }
 }

@@ -562,9 +562,10 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   /// `animatesLayout` it shows each layout without size animations.
   static func makeView(
     session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock,
-    hostConditions: NativeMacHostConditions = .system, animatesLayout: Bool = true
+    hostConditions: NativeMacHostConditions = .system, animatesLayout: Bool = true,
+    executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    onError: @escaping (String) -> Void = { _ in }
   ) throws -> any NativeMacDocumentFrames {
-    let executionLimits = RemoteComposeNativeExecutionLimits()
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     return try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session,
@@ -573,7 +574,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
         snapshot, compatibility: .compatible, executionLimits: executionLimits),
       fonts: NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:]),
       animatesLayout: animatesLayout, hostConditions: hostConditions, onEvent: { _ in },
-      onDiagnostics: { _ in }, onError: { _ in })
+      onDiagnostics: { _ in }, onError: onError)
   }
 
   /// One captured frame and the tree it was laid out as.
@@ -1984,11 +1985,27 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     {
       paintFrameEvents = []
       component.needsLayout = true
+      layoutContainersOfMovingViews()
       finishInstall()
       return
     }
     try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
     for event in effects { deliver(event) }
+  }
+
+  /// Marks every view above a moving one for layout: a container whose own size holds still
+  /// would otherwise not place its moving child again. Each container once: O(moving views +
+  /// their containers).
+  private func layoutContainersOfMovingViews() {
+    var marked: Set<ObjectIdentifier> = []
+    layoutAnimations?.forEachMovingView { view in
+      var container = (view as? NSView)?.superview
+      // Everything above a container marked in this pass is marked already.
+      while let next = container, next !== self, marked.insert(ObjectIdentifier(next)).inserted {
+        next.needsLayout = true
+        container = next.superview
+      }
+    }
   }
 
   /// What the last layout measured of the scroll with `componentID`, or nil.
@@ -2266,8 +2283,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     do {
       let commands = try session.paintCommands(shownComponents: measurement.shown)
       let costChanged = try measurement.paintRequiresNewAccounting(
-        commands, budget: installedPaintPolicy.budget, limits: executionLimits
-      ) { $0.hasPaintCost(of: $1) }
+        commands, budget: installedPaintPolicy.budget, limits: executionLimits,
+        accountedCommands: \.node.commands)
       if costChanged {
         try NativeMacPolicy.validateRefinedPaint(
           snapshot.replacingPaint(with: commands), events: paintFrameEvents,
@@ -2501,7 +2518,9 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     guard let layoutAnimations, layoutAnimations.needsNextFrame else { return }
 
     layoutAnimations.hostChangedLayout()
-    component.setSubtreeNeedsLayout()
+    // Marked while the motions are still tracked: the layout below lands and clears them.
+    component.needsLayout = true
+    layoutContainersOfMovingViews()
     layoutSubtreeIfNeeded()
   }
 
@@ -2689,9 +2708,6 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
   }
 }
 
-/// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
-/// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
-/// conformance checks at run time — as the UIKit renderer's component view does.
 @MainActor
 final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDelegate {
   private let componentID: Int
@@ -2847,9 +2863,7 @@ final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDele
   }
 }
 
-private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
-  @preconcurrency NativeAnimatedLayoutItem
-{
+private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate {
   /// The resolved component this view draws. Read by the document view's tree dump, which the
   /// conformance corpus's `tree` probe reads.
   ///
@@ -3238,15 +3252,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       node.componentID, owner: self, target: target, current: shown, scroll: scrollMeasurement)
     for child in componentChildren {
       child.collectMeasurements(into: &result, inheritedTarget: target, inheritedShown: shown)
-    }
-  }
-
-  func hasPaintCost(of commands: [NativeSwiftDrawCommandSnapshot]) -> Bool {
-    guard node.commands.count == commands.count else { return false }
-    return zip(node.commands, commands).allSatisfy { previous, next in
-      previous.path.count == next.path.count
-        && (next.kind != NativeSwiftDrawKind.textOnCircle
-          || NativeRedrawEquality.same(previous.text, next.text))
     }
   }
 
@@ -3659,7 +3664,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
     if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
-    place(arrangement, engine: NativeLayoutEngine())
+    place(arrangement)
     if arrangement.visibilityChanges.contains(where: \.isFitBoxAlternative) {
       refreshSemanticElements()
     }
@@ -4345,4 +4350,13 @@ private func nativeSystemWallClock() -> NativeSwiftWallClock {
     epochMillis: Int64((date.timeIntervalSince1970 * 1000).rounded()),
     offsetSeconds: TimeZone.current.secondsFromGMT(for: date), timeZone: .current)
 }
+
+  // The nonisolated engine reaches this view only from main-actor code. Swift 6.2 checks that when
+  // compiling (SE-0470), so layout pays no per-access actor check; older compilers check at run
+  // time.
+  #if compiler(>=6.2)
+    extension NativeMacComponentView: @MainActor NativeAnimatedLayoutItem {}
+  #else
+    extension NativeMacComponentView: @preconcurrency NativeAnimatedLayoutItem {}
+  #endif
 #endif
