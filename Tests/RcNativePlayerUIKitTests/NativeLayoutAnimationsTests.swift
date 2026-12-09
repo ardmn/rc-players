@@ -412,23 +412,23 @@ import Testing
     #expect(frames.last?.child == tallerRoot)
   }
 
-  /// A kept view keeps its own state when its repeated-id twin departs: only a new view takes a
-  /// motion over (design 4.4; Component.java:776-821@eea249910d72 keeps it on the component).
-  @Test func aKeptViewOfARepeatedIDKeepsItsStateWhenItsTwinDeparts() throws {
+  /// A view left in the tree keeps its state when its repeated-id twin departs: only a new view
+  /// takes a motion over (design 4.4; Component.java:776-821@eea249910d72 keeps it on the component).
+  @Test func aViewLeftInTheTreeKeepsItsStateWhenItsRepeatedIDTwinDeparts() throws {
     let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
     let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
-    let kept = Self.box(width: Self.narrowWidth)
+    let viewLeftInTheTree = Self.box(width: Self.narrowWidth)
     let departing = Self.box(width: Self.narrowWidth)
-    let root = Self.box(width: nil, children: [kept, departing])
+    let root = Self.box(width: nil, children: [viewLeftInTheTree, departing])
     Self.layOut(root, with: layoutAnimations, at: 0)
     departing.layoutNode.widthValue = Self.wideWidth
     Self.layOut(root, with: layoutAnimations, at: 0)
 
-    root.layoutChildren = [kept]
+    root.layoutChildren = [viewLeftInTheTree]
     root.adoptLayoutAnimations(from: [departing])
     Self.layOut(root, with: layoutAnimations, at: laterSeconds)
 
-    #expect(kept.frame.width == Self.narrowWidth)
+    #expect(viewLeftInTheTree.frame.width == Self.narrowWidth)
   }
 
   /// A departed view no layout reached has no motion to hand over: the rebuilt view of a repeated
