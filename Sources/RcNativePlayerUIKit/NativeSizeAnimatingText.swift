@@ -23,7 +23,7 @@ struct NativeSizeAnimatingText {
   /// The constraint that chose one run or lines before placement and animation.
   var measurementWidth: CGFloat? = nil
 
-  /// Above the animator's `Float` rounding error and far below a pixel, so a box that only moves
+  /// Above the bounds state's `Float` rounding error and far below a pixel, so a box that only moves
   /// does not count as resizing.
   static let sizeTolerance: CGFloat = 1.0 / 256
 
@@ -93,7 +93,7 @@ extension NativeSizeAnimatingTextPaint {
 
 /// The parts of a text's style that decide how it paints while its box animates.
 struct NativeSizeAnimatingTextStyle {
-  var alignment: NativeSwiftTextAlignment
+  let alignment: NativeSwiftTextAlignment
   /// A `NativeSwiftTextOverflow` value.
   let overflow: Int
   /// The most lines the document lets the text take.
@@ -136,7 +136,7 @@ struct NativeSizeAnimatingTextStyle {
 /// (TextLayout.java:509-560, CoreText.java:785-882).
 struct NativeTextRun {
   /// The most lines the document lets the text take.
-  var maximumLines: Int
+  let maximumLines: Int
   /// The font's ascent in points, a positive distance.
   let ascent: CGFloat
   /// Points per document unit: AndroidX measures text in those canvas units.
