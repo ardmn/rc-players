@@ -154,6 +154,21 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
+  /// A host change lands on the next pass that places components, even when a frame's only pass
+  /// placed nothing first (fix a0b888b3: a landing request is kept until it is applied).
+  @Test func aHostLayoutChangeSkipsAPassThatPlacesNothing() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
+    host.animatedViews.landUntilNextFrame()
+    host.animatedViews.beginFrame(at: Clock.oracleStepSeconds)
+    host.animatedViews.layOutNothing()
+
+    let resized = host.frame(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wider)
+
+    #expect(resized == Bounds.wider)
+    #expect(!host.animatedViews.anyViewAsksForFrames)
+  }
+
   /// A host change reported right after a frame that landed an earlier one still lands on the
   /// next layout pass.
   @Test func aHostLayoutChangeAfterALandedFrameLandsToo() {

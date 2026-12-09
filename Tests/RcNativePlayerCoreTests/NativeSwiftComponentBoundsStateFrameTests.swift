@@ -46,6 +46,19 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
+  /// A running motion keeps asking for frames across frames in which nothing was laid out: the host
+  /// keeps installing frames while it moves (design 4.5, a frame without a full layout).
+  @Test func aRunningMotionKeepsAskingAcrossFramesWithNoLayoutPass() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
+
+    for seconds in [Clock.oracleStepSeconds, 2 * Clock.oracleStepSeconds] {
+      host.animatedViews.beginFrame(at: seconds)
+    }
+
+    #expect(host.animatedViews.asksForFrames(host.view))
+  }
+
   /// A host may start several frames before one layout pass (two installs, or a failed one): only
   /// a frame a pass used counts, so the component is not taken for hidden.
   @Test func framesStartedWithoutALayoutPassDoNotLandARunningAnimation() {

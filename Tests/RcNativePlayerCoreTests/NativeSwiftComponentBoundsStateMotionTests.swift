@@ -119,6 +119,20 @@ import Testing
     #expect(widths.last == Bounds.zeroWidth.width)
   }
 
+  /// The height counterpart of `anOvershootingCurveNeverMakesASizeNegative`: an overshooting
+  /// shrink to 0 never shows a negative height (design decision 2: sizes are never negative).
+  @Test func anOvershootingCurveNeverMakesAHeightNegative() {
+    var host = AnimatingHost(spec: .motion(easing: .cubicOvershoot))
+    host.startAnimation(from: Bounds.wide, to: Bounds.zeroHeight)
+
+    let heights = Clock.oracleFrameTimesSeconds.map { seconds in
+      host.frame(at: seconds, layingOut: Bounds.zeroHeight).height
+    }
+
+    #expect(heights.allSatisfy { $0 >= 0 }, "\(heights)")
+    #expect(heights.last == Bounds.zeroHeight.height)
+  }
+
   /// An overshooting motion still runs past the point where its curve first reaches the target:
   /// it ends when its time is up (design decision 2; AndroidX ends on eased progress instead,
   /// `isDone`, AnimateMeasure.java:538-545, bug D43, CL 4474075).

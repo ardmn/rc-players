@@ -137,6 +137,20 @@ import Testing
     #expect(!host.animatedViews.anyViewAsksForFrames)
   }
 
+  /// A frame before a motion's start shows its origin: AndroidX's easing is 0 at or before the
+  /// start (CubicEasing.get, CubicEasing.java:151-153 at eea249910d72).
+  @Test func aFrameBeforeTheMotionsStartShowsItsOrigin() {
+    let start = Clock.laterMotionStartSeconds
+    var host = AnimatingHost()
+    host.frame(at: start, layingOut: Bounds.narrow)
+    host.frame(at: start, layingOut: Bounds.wide)
+    host.frame(at: start + Clock.oracleStepSeconds, layingOut: Bounds.wide)
+
+    let beforeTheStart = host.frame(at: 0, layingOut: Bounds.wide)
+
+    #expect(beforeTheStart == Bounds.narrow)
+  }
+
   // MARK: - Hiding
 
   /// A component hidden mid-motion stops its motion and asks for no frames, while one still laid

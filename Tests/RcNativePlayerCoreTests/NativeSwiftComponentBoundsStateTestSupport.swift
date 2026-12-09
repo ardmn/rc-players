@@ -8,6 +8,8 @@ enum BoundsStateTestBounds {
   static let wide = bounds(width: 50)
   static let wider = bounds(width: 100)
   static let zeroWidth = bounds(width: 0)
+  /// `wide` with no height, for the height counterparts of width rules.
+  static let zeroHeight = NativeSwiftComponentBounds(x: 0, y: 0, width: wide.width, height: 0)
   /// Bounds no width-only test reads; a sibling laid out instead of the tested component.
   static let empty = NativeSwiftComponentBounds(x: 0, y: 0, width: 0, height: 0)
 
@@ -97,6 +99,11 @@ struct AnimatedViews {
       containerShownAtOnce: containerShownAtOnce)
   }
 
+  /// Runs a layout pass in the current frame that places no component, as an empty container's.
+  mutating func layOutNothing() {
+    _ = clock.frameForLayout(placesComponents: false)
+  }
+
   /// Hides `view` in the current frame, through a pass that places nothing.
   mutating func hide(_ view: AnimatedTestView) {
     view.boundsState.hide(in: clock.frameForLayout(placesComponents: false))
@@ -122,7 +129,8 @@ struct AnimatingHost {
   /// A component this one contains, in the tests where it is a container.
   static let childID = 12
   var animatedViews = AnimatedViews()
-  let spec: NativeSwiftAnimationSpec?
+  /// The spec each layout carries; a test may change it between frames.
+  var spec: NativeSwiftAnimationSpec?
   let allowsAnimation: Bool
   let view = AnimatedTestView()
   /// The view of `siblingID`.
