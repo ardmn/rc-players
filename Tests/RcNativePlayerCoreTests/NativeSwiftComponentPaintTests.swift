@@ -485,7 +485,7 @@ import Testing
 extension Writer {
   /// A component offscreen buffer for the component a redirect into it captures
   /// (`createOffscreenBitmap`: RAW8888, a placeholder 1x1, encoding 4, an empty payload).
-  fileprivate func componentOffscreenBuffer(_ bitmapID: Int) {
+  func componentOffscreenBuffer(_ bitmapID: Int) {
     let placeholderSide = 1
     let emptyPayload = 0
     let halfWordBits = 16

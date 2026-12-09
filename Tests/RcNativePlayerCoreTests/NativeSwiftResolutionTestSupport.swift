@@ -365,8 +365,13 @@ extension Writer {
 
   /// `ColorExpression` `idIDInterpolate`: the colours at two ids blended `at` a fraction.
   func colorInterpolation(into outputID: Int, from: Int, to: Int, at fraction: Float) {
+    colorInterpolation(into: outputID, from: from, to: to, at: .literal(fraction))
+  }
+
+  /// `ColorExpression` `idIDInterpolate` at the fraction `fraction` gives.
+  func colorInterpolation(into outputID: Int, from: Int, to: Int, at fraction: FloatWord) {
     u8(NativeSwiftWireOpcode.colorExpressions).int(outputID)
-      .int(NativeSwiftColorExpressionMode.idIDInterpolate).int(from).int(to).float(fraction)
+      .int(NativeSwiftColorExpressionMode.idIDInterpolate).int(from).int(to).int(fraction.wireWord)
   }
 
   /// A static float list of `entries`.
