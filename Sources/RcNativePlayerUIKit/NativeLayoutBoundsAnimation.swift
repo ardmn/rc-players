@@ -59,6 +59,11 @@ final class NativeLayoutAnimations {
     !movingViews.isEmpty
   }
 
+  /// Calls `body` on every view whose motion asks for frames.
+  func forEachMovingView(_ body: (any NativeAnimatedLayoutItem) -> Void) {
+    movingViews.forEach(body)
+  }
+
   /// Begins a frame at `timeSeconds` under the current Reduce Motion setting and reports frame
   /// demand to `onFrameDemandChange`; a host calls it for each frame it installs.
   func start(
@@ -274,6 +279,11 @@ struct NativeMovingLayoutViews {
       // Most views are settled: skip the hash lookup while nothing moves.
       views[ObjectIdentifier(view)] = nil
     }
+  }
+
+  /// Calls `body` on every view kept.
+  func forEach(_ body: (any NativeAnimatedLayoutItem) -> Void) {
+    for view in views.values { body(view) }
   }
 
   /// Drops the views that stopped asking for frames as `clock` began a frame: those no layout
