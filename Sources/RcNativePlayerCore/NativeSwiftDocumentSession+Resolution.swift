@@ -200,7 +200,7 @@ extension NativeSwiftDocumentSession {
 
   /// The value `expression` gives now, eased by its animation when it has one. Without
   /// `resolveAnimatedValues` the animation's clock stays still and it gives the value it last eased
-  /// to, the value AndroidX's state holds (4cd983e99fe1 FloatExpression.java:210-215).
+  /// to, the value AndroidX's state holds (eea249910d72 FloatExpression.java:206-207).
   func evaluatedFloat(_ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true)
     throws -> Float
   {

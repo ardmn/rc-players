@@ -352,7 +352,7 @@ struct ParsedColorExpression {
   let second: Int
   let third: Int
 
-  /// The low byte of `modeAndAlpha`, which holds the mode (AndroidX 4cd983e99fe1
+  /// The low byte of `modeAndAlpha`, which holds the mode (AndroidX eea249910d72
   /// ColorExpression.java:167).
   private static let modeMask = 0xff
 
