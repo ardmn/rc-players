@@ -240,6 +240,34 @@ enum NativeSizeAnimationTestDocuments {
     }
   }
 
+  /// The fixed-size box holding the moving box in `boxInAFixedBoxBesideACanvas(initialWidth:)`.
+  static let fixedContainerID = 30
+
+  /// Box `boxID`, as wide as the oracle write (`initialWidth` until then), inside box
+  /// `fixedContainerID` of the document's size, beside canvas `measuredCanvasID` drawing `boxID`'s
+  /// measured width: a frame that changes no value reuses the resolved document.
+  static func boxInAFixedBoxBesideACanvas(initialWidth: Float) -> Data {
+    let side = Float(sizeAnimationDocumentSize.width)
+    return document { wire in
+      wire.declareHostWidth(name: sizeAnimationHostValueName, initialWidth: initialWidth)
+      wire.storeMeasuredWidth(of: NativeTestDocuments.boxID, in: measuredWidthVariableID)
+      wire.root {
+        wire.boxAtTheTopStart(id: fixedContainerID) {
+          wire.exactSize(width: side, height: side)
+          wire.content(id: fixedContainerID + NativeTestWire.contentIDOffset) {
+            wire.box(
+              id: NativeTestDocuments.boxID, size: floatReading(hostWidthVariableID),
+              height: boxHeight)
+          }
+        }
+        wire.canvas(id: measuredCanvasID, extent: side) {
+          wire.u8(NativeSwiftWireOpcode.drawRect).float(0).float(0)
+            .float(floatReading(measuredWidthVariableID)).float(boxHeight)
+        }
+      }
+    }
+  }
+
   /// The StateLayout's two branches, as squares of these sides: any two sizes.
   static let stateBranchSides: [Float] = [10, 20]
   /// Two branches of one size, so a switch changes no StateLayout bounds.

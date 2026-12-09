@@ -59,6 +59,11 @@ final class NativeLayoutAnimations {
     !movingViews.isEmpty
   }
 
+  /// Calls `body` on every view whose motion asks for frames.
+  func forEachMovingView(_ body: (any NativeAnimatedLayoutItem) -> Void) {
+    movingViews.forEach(body)
+  }
+
   /// Begins a frame at `timeSeconds` under the current Reduce Motion setting and reports frame
   /// demand to `onFrameDemandChange`; a host calls it for each frame it installs.
   func start(
@@ -122,7 +127,7 @@ final class NativeLayoutAnimations {
   /// Writes `arrangement`'s placements as the animations show them and attaches these animations
   /// to every item `container` covers, in O(covered items).
   func place<Item: NativeAnimatedLayoutItem>(
-    _ arrangement: NativeLayoutArrangement<Item>, in container: Item, engine: NativeLayoutEngine
+    _ arrangement: NativeLayoutArrangement<Item>, in container: Item
   ) {
     let containerNode = container.layoutNode
     let containerRunsLayoutComputes = NativeLayoutEngine.runsLayoutComputes(containerNode)
@@ -133,21 +138,54 @@ final class NativeLayoutAnimations {
       if arrangement.containerIsHidden == true { hide(container, in: frame) }
       // Every placed item is covered: claimed here, before its state is read below. Even an
       // unplaced one is claimed, so a reused view never keeps a closed session's animations.
-      NativeLayoutEngine.forEachCoveredLayoutItem(of: container) { item in
-        claim(item)
-        // A gone item is not placed but must still show again at once.
-        if item.isHiddenFromLayout { hide(item, in: frame) }
+      let placesEveryChild = Self.placesEveryChild(of: container, in: arrangement)
+      if !placesEveryChild {
+        NativeLayoutEngine.forEachCoveredLayoutItem(of: container) { item in
+          claim(item)
+          // A gone item is not placed but must still show again at once.
+          if item.isHiddenFromLayout { hide(item, in: frame) }
+        }
       }
       let containerShownAtOnce = container.boundsState.isShownAtOnce(in: frame)
       for placement in arrangement.placements {
+        if placesEveryChild { claim(placement.item) }
         Self.recordLaidOutFrame(of: placement)
-        let shown = layOut(
-          placement, in: frame, containerShownAtOnce: containerShownAtOnce,
-          containerRunsLayoutComputes: containerRunsLayoutComputes, engine: engine)
+        let shown =
+          frame.landsAtOnce
+          ? land(placement, in: frame)
+          : layOut(
+            placement, in: frame, containerShownAtOnce: containerShownAtOnce,
+            containerRunsLayoutComputes: containerRunsLayoutComputes)
         placement.item.frame = shown
         placement.item.shownFrame = shown
       }
     }
+  }
+
+  /// Whether `arrangement` places each of `container`'s children, in order: then the items it
+  /// covers are the placed ones, with no gone or structural child to walk. O(children).
+  private static func placesEveryChild<Item: NativeAnimatedLayoutItem>(
+    of container: Item, in arrangement: NativeLayoutArrangement<Item>
+  ) -> Bool {
+    let children = container.layoutChildren
+    let placements = arrangement.placements
+    return children.count == placements.count
+      && children.indices.allSatisfy { children[$0] === placements[$0].item }
+  }
+
+  /// Shows `placement` where it is laid out, in a frame that lands every layout at once: its state
+  /// settles there without reading its animation, which only a moving layout needs.
+  private func land<Item: NativeAnimatedLayoutItem>(
+    _ placement: NativeLayoutArrangement<Item>.Placement, in frame: NativeSwiftLayoutFrame
+  ) -> CGRect {
+    let item = placement.item
+    let component = NativeSwiftLaidOutComponent(
+      componentID: placement.componentID, bounds: Self.laidOutBounds(of: placement),
+      isHidden: item.isHiddenFromLayout, animationSpecID: nil, animationSpec: nil,
+      allowsAnimation: false)
+    _ = item.boundsState.layOut(component, in: frame)
+    movingViews.track(item, asksForFrames: false)
+    return placement.frame
   }
 
   /// Remembers where layout put `placement`'s item: its children are arranged in that size.
@@ -173,16 +211,14 @@ final class NativeLayoutAnimations {
   /// Lays `placement` out in `frame`, keeps its item's state and returns the frame to show for it.
   private func layOut<Item: NativeAnimatedLayoutItem>(
     _ placement: NativeLayoutArrangement<Item>.Placement, in frame: NativeSwiftLayoutFrame,
-    containerShownAtOnce: Bool, containerRunsLayoutComputes: Bool, engine: NativeLayoutEngine
+    containerShownAtOnce: Bool, containerRunsLayoutComputes: Bool
   ) -> CGRect {
     let item = placement.item
     let node = item.layoutNode
-    // AndroidX applies offsets when painting, so only the placement animates.
-    let offset = engine.placementOffset(of: node)
-    let laidOut = NativeSwiftComponentBounds(
-      placement.frame.offsetBy(dx: -offset.dx, dy: -offset.dy))
+    let offset = placement.offset
+    let laidOut = Self.laidOutBounds(of: placement)
     let component = NativeSwiftLaidOutComponent(
-      componentID: node.componentID, bounds: laidOut, isHidden: item.isHiddenFromLayout,
+      componentID: placement.componentID, bounds: laidOut, isHidden: item.isHiddenFromLayout,
       animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
       allowsAnimation: node.allowsBoundsAnimation(
         inContainerRunningLayoutComputes: containerRunsLayoutComputes))
@@ -193,6 +229,15 @@ final class NativeLayoutAnimations {
     // A settled frame keeps the CGFloat layout values instead of the Float round trip.
     return shown == laidOut
       ? placement.frame : CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy)
+  }
+
+  /// Where layout put `placement`'s item before its offset: AndroidX applies offsets when
+  /// painting, so only the placement animates.
+  private static func laidOutBounds<Item>(
+    of placement: NativeLayoutArrangement<Item>.Placement
+  ) -> NativeSwiftComponentBounds {
+    NativeSwiftComponentBounds(
+      placement.frame.offsetBy(dx: -placement.offset.dx, dy: -placement.offset.dy))
   }
 
   /// Remembers that `view` left the tree in the current update, so `takeDepartedViews()` can hand
@@ -274,6 +319,11 @@ struct NativeMovingLayoutViews {
       // Most views are settled: skip the hash lookup while nothing moves.
       views[ObjectIdentifier(view)] = nil
     }
+  }
+
+  /// Calls `body` on every view kept.
+  func forEach(_ body: (any NativeAnimatedLayoutItem) -> Void) {
+    for view in views.values { body(view) }
   }
 
   /// Drops the views that stopped asking for frames as `clock` began a frame: those no layout

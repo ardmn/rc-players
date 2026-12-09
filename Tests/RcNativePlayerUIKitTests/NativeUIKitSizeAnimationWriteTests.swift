@@ -29,6 +29,23 @@
       #expect(await !animated.player.requestsNextFrameOnceDemandSettles(), "the write has landed")
     }
 
+    /// A box inside a container whose size never changes animates as the oracle's box, as one
+    /// under the root does.
+    @Test func aBoxInAFixedContainerAnimatesAsTheOraclesBox() async throws {
+      let animated = try await WidthOraclePlayer.opened { oracle in
+        let initialWidth = try #require(oracle.expectedBounds.first?[NativeTestDocuments.boxID])
+          .width
+        return Documents.boxInAFixedBoxBesideACanvas(initialWidth: Float(initialWidth))
+      }
+
+      try await animated.writeTheOracleWidth()
+      let widths = try await animated.renderAnimationFrames(
+        count: UIKitSizeAnimation.animationFrames.count)
+
+      animated.expectBoxWidths(widths, matchOracleFrames: UIKitSizeAnimation.animationFrames)
+      #expect(await !animated.player.requestsNextFrameOnceDemandSettles(), "the write has landed")
+    }
+
     @Test(arguments: [true, false], [true, false])
     func aCanvasReadsTheSizeShownOnThatFrame(
       hostRendersFrames: Bool, slowFollower: Bool

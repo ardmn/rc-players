@@ -12,7 +12,7 @@ import Foundation
   /// When a motion started on this frame starts; nil while no frame had a finite time.
   let motionStartSeconds: TimeInterval?
   /// Whether every component shows its laid-out bounds at once: the host changed the layout.
-  let landsAtOnce: Bool
+  public let landsAtOnce: Bool
   /// Whether a layout change may start or retarget a motion (AndroidX `isAnimationEnabled`).
   let startsMotion: Bool
 }

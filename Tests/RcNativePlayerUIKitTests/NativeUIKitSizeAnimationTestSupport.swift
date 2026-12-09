@@ -37,12 +37,16 @@
     /// The width the oracle's first host write sets, in points.
     let writtenWidth: Float
 
-    /// Opens the oracle's document; when `hostRendersFrames`, the host renders its frame 0.
-    static func opened(hostRendersFrames: Bool = true) async throws -> WidthOraclePlayer {
+    /// Opens the document `document` builds from the oracle, the oracle's own unless given; when
+    /// `hostRendersFrames`, the host renders its frame 0.
+    static func opened(
+      hostRendersFrames: Bool = true,
+      document: (NativeSizeAnimationOracle) throws -> Data = { try $0.documentData() }
+    ) async throws -> WidthOraclePlayer {
       let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
       let clock = NativeManualPlayerClock()
       let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
-        documentBytes: oracle.documentData(), hostRendersFrames: hostRendersFrames, clock: clock)
+        documentBytes: document(oracle), hostRendersFrames: hostRendersFrames, clock: clock)
       let firstWriteFrame = try #require(oracle.hostValueWrites.keys.min())
       let writtenWidth = try #require(oracle.hostValueWrites[firstWriteFrame])
       return WidthOraclePlayer(

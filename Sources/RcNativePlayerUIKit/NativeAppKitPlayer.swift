@@ -1985,11 +1985,24 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     {
       paintFrameEvents = []
       component.needsLayout = true
+      layoutContainersOfMovingViews()
       finishInstall()
       return
     }
     try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
     for event in effects { deliver(event) }
+  }
+
+  /// Marks every view above a moving one for layout: a container whose own size holds still
+  /// would otherwise not place its moving child again. O(moving views x depth).
+  private func layoutContainersOfMovingViews() {
+    layoutAnimations?.forEachMovingView { view in
+      var container = (view as? NSView)?.superview
+      while let next = container, next !== self {
+        next.needsLayout = true
+        container = next.superview
+      }
+    }
   }
 
   /// What the last layout measured of the scroll with `componentID`, or nil.
@@ -3664,7 +3677,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
     if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
-    place(arrangement, engine: NativeLayoutEngine())
+    place(arrangement)
     if arrangement.visibilityChanges.contains(where: \.isFitBoxAlternative) {
       refreshSemanticElements()
     }

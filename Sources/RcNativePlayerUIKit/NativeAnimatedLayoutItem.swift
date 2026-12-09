@@ -100,13 +100,13 @@ extension NativeAnimatedLayoutItem {
   }
 
   /// Writes `arrangement`'s placements onto its items, through the animations when it has them.
-  func place(_ arrangement: NativeLayoutArrangement<Self>, engine: NativeLayoutEngine) {
+  func place(_ arrangement: NativeLayoutArrangement<Self>) {
     guard let layoutAnimations else {
       for placement in arrangement.placements { placement.item.frame = placement.frame }
       return
     }
 
-    layoutAnimations.place(arrangement, in: self, engine: engine)
+    layoutAnimations.place(arrangement, in: self)
   }
 }
 

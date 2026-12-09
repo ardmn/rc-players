@@ -77,6 +77,32 @@
         "expected \(expectedWidths), shown \(shownWidths)")
     }
 
+    /// A box inside a container whose size never changes animates as the oracle's box, and the
+    /// host asks for frames exactly while the next frame differs, on frames that reuse the
+    /// resolved document.
+    @Test func aBoxInAFixedContainerAnimatesOnFramesThatReuseTheDocument() throws {
+      let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+      let initialWidth = try #require(oracle.expectedBounds.first?[NativeTestDocuments.boxID]).width
+      let host = try AppKitSizeAnimationHost(
+        document: Documents.boxInAFixedBoxBesideACanvas(initialWidth: Float(initialWidth)))
+      defer { host.close() }
+
+      let shown = try host.showFrames(of: oracle) { frame in
+        host.writeHostValue(of: oracle, onFrame: frame)
+      } readFrame: {
+        (width: try host.boxBounds().width, requestsFrames: host.requestsFrames)
+      }
+
+      let expectedWidths = try Self.oracleBoxWidths(of: oracle)
+      let shownWidths = shown.map(\.width)
+      #expect(
+        sizeAnimationWidths(shownWidths, match: expectedWidths),
+        "expected \(expectedWidths), shown \(shownWidths)")
+      #expect(
+        shown.map(\.requestsFrames)
+          == Self.nextFrameDiffers(in: oracle.expectedBoundsWithWritesOnTheirOwnFrame))
+    }
+
     /// The views a StateLayout switch replaces mid-motion stay for the cross-fade but hand their
     /// motion over: laid out again on every later frame, none of them moves.
     @Test func theViewsKeptForAStateLayoutCrossFadeNoLongerMove() throws {

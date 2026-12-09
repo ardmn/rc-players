@@ -1887,7 +1887,7 @@
         isHidden = containerIsHidden
         containerChanged = true
       }
-      place(arrangement, engine: layoutEngine)
+      place(arrangement)
       guard !changedItems.isEmpty || containerChanged else { return }
       // An arranged item can sit below a structural wrapper, whose own element also resolves from
       // it, so the path from each changed item up to this container is refreshed too.
