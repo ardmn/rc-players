@@ -51,11 +51,9 @@
       let shown = player.shownBoxWidth
       try #require(Self.isMidMotion(shown), "the box shows \(String(describing: shown))")
       let ink = try player.canvasInk()
-      withKnownIssue("pre-existing: the UIKit host stretches a fill drawn from another component's size to the whole canvas; fixed separately") {
-        #expect(
-          Self.inks(ink, width: shown),
-          "inked \(String(describing: ink)), box \(String(describing: shown))")
-      }
+      #expect(
+        Self.inks(ink, width: shown),
+        "inked \(String(describing: ink)), box \(String(describing: shown))")
     }
 
     /// Reduce Motion lands a running motion on the next frame (docs/design/RC_CONFORMANCE.md:183-186).
@@ -70,10 +68,8 @@
 
       let ink = try player.canvasInk()
       #expect(try player.showsBoxWidth(Self.writtenWidth))
-      withKnownIssue("pre-existing: the UIKit host stretches a fill drawn from another component's size to the whole canvas; fixed separately") {
-        #expect(
-          Self.inks(ink, width: CGFloat(Self.writtenWidth)), "inked \(String(describing: ink))")
-      }
+      #expect(
+        Self.inks(ink, width: CGFloat(Self.writtenWidth)), "inked \(String(describing: ink))")
     }
 
     /// Leaving the window lands a running motion on the next layout pass, without a frame.
@@ -89,10 +85,8 @@
 
       let ink = try player.canvasInk()
       #expect(try player.showsBoxWidth(Self.writtenWidth))
-      withKnownIssue("pre-existing: the UIKit host stretches a fill drawn from another component's size to the whole canvas; fixed separately") {
-        #expect(
-          Self.inks(ink, width: CGFloat(Self.writtenWidth)), "inked \(String(describing: ink))")
-      }
+      #expect(
+        Self.inks(ink, width: CGFloat(Self.writtenWidth)), "inked \(String(describing: ink))")
     }
 
     /// A resize re-measures the root and keeps the box's motion (CoreDocument.java:2327-2333,
@@ -108,11 +102,9 @@
 
       let shown = player.shownBoxWidth
       let ink = try player.canvasInk()
-      withKnownIssue("pre-existing: the UIKit host stretches a fill drawn from another component's size to the whole canvas; fixed separately") {
-        #expect(
-          Self.inks(ink, width: shown),
-          "inked \(String(describing: ink)), box \(String(describing: shown))")
-      }
+      #expect(
+        Self.inks(ink, width: shown),
+        "inked \(String(describing: ink)), box \(String(describing: shown))")
     }
   }
 
