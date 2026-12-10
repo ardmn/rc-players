@@ -11,18 +11,18 @@ extension NativeSwiftDocumentSession {
     measuredComponents: [Int: NativeSwiftMeasuredSize],
     resolveAnimatedValues: Bool = true, runsDocument: Bool = false
   ) throws -> ResolvedFrame {
+    let before = WalkState(of: self)
+    let runtimesBefore = FrameRuntimes(of: self)
     frameTimeSeconds = timeSeconds
     frameWallClock = wallClock
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     resolvedFrameTime = nil
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
-    let before = WalkState(of: self)
-    let runtimesBefore = FrameRuntimes(of: self)
     // `RUN_ACTION` runs once an instant: resolving an accepted frame again (AppKit refining its
     // measurements) starts from the values before the instant's first run.
     let isRepeat = runsDocument && lastFrameActions?.time == timeSeconds
     if isRepeat { lastFrameActions?.actions.restoreBeforeFirstRuns(into: self) }
-    let start = isRepeat ? WalkState(of: self) : before
+    let start = WalkState(of: self)
     frameActions = runsDocument ? FrameActions(of: document, producesEffects: !isRepeat) : nil
     defer { frameActions = nil }
     do {
