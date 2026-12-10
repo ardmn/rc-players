@@ -426,7 +426,7 @@ import Testing
       + [NativeSwiftPaintCommand.shaderMatrix, Writer.nanReference(shaderMatrixID)]
   }()
 
-  static func session(_ program: [Step]) throws -> NativeSwiftDocumentSession {
+  static func hostFrames(_ program: [Step]) throws -> Spec.HostFrames {
     try Spec.laidOutSession(
       values: writeValues,
       canvas: { canvas in
@@ -498,17 +498,17 @@ import Testing
 
   /// What a frame showing the box `shownWidth` wide draws, after one frame at that width.
   static func paintedMidMotion(_ program: [Step]) throws -> [Drawn] {
-    let session = try session(program)
-    _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
-    return observedDraws(try Spec.hostPaint(session, boxWidth: Spec.shownWidth), of: program)
+    let host = try hostFrames(program)
+    _ = try host.paint(boxWidth: Spec.shownWidth)
+    return observedDraws(try host.paint(boxWidth: Spec.shownWidth), of: program)
   }
 
   /// What a laid-out frame draws once the motion lands, after a frame mid-motion and one at rest.
   static func paintedAtRest(_ program: [Step]) throws -> [Drawn] {
-    let session = try session(program)
-    _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
-    _ = try Spec.laidOutCommands(session)
-    return observedDraws(try Spec.laidOutCommands(session), of: program)
+    let host = try hostFrames(program)
+    _ = try host.paint(boxWidth: Spec.shownWidth)
+    try host.layOut()
+    return observedDraws(try host.layOut(), of: program)
   }
 
   /// A mismatch: the program, the reference's draws and the player's.

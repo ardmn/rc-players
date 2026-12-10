@@ -145,14 +145,14 @@ import Testing
       index == slot.index
         ? FloatWord.variable(Self.registerID) : .literal(Self.otherSlotLiterals[index])
     }
-    let session = try Spec.laidOutSession(
+    let host = try Spec.laidOutSession(
       values: { document in
         Self.writeRegister(document)
         slot.operation.prepare(document)
       },
       canvas: { slot.operation.write($0, slotWords) })
     let laidOut = try #require(
-      Spec.laidOutCommands(session).first { $0.kind == slot.operation.drawnKind },
+      host.commands().first { $0.kind == slot.operation.drawnKind },
       "\(slot.operation.name) is drawn")
     let laidOutRegister = Self.register(atWidth: Spec.laidOutWidth)
     let slotPosition = try #require(
@@ -160,7 +160,7 @@ import Testing
       "the laid-out frame shows the slot as \(laidOutRegister): \(Self.exposedNumbers(laidOut))")
 
     let painted = try #require(
-      Spec.hostPaint(session, boxWidth: Spec.shownWidth).first {
+      host.paint(boxWidth: Spec.shownWidth).first {
         $0.kind == slot.operation.drawnKind
       })
 
@@ -184,7 +184,7 @@ import Testing
     let listID = 40
     let indexID = 92
     let selectorID = 93
-    let session = try Spec.laidOutSession(
+    let host = try Spec.laidOutSession(
       values: { document in
         document.polyline(
           Self.narrowPathID, through: [(0, 0), (Self.narrowPathCorner, Self.narrowPathCorner)])
@@ -201,9 +201,9 @@ import Testing
     }
     try #require(Spec.laidOutWidth < Self.pathSelectionStep)
     try #require(Spec.shownWidth >= Self.pathSelectionStep)
-    try #require(corners(Spec.laidOutCommands(session)).contains(Self.narrowPathCorner))
+    try #require(corners(host.commands()).contains(Self.narrowPathCorner))
 
-    let shownCorners = corners(try Spec.hostPaint(session, boxWidth: Spec.shownWidth))
+    let shownCorners = corners(try host.paint(boxWidth: Spec.shownWidth))
 
     // IdLookup.java:142-145 picks the id at (int)(width / step); DrawPath dereferences it.
     #expect(shownCorners.contains(Self.widePathCorner), "drew \(shownCorners)")
@@ -219,7 +219,7 @@ import Testing
     let destination: [FloatWord] = [
       .literal(0), .literal(0), .literal(destinationSide), .literal(destinationSide),
     ]
-    let session = try Spec.laidOutSession(
+    let host = try Spec.laidOutSession(
       values: { document in
         document.opaqueBitmap(bitmapID, side: bitmapSide)
         document.textFromFloat(descriptionID, .variable(Spec.widthID))
@@ -231,9 +231,9 @@ import Testing
     func description(_ commands: [NativeSwiftDrawCommandSnapshot]) -> String? {
       commands.lazy.compactMap(\.image).first?.contentDescription
     }
-    try #require(description(Spec.laidOutCommands(session)) == "\(Int(Spec.laidOutWidth))")
+    try #require(description(host.commands()) == "\(Int(Spec.laidOutWidth))")
 
-    let shown = description(try Spec.hostPaint(session, boxWidth: Spec.shownWidth))
+    let shown = description(try host.paint(boxWidth: Spec.shownWidth))
 
     // DrawBitmapScaled.java:373-383 hands its description id to the paint; TextFromFloat
     // (TextFromFloat.java:282-305) wrote the shown width there this frame.
@@ -250,7 +250,7 @@ import Testing
     // tween = width / 100: 0.4 laid out, 0.6 shown.
     let tweenPerWidth: Float = 100
     let (wholePathStart, wholePathEnd): (Float, Float) = (0, 1)
-    let session = try Spec.laidOutSession(
+    let host = try Spec.laidOutSession(
       values: { document in
         document.polyline(fromPathID, through: [(0, 0), (pathLength, 0)])
         document.polyline(toPathID, through: [(0, toPathHeight), (pathLength, toPathHeight)])
@@ -267,10 +267,10 @@ import Testing
       Set(commands.flatMap(\.path).flatMap(\.values))
     }
     try #require(
-      pathNumbers(Spec.laidOutCommands(session)).contains(tweenedHeight(atWidth: Spec.laidOutWidth))
+      pathNumbers(host.commands()).contains(tweenedHeight(atWidth: Spec.laidOutWidth))
     )
 
-    let shown = pathNumbers(try Spec.hostPaint(session, boxWidth: Spec.shownWidth))
+    let shown = pathNumbers(try host.paint(boxWidth: Spec.shownWidth))
 
     // DrawTweenPath.java:58-62 re-reads the tween before it paints.
     #expect(shown.contains(tweenedHeight(atWidth: Spec.shownWidth)), "drew \(shown)")
@@ -280,11 +280,11 @@ import Testing
 
   @Test func aTextFromTheWidthDrawsTheShownWidth() throws {
     let textID = 72
-    let session = try Spec.laidOutSession(
+    let host = try Spec.laidOutSession(
       values: { $0.textFromFloat(textID, .variable(Spec.widthID)) },
       canvas: { $0.drawText(textID) })
 
-    let painted = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+    let painted = try host.paint(boxWidth: Spec.shownWidth)
 
     let texts = painted.filter { $0.kind == NativeSwiftDrawKind.text }.map(\.text)
     #expect(texts == ["\(Int(Spec.shownWidth))"])
@@ -295,14 +295,14 @@ import Testing
     let lengthID = 80
     // Two digits laid out, three shown, so the length changes with the width.
     let threeDigitWidth: Float = 100
-    let session = try Spec.laidOutSession(
+    let host = try Spec.laidOutSession(
       values: { document in
         document.textFromFloat(textID, .variable(Spec.widthID))
         document.u8(NativeSwiftWireOpcode.textLength).int(lengthID).int(textID)
       },
       canvas: { $0.drawRect(widthFrom: lengthID) })
 
-    let painted = try Spec.hostPaint(session, boxWidth: threeDigitWidth)
+    let painted = try host.paint(boxWidth: threeDigitWidth)
 
     // TextLength.java:125-126 loads the length of the text the width was written as.
     let shownLength = Float("\(Int(threeDigitWidth))".count)
@@ -312,13 +312,13 @@ import Testing
   @Test func anIntegerExpressionOverTheWidthPaintsItsShownValue() throws {
     let integerID = 94
     let fractionalShownWidth: Float = 61.5
-    let session = try Spec.laidOutSession(
+    let host = try Spec.laidOutSession(
       values: {
         $0.integerExpression(integerID, [.variable(Spec.widthID), .literal(1), .add])
       },
       canvas: { $0.drawRect(widthFrom: integerID) })
 
-    let painted = try Spec.hostPaint(session, boxWidth: fractionalShownWidth)
+    let painted = try host.paint(boxWidth: fractionalShownWidth)
 
     // The integer view of a float truncates (RemoteComposeState.java:302), the expression adds 1
     // (IntegerExpression.java:86-118), and its integer is read back as a float (:353).
@@ -336,7 +336,7 @@ import Testing
     let bitmapSide = 2
     // alpha = width / 100: 0.4 laid out, 0.6 shown.
     let alphaPerWidth: Float = 100
-    let session = try Spec.laidOutSession(
+    let host = try Spec.laidOutSession(
       values: { document in
         document.opaqueBitmap(bitmapID, side: bitmapSide)
         document.floatExpression(
@@ -352,9 +352,9 @@ import Testing
       commands.first { $0.image != nil }?.alpha
     }
     try #require(
-      bitmapAlpha(Spec.laidOutCommands(session, of: imageID)) == Spec.laidOutWidth / alphaPerWidth)
+      bitmapAlpha(host.commands(of: imageID)) == Spec.laidOutWidth / alphaPerWidth)
 
-    let shown = bitmapAlpha(try Spec.hostPaint(session, of: imageID, boxWidth: Spec.shownWidth))
+    let shown = bitmapAlpha(try host.paint(of: imageID, boxWidth: Spec.shownWidth))
 
     // ImageLayout re-reads its alpha when dirty (ImageLayout.java:76, LayoutComponent.java:617-622)
     // and paints the bitmap at it (ImageLayout.java:181-197).

@@ -14,7 +14,7 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
   private static let hostWrittenFloat: Float = 13
 
   /// A canvas whose `PaintData` and two rects all read the host float.
-  private static func hostFloatSession() throws -> NativeSwiftDocumentSession {
+  private static func hostFloatSession() throws -> Spec.HostFrames {
     try Spec.laidOutSession(
       values: { document in
         document.floatConstant(hostFloatID, initialHostFloat)
@@ -39,20 +39,20 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     count: 2)
 
   @Test func aHostWriteBetweenSnapshotAndPaintReachesEveryReaderOfThePaint() throws {
-    let session = try Self.hostFloatSession()
-    _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+    let host = try Self.hostFloatSession()
+    _ = try host.paint(boxWidth: Spec.shownWidth)
 
-    #expect(session.setFloat(Self.hostWrittenFloat, for: Self.hostFloatName))
-    let painted = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+    #expect(host.session.setFloat(Self.hostWrittenFloat, for: Self.hostFloatName))
+    let painted = try host.paint(boxWidth: Spec.shownWidth)
 
     #expect(Self.observedDraws(painted, of: Self.hostFloatProgram) == Self.hostWrittenDraws)
   }
 
   @Test func aHostWriteReachesEveryReaderOfTheNextSnapshot() throws {
-    let session = try Self.hostFloatSession()
+    let host = try Self.hostFloatSession()
 
-    #expect(session.setFloat(Self.hostWrittenFloat, for: Self.hostFloatName))
-    let laidOut = try Spec.laidOutCommands(session)
+    #expect(host.session.setFloat(Self.hostWrittenFloat, for: Self.hostFloatName))
+    let laidOut = try host.layOut()
 
     #expect(Self.observedDraws(laidOut, of: Self.hostFloatProgram) == Self.hostWrittenDraws)
   }
@@ -69,8 +69,8 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
 
   /// A canvas multiplying the clock-driven matrix before the `MatrixExpression` that computes it,
   /// then drawing the product's x, after a frame at `firstFrameClock`.
-  private static func timedMatrixSession() throws -> NativeSwiftDocumentSession {
-    let session = try Spec.laidOutSession(
+  private static func timedMatrixSession() throws -> Spec.HostFrames {
+    let host = try Spec.laidOutSession(
       values: { document in
         writeValues(document)
         document.matrixTranslate(
@@ -83,10 +83,8 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
           y: .literal(noTranslationY))
         canvas.drawRect(widthFrom: register)
       })
-    _ = try session.snapshot(
-      timeSeconds: 0, wallClock: firstFrameClock,
-      measuredComponents: Spec.box(width: Spec.laidOutWidth))
-    return session
+    try host.layOut(wallClock: firstFrameClock)
+    return host
   }
 
   /// The product's x on the second frame: the matrix of that frame, as the layout pass runs the
@@ -95,23 +93,19 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     matrixInput[0] + KotlinReference.continuousSeconds + Float(frameIntervalSeconds)
 
   @Test func aMatrixProductBeforeItsClockDrivenMatrixIsNotAFrameBehindAtRest() throws {
-    let session = try Self.timedMatrixSession()
+    let host = try Self.timedMatrixSession()
 
-    let snapshot = try session.snapshot(
-      timeSeconds: Self.frameIntervalSeconds, wallClock: Self.secondFrameClock,
-      measuredComponents: Spec.box(width: Spec.laidOutWidth))
+    let laidOut = try host.layOut(
+      timeSeconds: Self.frameIntervalSeconds, wallClock: Self.secondFrameClock)
 
-    let canvas = try #require(Spec.node(Spec.canvasID, in: snapshot.root))
-    #expect(Spec.rectRightEdges(canvas.commands) == [Self.secondFrameProductX])
+    #expect(Spec.rectRightEdges(laidOut) == [Self.secondFrameProductX])
   }
 
   @Test func aMatrixProductBeforeItsClockDrivenMatrixIsNotAFrameBehindMidMotion() throws {
-    let session = try Self.timedMatrixSession()
-    _ = try session.snapshot(
-      timeSeconds: Self.frameIntervalSeconds, wallClock: Self.secondFrameClock,
-      measuredComponents: Spec.box(width: Spec.laidOutWidth))
+    let host = try Self.timedMatrixSession()
+    try host.layOut(timeSeconds: Self.frameIntervalSeconds, wallClock: Self.secondFrameClock)
 
-    let painted = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+    let painted = try host.paint(boxWidth: Spec.shownWidth)
 
     #expect(Spec.rectRightEdges(painted) == [Self.secondFrameProductX])
   }
@@ -123,7 +117,7 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
   private static let widthFunctionArgumentID = 361
   private static let functionMatrixID = 362
 
-  private static func functionMatrixSession() throws -> NativeSwiftDocumentSession {
+  private static func functionMatrixSession() throws -> Spec.HostFrames {
     try Spec.laidOutSession(
       values: { document in
         writeValues(document)
@@ -141,10 +135,10 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
 
   @Test func aMatrixFromAFunctionBodyFollowsTheShownWidthMidMotion() throws {
     withKnownIssue(Self.functionBodyMatrixIssue) {
-      let session = try Self.functionMatrixSession()
-      _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+      let host = try Self.functionMatrixSession()
+      _ = try host.paint(boxWidth: Spec.shownWidth)
 
-      let painted = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+      let painted = try host.paint(boxWidth: Spec.shownWidth)
 
       #expect(Spec.rectRightEdges(painted) == [Self.matrixInput[0] + Spec.shownWidth])
     }
@@ -152,10 +146,10 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
 
   @Test func aMatrixFromAFunctionBodyFollowsTheLaidOutWidthAtRest() throws {
     withKnownIssue(Self.functionBodyMatrixIssue) {
-      let session = try Self.functionMatrixSession()
-      _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+      let host = try Self.functionMatrixSession()
+      _ = try host.paint(boxWidth: Spec.shownWidth)
 
-      let laidOut = try Spec.laidOutCommands(session)
+      let laidOut = try host.layOut()
 
       #expect(Spec.rectRightEdges(laidOut) == [Self.matrixInput[0] + Spec.laidOutWidth])
     }
@@ -168,7 +162,7 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
   private static let bitmapSide = 4
   private static let sharedSizeID = 371
 
-  private static func sizeWritersSession(constantFirst: Bool) throws -> NativeSwiftDocumentSession {
+  private static func sizeWritersSession(constantFirst: Bool) throws -> Spec.HostFrames {
     try Spec.laidOutSession(
       values: { $0.opaqueBitmap(bitmapID, side: bitmapSide) },
       canvas: { canvas in
@@ -191,20 +185,20 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
 
   @Test(arguments: [true, false])
   func aFloatConstantAndABitmapWidthAtOneIDPaintInWireOrderMidMotion(constantFirst: Bool) throws {
-    let session = try Self.sizeWritersSession(constantFirst: constantFirst)
-    _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+    let host = try Self.sizeWritersSession(constantFirst: constantFirst)
+    _ = try host.paint(boxWidth: Spec.shownWidth)
 
-    let painted = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+    let painted = try host.paint(boxWidth: Spec.shownWidth)
 
     #expect(Spec.rectRightEdges(painted) == Self.sizeWriterEdges(constantFirst: constantFirst))
   }
 
   @Test(arguments: [true, false])
   func aFloatConstantAndABitmapWidthAtOneIDPaintInWireOrderAtRest(constantFirst: Bool) throws {
-    let session = try Self.sizeWritersSession(constantFirst: constantFirst)
-    _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+    let host = try Self.sizeWritersSession(constantFirst: constantFirst)
+    _ = try host.paint(boxWidth: Spec.shownWidth)
 
-    let laidOut = try Spec.laidOutCommands(session)
+    let laidOut = try host.layOut()
 
     #expect(Spec.rectRightEdges(laidOut) == Self.sizeWriterEdges(constantFirst: constantFirst))
   }
@@ -222,7 +216,7 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     .writeFromWidth(register: otherRegister, scale: unitScale, offset: offsets[0]),
   ]
 
-  private static func counterSession() throws -> NativeSwiftDocumentSession {
+  private static func counterSession() throws -> Spec.HostFrames {
     try Spec.laidOutSession(
       values: { document in
         writeValues(document)
@@ -246,32 +240,28 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
   /// The right edges the canvas draws on frame `frame`, one `frameIntervalSeconds` apart: laid
   /// out at rest; mid-motion, laid out and then painted at the shown width.
   private static func frameEdges(
-    _ session: NativeSwiftDocumentSession, frame: Int, midMotion: Bool
+    _ host: Spec.HostFrames, frame: Int, midMotion: Bool
   ) throws -> [Float] {
-    let snapshot = try session.snapshot(
-      timeSeconds: Double(frame) * frameIntervalSeconds,
-      measuredComponents: Spec.box(width: Spec.laidOutWidth))
-    guard midMotion else {
-      return Spec.rectRightEdges(try #require(Spec.node(Spec.canvasID, in: snapshot.root)).commands)
-    }
+    let laidOut = try host.layOut(timeSeconds: Double(frame) * frameIntervalSeconds)
+    guard midMotion else { return Spec.rectRightEdges(laidOut) }
 
-    return Spec.rectRightEdges(try Spec.hostPaint(session, boxWidth: Spec.shownWidth))
+    return Spec.rectRightEdges(try host.paint(boxWidth: Spec.shownWidth))
   }
 
   @Test func aCounterBesideAForwardChainStepsOncePerFrameMidMotion() throws {
-    let session = try Self.counterSession()
-    let earlier = try Self.frameEdges(session, frame: 1, midMotion: true)
+    let host = try Self.counterSession()
+    let earlier = try Self.frameEdges(host, frame: 1, midMotion: true)
 
-    let later = try Self.frameEdges(session, frame: 2, midMotion: true)
+    let later = try Self.frameEdges(host, frame: 2, midMotion: true)
 
     #expect(Self.isOneCounterStep(from: earlier, to: later), "\(earlier) then \(later)")
   }
 
   @Test func aCounterBesideAForwardChainStepsOncePerFrameAtRest() throws {
-    let session = try Self.counterSession()
-    let earlier = try Self.frameEdges(session, frame: 1, midMotion: false)
+    let host = try Self.counterSession()
+    let earlier = try Self.frameEdges(host, frame: 1, midMotion: false)
 
-    let later = try Self.frameEdges(session, frame: 2, midMotion: false)
+    let later = try Self.frameEdges(host, frame: 2, midMotion: false)
 
     #expect(Self.isOneCounterStep(from: earlier, to: later), "\(earlier) then \(later)")
   }
@@ -287,19 +277,19 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
   private static let cycleGrowthPerFrame = offsets[1] + offsets[1]
 
   @Test func aForwardCycleGrowsByOneRoundPerFrameMidMotion() throws {
-    let session = try Self.session(Self.cycleProgram)
-    let earlier = try Self.frameEdges(session, frame: 1, midMotion: true)
+    let host = try Self.hostFrames(Self.cycleProgram)
+    let earlier = try Self.frameEdges(host, frame: 1, midMotion: true)
 
-    let later = try Self.frameEdges(session, frame: 2, midMotion: true)
+    let later = try Self.frameEdges(host, frame: 2, midMotion: true)
 
     #expect(zip(earlier, later).map { $1 - $0 } == [Self.cycleGrowthPerFrame])
   }
 
   @Test func aForwardCycleGrowsByOneRoundPerFrameAtRest() throws {
-    let session = try Self.session(Self.cycleProgram)
-    let earlier = try Self.frameEdges(session, frame: 1, midMotion: false)
+    let host = try Self.hostFrames(Self.cycleProgram)
+    let earlier = try Self.frameEdges(host, frame: 1, midMotion: false)
 
-    let later = try Self.frameEdges(session, frame: 2, midMotion: false)
+    let later = try Self.frameEdges(host, frame: 2, midMotion: false)
 
     #expect(zip(earlier, later).map { $1 - $0 } == [Self.cycleGrowthPerFrame])
   }
