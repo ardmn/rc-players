@@ -96,8 +96,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// The `RUN_ACTION` state of the frame or paint pass running now; nil outside one, where
   /// `RUN_ACTION` does not run.
   var frameActions: FrameActions?
-  /// The instant of the last frame that finished running `RUN_ACTION`.
-  var lastFrameActionsTime: TimeInterval?
+  /// The last frame that finished running `RUN_ACTION`: its instant and its `frameActions`.
+  var lastFrameActions: (time: TimeInterval, actions: FrameActions)?
   private var lastFrameEffectsTime: TimeInterval?
   /// The effects of the last frame that finished, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
@@ -285,7 +285,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     lastImpulseFrameTime = other.lastImpulseFrameTime
     lastParticleFrameTime = other.lastParticleFrameTime
     particleCompareFired = other.particleCompareFired
-    lastFrameActionsTime = other.lastFrameActionsTime
+    lastFrameActions = other.lastFrameActions
     lastFrameEffectsTime = other.lastFrameEffectsTime
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache

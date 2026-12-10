@@ -19,7 +19,7 @@ extension NativeSwiftDocumentSession {
     // `RUN_ACTION` runs once an instant: resolving a finished frame again (a snapshot, then a
     // probe) leaves it alone.
     frameActions =
-      runsDocument && lastFrameActionsTime != timeSeconds ? FrameActions(of: document) : nil
+      runsDocument && lastFrameActions?.time != timeSeconds ? FrameActions(of: document) : nil
     var finished = false
     defer {
       // A failed frame leaves none of its `RUN_ACTION` writes and delivers none of its effects.
@@ -54,9 +54,9 @@ extension NativeSwiftDocumentSession {
     paintAtLaidOutSizes()
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
     finished = true
-    if let effects = frameActions?.effects {
-      lastFrameActionsTime = timeSeconds
-      pendingFrameEffects = effects
+    if let frameActions {
+      lastFrameActions = (timeSeconds, frameActions)
+      pendingFrameEffects = frameActions.effects
     }
   }
 
@@ -320,11 +320,12 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// `pass` with a `frameActions` of its own, dropped after it: a paint runs `RUN_ACTION` and
-  /// never reaches the host.
+  /// `pass` with a `frameActions` of its own, dropped after it: a paint reruns the frame's
+  /// `RUN_ACTION` from the values before its run, as AndroidX runs it once a paint, and never
+  /// reaches the host.
   func withPaintPassActions(_ pass: () -> Void) {
     let frameActionsOutsideThePass = frameActions
-    frameActions = FrameActions(of: document)
+    frameActions = frameActions ?? lastFrameActions?.actions ?? FrameActions(of: document)
     defer { frameActions = frameActionsOutsideThePass }
     pass()
   }
