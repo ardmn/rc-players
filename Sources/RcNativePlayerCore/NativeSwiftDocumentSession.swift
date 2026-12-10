@@ -774,8 +774,7 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// The session's value tables, to tell whether a walk moved a value. Floats compare by bit
-  /// pattern, so a NaN that stays put has not moved.
+  /// The session's value tables, to tell whether a walk moved a value. A NaN counts as moved.
   struct ValueTables: Equatable {
     let floats: [Int: Float]
     let integers: [Int: Int]
@@ -786,22 +785,6 @@ extension NativeSwiftDocumentSession {
     init(of session: NativeSwiftDocumentSession) {
       (floats, integers, colors) = (session.floats, session.integers, session.colors)
       (texts, matrices) = (session.texts, session.matrixValues)
-    }
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-      lhs.integers == rhs.integers && lhs.colors == rhs.colors && lhs.texts == rhs.texts
-        && sameEntries(lhs.floats, rhs.floats) { $0.bitPattern == $1.bitPattern }
-        && sameEntries(lhs.matrices, rhs.matrices) {
-          $0.elementsEqual($1) { $0.bitPattern == $1.bitPattern }
-        }
-    }
-
-    /// Whether `lhs` and `rhs` hold the same ids, each with values `isSame` accepts.
-    private static func sameEntries<Value>(
-      _ lhs: [Int: Value], _ rhs: [Int: Value], isSame: (Value, Value) -> Bool
-    ) -> Bool {
-      lhs.count == rhs.count
-        && lhs.allSatisfy { valueID, value in rhs[valueID].map { isSame(value, $0) } ?? false }
     }
   }
 
