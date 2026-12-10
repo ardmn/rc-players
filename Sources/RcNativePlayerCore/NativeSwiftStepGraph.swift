@@ -100,79 +100,26 @@ struct ParsedStepGraph {
     }
   }
 
-  /// The runs a pass over `indices` needs for its chains of forward reads to settle, and the ids a
-  /// cycle (a counter) writes last, which never settles and adds no run. Iterative Tarjan, as a
-  /// component is found after those it reads. O(steps + reads).
-  func settling(_ indices: [Int]) -> (runs: Int, idsWrittenOnCycles: Set<Int>) {
-    var lastWriters: [Int: Int] = [:]
-    var writers = [[(position: Int, addedRuns: Int)]](repeating: [], count: indices.count)
-    var forwardReads: [(position: Int, valueID: Int)] = []
-    for (position, index) in indices.enumerated() {
-      for inputID in inputIDs[index] {
-        if let writer = lastWriters[inputID] {
-          writers[position].append((writer, 0))
-        } else {
-          forwardReads.append((position, inputID))
-        }
-      }
-      for outputID in outputIDs[index] { lastWriters[outputID] = position }
+  /// The walk that, run before one wire-order run of the steps at `indices`, gives each read of an
+  /// id before its last write (a forward read) the value runs repeated until nothing moves leave.
+  /// It holds the writers those reads take and every writer they read through, cycles (a counter)
+  /// left out as they never settle; its steps are positions in `indices`. O(steps + reads log
+  /// writers).
+  func settleWalk(of indices: [Int]) -> ParsedDependencyOrderWalk {
+    let reads = PassReads(
+      inputIDs: indices.map { inputIDs[$0] }, outputIDs: indices.map { outputIDs[$0] })
+    var isMember = [Bool](repeating: false, count: indices.count)
+    var pendingSteps: [Int] = []
+    func include(_ step: Int) {
+      guard !reads.isCyclic[step], !isMember[step] else { return }
+      isMember[step] = true
+      pendingSteps.append(step)
     }
-    for read in forwardReads {
-      if let writer = lastWriters[read.valueID] { writers[read.position].append((writer, 1)) }
+    for read in reads.reads.joined() where read.isForward { include(read.writer) }
+    while let step = pendingSteps.popLast() {
+      for read in reads.reads[step] { include(read.writer) }
     }
-    var order = [Int?](repeating: nil, count: indices.count)
-    var lowLink = [Int](repeating: 0, count: indices.count)
-    var runsToSettle = [Int](repeating: 1, count: indices.count)
-    var stack: [Int] = []
-    var isOnStack = [Bool](repeating: false, count: indices.count)
-    var visitedCount = 0
-    var isOnCycle = [Bool](repeating: false, count: indices.count)
-    for start in indices.indices where order[start] == nil {
-      var path: [(position: Int, nextWriter: Int)] = []
-      var pending: Int? = start
-      while true {
-        if let position = pending {
-          (order[position], lowLink[position]) = (visitedCount, visitedCount)
-          visitedCount += 1
-          stack.append(position)
-          isOnStack[position] = true
-          path.append((position, 0))
-          pending = nil
-        }
-        guard let (position, nextWriter) = path.last else { break }
-        if nextWriter < writers[position].count {
-          path[path.count - 1].nextWriter += 1
-          let writer = writers[position][nextWriter].position
-          if let writerOrder = order[writer] {
-            if isOnStack[writer] { lowLink[position] = min(lowLink[position], writerOrder) }
-          } else {
-            pending = writer
-          }
-          continue
-        }
-        path.removeLast()
-        if let parent = path.last {
-          lowLink[parent.position] = min(lowLink[parent.position], lowLink[position])
-        }
-        guard lowLink[position] == order[position] else { continue }
-        var component: [Int] = []
-        while let member = stack.popLast() {
-          isOnStack[member] = false
-          component.append(member)
-          if member == position { break }
-        }
-        let isComponent = Set(component)
-        let outsideWriters = component.lazy.flatMap { writers[$0] }
-          .filter { !isComponent.contains($0.position) }
-        let runs = outsideWriters.map { runsToSettle[$0.position] + $0.addedRuns }.max() ?? 1
-        for member in component { runsToSettle[member] = runs }
-        if component.count > 1 || writers[position].contains(where: { $0.position == position }) {
-          for member in component { isOnCycle[member] = true }
-        }
-      }
-    }
-    let idsWrittenOnCycles = lastWriters.lazy.filter { isOnCycle[$0.value] }.map(\.key)
-    return (runsToSettle.max() ?? 1, Set(idsWrittenOnCycles))
+    return reads.dependencyOrderWalk(of: isMember)
   }
 
   /// `seeds` and every id `next` gives for an id in the result. O(ids + edges).
@@ -186,6 +133,178 @@ struct ParsedStepGraph {
     }
     return result
   }
+}
+
+/// Which write each read of one pass's steps sees, in wire order. Built from 552d1675's
+/// `ParsedStepGraph`, whose dependency-order walk a review found correct.
+private struct PassReads {
+  /// One value a step reads, and the step whose write it sees.
+  struct Read {
+    let valueID: Int
+    /// The last writer before the read, else (a forward read) the last writer.
+    let writer: Int
+    let isForward: Bool
+  }
+
+  /// Each step's output ids, by position.
+  let outputIDs: [[Int]]
+  /// The step positions writing each id, ascending.
+  let writers: [Int: [Int]]
+  /// Each step's reads of the ids some step writes.
+  let reads: [[Read]]
+  /// Whether each step is on a read cycle: `c = c + 1`, or `r = s + 1; s = r + 1`.
+  let isCyclic: [Bool]
+  /// Every step, each after the writers its reads see unless they share a cycle.
+  let writersFirstOrder: [Int]
+
+  /// The reads of steps reading `inputIDs` and writing `outputIDs`, by position. O(steps + reads
+  /// log writers).
+  init(inputIDs: [[Int]], outputIDs: [[Int]]) {
+    let writersByID = outputIDs.indices.reduce(into: [Int: [Int]]()) { writersByID, index in
+      for outputID in outputIDs[index] { writersByID[outputID, default: []].append(index) }
+    }
+    reads = inputIDs.indices.map { index in
+      inputIDs[index].compactMap { inputID -> Read? in
+        guard let idWriters = writersByID[inputID] else { return nil }
+        let earlierCount = Self.countBefore(index, in: idWriters)
+        return earlierCount > 0
+          ? Read(valueID: inputID, writer: idWriters[earlierCount - 1], isForward: false)
+          : Read(valueID: inputID, writer: idWriters[idWriters.count - 1], isForward: true)
+      }
+    }
+    (self.outputIDs, writers) = (outputIDs, writersByID)
+    (isCyclic, writersFirstOrder) = Self.components(reads)
+  }
+
+  /// The members in `writersFirstOrder`, so one walk leaves each value as walks in wire order
+  /// repeated until nothing moves. No member is cyclic. O(steps + member reads and writes).
+  func dependencyOrderWalk(of isMember: [Bool]) -> ParsedDependencyOrderWalk {
+    typealias Write = ParsedDependencyOrderWalk.Write
+    // The member whose write of each id the table holds at this point of the walk.
+    var lastRunWriter: [Int: Int] = [:]
+    var slots: [Write: Int] = [:]
+    func slot(of write: Write) -> Int {
+      if let slot = slots[write] { return slot }
+      slots[write] = slots.count
+      return slots.count - 1
+    }
+    let order = writersFirstOrder.filter { isMember[$0] }
+    var restoredReads: [[(valueID: Int, slot: Int)]] = []
+    for step in order {
+      // A read sees its writer's write; where another writer of the id ran since, it is put back.
+      restoredReads.append(
+        reads[step].compactMap { read in
+          guard isMember[read.writer], lastRunWriter[read.valueID] != read.writer else {
+            return nil
+          }
+          lastRunWriter[read.valueID] = read.writer
+          return (read.valueID, slot(of: Write(step: read.writer, valueID: read.valueID)))
+        })
+      for outputID in outputIDs[step] { lastRunWriter[outputID] = step }
+    }
+    // Each id ends on its last member writer in wire order, as a walk in wire order leaves it.
+    let restoredEnds = lastRunWriter.compactMap { valueID, lastRun -> (valueID: Int, slot: Int)? in
+      let lastWriter = writers[valueID]?.last { isMember[$0] }  // lint-ok: O(writes) over all ids
+      guard let lastWriter, lastWriter != lastRun else { return nil }
+      return (valueID, slot(of: Write(step: lastWriter, valueID: valueID)))
+    }
+    let keptWrites = slots.reduce(into: [Int: [(valueID: Int, slot: Int)]]()) { kept, entry in
+      kept[entry.key.step, default: []].append((entry.key.valueID, entry.value))
+    }
+    let steps = zip(order, restoredReads).map { step, restoredReads in
+      ParsedDependencyOrderWalk.Step(
+        index: step, restoredReads: restoredReads, keptWrites: keptWrites[step, default: []])
+    }
+    return ParsedDependencyOrderWalk(
+      steps: steps, restoredEnds: restoredEnds, slotCount: slots.count)
+  }
+
+  /// How many of the ascending `positions` are before `position`: a binary search.
+  private static func countBefore(_ position: Int, in positions: [Int]) -> Int {
+    var (low, high) = (0, positions.count)
+    while low < high {
+      let middle = (low + high) / 2
+      if positions[middle] < position { low = middle + 1 } else { high = middle }
+    }
+    return low
+  }
+
+  /// Per step, whether it is on a read cycle, and the steps in the order Tarjan's strongly
+  /// connected components finish, which puts writers before their readers. Iterative, O(steps +
+  /// reads).
+  private static func components(_ reads: [[Read]]) -> (isCyclic: [Bool], order: [Int]) {
+    let unvisited = -1
+    var visitOrder = [Int](repeating: unvisited, count: reads.count)
+    var lowLink = visitOrder
+    var onStack = [Bool](repeating: false, count: reads.count)
+    var isCyclic = onStack
+    var stack: [Int] = []
+    var order: [Int] = []
+    order.reserveCapacity(reads.count)
+    var nextVisit = 0
+    func open(_ step: Int) {
+      visitOrder[step] = nextVisit
+      lowLink[step] = nextVisit
+      nextVisit += 1
+      stack.append(step)
+      onStack[step] = true
+    }
+    for root in reads.indices where visitOrder[root] == unvisited {
+      open(root)
+      var frames = [(step: root, nextRead: 0)]
+      while let (step, nextRead) = frames.popLast() {
+        if nextRead < reads[step].count {
+          frames.append((step, nextRead + 1))
+          let writer = reads[step][nextRead].writer
+          if visitOrder[writer] == unvisited {
+            open(writer)
+            frames.append((writer, 0))
+          } else if onStack[writer] {
+            lowLink[step] = min(lowLink[step], visitOrder[writer])
+          }
+          continue
+        }
+        if lowLink[step] == visitOrder[step] {
+          let firstMember = order.count
+          while order.last != step, let member = stack.popLast() {
+            onStack[member] = false
+            order.append(member)
+          }
+          let componentIsCyclic =
+            order.count - firstMember > 1 || reads[step].contains { $0.writer == step }
+          for member in order[firstMember...] { isCyclic[member] = componentIsCyclic }
+        }
+        if let parent = frames.last?.step { lowLink[parent] = min(lowLink[parent], lowLink[step]) }
+      }
+    }
+    return (isCyclic, order)
+  }
+}
+
+/// Steps run in dependency order rather than wire order. A step may then run after a later writer
+/// of an id it reads, so the walk keeps the write it reads aside and puts it back before the step.
+struct ParsedDependencyOrderWalk {
+  /// One step's write of one id.
+  struct Write: Hashable {
+    let step: Int
+    let valueID: Int
+  }
+
+  /// One step of the walk and the values it moves in and out of the kept slots.
+  struct Step {
+    /// Its position in the pass's steps.
+    let index: Int
+    /// The ids to put back before it runs, from the slot holding the write it reads.
+    let restoredReads: [(valueID: Int, slot: Int)]
+    /// The ids to keep after it runs, in the slot a later read or `restoredEnds` takes them from.
+    let keptWrites: [(valueID: Int, slot: Int)]
+  }
+
+  let steps: [Step]
+  /// The ids to put back after the walk, so each ends on its last writer in wire order.
+  let restoredEnds: [(valueID: Int, slot: Int)]
+  /// How many writes the walk keeps aside.
+  let slotCount: Int
 }
 
 /// The paint pass, AndroidX's paint loop (eea249910d72 CoreDocument.java:2466-2489): each canvas's
@@ -213,12 +332,11 @@ final class ParsedComponentPaintPlan {
   /// The ids the bindings and the pass steps write, and the recorded ones: a pass restores only
   /// these.
   let writtenIDs: [Int]
-  /// The ids the canvas operations write, less those a counter or a cycle writes last: what a
-  /// paint pass hands the next frame's, as AndroidX's one state does.
-  let carriedIDs: [Int]
-  /// How often a paint pass runs its steps: until the longest chain of forward reads settles, so
-  /// a chain shows its value at this frame's size (R40: AndroidX's one-frame lag is not copied).
-  let settleRuns: Int
+  /// The `shownSizeSteps` `paintCommands` runs first, so a chain of forward reads shows its value
+  /// at this frame's size (R40: AndroidX's one-frame lag is not copied).
+  let shownSizeSettleWalk: ParsedDependencyOrderWalk
+  /// Each of `shownSizeSteps`' position in `recordings`, nil for a step without one.
+  let recordingIndices: [Int?]
 
   /// The pass over `steps`, of which those `isInCanvas` are canvas operations; `canvases`, whose
   /// commands read `canvasInputIDs`, read ids `reached` from the ComponentValues. O(steps + reads).
@@ -254,18 +372,16 @@ final class ParsedComponentPaintPlan {
     inputOnlyIDs = Array(
       shownSizeIndices.lazy.filter { isInCanvas[$0] }
         .reduce(into: Set<Int>()) { $0.formUnion(unwrittenInputs($1)) })
-    recordings = shownSizeIndices.indices.compactMap { shownOrdinal in
+    let recordings = shownSizeIndices.indices.compactMap {
+      shownOrdinal -> (stepIndex: Int, shownOrdinal: Int, inputIDs: [Int])? in
       let index = shownSizeIndices[shownOrdinal]
       return isInCanvas[index] ? nil : (index, shownOrdinal, Array(unwrittenInputs(index)))
     }
+    self.recordings = recordings
     writtenIDs = Array(written.union(inputOnlyIDs).union(recordings.lazy.flatMap(\.inputIDs)))
-    // Unshown canvases' draws write nothing, so one settling serves both passes.
-    let isShownSize = Set(shownSizeIndices)
-    let settling = graph.settling(
-      allSteps.indices.filter { isInCanvas[$0] || isShownSize.contains($0) })
-    settleRuns = settling.runs
-    carriedIDs = Array(
-      Set(canvasIndices.lazy.flatMap { graph.outputIDs[$0] }).subtracting(
-        settling.idsWrittenOnCycles))
+    recordingIndices = recordings.indices.reduce(
+      into: [Int?](repeating: nil, count: shownSizeIndices.count)
+    ) { $0[recordings[$1].shownOrdinal] = $1 }
+    shownSizeSettleWalk = graph.settleWalk(of: shownSizeIndices)
   }
 }

@@ -82,11 +82,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var matrixValues: [Int: [Float]]
   /// Each `PaintData` step's paint as the frame's paint walk fixed it (AndroidX `mOutArray`).
   var framePaints: [Result<ParsedPaint, any Error>?]
-  /// The plan's `carriedIDs` as the last paint pass left them; nil unless the previous frame ran
-  /// one. The next frame's paint starts from them, as AndroidX's paints share one state.
-  var paintPassCarry: [TableValues]?
-  /// Whether `paintCommands` painted since the last layout pass.
-  var paintedSinceLayoutPass = false
   /// Each draw step's command as the frame's paint walk resolved it at its wire position.
   var frameDraws: [Result<NativeSwiftDrawCommandSnapshot, any Error>?]
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
@@ -279,8 +274,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     matrixValues = other.matrixValues
     framePaints = other.framePaints
     frameDraws = other.frameDraws
-    paintPassCarry = other.paintPassCarry
-    paintedSinceLayoutPass = other.paintedSinceLayoutPass
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
     floatAnimationRuntimes = other.floatAnimationRuntimes.mapValues { $0.detachedCopy() }
@@ -502,25 +495,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     for (inputID, frameValue) in zip(plan.inputOnlyIDs, paintPassInputs) {
       frameValue.store(at: inputID, in: self)
     }
-    loadPaintPassCarry()
-    // The last run is drawn.
-    for _ in 0..<plan.settleRuns {
-      var nextRecording = 0
-      for (shownOrdinal, step) in plan.shownSizeSteps.enumerated() {
-        guard nextRecording < plan.recordings.count,
-          plan.recordings[nextRecording].shownOrdinal == shownOrdinal
-        else {
-          applyPaintStep(step)
-          continue
-        }
-        applyPaintStep(
-          step, reading: paintPlanReads[nextRecording],
-          at: plan.recordings[nextRecording].inputIDs)
-        nextRecording += 1
-      }
-    }
-    paintPassCarry = plan.carriedIDs.map { TableValues(of: $0, in: self) }
-    paintedSinceLayoutPass = true
+    applySettleWalk(plan.shownSizeSettleWalk) { applyShownSizeStep(at: $0, of: plan) }
+    for shownOrdinal in plan.shownSizeSteps.indices { applyShownSizeStep(at: shownOrdinal, of: plan) }
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
     result.reserveCapacity(plan.nodes.count)
     for node in plan.nodes {

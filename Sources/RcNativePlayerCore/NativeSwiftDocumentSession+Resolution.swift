@@ -19,8 +19,6 @@ extension NativeSwiftDocumentSession {
     runsFrameActions = runsDocument && lastRunActionFrameTime != timeSeconds
     if runsFrameActions, !document.runActions.isEmpty { pendingFrameEffects.removeAll() }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
-    if !paintedSinceLayoutPass { paintPassCarry = nil }
-    paintedSinceLayoutPass = false
     // A step reading an unmeasured component or a later step's output can divide by zero; it
     // keeps its last value, and the rerun throws if it still fails.
     let bindsComponentValues = !document.componentValues.isEmpty
@@ -89,26 +87,38 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// The frame's paint (draws in `frameDraws`): the canvas operations on a copy of the values; on
-  /// the frame a motion lands, `settleRuns` times from the last paint pass's state.
+  /// The frame's paint (draws in `frameDraws`): the canvas operations on a copy of the values.
   private func paintAtLaidOutSizes() {
     let plan = document.componentPaintPlan
     guard !plan.canvasSteps.isEmpty else { return }
     let scratch = PaintScratch(capturing: self, plan: plan)
     defer { scratch.restore(into: self) }
-    let runs = paintPassCarry == nil ? 1 : plan.settleRuns
-    loadPaintPassCarry()
-    for _ in 0..<runs {
-      for step in plan.canvasSteps { applyPaintStep(step) }
-    }
+    for step in plan.canvasSteps { applyPaintStep(step) }
   }
 
-  /// Puts the last paint pass's `carriedIDs` back, if the previous frame ran one.
-  func loadPaintPassCarry() {
-    guard let paintPassCarry else { return }
-    for (valueID, carried) in zip(document.componentPaintPlan.carriedIDs, paintPassCarry) {
-      carried.store(at: valueID, in: self)
+  /// `walk`'s steps through `apply`, each reading the writes it sees in wire order: what runs in
+  /// wire order leave once nothing moves.
+  func applySettleWalk(_ walk: ParsedDependencyOrderWalk, apply: (Int) -> Void) {
+    guard !walk.steps.isEmpty else { return }
+    var keptWrites = [TableValues?](repeating: nil, count: walk.slotCount)
+    for step in walk.steps {
+      for (valueID, slot) in step.restoredReads { keptWrites[slot]?.store(at: valueID, in: self) }
+      apply(step.index)
+      for (valueID, slot) in step.keptWrites {
+        keptWrites[slot] = TableValues(of: valueID, in: self)
+      }
     }
+    for (valueID, slot) in walk.restoredEnds { keptWrites[slot]?.store(at: valueID, in: self) }
+  }
+
+  /// `plan`'s shown-size step at `shownOrdinal`, reading the operands the frame recorded for it.
+  func applyShownSizeStep(at shownOrdinal: Int, of plan: ParsedComponentPaintPlan) {
+    let step = plan.shownSizeSteps[shownOrdinal]
+    guard let recording = plan.recordingIndices[shownOrdinal] else {
+      applyPaintStep(step)
+      return
+    }
+    applyPaintStep(step, reading: paintPlanReads[recording], at: plan.recordings[recording].inputIDs)
   }
 
   /// A step of a paint pass, animations held still. A throw keeps the laid-out value: the frame ran
