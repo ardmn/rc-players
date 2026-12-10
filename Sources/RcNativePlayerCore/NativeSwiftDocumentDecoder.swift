@@ -2755,7 +2755,7 @@ enum NativeSwiftDocumentDecoder {
           if case .runAction(let index) = modifierContainers.last?.actionSink,
             runActions[index].followsComponent
           {
-            appendStep(.runAction(runActions[index].actions))
+            appendStep(.runAction(index: index, actions: runActions[index].actions))
           }
           modifierContainers.removeLast()
         } else {

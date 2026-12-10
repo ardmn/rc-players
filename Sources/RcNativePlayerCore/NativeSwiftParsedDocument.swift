@@ -37,8 +37,8 @@ enum ParsedResolutionStep {
   case matrixExpression(ParsedMatrixExpression)
   case constant(ParsedCanvasConstant)
   /// A `RUN_ACTION` body that follows a component, run where it stands on every paint
-  /// (eea249910d72 RunActionOperation.java:80-98).
-  case runAction([ParsedAction])
+  /// (eea249910d72 RunActionOperation.java:80-98); `index` is its place in `runActions`.
+  case runAction(index: Int, actions: [ParsedAction])
 
   /// A visitor over the ids the step writes; `isNumeric` is false for a colour or a text. A data-map
   /// lookup counts as numeric: only its entry, picked at run time, says which it writes.
@@ -62,7 +62,7 @@ enum ParsedResolutionStep {
       case .float, .integer: body(constant.valueID, true)
       case .color, .text: body(constant.valueID, false)
       }
-    case .runAction(let actions):
+    case .runAction(_, let actions):
       for action in actions {
         switch action {
         case .integerExpression(let targetID, _), .floatExpression(let targetID, _),
@@ -131,7 +131,7 @@ enum ParsedResolutionStep {
     case .paintData(let step): step.paint.forEachReference(body)
     case .draw(let draw): draw.node.commands[draw.commandIndex].forEachDrawInput(body)
     // An expression action evaluates the expression at its id, so it reads after that id's writer.
-    case .runAction(let actions):
+    case .runAction(_, let actions):
       for action in actions {
         switch action {
         case .floatValue(_, let valueWord): words([valueWord])

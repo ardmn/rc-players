@@ -100,6 +100,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var lastRunActionFrameTime: TimeInterval?
   /// Whether `RUN_ACTION` steps run: in the first resolution of a host's frame instant.
   var runsFrameActions = false
+  /// What each of `document.runActions` wrote over, as it was before the action's first run this
+  /// frame; nil before that run.
+  var valuesBeforeFrameActions: [[(valueID: Int, values: TableValues)]?] = []
   private var lastFrameEffectsTime: TimeInterval?
   var pendingFrameEffects: [NativeSwiftEvent] = []
   /// The instant this session was first painted at, on the clock its frames are resolved against;
@@ -286,6 +289,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     particleCompareFired = other.particleCompareFired
     lastRunActionFrameTime = other.lastRunActionFrameTime
     runsFrameActions = other.runsFrameActions
+    valuesBeforeFrameActions = other.valuesBeforeFrameActions
     lastFrameEffectsTime = other.lastFrameEffectsTime
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache

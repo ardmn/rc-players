@@ -17,7 +17,10 @@ extension NativeSwiftDocumentSession {
     resolvedFrameTime = nil
     // A second resolution of one instant (a snapshot, then a probe) leaves `RUN_ACTION` alone.
     runsFrameActions = runsDocument && lastRunActionFrameTime != timeSeconds
-    if runsFrameActions, !document.runActions.isEmpty { pendingFrameEffects.removeAll() }
+    if runsFrameActions, !document.runActions.isEmpty {
+      pendingFrameEffects.removeAll()
+      valuesBeforeFrameActions = Array(repeating: nil, count: document.runActions.count)
+    }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     // A step reading an unmeasured component or a later step's output can divide by zero; it
     // keeps its last value, and the rerun throws if it still fails.
@@ -266,8 +269,19 @@ extension NativeSwiftDocumentSession {
       frameDraws[draw.ordinal] = Result {
         try resolvedDrawCommand(draw.commandIndex, of: draw.node, values: floats, colors: colors)
       }
-    case .runAction(let actions):
+    case .runAction(let index, let actions):
       guard runsFrameActions else { return }
+      // Each rerun in the frame starts from the values before its first run, so it runs once a
+      // frame, as AndroidX runs it once a paint.
+      if let before = valuesBeforeFrameActions[index] {
+        for (valueID, values) in before { values.store(at: valueID, in: self) }
+      } else {
+        var before: [(valueID: Int, values: TableValues)] = []
+        step.forEachOutputID { outputID, _ in
+          before.append((outputID, TableValues(of: outputID, in: self)))
+        }
+        valuesBeforeFrameActions[index] = before
+      }
       let events = try run(actions)
       // Effects once per frame instant: the first walk's.
       if lastRunActionFrameTime != frameTimeSeconds { pendingFrameEffects += events }
