@@ -488,20 +488,32 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     defer { scratch.restore(into: self) }
     guard publishShownComponentValues(shownComponents) else { return [:] }
     let inputOnlyValues = plan.inputOnlyIDs.map { TableValues(of: $0, in: self) }
-    for (ordinal, step) in plan.steps.enumerated() {
-      for (inputID, read) in zip(plan.recordedInputIDs[ordinal], paintPlanReads[ordinal]) {
-        read.store(at: inputID, in: self)
+    // The pass's draws by ordinal; the frame's stay in `frameDraws`.
+    var passDraws = [NativeSwiftDrawCommandSnapshot?](repeating: nil, count: frameDraws.count)
+    do {
+      defer {
+        for (inputID, laidOut) in zip(plan.inputOnlyIDs, inputOnlyValues) {
+          laidOut.store(at: inputID, in: self)
+        }
       }
-      applyStepAtShownSizes(step)
-    }
-    for (inputID, laidOut) in zip(plan.inputOnlyIDs, inputOnlyValues) {
-      laidOut.store(at: inputID, in: self)
+      // Indices, not `enumerated()`, which copies each step.
+      for ordinal in plan.steps.indices {
+        for (inputID, read) in zip(plan.recordedInputIDs[ordinal], paintPlanReads[ordinal]) {
+          read.store(at: inputID, in: self)
+        }
+        if case .draw(let draw) = plan.steps[ordinal] {
+          passDraws[draw.ordinal] = try resolvedDrawCommand(
+            draw.commandIndex, of: draw.node, values: floats, colors: colors)
+        } else {
+          applyStepAtShownSizes(plan.steps[ordinal])
+        }
+      }
     }
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
     result.reserveCapacity(plan.nodes.count)
     for node in plan.nodes {
       result[node.componentID] = try resolvedPaintCommands(
-        of: node, values: floats, colors: colors)
+        of: node, values: floats, colors: colors, passDraws: passDraws)
     }
     return result
   }
@@ -730,10 +742,8 @@ extension NativeSwiftDocumentSession {
     private let textIDsWrittenSinceFrameStart: Set<Int>
     private let claimedSystemIDs: Set<Int>
     private let scrollSettles: NativeSwiftSettlingScrolls
-    /// The frame's results of the plan's `PaintData` and draw steps, by ordinal.
+    /// The frame's results of the plan's `PaintData` steps, by ordinal.
     private let framePaints: [(ordinal: Int, paint: Result<ParsedPaint, any Error>?)]
-    private let frameDraws:
-      [(ordinal: Int, draw: Result<NativeSwiftDrawCommandSnapshot, any Error>?)]
 
     /// The state of `session` that a paint replaying `plan` can change.
     init(capturing session: NativeSwiftDocumentSession, plan: ParsedComponentPaintPlan) {
@@ -746,10 +756,6 @@ extension NativeSwiftDocumentSession {
         guard case .paintData(let step) = $0 else { return nil }
         return (step.ordinal, session.framePaints[step.ordinal])
       }
-      frameDraws = plan.steps.compactMap {
-        guard case .draw(let draw) = $0 else { return nil }
-        return (draw.ordinal, session.frameDraws[draw.ordinal])
-      }
     }
 
     /// Gives `session` back the captured state.
@@ -758,7 +764,6 @@ extension NativeSwiftDocumentSession {
         laidOut.store(at: valueID, in: session)
       }
       for (ordinal, paint) in framePaints { session.framePaints[ordinal] = paint }
-      for (ordinal, draw) in frameDraws { session.frameDraws[ordinal] = draw }
       session.textIDsWrittenSinceFrameStart = textIDsWrittenSinceFrameStart
       session.claimedSystemIDs = claimedSystemIDs
       session.scrollSettles = scrollSettles
