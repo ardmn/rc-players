@@ -16,9 +16,9 @@ import Testing
     "third_party/rc-embedded-player/src/test/resources/rc-fixtures",
     "samples/apple-player/Fixtures",
   ]
-  /// 721 documents were compared when this was written; far fewer means the corpus or its loading
-  /// broke.
-  private static let minimumComparedDocuments = 700
+  /// The comparison's coverage: 742 documents were compared, none skipped as not idempotent, at
+  /// 552d1675. Fewer means the corpus or its loading broke, or documents fell out as not idempotent.
+  private static let minimumComparedDocuments = 720
   /// Every bound component's laid-out size, and the sizes it is shown at: empty, wider, taller.
   private static let laidOut = NativeSwiftMeasuredSize(width: 48, height: 32)
   private static let shownSizes = [
