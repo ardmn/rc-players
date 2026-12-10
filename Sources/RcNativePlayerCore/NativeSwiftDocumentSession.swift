@@ -93,16 +93,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Whether a particle comparison's condition passed on the frame last advanced to: the reference
   /// asks for another frame then, and only then, where a loop always asks.
   var particleCompareFired = false
-  /// The frame instant `RUN_ACTION` steps last ran at, so that resolving one frame twice (a
-  /// snapshot and a probe) runs them once and their effects reach the host once.
-  var lastRunActionFrameTime: TimeInterval?
-  /// Whether `RUN_ACTION` steps run: in the first resolution of a host's frame instant and its
-  /// paint passes, never in an event's walk.
-  var runsFrameActions = false
-  /// What each of `document.runActions` wrote over, as it was before the action's first run this
-  /// frame; nil until a run of it finishes.
-  var valuesBeforeFrameActions: [[(valueID: Int, values: TableValues)]?] = []
+  /// The `RUN_ACTION` state of the frame or paint pass running now; nil outside one, where
+  /// `RUN_ACTION` does not run.
+  var frameActions: FrameActions?
   private var lastFrameEffectsTime: TimeInterval?
+  /// The effects of the last frame that finished, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
   /// The instant this session was first painted at, on the clock its frames are resolved against;
   /// what a marquee times itself from. Latched by the first snapshot unless a host pinned it.
@@ -288,9 +283,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     lastImpulseFrameTime = other.lastImpulseFrameTime
     lastParticleFrameTime = other.lastParticleFrameTime
     particleCompareFired = other.particleCompareFired
-    lastRunActionFrameTime = other.lastRunActionFrameTime
-    runsFrameActions = other.runsFrameActions
-    valuesBeforeFrameActions = other.valuesBeforeFrameActions
     lastFrameEffectsTime = other.lastFrameEffectsTime
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache
@@ -407,7 +399,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     lastMeasuredComponents = measuredComponents
     try resolveFrame(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-      runsDocument: true)
+      runsDocument: true, isHostFrame: true)
     advanceImpulses(values: floats, timeSeconds: timeSeconds)
     if lastFrameEffectsTime != timeSeconds, !document.frameEffects.isEmpty {
       lastFrameEffectsTime = timeSeconds
@@ -504,9 +496,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     {
       frameValue.store(at: inputID, in: self)
     }
-    applySettleWalk(plan.shownSizeSettleWalk) { applyShownSizeStep(at: $0, of: plan) }
-    for shownOrdinal in plan.shownSizeSteps.indices {
-      applyShownSizeStep(at: shownOrdinal, of: plan)
+    withPaintPassActions {
+      applySettleWalk(plan.shownSizeSettleWalk) { applyShownSizeStep(at: $0, of: plan) }
+      for shownOrdinal in plan.shownSizeSteps.indices {
+        applyShownSizeStep(at: shownOrdinal, of: plan)
+      }
     }
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
     result.reserveCapacity(plan.nodes.count)
@@ -763,6 +757,41 @@ extension NativeSwiftDocumentSession {
       session.textOverrides = textOverrides
       session.claimedSystemIDs = claimedSystemIDs
       session.scrollSettles = scrollSettles
+    }
+  }
+
+  /// One frame's or paint pass's `RUN_ACTION` state: what each action's runs change, before its
+  /// first run, and the effects of the first runs.
+  struct FrameActions {
+    /// For each of `document.runActions`, nil until a run of it finishes.
+    var writesBeforeFirstRun: [RunActionWrites?]
+    /// The effects of each action's first finished run, in run order.
+    var effects: [NativeSwiftEvent] = []
+
+    /// Nil for a document without `RUN_ACTION`.
+    init?(of document: ParsedDocument) {
+      guard !document.runActions.isEmpty else { return nil }
+
+      writesBeforeFirstRun = Array(repeating: nil, count: document.runActions.count)
+    }
+  }
+
+  /// What a `RUN_ACTION` step's targets hold.
+  struct RunActionWrites {
+    private let targets: [(valueID: Int, values: TableValues)]
+
+    /// What `step`'s targets in `session` hold now.
+    init(of step: ParsedResolutionStep, in session: NativeSwiftDocumentSession) {
+      var targets: [(valueID: Int, values: TableValues)] = []
+      step.forEachOutputID { valueID, _ in
+        targets.append((valueID, TableValues(of: valueID, in: session)))
+      }
+      self.targets = targets
+    }
+
+    /// Gives `session` back the captured values.
+    func restore(into session: NativeSwiftDocumentSession) {
+      for (valueID, values) in targets { values.store(at: valueID, in: session) }
     }
   }
 
