@@ -627,7 +627,7 @@ import Testing
   static let register = registerIDs[0]
   static let otherRegister = registerIDs[1]
   static let unitScale: Float = 1
-  private static let noOffset: Float = 0
+  static let noOffset: Float = 0
   static let independentConstant = constants[0]
 
   /// One ordering of writes and draws.

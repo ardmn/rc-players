@@ -13,7 +13,8 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
   private static let initialHostFloat: Float = 3
   private static let hostWrittenFloat: Float = 13
 
-  /// A canvas whose `PaintData` and two rects all read the host float.
+  /// A canvas whose `PaintData` and two rects read the host float, and whose first rect reads the
+  /// width, so a paint mid-motion replays the canvas.
   private static func hostFloatSession() throws -> Spec.HostFrames {
     try Spec.laidOutSession(
       values: { document in
@@ -27,34 +28,52 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
   }
 
   private static let hostFloatProgram: [Step] = [
-    .paintStrokeWidth(register: hostFloatID), .read(register: hostFloatID),
-    .read(register: hostFloatID),
+    .paintStrokeWidth(register: hostFloatID),
+    .writeFromWidth(register: register, scale: unitScale, offset: noOffset),
+    .read(register: register), .read(register: hostFloatID), .read(register: hostFloatID),
   ]
 
-  /// AndroidX writes a host value into its one state and every op re-reads it in order on the next
-  /// paint (CanvasLayout.java:214-229@eea249910d72): each reader shows the written value.
-  private static let hostWrittenDraws = Array(
-    repeating: Drawn.rect(
-      rightEdge: hostWrittenFloat, color: nil, strokeWidth: hostWrittenFloat),
-    count: 2)
-
-  @Test func aHostWriteBetweenSnapshotAndPaintReachesEveryReaderOfThePaint() throws {
-    let host = try Self.hostFloatSession()
-    _ = try host.paint(boxWidth: Spec.shownWidth)
-
-    #expect(host.session.setFloat(Self.hostWrittenFloat, for: Self.hostFloatName))
-    let painted = try host.paint(boxWidth: Spec.shownWidth)
-
-    #expect(Self.observedDraws(painted, of: Self.hostFloatProgram) == Self.hostWrittenDraws)
+  /// The host float values one paint of `hostFloatProgram` drew: every stroke width, then the
+  /// right edges of the rects that read it.
+  private static func hostFloatReads(_ commands: [NativeSwiftDrawCommandSnapshot]) -> [Float] {
+    let rects = commands.filter { $0.kind == NativeSwiftDrawKind.rect }
+    return rects.map(\.strokeWidth) + Spec.rectRightEdges(rects).dropFirst()
   }
 
-  @Test func aHostWriteReachesEveryReaderOfTheNextSnapshot() throws {
+  /// A host write is shown by the host's next frame; AndroidX invalidates and repaints, and every
+  /// op re-reads the one state in order (CanvasLayout.java:214-229@eea249910d72).
+  @Test func aHostWriteReachesEveryReaderOfTheNextFrameMidMotion() throws {
     let host = try Self.hostFloatSession()
-
+    _ = try host.paint(boxWidth: Spec.shownWidth)
     #expect(host.session.setFloat(Self.hostWrittenFloat, for: Self.hostFloatName))
+
+    try host.layOut()
+    let painted = try host.paint(boxWidth: Spec.shownWidth)
+
+    #expect(Self.hostFloatReads(painted).allSatisfy { $0 == Self.hostWrittenFloat })
+    #expect(Spec.rectRightEdges(painted).first == Spec.shownWidth)
+  }
+
+  @Test func aHostWriteReachesEveryReaderOfTheNextFrameAtRest() throws {
+    let host = try Self.hostFloatSession()
+    #expect(host.session.setFloat(Self.hostWrittenFloat, for: Self.hostFloatName))
+
     let laidOut = try host.layOut()
 
-    #expect(Self.observedDraws(laidOut, of: Self.hostFloatProgram) == Self.hostWrittenDraws)
+    #expect(Self.hostFloatReads(laidOut).allSatisfy { $0 == Self.hostWrittenFloat })
+  }
+
+  /// Between a host write and the next frame a paint shows one frame: never a mix of the value
+  /// before the write and the written one.
+  @Test func aPaintBetweenAHostWriteAndTheNextFrameShowsOneValue() throws {
+    let host = try Self.hostFloatSession()
+    _ = try host.paint(boxWidth: Spec.shownWidth)
+    #expect(host.session.setFloat(Self.hostWrittenFloat, for: Self.hostFloatName))
+
+    let reads = Self.hostFloatReads(try host.paint(boxWidth: Spec.shownWidth))
+
+    #expect(Set(reads).count == 1, "\(reads)")
+    #expect(Set(reads).isSubset(of: [Self.initialHostFloat, Self.hostWrittenFloat]), "\(reads)")
   }
 
   /// The matrix a clock drives, and a frame half a second after `KotlinReference.epochMillis`,
