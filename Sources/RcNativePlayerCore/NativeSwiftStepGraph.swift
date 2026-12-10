@@ -13,15 +13,32 @@ struct ParsedStepGraph {
   let writers: [Int: [Int]]
   /// The steps reading each id in `inputIDs`, ascending.
   let readers: [Int: [Int]]
+  /// Whether each step is a `RUN_ACTION`, by position.
+  let isRunAction: [Bool]
 
-  /// The graph of `steps`. O(steps + reads).
+  /// The graph of `steps`, whose `RUN_ACTION` float writes evaluate `floatExpressions`. O(steps +
+  /// reads).
   init(
     steps: [ParsedResolutionStep], idLists: [Int: [Int]],
-    dataMaps: [Int: [String: (type: Int, valueID: Int)]]
+    dataMaps: [Int: [String: (type: Int, valueID: Int)]],
+    floatExpressions: [Int: ParsedFloatExpression]
   ) {
     inputIDs = steps.map { step in
       var inputIDs: [Int] = []
-      step.forEachInputID(idLists: idLists, dataMaps: dataMaps) { inputIDs.append($0) }
+      guard case .runAction(_, let actions) = step else {
+        step.forEachInputID(idLists: idLists, dataMaps: dataMaps) { inputIDs.append($0) }
+        return inputIDs
+      }
+      // A run evaluates the expression's words, not the value its step last wrote.
+      for action in actions {
+        if case .floatExpression(_, let expressionID) = action,
+          let expression = floatExpressions[expressionID]
+        {
+          inputIDs += expression.words.compactMap(NativeSwiftFloatExpression.referenceID)
+        } else {
+          action.forEachInputID { inputIDs.append($0) }
+        }
+      }
       return inputIDs
     }
     outputIDs = steps.map { step in
@@ -36,6 +53,11 @@ struct ParsedStepGraph {
     }
     writers = Self.positions(of: outputIDs)
     readers = Self.positions(of: inputIDs)
+    isRunAction = steps.map {
+      guard case .runAction = $0 else { return false }
+
+      return true
+    }
   }
 
   /// The positions listing each id in `idsByPosition`, ascending.
@@ -104,14 +126,16 @@ struct ParsedStepGraph {
   }
 
   /// The walk run before one wire-order run of the steps at `indices`, so a read before its id's
-  /// last write takes the settled value: those writers and theirs, cycles aside. O(steps + reads).
+  /// last write takes the settled value: those writers and theirs, cycles aside. A `RUN_ACTION` on
+  /// a cycle is a writer too: it runs once a frame however often a walk reaches it. O(steps +
+  /// reads).
   func settleWalk(of indices: [Int]) -> ParsedDependencyOrderWalk {
     let reads = PassReads(
       inputIDs: indices.map { inputIDs[$0] }, outputIDs: indices.map { outputIDs[$0] })
     var isMember = [Bool](repeating: false, count: indices.count)
     var pendingSteps: [Int] = []
     func include(_ step: Int) {
-      guard !reads.isCyclic[step], !isMember[step] else { return }
+      guard !reads.isCyclic[step] || isRunAction[indices[step]], !isMember[step] else { return }
       isMember[step] = true
       pendingSteps.append(step)
     }
