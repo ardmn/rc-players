@@ -284,18 +284,30 @@ extension NativeSwiftDocumentSession {
       guard runsFrameActions else { return }
       // Each rerun in the frame starts from the values before its first run, so it runs once a
       // frame, as AndroidX runs it once a paint.
-      if let before = valuesBeforeFrameActions[index] {
+      let finishedARun = valuesBeforeFrameActions[index] != nil
+      let before =
+        valuesBeforeFrameActions[index]
+        ?? {
+          var before: [(valueID: Int, values: TableValues)] = []
+          step.forEachOutputID { outputID, _ in
+            before.append((outputID, TableValues(of: outputID, in: self)))
+          }
+          return before
+        }()
+      func restoreBefore() {
         for (valueID, values) in before { values.store(at: valueID, in: self) }
-      } else {
-        var before: [(valueID: Int, values: TableValues)] = []
-        step.forEachOutputID { outputID, _ in
-          before.append((outputID, TableValues(of: outputID, in: self)))
-        }
-        valuesBeforeFrameActions[index] = before
       }
-      let events = try run(actions)
-      // Effects once per frame instant: the first walk's.
-      if lastRunActionFrameTime != frameTimeSeconds { pendingFrameEffects += events }
+      if finishedARun { restoreBefore() }
+      do {
+        let events = try run(actions)
+        // Effects once per frame instant: the first finished run's.
+        if !finishedARun { pendingFrameEffects += events }
+        valuesBeforeFrameActions[index] = before
+      } catch {
+        // A failed run leaves no writes, so the rerun that finishes counts as the first.
+        restoreBefore()
+        throw error
+      }
     }
   }
 

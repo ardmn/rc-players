@@ -99,7 +99,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Whether `RUN_ACTION` steps run: only during the first resolution of a host's frame instant.
   var runsFrameActions = false
   /// What each of `document.runActions` wrote over, as it was before the action's first run this
-  /// frame; nil before that run.
+  /// frame; nil until a run of it finishes.
   var valuesBeforeFrameActions: [[(valueID: Int, values: TableValues)]?] = []
   private var lastFrameEffectsTime: TimeInterval?
   var pendingFrameEffects: [NativeSwiftEvent] = []
