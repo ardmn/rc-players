@@ -75,6 +75,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var publishedComponentValues: [Float?]
   /// What each `componentPaintPlan` step read at its `recordedInputIDs` in the last resolution.
   var paintPlanReads: [[TableValues]]
+  /// Each `MatrixExpression` step's 4x4 value, as the last walk evaluated it (Kotlin
+  /// `matrixValues`).
+  var matrixValues: [Int: [Float]] = [:]
   /// Each `PaintData` step's paint as the last walk fixed it there (AndroidX `mOutArray`).
   var positionedPaints: [Result<ParsedPaint, any Error>?]
   /// Each draw step's command as the last walk resolved it at its wire position.
@@ -262,6 +265,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     lastMeasuredComponents = other.lastMeasuredComponents
     publishedComponentValues = other.publishedComponentValues
     paintPlanReads = other.paintPlanReads
+    matrixValues = other.matrixValues
     positionedPaints = other.positionedPaints
     positionedDraws = other.positionedDraws
     hostDensity = other.hostDensity
@@ -754,12 +758,14 @@ extension NativeSwiftDocumentSession {
     let integer: Int?
     let color: UInt32?
     let text: String?
+    let matrix: [Float]?
 
     init(of valueID: Int, in session: NativeSwiftDocumentSession) {
       float = session.floats[valueID]
       integer = session.integers[valueID]
       color = session.colors[valueID]
       text = session.texts[valueID]
+      matrix = session.matrixValues[valueID]
     }
 
     /// Puts these values back at `valueID`, unset where they were unset.
@@ -768,6 +774,7 @@ extension NativeSwiftDocumentSession {
       session.integers[valueID] = integer
       session.colors[valueID] = color
       session.texts[valueID] = text
+      session.matrixValues[valueID] = matrix
     }
   }
 }

@@ -58,7 +58,7 @@ import Testing
   enum StepKind: CaseIterable {
     case floatExpression, integerExpression, colorExpression, colorTheme, colorAttribute
     case imageSize, idLookup, dataMapLookup, text, textLength, timeAttribute, matrixVectorMath
-    case paintData, draw
+    case paintData, draw, matrixExpression, constant
 
     init(_ step: ParsedResolutionStep) {
       switch step {
@@ -76,6 +76,8 @@ import Testing
       case .matrixVectorMath: self = .matrixVectorMath
       case .paintData: self = .paintData
       case .draw: self = .draw
+      case .matrixExpression: self = .matrixExpression
+      case .constant: self = .constant
       }
     }
   }
@@ -320,6 +322,13 @@ import Testing
           document.multiply(matrixID, by: unitX, into: [firstOutputID, secondOutputID])
         },
         draws: { $0.drawRect(widthFrom: firstOutputID) }),
+      .constant: syntheticDocument(
+        values: { _ in },
+        draws: { canvas in
+          canvas.floatExpression(attributeID, [.variable(boxWidthID)])
+          canvas.floatConstant(attributeID, positionScale)
+          canvas.drawRect(widthFrom: attributeID)
+        }),
     ]
   }()
 

@@ -32,6 +32,9 @@ enum ParsedResolutionStep {
   case matrixVectorMath(ParsedMatrixVectorMath)
   case paintData(ParsedPaintDataStep)
   case draw(ParsedCanvasDraw)
+  /// `MatrixExpression`: its 4x4 value at its wire position, for the matrix's readers.
+  case matrixExpression(ParsedMatrixExpression)
+  case constant(ParsedCanvasConstant)
 
   /// A visitor over the ids the step writes; `isNumeric` is false for a colour or a text. A data-map
   /// lookup counts as numeric: only its entry, picked at run time, says which it writes.
@@ -49,6 +52,12 @@ enum ParsedResolutionStep {
     case .timeAttribute(let attribute): body(attribute.outputID, true)
     case .matrixVectorMath(let operation):
       for outputID in operation.outputIDs { body(outputID, true) }
+    case .matrixExpression(let expression): body(expression.id, false)
+    case .constant(let constant):
+      switch constant {
+      case .float, .integer: body(constant.id, true)
+      case .color, .text: body(constant.id, false)
+      }
     // Their results are the session's `positionedPaints` and `positionedDraws`, not values.
     case .paintData, .draw: break
     }
@@ -56,8 +65,8 @@ enum ParsedResolutionStep {
 
   /// A visitor over the value ids the step reads as `applyStepAtShownSizes` runs it.
   func forEachInputID(
-    idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression],
-    dataMaps: [Int: [String: (type: Int, valueID: Int)]], _ body: (Int) -> Void
+    idLists: [Int: [Int]], dataMaps: [Int: [String: (type: Int, valueID: Int)]],
+    _ body: (Int) -> Void
   ) {
     func words(_ floatWords: [UInt32]) {
       for floatWord in floatWords {
@@ -103,11 +112,12 @@ enum ParsedResolutionStep {
     case .textLength(let length): body(length.textID)
     case .matrixVectorMath(let operation):
       words(operation.inputWords)
-      if let matrix = matrices[operation.matrixID] { words(matrix.words) }
-    case .paintData(let step): step.paint.forEachReference(matrices: matrices, body)
+      body(operation.matrixID)
+    case .matrixExpression(let expression): words(expression.words)
+    case .paintData(let step): step.paint.forEachReference(body)
     case .draw(let draw): draw.node.commands[draw.command].forEachDrawInput(body)
     // A time attribute reads longs and the clock, which no step writes.
-    case .colorTheme, .imageSize, .timeAttribute: break
+    case .colorTheme, .imageSize, .timeAttribute, .constant: break
     }
   }
 
@@ -134,151 +144,6 @@ enum ParsedResolutionStep {
         lastWriterIndex[id].map { $0 >= index } ?? false
       }
     }
-  }
-}
-
-/// What `paintCommands` reruns at shown sizes, as AndroidX re-evaluates only dirty operations
-/// (eea249910d72 CoreDocument.java:2298-2308).
-struct ParsedComponentPaintPlan {
-  /// The positions in `resolutionSteps`, in wire order, of the steps writing an id that both a
-  /// ComponentValue reaches and a canvas reads through steps, of `nodes`' draws, and of the
-  /// PaintData steps reading a reached id or after a replayed one; empty when no canvas reads one.
-  let stepIndices: [Int]
-  /// The steps at `stepIndices`.
-  let steps: [ParsedResolutionStep]
-  /// For each of `steps`, the inputs neither a ComponentValue nor an earlier plan step writes:
-  /// the frame records their values where the step reads them, and the pass feeds them back.
-  let recordedInputIDs: [[Int]]
-  /// The recorded inputs no plan step writes, restored before the canvases resolve.
-  let inputOnlyIDs: [Int]
-  /// The canvases whose commands read a reached value.
-  let nodes: [ParsedNode]
-  /// The component ids of `nodes`.
-  let nodeIDs: Set<Int>
-  /// The ids the bindings and the steps write, so the pass restores only those.
-  let writtenIDs: [Int]
-
-  /// The plan for `canvases`, whose commands read `canvasInputIDs`; `stepInputIDs` lists each
-  /// step's `forEachInputID`. O(steps + reads).
-  init(
-    componentValues: [ParsedComponentValue], steps allSteps: [ParsedResolutionStep],
-    stepInputIDs: [[Int]], reaching reached: Set<Int>, canvases nodes: [ParsedNode],
-    canvasInputIDs: Set<Int>
-  ) {
-    self.nodes = nodes
-    nodeIDs = Set(nodes.map(\.componentID))
-    guard !nodes.isEmpty else {
-      (stepIndices, steps, recordedInputIDs, inputOnlyIDs, writtenIDs) = ([], [], [], [], [])
-      return
-    }
-    let readByCanvases = Self.closure(
-      of: canvasInputIDs, through: Self.writers(of: allSteps), reading: stepInputIDs)
-    let canvases = Set(nodes.map(ObjectIdentifier.init))
-    // A PaintData step is replayed when it reads a moved value or builds on a replayed one.
-    var replayedPaintData: Set<Int> = []
-    stepIndices = allSteps.indices.filter { index in
-      switch allSteps[index] {
-      case .draw(let draw): return canvases.contains(ObjectIdentifier(draw.node))
-      case .paintData(let step):
-        let replayed =
-          stepInputIDs[index].contains(where: reached.contains)
-          || step.previous.map(replayedPaintData.contains) ?? false
-        if replayed { replayedPaintData.insert(step.ordinal) }
-        return replayed
-      default:
-        var feedsACanvas = false
-        allSteps[index].forEachOutputID { outputID, _ in
-          let movesARead = reached.contains(outputID) && readByCanvases.contains(outputID)
-          feedsACanvas = feedsACanvas || movesARead
-        }
-        return feedsACanvas
-      }
-    }
-    steps = stepIndices.map { allSteps[$0] }
-    var written = Set(componentValues.map(\.valueID))
-    // The ids a replayed step wrote last: a later step the pass skips writes over the replay.
-    var replayedLast = written
-    var recorded: [[Int]] = []
-    var nextPlanPosition = 0
-    for (stepIndex, step) in allSteps.enumerated() {
-      let isReplayed =
-        nextPlanPosition < stepIndices.count && stepIndices[nextPlanPosition] == stepIndex
-      if isReplayed {
-        recorded.append(Array(Set(stepInputIDs[stepIndex]).subtracting(replayedLast)))
-        nextPlanPosition += 1
-      }
-      step.forEachOutputID { outputID, _ in
-        if isReplayed {
-          written.insert(outputID)
-          replayedLast.insert(outputID)
-        } else {
-          replayedLast.remove(outputID)
-        }
-      }
-    }
-    recordedInputIDs = recorded
-    inputOnlyIDs = Array(Set(recorded.joined()).subtracting(written))
-    writtenIDs = Array(written)
-  }
-
-  /// Each step's `forEachInputID`, by position. O(steps + reads).
-  static func inputIDs(
-    of steps: [ParsedResolutionStep], idLists: [Int: [Int]],
-    matrices: [Int: ParsedMatrixExpression], dataMaps: [Int: [String: (type: Int, valueID: Int)]]
-  ) -> [[Int]] {
-    steps.map { step in
-      var inputIDs: [Int] = []
-      step.forEachInputID(idLists: idLists, matrices: matrices, dataMaps: dataMaps) {
-        inputIDs.append($0)
-      }
-      return inputIDs
-    }
-  }
-
-  /// The ids a ComponentValue moves: its own, and the outputs of every step reading a moved id.
-  /// O(steps + reads).
-  static func reachedValueIDs(
-    componentValues: [ParsedComponentValue], steps: [ParsedResolutionStep],
-    stepInputIDs: [[Int]]
-  ) -> Set<Int> {
-    var readersByInputID: [Int: [Int]] = [:]
-    for (index, inputIDs) in stepInputIDs.enumerated() {
-      for inputID in inputIDs { readersByInputID[inputID, default: []].append(index) }
-    }
-    let readersOutputs = readersByInputID.mapValues { readers in
-      readers.flatMap { reader in
-        var outputIDs: [Int] = []
-        steps[reader].forEachOutputID { outputID, _ in outputIDs.append(outputID) }
-        return outputIDs
-      }
-    }
-    return closure(of: Set(componentValues.map(\.valueID)), through: readersOutputs)
-  }
-
-  /// The step positions writing each id.
-  private static func writers(of steps: [ParsedResolutionStep]) -> [Int: [Int]] {
-    steps.indices.reduce(into: [:]) { writers, index in
-      steps[index].forEachOutputID { outputID, _ in writers[outputID, default: []].append(index) }
-    }
-  }
-
-  /// `seeds` and every id that a writer of an id in the result reads.
-  private static func closure(
-    of seeds: Set<Int>, through writers: [Int: [Int]], reading stepInputIDs: [[Int]]
-  ) -> Set<Int> {
-    closure(of: seeds, through: writers.mapValues { $0.flatMap { stepInputIDs[$0] } })
-  }
-
-  /// `seeds` and every id `next` gives for an id in the result. O(ids + edges).
-  private static func closure(of seeds: Set<Int>, through next: [Int: [Int]]) -> Set<Int> {
-    var result = seeds
-    var pendingIDs = Array(seeds)
-    while let valueID = pendingIDs.popLast() {
-      for nextID in next[valueID] ?? [] where result.insert(nextID).inserted {
-        pendingIDs.append(nextID)
-      }
-    }
-    return result
   }
 }
 
@@ -378,6 +243,8 @@ struct ParsedDocument {
   /// Whether a float expression reads a number it or a later step writes, so the first resolution
   /// may fail until the steps rerun (see `resolveFrame`).
   let floatExpressionsReadForward: Bool
+  /// `ParsedResolutionStep.forwardChainDepth`: a frame walks the steps this many times more.
+  let canvasForwardChainDepth: Int
   /// Whether a layout word reads a component-value output, so writing one invalidates subtree
   /// estimates (see `publishComponentValues`).
   let layoutReadsComponentValues: Bool

@@ -3,9 +3,9 @@ import Foundation
 extension NativeSwiftDocumentSession {
   // MARK: - Resolution (`RcPlayerState.beginFrame` + `applyLayoutContentStateOperations`)
 
-  /// Every step once in wire order, as Kotlin: a step reading a later step's output sees the last
-  /// resolution's value. O(steps + expression words); rerun once when a component value moved or
-  /// a step failed waiting on one or on a later step.
+  /// Every step in wire order, as Kotlin: a step reading a later step's output sees the last
+  /// walk's value. O(steps + expression words) per walk; rerun when a component value moved or a
+  /// step failed waiting, and `canvasForwardChainDepth` more times so canvas reads settle.
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize],
@@ -26,10 +26,12 @@ extension NativeSwiftDocumentSession {
       stepFailedWaiting = true
     }
     // A settle pass, as Kotlin's `RcSettledLayout` runs on first layout, on any frame where a
-    // component value moved or a step failed waiting.
+    // component value moved or a step failed waiting; the first walk counts when none did.
     let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
-    if componentValueMoved || stepFailedWaiting {
-      try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues)
+    let depth = document.canvasForwardChainDepth
+    let settleWalks = componentValueMoved || stepFailedWaiting ? depth + 1 : depth
+    if settleWalks > 0 {
+      try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues, walks: settleWalks)
     }
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
   }
@@ -45,9 +47,12 @@ extension NativeSwiftDocumentSession {
     if advanceParticles(timeSeconds: timeSeconds) { try reapplyResolutionSteps() }
   }
 
-  /// Every step again at the same instant, without `beginFrame`, as Kotlin's settle pass does.
-  func reapplyResolutionSteps(resolveAnimatedValues: Bool = true) throws {
-    try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues) { throw $0 }
+  /// Every step again `walks` times at the same instant, without `beginFrame`, as Kotlin's settle
+  /// pass does; by default enough walks for canvas reads of later writers to settle.
+  func reapplyResolutionSteps(resolveAnimatedValues: Bool = true, walks: Int? = nil) throws {
+    for _ in 0..<(walks ?? document.canvasForwardChainDepth + 1) {
+      try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues) { throw $0 }
+    }
   }
 
   /// Every step once in wire order, a failing one handed to `onFailure`. Before a paint plan step
@@ -187,9 +192,14 @@ extension NativeSwiftDocumentSession {
         guard var paint = try step.previous.flatMap({ positionedPaints[$0] })?.get() else {
           return step.paint
         }
-        try NativeSwiftDocumentDecoder.applyPaint(step.words, to: &paint, offset: step.offset)
+        try ParsedPaint.apply(bundle: step.words, to: &paint, offset: step.offset)
         return paint
-      }.map { $0.fixed(values: floats, colors: colors, matrices: document.matrixExpressions) }
+      }.map { $0.fixed(values: floats, colors: colors, matrices: matrixValues) }
+    case .matrixExpression(let expression):
+      matrixValues[expression.id] = NativeSwiftMatrixExpression.evaluate4x4(
+        expression, values: floats)
+    case .constant(let constant):
+      applyCanvasConstant(constant)
     case .draw(let draw):
       positionedDraws[draw.ordinal] = Result {
         try draw.node.commands[draw.command].resolve(
@@ -366,8 +376,31 @@ extension NativeSwiftDocumentSession {
       let v = constant.values
       return [v[0], v[1], 0, v[2], v[3], v[4], 0, v[5], v[6], v[7], v[8], 0, 0, 0, 0, 1]
     }
-    return document.matrixExpressions[id].flatMap {
-      NativeSwiftMatrixExpression.evaluate4x4($0, values: values)
+    // A matrix declared in a function body is no step: it is evaluated where it is read.
+    return matrixValues[id]
+      ?? document.matrixExpressions[id].flatMap {
+        NativeSwiftMatrixExpression.evaluate4x4($0, values: values)
+      }
+  }
+
+  /// A data constant in canvas content, re-applied as AndroidX's `apply` does each paint, unless a
+  /// host or an action has written the id since.
+  private func applyCanvasConstant(_ constant: ParsedCanvasConstant) {
+    switch constant {
+    case .float(let id, let value):
+      guard !writtenFloatIDs.contains(id), !overriddenFloats.contains(id) else { return }
+      writeFloatViews(variableID: id, value: value)
+    case .integer(let id, let value):
+      guard !writtenIntegerAndTextIDs.contains(id), !overriddenIntegers.contains(id) else {
+        return
+      }
+      setInteger(id, value)
+    case .color(let id, let argb):
+      guard !hostSetColors.contains(id) else { return }
+      colors[id] = argb
+    case .text(let id, let text):
+      guard !writtenIntegerAndTextIDs.contains(id), textOverrides[id] == nil else { return }
+      writeText(textID: id, text: text)
     }
   }
 
