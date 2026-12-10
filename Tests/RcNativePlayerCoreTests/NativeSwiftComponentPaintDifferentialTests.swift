@@ -58,7 +58,7 @@ import Testing
   enum StepKind: CaseIterable {
     case floatExpression, integerExpression, colorExpression, colorTheme, colorAttribute
     case imageSize, idLookup, dataMapLookup, text, textLength, timeAttribute, matrixVectorMath
-    case paintData, draw, matrixExpression, constant
+    case paintData, draw, matrixExpression, constant, runAction
 
     init(_ step: ParsedResolutionStep) {
       switch step {
@@ -78,6 +78,7 @@ import Testing
       case .draw: self = .draw
       case .matrixExpression: self = .matrixExpression
       case .constant: self = .constant
+      case .runAction: self = .runAction
       }
     }
   }
@@ -327,6 +328,15 @@ import Testing
         draws: { canvas in
           canvas.floatExpression(attributeID, [.variable(boxWidthID)])
           canvas.floatConstant(attributeID, positionScale)
+          canvas.drawRect(widthFrom: attributeID)
+        }),
+      .runAction: syntheticDocument(
+        values: { document in
+          document.floatExpression(
+            positionID, [.variable(boxWidthID), .literal(positionScale), .divide])
+        },
+        draws: { canvas in
+          canvas.runAction { $0.setFloat(attributeID, toExpression: positionID) }
           canvas.drawRect(widthFrom: attributeID)
         }),
       // A draw is a step only when a later step writes what it reads.
