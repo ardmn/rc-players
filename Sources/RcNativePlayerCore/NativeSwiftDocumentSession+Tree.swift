@@ -312,17 +312,22 @@ extension NativeSwiftDocumentSession {
     _ commandIndex: Int, of node: ParsedNode, values: [Int: Float],
     colors resolvedColors: [Int: UInt32]
   ) throws -> NativeSwiftDrawCommandSnapshot {
-    let fixedPaint = try fixedPaint(of: node.commands[commandIndex])?.get()
+    let fixedPaint = try fixedPaint(ofCommand: commandIndex, of: node)?.get()
     return try node.commands[commandIndex].resolve(
       values: values, integers: integers, colors: resolvedColors, texts: texts,
       matrices: document.matrixExpressions, fixedPaint: fixedPaint)
   }
 
-  /// The paint a draw step draws with: its `PaintData` step's; nil for the paint in place, which a
-  /// draw before every `PaintData` takes, as AndroidX resets its paint each frame
-  /// (eea249910d72 AndroidRemoteContext.java:148, RemoteComposeView.java:1353).
-  private func fixedPaint(of command: ParsedDrawCommand) -> Result<ParsedPaint, any Error>? {
-    guard command.drawStepOrdinal != nil, let ordinal = command.paintDataOrdinal else { return nil }
+  /// The paint the draw step of `node`'s command at `commandIndex` draws with: its `PaintData`
+  /// step's; nil for the paint in place, which a draw before every `PaintData` takes, as AndroidX
+  /// resets its paint each frame (eea249910d72 AndroidRemoteContext.java:148,
+  /// RemoteComposeView.java:1353). An index, not the command, which an argument would copy.
+  private func fixedPaint(
+    ofCommand commandIndex: Int, of node: ParsedNode
+  ) -> Result<ParsedPaint, any Error>? {
+    guard node.commands[commandIndex].drawStepOrdinal != nil,
+      let ordinal = node.commands[commandIndex].paintDataOrdinal
+    else { return nil }
     return framePaints[ordinal]
   }
 
