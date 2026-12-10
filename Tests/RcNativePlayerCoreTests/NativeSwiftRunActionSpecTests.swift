@@ -763,36 +763,54 @@ import Testing
   static let overwritingTextID = 481
   static let textBeforeTheRunAction = "a"
   static let textTheRunActionWrites = "x"
+  /// `divisorQuotient := dividend / (divisor - 1)`, its copy, the divisor at a good value, and
+  /// the expression a run action writes to the divisor to divide by zero.
+  static let divisorID = 482
+  static let divisorQuotientID = 483
+  static let divisorQuotientCopyID = 484
+  static let zeroingDivisorID = 485
+  static let goodDivisor: Float = 2
+  static let zeroingDivisor: Float = 1
 
-  /// A canvas whose run action copies `overwritingTextID` into `overwrittenTextID`, then copies
-  /// `quotient`, and draws the overwritten text; a particle system the host can step.
-  static let runActionOverwritingATextThenDividingDocument = SizeAnimationPaintSpec.document(
-    values: { document in
-      document.text(id: overwrittenTextID, textBeforeTheRunAction)
-      document.text(id: overwritingTextID, textTheRunActionWrites)
-      quotientValues(document)
-      steppableParticles(document)
-    },
-    canvas: { canvas in
-      canvas.runAction { actions in
-        actions.setText(into: overwrittenTextID, fromTextAt: overwritingTextID)
-        actions.setFloat(quotientCopyID, toExpression: quotientID)
-      }
-      canvas.drawText(overwrittenTextID)
-    })
+  /// A canvas whose run action copies `overwritingTextID` into `overwrittenTextID`, sets the
+  /// divisor to divide by zero and copies the quotient; a particle system the host can step.
+  static let runActionOverwritingATextThenDividingByZeroDocument =
+    SizeAnimationPaintSpec.document(
+      values: { document in
+        document.floatConstant(divisorID, goodDivisor)
+        document.floatExpression(zeroingDivisorID, [.literal(zeroingDivisor)])
+        document.floatExpression(
+          divisorQuotientID,
+          [.literal(dividend), .variable(divisorID), .literal(1), .subtract, .divide])
+        document.floatConstant(divisorQuotientCopyID, unwrittenMarker)
+        document.text(id: overwrittenTextID, textBeforeTheRunAction)
+        document.text(id: overwritingTextID, textTheRunActionWrites)
+        steppableParticles(document)
+      },
+      canvas: { canvas in
+        canvas.runAction { actions in
+          actions.setText(into: overwrittenTextID, fromTextAt: overwritingTextID)
+          actions.setFloat(divisorID, toExpression: zeroingDivisorID)
+          actions.setFloat(divisorQuotientCopyID, toExpression: divisorQuotientID)
+        }
+        canvas.drawText(overwrittenTextID)
+      })
 
-  /// A failed frame leaves none of its run action's writes, and a particle snapshot after it,
-  /// which runs no run action, reads the text as it was: AndroidX runs a run action whole, in
-  /// paint (RunActionOperation.java:80-98@eea249910d72). The snapshot's own result is not the
-  /// rule: it resolves the same division by zero.
+  /// A particle snapshot after a failed frame runs no run action and reads the text unwritten:
+  /// AndroidX runs a run action whole (RunActionOperation.java:80-98@eea249910d72).
   @Test func aParticleSnapshotAfterAFailedFrameReadsTheTextBeforeTheRunAction() throws {
     let session = try NativeSwiftDocumentSession.open(
-      data: Self.runActionOverwritingATextThenDividingDocument)
-    Self.failedFrame(session)
+      data: Self.runActionOverwritingATextThenDividingByZeroDocument)
+    #expect(throws: (any Error).self) {
+      try Self.frame(session, boxWidth: SizeAnimationPaintSpec.laidOutWidth)
+    }
 
-    _ = try? session.particleSnapshot(id: Self.particleSystemID, timeSeconds: 0)
+    let particles = try session.particleSnapshot(id: Self.particleSystemID, timeSeconds: 0)
 
-    #expect(session.currentValues().texts[Self.overwrittenTextID] == Self.textBeforeTheRunAction)
+    #expect(particles != nil)
+    let values = session.currentValues()
+    #expect(values.floats[Self.divisorID] == Self.goodDivisor)
+    #expect(values.texts[Self.overwrittenTextID] == Self.textBeforeTheRunAction)
   }
 
   /// A host call between the frame at time 0 and the paint.
