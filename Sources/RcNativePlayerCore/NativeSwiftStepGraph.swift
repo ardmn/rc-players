@@ -152,8 +152,9 @@ struct ParsedStepGraph {
   }
 
   /// The walk run before one wire-order run of the steps at `indices`, so a read before its id's
-  /// last write takes the settled value: those writers and theirs, cycles aside. A `RUN_ACTION` on
-  /// a cycle is a writer too: it runs once a frame however often a walk reaches it. O(steps +
+  /// last write takes the settled value: those writers and theirs, cycles aside. A `RUN_ACTION`
+  /// reading only itself (a counter) is a writer too, as it runs once a frame however often a walk
+  /// reaches it; one sharing a cycle runs at its document position, as AndroidX runs it. O(steps +
   /// reads).
   func settleWalk(of indices: [Int]) -> ParsedDependencyOrderWalk {
     let reads = PassReads(
@@ -161,7 +162,8 @@ struct ParsedStepGraph {
     var isMember = [Bool](repeating: false, count: indices.count)
     var pendingSteps: [Int] = []
     func include(_ step: Int) {
-      guard !reads.isCyclic[step] || isRunAction[indices[step]], !isMember[step] else { return }
+      let isCounter = isRunAction[indices[step]] && !reads.sharesACycle[step]
+      guard !reads.isCyclic[step] || isCounter, !isMember[step] else { return }
       isMember[step] = true
       pendingSteps.append(step)
     }
@@ -204,6 +206,8 @@ private struct PassReads {
   let reads: [[Read]]
   /// Whether each step is on a read cycle: `c = c + 1`, or `r = s + 1; s = r + 1`.
   let isCyclic: [Bool]
+  /// Whether each step is on a read cycle with another step: `r = s + 1; s = r + 1`.
+  let sharesACycle: [Bool]
   /// Every step, each after the writers its reads see unless they share a cycle.
   let writersFirstOrder: [Int]
 
@@ -223,7 +227,7 @@ private struct PassReads {
       }
     }
     (self.outputIDs, writers) = (outputIDs, writersByID)
-    (isCyclic, writersFirstOrder) = Self.components(reads)
+    (isCyclic, sharesACycle, writersFirstOrder) = Self.components(reads)
   }
 
   /// The members in `writersFirstOrder`, so one walk leaves each value as walks in wire order
@@ -279,15 +283,18 @@ private struct PassReads {
     return low
   }
 
-  /// Per step, whether it is on a read cycle, and the steps in the order Tarjan's strongly
-  /// connected components finish, which puts writers before their readers. Iterative, O(steps +
-  /// reads).
-  private static func components(_ reads: [[Read]]) -> (isCyclic: [Bool], order: [Int]) {
+  /// Per step, whether it is on a read cycle and whether another step shares it, and the steps in
+  /// the order Tarjan's strongly connected components finish, which puts writers before their
+  /// readers. Iterative, O(steps + reads).
+  private static func components(
+    _ reads: [[Read]]
+  ) -> (isCyclic: [Bool], sharesACycle: [Bool], order: [Int]) {
     let unvisited = -1
     var visitOrder = [Int](repeating: unvisited, count: reads.count)
     var lowLink = visitOrder
     var onStack = [Bool](repeating: false, count: reads.count)
     var isCyclic = onStack
+    var sharesACycle = onStack
     var stack: [Int] = []
     var order: [Int] = []
     order.reserveCapacity(reads.count)
@@ -320,14 +327,17 @@ private struct PassReads {
             onStack[member] = false
             order.append(member)
           }
-          let componentIsCyclic =
-            order.count - firstMember > 1 || reads[step].contains { $0.writer == step }
-          for member in order[firstMember...] { isCyclic[member] = componentIsCyclic }
+          let hasOtherMembers = order.count - firstMember > 1
+          let componentIsCyclic = hasOtherMembers || reads[step].contains { $0.writer == step }
+          for member in order[firstMember...] {
+            isCyclic[member] = componentIsCyclic
+            sharesACycle[member] = hasOtherMembers
+          }
         }
         if let parent = frames.last?.step { lowLink[parent] = min(lowLink[parent], lowLink[step]) }
       }
     }
-    return (isCyclic, order)
+    return (isCyclic, sharesACycle, order)
   }
 }
 
