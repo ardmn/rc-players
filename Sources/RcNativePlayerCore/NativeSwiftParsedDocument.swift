@@ -127,7 +127,9 @@ enum ParsedResolutionStep {
     case .matrixVectorMath(let operation):
       words(operation.inputWords)
       body(operation.matrixID)
-    case .matrixExpression(let expression): words(expression.words)
+    case .matrixExpression(let expression):
+      // A matrix operator is NaN-encoded past the float operators, so it would read as an id.
+      words(expression.words.filter { NativeSwiftMatrixExpression.referenceID(word: $0) != nil })
     case .paintData(let step): step.paint.forEachReference(body)
     case .draw(let draw): draw.node.commands[draw.commandIndex].forEachDrawInput(body)
     // An expression action evaluates the expression at its id, so it reads after that id's writer.
