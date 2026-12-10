@@ -369,10 +369,8 @@ import Testing
       })
   }
 
-  /// A frame that resolves its run action again to settle a forward read keeps one run's writes:
-  /// the counter steps once, as on AndroidX's one paint (RunActionOperation.java:79-98), and the
-  /// copy holds the settled width ("Chains settle, no lag",
-  /// rc-players-canvas-wire-order-design.md).
+  /// A frame settling a forward read steps the counter once, as one AndroidX paint does
+  /// (RunActionOperation.java:79-98), and copies the settled width (wire-order design, Rev. 3).
   @Test func aFrameResolvedTwiceKeepsOneRunOfItsRunAction() throws {
     let frames = try Self.runActionWithAForwardReadSession()
 
