@@ -235,14 +235,14 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     .writeFromWidth(register: otherRegister, scale: unitScale, offset: offsets[0]),
   ]
 
-  private static func counterSession() throws -> Spec.HostFrames {
+  private static func counterSession(_ program: [Step] = counterProgram) throws -> Spec.HostFrames {
     try Spec.laidOutSession(
       values: { document in
         writeValues(document)
         document.floatConstant(counterID, 0)
       },
       canvas: { canvas in
-        for step in counterProgram { write(step, into: canvas) }
+        for step in program { write(step, into: canvas) }
       })
   }
 
@@ -298,6 +298,34 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
         from: earlier, to: later, earlierChain: Self.settledChainEdge,
         laterChain: Self.settledChainEdge),
       "\(earlier) then \(later)")
+  }
+
+  /// `draw c; c = c + 1`, then a draw of `c` that shows the step. At rest AndroidX steps once a
+  /// frame and the first draw shows `c` before the step (golden canvasInLayout-selfCounter-none-
+  /// drawBefore frames 1-5 and 23-28, one below drawAfter's). R40: the same mid-motion.
+  private static let counterReadBeforeItsStep: [Step] = [
+    .read(register: counterID),
+    .writeFromRegister(register: counterID, source: counterID, offset: counterStep),
+    .read(register: counterID),
+  ]
+
+  /// Whether each frame drew the counter, then the counter one step on, and each frame's first
+  /// draw is one step past the previous frame's.
+  private static func stepsOncePerFrameAfterItsDraw(_ frames: [[Float]]) -> Bool {
+    let drawnBeforeTheStep = frames.compactMap(\.first)
+    return frames.allSatisfy { $0.count == 2 && $0[1] - $0[0] == counterStep }
+      && zip(drawnBeforeTheStep, drawnBeforeTheStep.dropFirst()).allSatisfy {
+        $1 - $0 == counterStep
+      }
+  }
+
+  @Test func aCounterDrawnBeforeItsStepStepsOncePerFrameMidMotionAndOnLanding() throws {
+    let host = try Self.counterSession(Self.counterReadBeforeItsStep)
+    let midMotion = try [1, 2].map { try Self.frameEdges(host, frame: $0, midMotion: true) }
+
+    let landing = try Self.frameEdges(host, frame: 3, midMotion: false)
+
+    #expect(Self.stepsOncePerFrameAfterItsDraw(midMotion + [landing]), "\(midMotion), \(landing)")
   }
 
   /// A forward cycle `r = s + 1; s = r + 1` after a draw of `r`. AndroidX has no cycle guard and
