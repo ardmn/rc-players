@@ -8,6 +8,7 @@ extension NativeSwiftDocumentSession {
     (!document.needsWallClockRefresh || wallClock == nil)
       && (wallClock == nil || document.timeAttributes.isEmpty)
       && !document.needsContinuousFrames
+      && !lastWalkMovedAValue
       && !document.hasMarquee
       && document.impulses.isEmpty
       && document.particleOperations.isEmpty
@@ -286,17 +287,52 @@ extension NativeSwiftDocumentSession {
       visibilityTransition: visibilityTransition)
   }
 
-  /// `node`'s draw commands resolved with the frame's values and colours, less those an impulse
-  /// gates off.
+  /// `node`'s draw commands as the last paint pass resolved their draw steps; one without a step
+  /// (a function body's) with `values` and `colors`. Less those an impulse gates off.
+  /// `movingFrameDraws` takes the steps' commands out of `frameDraws` rather than copying them.
   func resolvedPaintCommands(
-    of node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32]
+    of node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32],
+    movingFrameDraws: Bool = false
   ) throws -> [NativeSwiftDrawCommandSnapshot] {
-    try node.commands.compactMap { command -> NativeSwiftDrawCommandSnapshot? in
-      guard impulseAllows(command.impulseGate) else { return nil }
-      return try command.resolve(
-        values: values, integers: integers, colors: resolvedColors, texts: texts,
-        matrices: document.matrixExpressions)
+    // Reserved, as compactMap's growth would copy every snapshot already resolved.
+    var commands: [NativeSwiftDrawCommandSnapshot] = []
+    commands.reserveCapacity(node.commands.count)
+    // Indices, not the commands: reading a field of `node.commands[index]` copies no command.
+    for index in node.commands.indices where impulseAllows(node.commands[index].impulseGate) {
+      if let ordinal = node.commands[index].drawStepOrdinal,
+        let resolved = movingFrameDraws ? frameDraws[ordinal].take() : frameDraws[ordinal]
+      {
+        commands.append(try resolved.get())
+      } else {
+        commands.append(
+          try resolvedDrawCommand(index, of: node, values: values, colors: resolvedColors))
+      }
     }
+    return commands
+  }
+
+  /// `node`'s command at `commandIndex` with `values` and `colors`, drawn with the paint its
+  /// `PaintData` step fixed in `framePaints`.
+  func resolvedDrawCommand(
+    _ commandIndex: Int, of node: ParsedNode, values: [Int: Float],
+    colors resolvedColors: [Int: UInt32]
+  ) throws -> NativeSwiftDrawCommandSnapshot {
+    let fixedPaint = try fixedPaint(ofCommand: commandIndex, of: node)?.get()
+    return try node.commands[commandIndex].resolve(
+      values: values, integers: integers, colors: resolvedColors, texts: texts,
+      matrices: document.matrixExpressions, fixedPaint: fixedPaint)
+  }
+
+  /// The paint the draw step of `node`'s command at `commandIndex` (not the command: it would copy)
+  /// draws with: its `PaintData` step's; nil for the paint in place, as AndroidX resets its paint
+  /// each frame (eea249910d72 AndroidRemoteContext.java:148, RemoteComposeView.java:1353).
+  private func fixedPaint(
+    ofCommand commandIndex: Int, of node: ParsedNode
+  ) -> Result<ParsedPaint, any Error>? {
+    guard node.commands[commandIndex].drawStepOrdinal != nil,
+      let ordinal = node.commands[commandIndex].paintDataOrdinal
+    else { return nil }
+    return framePaints[ordinal]
   }
 
   /// A component's `LayoutComputeOperation` with the frame's values and lists its body reads, so a

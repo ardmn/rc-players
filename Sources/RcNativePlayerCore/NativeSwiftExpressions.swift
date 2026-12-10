@@ -470,6 +470,11 @@ enum NativeSwiftMatrixExpression {
     return payload
   }
 
+  /// Whether `expression` reads a variable, not only literals and operators.
+  static func readsValues(_ expression: ParsedMatrixExpression) -> Bool {
+    expression.words.contains { referenceID(word: $0) != nil }
+  }
+
   static func evaluate4x4(_ expression: ParsedMatrixExpression, values: [Int: Float]) -> [Float]? {
     var matrices = [[Float]](repeating: identity, count: 10)
     var index = 0
@@ -565,10 +570,13 @@ enum NativeSwiftMatrixExpression {
   }
 
   static func evaluate(_ expression: ParsedMatrixExpression, values: [Int: Float]) -> [Float]? {
-    guard let matrix = evaluate4x4(expression, values: values) else { return nil }
-    // `MatrixAccess.to3x3`: a 4x4 collapses to the Android 3x3 layout, which is
-    // [scaleX, skewX, translateX, skewY, scaleY, translateY, persp0, persp1, persp2].
-    return [
+    evaluate4x4(expression, values: values).map(collapsedTo3x3)
+  }
+
+  /// `MatrixAccess.to3x3`: a 4x4 collapses to the Android 3x3 layout, which is
+  /// [scaleX, skewX, translateX, skewY, scaleY, translateY, persp0, persp1, persp2].
+  static func collapsedTo3x3(_ matrix: [Float]) -> [Float] {
+    [
       matrix[0], matrix[1], matrix[3],
       matrix[4], matrix[5], matrix[7],
       matrix[8], matrix[9], matrix[15],

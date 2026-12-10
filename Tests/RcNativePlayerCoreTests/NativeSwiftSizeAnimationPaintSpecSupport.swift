@@ -25,36 +25,65 @@ enum SizeAnimationPaintSpec {
   static func laidOutSession(
     values: (Writer) -> Void, canvas draws: (Writer) -> Void,
     besideTheCanvas beside: (Writer) -> Void = { _ in }
-  ) throws -> NativeSwiftDocumentSession {
-    let session = try NativeSwiftDocumentSession.open(
-      data: ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
-        document.componentWidth(of: boxID, into: widthID)
-        values(document)
-        document.root { root in
-          root.box(componentID: boxID)
-          root.canvas(componentID: canvasID, draws)
-          beside(root)
-        }
-      })
-    _ = try session.snapshot(measuredComponents: box(width: laidOutWidth))
-    return session
+  ) throws -> HostFrames {
+    try HostFrames(
+      session: NativeSwiftDocumentSession.open(
+        data: document(values: values, canvas: draws, besideTheCanvas: beside)))
   }
 
-  /// The commands `componentID` draws when the frame shows the box `width` wide, as a host draws
-  /// them: the paint pass's commands, else the laid-out ones.
-  static func hostPaint(
-    _ session: NativeSwiftDocumentSession, of componentID: Int = canvasID, boxWidth width: Float
-  ) throws -> [NativeSwiftDrawCommandSnapshot] {
-    let painted = try session.paintCommands(shownComponents: box(width: width))
-    return try painted[componentID] ?? laidOutCommands(session, of: componentID)
+  /// The document `laidOutSession` opens, before any layout.
+  static func document(
+    values: (Writer) -> Void, canvas draws: (Writer) -> Void,
+    besideTheCanvas beside: (Writer) -> Void = { _ in }
+  ) -> Data {
+    ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+      document.componentWidth(of: boxID, into: widthID)
+      values(document)
+      document.root { root in
+        root.box(componentID: boxID)
+        root.canvas(componentID: canvasID, draws)
+        beside(root)
+      }
+    }
   }
 
-  /// The commands `componentID` draws in a layout of `session` at the laid-out width.
-  static func laidOutCommands(
-    _ session: NativeSwiftDocumentSession, of componentID: Int = canvasID
-  ) throws -> [NativeSwiftDrawCommandSnapshot] {
-    let snapshot = try session.snapshot(measuredComponents: box(width: laidOutWidth))
-    return try #require(node(componentID, in: snapshot.root)).commands
+  /// A session as a host drives it: each layout is a new frame, and a paint that replays nothing
+  /// for a component draws the current frame's commands, never a new snapshot.
+  final class HostFrames {
+    let session: NativeSwiftDocumentSession
+    /// The snapshot of the frame the host shows.
+    private(set) var frame: NativeSwiftDocumentSnapshot
+
+    init(session: NativeSwiftDocumentSession) throws {
+      self.session = session
+      frame = try session.snapshot(measuredComponents: box(width: laidOutWidth))
+    }
+
+    /// Lays the box out `laidOutWidth` wide for a new frame; returns what `componentID` draws.
+    @discardableResult
+    func layOut(
+      of componentID: Int = canvasID, timeSeconds: TimeInterval = 0,
+      wallClock: NativeSwiftWallClock? = nil
+    ) throws -> [NativeSwiftDrawCommandSnapshot] {
+      frame = try session.snapshot(
+        timeSeconds: timeSeconds, wallClock: wallClock,
+        measuredComponents: box(width: laidOutWidth))
+      return try commands(of: componentID)
+    }
+
+    /// What `componentID` draws in the current frame with the box shown `width` wide: the paint
+    /// pass's commands, else the frame's laid-out ones.
+    func paint(
+      of componentID: Int = canvasID, boxWidth width: Float
+    ) throws -> [NativeSwiftDrawCommandSnapshot] {
+      let painted = try session.paintCommands(shownComponents: box(width: width))
+      return try painted[componentID] ?? commands(of: componentID)
+    }
+
+    /// What `componentID` draws in the current frame's layout.
+    func commands(of componentID: Int = canvasID) throws -> [NativeSwiftDrawCommandSnapshot] {
+      try #require(node(componentID, in: frame.root)).commands
+    }
   }
 
   static func node(_ componentID: Int, in root: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot?
@@ -117,5 +146,21 @@ extension Writer {
     self.width(.literal(width))
     self.height(.literal(height))
     closeContainer()
+  }
+
+  /// `FloatFunctionDefine` of one argument: `functionID`, `argumentID`, then `body`.
+  func floatFunction(_ functionID: Int, argumentID: Int, _ body: (Writer) -> Void) {
+    let argumentCount = 1
+    container(body) {
+      $0.u8(NativeSwiftWireOpcode.functionDefine).int(functionID).int(argumentCount)
+        .int(argumentID)
+    }
+  }
+
+  /// `ImageAttribute`: the width of the bitmap at `bitmapID`, with no arguments.
+  func imageWidth(_ outputID: Int, of bitmapID: Int) {
+    let noArguments = 0
+    u8(NativeSwiftWireOpcode.attributeImage).int(outputID).int(bitmapID)
+      .u16(NativeSwiftImageAttributeType.width).u16(noArguments)
   }
 }

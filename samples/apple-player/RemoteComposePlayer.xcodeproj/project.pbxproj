@@ -86,6 +86,8 @@
 		10000000000000000000006A /* NativeSwiftFontSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000006A /* NativeSwiftFontSettings.swift */; };
 		10000000000000000000004B /* NativeSwiftPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000004B /* NativeSwiftPaths.swift */; };
 		10000000000000000000004C /* NativeSwiftPaint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000004C /* NativeSwiftPaint.swift */; };
+		100000000000000000000239 /* NativeSwiftStepGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000239 /* NativeSwiftStepGraph.swift */; };
+		1000000000000000000002C1 /* NativeSwiftComponentPaintPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000002C1 /* NativeSwiftComponentPaintPlan.swift */; };
 		10000000000000000000004D /* NativeSwiftDocumentDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000004D /* NativeSwiftDocumentDecoder.swift */; };
 		100000000000000000000021 /* RemoteComposeDownloadableFonts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000024 /* RemoteComposeDownloadableFonts.swift */; };
 		100000000000000000000022 /* NativeDensityPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000025 /* NativeDensityPolicy.swift */; };
@@ -203,6 +205,8 @@
 		20000000000000000000006A /* NativeSwiftFontSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftFontSettings.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftFontSettings.swift"; sourceTree = "<group>"; };
 		20000000000000000000004B /* NativeSwiftPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftPaths.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftPaths.swift"; sourceTree = "<group>"; };
 		20000000000000000000004C /* NativeSwiftPaint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftPaint.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftPaint.swift"; sourceTree = "<group>"; };
+		200000000000000000000239 /* NativeSwiftStepGraph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftStepGraph.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftStepGraph.swift"; sourceTree = "<group>"; };
+		2000000000000000000002C1 /* NativeSwiftComponentPaintPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftComponentPaintPlan.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftComponentPaintPlan.swift"; sourceTree = "<group>"; };
 		20000000000000000000004D /* NativeSwiftDocumentDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftDocumentDecoder.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentDecoder.swift"; sourceTree = "<group>"; };
 		200000000000000000000024 /* RemoteComposeDownloadableFonts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RemoteComposeDownloadableFonts.swift; path = "../../Sources/RcPlayerAppleFonts/RemoteComposeDownloadableFonts.swift"; sourceTree = "<group>"; };
 		200000000000000000000027 /* RemoteComposeFontVariation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RemoteComposeFontVariation.swift; path = "../../Sources/RcPlayerAppleFonts/RemoteComposeFontVariation.swift"; sourceTree = "<group>"; };
@@ -361,6 +365,8 @@
 				20000000000000000000006A /* NativeSwiftFontSettings.swift */,
 				20000000000000000000004B /* NativeSwiftPaths.swift */,
 				20000000000000000000004C /* NativeSwiftPaint.swift */,
+				200000000000000000000239 /* NativeSwiftStepGraph.swift */,
+				2000000000000000000002C1 /* NativeSwiftComponentPaintPlan.swift */,
 				20000000000000000000004D /* NativeSwiftDocumentDecoder.swift */,
 				200000000000000000000019 /* NativeAccessibilityPolicy.swift */,
 				20000000000000000000001A /* NativeFrameTiming.swift */,
@@ -543,6 +549,8 @@
 				10000000000000000000006A /* NativeSwiftFontSettings.swift in Sources */,
 				10000000000000000000004B /* NativeSwiftPaths.swift in Sources */,
 				10000000000000000000004C /* NativeSwiftPaint.swift in Sources */,
+				100000000000000000000239 /* NativeSwiftStepGraph.swift in Sources */,
+				1000000000000000000002C1 /* NativeSwiftComponentPaintPlan.swift in Sources */,
 				10000000000000000000004D /* NativeSwiftDocumentDecoder.swift in Sources */,
 				100000000000000000000021 /* RemoteComposeDownloadableFonts.swift in Sources */,
 				100000000000000000000024 /* RemoteComposeFontVariation.swift in Sources */,

@@ -3,19 +3,26 @@ import Foundation
 extension NativeSwiftDocumentSession {
   // MARK: - Resolution (`RcPlayerState.beginFrame` + `applyLayoutContentStateOperations`)
 
-  /// Every step once in wire order, as Kotlin: a step reading a later step's output sees the last
-  /// resolution's value. O(steps + expression words); rerun once when a component value moved or
-  /// a step failed waiting on one or on a later step.
+  /// AndroidX `CoreDocument.paint` (eea249910d72 :2403-2489): every step once in wire order, rerun
+  /// when a component value moved or a step failed waiting, then the paint on a copy. The only
+  /// code that starts a walk.
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize],
-    resolveAnimatedValues: Bool = true
+    resolveAnimatedValues: Bool = true, runsDocument: Bool = false
   ) throws {
     frameTimeSeconds = timeSeconds
     frameWallClock = wallClock
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     resolvedFrameTime = nil
+    // A second resolution of one instant (a snapshot, then a probe) leaves `RUN_ACTION` alone.
+    runsFrameActions = runsDocument && lastRunActionFrameTime != timeSeconds
+    if runsFrameActions, !document.runActions.isEmpty {
+      pendingFrameEffects.removeAll()
+      valuesBeforeFrameActions = Array(repeating: nil, count: document.runActions.count)
+    }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
+    let valuesBeforeTheWalk = document.readsALaterWrite ? ValueTables(of: self) : nil
     // A step reading an unmeasured component or a later step's output can divide by zero; it
     // keeps its last value, and the rerun throws if it still fails.
     let bindsComponentValues = !document.componentValues.isEmpty
@@ -25,53 +32,124 @@ extension NativeSwiftDocumentSession {
       guard mayWait else { throw error }
       stepFailedWaiting = true
     }
-    // A settle pass, as Kotlin's `RcSettledLayout` runs on first layout, on any frame where a
-    // component value moved or a step failed waiting.
+    if runsFrameActions { lastRunActionFrameTime = timeSeconds }
+    // A settle pass, as Kotlin's `RcSettledLayout` runs on first layout; after it, a moved
+    // component value reruns only its readers, as AndroidX re-applies the dirty operations.
+    let isFirstLayout = publishedComponentValues.contains(nil)
     let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
-    if componentValueMoved || stepFailedWaiting {
+    if isFirstLayout && componentValueMoved || stepFailedWaiting {
       try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues)
+    } else if componentValueMoved {
+      for index in document.componentValueReaders {
+        try applyStep(document.resolutionSteps[index], resolveAnimatedValues: resolveAnimatedValues)
+      }
     }
+    if runsDocument, advanceParticles(timeSeconds: timeSeconds) { try reapplyResolutionSteps() }
+    lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != ValueTables(of: self) } ?? false
+    paintAtLaidOutSizes()
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
   }
 
-  /// Resolves, then runs `RUN_ACTION` bodies and particles, each followed by a step rerun so
-  /// derived values are this frame's: up to four times the steps' cost per frame.
-  func resolveFrameAndRunDocument(
-    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?
-  ) throws {
-    try resolveFrame(
-      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: lastMeasuredComponents)
-    if try runFrameActions(timeSeconds: timeSeconds) { try reapplyResolutionSteps() }
-    if advanceParticles(timeSeconds: timeSeconds) { try reapplyResolutionSteps() }
-  }
-
-  /// Every step again at the same instant, without `beginFrame`, as Kotlin's settle pass does.
-  func reapplyResolutionSteps(resolveAnimatedValues: Bool = true) throws {
-    try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues) { throw $0 }
-  }
-
-  /// Every step once in wire order, a failing one handed to `onFailure`. Before a paint plan step
-  /// runs, records what it reads, so `paintCommands` replays it with those operands.
-  private func applyResolutionSteps(
-    resolveAnimatedValues: Bool, onFailure: (any Error) throws -> Void
-  ) rethrows {
-    let paintPlanStepIndices = document.componentPaintPlan.stepIndices
-    var planOrdinal = 0
-    // A counter, not `enumerated()`, which measured 7% slower on 1000 steps.
-    var index = 0
+  /// AndroidX's load-time DATA pass (eea249910d72 CoreDocument.java:1596-1621): every step once in
+  /// wire order except paint operations, which do nothing outside PAINT mode
+  /// (PaintOperation.java:33). A step that fails keeps its value, as the first frame reruns it.
+  func applyDataPass() {
     for step in document.resolutionSteps {
-      defer { index += 1 }
-      if planOrdinal < paintPlanStepIndices.count, paintPlanStepIndices[planOrdinal] == index {
-        paintPlanReads[planOrdinal] = document.componentPaintPlan.recordedInputIDs[planOrdinal]
-          .map { TableValues(of: $0, in: self) }
-        planOrdinal += 1
+      switch step {
+      case .draw, .paintData, .imageSize, .colorAttribute, .timeAttribute, .runAction: continue
+      default: try? applyStep(step, resolveAnimatedValues: false)
       }
+    }
+  }
+
+  /// Every step again at the same instant, without `beginFrame`, as Kotlin's settle pass does. A
+  /// walk outside a frame leaves the frame's paint recordings alone.
+  func reapplyResolutionSteps(resolveAnimatedValues: Bool = true, isFrameWalk: Bool = true) throws {
+    try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues, records: isFrameWalk) {
+      throw $0
+    }
+  }
+
+  /// Every step once in wire order but canvas draws and `PaintData`, which `paintAtLaidOutSizes`
+  /// resolves, taking the paint plan's `recordings` for `paintCommands`.
+  private func applyResolutionSteps(
+    resolveAnimatedValues: Bool, records: Bool = true, onFailure: (any Error) throws -> Void
+  ) rethrows {
+    let recordings = records ? document.componentPaintPlan.recordings : []
+    var nextRecording = 0
+    let paintsAfterTheWalk = !document.drawsAtRoot
+    // Indices into a local array: a `for in` copies each step, 10% of a 1000-step walk.
+    let steps = document.resolutionSteps
+    func record(at index: Int) {
+      guard nextRecording < recordings.count, recordings[nextRecording].stepIndex == index else {
+        return
+      }
+      paintPassReads[nextRecording] = recordings[nextRecording].inputIDs
+        .map { TableValues(of: $0, in: self) }
+      nextRecording += 1
+    }
+    defer { record(at: steps.count) }
+    for index in steps.indices {
+      record(at: index)
+      if paintsAfterTheWalk, steps[index].isCanvasRead { continue }
       do {
-        try applyStep(step, resolveAnimatedValues: resolveAnimatedValues)
+        try applyStep(steps[index], resolveAnimatedValues: resolveAnimatedValues)
       } catch {
         try onFailure(error)
       }
     }
+  }
+
+  /// The frame's paint (draws in `frameDraws`): the canvas operations on a copy of the values.
+  private func paintAtLaidOutSizes() {
+    let plan = document.componentPaintPlan
+    guard !plan.canvasSteps.isEmpty else { return }
+    let scratch = PaintScratch(capturing: self, plan: plan)
+    defer { scratch.restore(into: self) }
+    for step in plan.canvasSteps { applyPaintStep(step) }
+  }
+
+  /// `walk`'s steps through `apply`, each reading the writes it sees in wire order: what runs in
+  /// wire order leave once nothing moves.
+  func applySettleWalk(_ walk: ParsedDependencyOrderWalk, apply: (Int) -> Void) {
+    guard !walk.steps.isEmpty else { return }
+    var keptWrites = [TableValues?](repeating: nil, count: walk.slotCount)
+    for step in walk.steps {
+      for (valueID, slot) in step.restoredReads { keptWrites[slot]?.store(at: valueID, in: self) }
+      apply(step.index)
+      for (valueID, slot) in step.keptWrites {
+        keptWrites[slot] = TableValues(of: valueID, in: self)
+      }
+    }
+    for (valueID, slot) in walk.restoredEnds { keptWrites[slot]?.store(at: valueID, in: self) }
+  }
+
+  /// `plan`'s shown-size step at `shownOrdinal`, reading the operands the frame recorded for it.
+  func applyShownSizeStep(at shownOrdinal: Int, of plan: ParsedComponentPaintPlan) {
+    let step = plan.shownSizeSteps[shownOrdinal]
+    guard let recording = plan.shownSizeRecordings[shownOrdinal] else {
+      applyPaintStep(step)
+      return
+    }
+    applyPaintStep(
+      step, reading: paintPassReads[recording], at: plan.recordings[recording].inputIDs)
+  }
+
+  /// A step of a paint pass, animations held still. A throw keeps the laid-out value: the frame ran
+  /// the step without one, so the shown size caused it, as Swift refuses a non-finite result
+  /// AndroidX stores.
+  func applyPaintStep(_ step: ParsedResolutionStep) {
+    try? applyStep(step, resolveAnimatedValues: false)
+  }
+
+  /// `step` reading `reads` at `inputIDs`, which then hold their values again.
+  func applyPaintStep(
+    _ step: ParsedResolutionStep, reading reads: [TableValues], at inputIDs: [Int]
+  ) {
+    let values = inputIDs.map { TableValues(of: $0, in: self) }
+    for (inputID, read) in zip(inputIDs, reads) { read.store(at: inputID, in: self) }
+    applyPaintStep(step)
+    for (inputID, value) in zip(inputIDs, values) { value.store(at: inputID, in: self) }
   }
 
   /// Called after any write the steps read (host, action, theme, density): both caches are stale.
@@ -148,6 +226,7 @@ extension NativeSwiftDocumentSession {
 
   /// `RcPlayerState.applyContentStateOperation`, except that a missing lookup target keeps the
   /// output and a text index clamps (Kotlin refuses both), and `THEME` markers scope nothing.
+  /// PaintData and draw steps write `framePaints` and `frameDraws`.
   func applyStep(_ step: ParsedResolutionStep, resolveAnimatedValues: Bool = true) throws {
     switch step {
     case .floatExpression(let expression):
@@ -182,6 +261,39 @@ extension NativeSwiftDocumentSession {
       applyTimeAttribute(attribute)
     case .matrixVectorMath(let operation):
       applyMatrixVectorMath(operation)
+    case .paintData(let step):
+      framePaints[step.ordinal] = Result {
+        guard var paint = try step.previous.flatMap({ framePaints[$0] })?.get() else {
+          return step.paint
+        }
+        try ParsedPaint.apply(bundle: step.words, to: &paint, offset: step.offset)
+        return paint
+      }.map { $0.fixed(values: floats, colors: colors, matrices: matrixValues) }
+    case .matrixExpression(let expression):
+      matrixValues[expression.id] = NativeSwiftMatrixExpression.evaluate4x4(
+        expression, values: floats)
+    case .constant(let constant):
+      applyCanvasConstant(constant)
+    case .draw(let draw):
+      frameDraws[draw.ordinal] = Result {
+        try resolvedDrawCommand(draw.commandIndex, of: draw.node, values: floats, colors: colors)
+      }
+    case .runAction(let index, let actions):
+      guard runsFrameActions else { return }
+      // Each rerun in the frame starts from the values before its first run, so it runs once a
+      // frame, as AndroidX runs it once a paint.
+      if let before = valuesBeforeFrameActions[index] {
+        for (valueID, values) in before { values.store(at: valueID, in: self) }
+      } else {
+        var before: [(valueID: Int, values: TableValues)] = []
+        step.forEachOutputID { outputID, _ in
+          before.append((outputID, TableValues(of: outputID, in: self)))
+        }
+        valuesBeforeFrameActions[index] = before
+      }
+      let events = try run(actions)
+      // Effects once per frame instant: the first walk's.
+      if lastRunActionFrameTime != frameTimeSeconds { pendingFrameEffects += events }
     }
   }
 
@@ -207,13 +319,6 @@ extension NativeSwiftDocumentSession {
     guard !overriddenFloats.contains(expression.id) else { return }
     setFloat(
       expression.id, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
-  }
-
-  /// A step of `paintCommands`' pass, animations held still. A throw keeps the laid-out value: the
-  /// frame ran the step without one (`resolveFrame` rethrows a rerun's), so the shown size caused
-  /// it, as Swift refuses a non-finite result AndroidX stores.
-  func applyStepAtShownSizes(_ step: ParsedResolutionStep) {
-    try? applyStep(step, resolveAnimatedValues: false)
   }
 
   /// The value `expression` gives now, eased by its animation when it has one. Without
@@ -351,8 +456,29 @@ extension NativeSwiftDocumentSession {
       let v = constant.values
       return [v[0], v[1], 0, v[2], v[3], v[4], 0, v[5], v[6], v[7], v[8], 0, 0, 0, 0, 1]
     }
-    return document.matrixExpressions[id].flatMap {
-      NativeSwiftMatrixExpression.evaluate4x4($0, values: values)
+    // Read before its step first ran (a forward read on the first walk): evaluated here.
+    return matrixValues[id]
+      ?? document.matrixExpressions[id].flatMap {
+        NativeSwiftMatrixExpression.evaluate4x4($0, values: values)
+      }
+  }
+
+  /// A data constant in canvas content, re-applied as AndroidX's `apply` does each paint, unless a
+  /// host or an action has written the id since.
+  private func applyCanvasConstant(_ constant: ParsedCanvasConstant) {
+    switch constant {
+    case .float(let floatID, let constantValue):
+      guard !writtenFloatIDs.contains(floatID), !overriddenFloats.contains(floatID) else { return }
+      writeFloatViews(variableID: floatID, value: constantValue)
+    case .integer(let integerID, let constantValue):
+      guard !writtenIntegerAndTextIDs.contains(integerID), !overriddenIntegers.contains(integerID)
+      else { return }
+      setInteger(integerID, constantValue)
+    case .color(let colorID, let argb):
+      setColor(colorID, argb)
+    case .text(let textID, let text):
+      guard !writtenIntegerAndTextIDs.contains(textID), textOverrides[textID] == nil else { return }
+      writeText(textID: textID, text: text)
     }
   }
 

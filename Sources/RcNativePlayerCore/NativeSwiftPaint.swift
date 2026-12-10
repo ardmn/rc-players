@@ -85,10 +85,229 @@ struct ParsedPaint {
   /// The `MatrixAccess` id a `SHADER_MATRIX` field named, or nil when the field was cleared or
   /// never set. Applies to whichever shader the paint currently carries.
   var shaderMatrixID: Int?
+  /// The shader matrix a `PaintData` step fixed `shaderMatrixID` to, as the View and Kotlin
+  /// players read it at the PaintData (AndroidPaintContext.java:1081-1089, RcComposePlayer.kt:8405).
+  var fixedShaderMatrix: [Float]?
   /// How an image or texture is sampled: 0 none, 1 low, 2 medium, 3 high. Nil when the paint never
   /// said, which leaves the renderer's default in place.
   var filterQuality: Int?
   var textSize: UInt32 = Float(16).bitPattern
+}
+
+extension ParsedPaint {
+  /// Applies one `PaintData` bundle's words, read at byte `offset`, to `paint`.
+  static func apply(bundle words: [Int], to paint: inout ParsedPaint, offset: Int) throws {
+    var index = 0
+    while index < words.count {
+      let command = words[index]
+      index += 1
+      let encodedCommand = UInt32(bitPattern: Int32(command))
+      let type = Int(encodedCommand & 0xffff)
+      let highBits = Int(encodedCommand >> 16)
+      let argumentCount: Int
+      if type == NativeSwiftPaintCommand.gradient {
+        guard index < words.count else {
+          throw NativeSwiftCoreError.malformed(offset: offset, reason: "Truncated paint gradient")
+        }
+        let colorCount = words[index] & 0xff
+        guard (1...255).contains(colorCount), index + 1 + colorCount < words.count else {
+          throw NativeSwiftCoreError.malformed(offset: offset, reason: "Invalid paint gradient")
+        }
+        let stopCount = words[index + 1 + colorCount]
+        guard stopCount == 0 || stopCount == colorCount else {
+          throw NativeSwiftCoreError.malformed(
+            offset: offset, reason: "Invalid paint gradient stops")
+        }
+        argumentCount =
+          1 + colorCount + 1 + stopCount
+          + (highBits == NativeSwiftPaintGradientKind.linear
+            ? 5
+            : (highBits == NativeSwiftPaintGradientKind.radial ? 4 : 2))
+      } else {
+        switch type {
+        case NativeSwiftPaintCommand.textSize, NativeSwiftPaintCommand.color,
+          NativeSwiftPaintCommand.strokeWidth, NativeSwiftPaintCommand.shader,
+          NativeSwiftPaintCommand.alpha, NativeSwiftPaintCommand.colorFilter,
+          NativeSwiftPaintCommand.typeface, NativeSwiftPaintCommand.colorID,
+          NativeSwiftPaintCommand.colorFilterID, NativeSwiftPaintCommand.shaderMatrix,
+          NativeSwiftPaintCommand.strokeMiter, NativeSwiftPaintCommand.fallbackTypeface:
+          argumentCount = 1
+        case NativeSwiftPaintCommand.texture: argumentCount = 3
+        case NativeSwiftPaintCommand.strokeCap, NativeSwiftPaintCommand.style,
+          NativeSwiftPaintCommand.imageFilterQuality, NativeSwiftPaintCommand.antiAlias,
+          NativeSwiftPaintCommand.strokeJoin, NativeSwiftPaintCommand.filterBitmap,
+          NativeSwiftPaintCommand.blendMode, NativeSwiftPaintCommand.clearColorFilter:
+          argumentCount = 0
+        case NativeSwiftPaintCommand.fontAxis: argumentCount = highBits * 2
+        case NativeSwiftPaintCommand.pathEffect: argumentCount = highBits
+        default:
+          throw NativeSwiftCoreError.unsupported(
+            opcode: NativeSwiftWireOpcode.paintValues, offset: offset,
+            reason: "paint command \(type)")
+        }
+      }
+      guard index + argumentCount <= words.count else {
+        throw NativeSwiftCoreError.malformed(offset: offset, reason: "Truncated paint")
+      }
+      switch type {
+      case NativeSwiftPaintCommand.textSize:
+        paint.textSize = UInt32(bitPattern: Int32(words[index]))
+      case NativeSwiftPaintCommand.color:
+        paint.colorARGB = UInt32(bitPattern: Int32(words[index]))
+        paint.colorID = nil
+      case NativeSwiftPaintCommand.strokeWidth:
+        paint.strokeWidth = UInt32(bitPattern: Int32(words[index]))
+      case NativeSwiftPaintCommand.strokeCap:
+        paint.strokeCap = NativeSwiftStrokeCap(wireValue: highBits)
+      case NativeSwiftPaintCommand.style:
+        paint.isStroke = highBits == NativeSwiftPaintStyle.stroke
+      case NativeSwiftPaintCommand.alpha:
+        paint.alpha = UInt32(bitPattern: Int32(words[index]))
+      case NativeSwiftPaintCommand.strokeJoin:
+        paint.strokeJoin = NativeSwiftStrokeJoin(wireValue: highBits)
+      case NativeSwiftPaintCommand.blendMode:
+        paint.blendMode = NativeSwiftPaintBlendMode(wireValue: highBits)
+      case NativeSwiftPaintCommand.imageFilterQuality:
+        // Image filter quality: 0 none, 1 low, 2 medium, 3 high. Anything else is the reference's
+        // low fallback.
+        paint.filterQuality =
+          (NativeSwiftPaintFilterQuality.none...NativeSwiftPaintFilterQuality.high).contains(
+            highBits)
+          ? highBits : NativeSwiftPaintFilterQuality.low
+      case NativeSwiftPaintCommand.filterBitmap:
+        // The legacy filter-bitmap flag: non-zero asks for filtering, which is low quality.
+        paint.filterQuality =
+          highBits != 0 ? NativeSwiftPaintFilterQuality.low : NativeSwiftPaintFilterQuality.none
+      case NativeSwiftPaintCommand.colorID:
+        paint.colorID = words[index]
+      case NativeSwiftPaintCommand.colorFilter:
+        paint.colorFilterARGB = UInt32(bitPattern: Int32(words[index]))
+        paint.colorFilterID = nil
+        paint.colorFilterMode = NativeSwiftPaintBlendMode(wireValue: highBits)
+        paint.colorFilterOffset = offset
+      case NativeSwiftPaintCommand.colorFilterID:
+        paint.colorFilterID = words[index]
+        paint.colorFilterARGB = nil
+        paint.colorFilterMode = NativeSwiftPaintBlendMode(wireValue: highBits)
+        paint.colorFilterOffset = offset
+      case NativeSwiftPaintCommand.clearColorFilter:
+        paint.colorFilterARGB = nil
+        paint.colorFilterID = nil
+        paint.colorFilterMode = nil
+      case NativeSwiftPaintCommand.texture:
+        // A texture shader replaces whatever shader the paint carried, exactly as setting a
+        // gradient does; both fields used to persist together, and the renderer's texture branch
+        // then drew the texture a second time where the document asked for a gradient scrim.
+        paint.textureImageID = words[index]
+        paint.textureTileModeX = words[index + 1] & 0xf
+        paint.textureTileModeY = (words[index + 1] >> 16) & 0xf
+        paint.gradient = nil
+      case NativeSwiftPaintCommand.shaderMatrix:
+        // The local matrix of the shader currently installed: a NaN-encoded MatrixAccess id, or 0
+        // to clear it.
+        paint.shaderMatrixID = NativeSwiftMatrixExpression.referenceID(
+          word: UInt32(bitPattern: Int32(words[index])))
+        paint.fixedShaderMatrix = nil
+      case NativeSwiftPaintCommand.gradient:
+        // Meta (colour count, colour-ID register), colours, stop count, stops, coordinates, as
+        // `argumentCount` checked: linear 4 and a tile mode, radial 3 and one, sweep 2.
+        let meta = words[index]
+        let colorCount = meta & 0xff
+        let stopCount = words[index + 1 + colorCount]
+        let coordinateStart = index + 2 + colorCount + stopCount
+        let coordinateCount =
+          highBits == NativeSwiftPaintGradientKind.linear
+          ? 4
+          : (highBits == NativeSwiftPaintGradientKind.radial ? 3 : 2)
+        let floatWord = { (position: Int) in UInt32(bitPattern: Int32(words[position])) }
+        paint.gradient = ParsedGradient(
+          kind: highBits,
+          colorWords: Array(words[(index + 1)..<(index + 1 + colorCount)]),
+          colorRegister: (meta >> 16) & 0xffff,
+          stopWords: (0..<stopCount).map { floatWord(index + 2 + colorCount + $0) },
+          coordinateWords: (0..<coordinateCount).map { floatWord(coordinateStart + $0) },
+          // Only linear and radial reserve a tile-mode word in `argumentCount`; an unknown kind is
+          // sized like a sweep, so reading one past its coordinates would index past the words.
+          tileMode:
+            highBits == NativeSwiftPaintGradientKind.linear
+            || highBits == NativeSwiftPaintGradientKind.radial
+            ? words[coordinateStart + coordinateCount] : 0)
+        paint.textureImageID = nil
+        paint.textureTileModeX = 0
+        paint.textureTileModeY = 0
+      default: break
+      }
+      index += argumentCount
+    }
+  }
+
+  /// The paint with each reference handed to `float`, `color` or `shaderMatrix`, which return the
+  /// literal to fix it to, or nil to keep it. The one list of paint fields that hold references.
+  func mapReferences(
+    float: (_ id: Int) -> Float?, color: (_ id: Int) -> UInt32?,
+    shaderMatrix: (_ id: Int) -> [Float]?
+  ) -> ParsedPaint {
+    func fixed(_ floatWord: UInt32) -> UInt32 {
+      NativeSwiftFloatExpression.referenceID(floatWord).flatMap(float)?.bitPattern ?? floatWord
+    }
+    var mapped = self
+    mapped.textSize = fixed(textSize)
+    mapped.strokeWidth = fixed(strokeWidth)
+    mapped.alpha = fixed(alpha)
+    if let colorID, let literal = color(colorID) {
+      (mapped.colorARGB, mapped.colorID) = (literal, nil)
+    }
+    if let colorFilterID, let literal = color(colorFilterID) {
+      (mapped.colorFilterARGB, mapped.colorFilterID) = (literal, nil)
+    }
+    if var gradient {
+      gradient.stopWords = gradient.stopWords.map(fixed)
+      gradient.coordinateWords = gradient.coordinateWords.map(fixed)
+      for index in gradient.colorWords.indices
+      where index < ParsedGradient.maximumColorIDs && gradient.colorRegister & (1 << index) != 0 {
+        guard let literal = color(gradient.colorWords[index]) else { continue }
+        gradient.colorWords[index] = Int(Int32(bitPattern: literal))
+        gradient.colorRegister &= ~(1 << index)
+      }
+      mapped.gradient = gradient
+    }
+    if let shaderMatrixID, let matrix = shaderMatrix(shaderMatrixID) {
+      (mapped.fixedShaderMatrix, mapped.shaderMatrixID) = (matrix, nil)
+    }
+    return mapped
+  }
+
+  /// A visitor over the value ids the paint's fields read; a shader matrix is its own id.
+  func forEachReference(_ body: (Int) -> Void) {
+    _ = mapReferences(
+      float: { valueID in
+        body(valueID)
+        return nil
+      },
+      color: { colorID in
+        body(colorID)
+        return nil
+      },
+      shaderMatrix: { matrixID in
+        body(matrixID)
+        return nil
+      })
+  }
+
+  /// The paint with each reference replaced by its value now, as AndroidX
+  /// `PaintBundle.updateVariables` fixes a bundle (eea249910d72 PaintBundle.java:1521-1546). A NaN
+  /// stays a reference: as a literal its bits would read as one. `matrices` holds 4x4 values.
+  func fixed(
+    values: [Int: Float], colors: [Int: UInt32], matrices: [Int: [Float]]
+  ) -> ParsedPaint {
+    mapReferences(
+      float: { valueID in
+        let floatValue = values[valueID] ?? 0
+        return floatValue.isNaN ? nil : floatValue
+      },
+      color: { colors[$0] },
+      shaderMatrix: { matrices[$0].map(NativeSwiftMatrixExpression.collapsedTo3x3) })
+  }
 }
 
 /// Where a draw command reads values, so a reference added to a command is found in one place.
@@ -98,8 +317,14 @@ enum ParsedPaintInputSlot: CaseIterable {
 }
 
 extension ParsedDrawCommand {
-  /// A visitor over the value ids the command reads when it resolves, slot by slot.
-  func forEachPaintInput(matrices: [Int: ParsedMatrixExpression], _ body: (Int) -> Void) {
+  /// A visitor over the value ids the command reads when it resolves, its paint's included.
+  func forEachPaintInput(_ body: (Int) -> Void) {
+    forEachDrawInput(body)
+    paint.forEachReference(body)
+  }
+
+  /// A visitor over the value ids the command reads outside its paint, slot by slot.
+  func forEachDrawInput(_ body: (Int) -> Void) {
     func words(_ floatWords: [UInt32]) {
       for floatWord in floatWords {
         if let inputID = NativeSwiftFloatExpression.referenceID(floatWord) { body(inputID) }
@@ -112,19 +337,9 @@ extension ParsedDrawCommand {
     for slot in ParsedPaintInputSlot.allCases {
       switch slot {
       case .geometry: words(self.words)
-      case .paintScalars: words([paint.textSize, paint.strokeWidth, alphaWord ?? paint.alpha])
-      case .paintColors: [paint.colorID, paint.colorFilterID].compactMap { $0 }.forEach(body)
-      case .gradient:
-        guard let gradient = paint.gradient else { continue }
-        words(gradient.coordinateWords + gradient.stopWords)
-        for (index, word) in gradient.colorWords.enumerated()
-        where index < ParsedGradient.maximumColorIDs && gradient.colorRegister & (1 << index) != 0 {
-          body(word)
-        }
-      case .shaderMatrix:
-        if let matrixID = paint.shaderMatrixID, let matrix = matrices[matrixID] {
-          words(matrix.words)
-        }
+      case .paintScalars: if let alphaWord { words([alphaWord]) }
+      // The paint's own references: `ParsedPaint.forEachReference`.
+      case .paintColors, .gradient, .shaderMatrix: break
       case .path: _ = path?.references(where: visit)
       case .image:
         if let image { words(image.source + image.destination + [image.scaleFactor]) }

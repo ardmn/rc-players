@@ -30,6 +30,15 @@ enum ParsedResolutionStep {
   case textLength(ParsedTextLength)
   case timeAttribute(ParsedTimeAttribute)
   case matrixVectorMath(ParsedMatrixVectorMath)
+  // Boxed: a paint outsizes the value cases, and every walk copies each step.
+  indirect case paintData(ParsedPaintDataStep)
+  case draw(ParsedCanvasDraw)
+  /// `MatrixExpression`: its 4x4 value at its wire position, for the matrix's readers.
+  case matrixExpression(ParsedMatrixExpression)
+  case constant(ParsedCanvasConstant)
+  /// A `RUN_ACTION` body that follows a component, run where it stands on every paint
+  /// (eea249910d72 RunActionOperation.java:80-98); `index` is its place in `runActions`.
+  case runAction(index: Int, actions: [ParsedAction])
 
   /// A visitor over the ids the step writes; `isNumeric` is false for a colour or a text. A data-map
   /// lookup counts as numeric: only its entry, picked at run time, says which it writes.
@@ -47,13 +56,31 @@ enum ParsedResolutionStep {
     case .timeAttribute(let attribute): body(attribute.outputID, true)
     case .matrixVectorMath(let operation):
       for outputID in operation.outputIDs { body(outputID, true) }
+    case .matrixExpression(let expression): body(expression.id, false)
+    case .constant(let constant):
+      switch constant {
+      case .float, .integer: body(constant.valueID, true)
+      case .color, .text: body(constant.valueID, false)
+      }
+    case .runAction(_, let actions):
+      for action in actions {
+        switch action {
+        case .integerExpression(let targetID, _), .floatExpression(let targetID, _),
+          .integerValue(let targetID, _), .floatValue(let targetID, _):
+          body(targetID, true)
+        case .textValue(let targetID, _): body(targetID, false)
+        case .named, .hostAction, .hostMetadataAction, .haptic, .playSound: break
+        }
+      }
+    // Their results are the frame's `framePaints` and `frameDraws`, not values.
+    case .paintData, .draw: break
     }
   }
 
-  /// A visitor over the value ids the step reads as `applyStepAtShownSizes` runs it.
+  /// A visitor over the value ids the step reads when it runs.
   func forEachInputID(
-    idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression],
-    dataMaps: [Int: [String: (type: Int, valueID: Int)]], _ body: (Int) -> Void
+    idLists: [Int: [Int]], dataMaps: [Int: [String: (type: Int, valueID: Int)]],
+    _ body: (Int) -> Void
   ) {
     func words(_ floatWords: [UInt32]) {
       for floatWord in floatWords {
@@ -99,9 +126,25 @@ enum ParsedResolutionStep {
     case .textLength(let length): body(length.textID)
     case .matrixVectorMath(let operation):
       words(operation.inputWords)
-      if let matrix = matrices[operation.matrixID] { words(matrix.words) }
+      body(operation.matrixID)
+    case .matrixExpression(let expression):
+      // A matrix operator is NaN-encoded past the float operators, so it would read as an id.
+      words(expression.words.filter { NativeSwiftMatrixExpression.referenceID(word: $0) != nil })
+    case .paintData(let step): step.paint.forEachReference(body)
+    case .draw(let draw): draw.node.commands[draw.commandIndex].forEachDrawInput(body)
+    // An expression action evaluates the expression at its id, so it reads after that id's writer.
+    case .runAction(_, let actions):
+      for action in actions {
+        switch action {
+        case .floatValue(_, let valueWord): words([valueWord])
+        case .textValue(_, let textID): body(textID)
+        case .integerExpression(_, let expressionID), .floatExpression(_, let expressionID):
+          body(expressionID)
+        case .named, .integerValue, .hostAction, .hostMetadataAction, .haptic, .playSound: break
+        }
+      }
     // A time attribute reads longs and the clock, which no step writes.
-    case .colorTheme, .imageSize, .timeAttribute: break
+    case .colorTheme, .imageSize, .timeAttribute, .constant: break
     }
   }
 
@@ -129,121 +172,56 @@ enum ParsedResolutionStep {
       }
     }
   }
+
+  /// Whether the step is a canvas read: a draw or a `PaintData`.
+  var isCanvasRead: Bool {
+    switch self {
+    case .draw, .paintData: true
+    default: false
+    }
+  }
 }
 
-/// What `paintCommands` reruns at shown sizes, as AndroidX re-evaluates only dirty operations
-/// (eea249910d72 CoreDocument.java:2298-2308).
-struct ParsedComponentPaintPlan {
-  /// The positions in `resolutionSteps` of the steps writing an id that both a ComponentValue
-  /// reaches and a canvas reads through steps, in wire order; empty when no canvas reads one.
-  let stepIndices: [Int]
-  /// The steps at `stepIndices`.
-  let steps: [ParsedResolutionStep]
-  /// For each of `steps`, the inputs neither a ComponentValue nor an earlier plan step writes:
-  /// the frame records their values where the step reads them, and the pass feeds them back.
-  let recordedInputIDs: [[Int]]
-  /// The recorded inputs no plan step writes, restored before the canvases resolve.
-  let inputOnlyIDs: [Int]
-  /// The canvases whose commands read a reached value.
-  let nodes: [ParsedNode]
-  /// The component ids of `nodes`.
-  let nodeIDs: Set<Int>
-  /// The ids the bindings and the steps write, so the pass restores only those.
-  let writtenIDs: [Int]
+/// A `PaintData` outside a function body as a resolution step: AndroidX `PaintBundle`'s
+/// `updateVariables` then `apply` (eea249910d72 PaintBundle.java:1521-1546 and :198-204), so each
+/// field it sets keeps the value its references had here.
+struct ParsedPaintDataStep {
+  /// Its index in the session's `framePaints`.
+  let ordinal: Int
+  /// The bundle's words, applied over the paint `previous` fixed.
+  let words: [Int]
+  /// The bundle's byte offset, for errors.
+  let offset: Int
+  /// The ordinal of the `PaintData` step before it; nil over the default paint.
+  let previous: Int?
+  /// The bundle applied to the default paint: the fields it sets, and so the ids it reads.
+  let paint: ParsedPaint
+}
 
-  /// The plan for `canvases`, whose commands read `canvasInputIDs`; `stepInputIDs` lists each
-  /// step's `forEachInputID`. O(steps + reads).
-  init(
-    componentValues: [ParsedComponentValue], steps allSteps: [ParsedResolutionStep],
-    stepInputIDs: [[Int]], reaching reached: Set<Int>, canvases nodes: [ParsedNode],
-    canvasInputIDs: Set<Int>
-  ) {
-    self.nodes = nodes
-    nodeIDs = Set(nodes.map(\.componentID))
-    guard !nodes.isEmpty else {
-      (stepIndices, steps, recordedInputIDs, inputOnlyIDs, writtenIDs) = ([], [], [], [], [])
-      return
-    }
-    let readByCanvases = Self.closure(
-      of: canvasInputIDs, through: Self.writers(of: allSteps), reading: stepInputIDs)
-    stepIndices = allSteps.indices.filter { index in
-      var feedsACanvas = false
-      allSteps[index].forEachOutputID { outputID, _ in
-        let movesARead = reached.contains(outputID) && readByCanvases.contains(outputID)
-        feedsACanvas = feedsACanvas || movesARead
-      }
-      return feedsACanvas
-    }
-    steps = stepIndices.map { allSteps[$0] }
-    var written = Set(componentValues.map(\.valueID))
-    var recorded: [[Int]] = []
-    for (stepIndex, step) in zip(stepIndices, steps) {
-      recorded.append(Array(Set(stepInputIDs[stepIndex]).subtracting(written)))
-      step.forEachOutputID { outputID, _ in written.insert(outputID) }
-    }
-    recordedInputIDs = recorded
-    inputOnlyIDs = Array(Set(recorded.joined()).subtracting(written))
-    writtenIDs = Array(written)
-  }
+/// A draw outside a function body as a resolution step: AndroidX applies it after the operations
+/// before it in wire order (eea249910d72 CanvasLayout.java:214-229).
+struct ParsedCanvasDraw {
+  /// Its index in the session's `frameDraws`.
+  let ordinal: Int
+  let node: ParsedNode
+  /// Its index in `node.commands`.
+  let commandIndex: Int
+}
 
-  /// Each step's `forEachInputID`, by position. O(steps + reads).
-  static func inputIDs(
-    of steps: [ParsedResolutionStep], idLists: [Int: [Int]],
-    matrices: [Int: ParsedMatrixExpression], dataMaps: [Int: [String: (type: Int, valueID: Int)]]
-  ) -> [[Int]] {
-    steps.map { step in
-      var inputIDs: [Int] = []
-      step.forEachInputID(idLists: idLists, matrices: matrices, dataMaps: dataMaps) {
-        inputIDs.append($0)
-      }
-      return inputIDs
-    }
-  }
+/// A data constant inside canvas content, which AndroidX re-applies before the operations after it
+/// on every paint (CanvasLayout.java:214-229), unlike a top-level one, loaded once.
+enum ParsedCanvasConstant {
+  case float(id: Int, value: Float)
+  case integer(id: Int, value: Int)
+  case color(id: Int, argb: UInt32)
+  case text(id: Int, text: String)
 
-  /// The ids a ComponentValue moves: its own, and the outputs of every step reading a moved id.
-  /// O(steps + reads).
-  static func reachedValueIDs(
-    componentValues: [ParsedComponentValue], steps: [ParsedResolutionStep],
-    stepInputIDs: [[Int]]
-  ) -> Set<Int> {
-    var readersByInputID: [Int: [Int]] = [:]
-    for (index, inputIDs) in stepInputIDs.enumerated() {
-      for inputID in inputIDs { readersByInputID[inputID, default: []].append(index) }
+  var valueID: Int {
+    switch self {
+    case .float(let constantID, _), .integer(let constantID, _), .color(let constantID, _),
+      .text(let constantID, _):
+      constantID
     }
-    let readersOutputs = readersByInputID.mapValues { readers in
-      readers.flatMap { reader in
-        var outputIDs: [Int] = []
-        steps[reader].forEachOutputID { outputID, _ in outputIDs.append(outputID) }
-        return outputIDs
-      }
-    }
-    return closure(of: Set(componentValues.map(\.valueID)), through: readersOutputs)
-  }
-
-  /// The step positions writing each id.
-  private static func writers(of steps: [ParsedResolutionStep]) -> [Int: [Int]] {
-    steps.indices.reduce(into: [:]) { writers, index in
-      steps[index].forEachOutputID { outputID, _ in writers[outputID, default: []].append(index) }
-    }
-  }
-
-  /// `seeds` and every id that a writer of an id in the result reads.
-  private static func closure(
-    of seeds: Set<Int>, through writers: [Int: [Int]], reading stepInputIDs: [[Int]]
-  ) -> Set<Int> {
-    closure(of: seeds, through: writers.mapValues { $0.flatMap { stepInputIDs[$0] } })
-  }
-
-  /// `seeds` and every id `next` gives for an id in the result. O(ids + edges).
-  private static func closure(of seeds: Set<Int>, through next: [Int: [Int]]) -> Set<Int> {
-    var result = seeds
-    var pendingIDs = Array(seeds)
-    while let valueID = pendingIDs.popLast() {
-      for nextID in next[valueID] ?? [] where result.insert(nextID).inserted {
-        pendingIDs.append(nextID)
-      }
-    }
-    return result
   }
 }
 
@@ -288,6 +266,8 @@ struct ParsedDocument {
   let dataMaps: [Int: [String: (type: Int, valueID: Int)]]
   let matrixConstants: [Int: NativeSwiftMatrixSnapshot]
   let matrixExpressions: [Int: ParsedMatrixExpression]
+  /// The 4x4 values of the top-level `MatrixExpression`s that read no variable, loaded once.
+  let loadedMatrixValues: [Int: [Float]]
   let animationSpecs: [Int: NativeSwiftAnimationSpec]
   let animationSpecOrder: [Int]
   let pathIDs: Set<Int>
@@ -343,11 +323,21 @@ struct ParsedDocument {
   /// Whether a float expression reads a number it or a later step writes, so the first resolution
   /// may fail until the steps rerun (see `resolveFrame`).
   let floatExpressionsReadForward: Bool
+  /// Whether a step reads an id it or a later step writes last, so a walk can move a value with
+  /// no input moved.
+  let readsALaterWrite: Bool
+  /// The positions of the steps reading a ComponentValue, directly or through steps, in wire order.
+  let componentValueReaders: [Int]
+  /// How many `PaintData` and draw steps `resolutionSteps` holds.
+  let paintDataStepCount: Int
+  let drawStepCount: Int
   /// Whether a layout word reads a component-value output, so writing one invalidates subtree
   /// estimates (see `publishComponentValues`).
   let layoutReadsComponentValues: Bool
   /// What `paintCommands` reruns and repaints when a component shows another size.
   let componentPaintPlan: ParsedComponentPaintPlan
+  /// Whether the document draws at its top level, with no root layout.
+  let drawsAtRoot: Bool
 }
 
 struct ParsedDynamicFloatList {
@@ -617,6 +607,11 @@ struct ParsedDrawCommand {
   /// the whole document has decoded, so the decoder settles it then with
   /// `markComponentGeometry(_:)` rather than every frame rebuilding the set and the word list.
   private(set) var usesComponentGeometry = false
+  /// The ordinal of its `ParsedResolutionStep.draw`, nil in a function body; set at decode end.
+  var drawStepOrdinal: Int?
+  /// The ordinal of the `PaintData` step whose paint it draws with; nil for the paint in place (a
+  /// function body's, or the reset paint before any `PaintData`). Set at decode end.
+  var paintDataOrdinal: Int?
   let kind: Int
   let words: [UInt32]
   /// Literal geometry never depends on a frame's expression table. Keeping the decoded floats
@@ -683,9 +678,27 @@ struct ParsedDrawCommand {
       || (path?.sourceReferences(where: componentValueIDs.contains) ?? false)
   }
 
+  /// The command with `values`, drawn with `fixedPaint` when a `PaintData` step fixed one.
   func resolve(
     values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: [Int: String],
-    matrices: [Int: ParsedMatrixExpression]
+    matrices: [Int: ParsedMatrixExpression], fixedPaint: ParsedPaint? = nil
+  ) throws
+    -> NativeSwiftDrawCommandSnapshot
+  {
+    // Branches, not `fixedPaint ?? paint`, which copies the paint: 10% of a small canvas's paint.
+    if let fixedPaint {
+      return try resolve(
+        values: values, integers: integers, colors: colors, texts: texts, matrices: matrices,
+        drawnWith: fixedPaint)
+    }
+    return try resolve(
+      values: values, integers: integers, colors: colors, texts: texts, matrices: matrices,
+      drawnWith: paint)
+  }
+
+  private func resolve(
+    values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: [Int: String],
+    matrices: [Int: ParsedMatrixExpression], drawnWith paint: ParsedPaint
   ) throws
     -> NativeSwiftDrawCommandSnapshot
   {
@@ -694,11 +707,11 @@ struct ParsedDrawCommand {
     let unwrittenDocumentVariable: Float = kind == NativeSwiftDrawKind.textOnCircle ? .nan : 0
     let resolvedValues =
       staticValues
-      ?? words.enumerated().map { index, word in
+      ?? words.indices.map { index in
         nanSentinelIndices.contains(index)
           ? .nan
           : NativeSwiftFloatExpression.resolve(
-            word, values: values, unwrittenDocumentVariable: unwrittenDocumentVariable)
+            words[index], values: values, unwrittenDocumentVariable: unwrittenDocumentVariable)
       }
     let resolvedPath = try path?.resolve(values: values, integers: integers) ?? []
     let commandValues: [Float] =
@@ -714,7 +727,7 @@ struct ParsedDrawCommand {
     return NativeSwiftDrawCommandSnapshot(
       kind: kind,
       values: commandValues,
-      colorARGB: try resolvePaintColor(colors: colors),
+      colorARGB: try resolvePaintColor(paint, colors: colors),
       alpha: alphaWord.map { NativeSwiftFloatExpression.resolve($0, values: values) }
         ?? min(max(NativeSwiftFloatExpression.resolve(paint.alpha, values: values), 0), 1),
       strokeWidth: NativeSwiftFloatExpression.resolve(paint.strokeWidth, values: values),
@@ -728,9 +741,10 @@ struct ParsedDrawCommand {
       textureImageID: paint.textureImageID,
       textureTileModeX: paint.textureTileModeX,
       textureTileModeY: paint.textureTileModeY,
-      shaderMatrix: paint.shaderMatrixID.flatMap { matrices[$0] }.flatMap {
-        NativeSwiftMatrixExpression.evaluate($0, values: values)
-      },
+      shaderMatrix: paint.fixedShaderMatrix
+        ?? paint.shaderMatrixID.flatMap { matrices[$0] }.flatMap {
+          NativeSwiftMatrixExpression.evaluate($0, values: values)
+        },
       filterQuality: paint.filterQuality,
       usesComponentGeometry: usesComponentGeometry,
       gradient: paint.gradient.map { gradient in
@@ -769,7 +783,7 @@ struct ParsedDrawCommand {
       offscreenTarget: offscreenTarget?.resolvingComponents(values: values, integers: integers))
   }
 
-  private func resolvePaintColor(colors: [Int: UInt32]) throws -> UInt32 {
+  private func resolvePaintColor(_ paint: ParsedPaint, colors: [Int: UInt32]) throws -> UInt32 {
     let destination = paint.colorID.flatMap { colors[$0] } ?? paint.colorARGB
     guard let mode = paint.colorFilterMode else { return destination }
     // These commands carry paint state but do not draw it. Validate when a later command

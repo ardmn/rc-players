@@ -60,10 +60,51 @@ import Testing
 
     let widths = try session.snapshot().drawnWidths
 
-    #expect(widths.last == Self.secondWidth, "the last bar reads the last assignment")
-    withKnownIssue("expressions resolve before drawing, so every bar reads the last assignment") {
-      #expect(widths == [Self.firstWidth, Self.secondWidth], "\(widths)")
+    #expect(widths == [Self.firstWidth, Self.secondWidth], "\(widths)")
+  }
+
+  /// AndroidX applies each canvas operation after its variables update, in wire order
+  /// (CanvasLayout.java:214-229@eea249910d72): T merged to "A", drawn, merged to "B", drawn.
+  @Test func aReassignedTextDrawsTheMergeBeforeIt() throws {
+    // Any four ids the document uses for nothing else.
+    let firstTextID = 43
+    let secondTextID = 44
+    let unwrittenTextID = 45
+    let mergedTextID = 46
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: firstTextID, "A")
+      document.text(id: secondTextID, "B")
+      document.textMerge(into: mergedTextID, firstTextID, unwrittenTextID)
+      document.drawText(mergedTextID)
+      document.textMerge(into: mergedTextID, secondTextID, unwrittenTextID)
+      document.drawText(mergedTextID)
     }
+
+    let texts = try session.snapshot().drawnTexts
+
+    #expect(texts == ["A", "B"], "\(texts)")
+  }
+
+  /// As `aReassignedTextDrawsTheMergeBeforeIt`, for the integer that selects a drawn path: each
+  /// draw takes the path selected just before it.
+  @Test func aReselectedPathDrawsThePathSelectedBeforeIt() throws {
+    // Any three ids the document uses for nothing else.
+    let firstPathID = 43
+    let secondPathID = 44
+    let pathSelectorID = 45
+    let session = try ResolutionTestDocument.session { document in
+      document.pathData(firstPathID, lineTo: Self.firstWidth)
+      document.pathData(secondPathID, lineTo: Self.secondWidth)
+      document.integerExpression(pathSelectorID, [.literal(firstPathID)])
+      document.drawPath(selectedBy: pathSelectorID)
+      document.integerExpression(pathSelectorID, [.literal(secondPathID)])
+      document.drawPath(selectedBy: pathSelectorID)
+    }
+
+    let pathEnds = try session.snapshot().allDrawCommands
+      .filter { $0.kind == NativeSwiftDrawKind.path }.map { $0.path.last?.values.last }
+
+    #expect(pathEnds == [Self.firstWidth, Self.secondWidth], "\(pathEnds)")
   }
 
   /// `RcPlayerImperativeExpressionTest.conditionalAssignment_readsTheBranchValue`: width = 20,
@@ -152,17 +193,8 @@ extension Writer {
       bottom: .literal(top + barHeight))
   }
 
-  /// `FloatFunctionDefine` of one argument: `functionID`, `argumentID`, then `body`.
-  fileprivate func floatFunction(_ functionID: Int, argumentID: Int, _ body: (Writer) -> Void) {
-    let argumentCount = 1
-    container(body) {
-      $0.u8(NativeSwiftWireOpcode.functionDefine).int(functionID).int(argumentCount)
-        .int(argumentID)
-    }
-  }
-
   /// `FloatFunctionCall` of `functionID` with one argument.
-  fileprivate func callFloatFunction(_ functionID: Int, _ argument: Float) {
+  func callFloatFunction(_ functionID: Int, _ argument: Float) {
     let argumentCount = 1
     u8(NativeSwiftWireOpcode.functionCall).int(functionID).int(argumentCount).float(argument)
   }

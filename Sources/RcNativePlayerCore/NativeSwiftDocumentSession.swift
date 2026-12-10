@@ -73,8 +73,15 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// What the last `publishComponentValues` gave each of `document.componentValues`, by index; nil
   /// before the first. `paintCommands` writes it for a binding whose component it does not show.
   var publishedComponentValues: [Float?]
-  /// What each `componentPaintPlan` step read at its `recordedInputIDs` in the last resolution.
-  var paintPlanReads: [[TableValues]]
+  /// What each of the paint plan's `recordings` held in the frame's last walk.
+  var paintPassReads: [[TableValues]]
+  /// Each `MatrixExpression` step's 4x4 value, as the last walk evaluated it (Kotlin
+  /// `matrixValues`).
+  var matrixValues: [Int: [Float]]
+  /// Each `PaintData` step's paint as the frame's paint walk fixed it (AndroidX `mOutArray`).
+  var framePaints: [Result<ParsedPaint, any Error>?]
+  /// Each draw step's command as the frame's paint walk resolved it at its wire position.
+  var frameDraws: [Result<NativeSwiftDrawCommandSnapshot, any Error>?]
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
   var particleSystems: [Int: NativeSwiftParticleSystemRuntime] = [:]
   /// AndroidX's per-impulse "first frame in the window" bit, and each impulse's phase at the frame
@@ -86,9 +93,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Whether a particle comparison's condition passed on the frame last advanced to: the reference
   /// asks for another frame then, and only then, where a loop always asks.
   var particleCompareFired = false
-  /// The frame instant `RUN_ACTION` bodies last ran at, so that resolving one frame twice (a
-  /// snapshot and a probe) runs them once.
+  /// The frame instant `RUN_ACTION` steps last ran at, so that resolving one frame twice (a
+  /// snapshot and a probe) runs them once and their effects reach the host once.
   var lastRunActionFrameTime: TimeInterval?
+  /// Whether `RUN_ACTION` steps run: in the first resolution of a host's frame instant.
+  var runsFrameActions = false
+  /// What each of `document.runActions` wrote over, as it was before the action's first run this
+  /// frame; nil before that run.
+  var valuesBeforeFrameActions: [[(valueID: Int, values: TableValues)]?] = []
   private var lastFrameEffectsTime: TimeInterval?
   var pendingFrameEffects: [NativeSwiftEvent] = []
   /// The instant this session was first painted at, on the clock its frames are resolved against;
@@ -99,6 +111,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   // complete parsed tree each time. Measurements remain part of the cache key because they are the
   // deliberate second pass of the layout contract.
   var staticSnapshotCache: StaticSnapshotCache?
+  /// Whether the last frame's walks left a value other than they found, which only a document
+  /// that `readsALaterWrite` can do: its snapshot is reused once a walk changes nothing.
+  var lastWalkMovedAValue = false
   private var componentPaintSnapshotVersion: UInt64 = 0
   /// The custom visibility animations playing, by component.
   var visibilityTracker = NativeSwiftVisibilityTracker()
@@ -112,7 +127,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     texts = document.texts
     colors = document.colors
     publishedComponentValues = Array(repeating: nil, count: document.componentValues.count)
-    paintPlanReads = Array(repeating: [], count: document.componentPaintPlan.steps.count)
+    framePaints = Array(repeating: nil, count: document.paintDataStepCount)
+    paintPassReads = Array(repeating: [], count: document.componentPaintPlan.recordings.count)
+    frameDraws = Array(repeating: nil, count: document.drawStepCount)
+    matrixValues = document.loadedMatrixValues
     let (floats, integers) = Self.initialNumericViews(of: document)
     (self.floats, self.integers) = (floats, integers)
     (recordedFloats, recordedIntegers) = (floats, integers)
@@ -124,9 +142,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     (claimedSystemIDs, documentClaimedSystemIDs) = (claimed, claimed)
     // As `RcPlayerState`'s init: input before the first frame must see the clock and density.
     beginFrame(timeSeconds: 0, wallClock: nil)
+    if document.drawsAtRoot { applyDataPass() }
   }
 
-  /// Seeded numeric values plus 0 for undeclared component values (`RcPlayerState`'s init).
+  /// What a component value holds before its first layout: AndroidX loads 1 in DATA mode
+  /// (eea249910d72 Component.java:260-262), which a step reading forward on the first frame shows.
+  private static let unmeasuredComponentValue = 1
+
+  /// Seeded numeric values plus `unmeasuredComponentValue` for undeclared component values.
   private static func initialNumericViews(of document: ParsedDocument) -> ([Int: Float], [Int: Int])
   {
     var (floats, integers) = seededNumericViews(of: document)
@@ -136,8 +159,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     floats.reserveCapacity(capacity)
     integers.reserveCapacity(capacity)
     for binding in document.componentValues where floats[binding.valueID] == nil {
-      floats[binding.valueID] = 0
-      integers[binding.valueID] = 0
+      floats[binding.valueID] = Float(unmeasuredComponentValue)
+      integers[binding.valueID] = unmeasuredComponentValue
     }
     return (floats, integers)
   }
@@ -250,7 +273,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     resolvedFrameTime = other.resolvedFrameTime
     lastMeasuredComponents = other.lastMeasuredComponents
     publishedComponentValues = other.publishedComponentValues
-    paintPlanReads = other.paintPlanReads
+    paintPassReads = other.paintPassReads
+    matrixValues = other.matrixValues
+    framePaints = other.framePaints
+    frameDraws = other.frameDraws
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
     floatAnimationRuntimes = other.floatAnimationRuntimes.mapValues { $0.detachedCopy() }
@@ -262,9 +288,12 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     lastParticleFrameTime = other.lastParticleFrameTime
     particleCompareFired = other.particleCompareFired
     lastRunActionFrameTime = other.lastRunActionFrameTime
+    runsFrameActions = other.runsFrameActions
+    valuesBeforeFrameActions = other.valuesBeforeFrameActions
     lastFrameEffectsTime = other.lastFrameEffectsTime
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache
+    lastWalkMovedAValue = other.lastWalkMovedAValue
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
     visibilityTracker = other.visibilityTracker
     scrollSettles = other.scrollSettles
@@ -375,7 +404,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       return cached.snapshot
     }
     lastMeasuredComponents = measuredComponents
-    try resolveFrameAndRunDocument(timeSeconds: timeSeconds, wallClock: wallClock)
+    try resolveFrame(
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+      runsDocument: true)
     advanceImpulses(values: floats, timeSeconds: timeSeconds)
     if lastFrameEffectsTime != timeSeconds, !document.frameEffects.isEmpty {
       lastFrameEffectsTime = timeSeconds
@@ -452,7 +483,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// Each `componentSizePaintIDs` canvas's paint with `shownComponents` laid out, [:] if none moved,
   /// as AndroidX eea249910d72 paints (Component.java:842-845, CoreDocument.java:2298-2308). A shown
-  /// dimension that is not a size keeps the laid-out one.
+  /// dimension that is not a size keeps the laid-out one. The pass runs on a copy of the values.
   @_spi(LayoutAnimation) public func paintCommands(
     shownComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> [Int: [NativeSwiftDrawCommandSnapshot]] {
@@ -461,24 +492,26 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
 
-    let scratch = PaintScratch(capturing: self, writtenIDs: plan.writtenIDs)
+    let scratch = PaintScratch(capturing: self, plan: plan)
     defer { scratch.restore(into: self) }
     guard publishShownComponentValues(shownComponents) else { return [:] }
-    let inputOnlyValues = plan.inputOnlyIDs.map { TableValues(of: $0, in: self) }
-    for (ordinal, step) in plan.steps.enumerated() {
-      for (inputID, read) in zip(plan.recordedInputIDs[ordinal], paintPlanReads[ordinal]) {
-        read.store(at: inputID, in: self)
-      }
-      applyStepAtShownSizes(step)
+    // Every input the pass does not write is the frame's, so a write since the frame (a host's)
+    // shows in the next frame and never in part of one paint.
+    let canvasInputs = plan.recordings[plan.canvasInputsRecording]
+    for (inputID, frameValue) in zip(
+      canvasInputs.inputIDs, paintPassReads[plan.canvasInputsRecording])
+    {
+      frameValue.store(at: inputID, in: self)
     }
-    for (inputID, laidOut) in zip(plan.inputOnlyIDs, inputOnlyValues) {
-      laidOut.store(at: inputID, in: self)
+    applySettleWalk(plan.shownSizeSettleWalk) { applyShownSizeStep(at: $0, of: plan) }
+    for shownOrdinal in plan.shownSizeSteps.indices {
+      applyShownSizeStep(at: shownOrdinal, of: plan)
     }
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
     result.reserveCapacity(plan.nodes.count)
     for node in plan.nodes {
       result[node.componentID] = try resolvedPaintCommands(
-        of: node, values: floats, colors: colors)
+        of: node, values: floats, colors: colors, movingFrameDraws: true)
     }
     return result
   }
@@ -698,9 +731,9 @@ extension NativeSwiftDocumentSession {
 }
 
 extension NativeSwiftDocumentSession {
-  /// What `paintCommands` writes and gives back so a paint never feeds the next frame: the value
-  /// tables at the plan's written ids (not whole tables, which a write would copy), the texts
-  /// written since the frame started, the claimed system ids and the settling scrolls.
+  /// What a paint pass writes and gives back so a paint never feeds the next frame: the value
+  /// tables at the plan's written and input ids (not whole tables, which a write would copy), the
+  /// texts written since the frame started, the claimed system ids and the settling scrolls.
   struct PaintScratch {
     private let writtenIDs: [Int]
     private let laidOutValues: [TableValues]
@@ -708,9 +741,9 @@ extension NativeSwiftDocumentSession {
     private let claimedSystemIDs: Set<Int>
     private let scrollSettles: NativeSwiftSettlingScrolls
 
-    /// The state of `session` that a paint writing `writtenIDs` can change.
-    init(capturing session: NativeSwiftDocumentSession, writtenIDs: [Int]) {
-      self.writtenIDs = writtenIDs
+    /// The state of `session` that a paint pass of `plan` can change.
+    init(capturing session: NativeSwiftDocumentSession, plan: ParsedComponentPaintPlan) {
+      writtenIDs = plan.writtenIDs
       laidOutValues = writtenIDs.map { TableValues(of: $0, in: session) }
       textIDsWrittenSinceFrameStart = session.textIDsWrittenSinceFrameStart
       claimedSystemIDs = session.claimedSystemIDs
@@ -728,18 +761,35 @@ extension NativeSwiftDocumentSession {
     }
   }
 
+  /// The session's value tables, to tell whether a walk moved a value. A NaN counts as moved.
+  struct ValueTables: Equatable {
+    let floats: [Int: Float]
+    let integers: [Int: Int]
+    let colors: [Int: UInt32]
+    let texts: [Int: String]
+    let matrices: [Int: [Float]]
+
+    init(of session: NativeSwiftDocumentSession) {
+      (floats, integers, colors) = (session.floats, session.integers, session.colors)
+      (texts, matrices) = (session.texts, session.matrixValues)
+    }
+  }
+
   /// What one id holds in each of the session's value tables.
   struct TableValues {
     let float: Float?
     let integer: Int?
     let color: UInt32?
     let text: String?
+    let matrix: [Float]?
 
     init(of valueID: Int, in session: NativeSwiftDocumentSession) {
       float = session.floats[valueID]
       integer = session.integers[valueID]
       color = session.colors[valueID]
       text = session.texts[valueID]
+      // Most documents have no matrix: skip hashing the id for an empty table.
+      matrix = session.matrixValues.isEmpty ? nil : session.matrixValues[valueID]
     }
 
     /// Puts these values back at `valueID`, unset where they were unset.
@@ -748,6 +798,7 @@ extension NativeSwiftDocumentSession {
       session.integers[valueID] = integer
       session.colors[valueID] = color
       session.texts[valueID] = text
+      if matrix != nil || !session.matrixValues.isEmpty { session.matrixValues[valueID] = matrix }
     }
   }
 }

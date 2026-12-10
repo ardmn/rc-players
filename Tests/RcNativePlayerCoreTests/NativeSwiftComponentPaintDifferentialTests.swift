@@ -16,9 +16,9 @@ import Testing
     "third_party/rc-embedded-player/src/test/resources/rc-fixtures",
     "samples/apple-player/Fixtures",
   ]
-  /// 721 documents were compared when this was written; far fewer means the corpus or its loading
-  /// broke.
-  private static let minimumComparedDocuments = 700
+  /// The comparison's coverage: 742 documents were compared, none skipped as not idempotent, at
+  /// 552d1675. Fewer means the corpus or its loading broke, or documents fell out as not idempotent.
+  private static let minimumComparedDocuments = 720
   /// Every bound component's laid-out size, and the sizes it is shown at: empty, wider, taller.
   private static let laidOut = NativeSwiftMeasuredSize(width: 48, height: 32)
   private static let shownSizes = [
@@ -58,6 +58,7 @@ import Testing
   enum StepKind: CaseIterable {
     case floatExpression, integerExpression, colorExpression, colorTheme, colorAttribute
     case imageSize, idLookup, dataMapLookup, text, textLength, timeAttribute, matrixVectorMath
+    case paintData, draw, matrixExpression, constant, runAction
 
     init(_ step: ParsedResolutionStep) {
       switch step {
@@ -73,6 +74,11 @@ import Testing
       case .textLength: self = .textLength
       case .timeAttribute: self = .timeAttribute
       case .matrixVectorMath: self = .matrixVectorMath
+      case .paintData: self = .paintData
+      case .draw: self = .draw
+      case .matrixExpression: self = .matrixExpression
+      case .constant: self = .constant
+      case .runAction: self = .runAction
       }
     }
   }
@@ -108,12 +114,12 @@ import Testing
     var repainted = 0
     for shown in shownSizes {
       let shownMeasurements = laidOutSizes.mapValues { _ in shown }
-      // Swift refuses a non-finite expression result, so a full resolution can fail at a size.
-      guard
-        let controlSnapshot = try? session.detachedCopy().snapshot(
-          measuredComponents: shownMeasurements)
+      // A fresh session, as a detached copy keeps the laid-out RUN_ACTION write; AndroidX reruns
+      // it on every paint (RunActionOperation.java:80-101). A non-finite result fails a size.
+      guard let control = try? NativeSwiftDocumentSession.open(data: data),
+        let controlSnapshot = try? control.snapshot(measuredComponents: shownMeasurements)
       else { continue }
-      let control = canvasCommands(controlSnapshot)
+      let controlCommandsByID = canvasCommands(controlSnapshot)
       let paint: [Int: [NativeSwiftDrawCommandSnapshot]]
       do {
         paint = try session.paintCommands(shownComponents: shownMeasurements)
@@ -122,7 +128,7 @@ import Testing
         continue
       }
       repainted += paint.count
-      for (componentID, controlCommands) in control {
+      for (componentID, controlCommands) in controlCommandsByID {
         if let painted = paint[componentID] {
           if controlCommands.contains(where: { $0 != painted }) {
             differences.append("candidate \(componentID) at \(shown)")
@@ -134,7 +140,7 @@ import Testing
     }
     return .compared(
       differences: differences, repaintedCanvases: repainted,
-      replayedKinds: Set(session.document.componentPaintPlan.steps.map(StepKind.init)))
+      replayedKinds: Set(session.document.componentPaintPlan.shownSizeSteps.map(StepKind.init)))
   }
 
   @Test func eachCanvasPaintsAsAFullResolutionAtTheShownSizes() throws {
@@ -317,6 +323,30 @@ import Testing
           document.multiply(matrixID, by: unitX, into: [firstOutputID, secondOutputID])
         },
         draws: { $0.drawRect(widthFrom: firstOutputID) }),
+      .constant: syntheticDocument(
+        values: { _ in },
+        draws: { canvas in
+          canvas.floatExpression(attributeID, [.variable(boxWidthID)])
+          canvas.floatConstant(attributeID, positionScale)
+          canvas.drawRect(widthFrom: attributeID)
+        }),
+      .runAction: syntheticDocument(
+        values: { document in
+          document.floatExpression(
+            positionID, [.variable(boxWidthID), .literal(positionScale), .divide])
+        },
+        draws: { canvas in
+          canvas.runAction { $0.setFloat(attributeID, toExpression: positionID) }
+          canvas.drawRect(widthFrom: attributeID)
+        }),
+      // A draw is a step only when a later step writes what it reads.
+      .draw: syntheticDocument(
+        values: { _ in },
+        draws: { canvas in
+          canvas.floatExpression(attributeID, [.variable(boxWidthID)])
+          canvas.drawRect(widthFrom: attributeID)
+          canvas.floatExpression(attributeID, [.literal(positionScale)])
+        }),
     ]
   }()
 
@@ -432,13 +462,6 @@ extension Writer {
     let (noGroup, noIndex) = (0, 0)
     u8(NativeSwiftWireOpcode.colorTheme).int(colorID).int(noGroup).u16(noIndex).u16(noIndex)
       .int(argbWord(light)).int(argbWord(dark))
-  }
-
-  /// `ImageAttribute`: the width of the bitmap at `bitmapID`, with no arguments.
-  fileprivate func imageWidth(_ outputID: Int, of bitmapID: Int) {
-    let noArguments = 0
-    u8(NativeSwiftWireOpcode.attributeImage).int(outputID).int(bitmapID)
-      .u16(NativeSwiftImageAttributeType.width).u16(noArguments)
   }
 
   /// `TimeAttribute`: field `type` of the instant the long at `instantID` holds, no arguments.

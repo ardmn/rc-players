@@ -295,7 +295,7 @@ import Testing
           }
         },
         canvas: { $0.drawRect(widthFrom: Self.boxWidthID) }
-      ).document.componentPaintPlan.steps.count
+      ).document.componentPaintPlan.shownSizeSteps.filter { !$0.isCanvasRead }.count
     }
 
     #expect(replayedSteps == [0, 0])
@@ -413,6 +413,213 @@ import Testing
     let later = try session.snapshot(
       timeSeconds: threeQuarters, measuredComponents: [Self.boxID: grownBox])
     #expect(later.drawnWidths == [tweenedWidth(at: threeQuartersFraction), grownBox.width])
+  }
+
+  /// A matrix product writing [shared], which the width also writes, is replayed by the paint
+  /// pass; its side output [x] is assigned again before the draw. The draw reads that assignment,
+  /// 50, as AndroidX applies operations in wire order (CanvasLayout.java:214-229@eea249910d72).
+  @Test func aDrawReadsAnAssignmentAfterAReplayedSideOutput() throws {
+    let matrixID = 20
+    let sharedID = 30
+    let sideOutputID = 31
+    // Four distinct widths, apart from the box's, so each rect names its writer.
+    let sharedOutput: Float = 10
+    let sideOutput: Float = 20
+    let assigned: Float = 50
+    let laterAssigned: Float = 80
+    let session = try Self.laidOutSession(
+      values: { $0.componentWidth(of: Self.boxID, into: Self.boxWidthID) },
+      canvas: { canvas in
+        canvas.floatExpression(sharedID, [.variable(Self.boxWidthID)])
+        canvas.matrixTranslate(matrixID, x: .literal(sharedOutput), y: .literal(sideOutput))
+        canvas.multiply(matrixID, by: [0, 0], into: [sharedID, sideOutputID])
+        canvas.floatExpression(sideOutputID, [.literal(assigned)])
+        canvas.drawRect(widthFrom: sideOutputID)
+        canvas.drawRect(widthFrom: sharedID)
+        canvas.floatExpression(sideOutputID, [.literal(laterAssigned)])
+      })
+
+    let paint = try Self.shownPaint(session)
+
+    #expect(Self.rectWidths(paint) == [assigned, sharedOutput])
+    #expect(paint == (try Self.fullResolutionPaint(session)))
+  }
+
+  /// A host write after the frame shows from the next frame: a paint before it draws the frame's
+  /// value in every reader, the PaintData's stroke width and the rect alike (decided 2026-12-10).
+  @Test func aHostWriteAfterTheFrameShowsInTheNextFrameNotTheShownPaint() throws {
+    let hostValueID = 91
+    let initialHostValue: Float = 3
+    // Any value apart from the initial one and the widths.
+    let writtenHostValue: Float = 13
+    let session = try Self.laidOutSession(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.floatConstant(hostValueID, initialHostValue)
+      },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: Self.boxWidthID)
+        canvas.paintValues([
+          NativeSwiftPaintCommand.strokeWidth, FloatWord.variable(hostValueID).wireWord,
+        ])
+        canvas.drawRect(widthFrom: hostValueID)
+      })
+    #expect(session.setFloat(writtenHostValue, forID: hostValueID))
+
+    let paint = try Self.shownPaint(session)
+    _ = try session.snapshot(measuredComponents: [Self.boxID: Self.laidOut])
+    let nextFramePaint = try Self.shownPaint(session)
+
+    #expect(Self.rectWidths(paint) == [Self.shownWidth, initialHostValue])
+    #expect(paint.last?.strokeWidth == initialHostValue)
+    #expect(Self.rectWidths(nextFramePaint) == [Self.shownWidth, writtenHostValue])
+    #expect(nextFramePaint.last?.strokeWidth == writtenHostValue)
+  }
+
+  /// The text appended to itself, its suffix and a forward read: the ids after the layout's width
+  /// id, which `CanvasWireOrderMatrix.layoutDocument` leaves free.
+  private static let appendedTextID = CanvasWireOrderMatrix.widthID + 1
+  private static let suffixTextID = appendedTextID + 1
+  private static let forwardReadID = suffixTextID + 1
+  private static let appendedSuffix = "x"
+
+  /// A canvas drawing a forward read of the box width, then appended = appended + "x" and a draw
+  /// of it, in `CanvasWireOrderMatrix.layoutDocument`, which AndroidX lays out.
+  static let selfAppendingTextDocument = CanvasWireOrderMatrix.layoutDocument(
+    prelude: { document in
+      document.text(id: appendedTextID, "")
+      document.text(id: suffixTextID, appendedSuffix)
+    },
+    canvas: { canvas in
+      canvas.drawRect(widthFrom: forwardReadID)
+      canvas.floatExpression(forwardReadID, [.variable(CanvasWireOrderMatrix.widthID)])
+      canvas.textMerge(into: appendedTextID, appendedTextID, suffixTextID)
+      canvas.drawText(appendedTextID)
+    })
+
+  /// A text appended to itself grows each frame as in AndroidX (golden
+  /// shape-selfAppendingTextInLayout), but by one pass where AndroidX ran extra passes: the
+  /// counter's R40 deviation. Growth, not length: the first frame is a known issue of the matrix.
+  @Test func aTextAppendingToItselfGrowsEachFrameAsAndroidX() throws {
+    typealias Differential = NativeSwiftCanvasAndroidXDifferentialTests
+    let golden = try CanvasAndroidXShapes.golden(CanvasAndroidXShapes.selfAppendingTextInLayout)
+    let session = try NativeSwiftDocumentSession.open(data: Self.selfAppendingTextDocument)
+    let resize = try #require(
+      golden.paints.firstIndex { $0.layoutWidth != golden.paints.first?.layoutWidth })
+    let goldenLengths = golden.paints.map { paint in
+      [(paint.texts ?? []).map { Float?(Float($0.count)) }]
+    }
+    let atRestGrowth = Differential.combine(goldenLengths[resize - 1], goldenLengths[resize - 2], -)
+
+    let drawnLengths = try golden.paints.map { paint in
+      let commands = try Differential.frameCommands(
+        session, paint, timeSeconds: Differential.seconds(of: paint))
+      return [commands.compactMap(\.text).map { Float?(Float($0.count)) }]
+    }
+
+    let growth = { (lengths: [[[Float?]]]) in
+      zip(lengths.dropFirst(), lengths).map { Differential.combine($0, $1, -) }
+    }
+    let expectedGrowth = growth(goldenLengths).map {
+      Differential.swiftStep($0, atRestStep: atRestGrowth)
+    }
+    withKnownIssue("texts are reset each frame; tracked separately") {
+      #expect(growth(drawnLengths) == expectedGrowth)
+    }
+  }
+
+  /// The value a counter adds each frame, and the frames two snapshots of it are taken at.
+  private static let counterStep: Float = 1
+  private static let counterFrames: [TimeInterval] = [1, 2]
+
+  /// The rects a canvas draws at `counterFrames`, measured as laid out each time.
+  private static func counterFrameWidths(
+    _ session: NativeSwiftDocumentSession
+  ) throws -> [[Float]] {
+    try counterFrames.map { frameSeconds in
+      let snapshot = try session.snapshot(
+        timeSeconds: frameSeconds, measuredComponents: [boxID: laidOut])
+      return rectWidths(
+        try #require(snapshot.root.children.first { $0.componentID == canvasID }).commands)
+    }
+  }
+
+  /// A counter that also reads a settling forward value steps once per frame, never per settle
+  /// walk: AndroidX runs each operation once per pass (CanvasLayout.java:227@eea249910d72).
+  @Test func aCounterReadingASettledValueStepsOncePerFrame() throws {
+    let counterID = 95
+    let forwardID = 96
+    let session = try Self.laidOutSession(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.floatConstant(counterID, 0)
+      },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: forwardID)
+        canvas.floatExpression(forwardID, [.variable(Self.boxWidthID)])
+        canvas.floatExpression(
+          counterID,
+          [
+            .variable(counterID), .variable(forwardID), .variable(forwardID), FloatWord.subtract,
+            FloatWord.add, .literal(Self.counterStep), FloatWord.add,
+          ])
+        canvas.drawRect(widthFrom: counterID)
+      })
+
+    let frames = try Self.counterFrameWidths(session)
+
+    #expect(frames[1][1] - frames[0][1] == Self.counterStep, "\(frames)")
+    #expect(frames.allSatisfy { $0[0] == Self.laidOut.width }, "\(frames)")
+  }
+
+  /// A draw before a counter shows the value before this frame's step, one below a draw after
+  /// it, as AndroidX applies the canvas in wire order (CanvasLayout.java:214-229@eea249910d72).
+  @Test func aDrawBeforeACounterShowsTheValueBeforeItsStep() throws {
+    let counterID = 97
+    let forwardID = 98
+    let session = try Self.laidOutSession(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.floatConstant(counterID, 0)
+      },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: counterID)
+        canvas.drawRect(widthFrom: forwardID)
+        canvas.floatExpression(forwardID, [.variable(Self.boxWidthID)])
+        canvas.floatExpression(
+          counterID, [.variable(counterID), .literal(Self.counterStep), FloatWord.add])
+        canvas.drawRect(widthFrom: counterID)
+      })
+
+    let frames = try Self.counterFrameWidths(session)
+
+    #expect(frames.allSatisfy { $0[2] - $0[0] == Self.counterStep }, "\(frames)")
+  }
+
+  /// A settled matrix product's side output, written again later in the canvas, ends the frame
+  /// with the later write, which a box's width reads (CanvasLayout.java:214-229@eea249910d72).
+  @Test func aSettledProductsSideOutputEndsOnItsLaterWrite() throws {
+    let matrixID = 100
+    let drawnID = 101
+    let sideID = 102
+    let sizedBoxID = 8
+    let laterSideWidth: Float = 7
+    let laidOut = try Self.laidOut(
+      values: { $0.componentWidth(of: Self.boxID, into: Self.boxWidthID) },
+      beside: { $0.box(componentID: sizedBoxID) { $0.width(.variable(sideID)) } },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: drawnID)
+        canvas.matrixTranslate(matrixID, x: .variable(Self.boxWidthID), y: .literal(0))
+        canvas.multiply(matrixID, by: [0, 0], into: [drawnID, sideID])
+        canvas.floatExpression(sideID, [.literal(laterSideWidth)])
+      })
+
+    let children = laidOut.snapshot.root.children
+    let sizedBox = try #require(children.first { $0.componentID == sizedBoxID })
+    let canvas = try #require(children.first { $0.componentID == Self.canvasID })
+
+    #expect(sizedBox.widthValue == laterSideWidth)
+    #expect(Self.rectWidths(canvas.commands) == [Self.laidOut.width])
   }
 
   @Test func aScrollReleaseLeavesAnAnimatedFloatAsTheFrameShowedIt() throws {
