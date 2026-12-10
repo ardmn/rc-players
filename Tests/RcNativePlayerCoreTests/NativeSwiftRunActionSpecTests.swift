@@ -543,6 +543,117 @@ import Testing
     #expect(values.texts[Self.appendedTextID] == Self.unwrittenText + Self.appendedSuffix)
   }
 
+  /// The dividing run action in a canvas that draws the text the action appends to, after it.
+  static let runActionAppendingADrawnTextDocument = SizeAnimationPaintSpec.document(
+    values: dividingValues,
+    canvas: { canvas in
+      canvas.runAction(dividingRunAction)
+      canvas.drawText(appendedTextID)
+    })
+
+  /// The texts the canvas of the appending document draws in `snapshot`.
+  static func drawnTexts(_ snapshot: NativeSwiftDocumentSnapshot) throws -> [String?] {
+    let canvas = try #require(
+      SizeAnimationPaintSpec.node(SizeAnimationPaintSpec.canvasID, in: snapshot.root))
+    return canvas.commands.filter { $0.kind == NativeSwiftDrawKind.text }.map(\.text)
+  }
+
+  /// `finishedFrames` frames of the appending document a frame apart, with a failed frame before
+  /// the last one when `failingBeforeTheLast`; returns what the last frame draws.
+  static func appendingFrames(
+    _ session: NativeSwiftDocumentSession, finishedFrames: Int, failingBeforeTheLast: Bool
+  ) throws -> [String?] {
+    var drawn: [String?] = []
+    for frame in 0..<finishedFrames {
+      let seconds = Double(frame + 1) * frameSeconds
+      if failingBeforeTheLast && frame == finishedFrames - 1 {
+        failedFrame(session, timeSeconds: seconds - frameSeconds / 2)
+      }
+      drawn = try drawnTexts(
+        session.snapshot(
+          timeSeconds: seconds,
+          measuredComponents: SizeAnimationPaintSpec.box(width: SizeAnimationPaintSpec.laidOutWidth)
+        ))
+    }
+    return drawn
+  }
+
+  /// A run action that writes a text and then throws leaves the text unwritten: the next frame
+  /// draws what a session that never failed draws, and the session holds one append a finished
+  /// frame.
+  @Test(arguments: [1, 2])
+  func aRunActionThatThrowsAfterATextWriteLeavesTheTextUnwritten(finishedFrames: Int) throws {
+    let failed = try NativeSwiftDocumentSession.open(
+      data: Self.runActionAppendingADrawnTextDocument)
+    let neverFailed = try NativeSwiftDocumentSession.open(
+      data: Self.runActionAppendingADrawnTextDocument)
+
+    let drawn = try Self.appendingFrames(
+      failed, finishedFrames: finishedFrames, failingBeforeTheLast: true)
+
+    let expected = try Self.appendingFrames(
+      neverFailed, finishedFrames: finishedFrames, failingBeforeTheLast: false)
+    #expect(drawn == expected, "\(drawn)")
+    #expect(
+      failed.currentValues().texts[Self.appendedTextID]
+        == Self.unwrittenText + String(repeating: Self.appendedSuffix, count: finishedFrames))
+  }
+
+  // MARK: Action inputs named by text
+
+  /// A host value and its text, the texts a click's host actions are named by, both written
+  /// after the clicked box, and the text the named action sends.
+  static let hostValueTextID = 470
+  static let actionNamePrefixID = 471
+  static let actionNameID = 472
+  static let actionMetadataID = 473
+  static let sentTextID = 474
+  static let metadataActionID = 5
+  static let actionNamePrefix = "n"
+  static let writtenHostValue: Float = 5
+
+  /// A clicked box sending a named action and a metadata action, then merges, later in the
+  /// root, writing their name and metadata texts from the host value.
+  static let actionTextsWrittenLaterDocument = ResolutionTestDocument.data { document in
+    document.floatConstant(hostValueID, 0)
+    document.namedVariable(
+      id: hostValueID, type: NativeSwiftNamedVariableType.float, name: Matrix.hostVariableName)
+    document.textFromFloat(hostValueTextID, .variable(hostValueID))
+    document.text(id: actionNamePrefixID, actionNamePrefix)
+    document.text(id: actionNameID, unwrittenText)
+    document.text(id: actionMetadataID, unwrittenText)
+    document.text(id: sentTextID, unwrittenText)
+    document.root { root in
+      root.clickableBox { actions in
+        actions.sendText(sentTextID, asActionNamed: actionNameID)
+        actions.u8(NativeSwiftWireOpcode.hostMetadataAction).int(metadataActionID)
+          .int(actionMetadataID)
+      }
+      root.textMerge(into: actionNameID, actionNamePrefixID, hostValueTextID)
+      root.textMerge(into: actionMetadataID, actionNamePrefixID, hostValueTextID)
+    }
+  }
+
+  /// A click after a frame names its actions by the texts that frame wrote later in the document:
+  /// AndroidX reads the name and metadata at click time (HostNamedActionOperation.java:110,
+  /// HostActionMetadataOperation.java:98@eea249910d72), after the paint wrote them.
+  @Test func aClickNamesItsActionsByTextsTheFrameWroteLater() throws {
+    let writtenName = Self.actionNamePrefix + "\(Int(Self.writtenHostValue))"
+    let session = try NativeSwiftDocumentSession.open(data: Self.actionTextsWrittenLaterDocument)
+    _ = try session.snapshot(timeSeconds: 0)
+    _ = session.setFloat(Self.writtenHostValue, for: Matrix.hostVariableName)
+    _ = try session.snapshot(timeSeconds: Self.frameSeconds)
+
+    let events = try session.click(
+      componentID: ResolutionTestDocument.clickBoxID, timeSeconds: Self.frameSeconds)
+
+    #expect(
+      events == [
+        .namedAction(name: writtenName, value: .text(Self.unwrittenText)),
+        .actionWithMetadata(id: Self.metadataActionID, metadata: writtenName),
+      ], "\(String(describing: events))")
+  }
+
   // MARK: Host calls between a frame and a paint
 
   /// The scroll box beside the canvas, and the particle system with its one variable.
