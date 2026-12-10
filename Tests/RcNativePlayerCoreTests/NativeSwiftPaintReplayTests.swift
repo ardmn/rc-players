@@ -344,6 +344,50 @@ import Testing
     #expect(failed.takeFrameEffects() == neverFailed.takeFrameEffects())
   }
 
+  /// `failingTextDocument`'s text beside `linearTween` towards a value the host sets, drawn.
+  static let tweenTargetID = 643
+  static let failingTweenID = 644
+  static let tweenStartTarget: Float = 0
+  static let tweenNewTarget: Float = 80
+  /// Mid-way through the tween started at `failingFrameSeconds`.
+  static let midTweenSeconds = 1.5
+
+  static let failingTweenDocument = ResolutionTestDocument.data { document in
+    document.text(id: textID, anyText)
+    document.floatConstant(fontSizeID, goodFontSize)
+    document.floatConstant(tweenTargetID, tweenStartTarget)
+    document.animatedFloat(failingTweenID, .variable(tweenTargetID), animation: linearTween)
+    document.root { root in
+      root.drawRect(widthFrom: failingTweenID)
+      root.textLayout(
+        id: textComponentID, textID: textID, color: opaqueBlack,
+        sizeWord: Writer.nanReference(fontSizeID))
+    }
+  }
+
+  /// What `failingTweenDocument` draws at `midTweenSeconds` once the host retargets the tween,
+  /// after a snapshot at `failingFrameSeconds` that throws when `throwing`.
+  static func tweenDrawnAfterRetarget(throwing: Bool) throws -> [Float] {
+    let session = try NativeSwiftDocumentSession.open(data: failingTweenDocument)
+    _ = try session.snapshot(timeSeconds: firstFrameSeconds)
+    _ = session.setFloat(tweenNewTarget, forID: tweenTargetID)
+    if throwing {
+      _ = session.setFloat(failingFontSize, forID: fontSizeID)
+      _ = try? session.snapshot(timeSeconds: failingFrameSeconds)
+      _ = session.setFloat(goodFontSize, forID: fontSizeID)
+    }
+    return try session.snapshot(timeSeconds: midTweenSeconds).drawnWidths
+  }
+
+  /// A frame whose snapshot throws leaves a tween as it found it: it starts at the next frame.
+  @Test func aSnapshotThatThrowsLeavesATweenAsItFoundIt() throws {
+    let neverThrew = try Self.tweenDrawnAfterRetarget(throwing: false)
+
+    let threw = try Self.tweenDrawnAfterRetarget(throwing: true)
+
+    #expect(threw == neverThrew)
+  }
+
   /// A root run action writing `actionWrite`, a value derived from it, and a second run action
   /// copying `1 / divisor`, which throws once the host sets the divisor to zero.
   static let actionWrittenID = 635

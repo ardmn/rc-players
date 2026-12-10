@@ -6,8 +6,9 @@ extension NativeSwiftDocumentSession {
   /// AndroidX `CoreDocument.paint` (eea249910d72 :2403-2489): every step once in wire order, rerun
   /// when a component value moved or a step failed waiting, then the paint on a copy. `snapshot`,
   /// probes, `releaseScroll` and particle reads resolve here; only `applyDataPass` and
-  /// `dispatchEvent` start a walk elsewhere. A resolution that throws leaves the walk state as it
-  /// found it; one that `runsDocument` counts only once its caller `accept`s it.
+  /// `dispatchEvent` start a walk elsewhere. A resolution that throws leaves the walk state and the
+  /// animation and particle runtimes as it found them; one that `runsDocument` counts only once its
+  /// caller `accept`s it.
   @discardableResult
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
@@ -20,6 +21,7 @@ extension NativeSwiftDocumentSession {
     resolvedFrameTime = nil
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     let before = WalkState(of: self)
+    let runtimesBefore = FrameRuntimes(of: self)
     // `RUN_ACTION` runs once an instant: resolving an accepted frame again (AppKit refining its
     // measurements) starts from the values before the instant's first run.
     let isRepeat = runsDocument && lastFrameActions?.time == timeSeconds
@@ -33,11 +35,12 @@ extension NativeSwiftDocumentSession {
         resolveAnimatedValues: resolveAnimatedValues, runsDocument: runsDocument)
     } catch {
       before.restore(into: self)
+      runtimesBefore.restore(into: self)
       throw error
     }
     return ResolvedFrame(
-      timeSeconds: timeSeconds, before: before, start: runsDocument ? start : nil,
-      actions: frameActions)
+      timeSeconds: timeSeconds, before: before, runtimesBefore: runtimesBefore,
+      start: runsDocument ? start : nil, actions: frameActions)
   }
 
   /// `resolveFrame`'s walks from `start`, and its paint at the laid-out sizes when it
@@ -115,9 +118,10 @@ extension NativeSwiftDocumentSession {
     pendingFrameEffects = actions.effects
   }
 
-  /// Gives the session back the walk state before `frame`, whose snapshot failed.
+  /// Gives the session back the walk state and runtimes before `frame`, whose snapshot failed.
   func reject(_ frame: ResolvedFrame) {
     frame.before.restore(into: self)
+    frame.runtimesBefore.restore(into: self)
     invalidateResolution()
   }
 
