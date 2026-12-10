@@ -89,7 +89,7 @@ import Testing
     /// Re-resolving at the laid-out sizes paints differently, so no single replay can match.
     case notIdempotent
     /// `repaintedCanvases` counts the canvases the paint pass returned over every shown size;
-    /// `replayedKinds` are the kinds of the steps its plan replays.
+    /// `replayedKinds` are the kinds of the steps a paint pass replays.
     case compared(differences: [String], repaintedCanvases: Int, replayedKinds: Set<StepKind>)
   }
 
@@ -140,7 +140,7 @@ import Testing
     }
     return .compared(
       differences: differences, repaintedCanvases: repainted,
-      replayedKinds: Set(session.document.componentPaintPlan.shownSizeSteps.map(StepKind.init)))
+      replayedKinds: Set(session.document.resolutionSteps.map(StepKind.init)))
   }
 
   @Test func eachCanvasPaintsAsAFullResolutionAtTheShownSizes() throws {

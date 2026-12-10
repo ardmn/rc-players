@@ -42,21 +42,23 @@ import Testing
     }
   }()
 
-  /// A value declared before a `RUN_ACTION` draws the action's write a frame later, as AndroidX
-  /// does (golden shape-runActionDerivedValue: 0 on frame 1, 8 on frame 2): the action runs at its
-  /// wire position, after the value's step.
-  @Test func aValueDerivedFromARunActionsWriteDrawsItOnTheNextFrame() throws {
+  /// A value declared before a `RUN_ACTION` draws the action's write from the action's first
+  /// frame: the forward read settles in its frame (R40). AndroidX's golden
+  /// shape-runActionDerivedValue draws 0 on frame 1, a frame of lag not copied, then the settled 8.
+  @Test func aValueDerivedFromARunActionsWriteSettlesInItsFrame() throws {
     let rightEdge = 2
     let golden = try CanvasAndroidXShapes.golden(CanvasAndroidXShapes.runActionDerivedValue)
     let session = try NativeSwiftDocumentSession.open(data: Self.runActionDerivedValueDocument)
+    let frames = golden.paints.prefix(2)
 
-    let widths = try golden.paints.prefix(2).map { paint in
+    let widths = try frames.map { paint in
       try session.snapshot(
         timeSeconds: NativeSwiftCanvasAndroidXDifferentialTests.seconds(of: paint)
       ).drawnWidths
     }
 
-    let expected = golden.paints.prefix(2).map { $0.rects.map { $0[rightEdge] } }
+    let settled = try #require(golden.paints.last).rects.map { $0[rightEdge] }
+    let expected = Array(repeating: settled, count: frames.count)
     #expect(widths.map { $0.map(Optional.some) } == expected, "\(widths)")
   }
 

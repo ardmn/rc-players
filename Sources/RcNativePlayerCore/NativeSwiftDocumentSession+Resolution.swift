@@ -6,27 +6,46 @@ extension NativeSwiftDocumentSession {
   /// AndroidX `CoreDocument.paint` (eea249910d72 :2403-2489): every step once in wire order, rerun
   /// when a component value moved or a step failed waiting, then the paint on a copy. `snapshot`,
   /// probes, `releaseScroll` and particle reads resolve here; only `applyDataPass` and
-  /// `dispatchEvent` start a walk elsewhere.
+  /// `dispatchEvent` start a walk elsewhere. A resolution that throws leaves the walk state as it
+  /// found it; one that `runsDocument` counts only once its caller `accept`s it.
+  @discardableResult
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize],
     resolveAnimatedValues: Bool = true, runsDocument: Bool = false
-  ) throws {
+  ) throws -> ResolvedFrame {
     frameTimeSeconds = timeSeconds
     frameWallClock = wallClock
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     resolvedFrameTime = nil
-    // `RUN_ACTION` runs once an instant: resolving a finished frame again (a snapshot, then a
-    // probe) leaves it alone.
-    frameActions =
-      runsDocument && lastFrameActions?.time != timeSeconds ? FrameActions(of: document) : nil
-    var finished = false
-    defer {
-      // A failed frame leaves none of its `RUN_ACTION` writes and delivers none of its effects.
-      if !finished { frameActions?.restoreBeforeFirstRuns(into: self) }
-      frameActions = nil
-    }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
+    let before = WalkState(of: self)
+    // `RUN_ACTION` runs once an instant: resolving an accepted frame again (AppKit refining its
+    // measurements) starts from the values before the instant's first run.
+    let isRepeat = runsDocument && lastFrameActions?.time == timeSeconds
+    if isRepeat { lastFrameActions?.actions.restoreBeforeFirstRuns(into: self) }
+    let start = isRepeat ? WalkState(of: self) : before
+    frameActions = runsDocument ? FrameActions(of: document, producesEffects: !isRepeat) : nil
+    defer { frameActions = nil }
+    do {
+      try walkFrame(
+        from: start, measuredComponents: measuredComponents,
+        resolveAnimatedValues: resolveAnimatedValues, runsDocument: runsDocument)
+    } catch {
+      before.restore(into: self)
+      throw error
+    }
+    return ResolvedFrame(
+      timeSeconds: timeSeconds, before: before, start: runsDocument ? start : nil,
+      actions: frameActions)
+  }
+
+  /// `resolveFrame`'s walks from `start`, and its paint at the laid-out sizes when it
+  /// `runsDocument`.
+  private func walkFrame(
+    from start: WalkState, measuredComponents: [Int: NativeSwiftMeasuredSize],
+    resolveAnimatedValues: Bool, runsDocument: Bool
+  ) throws {
     let valuesBeforeTheWalk = document.readsALaterWrite ? ValueTables(of: self) : nil
     // A step reading an unmeasured component or a later step's output can divide by zero; it
     // keeps its last value, and the rerun throws if it still fails.
@@ -42,22 +61,64 @@ extension NativeSwiftDocumentSession {
     let isFirstLayout = publishedComponentValues.contains(nil)
     let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
     if isFirstLayout && componentValueMoved || stepFailedWaiting {
-      try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues)
+      try rewalk(from: start, resolveAnimatedValues: resolveAnimatedValues)
     } else if componentValueMoved {
       for index in document.componentValueReaders {
         guard walkApplies(document.resolutionSteps[index]) else { continue }
         try applyStep(document.resolutionSteps[index], resolveAnimatedValues: resolveAnimatedValues)
       }
     }
-    if runsDocument, advanceParticles(timeSeconds: timeSeconds) { try reapplyResolutionSteps() }
-    lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != ValueTables(of: self) } ?? false
-    paintAtLaidOutSizes()
-    if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
-    finished = true
-    if let frameActions {
-      lastFrameActions = (timeSeconds, frameActions)
-      pendingFrameEffects = frameActions.effects
+    if runsDocument, advanceParticles(timeSeconds: frameTimeSeconds) {
+      try reapplyResolutionSteps()
     }
+    lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != ValueTables(of: self) } ?? false
+    if runsDocument, document.componentPaintPlan.paintsAfterTheWalk {
+      let pass = paintPass(from: start, showing: [:])
+      (framePaints, frameDraws) = (pass.framePaints, pass.frameDraws)
+    }
+    if resolveAnimatedValues { resolvedFrameTime = frameTimeSeconds }
+  }
+
+  /// The frame's walk again from `start` with the frame's component values: the settle walk, then
+  /// every step in wire order, so a forward read and a counter show what one walk gives.
+  private func rewalk(from start: WalkState, resolveAnimatedValues: Bool) throws {
+    start.restore(into: self)
+    storePublishedComponentValues()
+    if let frameActions {
+      self.frameActions = FrameActions(of: document, producesEffects: frameActions.producesEffects)
+    }
+    applySettleWalk(document.componentPaintPlan.settleWalk) { index in
+      let step = document.resolutionSteps[index]
+      guard walkApplies(step) else { return }
+      // The wire-order walk after it throws if the step still fails.
+      try? applyStep(step, resolveAnimatedValues: resolveAnimatedValues)
+    }
+    try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues)
+  }
+
+  /// Stores what the frame's `publishComponentValues` gave each binding.
+  private func storePublishedComponentValues() {
+    for (binding, published) in zip(document.componentValues, publishedComponentValues) {
+      if let published { storeComponentValue(binding.valueID, published) }
+    }
+  }
+
+  /// Makes `frame` the session's: paint passes start from its start state, and its first runs of
+  /// `RUN_ACTION` and their effects count.
+  func accept(_ frame: ResolvedFrame) {
+    guard let start = frame.start else { return }
+
+    frameStart = start
+    guard let actions = frame.actions, actions.producesEffects else { return }
+
+    lastFrameActions = (frame.timeSeconds, actions)
+    pendingFrameEffects = actions.effects
+  }
+
+  /// Gives the session back the walk state before `frame`, whose snapshot failed.
+  func reject(_ frame: ResolvedFrame) {
+    frame.before.restore(into: self)
+    invalidateResolution()
   }
 
   /// AndroidX's load-time DATA pass (eea249910d72 CoreDocument.java:1596-1621): every step once in
@@ -73,34 +134,19 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Every step again at the same instant, without `beginFrame`, as Kotlin's settle pass does. A
-  /// walk outside a frame (an event's) leaves the frame's paint recordings alone, and runs no
-  /// `RUN_ACTION` as no `frameActions` exists then.
-  func reapplyResolutionSteps(resolveAnimatedValues: Bool = true, isFrameWalk: Bool = true) throws {
-    try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues, records: isFrameWalk) {
-      throw $0
-    }
+  /// walk outside a frame (an event's) runs no `RUN_ACTION`, as no `frameActions` exists then.
+  func reapplyResolutionSteps(resolveAnimatedValues: Bool = true) throws {
+    try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues) { throw $0 }
   }
 
-  /// Every step once in wire order but canvas draws and `PaintData`, which `paintAtLaidOutSizes`
-  /// resolves, taking the paint plan's `recordings` for `paintCommands`.
+  /// Every step once in wire order but canvas draws and `PaintData`, which the paint passes
+  /// resolve.
   private func applyResolutionSteps(
-    resolveAnimatedValues: Bool, records: Bool = true, onFailure: (any Error) throws -> Void
+    resolveAnimatedValues: Bool, onFailure: (any Error) throws -> Void
   ) rethrows {
-    let recordings = records ? document.componentPaintPlan.recordings : []
-    var nextRecording = 0
     // Indices into a local array: a `for in` copies each step, 10% of a 1000-step walk.
     let steps = document.resolutionSteps
-    func record(at index: Int) {
-      guard nextRecording < recordings.count, recordings[nextRecording].stepIndex == index else {
-        return
-      }
-      paintPassReads[nextRecording] = recordings[nextRecording].inputIDs
-        .map { TableValues(of: $0, in: self) }
-      nextRecording += 1
-    }
-    defer { record(at: steps.count) }
     for index in steps.indices {
-      record(at: index)
       guard walkApplies(steps[index]) else { continue }
       do {
         try applyStep(steps[index], resolveAnimatedValues: resolveAnimatedValues)
@@ -110,23 +156,35 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Whether a walk applies `step`: all but the canvas draws and `PaintData` that
-  /// `paintAtLaidOutSizes` resolves, unless the document draws at its root.
+  /// Whether a walk applies `step`: all but the canvas draws and `PaintData` that the paint passes
+  /// resolve, unless the document draws at its root.
   private func walkApplies(_ step: ParsedResolutionStep) -> Bool {
     document.drawsAtRoot || !step.isCanvasRead
   }
 
-  /// The frame's paint (draws in `frameDraws`): `laidOutSizeSteps` on a copy of the values.
-  private func paintAtLaidOutSizes() {
-    let plan = document.componentPaintPlan
-    guard !plan.laidOutSizeSteps.isEmpty else { return }
-    let scratch = PaintScratch(capturing: self, plan: plan)
-    defer { scratch.restore(into: self) }
-    withPaintPassActions {
-      for (step, recording) in zip(plan.laidOutSizeSteps, plan.laidOutSizeRecordings) {
-        applyPaintStep(step, recording: recording, of: plan)
-      }
+  /// A paint pass: a copy of this session as the frame started (`start`), with the frame's
+  /// component values but `showing`'s shown sizes, its particle registers and its eased
+  /// animations, after the frame's walk ran again on it: the settle walk, then every step in wire
+  /// order, animations held still, `RUN_ACTION` once and producing nothing. Nothing it does
+  /// reaches this session.
+  func paintPass(
+    from start: WalkState, showing shownComponents: [Int: NativeSwiftMeasuredSize]
+  ) -> NativeSwiftDocumentSession {
+    let pass = NativeSwiftDocumentSession(copying: self, detachingParticles: false)
+    start.restore(into: pass)
+    for system in particleSystems.values {
+      for variableID in system.variableIDs { pass.floats[variableID] = floats[variableID] }
     }
+    for (valueID, size) in pass.shownComponentValues(shownComponents) {
+      pass.storeComponentValue(valueID, size)
+    }
+    pass.frameActions = FrameActions(of: document, producesEffects: false)
+    let steps = document.resolutionSteps
+    pass.applySettleWalk(document.componentPaintPlan.settleWalk) {
+      pass.applyPaintStep(steps[$0])
+    }
+    for index in steps.indices { pass.applyPaintStep(steps[index]) }
+    return pass
   }
 
   /// `walk`'s steps through `apply`, each reading the writes it sees in wire order: what runs in
@@ -144,40 +202,11 @@ extension NativeSwiftDocumentSession {
     for (valueID, slot) in walk.restoredEnds { keptWrites[slot]?.store(at: valueID, in: self) }
   }
 
-  /// `plan`'s shown-size step at `shownOrdinal`, reading the operands the frame recorded for it.
-  func applyShownSizeStep(at shownOrdinal: Int, of plan: ParsedComponentPaintPlan) {
-    applyPaintStep(
-      plan.shownSizeSteps[shownOrdinal], recording: plan.shownSizeRecordings[shownOrdinal],
-      of: plan)
-  }
-
-  /// A step of a `plan` pass, reading the operands the frame recorded at `recording`, if any.
-  private func applyPaintStep(
-    _ step: ParsedResolutionStep, recording: Int?, of plan: ParsedComponentPaintPlan
-  ) {
-    guard let recording else {
-      applyPaintStep(step)
-      return
-    }
-    applyPaintStep(
-      step, reading: paintPassReads[recording], at: plan.recordings[recording].inputIDs)
-  }
-
-  /// A step of a paint pass, animations held still. A throw keeps the laid-out value: the frame ran
-  /// the step without one, so the shown size caused it, as Swift refuses a non-finite result
+  /// A step of a paint pass, animations held still. A throw keeps the value the step had: the frame
+  /// ran the step without one, so the shown size caused it, as Swift refuses a non-finite result
   /// AndroidX stores.
   func applyPaintStep(_ step: ParsedResolutionStep) {
     try? applyStep(step, resolveAnimatedValues: false)
-  }
-
-  /// `step` reading `reads` at `inputIDs`, which then hold their values again.
-  func applyPaintStep(
-    _ step: ParsedResolutionStep, reading reads: [TableValues], at inputIDs: [Int]
-  ) {
-    let values = inputIDs.map { TableValues(of: $0, in: self) }
-    for (inputID, read) in zip(inputIDs, reads) { read.store(at: inputID, in: self) }
-    applyPaintStep(step)
-    for (inputID, value) in zip(inputIDs, values) { value.store(at: inputID, in: self) }
   }
 
   /// Called after any write the steps read (host, action, theme, density): both caches are stale.
@@ -307,39 +336,33 @@ extension NativeSwiftDocumentSession {
         try resolvedDrawCommand(draw.commandIndex, of: draw.node, values: floats, colors: colors)
       }
     case .runAction(let index, let actions):
-      try runFrameAction(at: index, actions, of: step)
+      try runFrameAction(
+        at: index, actions, of: step, resolveAnimatedValues: resolveAnimatedValues)
     }
   }
 
-  /// Runs `RUN_ACTION` `index` while `frameActions` exists. A rerun in the same frame or paint pass
-  /// starts from the values before the first run and adds no effects, as AndroidX runs it once a
-  /// paint; a run that throws leaves no writes.
+  /// Runs `RUN_ACTION` `index` while `frameActions` exists. A rerun in the same walk starts from
+  /// the values before the first run and adds no effects, as AndroidX runs it once a paint; a run
+  /// that throws leaves no writes.
   private func runFrameAction(
-    at index: Int, _ actions: [ParsedAction], of step: ParsedResolutionStep
+    at index: Int, _ actions: [ParsedAction], of step: ParsedResolutionStep,
+    resolveAnimatedValues: Bool
   ) throws {
-    guard frameActions != nil else { return }
-    let writesOfFinishedRun = frameActions?.writesBeforeFirstRun[index]
+    guard let frameActions else { return }
+    let writesOfFinishedRun = frameActions.writesBeforeFirstRun[index]
     let before = writesOfFinishedRun ?? RunActionWrites(of: step, in: self)
     if writesOfFinishedRun != nil { before.restore(into: self) }
     do {
-      let events = try run(actions)
+      let events = try run(
+        actions, resolveAnimatedValues: resolveAnimatedValues,
+        producesEffects: frameActions.producesEffects && writesOfFinishedRun == nil)
       guard writesOfFinishedRun == nil else { return }
-      frameActions?.effects += events
-      frameActions?.writesBeforeFirstRun[index] = before
+      self.frameActions?.effects += events
+      self.frameActions?.writesBeforeFirstRun[index] = before
     } catch {
       before.restore(into: self)
       throw error
     }
-  }
-
-  /// `pass` with a `frameActions` of its own, dropped after it: a paint reruns the frame's
-  /// `RUN_ACTION` from the values before its run, as AndroidX runs it once a paint, and never
-  /// reaches the host.
-  func withPaintPassActions(_ pass: () -> Void) {
-    let frameActionsOutsideThePass = frameActions
-    frameActions = frameActions ?? lastFrameActions?.actions ?? FrameActions(of: document)
-    defer { frameActions = frameActionsOutsideThePass }
-    pass()
   }
 
   /// Kept out of `applyStep`: the wall clock's `TimeZone` has a run-time size, so inlining would
@@ -467,25 +490,26 @@ extension NativeSwiftDocumentSession {
     return changed
   }
 
-  /// `paintCommands`' publish: a binding of a shown component writes its shown size; any other
-  /// writes what the frame's `publishComponentValues` gave it, not an estimate from this frame's
-  /// final values; an id an action wrote keeps that value. Returns whether any value moved.
-  func publishShownComponentValues(_ shownComponents: [Int: NativeSwiftMeasuredSize]) -> Bool {
-    var changed = false
-    for (binding, published) in zip(document.componentValues, publishedComponentValues)
-    where !overriddenFloats.contains(binding.valueID) {
+  /// What a paint pass writes at each binding: a shown component's shown size, any other's what
+  /// the frame's `publishComponentValues` gave it, not an estimate from this frame's final values;
+  /// an id an action wrote keeps its value.
+  func shownComponentValues(
+    _ shownComponents: [Int: NativeSwiftMeasuredSize]
+  ) -> [(valueID: Int, size: Float)] {
+    zip(document.componentValues, publishedComponentValues).compactMap { binding, published in
+      guard !overriddenFloats.contains(binding.valueID) else { return nil }
+
       let shownDimension = shownComponents[binding.componentID].map {
         binding.type == NativeSwiftComponentValueType.width ? $0.width : $0.height
       }
       let shownSize = shownDimension.flatMap { Self.isSize($0) ? $0 : nil }
-      guard let componentSize = shownSize ?? published else { continue }
-      changed = storeComponentValue(binding.valueID, componentSize) || changed
+      return (shownSize ?? published).map { (binding.valueID, $0) }
     }
-    return changed
   }
 
   /// Stores a component value unless `valueID` already holds its bits; returns whether it moved.
-  private func storeComponentValue(_ valueID: Int, _ value: Float) -> Bool {
+  @discardableResult
+  func storeComponentValue(_ valueID: Int, _ value: Float) -> Bool {
     guard floats[valueID]?.bitPattern != value.bitPattern else { return false }
     storeFloat(valueID, value)
     return true

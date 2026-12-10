@@ -476,6 +476,15 @@ extension ParsedAction {
     }
   }
 
+  /// Whether the action reaches the host (an action, a haptic, a sound) instead of writing a
+  /// value.
+  var isEffect: Bool {
+    switch self {
+    case .hostAction, .hostMetadataAction, .haptic, .playSound, .named: true
+    case .integerExpression, .floatExpression, .integerValue, .floatValue, .textValue: false
+    }
+  }
+
   /// Whether running this action reads a variable `isTarget` accepts.
   func reads(where isTarget: (Int) -> Bool) -> Bool {
     var readsATarget = false

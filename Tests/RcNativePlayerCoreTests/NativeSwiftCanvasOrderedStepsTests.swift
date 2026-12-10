@@ -264,10 +264,7 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     let frames = try Self.twoSourceSumFramesAtRest([1, 2])
 
     let expected = Self.twoSourceSumDraws(boxWidth: Spec.shownWidth)
-    #expect(frames.dropFirst().first == expected, "\(frames) expected \(expected)")
-    withKnownIssue(CanvasAndroidXKnownIssues.Group.firstFrameNeedsMorePasses.reason) {
-      #expect(frames.first == expected, "\(frames) expected \(expected)")
-    }
+    #expect(frames == [expected, expected], "expected \(expected)")
   }
 
   private static func twiceWrittenSession(_ program: [Step]) throws -> Spec.HostFrames {

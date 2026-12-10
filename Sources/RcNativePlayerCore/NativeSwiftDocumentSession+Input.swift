@@ -79,7 +79,7 @@ extension NativeSwiftDocumentSession {
         wroteData = true
       }
       // Re-derive dependent values so the condition reads them.
-      if wroteData { try reapplyResolutionSteps(isFrameWalk: false) }
+      if wroteData { try reapplyResolutionSteps() }
       if let condition = handler.condition {
         let result = try NativeSwiftFloatExpression.evaluate(
           condition, values: floats, opcode: NativeSwiftWireOpcode.eventAction,
@@ -101,10 +101,14 @@ extension NativeSwiftDocumentSession {
     return try run(actions)
   }
 
-  /// `execute` without invalidating the resolution: a `RUN_ACTION` step runs inside one.
-  func run(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
+  /// `execute` without invalidating the resolution: a `RUN_ACTION` step runs inside one. Without
+  /// `resolveAnimatedValues` an expression gives the value its animation last eased to; without
+  /// `producesEffects` the value actions alone run, before any effect is built.
+  func run(
+    _ actions: [ParsedAction], resolveAnimatedValues: Bool = true, producesEffects: Bool = true
+  ) throws -> [NativeSwiftEvent] {
     var events: [NativeSwiftEvent] = []
-    for action in actions {
+    for action in actions where producesEffects || !action.isEffect {
       switch action {
       case .integerExpression(let targetID, let expressionID):
         if let expression = document.integerExpressions[expressionID] {
@@ -116,7 +120,8 @@ extension NativeSwiftDocumentSession {
         // The id's last declared expression, animated at the last resolution's time
         // (Kotlin's `floatExpressions`).
         guard let expression = document.floatExpressions[expressionID] else { continue }
-        overrideFloat(targetID, try evaluatedFloat(expression))
+        overrideFloat(
+          targetID, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
       case .integerValue(let targetID, let value):
         overrideInteger(targetID, value)
       case .floatValue(let targetID, let value):

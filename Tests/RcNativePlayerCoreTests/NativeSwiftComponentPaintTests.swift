@@ -282,25 +282,6 @@ import Testing
     #expect(paint == (try Self.fullResolutionPaint(session)))
   }
 
-  @Test func stepsReadingTheWidthThatNoCanvasReadsAreNotReplayed() throws {
-    let unreadCounts = [0, 100]
-    let replayedSteps = try unreadCounts.map { unreadCount in
-      try Self.laidOutSession(
-        values: { document in
-          document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
-          let firstUnreadID = 200
-          for unreadID in firstUnreadID..<(firstUnreadID + unreadCount) {
-            document.floatExpression(
-              unreadID, [.variable(Self.boxWidthID), .literal(2), .multiply])
-          }
-        },
-        canvas: { $0.drawRect(widthFrom: Self.boxWidthID) }
-      ).document.componentPaintPlan.shownSizeSteps.filter { !$0.isCanvasRead }.count
-    }
-
-    #expect(replayedSteps == [0, 0])
-  }
-
   @Test func paintingTheShownSizeLeavesTheSessionAsLaidOut() throws {
     let formattedID = 72
     let doubledID = 91

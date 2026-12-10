@@ -149,8 +149,6 @@ enum NativeSwiftDocumentDecoder {
     var imageSizeIDs: Set<Int> = []
     var integerExpressions: [Int: ParsedIntegerExpression] = [:]
     var resolutionSteps: [ParsedResolutionStep] = []
-    /// Per step of `resolutionSteps`, whether it is a canvas operation.
-    var stepIsInCanvas: [Bool] = []
     var namedVariables: [String: ParsedNamedVariable] = [:]
     var expressions: [ParsedFloatExpression] = []
     /// The last expression at each id, for a click action's existence check.
@@ -460,10 +458,9 @@ enum NativeSwiftDocumentDecoder {
         opcode: opcode, offset: offset)
     }
 
-    /// Appends `step`, a canvas operation when it draws, is a `PaintData` or is in canvas content.
+    /// Appends `step` to `resolutionSteps`.
     func appendStep(_ step: ParsedResolutionStep) {
       resolutionSteps.append(step)
-      stepIsInCanvas.append(step.isCanvasRead || inCanvasContent())
     }
 
     /// Whether operations go to canvas content, which AndroidX re-applies on every paint.
@@ -3277,7 +3274,6 @@ enum NativeSwiftDocumentDecoder {
     let stepGraph = ParsedStepGraph(steps: resolutionSteps, idLists: idLists, dataMaps: dataMaps)
     let paintReachedIDs = stepGraph.idsReached(from: componentValueIDs)
     var paintCandidates: [ParsedNode] = []
-    var canvasInputIDs: Set<Int> = []
     // Which draw commands read a component-value binding is fixed by now; settle it once here
     // rather than on every frame. The walk is iterative: the tree is up to `maximumNestingDepth`
     // deep and decode may run on a small secondary-thread stack.
@@ -3287,7 +3283,6 @@ enum NativeSwiftDocumentDecoder {
       for (index, step) in resolutionSteps.enumerated() {
         guard case .paintData(let paintData) = step, let node = paintDataNodes[paintData.ordinal]
         else { continue }
-        canvasInputIDs.formUnion(stepGraph.inputIDs[index])
         if stepGraph.inputIDs[index].contains(where: paintReachedIDs.contains) {
           nodesWithReachedPaintData.insert(ObjectIdentifier(node))
         }
@@ -3303,7 +3298,6 @@ enum NativeSwiftDocumentDecoder {
         for index in node.commands.indices {
           node.commands[index].markComponentGeometry(ownGeometryIDs)
           node.commands[index].forEachPaintInput { inputID in
-            canvasInputIDs.insert(inputID)
             readsReachedValue = readsReachedValue || paintReachedIDs.contains(inputID)
           }
         }
@@ -3337,14 +3331,11 @@ enum NativeSwiftDocumentDecoder {
         || readByParticlesOrImpulses(where: isTarget)
     }
     // A document drawing at its root paints in its one walk, each draw where it stands in wire
-    // order (AndroidX intent b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96): no laid-out
-    // paint reruns its draws after the walk.
-    let isInCanvas =
-      implicitCanvasRoot == nil ? stepIsInCanvas : stepIsInCanvas.map { _ in false }
+    // order (AndroidX intent b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96): no paint
+    // pass reruns its draws after the walk.
     let componentPaintPlan = ParsedComponentPaintPlan(
-      componentValues: componentValues, steps: resolutionSteps, isInCanvas: isInCanvas,
-      graph: stepGraph, reaching: paintReachedIDs, canvases: paintCandidates,
-      canvasInputIDs: canvasInputIDs)
+      steps: resolutionSteps, drawsAtRoot: implicitCanvasRoot != nil, graph: stepGraph,
+      canvases: paintCandidates)
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
       root: root, nodes: nodes, texts: texts, floats: floats,

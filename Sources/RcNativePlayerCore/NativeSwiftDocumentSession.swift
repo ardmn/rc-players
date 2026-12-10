@@ -20,7 +20,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// (`RcPlayerState.beginFrame`). Written only in this file: the initialisers and `writeText`.
   private(set) var texts: [Int: String]
   /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
-  /// Written only through `overrideText(textID:text:)` and given back by `PaintScratch`.
+  /// Written only through `overrideText(textID:text:)` and given back by `WalkState`.
   private(set) var textOverrides: [Int: String] = [:]
   /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
   private var textIDsWrittenSinceFrameStart: Set<Int> = []
@@ -73,8 +73,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// What the last `publishComponentValues` gave each of `document.componentValues`, by index; nil
   /// before the first. `paintCommands` writes it for a binding whose component it does not show.
   var publishedComponentValues: [Float?]
-  /// What each of the paint plan's `recordings` held in the frame's last walk.
-  var paintPassReads: [[TableValues]]
+  /// The walk state the last accepted frame started from, which the paint passes start from.
+  var frameStart: WalkState?
   /// Each `MatrixExpression` step's 4x4 value, as the last walk evaluated it (Kotlin
   /// `matrixValues`).
   var matrixValues: [Int: [Float]]
@@ -93,13 +93,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Whether a particle comparison's condition passed on the frame last advanced to: the reference
   /// asks for another frame then, and only then, where a loop always asks.
   var particleCompareFired = false
-  /// The `RUN_ACTION` state of the frame or paint pass running now; nil outside one, where
+  /// The `RUN_ACTION` state of the frame walk or paint pass running now; nil outside one, where
   /// `RUN_ACTION` does not run.
   var frameActions: FrameActions?
-  /// The last frame that finished running `RUN_ACTION`: its instant and its `frameActions`.
+  /// The last accepted frame that ran `RUN_ACTION` first at its instant: the instant and its
+  /// `frameActions`.
   var lastFrameActions: (time: TimeInterval, actions: FrameActions)?
   private var lastFrameEffectsTime: TimeInterval?
-  /// The effects of the last frame that finished, until `takeFrameEffects`.
+  /// The effects of the last accepted frame, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
   /// The instant this session was first painted at, on the clock its frames are resolved against;
   /// what a marquee times itself from. Latched by the first snapshot unless a host pinned it.
@@ -126,7 +127,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     colors = document.colors
     publishedComponentValues = Array(repeating: nil, count: document.componentValues.count)
     framePaints = Array(repeating: nil, count: document.paintDataStepCount)
-    paintPassReads = Array(repeating: [], count: document.componentPaintPlan.recordings.count)
     frameDraws = Array(repeating: nil, count: document.drawStepCount)
     matrixValues = document.loadedMatrixValues
     let (floats, integers) = Self.initialNumericViews(of: document)
@@ -244,7 +244,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// macro body once however often it is called.
   @_spi(Conformance) public var operationCensus: [Int] { document.operationCensus }
 
-  private init(copying other: NativeSwiftDocumentSession) {
+  /// A session with `other`'s state; a paint pass, which never advances particles, shares them
+  /// unless `detachingParticles`.
+  init(copying other: NativeSwiftDocumentSession, detachingParticles: Bool = true) {
     document = other.document
     namedVariableDeclarations = other.namedVariableDeclarations
     texts = other.texts
@@ -271,14 +273,16 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     resolvedFrameTime = other.resolvedFrameTime
     lastMeasuredComponents = other.lastMeasuredComponents
     publishedComponentValues = other.publishedComponentValues
-    paintPassReads = other.paintPassReads
+    frameStart = other.frameStart
     matrixValues = other.matrixValues
     framePaints = other.framePaints
     frameDraws = other.frameDraws
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
     floatAnimationRuntimes = other.floatAnimationRuntimes.mapValues { $0.detachedCopy() }
-    particleSystems = other.particleSystems.mapValues { $0.detachedCopy() }
+    particleSystems =
+      detachingParticles
+      ? other.particleSystems.mapValues { $0.detachedCopy() } : other.particleSystems
     impulseInitialPass = other.impulseInitialPass
     requestedTheme = other.requestedTheme
     impulsePhases = other.impulsePhases
@@ -400,16 +404,39 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       return cached.snapshot
     }
     lastMeasuredComponents = measuredComponents
-    try resolveFrame(
+    let frame = try resolveFrame(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
       runsDocument: true)
-    advanceImpulses(values: floats, timeSeconds: timeSeconds)
-    if lastFrameEffectsTime != timeSeconds, !document.frameEffects.isEmpty {
+    let snapshot: NativeSwiftDocumentSnapshot
+    var frameEffects: [NativeSwiftEvent]?
+    do {
+      advanceImpulses(values: floats, timeSeconds: timeSeconds)
+      if lastFrameEffectsTime != timeSeconds, !document.frameEffects.isEmpty {
+        frameEffects = try execute(
+          document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
+      }
+      snapshot = try builtSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+    } catch {
+      reject(frame)
+      throw error
+    }
+    accept(frame)
+    if let frameEffects {
       lastFrameEffectsTime = timeSeconds
       if document.runActions.isEmpty { pendingFrameEffects.removeAll() }
-      pendingFrameEffects += try execute(
-        document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
+      pendingFrameEffects += frameEffects
     }
+    if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
+      staticSnapshotCache = StaticSnapshotCache(
+        measuredComponents: measuredComponents, snapshot: snapshot)
+    }
+    return snapshot
+  }
+
+  /// The public snapshot of the frame resolved at `timeSeconds`.
+  private func builtSnapshot(
+    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?
+  ) throws -> NativeSwiftDocumentSnapshot {
     let values = floats
     let resolvedColors = colors
     // Resolved ahead of the snapshot's other fields: resolving advances the visibility transitions,
@@ -417,7 +444,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     let root = try resolve(
       document.root, values: values, colors: resolvedColors, timeSeconds: timeSeconds)
     if !componentSizePaintIDs.isEmpty { componentPaintSnapshotVersion &+= 1 }
-    let snapshot = NativeSwiftDocumentSnapshot(
+    return NativeSwiftDocumentSnapshot(
       width: document.width,
       height: document.height,
       density: document.density,
@@ -464,11 +491,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformanceConditionalTraces: document.conditionalTraces,
       hostStrings: hostTextIDs.compactMap { texts[$0] },
       componentPaintVersion: componentPaintSnapshotVersion)
-    if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
-      staticSnapshotCache = StaticSnapshotCache(
-        measuredComponents: measuredComponents, snapshot: snapshot)
-    }
-    return snapshot
   }
 
   /// The canvases `paintCommands` repaints: those whose commands read a value a component's
@@ -478,8 +500,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   }
 
   /// Each `componentSizePaintIDs` canvas's paint with `shownComponents` laid out, [:] if none moved,
-  /// as AndroidX eea249910d72 paints (Component.java:842-845, CoreDocument.java:2298-2308). A shown
-  /// dimension that is not a size keeps the laid-out one. The pass runs on a copy of the values.
+  /// as AndroidX eea249910d72 paints the whole document (Component.java:842-845,
+  /// CoreDocument.java:2395-2490). A shown dimension that is not a size keeps the laid-out one. The
+  /// pass replays the frame on a copy of its start state, so a later write shows from the next
+  /// frame.
   @_spi(LayoutAnimation) public func paintCommands(
     shownComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> [Int: [NativeSwiftDrawCommandSnapshot]] {
@@ -488,28 +512,17 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
 
-    let scratch = PaintScratch(capturing: self, plan: plan)
-    defer { scratch.restore(into: self) }
-    guard publishShownComponentValues(shownComponents) else { return [:] }
-    // Every input the pass does not write is the frame's, so a write since the frame (a host's)
-    // shows in the next frame and never in part of one paint.
-    let canvasInputs = plan.recordings[plan.canvasInputsRecording]
-    for (inputID, frameValue) in zip(
-      canvasInputs.inputIDs, paintPassReads[plan.canvasInputsRecording])
-    {
-      frameValue.store(at: inputID, in: self)
+    let shownValuesMove = shownComponentValues(shownComponents).contains {
+      floats[$0.valueID]?.bitPattern != $0.size.bitPattern
     }
-    withPaintPassActions {
-      applySettleWalk(plan.shownSizeSettleWalk) { applyShownSizeStep(at: $0, of: plan) }
-      for shownOrdinal in plan.shownSizeSteps.indices {
-        applyShownSizeStep(at: shownOrdinal, of: plan)
-      }
-    }
+    guard shownValuesMove else { return [:] }
+
+    let pass = paintPass(from: frameStart ?? WalkState(of: self), showing: shownComponents)
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
     result.reserveCapacity(plan.nodes.count)
     for node in plan.nodes {
-      result[node.componentID] = try resolvedPaintCommands(
-        of: node, values: floats, colors: colors, movingFrameDraws: true)
+      result[node.componentID] = try pass.resolvedPaintCommands(
+        of: node, values: pass.floats, colors: pass.colors, movingFrameDraws: true)
     }
     return result
   }
@@ -729,53 +742,96 @@ extension NativeSwiftDocumentSession {
 }
 
 extension NativeSwiftDocumentSession {
-  /// What a paint pass writes and gives back so a paint never feeds the next frame: the value
-  /// tables at the plan's written and input ids (not whole tables, which a write would copy), the
-  /// texts written since the frame started and their overrides, the claimed system ids and the
-  /// settling scrolls. Fixed paints are not kept: every frame rebuilds them.
-  struct PaintScratch {
-    private let writtenIDs: [Int]
-    private let laidOutValues: [TableValues]
-    private let textIDsWrittenSinceFrameStart: Set<Int>
+  /// What a walk reads and writes besides the clock and the measured sizes: the value tables, who
+  /// owns each value, the host's inputs and the settling scrolls. Copy-on-write tables, so keeping
+  /// it costs a table copy only once the session writes.
+  struct WalkState {
+    private let tables: ValueTables
     private let textOverrides: [Int: String]
+    private let textIDsWrittenSinceFrameStart: Set<Int>
+    private let overriddenFloats: Set<Int>
+    private let overriddenIntegers: Set<Int>
     private let claimedSystemIDs: Set<Int>
+    private let writtenFloatIDs: Set<Int>
+    private let writtenIntegerAndTextIDs: Set<Int>
+    private let hostTextIDs: Set<Int>
+    private let hostSetColors: Set<Int>
+    private let longOverrides: [Int: Int64]
+    private let floatArrayOverrides: [Int: [Float]]
+    private let hostDensity: Float
+    private let hostFontScale: Float
+    private let requestedTheme: Int
     private let scrollSettles: NativeSwiftSettlingScrolls
 
-    /// The state of `session` that a paint pass of `plan` can change.
-    init(capturing session: NativeSwiftDocumentSession, plan: ParsedComponentPaintPlan) {
-      writtenIDs = plan.writtenIDs
-      laidOutValues = writtenIDs.map { TableValues(of: $0, in: session) }
-      textIDsWrittenSinceFrameStart = session.textIDsWrittenSinceFrameStart
+    /// What `session` holds now.
+    init(of session: NativeSwiftDocumentSession) {
+      tables = ValueTables(of: session)
       textOverrides = session.textOverrides
+      textIDsWrittenSinceFrameStart = session.textIDsWrittenSinceFrameStart
+      overriddenFloats = session.overriddenFloats
+      overriddenIntegers = session.overriddenIntegers
       claimedSystemIDs = session.claimedSystemIDs
+      writtenFloatIDs = session.writtenFloatIDs
+      writtenIntegerAndTextIDs = session.writtenIntegerAndTextIDs
+      hostTextIDs = session.hostTextIDs
+      hostSetColors = session.hostSetColors
+      longOverrides = session.longOverrides
+      floatArrayOverrides = session.floatArrayOverrides
+      hostDensity = session.hostDensity
+      hostFontScale = session.hostFontScale
+      requestedTheme = session.requestedTheme
       scrollSettles = session.scrollSettles
     }
 
-    /// Gives `session` back the captured state.
+    /// Gives `session` this state.
     func restore(into session: NativeSwiftDocumentSession) {
-      for (valueID, laidOut) in zip(writtenIDs, laidOutValues) {
-        laidOut.store(at: valueID, in: session)
-      }
-      session.textIDsWrittenSinceFrameStart = textIDsWrittenSinceFrameStart
+      tables.restore(into: session)
       session.textOverrides = textOverrides
+      session.textIDsWrittenSinceFrameStart = textIDsWrittenSinceFrameStart
+      session.overriddenFloats = overriddenFloats
+      session.overriddenIntegers = overriddenIntegers
       session.claimedSystemIDs = claimedSystemIDs
+      session.writtenFloatIDs = writtenFloatIDs
+      session.writtenIntegerAndTextIDs = writtenIntegerAndTextIDs
+      session.hostTextIDs = hostTextIDs
+      session.hostSetColors = hostSetColors
+      session.longOverrides = longOverrides
+      session.floatArrayOverrides = floatArrayOverrides
+      session.hostDensity = hostDensity
+      session.hostFontScale = hostFontScale
+      session.requestedTheme = requestedTheme
       session.scrollSettles = scrollSettles
     }
   }
 
-  /// One frame's or paint pass's `RUN_ACTION` state: what each action's runs change, before its
-  /// first run, and the effects of the first runs.
+  /// A frame `resolveFrame` walked, until its caller accepts or rejects it.
+  struct ResolvedFrame {
+    let timeSeconds: TimeInterval
+    /// The walk state before the frame, which `reject` gives back.
+    let before: WalkState
+    /// The walk state the frame's walk started from; nil for a resolution that does not run the
+    /// document (a probe, a scroll release), which leaves the paint passes the frame's.
+    let start: WalkState?
+    /// The frame's `RUN_ACTION` state; nil when it ran none.
+    let actions: FrameActions?
+  }
+
+  /// One frame walk's or paint pass's `RUN_ACTION` state: what each action's runs change, before
+  /// its first run, and the effects of the first runs.
   struct FrameActions {
     /// For each of `document.runActions`, nil until a run of it finishes.
     var writesBeforeFirstRun: [RunActionWrites?]
     /// The effects of each action's first finished run, in run order.
     var effects: [NativeSwiftEvent] = []
+    /// Whether runs build effects: only in the first walk of an instant, never in a paint pass.
+    let producesEffects: Bool
 
     /// Nil for a document without `RUN_ACTION`.
-    init?(of document: ParsedDocument) {
+    init?(of document: ParsedDocument, producesEffects: Bool) {
       guard !document.runActions.isEmpty else { return nil }
 
       writesBeforeFirstRun = Array(repeating: nil, count: document.runActions.count)
+      self.producesEffects = producesEffects
     }
 
     /// Gives `session` back what every action's first run wrote over, the last action's first.
@@ -859,6 +915,12 @@ extension NativeSwiftDocumentSession {
     init(of session: NativeSwiftDocumentSession) {
       (floats, integers, colors) = (session.floats, session.integers, session.colors)
       (texts, matrices) = (session.texts, session.matrixValues)
+    }
+
+    /// Gives `session` these tables.
+    func restore(into session: NativeSwiftDocumentSession) {
+      (session.floats, session.integers, session.colors) = (floats, integers, colors)
+      (session.texts, session.matrixValues) = (texts, matrices)
     }
   }
 
