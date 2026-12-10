@@ -373,6 +373,13 @@ import Testing
   static func dividingValues(_ document: Writer) {
     document.u8(NativeSwiftWireOpcode.dataSound).int(soundID).int(soundBytes.count)
       .raw(soundBytes)
+    quotientValues(document)
+    counter(document)
+    appendingValues(document)
+  }
+
+  /// `quotient := dividend / (width - 1)` and its copy, still `unwrittenMarker`.
+  static func quotientValues(_ document: Writer) {
     document.floatExpression(
       quotientID,
       [
@@ -380,8 +387,6 @@ import Testing
         .divide,
       ])
     document.floatConstant(quotientCopyID, unwrittenMarker)
-    counter(document)
-    appendingValues(document)
   }
 
   /// The appended text at `unwrittenText`, the suffix, and their merge.
@@ -735,9 +740,7 @@ import Testing
         .raw(soundBytes)
       document.text(id: paintWrittenTextID, unwrittenText)
       document.textFromFloat(widthTextID, .variable(SizeAnimationPaintSpec.widthID))
-      document.particles(particleSystemID, variableID: particleVariableID, initially: [.literal(0)])
-      document.particleLoop(
-        particleSystemID, restart: [.literal(0)], update: [.variable(particleVariableID)])
+      steppableParticles(document)
     },
     canvas: { canvas in
       canvas.runAction { actions in
@@ -747,6 +750,50 @@ import Testing
       canvas.drawText(paintWrittenTextID)
     },
     besideTheCanvas: { $0.box(componentID: scrollBoxID) { $0.scrollSettlingOnEvenNotches() } })
+
+  /// A particle system the host can step, with its one variable.
+  static func steppableParticles(_ document: Writer) {
+    document.particles(particleSystemID, variableID: particleVariableID, initially: [.literal(0)])
+    document.particleLoop(
+      particleSystemID, restart: [.literal(0)], update: [.variable(particleVariableID)])
+  }
+
+  /// The text a failing run action overwrites, its start, and the text it copies there.
+  static let overwrittenTextID = 480
+  static let overwritingTextID = 481
+  static let textBeforeTheRunAction = "a"
+  static let textTheRunActionWrites = "x"
+
+  /// A canvas whose run action copies `overwritingTextID` into `overwrittenTextID`, then copies
+  /// `quotient`, and draws the overwritten text; a particle system the host can step.
+  static let runActionOverwritingATextThenDividingDocument = SizeAnimationPaintSpec.document(
+    values: { document in
+      document.text(id: overwrittenTextID, textBeforeTheRunAction)
+      document.text(id: overwritingTextID, textTheRunActionWrites)
+      quotientValues(document)
+      steppableParticles(document)
+    },
+    canvas: { canvas in
+      canvas.runAction { actions in
+        actions.setText(into: overwrittenTextID, fromTextAt: overwritingTextID)
+        actions.setFloat(quotientCopyID, toExpression: quotientID)
+      }
+      canvas.drawText(overwrittenTextID)
+    })
+
+  /// A failed frame leaves none of its run action's writes, and a particle snapshot after it,
+  /// which runs no run action, reads the text as it was: AndroidX runs a run action whole, in
+  /// paint (RunActionOperation.java:80-98@eea249910d72). The snapshot's own result is not the
+  /// rule: it resolves the same division by zero.
+  @Test func aParticleSnapshotAfterAFailedFrameReadsTheTextBeforeTheRunAction() throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: Self.runActionOverwritingATextThenDividingDocument)
+    Self.failedFrame(session)
+
+    _ = try? session.particleSnapshot(id: Self.particleSystemID, timeSeconds: 0)
+
+    #expect(session.currentValues().texts[Self.overwrittenTextID] == Self.textBeforeTheRunAction)
+  }
 
   /// A host call between the frame at time 0 and the paint.
   enum HostCall: String, CaseIterable, CustomTestStringConvertible, Sendable {
