@@ -1,9 +1,7 @@
 import Testing
 
-/// Cells that already differ from AndroidX at the PR base b4fe3bfb, by cause. Each cause is
-/// fixed in its own PR (tracked separately); a listed cell that starts to match fails the
-/// suite, so the list shrinks with each fix. Written from the base run of
-/// `NativeSwiftCanvasAndroidXDifferentialTests`.
+/// Cells that already differ from AndroidX at the PR base b4fe3bfb, by cause, each fixed in
+/// its own PR (tracked separately); a listed cell that starts to match fails the suite.
 enum CanvasAndroidXKnownIssues {
   enum Group: CaseIterable {
     /// A function body called from a canvas is refused.

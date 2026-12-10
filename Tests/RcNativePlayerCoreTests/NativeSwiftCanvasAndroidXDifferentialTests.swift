@@ -91,10 +91,8 @@ import Testing
     }
   }
 
-  /// What the Swift player draws at `paints[index]`: AndroidX's rects, except in an
-  /// `r40DeviationCells` cell after the resize. There a frame mid-motion steps once from the
-  /// previous frame, by AndroidX's growth per frame at rest, and any other frame steps from the
-  /// previous frame as AndroidX does; a frame with a host event draws AndroidX's rects.
+  /// AndroidX's rects at `paints[index]`; after the resize a counter cell steps from the previous
+  /// frame: once (AndroidX's step at rest) mid-motion, else as AndroidX steps.
   static func expectedRects(
     _ cell: Matrix.Cell, _ paints: [GoldenPaint], index: Int, previousDrawn: [[Float]]?
   ) -> [[Float?]] {
