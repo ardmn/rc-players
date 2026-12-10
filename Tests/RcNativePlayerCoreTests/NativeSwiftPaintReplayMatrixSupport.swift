@@ -222,10 +222,8 @@ enum PaintReplayMatrix {
       self == .soundInRunAction ? [.playSound(id: soundID, data: soundBytes)] : []
     }
 
-    /// What the canvas draws for `frame`: the feature's draws from the spec, the width, then the
-    /// host's value and text. A counter's value comes from AndroidX's golden at the same frame number.
-    /// Nil for the tween: AndroidX tweens from load and its run action copies the untweened width
-    /// (golden shape-paintReplayMatrix-tween-none), so only the two-session rules apply.
+    /// The spec's draws for `frame`, counters from AndroidX's golden at the frame; nil for the
+    /// tween, whose run action AndroidX copies untweened (golden ...-tween-none).
     func expected(_ frame: FrameInputs) throws -> DrawnValues? {
       let width = frame.width
       let featureRects: [Float]

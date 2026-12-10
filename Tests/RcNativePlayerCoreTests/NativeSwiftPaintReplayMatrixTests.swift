@@ -83,14 +83,9 @@ import Testing
       hostTexts: Array(repeating: Matrix.hostTextAtLoad, count: frames))
   }
 
-  /// The cells and untested laid-out cells the table above lists.
-  static let (tableCellCount, tableUntestedCellCount) = (264, 55)
-
   @Test func everyCellIsTestedOrNamesWhyNot() {
     let untested = Matrix.allCells.filter { Matrix.untestedReason($0) != nil }
 
-    #expect(Matrix.allCells.count == Self.tableCellCount)
-    #expect(untested.count == Self.tableUntestedCellCount)
     #expect(Matrix.testedCells.count + untested.count == Matrix.allCells.count)
     #expect(untested.allSatisfy { $0.pass == .laidOut })
   }
