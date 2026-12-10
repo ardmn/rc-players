@@ -68,11 +68,9 @@ import Testing
       })
   }
 
-  /// Each frame draws the sum a step before the canvas computes from the canvas's write and a
-  /// value the walk rewrites later, at the value AndroidX settles on in the frame: the host value
-  /// changes at rest, the width mid-motion. AndroidX draws the step before the canvas a frame late,
-  /// a lag dropped (R40) (goldens shape-canvasWriteReadBeforeTheCanvasInLayout,
-  /// shape-canvasWriteReadAfterTheRunActionInLayout).
+  /// Each frame draws the sum a step before the canvas computes, at the value AndroidX settles on
+  /// once the walk rewrites both operands: AndroidX's frame of lag is dropped (R40) (goldens
+  /// shape-canvasWriteReadBeforeTheCanvasInLayout, shape-canvasWriteReadAfterTheRunActionInLayout).
   @Test(arguments: RunActionSpec.FrameShown.allCases)
   func aStepBeforeTheCanvasDrawsTheValueAndroidXSettlesOn(
     shown: RunActionSpec.FrameShown
