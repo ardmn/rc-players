@@ -423,6 +423,44 @@ import Testing
     #expect(after[Self.derivedFromTheWriteID] == before[Self.derivedFromTheWriteID])
   }
 
+  // MARK: A run action that throws at the shown width
+
+  /// A canvas run action copying the width, then `1 / (width - shownWidth)`, which throws at the
+  /// shown width; the canvas draws the copy.
+  static let throwingRunWidthCopyID = 645
+  static let throwingRunWidthID = 646
+  static let throwingRunQuotientID = 647
+  static let throwingRunQuotientCopyID = 648
+
+  static func throwingRunAtTheShownWidth() throws -> Spec.HostFrames {
+    try Spec.laidOutSession(
+      values: { document in
+        document.floatConstant(throwingRunWidthCopyID, 0)
+        document.floatExpression(throwingRunWidthID, [.variable(Spec.widthID)])
+        document.floatExpression(
+          throwingRunQuotientID,
+          [.literal(1), .variable(Spec.widthID), .literal(Spec.shownWidth), .subtract, .divide])
+      },
+      canvas: { canvas in
+        canvas.runAction {
+          $0.setFloat(throwingRunWidthCopyID, toExpression: throwingRunWidthID)
+          $0.setFloat(throwingRunQuotientCopyID, toExpression: throwingRunQuotientID)
+        }
+        canvas.drawRect(widthFrom: throwingRunWidthCopyID)
+      })
+  }
+
+  /// A run action that throws at the shown width keeps the values its writes had, as any paint
+  /// step that throws there does: its first write is not drawn.
+  @Test func aRunActionThatThrowsAtTheShownWidthKeepsItsWritesLaidOut() throws {
+    let host = try Self.throwingRunAtTheShownWidth()
+    try host.layOut(timeSeconds: 1)
+
+    let painted = Spec.rectRightEdges(try host.paint(boxWidth: Spec.shownWidth))
+
+    #expect(painted == [Spec.laidOutWidth])
+  }
+
   // MARK: Two forward reads in a laid-out frame
 
   /// `first := second + 1` and `second := width copy + 1` before the canvas; the canvas copies the
