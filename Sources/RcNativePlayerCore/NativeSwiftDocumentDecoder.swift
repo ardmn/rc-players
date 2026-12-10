@@ -3331,9 +3331,15 @@ enum NativeSwiftDocumentDecoder {
       references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
         || readByParticlesOrImpulses(where: isTarget)
     }
+    // A document drawing at its root paints in its one walk, each draw where it stands in wire
+    // order (AndroidX intent b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96): no laid-out
+    // paint reruns its draws after the walk.
+    let isInCanvas =
+      implicitCanvasRoot == nil ? stepIsInCanvas : stepIsInCanvas.map { _ in false }
     let componentPaintPlan = ParsedComponentPaintPlan(
-      componentValues: componentValues, steps: resolutionSteps, isInCanvas: stepIsInCanvas,
-      graph: stepGraph, reaching: paintReachedIDs, canvases: paintCandidates, canvasInputIDs: canvasInputIDs)
+      componentValues: componentValues, steps: resolutionSteps, isInCanvas: isInCanvas,
+      graph: stepGraph, reaching: paintReachedIDs, canvases: paintCandidates,
+      canvasInputIDs: canvasInputIDs)
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
       root: root, nodes: nodes, texts: texts, floats: floats,
