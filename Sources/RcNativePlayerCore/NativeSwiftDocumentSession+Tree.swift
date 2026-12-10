@@ -323,10 +323,9 @@ extension NativeSwiftDocumentSession {
       matrices: document.matrixExpressions, fixedPaint: fixedPaint)
   }
 
-  /// The paint the draw step of `node`'s command at `commandIndex` draws with: its `PaintData`
-  /// step's; nil for the paint in place, which a draw before every `PaintData` takes, as AndroidX
-  /// resets its paint each frame (eea249910d72 AndroidRemoteContext.java:148,
-  /// RemoteComposeView.java:1353). An index, not the command, which an argument would copy.
+  /// The paint the draw step of `node`'s command at `commandIndex` (not the command: it would copy)
+  /// draws with: its `PaintData` step's; nil for the paint in place, as AndroidX resets its paint
+  /// each frame (eea249910d72 AndroidRemoteContext.java:148, RemoteComposeView.java:1353).
   private func fixedPaint(
     ofCommand commandIndex: Int, of node: ParsedNode
   ) -> Result<ParsedPaint, any Error>? {
