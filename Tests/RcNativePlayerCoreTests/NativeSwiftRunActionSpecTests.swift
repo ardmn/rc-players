@@ -528,7 +528,7 @@ import Testing
 
   /// The good frame after a failed one runs its run action once: one sound, one step, one append.
   @Test(arguments: RunActionPlacement.allCases, goodFrameSecondsAfterAFailedOne)
-  func aGoodFrameAfterAFailedOneRunsTheRunActionOnce(
+  func aFinishedFrameAfterAFailedOneRunsTheRunActionOnce(
     at placement: RunActionPlacement, timeSeconds: TimeInterval
   ) throws {
     let session = try Self.dividingSession(at: placement)
