@@ -96,9 +96,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// The `RUN_ACTION` state of the frame walk or paint pass running now; nil outside one, where
   /// `RUN_ACTION` does not run.
   var frameActions: FrameActions?
-  /// The last accepted frame that ran `RUN_ACTION` first at its instant: the instant and its
-  /// `frameActions`.
-  var lastFrameActions: (time: TimeInterval, actions: FrameActions)?
+  /// The last accepted frame's instant and the walk state it left, until the next frame starts:
+  /// a repeat of that instant replays the changes since onto `frameStart`.
+  var acceptedFrameEnd: (time: TimeInterval, state: WalkState)?
   private var lastFrameEffectsTime: TimeInterval?
   /// The effects of the last accepted frame, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
@@ -289,7 +289,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     lastImpulseFrameTime = other.lastImpulseFrameTime
     lastParticleFrameTime = other.lastParticleFrameTime
     particleCompareFired = other.particleCompareFired
-    lastFrameActions = other.lastFrameActions
+    acceptedFrameEnd = other.acceptedFrameEnd
     lastFrameEffectsTime = other.lastFrameEffectsTime
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache
@@ -744,22 +744,22 @@ extension NativeSwiftDocumentSession {
   /// owns each value, the host's inputs and the settling scrolls. Copy-on-write tables, so keeping
   /// it costs a table copy only once the session writes.
   struct WalkState {
-    private let tables: ValueTables
-    private let textOverrides: [Int: String]
-    private let textIDsWrittenSinceFrameStart: Set<Int>
-    private let overriddenFloats: Set<Int>
-    private let overriddenIntegers: Set<Int>
-    private let claimedSystemIDs: Set<Int>
-    private let writtenFloatIDs: Set<Int>
-    private let writtenIntegerAndTextIDs: Set<Int>
-    private let hostTextIDs: Set<Int>
-    private let hostSetColors: Set<Int>
-    private let longOverrides: [Int: Int64]
-    private let floatArrayOverrides: [Int: [Float]]
-    private let hostDensity: Float
-    private let hostFontScale: Float
-    private let requestedTheme: Int
-    private let scrollSettles: NativeSwiftSettlingScrolls
+    private var tables: ValueTables
+    private var textOverrides: [Int: String]
+    private var textIDsWrittenSinceFrameStart: Set<Int>
+    private var overriddenFloats: Set<Int>
+    private var overriddenIntegers: Set<Int>
+    private var claimedSystemIDs: Set<Int>
+    private var writtenFloatIDs: Set<Int>
+    private var writtenIntegerAndTextIDs: Set<Int>
+    private var hostTextIDs: Set<Int>
+    private var hostSetColors: Set<Int>
+    private var longOverrides: [Int: Int64]
+    private var floatArrayOverrides: [Int: [Float]]
+    private var hostDensity: Float
+    private var hostFontScale: Float
+    private var requestedTheme: Int
+    private var scrollSettles: NativeSwiftSettlingScrolls
 
     /// What `session` holds now.
     init(of session: NativeSwiftDocumentSession) {
@@ -799,6 +799,54 @@ extension NativeSwiftDocumentSession {
       session.hostFontScale = hostFontScale
       session.requestedTheme = requestedTheme
       session.scrollSettles = scrollSettles
+    }
+
+    /// This state with what changed from `end` to `current`: a frame's start with the host's
+    /// changes since the frame ended, per id in the tables and sets.
+    func replaying(changesFrom end: WalkState, to current: WalkState) -> WalkState {
+      func replayed<T: Equatable>(_ path: KeyPath<WalkState, T>) -> T {
+        current[keyPath: path] == end[keyPath: path] ? self[keyPath: path] : current[keyPath: path]
+      }
+      func replayed<Value: Equatable>(_ path: KeyPath<WalkState, [Int: Value]>) -> [Int: Value] {
+        let (endValues, currentValues) = (end[keyPath: path], current[keyPath: path])
+        guard currentValues != endValues else { return self[keyPath: path] }
+        var values = self[keyPath: path]
+        for (valueID, value) in currentValues where endValues[valueID] != value {
+          values[valueID] = value
+        }
+        for valueID in endValues.keys where currentValues[valueID] == nil {
+          values.removeValue(forKey: valueID)
+        }
+        return values
+      }
+      func replayed(_ path: KeyPath<WalkState, Set<Int>>) -> Set<Int> {
+        let (endIDs, currentIDs) = (end[keyPath: path], current[keyPath: path])
+        guard currentIDs != endIDs else { return self[keyPath: path] }
+        return self[keyPath: path].subtracting(endIDs.subtracting(currentIDs))
+          .union(currentIDs.subtracting(endIDs))
+      }
+      var state = self
+      state.tables.floats = replayed(\.tables.floats)
+      state.tables.integers = replayed(\.tables.integers)
+      state.tables.colors = replayed(\.tables.colors)
+      state.tables.texts = replayed(\.tables.texts)
+      state.tables.matrices = replayed(\.tables.matrices)
+      state.textOverrides = replayed(\.textOverrides)
+      state.textIDsWrittenSinceFrameStart = replayed(\.textIDsWrittenSinceFrameStart)
+      state.overriddenFloats = replayed(\.overriddenFloats)
+      state.overriddenIntegers = replayed(\.overriddenIntegers)
+      state.claimedSystemIDs = replayed(\.claimedSystemIDs)
+      state.writtenFloatIDs = replayed(\.writtenFloatIDs)
+      state.writtenIntegerAndTextIDs = replayed(\.writtenIntegerAndTextIDs)
+      state.hostTextIDs = replayed(\.hostTextIDs)
+      state.hostSetColors = replayed(\.hostSetColors)
+      state.longOverrides = replayed(\.longOverrides)
+      state.floatArrayOverrides = replayed(\.floatArrayOverrides)
+      state.hostDensity = replayed(\.hostDensity)
+      state.hostFontScale = replayed(\.hostFontScale)
+      state.requestedTheme = replayed(\.requestedTheme)
+      state.scrollSettles = replayed(\.scrollSettles)
+      return state
     }
   }
 
@@ -868,11 +916,11 @@ extension NativeSwiftDocumentSession {
 
   /// The session's value tables, to tell whether a walk moved a value. A NaN counts as moved.
   struct ValueTables: Equatable {
-    let floats: [Int: Float]
-    let integers: [Int: Int]
-    let colors: [Int: UInt32]
-    let texts: [Int: String]
-    let matrices: [Int: [Float]]
+    var floats: [Int: Float]
+    var integers: [Int: Int]
+    var colors: [Int: UInt32]
+    var texts: [Int: String]
+    var matrices: [Int: [Float]]
 
     init(of session: NativeSwiftDocumentSession) {
       (floats, integers, colors) = (session.floats, session.integers, session.colors)

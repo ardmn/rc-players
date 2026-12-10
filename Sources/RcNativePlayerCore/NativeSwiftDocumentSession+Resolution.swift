@@ -11,19 +11,21 @@ extension NativeSwiftDocumentSession {
     measuredComponents: [Int: NativeSwiftMeasuredSize],
     resolveAnimatedValues: Bool = true, runsDocument: Bool = false
   ) throws -> ResolvedFrame {
+    // A frame at the accepted frame's instant (AppKit refining its measurements, a probe) replays
+    // it from its start with the host's changes since, so it steps nothing twice.
+    let repeatStart = runsDocument ? repeatedFrameStart(at: timeSeconds) : nil
+    if runsDocument, repeatStart == nil { acceptedFrameEnd = nil }
     let before = WalkState(of: self)
     let runtimesBefore = FrameRuntimes(of: self)
     frameTimeSeconds = timeSeconds
     frameWallClock = wallClock
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     resolvedFrameTime = nil
+    if let repeatStart { restore(repeatStart, keepingParticles: particleVariableValues()) }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
-    // `RUN_ACTION` runs once an instant: resolving an accepted frame again (AppKit refining its
-    // measurements) starts from the values before the instant's first run.
-    let isRepeat = runsDocument && lastFrameActions?.time == timeSeconds
-    if isRepeat { lastFrameActions?.actions.restoreBeforeFirstRuns(into: self) }
     let start = WalkState(of: self)
-    frameActions = runsDocument ? FrameActions(of: document, producesEffects: !isRepeat) : nil
+    frameActions =
+      runsDocument ? FrameActions(of: document, producesEffects: repeatStart == nil) : nil
     defer { frameActions = nil }
     do {
       try walkFrame(
@@ -37,6 +39,16 @@ extension NativeSwiftDocumentSession {
     return ResolvedFrame(
       timeSeconds: timeSeconds, before: before, runtimesBefore: runtimesBefore,
       start: runsDocument ? start : nil, actions: frameActions)
+  }
+
+  /// The start of the accepted frame at `timeSeconds` with what changed since it ended; nil when
+  /// the last accepted frame was at another instant.
+  private func repeatedFrameStart(at timeSeconds: TimeInterval) -> WalkState? {
+    guard let frameStart, let acceptedFrameEnd, acceptedFrameEnd.time == timeSeconds else {
+      return nil
+    }
+
+    return frameStart.replaying(changesFrom: acceptedFrameEnd.state, to: WalkState(of: self))
   }
 
   /// `resolveFrame`'s walks from `start`, and its paint at the laid-out sizes when it
@@ -95,6 +107,22 @@ extension NativeSwiftDocumentSession {
     try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues)
   }
 
+  /// What the particle systems last published to their variables.
+  private func particleVariableValues() -> [(variableID: Int, values: TableValues)] {
+    particleSystems.values.flatMap { system in
+      system.variableIDs.map { ($0, TableValues(of: $0, in: self)) }
+    }
+  }
+
+  /// Gives the session `state` with the particle variables `particles`: the particle runtimes
+  /// advance once an instant, outside the walk.
+  private func restore(
+    _ state: WalkState, keepingParticles particles: [(variableID: Int, values: TableValues)]
+  ) {
+    state.restore(into: self)
+    for particle in particles { particle.values.store(at: particle.variableID, in: self) }
+  }
+
   /// Stores what the frame's `publishComponentValues` gave each binding.
   private func storePublishedComponentValues() {
     for (binding, published) in zip(document.componentValues, publishedComponentValues) {
@@ -102,15 +130,15 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Makes `frame` the session's: paint passes start from its start state, and its first runs of
-  /// `RUN_ACTION` and their effects count.
+  /// Makes `frame` the session's: paint passes and a repeat of its instant start from its start
+  /// state, and its first runs of `RUN_ACTION` and their effects count.
   func accept(_ frame: ResolvedFrame) {
     guard let start = frame.start else { return }
 
     frameStart = start
+    acceptedFrameEnd = (frame.timeSeconds, WalkState(of: self))
     guard let actions = frame.actions, actions.producesEffects else { return }
 
-    lastFrameActions = (frame.timeSeconds, actions)
     pendingFrameEffects = actions.effects
   }
 
@@ -169,10 +197,7 @@ extension NativeSwiftDocumentSession {
     from start: WalkState, showing shownComponents: [Int: NativeSwiftMeasuredSize]
   ) -> NativeSwiftDocumentSession {
     let pass = NativeSwiftDocumentSession(copying: self, detachingParticles: false)
-    start.restore(into: pass)
-    for system in particleSystems.values {
-      for variableID in system.variableIDs { pass.floats[variableID] = floats[variableID] }
-    }
+    pass.restore(start, keepingParticles: particleVariableValues())
     for (valueID, size) in pass.shownComponentValues(shownComponents) {
       pass.storeComponentValue(valueID, size)
     }

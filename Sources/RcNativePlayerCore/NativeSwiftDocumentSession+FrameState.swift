@@ -58,10 +58,5 @@ extension NativeSwiftDocumentSession {
       writesBeforeFirstRun = Array(repeating: nil, count: document.runActions.count)
       self.producesEffects = producesEffects
     }
-
-    /// Gives `session` back what every action's first run wrote over, the last action's first.
-    func restoreBeforeFirstRuns(into session: NativeSwiftDocumentSession) {
-      for writes in writesBeforeFirstRun.reversed() { writes?.restore(into: session) }
-    }
   }
 }

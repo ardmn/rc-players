@@ -155,7 +155,7 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
 
 /// The scrolls settling after a release, by position variable: each `TouchExpression` keeps its
 /// own `mEasingToStop`.
-struct NativeSwiftSettlingScrolls: Sendable {
+struct NativeSwiftSettlingScrolls: Sendable, Equatable {
   private var settlesByPositionID: [Int: NativeSwiftScrollSettle] = [:]
   /// The last `advance`'s positions, kept so each frame refills the same storage.
   private var advancedPositions: [Int: Float] = [:]
