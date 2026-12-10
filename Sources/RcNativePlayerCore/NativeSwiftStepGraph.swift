@@ -132,8 +132,8 @@ struct ParsedStepGraph {
     }
     // Each id ends on its last member writer in wire order, as a walk in wire order leaves it.
     let restoredEnds = lastRunWriter.compactMap { valueID, lastRun -> (valueID: Int, slot: Int)? in
-      guard let lastWriter = writers[valueID]?.last(where: { isMember[$0] }), lastWriter != lastRun
-      else { return nil }
+      let lastWriter = writers[valueID]?.last { isMember[$0] }  // lint-ok: O(writes) over all ids
+      guard let lastWriter, lastWriter != lastRun else { return nil }
       return (valueID, slot(of: Write(step: lastWriter, valueID: valueID)))
     }
     let keptWrites = slots.reduce(into: [Int: [(valueID: Int, slot: Int)]]()) { kept, entry in
