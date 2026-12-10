@@ -116,13 +116,17 @@ extension NativeSwiftDocumentSession {
     document.drawsAtRoot || !step.isCanvasRead
   }
 
-  /// The frame's paint (draws in `frameDraws`): the canvas operations on a copy of the values.
+  /// The frame's paint (draws in `frameDraws`): `laidOutSizeSteps` on a copy of the values.
   private func paintAtLaidOutSizes() {
     let plan = document.componentPaintPlan
-    guard !plan.canvasSteps.isEmpty else { return }
+    guard !plan.laidOutSizeSteps.isEmpty else { return }
     let scratch = PaintScratch(capturing: self, plan: plan)
     defer { scratch.restore(into: self) }
-    withPaintPassActions { for step in plan.canvasSteps { applyPaintStep(step) } }
+    withPaintPassActions {
+      for (step, recording) in zip(plan.laidOutSizeSteps, plan.laidOutSizeRecordings) {
+        applyPaintStep(step, recording: recording, of: plan)
+      }
+    }
   }
 
   /// `walk`'s steps through `apply`, each reading the writes it sees in wire order: what runs in
@@ -142,8 +146,16 @@ extension NativeSwiftDocumentSession {
 
   /// `plan`'s shown-size step at `shownOrdinal`, reading the operands the frame recorded for it.
   func applyShownSizeStep(at shownOrdinal: Int, of plan: ParsedComponentPaintPlan) {
-    let step = plan.shownSizeSteps[shownOrdinal]
-    guard let recording = plan.shownSizeRecordings[shownOrdinal] else {
+    applyPaintStep(
+      plan.shownSizeSteps[shownOrdinal], recording: plan.shownSizeRecordings[shownOrdinal],
+      of: plan)
+  }
+
+  /// A step of a `plan` pass, reading the operands the frame recorded at `recording`, if any.
+  private func applyPaintStep(
+    _ step: ParsedResolutionStep, recording: Int?, of plan: ParsedComponentPaintPlan
+  ) {
+    guard let recording else {
       applyPaintStep(step)
       return
     }
