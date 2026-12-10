@@ -11,9 +11,15 @@ enum CanvasAndroidXShapes {
   /// A canvas in a layout that appends a text to itself and draws it.
   static let selfAppendingTextInLayout = "shape-selfAppendingTextInLayout"
 
+  /// A root running an action that writes a value another value, declared before it, reads.
+  static let runActionDerivedValue = "shape-runActionDerivedValue"
+
   /// Each shape's document, by name.
   static var documents: [String: Data] {
-    [selfAppendingTextInLayout: NativeSwiftComponentPaintTests.selfAppendingTextDocument]
+    [
+      selfAppendingTextInLayout: NativeSwiftComponentPaintTests.selfAppendingTextDocument,
+      runActionDerivedValue: NativeSwiftActionResolutionTests.runActionDerivedValueDocument,
+    ]
   }
 
   static let goldens: Result<[String: GoldenDocument], any Error> = Result {

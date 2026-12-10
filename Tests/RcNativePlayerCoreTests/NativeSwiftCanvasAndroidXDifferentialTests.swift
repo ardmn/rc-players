@@ -76,6 +76,149 @@ import Testing
   /// them, and every frame of every other cell, matches AndroidX.
   static let r40DeviationCells = Matrix.cells.filter(hasCounter)
 
+  /// The second deliberate difference (coordinator, 2026-12-10).
+  static let rootOnceAtLoadReason: Comment =
+    "R40: View player applies root ops once at load; AndroidX intent is wire order (b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96)"
+
+  /// Root cells whose View-player golden is frozen at load: each expects its canvasInLayout cell's
+  /// rects at rest (a canvas runs its ops in wire order each paint), from the frame those settle.
+  static let rootOnceAtLoadCells: Set<String> = [
+    "drawingAtRoot-forwardChain-none-matrixProductAfter",
+    "drawingAtRoot-forwardChain-none-matrixProductBefore",
+    "drawingAtRoot-forwardChain-none-paintDataBefore",
+    "drawingAtRoot-imageAttribute-none-matrixProductAfter",
+    "drawingAtRoot-imageAttribute-none-matrixProductBefore",
+    "drawingAtRoot-imageAttribute-none-paintDataBefore",
+    "drawingAtRoot-inCanvasConstant-none-matrixProductBefore",
+    "drawingAtRoot-matrixProduct-none-matrixProductBefore",
+    "drawingAtRoot-plainStep-laterStep-drawAfter",
+    "drawingAtRoot-plainStep-none-matrixProductBefore",
+  ]
+
+  /// The wire-order rects of a `rootOnceAtLoadCells` cell at the paint at `index`: its in-layout
+  /// golden's last rects before the resize, unchecked (nil) on frames before that golden settles.
+  static func rootWireOrderRects(_ layoutPaints: [GoldenPaint], index: Int) -> [[Float?]] {
+    guard let resize = resizeIndex(layoutPaints) else { return [] }
+    let atRest = layoutPaints[resize - 1].rects
+    let settled = (0..<resize).last { layoutPaints[$0].rects != atRest }.map { $0 + 1 } ?? 0
+    return index >= settled ? atRest : atRest.map { $0.map { _ in nil } }
+  }
+
+  /// The third deliberate difference (Ardmn, 2026-12-10, "no jerks"): mid-motion AndroidX shows a
+  /// chain of forward writes one or more frames late; Swift shows it settled at the shown width.
+  static let settledChainReason: Comment =
+    "R40: AndroidX's chain lag is a pass-count artifact, not copied"
+
+  /// The cells whose golden, from the resize on, is its at-rest line some frames late
+  /// (`isLateRestLine`): each expects that line at the frame's shown width from the resize on.
+  static let settledChainCells: Set<String> = [
+    "canvasInLayout-forwardChain-earlierStep-drawAfter",
+    "canvasInLayout-forwardChain-earlierStep-matrixProductAfter",
+    "canvasInLayout-forwardChain-earlierStep-paintDataAfter",
+    "canvasInLayout-forwardChain-earlierStep-stepAfter",
+    "canvasInLayout-forwardChain-laterStep-drawAfter",
+    "canvasInLayout-forwardChain-laterStep-matrixProductAfter",
+    "canvasInLayout-forwardChain-laterStep-paintDataAfter",
+    "canvasInLayout-forwardChain-laterStep-stepAfter",
+    "canvasInLayout-forwardChain-none-drawAfter",
+    "canvasInLayout-forwardChain-none-drawBefore",
+    "canvasInLayout-forwardChain-none-matrixProductAfter",
+    "canvasInLayout-forwardChain-none-matrixProductBefore",
+    "canvasInLayout-forwardChain-none-paintDataAfter",
+    "canvasInLayout-forwardChain-none-paintDataBefore",
+    "canvasInLayout-forwardChain-none-stepAfter",
+    "canvasInLayout-forwardChain-none-stepBefore",
+    "canvasInLayout-forwardChain-stepReadingUnsetID-drawAfter",
+    "canvasInLayout-forwardChain-stepReadingUnsetID-matrixProductAfter",
+    "canvasInLayout-forwardChain-stepReadingUnsetID-paintDataAfter",
+    "canvasInLayout-forwardChain-stepReadingUnsetID-stepAfter",
+    "canvasInLayout-matrixProduct-none-drawBefore",
+    "canvasInLayout-matrixProduct-none-matrixProductBefore",
+    "canvasInLayout-matrixProduct-none-paintDataBefore",
+    "canvasInLayout-matrixProduct-none-stepBefore",
+    "canvasInLayout-paintDataField-none-drawBefore",
+    "functionBody-forwardChain-none-drawAfter",
+    "functionBody-forwardChain-none-drawBefore",
+    "functionBody-forwardChain-none-matrixProductAfter",
+    "functionBody-forwardChain-none-matrixProductBefore",
+    "functionBody-forwardChain-none-paintDataAfter",
+    "functionBody-forwardChain-none-paintDataBefore",
+    "functionBody-forwardChain-none-stepAfter",
+    "functionBody-forwardChain-none-stepBefore",
+    "functionBody-matrixProduct-none-drawBefore",
+    "functionBody-matrixProduct-none-matrixProductBefore",
+    "functionBody-matrixProduct-none-paintDataBefore",
+    "functionBody-matrixProduct-none-stepBefore",
+    "functionBody-plainStep-none-drawBefore",
+    "functionBody-plainStep-none-matrixProductBefore",
+    "functionBody-plainStep-none-paintDataBefore",
+    "functionBody-plainStep-none-stepBefore",
+  ]
+
+  /// The longest lag `isLateRestLine` looks for: a chain in a function body lags three frames.
+  static let longestChainLag = 4
+
+  /// The index of the first paint laid out at the second width.
+  static func resizeIndex(_ paints: [GoldenPaint]) -> Int? {
+    paints.firstIndex { $0.layoutWidth != paints.first?.layoutWidth }
+  }
+
+  /// The rects at rest as a function of the box width: per component, the line through the last
+  /// paint before the resize and the last paint, both at rest; nil where either is nil.
+  static func restLine(_ paints: [GoldenPaint]) -> ((Float) -> [[Float?]])? {
+    guard let resize = resizeIndex(paints), let last = paints.last,
+      let firstWidth = paints[resize - 1].layoutWidth, let secondWidth = last.layoutWidth
+    else { return nil }
+    let slopes = combine(last.rects, paints[resize - 1].rects) {
+      ($0 - $1) / (secondWidth - firstWidth)
+    }
+    return { width in
+      combine(paints[resize - 1].rects, slopes) { atFirstWidth, slope in
+        atFirstWidth + slope * (width - firstWidth)
+      }
+    }
+  }
+
+  /// Whether `golden`, on every frame from the resize on, is its rest line at the width shown a
+  /// fixed number of frames earlier, and not at this frame's: the chain lag. The lagged frames are
+  /// the points beyond the two rest points that check the line.
+  static func isLateRestLine(_ golden: GoldenDocument) -> Bool {
+    let paints = golden.paints
+    guard let resize = resizeIndex(paints), let line = restLine(paints),
+      paints.allSatisfy({ $0.rects.count == paints[resize - 1].rects.count })
+    else { return false }
+    let isLine = { (lag: Int) in
+      (resize..<paints.count).allSatisfy { index in
+        paints[index - lag].shownWidth.map { equalRects(paints[index].rects, line($0)) } ?? false
+      }
+    }
+    return !isLine(0) && (1...longestChainLag).contains(where: isLine)
+  }
+
+  /// Whether two golden rect lists are equal within `tolerance`, nil only matching nil.
+  static func equalRects(_ first: [[Float?]], _ second: [[Float?]]) -> Bool {
+    first.count == second.count
+      && zip(first, second).allSatisfy { firstRect, secondRect in
+        firstRect.count == secondRect.count
+          && zip(firstRect, secondRect).allSatisfy { firstValue, secondValue in
+            switch (firstValue, secondValue) {
+            case (nil, nil): true
+            case (let firstNumber?, let secondNumber?): abs(firstNumber - secondNumber) <= tolerance
+            default: false
+            }
+          }
+      }
+  }
+
+  /// A `settledChainCells` cell's rects at `paints[index]`: AndroidX's before the resize, then its
+  /// rest line at the frame's shown width.
+  static func settledChainRects(_ paints: [GoldenPaint], index: Int) -> [[Float?]] {
+    guard let resize = resizeIndex(paints), index >= resize, let line = restLine(paints),
+      let shownWidth = paints[index].shownWidth
+    else { return paints[index].rects }
+    return line(shownWidth)
+  }
+
   /// Whether `drawn` matches the golden rect `expected`; a nil stroke width is not compared.
   static func matches(_ drawn: [Float], _ expected: [Float?]) -> Bool {
     drawn.count == expected.count
@@ -95,16 +238,21 @@ import Testing
     }
   }
 
-  /// Whether AndroidX's `step` is the one-pass `atRestStep` taken a whole number of times, two or
-  /// more: a frame where AndroidX ran extra passes (the motion, its landing and the re-measure).
-  static func isExtraPassStep(_ step: [[Float?]], atRestStep: [[Float?]]) -> Bool {
+  /// How many times `step` takes the one-pass `atRestStep`, if a whole number of times.
+  static func passCount(_ step: [[Float?]], atRestStep: [[Float?]]) -> Int? {
     let pairs = zip(step.joined(), atRestStep.joined()).compactMap { stepNumber, restNumber in
       stepNumber.flatMap { taken in restNumber.map { (taken: taken, once: $0) } }
     }
-    guard let moving = pairs.first(where: { $0.once != 0 }) else { return false }
+    guard let moving = pairs.first(where: { $0.once != 0 }) else { return nil }
     let passes = (moving.taken / moving.once).rounded()
-    return passes >= 2
-      && pairs.allSatisfy { abs($0.taken - passes * $0.once) <= tolerance }
+    let isWhole = pairs.allSatisfy { abs($0.taken - passes * $0.once) <= tolerance }
+    return isWhole ? Int(passes) : nil
+  }
+
+  /// Whether AndroidX's `step` is the one-pass `atRestStep` taken two or more times: a frame where
+  /// AndroidX ran extra passes (the motion, its landing and the re-measure).
+  static func isExtraPassStep(_ step: [[Float?]], atRestStep: [[Float?]]) -> Bool {
+    (passCount(step, atRestStep: atRestStep) ?? 0) >= 2
   }
 
   /// What Swift steps where AndroidX stepped `step`: once (`atRestStep`) on an extra-pass frame.
@@ -119,7 +267,7 @@ import Testing
   ) -> [[Float?]] {
     let paint = paints[index]
     guard hasCounter(cell),
-      let resize = paints.firstIndex(where: { $0.layoutWidth != paints[0].layoutWidth }),
+      let resize = resizeIndex(paints),
       index >= resize, Matrix.events(of: cell, beforeFrame: paint.frame).isEmpty,
       let previousDrawn, let settledAtRest = paints[safe: resize - 1],
       let beforeSettled = paints[safe: resize - 2]
@@ -144,8 +292,17 @@ import Testing
         }
       }
       let drawn = try rects(frameCommands(session, paint, timeSeconds: timeSeconds))
-      let expected = expectedRects(
-        cell, golden.paints, index: index, previousDrawn: previousDrawn)
+      let layoutPaints = try layoutGolden(ofRootCell: cell)?.paints
+      let expected =
+        if let layoutPaints, hasCounter(cell) {
+          rootCounterRects(golden.paints, layoutPaints, index: index, previousDrawn: previousDrawn)
+        } else if let layoutPaints {
+          rootWireOrderRects(layoutPaints, index: index)
+        } else if settledChainCells.contains(cell.name) {
+          settledChainRects(golden.paints, index: index)
+        } else {
+          expectedRects(cell, golden.paints, index: index, previousDrawn: previousDrawn)
+        }
       previousDrawn = drawn
       if drawn.count != expected.count || !zip(drawn, expected).allSatisfy(matches) {
         return "frame \(paint.frame) (layout \(paint.layoutWidth.map { "\($0)" } ?? "-"), shown "
@@ -153,6 +310,36 @@ import Testing
       }
     }
     return nil
+  }
+
+  /// A root counter's rects at `index` (R40, as in a canvas): AndroidX's first paint, then one
+  /// step a frame, the step its in-layout cell takes at rest. The first step is unchecked where it
+  /// leaves a register's marked initial value (a cycle): that jump is no whole number of steps.
+  static func rootCounterRects(
+    _ rootPaints: [GoldenPaint], _ layoutPaints: [GoldenPaint], index: Int,
+    previousDrawn: [[Float]]?
+  ) -> [[Float?]] {
+    guard let previousDrawn,
+      let resize = resizeIndex(layoutPaints),
+      let settledAtRest = layoutPaints[safe: resize - 1],
+      let beforeSettled = layoutPaints[safe: resize - 2]
+    else { return rootPaints[index].rects }
+    let atRestStep = combine(settledAtRest.rects, beforeSettled.rects, -)
+    let fromFirstPaint = combine(layoutPaints[0].rects, rootPaints[0].rects, -)
+    let leavesAMarkedValue = index == 1 && passCount(fromFirstPaint, atRestStep: atRestStep) == nil
+    return leavesAMarkedValue
+      ? atRestStep.map { $0.map { _ in nil } }
+      : combine(previousDrawn.map { $0.map(Optional.some) }, atRestStep, +)
+  }
+
+  /// The in-layout golden a `rootOnceAtLoadCells` cell or a root counter is compared with; nil
+  /// for other cells.
+  static func layoutGolden(ofRootCell cell: Matrix.Cell) throws -> GoldenDocument? {
+    let isRootCounter = cell.shape == .drawingAtRoot && hasCounter(cell)
+    guard isRootCounter || rootOnceAtLoadCells.contains(cell.name) else { return nil }
+    let layoutCell = Matrix.Cell(
+      writer: cell.writer, other: cell.other, reader: cell.reader, shape: .canvasInLayout)
+    return try #require(try goldens.get()[layoutCell.name])
   }
 
   /// The time of `paint`, in seconds.
@@ -196,7 +383,16 @@ import Testing
       "the document changed since the goldens were recorded: regenerate")
     try #require(golden.error == nil, "AndroidX refused the document: \(golden.error ?? "")")
 
-    let deviation = Self.hasCounter(cell) ? " (\(Self.r40Reason))" : ""
+    let deviation =
+      if Self.hasCounter(cell) {
+        " (\(Self.r40Reason))"
+      } else if Self.rootOnceAtLoadCells.contains(cell.name) {
+        " (\(Self.rootOnceAtLoadReason))"
+      } else if Self.settledChainCells.contains(cell.name) {
+        " (\(Self.settledChainReason))"
+      } else {
+        ""
+      }
     guard let knownIssue = CanvasAndroidXKnownIssues.group(of: cell.name) else {
       let difference = try Self.firstDifference(cell, golden)
 
@@ -214,6 +410,20 @@ import Testing
     let cellNames = Set(Matrix.cells.map(\.name))
 
     #expect(CanvasAndroidXKnownIssues.cellNames.subtracting(cellNames).isEmpty)
+  }
+
+  @Test func everyRootOnceAtLoadCellIsACellOfTheMatrix() {
+    #expect(Self.rootOnceAtLoadCells.isSubset(of: Set(Matrix.cells.map(\.name))))
+  }
+
+  @Test func theSettledChainCellsAreTheCellsWhoseGoldenIsItsRestLineLate() throws {
+    let goldens = try Self.goldens.get()
+
+    let late = Matrix.cells.filter { cell in
+      !Self.hasCounter(cell) && goldens[cell.name].map(Self.isLateRestLine) ?? false
+    }
+
+    #expect(Set(late.map(\.name)) == Self.settledChainCells)
   }
 
   @Test func everyGoldenIsACellOfTheMatrix() throws {

@@ -10,7 +10,7 @@ import Testing
 
   private static let clickBoxID = ResolutionTestDocument.clickBoxID
   /// What a run action writes in the run-action tests.
-  private static let runActionWrite = 4
+  static let runActionWrite = 4
 
   /// `RcPlayerStateTest.runActionExecutesInWireOrderWithoutSchedulingClickInvalidation`, value
   /// half: a run action's write is visible to its frame.
@@ -28,21 +28,36 @@ import Testing
     #expect(widths == [Float(Self.runActionWrite)], "\(widths)")
   }
 
-  /// A `RUN_ACTION`'s write re-runs the steps (`reapplyResolutionSteps`), so a value declared
-  /// before it draws the write in that frame.
-  @Test func aValueDerivedFromARunActionsWriteDrawsInItsFrame() throws {
+  /// A root that runs `target := runActionWrite` and then draws `doubled = target * 2`, declared
+  /// before the action.
+  static let runActionDerivedValueDocument: Data = {
     let (targetID, doubledID) = (20, 21)
-    let session = try ResolutionTestDocument.session { document in
+    return ResolutionTestDocument.data { document in
       document.integerConstant(targetID, 0)
       document.floatExpression(doubledID, [.variable(targetID), .literal(2), .multiply])
       document.root { root in
-        root.runAction { $0.setInteger(targetID, to: Self.runActionWrite) }
+        root.runAction { $0.setInteger(targetID, to: runActionWrite) }
         root.drawRect(widthFrom: doubledID)
       }
     }
+  }()
 
-    let widths = try session.snapshot(timeSeconds: 0).drawnWidths
-    #expect(widths == [Float(Self.runActionWrite) * 2], "\(widths)")
+  /// A value declared before a `RUN_ACTION` draws the action's write a frame later, as AndroidX
+  /// does (golden shape-runActionDerivedValue: 0 on frame 1, 8 on frame 2): the action runs at its
+  /// wire position, after the value's step.
+  @Test func aValueDerivedFromARunActionsWriteDrawsItOnTheNextFrame() throws {
+    let rightEdge = 2
+    let golden = try CanvasAndroidXShapes.golden(CanvasAndroidXShapes.runActionDerivedValue)
+    let session = try NativeSwiftDocumentSession.open(data: Self.runActionDerivedValueDocument)
+
+    let widths = try golden.paints.prefix(2).map { paint in
+      try session.snapshot(
+        timeSeconds: NativeSwiftCanvasAndroidXDifferentialTests.seconds(of: paint)
+      ).drawnWidths
+    }
+
+    let expected = golden.paints.prefix(2).map { $0.rects.map { $0[rightEdge] } }
+    #expect(widths.map { $0.map(Optional.some) } == expected, "\(widths)")
   }
 
   /// AndroidX `ValueFloatExpressionChangeActionOperationTest`: [target] + 2.5 from 4, two clicks
