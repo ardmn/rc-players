@@ -777,24 +777,74 @@ extension NativeSwiftDocumentSession {
 
       writesBeforeFirstRun = Array(repeating: nil, count: document.runActions.count)
     }
+
+    /// Gives `session` back what every action's first run wrote over, the last action's first.
+    func restoreBeforeFirstRuns(into session: NativeSwiftDocumentSession) {
+      for writes in writesBeforeFirstRun.reversed() { writes?.restore(into: session) }
+    }
   }
 
-  /// What a `RUN_ACTION` step's targets hold.
+  /// What a `RUN_ACTION` run can write (`run`'s value actions through `ValueWrites`): its targets'
+  /// values, override and write records, and the settling scrolls a float write ends.
   struct RunActionWrites {
-    private let targets: [(valueID: Int, values: TableValues)]
+    private struct Target {
+      let valueID: Int
+      let values: TableValues
+      let textOverride: String?
+      let isOverriddenFloat: Bool
+      let isOverriddenInteger: Bool
+      let isClaimedSystemID: Bool
+      let isWrittenFloat: Bool
+      let isWrittenIntegerOrText: Bool
+      let isHostText: Bool
+      let isTextWrittenSinceFrameStart: Bool
+    }
+
+    private let targets: [Target]
+    private let scrollSettles: NativeSwiftSettlingScrolls
 
     /// What `step`'s targets in `session` hold now.
     init(of step: ParsedResolutionStep, in session: NativeSwiftDocumentSession) {
-      var targets: [(valueID: Int, values: TableValues)] = []
+      var targets: [Target] = []
       step.forEachOutputID { valueID, _ in
-        targets.append((valueID, TableValues(of: valueID, in: session)))
+        targets.append(
+          Target(
+            valueID: valueID, values: TableValues(of: valueID, in: session),
+            textOverride: session.textOverrides[valueID],
+            isOverriddenFloat: session.overriddenFloats.contains(valueID),
+            isOverriddenInteger: session.overriddenIntegers.contains(valueID),
+            isClaimedSystemID: session.claimedSystemIDs.contains(valueID),
+            isWrittenFloat: session.writtenFloatIDs.contains(valueID),
+            isWrittenIntegerOrText: session.writtenIntegerAndTextIDs.contains(valueID),
+            isHostText: session.hostTextIDs.contains(valueID),
+            isTextWrittenSinceFrameStart: session.textIDsWrittenSinceFrameStart.contains(valueID)))
       }
       self.targets = targets
+      scrollSettles = session.scrollSettles
     }
 
-    /// Gives `session` back the captured values.
+    /// Gives `session` back the captured state.
     func restore(into session: NativeSwiftDocumentSession) {
-      for (valueID, values) in targets { values.store(at: valueID, in: session) }
+      func restore(_ isMember: Bool, of valueID: Int, in records: inout Set<Int>) {
+        guard records.contains(valueID) != isMember else { return }
+
+        if isMember { records.insert(valueID) } else { records.remove(valueID) }
+      }
+      for target in targets {
+        let valueID = target.valueID
+        target.values.store(at: valueID, in: session)
+        session.textOverrides[valueID] = target.textOverride
+        restore(target.isOverriddenFloat, of: valueID, in: &session.overriddenFloats)
+        restore(target.isOverriddenInteger, of: valueID, in: &session.overriddenIntegers)
+        restore(target.isClaimedSystemID, of: valueID, in: &session.claimedSystemIDs)
+        restore(target.isWrittenFloat, of: valueID, in: &session.writtenFloatIDs)
+        restore(target.isWrittenIntegerOrText, of: valueID, in: &session.writtenIntegerAndTextIDs)
+        restore(target.isHostText, of: valueID, in: &session.hostTextIDs)
+        restore(
+          target.isTextWrittenSinceFrameStart, of: valueID,
+          in: &session.textIDsWrittenSinceFrameStart)
+      }
+      session.scrollSettles = scrollSettles
     }
   }
 

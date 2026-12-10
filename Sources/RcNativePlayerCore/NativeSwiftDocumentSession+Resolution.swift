@@ -19,7 +19,12 @@ extension NativeSwiftDocumentSession {
     // probe) leaves it alone.
     frameActions =
       runsDocument && lastFrameActionsTime != timeSeconds ? FrameActions(of: document) : nil
-    defer { frameActions = nil }
+    var finished = false
+    defer {
+      // A failed frame leaves none of its `RUN_ACTION` writes and delivers none of its effects.
+      if !finished { frameActions?.restoreBeforeFirstRuns(into: self) }
+      frameActions = nil
+    }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     let valuesBeforeTheWalk = document.readsALaterWrite ? ValueTables(of: self) : nil
     // A step reading an unmeasured component or a later step's output can divide by zero; it
@@ -47,7 +52,7 @@ extension NativeSwiftDocumentSession {
     lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != ValueTables(of: self) } ?? false
     paintAtLaidOutSizes()
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
-    // Only a frame that finished reaches the host.
+    finished = true
     if let effects = frameActions?.effects {
       lastFrameActionsTime = timeSeconds
       pendingFrameEffects = effects
@@ -295,7 +300,7 @@ extension NativeSwiftDocumentSession {
 
   /// Runs `RUN_ACTION` `index` while `frameActions` exists. A rerun in the same frame or paint pass
   /// starts from the values before the first run and adds no effects, as AndroidX runs it once a
-  /// paint; a run that throws leaves none of its values.
+  /// paint; a run that throws leaves no writes.
   private func runFrameAction(
     at index: Int, _ actions: [ParsedAction], of step: ParsedResolutionStep
   ) throws {
