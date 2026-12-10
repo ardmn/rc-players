@@ -127,16 +127,21 @@ import Testing
     }
   }
 
-  /// Whether AndroidX's `step` is the one-pass `atRestStep` taken a whole number of times, two or
-  /// more: a frame where AndroidX ran extra passes (the motion, its landing and the re-measure).
-  static func isExtraPassStep(_ step: [[Float?]], atRestStep: [[Float?]]) -> Bool {
+  /// How many times `step` takes the one-pass `atRestStep`, if a whole number of times.
+  static func passCount(_ step: [[Float?]], atRestStep: [[Float?]]) -> Int? {
     let pairs = zip(step.joined(), atRestStep.joined()).compactMap { stepNumber, restNumber in
       stepNumber.flatMap { taken in restNumber.map { (taken: taken, once: $0) } }
     }
-    guard let moving = pairs.first(where: { $0.once != 0 }) else { return false }
+    guard let moving = pairs.first(where: { $0.once != 0 }) else { return nil }
     let passes = (moving.taken / moving.once).rounded()
-    return passes >= 2
-      && pairs.allSatisfy { abs($0.taken - passes * $0.once) <= tolerance }
+    let isWhole = pairs.allSatisfy { abs($0.taken - passes * $0.once) <= tolerance }
+    return isWhole ? Int(passes) : nil
+  }
+
+  /// Whether AndroidX's `step` is the one-pass `atRestStep` taken two or more times: a frame where
+  /// AndroidX ran extra passes (the motion, its landing and the re-measure).
+  static func isExtraPassStep(_ step: [[Float?]], atRestStep: [[Float?]]) -> Bool {
+    (passCount(step, atRestStep: atRestStep) ?? 0) >= 2
   }
 
   /// What Swift steps where AndroidX stepped `step`: once (`atRestStep`) on an extra-pass frame.
@@ -176,9 +181,15 @@ import Testing
         }
       }
       let drawn = try rects(frameCommands(session, paint, timeSeconds: timeSeconds))
+      let layoutPaints = try layoutGolden(ofRootCell: cell)?.paints
       let expected =
-        try layoutGolden(ofRootCell: cell).map { rootWireOrderRects($0.paints, index: index) }
-        ?? expectedRects(cell, golden.paints, index: index, previousDrawn: previousDrawn)
+        if let layoutPaints, hasCounter(cell) {
+          rootCounterRects(golden.paints, layoutPaints, index: index, previousDrawn: previousDrawn)
+        } else if let layoutPaints {
+          rootWireOrderRects(layoutPaints, index: index)
+        } else {
+          expectedRects(cell, golden.paints, index: index, previousDrawn: previousDrawn)
+        }
       previousDrawn = drawn
       if drawn.count != expected.count || !zip(drawn, expected).allSatisfy(matches) {
         return "frame \(paint.frame) (layout \(paint.layoutWidth.map { "\($0)" } ?? "-"), shown "
@@ -188,9 +199,33 @@ import Testing
     return nil
   }
 
-  /// The in-layout golden a `rootOnceAtLoadCells` cell is compared with; nil for other cells.
+  /// A root counter's rects at `index` (R40, as in a canvas): AndroidX's first paint, then one
+  /// step a frame, the step its in-layout cell takes at rest. The first step is unchecked where it
+  /// leaves a register's marked initial value (a cycle): that jump is no whole number of steps.
+  static func rootCounterRects(
+    _ rootPaints: [GoldenPaint], _ layoutPaints: [GoldenPaint], index: Int,
+    previousDrawn: [[Float]]?
+  ) -> [[Float?]] {
+    guard let previousDrawn,
+      let resize = layoutPaints.firstIndex(where: {
+        $0.layoutWidth != layoutPaints.first?.layoutWidth
+      }),
+      let settledAtRest = layoutPaints[safe: resize - 1],
+      let beforeSettled = layoutPaints[safe: resize - 2]
+    else { return rootPaints[index].rects }
+    let atRestStep = combine(settledAtRest.rects, beforeSettled.rects, -)
+    let fromFirstPaint = combine(layoutPaints[0].rects, rootPaints[0].rects, -)
+    let leavesAMarkedValue = index == 1 && passCount(fromFirstPaint, atRestStep: atRestStep) == nil
+    return leavesAMarkedValue
+      ? atRestStep.map { $0.map { _ in nil } }
+      : combine(previousDrawn.map { $0.map(Optional.some) }, atRestStep, +)
+  }
+
+  /// The in-layout golden a `rootOnceAtLoadCells` cell or a root counter is compared with; nil
+  /// for other cells.
   static func layoutGolden(ofRootCell cell: Matrix.Cell) throws -> GoldenDocument? {
-    guard rootOnceAtLoadCells.contains(cell.name) else { return nil }
+    let isRootCounter = cell.shape == .drawingAtRoot && hasCounter(cell)
+    guard isRootCounter || rootOnceAtLoadCells.contains(cell.name) else { return nil }
     let layoutCell = Matrix.Cell(
       writer: cell.writer, other: cell.other, reader: cell.reader, shape: .canvasInLayout)
     return try #require(try goldens.get()[layoutCell.name])
