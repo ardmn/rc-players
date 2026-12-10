@@ -3273,7 +3273,7 @@ enum NativeSwiftDocumentDecoder {
     let componentValueIDs = Set(componentValues.map(\.valueID))
     let stepGraph = ParsedStepGraph(
       steps: resolutionSteps, idLists: idLists, dataMaps: dataMaps,
-      floatExpressions: floatExpressions)
+      floatExpressions: floatExpressions, integerExpressions: integerExpressions)
     let paintReachedIDs = stepGraph.idsReached(from: componentValueIDs)
     var paintCandidates: [ParsedNode] = []
     // Which draw commands read a component-value binding is fixed by now; settle it once here
