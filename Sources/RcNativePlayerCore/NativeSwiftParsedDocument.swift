@@ -297,8 +297,11 @@ struct ParsedDocument {
   /// Whether a float expression reads a number it or a later step writes, so the first resolution
   /// may fail until the steps rerun (see `resolveFrame`).
   let floatExpressionsReadForward: Bool
-  /// Which steps each walk of a frame runs.
-  let framePasses: ParsedFramePasses
+  /// Whether a step reads what the previous walk left (an id it or a later step writes last, or
+  /// the paint the last `PaintData` left), so a frame can move with no input moved.
+  let readsThePreviousWalk: Bool
+  /// The positions of the steps reading a ComponentValue, directly or through steps, in wire order.
+  let componentValueReaders: [Int]
   /// How many `PaintData` and draw steps `resolutionSteps` holds.
   let paintDataStepCount: Int
   let drawStepCount: Int
@@ -578,8 +581,8 @@ struct ParsedDrawCommand {
   private(set) var usesComponentGeometry = false
   /// The ordinal of its `ParsedResolutionStep.draw`, nil in a function body; set at decode end.
   var drawStepOrdinal: Int?
-  /// The ordinal of the `PaintData` step whose paint it draws with, nil for the paint in place
-  /// (in a function body, or before any); set at decode end.
+  /// The ordinal of the `PaintData` step whose paint it draws with, nil for the paint in place (in
+  /// a function body), or before any, the paint the last pass left; set at decode end.
   var paintDataOrdinal: Int?
   let kind: Int
   let words: [UInt32]

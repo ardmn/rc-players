@@ -295,7 +295,7 @@ import Testing
           }
         },
         canvas: { $0.drawRect(widthFrom: Self.boxWidthID) }
-      ).document.componentPaintPlan.steps.filter { !$0.isCanvasRead }.count
+      ).document.componentPaintPlan.shownSizeSteps.filter { !$0.isCanvasRead }.count
     }
 
     #expect(replayedSteps == [0, 0])

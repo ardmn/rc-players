@@ -149,6 +149,8 @@ enum NativeSwiftDocumentDecoder {
     var imageSizeIDs: Set<Int> = []
     var integerExpressions: [Int: ParsedIntegerExpression] = [:]
     var resolutionSteps: [ParsedResolutionStep] = []
+    /// Per step of `resolutionSteps`, whether it is a canvas operation.
+    var stepIsInCanvas: [Bool] = []
     var namedVariables: [String: ParsedNamedVariable] = [:]
     var expressions: [ParsedFloatExpression] = []
     /// The last expression at each id, for a click action's existence check.
@@ -253,6 +255,8 @@ enum NativeSwiftDocumentDecoder {
     var (paintDataStepCount, lastPaintDataOrdinal): (Int, Int?) = (0, nil)
     /// For each draw step so far, the ordinal of the `PaintData` step whose paint it draws with.
     var paintDataOrdinalByDraw: [Int?] = []
+    /// Per `PaintData` step, the node it paints in; nil at the top level.
+    var paintDataNodes: [ParsedNode?] = []
     // AndroidX has two wire forms for MacroDefine: an inline byte body and a container body
     // terminated by ContainerEnd.  Retaining raw bytes lets a call execute its body with the
     // caller's current paint and layout state, rather than treating a definition as drawing work.
@@ -456,6 +460,12 @@ enum NativeSwiftDocumentDecoder {
         opcode: opcode, offset: offset)
     }
 
+    /// Appends `step`, a canvas operation when it draws, is a `PaintData` or is in canvas content.
+    func appendStep(_ step: ParsedResolutionStep) {
+      resolutionSteps.append(step)
+      stepIsInCanvas.append(step.isCanvasRead || inCanvasContent())
+    }
+
     /// Whether operations go to canvas content, which AndroidX re-applies on every paint.
     func inCanvasContent() -> Bool {
       guard functionScope == nil, let node = stack.last else { return false }
@@ -467,7 +477,7 @@ enum NativeSwiftDocumentDecoder {
     func drawingNode() throws -> ParsedNode {
       let node = try drawingTarget()
       if functionScope == nil {
-        resolutionSteps.append(
+        appendStep(
           .draw(
             ParsedCanvasDraw(
               ordinal: paintDataOrdinalByDraw.count, node: node,
@@ -670,7 +680,7 @@ enum NativeSwiftDocumentDecoder {
     var scopedTextOutputs: Set<Int> = []
     func appendTextOperation(_ operation: ParsedTextOperation) {
       textOperations.append(operation)
-      resolutionSteps.append(.text(operation))
+      appendStep(.text(operation))
       let runsEveryFrame =
         conditionalScopes.isEmpty && impulseScopes.isEmpty && functionScope == nil
       if !runsEveryFrame { scopedTextOutputs.insert(operation.outputID) }
@@ -1265,13 +1275,14 @@ enum NativeSwiftDocumentDecoder {
         if functionScope == nil {
           var ownPaint = ParsedPaint()
           try ParsedPaint.apply(bundle: words, to: &ownPaint, offset: input.offset)
-          resolutionSteps.append(
+          appendStep(
             .paintData(
               ParsedPaintDataStep(
                 ordinal: paintDataStepCount, words: words, offset: input.offset,
                 previous: lastPaintDataOrdinal, paint: ownPaint)))
           lastPaintDataOrdinal = paintDataStepCount
           paintDataStepCount += 1
+          paintDataNodes.append(stack.last)
         }
       case NativeSwiftWireOpcode.dataShader:
         // Runtime shader resource; retain names for decoded-operation records.
@@ -1654,7 +1665,7 @@ enum NativeSwiftDocumentDecoder {
           } else {
             expressions.append(alias)
             floatExpressions[floatID] = alias
-            resolutionSteps.append(.floatExpression(alias))
+            appendStep(.floatExpression(alias))
           }
         } else {
           let value = Float(bitPattern: constantWord)
@@ -1668,7 +1679,7 @@ enum NativeSwiftDocumentDecoder {
           }
           numericConstants.append(.float(id: floatID, value: value))
           if inCanvasContent() {
-            resolutionSteps.append(.constant(.float(id: floatID, value: value)))
+            appendStep(.constant(.float(id: floatID, value: value)))
           }
         }
       case NativeSwiftWireOpcode.dataBitmap:  // Bitmap data
@@ -1736,7 +1747,7 @@ enum NativeSwiftDocumentDecoder {
         } else {
           expressions.append(expression)
           floatExpressions[id] = expression
-          resolutionSteps.append(.floatExpression(expression))
+          appendStep(.floatExpression(expression))
         }
       case NativeSwiftWireOpcode.layoutCustom:  // Custom
         let id = try input.int("custom component id")
@@ -1781,12 +1792,12 @@ enum NativeSwiftDocumentDecoder {
         let id = try input.int(NativeSwiftWireField.textID)
         let text = try input.utf8("text", maximum: maximumStringBytes)
         texts[id] = text
-        if inCanvasContent() { resolutionSteps.append(.constant(.text(id: id, text: text))) }
+        if inCanvasContent() { appendStep(.constant(.text(id: id, text: text))) }
       case NativeSwiftWireOpcode.colorConstant:  // Color constant
         let colorID = try input.int("color id")
         let argb = UInt32(bitPattern: Int32(try input.int("color")))
         colors[colorID] = argb
-        if inCanvasContent() { resolutionSteps.append(.constant(.color(id: colorID, argb: argb))) }
+        if inCanvasContent() { appendStep(.constant(.color(id: colorID, argb: argb))) }
       case NativeSwiftWireOpcode.colorTheme:  // Color theme
         // INT id, INT colorGroupId, SHORT lightIndex, SHORT darkIndex, INT lightFallback,
         // INT darkFallback. The two indices select from a colour group this player does not carry,
@@ -1811,13 +1822,13 @@ enum NativeSwiftDocumentDecoder {
         let light = UInt32(bitPattern: Int32(try input.int("color theme light fallback")))
         let dark = UInt32(bitPattern: Int32(try input.int("color theme dark fallback")))
         colors[colorID] = light
-        resolutionSteps.append(.colorTheme(id: colorID, light: light, dark: dark))
+        appendStep(.colorTheme(id: colorID, light: light, dark: dark))
       case NativeSwiftWireOpcode.dataInt:  // Integer constant
         let id = try input.int(NativeSwiftWireField.integerID)
         let value = try input.int(NativeSwiftWireField.integerValue)
         integers[id] = value
         numericConstants.append(.integer(id: id, value: value))
-        if inCanvasContent() { resolutionSteps.append(.constant(.integer(id: id, value: value))) }
+        if inCanvasContent() { appendStep(.constant(.integer(id: id, value: value))) }
         // `RcSeedValues.load`: an unchanged integer leaves a float constant's value; another one
         // replaces it.
         if constantIntegerViewByID[id] != value {
@@ -1833,7 +1844,7 @@ enum NativeSwiftDocumentDecoder {
         for _ in 0..<count { tokens.append(try input.int("integer expression value")) }
         let expression = ParsedIntegerExpression(mask: mask, tokens: tokens, offset: opcodeOffset)
         integerExpressions[outputID] = expression
-        resolutionSteps.append(.integerExpression(id: outputID, expression))
+        appendStep(.integerExpression(id: outputID, expression))
         integers[outputID] = try NativeSwiftIntegerExpression.evaluate(
           mask: mask, tokens: tokens, values: integers, offset: opcodeOffset)
       case NativeSwiftWireOpcode.idList:  // List of resource ids
@@ -1891,7 +1902,7 @@ enum NativeSwiftDocumentDecoder {
         let keyTextID = try input.int("data map lookup key text id")
         let lookup = ParsedDataMapLookup(
           outputID: outputID, mapID: mapID, keyTextID: keyTextID, offset: opcodeOffset)
-        resolutionSteps.append(.dataMapLookup(lookup))
+        appendStep(.dataMapLookup(lookup))
       case NativeSwiftWireOpcode.colorExpressions:  // Dynamic color expression
         let expression = ParsedColorExpression(
           outputID: try input.int("color expression output id"),
@@ -1907,7 +1918,7 @@ enum NativeSwiftDocumentDecoder {
           throw input.malformed("Unknown color expression mode")
         }
         colorExpressions.append(expression)
-        resolutionSteps.append(.colorExpression(expression))
+        appendStep(.colorExpression(expression))
       case NativeSwiftWireOpcode.textFromFloat:
         let outputID = try input.int("text from float output id")
         let value = try input.word("text from float value")
@@ -2121,7 +2132,7 @@ enum NativeSwiftDocumentDecoder {
         else {
           throw input.malformed("Unknown color attribute type \(attribute.type)")
         }
-        resolutionSteps.append(.colorAttribute(attribute))
+        appendStep(.colorAttribute(attribute))
       case NativeSwiftWireOpcode.matrixConstant:
         let matrixID = try input.int("matrix constant id")
         _ = try input.int("matrix constant type")
@@ -2147,7 +2158,7 @@ enum NativeSwiftDocumentDecoder {
           // AndroidX applies a top-level matrix again only when a variable it reads changes
           // (eea249910d72 MatrixExpression.java:89-93, CoreDocument.java:2480): of literals, once.
           if inCanvasContent() || NativeSwiftMatrixExpression.readsValues(expression) {
-            resolutionSteps.append(.matrixExpression(expression))
+            appendStep(.matrixExpression(expression))
           } else {
             loadedMatrixValues[matrixID] = NativeSwiftMatrixExpression.evaluate4x4(
               expression, values: [:])
@@ -2171,7 +2182,7 @@ enum NativeSwiftDocumentDecoder {
         let math = ParsedMatrixVectorMath(
           type: type, outputIDs: outputs, matrixID: matrixID, inputWords: inputs)
         matrixVectorMath.append(math)
-        resolutionSteps.append(.matrixVectorMath(math))
+        appendStep(.matrixVectorMath(math))
       case NativeSwiftWireOpcode.attributeImage:  // Image dimension attribute
         let outputID = try input.int(NativeSwiftWireField.imageAttributeOutputID)
         let imageID = try input.int(NativeSwiftWireField.imageAttributeImageID)
@@ -2196,7 +2207,7 @@ enum NativeSwiftDocumentDecoder {
         floats[outputID] = size
         constantIntegerViewByID[outputID] = nativeSwiftIntegerView(size)
         imageSizeIDs.insert(outputID)
-        resolutionSteps.append(.imageSize(id: outputID, value: size))
+        appendStep(.imageSize(id: outputID, value: size))
       case NativeSwiftWireOpcode.layoutRoot:  // Root
         let root = ParsedNode(kind: .root, componentID: try input.int("root component id"))
         root.componentKind = "RootLayoutComponent"
@@ -2858,7 +2869,7 @@ enum NativeSwiftDocumentDecoder {
         let attribute = ParsedTimeAttribute(
           outputID: outputID, timeID: timeID, type: type & 0xff, argumentIDs: arguments)
         timeAttributes.append(attribute)
-        resolutionSteps.append(.timeAttribute(attribute))
+        appendStep(.timeAttribute(attribute))
       case NativeSwiftWireOpcode.debugMessage:
         // A diagnostic for the host's log. AndroidX prints it and changes nothing else; this core
         // has no log channel, so reading it past is the whole of its effect.
@@ -3026,12 +3037,12 @@ enum NativeSwiftDocumentDecoder {
           listID: try input.int("id lookup list id"),
           index: try input.word("id lookup index"))
         idLookups.append(lookup)
-        resolutionSteps.append(.idLookup(lookup))
+        appendStep(.idLookup(lookup))
       case NativeSwiftWireOpcode.textLength:
         let length = ParsedTextLength(
           outputID: try input.int("text length output id"),
           textID: try input.int("text length text id"))
-        resolutionSteps.append(.textLength(length))
+        appendStep(.textLength(length))
       case NativeSwiftWireOpcode.textSubtext:
         let subtext = ParsedTextTransform(
           outputID: try input.int("text subtext output id"),
@@ -3049,7 +3060,7 @@ enum NativeSwiftDocumentDecoder {
         // this core does not have yet, and leave the output as it was; 6 is its length.
         if type & 0xff == NativeSwiftTextAttributeType.length {
           let length = ParsedTextLength(outputID: outputID, textID: textID)
-          resolutionSteps.append(.textLength(length))
+          appendStep(.textLength(length))
         }
       case NativeSwiftWireOpcode.textMeasure:
         // Bounds under the current paint are host text metrics, which this core does not have yet.
@@ -3266,6 +3277,16 @@ enum NativeSwiftDocumentDecoder {
     // rather than on every frame. The walk is iterative: the tree is up to `maximumNestingDepth`
     // deep and decode may run on a small secondary-thread stack.
     if !componentValueIDs.isEmpty {
+      // A canvas whose `PaintData` reads a reached value repaints, though no command reads it.
+      var nodesWithReachedPaintData: Set<ObjectIdentifier> = []
+      for (index, step) in resolutionSteps.enumerated() {
+        guard case .paintData(let paintData) = step, let node = paintDataNodes[paintData.ordinal]
+        else { continue }
+        canvasInputIDs.formUnion(stepGraph.inputIDs[index])
+        if stepGraph.inputIDs[index].contains(where: paintReachedIDs.contains) {
+          nodesWithReachedPaintData.insert(ObjectIdentifier(node))
+        }
+      }
       let boundValueIDs = Dictionary(
         grouping: componentValues, by: \.componentID
       ).mapValues { Set($0.map(\.valueID)) }
@@ -3273,7 +3294,7 @@ enum NativeSwiftDocumentDecoder {
       var pending = [root]
       while let node = pending.popLast() {
         let ownGeometryIDs = boundValueIDs[node.componentID] ?? []
-        var readsReachedValue = false
+        var readsReachedValue = nodesWithReachedPaintData.contains(ObjectIdentifier(node))
         for index in node.commands.indices {
           node.commands[index].markComponentGeometry(ownGeometryIDs)
           node.commands[index].forEachPaintInput { inputID in
@@ -3311,8 +3332,8 @@ enum NativeSwiftDocumentDecoder {
         || readByParticlesOrImpulses(where: isTarget)
     }
     let componentPaintPlan = ParsedComponentPaintPlan(
-      componentValues: componentValues, steps: resolutionSteps, graph: stepGraph,
-      reaching: paintReachedIDs, canvases: paintCandidates, canvasInputIDs: canvasInputIDs)
+      componentValues: componentValues, steps: resolutionSteps, isInCanvas: stepIsInCanvas,
+      graph: stepGraph, reaching: paintReachedIDs, canvases: paintCandidates, canvasInputIDs: canvasInputIDs)
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
       root: root, nodes: nodes, texts: texts, floats: floats,
@@ -3352,9 +3373,9 @@ enum NativeSwiftDocumentDecoder {
       measuredScrollIDs: Set(measuredScrolls.map(\.componentID)),
       scrollsWithExtents: scrolls,
       floatExpressionsReadForward: floatExpressionsReadForward,
-      framePasses: ParsedFramePasses(
-        steps: resolutionSteps, graph: stepGraph,
-        planStepIndices: componentPaintPlan.stepIndices),
+      readsThePreviousWalk: stepGraph.readsALaterWrite()
+        || (paintDataStepCount > 0 && paintDataOrdinalByDraw.contains(nil)),
+      componentValueReaders: stepGraph.readerSteps(of: componentValueIDs),
       paintDataStepCount: paintDataStepCount, drawStepCount: paintDataOrdinalByDraw.count,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(where: componentValueIDs.contains),

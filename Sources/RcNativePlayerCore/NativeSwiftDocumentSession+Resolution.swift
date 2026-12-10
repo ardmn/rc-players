@@ -1,140 +1,106 @@
 import Foundation
 
-/// Which steps each walk of a frame runs (see `NativeSwiftDocumentSession.resolveFrame`), in wire
-/// order.
-struct ParsedFramePasses {
-  /// The value steps: every value walk.
-  let valueWalk: [Int]
-  /// The steps on a chain of reads that ends at a canvas read and passes a forward read, cycles
-  /// aside, and the writers they need: one walk settles them.
-  let settleWalk: ParsedDependencyOrderWalk
-  /// The canvas steps and the paint plan's, with the writers they need to read at their position.
-  let paintWalk: [Int]
-}
-
-extension ParsedFramePasses {
-  /// The passes over `steps`, whose paint plan reruns `planStepIndices`. O(steps + reads).
-  init(steps: [ParsedResolutionStep], graph: ParsedStepGraph, planStepIndices: [Int]) {
-    let canvasSteps = steps.indices.filter { steps[$0].isCanvasRead }
-    valueWalk = steps.indices.filter { !steps[$0].isCanvasRead }
-    // Per step, whether a chain of reads from it passes a forward read; a cycle's counts for none.
-    var readsForward = [Bool](repeating: false, count: steps.count)
-    for step in graph.writersFirstOrder where !graph.isCyclic[step] {
-      readsForward[step] = graph.reads[step].contains {
-        !graph.isCyclic[$0.writer] && ($0.isForward || readsForward[$0.writer])
-      }
-    }
-    // The value steps a canvas read sees through writers; only those after a forward read move.
-    var feedsACanvas = [Bool](repeating: false, count: steps.count)
-    var pendingSteps = canvasSteps
-    while let step = pendingSteps.popLast() {
-      for read in graph.reads[step] where !feedsACanvas[read.writer] && !graph.isCyclic[read.writer]
-      {
-        feedsACanvas[read.writer] = true
-        pendingSteps.append(read.writer)
-      }
-    }
-    settleWalk = graph.dependencyOrderWalk(
-      of: graph.positionalClosure(
-        of: steps.indices.lazy.filter { feedsACanvas[$0] && readsForward[$0] }))
-    paintWalk = graph.positionalClosure(of: canvasSteps + planStepIndices, includingCycles: true)
-  }
-}
-
 extension NativeSwiftDocumentSession {
   // MARK: - Resolution (`RcPlayerState.beginFrame` + `applyLayoutContentStateOperations`)
 
-  /// A frame's walks in a fixed order, as AndroidX `CoreDocument.paint` runs layout then paint
-  /// (eea249910d72 :2403-2487); the only code that starts a walk. `passes`: the document's.
+  /// AndroidX `CoreDocument.paint` (eea249910d72 :2403-2489): every step once in wire order, canvas
+  /// operations in place, a step reading a later step's output seeing the last walk's value;
+  /// again when a component value moved or a step failed waiting on one or on a later step. Then
+  /// the paint at the laid-out size on a copy of the values. The only code that starts a walk.
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize],
-    resolveAnimatedValues: Bool = true, runsDocument: Bool = false,
-    passes: ParsedFramePasses? = nil
+    resolveAnimatedValues: Bool = true, runsDocument: Bool = false
   ) throws {
     frameTimeSeconds = timeSeconds
     frameWallClock = wallClock
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     resolvedFrameTime = nil
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
-    let passes = passes ?? document.framePasses
+    carriedPaint = framePaints.last ?? nil
     // A step reading an unmeasured component or a later step's output can divide by zero; it
     // keeps its last value, and the rerun throws if it still fails.
     let bindsComponentValues = !document.componentValues.isEmpty
     let mayWait = bindsComponentValues || document.floatExpressionsReadForward
     var stepFailedWaiting = false
-    try applySteps(passes.valueWalk, resolveAnimatedValues: resolveAnimatedValues) { error in
+    try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues) { error in
       guard mayWait else { throw error }
       stepFailedWaiting = true
     }
-    // A settle pass, as Kotlin's `RcSettledLayout` runs on first layout.
+    // A settle pass, as Kotlin's `RcSettledLayout` runs on first layout; after it, a moved
+    // component value reruns only its readers, as AndroidX re-applies the dirty operations.
+    let isFirstLayout = publishedComponentValues.contains(nil)
     let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
-    if componentValueMoved || stepFailedWaiting {
-      try applySteps(passes.valueWalk, resolveAnimatedValues: resolveAnimatedValues)
+    if isFirstLayout && componentValueMoved || stepFailedWaiting {
+      try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues)
+    } else if componentValueMoved {
+      for index in document.componentValueReaders {
+        try applyStep(document.resolutionSteps[index], resolveAnimatedValues: resolveAnimatedValues)
+      }
     }
     if runsDocument, try runFrameActions(timeSeconds: timeSeconds) {
-      try applySteps(passes.valueWalk)
+      try reapplyResolutionSteps()
     }
-    if runsDocument, advanceParticles(timeSeconds: timeSeconds) {
-      try applySteps(passes.valueWalk)
-    }
-    try applySettleWalk(passes.settleWalk, resolveAnimatedValues: resolveAnimatedValues)
-    try applyPaintWalk(passes, resolveAnimatedValues: resolveAnimatedValues)
+    if runsDocument, advanceParticles(timeSeconds: timeSeconds) { try reapplyResolutionSteps() }
+    paintPassInputs = document.componentPaintPlan.inputOnlyIDs.map { TableValues(of: $0, in: self) }
+    paintAtLaidOutSizes()
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
   }
 
-  /// The value steps again after a write outside a frame, chains settled; draws wait for the
-  /// next frame.
-  func reapplyValueSteps() throws {
-    let passes = document.framePasses
-    try applySteps(passes.valueWalk)
-    try applySettleWalk(passes.settleWalk)
+  /// Every step again at the same instant, without `beginFrame`, as Kotlin's settle pass does.
+  func reapplyResolutionSteps(resolveAnimatedValues: Bool = true) throws {
+    try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues) { throw $0 }
   }
 
-  /// `walk`'s steps, each reading the writes it sees in wire order: what walks in wire order
-  /// leave once nothing moves.
-  private func applySettleWalk(
-    _ walk: ParsedDependencyOrderWalk, resolveAnimatedValues: Bool = true
-  ) throws {
-    var keptWrites = [TableValues?](repeating: nil, count: walk.slotCount)
-    for step in walk.steps {
-      for (valueID, slot) in step.restoredReads { keptWrites[slot]?.store(at: valueID, in: self) }
-      try applyStep(
-        document.resolutionSteps[step.index], resolveAnimatedValues: resolveAnimatedValues)
-      for (valueID, slot) in step.keptWrites {
-        keptWrites[slot] = TableValues(of: valueID, in: self)
-      }
-    }
-    for (valueID, slot) in walk.restoredEnds { keptWrites[slot]?.store(at: valueID, in: self) }
-  }
-
-  /// The steps at the ascending `stepIndices`, a failing one handed to `onFailure`.
-  private func applySteps(
-    _ stepIndices: [Int], resolveAnimatedValues: Bool = true,
-    onFailure: (any Error) throws -> Void = { throw $0 }
+  /// Every step once in wire order, a failing one handed to `onFailure`. Before a recorded paint
+  /// plan step runs, records what it reads, so `paintCommands` runs it with those operands.
+  private func applyResolutionSteps(
+    resolveAnimatedValues: Bool, onFailure: (any Error) throws -> Void
   ) rethrows {
-    for index in stepIndices {
+    let recordings = document.componentPaintPlan.recordings
+    var nextRecording = 0
+    // A counter, not `enumerated()`, which measured 7% slower on 1000 steps.
+    var index = 0
+    for step in document.resolutionSteps {
+      defer { index += 1 }
+      if nextRecording < recordings.count, recordings[nextRecording].stepIndex == index {
+        paintPlanReads[nextRecording] = recordings[nextRecording].inputIDs
+          .map { TableValues(of: $0, in: self) }
+        nextRecording += 1
+      }
       do {
-        try applyStep(document.resolutionSteps[index], resolveAnimatedValues: resolveAnimatedValues)
+        try applyStep(step, resolveAnimatedValues: resolveAnimatedValues)
       } catch {
         try onFailure(error)
       }
     }
   }
 
-  /// The frame's draws and `PaintData` at their wire positions, once. Before a paint plan step
-  /// runs, records what it reads, so `paintCommands` replays it with those operands.
-  private func applyPaintWalk(_ passes: ParsedFramePasses, resolveAnimatedValues: Bool) throws {
+  /// The frame's paint: the canvas operations once more in wire order on a copy of the values,
+  /// as AndroidX paints after the layout pass; the draws stay in `frameDraws`.
+  private func paintAtLaidOutSizes() {
     let plan = document.componentPaintPlan
-    var planOrdinal = 0
-    for index in passes.paintWalk {
-      if planOrdinal < plan.stepIndices.count, plan.stepIndices[planOrdinal] == index {
-        paintPlanReads[planOrdinal] = plan.recordedInputIDs[planOrdinal]
-          .map { TableValues(of: $0, in: self) }
-        planOrdinal += 1
-      }
-      try applyStep(document.resolutionSteps[index], resolveAnimatedValues: resolveAnimatedValues)
-    }
+    guard !plan.canvasSteps.isEmpty else { return }
+    let scratch = PaintScratch(capturing: self, plan: plan)
+    defer { scratch.restore(into: self) }
+    for step in plan.canvasSteps { applyPaintStep(step) }
+  }
+
+  /// A step of a paint pass, animations held still. A throw keeps the laid-out value: the frame ran
+  /// the step without one, so the shown size caused it, as Swift refuses a non-finite result
+  /// AndroidX stores.
+  func applyPaintStep(_ step: ParsedResolutionStep) {
+    try? applyStep(step, resolveAnimatedValues: false)
+  }
+
+  /// `step` reading `reads` at `inputIDs`, which then hold their values again.
+  func applyPaintStep(
+    _ step: ParsedResolutionStep, reading reads: [TableValues], at inputIDs: [Int]
+  ) {
+    let values = inputIDs.map { TableValues(of: $0, in: self) }
+    for (inputID, read) in zip(inputIDs, reads) { read.store(at: inputID, in: self) }
+    applyPaintStep(step)
+    for (inputID, value) in zip(inputIDs, values) { value.store(at: inputID, in: self) }
   }
 
   /// Called after any write the steps read (host, action, theme, density): both caches are stale.
@@ -229,7 +195,7 @@ extension NativeSwiftDocumentSession {
       let color = colors[attribute.colorID] ?? 0
       setFloat(attribute.outputID, NativeSwiftColorMath.colorAttribute(attribute.type, of: color))
     case .imageSize(let outputID, let size):
-      setFloat(outputID, size)
+      updateFloat(outputID, size)
     case .idLookup(let lookup):
       guard let listedIDs = document.idLists[lookup.listID] else { return }
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
@@ -288,13 +254,6 @@ extension NativeSwiftDocumentSession {
     guard !overriddenFloats.contains(expression.id) else { return }
     setFloat(
       expression.id, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
-  }
-
-  /// A step of `paintCommands`' pass, animations held still. A throw keeps the laid-out value: the
-  /// frame ran the step without one (`resolveFrame` rethrows a rerun's), so the shown size caused
-  /// it, as Swift refuses a non-finite result AndroidX stores.
-  func applyStepAtShownSizes(_ step: ParsedResolutionStep) {
-    try? applyStep(step, resolveAnimatedValues: false)
   }
 
   /// The value `expression` gives now, eased by its animation when it has one. Without
@@ -360,7 +319,14 @@ extension NativeSwiftDocumentSession {
       guard output4[3] != 0 else { return }
       for index in output.indices { output[index] = output4[index] / output4[3] }
     }
-    for (outputID, value) in zip(operation.outputIDs, output) { setFloat(outputID, value) }
+    for (outputID, value) in zip(operation.outputIDs, output) { updateFloat(outputID, value) }
+  }
+
+  /// AndroidX `RemoteComposeState.updateFloat` (eea249910d72 :294-302): an id a document action
+  /// wrote keeps that value.
+  private func updateFloat(_ id: Int, _ value: Float) {
+    guard !overriddenFloats.contains(id) else { return }
+    setFloat(id, value)
   }
 
   /// `RcPlayerState.publishComponentValues`: the host's measurement, else this core's estimate,

@@ -139,7 +139,7 @@ import Testing
     }
     return .compared(
       differences: differences, repaintedCanvases: repainted,
-      replayedKinds: Set(session.document.componentPaintPlan.steps.map(StepKind.init)))
+      replayedKinds: Set(session.document.componentPaintPlan.shownSizeSteps.map(StepKind.init)))
   }
 
   @Test func eachCanvasPaintsAsAFullResolutionAtTheShownSizes() throws {
