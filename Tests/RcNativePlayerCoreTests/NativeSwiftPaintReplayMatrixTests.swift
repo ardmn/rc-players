@@ -3,67 +3,9 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
 
-/// The paint replay rules over an enumerated input space: 11 document features × 8 host calls
-/// between a frame and its paint × 3 passes = 264 cells (`PaintReplayMatrix`).
-///
-/// Rules (approved 2026-12-10/11):
-/// - A: a counter or cycle steps once per frame.
-/// - B: forward reads settle without lag.
-/// - C: a RUN_ACTION runs once per frame; its effects come only from the frame.
-/// - D: a host write after a frame shows from the next frame; a paint before it draws the frame's
-///   values.
-/// - E: a paint never changes the session: later frames equal a session that never painted.
-/// - F: a paint produces no effects.
-/// - G: a frame whose snapshot throws leaves no state, values or effects.
-///
-/// Every cell plays a frame 20 wide, the frame under test laid out 40 wide, the host call, a
-/// paint shown 60 wide and the next frame 40 wide. What each pass checks, by host call:
-///
-/// | Host call                 | laid-out frame                 | shown paint at 60           | next frame                 |
-/// |---------------------------|--------------------------------|-----------------------------|----------------------------|
-/// | none                      | spec; the frame's effects      | spec; no effects (F)        | spec; = never painted (E)  |
-/// | host float write          | untested (1)                   | spec; = no write (D); F     | spec; = never painted (D,E)|
-/// | host text write           | untested (1)                   | spec; = no write (D); F     | spec; = never painted (D,E)|
-/// | repeat snapshot, same t   | = the frame; no effects (A, C) | spec; = no call; F          | spec; = never painted (E)  |
-/// | releaseScroll             | untested (1)                   | spec; = no call (A, C); F   | spec; = never painted (E)  |
-/// | particleSnapshot          | untested (1)                   | spec; = no call (A, C); F   | spec; = never painted (E)  |
-/// | dispatchEvent             | untested (1)                   | spec; = no call (A, C); F   | spec; = never painted (E)  |
-/// | throwing snapshot + retry | the failure leaves values and  | spec; = never failed (G); F | spec; = never painted (E,G)|
-/// |                           | no effects; retry = never failed (G) |                       |                            |
-///
-/// (1) No rule applies: the call comes after the laid-out pass; the next frame checks what it
-/// changes. 55 cells.
-///
-/// "spec" is the value the rules give each feature's draws (`Feature.expected`):
-///
-/// | Feature                         | spec value                         | rules   | golden                  |
-/// |---------------------------------|------------------------------------|---------|-------------------------|
-/// | RUN_ACTION value write          | width + host value                 | C, D    | yes                     |
-/// | RUN_ACTION text append          | "a" + each frame's host text       | A, C, D | yes                     |
-/// | cyclic x = x + 1 (unbound)      | frame number × step                | A       | one step a frame (R40)  |
-/// | forward-read chain of 1         | width + 1                          | B       | yes                     |
-/// | forward-read chain of 2         | width + 2                          | B       | settled frames (R40)    |
-/// | AnimatedFloat tween, run copy   | none: AndroidX copies the untweened width, so only E and G | C, E | the tween's value (R40) |
-/// | scroll position                 | width + 0, never dragged           | B, E    | no: the probe sends no touch |
-/// | ComponentValue bound and read   | width                              | B       | yes                     |
-/// | ComponentValue bound and unread | frame number × step                | A       | one step a frame (R40)  |
-/// | canvas constant                 | width × (2 + host value)           | D       | yes                     |
-/// | sound in RUN_ACTION             | one sound per frame                | C, F    | no: AndroidX refuses DATA_SOUND |
-///
-/// Every canvas also draws the host value and text, and all but the two counters draw the width,
-/// so a paint at another width replays them. A document carries only the targets its calls need
-/// (scroll box, particles, throwing text): each extra one changed how frames settle and hid the
-/// two-link chain's lag.
-///
-/// Beyond the cells: a host write then a call that makes no frame (releaseScroll,
-/// particleSnapshot, dispatchEvent) before the paint, 11 × 2 × 3 = 66 sequences (D, E); a
-/// repeated or retried snapshot after a write is a frame, which shows the write. Goldens
-/// (scripts/canvas-androidx-goldens, remote-core eea249910d72) back the calls AndroidX's probe can
-/// make, none, a host float write and an event, at rest and mid-motion: 9 features × 3 × 2 = 54,
-/// less 3 mid-motion two-link chain cells (R40). The text write, repeat, scroll, particle and
-/// throwing calls have no AndroidX analogue (particles step in paint, ParticlesLoop.java:371; the
-/// probe sets no named string and sends no touch). The paint's discarded sound synthesis costs
-/// time only, which no cell observes.
+/// Paint replay rules over `PaintReplayMatrix`'s input space: (A) a counter steps once a frame,
+/// (B) forward reads settle, (C) RUN_ACTION runs once a frame, (D) a host write shows from the
+/// next frame, (E) a paint changes nothing, (F) nor makes effects, (G) a failed frame leaves none.
 @Suite struct NativeSwiftPaintReplayMatrixTests {
   typealias Matrix = PaintReplayMatrix
   typealias Spec = SizeAnimationPaintSpec
