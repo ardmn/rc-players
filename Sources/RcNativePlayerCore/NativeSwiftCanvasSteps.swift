@@ -51,13 +51,39 @@ enum ParsedCanvasConstant {
 struct CanvasStepResults {
   /// Each `PaintData` step's paint as the walk fixed it there (AndroidX `mOutArray`).
   var paints: [Result<ParsedPaint, any Error>?]
-  /// Each draw step's command as the walk resolved it at its wire position.
-  var draws: [Result<NativeSwiftDrawCommandSnapshot, any Error>?]
+  /// Each draw step's command as the walk resolved it at its wire position; nil where it failed
+  /// or has not run. Not a `Result`: a large payload in one copies through generic witnesses.
+  private var draws: [NativeSwiftDrawCommandSnapshot?]
+  /// Why each failed draw step failed, by ordinal.
+  private var drawErrors: [Int: any Error] = [:]
 
   /// Results for `paintCount` PaintData steps and `drawCount` draw steps, none run yet.
   init(paintCount: Int, drawCount: Int) {
     paints = Array(repeating: nil, count: paintCount)
     draws = Array(repeating: nil, count: drawCount)
+  }
+
+  /// Records draw step `ordinal`'s result.
+  mutating func setDraw(_ ordinal: Int, _ resolve: () throws -> NativeSwiftDrawCommandSnapshot) {
+    do {
+      draws[ordinal] = try resolve()
+      if !drawErrors.isEmpty { drawErrors[ordinal] = nil }
+    } catch {
+      draws[ordinal] = nil
+      drawErrors[ordinal] = error
+    }
+  }
+
+  /// Draw step `ordinal`'s command, nil when it has not run; rethrows its failure.
+  func draw(_ ordinal: Int) throws -> NativeSwiftDrawCommandSnapshot? {
+    if let error = drawErrors[ordinal] { throw error }
+    return draws[ordinal]
+  }
+
+  /// `draw(_:)`, moved out rather than copied, for a buffer read once.
+  mutating func takeDraw(_ ordinal: Int) throws -> NativeSwiftDrawCommandSnapshot? {
+    if !drawErrors.isEmpty, let error = drawErrors[ordinal] { throw error }
+    return draws[ordinal].take()
   }
 }
 

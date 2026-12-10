@@ -3351,6 +3351,7 @@ enum NativeSwiftDocumentDecoder {
       canvasSettlement: stepInputIDs.isEmpty
         ? .none
         : ParsedCanvasSettlement(steps: resolutionSteps, stepInputIDs: stepInputIDs),
+      paintDataStepCount: paintDataStepCount, drawStepCount: paintDataOrdinalByDraw.count,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(where: componentValueIDs.contains),
       componentPaintPlan: ParsedComponentPaintPlan(

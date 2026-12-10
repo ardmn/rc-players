@@ -80,6 +80,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var matrixValues: [Int: [Float]]
   /// The frame's PaintData and draw step results, as its last walk left them.
   var canvasResults: CanvasStepResults
+  /// Storage `paintCommands` reuses for its own step results: every entry a pass reads, it
+  /// writes first, so nothing carries from one pass to the next.
+  private var paintPassStorage: CanvasStepResults
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
   var particleSystems: [Int: NativeSwiftParticleSystemRuntime] = [:]
   /// AndroidX's per-impulse "first frame in the window" bit, and each impulse's phase at the frame
@@ -118,12 +121,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     colors = document.colors
     publishedComponentValues = Array(repeating: nil, count: document.componentValues.count)
     paintPlanReads = Array(repeating: [], count: document.componentPaintPlan.steps.count)
-    var (paintDataSteps, drawSteps) = (0, 0)
-    for step in document.resolutionSteps {
-      if case .paintData = step { paintDataSteps += 1 }
-      if case .draw = step { drawSteps += 1 }
-    }
-    canvasResults = CanvasStepResults(paintCount: paintDataSteps, drawCount: drawSteps)
+    canvasResults = CanvasStepResults(
+      paintCount: document.paintDataStepCount, drawCount: document.drawStepCount)
+    paintPassStorage = canvasResults
     matrixValues = document.loadedMatrixValues
     let (floats, integers) = Self.initialNumericViews(of: document)
     (self.floats, self.integers) = (floats, integers)
@@ -265,6 +265,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     paintPlanReads = other.paintPlanReads
     matrixValues = other.matrixValues
     canvasResults = other.canvasResults
+    paintPassStorage = other.paintPassStorage
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
     floatAnimationRuntimes = other.floatAnimationRuntimes.mapValues { $0.detachedCopy() }
@@ -487,8 +488,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     defer { scratch.restore(into: self) }
     guard publishShownComponentValues(shownComponents) else { return [:] }
     let inputOnlyValues = plan.inputOnlyIDs.map { TableValues(of: $0, in: self) }
-    var passResults = CanvasStepResults(
-      paintCount: canvasResults.paints.count, drawCount: canvasResults.draws.count)
+    var passResults = CanvasStepResults(paintCount: 0, drawCount: 0)
+    swap(&passResults, &paintPassStorage)
+    defer { swap(&passResults, &paintPassStorage) }
     for paintOrdinal in plan.framePaintOrdinals {
       passResults.paints[paintOrdinal] = canvasResults.paints[paintOrdinal]
     }
@@ -504,8 +506,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
     result.reserveCapacity(plan.nodes.count)
     for node in plan.nodes {
+      // Moved out of the pass's buffer, not copied: each draw is read once.
       result[node.componentID] = try resolvedPaintCommands(
-        of: node, values: floats, colors: colors, canvasResults: passResults)
+        of: node, values: floats, colors: colors, paints: passResults.paints
+      ) { try passResults.takeDraw($0) }
     }
     return result
   }

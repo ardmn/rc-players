@@ -232,10 +232,10 @@ extension NativeSwiftDocumentSession {
     case .constant(let constant):
       applyCanvasConstant(constant)
     case .draw(let draw):
-      results.draws[draw.ordinal] = Result {
+      let paints = results.paints
+      results.setDraw(draw.ordinal) {
         try resolvedDrawCommand(
-          draw.node.commands[draw.commandIndex], values: floats, colors: colors,
-          paints: results.paints)
+          draw.commandIndex, of: draw.node, values: floats, colors: colors, paints: paints)
       }
     }
   }

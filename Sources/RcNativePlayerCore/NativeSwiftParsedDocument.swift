@@ -248,6 +248,9 @@ struct ParsedDocument {
   let floatExpressionsReadForward: Bool
   /// The walks a frame adds so canvas reads of later writers settle.
   let canvasSettlement: ParsedCanvasSettlement
+  /// How many `PaintData` and draw steps `resolutionSteps` holds.
+  let paintDataStepCount: Int
+  let drawStepCount: Int
   /// Whether a layout word reads a component-value output, so writing one invalidates subtree
   /// estimates (see `publishComponentValues`).
   let layoutReadsComponentValues: Bool
