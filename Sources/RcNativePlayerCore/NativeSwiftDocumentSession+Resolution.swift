@@ -43,6 +43,7 @@ extension NativeSwiftDocumentSession {
       try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues)
     } else if componentValueMoved {
       for index in document.componentValueReaders {
+        guard walkApplies(document.resolutionSteps[index]) else { continue }
         try applyStep(document.resolutionSteps[index], resolveAnimatedValues: resolveAnimatedValues)
       }
     }
@@ -79,7 +80,6 @@ extension NativeSwiftDocumentSession {
   ) rethrows {
     let recordings = records ? document.componentPaintPlan.recordings : []
     var nextRecording = 0
-    let paintsAfterTheWalk = !document.drawsAtRoot
     // Indices into a local array: a `for in` copies each step, 10% of a 1000-step walk.
     let steps = document.resolutionSteps
     func record(at index: Int) {
@@ -93,13 +93,19 @@ extension NativeSwiftDocumentSession {
     defer { record(at: steps.count) }
     for index in steps.indices {
       record(at: index)
-      if paintsAfterTheWalk, steps[index].isCanvasRead { continue }
+      guard walkApplies(steps[index]) else { continue }
       do {
         try applyStep(steps[index], resolveAnimatedValues: resolveAnimatedValues)
       } catch {
         try onFailure(error)
       }
     }
+  }
+
+  /// Whether a walk applies `step`: all but the canvas draws and `PaintData` that
+  /// `paintAtLaidOutSizes` resolves, unless the document draws at its root.
+  private func walkApplies(_ step: ParsedResolutionStep) -> Bool {
+    document.drawsAtRoot || !step.isCanvasRead
   }
 
   /// The frame's paint (draws in `frameDraws`): the canvas operations on a copy of the values.
