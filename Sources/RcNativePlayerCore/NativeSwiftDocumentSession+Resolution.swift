@@ -66,7 +66,7 @@ extension NativeSwiftDocumentSession {
     var stepFailedWaiting = false
     // A frame drawing a canvas settles its forward reads; any other walk reads them as the walk
     // before left them, as Kotlin's single pass does.
-    let settles = drawing && document.componentPaintPlan.paintsAfterTheWalk
+    let settles = drawing && document.componentPaintPlan.drawsInCanvases
     try walkSettledThenInWireOrder(
       settling: settles, resolveAnimatedValues: resolveAnimatedValues, drawing: drawing
     ) { error in
