@@ -236,8 +236,8 @@ import Testing
   // MARK: Paint pass
 
   /// The text a canvas run action overwrites each paint, its start, and the width as text.
-  static let paintWrittenTextID = 70
-  static let widthTextID = 71
+  static let paintWrittenTextID = 440
+  static let widthTextID = 441
   static let unwrittenText = "-"
   /// The rect right edge drawn before the canvas's paint data: it carries the stroke in effect.
   static let strokeProbeRightEdge: Float = 13
@@ -345,50 +345,299 @@ import Testing
   // MARK: Frames that resolve twice
 
   /// The sound the run action plays, and its bytes: any three.
-  static let soundID = 6
+  static let soundID = 450
   static let soundBytes = Data([1, 2, 3])
   /// `quotient := dividend / (width - 1)`, and the run action's copy of it.
-  static let quotientID = 30
-  static let quotientCopyID = 41
+  static let quotientID = 451
+  static let quotientCopyID = 452
   static let dividend: Float = 100
+  /// What the run action writes before it divides: the counter stepped and a text appended to
+  /// itself, so a second run in one frame shows.
+  static let appendedTextID = 454
+  static let appendedTextWithSuffixID = 455
+  static let suffixTextID = 456
+  static let appendedSuffix = "+"
+  /// The width every component has before layout (Component.java:260-262@eea249910d72): a box
+  /// kept at it divides by zero.
+  static let seededWidth: Float = 1
 
-  /// A box whose width `quotient` divides by, and a run action copying `quotient` and playing a
-  /// sound. Before layout the width is seeded 1 (Component.java:260-262@eea249910d72), so a walk
-  /// before the measurement divides by zero.
-  static let runActionDividingByAMeasuredWidthDocument =
-    ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
-      document.u8(NativeSwiftWireOpcode.dataSound).int(soundID).int(soundBytes.count)
-        .raw(soundBytes)
-      document.componentWidth(
-        of: SizeAnimationPaintSpec.boxID, into: SizeAnimationPaintSpec.widthID)
-      document.floatExpression(
-        quotientID,
-        [
-          .literal(dividend), .variable(SizeAnimationPaintSpec.widthID), .literal(1), .subtract,
-          .divide,
-        ])
-      document.root { root in
-        root.box(componentID: SizeAnimationPaintSpec.boxID)
-        root.runAction { actions in
-          actions.setFloat(quotientCopyID, toExpression: quotientID)
-          actions.u8(NativeSwiftWireOpcode.playSound).int(soundID)
-        }
-      }
+  /// Where the dividing run action sits: in the root, or in a canvas that a paint pass replays.
+  enum RunActionPlacement: String, CaseIterable, CustomTestStringConvertible, Sendable {
+    case root
+    case canvas
+
+    var testDescription: String { rawValue }
+  }
+
+  /// The values the dividing run action reads and writes, beside the measured box's width.
+  static func dividingValues(_ document: Writer) {
+    document.u8(NativeSwiftWireOpcode.dataSound).int(soundID).int(soundBytes.count)
+      .raw(soundBytes)
+    document.floatExpression(
+      quotientID,
+      [
+        .literal(dividend), .variable(SizeAnimationPaintSpec.widthID), .literal(1), .subtract,
+        .divide,
+      ])
+    document.floatConstant(quotientCopyID, unwrittenMarker)
+    counter(document)
+    document.text(id: appendedTextID, unwrittenText)
+    document.text(id: suffixTextID, appendedSuffix)
+    document.textMerge(into: appendedTextWithSuffixID, appendedTextID, suffixTextID)
+  }
+
+  /// A run action stepping the counter, appending to a text, copying `quotient`, then playing a
+  /// sound: a walk before the box's measurement divides by zero after the writes.
+  static func dividingRunAction(_ actions: Writer) {
+    stepCounter(actions)
+    actions.setText(into: appendedTextID, fromTextAt: appendedTextWithSuffixID)
+    actions.setFloat(quotientCopyID, toExpression: quotientID)
+    actions.u8(NativeSwiftWireOpcode.playSound).int(soundID)
+  }
+
+  /// The measured box, the dividing run action at `placement`, and a canvas drawing the copy.
+  static func runActionDividingByAMeasuredWidth(at placement: RunActionPlacement) -> Data {
+    let drawCopy = { (canvas: Writer) in canvas.drawRect(widthFrom: quotientCopyID) }
+    return switch placement {
+    case .root:
+      SizeAnimationPaintSpec.document(
+        values: dividingValues, canvas: drawCopy,
+        besideTheCanvas: { $0.runAction(dividingRunAction) })
+    case .canvas:
+      SizeAnimationPaintSpec.document(
+        values: dividingValues,
+        canvas: { canvas in
+          canvas.runAction(dividingRunAction)
+          drawCopy(canvas)
+        })
     }
+  }
+
+  /// A session over the dividing document at `placement`.
+  static func dividingSession(at placement: RunActionPlacement) throws
+    -> NativeSwiftDocumentSession
+  {
+    try NativeSwiftDocumentSession.open(data: runActionDividingByAMeasuredWidth(at: placement))
+  }
+
+  /// Lays `session` out with the box `width` wide at `timeSeconds`.
+  static func frame(
+    _ session: NativeSwiftDocumentSession, boxWidth width: Float, timeSeconds: TimeInterval = 0
+  ) throws {
+    _ = try session.snapshot(
+      timeSeconds: timeSeconds, measuredComponents: SizeAnimationPaintSpec.box(width: width))
+  }
+
+  /// A frame that keeps the box at the seeded width; it throws on the division.
+  static func failedFrame(
+    _ session: NativeSwiftDocumentSession, timeSeconds: TimeInterval = 0
+  ) {
+    #expect(throws: (any Error).self) {
+      try frame(session, boxWidth: seededWidth, timeSeconds: timeSeconds)
+    }
+  }
+
+  /// The one sound a frame of the dividing run action delivers.
+  static let oneSound: [NativeSwiftEvent] = [.playSound(id: soundID, data: soundBytes)]
 
   /// A run action whose first walk fails on the seeded width runs once, after layout
   /// (Component.java:425): 100 / (40 - 1), and its sound once, as the player did before. AndroidX
   /// skips a sound in a run action (RunActionOperation.java:95-98); tracked separately.
-  @Test func aRunActionWhoseFirstWalkFailsRunsOnceAfterLayout() throws {
-    let session = try NativeSwiftDocumentSession.open(
-      data: Self.runActionDividingByAMeasuredWidthDocument)
+  @Test(arguments: RunActionPlacement.allCases)
+  func aRunActionWhoseFirstWalkFailsRunsOnceAfterLayout(at placement: RunActionPlacement) throws {
+    let session = try Self.dividingSession(at: placement)
 
-    _ = try session.snapshot(
-      measuredComponents: SizeAnimationPaintSpec.box(width: SizeAnimationPaintSpec.laidOutWidth))
+    try Self.frame(session, boxWidth: SizeAnimationPaintSpec.laidOutWidth)
 
-    #expect(session.takeFrameEffects() == [.playSound(id: Self.soundID, data: Self.soundBytes)])
+    #expect(session.takeFrameEffects() == Self.oneSound)
+    let values = session.currentValues()
     #expect(
-      session.currentValues().floats[Self.quotientCopyID]
+      values.floats[Self.quotientCopyID]
         == Self.dividend / (SizeAnimationPaintSpec.laidOutWidth - 1))
+    #expect(values.floats[Self.counterID] == Self.counterStart + 1)
+    #expect(values.texts[Self.appendedTextID] == Self.unwrittenText + Self.appendedSuffix)
+  }
+
+  /// A paint pass at the shown width after a good frame adds no sound to the frame's one.
+  @Test(arguments: RunActionPlacement.allCases)
+  func aPaintAfterAGoodFrameAddsNoSound(at placement: RunActionPlacement) throws {
+    let session = try Self.dividingSession(at: placement)
+    try Self.frame(session, boxWidth: SizeAnimationPaintSpec.laidOutWidth)
+
+    _ = try session.paintCommands(
+      shownComponents: SizeAnimationPaintSpec.box(width: SizeAnimationPaintSpec.shownWidth))
+
+    #expect(session.takeFrameEffects() == Self.oneSound)
+  }
+
+  /// A frame that fails delivers none of its run action's effects, first frame or later.
+  @Test(arguments: RunActionPlacement.allCases)
+  func aFailedFrameDeliversNoEffects(at placement: RunActionPlacement) throws {
+    let session = try Self.dividingSession(at: placement)
+    try Self.frame(session, boxWidth: SizeAnimationPaintSpec.laidOutWidth)
+    _ = session.takeFrameEffects()
+
+    Self.failedFrame(session, timeSeconds: Self.frameSeconds)
+
+    #expect(session.takeFrameEffects().isEmpty)
+  }
+
+  /// A paint after a failed first frame is no frame: it delivers no sound.
+  @Test(arguments: RunActionPlacement.allCases)
+  func aPaintAfterAFailedFrameDeliversNoEffects(at placement: RunActionPlacement) throws {
+    let session = try Self.dividingSession(at: placement)
+    Self.failedFrame(session)
+
+    _ = try session.paintCommands(
+      shownComponents: SizeAnimationPaintSpec.box(width: SizeAnimationPaintSpec.laidOutWidth))
+
+    #expect(session.takeFrameEffects().isEmpty)
+  }
+
+  /// A run action that throws after two writes in the first frame leaves neither written.
+  @Test(arguments: RunActionPlacement.allCases)
+  func aRunActionThatThrowsInTheFirstFrameLeavesNoneOfItsWrites(
+    at placement: RunActionPlacement
+  ) throws {
+    let session = try Self.dividingSession(at: placement)
+
+    Self.failedFrame(session)
+
+    let values = session.currentValues()
+    #expect(values.floats[Self.counterID] == Self.counterStart)
+    #expect(values.texts[Self.appendedTextID] == Self.unwrittenText)
+  }
+
+  /// A run action that throws after two writes in a later frame leaves the good frame's values.
+  @Test(arguments: RunActionPlacement.allCases)
+  func aRunActionThatThrowsAfterAGoodFrameLeavesNoneOfItsWrites(
+    at placement: RunActionPlacement
+  ) throws {
+    let session = try Self.dividingSession(at: placement)
+    try Self.frame(session, boxWidth: SizeAnimationPaintSpec.laidOutWidth)
+
+    Self.failedFrame(session, timeSeconds: Self.frameSeconds)
+
+    let values = session.currentValues()
+    #expect(values.floats[Self.counterID] == Self.counterStart + 1)
+    #expect(values.texts[Self.appendedTextID] == Self.unwrittenText + Self.appendedSuffix)
+  }
+
+  /// When the good frame after a failed one is shown: at the failed frame's time, or a frame later.
+  static let goodFrameSecondsAfterAFailedOne = [0, frameSeconds]
+
+  /// The good frame after a failed one runs its run action once: one sound, one step, one append.
+  @Test(arguments: RunActionPlacement.allCases, goodFrameSecondsAfterAFailedOne)
+  func aGoodFrameAfterAFailedOneRunsTheRunActionOnce(
+    at placement: RunActionPlacement, timeSeconds: TimeInterval
+  ) throws {
+    let session = try Self.dividingSession(at: placement)
+    Self.failedFrame(session)
+
+    try Self.frame(
+      session, boxWidth: SizeAnimationPaintSpec.laidOutWidth, timeSeconds: timeSeconds)
+
+    #expect(session.takeFrameEffects() == Self.oneSound)
+    let values = session.currentValues()
+    #expect(values.floats[Self.counterID] == Self.counterStart + 1)
+    #expect(values.texts[Self.appendedTextID] == Self.unwrittenText + Self.appendedSuffix)
+  }
+
+  // MARK: Host calls between a frame and a paint
+
+  /// The scroll box beside the canvas, and the particle system with its one variable.
+  static let scrollBoxID = 460
+  static let particleSystemID = 461
+  static let particleVariableID = 462
+
+  /// A canvas whose run action copies the box's width as text and plays a sound, then draws the
+  /// copy; a scroll box beside it and a particle system the host can step.
+  static let runActionTextDocument = SizeAnimationPaintSpec.document(
+    values: { document in
+      document.u8(NativeSwiftWireOpcode.dataSound).int(soundID).int(soundBytes.count)
+        .raw(soundBytes)
+      document.text(id: paintWrittenTextID, unwrittenText)
+      document.textFromFloat(widthTextID, .variable(SizeAnimationPaintSpec.widthID))
+      document.particles(particleSystemID, variableID: particleVariableID, initially: [.literal(0)])
+      document.particleLoop(
+        particleSystemID, restart: [.literal(0)], update: [.variable(particleVariableID)])
+    },
+    canvas: { canvas in
+      canvas.runAction { actions in
+        actions.setText(into: paintWrittenTextID, fromTextAt: widthTextID)
+        actions.u8(NativeSwiftWireOpcode.playSound).int(soundID)
+      }
+      canvas.drawText(paintWrittenTextID)
+    },
+    besideTheCanvas: { $0.box(componentID: scrollBoxID) { $0.scrollSettlingOnEvenNotches() } })
+
+  /// A host call between the frame at time 0 and the paint.
+  enum HostCall: String, CaseIterable, CustomTestStringConvertible, Sendable {
+    case none
+    case repeatSnapshot
+    case releaseScroll
+    case particleSnapshot
+    case hostEvent
+
+    var testDescription: String { rawValue }
+
+    func call(on session: NativeSwiftDocumentSession) throws {
+      let spec = NativeSwiftRunActionSpecTests.self
+      switch self {
+      case .none: break
+      case .repeatSnapshot:
+        try spec.frame(session, boxWidth: SizeAnimationPaintSpec.laidOutWidth)
+      case .releaseScroll:
+        _ = try session.releaseScroll(
+          componentID: spec.scrollBoxID,
+          sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: 0),
+          measurement: nil, timeSeconds: 0)
+      case .particleSnapshot:
+        _ = try session.particleSnapshot(id: spec.particleSystemID, timeSeconds: 0)
+      case .hostEvent:
+        _ = try session.dispatchEvent(
+          type: spec.eventType, metadata: spec.eventFilter, data: [], timeSeconds: 0)
+      }
+    }
+  }
+
+  /// A paint at the shown width runs the run action at that width whatever the host called since
+  /// the frame: it draws the shown width's text, not the laid-out one.
+  @Test(arguments: HostCall.allCases)
+  func aPaintDrawsTheShownWidthsRunActionText(after hostCall: HostCall) throws {
+    let shownWidthText = "\(Int(SizeAnimationPaintSpec.shownWidth))"
+    let frames = try SizeAnimationPaintSpec.HostFrames(
+      session: NativeSwiftDocumentSession.open(data: Self.runActionTextDocument))
+    try hostCall.call(on: frames.session)
+
+    let painted = try frames.paint(boxWidth: SizeAnimationPaintSpec.shownWidth)
+
+    let texts = painted.filter { $0.kind == NativeSwiftDrawKind.text }.map(\.text)
+    #expect(texts == [shownWidthText], "\(texts)")
+  }
+
+  /// A host call after a frame runs no run action: the frame's one sound, nothing more, and the
+  /// text the frame wrote.
+  @Test(arguments: HostCall.allCases)
+  func aHostCallRunsNoRunAction(_ hostCall: HostCall) throws {
+    let laidOutWidthText = "\(Int(SizeAnimationPaintSpec.laidOutWidth))"
+    let session = try NativeSwiftDocumentSession.open(data: Self.runActionTextDocument)
+    try Self.frame(session, boxWidth: SizeAnimationPaintSpec.laidOutWidth)
+
+    try hostCall.call(on: session)
+
+    #expect(session.takeFrameEffects() == Self.oneSound)
+    #expect(session.currentValues().texts[Self.paintWrittenTextID] == laidOutWidthText)
+  }
+
+  /// A host call between frames leaves the run action's counter at one step a frame.
+  @Test(arguments: HostCall.allCases)
+  func aHostCallDoesNotStepTheRunActionCounter(_ hostCall: HostCall) throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.runActionCounterDocument)
+    _ = try session.snapshot(timeSeconds: 0)
+
+    try hostCall.call(on: session)
+
+    #expect(session.currentValues().floats[Self.counterID] == Self.counterStart + 1)
   }
 }

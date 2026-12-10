@@ -222,7 +222,7 @@ import Testing
 
 extension Writer {
   /// `ParticlesCreate` of one particle with one variable, `variableID`, set to `initially`.
-  fileprivate func particles(_ systemID: Int, variableID: Int, initially: [FloatWord]) {
+  func particles(_ systemID: Int, variableID: Int, initially: [FloatWord]) {
     let (particleCount, variableCount) = (1, 1)
     u8(NativeSwiftWireOpcode.particleDefine).int(systemID).int(particleCount).int(variableCount)
       .int(variableID).int(initially.count)
@@ -230,7 +230,7 @@ extension Writer {
   }
 
   /// `ParticlesLoop` over `systemID`: its `restart` expression, then one variable's `update`.
-  fileprivate func particleLoop(_ systemID: Int, restart: [FloatWord], update: [FloatWord]) {
+  func particleLoop(_ systemID: Int, restart: [FloatWord], update: [FloatWord]) {
     let updatedVariables = 1
     u8(NativeSwiftWireOpcode.particleLoop).int(systemID).int(restart.count)
     for expressionToken in restart { int(expressionToken.wireWord) }
