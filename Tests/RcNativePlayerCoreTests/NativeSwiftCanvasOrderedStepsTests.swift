@@ -210,7 +210,10 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
 
   /// `draw y; draw unwritten; x = 1; y = x + z; x = w + 10; z = x`: ids unset before
   /// the canvas.
-  private static let (sumID, unwrittenID, twiceWrittenID, forwardInputID) = (501, 502, 500, 503)
+  private static let twiceWrittenID = 500
+  private static let sumID = 501
+  private static let unwrittenID = 502
+  private static let forwardInputID = 503
   private static let firstWriteConstant: Float = 1
   private static let lastWriteWidthOffset: Float = 10
   /// What a read of an id nothing writes sees (IntFloatMap.java:78-82@eea249910d72).
