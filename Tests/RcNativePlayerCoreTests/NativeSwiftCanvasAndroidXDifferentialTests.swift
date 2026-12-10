@@ -21,6 +21,9 @@ import Testing
     let texts: [String]?
     /// The ids of the paths drawn, for a document that draws any.
     let paths: [Int]?
+    /// What the host saw before this paint: `["named", name, value]`, `["id", id, metadata]` or
+    /// `["event", status]`, for a document that sends any.
+    let actions: [[String]]?
   }
 
   struct GoldenDocument: Decodable {
@@ -290,10 +293,7 @@ import Testing
     for (index, paint) in golden.paints.enumerated() {
       let timeSeconds = seconds(of: paint)
       for event in Matrix.events(of: cell, beforeFrame: paint.frame) {
-        switch event {
-        case .write(let written): _ = session.setFloat(written, for: Matrix.hostVariableName)
-        case .click: _ = try session.click(componentID: Matrix.clickBoxID, timeSeconds: timeSeconds)
-        }
+        _ = try CanvasAndroidXShapes.apply(event, to: session, timeSeconds: timeSeconds)
       }
       let drawn = try rects(frameCommands(session, paint, timeSeconds: timeSeconds))
       let layoutPaints = try layoutGolden(ofRootCell: cell)?.paints
@@ -347,16 +347,21 @@ import Testing
   }
 
   /// What the frame of `paint` draws: a layout at its laid-out width, then a paint at its shown
-  /// width; a document without a layout draws its snapshot.
+  /// width; a document without a layout draws its snapshot. `hostCall` runs after the frame's
+  /// snapshot, before its paint.
   static func frameCommands(
-    _ session: NativeSwiftDocumentSession, _ paint: GoldenPaint, timeSeconds: TimeInterval
+    _ session: NativeSwiftDocumentSession, _ paint: GoldenPaint, timeSeconds: TimeInterval,
+    beforeThePaint hostCall: () throws -> Void = {}
   ) throws -> [NativeSwiftDrawCommandSnapshot] {
     guard let layoutWidth = paint.layoutWidth, let shownWidth = paint.shownWidth else {
-      return try session.snapshot(timeSeconds: timeSeconds, measuredComponents: [:])
+      let commands = try session.snapshot(timeSeconds: timeSeconds, measuredComponents: [:])
         .allDrawCommands
+      try hostCall()
+      return commands
     }
     let laidOut = try session.snapshot(
       timeSeconds: timeSeconds, measuredComponents: box(width: layoutWidth))
+    try hostCall()
     let shown = try session.paintCommands(shownComponents: box(width: shownWidth))
     if let painted = shown[Matrix.canvasID] ?? shown[Matrix.canvasContentID] { return painted }
     let canvas = try #require(SizeAnimationPaintSpec.node(Matrix.canvasID, in: laidOut.root))
@@ -370,7 +375,8 @@ import Testing
     node.commands + node.children.flatMap(subtreeCommands)
   }
 
-  private static func box(width: Float) -> [Int: NativeSwiftMeasuredSize] {
+  /// The measured box `width` wide, as the golden's layout sizes it.
+  static func box(width: Float) -> [Int: NativeSwiftMeasuredSize] {
     [Matrix.boxID: NativeSwiftMeasuredSize(width: width, height: Matrix.componentHeight)]
   }
 
@@ -450,9 +456,8 @@ import Testing
     #expect(Set(try Self.goldens.get().keys) == cellNames)
   }
 
-  /// Not a check: writes each cell's `<name>.rc` and `<name>.events` (lines `<frame> write
-  /// <value>` or `<frame> click`), and each `CanvasAndroidXShapes` document, when the generator
-  /// sets `documentsDirectoryVariable`.
+  /// Not a check: writes each cell's `<name>.rc` and `<name>.events` (see `eventsFile`), and each
+  /// `CanvasAndroidXShapes` document, when the generator sets `documentsDirectoryVariable`.
   @Test(.enabled(if: ProcessInfo.processInfo.environment[documentsDirectoryVariable] != nil))
   func writeDocumentsForTheGoldenGenerator() throws {
     let directory = URL(
@@ -483,8 +488,8 @@ import Testing
     return try #require(recorded.max { $0.count < $1.count })
   }
 
-  /// The golden probe's `<name>.events` text: a line `<frame> write <value>` or `<frame> click`
-  /// for each of `events(frame)` over `frames`.
+  /// The golden probe's `<name>.events` text: a line `<frame> write <value>`, `<frame> click` or
+  /// `<frame> event <type> <metadata> <data>...` for each of `events(frame)` over `frames`.
   static func eventsFile(
     frames: [Int], _ events: (Int) -> [Matrix.HostEvent]
   ) -> String {
@@ -493,6 +498,8 @@ import Testing
         switch event {
         case .write(let written): "\(frame) write \(written)\n"
         case .click: "\(frame) click\n"
+        case .event(let type, let metadata, let eventData):
+          "\(frame) event \(type) \(metadata)\(eventData.map { " \($0)" }.joined())\n"
         }
       }
     }.joined()

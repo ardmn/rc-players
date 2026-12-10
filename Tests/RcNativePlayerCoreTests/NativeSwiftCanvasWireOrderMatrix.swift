@@ -84,6 +84,8 @@ enum CanvasWireOrderMatrix {
   enum HostEvent: Equatable, Sendable {
     case write(Float)
     case click
+    /// A host event of `type` with filter `metadata` and `data`, through the event manager.
+    case event(type: Int, metadata: Int, data: [Float])
   }
 
   // MARK: Ids and values

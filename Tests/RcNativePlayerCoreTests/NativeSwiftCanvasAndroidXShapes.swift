@@ -29,6 +29,25 @@ enum CanvasAndroidXShapes {
   /// A root whose run action sends a host action, then steps a counter.
   static let runActionWithAHostAction = "shape-runActionWithAHostAction"
 
+  /// `runActionCounter` with an unhandled host event between frames.
+  static let runActionCounterAfterAHostEvent = "shape-runActionCounterAfterAHostEvent"
+
+  /// A canvas in a layout whose run action writes a text and whose paint data sets the stroke.
+  static let paintChangingCanvasInLayout = "shape-paintChangingCanvasInLayout"
+
+  /// A canvas in a layout whose run action appends to a text, then draws it.
+  static let runActionAppendingToItsDrawnTextInLayout =
+    "shape-runActionAppendingToItsDrawnTextInLayout"
+
+  /// A canvas in a layout whose run action copies the box's width as text, then draws it.
+  static let runActionTextInLayout = "shape-runActionTextInLayout"
+
+  /// `runActionTextInLayout` with an unhandled host event between frames.
+  static let runActionTextAfterAHostEvent = "shape-runActionTextAfterAHostEvent"
+
+  /// A clicked box naming its host actions by texts the root writes after it.
+  static let actionTextsWrittenLater = "shape-actionTextsWrittenLater"
+
   /// Each shape's document, by name.
   static var documents: [String: Data] {
     [
@@ -39,13 +58,22 @@ enum CanvasAndroidXShapes {
       runActionReadingAHostValue: RunActionSpec.runActionReadingAHostValueDocument,
       runActionWithAMissingExpression: RunActionSpec.runActionWithAMissingExpressionDocument,
       runActionWithAHostAction: RunActionSpec.runActionWithAHostActionDocument,
+      runActionCounterAfterAHostEvent: RunActionSpec.runActionCounterDocument,
+      paintChangingCanvasInLayout: RunActionSpec.paintChangingDocument,
+      runActionAppendingToItsDrawnTextInLayout: RunActionSpec
+        .runActionAppendingToItsDrawnTextDocument,
+      runActionTextInLayout: RunActionSpec.runActionTextDocument(
+        playingASound: false, hostCallTargets: false),
+      runActionTextAfterAHostEvent: RunActionSpec.runActionTextDocument(
+        playingASound: false, hostCallTargets: false),
+      actionTextsWrittenLater: RunActionSpec.actionTextsWrittenLaterDocument,
     ]
   }
 
   private typealias RunActionSpec = NativeSwiftRunActionSpecTests
 
-  /// The host events before `frame`'s paint in the shape `name`: the matrix's host writes, or a
-  /// click before each of `RunActionSpec.clickFrames`.
+  /// The host events before `frame`'s paint in the shape `name`: the matrix's host writes, clicks
+  /// before `RunActionSpec.clickFrames`, or the spec's host event before the matrix's frames.
   static func hostEvents(
     _ name: String, beforeFrame frame: Int
   ) -> [CanvasWireOrderMatrix.HostEvent] {
@@ -55,7 +83,53 @@ enum CanvasAndroidXShapes {
     case runActionReadingAHostValue:
       zip(CanvasWireOrderMatrix.eventFrames, CanvasWireOrderMatrix.hostWrites)
         .filter { eventFrame, _ in eventFrame == frame }.map { _, written in .write(written) }
+    case runActionCounterAfterAHostEvent, runActionTextAfterAHostEvent:
+      CanvasWireOrderMatrix.eventFrames.contains(frame) ? [RunActionSpec.hostEvent] : []
+    case actionTextsWrittenLater:
+      switch frame {
+      case CanvasWireOrderMatrix.eventFrames[0]: [.write(RunActionSpec.writtenHostValue)]
+      case RunActionSpec.namingClickFrame: [.click]
+      default: []
+      }
     default: []
+    }
+  }
+
+  /// Applies `event` to `session` as the golden probe does; returns what the host saw, in the
+  /// golden's `actions` form.
+  static func apply(
+    _ event: CanvasWireOrderMatrix.HostEvent, to session: NativeSwiftDocumentSession,
+    timeSeconds: TimeInterval
+  ) throws -> [[String]] {
+    switch event {
+    case .write(let written):
+      _ = session.setFloat(written, for: CanvasWireOrderMatrix.hostVariableName)
+      return []
+    case .click:
+      let events = try session.click(
+        componentID: CanvasWireOrderMatrix.clickBoxID, timeSeconds: timeSeconds)
+      return (events ?? []).map(hostSaw)
+    case .event(let type, let metadata, let eventData):
+      let dispatch = try session.dispatchEvent(
+        type: type, metadata: metadata, data: eventData, timeSeconds: timeSeconds)
+      return [[hostEventAction, "\(dispatch.handledFlags.reduce(0, |))"]]
+    }
+  }
+
+  /// The golden's `actions` kinds (CanvasGoldenProbe): a named action, an id action, an event.
+  static let (namedAction, idAction, hostEventAction) = ("named", "id", "event")
+
+  /// `event` in the golden's `actions` form.
+  static func hostSaw(_ event: NativeSwiftEvent) -> [String] {
+    switch event {
+    case .namedAction(let name, let actionValue):
+      if case .text(let text) = actionValue {
+        [namedAction, name, text]
+      } else {
+        [namedAction, name, "\(actionValue)"]
+      }
+    case .actionWithMetadata(let actionID, let metadata): [idAction, "\(actionID)", metadata]
+    default: ["\(event)"]
     }
   }
 
