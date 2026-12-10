@@ -103,9 +103,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Whether a particle comparison's condition passed on the frame last advanced to: the reference
   /// asks for another frame then, and only then, where a loop always asks.
   var particleCompareFired = false
-  /// The frame instant `RUN_ACTION` bodies last ran at, so that resolving one frame twice (a
-  /// snapshot and a probe) runs them once.
+  /// The frame instant `RUN_ACTION` steps last ran at, so that resolving one frame twice (a
+  /// snapshot and a probe) runs them once and their effects reach the host once.
   var lastRunActionFrameTime: TimeInterval?
+  /// Whether `RUN_ACTION` steps run: in the first resolution of a host's frame instant.
+  var runsFrameActions = false
   private var lastFrameEffectsTime: TimeInterval?
   var pendingFrameEffects: [NativeSwiftEvent] = []
   /// The instant this session was first painted at, on the clock its frames are resolved against;
@@ -294,6 +296,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     lastParticleFrameTime = other.lastParticleFrameTime
     particleCompareFired = other.particleCompareFired
     lastRunActionFrameTime = other.lastRunActionFrameTime
+    runsFrameActions = other.runsFrameActions
     lastFrameEffectsTime = other.lastFrameEffectsTime
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache

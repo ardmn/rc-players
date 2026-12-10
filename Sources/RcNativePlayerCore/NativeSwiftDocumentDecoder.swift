@@ -2752,6 +2752,11 @@ enum NativeSwiftDocumentDecoder {
               impulses[scope.impulse].processSegment = impulseTrailingProcess[scope.impulse]
             }
           }
+          if case .runAction(let index) = modifierContainers.last?.actionSink,
+            runActions[index].followsComponent
+          {
+            appendStep(.runAction(runActions[index].actions))
+          }
           modifierContainers.removeLast()
         } else {
           // Modern AndroidX documents carry a final document-level terminator after the root.

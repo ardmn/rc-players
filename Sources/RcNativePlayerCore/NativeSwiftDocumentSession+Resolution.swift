@@ -16,6 +16,9 @@ extension NativeSwiftDocumentSession {
     frameWallClock = wallClock
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     resolvedFrameTime = nil
+    // A second resolution of one instant (a snapshot, then a probe) leaves `RUN_ACTION` alone.
+    runsFrameActions = runsDocument && lastRunActionFrameTime != timeSeconds
+    if runsFrameActions, !document.runActions.isEmpty { pendingFrameEffects.removeAll() }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     carriedPaint = framePaints.last ?? nil
     if !paintedSinceLayoutPass { paintPassCarry = nil }
@@ -29,6 +32,7 @@ extension NativeSwiftDocumentSession {
       guard mayWait else { throw error }
       stepFailedWaiting = true
     }
+    if runsFrameActions { lastRunActionFrameTime = timeSeconds }
     // A settle pass, as Kotlin's `RcSettledLayout` runs on first layout; after it, a moved
     // component value reruns only its readers, as AndroidX re-applies the dirty operations.
     let isFirstLayout = publishedComponentValues.contains(nil)
@@ -39,9 +43,6 @@ extension NativeSwiftDocumentSession {
       for index in document.componentValueReaders {
         try applyStep(document.resolutionSteps[index], resolveAnimatedValues: resolveAnimatedValues)
       }
-    }
-    if runsDocument, try runFrameActions(timeSeconds: timeSeconds) {
-      try reapplyResolutionSteps()
     }
     if runsDocument, advanceParticles(timeSeconds: timeSeconds) { try reapplyResolutionSteps() }
     paintPassInputs = document.componentPaintPlan.inputOnlyIDs.map { TableValues(of: $0, in: self) }
@@ -55,7 +56,7 @@ extension NativeSwiftDocumentSession {
   func applyDataPass() {
     for step in document.resolutionSteps {
       switch step {
-      case .draw, .paintData, .imageSize, .colorAttribute, .timeAttribute: continue
+      case .draw, .paintData, .imageSize, .colorAttribute, .timeAttribute, .runAction: continue
       default: try? applyStep(step, resolveAnimatedValues: false)
       }
     }
@@ -257,6 +258,11 @@ extension NativeSwiftDocumentSession {
       frameDraws[draw.ordinal] = Result {
         try resolvedDrawCommand(draw.commandIndex, of: draw.node, values: floats, colors: colors)
       }
+    case .runAction(let actions):
+      guard runsFrameActions else { return }
+      let events = try run(actions)
+      // Effects once per frame instant: the first walk's.
+      if lastRunActionFrameTime != frameTimeSeconds { pendingFrameEffects += events }
     }
   }
 

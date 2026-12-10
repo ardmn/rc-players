@@ -36,6 +36,9 @@ enum ParsedResolutionStep {
   /// `MatrixExpression`: its 4x4 value at its wire position, for the matrix's readers.
   case matrixExpression(ParsedMatrixExpression)
   case constant(ParsedCanvasConstant)
+  /// A `RUN_ACTION` body that follows a component, run where it stands on every paint
+  /// (eea249910d72 RunActionOperation.java:80-98).
+  case runAction([ParsedAction])
 
   /// A visitor over the ids the step writes; `isNumeric` is false for a colour or a text. A data-map
   /// lookup counts as numeric: only its entry, picked at run time, says which it writes.
@@ -58,6 +61,16 @@ enum ParsedResolutionStep {
       switch constant {
       case .float, .integer: body(constant.valueID, true)
       case .color, .text: body(constant.valueID, false)
+      }
+    case .runAction(let actions):
+      for action in actions {
+        switch action {
+        case .integerExpression(let targetID, _), .floatExpression(let targetID, _),
+          .integerValue(let targetID, _), .floatValue(let targetID, _):
+          body(targetID, true)
+        case .textValue(let targetID, _): body(targetID, false)
+        case .named, .hostAction, .hostMetadataAction, .haptic, .playSound: break
+        }
       }
     // Their results are the frame's `framePaints` and `frameDraws`, not values.
     case .paintData, .draw: break
@@ -117,6 +130,12 @@ enum ParsedResolutionStep {
     case .matrixExpression(let expression): words(expression.words)
     case .paintData(let step): step.paint.forEachReference(body)
     case .draw(let draw): draw.node.commands[draw.commandIndex].forEachDrawInput(body)
+    // An expression action's expression is scanned with the document's other expressions.
+    case .runAction(let actions):
+      for action in actions {
+        if case .floatValue(_, let valueWord) = action { words([valueWord]) }
+        if case .textValue(_, let textID) = action { body(textID) }
+      }
     // A time attribute reads longs and the clock, which no step writes.
     case .colorTheme, .imageSize, .timeAttribute, .constant: break
     }

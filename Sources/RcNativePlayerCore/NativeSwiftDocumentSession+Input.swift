@@ -92,28 +92,17 @@ extension NativeSwiftDocumentSession {
     return NativeSwiftEventDispatch(handledFlags: handledFlags, events: events)
   }
 
-  /// Runs each `RUN_ACTION` body that follows a component, once per frame time. Returns whether
-  /// any ran, so the caller can `reapplyResolutionSteps`.
-  func runFrameActions(timeSeconds: TimeInterval) throws -> Bool {
-    guard !document.runActions.isEmpty, lastRunActionFrameTime != timeSeconds else { return false }
-    lastRunActionFrameTime = timeSeconds
-    pendingFrameEffects.removeAll()
-    var anyActionRan = false
-    for runAction in document.runActions where runAction.followsComponent {
-      guard !runAction.actions.isEmpty else { continue }
-      // A RUN_ACTION holds no host action (the decoder drops them), so nothing reaches the host.
-      pendingFrameEffects += try execute(runAction.actions)
-      anyActionRan = true
-    }
-    return anyActionRan
-  }
-
   /// Runs actions in order, each seeing earlier writes; a value write overrides the document's
   /// expression at that id (`executeActionsUnchecked`).
   func execute(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
     // A sequence can mutate state before a later expression fails. Invalidate before executing the
     // first action so an error cannot leave a stale static snapshot cached over that mutation.
     invalidateResolution()
+    return try run(actions)
+  }
+
+  /// `execute` without invalidating the resolution: a `RUN_ACTION` step runs inside one.
+  func run(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
     var events: [NativeSwiftEvent] = []
     for action in actions {
       switch action {

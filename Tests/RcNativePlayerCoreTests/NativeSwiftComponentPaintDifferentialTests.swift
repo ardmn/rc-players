@@ -58,7 +58,7 @@ import Testing
   enum StepKind: CaseIterable {
     case floatExpression, integerExpression, colorExpression, colorTheme, colorAttribute
     case imageSize, idLookup, dataMapLookup, text, textLength, timeAttribute, matrixVectorMath
-    case paintData, draw, matrixExpression, constant
+    case paintData, draw, matrixExpression, constant, runAction
 
     init(_ step: ParsedResolutionStep) {
       switch step {
@@ -78,6 +78,7 @@ import Testing
       case .draw: self = .draw
       case .matrixExpression: self = .matrixExpression
       case .constant: self = .constant
+      case .runAction: self = .runAction
       }
     }
   }
