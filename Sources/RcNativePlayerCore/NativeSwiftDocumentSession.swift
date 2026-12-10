@@ -82,9 +82,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var matrixValues: [Int: [Float]]
   /// Each `PaintData` step's paint as the frame's paint walk fixed it (AndroidX `mOutArray`).
   var framePaints: [Result<ParsedPaint, any Error>?]
-  /// The paint the last `PaintData` fixed when the frame started: a draw before every `PaintData`
-  /// paints with it, as AndroidX keeps one paint between paints (PaintBundle.java:1521-1546).
-  var carriedPaint: Result<ParsedPaint, any Error>?
   /// The plan's `carriedIDs` as the last paint pass left them; nil unless the previous frame ran
   /// one. The next frame's paint starts from them, as AndroidX's paints share one state.
   var paintPassCarry: [TableValues]?
@@ -282,7 +279,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     matrixValues = other.matrixValues
     framePaints = other.framePaints
     frameDraws = other.frameDraws
-    carriedPaint = other.carriedPaint
     paintPassCarry = other.paintPassCarry
     paintedSinceLayoutPass = other.paintedSinceLayoutPass
     hostDensity = other.hostDensity

@@ -314,11 +314,11 @@ extension NativeSwiftDocumentSession {
       matrices: document.matrixExpressions, fixedPaint: fixedPaint)
   }
 
-  /// The paint a draw step draws with: its `PaintData` step's, else the carried one; nil for the
-  /// paint in place of a command without a draw step.
+  /// The paint a draw step draws with: its `PaintData` step's; nil for the paint in place, which a
+  /// draw before every `PaintData` takes, as AndroidX resets its paint each frame
+  /// (eea249910d72 AndroidRemoteContext.java:148, RemoteComposeView.java:1353).
   private func fixedPaint(of command: ParsedDrawCommand) -> Result<ParsedPaint, any Error>? {
-    guard command.drawStepOrdinal != nil else { return nil }
-    guard let ordinal = command.paintDataOrdinal else { return carriedPaint }
+    guard command.drawStepOrdinal != nil, let ordinal = command.paintDataOrdinal else { return nil }
     return framePaints[ordinal]
   }
 

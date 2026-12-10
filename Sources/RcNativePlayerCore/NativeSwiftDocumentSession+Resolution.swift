@@ -20,7 +20,6 @@ extension NativeSwiftDocumentSession {
     runsFrameActions = runsDocument && lastRunActionFrameTime != timeSeconds
     if runsFrameActions, !document.runActions.isEmpty { pendingFrameEffects.removeAll() }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
-    carriedPaint = framePaints.last ?? nil
     if !paintedSinceLayoutPass { paintPassCarry = nil }
     paintedSinceLayoutPass = false
     // A step reading an unmeasured component or a later step's output can divide by zero; it
