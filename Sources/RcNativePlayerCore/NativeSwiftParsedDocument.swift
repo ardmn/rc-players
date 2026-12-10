@@ -30,7 +30,8 @@ enum ParsedResolutionStep {
   case textLength(ParsedTextLength)
   case timeAttribute(ParsedTimeAttribute)
   case matrixVectorMath(ParsedMatrixVectorMath)
-  case paintData(ParsedPaintDataStep)
+  // Boxed: a paint outsizes the value cases, and every walk copies each step.
+  indirect case paintData(ParsedPaintDataStep)
   case draw(ParsedCanvasDraw)
   /// `MatrixExpression`: its 4x4 value at its wire position, for the matrix's readers.
   case matrixExpression(ParsedMatrixExpression)
