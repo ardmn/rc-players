@@ -64,23 +64,26 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Every step once in wire order, a failing one handed to `onFailure`. Before a recorded paint
-  /// plan step runs, records what it reads, so `paintCommands` runs it with those operands.
+  /// plan step runs, records what it reads, so `paintCommands` runs it with those operands. Unless
+  /// the document draws at its root, draws and `PaintData` are canvas steps: `paintAtLaidOutSizes`
+  /// resolves them.
   private func applyResolutionSteps(
     resolveAnimatedValues: Bool, onFailure: (any Error) throws -> Void
   ) rethrows {
     let recordings = document.componentPaintPlan.recordings
     var nextRecording = 0
-    // A counter, not `enumerated()`, which measured 7% slower on 1000 steps.
-    var index = 0
-    for step in document.resolutionSteps {
-      defer { index += 1 }
+    let paintsAfterTheWalk = !document.drawsAtRoot
+    // Indices into a local array: a `for in` copies each step, 10% of a 1000-step walk.
+    let steps = document.resolutionSteps
+    for index in steps.indices {
       if nextRecording < recordings.count, recordings[nextRecording].stepIndex == index {
         paintPlanReads[nextRecording] = recordings[nextRecording].inputIDs
           .map { TableValues(of: $0, in: self) }
         nextRecording += 1
       }
+      if paintsAfterTheWalk, steps[index].isCanvasRead { continue }
       do {
-        try applyStep(step, resolveAnimatedValues: resolveAnimatedValues)
+        try applyStep(steps[index], resolveAnimatedValues: resolveAnimatedValues)
       } catch {
         try onFailure(error)
       }

@@ -501,7 +501,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     result.reserveCapacity(plan.nodes.count)
     for node in plan.nodes {
       result[node.componentID] = try resolvedPaintCommands(
-        of: node, values: floats, colors: colors)
+        of: node, values: floats, colors: colors, movingFrameDraws: true)
     }
     return result
   }

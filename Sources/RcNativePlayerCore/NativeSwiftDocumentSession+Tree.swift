@@ -289,13 +289,17 @@ extension NativeSwiftDocumentSession {
 
   /// `node`'s draw commands as the last paint pass resolved their draw steps; one without a step
   /// (a function body's) with `values` and `colors`. Less those an impulse gates off.
+  /// `movingFrameDraws` takes the steps' commands out of `frameDraws` rather than copying them.
   func resolvedPaintCommands(
-    of node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32]
+    of node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32],
+    movingFrameDraws: Bool = false
   ) throws -> [NativeSwiftDrawCommandSnapshot] {
     // Indices, not the commands: reading a field of `node.commands[index]` copies no command.
     try node.commands.indices.compactMap { index -> NativeSwiftDrawCommandSnapshot? in
       guard impulseAllows(node.commands[index].impulseGate) else { return nil }
-      if let ordinal = node.commands[index].drawStepOrdinal, let resolved = frameDraws[ordinal] {
+      if let ordinal = node.commands[index].drawStepOrdinal,
+        let resolved = movingFrameDraws ? frameDraws[ordinal].take() : frameDraws[ordinal]
+      {
         return try resolved.get()
       }
       return try resolvedDrawCommand(index, of: node, values: values, colors: resolvedColors)
