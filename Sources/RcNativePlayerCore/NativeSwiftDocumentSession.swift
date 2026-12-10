@@ -82,10 +82,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var framePaints: [Result<ParsedPaint, any Error>?]
   /// Each draw step's command as the frame's paint walk resolved it at its wire position.
   var frameDraws: [Result<NativeSwiftDrawCommandSnapshot, any Error>?]
-  /// What each of `framePasses.cycleSteps` wrote in the frame's first walk, and what
-  /// `cycleOutputIDs` held before it, for the paint walk to replay.
-  var cycleWrites: [[TableValues]] = []
-  var cycleStartValues: [TableValues] = []
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
   var particleSystems: [Int: NativeSwiftParticleSystemRuntime] = [:]
   /// AndroidX's per-impulse "first frame in the window" bit, and each impulse's phase at the frame
@@ -268,8 +264,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     matrixValues = other.matrixValues
     framePaints = other.framePaints
     frameDraws = other.frameDraws
-    cycleWrites = other.cycleWrites
-    cycleStartValues = other.cycleStartValues
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
     floatAnimationRuntimes = other.floatAnimationRuntimes.mapValues { $0.detachedCopy() }

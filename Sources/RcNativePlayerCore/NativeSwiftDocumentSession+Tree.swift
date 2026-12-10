@@ -13,7 +13,6 @@ extension NativeSwiftDocumentSession {
       && document.particleOperations.isEmpty
       && document.runActions.isEmpty
       && document.frameEffects.isEmpty
-      && !document.framePasses.hasCycle
       && !visibilityTracker.hasActiveTransition
       && !floatAnimationRuntimes.contains {
         !overriddenFloats.contains($0.key) && $0.value.isAnimating(at: Float(timeSeconds))

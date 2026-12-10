@@ -73,25 +73,20 @@ struct ParsedStepGraph {
   }
 
   /// `seeds` and the steps a walk of only these needs to read and leave every value as a walk of all
-  /// steps; cyclic ones left out, or kept as replays with `replayingCycles`. O(steps + reads).
-  func positionalClosure(of seeds: some Sequence<Int>, replayingCycles: Bool = false) -> [Int] {
+  /// steps; cyclic ones left out unless `includingCycles`. O(steps + reads).
+  func positionalClosure(of seeds: some Sequence<Int>, includingCycles: Bool = false) -> [Int] {
     var isIncluded = [Bool](repeating: false, count: reads.count)
     var pendingSteps: [Int] = []
     func include(_ step: Int) {
-      guard replayingCycles || !isCyclic[step], !isIncluded[step] else { return }
+      guard includingCycles || !isCyclic[step], !isIncluded[step] else { return }
       isIncluded[step] = true
       pendingSteps.append(step)
     }
     seeds.forEach(include)
     while let step = pendingSteps.popLast() {
-      // A read of an id a later step rewrites needs the writer before it; a forward read of a
-      // cycle's output needs its replay, which steps once per frame.
-      for read in reads[step] where !isCyclic[step] {
-        if read.isForward {
-          if replayingCycles, isCyclic[read.writer] { include(read.writer) }
-        } else if let lastWriter = writers[read.valueID]?.last, lastWriter > step {
-          include(read.writer)
-        }
+      // A read of an id a later step rewrites needs the writer before it.
+      for read in reads[step] where !read.isForward {
+        if let lastWriter = writers[read.valueID]?.last, lastWriter > step { include(read.writer) }
       }
       // A write needs the later writers of its id, so the walk ends on their values.
       for outputID in outputIDs[step] {

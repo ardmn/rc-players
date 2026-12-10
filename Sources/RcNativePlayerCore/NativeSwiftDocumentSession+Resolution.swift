@@ -3,30 +3,20 @@ import Foundation
 /// Which steps each walk of a frame runs (see `NativeSwiftDocumentSession.resolveFrame`), in wire
 /// order.
 struct ParsedFramePasses {
-  /// The value steps: the frame's first walk, the only one running cyclic steps.
-  let firstWalk: [Int]
-  /// The value steps not on a read cycle: every later value walk.
+  /// The value steps: every value walk.
   let valueWalk: [Int]
   /// The steps on a chain of reads that ends at a canvas read and passes a forward read, cycles
   /// aside, and the writers they need: one walk settles them.
   let settleWalk: ParsedDependencyOrderWalk
   /// The canvas steps and the paint plan's, with the writers they need to read at their position.
   let paintWalk: [Int]
-  /// The cyclic steps in `paintWalk` and the ids each writes: the paint walk replays their
-  /// first-walk writes over the values `cycleOutputIDs` held before it.
-  let cycleSteps: [(step: Int, outputIDs: [Int])]
-  let cycleOutputIDs: [Int]
-  /// Whether a step is on a read cycle, so each frame moves the document on.
-  let hasCycle: Bool
 }
 
 extension ParsedFramePasses {
   /// The passes over `steps`, whose paint plan reruns `planStepIndices`. O(steps + reads).
   init(steps: [ParsedResolutionStep], graph: ParsedStepGraph, planStepIndices: [Int]) {
     let canvasSteps = steps.indices.filter { steps[$0].isCanvasRead }
-    firstWalk = steps.indices.filter { !steps[$0].isCanvasRead }
-    valueWalk = firstWalk.filter { !graph.isCyclic[$0] }
-    hasCycle = valueWalk.count < firstWalk.count
+    valueWalk = steps.indices.filter { !steps[$0].isCanvasRead }
     // Per step, whether a chain of reads from it passes a forward read; a cycle's counts for none.
     var readsForward = [Bool](repeating: false, count: steps.count)
     for step in graph.writersFirstOrder where !graph.isCyclic[step] {
@@ -47,9 +37,7 @@ extension ParsedFramePasses {
     settleWalk = graph.dependencyOrderWalk(
       of: graph.positionalClosure(
         of: steps.indices.lazy.filter { feedsACanvas[$0] && readsForward[$0] }))
-    paintWalk = graph.positionalClosure(of: canvasSteps + planStepIndices, replayingCycles: true)
-    cycleSteps = paintWalk.filter { graph.isCyclic[$0] }.map { ($0, graph.outputIDs[$0]) }
-    cycleOutputIDs = Array(Set(cycleSteps.flatMap(\.outputIDs)))
+    paintWalk = graph.positionalClosure(of: canvasSteps + planStepIndices, includingCycles: true)
   }
 }
 
@@ -75,12 +63,7 @@ extension NativeSwiftDocumentSession {
     let bindsComponentValues = !document.componentValues.isEmpty
     let mayWait = bindsComponentValues || document.floatExpressionsReadForward
     var stepFailedWaiting = false
-    cycleStartValues = passes.cycleOutputIDs.map { TableValues(of: $0, in: self) }
-    cycleWrites.removeAll(keepingCapacity: true)
-    try applySteps(
-      passes.firstWalk, resolveAnimatedValues: resolveAnimatedValues,
-      recordingCycles: passes.cycleSteps
-    ) { error in
+    try applySteps(passes.valueWalk, resolveAnimatedValues: resolveAnimatedValues) { error in
       guard mayWait else { throw error }
       stepFailedWaiting = true
     }
@@ -125,11 +108,9 @@ extension NativeSwiftDocumentSession {
     for (valueID, slot) in walk.restoredEnds { keptWrites[slot]?.store(at: valueID, in: self) }
   }
 
-  /// The steps at the ascending `stepIndices`, a failing one handed to `onFailure`; appends what
-  /// each of `cycleSteps` writes to `cycleWrites`, for the paint walk to replay.
+  /// The steps at the ascending `stepIndices`, a failing one handed to `onFailure`.
   private func applySteps(
     _ stepIndices: [Int], resolveAnimatedValues: Bool = true,
-    recordingCycles cycleSteps: [(step: Int, outputIDs: [Int])] = [],
     onFailure: (any Error) throws -> Void = { throw $0 }
   ) rethrows {
     for index in stepIndices {
@@ -138,38 +119,21 @@ extension NativeSwiftDocumentSession {
       } catch {
         try onFailure(error)
       }
-      let cycleOrdinal = cycleWrites.count
-      if cycleOrdinal < cycleSteps.count, cycleSteps[cycleOrdinal].step == index {
-        cycleWrites.append(cycleSteps[cycleOrdinal].outputIDs.map { TableValues(of: $0, in: self) })
-      }
     }
   }
 
-  /// The frame's draws and `PaintData` at their wire positions, once; a cyclic step's write is
-  /// replayed from the first walk, so it steps once per frame. Before a paint plan step runs,
-  /// records what it reads, so `paintCommands` replays it with those operands.
+  /// The frame's draws and `PaintData` at their wire positions, once. Before a paint plan step
+  /// runs, records what it reads, so `paintCommands` replays it with those operands.
   private func applyPaintWalk(_ passes: ParsedFramePasses, resolveAnimatedValues: Bool) throws {
     let plan = document.componentPaintPlan
-    for (valueID, startValue) in zip(passes.cycleOutputIDs, cycleStartValues) {
-      startValue.store(at: valueID, in: self)
-    }
-    var (planOrdinal, cycleOrdinal) = (0, 0)
+    var planOrdinal = 0
     for index in passes.paintWalk {
       if planOrdinal < plan.stepIndices.count, plan.stepIndices[planOrdinal] == index {
         paintPlanReads[planOrdinal] = plan.recordedInputIDs[planOrdinal]
           .map { TableValues(of: $0, in: self) }
         planOrdinal += 1
       }
-      if cycleOrdinal < passes.cycleSteps.count, passes.cycleSteps[cycleOrdinal].step == index {
-        let outputIDs = passes.cycleSteps[cycleOrdinal].outputIDs
-        for (valueID, written) in zip(outputIDs, cycleWrites[cycleOrdinal]) {
-          written.store(at: valueID, in: self)
-        }
-        cycleOrdinal += 1
-      } else {
-        try applyStep(
-          document.resolutionSteps[index], resolveAnimatedValues: resolveAnimatedValues)
-      }
+      try applyStep(document.resolutionSteps[index], resolveAnimatedValues: resolveAnimatedValues)
     }
   }
 

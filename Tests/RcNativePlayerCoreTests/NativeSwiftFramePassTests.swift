@@ -106,10 +106,9 @@ import Testing
     let (exercised, differing) = try Self.differences(
       variant: { passes, document in
         ParsedFramePasses(
-          firstWalk: passes.firstWalk, valueWalk: passes.valueWalk,
+          valueWalk: passes.valueWalk,
           settleWalk: Self.wireOrderWalksUntilSettled(passes, document),
-          paintWalk: passes.paintWalk, cycleSteps: passes.cycleSteps,
-          cycleOutputIDs: passes.cycleOutputIDs, hasCycle: passes.hasCycle)
+          paintWalk: passes.paintWalk)
       },
       isExercised: { !$0.settleWalk.steps.isEmpty })
 
@@ -120,20 +119,9 @@ import Testing
   @Test func thePaintWalksPositionalClosureDrawsAsAWalkOfEveryStep() throws {
     let (exercised, differing) = try Self.differences(
       variant: { passes, document in
-        let cyclicSteps = Set(passes.firstWalk).subtracting(passes.valueWalk).sorted()
-        let cycleSteps = cyclicSteps.map { step in
-          var outputIDs: [Int] = []
-          document.resolutionSteps[step].forEachOutputID { outputID, _ in
-            outputIDs.append(outputID)
-          }
-          return (step: step, outputIDs: outputIDs)
-        }
-        return ParsedFramePasses(
-          firstWalk: passes.firstWalk, valueWalk: passes.valueWalk,
-          settleWalk: passes.settleWalk,
-          paintWalk: Array(document.resolutionSteps.indices), cycleSteps: cycleSteps,
-          cycleOutputIDs: Array(Set(cycleSteps.flatMap(\.outputIDs))),
-          hasCycle: passes.hasCycle)
+        ParsedFramePasses(
+          valueWalk: passes.valueWalk, settleWalk: passes.settleWalk,
+          paintWalk: Array(document.resolutionSteps.indices))
       },
       isExercised: { !$0.paintWalk.isEmpty })
 
