@@ -419,9 +419,14 @@ import Testing
   /// pass; its side output [x] is assigned again before the draw. The draw reads that assignment,
   /// 50, as AndroidX applies operations in wire order (CanvasLayout.java:214-229@eea249910d72).
   @Test func aDrawReadsAnAssignmentAfterAReplayedSideOutput() throws {
-    let (matrixID, sharedID, sideOutputID) = (20, 30, 31)
-    let (sharedOutput, sideOutput, assigned, laterAssigned): (Float, Float, Float, Float) =
-      (10, 20, 50, 80)
+    let matrixID = 20
+    let sharedID = 30
+    let sideOutputID = 31
+    // Four distinct widths, apart from the box's, so each rect names its writer.
+    let sharedOutput: Float = 10
+    let sideOutput: Float = 20
+    let assigned: Float = 50
+    let laterAssigned: Float = 80
     let session = try Self.laidOutSession(
       values: { $0.componentWidth(of: Self.boxID, into: Self.boxWidthID) },
       canvas: { canvas in
@@ -519,7 +524,8 @@ import Testing
   /// A counter that also reads a settling forward value steps once per frame, never per settle
   /// walk: AndroidX runs each operation once per pass (CanvasLayout.java:227@eea249910d72).
   @Test func aCounterReadingASettledValueStepsOncePerFrame() throws {
-    let (counterID, forwardID) = (95, 96)
+    let counterID = 95
+    let forwardID = 96
     let session = try Self.laidOutSession(
       values: { document in
         document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
@@ -546,7 +552,8 @@ import Testing
   /// A draw before a counter shows the value before this frame's step, one below a draw after
   /// it, as AndroidX applies the canvas in wire order (CanvasLayout.java:214-229@eea249910d72).
   @Test func aDrawBeforeACounterShowsTheValueBeforeItsStep() throws {
-    let (counterID, forwardID) = (97, 98)
+    let counterID = 97
+    let forwardID = 98
     let session = try Self.laidOutSession(
       values: { document in
         document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
@@ -569,7 +576,10 @@ import Testing
   /// A settled matrix product's side output, written again later in the canvas, ends the frame
   /// with the later write, which a box's width reads (CanvasLayout.java:214-229@eea249910d72).
   @Test func aSettledProductsSideOutputEndsOnItsLaterWrite() throws {
-    let (matrixID, drawnID, sideID, sizedBoxID) = (100, 101, 102, 8)
+    let matrixID = 100
+    let drawnID = 101
+    let sideID = 102
+    let sizedBoxID = 8
     let laterSideWidth: Float = 7
     let laidOut = try Self.laidOut(
       values: { $0.componentWidth(of: Self.boxID, into: Self.boxWidthID) },
