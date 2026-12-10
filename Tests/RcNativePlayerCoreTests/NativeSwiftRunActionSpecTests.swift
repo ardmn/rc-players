@@ -342,40 +342,49 @@ import Testing
 
   // MARK: Frames that resolve twice
 
-  /// The register the canvas writes from the box width after its run action reads it, the run
-  /// action's copy of it, and the expression that copies it.
-  static let forwardReadRegisterID = 440
-  static let forwardReadCopyID = 441
-  static let forwardReadCopyExpressionID = 442
+  /// The sound the run action plays, and its bytes: any three.
+  static let soundID = 6
+  static let soundBytes = Data([1, 2, 3])
+  /// `quotient := dividend / (width - 1)`, and the run action's copy of it.
+  static let quotientID = 30
+  static let quotientCopyID = 41
+  static let dividend: Float = 100
 
-  /// A canvas whose run action steps the counter, then copies a register the canvas writes
-  /// later from the box width: a forward read, so the frame's first walk cannot settle it.
-  static func runActionWithAForwardReadSession() throws -> SizeAnimationPaintSpec.HostFrames {
-    try SizeAnimationPaintSpec.laidOutSession(
-      values: { document in
-        counter(document)
-        document.floatConstant(forwardReadCopyID, unwrittenMarker)
-        document.floatExpression(forwardReadCopyExpressionID, [.variable(forwardReadRegisterID)])
-      },
-      canvas: { canvas in
-        canvas.runAction { actions in
-          stepCounter(actions)
-          actions.setFloat(forwardReadCopyID, toExpression: forwardReadCopyExpressionID)
+  /// A box whose width `quotient` divides by, and a run action copying `quotient` and playing a
+  /// sound. Before layout the width is seeded 1 (Component.java:260-262@eea249910d72), so a walk
+  /// before the measurement divides by zero.
+  static let runActionDividingByAMeasuredWidthDocument =
+    ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+      document.u8(NativeSwiftWireOpcode.dataSound).int(soundID).int(soundBytes.count)
+        .raw(soundBytes)
+      document.componentWidth(of: SizeAnimationPaintSpec.boxID, into: SizeAnimationPaintSpec.widthID)
+      document.floatExpression(
+        quotientID,
+        [
+          .literal(dividend), .variable(SizeAnimationPaintSpec.widthID), .literal(1), .subtract,
+          .divide,
+        ])
+      document.root { root in
+        root.box(componentID: SizeAnimationPaintSpec.boxID)
+        root.runAction { actions in
+          actions.setFloat(quotientCopyID, toExpression: quotientID)
+          actions.u8(NativeSwiftWireOpcode.playSound).int(soundID)
         }
-        canvas.floatExpression(
-          forwardReadRegisterID, [.variable(SizeAnimationPaintSpec.widthID)])
-        canvas.drawRect(widthFrom: counterID)
-        canvas.drawRect(widthFrom: forwardReadCopyID)
-      })
-  }
+      }
+    }
 
-  /// A frame settling a forward read steps the counter once, as one AndroidX paint does
-  /// (RunActionOperation.java:79-98), and copies the settled width (wire-order design, Rev. 3).
-  @Test func aFrameResolvedTwiceKeepsOneRunOfItsRunAction() throws {
-    let frames = try Self.runActionWithAForwardReadSession()
+  /// A run action whose first walk fails on the seeded width runs once at paint, after layout
+  /// (Component.java:425, RunActionOperation.java:80-98): one sound, and 100 / (40 - 1).
+  @Test func aRunActionWhoseFirstWalkFailsRunsOnceAfterLayout() throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: Self.runActionDividingByAMeasuredWidthDocument)
 
-    let drawn = SizeAnimationPaintSpec.rectRightEdges(try frames.commands())
+    _ = try session.snapshot(
+      measuredComponents: SizeAnimationPaintSpec.box(width: SizeAnimationPaintSpec.laidOutWidth))
 
-    #expect(drawn == [Self.counterStart + 1, SizeAnimationPaintSpec.laidOutWidth], "\(drawn)")
+    #expect(session.takeFrameEffects() == [.playSound(id: Self.soundID, data: Self.soundBytes)])
+    #expect(
+      session.currentValues().floats[Self.quotientCopyID]
+        == Self.dividend / (SizeAnimationPaintSpec.laidOutWidth - 1))
   }
 }
