@@ -114,12 +114,12 @@ import Testing
     var repainted = 0
     for shown in shownSizes {
       let shownMeasurements = laidOutSizes.mapValues { _ in shown }
-      // Swift refuses a non-finite expression result, so a full resolution can fail at a size.
-      guard
-        let controlSnapshot = try? session.detachedCopy().snapshot(
-          measuredComponents: shownMeasurements)
+      // A fresh session, as a detached copy keeps the laid-out RUN_ACTION write; AndroidX reruns
+      // it on every paint (RunActionOperation.java:80-101). A non-finite result fails a size.
+      guard let control = try? NativeSwiftDocumentSession.open(data: data),
+        let controlSnapshot = try? control.snapshot(measuredComponents: shownMeasurements)
       else { continue }
-      let control = canvasCommands(controlSnapshot)
+      let controlCommandsByID = canvasCommands(controlSnapshot)
       let paint: [Int: [NativeSwiftDrawCommandSnapshot]]
       do {
         paint = try session.paintCommands(shownComponents: shownMeasurements)
@@ -128,7 +128,7 @@ import Testing
         continue
       }
       repainted += paint.count
-      for (componentID, controlCommands) in control {
+      for (componentID, controlCommands) in controlCommandsByID {
         if let painted = paint[componentID] {
           if controlCommands.contains(where: { $0 != painted }) {
             differences.append("candidate \(componentID) at \(shown)")
