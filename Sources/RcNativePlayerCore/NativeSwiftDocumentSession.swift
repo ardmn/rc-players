@@ -689,13 +689,14 @@ extension NativeSwiftDocumentSession {
     scrollSettles.end(of: touchExpression.positionID)
     let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
     if loadLayoutFloats(layoutWrites) { invalidateResolution() }
-    // The release reads variables, not animations: advancing those here would run them twice.
-    try resolveFrame(
+    // The release reads variables, not animations: advancing those here would run them twice. It
+    // keeps none of the walk, so a counter steps only in frames.
+    let walk = try resolveFrame(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: lastMeasuredComponents,
       resolveAnimatedValues: false)
-    guard
-      let settle = touchExpression.settle(releasedWith: sample, values: floats, at: timeSeconds)
-    else { return false }
+    let settle = touchExpression.settle(releasedWith: sample, values: floats, at: timeSeconds)
+    reject(walk)
+    guard let settle else { return false }
 
     scrollSettles.start(settle: settle, of: touchExpression.positionID)
     invalidateResolution()

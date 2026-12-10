@@ -114,7 +114,8 @@ extension NativeSwiftDocumentSession {
     pendingFrameEffects = actions.effects
   }
 
-  /// Gives the session back the walk state and runtimes before `frame`, whose snapshot failed.
+  /// Gives the session back the walk state and runtimes before `frame`, which it does not keep:
+  /// its snapshot failed, or the walk only read values for a host call.
   func reject(_ frame: ResolvedFrame) {
     frame.before.restore(into: self)
     frame.runtimesBefore.restore(into: self)
