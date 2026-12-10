@@ -249,11 +249,18 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
   /// The chain's settled laid-out value, which every frame of `counterProgram` draws.
   private static let settledChainEdge = Spec.laidOutWidth + offsets[0] + offsets[0]
 
+  /// The chain mid-motion after a paint at `shownWidth`: it lags one frame behind, drawing the
+  /// previous pass's width plus both offsets (golden canvasInLayout-forwardChain-none-drawBefore,
+  /// frames 7-19: right edge = previous frame's shownWidth + 2).
+  private static let chainEdgeAfterAPaintAtShownWidth = Spec.shownWidth + offsets[0] + offsets[0]
+
   /// Whether two consecutive frames of `counterProgram` drew the counter one step apart and the
-  /// chain at its settled value.
-  private static func isOneCounterStep(from earlier: [Float], to later: [Float]) -> Bool {
+  /// chain at `earlierChain` then `laterChain`.
+  private static func isOneCounterStep(
+    from earlier: [Float], to later: [Float], earlierChain: Float, laterChain: Float
+  ) -> Bool {
     later.count == 2 && earlier.count == 2 && later[0] - earlier[0] == counterStep
-      && later[1] == settledChainEdge && earlier[1] == settledChainEdge
+      && earlier[1] == earlierChain && later[1] == laterChain
   }
 
   /// The right edges the canvas draws on frame `frame`, one `frameIntervalSeconds` apart: laid
@@ -273,7 +280,11 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
 
     let later = try Self.frameEdges(host, frame: 2, midMotion: true)
 
-    #expect(Self.isOneCounterStep(from: earlier, to: later), "\(earlier) then \(later)")
+    #expect(
+      Self.isOneCounterStep(
+        from: earlier, to: later, earlierChain: Self.settledChainEdge,
+        laterChain: Self.chainEdgeAfterAPaintAtShownWidth),
+      "\(earlier) then \(later)")
   }
 
   @Test func aCounterBesideAForwardChainStepsOncePerFrameAtRest() throws {
@@ -282,7 +293,11 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
 
     let later = try Self.frameEdges(host, frame: 2, midMotion: false)
 
-    #expect(Self.isOneCounterStep(from: earlier, to: later), "\(earlier) then \(later)")
+    #expect(
+      Self.isOneCounterStep(
+        from: earlier, to: later, earlierChain: Self.settledChainEdge,
+        laterChain: Self.settledChainEdge),
+      "\(earlier) then \(later)")
   }
 
   /// A forward cycle `r = s + 1; s = r + 1` after a draw of `r`. AndroidX has no cycle guard and
