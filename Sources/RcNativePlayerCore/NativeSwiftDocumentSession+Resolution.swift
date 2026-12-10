@@ -9,14 +9,16 @@ extension NativeSwiftDocumentSession {
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize],
-    resolveAnimatedValues: Bool = true, runsDocument: Bool = false, isHostFrame: Bool = false
+    resolveAnimatedValues: Bool = true, runsDocument: Bool = false
   ) throws {
     frameTimeSeconds = timeSeconds
     frameWallClock = wallClock
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     resolvedFrameTime = nil
-    // `RUN_ACTION` runs in a host's frame (and its paints), never in a probe or an event's walk.
-    frameActions = isHostFrame ? FrameActions(of: document) : nil
+    // `RUN_ACTION` runs once an instant: resolving a finished frame again (a snapshot, then a
+    // probe) leaves it alone.
+    frameActions =
+      runsDocument && lastFrameActionsTime != timeSeconds ? FrameActions(of: document) : nil
     defer { frameActions = nil }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     let valuesBeforeTheWalk = document.readsALaterWrite ? ValueTables(of: self) : nil
@@ -46,7 +48,10 @@ extension NativeSwiftDocumentSession {
     paintAtLaidOutSizes()
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
     // Only a frame that finished reaches the host.
-    if let effects = frameActions?.effects { pendingFrameEffects = effects }
+    if let effects = frameActions?.effects {
+      lastFrameActionsTime = timeSeconds
+      pendingFrameEffects = effects
+    }
   }
 
   /// AndroidX's load-time DATA pass (eea249910d72 CoreDocument.java:1596-1621): every step once in

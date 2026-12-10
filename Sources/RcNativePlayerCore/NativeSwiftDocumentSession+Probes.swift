@@ -3,8 +3,7 @@ import Foundation
 // Read-only value probes for the conformance lane.
 extension NativeSwiftDocumentSession {
   /// Every value after one resolution at `timeSeconds`, resolved as `snapshot` does without
-  /// impulses, frame effects or `RUN_ACTION`, which run in a host's frame; after a `snapshot` at
-  /// the same time it is a second pass.
+  /// impulses or frame effects; after a `snapshot` at the same time it is a second pass.
   @_spi(Conformance) public func probeValues(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock? = nil
   ) throws -> NativeSwiftProbeValues {
