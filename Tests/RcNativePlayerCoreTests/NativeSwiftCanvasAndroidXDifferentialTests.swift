@@ -316,11 +316,8 @@ import Testing
     return nil
   }
 
-  /// A root counter's rects at `index` (R40: a root runs its ops in wire order every frame, as a
-  /// canvas does): its in-layout golden's first paint less the step of that frame's layout pass,
-  /// which a root lacks (CoreDocument.java:2414-2462 at eea249910d72 lays out only a
-  /// mRootLayoutComponent), then one at-rest step a frame. Not the root's own golden: the View
-  /// player applies root ops once at load.
+  /// A root counter's rects (R40, wire order each frame): its in-layout frame 1 less the layout
+  /// pass's step (CoreDocument.java:2414 at eea249910d72), then one at-rest step a frame.
   static func rootCounterRects(_ layoutPaints: [GoldenPaint], index: Int) -> [[Float?]] {
     guard let resize = resizeIndex(layoutPaints),
       let settledAtRest = layoutPaints[safe: resize - 1],
