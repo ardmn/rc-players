@@ -155,10 +155,12 @@ struct ParsedStepGraph {
           lowLink[parent.position] = min(lowLink[parent.position], lowLink[position])
         }
         guard lowLink[position] == order[position] else { continue }
-        let componentStart = stack.lastIndex(of: position) ?? stack.count
-        let component = Array(stack[componentStart...])
-        stack.removeSubrange(componentStart...)
-        for member in component { isOnStack[member] = false }
+        var component: [Int] = []
+        while let member = stack.popLast() {
+          isOnStack[member] = false
+          component.append(member)
+          if member == position { break }
+        }
         let isComponent = Set(component)
         let outsideWriters = component.lazy.flatMap { writers[$0] }
           .filter { !isComponent.contains($0.position) }
@@ -257,8 +259,10 @@ final class ParsedComponentPaintPlan {
       return isInCanvas[index] ? nil : (index, shownOrdinal, Array(unwrittenInputs(index)))
     }
     writtenIDs = Array(written.union(inputOnlyIDs).union(recordings.lazy.flatMap(\.inputIDs)))
-    // Sorted to wire order, O(n log n) once; unshown draws write nothing, so it serves both passes.
-    let settling = graph.settling(Array(Set(canvasIndices + shownSizeIndices)).sorted())
+    // Unshown canvases' draws write nothing, so one settling serves both passes.
+    let isShownSize = Set(shownSizeIndices)
+    let settling = graph.settling(
+      allSteps.indices.filter { isInCanvas[$0] || isShownSize.contains($0) })
     settleRuns = settling.runs
     carriedIDs = Array(
       Set(canvasIndices.lazy.flatMap { graph.outputIDs[$0] }).subtracting(
