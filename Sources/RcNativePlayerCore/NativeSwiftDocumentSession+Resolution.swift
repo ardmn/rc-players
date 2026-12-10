@@ -92,14 +92,14 @@ extension NativeSwiftDocumentSession {
 
   /// The frame's paint: the canvas operations once more in wire order on a copy of the values,
   /// as AndroidX paints after the layout pass; the draws stay in `frameDraws`. On the frame a
-  /// motion lands, from the last paint pass's state and twice, as AndroidX's `animatingBounds`
-  /// and paint loop (eea249910d72 CoreDocument.java:2446-2486).
+  /// motion lands, from the last paint pass's state and `settleRuns` times, so a chain lands
+  /// settled.
   private func paintAtLaidOutSizes() {
     let plan = document.componentPaintPlan
     guard !plan.canvasSteps.isEmpty else { return }
     let scratch = PaintScratch(capturing: self, plan: plan)
     defer { scratch.restore(into: self) }
-    let runs = paintPassCarry == nil ? 1 : Self.paintRunsWhileAnimating
+    let runs = paintPassCarry == nil ? 1 : plan.settleRuns
     loadPaintPassCarry()
     for _ in 0..<runs {
       for step in plan.canvasSteps { applyPaintStep(step) }

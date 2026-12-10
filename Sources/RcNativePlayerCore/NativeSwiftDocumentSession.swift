@@ -483,10 +483,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     document.componentPaintPlan.nodeIDs
   }
 
-  /// How often AndroidX runs a canvas per frame at the shown size, in `animatingBounds` and in the
-  /// paint loop (eea249910d72 CoreDocument.java:2446-2489).
-  static let paintRunsWhileAnimating = 2
-
   /// Each `componentSizePaintIDs` canvas's paint with `shownComponents` laid out, [:] if none moved,
   /// as AndroidX eea249910d72 paints (Component.java:842-845, CoreDocument.java:2298-2308). A shown
   /// dimension that is not a size keeps the laid-out one. The pass runs on a copy of the values.
@@ -508,7 +504,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     }
     loadPaintPassCarry()
     // The last run is drawn.
-    for _ in 0..<Self.paintRunsWhileAnimating {
+    for _ in 0..<plan.settleRuns {
       var nextRecording = 0
       for (shownOrdinal, step) in plan.shownSizeSteps.enumerated() {
         guard nextRecording < plan.recordings.count,

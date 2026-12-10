@@ -101,56 +101,79 @@ struct ParsedStepGraph {
     }
   }
 
-  /// The ids a step writes from a value that reads back to it: a counter or a cycle, whose value
-  /// depends on how often it runs. Tarjan's strongly connected components over the id graph,
-  /// iteratively, as a document may chain thousands of ids. O(ids + reads x writes per step).
-  func idsOnCycles() -> Set<Int> {
-    var successors: [Int: [Int]] = [:]
-    for index in inputIDs.indices {
-      for inputID in inputIDs[index] { successors[inputID, default: []] += outputIDs[index] }
+  /// How often a pass over the steps at `indices` runs until every chain of forward reads (a read
+  /// whose writer comes later, so it sees the previous run's value) settles, and the ids last
+  /// written by a step on a cycle of reads, as a counter, which never settles and adds no run.
+  /// Tarjan's strongly connected components, iteratively, each found after those it reads.
+  /// O(steps + reads).
+  func settling(_ indices: [Int]) -> (runs: Int, idsWrittenOnCycles: Set<Int>) {
+    var lastWriters: [Int: Int] = [:]
+    var writers = [[(position: Int, addedRuns: Int)]](repeating: [], count: indices.count)
+    var forwardReads: [(position: Int, valueID: Int)] = []
+    for (position, index) in indices.enumerated() {
+      for inputID in inputIDs[index] {
+        if let writer = lastWriters[inputID] {
+          writers[position].append((writer, 0))
+        } else {
+          forwardReads.append((position, inputID))
+        }
+      }
+      for outputID in outputIDs[index] { lastWriters[outputID] = position }
     }
-    var order: [Int: Int] = [:]
-    var lowLink: [Int: Int] = [:]
+    for read in forwardReads {
+      if let writer = lastWriters[read.valueID] { writers[read.position].append((writer, 1)) }
+    }
+    var order = [Int?](repeating: nil, count: indices.count)
+    var lowLink = [Int](repeating: 0, count: indices.count)
+    var runsToSettle = [Int](repeating: 1, count: indices.count)
     var stack: [Int] = []
-    var onStack: Set<Int> = []
-    var result: Set<Int> = []
-    for start in successors.keys where order[start] == nil {
-      var path: [(id: Int, nextSuccessor: Int)] = [(start, 0)]
-      order[start] = order.count
-      lowLink[start] = order[start]
-      stack.append(start)
-      onStack.insert(start)
-      while let (valueID, nextSuccessor) = path.last {
-        let next = successors[valueID, default: []]
-        if nextSuccessor < next.count {
-          path[path.count - 1].nextSuccessor += 1
-          let successor = next[nextSuccessor]
-          if order[successor] == nil {
-            order[successor] = order.count
-            lowLink[successor] = order[successor]
-            stack.append(successor)
-            onStack.insert(successor)
-            path.append((successor, 0))
-          } else if onStack.contains(successor) {
-            lowLink[valueID] = min(lowLink[valueID, default: 0], order[successor, default: 0])
+    var isOnStack = [Bool](repeating: false, count: indices.count)
+    var visitedCount = 0
+    var isOnCycle = [Bool](repeating: false, count: indices.count)
+    for start in indices.indices where order[start] == nil {
+      var path: [(position: Int, nextWriter: Int)] = []
+      var pending: Int? = start
+      while true {
+        if let position = pending {
+          (order[position], lowLink[position]) = (visitedCount, visitedCount)
+          visitedCount += 1
+          stack.append(position)
+          isOnStack[position] = true
+          path.append((position, 0))
+          pending = nil
+        }
+        guard let (position, nextWriter) = path.last else { break }
+        if nextWriter < writers[position].count {
+          path[path.count - 1].nextWriter += 1
+          let writer = writers[position][nextWriter].position
+          if let writerOrder = order[writer] {
+            if isOnStack[writer] { lowLink[position] = min(lowLink[position], writerOrder) }
+          } else {
+            pending = writer
           }
           continue
         }
         path.removeLast()
         if let parent = path.last {
-          lowLink[parent.id] = min(lowLink[parent.id, default: 0], lowLink[valueID, default: 0])
+          lowLink[parent.position] = min(lowLink[parent.position], lowLink[position])
         }
-        guard lowLink[valueID] == order[valueID] else { continue }
-        var component: [Int] = []
-        while let member = stack.popLast() {
-          onStack.remove(member)
-          component.append(member)
-          if member == valueID { break }
+        guard lowLink[position] == order[position] else { continue }
+        let componentStart = stack.lastIndex(of: position) ?? stack.count
+        let component = Array(stack[componentStart...])
+        stack.removeSubrange(componentStart...)
+        for member in component { isOnStack[member] = false }
+        let isComponent = Set(component)
+        let outsideWriters = component.lazy.flatMap { writers[$0] }
+          .filter { !isComponent.contains($0.position) }
+        let runs = outsideWriters.map { runsToSettle[$0.position] + $0.addedRuns }.max() ?? 1
+        for member in component { runsToSettle[member] = runs }
+        if component.count > 1 || writers[position].contains(where: { $0.position == position }) {
+          for member in component { isOnCycle[member] = true }
         }
-        if component.count > 1 || next.contains(valueID) { result.formUnion(component) }
       }
     }
-    return result
+    let idsWrittenOnCycles = lastWriters.lazy.filter { isOnCycle[$0.value] }.map(\.key)
+    return (runsToSettle.max() ?? 1, Set(idsWrittenOnCycles))
   }
 
   /// `seeds` and every id `next` gives for an id in the result. O(ids + edges).
@@ -191,9 +214,12 @@ final class ParsedComponentPaintPlan {
   /// The ids the bindings and the pass steps write, and the recorded ones: a pass restores only
   /// these.
   let writtenIDs: [Int]
-  /// The ids the canvas operations write, less counters and cycles: what a paint pass hands the
-  /// next frame's, as AndroidX's one state does (a chain mid-motion lags one frame).
+  /// The ids the canvas operations write, less those a counter or a cycle writes last: what a
+  /// paint pass hands the next frame's, as AndroidX's one state does.
   let carriedIDs: [Int]
+  /// How often a paint pass runs its steps: until the longest chain of forward reads settles, so
+  /// a chain shows its value at this frame's size (R40: AndroidX's one-frame lag is not copied).
+  let settleRuns: Int
 
   /// The pass over `steps`, of which those `isInCanvas` are canvas operations; `canvases`, whose
   /// commands read `canvasInputIDs`, read ids `reached` from the ComponentValues. O(steps + reads).
@@ -234,8 +260,11 @@ final class ParsedComponentPaintPlan {
       return isInCanvas[index] ? nil : (index, shownOrdinal, Array(unwrittenInputs(index)))
     }
     writtenIDs = Array(written.union(inputOnlyIDs).union(recordings.lazy.flatMap(\.inputIDs)))
-    let canvasOutputIDs = Set(canvasIndices.lazy.flatMap { graph.outputIDs[$0] })
+    // The draws of canvases not shown write nothing, so this settles both passes.
+    let settling = graph.settling(Array(Set(canvasIndices + shownSizeIndices)).sorted())
+    settleRuns = settling.runs
     carriedIDs = Array(
-      canvasOutputIDs.isEmpty ? [] : canvasOutputIDs.subtracting(graph.idsOnCycles()))
+      Set(canvasIndices.lazy.flatMap { graph.outputIDs[$0] }).subtracting(
+        settling.idsWrittenOnCycles))
   }
 }
