@@ -74,9 +74,11 @@ final class ParsedComponentPaintPlan {
     let unwrittenCanvasInputIDs = shownSizeIndices.lazy.filter { isInCanvas[$0] }
       .reduce(into: Set<Int>()) { $0.formUnion(unwrittenInputs($1)) }
     var recordings: [(stepIndex: Int, inputIDs: [Int])] = []
-    let recordedIndices = Set(laidOutSizeIndices + shownSizeIndices).filter { !isInCanvas[$0] }
-    let recordingOfStep = recordedIndices.sorted().reduce(into: [Int: Int]()) {
-      recordingOfStep, index in
+    // The shown-size pass, when there is one, holds every laid-out step outside canvases.
+    let recordedIndices = (nodes.isEmpty ? laidOutSizeIndices : shownSizeIndices).filter {
+      !isInCanvas[$0]
+    }
+    let recordingOfStep = recordedIndices.reduce(into: [Int: Int]()) { recordingOfStep, index in
       recordingOfStep[index] = recordings.count
       recordings.append((index, Array(unwrittenInputs(index))))
     }
