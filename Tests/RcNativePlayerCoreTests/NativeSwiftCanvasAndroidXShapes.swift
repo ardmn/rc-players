@@ -77,6 +77,18 @@ enum CanvasAndroidXShapes {
   /// value the canvas writes.
   static let twoWritersAroundAnOutsideReadInLayout = "shape-twoWritersAroundAnOutsideReadInLayout"
 
+  /// A canvas in a layout rewriting an integer, reading `x`, then copying the integer into `x` by
+  /// an integer run action.
+  static let integerRunActionAfterAForwardReadInLayout =
+    "shape-integerRunActionAfterAForwardReadInLayout"
+
+  /// A canvas in a layout whose two run actions each write the other's value plus one.
+  static let cycleOfTwoRunActionsInLayout = "shape-cycleOfTwoRunActionsInLayout"
+
+  /// A canvas in a layout whose two run actions each step one counter.
+  static let twoRunActionsSteppingOneCounterInLayout =
+    "shape-twoRunActionsSteppingOneCounterInLayout"
+
   /// Each shape's document, by name.
   static var documents: [String: Data] {
     [
@@ -107,6 +119,11 @@ enum CanvasAndroidXShapes {
       counterWithoutAComponentValueInLayout: PaintReplay.counterDocument(bindingTheBoxWidth: false),
       twoRunActionsWritingOneValueInLayout: PaintReplay.twoRunActionsDocument,
       twoWritersAroundAnOutsideReadInLayout: PaintReplayMatrixTests.twoWritersAroundAnOutsideRead,
+      integerRunActionAfterAForwardReadInLayout: FrameBoundary
+        .integerRunActionAfterAForwardReadDocument,
+      cycleOfTwoRunActionsInLayout: FrameBoundary.cycleOfTwoRunActionsDocument,
+      twoRunActionsSteppingOneCounterInLayout: FrameBoundary
+        .twoRunActionsSteppingOneCounterDocument,
     ].merging(PaintReplayMatrix.goldenShapes) { shape, _ in shape }
   }
 
@@ -114,6 +131,7 @@ enum CanvasAndroidXShapes {
   private typealias LaidOutSteps = NativeSwiftRunActionLaidOutStepsTests
   private typealias PaintReplay = NativeSwiftPaintReplayTests
   private typealias PaintReplayMatrixTests = NativeSwiftPaintReplayMatrixTests
+  private typealias FrameBoundary = NativeSwiftFrameBoundaryTests
 
   /// The host events before `frame`'s paint in the shape `name`: the matrix's host writes, clicks
   /// before `RunActionSpec.clickFrames`, or the spec's host event before the matrix's frames.

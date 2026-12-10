@@ -465,7 +465,7 @@ extension Writer {
   }
 
   /// `TimeAttribute`: field `type` of the instant the long at `instantID` holds, no arguments.
-  fileprivate func timeAttribute(_ outputID: Int, _ type: Int, of instantID: Int) {
+  func timeAttribute(_ outputID: Int, _ type: Int, of instantID: Int) {
     let noArguments = 0
     u8(NativeSwiftWireOpcode.attributeTime).int(outputID).int(instantID).u16(type)
       .u16(noArguments)
