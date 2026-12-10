@@ -209,10 +209,9 @@ extension NativeSwiftDocumentSession {
       setColor(outputID, requestedTheme == NativeSwiftTheme.dark ? dark : light)
     case .colorAttribute(let attribute):
       let color = colors[attribute.colorID] ?? 0
-      updateFloat(
-        attribute.outputID, NativeSwiftColorMath.colorAttribute(attribute.type, of: color))
+      setFloat(attribute.outputID, NativeSwiftColorMath.colorAttribute(attribute.type, of: color))
     case .imageSize(let outputID, let size):
-      updateFloat(outputID, size)
+      setFloat(outputID, size)
     case .idLookup(let lookup):
       guard let listedIDs = document.idLists[lookup.listID] else { return }
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
@@ -224,7 +223,7 @@ extension NativeSwiftDocumentSession {
       applyTextOperation(operation)
     case .textLength(let length):
       // An unproduced text reads as empty, as in Kotlin.
-      updateFloat(length.outputID, Float(texts[length.textID]?.utf16.count ?? 0))
+      setFloat(length.outputID, Float(texts[length.textID]?.utf16.count ?? 0))
     case .timeAttribute(let attribute):
       applyTimeAttribute(attribute)
     case .matrixVectorMath(let operation):
@@ -256,7 +255,7 @@ extension NativeSwiftDocumentSession {
     if let interval = timeAttribute(
       attribute, timeSeconds: frameTimeSeconds, wallClock: frameWallClock)
     {
-      updateFloat(attribute.outputID, interval)
+      setFloat(attribute.outputID, interval)
     } else if frameWallClock == nil {
       // No wall clock: unset, like the calendar.
       floats[attribute.outputID] = nil
@@ -336,7 +335,7 @@ extension NativeSwiftDocumentSession {
       guard output4[3] != 0 else { return }
       for index in output.indices { output[index] = output4[index] / output4[3] }
     }
-    for (outputID, value) in zip(operation.outputIDs, output) { updateFloat(outputID, value) }
+    for (outputID, value) in zip(operation.outputIDs, output) { setFloat(outputID, value) }
   }
 
   /// `RcPlayerState.publishComponentValues`: the host's measurement, else this core's estimate,
