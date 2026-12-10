@@ -3,10 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
 
-/// `RUN_ACTION` is a paint operation: AndroidX runs its actions when the frame paints it
-/// (RunActionOperation.java:80-98@eea249910d72), never on a click, whose dispatch visits only
-/// components and click handlers (CoreDocument.java:1777-1793, Component.java:919-962,
-/// ClickModifierOperation.java:201-232).
+/// `RUN_ACTION` runs when AndroidX paints it (RunActionOperation.java:80-98@eea249910d72), never on
+/// a click (CoreDocument.java:1777-1793, Component.java:919-962, ClickModifierOperation.java:201-232).
 @Suite struct NativeSwiftRunActionSpecTests {
   typealias Shapes = CanvasAndroidXShapes
   typealias Matrix = CanvasWireOrderMatrix

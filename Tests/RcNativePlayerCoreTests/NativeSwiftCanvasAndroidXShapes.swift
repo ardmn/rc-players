@@ -54,7 +54,7 @@ enum CanvasAndroidXShapes {
       RunActionSpec.clickFrames.contains(frame) ? [.click] : []
     case runActionReadingAHostValue:
       zip(CanvasWireOrderMatrix.eventFrames, CanvasWireOrderMatrix.hostWrites)
-        .filter { $0.0 == frame }.map { .write($0.1) }
+        .filter { eventFrame, _ in eventFrame == frame }.map { _, written in .write(written) }
     default: []
     }
   }
