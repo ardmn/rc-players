@@ -198,23 +198,11 @@ enum CanvasAndroidXKnownIssues {
           "canvasInLayout-selfCounter-laterStep-stepBefore",
           "canvasInLayout-selfCounter-stepReadingUnsetID-conditionAfter",
           "drawingAtRoot-cycle-none-conditionAfter",
-          "drawingAtRoot-cycle-none-drawAfter",
-          "drawingAtRoot-cycle-none-drawBefore",
-          "drawingAtRoot-cycle-none-paintDataAfter",
-          "drawingAtRoot-cycle-none-paintDataBefore",
-          "drawingAtRoot-cycle-none-stepAfter",
-          "drawingAtRoot-cycle-none-stepBefore",
           "drawingAtRoot-forwardChain-none-drawAfter",
           "drawingAtRoot-forwardChain-none-drawBefore",
           "drawingAtRoot-forwardChain-none-paintDataAfter",
           "drawingAtRoot-forwardChain-none-stepAfter",
           "drawingAtRoot-forwardChain-none-stepBefore",
-          "drawingAtRoot-selfCounter-none-drawAfter",
-          "drawingAtRoot-selfCounter-none-drawBefore",
-          "drawingAtRoot-selfCounter-none-paintDataAfter",
-          "drawingAtRoot-selfCounter-none-paintDataBefore",
-          "drawingAtRoot-selfCounter-none-stepAfter",
-          "drawingAtRoot-selfCounter-none-stepBefore",
         ]
       case .hostOrActionOverrideKeepsValue:
         [

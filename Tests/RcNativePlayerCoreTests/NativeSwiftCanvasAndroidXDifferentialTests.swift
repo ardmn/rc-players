@@ -317,15 +317,20 @@ import Testing
   }
 
   /// A root counter's rects at `index` (R40: a root runs its ops in wire order every frame, as a
-  /// canvas does): its in-layout golden's first paint, then one at-rest step of that golden a frame.
-  /// Not the root's own golden: the View player applies root ops once at load.
+  /// canvas does): its in-layout golden's first paint less the step of that frame's layout pass,
+  /// which a root lacks (CoreDocument.java:2414-2462 at eea249910d72 lays out only a
+  /// mRootLayoutComponent), then one at-rest step a frame. Not the root's own golden: the View
+  /// player applies root ops once at load.
   static func rootCounterRects(_ layoutPaints: [GoldenPaint], index: Int) -> [[Float?]] {
     guard let resize = resizeIndex(layoutPaints),
       let settledAtRest = layoutPaints[safe: resize - 1],
       let beforeSettled = layoutPaints[safe: resize - 2]
     else { return [] }
     let atRestStep = combine(settledAtRest.rects, beforeSettled.rects, -)
-    let stepsSinceFirstPaint = atRestStep.map { rect in rect.map { $0.map { $0 * Float(index) } } }
+    let stepsAfterLayoutPass = Float(index - 1)
+    let stepsSinceFirstPaint = atRestStep.map { rect in
+      rect.map { $0.map { $0 * stepsAfterLayoutPass } }
+    }
     return combine(layoutPaints[0].rects, stepsSinceFirstPaint, +)
   }
 
