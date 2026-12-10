@@ -101,6 +101,58 @@ struct ParsedStepGraph {
     }
   }
 
+  /// The ids a step writes from a value that reads back to it: a counter or a cycle, whose value
+  /// depends on how often it runs. Tarjan's strongly connected components over the id graph,
+  /// iteratively, as a document may chain thousands of ids. O(ids + reads x writes per step).
+  func idsOnCycles() -> Set<Int> {
+    var successors: [Int: [Int]] = [:]
+    for index in inputIDs.indices {
+      for inputID in inputIDs[index] { successors[inputID, default: []] += outputIDs[index] }
+    }
+    var order: [Int: Int] = [:]
+    var lowLink: [Int: Int] = [:]
+    var stack: [Int] = []
+    var onStack: Set<Int> = []
+    var result: Set<Int> = []
+    for start in successors.keys where order[start] == nil {
+      var path: [(id: Int, nextSuccessor: Int)] = [(start, 0)]
+      order[start] = order.count
+      lowLink[start] = order[start]
+      stack.append(start)
+      onStack.insert(start)
+      while let (valueID, nextSuccessor) = path.last {
+        let next = successors[valueID, default: []]
+        if nextSuccessor < next.count {
+          path[path.count - 1].nextSuccessor += 1
+          let successor = next[nextSuccessor]
+          if order[successor] == nil {
+            order[successor] = order.count
+            lowLink[successor] = order[successor]
+            stack.append(successor)
+            onStack.insert(successor)
+            path.append((successor, 0))
+          } else if onStack.contains(successor) {
+            lowLink[valueID] = min(lowLink[valueID, default: 0], order[successor, default: 0])
+          }
+          continue
+        }
+        path.removeLast()
+        if let parent = path.last {
+          lowLink[parent.id] = min(lowLink[parent.id, default: 0], lowLink[valueID, default: 0])
+        }
+        guard lowLink[valueID] == order[valueID] else { continue }
+        var component: [Int] = []
+        while let member = stack.popLast() {
+          onStack.remove(member)
+          component.append(member)
+          if member == valueID { break }
+        }
+        if component.count > 1 || next.contains(valueID) { result.formUnion(component) }
+      }
+    }
+    return result
+  }
+
   /// `seeds` and every id `next` gives for an id in the result. O(ids + edges).
   private static func closure(of seeds: Set<Int>, through next: (Int) -> [Int]) -> Set<Int> {
     var result = seeds
@@ -139,6 +191,9 @@ final class ParsedComponentPaintPlan {
   /// The ids the bindings and the pass steps write, and the recorded ones: a pass restores only
   /// these.
   let writtenIDs: [Int]
+  /// The ids the canvas operations write, less counters and cycles: what a paint pass hands the
+  /// next frame's, as AndroidX's one state does (a chain mid-motion lags one frame).
+  let carriedIDs: [Int]
 
   /// The pass over `steps`, of which those `isInCanvas` are canvas operations; `canvases`, whose
   /// commands read `canvasInputIDs`, read ids `reached` from the ComponentValues. O(steps + reads).
@@ -179,5 +234,8 @@ final class ParsedComponentPaintPlan {
       return isInCanvas[index] ? nil : (index, shownOrdinal, Array(unwrittenInputs(index)))
     }
     writtenIDs = Array(written.union(inputOnlyIDs).union(recordings.lazy.flatMap(\.inputIDs)))
+    let canvasOutputIDs = Set(canvasIndices.lazy.flatMap { graph.outputIDs[$0] })
+    carriedIDs = Array(
+      canvasOutputIDs.isEmpty ? [] : canvasOutputIDs.subtracting(graph.idsOnCycles()))
   }
 }

@@ -18,6 +18,8 @@ extension NativeSwiftDocumentSession {
     resolvedFrameTime = nil
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     carriedPaint = framePaints.last ?? nil
+    if !paintedSinceLayoutPass { paintPassCarry = nil }
+    paintedSinceLayoutPass = false
     // A step reading an unmeasured component or a later step's output can divide by zero; it
     // keeps its last value, and the rerun throws if it still fails.
     let bindsComponentValues = !document.componentValues.isEmpty
@@ -77,13 +79,27 @@ extension NativeSwiftDocumentSession {
   }
 
   /// The frame's paint: the canvas operations once more in wire order on a copy of the values,
-  /// as AndroidX paints after the layout pass; the draws stay in `frameDraws`.
+  /// as AndroidX paints after the layout pass; the draws stay in `frameDraws`. On the frame a
+  /// motion lands, from the last paint pass's state and twice, as AndroidX's `animatingBounds`
+  /// and paint loop (eea249910d72 CoreDocument.java:2446-2486).
   private func paintAtLaidOutSizes() {
     let plan = document.componentPaintPlan
     guard !plan.canvasSteps.isEmpty else { return }
     let scratch = PaintScratch(capturing: self, plan: plan)
     defer { scratch.restore(into: self) }
-    for step in plan.canvasSteps { applyPaintStep(step) }
+    let runs = paintPassCarry == nil ? 1 : Self.paintRunsWhileAnimating
+    loadPaintPassCarry()
+    for _ in 0..<runs {
+      for step in plan.canvasSteps { applyPaintStep(step) }
+    }
+  }
+
+  /// Puts the last paint pass's `carriedIDs` back, if the previous frame ran one.
+  func loadPaintPassCarry() {
+    guard let paintPassCarry else { return }
+    for (valueID, carried) in zip(document.componentPaintPlan.carriedIDs, paintPassCarry) {
+      carried.store(at: valueID, in: self)
+    }
   }
 
   /// A step of a paint pass, animations held still. A throw keeps the laid-out value: the frame ran

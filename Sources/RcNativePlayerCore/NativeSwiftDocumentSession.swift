@@ -85,6 +85,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// The paint the last `PaintData` fixed when the frame started: a draw before every `PaintData`
   /// paints with it, as AndroidX keeps one paint between paints (PaintBundle.java:1521-1546).
   var carriedPaint: Result<ParsedPaint, any Error>?
+  /// The plan's `carriedIDs` as the last paint pass left them; nil unless the previous frame ran
+  /// one. The next frame's paint starts from them, as AndroidX's paints share one state.
+  var paintPassCarry: [TableValues]?
+  /// Whether `paintCommands` painted since the last layout pass.
+  var paintedSinceLayoutPass = false
   /// Each draw step's command as the frame's paint walk resolved it at its wire position.
   var frameDraws: [Result<NativeSwiftDrawCommandSnapshot, any Error>?]
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
@@ -141,7 +146,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     beginFrame(timeSeconds: 0, wallClock: nil)
   }
 
-  /// Seeded numeric values plus 0 for undeclared component values (`RcPlayerState`'s init).
+  /// What a component value holds before its first layout: AndroidX loads 1 in DATA mode
+  /// (eea249910d72 Component.java:260-262), which a step reading forward on the first frame shows.
+  private static let unmeasuredComponentValue = 1
+
+  /// Seeded numeric values plus `unmeasuredComponentValue` for undeclared component values.
   private static func initialNumericViews(of document: ParsedDocument) -> ([Int: Float], [Int: Int])
   {
     var (floats, integers) = seededNumericViews(of: document)
@@ -151,8 +160,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     floats.reserveCapacity(capacity)
     integers.reserveCapacity(capacity)
     for binding in document.componentValues where floats[binding.valueID] == nil {
-      floats[binding.valueID] = 0
-      integers[binding.valueID] = 0
+      floats[binding.valueID] = Float(unmeasuredComponentValue)
+      integers[binding.valueID] = unmeasuredComponentValue
     }
     return (floats, integers)
   }
@@ -271,6 +280,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     framePaints = other.framePaints
     frameDraws = other.frameDraws
     carriedPaint = other.carriedPaint
+    paintPassCarry = other.paintPassCarry
+    paintedSinceLayoutPass = other.paintedSinceLayoutPass
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
     floatAnimationRuntimes = other.floatAnimationRuntimes.mapValues { $0.detachedCopy() }
@@ -495,6 +506,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     for (inputID, frameValue) in zip(plan.inputOnlyIDs, paintPassInputs) {
       frameValue.store(at: inputID, in: self)
     }
+    loadPaintPassCarry()
     // The last run is drawn.
     for _ in 0..<Self.paintRunsWhileAnimating {
       var nextRecording = 0
@@ -505,11 +517,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
           applyPaintStep(step)
           continue
         }
-        applyPaintStep(step, reading: paintPlanReads[nextRecording],
+        applyPaintStep(
+          step, reading: paintPlanReads[nextRecording],
           at: plan.recordings[nextRecording].inputIDs)
         nextRecording += 1
       }
     }
+    paintPassCarry = plan.carriedIDs.map { TableValues(of: $0, in: self) }
+    paintedSinceLayoutPass = true
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
     result.reserveCapacity(plan.nodes.count)
     for node in plan.nodes {
