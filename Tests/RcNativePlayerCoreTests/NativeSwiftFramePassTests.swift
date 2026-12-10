@@ -84,16 +84,34 @@ import Testing
     return (exercised, differing)
   }
 
+  /// Walks in wire order over every value step, as many as the forward reads among them: a chain
+  /// of reads moves at most one forward read per walk, so these leave every chain settled.
+  private static func wireOrderWalksUntilSettled(
+    _ passes: ParsedFramePasses, _ document: ParsedDocument
+  ) -> ParsedDependencyOrderWalk {
+    let graph = ParsedStepGraph(
+      steps: document.resolutionSteps, idLists: document.idLists, dataMaps: document.dataMaps)
+    let forwardReads = passes.valueWalk.reduce(0) { count, step in
+      count + graph.reads[step].filter(\.isForward).count
+    }
+    let walk = passes.valueWalk.map {
+      ParsedDependencyOrderWalk.Step(index: $0, restoredReads: [], keptWrites: [])
+    }
+    return ParsedDependencyOrderWalk(
+      steps: Array(repeating: walk, count: forwardReads).flatMap { $0 }, restoredEnds: [],
+      slotCount: 0)
+  }
+
   @Test func settlingOnlyTheChainsStepsDrawsAsSettlingEveryStep() throws {
     let (exercised, differing) = try Self.differences(
-      variant: { passes, _ in
+      variant: { passes, document in
         ParsedFramePasses(
           firstWalk: passes.firstWalk, valueWalk: passes.valueWalk,
-          chainLength: passes.chainLength, settleWalk: passes.valueWalk,
+          settleWalk: Self.wireOrderWalksUntilSettled(passes, document),
           paintWalk: passes.paintWalk, cycleSteps: passes.cycleSteps,
           cycleOutputIDs: passes.cycleOutputIDs, hasCycle: passes.hasCycle)
       },
-      isExercised: { $0.chainLength > 0 })
+      isExercised: { !$0.settleWalk.steps.isEmpty })
 
     #expect(exercised > 0)
     #expect(differing.isEmpty, "\(differing.count) of \(exercised): \(differing.prefix(10))")
@@ -112,7 +130,7 @@ import Testing
         }
         return ParsedFramePasses(
           firstWalk: passes.firstWalk, valueWalk: passes.valueWalk,
-          chainLength: passes.chainLength, settleWalk: passes.settleWalk,
+          settleWalk: passes.settleWalk,
           paintWalk: Array(document.resolutionSteps.indices), cycleSteps: cycleSteps,
           cycleOutputIDs: Array(Set(cycleSteps.flatMap(\.outputIDs))),
           hasCycle: passes.hasCycle)
@@ -121,6 +139,43 @@ import Testing
 
     #expect(exercised > 0)
     #expect(differing.isEmpty, "\(differing.count) of \(exercised): \(differing.prefix(10))")
+  }
+
+  /// `draw y; x = 1; y = x + z; x = 5; z = x + v; v = 10`: the chain `y <- z <- v` settles, and
+  /// `y` reads the `x` before the rewrite while `z`, which `y` waits for, reads the one after.
+  private enum RewrittenRead {
+    static let rewrittenID = 390
+    static let chainEndID = 391
+    static let chainMiddleID = 392
+    static let chainStartID = 393
+    static let earlierX: Float = 1
+    static let laterX: Float = 5
+    static let chainStart: Float = 10
+  }
+
+  @Test func aSettledChainReadsARewrittenIdAsItsWriterBeforeTheReadLeftIt() throws {
+    typealias Ids = RewrittenRead
+    let host = try Spec.laidOutSession(
+      values: { document in
+        for valueID in [Ids.chainEndID, Ids.chainMiddleID, Ids.chainStartID] {
+          document.floatConstant(valueID, 0)
+        }
+      },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: Ids.chainEndID)
+        canvas.floatConstant(Ids.rewrittenID, Ids.earlierX)
+        canvas.floatExpression(
+          Ids.chainEndID, [.variable(Ids.rewrittenID), .variable(Ids.chainMiddleID), FloatWord.add])
+        canvas.floatConstant(Ids.rewrittenID, Ids.laterX)
+        canvas.floatExpression(
+          Ids.chainMiddleID,
+          [.variable(Ids.rewrittenID), .variable(Ids.chainStartID), FloatWord.add])
+        canvas.floatConstant(Ids.chainStartID, Ids.chainStart)
+      })
+
+    let drawn = Spec.rectRightEdges(try host.commands())
+
+    #expect(drawn == [Ids.earlierX + Ids.laterX + Ids.chainStart])
   }
 
   /// A counter `c = c + 1` in a canvas that also reads a host float, as AndroidX steps it once

@@ -7,11 +7,9 @@ struct ParsedFramePasses {
   let firstWalk: [Int]
   /// The value steps not on a read cycle: every later value walk.
   let valueWalk: [Int]
-  /// The most forward reads on a chain of reads ending at a canvas read, cycles aside: how many
-  /// times `settleWalk` runs.
-  let chainLength: Int
-  /// The steps such chains move between walks, and the writers they need.
-  let settleWalk: [Int]
+  /// The steps on a chain of reads that ends at a canvas read and passes a forward read, cycles
+  /// aside, and the writers they need: one walk settles them.
+  let settleWalk: ParsedDependencyOrderWalk
   /// The canvas steps and the paint plan's, with the writers they need to read at their position.
   let paintWalk: [Int]
   /// The cyclic steps in `paintWalk` and the ids each writes: the paint walk replays their
@@ -29,14 +27,13 @@ extension ParsedFramePasses {
     firstWalk = steps.indices.filter { !steps[$0].isCanvasRead }
     valueWalk = firstWalk.filter { !graph.isCyclic[$0] }
     hasCycle = valueWalk.count < firstWalk.count
-    // Per step, the most forward reads on a chain of reads from it; a cycle's count for nothing.
-    var forwardReads = [Int](repeating: 0, count: steps.count)
+    // Per step, whether a chain of reads from it passes a forward read; a cycle's counts for none.
+    var readsForward = [Bool](repeating: false, count: steps.count)
     for step in graph.writersFirstOrder where !graph.isCyclic[step] {
-      forwardReads[step] =
-        graph.reads[step].lazy.filter { !graph.isCyclic[$0.writer] }
-        .map { forwardReads[$0.writer] + ($0.isForward ? 1 : 0) }.max() ?? 0
+      readsForward[step] = graph.reads[step].contains {
+        !graph.isCyclic[$0.writer] && ($0.isForward || readsForward[$0.writer])
+      }
     }
-    chainLength = canvasSteps.lazy.map { forwardReads[$0] }.max() ?? 0
     // The value steps a canvas read sees through writers; only those after a forward read move.
     var feedsACanvas = [Bool](repeating: false, count: steps.count)
     var pendingSteps = canvasSteps
@@ -47,8 +44,9 @@ extension ParsedFramePasses {
         pendingSteps.append(read.writer)
       }
     }
-    settleWalk = graph.positionalClosure(
-      of: steps.indices.lazy.filter { feedsACanvas[$0] && forwardReads[$0] > 0 })
+    settleWalk = graph.dependencyOrderWalk(
+      of: graph.positionalClosure(
+        of: steps.indices.lazy.filter { feedsACanvas[$0] && readsForward[$0] }))
     paintWalk = graph.positionalClosure(of: canvasSteps + planStepIndices, replayingCycles: true)
     cycleSteps = paintWalk.filter { graph.isCyclic[$0] }.map { ($0, graph.outputIDs[$0]) }
     cycleOutputIDs = Array(Set(cycleSteps.flatMap(\.outputIDs)))
@@ -97,9 +95,7 @@ extension NativeSwiftDocumentSession {
     if runsDocument, advanceParticles(timeSeconds: timeSeconds) {
       try applySteps(passes.valueWalk)
     }
-    for _ in 0..<passes.chainLength {
-      try applySteps(passes.settleWalk, resolveAnimatedValues: resolveAnimatedValues)
-    }
+    try applySettleWalk(passes.settleWalk, resolveAnimatedValues: resolveAnimatedValues)
     try applyPaintWalk(passes, resolveAnimatedValues: resolveAnimatedValues)
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
   }
@@ -109,7 +105,24 @@ extension NativeSwiftDocumentSession {
   func reapplyValueSteps() throws {
     let passes = document.framePasses
     try applySteps(passes.valueWalk)
-    for _ in 0..<passes.chainLength { try applySteps(passes.settleWalk) }
+    try applySettleWalk(passes.settleWalk)
+  }
+
+  /// `walk`'s steps, each reading the writes it sees in wire order: what walks in wire order
+  /// leave once nothing moves.
+  private func applySettleWalk(
+    _ walk: ParsedDependencyOrderWalk, resolveAnimatedValues: Bool = true
+  ) throws {
+    var keptWrites = [TableValues?](repeating: nil, count: walk.slotCount)
+    for step in walk.steps {
+      for (valueID, slot) in step.restoredReads { keptWrites[slot]?.store(at: valueID, in: self) }
+      try applyStep(
+        document.resolutionSteps[step.index], resolveAnimatedValues: resolveAnimatedValues)
+      for (valueID, slot) in step.keptWrites {
+        keptWrites[slot] = TableValues(of: valueID, in: self)
+      }
+    }
+    for (valueID, slot) in walk.restoredEnds { keptWrites[slot]?.store(at: valueID, in: self) }
   }
 
   /// The steps at the ascending `stepIndices`, a failing one handed to `onFailure`; appends what

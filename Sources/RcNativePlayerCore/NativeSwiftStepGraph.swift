@@ -101,6 +101,52 @@ struct ParsedStepGraph {
     return isIncluded.indices.filter { isIncluded[$0] }
   }
 
+  /// `members` in `writersFirstOrder`, so one walk leaves each value as walks in wire order repeated
+  /// until nothing moves. `members` holds no cyclic step and every later writer of an id it writes,
+  /// as `positionalClosure` gives. O(members + their reads and writes).
+  func dependencyOrderWalk(of members: some Sequence<Int>) -> ParsedDependencyOrderWalk {
+    typealias Write = ParsedDependencyOrderWalk.Write
+    var isMember = [Bool](repeating: false, count: reads.count)
+    for step in members { isMember[step] = true }
+    // The member whose write of each id the table holds at this point of the walk.
+    var lastRunWriter: [Int: Int] = [:]
+    var slots: [Write: Int] = [:]
+    func slot(of write: Write) -> Int {
+      if let slot = slots[write] { return slot }
+      slots[write] = slots.count
+      return slots.count - 1
+    }
+    let order = writersFirstOrder.filter { isMember[$0] }
+    var restoredReads: [[(valueID: Int, slot: Int)]] = []
+    for step in order {
+      // A read sees its writer's write; where another writer of the id ran since, it is put back.
+      restoredReads.append(
+        reads[step].compactMap { read in
+          guard isMember[read.writer], lastRunWriter[read.valueID] != read.writer else {
+            return nil
+          }
+          lastRunWriter[read.valueID] = read.writer
+          return (read.valueID, slot(of: Write(step: read.writer, valueID: read.valueID)))
+        })
+      for outputID in outputIDs[step] { lastRunWriter[outputID] = step }
+    }
+    // Each id ends on its last member writer in wire order, as a walk in wire order leaves it.
+    let restoredEnds = lastRunWriter.compactMap { valueID, lastRun -> (valueID: Int, slot: Int)? in
+      guard let lastWriter = writers[valueID]?.last(where: { isMember[$0] }), lastWriter != lastRun
+      else { return nil }
+      return (valueID, slot(of: Write(step: lastWriter, valueID: valueID)))
+    }
+    let keptWrites = slots.reduce(into: [Int: [(valueID: Int, slot: Int)]]()) { kept, entry in
+      kept[entry.key.step, default: []].append((entry.key.valueID, entry.value))
+    }
+    let steps = zip(order, restoredReads).map { step, restoredReads in
+      ParsedDependencyOrderWalk.Step(
+        index: step, restoredReads: restoredReads, keptWrites: keptWrites[step, default: []])
+    }
+    return ParsedDependencyOrderWalk(
+      steps: steps, restoredEnds: restoredEnds, slotCount: slots.count)
+  }
+
   /// How many of the ascending `positions` are before `position`: a binary search.
   private static func countBefore(_ position: Int, in positions: [Int]) -> Int {
     var (low, high) = (0, positions.count)
@@ -173,6 +219,32 @@ struct ParsedStepGraph {
     }
     return (isCyclic, order)
   }
+}
+
+/// Steps run in dependency order rather than wire order. A step may then run after a later writer
+/// of an id it reads, so the walk keeps the write it reads aside and puts it back before the step.
+struct ParsedDependencyOrderWalk {
+  /// One step's write of one id.
+  struct Write: Hashable {
+    let step: Int
+    let valueID: Int
+  }
+
+  /// One step of the walk and the values it moves in and out of the kept slots.
+  struct Step {
+    /// Its position in `resolutionSteps`.
+    let index: Int
+    /// The ids to put back before it runs, from the slot holding the write it reads.
+    let restoredReads: [(valueID: Int, slot: Int)]
+    /// The ids to keep after it runs, in the slot a later read or `restoredEnds` takes them from.
+    let keptWrites: [(valueID: Int, slot: Int)]
+  }
+
+  let steps: [Step]
+  /// The ids to put back after the walk, so each ends on its last writer in wire order.
+  let restoredEnds: [(valueID: Int, slot: Int)]
+  /// How many writes the walk keeps aside.
+  let slotCount: Int
 }
 
 /// What `paintCommands` reruns at shown sizes, as AndroidX re-evaluates only dirty operations
