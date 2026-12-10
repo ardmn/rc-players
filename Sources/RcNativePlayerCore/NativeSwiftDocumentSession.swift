@@ -807,17 +807,31 @@ extension NativeSwiftDocumentSession {
       func replayed<T: Equatable>(_ path: KeyPath<WalkState, T>) -> T {
         current[keyPath: path] == end[keyPath: path] ? self[keyPath: path] : current[keyPath: path]
       }
-      func replayed<Value: Equatable>(_ path: KeyPath<WalkState, [Int: Value]>) -> [Int: Value] {
+      func replayed<Value>(
+        _ path: KeyPath<WalkState, [Int: Value]>, same: (Value?, Value?) -> Bool
+      ) -> [Int: Value] {
         let (endValues, currentValues) = (end[keyPath: path], current[keyPath: path])
-        guard currentValues != endValues else { return self[keyPath: path] }
+        let unchanged =
+          currentValues.count == endValues.count
+          && currentValues.allSatisfy { same($0.value, endValues[$0.key]) }
+        guard !unchanged else { return self[keyPath: path] }
         var values = self[keyPath: path]
-        for (valueID, value) in currentValues where endValues[valueID] != value {
+        for (valueID, value) in currentValues where !same(endValues[valueID], value) {
           values[valueID] = value
         }
         for valueID in endValues.keys where currentValues[valueID] == nil {
           values.removeValue(forKey: valueID)
         }
         return values
+      }
+      func replayed<Value: Equatable>(_ path: KeyPath<WalkState, [Int: Value]>) -> [Int: Value] {
+        // Equal tables sharing storage compare in O(1).
+        guard current[keyPath: path] != end[keyPath: path] else { return self[keyPath: path] }
+        return replayed(path, same: ==)
+      }
+      // Swift's `==` equates canonically equivalent texts; a host's write keeps its code units.
+      func replayedTexts(_ path: KeyPath<WalkState, [Int: String]>) -> [Int: String] {
+        replayed(path, same: NativeSwiftKotlinEquality.sameCodeUnits)
       }
       func replayed(_ path: KeyPath<WalkState, Set<Int>>) -> Set<Int> {
         let (endIDs, currentIDs) = (end[keyPath: path], current[keyPath: path])
@@ -829,9 +843,9 @@ extension NativeSwiftDocumentSession {
       state.tables.floats = replayed(\.tables.floats)
       state.tables.integers = replayed(\.tables.integers)
       state.tables.colors = replayed(\.tables.colors)
-      state.tables.texts = replayed(\.tables.texts)
+      state.tables.texts = replayedTexts(\.tables.texts)
       state.tables.matrices = replayed(\.tables.matrices)
-      state.textOverrides = replayed(\.textOverrides)
+      state.textOverrides = replayedTexts(\.textOverrides)
       state.textIDsWrittenSinceFrameStart = replayed(\.textIDsWrittenSinceFrameStart)
       state.overriddenFloats = replayed(\.overriddenFloats)
       state.overriddenIntegers = replayed(\.overriddenIntegers)
