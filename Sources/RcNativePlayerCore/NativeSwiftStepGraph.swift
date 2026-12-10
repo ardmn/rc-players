@@ -176,14 +176,17 @@ struct ParsedStepGraph {
 }
 
 /// What `paintCommands` reruns at shown sizes, as AndroidX re-evaluates only dirty operations
-/// (eea249910d72 CoreDocument.java:2298-2308).
-struct ParsedComponentPaintPlan {
+/// (eea249910d72 CoreDocument.java:2298-2308). A class, so a paint pass takes it without retaining
+/// each of its arrays.
+final class ParsedComponentPaintPlan {
   /// The positions in `resolutionSteps`, in wire order, of the steps writing an id that both a
   /// ComponentValue reaches and a canvas reads through steps, of `nodes`' draws, and of the
   /// PaintData steps reading a reached id or after a rerun one; empty when no canvas reads one.
   let stepIndices: [Int]
   /// The steps at `stepIndices`.
   let steps: [ParsedResolutionStep]
+  /// The ordinals of the `PaintData` steps among `steps`, whose frame results a pass replaces.
+  let paintDataOrdinals: [Int]
   /// For each of `steps`, the inputs the pass has not written before it: the frame's paint walk
   /// records their values where the step reads them, and the pass feeds them back.
   let recordedInputIDs: [[Int]]
@@ -191,6 +194,11 @@ struct ParsedComponentPaintPlan {
   let inputOnlyIDs: [Int]
   /// The canvases whose commands read a reached value.
   let nodes: [ParsedNode]
+  /// For each of `steps`, the canvas command it draws, by the canvas's position in `nodes`; nil
+  /// for a value or `PaintData` step.
+  let draws: [(nodePosition: Int, commandIndex: Int)?]
+  /// The positions in `nodes` of those with a command no draw step resolves (a function body's).
+  let nodePositionsDrawingOutsideSteps: [Int]
   /// The component ids of `nodes`.
   let nodeIDs: Set<Int>
   /// The ids the bindings and the steps write, so the pass restores only those.
@@ -204,18 +212,24 @@ struct ParsedComponentPaintPlan {
     canvasInputIDs: Set<Int>
   ) {
     self.nodes = nodes
+    nodePositionsDrawingOutsideSteps = nodes.indices.filter { position in
+      nodes[position].commands.contains { $0.drawStepOrdinal == nil }
+    }
     nodeIDs = Set(nodes.map(\.componentID))
     guard !nodes.isEmpty else {
       (stepIndices, steps, recordedInputIDs, inputOnlyIDs, writtenIDs) = ([], [], [], [], [])
+      (paintDataOrdinals, draws) = ([], [])
       return
     }
-    let canvases = Set(nodes.map(ObjectIdentifier.init))
+    let nodePositions = Dictionary(
+      nodes.indices.map { (ObjectIdentifier(nodes[$0]), $0) },
+      uniquingKeysWith: { first, _ in first })
     let readByCanvases = graph.idsFeeding(canvasInputIDs)
     var rerunPaints: Set<Int> = []
     stepIndices = allSteps.indices.filter { index in
       switch allSteps[index] {
       case .draw(let draw):
-        return canvases.contains(ObjectIdentifier(draw.node))
+        return nodePositions[ObjectIdentifier(draw.node)] != nil
       case .paintData(let step):
         let reruns =
           graph.inputIDs[index].contains(where: reached.contains)
@@ -229,6 +243,16 @@ struct ParsedComponentPaintPlan {
       }
     }
     steps = stepIndices.map { allSteps[$0] }
+    paintDataOrdinals = steps.compactMap {
+      guard case .paintData(let step) = $0 else { return nil }
+      return step.ordinal
+    }
+    draws = steps.map { step in
+      guard case .draw(let draw) = step,
+        let nodePosition = nodePositions[ObjectIdentifier(draw.node)]
+      else { return nil }
+      return (nodePosition, draw.commandIndex)
+    }
     var written = Set(componentValues.map(\.valueID))
     // The ids the pass itself last wrote so far: a binding's, or a rerun step's output.
     var writtenByThePass = written

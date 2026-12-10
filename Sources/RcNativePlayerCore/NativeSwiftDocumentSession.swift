@@ -488,33 +488,42 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     defer { scratch.restore(into: self) }
     guard publishShownComponentValues(shownComponents) else { return [:] }
     let inputOnlyValues = plan.inputOnlyIDs.map { TableValues(of: $0, in: self) }
-    // The pass's draws by ordinal; the frame's stay in `frameDraws`.
-    var passDraws = [NativeSwiftDrawCommandSnapshot?](repeating: nil, count: frameDraws.count)
+    // Each canvas's step draws, by its position in `plan.nodes`, resolved in wire order; the
+    // frame's stay in `frameDraws`.
+    var nodeDraws = plan.nodes.map { node in
+      var draws: [NativeSwiftDrawCommandSnapshot] = []
+      draws.reserveCapacity(node.commands.count)
+      return draws
+    }
     do {
       defer {
         for (inputID, laidOut) in zip(plan.inputOnlyIDs, inputOnlyValues) {
           laidOut.store(at: inputID, in: self)
         }
       }
-      // Indices, not `enumerated()`, which copies each step.
       for ordinal in plan.steps.indices {
         for (inputID, read) in zip(plan.recordedInputIDs[ordinal], paintPlanReads[ordinal]) {
           read.store(at: inputID, in: self)
         }
-        if case .draw(let draw) = plan.steps[ordinal] {
-          passDraws[draw.ordinal] = try resolvedDrawCommand(
-            draw.commandIndex, of: draw.node, values: floats, colors: colors)
-        } else {
+        guard let draw = plan.draws[ordinal] else {
           applyStepAtShownSizes(plan.steps[ordinal])
+          continue
+        }
+        let node = plan.nodes[draw.nodePosition]
+        if impulseAllows(node.commands[draw.commandIndex].impulseGate) {
+          nodeDraws[draw.nodePosition].append(
+            try resolvedDrawCommand(draw.commandIndex, of: node, values: floats, colors: colors))
         }
       }
     }
+    for nodePosition in plan.nodePositionsDrawingOutsideSteps {
+      nodeDraws[nodePosition] = try resolvedPaintCommands(
+        of: plan.nodes[nodePosition], values: floats, colors: colors,
+        stepDraws: nodeDraws[nodePosition])
+    }
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
     result.reserveCapacity(plan.nodes.count)
-    for node in plan.nodes {
-      result[node.componentID] = try resolvedPaintCommands(
-        of: node, values: floats, colors: colors, passDraws: passDraws)
-    }
+    for (node, draws) in zip(plan.nodes, nodeDraws) { result[node.componentID] = draws }
     return result
   }
 
@@ -752,10 +761,7 @@ extension NativeSwiftDocumentSession {
       textIDsWrittenSinceFrameStart = session.textIDsWrittenSinceFrameStart
       claimedSystemIDs = session.claimedSystemIDs
       scrollSettles = session.scrollSettles
-      framePaints = plan.steps.compactMap {
-        guard case .paintData(let step) = $0 else { return nil }
-        return (step.ordinal, session.framePaints[step.ordinal])
-      }
+      framePaints = plan.paintDataOrdinals.map { ($0, session.framePaints[$0]) }
     }
 
     /// Gives `session` back the captured state.

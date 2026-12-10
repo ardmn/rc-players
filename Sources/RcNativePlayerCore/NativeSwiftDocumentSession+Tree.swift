@@ -287,18 +287,19 @@ extension NativeSwiftDocumentSession {
       visibilityTransition: visibilityTransition)
   }
 
-  /// `node`'s draw commands as the paint walk, or a paint pass's `passDraws`, resolved their draw
-  /// steps; one without a step (a function body's) with `values` and `colors`. Less those an
-  /// impulse gates off.
+  /// `node`'s draw commands as the paint walk resolved their draw steps, or as `stepDraws` lists
+  /// them in order; one without a step (a function body's) with `values` and `colors`. Less those
+  /// an impulse gates off.
   func resolvedPaintCommands(
     of node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32],
-    passDraws: [NativeSwiftDrawCommandSnapshot?]? = nil
+    stepDraws: [NativeSwiftDrawCommandSnapshot]? = nil
   ) throws -> [NativeSwiftDrawCommandSnapshot] {
+    var nextStepDraw = stepDraws?.makeIterator()
     // Indices, not the commands: reading a field of `node.commands[index]` copies no command.
-    try node.commands.indices.compactMap { index -> NativeSwiftDrawCommandSnapshot? in
+    return try node.commands.indices.compactMap { index -> NativeSwiftDrawCommandSnapshot? in
       guard impulseAllows(node.commands[index].impulseGate) else { return nil }
       if let ordinal = node.commands[index].drawStepOrdinal {
-        if let passDraws { return passDraws[ordinal] }
+        if stepDraws != nil { return nextStepDraw?.next() }
         if let resolved = frameDraws[ordinal] { return try resolved.get() }
       }
       return try resolvedDrawCommand(index, of: node, values: values, colors: resolvedColors)
