@@ -476,8 +476,11 @@ import Testing
     #expect(nextFramePaint.last?.strokeWidth == writtenHostValue)
   }
 
-  /// The texts `selfAppendingTextDocument` draws: one appended to itself each pass, and its suffix.
-  private static let (appendedTextID, suffixTextID, forwardReadID) = (92, 93, 94)
+  /// The text appended to itself, its suffix and a forward read: the ids after the layout's width
+  /// id, which `CanvasWireOrderMatrix.layoutDocument` leaves free.
+  private static let appendedTextID = CanvasWireOrderMatrix.widthID + 1
+  private static let suffixTextID = appendedTextID + 1
+  private static let forwardReadID = suffixTextID + 1
   private static let appendedSuffix = "x"
 
   /// A canvas drawing a forward read of the box width, then appended = appended + "x" and a draw

@@ -342,10 +342,8 @@ import Testing
     return drawn
   }
 
-  /// What a frame showing `width` draws once earlier passes at `width` have settled the canvas:
-  /// mid-motion AndroidX's passes run at the shown width (golden
-  /// canvasInLayout-plainStep-none-drawBefore, frames 6-18: a read before its writer draws
-  /// 2 * shown + 0.5), then the frame's paint at `width`.
+  /// A frame's paint at `width` once passes at `width` settled the canvas: AndroidX's passes run at
+  /// the shown width (golden canvasInLayout-plainStep-none-drawBefore frames 6-18: 2 * shown + 0.5).
   static func steadyAndroidXPaint(_ program: [Step], width: Float) -> [Drawn] {
     guard var variables = settledVariables(program, width: width) else {
       Issue.record("\(program) never settles")
