@@ -3266,11 +3266,16 @@ enum NativeSwiftDocumentDecoder {
     // rather than on every frame. The walk is iterative: the tree is up to `maximumNestingDepth`
     // deep and decode may run on a small secondary-thread stack.
     if !componentValueIDs.isEmpty {
+      let boundValueIDs = Dictionary(
+        grouping: componentValues, by: \.componentID
+      ).mapValues { Set($0.map(\.valueID)) }
+      // Only the node's own size: an ancestor's, a sibling's or a child's is drawn as given.
       var pending = [root]
       while let node = pending.popLast() {
+        let ownGeometryIDs = boundValueIDs[node.componentID] ?? []
         var readsReachedValue = false
         for index in node.commands.indices {
-          node.commands[index].markComponentGeometry(componentValueIDs)
+          node.commands[index].markComponentGeometry(ownGeometryIDs)
           node.commands[index].forEachPaintInput { inputID in
             canvasInputIDs.insert(inputID)
             readsReachedValue = readsReachedValue || paintReachedIDs.contains(inputID)
