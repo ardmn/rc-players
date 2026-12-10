@@ -808,7 +808,7 @@ import Testing
 extension Writer {
   /// A vertical scroll modifier whose drag settles on even notches, its position, maximum and
   /// notch maximum in fresh variables (`TouchExpression`, stop mode `notchesEven`).
-  fileprivate func scrollSettlingOnEvenNotches() {
+  func scrollSettlingOnEvenNotches() {
     let positionID = 95
     let maximumID = 96
     let notchMaximumID = 97

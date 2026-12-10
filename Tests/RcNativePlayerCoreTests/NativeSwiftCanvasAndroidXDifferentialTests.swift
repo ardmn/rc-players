@@ -49,8 +49,6 @@ import Testing
   /// What a `<name>.result` file holds for a cell that matches AndroidX on every frame.
   static let matchResult = "match"
   private static let millisecondsPerSecond: Double = 1_000
-  /// How many frames the golden probe paints a document (CanvasGoldenProbe.PAINTS).
-  static let goldenPaintCount = 28
   private static let strokeWidthIndex = 4
 
   /// The goldens of every writer kind, by cell name.
@@ -470,13 +468,19 @@ import Testing
     }
     for (name, shape) in CanvasAndroidXShapes.documents {
       try shape.write(to: directory.appendingPathComponent("\(name).rc"))
-      let events = Self.eventsFile(frames: Array(1...Self.goldenPaintCount)) {
+      let events = Self.eventsFile(frames: try Self.goldenProbeFrames()) {
         CanvasAndroidXShapes.hostEvents(name, beforeFrame: $0)
       }
       if !events.isEmpty {
         try Data(events.utf8).write(to: directory.appendingPathComponent("\(name).events"))
       }
     }
+  }
+
+  /// The frames the golden probe paints a document, as the recorded shapes show them.
+  static func goldenProbeFrames() throws -> [Int] {
+    let recorded = try CanvasAndroidXShapes.goldens.get().values.map { $0.paints.map(\.frame) }
+    return try #require(recorded.max { $0.count < $1.count })
   }
 
   /// The golden probe's `<name>.events` text: a line `<frame> write <value>` or `<frame> click`
