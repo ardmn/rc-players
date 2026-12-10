@@ -231,10 +231,11 @@ enum CanvasWireOrderMatrix {
   }
 
   /// The layout every in-layout document shares: `prelude`, then a root holding the box `boxID`
-  /// (whose content reads its width into `widthID`), the canvas `canvasID` drawing `canvas`, and
-  /// `afterCanvas`.
+  /// (whose content `boxContent` writes: by default reading its width into `widthID`), the canvas
+  /// `canvasID` drawing `canvas`, and `afterCanvas`.
   static func layoutDocument(
-    prelude: (Writer) -> Void, canvas: (Writer) -> Void, afterCanvas: (Writer) -> Void = { _ in }
+    prelude: (Writer) -> Void, boxContent: (Writer) -> Void = bindBoxWidth,
+    canvas: (Writer) -> Void, afterCanvas: (Writer) -> Void = { _ in }
   ) -> Data {
     let document = Writer()
     document.apiLevel8Header(
@@ -244,7 +245,7 @@ enum CanvasWireOrderMatrix {
       root.box(componentID: boxID) { box in
         box.width(.literal(1), type: NativeSwiftDimensionType.fill)
         box.height(.literal(componentHeight))
-        box.content(componentID: boxContentID) { $0.componentWidth(of: boxID, into: widthID) }
+        box.content(componentID: boxContentID, boxContent)
       }
       root.container({ canvasContainer in
         canvasContainer.width(.literal(1), type: NativeSwiftDimensionType.fill)
@@ -257,6 +258,11 @@ enum CanvasWireOrderMatrix {
       afterCanvas(root)
     }
     return document.data
+  }
+
+  /// The box content that reads the box's width into `widthID`.
+  static func bindBoxWidth(_ content: Writer) {
+    content.componentWidth(of: boxID, into: widthID)
   }
 
   private static func prelude(_ cell: Cell, _ document: Writer) {

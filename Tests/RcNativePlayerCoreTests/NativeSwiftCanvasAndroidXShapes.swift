@@ -63,6 +63,16 @@ enum CanvasAndroidXShapes {
   static let canvasWriteReadAfterTheRunActionInLayout =
     "shape-canvasWriteReadAfterTheRunActionInLayout"
 
+  /// A canvas in a layout drawing a counter, beside a box whose width a component value binds.
+  static let counterBesideAnUnreadComponentValueInLayout =
+    "shape-counterBesideAnUnreadComponentValueInLayout"
+
+  /// `counterBesideAnUnreadComponentValueInLayout` without the component value.
+  static let counterWithoutAComponentValueInLayout = "shape-counterWithoutAComponentValueInLayout"
+
+  /// A canvas in a layout whose two run actions copy the width, then step the copy.
+  static let twoRunActionsWritingOneValueInLayout = "shape-twoRunActionsWritingOneValueInLayout"
+
   /// Each shape's document, by name.
   static var documents: [String: Data] {
     [
@@ -88,11 +98,16 @@ enum CanvasAndroidXShapes {
         .beforeTheCanvas),
       canvasWriteReadAfterTheRunActionInLayout: LaidOutSteps.canvasWriteReadDocument(
         .afterTheRunAction),
+      counterBesideAnUnreadComponentValueInLayout: PaintReplay.counterDocument(
+        bindingTheBoxWidth: true),
+      counterWithoutAComponentValueInLayout: PaintReplay.counterDocument(bindingTheBoxWidth: false),
+      twoRunActionsWritingOneValueInLayout: PaintReplay.twoRunActionsDocument,
     ]
   }
 
   private typealias RunActionSpec = NativeSwiftRunActionSpecTests
   private typealias LaidOutSteps = NativeSwiftRunActionLaidOutStepsTests
+  private typealias PaintReplay = NativeSwiftPaintReplayTests
 
   /// The host events before `frame`'s paint in the shape `name`: the matrix's host writes, clicks
   /// before `RunActionSpec.clickFrames`, or the spec's host event before the matrix's frames.
