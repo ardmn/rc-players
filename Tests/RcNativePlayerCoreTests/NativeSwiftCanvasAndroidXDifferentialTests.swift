@@ -369,7 +369,7 @@ import Testing
   }
 
   /// The canvas's commands and those of the content node it holds, depth first.
-  private static func subtreeCommands(
+  static func subtreeCommands(
     _ node: NativeSwiftNodeSnapshot
   ) -> [NativeSwiftDrawCommandSnapshot] {
     node.commands + node.children.flatMap(subtreeCommands)
