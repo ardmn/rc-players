@@ -171,10 +171,8 @@ struct ParsedCanvasSettlement {
     return low
   }
 
-  /// For each step, the most forward reads on a chain of reads from it, and whether it is on a
-  /// cycle of reads (itself included); a read into or out of a cycle counts for nothing. Tarjan's
-  /// strongly connected components, iterative for deep chains, finish sinks first.
-  /// O(steps + reads).
+  /// Per step, the most forward reads on a chain of reads from it, and whether it is on a read
+  /// cycle (reads into or out of one count for nothing). Iterative Tarjan, O(steps + reads).
   private static func forwardLags(_ reads: [[ParsedStepRead]]) -> (
     lags: [Int], isCyclic: [Bool]
   ) {
@@ -324,10 +322,9 @@ struct ParsedComponentPaintPlan {
     framePaintOrdinals = Array(framePaints)
   }
 
-  /// The positions, in wire order, of the steps a pass reruns when the ids `moved` change: each
-  /// PaintData step reading a moved id or building on a rerun paint, each draw `rerunsDraw` picks
-  /// from its position and whether its paint reruns, and each other step writing a moved id that
-  /// a canvas reads through steps (`readByCanvases`). O(steps + reads).
+  /// The positions, in wire order, of the steps a pass reruns when `moved` change: PaintData
+  /// reading one or after a rerun one, the draws `rerunsDraw` picks, and the steps writing a
+  /// moved id in `readByCanvases`. O(steps + reads).
   static func rerunStepIndices(
     of steps: [ParsedResolutionStep], stepInputIDs: [[Int]], moved: Set<Int>,
     readByCanvases: Set<Int>,

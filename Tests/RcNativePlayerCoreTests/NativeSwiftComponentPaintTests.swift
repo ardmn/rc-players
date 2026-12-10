@@ -445,7 +445,9 @@ import Testing
   /// (CanvasLayout.java:214-229@eea249910d72).
   @Test func aHostWriteAfterTheFrameReachesEveryReaderOfTheShownPaint() throws {
     let hostValueID = 91
-    let (initialHostValue, writtenHostValue): (Float, Float) = (3, 13)
+    let initialHostValue: Float = 3
+    // Any value apart from the initial one and the widths.
+    let writtenHostValue: Float = 13
     let session = try Self.laidOutSession(
       values: { document in
         document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
@@ -466,12 +468,12 @@ import Testing
     #expect(paint.last?.strokeWidth == writtenHostValue)
   }
 
-  /// A text appending to itself runs once per frame, beside a forward read that settles: AndroidX
-  /// runs each operation once per pass (CanvasLayout.java:227@eea249910d72), and a frame starts
-  /// from the document's texts (Kotlin `RcPlayerState.beginFrame`), so a frame that measures
-  /// nothing new shows one append.
+  /// A self-appending text, beside a settling forward read, appends once per frame: AndroidX runs
+  /// each op once per pass (CanvasLayout.java:227@eea249910d72); texts reset per frame (Kotlin).
   @Test func aTextAppendingToItselfAppendsOncePerFrame() throws {
-    let (appendedID, suffixID, forwardID) = (92, 93, 94)
+    let appendedID = 92
+    let suffixID = 93
+    let forwardID = 94
     let suffix = "x"
     let laidOut = try Self.laidOut(
       values: { document in
