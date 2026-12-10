@@ -61,7 +61,7 @@ final class ParsedComponentPaintPlan {
     func unwrittenInputs(_ index: Int) -> Set<Int> {
       Set(graph.inputIDs[index]).subtracting(written)
     }
-    let canvasInputIDs = shownSizeIndices.lazy.filter { isInCanvas[$0] }
+    let unwrittenCanvasInputIDs = shownSizeIndices.lazy.filter { isInCanvas[$0] }
       .reduce(into: Set<Int>()) { $0.formUnion(unwrittenInputs($1)) }
     var recordings: [(stepIndex: Int, inputIDs: [Int])] = []
     shownSizeRecordings = shownSizeIndices.map { index in
@@ -69,7 +69,7 @@ final class ParsedComponentPaintPlan {
       recordings.append((index, Array(unwrittenInputs(index))))
       return recordings.count - 1
     }
-    recordings.append((allSteps.count, Array(canvasInputIDs)))
+    recordings.append((allSteps.count, Array(unwrittenCanvasInputIDs)))
     self.recordings = recordings
     writtenIDs = Array(written.union(recordings.lazy.flatMap(\.inputIDs)))
     shownSizeSettleWalk = graph.settleWalk(of: shownSizeIndices)

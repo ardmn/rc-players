@@ -70,7 +70,7 @@ import Testing
     }
   }
 
-  /// The one deliberate difference (Ardmn, 2026-12-10): AndroidX steps a canvas counter once per
+  /// The first deliberate difference (Ardmn, 2026-12-10): AndroidX steps a canvas counter once per
   /// pass, two or three times a frame around a motion (androidx-matrix-cells.md cell 1); Swift once.
   static let r40Reason: Comment = "R40: AndroidX pass-count artifact, not copied"
 
