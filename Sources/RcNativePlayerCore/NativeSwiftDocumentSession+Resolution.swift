@@ -37,6 +37,9 @@ extension NativeSwiftDocumentSession {
       restore(replayed, keepingParticles: particleVariableValues())
     }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
+    if !document.componentValuesRetargetAnAnimation {
+      storeMeasuredSizes(measuredComponents)
+    }
     let start = WalkState(of: self)
     frameActions =
       isFrame ? FrameActions(of: document, producesEffects: repeated == nil) : nil
@@ -461,11 +464,7 @@ extension NativeSwiftDocumentSession {
       let isWidth = binding.type == NativeSwiftComponentValueType.width
       let documentSize = Float(isWidth ? document.width : document.height)
       let componentSize: Float
-      let measuredSize = measuredComponents[binding.componentID].map {
-        isWidth ? $0.width : $0.height
-      }
-      if let measuredSize, Self.isSize(measuredSize) {
-        // A non-finite or negative measurement would stick in the live store, so it is ignored.
+      if let measuredSize = Self.measuredSize(of: binding, in: measuredComponents) {
         componentSize = measuredSize
       } else if let node = document.nodes[binding.componentID] {
         if document.layoutReadsComponentValues { estimates.removeAll(keepingCapacity: true) }
@@ -492,12 +491,29 @@ extension NativeSwiftDocumentSession {
       binding, published in
       guard !accepted.start.isOverriddenFloat(binding.valueID) else { return nil }
 
-      let shownDimension = shownComponents[binding.componentID].map {
-        binding.type == NativeSwiftComponentValueType.width ? $0.width : $0.height
-      }
-      let shownSize = shownDimension.flatMap { Self.isSize($0) ? $0 : nil }
+      let shownSize = Self.measuredSize(of: binding, in: shownComponents)
       return (shownSize ?? published).map { (binding.valueID, $0) }
     }
+  }
+
+  /// Stores the layout's sizes before a walk, which then needs no second walk for them.
+  private func storeMeasuredSizes(_ measuredComponents: [Int: NativeSwiftMeasuredSize]) {
+    for binding in document.componentValues {
+      if let size = Self.measuredSize(of: binding, in: measuredComponents) {
+        storeComponentValue(binding.valueID, size)
+      }
+    }
+  }
+
+  /// The dimension `binding` reads from its component's size in `sizes`; nil when absent, or
+  /// non-finite or negative, which would stick in the live store.
+  static func measuredSize(
+    of binding: ParsedComponentValue, in sizes: [Int: NativeSwiftMeasuredSize]
+  ) -> Float? {
+    guard let size = sizes[binding.componentID] else { return nil }
+
+    let dimension = binding.type == NativeSwiftComponentValueType.width ? size.width : size.height
+    return dimension.isFinite && dimension >= 0 ? dimension : nil
   }
 
   /// Stores a component value unless `valueID` already holds its bits; returns whether it moved.
@@ -507,9 +523,6 @@ extension NativeSwiftDocumentSession {
     storeFloat(valueID, value)
     return true
   }
-
-  /// Whether a measured dimension is finite and not negative.
-  static func isSize(_ dimension: Float) -> Bool { dimension.isFinite && dimension >= 0 }
 
   private func resolvedMatrix(_ id: Int, values: [Int: Float]) -> [Float]? {
     if let constant = document.matrixConstants[id] {

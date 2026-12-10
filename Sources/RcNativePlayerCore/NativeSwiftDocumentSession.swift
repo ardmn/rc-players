@@ -419,6 +419,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     {
       return cached.snapshot
     }
+    if let accepted = acceptedFrame,
+      resolvesAgain(
+        accepted, timeSeconds: timeSeconds, wallClock: wallClock,
+        measuredComponents: measuredComponents)
+    {
+      return accepted.snapshot
+    }
     // A frame resolves on a candidate copy, so a throw leaves the session as it was.
     let candidate = NativeSwiftDocumentSession(copying: self)
     let frame = try candidate.acceptableFrame(
@@ -429,6 +436,21 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         measuredComponents: measuredComponents, snapshot: frame.snapshot)
     }
     return frame.snapshot
+  }
+
+  /// Whether a snapshot would resolve `accepted` again: a refinement at its instant and clock
+  /// giving every binding the size it had, with nothing changed since the frame ended.
+  private func resolvesAgain(
+    _ accepted: AcceptedFrame, timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+    measuredComponents: [Int: NativeSwiftMeasuredSize]
+  ) -> Bool {
+    guard accepted.timeSeconds == timeSeconds, accepted.wallClock == wallClock else { return false }
+
+    let keepsEverySize = document.componentValues.allSatisfy { binding in
+      Self.measuredSize(of: binding, in: measuredComponents)?.bitPattern
+        == Self.measuredSize(of: binding, in: accepted.measuredComponents)?.bitPattern
+    }
+    return keepsEverySize && WalkState(of: self).holdsTheSame(as: accepted.end)
   }
 
   /// This session's frame at `timeSeconds`, resolved, with its impulses, effects and snapshot.
@@ -803,6 +825,34 @@ extension NativeSwiftDocumentSession {
       scrollSettles = session.scrollSettles
     }
 
+    /// Whether this state holds what `other` holds, texts code unit for code unit. O(1) for
+    /// tables sharing storage, O(n) for texts.
+    func holdsTheSame(as other: WalkState) -> Bool {
+      let sameTexts = { (texts: [Int: String], otherTexts: [Int: String]) in
+        Self.sameTables(texts, otherTexts, same: NativeSwiftKotlinEquality.sameCodeUnits)
+      }
+      return tables.floats == other.tables.floats && tables.integers == other.tables.integers
+        && tables.colors == other.tables.colors && tables.matrices == other.tables.matrices
+        && sameTexts(tables.texts, other.tables.texts)
+        && sameTexts(textOverrides, other.textOverrides)
+        && textIDsWrittenSinceFrameStart == other.textIDsWrittenSinceFrameStart
+        && overriddenFloats == other.overriddenFloats
+        && overriddenIntegers == other.overriddenIntegers
+        && claimedSystemIDs == other.claimedSystemIDs && writtenFloatIDs == other.writtenFloatIDs
+        && writtenIntegerAndTextIDs == other.writtenIntegerAndTextIDs
+        && hostTextIDs == other.hostTextIDs && hostSetColors == other.hostSetColors
+        && longOverrides == other.longOverrides && floatArrayOverrides == other.floatArrayOverrides
+        && hostDensity == other.hostDensity && hostFontScale == other.hostFontScale
+        && requestedTheme == other.requestedTheme && scrollSettles == other.scrollSettles
+    }
+
+    /// Whether `table` and `other` hold the same ids with values `same` equates.
+    static func sameTables<Value>(
+      _ table: [Int: Value], _ other: [Int: Value], same: (Value?, Value?) -> Bool
+    ) -> Bool {
+      table.count == other.count && table.allSatisfy { same($0.value, other[$0.key]) }
+    }
+
     /// The float this state holds at `valueID`.
     func float(at valueID: Int) -> Float? { tables.floats[valueID] }
 
@@ -839,10 +889,9 @@ extension NativeSwiftDocumentSession {
         _ path: KeyPath<WalkState, [Int: Value]>, same: (Value?, Value?) -> Bool
       ) -> [Int: Value] {
         let (endValues, currentValues) = (end[keyPath: path], current[keyPath: path])
-        let unchanged =
-          currentValues.count == endValues.count
-          && currentValues.allSatisfy { same($0.value, endValues[$0.key]) }
-        guard !unchanged else { return self[keyPath: path] }
+        guard !Self.sameTables(currentValues, endValues, same: same) else {
+          return self[keyPath: path]
+        }
         var values = self[keyPath: path]
         for (valueID, value) in currentValues where !same(endValues[valueID], value) {
           values[valueID] = value

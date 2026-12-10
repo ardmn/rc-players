@@ -319,6 +319,10 @@ struct ParsedDocument {
   let readsALaterWrite: Bool
   /// The positions of the steps reading a ComponentValue, directly or through steps, in wire order.
   let componentValueReaders: [Int]
+  /// Whether an animated float's target reads a ComponentValue: a frame then walks at the sizes
+  /// before the layout's, and again at the layout's, which retargets the animation as AndroidX's
+  /// goldens draw it.
+  let componentValuesRetargetAnAnimation: Bool
   /// How many `PaintData` and draw steps `resolutionSteps` holds.
   let paintDataStepCount: Int
   let drawStepCount: Int
