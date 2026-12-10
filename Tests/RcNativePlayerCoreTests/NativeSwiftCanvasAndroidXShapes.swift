@@ -73,6 +73,10 @@ enum CanvasAndroidXShapes {
   /// A canvas in a layout whose two run actions copy the width, then step the copy.
   static let twoRunActionsWritingOneValueInLayout = "shape-twoRunActionsWritingOneValueInLayout"
 
+  /// A canvas in a layout drawing `y`, which reads a value two writers declare around it and a
+  /// value the canvas writes.
+  static let twoWritersAroundAnOutsideReadInLayout = "shape-twoWritersAroundAnOutsideReadInLayout"
+
   /// Each shape's document, by name.
   static var documents: [String: Data] {
     [
@@ -102,12 +106,14 @@ enum CanvasAndroidXShapes {
         bindingTheBoxWidth: true),
       counterWithoutAComponentValueInLayout: PaintReplay.counterDocument(bindingTheBoxWidth: false),
       twoRunActionsWritingOneValueInLayout: PaintReplay.twoRunActionsDocument,
-    ]
+      twoWritersAroundAnOutsideReadInLayout: PaintReplayMatrixTests.twoWritersAroundAnOutsideRead,
+    ].merging(PaintReplayMatrix.goldenShapes) { shape, _ in shape }
   }
 
   private typealias RunActionSpec = NativeSwiftRunActionSpecTests
   private typealias LaidOutSteps = NativeSwiftRunActionLaidOutStepsTests
   private typealias PaintReplay = NativeSwiftPaintReplayTests
+  private typealias PaintReplayMatrixTests = NativeSwiftPaintReplayMatrixTests
 
   /// The host events before `frame`'s paint in the shape `name`: the matrix's host writes, clicks
   /// before `RunActionSpec.clickFrames`, or the spec's host event before the matrix's frames.
@@ -129,7 +135,7 @@ enum CanvasAndroidXShapes {
       case RunActionSpec.namingClickFrame: [.click]
       default: []
       }
-    default: []
+    default: PaintReplayMatrix.goldenHostEvents(name, beforeFrame: frame)
     }
   }
 
