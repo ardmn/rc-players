@@ -41,15 +41,9 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 
-/**
- * Plays each document of a directory through AndroidX remote-core as the View player drives it
- * (RemoteComposeView.setDocument and onDraw) and prints one JSON line per document: every paint's
- * laid-out and shown width of box {@link #BOX_ID} and every rect it drew.
- *
- * <p>Usage: {@code CanvasGoldenProbe <documents directory> <output .jsonl>}. Each {@code <name>.rc}
- * may have a {@code <name>.events} file of lines {@code <frame> write <value>} (the host writes
- * {@code USER:t}) or {@code <frame> click} (a click at {@link #CLICK_X}, {@link #CLICK_Y}).
- */
+/** Plays documents as the View player does; prints per paint box widths and rects as JSON lines. */
+// Usage: CanvasGoldenProbe <documents directory> <output .jsonl>; <name>.events lines are
+// "<frame> write <value>" (USER:t) or "<frame> click".
 public class CanvasGoldenProbe {
     /** The component whose width the documents read and the host resizes. */
     static final int BOX_ID = 5;
@@ -58,6 +52,7 @@ public class CanvasGoldenProbe {
     /** Five paints at rest at the first width (a chain of two forward writes settles by the third),
      * then the view widens and the box animates; the last paints are at rest again. */
     static final int PAINTS = 28, RESIZE_FRAME = 6, FIRST_WIDTH = 100, SECOND_WIDTH = 200;
+    static final String JSON_NULL = "null";
     static final int VIEW_HEIGHT = 40, FRAME_MS = 16, START_MS = 1000;
 
     /** HeadlessRemoteContext with AndroidRemoteContext's bodies for floats, listeners and names. */
@@ -114,12 +109,12 @@ public class CanvasGoldenProbe {
     }
 
     static String json(float value) {
-        return Float.isNaN(value) ? "null" : Float.toString(value);
+        return Float.isNaN(value) ? JSON_NULL : Float.toString(value);
     }
 
     public static void main(String[] args) throws Exception {
         File[] documents = new File(args[0]).listFiles((dir, name) -> name.endsWith(".rc"));
-        Arrays.sort(documents);
+        Arrays.sort(documents); // lint-ok: R15 a stable output order; a few hundred files
         try (PrintStream out = new PrintStream(new File(args[1]), StandardCharsets.UTF_8)) {
             for (File document : documents) {
                 out.println(play(document));
@@ -146,7 +141,7 @@ public class CanvasGoldenProbe {
             error = thrown.toString();
         }
         return "{\"name\":\"" + name + "\",\"error\":"
-                + (error == null ? "null" : "\"" + error.replace("\\", "\\\\").replace("\"", "'") + "\"")
+                + (error == null ? JSON_NULL : "\"" + error.replace("\\", "\\\\").replace("\"", "'") + "\"")
                 + ",\"paints\":[" + paints + "]}";
     }
 
@@ -205,7 +200,7 @@ public class CanvasGoldenProbe {
             ctx.mHeight = VIEW_HEIGHT;
             doc.paint(ctx, Theme.LIGHT);
             doc.needsRepaint();
-            String layoutWidth = "null", shownWidth = "null";
+            String layoutWidth = JSON_NULL, shownWidth = JSON_NULL;
             Component box = hasLayout ? doc.getComponent(BOX_ID) : null;
             if (box != null) {
                 shownWidth = json(box.getWidth());

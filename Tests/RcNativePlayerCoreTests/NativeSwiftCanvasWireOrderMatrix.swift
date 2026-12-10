@@ -3,10 +3,8 @@ import Testing
 
 @testable import RcNativePlayerCore
 
-/// The canvas wire-order input matrix: for each cell, a document AndroidX remote-core and the
-/// Swift player both play, and the host events of its frames. Dimensions A (writer kind),
-/// B (other writer), C (reader) and E (document shape) are enumerated here; dimension D (frame
-/// situation) is the scenario's frames: first, at rest, mid-motion, landing, after a host event.
+/// The canvas wire-order input matrix (A writer, B other writer, C reader, E shape): each cell's
+/// document and host events. D, the frame situation, is the scenario's frames.
 enum CanvasWireOrderMatrix {
   /// A: the kind of step that writes the target id.
   enum WriterKind: String, CaseIterable, Sendable {
@@ -120,20 +118,26 @@ enum CanvasWireOrderMatrix {
   /// The `drawingAtRoot` shape has no box to measure, so w is this constant.
   static let rootlessWidth: Float = 100
 
-  /// Each register with its value before any canvas writes it; distinct, so a draw shows which
-  /// write it saw.
-  static let initialValues: [(id: Int, value: Float)] = [
-    (targetID, 1_000), (chainFirstID, 2_000), (chainSecondID, 3_000), (cyclePartnerID, 0.5),
-    (clickCopyID, 4_000), (derivedID, 5_000), (productID, 6_000), (spareProductID, 7_000),
+  /// Registers that start at distinct multiples of `initialValueSpacing`, so a draw shows which
+  /// write it saw; the spacing is far above any value a step writes.
+  static let markedRegisterIDs = [
+    targetID, chainFirstID, chainSecondID, clickCopyID, derivedID, productID, spareProductID,
   ]
+  static let initialValueSpacing: Float = 1_000
+  /// The cycle's partner starts small, so the cycle's growth per pass reads plainly.
+  static let cycleSeed: Float = 0.5
+  /// Each register with its value before any canvas writes it.
+  static let initialValues: [(id: Int, initial: Float)] =
+    markedRegisterIDs.enumerated().map {
+      (id: $0.element, initial: Float($0.offset + 1) * initialValueSpacing)
+    } + [(id: cyclePartnerID, initial: cycleSeed)]
   static let otherStepValue: Float = 7
   static let runActionValue: Float = 0
   static let clickWriteValue: Float = 5
   static let hostVariableName = "USER:t"
   /// The value the host writes before each of `eventFrames`.
   static let hostWrites: [Float] = [50, 80]
-  /// Events happen before frame 2 (at rest) and frame 10 (mid-motion), as the AndroidX probes
-  /// in review-kit/research/androidx-matrix-cells.md.
+  /// Events happen before frame 2 (at rest) and frame 10 (mid-motion).
   static let eventFrames = [2, 10]
   static let widthScale: Float = 2
   static let writerOffset: Float = 0.5
@@ -236,7 +240,7 @@ enum CanvasWireOrderMatrix {
 
   private static func prelude(_ cell: Cell, _ document: Writer) {
     if cell.shape == .drawingAtRoot { document.floatConstant(widthID, rootlessWidth) }
-    for register in initialValues { document.floatConstant(register.id, register.value) }
+    for register in initialValues { document.floatConstant(register.id, register.initial) }
     document.matrixTranslate(widthMatrixID, x: .literal(0), y: .literal(noTranslationY))
     document.matrixTranslate(readerMatrixID, x: .literal(0), y: .literal(noTranslationY))
     if cell.writer == .imageAttribute { document.opaqueBitmap(bitmapID, side: bitmapSide) }
@@ -374,7 +378,7 @@ extension Writer {
     let intByteCount = 4
     u8(NativeSwiftWireOpcode.header).int(nativeSwiftHeaderMagic | majorVersion).int(minorVersion)
       .int(patchVersion).int(entries.count)
-    for (key, value) in entries { u16(key).u16(intByteCount).int(value) }
+    for (headerKey, headerNumber) in entries { u16(headerKey).u16(intByteCount).int(headerNumber) }
   }
 
   /// A rect from the origin whose right edge is the literal `rightEdge`.

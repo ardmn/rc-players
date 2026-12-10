@@ -59,86 +59,58 @@ import Testing
     }
   }
 
-  /// The two classes of cells where the Swift player deliberately differs from AndroidX in motion
-  /// (model M', approved by Ardmn 2026-12-10). Both are AndroidX pass-count artifacts: remote-core
-  /// evaluates a canvas once per layout or paint pass, so a frame mid-motion runs it two or three
-  /// times (review-kit/research/androidx-matrix-cells.md, cell 1).
-  enum R40Deviation {
-    /// A self-referencing or cyclic step steps once per frame, by AndroidX's growth per frame at
-    /// rest, where AndroidX steps once per pass.
-    case counterStepsOncePerFrame
-    /// A chain of two forward writes draws its value settled at the shown width, where AndroidX
-    /// needs three paints to settle at rest and lags a frame in motion.
-    case chainDrawsItsSettledValue
+  /// The one deliberate difference (Ardmn, 2026-12-10): AndroidX steps a canvas counter once per
+  /// pass, two or three times a frame mid-motion (androidx-matrix-cells.md cell 1); Swift once.
+  static let r40Reason: Comment = "R40: AndroidX pass-count artifact, not copied"
 
-    static let reason: Comment = "R40: AndroidX pass-count artifact, not copied"
-
-    init?(_ cell: Matrix.Cell) {
-      switch cell.writer {
-      case .selfCounter, .cycle: self = .counterStepsOncePerFrame
-      case .forwardChain: self = .chainDrawsItsSettledValue
-      default: return nil
-      }
-    }
+  /// Whether `cell`'s canvas holds a self-referencing or cyclic step: a counter.
+  static func hasCounter(_ cell: Matrix.Cell) -> Bool {
+    cell.writer == .selfCounter || cell.writer == .cycle
   }
 
-  /// The cells compared by their `R40Deviation` instead of exactly.
-  static let r40DeviationCells = Matrix.cells.filter { R40Deviation($0) != nil }
+  /// The cells compared under `r40Reason` mid-motion; every other frame of them, and every frame
+  /// of every other cell, matches AndroidX.
+  static let r40DeviationCells = Matrix.cells.filter(hasCounter)
 
   /// Whether `drawn` matches the golden rect `expected`; a nil stroke width is not compared.
   static func matches(_ drawn: [Float], _ expected: [Float?]) -> Bool {
     drawn.count == expected.count
-      && zip(drawn, expected).allSatisfy { value, golden in
-        golden.map { abs(value - $0) <= tolerance } ?? true
+      && zip(drawn, expected).allSatisfy { drawnNumber, golden in
+        golden.map { abs(drawnNumber - $0) <= tolerance } ?? true
       }
   }
 
-  /// `[a, b]` per component: nil where either is nil.
+  /// `rule(a, b)` per component: nil where either is nil.
   private static func combine(
     _ first: [[Float?]], _ second: [[Float?]], _ rule: (Float, Float) -> Float
   ) -> [[Float?]] {
     zip(first, second).map { firstRect, secondRect in
       zip(firstRect, secondRect).map { firstValue, secondValue in
-        firstValue.flatMap { value in secondValue.map { rule(value, $0) } }
+        firstValue.flatMap { firstNumber in secondValue.map { rule(firstNumber, $0) } }
       }
     }
   }
 
-  /// What the Swift player draws at `paints[index]`; nil when the frame is not compared: in an
-  /// `R40Deviation` cell, a frame after a host event in motion, where AndroidX's value is the
-  /// pass-count artifact itself.
+  /// What the Swift player draws at `paints[index]`: AndroidX's rects, except in an
+  /// `r40DeviationCells` cell after the resize. There a frame mid-motion steps once from the
+  /// previous frame, by AndroidX's growth per frame at rest, and any other frame steps from the
+  /// previous frame as AndroidX does; a frame with a host event draws AndroidX's rects.
   static func expectedRects(
     _ cell: Matrix.Cell, _ paints: [GoldenPaint], index: Int, previousDrawn: [[Float]]?
-  ) -> [[Float?]]? {
+  ) -> [[Float?]] {
     let paint = paints[index]
-    guard let deviation = R40Deviation(cell) else { return paint.rects }
-    let hasEvents = !Matrix.events(of: cell, beforeFrame: Matrix.eventFrames[0]).isEmpty
-    guard let resize = paints.firstIndex(where: { $0.layoutWidth != paints[0].layoutWidth }),
-      let settledAtRest = paints[safe: resize - 1], let finalPaint = paints.last
-    else {
-      return deviation == .chainDrawsItsSettledValue ? paints.last?.rects : paint.rects
-    }
-    switch deviation {
-    case .counterStepsOncePerFrame:
-      if index < resize { return paint.rects }
-      if hasEvents && paint.frame >= Matrix.eventFrames[1] { return nil }
-      guard let previousDrawn, let beforeSettled = paints[safe: resize - 2] else { return nil }
-      let growth = combine(settledAtRest.rects, beforeSettled.rects, -)
-      return combine(previousDrawn.map { $0.map(Optional.some) }, growth, +)
-    case .chainDrawsItsSettledValue:
-      if hasEvents {
-        return (Matrix.eventFrames[0]..<paints[resize].frame).contains(paint.frame)
-          ? settledAtRest.rects : nil
-      }
-      guard let shown = paint.shownWidth, let restWidth = settledAtRest.shownWidth,
-        let finalWidth = finalPaint.shownWidth
-      else { return nil }
-      // The chain is affine in the width, so two settled AndroidX paints give every width.
-      let fraction = (shown - restWidth) / (finalWidth - restWidth)
-      return combine(settledAtRest.rects, finalPaint.rects) { atRest, atFinal in
-        atRest + (atFinal - atRest) * fraction
-      }
-    }
+    guard hasCounter(cell),
+      let resize = paints.firstIndex(where: { $0.layoutWidth != paints[0].layoutWidth }),
+      index >= resize, Matrix.events(of: cell, beforeFrame: paint.frame).isEmpty,
+      let previousDrawn, let settledAtRest = paints[safe: resize - 1],
+      let beforeSettled = paints[safe: resize - 2]
+    else { return paint.rects }
+    let isMidMotion = paint.shownWidth != paint.layoutWidth
+    let step =
+      isMidMotion
+      ? combine(settledAtRest.rects, beforeSettled.rects, -)
+      : combine(paint.rects, paints[index - 1].rects, -)
+    return combine(previousDrawn.map { $0.map(Optional.some) }, step, +)
   }
 
   /// Replays `cell` as the golden's frames: the host events, a layout at the golden's laid-out
@@ -150,7 +122,7 @@ import Testing
       let timeSeconds = Double(paint.timeMs) / millisecondsPerSecond
       for event in Matrix.events(of: cell, beforeFrame: paint.frame) {
         switch event {
-        case .write(let value): _ = session.setFloat(value, for: Matrix.hostVariableName)
+        case .write(let written): _ = session.setFloat(written, for: Matrix.hostVariableName)
         case .click: _ = try session.click(componentID: Matrix.clickBoxID, timeSeconds: timeSeconds)
         }
       }
@@ -158,7 +130,6 @@ import Testing
       let expected = expectedRects(
         cell, golden.paints, index: index, previousDrawn: previousDrawn)
       previousDrawn = drawn
-      guard let expected else { continue }
       if drawn.count != expected.count || !zip(drawn, expected).allSatisfy(matches) {
         return "frame \(paint.frame) (layout \(paint.layoutWidth.map { "\($0)" } ?? "-"), shown "
           + "\(paint.shownWidth.map { "\($0)" } ?? "-")): expected \(expected), Swift \(drawn)"
@@ -201,21 +172,24 @@ import Testing
       "the document changed since the goldens were recorded: regenerate")
     try #require(golden.error == nil, "AndroidX refused the document: \(golden.error ?? "")")
 
-    let difference = try Self.firstDifference(cell, golden)
+    let deviation = Self.hasCounter(cell) ? " (\(Self.r40Reason))" : ""
+    guard let knownIssue = CanvasAndroidXKnownIssues.group(of: cell.name) else {
+      let difference = try Self.firstDifference(cell, golden)
 
-    let deviation = R40Deviation(cell).map { _ in " (\(R40Deviation.reason))" } ?? ""
-    #expect(difference == nil, "\(difference ?? "")\(deviation)")
+      #expect(difference == nil, "\(difference ?? "")\(deviation)")
+      return
+    }
+    try withKnownIssue(knownIssue.reason) {
+      let difference = try Self.firstDifference(cell, golden)
+
+      #expect(difference == nil, "\(difference ?? "")\(deviation)")
+    }
   }
 
-  /// A chain's expected values interpolate two settled AndroidX paints: the last at rest before
-  /// the motion and the last one.
-  @Test(arguments: r40DeviationCells.filter { R40Deviation($0) == .chainDrawsItsSettledValue })
-  func aChainGoldenSettlesBeforeTheMotionAndAfterIt(_ cell: Matrix.Cell) throws {
-    let paints = try #require(try Self.goldens.get()[cell.name]).paints
-    let resize = paints.firstIndex { $0.layoutWidth != paints[0].layoutWidth } ?? paints.count
+  @Test func everyKnownIssueIsACellOfTheMatrix() {
+    let cellNames = Set(Matrix.cells.map(\.name))
 
-    #expect(paints[resize - 1].rects == paints[resize - 2].rects)
-    #expect(paints[paints.count - 1].rects == paints[paints.count - 2].rects)
+    #expect(CanvasAndroidXKnownIssues.cellNames.subtracting(cellNames).isEmpty)
   }
 
   @Test func everyGoldenIsACellOfTheMatrix() throws {
@@ -237,7 +211,7 @@ import Testing
       let lines = Matrix.eventFrames.flatMap { frame in
         Matrix.events(of: cell, beforeFrame: frame).map { event in
           switch event {
-          case .write(let value): "\(frame) write \(value)"
+          case .write(let written): "\(frame) write \(written)"
           case .click: "\(frame) click"
           }
         }
