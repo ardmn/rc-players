@@ -107,7 +107,8 @@ import Testing
   static let grownWidth: Float = 80
   /// The frames: the start, the growth (laid out twice, as AppKit refines a measurement), then
   /// two later frames.
-  static let (startSeconds, growthSeconds) = (0.0, 0.1)
+  static let startSeconds = 0.0
+  static let growthSeconds = 0.1
   static let laterFrameSeconds = [0.2, 0.3]
 
   /// A canvas whose run action copies the tween, drawing the copy and the width.
@@ -278,8 +279,10 @@ import Testing
   static let failingFontSize: Float = 0
   static let soundBytes = Data([1, 2, 3])
   /// Any text, drawn in any opaque colour.
-  static let (anyText, opaqueBlack): (String, UInt32) = ("hello", 0xFF00_0000)
-  static let (firstFrameSeconds, failingFrameSeconds) = (0.0, 1.0)
+  static let anyText = "hello"
+  static let opaqueBlack: UInt32 = 0xFF00_0000
+  static let firstFrameSeconds = 0.0
+  static let failingFrameSeconds = 1.0
 
   static let failingTextDocument = ResolutionTestDocument.data { document in
     document.u8(NativeSwiftWireOpcode.dataSound).int(soundID).int(soundBytes.count)
