@@ -130,11 +130,16 @@ enum ParsedResolutionStep {
     case .matrixExpression(let expression): words(expression.words)
     case .paintData(let step): step.paint.forEachReference(body)
     case .draw(let draw): draw.node.commands[draw.commandIndex].forEachDrawInput(body)
-    // An expression action's expression is scanned with the document's other expressions.
+    // An expression action evaluates the expression at its id, so it reads after that id's writer.
     case .runAction(let actions):
       for action in actions {
-        if case .floatValue(_, let valueWord) = action { words([valueWord]) }
-        if case .textValue(_, let textID) = action { body(textID) }
+        switch action {
+        case .floatValue(_, let valueWord): words([valueWord])
+        case .textValue(_, let textID): body(textID)
+        case .integerExpression(_, let expressionID), .floatExpression(_, let expressionID):
+          body(expressionID)
+        case .named, .integerValue, .hostAction, .hostMetadataAction, .haptic, .playSound: break
+        }
       }
     // A time attribute reads longs and the clock, which no step writes.
     case .colorTheme, .imageSize, .timeAttribute, .constant: break
