@@ -294,16 +294,21 @@ extension NativeSwiftDocumentSession {
     of node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32],
     movingFrameDraws: Bool = false
   ) throws -> [NativeSwiftDrawCommandSnapshot] {
+    // Reserved, as compactMap's growth would copy every snapshot already resolved.
+    var commands: [NativeSwiftDrawCommandSnapshot] = []
+    commands.reserveCapacity(node.commands.count)
     // Indices, not the commands: reading a field of `node.commands[index]` copies no command.
-    try node.commands.indices.compactMap { index -> NativeSwiftDrawCommandSnapshot? in
-      guard impulseAllows(node.commands[index].impulseGate) else { return nil }
+    for index in node.commands.indices where impulseAllows(node.commands[index].impulseGate) {
       if let ordinal = node.commands[index].drawStepOrdinal,
         let resolved = movingFrameDraws ? frameDraws[ordinal].take() : frameDraws[ordinal]
       {
-        return try resolved.get()
+        commands.append(try resolved.get())
+      } else {
+        commands.append(
+          try resolvedDrawCommand(index, of: node, values: values, colors: resolvedColors))
       }
-      return try resolvedDrawCommand(index, of: node, values: values, colors: resolvedColors)
     }
+    return commands
   }
 
   /// `node`'s command at `commandIndex` with `values` and `colors`, drawn with the paint its
