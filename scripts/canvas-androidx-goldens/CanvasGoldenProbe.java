@@ -25,6 +25,9 @@ import androidx.compose.remote.core.RemoteClock;
 import androidx.compose.remote.core.RemoteComposeBuffer;
 import androidx.compose.remote.core.RemoteContext;
 import androidx.compose.remote.core.VariableSupport;
+import androidx.compose.remote.core.events.Event;
+import androidx.compose.remote.core.events.EventHandler;
+import androidx.compose.remote.core.events.EventRouter;
 import androidx.compose.remote.core.operations.FloatExpression;
 import androidx.compose.remote.core.operations.Theme;
 import androidx.compose.remote.core.operations.layout.Component;
@@ -43,7 +46,7 @@ import java.util.List;
 
 /** Plays documents as the View player does; prints per paint box widths and draws as JSON lines. */
 // Usage: CanvasGoldenProbe <documents directory> <output .jsonl>; <name>.events lines are
-// "<frame> write <value>" (USER:t) or "<frame> click".
+// "<frame> write <value>" (USER:t), "<frame> click" or "<frame> event <type> <metadata> <data>...".
 public class CanvasGoldenProbe {
     /** The component whose width the documents read and the host resizes. */
     static final int BOX_ID = 5;
@@ -77,6 +80,31 @@ public class CanvasGoldenProbe {
             List<Integer> ids = varNames.get(name);
             if (ids != null) for (int id : ids) overrideFloat(id, value);
         }
+
+        @Override public void runNamedAction(int id, Object value) {
+            String text = getText(id);
+            if (text != null) mDocument.runNamedAction(text, value);
+        }
+    }
+
+    /** A host's router for an event type: every handler registered for it sees each event, and
+     * the statuses of those that handle it are OR-ed, as RemoteComposeView would report them. */
+    static class BroadcastRouter implements EventRouter {
+        final List<EventHandler> handlers = new ArrayList<>();
+        @Override public void registerHandler(EventHandler handler) { handlers.add(handler); }
+        @Override public int routeEvent(RemoteContext context, CoreDocument document, Event event) {
+            int status = 0;
+            for (EventHandler handler : handlers) status |= handler.onEvent(context, document, event);
+            return status;
+        }
+    }
+
+    static Event event(int type, int metadata, float[] data) {
+        return new Event() {
+            @Override public int getType() { return type; }
+            @Override public int getMetadata() { return metadata; }
+            @Override public float[] getData() { return data; }
+        };
     }
 
     /** millis() follows the probe's frames, so a click ripple ends as on a device. */
@@ -201,12 +229,32 @@ public class CanvasGoldenProbe {
         ctx.setPaintContext(paint);
         int measuredRequests = 0;
         float lastAnimationTime = FIRST_LAST_ANIMATION_TIME;
+        // What the host sees between paints: named actions, id actions and event statuses.
+        List<String> actions = new ArrayList<>();
+        doc.addActionCallback((actionName, value) -> actions.add(
+                "[\"named\"," + jsonString(actionName) + "," + jsonString(String.valueOf(value)) + "]"));
+        doc.addIdActionListener((id, metadata) -> actions.add(
+                "[\"id\",\"" + id + "\"," + jsonString(metadata) + "]"));
+        HashMap<Integer, BroadcastRouter> routers = new HashMap<>();
         for (int frame = 1; frame <= PAINTS; frame++) {
             long now = START_MS + (long) (frame - 1) * FRAME_MS;
             clock.now = now;
             for (String event : events.getOrDefault(frame, List.of())) {
                 if (event.equals("click")) {
                     doc.onClick(ctx, CLICK_X, CLICK_Y);
+                } else if (event.startsWith("event ")) {
+                    String[] words = event.split(" ");
+                    int type = Integer.parseInt(words[1]);
+                    float[] data = new float[words.length - 3];
+                    for (int i = 0; i < data.length; i++) data[i] = Float.parseFloat(words[i + 3]);
+                    routers.computeIfAbsent(type, t -> {
+                        BroadcastRouter router = new BroadcastRouter();
+                        ctx.getEventManager().registerRouter(t, router);
+                        return router;
+                    });
+                    int status = ctx.getEventManager().dispatchEvent(
+                            ctx, doc, event(type, Integer.parseInt(words[2]), data));
+                    actions.add("[\"event\",\"" + status + "\"]");
                 } else if (event.startsWith("write ")) {
                     ctx.setNamedFloatOverride(HOST_NAME, Float.parseFloat(event.substring(6)));
                     doc.invalidateMeasure();
@@ -256,6 +304,8 @@ public class CanvasGoldenProbe {
             // Only documents that draw texts or paths carry these, so the rect goldens stay as they are.
             if (!paint.texts.isEmpty()) paints.append(",\"texts\":[").append(String.join(",", paint.texts)).append("]");
             if (!paint.paths.isEmpty()) paints.append(",\"paths\":[").append(String.join(",", paint.paths)).append("]");
+            if (!actions.isEmpty()) paints.append(",\"actions\":[").append(String.join(",", actions)).append("]");
+            actions.clear();
             paints.append("}");
         }
     }
