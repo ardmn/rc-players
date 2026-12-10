@@ -208,6 +208,54 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     #expect(frames == [expected, expected], "\(frames) expected \(expected)")
   }
 
+  /// `draw y; draw unwritten; x = 1; y = x + z; x = w + 10; z = x`: ids unset before
+  /// the canvas.
+  private static let (sumID, unwrittenID, twiceWrittenID, forwardInputID) = (501, 502, 500, 503)
+  private static let firstWriteConstant: Float = 1
+  private static let lastWriteWidthOffset: Float = 10
+  /// What a read of an id nothing writes sees (IntFloatMap.java:78-82@eea249910d72).
+  private static let unsetValue: Float = 0
+
+  /// The document of `draw y; draw unwritten; x = 1; y = x + z; x = w + 10; z = x`.
+  private static let twoSourceSumDocument = Spec.document(
+    values: { _ in },
+    canvas: { canvas in
+      canvas.drawRect(widthFrom: sumID)
+      canvas.drawRect(widthFrom: unwrittenID)
+      canvas.floatExpression(twiceWrittenID, [.literal(firstWriteConstant)])
+      canvas.floatExpression(sumID, [.variable(twiceWrittenID), .variable(forwardInputID), .add])
+      canvas.floatExpression(
+        twiceWrittenID, [.variable(Spec.widthID), .literal(lastWriteWidthOffset), .add])
+      canvas.floatExpression(forwardInputID, [.variable(twiceWrittenID)])
+    })
+
+  /// The draws of `twoSourceSumDocument` at box width `width`: y reads x's first write (it sits
+  /// between x's writes) plus z read forward, settled to x's last write; then the unset id.
+  private static func twoSourceSumDraws(boxWidth width: Float) -> [Float] {
+    let settledForwardInput = width + lastWriteWidthOffset
+    return [firstWriteConstant + settledForwardInput, unsetValue]
+  }
+
+  @Test func aSumWrittenBetweenTwoWritesReadsTheFirstPlusASettledForwardInputMidMotion() throws {
+    let host = try Spec.HostFrames(
+      session: NativeSwiftDocumentSession.open(data: Self.twoSourceSumDocument))
+
+    let painted = try host.paint(boxWidth: Spec.shownWidth)
+
+    let expected = Self.twoSourceSumDraws(boxWidth: Spec.shownWidth)
+    #expect(Spec.rectRightEdges(painted) == expected, "expected \(expected)")
+  }
+
+  @Test func aSumWrittenBetweenTwoWritesReadsTheFirstPlusASettledForwardInputAtRest() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.twoSourceSumDocument)
+
+    let snapshot = try session.snapshot(measuredComponents: Spec.box(width: Spec.shownWidth))
+
+    let canvas = try #require(Spec.node(Spec.canvasID, in: snapshot.root))
+    let expected = Self.twoSourceSumDraws(boxWidth: Spec.shownWidth)
+    #expect(Spec.rectRightEdges(canvas.commands) == expected, "expected \(expected)")
+  }
+
   private static func twiceWrittenSession(_ program: [Step]) throws -> Spec.HostFrames {
     try Spec.laidOutSession(
       values: { writeValues($0) },

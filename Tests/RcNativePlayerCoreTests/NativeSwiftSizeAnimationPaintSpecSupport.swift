@@ -26,17 +26,25 @@ enum SizeAnimationPaintSpec {
     values: (Writer) -> Void, canvas draws: (Writer) -> Void,
     besideTheCanvas beside: (Writer) -> Void = { _ in }
   ) throws -> HostFrames {
-    let session = try NativeSwiftDocumentSession.open(
-      data: ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
-        document.componentWidth(of: boxID, into: widthID)
-        values(document)
-        document.root { root in
-          root.box(componentID: boxID)
-          root.canvas(componentID: canvasID, draws)
-          beside(root)
-        }
-      })
-    return try HostFrames(session: session)
+    try HostFrames(
+      session: NativeSwiftDocumentSession.open(
+        data: document(values: values, canvas: draws, besideTheCanvas: beside)))
+  }
+
+  /// The document `laidOutSession` opens, before any layout.
+  static func document(
+    values: (Writer) -> Void, canvas draws: (Writer) -> Void,
+    besideTheCanvas beside: (Writer) -> Void = { _ in }
+  ) -> Data {
+    ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+      document.componentWidth(of: boxID, into: widthID)
+      values(document)
+      document.root { root in
+        root.box(componentID: boxID)
+        root.canvas(componentID: canvasID, draws)
+        beside(root)
+      }
+    }
   }
 
   /// A session as a host drives it: each layout is a new frame, and a paint that replays nothing
