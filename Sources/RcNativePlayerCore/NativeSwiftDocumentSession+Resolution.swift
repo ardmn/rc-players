@@ -17,6 +17,8 @@ extension NativeSwiftDocumentSession {
     resolvedFrameTime = nil
     // A second resolution of one instant (a snapshot, then a probe) leaves `RUN_ACTION` alone.
     runsFrameActions = runsDocument && lastRunActionFrameTime != timeSeconds
+    // An event's walk runs no `RUN_ACTION`, as AndroidX runs them only in a paint.
+    defer { runsFrameActions = false }
     if runsFrameActions, !document.runActions.isEmpty {
       pendingFrameEffects.removeAll()
       valuesBeforeFrameActions = Array(repeating: nil, count: document.runActions.count)
