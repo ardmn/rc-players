@@ -488,12 +488,16 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     defer { scratch.restore(into: self) }
     guard publishShownComponentValues(shownComponents) else { return [:] }
     let inputOnlyValues = plan.inputOnlyIDs.map { TableValues(of: $0, in: self) }
-    // Each canvas's step draws, by its position in `plan.nodes`, resolved in wire order; the
-    // frame's stay in `frameDraws`.
-    var nodeDraws = plan.nodes.map { node in
-      var draws: [NativeSwiftDrawCommandSnapshot] = []
-      draws.reserveCapacity(node.commands.count)
-      return draws
+    // Each canvas's step draws, resolved in wire order into a run per canvas, which goes to the
+    // result when the walk moves to another canvas; the frame's stay in `frameDraws`.
+    var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
+    result.reserveCapacity(plan.nodes.count)
+    var runNode: ParsedNode?
+    var runDraws: [NativeSwiftDrawCommandSnapshot] = []
+    func endRun() {
+      guard let runNode else { return }
+      // Moved, not copied, unless the walk comes back to a canvas it left.
+      result[runNode.componentID] = result[runNode.componentID].map { $0 + runDraws } ?? runDraws
     }
     do {
       defer {
@@ -510,20 +514,27 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
           continue
         }
         let node = plan.nodes[draw.nodePosition]
+        if node !== runNode {
+          endRun()
+          runNode = node
+          runDraws = []
+          runDraws.reserveCapacity(node.commands.count)
+        }
         if impulseAllows(node.commands[draw.commandIndex].impulseGate) {
-          nodeDraws[draw.nodePosition].append(
+          runDraws.append(
             try resolvedDrawCommand(draw.commandIndex, of: node, values: floats, colors: colors))
         }
       }
+      endRun()
     }
-    for nodePosition in plan.nodePositionsDrawingOutsideSteps {
-      nodeDraws[nodePosition] = try resolvedPaintCommands(
-        of: plan.nodes[nodePosition], values: floats, colors: colors,
-        stepDraws: nodeDraws[nodePosition])
+    for node in plan.nodesDrawingOutsideSteps {
+      result[node.componentID] = try resolvedPaintCommands(
+        of: node, values: floats, colors: colors, stepDraws: result[node.componentID] ?? [])
     }
-    var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
-    result.reserveCapacity(plan.nodes.count)
-    for (node, draws) in zip(plan.nodes, nodeDraws) { result[node.componentID] = draws }
+    // A canvas whose draws an impulse gates off, or that has none, still paints: empty.
+    if result.count < plan.nodes.count {
+      for node in plan.nodes where result[node.componentID] == nil { result[node.componentID] = [] }
+    }
     return result
   }
 

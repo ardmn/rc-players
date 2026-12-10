@@ -269,8 +269,8 @@ final class ParsedComponentPaintPlan {
   /// For each of `steps`, the canvas command it draws, by the canvas's position in `nodes`; nil
   /// for a value or `PaintData` step.
   let draws: [(nodePosition: Int, commandIndex: Int)?]
-  /// The positions in `nodes` of those with a command no draw step resolves (a function body's).
-  let nodePositionsDrawingOutsideSteps: [Int]
+  /// The `nodes` with a command no draw step resolves (a function body's).
+  let nodesDrawingOutsideSteps: [ParsedNode]
   /// The component ids of `nodes`.
   let nodeIDs: Set<Int>
   /// The ids the bindings and the steps write, so the pass restores only those.
@@ -284,8 +284,8 @@ final class ParsedComponentPaintPlan {
     canvasInputIDs: Set<Int>
   ) {
     self.nodes = nodes
-    nodePositionsDrawingOutsideSteps = nodes.indices.filter { position in
-      nodes[position].commands.contains { $0.drawStepOrdinal == nil }
+    nodesDrawingOutsideSteps = nodes.filter { node in
+      node.commands.contains { $0.drawStepOrdinal == nil }
     }
     nodeIDs = Set(nodes.map(\.componentID))
     guard !nodes.isEmpty else {
