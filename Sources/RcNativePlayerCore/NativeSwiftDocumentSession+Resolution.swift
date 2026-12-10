@@ -195,7 +195,7 @@ extension NativeSwiftDocumentSession {
       let color = colors[attribute.colorID] ?? 0
       setFloat(attribute.outputID, NativeSwiftColorMath.colorAttribute(attribute.type, of: color))
     case .imageSize(let outputID, let size):
-      updateFloat(outputID, size)
+      setFloat(outputID, size)
     case .idLookup(let lookup):
       guard let listedIDs = document.idLists[lookup.listID] else { return }
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
@@ -319,14 +319,7 @@ extension NativeSwiftDocumentSession {
       guard output4[3] != 0 else { return }
       for index in output.indices { output[index] = output4[index] / output4[3] }
     }
-    for (outputID, value) in zip(operation.outputIDs, output) { updateFloat(outputID, value) }
-  }
-
-  /// AndroidX `RemoteComposeState.updateFloat` (eea249910d72 :294-302): an id a document action
-  /// wrote keeps that value.
-  private func updateFloat(_ id: Int, _ value: Float) {
-    guard !overriddenFloats.contains(id) else { return }
-    setFloat(id, value)
+    for (outputID, value) in zip(operation.outputIDs, output) { setFloat(outputID, value) }
   }
 
   /// `RcPlayerState.publishComponentValues`: the host's measurement, else this core's estimate,

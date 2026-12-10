@@ -254,7 +254,7 @@ import Testing
 
   /// `componentGeometryPublishesAllEightKindsAndConverges`' document: component 7 bound to
   /// F100 + kind, F200 = [100] / 2, measured 40 x 30. Not Kotlin's: T300, a text that merges
-  /// T301 onto itself, a cycle, one suffix per run.
+  /// T301 onto itself, shows how many passes a frame ran, one suffix per pass.
   private enum Geometry {
     typealias Kind = NativeSwiftComponentValueType
     static let componentID = 7
@@ -303,10 +303,11 @@ import Testing
     #expect(values[Geometry.halfWidthID] == kotlinHalfWidth, "\(values)")
   }
 
-  /// The same Kotlin test: stable geometry schedules no second measure pass. A cycle runs once per
-  /// frame (decided 2026-12-10; Kotlin's settle pass runs it again), so the first snapshot, which
-  /// moves the measurement from unset, appends once, as the stable `probeValues` frame does.
-  @Test func aCycleRunsOncePerFrameWhetherTheGeometryMovedOrNot() throws {
+  /// The same Kotlin test: stable geometry schedules no second measure pass. Here, a frame whose
+  /// measurement did not move runs its steps once, where a moved one reruns them: the first
+  /// snapshot moves it from unset, and `probeValues` then runs a frame at the same measurement.
+  /// AndroidX's golden `canvasInLayout-selfCounter-none-drawBefore` steps twice on that first frame.
+  @Test func stableComponentGeometryRunsNoSettlePass() throws {
     func probe(afterPasses passes: Int) -> String {
       Geometry.probeStart + String(repeating: Geometry.suffix, count: passes)
     }
@@ -318,7 +319,7 @@ import Testing
     let moved = session.currentValues().texts[Geometry.settlePassProbeID]
     let stable = try session.probeValues(timeSeconds: 0).texts[Geometry.settlePassProbeID]
 
-    #expect(moved == probe(afterPasses: 1), "\(moved as Any)")
+    #expect(moved == probe(afterPasses: 2), "\(moved as Any)")
     #expect(stable == probe(afterPasses: 1), "\(stable as Any)")
   }
 

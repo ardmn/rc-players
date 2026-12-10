@@ -33,8 +33,9 @@ struct ParsedStepGraph {
   }
 
   /// The positions, in wire order, of the steps reading `seeds` directly or through other steps'
-  /// outputs, animated floats' targets included, and of the later writers of their outputs, so a
-  /// walk of only these ends each id on its last writer. O(steps + reads).
+  /// outputs, animated floats' targets included; of the later writers of their outputs, so a walk
+  /// of only these ends each id on its last writer; and of the writer before a read of an id a
+  /// later step rewrites, so the read sees what a walk of every step shows it. O(steps + reads).
   func readerSteps(of seeds: Set<Int>) -> [Int] {
     var readers: [Int: [Int]] = [:]
     var writers: [Int: [Int]] = [:]
@@ -55,6 +56,12 @@ struct ParsedStepGraph {
       while let step = pendingSteps.popLast() {
         guard !isIncluded[step] else { continue }
         isIncluded[step] = true
+        for inputID in inputIDs[step] {
+          guard let idWriters = writers[inputID], let lastWriter = idWriters.last,
+            lastWriter > step, let writerBefore = idWriters.last(where: { $0 < step })
+          else { continue }
+          pendingSteps.append(writerBefore)
+        }
         for outputID in outputIDs[step] {
           if reachedIDs.insert(outputID).inserted { pendingIDs.append(outputID) }
           pendingSteps += writers[outputID, default: []].filter { $0 > step && !isIncluded[$0] }
