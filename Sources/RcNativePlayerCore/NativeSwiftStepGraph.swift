@@ -32,10 +32,9 @@ struct ParsedStepGraph {
     }
   }
 
-  /// The positions, in wire order, of the steps reading `seeds` directly or through other steps'
-  /// outputs, animated floats' targets included; of the later writers of their outputs, so a walk
-  /// of only these ends each id on its last writer; and of the writer before a read of an id a
-  /// later step rewrites, so the read sees what a walk of every step shows it. O(steps + reads).
+  /// The steps, in wire order, reading `seeds` directly or through outputs (animation targets too),
+  /// the later writers of their outputs, and the writer before a read of an id rewritten later.
+  /// O(steps + reads x writers per id).
   func readerSteps(of seeds: Set<Int>) -> [Int] {
     var readers: [Int: [Int]] = [:]
     var writers: [Int: [Int]] = [:]
@@ -101,11 +100,9 @@ struct ParsedStepGraph {
     }
   }
 
-  /// How often a pass over the steps at `indices` runs until every chain of forward reads (a read
-  /// whose writer comes later, so it sees the previous run's value) settles, and the ids last
-  /// written by a step on a cycle of reads, as a counter, which never settles and adds no run.
-  /// Tarjan's strongly connected components, iteratively, each found after those it reads.
-  /// O(steps + reads).
+  /// The runs a pass over `indices` needs for its chains of forward reads to settle, and the ids a
+  /// cycle (a counter) writes last, which never settles and adds no run. Iterative Tarjan, as a
+  /// component is found after those it reads. O(steps + reads).
   func settling(_ indices: [Int]) -> (runs: Int, idsWrittenOnCycles: Set<Int>) {
     var lastWriters: [Int: Int] = [:]
     var writers = [[(position: Int, addedRuns: Int)]](repeating: [], count: indices.count)
@@ -260,7 +257,7 @@ final class ParsedComponentPaintPlan {
       return isInCanvas[index] ? nil : (index, shownOrdinal, Array(unwrittenInputs(index)))
     }
     writtenIDs = Array(written.union(inputOnlyIDs).union(recordings.lazy.flatMap(\.inputIDs)))
-    // The draws of canvases not shown write nothing, so this settles both passes.
+    // Sorted to wire order, O(n log n) once; unshown draws write nothing, so it serves both passes.
     let settling = graph.settling(Array(Set(canvasIndices + shownSizeIndices)).sorted())
     settleRuns = settling.runs
     carriedIDs = Array(
