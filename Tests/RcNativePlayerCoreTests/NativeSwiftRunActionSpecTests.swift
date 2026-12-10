@@ -685,6 +685,58 @@ import Testing
     #expect(shownFrames.map { swift[$0].texts } == shownFrames.map { androidX[$0].texts })
   }
 
+  // MARK: A text formatting a run action's counter
+
+  /// The counter's text.
+  static let counterTextID = 490
+
+  /// Where the counter's `TextFromFloat` sits: before the canvas, or in it after the run action.
+  enum CounterTextPlacement: String, CaseIterable, CustomTestStringConvertible, Sendable {
+    case beforeTheRunAction
+    case afterTheRunAction
+
+    var testDescription: String { rawValue }
+
+    var shape: String {
+      switch self {
+      case .beforeTheRunAction: Shapes.counterTextBeforeTheRunActionInLayout
+      case .afterTheRunAction: Shapes.counterTextAfterTheRunActionInLayout
+      }
+    }
+  }
+
+  /// A canvas in a layout whose run action steps the counter, then draws the counter's text and
+  /// a rect as wide as the counter.
+  static func counterTextDocument(_ placement: CounterTextPlacement) -> Data {
+    let counterText = { (document: Writer) in
+      document.textFromFloat(counterTextID, .variable(counterID))
+    }
+    return Matrix.layoutDocument(
+      prelude: { document in
+        counter(document)
+        if placement == .beforeTheRunAction { counterText(document) }
+      },
+      canvas: { canvas in
+        canvas.runAction(stepCounter)
+        if placement == .afterTheRunAction { counterText(canvas) }
+        canvas.drawText(counterTextID)
+        canvas.drawRect(widthFrom: counterID)
+      })
+  }
+
+  /// Each frame draws the counter's text AndroidX settles on in the frame, the text after the run
+  /// action: AndroidX draws a text declared before it a frame late, a lag dropped (R40).
+  @Test(arguments: CounterTextPlacement.allCases)
+  func eachFrameDrawsTheRunActionCountersSettledText(_ placement: CounterTextPlacement) throws {
+    let golden = try Shapes.golden(placement.shape)
+    let settled = try Shapes.golden(Shapes.counterTextAfterTheRunActionInLayout).paints
+
+    let (swift, androidX) = try Self.replay(placement.shape, golden)
+
+    #expect(swift.map(\.rightEdges) == androidX.map(\.rightEdges))
+    #expect(swift.map(\.texts) == settled.map { $0.texts ?? [] })
+  }
+
   // MARK: Action inputs named by text
 
   /// A host value and its text, the texts a click's host actions are named by, both written
@@ -898,6 +950,21 @@ import Testing
     }
 
     #expect(swift.map(\.texts) == androidX.map(\.texts))
+  }
+
+  /// The next frame after a paint at the shown width draws the laid-out width's run action text.
+  // No golden: AndroidX paints once per frame, never again at a second width.
+  @Test func aPaintAtTheShownWidthLeavesNoRunActionTextForTheNextFrame() throws {
+    let laidOutWidthText = "\(Int(SizeAnimationPaintSpec.laidOutWidth))"
+    let frames = try SizeAnimationPaintSpec.HostFrames(
+      session: NativeSwiftDocumentSession.open(
+        data: Self.runActionTextDocument(playingASound: false, hostCallTargets: false)))
+    _ = try frames.paint(boxWidth: SizeAnimationPaintSpec.shownWidth)
+
+    let nextFrame = try frames.layOut(of: Matrix.canvasContentID, timeSeconds: Self.frameSeconds)
+
+    let texts = nextFrame.filter { $0.kind == NativeSwiftDrawKind.text }.map(\.text)
+    #expect(texts == [laidOutWidthText], "\(texts)")
   }
 
   /// A host call after a frame runs no run action: the frame's one sound, nothing more, and the

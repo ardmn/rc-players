@@ -48,6 +48,13 @@ enum CanvasAndroidXShapes {
   /// A clicked box naming its host actions by texts the root writes after it.
   static let actionTextsWrittenLater = "shape-actionTextsWrittenLater"
 
+  /// A canvas in a layout whose run action steps a counter, with the counter's text declared
+  /// before the run action, then draws the text.
+  static let counterTextBeforeTheRunActionInLayout = "shape-counterTextBeforeTheRunActionInLayout"
+
+  /// `counterTextBeforeTheRunActionInLayout` with the text declared after the run action.
+  static let counterTextAfterTheRunActionInLayout = "shape-counterTextAfterTheRunActionInLayout"
+
   /// Each shape's document, by name.
   static var documents: [String: Data] {
     [
@@ -67,6 +74,8 @@ enum CanvasAndroidXShapes {
       runActionTextAfterAHostEvent: RunActionSpec.runActionTextDocument(
         playingASound: false, hostCallTargets: false),
       actionTextsWrittenLater: RunActionSpec.actionTextsWrittenLaterDocument,
+      counterTextBeforeTheRunActionInLayout: RunActionSpec.counterTextDocument(.beforeTheRunAction),
+      counterTextAfterTheRunActionInLayout: RunActionSpec.counterTextDocument(.afterTheRunAction),
     ]
   }
 
