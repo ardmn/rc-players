@@ -13,8 +13,9 @@ final class ParsedComponentPaintPlan {
   /// a canvas reads, which AndroidX reruns as dirty (CoreDocument.java:2298-2308).
   let shownSizeSteps: [ParsedResolutionStep]
   /// The inputs no pass step writes, recorded by the frame's walk in walk order: one per pass step
-  /// outside canvases, read where it stands, then the shown-size canvas operations' at
-  /// the walk's end, so `paintCommands` paints the frame's operands, never a later host write.
+  /// outside canvases, of its inputs an earlier step writes, read where it stands; then the other
+  /// shown-size inputs at the walk's end, so a forward read shows the settled value (R40) and
+  /// `paintCommands` paints the frame's operands, never a later host write.
   let recordings: [(stepIndex: Int, inputIDs: [Int])]
   /// The recording the walk takes after its last step.
   var canvasInputsRecording: Int { recordings.count - 1 }
@@ -71,8 +72,14 @@ final class ParsedComponentPaintPlan {
     func unwrittenInputs(_ index: Int) -> Set<Int> {
       Set(graph.inputIDs[index]).subtracting(written)
     }
-    let unwrittenCanvasInputIDs = shownSizeIndices.lazy.filter { isInCanvas[$0] }
-      .reduce(into: Set<Int>()) { $0.formUnion(unwrittenInputs($1)) }
+    /// The unwritten inputs of the step at `index` a walk step writes before it.
+    func backwardReads(_ index: Int) -> Set<Int> {
+      unwrittenInputs(index).filter { (graph.writers[$0]?.first ?? .max) < index }
+    }
+    let unwrittenSettledInputIDs = shownSizeIndices.reduce(into: Set<Int>()) { inputIDs, index in
+      let inputs = unwrittenInputs(index)
+      inputIDs.formUnion(isInCanvas[index] ? inputs : inputs.subtracting(backwardReads(index)))
+    }
     var recordings: [(stepIndex: Int, inputIDs: [Int])] = []
     // The shown-size pass, when there is one, holds every laid-out step outside canvases.
     let recordedIndices = (nodes.isEmpty ? laidOutSizeIndices : shownSizeIndices).filter {
@@ -80,11 +87,11 @@ final class ParsedComponentPaintPlan {
     }
     let recordingOfStep = recordedIndices.reduce(into: [Int: Int]()) { recordingOfStep, index in
       recordingOfStep[index] = recordings.count
-      recordings.append((index, Array(unwrittenInputs(index))))
+      recordings.append((index, Array(backwardReads(index))))
     }
     laidOutSizeRecordings = laidOutSizeIndices.map { recordingOfStep[$0] }
     shownSizeRecordings = shownSizeIndices.map { recordingOfStep[$0] }
-    recordings.append((allSteps.count, Array(unwrittenCanvasInputIDs)))
+    recordings.append((allSteps.count, Array(unwrittenSettledInputIDs)))
     self.recordings = recordings
     writtenIDs = Array(written.union(recordings.lazy.flatMap(\.inputIDs)))
     shownSizeSettleWalk = graph.settleWalk(of: shownSizeIndices)
