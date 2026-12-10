@@ -73,10 +73,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// What the last `publishComponentValues` gave each of `document.componentValues`, by index; nil
   /// before the first. `paintCommands` writes it for a binding whose component it does not show.
   var publishedComponentValues: [Float?]
-  /// The frame's values at the paint plan's `inputOnlyIDs`, which `paintCommands` paints with.
-  var paintPassInputs: [TableValues] = []
-  /// What each of the paint plan's `recordings` read in the frame's last walk.
-  var paintPlanReads: [[TableValues]]
+  /// What each of the paint plan's `recordings` held in the frame's last walk.
+  var paintPassReads: [[TableValues]]
   /// Each `MatrixExpression` step's 4x4 value, as the last walk evaluated it (Kotlin
   /// `matrixValues`).
   var matrixValues: [Int: [Float]]
@@ -130,7 +128,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     colors = document.colors
     publishedComponentValues = Array(repeating: nil, count: document.componentValues.count)
     framePaints = Array(repeating: nil, count: document.paintDataStepCount)
-    paintPlanReads = Array(repeating: [], count: document.componentPaintPlan.recordings.count)
+    paintPassReads = Array(repeating: [], count: document.componentPaintPlan.recordings.count)
     frameDraws = Array(repeating: nil, count: document.drawStepCount)
     matrixValues = document.loadedMatrixValues
     let (floats, integers) = Self.initialNumericViews(of: document)
@@ -275,8 +273,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     resolvedFrameTime = other.resolvedFrameTime
     lastMeasuredComponents = other.lastMeasuredComponents
     publishedComponentValues = other.publishedComponentValues
-    paintPassInputs = other.paintPassInputs
-    paintPlanReads = other.paintPlanReads
+    paintPassReads = other.paintPassReads
     matrixValues = other.matrixValues
     framePaints = other.framePaints
     frameDraws = other.frameDraws
@@ -500,7 +497,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     guard publishShownComponentValues(shownComponents) else { return [:] }
     // Every input the pass does not write is the frame's, so a write since the frame (a host's)
     // shows in the next frame and never in part of one paint.
-    for (inputID, frameValue) in zip(plan.inputOnlyIDs, paintPassInputs) {
+    let canvasInputs = plan.recordings[plan.canvasInputsRecording]
+    for (inputID, frameValue) in zip(
+      canvasInputs.inputIDs, paintPassReads[plan.canvasInputsRecording])
+    {
       frameValue.store(at: inputID, in: self)
     }
     applySettleWalk(plan.shownSizeSettleWalk) { applyShownSizeStep(at: $0, of: plan) }

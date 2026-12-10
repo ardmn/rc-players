@@ -79,7 +79,7 @@ extension NativeSwiftDocumentSession {
         wroteData = true
       }
       // Re-derive dependent values so the condition reads them.
-      if wroteData { try reapplyResolutionSteps() }
+      if wroteData { try reapplyResolutionSteps(isFrameWalk: false) }
       if let condition = handler.condition {
         let result = try NativeSwiftFloatExpression.evaluate(
           condition, values: floats, opcode: NativeSwiftWireOpcode.eventAction,

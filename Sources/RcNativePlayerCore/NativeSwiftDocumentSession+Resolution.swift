@@ -46,7 +46,6 @@ extension NativeSwiftDocumentSession {
     }
     if runsDocument, advanceParticles(timeSeconds: timeSeconds) { try reapplyResolutionSteps() }
     lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != ValueTables(of: self) } ?? false
-    paintPassInputs = document.componentPaintPlan.inputOnlyIDs.map { TableValues(of: $0, in: self) }
     paintAtLaidOutSizes()
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
   }
@@ -63,27 +62,35 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Every step again at the same instant, without `beginFrame`, as Kotlin's settle pass does.
-  func reapplyResolutionSteps(resolveAnimatedValues: Bool = true) throws {
-    try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues) { throw $0 }
+  /// Every step again at the same instant, without `beginFrame`, as Kotlin's settle pass does. A
+  /// walk outside a frame leaves the frame's paint recordings alone.
+  func reapplyResolutionSteps(resolveAnimatedValues: Bool = true, isFrameWalk: Bool = true) throws {
+    try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues, records: isFrameWalk) {
+      throw $0
+    }
   }
 
   /// Every step once in wire order but canvas draws and `PaintData`, which `paintAtLaidOutSizes`
-  /// resolves; each recorded plan step's operands recorded for `paintCommands`.
+  /// resolves, taking the paint plan's `recordings` for `paintCommands`.
   private func applyResolutionSteps(
-    resolveAnimatedValues: Bool, onFailure: (any Error) throws -> Void
+    resolveAnimatedValues: Bool, records: Bool = true, onFailure: (any Error) throws -> Void
   ) rethrows {
-    let recordings = document.componentPaintPlan.recordings
+    let recordings = records ? document.componentPaintPlan.recordings : []
     var nextRecording = 0
     let paintsAfterTheWalk = !document.drawsAtRoot
     // Indices into a local array: a `for in` copies each step, 10% of a 1000-step walk.
     let steps = document.resolutionSteps
-    for index in steps.indices {
-      if nextRecording < recordings.count, recordings[nextRecording].stepIndex == index {
-        paintPlanReads[nextRecording] = recordings[nextRecording].inputIDs
-          .map { TableValues(of: $0, in: self) }
-        nextRecording += 1
+    func record(at index: Int) {
+      guard nextRecording < recordings.count, recordings[nextRecording].stepIndex == index else {
+        return
       }
+      paintPassReads[nextRecording] = recordings[nextRecording].inputIDs
+        .map { TableValues(of: $0, in: self) }
+      nextRecording += 1
+    }
+    defer { record(at: steps.count) }
+    for index in steps.indices {
+      record(at: index)
       if paintsAfterTheWalk, steps[index].isCanvasRead { continue }
       do {
         try applyStep(steps[index], resolveAnimatedValues: resolveAnimatedValues)
@@ -120,12 +127,12 @@ extension NativeSwiftDocumentSession {
   /// `plan`'s shown-size step at `shownOrdinal`, reading the operands the frame recorded for it.
   func applyShownSizeStep(at shownOrdinal: Int, of plan: ParsedComponentPaintPlan) {
     let step = plan.shownSizeSteps[shownOrdinal]
-    guard let recording = plan.recordingIndices[shownOrdinal] else {
+    guard let recording = plan.shownSizeRecordings[shownOrdinal] else {
       applyPaintStep(step)
       return
     }
     applyPaintStep(
-      step, reading: paintPlanReads[recording], at: plan.recordings[recording].inputIDs)
+      step, reading: paintPassReads[recording], at: plan.recordings[recording].inputIDs)
   }
 
   /// A step of a paint pass, animations held still. A throw keeps the laid-out value: the frame ran

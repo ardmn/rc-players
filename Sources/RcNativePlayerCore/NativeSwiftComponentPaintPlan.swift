@@ -11,13 +11,13 @@ final class ParsedComponentPaintPlan {
   /// of canvases outside `nodes`, and the steps writing an id that both a ComponentValue reaches
   /// and a canvas reads, which AndroidX reruns as dirty (CoreDocument.java:2298-2308).
   let shownSizeSteps: [ParsedResolutionStep]
-  /// The ids the canvas operations among `shownSizeSteps` read and no pass step writes:
-  /// `paintCommands` reads the frame's.
-  let inputOnlyIDs: [Int]
-  /// The `shownSizeSteps` outside canvases, ascending, and the inputs each reads that no pass step
-  /// writes: the frame's walk records those where the step reads them, and `paintCommands` reads
-  /// the records, so the step sees the operands it saw in the frame.
-  let recordings: [(stepIndex: Int, shownOrdinal: Int, inputIDs: [Int])]
+  /// The inputs no pass step writes, which the frame's walk records for `paintCommands`, in walk
+  /// order: each `shownSizeSteps` step outside canvases reads them where it stands, and the last,
+  /// at `canvasInputsRecording`, holds what the canvas operations among them read at the walk's
+  /// end, so the pass paints with the frame's operands, never a host write since.
+  let recordings: [(stepIndex: Int, inputIDs: [Int])]
+  /// The recording the walk takes after its last step.
+  var canvasInputsRecording: Int { recordings.count - 1 }
   /// The canvases whose commands read a reached value.
   let nodes: [ParsedNode]
   /// The component ids of `nodes`.
@@ -28,8 +28,8 @@ final class ParsedComponentPaintPlan {
   /// The `shownSizeSteps` `paintCommands` runs first, so a chain of forward reads shows its value
   /// at this frame's size (R40: AndroidX's one-frame lag is not copied).
   let shownSizeSettleWalk: ParsedDependencyOrderWalk
-  /// Each of `shownSizeSteps`' position in `recordings`, nil for a step without one.
-  let recordingIndices: [Int?]
+  /// Each of `shownSizeSteps`' position in `recordings`, nil for a canvas operation.
+  let shownSizeRecordings: [Int?]
 
   /// The pass over `steps`, of which those `isInCanvas` are canvas operations; `canvases`, whose
   /// commands read `canvasInputIDs`, read ids `reached` from the ComponentValues. O(steps + reads).
@@ -62,19 +62,17 @@ final class ParsedComponentPaintPlan {
     func unwrittenInputs(_ index: Int) -> Set<Int> {
       Set(graph.inputIDs[index]).subtracting(written)
     }
-    inputOnlyIDs = Array(
-      shownSizeIndices.lazy.filter { isInCanvas[$0] }
-        .reduce(into: Set<Int>()) { $0.formUnion(unwrittenInputs($1)) })
-    let recordings = shownSizeIndices.indices.compactMap {
-      shownOrdinal -> (stepIndex: Int, shownOrdinal: Int, inputIDs: [Int])? in
-      let index = shownSizeIndices[shownOrdinal]
-      return isInCanvas[index] ? nil : (index, shownOrdinal, Array(unwrittenInputs(index)))
+    let canvasInputIDs = shownSizeIndices.lazy.filter { isInCanvas[$0] }
+      .reduce(into: Set<Int>()) { $0.formUnion(unwrittenInputs($1)) }
+    var recordings: [(stepIndex: Int, inputIDs: [Int])] = []
+    shownSizeRecordings = shownSizeIndices.map { index in
+      guard !isInCanvas[index] else { return nil }
+      recordings.append((index, Array(unwrittenInputs(index))))
+      return recordings.count - 1
     }
+    recordings.append((allSteps.count, Array(canvasInputIDs)))
     self.recordings = recordings
-    writtenIDs = Array(written.union(inputOnlyIDs).union(recordings.lazy.flatMap(\.inputIDs)))
-    recordingIndices = recordings.indices.reduce(
-      into: [Int?](repeating: nil, count: shownSizeIndices.count)
-    ) { $0[recordings[$1].shownOrdinal] = $1 }
+    writtenIDs = Array(written.union(recordings.lazy.flatMap(\.inputIDs)))
     shownSizeSettleWalk = graph.settleWalk(of: shownSizeIndices)
   }
 }
