@@ -49,6 +49,18 @@ extension NativeSwiftDocumentSession {
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
   }
 
+  /// AndroidX's load-time DATA pass (eea249910d72 CoreDocument.java:1596-1621): every step once in
+  /// wire order except paint operations, which do nothing outside PAINT mode
+  /// (PaintOperation.java:33). A step that fails keeps its value, as the first frame reruns it.
+  func applyDataPass() {
+    for step in document.resolutionSteps {
+      switch step {
+      case .draw, .paintData, .imageSize, .colorAttribute, .timeAttribute: continue
+      default: try? applyStep(step, resolveAnimatedValues: false)
+      }
+    }
+  }
+
   /// Every step again at the same instant, without `beginFrame`, as Kotlin's settle pass does.
   func reapplyResolutionSteps(resolveAnimatedValues: Bool = true) throws {
     try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues) { throw $0 }

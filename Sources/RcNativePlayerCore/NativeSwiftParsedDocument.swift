@@ -310,6 +310,8 @@ struct ParsedDocument {
   let layoutReadsComponentValues: Bool
   /// What `paintCommands` reruns and repaints when a component shows another size.
   let componentPaintPlan: ParsedComponentPaintPlan
+  /// Whether the document draws at its top level, with no root layout.
+  let drawsAtRoot: Bool
 }
 
 struct ParsedDynamicFloatList {

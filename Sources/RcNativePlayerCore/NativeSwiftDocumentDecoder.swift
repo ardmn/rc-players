@@ -3385,7 +3385,7 @@ enum NativeSwiftDocumentDecoder {
       paintDataStepCount: paintDataStepCount, drawStepCount: paintDataOrdinalByDraw.count,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(where: componentValueIDs.contains),
-      componentPaintPlan: componentPaintPlan)
+      componentPaintPlan: componentPaintPlan, drawsAtRoot: implicitCanvasRoot != nil)
   }
 
   private static func currentNode(_ stack: [ParsedNode], input: WireReader) throws -> ParsedNode {

@@ -144,6 +144,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     (claimedSystemIDs, documentClaimedSystemIDs) = (claimed, claimed)
     // As `RcPlayerState`'s init: input before the first frame must see the clock and density.
     beginFrame(timeSeconds: 0, wallClock: nil)
+    if document.drawsAtRoot { applyDataPass() }
   }
 
   /// What a component value holds before its first layout: AndroidX loads 1 in DATA mode
