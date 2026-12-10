@@ -708,9 +708,7 @@ import Testing
   /// A canvas in a layout whose run action steps the counter, then draws the counter's text and
   /// a rect as wide as the counter.
   static func counterTextDocument(_ placement: CounterTextPlacement) -> Data {
-    let counterText = { (document: Writer) in
-      document.textFromFloat(counterTextID, .variable(counterID))
-    }
+    let counterText: (Writer) -> Void = { $0.textFromFloat(counterTextID, .variable(counterID)) }
     return Matrix.layoutDocument(
       prelude: { document in
         counter(document)
