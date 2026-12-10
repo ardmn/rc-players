@@ -96,7 +96,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// The frame instant `RUN_ACTION` steps last ran at, so that resolving one frame twice (a
   /// snapshot and a probe) runs them once and their effects reach the host once.
   var lastRunActionFrameTime: TimeInterval?
-  /// Whether `RUN_ACTION` steps run: only during the first resolution of a host's frame instant.
+  /// Whether `RUN_ACTION` steps run: in the first resolution of a host's frame instant and its
+  /// paint passes, never in an event's walk.
   var runsFrameActions = false
   /// What each of `document.runActions` wrote over, as it was before the action's first run this
   /// frame; nil until a run of it finishes.
