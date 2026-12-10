@@ -49,6 +49,8 @@ import Testing
   /// What a `<name>.result` file holds for a cell that matches AndroidX on every frame.
   static let matchResult = "match"
   private static let millisecondsPerSecond: Double = 1_000
+  /// How many frames the golden probe paints a document (CanvasGoldenProbe.PAINTS).
+  static let goldenPaintCount = 28
   private static let strokeWidthIndex = 4
 
   /// The goldens of every writer kind, by cell name.
@@ -461,20 +463,35 @@ import Testing
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     for cell in Matrix.cells {
       try Matrix.document(cell).write(to: directory.appendingPathComponent("\(cell.name).rc"))
-      let lines = Matrix.eventFrames.flatMap { frame in
-        Matrix.events(of: cell, beforeFrame: frame).map { event in
-          switch event {
-          case .write(let written): "\(frame) write \(written)"
-          case .click: "\(frame) click"
-          }
-        }
+      let events = Self.eventsFile(frames: Matrix.eventFrames) {
+        Matrix.events(of: cell, beforeFrame: $0)
       }
-      let events = lines.map { $0 + "\n" }.joined()
       try Data(events.utf8).write(to: directory.appendingPathComponent("\(cell.name).events"))
     }
     for (name, shape) in CanvasAndroidXShapes.documents {
       try shape.write(to: directory.appendingPathComponent("\(name).rc"))
+      let events = Self.eventsFile(frames: Array(1...Self.goldenPaintCount)) {
+        CanvasAndroidXShapes.hostEvents(name, beforeFrame: $0)
+      }
+      if !events.isEmpty {
+        try Data(events.utf8).write(to: directory.appendingPathComponent("\(name).events"))
+      }
     }
+  }
+
+  /// The golden probe's `<name>.events` text: a line `<frame> write <value>` or `<frame> click`
+  /// for each of `events(frame)` over `frames`.
+  static func eventsFile(
+    frames: [Int], _ events: (Int) -> [Matrix.HostEvent]
+  ) -> String {
+    frames.flatMap { frame in
+      events(frame).map { event in
+        switch event {
+        case .write(let written): "\(frame) write \(written)\n"
+        case .click: "\(frame) click\n"
+        }
+      }
+    }.joined()
   }
 }
 

@@ -14,12 +14,49 @@ enum CanvasAndroidXShapes {
   /// A root running an action that writes a value another value, declared before it, reads.
   static let runActionDerivedValue = "shape-runActionDerivedValue"
 
+  /// A root running `counter := counter + 1` each frame.
+  static let runActionCounter = "shape-runActionCounter"
+
+  /// A clicked box whose click writes a value a run action also writes each frame.
+  static let clickBesideRunAction = "shape-clickBesideRunAction"
+
+  /// A root whose run action copies an expression of a host-written named value.
+  static let runActionReadingAHostValue = "shape-runActionReadingAHostValue"
+
+  /// A root whose run action evaluates an expression id that holds none, then steps a counter.
+  static let runActionWithAMissingExpression = "shape-runActionWithAMissingExpression"
+
+  /// A root whose run action sends a host action, then steps a counter.
+  static let runActionWithAHostAction = "shape-runActionWithAHostAction"
+
   /// Each shape's document, by name.
   static var documents: [String: Data] {
     [
       selfAppendingTextInLayout: NativeSwiftComponentPaintTests.selfAppendingTextDocument,
       runActionDerivedValue: NativeSwiftActionResolutionTests.runActionDerivedValueDocument,
+      runActionCounter: RunActionSpec.runActionCounterDocument,
+      clickBesideRunAction: RunActionSpec.clickBesideRunActionDocument,
+      runActionReadingAHostValue: RunActionSpec.runActionReadingAHostValueDocument,
+      runActionWithAMissingExpression: RunActionSpec.runActionWithAMissingExpressionDocument,
+      runActionWithAHostAction: RunActionSpec.runActionWithAHostActionDocument,
     ]
+  }
+
+  private typealias RunActionSpec = NativeSwiftRunActionSpecTests
+
+  /// The host events before `frame`'s paint in the shape `name`: the matrix's host writes, or a
+  /// click before each of `RunActionSpec.clickFrames`.
+  static func hostEvents(
+    _ name: String, beforeFrame frame: Int
+  ) -> [CanvasWireOrderMatrix.HostEvent] {
+    switch name {
+    case clickBesideRunAction:
+      RunActionSpec.clickFrames.contains(frame) ? [.click] : []
+    case runActionReadingAHostValue:
+      zip(CanvasWireOrderMatrix.eventFrames, CanvasWireOrderMatrix.hostWrites)
+        .filter { $0.0 == frame }.map { .write($0.1) }
+    default: []
+    }
   }
 
   static let goldens: Result<[String: GoldenDocument], any Error> = Result {
