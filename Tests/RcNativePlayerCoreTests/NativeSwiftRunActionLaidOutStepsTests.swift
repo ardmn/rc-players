@@ -9,6 +9,7 @@ import Testing
   typealias Shapes = CanvasAndroidXShapes
   typealias Matrix = CanvasWireOrderMatrix
   typealias RunActionSpec = NativeSwiftRunActionSpecTests
+  typealias Differential = NativeSwiftCanvasAndroidXDifferentialTests
 
   // MARK: A step before the canvas reading a canvas write
 
@@ -86,6 +87,51 @@ import Testing
     #expect(!shownFrames.isEmpty)
     #expect(shownFrames.map { swift[$0].texts } == shownFrames.map { settled[$0].texts })
     #expect(shownFrames.map { swift[$0].rightEdges } == shownFrames.map { settled[$0].rightEdges })
+  }
+
+  /// The sum-before-the-canvas frames of `golden` through `lastFrame`, the host writing `USER:t`
+  /// before the frames `beforeTheFrame` names and before the shown paint of `beforeThePaint`'s.
+  static func sumBeforeTheCanvasFrames(
+    _ golden: Differential.GoldenDocument, through lastFrame: Int,
+    writingBeforeTheFrame beforeTheFrame: [Int: Float], beforeThePaint: [Int: Float] = [:]
+  ) throws -> [RunActionSpec.DrawnFrame] {
+    let session = try NativeSwiftDocumentSession.open(
+      data: canvasWriteReadDocument(.beforeTheCanvas))
+    return try golden.paints.prefix { $0.frame <= lastFrame }.map { paint in
+      let timeSeconds = Differential.seconds(of: paint)
+      let write = { (written: Float?) in
+        _ = try written.map { try Shapes.apply(.write($0), to: session, timeSeconds: timeSeconds) }
+      }
+      try write(beforeTheFrame[paint.frame])
+      let commands = try Differential.frameCommands(session, paint, timeSeconds: timeSeconds) {
+        try write(beforeThePaint[paint.frame])
+      }
+      return RunActionSpec.DrawnFrame(commands: commands, hostSaw: [])
+    }
+  }
+
+  /// A host write after the frame shows from the next frame: the shown paint before it draws the
+  /// frame's values, as without the write (decided 2026-12-10, as the component paint tests pin).
+  @Test func aHostWriteAfterTheFrameReachesTheSumBeforeTheCanvasFromTheNextFrame() throws {
+    let golden = try Shapes.golden(SumPlacement.beforeTheCanvas.shape)
+    let writeFrame = Matrix.eventFrames[1]
+    let nextFrame = writeFrame + 1
+    let written = Matrix.hostWrites[1]
+    let earlierWrite = [Matrix.eventFrames[0]: Matrix.hostWrites[0]]
+    let writeFrameIndex = try #require(golden.paints.firstIndex { $0.frame == writeFrame })
+
+    let withoutTheWrite = try Self.sumBeforeTheCanvasFrames(
+      golden, through: nextFrame, writingBeforeTheFrame: earlierWrite)
+    let writtenBeforeThePaint = try Self.sumBeforeTheCanvasFrames(
+      golden, through: nextFrame, writingBeforeTheFrame: earlierWrite,
+      beforeThePaint: [writeFrame: written])
+    let writtenBeforeTheNextFrame = try Self.sumBeforeTheCanvasFrames(
+      golden, through: nextFrame,
+      writingBeforeTheFrame: earlierWrite.merging([nextFrame: written]) { $1 })
+
+    #expect(writtenBeforeThePaint[writeFrameIndex] == withoutTheWrite[writeFrameIndex])
+    #expect(writtenBeforeThePaint.last == writtenBeforeTheNextFrame.last)
+    #expect(writtenBeforeTheNextFrame.last != withoutTheWrite.last)
   }
 
   // MARK: A paint's run action text on the next frame
