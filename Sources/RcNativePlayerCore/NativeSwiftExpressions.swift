@@ -470,6 +470,11 @@ enum NativeSwiftMatrixExpression {
     return payload
   }
 
+  /// Whether `expression` reads a variable, not only literals and operators.
+  static func readsValues(_ expression: ParsedMatrixExpression) -> Bool {
+    expression.words.contains { referenceID(word: $0) != nil }
+  }
+
   static func evaluate4x4(_ expression: ParsedMatrixExpression, values: [Int: Float]) -> [Float]? {
     var matrices = [[Float]](repeating: identity, count: 10)
     var index = 0

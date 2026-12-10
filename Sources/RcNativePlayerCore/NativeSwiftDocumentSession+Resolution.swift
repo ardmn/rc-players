@@ -82,6 +82,10 @@ extension NativeSwiftDocumentSession {
   ) rethrows {
     let paintPlanStepIndices = document.componentPaintPlan.stepIndices
     var planOrdinal = 0
+    // Out of the session for the walk, so a step writes it without an exclusive access each.
+    var results = CanvasStepResults(paintCount: 0, drawCount: 0)
+    swap(&results, &canvasResults)
+    defer { swap(&results, &canvasResults) }
     // Indices, not `for step in` or `enumerated()`: both copy each step, 8% slower on 1000 steps.
     for index in stepIndices {
       while planOrdinal < paintPlanStepIndices.count, paintPlanStepIndices[planOrdinal] < index {
@@ -93,7 +97,9 @@ extension NativeSwiftDocumentSession {
         planOrdinal += 1
       }
       do {
-        try applyStep(document.resolutionSteps[index], resolveAnimatedValues: resolveAnimatedValues)
+        try applyStep(
+          document.resolutionSteps[index], resolveAnimatedValues: resolveAnimatedValues,
+          canvasResults: &results)
       } catch {
         try onFailure(error)
       }
@@ -174,7 +180,11 @@ extension NativeSwiftDocumentSession {
 
   /// `RcPlayerState.applyContentStateOperation`, except that a missing lookup target keeps the
   /// output and a text index clamps (Kotlin refuses both), and `THEME` markers scope nothing.
-  func applyStep(_ step: ParsedResolutionStep, resolveAnimatedValues: Bool = true) throws {
+  /// PaintData and draw steps write `canvasResults`.
+  func applyStep(
+    _ step: ParsedResolutionStep, resolveAnimatedValues: Bool = true,
+    canvasResults results: inout CanvasStepResults
+  ) throws {
     switch step {
     case .floatExpression(let expression):
       try applyFloatExpression(expression, resolveAnimatedValues: resolveAnimatedValues)
@@ -209,8 +219,8 @@ extension NativeSwiftDocumentSession {
     case .matrixVectorMath(let operation):
       applyMatrixVectorMath(operation)
     case .paintData(let step):
-      positionedPaints[step.ordinal] = Result {
-        guard var paint = try step.previous.flatMap({ positionedPaints[$0] })?.get() else {
+      results.paints[step.ordinal] = Result {
+        guard var paint = try step.previous.flatMap({ results.paints[$0] })?.get() else {
           return step.paint
         }
         try ParsedPaint.apply(bundle: step.words, to: &paint, offset: step.offset)
@@ -222,8 +232,10 @@ extension NativeSwiftDocumentSession {
     case .constant(let constant):
       applyCanvasConstant(constant)
     case .draw(let draw):
-      positionedDraws[draw.ordinal] = Result {
-        try resolvedDrawCommand(draw.node.commands[draw.command], values: floats, colors: colors)
+      results.draws[draw.ordinal] = Result {
+        try resolvedDrawCommand(
+          draw.node.commands[draw.commandIndex], values: floats, colors: colors,
+          paints: results.paints)
       }
     }
   }
@@ -255,8 +267,10 @@ extension NativeSwiftDocumentSession {
   /// A step of `paintCommands`' pass, animations held still. A throw keeps the laid-out value: the
   /// frame ran the step without one (`resolveFrame` rethrows a rerun's), so the shown size caused
   /// it, as Swift refuses a non-finite result AndroidX stores.
-  func applyStepAtShownSizes(_ step: ParsedResolutionStep) {
-    try? applyStep(step, resolveAnimatedValues: false)
+  func applyStepAtShownSizes(
+    _ step: ParsedResolutionStep, canvasResults: inout CanvasStepResults
+  ) {
+    try? applyStep(step, resolveAnimatedValues: false, canvasResults: &canvasResults)
   }
 
   /// The value `expression` gives now, eased by its animation when it has one. Without
@@ -413,8 +427,7 @@ extension NativeSwiftDocumentSession {
       else { return }
       setInteger(integerID, constantValue)
     case .color(let colorID, let argb):
-      guard !hostSetColors.contains(colorID) else { return }
-      colors[colorID] = argb
+      setColor(colorID, argb)
     case .text(let textID, let text):
       guard !writtenIntegerAndTextIDs.contains(textID), textOverrides[textID] == nil else { return }
       writeText(textID: textID, text: text)

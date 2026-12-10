@@ -180,6 +180,8 @@ enum NativeSwiftDocumentDecoder {
     var dataMaps: [Int: [String: (type: Int, valueID: Int)]] = [:]
     var matrixConstants: [Int: NativeSwiftMatrixSnapshot] = [:]
     var matrixExpressions: [Int: ParsedMatrixExpression] = [:]
+    /// The 4x4 values of the top-level `MatrixExpression`s that read no variable, by id.
+    var loadedMatrixValues: [Int: [Float]] = [:]
     var matrixVectorMath: [ParsedMatrixVectorMath] = []
     var animationSpecs: [Int: NativeSwiftAnimationSpec] = [:]
     var animationSpecOrder: [Int] = []
@@ -247,10 +249,10 @@ enum NativeSwiftDocumentDecoder {
     /// Nodes an operation drew into while an impulse was open, with their command count before.
     var impulseDrawTargets: [(node: ParsedNode, count: Int)] = []
     var paint = ParsedPaint()
-    /// How many `PaintData` steps outside function bodies so far, and the last one.
-    var (paintDataStepCount, lastPaintDataStep): (Int, Int?) = (0, nil)
-    /// For each draw step so far, the `PaintData` step whose paint it draws with.
-    var drawStepPaintData: [Int?] = []
+    /// How many `PaintData` steps outside function bodies so far, and the last one's ordinal.
+    var (paintDataStepCount, lastPaintDataOrdinal): (Int, Int?) = (0, nil)
+    /// For each draw step so far, the ordinal of the `PaintData` step whose paint it draws with.
+    var paintDataOrdinalByDraw: [Int?] = []
     // AndroidX has two wire forms for MacroDefine: an inline byte body and a container body
     // terminated by ContainerEnd.  Retaining raw bytes lets a call execute its body with the
     // caller's current paint and layout state, rather than treating a definition as drawing work.
@@ -468,8 +470,9 @@ enum NativeSwiftDocumentDecoder {
         resolutionSteps.append(
           .draw(
             ParsedCanvasDraw(
-              ordinal: drawStepPaintData.count, node: node, command: node.commands.count)))
-        drawStepPaintData.append(lastPaintDataStep)
+              ordinal: paintDataOrdinalByDraw.count, node: node,
+              commandIndex: node.commands.count)))
+        paintDataOrdinalByDraw.append(lastPaintDataOrdinal)
       }
       if !impulseScopes.isEmpty, !impulseDrawTargets.contains(where: { $0.node === node }) {
         impulseDrawTargets.append((node: node, count: node.commands.count))
@@ -1266,8 +1269,8 @@ enum NativeSwiftDocumentDecoder {
             .paintData(
               ParsedPaintDataStep(
                 ordinal: paintDataStepCount, words: words, offset: input.offset,
-                previous: lastPaintDataStep, paint: ownPaint)))
-          lastPaintDataStep = paintDataStepCount
+                previous: lastPaintDataOrdinal, paint: ownPaint)))
+          lastPaintDataOrdinal = paintDataStepCount
           paintDataStepCount += 1
         }
       case NativeSwiftWireOpcode.dataShader:
@@ -2140,7 +2143,16 @@ enum NativeSwiftDocumentDecoder {
         let matrixWords = try (0..<count).map { _ in try input.word("matrix expression value") }
         let expression = ParsedMatrixExpression(id: matrixID, type: matrixType, words: matrixWords)
         matrixExpressions[matrixID] = expression
-        if functionScope == nil { resolutionSteps.append(.matrixExpression(expression)) }
+        if functionScope == nil {
+          // AndroidX applies a top-level matrix again only when a variable it reads changes
+          // (eea249910d72 MatrixExpression.java:89-93, CoreDocument.java:2480): of literals, once.
+          if inCanvasContent() || NativeSwiftMatrixExpression.readsValues(expression) {
+            resolutionSteps.append(.matrixExpression(expression))
+          } else {
+            loadedMatrixValues[matrixID] = NativeSwiftMatrixExpression.evaluate4x4(
+              expression, values: [:])
+          }
+        }
       case NativeSwiftWireOpcode.matrixVectorMath:
         let type = Int(try input.u16("matrix vector math type"))
         guard
@@ -3241,27 +3253,22 @@ enum NativeSwiftDocumentDecoder {
     let needsWallClockRefresh =
       references(where: discreteWallClockIDs.contains)
       || timeAttributes.contains { longConstants[$0.timeID] == nil }
-    // Which draw commands read a component-value binding is fixed by now; settle it once here
-    // rather than on every frame. The walk is iterative: the tree is up to `maximumNestingDepth`
-    // deep and decode may run on a small secondary-thread stack.
     for case .draw(let draw) in resolutionSteps {
-      draw.node.commands[draw.command].paintData = drawStepPaintData[draw.ordinal]
-    }
-    let (positionalSteps, endReadIDs) = ParsedResolutionStep.keepingPositionalDraws(
-      resolutionSteps)
-    resolutionSteps = positionalSteps
-    for case .draw(let draw) in resolutionSteps {
-      draw.node.commands[draw.command].drawStep = draw.ordinal
+      draw.node.commands[draw.commandIndex].drawStepOrdinal = draw.ordinal
+      draw.node.commands[draw.commandIndex].paintDataOrdinal = paintDataOrdinalByDraw[draw.ordinal]
     }
     let componentValueIDs = Set(componentValues.map(\.valueID))
     let stepInputIDs =
-      componentValueIDs.isEmpty && drawStepPaintData.isEmpty && paintDataStepCount == 0
+      componentValueIDs.isEmpty && paintDataOrdinalByDraw.isEmpty && paintDataStepCount == 0
       ? []
       : ParsedComponentPaintPlan.inputIDs(of: resolutionSteps, idLists: idLists, dataMaps: dataMaps)
     let paintReachedIDs = ParsedComponentPaintPlan.reachedValueIDs(
-      componentValues: componentValues, steps: resolutionSteps, stepInputIDs: stepInputIDs)
+      from: componentValueIDs, steps: resolutionSteps, stepInputIDs: stepInputIDs)
     var paintCandidates: [ParsedNode] = []
     var canvasInputIDs: Set<Int> = []
+    // Which draw commands read a component-value binding is fixed by now; settle it once here
+    // rather than on every frame. The walk is iterative: the tree is up to `maximumNestingDepth`
+    // deep and decode may run on a small secondary-thread stack.
     if !componentValueIDs.isEmpty {
       var pending = [root]
       while let node = pending.popLast() {
@@ -3318,6 +3325,7 @@ enum NativeSwiftDocumentDecoder {
       idLists: idLists, floatLists: floatLists,
       floatListUpdates: floatListUpdates, dynamicFloatLists: dynamicFloatLists,
       dataMaps: dataMaps, matrixConstants: matrixConstants, matrixExpressions: matrixExpressions,
+      loadedMatrixValues: loadedMatrixValues,
       animationSpecs: animationSpecs,
       animationSpecOrder: animationSpecOrder,
       pathIDs: pathIDs, pathTweenIDs: pathTweenIDs,
@@ -3342,8 +3350,7 @@ enum NativeSwiftDocumentDecoder {
       floatExpressionsReadForward: floatExpressionsReadForward,
       canvasSettlement: stepInputIDs.isEmpty
         ? .none
-        : ParsedCanvasSettlement(
-          steps: resolutionSteps, stepInputIDs: stepInputIDs, endReadIDs: endReadIDs),
+        : ParsedCanvasSettlement(steps: resolutionSteps, stepInputIDs: stepInputIDs),
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(where: componentValueIDs.contains),
       componentPaintPlan: ParsedComponentPaintPlan(

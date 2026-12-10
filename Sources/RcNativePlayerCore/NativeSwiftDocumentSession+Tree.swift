@@ -13,6 +13,7 @@ extension NativeSwiftDocumentSession {
       && document.particleOperations.isEmpty
       && document.runActions.isEmpty
       && document.frameEffects.isEmpty
+      && !document.canvasSettlement.hasReadCycle
       && !visibilityTracker.hasActiveTransition
       && !floatAnimationRuntimes.contains {
         !overriddenFloats.contains($0.key) && $0.value.isAnimating(at: Float(timeSeconds))
@@ -161,7 +162,8 @@ extension NativeSwiftDocumentSession {
       children: try resolvedChildren(
         of: node, values: values, colors: resolvedColors, timeSeconds: timeSeconds,
         stateBranchActive: stateBranchActive),
-      commands: try resolvedPaintCommands(of: node, values: values, colors: resolvedColors),
+      commands: try resolvedPaintCommands(
+        of: node, values: values, colors: resolvedColors, canvasResults: canvasResults),
       isClickable: node.isClickable,
       supportedGestures: node.actions.keys.sorted { $0.rawValue < $1.rawValue },
       accessibility: node.accessibility.map {
@@ -286,28 +288,33 @@ extension NativeSwiftDocumentSession {
       visibilityTransition: visibilityTransition)
   }
 
-  /// `node`'s draw commands as their draw steps resolved them, else with the frame's values and
-  /// colours, less those an impulse gates off.
+  /// `node`'s draw commands as the walk behind `canvasResults` resolved their draw steps; one
+  /// without a step (a function body's) with the frame's values and colours. Less those an
+  /// impulse gates off.
   func resolvedPaintCommands(
-    of node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32]
+    of node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32],
+    canvasResults: CanvasStepResults
   ) throws -> [NativeSwiftDrawCommandSnapshot] {
     try node.commands.compactMap { command -> NativeSwiftDrawCommandSnapshot? in
       guard impulseAllows(command.impulseGate) else { return nil }
-      if let drawStep = command.drawStep, let positioned = positionedDraws[drawStep] {
-        return try positioned.get()
+      if let ordinal = command.drawStepOrdinal, let resolved = canvasResults.draws[ordinal] {
+        return try resolved.get()
       }
-      return try resolvedDrawCommand(command, values: values, colors: resolvedColors)
+      return try resolvedDrawCommand(
+        command, values: values, colors: resolvedColors, paints: canvasResults.paints)
     }
   }
 
-  /// `command` with `values` and `colors`, drawn with the paint its `PaintData` step fixed.
+  /// `command` with `values` and `colors`, drawn with the paint its `PaintData` step fixed in
+  /// `paints`.
   func resolvedDrawCommand(
-    _ command: ParsedDrawCommand, values: [Int: Float], colors resolvedColors: [Int: UInt32]
+    _ command: ParsedDrawCommand, values: [Int: Float], colors resolvedColors: [Int: UInt32],
+    paints: [Result<ParsedPaint, any Error>?]
   ) throws -> NativeSwiftDrawCommandSnapshot {
     try command.resolve(
       values: values, integers: integers, colors: resolvedColors, texts: texts,
       matrices: document.matrixExpressions,
-      fixedPaint: command.paintData.flatMap { positionedPaints[$0] }?.get())
+      fixedPaint: command.paintDataOrdinal.flatMap { paints[$0] }?.get())
   }
 
   /// A component's `LayoutComputeOperation` with the frame's values and lists its body reads, so a

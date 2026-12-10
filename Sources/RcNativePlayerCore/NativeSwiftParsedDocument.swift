@@ -59,7 +59,7 @@ enum ParsedResolutionStep {
       case .float, .integer: body(constant.valueID, true)
       case .color, .text: body(constant.valueID, false)
       }
-    // Their results are the session's `positionedPaints` and `positionedDraws`, not values.
+    // Their results are a walk's `CanvasStepResults`, not values.
     case .paintData, .draw: break
     }
   }
@@ -116,7 +116,7 @@ enum ParsedResolutionStep {
       body(operation.matrixID)
     case .matrixExpression(let expression): words(expression.words)
     case .paintData(let step): step.paint.forEachReference(body)
-    case .draw(let draw): draw.node.commands[draw.command].forEachDrawInput(body)
+    case .draw(let draw): draw.node.commands[draw.commandIndex].forEachDrawInput(body)
     // A time attribute reads longs and the clock, which no step writes.
     case .colorTheme, .imageSize, .timeAttribute, .constant: break
     }
@@ -189,6 +189,8 @@ struct ParsedDocument {
   let dataMaps: [Int: [String: (type: Int, valueID: Int)]]
   let matrixConstants: [Int: NativeSwiftMatrixSnapshot]
   let matrixExpressions: [Int: ParsedMatrixExpression]
+  /// The 4x4 values of the top-level `MatrixExpression`s that read no variable, loaded once.
+  let loadedMatrixValues: [Int: [Float]]
   let animationSpecs: [Int: NativeSwiftAnimationSpec]
   let animationSpecOrder: [Int]
   let pathIDs: Set<Int>
@@ -519,11 +521,11 @@ struct ParsedDrawCommand {
   /// the whole document has decoded, so the decoder settles it then with
   /// `markComponentGeometry(_:)` rather than every frame rebuilding the set and the word list.
   private(set) var usesComponentGeometry = false
-  /// The ordinal of its `ParsedResolutionStep.draw`, nil when it has none; set at decode end.
-  var drawStep: Int?
+  /// The ordinal of its `ParsedResolutionStep.draw`, nil in a function body; set at decode end.
+  var drawStepOrdinal: Int?
   /// The ordinal of the `PaintData` step whose paint it draws with, nil for the paint in place
   /// (in a function body, or before any); set at decode end.
-  var paintData: Int?
+  var paintDataOrdinal: Int?
   let kind: Int
   let words: [UInt32]
   /// Literal geometry never depends on a frame's expression table. Keeping the decoded floats

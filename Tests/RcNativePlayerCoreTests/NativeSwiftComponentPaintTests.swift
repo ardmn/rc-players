@@ -295,7 +295,7 @@ import Testing
           }
         },
         canvas: { $0.drawRect(widthFrom: Self.boxWidthID) }
-      ).document.componentPaintPlan.steps.count
+      ).document.componentPaintPlan.steps.filter { !$0.isCanvasRead }.count
     }
 
     #expect(replayedSteps == [0, 0])
@@ -438,6 +438,64 @@ import Testing
 
     #expect(Self.rectWidths(paint) == [assigned, sharedOutput])
     #expect(paint == (try Self.fullResolutionPaint(session)))
+  }
+
+  /// A host write after the frame reaches every reader of the next paint, the PaintData's stroke
+  /// width and the rect alike: AndroidX's next paint re-reads its one state in every operation
+  /// (CanvasLayout.java:214-229@eea249910d72).
+  @Test func aHostWriteAfterTheFrameReachesEveryReaderOfTheShownPaint() throws {
+    let hostValueID = 91
+    let (initialHostValue, writtenHostValue): (Float, Float) = (3, 13)
+    let session = try Self.laidOutSession(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.floatConstant(hostValueID, initialHostValue)
+      },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: Self.boxWidthID)
+        canvas.paintValues([
+          NativeSwiftPaintCommand.strokeWidth, FloatWord.variable(hostValueID).wireWord,
+        ])
+        canvas.drawRect(widthFrom: hostValueID)
+      })
+    #expect(session.setFloat(writtenHostValue, forID: hostValueID))
+
+    let paint = try Self.shownPaint(session)
+
+    #expect(Self.rectWidths(paint) == [Self.shownWidth, writtenHostValue])
+    #expect(paint.last?.strokeWidth == writtenHostValue)
+  }
+
+  /// A text appending to itself runs once per frame, beside a forward read that settles: AndroidX
+  /// runs each operation once per pass (CanvasLayout.java:227@eea249910d72), and a frame starts
+  /// from the document's texts (Kotlin `RcPlayerState.beginFrame`), so a frame that measures
+  /// nothing new shows one append.
+  @Test func aTextAppendingToItselfAppendsOncePerFrame() throws {
+    let (appendedID, suffixID, forwardID) = (92, 93, 94)
+    let suffix = "x"
+    let laidOut = try Self.laidOut(
+      values: { document in
+        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
+        document.text(id: appendedID, "")
+        document.text(id: suffixID, suffix)
+      },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: forwardID)
+        canvas.floatExpression(forwardID, [.variable(Self.boxWidthID)])
+        canvas.textMerge(into: appendedID, appendedID, suffixID)
+        canvas.drawText(appendedID)
+      })
+    let nextFrameSeconds: TimeInterval = 1
+
+    let snapshot = try laidOut.session.snapshot(
+      timeSeconds: nextFrameSeconds, measuredComponents: [Self.boxID: Self.laidOut])
+
+    let commands = try #require(
+      snapshot.root.children.first { $0.componentID == Self.canvasID }
+    ).commands
+
+    #expect(commands.compactMap(\.text) == [suffix])
+    #expect(Self.rectWidths(commands) == [Self.laidOut.width])
   }
 
   @Test func aScrollReleaseLeavesAnAnimatedFloatAsTheFrameShowedIt() throws {
