@@ -359,7 +359,8 @@ import Testing
     ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
       document.u8(NativeSwiftWireOpcode.dataSound).int(soundID).int(soundBytes.count)
         .raw(soundBytes)
-      document.componentWidth(of: SizeAnimationPaintSpec.boxID, into: SizeAnimationPaintSpec.widthID)
+      document.componentWidth(
+        of: SizeAnimationPaintSpec.boxID, into: SizeAnimationPaintSpec.widthID)
       document.floatExpression(
         quotientID,
         [
