@@ -20,7 +20,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// (`RcPlayerState.beginFrame`). Written only in this file: the initialisers and `writeText`.
   private(set) var texts: [Int: String]
   /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
-  /// Written only through `overrideText(textID:text:)`.
+  /// Written only through `overrideText(textID:text:)` and given back by `PaintScratch`.
   private(set) var textOverrides: [Int: String] = [:]
   /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
   private var textIDsWrittenSinceFrameStart: Set<Int> = []
@@ -492,7 +492,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
 
-    let scratch = PaintScratch(capturing: self, plan: plan)
+    let scratch = PaintScratch(capturing: self, plan: plan, keepingFramePaints: true)
     defer { scratch.restore(into: self) }
     guard publishShownComponentValues(shownComponents) else { return [:] }
     // Every input the pass does not write is the frame's, so a write since the frame (a host's)
@@ -733,21 +733,31 @@ extension NativeSwiftDocumentSession {
 extension NativeSwiftDocumentSession {
   /// What a paint pass writes and gives back so a paint never feeds the next frame: the value
   /// tables at the plan's written and input ids (not whole tables, which a write would copy), the
-  /// texts written since the frame started, the claimed system ids and the settling scrolls.
+  /// texts written since the frame started and their overrides, the claimed system ids, the
+  /// settling scrolls and, for a pass at shown sizes, the frame's fixed paints.
   struct PaintScratch {
     private let writtenIDs: [Int]
     private let laidOutValues: [TableValues]
     private let textIDsWrittenSinceFrameStart: Set<Int>
+    private let textOverrides: [Int: String]
     private let claimedSystemIDs: Set<Int>
     private let scrollSettles: NativeSwiftSettlingScrolls
+    /// The frame's `framePaints`, nil for the frame's own paint, whose fixed paints are its result.
+    private let framePaints: [Result<ParsedPaint, any Error>?]?
 
-    /// The state of `session` that a paint pass of `plan` can change.
-    init(capturing session: NativeSwiftDocumentSession, plan: ParsedComponentPaintPlan) {
+    /// The state of `session` that a paint pass of `plan` can change; `keepingFramePaints` for a
+    /// pass whose fixed paints must not outlive it.
+    init(
+      capturing session: NativeSwiftDocumentSession, plan: ParsedComponentPaintPlan,
+      keepingFramePaints: Bool
+    ) {
       writtenIDs = plan.writtenIDs
       laidOutValues = writtenIDs.map { TableValues(of: $0, in: session) }
       textIDsWrittenSinceFrameStart = session.textIDsWrittenSinceFrameStart
+      textOverrides = session.textOverrides
       claimedSystemIDs = session.claimedSystemIDs
       scrollSettles = session.scrollSettles
+      framePaints = keepingFramePaints ? session.framePaints : nil
     }
 
     /// Gives `session` back the captured state.
@@ -756,8 +766,10 @@ extension NativeSwiftDocumentSession {
         laidOut.store(at: valueID, in: session)
       }
       session.textIDsWrittenSinceFrameStart = textIDsWrittenSinceFrameStart
+      session.textOverrides = textOverrides
       session.claimedSystemIDs = claimedSystemIDs
       session.scrollSettles = scrollSettles
+      if let framePaints { session.framePaints = framePaints }
     }
   }
 
