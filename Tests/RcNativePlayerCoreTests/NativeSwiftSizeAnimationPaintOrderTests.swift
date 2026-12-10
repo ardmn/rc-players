@@ -18,7 +18,7 @@ import Testing
   enum Step: Equatable, CustomStringConvertible {
     /// register = width * scale + offset
     case writeFromWidth(register: Int, scale: Float, offset: Float)
-    /// register = source + offset, where `source` was written earlier in the same paint.
+    /// register = source + offset; `source` may be written later in the canvas: a forward chain.
     case writeFromRegister(register: Int, source: Int, offset: Float)
     /// register = constant: a writer independent of the size.
     case writeConstant(register: Int, constant: Float)
@@ -108,6 +108,12 @@ import Testing
   /// The float registers a program uses, and each one's value before any canvas writes it.
   private static let registerIDs = [300, 301]
   private static let initialRegisterValues: [Float] = [1_000, 2_000]
+  /// A third float register, so a chain of forward writes can be three long, and every float
+  /// register with its value before any canvas writes it.
+  private static let chainRegisterID = 302
+  private static let initialChainValue: Float = 3_000
+  private static let initialFloats = Array(
+    zip(registerIDs + [chainRegisterID], initialRegisterValues + [initialChainValue]))
   private static let offsets: [Float] = [0.5, 1]
   private static let constants: [Float] = [7]
   private static let doubleScale: Float = 2
@@ -181,6 +187,17 @@ import Testing
     .drawTextRegister,
   ]
 
+  /// The steps chain programs are made of: a read of the first register, each register written
+  /// from the next, the last from the width, and a write closing a cycle.
+  private static let chainAlphabet: [Step] = [
+    .read(register: registerIDs[0]),
+    .writeFromRegister(register: registerIDs[0], source: registerIDs[1], offset: offsets[0]),
+    .writeFromRegister(register: registerIDs[1], source: chainRegisterID, offset: offsets[1]),
+    .writeFromWidth(register: chainRegisterID, scale: 1, offset: offsets[0]),
+    .writeFromWidth(register: registerIDs[1], scale: doubleScale, offset: offsets[1]),
+    .writeFromRegister(register: registerIDs[1], source: registerIDs[0], offset: offsets[1]),
+  ]
+
   /// The steps paint-field programs are made of: a float and a colour, each written two ways,
   /// a `PaintData` reading each, and a draw reading the float.
   private static let paintFieldAlphabet: [Step] = [
@@ -203,21 +220,15 @@ import Testing
     .read(register: shaderInputRegisterID),
   ]
 
-  /// Whether `program` draws something, reads a register through another only after that one
-  /// was written in the same paint, computes the shader matrix before a shader paint, and runs
-  /// each of its `PaintData` before every rect: so a steady shown width gives steady values.
+  /// Whether `program` draws something, settles under repeated layout passes (no cycle of
+  /// writes), computes the shader matrix before a shader paint, and runs each of its `PaintData`
+  /// before every rect: so a steady shown width gives steady values.
   static func isSteady(_ program: [Step]) -> Bool {
     let paintSteps = program.filter(\.paints)
-    var written: Set<Int> = []
     var applied: [Step] = []
     var computedShaderMatrix = false
     for step in program {
       switch step {
-      case .writeFromRegister(let register, let source, _):
-        guard written.contains(source) else { return false }
-        written.insert(register)
-      case .writeFromWidth(let register, _, _), .writeConstant(let register, _):
-        written.insert(register)
       case .computeShaderMatrix: computedShaderMatrix = true
       case .paintWithShaderMatrix:
         guard computedShaderMatrix else { return false }
@@ -227,7 +238,7 @@ import Testing
       default: continue
       }
     }
-    return program.contains(where: \.draws)
+    return program.contains(where: \.draws) && settledLayoutVariables(program) != nil
   }
 
   /// Every steady program of 1 to `longest` steps over `alphabet`.
@@ -241,12 +252,13 @@ import Testing
 
   static let floatPrograms = programs(over: floatAlphabet)
   static let mixedPrograms = programs(over: mixedAlphabet)
+  static let chainPrograms = programs(over: chainAlphabet)
   static let paintFieldPrograms = programs(over: paintFieldAlphabet, longest: longestPaintProgram)
   static let shaderPrograms = programs(over: shaderAlphabet, longest: longestPaintProgram)
 
   /// What the variables hold between steps, as AndroidX's `RemoteComposeState` keeps them.
-  struct Variables {
-    var floats = Dictionary(uniqueKeysWithValues: zip(registerIDs, initialRegisterValues))
+  struct Variables: Equatable {
+    var floats = Dictionary(uniqueKeysWithValues: initialFloats)
     var color = initialColor
     var text = initialText
     var pathIndex = initialPathIndex
@@ -299,13 +311,29 @@ import Testing
     return drawn
   }
 
-  /// What AndroidX draws on a frame showing `width`: the layout pass at the laid-out width runs the
-  /// canvas first (remote-core run at eea249910d72: a read before its writer draws laid-out w + 0.5
-  /// on every animated frame), then the frame's paint at `width`.
+  /// What a frame showing `width` draws: the layout passes at the laid-out width settle the canvas
+  /// first (remote-core run at eea249910d72: a read before its writer draws laid-out w + 0.5 on
+  /// every animated frame), then the frame's paint at `width`.
   static func steadyAndroidXPaint(_ program: [Step], width: Float) -> [Drawn] {
-    var variables = Variables()
-    _ = androidXPaint(program, width: Spec.laidOutWidth, variables: &variables)
+    guard var variables = settledLayoutVariables(program) else {
+      Issue.record("\(program) never settles")
+      return []
+    }
+
     return androidXPaint(program, width: width, variables: &variables)
+  }
+
+  /// The variables once layout passes at the laid-out width stop changing them, nil for a cycle.
+  /// One pass for a single forward write; a longer chain settles in more, where AndroidX lags a
+  /// frame instead: an R40 deviation (scratchpad/axprobe/out-chain-rest.txt, out-chain-resize.txt).
+  static func settledLayoutVariables(_ program: [Step]) -> Variables? {
+    var variables = Variables()
+    for _ in 0...program.count {
+      let beforePass = variables
+      _ = androidXPaint(program, width: Spec.laidOutWidth, variables: &variables)
+      if variables == beforePass { return variables }
+    }
+    return nil
   }
 
   static func mergedText(_ order: MergeOrder) -> String {
@@ -367,25 +395,43 @@ import Testing
 
   private static func session(_ program: [Step]) throws -> NativeSwiftDocumentSession {
     try Spec.laidOutSession(
-      values: { document in
-        for (registerID, initial) in zip(registerIDs, initialRegisterValues) {
-          document.floatConstant(registerID, initial)
-        }
-        for (paletteID, color) in zip(paletteIDs, palette) {
-          document.colorConstant(paletteID, color)
-        }
-        document.colorConstant(colorRegisterID, initialColor)
-        document.text(id: letterTextID, letterText)
-        document.text(id: digitTextID, digitText)
-        document.text(id: textRegisterID, initialText)
-        for (pathID, end) in zip(pathIDs, pathEnds) { document.pathData(pathID, lineTo: end) }
-        document.integerConstant(pathSelectorID, pathIDs[initialPathIndex])
-        document.matrixTranslate(
-          matrixID, x: .literal(matrixTranslation[0]), y: .literal(matrixTranslation[1]))
-      },
+      values: writeValues,
       canvas: { canvas in
         for step in program { write(step, into: canvas) }
       })
+  }
+
+  /// `Spec.laidOutSession`'s document not yet laid out, so a test observes the first snapshot.
+  private static func sessionBeforeLayout(_ program: [Step]) throws -> NativeSwiftDocumentSession {
+    try NativeSwiftDocumentSession.open(
+      data: ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+        document.componentWidth(of: Spec.boxID, into: Spec.widthID)
+        writeValues(document)
+        document.root { root in
+          root.box(componentID: Spec.boxID)
+          root.canvas(componentID: Spec.canvasID) { canvas in
+            for step in program { write(step, into: canvas) }
+          }
+        }
+      })
+  }
+
+  /// The values every program's document declares before its canvas.
+  private static func writeValues(_ document: Writer) {
+    for (registerID, initial) in initialFloats {
+      document.floatConstant(registerID, initial)
+    }
+    for (paletteID, color) in zip(paletteIDs, palette) {
+      document.colorConstant(paletteID, color)
+    }
+    document.colorConstant(colorRegisterID, initialColor)
+    document.text(id: letterTextID, letterText)
+    document.text(id: digitTextID, digitText)
+    document.text(id: textRegisterID, initialText)
+    for (pathID, end) in zip(pathIDs, pathEnds) { document.pathData(pathID, lineTo: end) }
+    document.integerConstant(pathSelectorID, pathIDs[initialPathIndex])
+    document.matrixTranslate(
+      matrixID, x: .literal(matrixTranslation[0]), y: .literal(matrixTranslation[1]))
   }
 
   /// The draws of `commands` the programs observe; a rect's paint fields only those `program`
@@ -479,6 +525,22 @@ import Testing
     #expect(found.isEmpty, "\(found.count) of \(Self.mixedPrograms.count): \(found.prefix(3))")
   }
 
+  /// R40 deviation, see `chainCases`.
+  @Test func forwardChainsPaintTheirSettledLaidOutValueAtTheShownWidth() throws {
+    let found = try Self.mismatches(
+      Self.chainPrograms, width: Spec.shownWidth, paint: Self.paintedMidMotion)
+
+    #expect(found.isEmpty, "\(found.count) of \(Self.chainPrograms.count): \(found.prefix(3))")
+  }
+
+  /// R40 deviation, see `chainCases`.
+  @Test func forwardChainsPaintTheirSettledLaidOutValueAtRest() throws {
+    let found = try Self.mismatches(
+      Self.chainPrograms, width: Spec.laidOutWidth, paint: Self.paintedAtRest)
+
+    #expect(found.isEmpty, "\(found.count) of \(Self.chainPrograms.count): \(found.prefix(3))")
+  }
+
   @Test func paintFieldsKeepTheValueOfThePaintDataThatSetThemAtTheShownWidth() throws {
     let found = try Self.mismatches(
       Self.paintFieldPrograms, width: Spec.shownWidth, paint: Self.paintedMidMotion)
@@ -525,110 +587,132 @@ import Testing
     var testDescription: String { name }
   }
 
-  static let orderingCases: [OrderingCase] = [
+  static let orderingCases: [OrderingCase] =
+    [
+      OrderingCase(
+        name: "a read after the write",
+        program: [
+          .writeFromWidth(register: register, scale: doubleScale, offset: noOffset),
+          .read(register: register),
+        ]),
+      OrderingCase(
+        name: "a read before the write",
+        program: [
+          .read(register: register),
+          .writeFromWidth(register: register, scale: doubleScale, offset: noOffset),
+        ]),
+      OrderingCase(
+        name: "two writers, a read after each",
+        program: [
+          .writeFromWidth(register: register, scale: doubleScale, offset: noOffset),
+          .read(register: register),
+          .writeConstant(register: register, constant: independentConstant),
+          .read(register: register),
+        ]),
+      OrderingCase(
+        name: "a writer independent of the size between two reads",
+        program: [
+          .writeFromWidth(register: register, scale: unitScale, offset: noOffset),
+          .read(register: register),
+          .writeConstant(register: otherRegister, constant: independentConstant),
+          .read(register: register),
+        ]),
+      OrderingCase(
+        name: "a chain through a second register",
+        program: [
+          .writeFromWidth(register: register, scale: unitScale, offset: noOffset),
+          .writeFromRegister(register: otherRegister, source: register, offset: offsets[0]),
+          .read(register: otherRegister),
+        ]),
+      OrderingCase(
+        name: "a paint colour written before and after the draw",
+        program: [
+          .writeColor(paletteIndex: 0), .paintWithColorRegister,
+          .writeFromWidth(register: register, scale: unitScale, offset: noOffset),
+          .read(register: register), .writeColor(paletteIndex: 1),
+        ]),
+      // PaintData reads its colour where it stands (PaintBundle.java:1541-1542, 202-204).
+      OrderingCase(
+        name: "a colour written between the paint and the draw",
+        program: [
+          .writeColor(paletteIndex: 0), .paintWithColorRegister, .writeColor(paletteIndex: 1),
+          .read(register: register),
+        ]),
+      OrderingCase(
+        name: "a text merged before and after the draw",
+        program: [.writeText(.letterThenDigit), .drawTextRegister, .writeText(.digitThenLetter)]),
+      OrderingCase(
+        name: "a path selector written before and after the draw",
+        program: [.selectPath(pathIndex: 0), .drawSelectedPath, .selectPath(pathIndex: 1)]),
+      OrderingCase(
+        name: "a register written before the draw and by a matrix after it",
+        program: [
+          .writeFromWidth(register: otherRegister, scale: unitScale, offset: offsets[1]),
+          .read(register: otherRegister), .writeBothRegistersFromMatrix,
+        ]),
+      // Values stay in RemoteComposeState between passes (RemoteComposeState.java:415-421), so a draw
+      // whose value no earlier op writes reads what the layout pass's later writer left.
+      OrderingCase(
+        name: "a paint colour written only after the draw",
+        program: [
+          .paintWithColorRegister, .read(register: register), .writeColor(paletteIndex: 1),
+        ]),
+      OrderingCase(
+        name: "a text merged only after the draw",
+        program: [.drawTextRegister, .writeText(.digitThenLetter)]),
+      OrderingCase(
+        name: "a path selector written only after the draw",
+        program: [.drawSelectedPath, .selectPath(pathIndex: 1)]),
+      OrderingCase(
+        name: "a register written only by a matrix after the draw",
+        program: [.read(register: otherRegister), .writeBothRegistersFromMatrix]),
+      // A PaintData resolves its fields where it stands and sets only those
+      // (PaintBundle.java:1530-1546, 198-204@eea249910d72).
+      OrderingCase(
+        name: "a colour set by one paint, its source rewritten, then a paint of the stroke width",
+        program: [
+          .writeFromWidth(register: register, scale: unitScale, offset: noOffset),
+          .writeColor(paletteIndex: 0), .paintWithColorRegister, .writeColor(paletteIndex: 1),
+          .paintStrokeWidth(register: register), .read(register: register),
+        ]),
+      OrderingCase(
+        name: "a register read as the stroke width, rewritten, then read as the rect's edge",
+        program: [
+          .writeFromWidth(register: register, scale: doubleScale, offset: noOffset),
+          .paintStrokeWidth(register: register),
+          .writeConstant(register: register, constant: independentConstant),
+          .read(register: register),
+        ]),
+      // The View player applies the shader matrix when PaintData applies
+      // (AndroidPaintContext.java:1081-1089@eea249910d72).
+      OrderingCase(
+        name: "a shader matrix recomputed between its paint and the draw",
+        program: [
+          .writeFromWidth(register: otherRegister, scale: unitScale, offset: offsets[1]),
+          .computeShaderMatrix, .paintWithShaderMatrix,
+          .writeConstant(register: otherRegister, constant: independentConstant),
+          .computeShaderMatrix, .read(register: otherRegister),
+        ]),
+    ] + chainCases
+
+  /// Reads before a chain of forward writes. R40 deviation: AndroidX draws the laid-out value a
+  /// paint late and lags at the shown width mid-motion; these expect the settled laid-out value
+  /// (scratchpad/axprobe/out-chain-rest.txt, out-chain-resize.txt at eea249910d72).
+  static let chainCases: [OrderingCase] = [
     OrderingCase(
-      name: "a read after the write",
+      name: "a read before a chain of two forward writes",
       program: [
-        .writeFromWidth(register: register, scale: doubleScale, offset: noOffset),
         .read(register: register),
+        .writeFromRegister(register: register, source: otherRegister, offset: offsets[0]),
+        .writeFromWidth(register: otherRegister, scale: unitScale, offset: offsets[0]),
       ]),
     OrderingCase(
-      name: "a read before the write",
+      name: "a read before a chain of three forward writes",
       program: [
         .read(register: register),
-        .writeFromWidth(register: register, scale: doubleScale, offset: noOffset),
-      ]),
-    OrderingCase(
-      name: "two writers, a read after each",
-      program: [
-        .writeFromWidth(register: register, scale: doubleScale, offset: noOffset),
-        .read(register: register),
-        .writeConstant(register: register, constant: independentConstant),
-        .read(register: register),
-      ]),
-    OrderingCase(
-      name: "a writer independent of the size between two reads",
-      program: [
-        .writeFromWidth(register: register, scale: unitScale, offset: noOffset),
-        .read(register: register),
-        .writeConstant(register: otherRegister, constant: independentConstant),
-        .read(register: register),
-      ]),
-    OrderingCase(
-      name: "a chain through a second register",
-      program: [
-        .writeFromWidth(register: register, scale: unitScale, offset: noOffset),
-        .writeFromRegister(register: otherRegister, source: register, offset: offsets[0]),
-        .read(register: otherRegister),
-      ]),
-    OrderingCase(
-      name: "a paint colour written before and after the draw",
-      program: [
-        .writeColor(paletteIndex: 0), .paintWithColorRegister,
-        .writeFromWidth(register: register, scale: unitScale, offset: noOffset),
-        .read(register: register), .writeColor(paletteIndex: 1),
-      ]),
-    // PaintData reads its colour where it stands (PaintBundle.java:1541-1542, 202-204).
-    OrderingCase(
-      name: "a colour written between the paint and the draw",
-      program: [
-        .writeColor(paletteIndex: 0), .paintWithColorRegister, .writeColor(paletteIndex: 1),
-        .read(register: register),
-      ]),
-    OrderingCase(
-      name: "a text merged before and after the draw",
-      program: [.writeText(.letterThenDigit), .drawTextRegister, .writeText(.digitThenLetter)]),
-    OrderingCase(
-      name: "a path selector written before and after the draw",
-      program: [.selectPath(pathIndex: 0), .drawSelectedPath, .selectPath(pathIndex: 1)]),
-    OrderingCase(
-      name: "a register written before the draw and by a matrix after it",
-      program: [
-        .writeFromWidth(register: otherRegister, scale: unitScale, offset: offsets[1]),
-        .read(register: otherRegister), .writeBothRegistersFromMatrix,
-      ]),
-    // Values stay in RemoteComposeState between passes (RemoteComposeState.java:415-421), so a draw
-    // whose value no earlier op writes reads what the layout pass's later writer left.
-    OrderingCase(
-      name: "a paint colour written only after the draw",
-      program: [
-        .paintWithColorRegister, .read(register: register), .writeColor(paletteIndex: 1),
-      ]),
-    OrderingCase(
-      name: "a text merged only after the draw",
-      program: [.drawTextRegister, .writeText(.digitThenLetter)]),
-    OrderingCase(
-      name: "a path selector written only after the draw",
-      program: [.drawSelectedPath, .selectPath(pathIndex: 1)]),
-    OrderingCase(
-      name: "a register written only by a matrix after the draw",
-      program: [.read(register: otherRegister), .writeBothRegistersFromMatrix]),
-    // A PaintData resolves its fields where it stands and sets only those
-    // (PaintBundle.java:1530-1546, 198-204@eea249910d72).
-    OrderingCase(
-      name: "a colour set by one paint, its source rewritten, then a paint of the stroke width",
-      program: [
-        .writeFromWidth(register: register, scale: unitScale, offset: noOffset),
-        .writeColor(paletteIndex: 0), .paintWithColorRegister, .writeColor(paletteIndex: 1),
-        .paintStrokeWidth(register: register), .read(register: register),
-      ]),
-    OrderingCase(
-      name: "a register read as the stroke width, rewritten, then read as the rect's edge",
-      program: [
-        .writeFromWidth(register: register, scale: doubleScale, offset: noOffset),
-        .paintStrokeWidth(register: register),
-        .writeConstant(register: register, constant: independentConstant),
-        .read(register: register),
-      ]),
-    // The View player applies the shader matrix when PaintData applies
-    // (AndroidPaintContext.java:1081-1089@eea249910d72).
-    OrderingCase(
-      name: "a shader matrix recomputed between its paint and the draw",
-      program: [
-        .writeFromWidth(register: otherRegister, scale: unitScale, offset: offsets[1]),
-        .computeShaderMatrix, .paintWithShaderMatrix,
-        .writeConstant(register: otherRegister, constant: independentConstant),
-        .computeShaderMatrix, .read(register: otherRegister),
+        .writeFromRegister(register: register, source: otherRegister, offset: offsets[0]),
+        .writeFromRegister(register: otherRegister, source: chainRegisterID, offset: offsets[1]),
+        .writeFromWidth(register: chainRegisterID, scale: unitScale, offset: offsets[0]),
       ]),
   ]
 
@@ -637,6 +721,18 @@ import Testing
     let painted = try Self.paintedMidMotion(ordering.program)
 
     #expect(painted == Self.steadyAndroidXPaint(ordering.program, width: Spec.shownWidth))
+  }
+
+  /// R40 deviation, see `chainCases`: the first snapshot already draws the settled value.
+  @Test(arguments: chainCases)
+  func aChainPaintsItsSettledValueOnTheFirstSnapshot(_ ordering: OrderingCase) throws {
+    let session = try Self.sessionBeforeLayout(ordering.program)
+
+    let snapshot = try session.snapshot(measuredComponents: Spec.box(width: Spec.laidOutWidth))
+    let canvas = try #require(Spec.node(Spec.canvasID, in: snapshot.root))
+    #expect(
+      Self.observedDraws(canvas.commands, of: ordering.program)
+        == Self.steadyAndroidXPaint(ordering.program, width: Spec.laidOutWidth))
   }
 
   @Test(arguments: orderingCases)
