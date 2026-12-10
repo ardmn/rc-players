@@ -42,14 +42,16 @@ extension NativeSwiftDocumentSession {
   }
 
   /// One frame walk's or paint pass's `RUN_ACTION` state: what each action's runs change, before
-  /// its first run, and the effects of the first runs.
+  /// its first run, and the effects of its run at its document position.
   struct FrameActions {
     /// For each of `document.runActions`, nil until a run of it finishes.
     var writesBeforeFirstRun: [RunActionWrites?]
-    /// The effects of each action's first finished run, in run order.
+    /// The effects of the runs in the wire-order walk, in document order.
     var effects: [NativeSwiftEvent] = []
     /// Whether runs build effects: only in the first walk of an instant, never in a paint pass.
     let producesEffects: Bool
+    /// Whether the settle walk runs the actions now, for their values only.
+    var isSettling = false
 
     /// Nil for a document without `RUN_ACTION`.
     init?(of document: ParsedDocument, producesEffects: Bool) {

@@ -121,10 +121,12 @@ extension NativeSwiftDocumentSession {
     let steps = document.resolutionSteps
     let readsCanvases = drawing || document.drawsAtRoot
     if settling {
+      frameActions?.isSettling = true
       applySettleWalk(document.componentPaintPlan.settleWalk) { index in
         guard readsCanvases || !steps[index].isCanvasRead else { return }
         try? applyStep(steps[index], resolveAnimatedValues: resolveAnimatedValues)
       }
+      frameActions?.isSettling = false
     }
     for index in steps.indices {
       guard readsCanvases || !steps[index].isCanvasRead else { continue }
@@ -352,8 +354,8 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Runs `RUN_ACTION` `index` while `frameActions` exists. A rerun in the same walk starts from
-  /// the values before the first run and adds no effects, as AndroidX runs it once a paint; a run
-  /// that throws leaves no writes.
+  /// the values before the first run, as AndroidX runs it once a paint; only the run in wire order
+  /// adds effects, so they come in document order; a run that throws leaves no writes.
   private func runFrameAction(
     at index: Int, _ actions: [ParsedAction], of step: ParsedResolutionStep,
     resolveAnimatedValues: Bool
@@ -362,13 +364,12 @@ extension NativeSwiftDocumentSession {
     let writesOfFinishedRun = frameActions.writesBeforeFirstRun[index]
     let before = writesOfFinishedRun ?? RunActionWrites(of: step, in: self)
     if writesOfFinishedRun != nil { before.restore(into: self) }
+    let emitsEffects = frameActions.producesEffects && !frameActions.isSettling
     do {
       let events = try run(
-        actions, resolveAnimatedValues: resolveAnimatedValues,
-        producesEffects: frameActions.producesEffects && writesOfFinishedRun == nil)
-      guard writesOfFinishedRun == nil else { return }
-      self.frameActions?.effects += events
-      self.frameActions?.writesBeforeFirstRun[index] = before
+        actions, resolveAnimatedValues: resolveAnimatedValues, producesEffects: emitsEffects)
+      if emitsEffects { self.frameActions?.effects += events }
+      if writesOfFinishedRun == nil { self.frameActions?.writesBeforeFirstRun[index] = before }
     } catch {
       before.restore(into: self)
       throw error
