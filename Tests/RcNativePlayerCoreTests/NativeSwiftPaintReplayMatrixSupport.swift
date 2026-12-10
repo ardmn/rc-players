@@ -155,7 +155,7 @@ enum PaintReplayMatrix {
         document.textMerge(into: appendedWithHostTextID, appendedTextID, hostTextID)
       case .cycle:
         document.floatConstant(cycleID, 0)
-        document.floatExpression(cycleID, [.variable(cycleID), .literal(1), .add])
+        document.floatExpression(cycleID, [.variable(cycleID), .literal(counterStep), .add])
       case .forwardReadChainOfOne:
         document.floatExpression(
           chainFirstID, [.variable(chainWidthCopyID), .literal(chainLinkOffset), .add])
@@ -222,9 +222,9 @@ enum PaintReplayMatrix {
       self == .soundInRunAction ? [.playSound(id: soundID, data: soundBytes)] : []
     }
 
-    /// The spec's draws for `frame`, counters from AndroidX's golden at the frame; nil for the
-    /// tween, whose run action AndroidX copies untweened (golden ...-tween-none).
-    func expected(_ frame: FrameInputs) throws -> DrawnValues? {
+    /// The spec's draws for `frame`; nil for the tween, whose run action AndroidX copies untweened
+    /// (golden ...-tween-none).
+    func expected(_ frame: FrameInputs) -> DrawnValues? {
       let width = frame.width
       let featureRects: [Float]
       var featureTexts: [String] = []
@@ -233,8 +233,7 @@ enum PaintReplayMatrix {
       case .runActionTextAppend:
         featureRects = []
         featureTexts = [appendedTextAtLoad + frame.hostTexts.joined()]
-      case .cycle, .componentValueUnread:
-        featureRects = [try goldenCounter(atFrame: frame.number)]
+      case .cycle, .componentValueUnread: featureRects = [counterValue(atFrame: frame.number)]
       case .forwardReadChainOfOne: featureRects = [width + chainLinkOffset]
       case .forwardReadChainOfTwo: featureRects = [width + 2 * chainLinkOffset]
       case .tween: return nil
@@ -244,15 +243,13 @@ enum PaintReplayMatrix {
       case .soundInRunAction: featureRects = []
       }
       return DrawnValues(
-        rects: featureRects + (drawsTheWidth ? [width] : []) + [frame.hostValue], texts: featureTexts + [frame.hostTexts.last ?? ""])
+        rects: featureRects + (drawsTheWidth ? [width] : []) + [frame.hostValue],
+        texts: featureTexts + [frame.hostTexts.last ?? ""])
     }
 
-    /// The counter AndroidX draws at paint `number` of this feature's golden without host calls.
-    private func goldenCounter(atFrame number: Int) throws -> Float {
-      let golden = try CanvasAndroidXShapes.golden(GoldenCell.shapeName(self, .none))
-      let paint = try #require(golden.paints.first { $0.frame == number })
-      return try #require(paint.rects.first?[RunActionSpec.DrawnFrame.rightEdge] ?? nil)
-    }
+    /// A counter at frame `number`: one step a frame from zero (rule A). AndroidX steps it once
+    /// per pass, two a frame (R40, `CanvasAndroidXDifferentialTests.r40Reason`).
+    func counterValue(atFrame number: Int) -> Float { Float(number) * counterStep }
   }
 
   static func declareHostValues(_ document: Writer) {
@@ -443,7 +440,8 @@ enum PaintReplayMatrix {
   ) throws -> Run {
     let session = try NativeSwiftDocumentSession.open(data: feature.document(targetOf: calls))
     var run = Run()
-    _ = try session.snapshot(timeSeconds: startSeconds, measuredComponents: Spec.box(width: startWidth))
+    _ = try session.snapshot(
+      timeSeconds: startSeconds, measuredComponents: Spec.box(width: startWidth))
     _ = session.takeFrameEffects()
     run.laidOut = try canvasDraws(frame(session, at: frameSeconds))
     run.frameEffects = session.takeFrameEffects()
@@ -455,7 +453,8 @@ enum PaintReplayMatrix {
 
     if painting {
       let paint = try session.paintCommands(shownComponents: Spec.box(width: Spec.shownWidth))
-      run.shown = paint[Matrix.canvasID].map(DrawnValues.init)
+      run.shown =
+        paint[Matrix.canvasID].map(DrawnValues.init)
         ?? paint[Matrix.canvasContentID].map(DrawnValues.init) ?? run.callLaidOut ?? run.laidOut
       run.paintEffects = session.takeFrameEffects()
     }
@@ -544,6 +543,21 @@ enum PaintReplayMatrix {
 
     var shapeName: String { Self.shapeName(feature, call) }
 
+    /// What Swift draws where AndroidX drew `androidX` at paint `frame` (R40): a counter steps
+    /// once a frame, not once per pass; a run action copies the tween's drawn value, where AndroidX
+    /// copies its untweened target.
+    func expected(_ androidX: RunActionSpec.DrawnFrame, frame: Int) -> RunActionSpec.DrawnFrame {
+      switch feature {
+      case .cycle, .componentValueUnread:
+        androidX.replacingFirstRightEdge(with: feature.counterValue(atFrame: frame))
+      case .tween: androidX.replacingFirstRightEdge(with: androidX.rightEdges[Self.tweenRectIndex])
+      default: androidX
+      }
+    }
+
+    /// The tween's own rect, after its run action's copy.
+    private static let tweenRectIndex = 1
+
     /// Why the cell is not compared with AndroidX, or nil.
     var untestedReason: String? {
       if !feature.hasAGolden { return "AndroidX's probe cannot play the feature" }
@@ -558,7 +572,8 @@ enum PaintReplayMatrix {
     /// settles (R40).
     func comparedFrames(_ golden: Differential.GoldenDocument) -> [Int] {
       feature == .forwardReadChainOfTwo
-        ? PaintReplayMatrix.settledFrames(golden) : NativeSwiftPaintReplayTests.frames(golden, shown)
+        ? PaintReplayMatrix.settledFrames(golden)
+        : NativeSwiftPaintReplayTests.frames(golden, shown)
     }
   }
 
@@ -598,5 +613,18 @@ enum PaintReplayMatrix {
       return [RunActionSpec.hostEvent]
     }
     return []
+  }
+}
+
+extension NativeSwiftRunActionSpecTests.DrawnFrame {
+  /// This frame with its first rect's right edge `rightEdge`.
+  func replacingFirstRightEdge(with rightEdge: Float?) -> Self {
+    Self(rightEdges: [rightEdge] + rightEdges.dropFirst(), texts: texts, hostSaw: hostSaw)
+  }
+
+  init(rightEdges: [Float?], texts: [String], hostSaw: [[String]]) {
+    self.rightEdges = rightEdges
+    self.texts = texts
+    self.hostSaw = hostSaw
   }
 }

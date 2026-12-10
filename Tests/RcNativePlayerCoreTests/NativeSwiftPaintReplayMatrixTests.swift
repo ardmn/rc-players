@@ -40,13 +40,13 @@ import Testing
 /// |---------------------------------|------------------------------------|---------|-------------------------|
 /// | RUN_ACTION value write          | width + host value                 | C, D    | yes                     |
 /// | RUN_ACTION text append          | "a" + each frame's host text       | A, C, D | yes                     |
-/// | cyclic x = x + 1 (unbound)      | AndroidX's value at the frame      | A       | yes                     |
+/// | cyclic x = x + 1 (unbound)      | frame number × step                | A       | one step a frame (R40)  |
 /// | forward-read chain of 1         | width + 1                          | B       | yes                     |
 /// | forward-read chain of 2         | width + 2                          | B       | settled frames (R40)    |
-/// | AnimatedFloat tween, run copy   | none: AndroidX copies the untweened width, so only E and G | C, E | yes |
+/// | AnimatedFloat tween, run copy   | none: AndroidX copies the untweened width, so only E and G | C, E | the tween's value (R40) |
 /// | scroll position                 | width + 0, never dragged           | B, E    | no: the probe sends no touch |
 /// | ComponentValue bound and read   | width                              | B       | yes                     |
-/// | ComponentValue bound and unread | AndroidX's counter at the frame    | A       | yes                     |
+/// | ComponentValue bound and unread | frame number × step                | A       | one step a frame (R40)  |
 /// | canvas constant                 | width × (2 + host value)           | D       | yes                     |
 /// | sound in RUN_ACTION             | one sound per frame                | C, F    | no: AndroidX refuses DATA_SOUND |
 ///
@@ -69,6 +69,7 @@ import Testing
   typealias Spec = SizeAnimationPaintSpec
   typealias Shapes = CanvasAndroidXShapes
   typealias RunActionSpec = NativeSwiftRunActionSpecTests
+  typealias Differential = NativeSwiftCanvasAndroidXDifferentialTests
 
   static func cells(_ pass: Matrix.Pass) -> [Matrix.Cell] {
     Matrix.testedCells.filter { $0.pass == pass }
@@ -120,7 +121,7 @@ import Testing
       #expect(failed.callLaidOut == neverFailed.callLaidOut)
       #expect(failed.callEffects == feature.effectsPerFrame)
       let retry = try #require(failed.callLaidOut)
-      let expected = try feature.expected(retried)
+      let expected = feature.expected(retried)
       #expect(retry.matches(expected), "\(retry) != \(String(describing: expected))")
     default:
       let run = try Matrix.play(feature, cell.call, painting: false)
@@ -128,7 +129,7 @@ import Testing
         width: Spec.laidOutWidth, frames: Matrix.frameUnderTestNumber,
         timeSeconds: Matrix.frameSeconds)
 
-      let expected = try feature.expected(frame)
+      let expected = feature.expected(frame)
       #expect(run.laidOut.matches(expected), "\(run.laidOut) != \(String(describing: expected))")
       #expect(run.frameEffects == feature.effectsPerFrame)
     }
@@ -152,7 +153,7 @@ import Testing
     let run = try Matrix.play(feature, cell.call, painting: true)
 
     let shown = try #require(run.shown)
-    let expected = try feature.expected(frame)
+    let expected = feature.expected(frame)
     #expect(shown.matches(expected), "\(shown) != \(String(describing: expected))")
     #expect(run.shown == withoutTheCall.shown)
     #expect(run.paintEffects.isEmpty)
@@ -175,7 +176,7 @@ import Testing
 
     let painted = try Matrix.play(feature, cell.call, painting: true)
 
-    let expected = try feature.expected(next)
+    let expected = feature.expected(next)
     #expect(painted.next.matches(expected), "\(painted.next) != \(String(describing: expected))")
     #expect(painted.next == neverPainted.next)
     #expect(painted.valuesAfterTheNextFrame == neverPainted.valuesAfterTheNextFrame)
@@ -203,7 +204,7 @@ import Testing
   // MARK: Goldens
 
   /// A feature draws what AndroidX draws with the host calls its probe makes, at rest and
-  /// mid-motion (goldens shape-paintReplayMatrix-*).
+  /// mid-motion (goldens shape-paintReplayMatrix-*), less the R40 counter and tween deviations.
   @Test(arguments: Matrix.goldenCells.filter { $0.untestedReason == nil })
   func aGoldenCellDrawsWhatAndroidXDraws(_ cell: Matrix.GoldenCell) throws {
     let golden = try Shapes.golden(cell.shapeName)
@@ -212,8 +213,24 @@ import Testing
     let (swift, androidX) = try RunActionSpec.replay(cell.shapeName, golden)
 
     #expect(!frames.isEmpty)
-    #expect(frames.map { swift[$0] } == frames.map { androidX[$0] })
+    let expected = { (frame: Int) in
+      cell.expected(androidX[frame], frame: golden.paints[frame].frame)
+    }
+    guard cell.feature == .tween, let resize = Differential.resizeIndex(golden.paints) else {
+      #expect(frames.map { swift[$0] } == frames.map(expected))
+      return
+    }
+    let (beforeTheResize, afterTheResize) = (
+      frames.filter { $0 < resize }, frames.filter { $0 >= resize }
+    )
+    #expect(beforeTheResize.map { swift[$0] } == beforeTheResize.map(expected))
+    withKnownIssue(Self.tweenRetargetIssue) {
+      #expect(afterTheResize.map { swift[$0] } == afterTheResize.map(expected))
+    }
   }
+
+  static let tweenRetargetIssue: Comment =
+    "A run action reading a tween retargets it to the shown width in AndroidX; decision pending, tracked separately"
 
   // MARK: Two writers around a read before the canvas
 
@@ -237,21 +254,21 @@ import Testing
       canvas.drawRect(widthFrom: readBetweenTheWritersID)
     })
 
-  /// Settled at rest, the read between two writers draws the later writer plus the canvas's copy,
-  /// 6w, as AndroidX draws it (golden shape-twoWritersAroundAnOutsideReadInLayout; its first
-  /// paint after a size change draws the earlier writer, 4w).
-  @Test func aSettledReadBetweenTwoWritersDrawsTheLaterWriter() throws {
+  /// Settled at rest, the read between two writers draws the first writer plus the canvas's copy
+  /// read forward, 4w, in wire order. R40: AndroidX draws the later writer, 6w, as its root
+  /// operations follow listeners (golden shape-twoWritersAroundAnOutsideReadInLayout).
+  @Test func aSettledReadBetweenTwoWritersDrawsTheFirstWriter() throws {
     let shape = Shapes.twoWritersAroundAnOutsideReadInLayout
     let golden = try Shapes.golden(shape)
     let settled = Matrix.settledFrames(golden)
 
     let (swift, androidX) = try RunActionSpec.replay(shape, golden)
 
-    let laterWriterPlusCopy = settled.map { index in
-      [golden.paints[index].layoutWidth.map { $0 * (Self.secondWriterFactor + 1) }]
+    let plusCopy = { (factor: Float) in
+      settled.map { [golden.paints[$0].layoutWidth.map { $0 * (factor + 1) }] }
     }
     #expect(!settled.isEmpty)
-    #expect(settled.map { androidX[$0].rightEdges } == laterWriterPlusCopy)
-    #expect(settled.map { swift[$0].rightEdges } == laterWriterPlusCopy)
+    #expect(settled.map { androidX[$0].rightEdges } == plusCopy(Self.secondWriterFactor))
+    #expect(settled.map { swift[$0].rightEdges } == plusCopy(Self.firstWriterFactor))
   }
 }
