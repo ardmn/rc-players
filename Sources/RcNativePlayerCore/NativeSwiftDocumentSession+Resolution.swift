@@ -3,53 +3,49 @@ import Foundation
 extension NativeSwiftDocumentSession {
   // MARK: - Resolution (`RcPlayerState.beginFrame` + `applyLayoutContentStateOperations`)
 
+  /// What a resolution is for.
+  enum ResolutionPass {
+    /// A frame: it draws and runs `RUN_ACTION`, and a repeat of the accepted frame's instant
+    /// replays that frame.
+    case frame
+    /// A conformance probe: a pass that draws, from what the last pass left, but is no frame, so
+    /// it runs no `RUN_ACTION`.
+    case probe
+    /// A host call reading values: it draws nothing.
+    case values
+  }
+
   /// AndroidX `CoreDocument.paint` (eea249910d72 :2403-2489): the settle walk, then every step in
-  /// wire order, drawing as it goes. A throw leaves the session as it was; a frame counts once
-  /// `accept`ed.
+  /// wire order, drawing as it goes. It walks this session: a caller that must survive a throw
+  /// resolves a copy.
   @discardableResult
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize],
-    resolveAnimatedValues: Bool = true, runsDocument: Bool = false
+    resolveAnimatedValues: Bool = true, pass: ResolutionPass = .values
   ) throws -> ResolvedFrame {
-    // A frame at the accepted frame's instant (AppKit refining its measurements, a probe) replays
-    // it from its start with the host's changes since, so it steps nothing twice.
-    let repeatStart = runsDocument ? repeatedFrameStart(at: timeSeconds) : nil
-    if runsDocument, repeatStart == nil { acceptedFrameEnd = nil }
-    let before = WalkState(of: self)
-    let runtimesBefore = FrameRuntimes(of: self)
+    let isFrame = pass == .frame
+    // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
+    // its start with the host's changes since, so it steps nothing twice.
+    let repeated = acceptedFrame.flatMap { isFrame && $0.timeSeconds == timeSeconds ? $0 : nil }
     frameTimeSeconds = timeSeconds
     frameWallClock = wallClock
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     resolvedFrameTime = nil
-    if let repeatStart { restore(repeatStart, keepingParticles: particleVariableValues()) }
+    if let repeated {
+      let replayed = repeated.start.replaying(changesFrom: repeated.end, to: WalkState(of: self))
+      restore(replayed, keepingParticles: particleVariableValues())
+    }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     let start = WalkState(of: self)
     frameActions =
-      runsDocument ? FrameActions(of: document, producesEffects: repeatStart == nil) : nil
+      isFrame ? FrameActions(of: document, producesEffects: repeated == nil) : nil
     defer { frameActions = nil }
-    do {
-      try walkFrame(
-        from: start, measuredComponents: measuredComponents,
-        resolveAnimatedValues: resolveAnimatedValues, drawing: runsDocument)
-    } catch {
-      before.restore(into: self)
-      runtimesBefore.restore(into: self)
-      throw error
-    }
-    return ResolvedFrame(
-      timeSeconds: timeSeconds, before: before, runtimesBefore: runtimesBefore,
-      start: runsDocument ? start : nil, actions: frameActions)
-  }
-
-  /// The start of the accepted frame at `timeSeconds` with what changed since it ended; nil when
-  /// the last accepted frame was at another instant.
-  private func repeatedFrameStart(at timeSeconds: TimeInterval) -> WalkState? {
-    guard let frameStart, let acceptedFrameEnd, acceptedFrameEnd.time == timeSeconds else {
-      return nil
-    }
-
-    return frameStart.replaying(changesFrom: acceptedFrameEnd.state, to: WalkState(of: self))
+    try walkFrame(
+      from: start, measuredComponents: measuredComponents,
+      resolveAnimatedValues: resolveAnimatedValues, drawing: pass != .values)
+    let runActionEffects = repeated == nil ? frameActions?.effects ?? [] : nil
+    return ResolvedFrame(start: start, runActionEffects: runActionEffects)
   }
 
   /// `resolveFrame`'s walk from `start`, again from `start` when the walk's component values,
@@ -95,7 +91,7 @@ extension NativeSwiftDocumentSession {
   }
 
   /// What the particle systems last published to their variables.
-  private func particleVariableValues() -> [(variableID: Int, values: TableValues)] {
+  func particleVariableValues() -> [(variableID: Int, values: TableValues)] {
     particleSystems.values.flatMap { system in
       system.variableIDs.map { ($0, TableValues(of: $0, in: self)) }
     }
@@ -145,26 +141,6 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Makes `frame` the session's: paint passes and a repeat of its instant start from its start
-  /// state, and its first runs of `RUN_ACTION` and their effects count.
-  func accept(_ frame: ResolvedFrame) {
-    guard let start = frame.start else { return }
-
-    frameStart = start
-    acceptedFrameEnd = (frame.timeSeconds, WalkState(of: self))
-    guard let actions = frame.actions, actions.producesEffects else { return }
-
-    pendingFrameEffects = actions.effects
-  }
-
-  /// Gives the session back the walk state and runtimes before `frame`, which it does not keep:
-  /// its snapshot failed, or the walk only read values for a host call.
-  func reject(_ frame: ResolvedFrame) {
-    frame.before.restore(into: self)
-    frame.runtimesBefore.restore(into: self)
-    invalidateResolution()
-  }
-
   /// AndroidX's load-time DATA pass (eea249910d72 CoreDocument.java:1596-1621): every step once in
   /// wire order except paint operations, which do nothing outside PAINT mode
   /// (PaintOperation.java:33). A step that fails keeps its value, as the first frame reruns it.
@@ -187,16 +163,19 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// A copy of the session at `start` with `showing`'s sizes, after the frame's walk ran again on
-  /// it (settle walk, then wire order; `RUN_ACTION` once, no effects). It never touches `self`.
+  /// A copy of the session at `accepted`'s start, clocks, particles and impulse phases with
+  /// `shownValues` stored, after the frame's walk ran again on it (settle walk, then wire order;
+  /// `RUN_ACTION` once, no effects). It reads nothing live but the runtimes, and never touches
+  /// `self`.
   func paintPass(
-    from start: WalkState, showing shownComponents: [Int: NativeSwiftMeasuredSize]
+    of accepted: AcceptedFrame, showing shownValues: [(valueID: Int, size: Float)]
   ) -> NativeSwiftDocumentSession {
     let pass = NativeSwiftDocumentSession(copying: self, detachingParticles: false)
-    pass.restore(start, keepingParticles: particleVariableValues())
-    for (valueID, size) in pass.shownComponentValues(shownComponents) {
-      pass.storeComponentValue(valueID, size)
-    }
+    (pass.frameTimeSeconds, pass.frameWallClock) = (accepted.timeSeconds, accepted.wallClock)
+    pass.publishedComponentValues = accepted.publishedComponentValues
+    pass.impulsePhases = accepted.impulsePhases
+    pass.restore(accepted.start, keepingParticles: accepted.particleValues)
+    for (valueID, size) in shownValues { pass.storeComponentValue(valueID, size) }
     pass.frameActions = FrameActions(of: document, producesEffects: false)
     // A throw keeps the value the step had: the frame ran the step without one, so the shown size
     // caused it, as Swift refuses a non-finite result AndroidX stores.
@@ -228,12 +207,14 @@ extension NativeSwiftDocumentSession {
   }
 
   /// For a conformance read: reuses the last wall clock and measurements so the read does not
-  /// disturb the document.
+  /// disturb the document; a throw leaves the session as it was.
   func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {
     guard resolvedFrameTime != timeSeconds else { return }
-    try resolveFrame(
-      timeSeconds: timeSeconds, wallClock: frameWallClock,
-      measuredComponents: lastMeasuredComponents)
+    let measuredComponents = acceptedFrame?.measuredComponents ?? [:]
+    try resolveOnACopy { copy in
+      try copy.resolveFrame(
+        timeSeconds: timeSeconds, wallClock: frameWallClock, measuredComponents: measuredComponents)
+    }
     staticSnapshotCache = nil
   }
 
@@ -501,14 +482,15 @@ extension NativeSwiftDocumentSession {
     return changed
   }
 
-  /// What a paint pass writes at each binding: a shown component's shown size, any other's what
-  /// the frame's `publishComponentValues` gave it, not an estimate from this frame's final values;
-  /// an id an action wrote keeps its value.
+  /// What a paint pass of `accepted` writes at each binding: a shown component's shown size, any
+  /// other's what the frame's `publishComponentValues` gave it, not an estimate from the frame's
+  /// final values; an id an action wrote keeps its value.
   func shownComponentValues(
-    _ shownComponents: [Int: NativeSwiftMeasuredSize]
+    _ shownComponents: [Int: NativeSwiftMeasuredSize], of accepted: AcceptedFrame
   ) -> [(valueID: Int, size: Float)] {
-    zip(document.componentValues, publishedComponentValues).compactMap { binding, published in
-      guard !overriddenFloats.contains(binding.valueID) else { return nil }
+    zip(document.componentValues, accepted.publishedComponentValues).compactMap {
+      binding, published in
+      guard !accepted.start.isOverriddenFloat(binding.valueID) else { return nil }
 
       let shownDimension = shownComponents[binding.componentID].map {
         binding.type == NativeSwiftComponentValueType.width ? $0.width : $0.height

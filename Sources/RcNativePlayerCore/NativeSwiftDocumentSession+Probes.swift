@@ -2,17 +2,21 @@ import Foundation
 
 // Read-only value probes for the conformance lane.
 extension NativeSwiftDocumentSession {
-  /// Every value after one resolution at `timeSeconds`, resolved as `snapshot` does without
-  /// impulses or frame effects; after a `snapshot` at the same time it is a second pass.
+  /// Every value after one pass at `timeSeconds` from what the last pass left, as the Kotlin
+  /// player resolves a pass; after a `snapshot` at the same time it is a second pass. A probe is
+  /// no frame: it runs no `RUN_ACTION`, impulse or frame effect, and a throw changes nothing.
   @_spi(Conformance) public func probeValues(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock? = nil
   ) throws -> NativeSwiftProbeValues {
     stateLock.lock()
     defer { stateLock.unlock() }
-    try resolveFrame(
-      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: lastMeasuredComponents,
-      runsDocument: true)
-    // The resolution changed retained state, so the cached static frame is stale.
+    let measuredComponents = acceptedFrame?.measuredComponents ?? [:]
+    try resolveOnACopy { copy in
+      try copy.resolveFrame(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+        pass: .probe)
+    }
+    // The pass changed retained state, so the cached static frame is stale.
     staticSnapshotCache = nil
     return NativeSwiftProbeValues(floats: floats, integers: integers, texts: texts, colors: colors)
   }
