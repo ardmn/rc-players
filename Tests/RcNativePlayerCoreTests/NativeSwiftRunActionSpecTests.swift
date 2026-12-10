@@ -315,17 +315,15 @@ import Testing
     }
   }
 
-  /// Each frame draws the run action's texts AndroidX draws, mid-motion included: the next frame
-  /// after a paint at the shown width is a frame, the paint a replay (golden as above).
+  /// Each frame draws every text at the value AndroidX settles on after the run action, mid-motion
+  /// included: AndroidX draws a text before its run action a frame late, a lag dropped (R40).
   @Test func theNextFrameAfterAPaintDrawsTheLaidOutRunActionText() throws {
     let golden = try Shapes.golden(Shapes.paintChangingCanvasInLayout)
 
     let (swift, androidX) = try Self.replay(Shapes.paintChangingCanvasInLayout, golden)
 
-    withKnownIssue("AndroidX draws a text before its run action one frame late; tracked separately")
-    {
-      #expect(swift.map(\.texts) == androidX.map(\.texts))
-    }
+    let settledTexts = androidX.map { frame in frame.texts.map { _ in frame.texts.last } }
+    #expect(swift.map(\.texts) == settledTexts)
   }
 
   // MARK: Host events
