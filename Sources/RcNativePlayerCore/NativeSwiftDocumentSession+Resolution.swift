@@ -4,8 +4,9 @@ extension NativeSwiftDocumentSession {
   // MARK: - Resolution (`RcPlayerState.beginFrame` + `applyLayoutContentStateOperations`)
 
   /// AndroidX `CoreDocument.paint` (eea249910d72 :2403-2489): every step once in wire order, rerun
-  /// when a component value moved or a step failed waiting, then the paint on a copy. The frame's
-  /// walk; `applyDataPass` and `dispatchEvent` start the others.
+  /// when a component value moved or a step failed waiting, then the paint on a copy. `snapshot`,
+  /// probes, `releaseScroll` and particle reads resolve here; only `applyDataPass` and
+  /// `dispatchEvent` start a walk elsewhere.
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize],
