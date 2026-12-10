@@ -63,10 +63,8 @@ extension NativeSwiftDocumentSession {
     try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues) { throw $0 }
   }
 
-  /// Every step once in wire order, a failing one handed to `onFailure`. Before a recorded paint
-  /// plan step runs, records what it reads, so `paintCommands` runs it with those operands. Unless
-  /// the document draws at its root, draws and `PaintData` are canvas steps: `paintAtLaidOutSizes`
-  /// resolves them.
+  /// Every step once in wire order but canvas draws and `PaintData`, which `paintAtLaidOutSizes`
+  /// resolves; each recorded plan step's operands recorded for `paintCommands`.
   private func applyResolutionSteps(
     resolveAnimatedValues: Bool, onFailure: (any Error) throws -> Void
   ) rethrows {
@@ -121,7 +119,8 @@ extension NativeSwiftDocumentSession {
       applyPaintStep(step)
       return
     }
-    applyPaintStep(step, reading: paintPlanReads[recording], at: plan.recordings[recording].inputIDs)
+    applyPaintStep(
+      step, reading: paintPlanReads[recording], at: plan.recordings[recording].inputIDs)
   }
 
   /// A step of a paint pass, animations held still. A throw keeps the laid-out value: the frame ran

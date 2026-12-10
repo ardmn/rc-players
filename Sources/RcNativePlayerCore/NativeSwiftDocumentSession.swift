@@ -496,7 +496,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       frameValue.store(at: inputID, in: self)
     }
     applySettleWalk(plan.shownSizeSettleWalk) { applyShownSizeStep(at: $0, of: plan) }
-    for shownOrdinal in plan.shownSizeSteps.indices { applyShownSizeStep(at: shownOrdinal, of: plan) }
+    for shownOrdinal in plan.shownSizeSteps.indices {
+      applyShownSizeStep(at: shownOrdinal, of: plan)
+    }
     var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
     result.reserveCapacity(plan.nodes.count)
     for node in plan.nodes {

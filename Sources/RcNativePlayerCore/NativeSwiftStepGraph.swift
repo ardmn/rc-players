@@ -36,8 +36,8 @@ struct ParsedStepGraph {
   /// the later writers of their outputs, and the writer before a read of an id rewritten later.
   /// O(steps + reads x writers per id).
   func readerSteps(of seeds: Set<Int>) -> [Int] {
-    var readers: [Int: [Int]] = [:]
-    var writers: [Int: [Int]] = [:]
+    var readers: [Int: [Int]] = [:]  // lint-ok: filled through `readers[id, default:]`
+    var writers: [Int: [Int]] = [:]  // lint-ok: filled through `writers[id, default:]`
     for index in inputIDs.indices {
       for inputID in inputIDs[index] + animationTargetIDs[index, default: []] {
         readers[inputID, default: []].append(index)
@@ -57,7 +57,8 @@ struct ParsedStepGraph {
         isIncluded[step] = true
         for inputID in inputIDs[step] {
           guard let idWriters = writers[inputID], let lastWriter = idWriters.last,
-            lastWriter > step, let writerBefore = idWriters.last(where: { $0 < step })
+            lastWriter > step,
+            let writerBefore = idWriters.last(where: { $0 < step })  // lint-ok: O(writers of an id)
           else { continue }
           pendingSteps.append(writerBefore)
         }
@@ -100,11 +101,8 @@ struct ParsedStepGraph {
     }
   }
 
-  /// The walk that, run before one wire-order run of the steps at `indices`, gives each read of an
-  /// id before its last write (a forward read) the value runs repeated until nothing moves leave.
-  /// It holds the writers those reads take and every writer they read through, cycles (a counter)
-  /// left out as they never settle; its steps are positions in `indices`. O(steps + reads log
-  /// writers).
+  /// The walk run before one wire-order run of the steps at `indices`, so a read before its id's
+  /// last write takes the settled value: those writers and theirs, cycles aside. O(steps + reads).
   func settleWalk(of indices: [Int]) -> ParsedDependencyOrderWalk {
     let reads = PassReads(
       inputIDs: indices.map { inputIDs[$0] }, outputIDs: indices.map { outputIDs[$0] })
