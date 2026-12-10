@@ -462,20 +462,17 @@ enum ParsedAction {
 }
 
 extension ParsedAction {
-  /// A visitor over the value ids `run` reads for this action, but a tone's parameters, which only
-  /// its sound reads. An expression action evaluates the expression at its id, so it reads after
-  /// that id's writer.
+  /// A visitor over the value ids running this action reads. An expression action evaluates the
+  /// expression at its id, so it reads after that id's writer.
   func forEachInputID(_ body: (Int) -> Void) {
     switch self {
     case .floatValue(_, let valueWord):
       if let inputID = NativeSwiftFloatExpression.referenceID(valueWord) { body(inputID) }
-    case .named(let action):
-      body(action.nameTextID)
-      body(action.valueID)
-    case .textValue(_, let textID), .hostMetadataAction(_, let textID): body(textID)
+    case .named(let action): body(action.valueID)
+    case .textValue(_, let textID): body(textID)
     case .integerExpression(_, let expressionID), .floatExpression(_, let expressionID):
       body(expressionID)
-    case .integerValue, .hostAction, .haptic, .playSound: break
+    case .integerValue, .hostAction, .hostMetadataAction, .haptic, .playSound: break
     }
   }
 
