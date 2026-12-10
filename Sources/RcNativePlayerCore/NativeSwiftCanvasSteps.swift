@@ -100,31 +100,15 @@ struct ParsedCanvasSettlement {
   /// The settlement of `steps`, whose canvases also read `endReadIDs` after the last step;
   /// `stepInputIDs` lists each step's `forEachInputID`. O(steps + reads log writers).
   init(steps: [ParsedResolutionStep], stepInputIDs: [[Int]], endReadIDs: Set<Int>) {
-    var writersByID: [Int: [Int]] = [:]
-    var readersByID: [Int: [Int]] = [:]
-    // The draw and PaintData steps building on each PaintData step's paint, by its ordinal.
-    var paintReaders: [Int: [Int]] = [:]
-    for (index, step) in steps.enumerated() {
-      step.forEachOutputID { outputID, _ in writersByID[outputID, default: []].append(index) }
-      for inputID in stepInputIDs[index] { readersByID[inputID, default: []].append(index) }
-      switch step {
-      case .draw(let draw):
-        if let paintData = draw.node.commands[draw.command].paintData {
-          paintReaders[paintData, default: []].append(index)
-        }
-      case .paintData(let paintData):
-        if let previous = paintData.previous { paintReaders[previous, default: []].append(index) }
-      default: break
-      }
-    }
+    let writersByID = ParsedComponentPaintPlan.writers(of: steps)
+    let readersByID = ParsedComponentPaintPlan.readers(of: stepInputIDs)
+    let paintReaders = Self.paintReaders(of: steps)
     // Each read's writer: the last one before it, else (a forward read, weight 1) the last one.
-    var edges = [[(target: Int, weight: Int)]](repeating: [], count: steps.count)
-    for (index, inputIDs) in stepInputIDs.enumerated() {
-      for inputID in inputIDs {
-        guard let writers = writersByID[inputID] else { continue }
+    let edges = stepInputIDs.indices.map { index in
+      stepInputIDs[index].compactMap { inputID -> (target: Int, weight: Int)? in
+        guard let writers = writersByID[inputID] else { return nil }
         let earlierCount = Self.countBefore(index, in: writers)
-        edges[index].append(
-          earlierCount > 0 ? (writers[earlierCount - 1], 0) : (writers[writers.count - 1], 1))
+        return earlierCount > 0 ? (writers[earlierCount - 1], 0) : (writers[writers.count - 1], 1)
       }
     }
     let lags = Self.longestPathLengths(edges)
@@ -168,6 +152,22 @@ struct ParsedCanvasSettlement {
       }
     }
     stepIndices = isIncluded.indices.filter { isIncluded[$0] }
+  }
+
+  /// The positions of the draw and PaintData steps building on each PaintData step's paint, by its
+  /// ordinal.
+  private static func paintReaders(of steps: [ParsedResolutionStep]) -> [Int: [Int]] {
+    steps.indices.reduce(into: [:]) { readers, index in
+      switch steps[index] {
+      case .draw(let draw):
+        if let paintData = draw.node.commands[draw.command].paintData {
+          readers[paintData, default: []].append(index)
+        }
+      case .paintData(let paintData):
+        if let previous = paintData.previous { readers[previous, default: []].append(index) }
+      default: break
+      }
+    }
   }
 
   /// How many of the ascending `positions` are before `position`: a binary search.
@@ -338,11 +338,7 @@ struct ParsedComponentPaintPlan {
     componentValues: [ParsedComponentValue], steps: [ParsedResolutionStep],
     stepInputIDs: [[Int]]
   ) -> Set<Int> {
-    var readersByInputID: [Int: [Int]] = [:]
-    for (index, inputIDs) in stepInputIDs.enumerated() {
-      for inputID in inputIDs { readersByInputID[inputID, default: []].append(index) }
-    }
-    let readersOutputs = readersByInputID.mapValues { readers in
+    let readersOutputs = readers(of: stepInputIDs).mapValues { readers in
       readers.flatMap { reader in
         var outputIDs: [Int] = []
         steps[reader].forEachOutputID { outputID, _ in outputIDs.append(outputID) }
@@ -352,10 +348,17 @@ struct ParsedComponentPaintPlan {
     return closure(of: Set(componentValues.map(\.valueID)), through: readersOutputs)
   }
 
-  /// The step positions writing each id.
-  private static func writers(of steps: [ParsedResolutionStep]) -> [Int: [Int]] {
+  /// The step positions writing each id, ascending.
+  static func writers(of steps: [ParsedResolutionStep]) -> [Int: [Int]] {
     steps.indices.reduce(into: [:]) { writers, index in
       steps[index].forEachOutputID { outputID, _ in writers[outputID, default: []].append(index) }
+    }
+  }
+
+  /// The step positions reading each id, ascending, from each step's `forEachInputID`.
+  static func readers(of stepInputIDs: [[Int]]) -> [Int: [Int]] {
+    stepInputIDs.indices.reduce(into: [:]) { readers, index in
+      for inputID in stepInputIDs[index] { readers[inputID, default: []].append(index) }
     }
   }
 
