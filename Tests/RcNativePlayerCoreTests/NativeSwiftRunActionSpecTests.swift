@@ -381,6 +381,11 @@ import Testing
       ])
     document.floatConstant(quotientCopyID, unwrittenMarker)
     counter(document)
+    appendingValues(document)
+  }
+
+  /// The appended text at `unwrittenText`, the suffix, and their merge.
+  static func appendingValues(_ document: Writer) {
     document.text(id: appendedTextID, unwrittenText)
     document.text(id: suffixTextID, appendedSuffix)
     document.textMerge(into: appendedTextWithSuffixID, appendedTextID, suffixTextID)
@@ -597,6 +602,67 @@ import Testing
     #expect(
       failed.currentValues().texts[Self.appendedTextID]
         == Self.unwrittenText + String(repeating: Self.appendedSuffix, count: finishedFrames))
+  }
+
+  /// A canvas whose run action appends `appendedSuffix` to a text each frame, then draws it.
+  static let runActionAppendingToItsDrawnTextDocument = SizeAnimationPaintSpec.document(
+    values: appendingValues,
+    canvas: { canvas in
+      canvas.runAction {
+        $0.setText(into: appendedTextID, fromTextAt: appendedTextWithSuffixID)
+      }
+      canvas.drawText(appendedTextID)
+    })
+
+  /// How the host shows a frame: laid out at rest, or painted at the shown width mid-motion.
+  enum FrameShown: String, CaseIterable, CustomTestStringConvertible, Sendable {
+    case atRest
+    case midMotion
+
+    var testDescription: String { rawValue }
+
+    /// The texts the canvas draws in `frames`' current frame shown this way.
+    func drawnTexts(_ frames: SizeAnimationPaintSpec.HostFrames) throws -> [String?] {
+      let commands =
+        switch self {
+        case .atRest: try frames.commands()
+        case .midMotion: try frames.paint(boxWidth: SizeAnimationPaintSpec.shownWidth)
+        }
+      return commands.filter { $0.kind == NativeSwiftDrawKind.text }.map(\.text)
+    }
+  }
+
+  /// `frameCount` frames of the appending-to-its-drawn-text document a frame apart, each shown
+  /// as `shown`; returns each frame's drawn texts and the text stored after it.
+  static func appendingToADrawnTextFrames(
+    _ frameCount: Int, shown: FrameShown
+  ) throws -> (drawn: [[String?]], stored: [String?]) {
+    let frames = try SizeAnimationPaintSpec.HostFrames(
+      session: NativeSwiftDocumentSession.open(data: runActionAppendingToItsDrawnTextDocument))
+    var drawn: [[String?]] = []
+    var stored: [String?] = []
+    for frame in 0..<frameCount {
+      if frame > 0 { try frames.layOut(timeSeconds: Double(frame) * frameSeconds) }
+      drawn.append(try shown.drawnTexts(frames))
+      stored.append(frames.session.currentValues().texts[appendedTextID])
+    }
+    return (drawn, stored)
+  }
+
+  /// Each frame draws the text its run action stored, one append a frame: AndroidX's setText
+  /// stores the merged value (ValueStringChangeActionOperation.java:91, RcDocLayout.java:1287-1292
+  /// @eea249910d72) and DrawText draws the current text (DrawText.java:72-73).
+  @Test(arguments: FrameShown.allCases)
+  func eachFrameDrawsTheTextItsRunActionStored(shown: FrameShown) throws {
+    let frameCount = 3
+    let expected = (1...frameCount).map {
+      Self.unwrittenText + String(repeating: Self.appendedSuffix, count: $0)
+    }
+
+    let (drawn, stored) = try Self.appendingToADrawnTextFrames(frameCount, shown: shown)
+
+    #expect(drawn == expected.map { [$0] }, "\(drawn)")
+    #expect(stored == expected, "\(stored)")
   }
 
   // MARK: Action inputs named by text
