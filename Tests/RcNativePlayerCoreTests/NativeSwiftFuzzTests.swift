@@ -51,10 +51,7 @@ import Testing
   private static let corpusStackBytes = 8 << 20
 
   @Test func mutationFuzz() async throws {
-    var seeds: [(name: String, data: Data)] = Self.syntheticSeeds()
-    for name in NativeTestFixtures.comparativeDocuments {
-      seeds.append((name: name, data: try NativeTestFixtures.data(name)))
-    }
+    let seeds = try Self.seeds()
 
     let iterations = max(
       Self.environmentInt("RC_NATIVE_FUZZ_ITERATIONS") ?? Self.defaultIterations, 0)
@@ -110,13 +107,37 @@ import Testing
     var structuralCases = 0
     let started = ProcessInfo.processInfo.systemUptime
 
+    forEachCase(of: seeds, iterations: iterations, seedValue: seedValue) {
+      label, data, isStructural in
+      watchdog.begin(label: label, data: data)
+      Self.exercise(data, label: label, decoded: &decoded, rejected: &rejected)
+      cases += 1
+      if isStructural { structuralCases += 1 }
+    }
+    watchdog.stop()
+    return CorpusRun(
+      cases: cases, structuralCases: structuralCases, decoded: decoded, rejected: rejected,
+      elapsed: ProcessInfo.processInfo.systemUptime - started)
+  }
+
+  /// The fuzz seeds: the synthetic ones, then the comparative fixtures.
+  static func seeds() throws -> [(name: String, data: Data)] {
+    try Self.syntheticSeeds()
+      + NativeTestFixtures.comparativeDocuments.map {
+        (name: $0, data: try NativeTestFixtures.data($0))
+      }
+  }
+
+  /// Hands `body` each seed, then its `iterations` mutants, labelled, and whether a mutant edits
+  /// whole operations.
+  static func forEachCase(
+    of seeds: [(name: String, data: Data)], iterations: Int, seedValue: UInt64,
+    _ body: (_ label: String, _ data: Data, _ isStructural: Bool) -> Void
+  ) {
     for (index, seed) in seeds.enumerated() {
       // The pristine seed first: a supported fixture must stay supported, and a synthetic
       // malformed seed must stay typed.
-      watchdog.begin(label: "\(seed.name)#pristine", data: seed.data)
-      Self.exercise(
-        seed.data, label: "\(seed.name)#pristine", decoded: &decoded, rejected: &rejected)
-      cases += 1
+      body("\(seed.name)#pristine", seed.data, false)
 
       // The operation spans the decoder itself walked, so the mutator and the decoder cannot
       // disagree about framing. A seed the decoder refuses has none, and stays byte-level only.
@@ -131,23 +152,14 @@ import Testing
       }
       var random = SplitMix64(seed: seedValue &+ UInt64(index) &* 0x9E37_79B9_7F4A_7C15)
       for iteration in 0..<iterations {
-        let label = "\(seed.name)#\(iteration)"
-        let mutant: Data
-        if !spans.isEmpty, random.next(upperBound: 2) == 1 {
-          mutant = Self.structuralMutation(seed.data, spans: spans, using: &random)
-          structuralCases += 1
-        } else {
-          mutant = Self.mutate(seed.data, using: &random)
-        }
-        watchdog.begin(label: label, data: mutant)
-        Self.exercise(mutant, label: label, decoded: &decoded, rejected: &rejected)
-        cases += 1
+        let isStructural = !spans.isEmpty && random.next(upperBound: 2) == 1
+        let mutant =
+          isStructural
+          ? Self.structuralMutation(seed.data, spans: spans, using: &random)
+          : Self.mutate(seed.data, using: &random)
+        body("\(seed.name)#\(iteration)", mutant, isStructural)
       }
     }
-    watchdog.stop()
-    return CorpusRun(
-      cases: cases, structuralCases: structuralCases, decoded: decoded, rejected: rejected,
-      elapsed: ProcessInfo.processInfo.systemUptime - started)
   }
 
   /// Run one input through the whole retained-session surface and assert the typed contract.
