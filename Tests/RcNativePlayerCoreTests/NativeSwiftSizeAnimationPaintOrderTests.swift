@@ -259,7 +259,8 @@ import Testing
       default: continue
       }
     }
-    return program.contains(where: \.draws) && settledLayoutVariables(program) != nil
+    return program.contains(where: \.draws)
+      && settledVariables(program, width: Spec.laidOutWidth) != nil
   }
 
   /// Every steady program of 1 to `longest` steps over `alphabet`.
@@ -341,11 +342,12 @@ import Testing
     return drawn
   }
 
-  /// What a frame showing `width` draws: the layout passes at the laid-out width settle the canvas
-  /// first (remote-core run at eea249910d72: a read before its writer draws laid-out w + 0.5 on
-  /// every animated frame), then the frame's paint at `width`.
+  /// What a frame showing `width` draws once earlier passes at `width` have settled the canvas:
+  /// mid-motion AndroidX's passes run at the shown width (golden
+  /// canvasInLayout-plainStep-none-drawBefore, frames 6-18: a read before its writer draws
+  /// 2 * shown + 0.5), then the frame's paint at `width`.
   static func steadyAndroidXPaint(_ program: [Step], width: Float) -> [Drawn] {
-    guard var variables = settledLayoutVariables(program) else {
+    guard var variables = settledVariables(program, width: width) else {
       Issue.record("\(program) never settles")
       return []
     }
@@ -353,14 +355,13 @@ import Testing
     return androidXPaint(program, width: width, variables: &variables)
   }
 
-  /// The variables once layout passes at the laid-out width stop changing them, nil for a cycle.
-  /// One pass for a single forward write; a longer chain settles in more, where AndroidX lags a
-  /// frame instead: an R40 deviation (scratchpad/axprobe/out-chain-rest.txt, out-chain-resize.txt).
-  static func settledLayoutVariables(_ program: [Step]) -> Variables? {
+  /// The variables once passes at `width` stop changing them, nil for a cycle: a forward chain
+  /// moves one link per pass (golden canvasInLayout-forwardChain-none-drawBefore, frames 1-3).
+  static func settledVariables(_ program: [Step], width: Float) -> Variables? {
     var variables = Variables()
     for _ in 0...program.count {
       let beforePass = variables
-      _ = androidXPaint(program, width: Spec.laidOutWidth, variables: &variables)
+      _ = androidXPaint(program, width: width, variables: &variables)
       if variables == beforePass { return variables }
     }
     return nil
@@ -431,21 +432,6 @@ import Testing
       values: writeValues,
       canvas: { canvas in
         for step in program { write(step, into: canvas) }
-      })
-  }
-
-  /// `Spec.laidOutSession`'s document not yet laid out, so a test observes the first snapshot.
-  private static func sessionBeforeLayout(_ program: [Step]) throws -> NativeSwiftDocumentSession {
-    try NativeSwiftDocumentSession.open(
-      data: ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
-        document.componentWidth(of: Spec.boxID, into: Spec.widthID)
-        writeValues(document)
-        document.root { root in
-          root.box(componentID: Spec.boxID)
-          root.canvas(componentID: Spec.canvasID) { canvas in
-            for step in program { write(step, into: canvas) }
-          }
-        }
       })
   }
 
@@ -560,15 +546,13 @@ import Testing
     #expect(found.isEmpty, "\(found.count) of \(Self.mixedPrograms.count): \(found.prefix(3))")
   }
 
-  /// R40 deviation, see `chainCases`.
-  @Test func forwardChainsPaintTheirSettledLaidOutValueAtTheShownWidth() throws {
+  @Test func forwardChainsPaintTheirSettledValueAtTheShownWidth() throws {
     let found = try Self.mismatches(
       Self.chainPrograms, width: Spec.shownWidth, paint: Self.paintedMidMotion)
 
     #expect(found.isEmpty, "\(found.count) of \(Self.chainPrograms.count): \(found.prefix(3))")
   }
 
-  /// R40 deviation, see `chainCases`.
   @Test func forwardChainsPaintTheirSettledLaidOutValueAtRest() throws {
     let found = try Self.mismatches(
       Self.chainPrograms, width: Spec.laidOutWidth, paint: Self.paintedAtRest)
@@ -752,9 +736,8 @@ import Testing
         program: [.computeWidthMatrix, .multiplyByWidthMatrix, .read(register: register)]),
     ] + chainCases
 
-  /// Reads before a chain of forward writes. R40 deviation: AndroidX draws the laid-out value a
-  /// paint late and lags at the shown width mid-motion; these expect the settled laid-out value
-  /// (scratchpad/axprobe/out-chain-rest.txt, out-chain-resize.txt at eea249910d72).
+  /// Reads before a chain of forward writes: after two frames at one width AndroidX draws the
+  /// settled value (golden canvasInLayout-forwardChain-none-drawBefore settles by frame 3).
   static let chainCases: [OrderingCase] = [
     OrderingCase(
       name: "a read before a chain of two forward writes",
@@ -778,18 +761,6 @@ import Testing
     let painted = try Self.paintedMidMotion(ordering.program)
 
     #expect(painted == Self.steadyAndroidXPaint(ordering.program, width: Spec.shownWidth))
-  }
-
-  /// R40 deviation, see `chainCases`: the first snapshot already draws the settled value.
-  @Test(arguments: chainCases)
-  func aChainPaintsItsSettledValueOnTheFirstSnapshot(_ ordering: OrderingCase) throws {
-    let session = try Self.sessionBeforeLayout(ordering.program)
-
-    let snapshot = try session.snapshot(measuredComponents: Spec.box(width: Spec.laidOutWidth))
-    let canvas = try #require(Spec.node(Spec.canvasID, in: snapshot.root))
-    #expect(
-      Self.observedDraws(canvas.commands, of: ordering.program)
-        == Self.steadyAndroidXPaint(ordering.program, width: Spec.laidOutWidth))
   }
 
   @Test(arguments: orderingCases)
