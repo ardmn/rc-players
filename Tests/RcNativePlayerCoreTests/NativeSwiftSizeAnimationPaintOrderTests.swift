@@ -44,6 +44,10 @@ import Testing
     case computeShaderMatrix
     /// `PaintData` setting a gradient shader whose local matrix is the shader matrix.
     case paintWithShaderMatrix
+    /// The width matrix = a translation by the width along x, by a `MatrixExpression`.
+    case computeWidthMatrix
+    /// `MatrixVectorMath`: the width matrix times `matrixInput`, into both float registers.
+    case multiplyByWidthMatrix
 
     var description: String {
       switch self {
@@ -63,6 +67,8 @@ import Testing
       case .paintStrokeWidth(let register): "paint stroke r\(register)"
       case .computeShaderMatrix: "m=translate(shader input)"
       case .paintWithShaderMatrix: "paint shader m"
+      case .computeWidthMatrix: "mw=translate(w)"
+      case .multiplyByWidthMatrix: "(r0,r1)=mw*v"
       }
     }
 
@@ -162,6 +168,11 @@ import Testing
   /// `PaintData`, then a draw.
   private static let longestPaintProgram = 5
 
+  /// The matrix `computeWidthMatrix` writes and its x translation before any canvas writes it.
+  private static let widthMatrixID = 346
+  private static let initialWidthMatrixTranslation: Float = 0
+  private static let noTranslationY: Float = 0
+
   /// The steps float programs are made of: each register written from the width, from the other
   /// register, or as a constant, and read.
   private static let floatAlphabet: [Step] = [
@@ -210,6 +221,16 @@ import Testing
     .paintStrokeWidth(register: registerIDs[0]),
   ]
 
+  /// The steps matrix-order programs are made of: a product of the width matrix, the matrix
+  /// computed from the width, and a draw of the product's register, which two writers overwrite.
+  private static let matrixOrderAlphabet: [Step] = [
+    .multiplyByWidthMatrix,
+    .computeWidthMatrix,
+    .read(register: registerIDs[0]),
+    .writeConstant(register: registerIDs[0], constant: constants[0]),
+    .writeFromWidth(register: registerIDs[0], scale: doubleScale, offset: offsets[0]),
+  ]
+
   /// The steps shader programs are made of: the shader input written two ways, the shader matrix
   /// computed from it, a shader paint and a draw reading the same input.
   private static let shaderAlphabet: [Step] = [
@@ -255,6 +276,7 @@ import Testing
   static let chainPrograms = programs(over: chainAlphabet)
   static let paintFieldPrograms = programs(over: paintFieldAlphabet, longest: longestPaintProgram)
   static let shaderPrograms = programs(over: shaderAlphabet, longest: longestPaintProgram)
+  static let matrixOrderPrograms = programs(over: matrixOrderAlphabet)
 
   /// What the variables hold between steps, as AndroidX's `RemoteComposeState` keeps them.
   struct Variables: Equatable {
@@ -269,6 +291,8 @@ import Testing
     /// The stroke width and shader matrix x translation the last `PaintData` setting each set.
     var paintStrokeWidth: Float?
     var paintShaderTranslationX: Float?
+    /// The x translation the width matrix holds.
+    var widthMatrixTranslationX = initialWidthMatrixTranslation
   }
 
   /// The reference: AndroidX's paint of `program` over `variables`, applying each step in wire
@@ -306,6 +330,12 @@ import Testing
         variables.shaderMatrixTranslationX = variables.floats[shaderInputRegisterID, default: 0]
       case .paintWithShaderMatrix:
         variables.paintShaderTranslationX = variables.shaderMatrixTranslationX
+      case .computeWidthMatrix: variables.widthMatrixTranslationX = width
+      case .multiplyByWidthMatrix:
+        let translation = [variables.widthMatrixTranslationX, noTranslationY]
+        for (register, component) in zip(registerIDs, zip(matrixInput, translation)) {
+          variables.floats[register] = component.0 + component.1
+        }
       }
     }
     return drawn
@@ -378,6 +408,9 @@ import Testing
       canvas.matrixTranslate(
         shaderMatrixID, x: .variable(shaderInputRegisterID), y: .literal(shaderTranslationY))
     case .paintWithShaderMatrix: canvas.paintValues(shaderPaintWords)
+    case .computeWidthMatrix:
+      canvas.matrixTranslate(widthMatrixID, x: .variable(Spec.widthID), y: .literal(noTranslationY))
+    case .multiplyByWidthMatrix: canvas.multiply(widthMatrixID, by: matrixInput, into: registerIDs)
     }
   }
 
@@ -432,6 +465,8 @@ import Testing
     document.integerConstant(pathSelectorID, pathIDs[initialPathIndex])
     document.matrixTranslate(
       matrixID, x: .literal(matrixTranslation[0]), y: .literal(matrixTranslation[1]))
+    document.matrixTranslate(
+      widthMatrixID, x: .literal(initialWidthMatrixTranslation), y: .literal(noTranslationY))
   }
 
   /// The draws of `commands` the programs observe; a rect's paint fields only those `program`
@@ -571,6 +606,22 @@ import Testing
     #expect(found.isEmpty, "\(found.count) of \(Self.shaderPrograms.count): \(found.prefix(3))")
   }
 
+  @Test func matrixProductsPaintInWireOrderAtTheShownWidth() throws {
+    let found = try Self.mismatches(
+      Self.matrixOrderPrograms, width: Spec.shownWidth, paint: Self.paintedMidMotion)
+
+    #expect(
+      found.isEmpty, "\(found.count) of \(Self.matrixOrderPrograms.count): \(found.prefix(3))")
+  }
+
+  @Test func matrixProductsPaintInWireOrderAtRest() throws {
+    let found = try Self.mismatches(
+      Self.matrixOrderPrograms, width: Spec.laidOutWidth, paint: Self.paintedAtRest)
+
+    #expect(
+      found.isEmpty, "\(found.count) of \(Self.matrixOrderPrograms.count): \(found.prefix(3))")
+  }
+
   // The named cells of the generators' space, each as one fixed program.
 
   private static let register = registerIDs[0]
@@ -693,6 +744,12 @@ import Testing
           .writeConstant(register: otherRegister, constant: independentConstant),
           .computeShaderMatrix, .read(register: otherRegister),
         ]),
+      OrderingCase(
+        name: "a matrix product before the matrix it reads",
+        program: [.multiplyByWidthMatrix, .computeWidthMatrix, .read(register: register)]),
+      OrderingCase(
+        name: "a matrix product after the matrix it reads",
+        program: [.computeWidthMatrix, .multiplyByWidthMatrix, .read(register: register)]),
     ] + chainCases
 
   /// Reads before a chain of forward writes. R40 deviation: AndroidX draws the laid-out value a
@@ -740,5 +797,338 @@ import Testing
     let painted = try Self.paintedAtRest(ordering.program)
 
     #expect(painted == Self.steadyAndroidXPaint(ordering.program, width: Spec.laidOutWidth))
+  }
+
+  // Cells outside the step alphabet: a host write, a clock, a function body, a bitmap.
+
+  /// The named float a host writes, its value before the write and the value it writes.
+  private static let hostFloatID = 350
+  private static let hostFloatName = "hostFloat"
+  private static let initialHostFloat: Float = 3
+  private static let hostWrittenFloat: Float = 13
+
+  /// A canvas whose `PaintData` and two rects all read the host float.
+  private static func hostFloatSession() throws -> NativeSwiftDocumentSession {
+    try Spec.laidOutSession(
+      values: { document in
+        document.floatConstant(hostFloatID, initialHostFloat)
+        document.namedVariable(
+          id: hostFloatID, type: NativeSwiftNamedVariableType.float, name: hostFloatName)
+      },
+      canvas: { canvas in
+        for step in hostFloatProgram { write(step, into: canvas) }
+      })
+  }
+
+  private static let hostFloatProgram: [Step] = [
+    .paintStrokeWidth(register: hostFloatID), .read(register: hostFloatID),
+    .read(register: hostFloatID),
+  ]
+
+  /// AndroidX writes a host value into its one state and every op re-reads it in order on the next
+  /// paint (CanvasLayout.java:214-229@eea249910d72): each reader shows the written value.
+  private static let hostWrittenDraws = Array(
+    repeating: Drawn.rect(
+      rightEdge: hostWrittenFloat, color: nil, strokeWidth: hostWrittenFloat),
+    count: 2)
+
+  @Test func aHostWriteBetweenSnapshotAndPaintReachesEveryReaderOfThePaint() throws {
+    let session = try Self.hostFloatSession()
+    _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+
+    #expect(session.setFloat(Self.hostWrittenFloat, for: Self.hostFloatName))
+    let painted = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+
+    #expect(Self.observedDraws(painted, of: Self.hostFloatProgram) == Self.hostWrittenDraws)
+  }
+
+  @Test func aHostWriteReachesEveryReaderOfTheNextSnapshot() throws {
+    let session = try Self.hostFloatSession()
+
+    #expect(session.setFloat(Self.hostWrittenFloat, for: Self.hostFloatName))
+    let laidOut = try Spec.laidOutCommands(session)
+
+    #expect(Self.observedDraws(laidOut, of: Self.hostFloatProgram) == Self.hostWrittenDraws)
+  }
+
+  /// The matrix a clock drives, and a frame half a second after `KotlinReference.epochMillis`,
+  /// where CONTINUOUS_SEC is `KotlinReference.continuousSeconds`.
+  private static let timedMatrixID = 347
+  private static let frameIntervalSeconds: TimeInterval = 0.5
+  private static let millisecondsPerSecond: Double = 1_000
+  private static let firstFrameClock = NativeSwiftWallClock(
+    epochMillis: KotlinReference.epochMillis)
+  private static let secondFrameClock = NativeSwiftWallClock(
+    epochMillis: KotlinReference.epochMillis + Int64(frameIntervalSeconds * millisecondsPerSecond))
+
+  /// A canvas multiplying the clock-driven matrix before the `MatrixExpression` that computes it,
+  /// then drawing the product's x, after a frame at `firstFrameClock`.
+  private static func timedMatrixSession() throws -> NativeSwiftDocumentSession {
+    let session = try Spec.laidOutSession(
+      values: { document in
+        writeValues(document)
+        document.matrixTranslate(
+          timedMatrixID, x: .literal(initialWidthMatrixTranslation), y: .literal(noTranslationY))
+      },
+      canvas: { canvas in
+        canvas.multiply(timedMatrixID, by: matrixInput, into: registerIDs)
+        canvas.matrixTranslate(
+          timedMatrixID, x: .variable(NativeSwiftSystemVariables.continuousSeconds),
+          y: .literal(noTranslationY))
+        canvas.drawRect(widthFrom: register)
+      })
+    _ = try session.snapshot(
+      timeSeconds: 0, wallClock: firstFrameClock,
+      measuredComponents: Spec.box(width: Spec.laidOutWidth))
+    return session
+  }
+
+  /// The product's x on the second frame: the matrix of that frame, as the layout pass runs the
+  /// canvas at the frame's time before its paint (forward-read probe, out-resize.txt).
+  private static let secondFrameProductX =
+    matrixInput[0] + KotlinReference.continuousSeconds + Float(frameIntervalSeconds)
+
+  @Test func aMatrixProductBeforeItsClockDrivenMatrixIsNotAFrameBehindAtRest() throws {
+    let session = try Self.timedMatrixSession()
+
+    let snapshot = try session.snapshot(
+      timeSeconds: Self.frameIntervalSeconds, wallClock: Self.secondFrameClock,
+      measuredComponents: Spec.box(width: Spec.laidOutWidth))
+
+    let canvas = try #require(Spec.node(Spec.canvasID, in: snapshot.root))
+    #expect(Spec.rectRightEdges(canvas.commands) == [Self.secondFrameProductX])
+  }
+
+  @Test func aMatrixProductBeforeItsClockDrivenMatrixIsNotAFrameBehindMidMotion() throws {
+    let session = try Self.timedMatrixSession()
+    _ = try session.snapshot(
+      timeSeconds: Self.frameIntervalSeconds, wallClock: Self.secondFrameClock,
+      measuredComponents: Spec.box(width: Spec.laidOutWidth))
+
+    let painted = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+
+    #expect(Spec.rectRightEdges(painted) == [Self.secondFrameProductX])
+  }
+
+  /// A `FloatFunctionDefine` whose body computes a matrix from the box width; body ops register
+  /// their listeners like top-level ones (CoreDocument.java:1548-1562, MatrixExpression.java:89-93,
+  /// MatrixVectorMath.java:76-84@eea249910d72), so the product follows the width.
+  private static let widthFunctionID = 360
+  private static let widthFunctionArgumentID = 361
+  private static let functionMatrixID = 362
+
+  private static func functionMatrixSession() throws -> NativeSwiftDocumentSession {
+    try Spec.laidOutSession(
+      values: { document in
+        writeValues(document)
+        document.floatFunction(widthFunctionID, argumentID: widthFunctionArgumentID) { body in
+          body.matrixTranslate(
+            functionMatrixID, x: .variable(Spec.widthID), y: .literal(noTranslationY))
+        }
+        document.multiply(functionMatrixID, by: matrixInput, into: registerIDs)
+      },
+      canvas: { $0.drawRect(widthFrom: register) })
+  }
+
+  @Test func aMatrixFromAFunctionBodyFollowsTheShownWidthMidMotion() throws {
+    let session = try Self.functionMatrixSession()
+    _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+
+    let painted = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+
+    #expect(Spec.rectRightEdges(painted) == [Self.matrixInput[0] + Spec.shownWidth])
+  }
+
+  @Test func aMatrixFromAFunctionBodyFollowsTheLaidOutWidthAtRest() throws {
+    let session = try Self.functionMatrixSession()
+    _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+
+    let laidOut = try Spec.laidOutCommands(session)
+
+    #expect(Spec.rectRightEdges(laidOut) == [Self.matrixInput[0] + Spec.laidOutWidth])
+  }
+
+  /// A bitmap, and one id that a canvas float constant and the bitmap's width attribute both
+  /// write. Inside a canvas both run in wire order every paint, so each draw sees the nearest
+  /// earlier write (CyclesProbe, review-kit/research/androidx-logs/out-bitmap*-{rest,resize}.txt).
+  private static let bitmapID = 370
+  private static let bitmapSide = 4
+  private static let sharedSizeID = 371
+
+  private static func sizeWritersSession(constantFirst: Bool) throws -> NativeSwiftDocumentSession {
+    try Spec.laidOutSession(
+      values: { $0.opaqueBitmap(bitmapID, side: bitmapSide) },
+      canvas: { canvas in
+        let writers: [(Writer) -> Void] = [
+          { $0.floatConstant(sharedSizeID, independentConstant) },
+          { $0.imageWidth(sharedSizeID, of: bitmapID) },
+        ]
+        for writer in constantFirst ? writers : writers.reversed() {
+          writer(canvas)
+          canvas.drawRect(widthFrom: sharedSizeID)
+        }
+      })
+  }
+
+  /// The right edges each order draws: the constant, then the width, or the reverse.
+  private static func sizeWriterEdges(constantFirst: Bool) -> [Float] {
+    let edges = [independentConstant, Float(bitmapSide)]
+    return constantFirst ? edges : edges.reversed()
+  }
+
+  @Test(arguments: [true, false])
+  func aFloatConstantAndABitmapWidthAtOneIDPaintInWireOrderMidMotion(constantFirst: Bool) throws {
+    let session = try Self.sizeWritersSession(constantFirst: constantFirst)
+    _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+
+    let painted = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+
+    #expect(Spec.rectRightEdges(painted) == Self.sizeWriterEdges(constantFirst: constantFirst))
+  }
+
+  @Test(arguments: [true, false])
+  func aFloatConstantAndABitmapWidthAtOneIDPaintInWireOrderAtRest(constantFirst: Bool) throws {
+    let session = try Self.sizeWritersSession(constantFirst: constantFirst)
+    _ = try Spec.hostPaint(session, boxWidth: Spec.shownWidth)
+
+    let laidOut = try Spec.laidOutCommands(session)
+
+    #expect(Spec.rectRightEdges(laidOut) == Self.sizeWriterEdges(constantFirst: constantFirst))
+  }
+
+  /// A counter `c = c + 1` before its draw, then a read before a two-write forward chain.
+  /// CyclesProbe (review-kit/research/androidx-logs/out-counter-{rest,resize}.txt): AndroidX adds
+  /// one per pass, so one per paint at rest but two per animated frame (layout pass + paint) and
+  /// three on a measure frame. Ardmn's rule: no artifact of pass count, one step per frame; the
+  /// chain still paints its settled laid-out value (see `chainCases`).
+  private static let counterID = 380
+  private static let counterStep: Float = 1
+  private static let counterProgram: [Step] = [
+    .writeFromRegister(register: counterID, source: counterID, offset: counterStep),
+    .read(register: counterID),
+    .read(register: register),
+    .writeFromRegister(register: register, source: otherRegister, offset: offsets[0]),
+    .writeFromWidth(register: otherRegister, scale: unitScale, offset: offsets[0]),
+  ]
+
+  private static func counterSession() throws -> NativeSwiftDocumentSession {
+    try Spec.laidOutSession(
+      values: { document in
+        writeValues(document)
+        document.floatConstant(counterID, 0)
+      },
+      canvas: { canvas in
+        for step in counterProgram { write(step, into: canvas) }
+      })
+  }
+
+  /// The chain's settled laid-out value, which every frame of `counterProgram` draws.
+  private static let settledChainEdge = Spec.laidOutWidth + offsets[0] + offsets[0]
+
+  /// Whether two consecutive frames of `counterProgram` drew the counter one step apart and the
+  /// chain at its settled value.
+  private static func isOneCounterStep(from earlier: [Float], to later: [Float]) -> Bool {
+    later.count == 2 && earlier.count == 2 && later[0] - earlier[0] == counterStep
+      && later[1] == settledChainEdge && earlier[1] == settledChainEdge
+  }
+
+  /// The right edges the canvas draws on frame `frame`, one `frameIntervalSeconds` apart: laid
+  /// out at rest; mid-motion, laid out and then painted at the shown width.
+  private static func frameEdges(
+    _ session: NativeSwiftDocumentSession, frame: Int, midMotion: Bool
+  ) throws -> [Float] {
+    let snapshot = try session.snapshot(
+      timeSeconds: Double(frame) * frameIntervalSeconds,
+      measuredComponents: Spec.box(width: Spec.laidOutWidth))
+    guard midMotion else {
+      return Spec.rectRightEdges(try #require(Spec.node(Spec.canvasID, in: snapshot.root)).commands)
+    }
+
+    return Spec.rectRightEdges(try Spec.hostPaint(session, boxWidth: Spec.shownWidth))
+  }
+
+  @Test func aCounterBesideAForwardChainStepsOncePerFrameMidMotion() throws {
+    let session = try Self.counterSession()
+    let earlier = try Self.frameEdges(session, frame: 1, midMotion: true)
+
+    let later = try Self.frameEdges(session, frame: 2, midMotion: true)
+
+    #expect(Self.isOneCounterStep(from: earlier, to: later), "\(earlier) then \(later)")
+  }
+
+  @Test func aCounterBesideAForwardChainStepsOncePerFrameAtRest() throws {
+    let session = try Self.counterSession()
+    let earlier = try Self.frameEdges(session, frame: 1, midMotion: false)
+
+    let later = try Self.frameEdges(session, frame: 2, midMotion: false)
+
+    #expect(Self.isOneCounterStep(from: earlier, to: later), "\(earlier) then \(later)")
+  }
+
+  /// A forward cycle `r = s + 1; s = r + 1` after a draw of `r`. AndroidX has no cycle guard and
+  /// runs it once per pass, so r grows by two per paint at rest (CyclesProbe,
+  /// review-kit/research/androidx-logs/out-cycle-{rest,resize}.txt); we expect that per frame, never settling.
+  private static let cycleProgram: [Step] = [
+    .read(register: register),
+    .writeFromRegister(register: register, source: otherRegister, offset: offsets[1]),
+    .writeFromRegister(register: otherRegister, source: register, offset: offsets[1]),
+  ]
+  private static let cycleGrowthPerFrame = offsets[1] + offsets[1]
+
+  @Test func aForwardCycleGrowsByOneRoundPerFrameMidMotion() throws {
+    let session = try Self.session(Self.cycleProgram)
+    let earlier = try Self.frameEdges(session, frame: 1, midMotion: true)
+
+    let later = try Self.frameEdges(session, frame: 2, midMotion: true)
+
+    #expect(zip(earlier, later).map { $1 - $0 } == [Self.cycleGrowthPerFrame])
+  }
+
+  @Test func aForwardCycleGrowsByOneRoundPerFrameAtRest() throws {
+    let session = try Self.session(Self.cycleProgram)
+    let earlier = try Self.frameEdges(session, frame: 1, midMotion: false)
+
+    let later = try Self.frameEdges(session, frame: 2, midMotion: false)
+
+    #expect(zip(earlier, later).map { $1 - $0 } == [Self.cycleGrowthPerFrame])
+  }
+
+  /// A document without layout drawing at its root: `x = 10; rect(x); x = 20; rect(x)`. AndroidX
+  /// applies top-level constants once at load, last write wins, and repaints only draws
+  /// (CoreDocument.java:1620, 2477-2490; review-kit/research/androidx-logs/out-legacy-rest.txt).
+  @Test func aDocumentWithoutLayoutDrawsTheLastConstantOnEveryFrame() throws {
+    let (firstValue, lastValue): (Float, Float) = (10, 20)
+    let documentSide = 100
+    let document = Writer()
+    document.header(width: documentSide, height: documentSide)
+    for value in [firstValue, lastValue] {
+      document.floatConstant(Self.register, value)
+      document.drawRect(widthFrom: Self.register)
+    }
+    let session = try NativeSwiftDocumentSession.open(data: document.data)
+
+    let first = Spec.rectRightEdges(try session.snapshot().root.commands)
+    let second = Spec.rectRightEdges(try session.snapshot().root.commands)
+
+    #expect(first == [lastValue, lastValue])
+    #expect(second == [lastValue, lastValue])
+  }
+}
+
+extension Writer {
+  /// `FloatFunctionDefine` of one argument: `functionID`, `argumentID`, then `body`.
+  fileprivate func floatFunction(_ functionID: Int, argumentID: Int, _ body: (Writer) -> Void) {
+    let argumentCount = 1
+    container(body) {
+      $0.u8(NativeSwiftWireOpcode.functionDefine).int(functionID).int(argumentCount)
+        .int(argumentID)
+    }
+  }
+
+  /// `ImageAttribute`: the width of the bitmap at `bitmapID`, with no arguments.
+  fileprivate func imageWidth(_ outputID: Int, of bitmapID: Int) {
+    let noArguments = 0
+    u8(NativeSwiftWireOpcode.attributeImage).int(outputID).int(bitmapID)
+      .u16(NativeSwiftImageAttributeType.width).u16(noArguments)
   }
 }
