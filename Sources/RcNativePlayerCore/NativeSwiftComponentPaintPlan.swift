@@ -12,10 +12,8 @@ final class ParsedComponentPaintPlan {
   /// canvases outside `nodes`, and the steps writing an id that both a ComponentValue reaches and
   /// a canvas reads, which AndroidX reruns as dirty (CoreDocument.java:2298-2308).
   let shownSizeSteps: [ParsedResolutionStep]
-  /// The inputs no pass step writes, recorded by the frame's walk in walk order: one per pass step
-  /// outside canvases, of its inputs an earlier step writes, read where it stands; then the other
-  /// shown-size inputs at the walk's end, so a forward read shows the settled value (R40) and
-  /// `paintCommands` paints the frame's operands, never a later host write.
+  /// Operands the frame's walk records for the passes: earlier-written inputs where each step stands,
+  /// the rest at the walk's end (settled forward reads; never a later host write).
   let recordings: [(stepIndex: Int, inputIDs: [Int])]
   /// The recording the walk takes after its last step.
   var canvasInputsRecording: Int { recordings.count - 1 }
