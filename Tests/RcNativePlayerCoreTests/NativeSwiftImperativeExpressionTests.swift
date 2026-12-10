@@ -194,7 +194,7 @@ extension Writer {
   }
 
   /// `FloatFunctionCall` of `functionID` with one argument.
-  fileprivate func callFloatFunction(_ functionID: Int, _ argument: Float) {
+  func callFloatFunction(_ functionID: Int, _ argument: Float) {
     let argumentCount = 1
     u8(NativeSwiftWireOpcode.functionCall).int(functionID).int(argumentCount).float(argument)
   }
