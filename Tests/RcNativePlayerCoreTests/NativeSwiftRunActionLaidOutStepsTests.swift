@@ -9,6 +9,7 @@ import Testing
   typealias Shapes = CanvasAndroidXShapes
   typealias Matrix = CanvasWireOrderMatrix
   typealias RunActionSpec = NativeSwiftRunActionSpecTests
+  typealias Differential = NativeSwiftCanvasAndroidXDifferentialTests
 
   // MARK: A step before the canvas reading a canvas write
 
@@ -86,6 +87,52 @@ import Testing
     #expect(!shownFrames.isEmpty)
     #expect(shownFrames.map { swift[$0].texts } == shownFrames.map { settled[$0].texts })
     #expect(shownFrames.map { swift[$0].rightEdges } == shownFrames.map { settled[$0].rightEdges })
+  }
+
+  /// What the canvas of the sum placed before it draws in `golden`'s frames through `lastFrame`:
+  /// the host writes `USER:t` before the frames `beforeTheFrame` names, and between the layout and
+  /// the paint at the shown width of the frames `beforeThePaint` names.
+  static func sumBeforeTheCanvasFrames(
+    _ golden: Differential.GoldenDocument, through lastFrame: Int,
+    writingBeforeTheFrame beforeTheFrame: [Int: Float], beforeThePaint: [Int: Float] = [:]
+  ) throws -> [RunActionSpec.DrawnFrame] {
+    let session = try NativeSwiftDocumentSession.open(
+      data: canvasWriteReadDocument(.beforeTheCanvas))
+    return try golden.paints.prefix { $0.frame <= lastFrame }.map { paint in
+      let timeSeconds = Differential.seconds(of: paint)
+      let write = { (written: Float?) in
+        _ = try written.map { try Shapes.apply(.write($0), to: session, timeSeconds: timeSeconds) }
+      }
+      try write(beforeTheFrame[paint.frame])
+      let commands = try Differential.frameCommands(session, paint, timeSeconds: timeSeconds) {
+        try write(beforeThePaint[paint.frame])
+      }
+      return RunActionSpec.DrawnFrame(commands: commands, hostSaw: [])
+    }
+  }
+
+  /// A host write between a frame and its paint at the shown width reaches the sum a step before
+  /// the canvas computes: the paint draws the settled sum of the new value, and the next frame
+  /// draws what a session that got the write before that frame draws.
+  // Expected paint: the settled golden's frame of the write, which AndroidX paints right after it.
+  @Test func aHostWriteBeforeAPaintAtTheShownWidthReachesAStepBeforeTheCanvas() throws {
+    let golden = try Shapes.golden(SumPlacement.beforeTheCanvas.shape)
+    let settled = try Shapes.golden(SumPlacement.afterTheRunAction.shape).paints
+    let writeFrame = Matrix.eventFrames[1]
+    let nextFrame = writeFrame + 1
+    let written = Matrix.hostWrites[1]
+    let earlierWrite = [Matrix.eventFrames[0]: Matrix.hostWrites[0]]
+    let settledPaint = try #require(settled.first { $0.frame == writeFrame })
+
+    let writtenBeforeThePaint = try Self.sumBeforeTheCanvasFrames(
+      golden, through: nextFrame, writingBeforeTheFrame: earlierWrite,
+      beforeThePaint: [writeFrame: written])
+    let writtenBeforeTheNextFrame = try Self.sumBeforeTheCanvasFrames(
+      golden, through: nextFrame,
+      writingBeforeTheFrame: earlierWrite.merging([nextFrame: written]) { $1 })
+
+    #expect(writtenBeforeThePaint[writeFrame - 1] == RunActionSpec.DrawnFrame(paint: settledPaint))
+    #expect(writtenBeforeThePaint.last == writtenBeforeTheNextFrame.last)
   }
 
   // MARK: A paint's run action text on the next frame
