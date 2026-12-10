@@ -77,7 +77,7 @@ enum ParsedResolutionStep {
     }
   }
 
-  /// A visitor over the value ids the step reads as `applyStepAtShownSizes` runs it.
+  /// A visitor over the value ids the step reads when it runs.
   func forEachInputID(
     idLists: [Int: [Int]], dataMaps: [Int: [String: (type: Int, valueID: Int)]],
     _ body: (Int) -> Void
@@ -607,8 +607,8 @@ struct ParsedDrawCommand {
   private(set) var usesComponentGeometry = false
   /// The ordinal of its `ParsedResolutionStep.draw`, nil in a function body; set at decode end.
   var drawStepOrdinal: Int?
-  /// The ordinal of the `PaintData` step whose paint it draws with, nil for the paint in place (in
-  /// a function body), or before any, the paint the last pass left; set at decode end.
+  /// The ordinal of the `PaintData` step whose paint it draws with; nil for the paint in place (a
+  /// function body's, or the reset paint before any `PaintData`). Set at decode end.
   var paintDataOrdinal: Int?
   let kind: Int
   let words: [UInt32]
