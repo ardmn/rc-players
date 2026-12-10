@@ -279,4 +279,105 @@ import Testing
     #expect(nextFrame == expected, "\(nextFrame)")
     #expect(painted.session.currentValues().texts == neverPainted.session.currentValues().texts)
   }
+
+  /// The next frame after a paint at the shown width draws the laid-out width's RUN_ACTION text,
+  /// 40, not the shown 60: a paint is a replay, never a frame.
+  @Test func theNextFrameAfterAPaintDrawsTheLaidOutRunActionText() throws {
+    let laidOutWidthText = "\(Int(SizeAnimationPaintSpec.laidOutWidth))"
+    let frames = try SizeAnimationPaintSpec.HostFrames(
+      session: NativeSwiftDocumentSession.open(data: Self.paintChangingDocument()))
+    _ = try frames.paint(boxWidth: SizeAnimationPaintSpec.shownWidth)
+
+    let nextFrame = try frames.layOut()
+
+    let texts = nextFrame.filter { $0.kind == NativeSwiftDrawKind.text }.map(\.text)
+    #expect(texts == [laidOutWidthText, laidOutWidthText], "\(texts)")
+    #expect(frames.session.currentValues().texts[Self.paintWrittenTextID] == laidOutWidthText)
+  }
+
+  // MARK: Host events
+
+  /// The event's type and filter metadata: any pair the handler names.
+  static let (eventType, eventFilter) = (5, 7)
+  static let eventHandledFlag = 1
+  /// The register the event's data fills and the one its action writes; a run action writes
+  /// `runActionWrite` to both each frame, the event `eventWrite`.
+  static let eventDataTargetID = 430
+  static let eventActionTargetID = 431
+  static let runActionWrite: Float = 9
+  static let eventWrite: Float = 3
+
+  /// A handler writing the event's data and `eventWrite`, beside a run action writing
+  /// `runActionWrite` to the same registers each frame.
+  static let eventBesideRunActionDocument = ResolutionTestDocument.data { document in
+    document.floatConstant(eventDataTargetID, unwrittenMarker)
+    document.floatConstant(eventActionTargetID, unwrittenMarker)
+    document.eventHandler(
+      type: eventType, filter: eventFilter, flags: eventHandledFlag, dataIDs: [eventDataTargetID],
+      condition: [.literal(1)]
+    ) { $0.setFloat(eventActionTargetID, to: eventWrite) }
+    document.root { root in
+      root.runAction { actions in
+        actions.setFloat(eventDataTargetID, to: runActionWrite)
+        actions.setFloat(eventActionTargetID, to: runActionWrite)
+      }
+      root.drawRect(widthFrom: eventDataTargetID)
+      root.drawRect(widthFrom: eventActionTargetID)
+    }
+  }
+
+  /// A host event between frames keeps its own writes: dispatch runs the handler's actions only
+  /// (EventManager.java:80-88, EventHandlerModifierOperation.java:98-130@eea249910d72), and
+  /// RUN_ACTION runs only in a paint (RunActionOperation.java:79-98).
+  @Test func aHostEventDoesNotRunTheRunActions() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.eventBesideRunActionDocument)
+    _ = try session.snapshot(timeSeconds: 0)
+
+    let dispatch = try session.dispatchEvent(
+      type: Self.eventType, metadata: Self.eventFilter, data: [Self.eventWrite], timeSeconds: 0)
+
+    #expect(dispatch.handledFlags == [Self.eventHandledFlag], "\(dispatch.handledFlags)")
+    let values = session.currentValues().floats
+    #expect(values[Self.eventDataTargetID] == Self.eventWrite)
+    #expect(values[Self.eventActionTargetID] == Self.eventWrite)
+  }
+
+  // MARK: Frames that resolve twice
+
+  /// The register the canvas writes from the box width after its run action reads it, the run
+  /// action's copy of it, and the expression that copies it.
+  static let forwardReadRegisterID = 440
+  static let forwardReadCopyID = 441
+  static let forwardReadCopyExpressionID = 442
+
+  /// A canvas whose run action steps the counter, then copies a register the canvas writes
+  /// later from the box width: a forward read, so the frame's first walk cannot settle it.
+  static func runActionWithAForwardReadSession() throws -> SizeAnimationPaintSpec.HostFrames {
+    try SizeAnimationPaintSpec.laidOutSession(
+      values: { document in
+        counter(document)
+        document.floatConstant(forwardReadCopyID, unwrittenMarker)
+        document.floatExpression(forwardReadCopyExpressionID, [.variable(forwardReadRegisterID)])
+      },
+      canvas: { canvas in
+        canvas.runAction { actions in
+          stepCounter(actions)
+          actions.setFloat(forwardReadCopyID, toExpression: forwardReadCopyExpressionID)
+        }
+        canvas.floatExpression(
+          forwardReadRegisterID, [.variable(SizeAnimationPaintSpec.widthID)])
+        canvas.drawRect(widthFrom: counterID)
+        canvas.drawRect(widthFrom: forwardReadCopyID)
+      })
+  }
+
+  /// A frame settling a forward read steps the counter once, as one AndroidX paint does
+  /// (RunActionOperation.java:79-98), and copies the settled width (wire-order design, Rev. 3).
+  @Test func aFrameResolvedTwiceKeepsOneRunOfItsRunAction() throws {
+    let frames = try Self.runActionWithAForwardReadSession()
+
+    let drawn = SizeAnimationPaintSpec.rectRightEdges(try frames.commands())
+
+    #expect(drawn == [Self.counterStart + 1, SizeAnimationPaintSpec.laidOutWidth], "\(drawn)")
+  }
 }

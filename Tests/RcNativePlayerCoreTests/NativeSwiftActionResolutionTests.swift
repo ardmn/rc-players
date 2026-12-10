@@ -255,7 +255,7 @@ import Testing
 extension Writer {
   /// An `EventAction` handler, as `EventActionOperation.read` reads it: its actions run when the
   /// event `type` with metadata `filter` arrives and `condition` holds.
-  fileprivate func eventHandler(
+  func eventHandler(
     type: Int, filter: Int, flags: Int, dataIDs: [Int], condition: [FloatWord],
     _ actions: (Writer) -> Void
   ) {
