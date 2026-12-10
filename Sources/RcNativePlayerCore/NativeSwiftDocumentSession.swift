@@ -788,9 +788,10 @@ extension NativeSwiftDocumentSession {
       (texts, matrices) = (session.texts, session.matrixValues)
     }
 
+    // Floats first: they move most frames (time), so a moved walk stops at the first table.
     static func == (lhs: Self, rhs: Self) -> Bool {
-      lhs.integers == rhs.integers && lhs.colors == rhs.colors && lhs.texts == rhs.texts
-        && sameEntries(lhs.floats, rhs.floats) { $0.bitPattern == $1.bitPattern }
+      sameEntries(lhs.floats, rhs.floats) { $0.bitPattern == $1.bitPattern }
+        && lhs.integers == rhs.integers && lhs.colors == rhs.colors && lhs.texts == rhs.texts
         && sameEntries(lhs.matrices, rhs.matrices) {
           $0.elementsEqual($1) { $0.bitPattern == $1.bitPattern }
         }
