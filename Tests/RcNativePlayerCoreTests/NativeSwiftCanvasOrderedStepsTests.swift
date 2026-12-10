@@ -4,7 +4,7 @@ import Testing
 @testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
 
 /// A `RUN_ACTION` steps once per frame, and an id written twice in a canvas settles by the last
-/// write for a read before it and by the earlier write for a read between the writes.
+/// write for a read before it and by the earlier write, inputs settled, for a read between them.
 extension NativeSwiftSizeAnimationPaintOrderTests {
 
   // MARK: RUN_ACTION steps once per frame
@@ -162,6 +162,17 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     }
   }
 
+  /// The right edges two frames of `host` draw: laid out at rest; mid-motion, then painted at
+  /// `Spec.shownWidth`.
+  private static func twoFramesOfReads(_ host: Spec.HostFrames, midMotion: Bool) throws -> [[Float]]
+  {
+    try [1, 2].map { frame in
+      let laidOut = try host.layOut(timeSeconds: Double(frame) * secondsBetweenRunFrames)
+      return Spec.rectRightEdges(
+        midMotion ? try host.paint(boxWidth: Spec.shownWidth) : laidOut)
+    }
+  }
+
   @Test(arguments: twiceWrittenCases, [true, false])
   func anIDWrittenTwiceSettlesByTheLastWriteForEarlierReads(
     _ twiceWritten: TwiceWrittenCase, midMotion: Bool
@@ -169,13 +180,31 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     let host = try Self.twiceWrittenSession(twiceWritten.program)
     let width = midMotion ? Spec.shownWidth : Spec.laidOutWidth
 
-    let frames = try [1, 2].map { frame in
-      let laidOut = try host.layOut(timeSeconds: Double(frame) * Self.secondsBetweenRunFrames)
-      return Spec.rectRightEdges(
-        midMotion ? try host.paint(boxWidth: Spec.shownWidth) : laidOut)
-    }
+    let frames = try Self.twoFramesOfReads(host, midMotion: midMotion)
 
     let expected = Self.settledReads(of: twiceWritten.program, boxWidth: width)
+    #expect(frames == [expected, expected], "\(frames) expected \(expected)")
+  }
+
+  /// `draw x; draw y; x = y + 1; draw x; x = w + 5; y = x + 100; draw x; draw y`: the first write
+  /// of x reads y forward, and y follows the second write of x.
+  private static let forwardChainIntoTwiceWrittenID: [Step] = [
+    .read(register: register), .read(register: otherRegister),
+    .writeFromRegister(register: register, source: otherRegister, offset: firstWriteOffset),
+    .read(register: register),
+    .writeFromWidth(register: register, scale: unitScale, offset: secondWriteOffset),
+    .writeFromRegister(register: otherRegister, source: register, offset: followOffset),
+    .read(register: register), .read(register: otherRegister),
+  ]
+
+  @Test(arguments: [true, false])
+  func aReadBetweenTwoWritesSeesTheFirstWriteWithItsForwardInputSettled(midMotion: Bool) throws {
+    let host = try Self.twiceWrittenSession(Self.forwardChainIntoTwiceWrittenID)
+    let width = midMotion ? Spec.shownWidth : Spec.laidOutWidth
+
+    let frames = try Self.twoFramesOfReads(host, midMotion: midMotion)
+
+    let expected = Self.settledReads(of: Self.forwardChainIntoTwiceWrittenID, boxWidth: width)
     #expect(frames == [expected, expected], "\(frames) expected \(expected)")
   }
 

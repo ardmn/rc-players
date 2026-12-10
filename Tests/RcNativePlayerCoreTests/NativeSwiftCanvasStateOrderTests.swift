@@ -328,6 +328,89 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     #expect(Self.stepsOncePerFrameAfterItsDraw(midMotion + [landing]), "\(midMotion), \(landing)")
   }
 
+  /// `counterReadBeforeItsStep` beside a two-write forward chain: the first draw of `c` reads it
+  /// before its write, yet shows `c` before this frame's step, not a settled value.
+  private static let counterReadBeforeItsStepBesideAForwardChain: [Step] =
+    counterReadBeforeItsStep + [
+      .read(register: register),
+      .writeFromRegister(register: register, source: otherRegister, offset: offsets[0]),
+      .writeFromWidth(register: otherRegister, scale: unitScale, offset: offsets[0]),
+    ]
+
+  /// Where a frame of `counterReadBeforeItsStep` draws the counter after its step.
+  private static let counterAfterItsStepIndex = 1
+
+  /// The counter at the end of the frame `host` shows. The first frame is a measure frame with
+  /// more than one pass, so later frames count from it.
+  private static func counterAtTheEndOfTheFrame(_ host: Spec.HostFrames) throws -> Float {
+    try #require(Spec.rectRightEdges(try host.commands()).dropFirst(counterAfterItsStepIndex).first)
+  }
+
+  /// The counter before its one step on `frame`, frames counted from the one that ended at `start`.
+  private static func counterBeforeItsStep(onFrame frame: Int, after start: Float) -> Float {
+    start + Float(frame - 1) * counterStep
+  }
+
+  @Test func aCounterDrawnBeforeItsStepBesideAForwardChainShowsItsValueBeforeTheStepMidMotion()
+    throws
+  {
+    let host = try Self.counterSession(Self.counterReadBeforeItsStepBesideAForwardChain)
+    let counterAfterTheFirstFrame = try Self.counterAtTheEndOfTheFrame(host)
+    let frames = [1, 2]
+
+    let drawn = try frames.map { try Self.frameEdges(host, frame: $0, midMotion: true) }
+
+    let expected = frames.map { frame in
+      let beforeTheStep = Self.counterBeforeItsStep(
+        onFrame: frame, after: counterAfterTheFirstFrame)
+      return [beforeTheStep, beforeTheStep + Self.counterStep, Self.chainEdgeAtShownWidth]
+    }
+    #expect(drawn == expected, "\(drawn) expected \(expected)")
+  }
+
+  /// `draw r; r = w + 0.5`: a forward read with no clock and no counter. AndroidX paints again
+  /// only when something asks (CoreDocument.java:2276-2280@eea249910d72); a write never asks.
+  private static let forwardReadWithoutClockOrCounter: [Step] = [
+    .read(register: register),
+    .writeFromWidth(register: register, scale: unitScale, offset: offsets[0]),
+  ]
+
+  /// Frames laid out with nothing changed but the time: each one's paint snapshot version, which
+  /// a reused frame keeps, and the right edges it draws.
+  private static func unchangedFrames(
+    _ host: Spec.HostFrames, frames: [Int]
+  ) throws -> [(version: UInt64, edges: [Float])] {
+    try frames.map { frame in
+      let laidOut = try host.layOut(timeSeconds: Double(frame) * frameIntervalSeconds)
+      return (host.frame.componentPaintSnapshotVersion, Spec.rectRightEdges(laidOut))
+    }
+  }
+
+  @Test func aSettledForwardReadReusesItsFrameWhileNothingChanges() throws {
+    let host = try Self.hostFrames(Self.forwardReadWithoutClockOrCounter)
+    try host.layOut(timeSeconds: Self.frameIntervalSeconds)
+    let settledVersion = host.frame.componentPaintSnapshotVersion
+
+    let later = try Self.unchangedFrames(host, frames: [2, 3])
+
+    #expect(later.map(\.version) == [settledVersion, settledVersion])
+    let settledEdges = [Spec.laidOutWidth + Self.offsets[0]]
+    #expect(later.map(\.edges) == [settledEdges, settledEdges])
+  }
+
+  @Test func aCanvasCounterIsNeverServedAReusedFrame() throws {
+    let host = try Self.counterSession(Self.counterReadBeforeItsStepBesideAForwardChain)
+    let counterAfterTheFirstFrame = try Self.counterAtTheEndOfTheFrame(host)
+    let frames = [1, 2, 3]
+
+    let later = try Self.unchangedFrames(host, frames: frames)
+
+    #expect(Set(later.map(\.version)).count == frames.count, "\(later.map(\.version))")
+    #expect(
+      later.compactMap(\.edges.first)
+        == frames.map { Self.counterBeforeItsStep(onFrame: $0, after: counterAfterTheFirstFrame) })
+  }
+
   /// A forward cycle `r = s + 1; s = r + 1` after a draw of `r`. AndroidX has no cycle guard and
   /// runs it once per pass, so r grows by two per paint at rest (CyclesProbe,
   /// review-kit/research/androidx-logs/out-cycle-{rest,resize}.txt); we expect that per frame, never settling.
