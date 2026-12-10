@@ -17,6 +17,10 @@ import Testing
     let layoutWidth: Float?
     let shownWidth: Float?
     let rects: [[Float?]]
+    /// The texts drawn, for a document that draws any.
+    let texts: [String]?
+    /// The ids of the paths drawn, for a document that draws any.
+    let paths: [Int]?
   }
 
   struct GoldenDocument: Decodable {
@@ -60,7 +64,7 @@ import Testing
   }
 
   /// The one deliberate difference (Ardmn, 2026-12-10): AndroidX steps a canvas counter once per
-  /// pass, two or three times a frame mid-motion (androidx-matrix-cells.md cell 1); Swift once.
+  /// pass, two or three times a frame around a motion (androidx-matrix-cells.md cell 1); Swift once.
   static let r40Reason: Comment = "R40: AndroidX pass-count artifact, not copied"
 
   /// Whether `cell`'s canvas holds a self-referencing or cyclic step: a counter.
@@ -68,8 +72,8 @@ import Testing
     cell.writer == .selfCounter || cell.writer == .cycle
   }
 
-  /// The cells compared under `r40Reason` mid-motion; every other frame of them, and every frame
-  /// of every other cell, matches AndroidX.
+  /// The cells compared under `r40Reason` on AndroidX's extra-pass frames; every other frame of
+  /// them, and every frame of every other cell, matches AndroidX.
   static let r40DeviationCells = Matrix.cells.filter(hasCounter)
 
   /// Whether `drawn` matches the golden rect `expected`; a nil stroke width is not compared.
@@ -81,7 +85,7 @@ import Testing
   }
 
   /// `rule(a, b)` per component: nil where either is nil.
-  private static func combine(
+  static func combine(
     _ first: [[Float?]], _ second: [[Float?]], _ rule: (Float, Float) -> Float
   ) -> [[Float?]] {
     zip(first, second).map { firstRect, secondRect in
@@ -91,8 +95,25 @@ import Testing
     }
   }
 
+  /// Whether AndroidX's `step` is the one-pass `atRestStep` taken a whole number of times, two or
+  /// more: a frame where AndroidX ran extra passes (the motion, its landing and the re-measure).
+  static func isExtraPassStep(_ step: [[Float?]], atRestStep: [[Float?]]) -> Bool {
+    let pairs = zip(step.joined(), atRestStep.joined()).compactMap { stepNumber, restNumber in
+      stepNumber.flatMap { taken in restNumber.map { (taken: taken, once: $0) } }
+    }
+    guard let moving = pairs.first(where: { $0.once != 0 }) else { return false }
+    let passes = (moving.taken / moving.once).rounded()
+    return passes >= 2
+      && pairs.allSatisfy { abs($0.taken - passes * $0.once) <= tolerance }
+  }
+
+  /// What Swift steps where AndroidX stepped `step`: once (`atRestStep`) on an extra-pass frame.
+  static func swiftStep(_ step: [[Float?]], atRestStep: [[Float?]]) -> [[Float?]] {
+    isExtraPassStep(step, atRestStep: atRestStep) ? atRestStep : step
+  }
+
   /// AndroidX's rects at `paints[index]`; after the resize a counter cell steps from the previous
-  /// frame: once (AndroidX's step at rest) mid-motion, else as AndroidX steps.
+  /// frame as AndroidX steps, but once where AndroidX ran extra passes.
   static func expectedRects(
     _ cell: Matrix.Cell, _ paints: [GoldenPaint], index: Int, previousDrawn: [[Float]]?
   ) -> [[Float?]] {
@@ -103,12 +124,10 @@ import Testing
       let previousDrawn, let settledAtRest = paints[safe: resize - 1],
       let beforeSettled = paints[safe: resize - 2]
     else { return paint.rects }
-    let isMidMotion = paint.shownWidth != paint.layoutWidth
-    let step =
-      isMidMotion
-      ? combine(settledAtRest.rects, beforeSettled.rects, -)
-      : combine(paint.rects, paints[index - 1].rects, -)
-    return combine(previousDrawn.map { $0.map(Optional.some) }, step, +)
+    let atRestStep = combine(settledAtRest.rects, beforeSettled.rects, -)
+    let step = combine(paint.rects, paints[index - 1].rects, -)
+    return combine(
+      previousDrawn.map { $0.map(Optional.some) }, swiftStep(step, atRestStep: atRestStep), +)
   }
 
   /// Replays `cell` as the golden's frames: the host events, a layout at the golden's laid-out
@@ -117,7 +136,7 @@ import Testing
     let session = try NativeSwiftDocumentSession.open(data: Matrix.document(cell))
     var previousDrawn: [[Float]]?
     for (index, paint) in golden.paints.enumerated() {
-      let timeSeconds = Double(paint.timeMs) / millisecondsPerSecond
+      let timeSeconds = seconds(of: paint)
       for event in Matrix.events(of: cell, beforeFrame: paint.frame) {
         switch event {
         case .write(let written): _ = session.setFloat(written, for: Matrix.hostVariableName)
@@ -136,7 +155,14 @@ import Testing
     return nil
   }
 
-  private static func frameCommands(
+  /// The time of `paint`, in seconds.
+  static func seconds(of paint: GoldenPaint) -> TimeInterval {
+    Double(paint.timeMs) / millisecondsPerSecond
+  }
+
+  /// What the frame of `paint` draws: a layout at its laid-out width, then a paint at its shown
+  /// width; a document without a layout draws its snapshot.
+  static func frameCommands(
     _ session: NativeSwiftDocumentSession, _ paint: GoldenPaint, timeSeconds: TimeInterval
   ) throws -> [NativeSwiftDrawCommandSnapshot] {
     guard let layoutWidth = paint.layoutWidth, let shownWidth = paint.shownWidth else {
@@ -197,7 +223,8 @@ import Testing
   }
 
   /// Not a check: writes each cell's `<name>.rc` and `<name>.events` (lines `<frame> write
-  /// <value>` or `<frame> click`) when the generator sets `documentsDirectoryVariable`.
+  /// <value>` or `<frame> click`), and each `CanvasAndroidXShapes` document, when the generator
+  /// sets `documentsDirectoryVariable`.
   @Test(.enabled(if: ProcessInfo.processInfo.environment[documentsDirectoryVariable] != nil))
   func writeDocumentsForTheGoldenGenerator() throws {
     let directory = URL(
@@ -216,6 +243,9 @@ import Testing
       }
       let events = lines.map { $0 + "\n" }.joined()
       try Data(events.utf8).write(to: directory.appendingPathComponent("\(cell.name).events"))
+    }
+    for (name, shape) in CanvasAndroidXShapes.documents {
+      try shape.write(to: directory.appendingPathComponent("\(name).rc"))
     }
   }
 }

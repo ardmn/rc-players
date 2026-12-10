@@ -209,31 +209,50 @@ enum CanvasWireOrderMatrix {
   // MARK: Documents
 
   static func document(_ cell: Cell) -> Data {
+    switch cell.shape {
+    case .drawingAtRoot:
+      let document = Writer()
+      document.apiLevel8Header(
+        width: ResolutionTestDocument.largeSide, height: ResolutionTestDocument.largeSide)
+      prelude(cell, document)
+      canvasOperations(cell, document)
+      return document.data
+    case .canvasInLayout, .functionBody:
+      return layoutDocument(
+        prelude: { prelude(cell, $0) }, canvas: { canvasOperations(cell, $0) },
+        afterCanvas: { root in
+          if events(of: cell, beforeFrame: eventFrames[0]).contains(.click) {
+            clickBox(cell, root)
+          }
+        })
+    }
+  }
+
+  /// The layout every in-layout document shares: `prelude`, then a root holding the box `boxID`
+  /// (whose content reads its width into `widthID`), the canvas `canvasID` drawing `canvas`, and
+  /// `afterCanvas`.
+  static func layoutDocument(
+    prelude: (Writer) -> Void, canvas: (Writer) -> Void, afterCanvas: (Writer) -> Void = { _ in }
+  ) -> Data {
     let document = Writer()
     document.apiLevel8Header(
       width: ResolutionTestDocument.largeSide, height: ResolutionTestDocument.largeSide)
-    prelude(cell, document)
-    switch cell.shape {
-    case .drawingAtRoot: canvasOperations(cell, document)
-    case .canvasInLayout, .functionBody:
-      document.root { root in
-        root.box(componentID: boxID) { box in
-          box.width(.literal(1), type: NativeSwiftDimensionType.fill)
-          box.height(.literal(componentHeight))
-          box.content(componentID: boxContentID) { $0.componentWidth(of: boxID, into: widthID) }
-        }
-        root.container({ canvas in
-          canvas.width(.literal(1), type: NativeSwiftDimensionType.fill)
-          canvas.height(.literal(componentHeight))
-          canvas.content(componentID: canvasContentID) { canvasOperations(cell, $0) }
-        }) {
-          $0.u8(NativeSwiftWireOpcode.layoutCanvas).int(canvasID)
-            .int(ResolutionTestDocument.noLayoutAnimation)
-        }
-        if events(of: cell, beforeFrame: eventFrames[0]).contains(.click) {
-          clickBox(cell, root)
-        }
+    prelude(document)
+    document.root { root in
+      root.box(componentID: boxID) { box in
+        box.width(.literal(1), type: NativeSwiftDimensionType.fill)
+        box.height(.literal(componentHeight))
+        box.content(componentID: boxContentID) { $0.componentWidth(of: boxID, into: widthID) }
       }
+      root.container({ canvasContainer in
+        canvasContainer.width(.literal(1), type: NativeSwiftDimensionType.fill)
+        canvasContainer.height(.literal(componentHeight))
+        canvasContainer.content(componentID: canvasContentID, canvas)
+      }) {
+        $0.u8(NativeSwiftWireOpcode.layoutCanvas).int(canvasID)
+          .int(ResolutionTestDocument.noLayoutAnimation)
+      }
+      afterCanvas(root)
     }
     return document.data
   }

@@ -41,7 +41,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 
-/** Plays documents as the View player does; prints per paint box widths and rects as JSON lines. */
+/** Plays documents as the View player does; prints per paint box widths and draws as JSON lines. */
 // Usage: CanvasGoldenProbe <documents directory> <output .jsonl>; <name>.events lines are
 // "<frame> write <value>" (USER:t) or "<frame> click".
 public class CanvasGoldenProbe {
@@ -86,9 +86,12 @@ public class CanvasGoldenProbe {
         @Override public TimeSnapshot snapshot(Long millis) { return SYSTEM.snapshot(millis == null ? now : millis); }
     }
 
-    /** Records each rect with the stroke width the last PaintData set (NaN before any). */
+    /** Records each rect with the stroke width the last PaintData set (NaN before any), each
+     * drawn text and each drawn path's id. */
     static class RecordingPaint extends SoftwareRasterPaintContext {
         final List<String> rects = new ArrayList<>();
+        final List<String> texts = new ArrayList<>();
+        final List<String> paths = new ArrayList<>();
         float strokeWidth = Float.NaN;
         final PaintChangeAdapter strokeTracker = new PaintChangeAdapter() {
             @Override public void setStrokeWidth(float width) { strokeWidth = width; }
@@ -106,10 +109,32 @@ public class CanvasGoldenProbe {
                     + "," + json(strokeWidth) + "]");
             super.drawRect(left, top, right, bottom);
         }
+
+        @Override public void drawTextRun(int textId, int start, int end, int contextStart,
+                int contextEnd, float x, float y, boolean rtl) {
+            texts.add(jsonString(getText(textId)));
+            super.drawTextRun(textId, start, end, contextStart, contextEnd, x, y, rtl);
+        }
+
+        @Override public void drawPath(int id, float start, float end) {
+            paths.add(Integer.toString(id));
+            super.drawPath(id, start, end);
+        }
+
+        void clear() {
+            rects.clear();
+            texts.clear();
+            paths.clear();
+        }
     }
 
     static String json(float value) {
         return Float.isNaN(value) ? JSON_NULL : Float.toString(value);
+    }
+
+    static String jsonString(String text) {
+        return text == null ? JSON_NULL
+                : "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     public static void main(String[] args) throws Exception {
@@ -141,7 +166,7 @@ public class CanvasGoldenProbe {
             error = thrown.toString();
         }
         return "{\"name\":\"" + name + "\",\"error\":"
-                + (error == null ? JSON_NULL : "\"" + error.replace("\\", "\\\\").replace("\"", "'") + "\"")
+                + (error == null ? JSON_NULL : jsonString(error.replace("\"", "'")))
                 + ",\"paints\":[" + paints + "]}";
     }
 
@@ -192,7 +217,7 @@ public class CanvasGoldenProbe {
                 measuredRequests = layoutRequests[0];
                 doc.measure(ctx, 0, viewWidth, 0, VIEW_HEIGHT);
             }
-            paint.rects.clear();
+            paint.clear();
             ctx.currentTime = now;
             ctx.setAnimationTime((now - START_MS) / 1000f);
             ctx.loadFloat(RemoteContext.ID_ANIMATION_TIME, (now - START_MS) / 1000f);
@@ -211,7 +236,11 @@ public class CanvasGoldenProbe {
             paints.append("{\"frame\":").append(frame).append(",\"timeMs\":").append(now - START_MS)
                     .append(",\"layoutWidth\":").append(layoutWidth)
                     .append(",\"shownWidth\":").append(shownWidth)
-                    .append(",\"rects\":[").append(String.join(",", paint.rects)).append("]}");
+                    .append(",\"rects\":[").append(String.join(",", paint.rects)).append("]");
+            // Only documents that draw texts or paths carry these, so the rect goldens stay as they are.
+            if (!paint.texts.isEmpty()) paints.append(",\"texts\":[").append(String.join(",", paint.texts)).append("]");
+            if (!paint.paths.isEmpty()) paints.append(",\"paths\":[").append(String.join(",", paint.paths)).append("]");
+            paints.append("}");
         }
     }
 }

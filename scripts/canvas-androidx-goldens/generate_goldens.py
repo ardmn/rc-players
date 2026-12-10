@@ -2,12 +2,14 @@
 """Regenerate Tests/RcNativePlayerCoreTests/Fixtures/androidx-goldens from real AndroidX remote-core.
 
 Steps, each judged by exit code:
-1. `swift test` writes every cell of CanvasWireOrderMatrix (document + host events) to a directory.
+1. `swift test` writes every cell of CanvasWireOrderMatrix (document + host events) and every
+   document of CanvasAndroidXShapes to a directory.
 2. remote-core's main sources and its test utilities (HeadlessRemoteContext,
    SoftwareRasterPaintContext) are exported from an AndroidX checkout at a pinned revision with
    `git archive` (the checkout is not modified) and compiled with javac, with CanvasGoldenProbe.
-3. The probe plays every document; the goldens are written, one JSON file per writer kind, with
-   the revision and each document's bytes, so the Swift test can tell when a document changed.
+3. The probe plays every document; the goldens are written, one JSON file per writer kind plus
+   shapes.json, with the revision and each document's bytes, so a test can tell when a document
+   changed.
 
 Usage: scripts/canvas-androidx-goldens/generate_goldens.py --androidx ~/AndroidStudioProjects/androidx
 Needs JDK 17+ and the two annotation jars remote-core compiles against (found in the Gradle cache
@@ -42,8 +44,10 @@ GOLDENS = REPOSITORY / "Tests/RcNativePlayerCoreTests/Fixtures/androidx-goldens"
 PROBE = Path(__file__).resolve().parent / "CanvasGoldenProbe.java"
 DOCUMENTS_VARIABLE = "RC_CANVAS_ANDROIDX_DOCUMENTS"
 DUMP_TEST = "NativeSwiftCanvasAndroidXDifferentialTests/writeDocumentsForTheGoldenGenerator"
-# Cell names are `<shape>-<writer kind>-<other writer>-<reader>`.
+# Cell names are `<shape>-<writer kind>-<other writer>-<reader>`; shape names start with SHAPE_PREFIX.
 WRITER_KIND_FIELD = 1
+SHAPE_PREFIX = "shape-"
+SHAPES_FILE = "shapes"
 ANDROIDX_GROUP = "androidx"
 NAME_FIELD = "name"
 DOCUMENTS_FIELD = "documents"
@@ -96,12 +100,13 @@ def write_goldens(documents, played):
         cell_name = result[NAME_FIELD]
         rc_bytes = (documents / f"{cell_name}.rc").read_bytes()
         result["document"] = base64.b64encode(rc_bytes).decode("ascii")
-        writer = cell_name.split("-")[WRITER_KIND_FIELD]
+        is_shape = cell_name.startswith(SHAPE_PREFIX)
+        writer = SHAPES_FILE if is_shape else cell_name.split("-")[WRITER_KIND_FIELD]
         by_writer.setdefault(writer, []).append(result)
     GOLDENS.mkdir(parents=True, exist_ok=True)
     for stale in GOLDENS.glob("*.json"):
         stale.unlink()
-    for writer, results in sorted(by_writer.items()):  # lint-ok: R15 one file per writer kind, 8
+    for writer, results in sorted(by_writer.items()):  # lint-ok: R15 one file per writer kind, 9
         # Compact, one document per line, so a regeneration diffs by document.
         lines = ",\n".join(json.dumps(result, separators=(",", ":")) for result in results)
         header = json.dumps({"androidxRevision": ANDROIDX_REVISION,

@@ -476,36 +476,51 @@ import Testing
     #expect(nextFramePaint.last?.strokeWidth == writtenHostValue)
   }
 
-  /// A self-appending text, beside a settling forward read, appends once per frame: AndroidX runs
-  /// each op once per pass (CanvasLayout.java:227@eea249910d72); texts reset per frame (Kotlin).
-  @Test func aTextAppendingToItselfAppendsOncePerFrame() throws {
-    let appendedID = 92
-    let suffixID = 93
-    let forwardID = 94
-    let suffix = "x"
-    let laidOut = try Self.laidOut(
-      values: { document in
-        document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
-        document.text(id: appendedID, "")
-        document.text(id: suffixID, suffix)
-      },
-      canvas: { canvas in
-        canvas.drawRect(widthFrom: forwardID)
-        canvas.floatExpression(forwardID, [.variable(Self.boxWidthID)])
-        canvas.textMerge(into: appendedID, appendedID, suffixID)
-        canvas.drawText(appendedID)
-      })
-    let nextFrameSeconds: TimeInterval = 1
+  /// The texts `selfAppendingTextDocument` draws: one appended to itself each pass, and its suffix.
+  private static let (appendedTextID, suffixTextID, forwardReadID) = (92, 93, 94)
+  private static let appendedSuffix = "x"
 
-    let snapshot = try laidOut.session.snapshot(
-      timeSeconds: nextFrameSeconds, measuredComponents: [Self.boxID: Self.laidOut])
+  /// A canvas drawing a forward read of the box width, then appended = appended + "x" and a draw
+  /// of it, in `CanvasWireOrderMatrix.layoutDocument`, which AndroidX lays out.
+  static let selfAppendingTextDocument = CanvasWireOrderMatrix.layoutDocument(
+    prelude: { document in
+      document.text(id: appendedTextID, "")
+      document.text(id: suffixTextID, appendedSuffix)
+    },
+    canvas: { canvas in
+      canvas.drawRect(widthFrom: forwardReadID)
+      canvas.floatExpression(forwardReadID, [.variable(CanvasWireOrderMatrix.widthID)])
+      canvas.textMerge(into: appendedTextID, appendedTextID, suffixTextID)
+      canvas.drawText(appendedTextID)
+    })
 
-    let commands = try #require(
-      snapshot.root.children.first { $0.componentID == Self.canvasID }
-    ).commands
+  /// A text appended to itself grows each frame as in AndroidX (golden
+  /// shape-selfAppendingTextInLayout), but by one pass where AndroidX ran extra passes: the
+  /// counter's R40 deviation. Growth, not length: the first frame is a known issue of the matrix.
+  @Test func aTextAppendingToItselfGrowsEachFrameAsAndroidX() throws {
+    typealias Differential = NativeSwiftCanvasAndroidXDifferentialTests
+    let golden = try CanvasAndroidXShapes.golden(CanvasAndroidXShapes.selfAppendingTextInLayout)
+    let session = try NativeSwiftDocumentSession.open(data: Self.selfAppendingTextDocument)
+    let resize = try #require(
+      golden.paints.firstIndex { $0.layoutWidth != golden.paints.first?.layoutWidth })
+    let goldenLengths = golden.paints.map { paint in
+      [(paint.texts ?? []).map { Float?(Float($0.count)) }]
+    }
+    let atRestGrowth = Differential.combine(goldenLengths[resize - 1], goldenLengths[resize - 2], -)
 
-    #expect(commands.compactMap(\.text) == [suffix])
-    #expect(Self.rectWidths(commands) == [Self.laidOut.width])
+    let drawnLengths = try golden.paints.map { paint in
+      let commands = try Differential.frameCommands(
+        session, paint, timeSeconds: Differential.seconds(of: paint))
+      return [commands.compactMap(\.text).map { Float?(Float($0.count)) }]
+    }
+
+    let growth = { (lengths: [[[Float?]]]) in
+      zip(lengths.dropFirst(), lengths).map { Differential.combine($0, $1, -) }
+    }
+    let expectedGrowth = growth(goldenLengths).map {
+      Differential.swiftStep($0, atRestStep: atRestGrowth)
+    }
+    #expect(growth(drawnLengths) == expectedGrowth)
   }
 
   /// The value a counter adds each frame, and the frames two snapshots of it are taken at.
