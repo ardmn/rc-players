@@ -76,6 +76,38 @@ import Testing
   /// them, and every frame of every other cell, matches AndroidX.
   static let r40DeviationCells = Matrix.cells.filter(hasCounter)
 
+  /// The second deliberate difference (coordinator, 2026-12-10).
+  static let rootOnceAtLoadReason: Comment =
+    "R40: View player applies root ops once at load; AndroidX intent is wire order (b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96)"
+
+  /// Root cells whose View-player golden is frozen at load: each expects its canvasInLayout cell's
+  /// rects at rest (a canvas runs its ops in wire order each paint), from the frame those settle.
+  static let rootOnceAtLoadCells: Set<String> = [
+    "drawingAtRoot-forwardChain-none-matrixProductAfter",
+    "drawingAtRoot-forwardChain-none-matrixProductBefore",
+    "drawingAtRoot-forwardChain-none-paintDataBefore",
+    "drawingAtRoot-imageAttribute-none-matrixProductAfter",
+    "drawingAtRoot-imageAttribute-none-matrixProductBefore",
+    "drawingAtRoot-imageAttribute-none-paintDataBefore",
+    "drawingAtRoot-inCanvasConstant-none-matrixProductBefore",
+    "drawingAtRoot-matrixProduct-none-matrixProductBefore",
+    "drawingAtRoot-plainStep-laterStep-drawAfter",
+    "drawingAtRoot-plainStep-none-matrixProductBefore",
+  ]
+
+  /// The wire-order rects of a `rootOnceAtLoadCells` cell at the paint at `index`: its in-layout
+  /// golden's last rects before the resize, unchecked (nil) on frames before that golden settles.
+  static func rootWireOrderRects(_ layoutPaints: [GoldenPaint], index: Int) -> [[Float?]] {
+    guard
+      let resize = layoutPaints.firstIndex(where: {
+        $0.layoutWidth != layoutPaints.first?.layoutWidth
+      })
+    else { return [] }
+    let atRest = layoutPaints[resize - 1].rects
+    let settled = (0..<resize).last { layoutPaints[$0].rects != atRest }.map { $0 + 1 } ?? 0
+    return index >= settled ? atRest : atRest.map { $0.map { _ in nil } }
+  }
+
   /// Whether `drawn` matches the golden rect `expected`; a nil stroke width is not compared.
   static func matches(_ drawn: [Float], _ expected: [Float?]) -> Bool {
     drawn.count == expected.count
@@ -144,8 +176,9 @@ import Testing
         }
       }
       let drawn = try rects(frameCommands(session, paint, timeSeconds: timeSeconds))
-      let expected = expectedRects(
-        cell, golden.paints, index: index, previousDrawn: previousDrawn)
+      let expected =
+        try layoutGolden(ofRootCell: cell).map { rootWireOrderRects($0.paints, index: index) }
+        ?? expectedRects(cell, golden.paints, index: index, previousDrawn: previousDrawn)
       previousDrawn = drawn
       if drawn.count != expected.count || !zip(drawn, expected).allSatisfy(matches) {
         return "frame \(paint.frame) (layout \(paint.layoutWidth.map { "\($0)" } ?? "-"), shown "
@@ -153,6 +186,14 @@ import Testing
       }
     }
     return nil
+  }
+
+  /// The in-layout golden a `rootOnceAtLoadCells` cell is compared with; nil for other cells.
+  static func layoutGolden(ofRootCell cell: Matrix.Cell) throws -> GoldenDocument? {
+    guard rootOnceAtLoadCells.contains(cell.name) else { return nil }
+    let layoutCell = Matrix.Cell(
+      writer: cell.writer, other: cell.other, reader: cell.reader, shape: .canvasInLayout)
+    return try #require(try goldens.get()[layoutCell.name])
   }
 
   /// The time of `paint`, in seconds.
@@ -196,7 +237,10 @@ import Testing
       "the document changed since the goldens were recorded: regenerate")
     try #require(golden.error == nil, "AndroidX refused the document: \(golden.error ?? "")")
 
-    let deviation = Self.hasCounter(cell) ? " (\(Self.r40Reason))" : ""
+    let deviation =
+      Self.hasCounter(cell)
+      ? " (\(Self.r40Reason))"
+      : Self.rootOnceAtLoadCells.contains(cell.name) ? " (\(Self.rootOnceAtLoadReason))" : ""
     guard let knownIssue = CanvasAndroidXKnownIssues.group(of: cell.name) else {
       let difference = try Self.firstDifference(cell, golden)
 
@@ -214,6 +258,10 @@ import Testing
     let cellNames = Set(Matrix.cells.map(\.name))
 
     #expect(CanvasAndroidXKnownIssues.cellNames.subtracting(cellNames).isEmpty)
+  }
+
+  @Test func everyRootOnceAtLoadCellIsACellOfTheMatrix() {
+    #expect(Self.rootOnceAtLoadCells.isSubset(of: Set(Matrix.cells.map(\.name))))
   }
 
   @Test func everyGoldenIsACellOfTheMatrix() throws {
