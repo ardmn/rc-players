@@ -58,12 +58,8 @@ extension ParsedFramePasses {
 extension NativeSwiftDocumentSession {
   // MARK: - Resolution (`RcPlayerState.beginFrame` + `applyLayoutContentStateOperations`)
 
-  /// A frame's walks over the steps, the only code that starts one, in a fixed order as AndroidX
-  /// `CoreDocument.paint` runs pre-layout, layout and paint (eea249910d72 :2403-2487): every value
-  /// step; again if a component value moved or a step failed waiting; again after `RUN_ACTION`s
-  /// and after particles when `runsDocument`; the forward chains `chainLength` times; then the
-  /// paint walk. Cyclic steps run in the first walk only, so `c = c + 1` steps once per frame.
-  /// `passes` is the document's unless a test compares another.
+  /// A frame's walks in a fixed order, as AndroidX `CoreDocument.paint` runs layout then paint
+  /// (eea249910d72 :2403-2487); the only code that starts a walk. `passes`: the document's.
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize],

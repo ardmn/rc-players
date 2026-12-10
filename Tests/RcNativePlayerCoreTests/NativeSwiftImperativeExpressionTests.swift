@@ -66,7 +66,11 @@ import Testing
   /// AndroidX applies each canvas operation after its variables update, in wire order
   /// (CanvasLayout.java:214-229@eea249910d72): T merged to "A", drawn, merged to "B", drawn.
   @Test func aReassignedTextDrawsTheMergeBeforeIt() throws {
-    let (firstTextID, secondTextID, unwrittenTextID, mergedTextID) = (43, 44, 45, 46)
+    // Any four ids the document uses for nothing else.
+    let firstTextID = 43
+    let secondTextID = 44
+    let unwrittenTextID = 45
+    let mergedTextID = 46
     let session = try ResolutionTestDocument.session { document in
       document.text(id: firstTextID, "A")
       document.text(id: secondTextID, "B")
@@ -84,7 +88,10 @@ import Testing
   /// As `aReassignedTextDrawsTheMergeBeforeIt`, for the integer that selects a drawn path: each
   /// draw takes the path selected just before it.
   @Test func aReselectedPathDrawsThePathSelectedBeforeIt() throws {
-    let (firstPathID, secondPathID, pathSelectorID) = (43, 44, 45)
+    // Any three ids the document uses for nothing else.
+    let firstPathID = 43
+    let secondPathID = 44
+    let pathSelectorID = 45
     let session = try ResolutionTestDocument.session { document in
       document.pathData(firstPathID, lineTo: Self.firstWidth)
       document.pathData(secondPathID, lineTo: Self.secondWidth)
