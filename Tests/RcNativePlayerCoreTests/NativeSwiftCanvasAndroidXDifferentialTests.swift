@@ -498,8 +498,8 @@ import Testing
         switch event {
         case .write(let written): "\(frame) write \(written)\n"
         case .click: "\(frame) click\n"
-        case .event(let type, let metadata, let data):
-          "\(frame) event \(type) \(metadata)\(data.map { " \($0)" }.joined())\n"
+        case .event(let type, let metadata, let eventData):
+          "\(frame) event \(type) \(metadata)\(eventData.map { " \($0)" }.joined())\n"
         }
       }
     }.joined()

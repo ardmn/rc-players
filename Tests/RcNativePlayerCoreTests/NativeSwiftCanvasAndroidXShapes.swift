@@ -109,9 +109,9 @@ enum CanvasAndroidXShapes {
       let events = try session.click(
         componentID: CanvasWireOrderMatrix.clickBoxID, timeSeconds: timeSeconds)
       return (events ?? []).map(hostSaw)
-    case .event(let type, let metadata, let data):
+    case .event(let type, let metadata, let eventData):
       let dispatch = try session.dispatchEvent(
-        type: type, metadata: metadata, data: data, timeSeconds: timeSeconds)
+        type: type, metadata: metadata, data: eventData, timeSeconds: timeSeconds)
       return [[hostEventAction, "\(dispatch.handledFlags.reduce(0, |))"]]
     }
   }
@@ -122,13 +122,13 @@ enum CanvasAndroidXShapes {
   /// `event` in the golden's `actions` form.
   static func hostSaw(_ event: NativeSwiftEvent) -> [String] {
     switch event {
-    case .namedAction(let name, let value):
-      if case .text(let text) = value {
+    case .namedAction(let name, let actionValue):
+      if case .text(let text) = actionValue {
         [namedAction, name, text]
       } else {
-        [namedAction, name, "\(value)"]
+        [namedAction, name, "\(actionValue)"]
       }
-    case .actionWithMetadata(let id, let metadata): [idAction, "\(id)", metadata]
+    case .actionWithMetadata(let actionID, let metadata): [idAction, "\(actionID)", metadata]
     default: ["\(event)"]
     }
   }
