@@ -30,6 +30,13 @@ extension NativeSwiftDocumentSession {
     storeFloat(id, value)
   }
 
+  /// A step's float write, dropped at an id an action overrode (AndroidX
+  /// `RemoteComposeState.updateFloat`, eea249910d72 RemoteComposeState.java:298).
+  func updateFloat(_ id: Int, _ value: Float) {
+    guard !overriddenFloats.contains(id) else { return }
+    setFloat(id, value)
+  }
+
   func claimIfSystem(_ id: Int) {
     if NativeSwiftSystemVariables.isSystem(id) { claimedSystemIDs.insert(id) }
   }
