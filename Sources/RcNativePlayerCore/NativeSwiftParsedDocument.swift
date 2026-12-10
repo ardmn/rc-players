@@ -707,11 +707,11 @@ struct ParsedDrawCommand {
     let unwrittenDocumentVariable: Float = kind == NativeSwiftDrawKind.textOnCircle ? .nan : 0
     let resolvedValues =
       staticValues
-      ?? words.enumerated().map { index, word in
+      ?? words.indices.map { index in
         nanSentinelIndices.contains(index)
           ? .nan
           : NativeSwiftFloatExpression.resolve(
-            word, values: values, unwrittenDocumentVariable: unwrittenDocumentVariable)
+            words[index], values: values, unwrittenDocumentVariable: unwrittenDocumentVariable)
       }
     let resolvedPath = try path?.resolve(values: values, integers: integers) ?? []
     let commandValues: [Float] =
