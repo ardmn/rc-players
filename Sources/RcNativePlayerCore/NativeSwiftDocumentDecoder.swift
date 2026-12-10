@@ -1663,7 +1663,9 @@ enum NativeSwiftDocumentDecoder {
             constantIntegerViewByID[floatID] = nativeSwiftIntegerView(value)
           }
           numericConstants.append(.float(id: floatID, value: value))
-          if inCanvasContent() { resolutionSteps.append(.constant(.float(id: floatID, value: value))) }
+          if inCanvasContent() {
+            resolutionSteps.append(.constant(.float(id: floatID, value: value)))
+          }
         }
       case NativeSwiftWireOpcode.dataBitmap:  // Bitmap data
         let imageID = try input.int("bitmap id")
