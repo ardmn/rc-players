@@ -66,14 +66,14 @@ import Testing
   /// AndroidX applies each canvas operation after its variables update, in wire order
   /// (CanvasLayout.java:214-229@eea249910d72): T merged to "A", drawn, merged to "B", drawn.
   @Test func aReassignedTextDrawsTheMergeBeforeIt() throws {
-    let (firstID, secondID, unwrittenID, mergedID) = (43, 44, 45, 46)
+    let (firstTextID, secondTextID, unwrittenTextID, mergedTextID) = (43, 44, 45, 46)
     let session = try ResolutionTestDocument.session { document in
-      document.text(id: firstID, "A")
-      document.text(id: secondID, "B")
-      document.textMerge(into: mergedID, firstID, unwrittenID)
-      document.drawText(mergedID)
-      document.textMerge(into: mergedID, secondID, unwrittenID)
-      document.drawText(mergedID)
+      document.text(id: firstTextID, "A")
+      document.text(id: secondTextID, "B")
+      document.textMerge(into: mergedTextID, firstTextID, unwrittenTextID)
+      document.drawText(mergedTextID)
+      document.textMerge(into: mergedTextID, secondTextID, unwrittenTextID)
+      document.drawText(mergedTextID)
     }
 
     let texts = try session.snapshot().drawnTexts
@@ -84,14 +84,14 @@ import Testing
   /// As `aReassignedTextDrawsTheMergeBeforeIt`, for the integer that selects a drawn path: each
   /// draw takes the path selected just before it.
   @Test func aReselectedPathDrawsThePathSelectedBeforeIt() throws {
-    let (firstPathID, secondPathID, selectorID) = (43, 44, 45)
+    let (firstPathID, secondPathID, pathSelectorID) = (43, 44, 45)
     let session = try ResolutionTestDocument.session { document in
       document.pathData(firstPathID, lineTo: Self.firstWidth)
       document.pathData(secondPathID, lineTo: Self.secondWidth)
-      document.integerExpression(selectorID, [.literal(firstPathID)])
-      document.drawPath(selectedBy: selectorID)
-      document.integerExpression(selectorID, [.literal(secondPathID)])
-      document.drawPath(selectedBy: selectorID)
+      document.integerExpression(pathSelectorID, [.literal(firstPathID)])
+      document.drawPath(selectedBy: pathSelectorID)
+      document.integerExpression(pathSelectorID, [.literal(secondPathID)])
+      document.drawPath(selectedBy: pathSelectorID)
     }
 
     let pathEnds = try session.snapshot().allDrawCommands

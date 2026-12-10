@@ -59,7 +59,7 @@ enum ParsedResolutionStep {
       case .float, .integer: body(constant.valueID, true)
       case .color, .text: body(constant.valueID, false)
       }
-    // Their results are a walk's `CanvasStepResults`, not values.
+    // Their results are the frame's `framePaints` and `frameDraws`, not values.
     case .paintData, .draw: break
     }
   }
@@ -145,6 +145,138 @@ enum ParsedResolutionStep {
         lastWriterIndex[id].map { $0 >= index } ?? false
       }
     }
+  }
+
+  /// Whether the step is a canvas read: a draw or a `PaintData`.
+  var isCanvasRead: Bool {
+    switch self {
+    case .draw, .paintData: true
+    default: false
+    }
+  }
+}
+
+/// A `PaintData` outside a function body as a resolution step: AndroidX `PaintBundle`'s
+/// `updateVariables` then `apply` (eea249910d72 PaintBundle.java:1521-1546 and :198-204), so each
+/// field it sets keeps the value its references had here.
+struct ParsedPaintDataStep {
+  /// Its index in the session's `framePaints`.
+  let ordinal: Int
+  /// The bundle's words, applied over the paint `previous` fixed.
+  let words: [Int]
+  /// The bundle's byte offset, for errors.
+  let offset: Int
+  /// The ordinal of the `PaintData` step before it; nil over the default paint.
+  let previous: Int?
+  /// The bundle applied to the default paint: the fields it sets, and so the ids it reads.
+  let paint: ParsedPaint
+}
+
+/// A draw outside a function body as a resolution step: AndroidX applies it after the operations
+/// before it in wire order (eea249910d72 CanvasLayout.java:214-229).
+struct ParsedCanvasDraw {
+  /// Its index in the session's `frameDraws`.
+  let ordinal: Int
+  let node: ParsedNode
+  /// Its index in `node.commands`.
+  let commandIndex: Int
+}
+
+/// A data constant inside canvas content, which AndroidX re-applies before the operations after it
+/// on every paint (CanvasLayout.java:214-229), unlike a top-level one, loaded once.
+enum ParsedCanvasConstant {
+  case float(id: Int, value: Float)
+  case integer(id: Int, value: Int)
+  case color(id: Int, argb: UInt32)
+  case text(id: Int, text: String)
+
+  var valueID: Int {
+    switch self {
+    case .float(let constantID, _), .integer(let constantID, _), .color(let constantID, _),
+      .text(let constantID, _):
+      constantID
+    }
+  }
+}
+
+/// What `paintCommands` reruns at shown sizes, as AndroidX re-evaluates only dirty operations
+/// (eea249910d72 CoreDocument.java:2298-2308).
+struct ParsedComponentPaintPlan {
+  /// The positions in `resolutionSteps`, in wire order, of the steps writing an id that both a
+  /// ComponentValue reaches and a canvas reads through steps, of `nodes`' draws, and of the
+  /// PaintData steps reading a reached id or after a rerun one; empty when no canvas reads one.
+  let stepIndices: [Int]
+  /// The steps at `stepIndices`.
+  let steps: [ParsedResolutionStep]
+  /// For each of `steps`, the inputs the pass has not written before it: the frame's paint walk
+  /// records their values where the step reads them, and the pass feeds them back.
+  let recordedInputIDs: [[Int]]
+  /// The recorded inputs no plan step writes, restored before the canvases resolve.
+  let inputOnlyIDs: [Int]
+  /// The canvases whose commands read a reached value.
+  let nodes: [ParsedNode]
+  /// The component ids of `nodes`.
+  let nodeIDs: Set<Int>
+  /// The ids the bindings and the steps write, so the pass restores only those.
+  let writtenIDs: [Int]
+
+  /// The plan for `canvases`, whose commands read `canvasInputIDs`, given the ids `reached` from
+  /// the ComponentValues. O(steps + reads).
+  init(
+    componentValues: [ParsedComponentValue], steps allSteps: [ParsedResolutionStep],
+    graph: ParsedStepGraph, reaching reached: Set<Int>, canvases nodes: [ParsedNode],
+    canvasInputIDs: Set<Int>
+  ) {
+    self.nodes = nodes
+    nodeIDs = Set(nodes.map(\.componentID))
+    guard !nodes.isEmpty else {
+      (stepIndices, steps, recordedInputIDs, inputOnlyIDs, writtenIDs) = ([], [], [], [], [])
+      return
+    }
+    let canvases = Set(nodes.map(ObjectIdentifier.init))
+    let readByCanvases = graph.idsFeeding(canvasInputIDs)
+    var rerunPaints: Set<Int> = []
+    stepIndices = allSteps.indices.filter { index in
+      switch allSteps[index] {
+      case .draw(let draw):
+        return canvases.contains(ObjectIdentifier(draw.node))
+      case .paintData(let step):
+        let reruns =
+          graph.inputIDs[index].contains(where: reached.contains)
+          || step.previous.map(rerunPaints.contains) ?? false
+        if reruns { rerunPaints.insert(step.ordinal) }
+        return reruns
+      default:
+        return graph.outputIDs[index].contains {
+          reached.contains($0) && readByCanvases.contains($0)
+        }
+      }
+    }
+    steps = stepIndices.map { allSteps[$0] }
+    var written = Set(componentValues.map(\.valueID))
+    // The ids the pass itself last wrote so far: a binding's, or a rerun step's output.
+    var writtenByThePass = written
+    var recorded: [[Int]] = []
+    var nextPlanPosition = 0
+    for stepIndex in allSteps.indices {
+      let isRerun =
+        nextPlanPosition < stepIndices.count && stepIndices[nextPlanPosition] == stepIndex
+      if isRerun {
+        recorded.append(Array(Set(graph.inputIDs[stepIndex]).subtracting(writtenByThePass)))
+        nextPlanPosition += 1
+      }
+      for outputID in graph.outputIDs[stepIndex] {
+        if isRerun {
+          written.insert(outputID)
+          writtenByThePass.insert(outputID)
+        } else {
+          writtenByThePass.remove(outputID)
+        }
+      }
+    }
+    recordedInputIDs = recorded
+    inputOnlyIDs = Array(Set(recorded.joined()).subtracting(written))
+    writtenIDs = Array(written)
   }
 }
 
@@ -246,8 +378,8 @@ struct ParsedDocument {
   /// Whether a float expression reads a number it or a later step writes, so the first resolution
   /// may fail until the steps rerun (see `resolveFrame`).
   let floatExpressionsReadForward: Bool
-  /// The walks a frame adds so canvas reads of later writers settle.
-  let canvasSettlement: ParsedCanvasSettlement
+  /// Which steps each walk of a frame runs.
+  let framePasses: ParsedFramePasses
   /// How many `PaintData` and draw steps `resolutionSteps` holds.
   let paintDataStepCount: Int
   let drawStepCount: Int

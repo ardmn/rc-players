@@ -79,7 +79,7 @@ extension NativeSwiftDocumentSession {
         wroteData = true
       }
       // Re-derive dependent values so the condition reads them.
-      if wroteData { try reapplyResolutionSteps() }
+      if wroteData { try reapplyValueSteps() }
       if let condition = handler.condition {
         let result = try NativeSwiftFloatExpression.evaluate(
           condition, values: floats, opcode: NativeSwiftWireOpcode.eventAction,
@@ -93,7 +93,7 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Runs each `RUN_ACTION` body that follows a component, once per frame time. Returns whether
-  /// any ran, so the caller can `reapplyResolutionSteps`.
+  /// any ran, so the frame reruns the value steps.
   func runFrameActions(timeSeconds: TimeInterval) throws -> Bool {
     guard !document.runActions.isEmpty, lastRunActionFrameTime != timeSeconds else { return false }
     lastRunActionFrameTime = timeSeconds

@@ -209,11 +209,8 @@ extension ParsedPaint {
           word: UInt32(bitPattern: Int32(words[index])))
         paint.fixedShaderMatrix = nil
       case NativeSwiftPaintCommand.gradient:
-        // Layout, matching the reference player: a meta word carrying the colour count and the
-        // colour-ID register, that many colour words, a stop count, that many stop words, and then
-        // the coordinates the gradient kind calls for — linear four and a tile mode, radial three
-        // and a tile mode, sweep two and none. The bounds were checked when `argumentCount` was
-        // computed above.
+        // Meta (colour count, colour-ID register), colours, stop count, stops, coordinates, as
+        // `argumentCount` checked: linear 4 and a tile mode, radial 3 and one, sweep 2.
         let meta = words[index]
         let colorCount = meta & 0xff
         let stopCount = words[index + 1 + colorCount]

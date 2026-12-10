@@ -445,10 +445,9 @@ import Testing
     #expect(paint == (try Self.fullResolutionPaint(session)))
   }
 
-  /// A host write after the frame reaches every reader of the next paint, the PaintData's stroke
-  /// width and the rect alike: AndroidX's next paint re-reads its one state in every operation
-  /// (CanvasLayout.java:214-229@eea249910d72).
-  @Test func aHostWriteAfterTheFrameReachesEveryReaderOfTheShownPaint() throws {
+  /// A host write after the frame shows from the next frame: a paint before it draws the frame's
+  /// value in every reader, the PaintData's stroke width and the rect alike (decided 2026-12-10).
+  @Test func aHostWriteAfterTheFrameShowsInTheNextFrameNotTheShownPaint() throws {
     let hostValueID = 91
     let initialHostValue: Float = 3
     // Any value apart from the initial one and the widths.
@@ -468,9 +467,13 @@ import Testing
     #expect(session.setFloat(writtenHostValue, forID: hostValueID))
 
     let paint = try Self.shownPaint(session)
+    _ = try session.snapshot(measuredComponents: [Self.boxID: Self.laidOut])
+    let nextFramePaint = try Self.shownPaint(session)
 
-    #expect(Self.rectWidths(paint) == [Self.shownWidth, writtenHostValue])
-    #expect(paint.last?.strokeWidth == writtenHostValue)
+    #expect(Self.rectWidths(paint) == [Self.shownWidth, initialHostValue])
+    #expect(paint.last?.strokeWidth == initialHostValue)
+    #expect(Self.rectWidths(nextFramePaint) == [Self.shownWidth, writtenHostValue])
+    #expect(nextFramePaint.last?.strokeWidth == writtenHostValue)
   }
 
   /// A self-appending text, beside a settling forward read, appends once per frame: AndroidX runs

@@ -13,7 +13,7 @@ extension NativeSwiftDocumentSession {
       && document.particleOperations.isEmpty
       && document.runActions.isEmpty
       && document.frameEffects.isEmpty
-      && !document.canvasSettlement.hasReadCycle
+      && !document.framePasses.hasCycle
       && !visibilityTracker.hasActiveTransition
       && !floatAnimationRuntimes.contains {
         !overriddenFloats.contains($0.key) && $0.value.isAnimating(at: Float(timeSeconds))
@@ -162,9 +162,7 @@ extension NativeSwiftDocumentSession {
       children: try resolvedChildren(
         of: node, values: values, colors: resolvedColors, timeSeconds: timeSeconds,
         stateBranchActive: stateBranchActive),
-      commands: try resolvedPaintCommands(
-        of: node, values: values, colors: resolvedColors, paints: canvasResults.paints
-      ) { try canvasResults.draw($0) },
+      commands: try resolvedPaintCommands(of: node, values: values, colors: resolvedColors),
       isClickable: node.isClickable,
       supportedGestures: node.actions.keys.sorted { $0.rawValue < $1.rawValue },
       accessibility: node.accessibility.map {
@@ -289,33 +287,29 @@ extension NativeSwiftDocumentSession {
       visibilityTransition: visibilityTransition)
   }
 
-  /// `node`'s draw commands as a walk resolved their draw steps, `drawResult` giving each by
-  /// ordinal; one without a step (a function body's) with the frame's values, colours and
-  /// `paints`. Less those an impulse gates off.
+  /// `node`'s draw commands as the paint walk resolved their draw steps; one without a step (a
+  /// function body's) with the frame's values and colours. Less those an impulse gates off.
   func resolvedPaintCommands(
-    of node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32],
-    paints: [Result<ParsedPaint, any Error>?],
-    drawResult: (_ ordinal: Int) throws -> NativeSwiftDrawCommandSnapshot?
+    of node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32]
   ) throws -> [NativeSwiftDrawCommandSnapshot] {
     // Indices, not the commands: reading a field of `node.commands[index]` copies no command.
     try node.commands.indices.compactMap { index -> NativeSwiftDrawCommandSnapshot? in
       guard impulseAllows(node.commands[index].impulseGate) else { return nil }
-      if let ordinal = node.commands[index].drawStepOrdinal, let resolved = try drawResult(ordinal)
-      {
-        return resolved
+      if let ordinal = node.commands[index].drawStepOrdinal, let resolved = frameDraws[ordinal] {
+        return try resolved.get()
       }
-      return try resolvedDrawCommand(
-        index, of: node, values: values, colors: resolvedColors, paints: paints)
+      return try resolvedDrawCommand(index, of: node, values: values, colors: resolvedColors)
     }
   }
 
   /// `node`'s command at `commandIndex` with `values` and `colors`, drawn with the paint its
-  /// `PaintData` step fixed in `paints`.
+  /// `PaintData` step fixed in `framePaints`.
   func resolvedDrawCommand(
     _ commandIndex: Int, of node: ParsedNode, values: [Int: Float],
-    colors resolvedColors: [Int: UInt32], paints: [Result<ParsedPaint, any Error>?]
+    colors resolvedColors: [Int: UInt32]
   ) throws -> NativeSwiftDrawCommandSnapshot {
-    let fixedPaint = try node.commands[commandIndex].paintDataOrdinal.flatMap { paints[$0] }?.get()
+    let fixedPaint = try node.commands[commandIndex].paintDataOrdinal
+      .flatMap { framePaints[$0] }?.get()
     return try node.commands[commandIndex].resolve(
       values: values, integers: integers, colors: resolvedColors, texts: texts,
       matrices: document.matrixExpressions, fixedPaint: fixedPaint)

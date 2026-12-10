@@ -3258,12 +3258,8 @@ enum NativeSwiftDocumentDecoder {
       draw.node.commands[draw.commandIndex].paintDataOrdinal = paintDataOrdinalByDraw[draw.ordinal]
     }
     let componentValueIDs = Set(componentValues.map(\.valueID))
-    let stepInputIDs =
-      componentValueIDs.isEmpty && paintDataOrdinalByDraw.isEmpty && paintDataStepCount == 0
-      ? []
-      : ParsedComponentPaintPlan.inputIDs(of: resolutionSteps, idLists: idLists, dataMaps: dataMaps)
-    let paintReachedIDs = ParsedComponentPaintPlan.reachedValueIDs(
-      from: componentValueIDs, steps: resolutionSteps, stepInputIDs: stepInputIDs)
+    let stepGraph = ParsedStepGraph(steps: resolutionSteps, idLists: idLists, dataMaps: dataMaps)
+    let paintReachedIDs = stepGraph.idsReached(from: componentValueIDs)
     var paintCandidates: [ParsedNode] = []
     var canvasInputIDs: Set<Int> = []
     // Which draw commands read a component-value binding is fixed by now; settle it once here
@@ -3309,6 +3305,9 @@ enum NativeSwiftDocumentDecoder {
       references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
         || readByParticlesOrImpulses(where: isTarget)
     }
+    let componentPaintPlan = ParsedComponentPaintPlan(
+      componentValues: componentValues, steps: resolutionSteps, graph: stepGraph,
+      reaching: paintReachedIDs, canvases: paintCandidates, canvasInputIDs: canvasInputIDs)
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
       root: root, nodes: nodes, texts: texts, floats: floats,
@@ -3348,15 +3347,13 @@ enum NativeSwiftDocumentDecoder {
       measuredScrollIDs: Set(measuredScrolls.map(\.componentID)),
       scrollsWithExtents: scrolls,
       floatExpressionsReadForward: floatExpressionsReadForward,
-      canvasSettlement: stepInputIDs.isEmpty
-        ? .none
-        : ParsedCanvasSettlement(steps: resolutionSteps, stepInputIDs: stepInputIDs),
+      framePasses: ParsedFramePasses(
+        steps: resolutionSteps, graph: stepGraph,
+        planStepIndices: componentPaintPlan.stepIndices),
       paintDataStepCount: paintDataStepCount, drawStepCount: paintDataOrdinalByDraw.count,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(where: componentValueIDs.contains),
-      componentPaintPlan: ParsedComponentPaintPlan(
-        componentValues: componentValues, steps: resolutionSteps, stepInputIDs: stepInputIDs,
-        reaching: paintReachedIDs, canvases: paintCandidates, canvasInputIDs: canvasInputIDs))
+      componentPaintPlan: componentPaintPlan)
   }
 
   private static func currentNode(_ stack: [ParsedNode], input: WireReader) throws -> ParsedNode {
