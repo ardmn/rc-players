@@ -247,8 +247,10 @@ enum NativeSwiftDocumentDecoder {
     /// Nodes an operation drew into while an impulse was open, with their command count before.
     var impulseDrawTargets: [(node: ParsedNode, count: Int)] = []
     var paint = ParsedPaint()
-    /// How many `PaintData` and draw steps outside function bodies so far, and the last PaintData.
-    var (paintDataStepCount, drawStepCount, lastPaintDataStep): (Int, Int, Int?) = (0, 0, nil)
+    /// How many `PaintData` steps outside function bodies so far, and the last one.
+    var (paintDataStepCount, lastPaintDataStep): (Int, Int?) = (0, nil)
+    /// For each draw step so far, the `PaintData` step whose paint it draws with.
+    var drawStepPaintData: [Int?] = []
     // AndroidX has two wire forms for MacroDefine: an inline byte body and a container body
     // terminated by ContainerEnd.  Retaining raw bytes lets a call execute its body with the
     // caller's current paint and layout state, rather than treating a definition as drawing work.
@@ -466,9 +468,8 @@ enum NativeSwiftDocumentDecoder {
         resolutionSteps.append(
           .draw(
             ParsedCanvasDraw(
-              ordinal: drawStepCount, node: node, command: node.commands.count,
-              paintData: lastPaintDataStep)))
-        drawStepCount += 1
+              ordinal: drawStepPaintData.count, node: node, command: node.commands.count)))
+        drawStepPaintData.append(lastPaintDataStep)
       }
       if !impulseScopes.isEmpty, !impulseDrawTargets.contains(where: { $0.node === node }) {
         impulseDrawTargets.append((node: node, count: node.commands.count))
@@ -3244,11 +3245,17 @@ enum NativeSwiftDocumentDecoder {
     // rather than on every frame. The walk is iterative: the tree is up to `maximumNestingDepth`
     // deep and decode may run on a small secondary-thread stack.
     for case .draw(let draw) in resolutionSteps {
+      draw.node.commands[draw.command].paintData = drawStepPaintData[draw.ordinal]
+    }
+    let (positionalSteps, endReadIDs) = ParsedResolutionStep.keepingPositionalDraws(
+      resolutionSteps)
+    resolutionSteps = positionalSteps
+    for case .draw(let draw) in resolutionSteps {
       draw.node.commands[draw.command].drawStep = draw.ordinal
     }
     let componentValueIDs = Set(componentValues.map(\.valueID))
     let stepInputIDs =
-      componentValueIDs.isEmpty && drawStepCount + paintDataStepCount == 0
+      componentValueIDs.isEmpty && drawStepPaintData.isEmpty && paintDataStepCount == 0
       ? []
       : ParsedComponentPaintPlan.inputIDs(of: resolutionSteps, idLists: idLists, dataMaps: dataMaps)
     let paintReachedIDs = ParsedComponentPaintPlan.reachedValueIDs(
@@ -3333,8 +3340,10 @@ enum NativeSwiftDocumentDecoder {
       measuredScrollIDs: Set(measuredScrolls.map(\.componentID)),
       scrollsWithExtents: scrolls,
       floatExpressionsReadForward: floatExpressionsReadForward,
-      canvasForwardChainDepth: stepInputIDs.isEmpty
-        ? 0 : ParsedResolutionStep.forwardChainDepth(resolutionSteps, stepInputIDs: stepInputIDs),
+      canvasSettlement: stepInputIDs.isEmpty
+        ? .none
+        : ParsedCanvasSettlement(
+          steps: resolutionSteps, stepInputIDs: stepInputIDs, endReadIDs: endReadIDs),
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(where: componentValueIDs.contains),
       componentPaintPlan: ParsedComponentPaintPlan(

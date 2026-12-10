@@ -244,8 +244,8 @@ struct ParsedDocument {
   /// Whether a float expression reads a number it or a later step writes, so the first resolution
   /// may fail until the steps rerun (see `resolveFrame`).
   let floatExpressionsReadForward: Bool
-  /// `ParsedResolutionStep.forwardChainDepth`: a frame walks the steps this many times more.
-  let canvasForwardChainDepth: Int
+  /// The walks a frame adds so canvas reads of later writers settle.
+  let canvasSettlement: ParsedCanvasSettlement
   /// Whether a layout word reads a component-value output, so writing one invalidates subtree
   /// estimates (see `publishComponentValues`).
   let layoutReadsComponentValues: Bool
@@ -519,8 +519,11 @@ struct ParsedDrawCommand {
   /// the whole document has decoded, so the decoder settles it then with
   /// `markComponentGeometry(_:)` rather than every frame rebuilding the set and the word list.
   private(set) var usesComponentGeometry = false
-  /// The ordinal of its `ParsedResolutionStep.draw`, nil in a function body; set at decode end.
+  /// The ordinal of its `ParsedResolutionStep.draw`, nil when it has none; set at decode end.
   var drawStep: Int?
+  /// The ordinal of the `PaintData` step whose paint it draws with, nil for the paint in place
+  /// (in a function body, or before any); set at decode end.
+  var paintData: Int?
   let kind: Int
   let words: [UInt32]
   /// Literal geometry never depends on a frame's expression table. Keeping the decoded floats
@@ -594,7 +597,23 @@ struct ParsedDrawCommand {
   ) throws
     -> NativeSwiftDrawCommandSnapshot
   {
-    let paint = fixedPaint ?? paint
+    // Branches, not `fixedPaint ?? paint`, which copies the paint: 10% of a small canvas's paint.
+    if let fixedPaint {
+      return try resolve(
+        values: values, integers: integers, colors: colors, texts: texts, matrices: matrices,
+        drawnWith: fixedPaint)
+    }
+    return try resolve(
+      values: values, integers: integers, colors: colors, texts: texts, matrices: matrices,
+      drawnWith: paint)
+  }
+
+  private func resolve(
+    values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: [Int: String],
+    matrices: [Int: ParsedMatrixExpression], drawnWith paint: ParsedPaint
+  ) throws
+    -> NativeSwiftDrawCommandSnapshot
+  {
     // An unwritten document variable is NaN on the circle, as Kotlin's `RcPlayerState.resolve`
     // leaves it, so the circle draws nothing rather than round the origin.
     let unwrittenDocumentVariable: Float = kind == NativeSwiftDrawKind.textOnCircle ? .nan : 0

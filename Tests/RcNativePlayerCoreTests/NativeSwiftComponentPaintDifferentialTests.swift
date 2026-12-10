@@ -329,6 +329,14 @@ import Testing
           canvas.floatConstant(attributeID, positionScale)
           canvas.drawRect(widthFrom: attributeID)
         }),
+      // A draw is a step only when a later step writes what it reads.
+      .draw: syntheticDocument(
+        values: { _ in },
+        draws: { canvas in
+          canvas.floatExpression(attributeID, [.variable(boxWidthID)])
+          canvas.drawRect(widthFrom: attributeID)
+          canvas.floatExpression(attributeID, [.literal(positionScale)])
+        }),
     ]
   }()
 

@@ -5,7 +5,7 @@ extension NativeSwiftDocumentSession {
 
   /// Every step in wire order, as Kotlin: a step reading a later step's output sees the last
   /// walk's value. O(steps + expression words) per walk; rerun when a component value moved or a
-  /// step failed waiting, and `canvasForwardChainDepth` more times so canvas reads settle.
+  /// step failed waiting, then the settlement's steps its depth times so canvas reads settle.
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize],
@@ -28,10 +28,10 @@ extension NativeSwiftDocumentSession {
     // A settle pass, as Kotlin's `RcSettledLayout` runs on first layout, on any frame where a
     // component value moved or a step failed waiting; the first walk counts when none did.
     let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
-    let depth = document.canvasForwardChainDepth
-    let settleWalks = componentValueMoved || stepFailedWaiting ? depth + 1 : depth
-    if settleWalks > 0 {
-      try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues, walks: settleWalks)
+    if componentValueMoved || stepFailedWaiting {
+      try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues)
+    } else {
+      try settleCanvasReads(resolveAnimatedValues: resolveAnimatedValues)
     }
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
   }
@@ -47,23 +47,46 @@ extension NativeSwiftDocumentSession {
     if advanceParticles(timeSeconds: timeSeconds) { try reapplyResolutionSteps() }
   }
 
-  /// Every step again `walks` times at the same instant, without `beginFrame`, as Kotlin's settle
-  /// pass does; by default enough walks for canvas reads of later writers to settle.
-  func reapplyResolutionSteps(resolveAnimatedValues: Bool = true, walks: Int? = nil) throws {
-    for _ in 0..<(walks ?? document.canvasForwardChainDepth + 1) {
-      try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues) { throw $0 }
+  /// Every step again at the same instant, without `beginFrame`, as Kotlin's settle pass does,
+  /// then the walks for canvas reads of later writers to settle.
+  func reapplyResolutionSteps(resolveAnimatedValues: Bool = true) throws {
+    try applyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues) { throw $0 }
+    try settleCanvasReads(resolveAnimatedValues: resolveAnimatedValues)
+  }
+
+  /// Walks only the settlement's steps, once per forward read in its longest chain.
+  private func settleCanvasReads(resolveAnimatedValues: Bool) throws {
+    let settlement = document.canvasSettlement
+    for _ in 0..<settlement.depth {
+      try applyResolutionSteps(
+        at: settlement.stepIndices, resolveAnimatedValues: resolveAnimatedValues
+      ) { throw $0 }
     }
   }
 
-  /// Every step once in wire order, a failing one handed to `onFailure`. Before a paint plan step
-  /// runs, records what it reads, so `paintCommands` replays it with those operands.
+  /// Every step once in wire order, a failing one handed to `onFailure`.
   private func applyResolutionSteps(
     resolveAnimatedValues: Bool, onFailure: (any Error) throws -> Void
+  ) rethrows {
+    try applyResolutionSteps(
+      at: document.resolutionSteps.indices, resolveAnimatedValues: resolveAnimatedValues,
+      onFailure: onFailure)
+  }
+
+  /// The steps at the ascending `stepIndices` in wire order, a failing one handed to `onFailure`.
+  /// Before a paint plan step runs, records what it reads, so `paintCommands` replays it with
+  /// those operands.
+  private func applyResolutionSteps<StepIndices: Collection<Int>>(
+    at stepIndices: StepIndices, resolveAnimatedValues: Bool,
+    onFailure: (any Error) throws -> Void
   ) rethrows {
     let paintPlanStepIndices = document.componentPaintPlan.stepIndices
     var planOrdinal = 0
     // Indices, not `for step in` or `enumerated()`: both copy each step, 8% slower on 1000 steps.
-    for index in document.resolutionSteps.indices {
+    for index in stepIndices {
+      while planOrdinal < paintPlanStepIndices.count, paintPlanStepIndices[planOrdinal] < index {
+        planOrdinal += 1
+      }
       if planOrdinal < paintPlanStepIndices.count, paintPlanStepIndices[planOrdinal] == index {
         paintPlanReads[planOrdinal] = document.componentPaintPlan.recordedInputIDs[planOrdinal]
           .map { TableValues(of: $0, in: self) }
@@ -200,10 +223,7 @@ extension NativeSwiftDocumentSession {
       applyCanvasConstant(constant)
     case .draw(let draw):
       positionedDraws[draw.ordinal] = Result {
-        try draw.node.commands[draw.command].resolve(
-          values: floats, integers: integers, colors: colors, texts: texts,
-          matrices: document.matrixExpressions,
-          fixedPaint: try draw.paintData.flatMap { positionedPaints[$0] }?.get())
+        try resolvedDrawCommand(draw.node.commands[draw.command], values: floats, colors: colors)
       }
     }
   }

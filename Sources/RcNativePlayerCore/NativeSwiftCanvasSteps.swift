@@ -19,16 +19,15 @@ struct ParsedPaintDataStep {
   let paint: ParsedPaint
 }
 
-/// A draw outside a function body as a resolution step: AndroidX applies it after the operations
-/// before it in wire order (eea249910d72 CanvasLayout.java:214-229).
+/// A draw outside a function body that a later step writes an input of, as a resolution step:
+/// AndroidX applies it after the operations before it in wire order (eea249910d72
+/// CanvasLayout.java:214-229). Other draws read the frame's final values, the same.
 struct ParsedCanvasDraw {
   /// Its index in the session's `positionedDraws`.
   let ordinal: Int
   let node: ParsedNode
   /// Its index in `node.commands`.
   let command: Int
-  /// The ordinal of the `PaintData` step whose paint it draws with; nil for the default paint.
-  let paintData: Int?
 }
 
 /// A data constant inside canvas content, which AndroidX re-applies before the operations after it
@@ -49,33 +48,136 @@ enum ParsedCanvasConstant {
 }
 
 extension ParsedResolutionStep {
-  /// Extra walks a frame needs so canvas reads of later writers see the settled value; cycles add
-  /// none. AndroidX jumps then lags on longer chains (axprobe/out-chain-*.txt); R40 keeps settled.
-  static func forwardChainDepth(_ steps: [ParsedResolutionStep], stepInputIDs: [[Int]]) -> Int {
+  /// `steps` without the draws that no later step writes an input of, the kept draws numbered
+  /// again, and the ids the dropped draws read. O(steps + reads).
+  static func keepingPositionalDraws(_ steps: [ParsedResolutionStep]) -> (
+    steps: [ParsedResolutionStep], endReadIDs: Set<Int>
+  ) {
     var lastWriter: [Int: Int] = [:]
     for (index, step) in steps.enumerated() {
       step.forEachOutputID { outputID, _ in lastWriter[outputID] = index }
     }
+    var kept: [ParsedResolutionStep] = []
+    kept.reserveCapacity(steps.count)
+    var endReadIDs: Set<Int> = []
+    var keptDrawCount = 0
+    for (index, step) in steps.enumerated() {
+      guard case .draw(let draw) = step else {
+        kept.append(step)
+        continue
+      }
+      var inputIDs: [Int] = []
+      draw.node.commands[draw.command].forEachDrawInput { inputIDs.append($0) }
+      if inputIDs.contains(where: { lastWriter[$0].map { $0 > index } ?? false }) {
+        kept.append(
+          .draw(ParsedCanvasDraw(ordinal: keptDrawCount, node: draw.node, command: draw.command)))
+        keptDrawCount += 1
+      } else {
+        endReadIDs.formUnion(inputIDs)
+      }
+    }
+    return (kept, endReadIDs)
+  }
+}
+
+/// The walks a frame adds so canvas reads of later writers see the settled value, and the steps
+/// those walks rerun.
+struct ParsedCanvasSettlement {
+  /// AndroidX jumps then lags on chains of two or more (axprobe/out-chain-*.txt); R40 keeps settled.
+  let depth: Int
+  /// In wire order: the steps reading a later writer, every reader and writer of what they write
+  /// (a PaintData step's paint included), and the writer before each of their reads that a later
+  /// step overwrites, so a walk of these alone ends as a walk of all.
+  let stepIndices: [Int]
+
+  static let none = ParsedCanvasSettlement(depth: 0, stepIndices: [])
+
+  private init(depth: Int, stepIndices: [Int]) {
+    self.depth = depth
+    self.stepIndices = stepIndices
+  }
+
+  /// The settlement of `steps`, whose canvases also read `endReadIDs` after the last step;
+  /// `stepInputIDs` lists each step's `forEachInputID`. O(steps + reads log writers).
+  init(steps: [ParsedResolutionStep], stepInputIDs: [[Int]], endReadIDs: Set<Int>) {
+    var writersByID: [Int: [Int]] = [:]
+    var readersByID: [Int: [Int]] = [:]
+    // The draw and PaintData steps building on each PaintData step's paint, by its ordinal.
+    var paintReaders: [Int: [Int]] = [:]
+    for (index, step) in steps.enumerated() {
+      step.forEachOutputID { outputID, _ in writersByID[outputID, default: []].append(index) }
+      for inputID in stepInputIDs[index] { readersByID[inputID, default: []].append(index) }
+      switch step {
+      case .draw(let draw):
+        if let paintData = draw.node.commands[draw.command].paintData {
+          paintReaders[paintData, default: []].append(index)
+        }
+      case .paintData(let paintData):
+        if let previous = paintData.previous { paintReaders[previous, default: []].append(index) }
+      default: break
+      }
+    }
     // Each read's writer: the last one before it, else (a forward read, weight 1) the last one.
     var edges = [[(target: Int, weight: Int)]](repeating: [], count: steps.count)
-    var writerSoFar: [Int: Int] = [:]
-    for (index, step) in steps.enumerated() {
-      for inputID in stepInputIDs[index] {
-        if let writer = writerSoFar[inputID] {
-          edges[index].append((writer, 0))
-        } else if let writer = lastWriter[inputID] {
-          edges[index].append((writer, 1))
-        }
+    for (index, inputIDs) in stepInputIDs.enumerated() {
+      for inputID in inputIDs {
+        guard let writers = writersByID[inputID] else { continue }
+        let earlierCount = Self.countBefore(index, in: writers)
+        edges[index].append(
+          earlierCount > 0 ? (writers[earlierCount - 1], 0) : (writers[writers.count - 1], 1))
       }
-      step.forEachOutputID { outputID, _ in writerSoFar[outputID] = index }
     }
-    let lags = longestPathLengths(edges)
-    return steps.indices.reduce(0) { depth, index in
+    let lags = Self.longestPathLengths(edges)
+    let drawLags = steps.indices.map { index -> Int in
       switch steps[index] {
-      case .draw, .paintData: max(depth, lags[index])
-      default: depth
+      case .draw, .paintData: lags[index]
+      default: 0
       }
     }
+    let endReadLags = endReadIDs.compactMap { writersByID[$0]?.last.map { lags[$0] } }
+    depth = (drawLags + endReadLags).max() ?? 0
+    guard depth > 0 else {
+      stepIndices = []
+      return
+    }
+    var isIncluded = [Bool](repeating: false, count: steps.count)
+    var pendingSteps: [Int] = []
+    func include(_ index: Int) {
+      guard !isIncluded[index] else { return }
+      isIncluded[index] = true
+      pendingSteps.append(index)
+    }
+    for index in edges.indices where edges[index].contains(where: { $0.weight == 1 }) {
+      include(index)
+    }
+    var spreadIDs: Set<Int> = []
+    while let index = pendingSteps.popLast() {
+      if case .paintData(let paintData) = steps[index] {
+        for reader in paintReaders[paintData.ordinal] ?? [] { include(reader) }
+      }
+      steps[index].forEachOutputID { outputID, _ in
+        guard spreadIDs.insert(outputID).inserted else { return }
+        for writer in writersByID[outputID] ?? [] { include(writer) }
+        for reader in readersByID[outputID] ?? [] { include(reader) }
+      }
+      for inputID in stepInputIDs[index] {
+        guard let writers = writersByID[inputID], let lastWriter = writers.last, lastWriter > index
+        else { continue }
+        let earlierCount = Self.countBefore(index, in: writers)
+        if earlierCount > 0 { include(writers[earlierCount - 1]) }
+      }
+    }
+    stepIndices = isIncluded.indices.filter { isIncluded[$0] }
+  }
+
+  /// How many of the ascending `positions` are before `position`: a binary search.
+  private static func countBefore(_ position: Int, in positions: [Int]) -> Int {
+    var (low, high) = (0, positions.count)
+    while low < high {
+      let middle = (low + high) / 2
+      if positions[middle] < position { low = middle + 1 } else { high = middle }
+    }
+    return low
   }
 
   /// For each node, the heaviest path from it, with the edges inside a cycle dropped: Tarjan's

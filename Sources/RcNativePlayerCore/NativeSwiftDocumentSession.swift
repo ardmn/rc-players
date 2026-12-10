@@ -765,7 +765,8 @@ extension NativeSwiftDocumentSession {
       integer = session.integers[valueID]
       color = session.colors[valueID]
       text = session.texts[valueID]
-      matrix = session.matrixValues[valueID]
+      // Most documents have no matrix: skip hashing the id for an empty table.
+      matrix = session.matrixValues.isEmpty ? nil : session.matrixValues[valueID]
     }
 
     /// Puts these values back at `valueID`, unset where they were unset.
@@ -774,7 +775,7 @@ extension NativeSwiftDocumentSession {
       session.integers[valueID] = integer
       session.colors[valueID] = color
       session.texts[valueID] = text
-      session.matrixValues[valueID] = matrix
+      if matrix != nil || !session.matrixValues.isEmpty { session.matrixValues[valueID] = matrix }
     }
   }
 }

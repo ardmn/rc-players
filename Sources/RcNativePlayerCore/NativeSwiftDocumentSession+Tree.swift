@@ -296,10 +296,18 @@ extension NativeSwiftDocumentSession {
       if let drawStep = command.drawStep, let positioned = positionedDraws[drawStep] {
         return try positioned.get()
       }
-      return try command.resolve(
-        values: values, integers: integers, colors: resolvedColors, texts: texts,
-        matrices: document.matrixExpressions)
+      return try resolvedDrawCommand(command, values: values, colors: resolvedColors)
     }
+  }
+
+  /// `command` with `values` and `colors`, drawn with the paint its `PaintData` step fixed.
+  func resolvedDrawCommand(
+    _ command: ParsedDrawCommand, values: [Int: Float], colors resolvedColors: [Int: UInt32]
+  ) throws -> NativeSwiftDrawCommandSnapshot {
+    try command.resolve(
+      values: values, integers: integers, colors: resolvedColors, texts: texts,
+      matrices: document.matrixExpressions,
+      fixedPaint: command.paintData.flatMap { positionedPaints[$0] }?.get())
   }
 
   /// A component's `LayoutComputeOperation` with the frame's values and lists its body reads, so a

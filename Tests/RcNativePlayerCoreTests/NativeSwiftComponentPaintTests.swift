@@ -284,8 +284,6 @@ import Testing
 
   @Test func stepsReadingTheWidthThatNoCanvasReadsAreNotReplayed() throws {
     let unreadCounts = [0, 100]
-    /// The canvas's one draw, the only step it replays.
-    let canvasDrawSteps = 1
     let replayedSteps = try unreadCounts.map { unreadCount in
       try Self.laidOutSession(
         values: { document in
@@ -300,7 +298,7 @@ import Testing
       ).document.componentPaintPlan.steps.count
     }
 
-    #expect(replayedSteps == [canvasDrawSteps, canvasDrawSteps])
+    #expect(replayedSteps == [0, 0])
   }
 
   @Test func paintingTheShownSizeLeavesTheSessionAsLaidOut() throws {
