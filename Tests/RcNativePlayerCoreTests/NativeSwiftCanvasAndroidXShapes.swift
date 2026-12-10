@@ -55,6 +55,14 @@ enum CanvasAndroidXShapes {
   /// `counterTextBeforeTheRunActionInLayout` with the text declared after the run action.
   static let counterTextAfterTheRunActionInLayout = "shape-counterTextAfterTheRunActionInLayout"
 
+  /// A canvas in a layout whose run action copies the width, with a sum of the copy and a scaled
+  /// host value declared before the canvas, ahead of the scaled value, then drawn.
+  static let canvasWriteReadBeforeTheCanvasInLayout = "shape-canvasWriteReadBeforeTheCanvasInLayout"
+
+  /// `canvasWriteReadBeforeTheCanvasInLayout` with the sum declared after the run action.
+  static let canvasWriteReadAfterTheRunActionInLayout =
+    "shape-canvasWriteReadAfterTheRunActionInLayout"
+
   /// Each shape's document, by name.
   static var documents: [String: Data] {
     [
@@ -76,10 +84,15 @@ enum CanvasAndroidXShapes {
       actionTextsWrittenLater: RunActionSpec.actionTextsWrittenLaterDocument,
       counterTextBeforeTheRunActionInLayout: RunActionSpec.counterTextDocument(.beforeTheRunAction),
       counterTextAfterTheRunActionInLayout: RunActionSpec.counterTextDocument(.afterTheRunAction),
+      canvasWriteReadBeforeTheCanvasInLayout: LaidOutSteps.canvasWriteReadDocument(
+        .beforeTheCanvas),
+      canvasWriteReadAfterTheRunActionInLayout: LaidOutSteps.canvasWriteReadDocument(
+        .afterTheRunAction),
     ]
   }
 
   private typealias RunActionSpec = NativeSwiftRunActionSpecTests
+  private typealias LaidOutSteps = NativeSwiftRunActionLaidOutStepsTests
 
   /// The host events before `frame`'s paint in the shape `name`: the matrix's host writes, clicks
   /// before `RunActionSpec.clickFrames`, or the spec's host event before the matrix's frames.
@@ -89,7 +102,8 @@ enum CanvasAndroidXShapes {
     switch name {
     case clickBesideRunAction:
       RunActionSpec.clickFrames.contains(frame) ? [.click] : []
-    case runActionReadingAHostValue:
+    case runActionReadingAHostValue, canvasWriteReadBeforeTheCanvasInLayout,
+      canvasWriteReadAfterTheRunActionInLayout:
       zip(CanvasWireOrderMatrix.eventFrames, CanvasWireOrderMatrix.hostWrites)
         .filter { eventFrame, _ in eventFrame == frame }.map { _, written in .write(written) }
     case runActionCounterAfterAHostEvent, runActionTextAfterAHostEvent:
