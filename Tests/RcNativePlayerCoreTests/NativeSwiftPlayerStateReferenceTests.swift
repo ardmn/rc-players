@@ -303,11 +303,8 @@ import Testing
     #expect(values[Geometry.halfWidthID] == kotlinHalfWidth, "\(values)")
   }
 
-  /// The same Kotlin test: stable geometry schedules no second measure pass. T300 shows each frame
-  /// merged once, whether its measurement moved (the first snapshot, from unset) or not
-  /// (`probeValues` at the same measurement). AndroidX's golden
-  /// `canvasInLayout-selfCounter-none-drawBefore` steps twice on that first frame (R40: not
-  /// copied).
+  /// The same Kotlin test: a frame merges T300 once whether its measurement moved or not (R40:
+  /// AndroidX's golden `canvasInLayout-selfCounter-none-drawBefore` steps twice on frame 1).
   @Test func eachFrameMergesTheTextOnceWhetherItsGeometryMovedOrNot() throws {
     let mergedOnce = Geometry.probeStart + Geometry.suffix
     let session = try NativeSwiftDocumentSession.open(

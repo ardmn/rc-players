@@ -3,12 +3,8 @@ import Foundation
 extension NativeSwiftDocumentSession {
   // MARK: - Resolution (`RcPlayerState.beginFrame` + `applyLayoutContentStateOperations`)
 
-  /// AndroidX `CoreDocument.paint` (eea249910d72 :2403-2489): every step once in wire order, rerun
-  /// when a component value moved or a step failed waiting, then the paint on a copy. `snapshot`,
-  /// probes, `releaseScroll` and particle reads resolve here; only `applyDataPass` and
-  /// `dispatchEvent` start a walk elsewhere. A resolution that throws leaves the walk state and the
-  /// animation and particle runtimes as it found them; one that `runsDocument` counts only once its
-  /// caller `accept`s it.
+  /// AndroidX `CoreDocument.paint` (eea249910d72 :2403-2489): every step in wire order, then the
+  /// paint on a copy. A throw leaves the session as it was; a frame counts once `accept`ed.
   @discardableResult
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
@@ -166,11 +162,8 @@ extension NativeSwiftDocumentSession {
     document.drawsAtRoot || !step.isCanvasRead
   }
 
-  /// A paint pass: a copy of this session as the frame started (`start`), with the frame's
-  /// component values but `showing`'s shown sizes, its particle registers and its eased
-  /// animations, after the frame's walk ran again on it: the settle walk, then every step in wire
-  /// order, animations held still, `RUN_ACTION` once and producing nothing. Nothing it does
-  /// reaches this session.
+  /// A copy of the session at `start` with `showing`'s sizes, after the frame's walk ran again on
+  /// it (settle walk, then wire order; `RUN_ACTION` once, no effects). It never touches `self`.
   func paintPass(
     from start: WalkState, showing shownComponents: [Int: NativeSwiftMeasuredSize]
   ) -> NativeSwiftDocumentSession {

@@ -347,10 +347,8 @@ import Testing
     isExtraPassStep(step, atRestStep: atRestStep) ? atRestStep : step
   }
 
-  /// AndroidX's rects at `paints[index]`. A counter cell steps once a frame: before its first
-  /// host event and the resize, AndroidX's less its first frame's extra passes at
-  /// `firstFrameStep` (unchecked where the frame reads a cycle's initial value); after the resize,
-  /// from the previous frame as AndroidX steps, but once where AndroidX ran extra passes.
+  /// AndroidX's rects at `paints[index]`, but a counter cell steps once a frame (R40): less its
+  /// first frame's extra passes before the resize, and one step a frame after it.
   static func expectedRects(
     _ cell: Matrix.Cell, _ paints: [GoldenPaint], index: Int, previousDrawn: [[Float]]?,
     firstFrameStep: [[Float?]]?
