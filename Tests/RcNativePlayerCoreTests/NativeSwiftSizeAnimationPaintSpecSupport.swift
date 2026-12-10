@@ -118,4 +118,20 @@ extension Writer {
     self.height(.literal(height))
     closeContainer()
   }
+
+  /// `FloatFunctionDefine` of one argument: `functionID`, `argumentID`, then `body`.
+  func floatFunction(_ functionID: Int, argumentID: Int, _ body: (Writer) -> Void) {
+    let argumentCount = 1
+    container(body) {
+      $0.u8(NativeSwiftWireOpcode.functionDefine).int(functionID).int(argumentCount)
+        .int(argumentID)
+    }
+  }
+
+  /// `ImageAttribute`: the width of the bitmap at `bitmapID`, with no arguments.
+  func imageWidth(_ outputID: Int, of bitmapID: Int) {
+    let noArguments = 0
+    u8(NativeSwiftWireOpcode.attributeImage).int(outputID).int(bitmapID)
+      .u16(NativeSwiftImageAttributeType.width).u16(noArguments)
+  }
 }

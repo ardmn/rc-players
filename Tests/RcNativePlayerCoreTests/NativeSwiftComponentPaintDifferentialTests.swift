@@ -454,13 +454,6 @@ extension Writer {
       .int(argbWord(light)).int(argbWord(dark))
   }
 
-  /// `ImageAttribute`: the width of the bitmap at `bitmapID`, with no arguments.
-  fileprivate func imageWidth(_ outputID: Int, of bitmapID: Int) {
-    let noArguments = 0
-    u8(NativeSwiftWireOpcode.attributeImage).int(outputID).int(bitmapID)
-      .u16(NativeSwiftImageAttributeType.width).u16(noArguments)
-  }
-
   /// `TimeAttribute`: field `type` of the instant the long at `instantID` holds, no arguments.
   fileprivate func timeAttribute(_ outputID: Int, _ type: Int, of instantID: Int) {
     let noArguments = 0
