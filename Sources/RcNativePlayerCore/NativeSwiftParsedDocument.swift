@@ -321,9 +321,9 @@ struct ParsedDocument {
   /// Whether a float expression reads a number it or a later step writes, so the first resolution
   /// may fail until the steps rerun (see `resolveFrame`).
   let floatExpressionsReadForward: Bool
-  /// Whether a step reads what the previous walk left (an id it or a later step writes last, or
-  /// the paint the last `PaintData` left), so a frame can move with no input moved.
-  let readsThePreviousWalk: Bool
+  /// Whether a step reads an id it or a later step writes last, so a walk can move a value with
+  /// no input moved.
+  let readsALaterWrite: Bool
   /// The positions of the steps reading a ComponentValue, directly or through steps, in wire order.
   let componentValueReaders: [Int]
   /// How many `PaintData` and draw steps `resolutionSteps` holds.

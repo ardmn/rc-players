@@ -22,6 +22,7 @@ extension NativeSwiftDocumentSession {
       valuesBeforeFrameActions = Array(repeating: nil, count: document.runActions.count)
     }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
+    let valuesBeforeTheWalk = document.readsALaterWrite ? ValueTables(of: self) : nil
     // A step reading an unmeasured component or a later step's output can divide by zero; it
     // keeps its last value, and the rerun throws if it still fails.
     let bindsComponentValues = !document.componentValues.isEmpty
@@ -44,6 +45,7 @@ extension NativeSwiftDocumentSession {
       }
     }
     if runsDocument, advanceParticles(timeSeconds: timeSeconds) { try reapplyResolutionSteps() }
+    lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != ValueTables(of: self) } ?? false
     paintPassInputs = document.componentPaintPlan.inputOnlyIDs.map { TableValues(of: $0, in: self) }
     paintAtLaidOutSizes()
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }

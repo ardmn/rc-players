@@ -113,6 +113,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   // complete parsed tree each time. Measurements remain part of the cache key because they are the
   // deliberate second pass of the layout contract.
   var staticSnapshotCache: StaticSnapshotCache?
+  /// Whether the last frame's walks left a value other than they found, which only a document
+  /// that `readsALaterWrite` can do: its snapshot is reused once a walk changes nothing.
+  var lastWalkMovedAValue = false
   private var componentPaintSnapshotVersion: UInt64 = 0
   /// The custom visibility animations playing, by component.
   var visibilityTracker = NativeSwiftVisibilityTracker()
@@ -293,6 +296,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     lastFrameEffectsTime = other.lastFrameEffectsTime
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache
+    lastWalkMovedAValue = other.lastWalkMovedAValue
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
     visibilityTracker = other.visibilityTracker
     scrollSettles = other.scrollSettles
@@ -754,6 +758,20 @@ extension NativeSwiftDocumentSession {
       session.textIDsWrittenSinceFrameStart = textIDsWrittenSinceFrameStart
       session.claimedSystemIDs = claimedSystemIDs
       session.scrollSettles = scrollSettles
+    }
+  }
+
+  /// The session's value tables, to tell whether a walk moved a value. A NaN counts as moved.
+  struct ValueTables: Equatable {
+    let floats: [Int: Float]
+    let integers: [Int: Int]
+    let colors: [Int: UInt32]
+    let texts: [Int: String]
+    let matrices: [Int: [Float]]
+
+    init(of session: NativeSwiftDocumentSession) {
+      (floats, integers, colors) = (session.floats, session.integers, session.colors)
+      (texts, matrices) = (session.texts, session.matrixValues)
     }
   }
 

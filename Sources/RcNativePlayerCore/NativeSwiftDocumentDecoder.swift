@@ -3384,8 +3384,7 @@ enum NativeSwiftDocumentDecoder {
       measuredScrollIDs: Set(measuredScrolls.map(\.componentID)),
       scrollsWithExtents: scrolls,
       floatExpressionsReadForward: floatExpressionsReadForward,
-      readsThePreviousWalk: stepGraph.readsALaterWrite()
-        || (paintDataStepCount > 0 && paintDataOrdinalByDraw.contains(nil)),
+      readsALaterWrite: stepGraph.readsALaterWrite(),
       componentValueReaders: stepGraph.readerSteps(of: componentValueIDs),
       paintDataStepCount: paintDataStepCount, drawStepCount: paintDataOrdinalByDraw.count,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
