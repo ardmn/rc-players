@@ -373,8 +373,9 @@ import Testing
       }
     }
 
-  /// A run action whose first walk fails on the seeded width runs once at paint, after layout
-  /// (Component.java:425, RunActionOperation.java:80-98): one sound, and 100 / (40 - 1).
+  /// A run action whose first walk fails on the seeded width runs once, after layout
+  /// (Component.java:425): 100 / (40 - 1), and its sound once, as the player did before. AndroidX
+  /// skips a sound in a run action (RunActionOperation.java:95-98); tracked separately.
   @Test func aRunActionWhoseFirstWalkFailsRunsOnceAfterLayout() throws {
     let session = try NativeSwiftDocumentSession.open(
       data: Self.runActionDividingByAMeasuredWidthDocument)
