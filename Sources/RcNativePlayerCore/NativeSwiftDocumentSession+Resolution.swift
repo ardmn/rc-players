@@ -114,7 +114,7 @@ extension NativeSwiftDocumentSession {
   private func paintAtLaidOutSizes() {
     let plan = document.componentPaintPlan
     guard !plan.canvasSteps.isEmpty else { return }
-    let scratch = PaintScratch(capturing: self, plan: plan, keepingFramePaints: false)
+    let scratch = PaintScratch(capturing: self, plan: plan)
     defer { scratch.restore(into: self) }
     for step in plan.canvasSteps { applyPaintStep(step) }
   }
