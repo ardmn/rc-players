@@ -132,17 +132,8 @@ enum ParsedResolutionStep {
       words(expression.words.filter { NativeSwiftMatrixExpression.referenceID(word: $0) != nil })
     case .paintData(let step): step.paint.forEachReference(body)
     case .draw(let draw): draw.node.commands[draw.commandIndex].forEachDrawInput(body)
-    // An expression action evaluates the expression at its id, so it reads after that id's writer.
     case .runAction(_, let actions):
-      for action in actions {
-        switch action {
-        case .floatValue(_, let valueWord): words([valueWord])
-        case .textValue(_, let textID): body(textID)
-        case .integerExpression(_, let expressionID), .floatExpression(_, let expressionID):
-          body(expressionID)
-        case .named, .integerValue, .hostAction, .hostMetadataAction, .haptic, .playSound: break
-        }
-      }
+      for action in actions { action.forEachInputID(body) }
     // A time attribute reads longs and the clock, which no step writes.
     case .colorTheme, .imageSize, .timeAttribute, .constant: break
     }
@@ -471,17 +462,25 @@ enum ParsedAction {
 }
 
 extension ParsedAction {
-  /// Whether running this action reads a variable `isTarget` accepts. An expression action's
-  /// expression is scanned with the document's other expressions.
-  func reads(where isTarget: (Int) -> Bool) -> Bool {
+  /// A visitor over the value ids running this action reads. An expression action evaluates the
+  /// expression at its id, so it reads after that id's writer.
+  func forEachInputID(_ body: (Int) -> Void) {
     switch self {
-    case .floatValue(_, let newValueWord):
-      NativeSwiftFloatExpression.referenceID(newValueWord).map(isTarget) ?? false
-    case .named(let action): isTarget(action.valueID)
-    case .integerExpression, .floatExpression, .integerValue, .textValue, .hostAction,
-      .hostMetadataAction, .haptic, .playSound:
-      false
+    case .floatValue(_, let valueWord):
+      if let inputID = NativeSwiftFloatExpression.referenceID(valueWord) { body(inputID) }
+    case .named(let action): body(action.valueID)
+    case .textValue(_, let textID): body(textID)
+    case .integerExpression(_, let expressionID), .floatExpression(_, let expressionID):
+      body(expressionID)
+    case .integerValue, .hostAction, .hostMetadataAction, .haptic, .playSound: break
     }
+  }
+
+  /// Whether running this action reads a variable `isTarget` accepts.
+  func reads(where isTarget: (Int) -> Bool) -> Bool {
+    var readsATarget = false
+    forEachInputID { readsATarget = readsATarget || isTarget($0) }
+    return readsATarget
   }
 }
 
