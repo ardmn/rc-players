@@ -249,10 +249,10 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
   /// The chain's settled laid-out value, which every frame of `counterProgram` draws.
   private static let settledChainEdge = Spec.laidOutWidth + offsets[0] + offsets[0]
 
-  /// The chain mid-motion after a paint at `shownWidth`: it lags one frame behind, drawing the
-  /// previous pass's width plus both offsets (golden canvasInLayout-forwardChain-none-drawBefore,
-  /// frames 7-19: right edge = previous frame's shownWidth + 2).
-  private static let chainEdgeAfterAPaintAtShownWidth = Spec.shownWidth + offsets[0] + offsets[0]
+  /// The chain mid-motion, settled at the shown width on every frame. R40 (Ardmn, 2026-12-10, "no
+  /// jerks"): AndroidX shows it a frame late (golden canvasInLayout-forwardChain-none-drawBefore,
+  /// frames 6-19: its rest line, width + 2, at the previous frame's shown width).
+  private static let chainEdgeAtShownWidth = Spec.shownWidth + offsets[0] + offsets[0]
 
   /// Whether two consecutive frames of `counterProgram` drew the counter one step apart and the
   /// chain at `earlierChain` then `laterChain`.
@@ -282,8 +282,8 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
 
     #expect(
       Self.isOneCounterStep(
-        from: earlier, to: later, earlierChain: Self.settledChainEdge,
-        laterChain: Self.chainEdgeAfterAPaintAtShownWidth),
+        from: earlier, to: later, earlierChain: Self.chainEdgeAtShownWidth,
+        laterChain: Self.chainEdgeAtShownWidth),
       "\(earlier) then \(later)")
   }
 

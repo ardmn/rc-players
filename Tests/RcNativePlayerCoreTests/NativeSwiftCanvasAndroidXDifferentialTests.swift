@@ -98,14 +98,125 @@ import Testing
   /// The wire-order rects of a `rootOnceAtLoadCells` cell at the paint at `index`: its in-layout
   /// golden's last rects before the resize, unchecked (nil) on frames before that golden settles.
   static func rootWireOrderRects(_ layoutPaints: [GoldenPaint], index: Int) -> [[Float?]] {
-    guard
-      let resize = layoutPaints.firstIndex(where: {
-        $0.layoutWidth != layoutPaints.first?.layoutWidth
-      })
-    else { return [] }
+    guard let resize = resizeIndex(layoutPaints) else { return [] }
     let atRest = layoutPaints[resize - 1].rects
     let settled = (0..<resize).last { layoutPaints[$0].rects != atRest }.map { $0 + 1 } ?? 0
     return index >= settled ? atRest : atRest.map { $0.map { _ in nil } }
+  }
+
+  /// The third deliberate difference (Ardmn, 2026-12-10, "no jerks"): mid-motion AndroidX shows a
+  /// chain of forward writes one or more frames late; Swift shows it settled at the shown width.
+  static let settledChainReason: Comment =
+    "R40: AndroidX's chain lag is a pass-count artifact, not copied"
+
+  /// The cells whose golden, from the resize on, is its at-rest line some frames late
+  /// (`isLateRestLine`): each expects that line at the frame's shown width from the resize on.
+  static let settledChainCells: Set<String> = [
+    "canvasInLayout-forwardChain-earlierStep-drawAfter",
+    "canvasInLayout-forwardChain-earlierStep-matrixProductAfter",
+    "canvasInLayout-forwardChain-earlierStep-paintDataAfter",
+    "canvasInLayout-forwardChain-earlierStep-stepAfter",
+    "canvasInLayout-forwardChain-laterStep-drawAfter",
+    "canvasInLayout-forwardChain-laterStep-matrixProductAfter",
+    "canvasInLayout-forwardChain-laterStep-paintDataAfter",
+    "canvasInLayout-forwardChain-laterStep-stepAfter",
+    "canvasInLayout-forwardChain-none-drawAfter",
+    "canvasInLayout-forwardChain-none-drawBefore",
+    "canvasInLayout-forwardChain-none-matrixProductAfter",
+    "canvasInLayout-forwardChain-none-matrixProductBefore",
+    "canvasInLayout-forwardChain-none-paintDataAfter",
+    "canvasInLayout-forwardChain-none-paintDataBefore",
+    "canvasInLayout-forwardChain-none-stepAfter",
+    "canvasInLayout-forwardChain-none-stepBefore",
+    "canvasInLayout-forwardChain-stepReadingUnsetID-drawAfter",
+    "canvasInLayout-forwardChain-stepReadingUnsetID-matrixProductAfter",
+    "canvasInLayout-forwardChain-stepReadingUnsetID-paintDataAfter",
+    "canvasInLayout-forwardChain-stepReadingUnsetID-stepAfter",
+    "canvasInLayout-matrixProduct-none-drawBefore",
+    "canvasInLayout-matrixProduct-none-matrixProductBefore",
+    "canvasInLayout-matrixProduct-none-paintDataBefore",
+    "canvasInLayout-matrixProduct-none-stepBefore",
+    "canvasInLayout-paintDataField-none-drawBefore",
+    "functionBody-forwardChain-none-drawAfter",
+    "functionBody-forwardChain-none-drawBefore",
+    "functionBody-forwardChain-none-matrixProductAfter",
+    "functionBody-forwardChain-none-matrixProductBefore",
+    "functionBody-forwardChain-none-paintDataAfter",
+    "functionBody-forwardChain-none-paintDataBefore",
+    "functionBody-forwardChain-none-stepAfter",
+    "functionBody-forwardChain-none-stepBefore",
+    "functionBody-matrixProduct-none-drawBefore",
+    "functionBody-matrixProduct-none-matrixProductBefore",
+    "functionBody-matrixProduct-none-paintDataBefore",
+    "functionBody-matrixProduct-none-stepBefore",
+    "functionBody-plainStep-none-drawBefore",
+    "functionBody-plainStep-none-matrixProductBefore",
+    "functionBody-plainStep-none-paintDataBefore",
+    "functionBody-plainStep-none-stepBefore",
+  ]
+
+  /// The longest lag `isLateRestLine` looks for: a chain in a function body lags three frames.
+  static let longestChainLag = 4
+
+  /// The index of the first paint laid out at the second width.
+  static func resizeIndex(_ paints: [GoldenPaint]) -> Int? {
+    paints.firstIndex { $0.layoutWidth != paints.first?.layoutWidth }
+  }
+
+  /// The rects at rest as a function of the box width: per component, the line through the last
+  /// paint before the resize and the last paint, both at rest; nil where either is nil.
+  static func restLine(_ paints: [GoldenPaint]) -> ((Float) -> [[Float?]])? {
+    guard let resize = resizeIndex(paints), let last = paints.last,
+      let firstWidth = paints[resize - 1].layoutWidth, let secondWidth = last.layoutWidth
+    else { return nil }
+    let slopes = combine(last.rects, paints[resize - 1].rects) {
+      ($0 - $1) / (secondWidth - firstWidth)
+    }
+    return { width in
+      combine(paints[resize - 1].rects, slopes) { atFirstWidth, slope in
+        atFirstWidth + slope * (width - firstWidth)
+      }
+    }
+  }
+
+  /// Whether `golden`, on every frame from the resize on, is its rest line at the width shown a
+  /// fixed number of frames earlier, and not at this frame's: the chain lag. The lagged frames are
+  /// the points beyond the two rest points that check the line.
+  static func isLateRestLine(_ golden: GoldenDocument) -> Bool {
+    let paints = golden.paints
+    guard let resize = resizeIndex(paints), let line = restLine(paints),
+      paints.allSatisfy({ $0.rects.count == paints[resize - 1].rects.count })
+    else { return false }
+    let isLine = { (lag: Int) in
+      (resize..<paints.count).allSatisfy { index in
+        paints[index - lag].shownWidth.map { equalRects(paints[index].rects, line($0)) } ?? false
+      }
+    }
+    return !isLine(0) && (1...longestChainLag).contains(where: isLine)
+  }
+
+  /// Whether two golden rect lists are equal within `tolerance`, nil only matching nil.
+  static func equalRects(_ first: [[Float?]], _ second: [[Float?]]) -> Bool {
+    first.count == second.count
+      && zip(first, second).allSatisfy { firstRect, secondRect in
+        firstRect.count == secondRect.count
+          && zip(firstRect, secondRect).allSatisfy { firstValue, secondValue in
+            switch (firstValue, secondValue) {
+            case (nil, nil): true
+            case (let firstNumber?, let secondNumber?): abs(firstNumber - secondNumber) <= tolerance
+            default: false
+            }
+          }
+      }
+  }
+
+  /// A `settledChainCells` cell's rects at `paints[index]`: AndroidX's before the resize, then its
+  /// rest line at the frame's shown width.
+  static func settledChainRects(_ paints: [GoldenPaint], index: Int) -> [[Float?]] {
+    guard let resize = resizeIndex(paints), index >= resize, let line = restLine(paints),
+      let shownWidth = paints[index].shownWidth
+    else { return paints[index].rects }
+    return line(shownWidth)
   }
 
   /// Whether `drawn` matches the golden rect `expected`; a nil stroke width is not compared.
@@ -156,7 +267,7 @@ import Testing
   ) -> [[Float?]] {
     let paint = paints[index]
     guard hasCounter(cell),
-      let resize = paints.firstIndex(where: { $0.layoutWidth != paints[0].layoutWidth }),
+      let resize = resizeIndex(paints),
       index >= resize, Matrix.events(of: cell, beforeFrame: paint.frame).isEmpty,
       let previousDrawn, let settledAtRest = paints[safe: resize - 1],
       let beforeSettled = paints[safe: resize - 2]
@@ -187,6 +298,8 @@ import Testing
           rootCounterRects(golden.paints, layoutPaints, index: index, previousDrawn: previousDrawn)
         } else if let layoutPaints {
           rootWireOrderRects(layoutPaints, index: index)
+        } else if settledChainCells.contains(cell.name) {
+          settledChainRects(golden.paints, index: index)
         } else {
           expectedRects(cell, golden.paints, index: index, previousDrawn: previousDrawn)
         }
@@ -207,9 +320,7 @@ import Testing
     previousDrawn: [[Float]]?
   ) -> [[Float?]] {
     guard let previousDrawn,
-      let resize = layoutPaints.firstIndex(where: {
-        $0.layoutWidth != layoutPaints.first?.layoutWidth
-      }),
+      let resize = resizeIndex(layoutPaints),
       let settledAtRest = layoutPaints[safe: resize - 1],
       let beforeSettled = layoutPaints[safe: resize - 2]
     else { return rootPaints[index].rects }
@@ -273,9 +384,15 @@ import Testing
     try #require(golden.error == nil, "AndroidX refused the document: \(golden.error ?? "")")
 
     let deviation =
-      Self.hasCounter(cell)
-      ? " (\(Self.r40Reason))"
-      : Self.rootOnceAtLoadCells.contains(cell.name) ? " (\(Self.rootOnceAtLoadReason))" : ""
+      if Self.hasCounter(cell) {
+        " (\(Self.r40Reason))"
+      } else if Self.rootOnceAtLoadCells.contains(cell.name) {
+        " (\(Self.rootOnceAtLoadReason))"
+      } else if Self.settledChainCells.contains(cell.name) {
+        " (\(Self.settledChainReason))"
+      } else {
+        ""
+      }
     guard let knownIssue = CanvasAndroidXKnownIssues.group(of: cell.name) else {
       let difference = try Self.firstDifference(cell, golden)
 
@@ -297,6 +414,16 @@ import Testing
 
   @Test func everyRootOnceAtLoadCellIsACellOfTheMatrix() {
     #expect(Self.rootOnceAtLoadCells.isSubset(of: Set(Matrix.cells.map(\.name))))
+  }
+
+  @Test func theSettledChainCellsAreTheCellsWhoseGoldenIsItsRestLineLate() throws {
+    let goldens = try Self.goldens.get()
+
+    let late = Matrix.cells.filter { cell in
+      !Self.hasCounter(cell) && goldens[cell.name].map(Self.isLateRestLine) ?? false
+    }
+
+    #expect(Set(late.map(\.name)) == Self.settledChainCells)
   }
 
   @Test func everyGoldenIsACellOfTheMatrix() throws {

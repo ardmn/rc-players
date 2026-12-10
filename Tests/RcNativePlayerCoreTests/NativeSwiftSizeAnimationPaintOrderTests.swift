@@ -487,6 +487,11 @@ import Testing
     return observedDraws(try host.paint(boxWidth: Spec.shownWidth), of: program)
   }
 
+  /// What the first frame showing the box `shownWidth` wide draws, right after the layout.
+  static func paintedOnTheFirstFrameMidMotion(_ program: [Step]) throws -> [Drawn] {
+    observedDraws(try hostFrames(program).paint(boxWidth: Spec.shownWidth), of: program)
+  }
+
   /// What a laid-out frame draws once the motion lands, after a frame mid-motion and one at rest.
   static func paintedAtRest(_ program: [Step]) throws -> [Drawn] {
     let host = try hostFrames(program)
@@ -544,9 +549,11 @@ import Testing
     #expect(found.isEmpty, "\(found.count) of \(Self.mixedPrograms.count): \(found.prefix(3))")
   }
 
+  /// R40 (Ardmn, 2026-12-10, "no jerks"): AndroidX shows a chain a frame late mid-motion (golden
+  /// canvasInLayout-forwardChain-none-drawBefore frames 6-19); Swift settles it on the first frame.
   @Test func forwardChainsPaintTheirSettledValueAtTheShownWidth() throws {
     let found = try Self.mismatches(
-      Self.chainPrograms, width: Spec.shownWidth, paint: Self.paintedMidMotion)
+      Self.chainPrograms, width: Spec.shownWidth, paint: Self.paintedOnTheFirstFrameMidMotion)
 
     #expect(found.isEmpty, "\(found.count) of \(Self.chainPrograms.count): \(found.prefix(3))")
   }
