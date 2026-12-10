@@ -309,7 +309,7 @@ extension ParsedPaint {
         return floatValue.isNaN ? nil : floatValue
       },
       color: { colors[$0] },
-      shaderMatrix: { matrices[$0].map(NativeSwiftMatrixExpression.androidLayout) })
+      shaderMatrix: { matrices[$0].map(NativeSwiftMatrixExpression.collapsedTo3x3) })
   }
 }
 

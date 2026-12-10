@@ -39,7 +39,7 @@ enum ParsedCanvasConstant {
   case color(id: Int, argb: UInt32)
   case text(id: Int, text: String)
 
-  var id: Int {
+  var valueID: Int {
     switch self {
     case .float(let constantID, _), .integer(let constantID, _), .color(let constantID, _),
       .text(let constantID, _):
@@ -49,10 +49,8 @@ enum ParsedCanvasConstant {
 }
 
 extension ParsedResolutionStep {
-  /// How many more walks a frame needs for each draw and `PaintData` to read the settled value of
-  /// an operand written after it: the most forward reads on one chain; a cycle adds none.
-  /// AndroidX jumps then lags on chains of two or more (/private/tmp/claude-501/s/267265277531/
-  /// scratchpad/axprobe/out-chain-*.txt); R40 keeps the settled value. O(steps + reads).
+  /// Extra walks a frame needs so canvas reads of later writers see the settled value; cycles add
+  /// none. AndroidX jumps then lags on longer chains (axprobe/out-chain-*.txt); R40 keeps settled.
   static func forwardChainDepth(_ steps: [ParsedResolutionStep], stepInputIDs: [[Int]]) -> Int {
     var lastWriter: [Int: Int] = [:]
     for (index, step) in steps.enumerated() {
@@ -120,7 +118,8 @@ extension ParsedResolutionStep {
             component[member] = componentIndex
             members.append(member)
           }
-          let length = members.flatMap { edges[$0] }
+          let length =
+            members.flatMap { edges[$0] }
             .filter { component[$0.target] != componentIndex }
             .map { componentLengths[component[$0.target]] + $0.weight }.max() ?? 0
           componentLengths.append(length)

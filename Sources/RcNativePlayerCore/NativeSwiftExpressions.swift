@@ -565,12 +565,12 @@ enum NativeSwiftMatrixExpression {
   }
 
   static func evaluate(_ expression: ParsedMatrixExpression, values: [Int: Float]) -> [Float]? {
-    evaluate4x4(expression, values: values).map(androidLayout)
+    evaluate4x4(expression, values: values).map(collapsedTo3x3)
   }
 
   /// `MatrixAccess.to3x3`: a 4x4 collapses to the Android 3x3 layout, which is
   /// [scaleX, skewX, translateX, skewY, scaleY, translateY, persp0, persp1, persp2].
-  static func androidLayout(_ matrix: [Float]) -> [Float] {
+  static func collapsedTo3x3(_ matrix: [Float]) -> [Float] {
     [
       matrix[0], matrix[1], matrix[3],
       matrix[4], matrix[5], matrix[7],

@@ -55,8 +55,8 @@ enum ParsedResolutionStep {
     case .matrixExpression(let expression): body(expression.id, false)
     case .constant(let constant):
       switch constant {
-      case .float, .integer: body(constant.id, true)
-      case .color, .text: body(constant.id, false)
+      case .float, .integer: body(constant.valueID, true)
+      case .color, .text: body(constant.valueID, false)
       }
     // Their results are the session's `positionedPaints` and `positionedDraws`, not values.
     case .paintData, .draw: break

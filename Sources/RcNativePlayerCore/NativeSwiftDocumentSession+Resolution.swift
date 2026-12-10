@@ -387,20 +387,19 @@ extension NativeSwiftDocumentSession {
   /// host or an action has written the id since.
   private func applyCanvasConstant(_ constant: ParsedCanvasConstant) {
     switch constant {
-    case .float(let id, let value):
-      guard !writtenFloatIDs.contains(id), !overriddenFloats.contains(id) else { return }
-      writeFloatViews(variableID: id, value: value)
-    case .integer(let id, let value):
-      guard !writtenIntegerAndTextIDs.contains(id), !overriddenIntegers.contains(id) else {
-        return
-      }
-      setInteger(id, value)
-    case .color(let id, let argb):
-      guard !hostSetColors.contains(id) else { return }
-      colors[id] = argb
-    case .text(let id, let text):
-      guard !writtenIntegerAndTextIDs.contains(id), textOverrides[id] == nil else { return }
-      writeText(textID: id, text: text)
+    case .float(let floatID, let constantValue):
+      guard !writtenFloatIDs.contains(floatID), !overriddenFloats.contains(floatID) else { return }
+      writeFloatViews(variableID: floatID, value: constantValue)
+    case .integer(let integerID, let constantValue):
+      guard !writtenIntegerAndTextIDs.contains(integerID), !overriddenIntegers.contains(integerID)
+      else { return }
+      setInteger(integerID, constantValue)
+    case .color(let colorID, let argb):
+      guard !hostSetColors.contains(colorID) else { return }
+      colors[colorID] = argb
+    case .text(let textID, let text):
+      guard !writtenIntegerAndTextIDs.contains(textID), textOverrides[textID] == nil else { return }
+      writeText(textID: textID, text: text)
     }
   }
 
