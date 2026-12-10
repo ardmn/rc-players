@@ -43,6 +43,11 @@ import Testing
   /// The environment variable naming a directory to write every cell's document and events into,
   /// for the golden generator.
   static let documentsDirectoryVariable = "RC_CANVAS_ANDROIDX_DOCUMENTS"
+  /// The environment variable naming a directory to write each cell's result into, one
+  /// `<name>.result` file a cell (`match` or the first difference), so a run lists every cell.
+  static let resultsDirectoryVariable = "RC_CANVAS_ANDROIDX_RESULTS"
+  /// What a `<name>.result` file holds for a cell that matches AndroidX on every frame.
+  static let matchResult = "match"
   private static let millisecondsPerSecond: Double = 1_000
   private static let strokeWidthIndex = 4
 
@@ -136,7 +141,6 @@ import Testing
     "canvasInLayout-matrixProduct-none-matrixProductBefore",
     "canvasInLayout-matrixProduct-none-paintDataBefore",
     "canvasInLayout-matrixProduct-none-stepBefore",
-    "canvasInLayout-paintDataField-none-drawBefore",
     "functionBody-forwardChain-none-drawAfter",
     "functionBody-forwardChain-none-drawBefore",
     "functionBody-forwardChain-none-matrixProductAfter",
@@ -295,7 +299,7 @@ import Testing
       let layoutPaints = try layoutGolden(ofRootCell: cell)?.paints
       let expected =
         if let layoutPaints, hasCounter(cell) {
-          rootCounterRects(golden.paints, layoutPaints, index: index, previousDrawn: previousDrawn)
+          rootCounterRects(layoutPaints, index: index)
         } else if let layoutPaints {
           rootWireOrderRects(layoutPaints, index: index)
         } else if settledChainCells.contains(cell.name) {
@@ -312,24 +316,19 @@ import Testing
     return nil
   }
 
-  /// A root counter's rects at `index` (R40, as in a canvas): AndroidX's first paint, then one
-  /// step a frame, the step its in-layout cell takes at rest. The first step is unchecked where it
-  /// leaves a register's marked initial value (a cycle): that jump is no whole number of steps.
-  static func rootCounterRects(
-    _ rootPaints: [GoldenPaint], _ layoutPaints: [GoldenPaint], index: Int,
-    previousDrawn: [[Float]]?
-  ) -> [[Float?]] {
-    guard let previousDrawn,
-      let resize = resizeIndex(layoutPaints),
+  /// A root counter's rects (R40, wire order each frame): its in-layout frame 1 less the layout
+  /// pass's step (CoreDocument.java:2414 at eea249910d72), then one at-rest step a frame.
+  static func rootCounterRects(_ layoutPaints: [GoldenPaint], index: Int) -> [[Float?]] {
+    guard let resize = resizeIndex(layoutPaints),
       let settledAtRest = layoutPaints[safe: resize - 1],
       let beforeSettled = layoutPaints[safe: resize - 2]
-    else { return rootPaints[index].rects }
+    else { return [] }
     let atRestStep = combine(settledAtRest.rects, beforeSettled.rects, -)
-    let fromFirstPaint = combine(layoutPaints[0].rects, rootPaints[0].rects, -)
-    let leavesAMarkedValue = index == 1 && passCount(fromFirstPaint, atRestStep: atRestStep) == nil
-    return leavesAMarkedValue
-      ? atRestStep.map { $0.map { _ in nil } }
-      : combine(previousDrawn.map { $0.map(Optional.some) }, atRestStep, +)
+    let stepsAfterLayoutPass = Float(index - 1)
+    let stepsSinceFirstPaint = atRestStep.map { rect in
+      rect.map { $0.map { $0 * stepsAfterLayoutPass } }
+    }
+    return combine(layoutPaints[0].rects, stepsSinceFirstPaint, +)
   }
 
   /// The in-layout golden a `rootOnceAtLoadCells` cell or a root counter is compared with; nil
@@ -394,16 +393,35 @@ import Testing
         ""
       }
     guard let knownIssue = CanvasAndroidXKnownIssues.group(of: cell.name) else {
-      let difference = try Self.firstDifference(cell, golden)
+      let difference = try Self.recordedFirstDifference(cell, golden)
 
       #expect(difference == nil, "\(difference ?? "")\(deviation)")
       return
     }
     try withKnownIssue(knownIssue.reason) {
-      let difference = try Self.firstDifference(cell, golden)
+      let difference = try Self.recordedFirstDifference(cell, golden)
 
       #expect(difference == nil, "\(difference ?? "")\(deviation)")
     }
+  }
+
+  /// `firstDifference`, also written to `<name>.result` (`match`, the difference or the error)
+  /// when `resultsDirectoryVariable` is set: the console drops lines under parallel output.
+  static func recordedFirstDifference(_ cell: Matrix.Cell, _ golden: GoldenDocument) throws
+    -> String?
+  {
+    let outcome = Result { try firstDifference(cell, golden) }
+    if let path = ProcessInfo.processInfo.environment[resultsDirectoryVariable] {
+      let directory = URL(fileURLWithPath: path)
+      let text =
+        switch outcome {
+        case .success(let difference): difference ?? matchResult
+        case .failure(let error): "threw \(error)"
+        }
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      try Data(text.utf8).write(to: directory.appendingPathComponent("\(cell.name).result"))
+    }
+    return try outcome.get()
   }
 
   @Test func everyKnownIssueIsACellOfTheMatrix() {

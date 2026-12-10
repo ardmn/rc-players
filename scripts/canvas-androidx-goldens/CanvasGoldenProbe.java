@@ -54,6 +54,8 @@ public class CanvasGoldenProbe {
     static final int PAINTS = 28, RESIZE_FRAME = 6, FIRST_WIDTH = 100, SECOND_WIDTH = 200;
     static final String JSON_NULL = "null";
     static final int VIEW_HEIGHT = 40, FRAME_MS = 16, START_MS = 1000;
+    /** RemoteComposeView.mLastAnimationTime's initial value (:1293). */
+    static final float FIRST_LAST_ANIMATION_TIME = 0.1f;
 
     /** HeadlessRemoteContext with AndroidRemoteContext's bodies for floats, listeners and names. */
     static class AndroidLikeContext extends HeadlessRemoteContext {
@@ -119,6 +121,13 @@ public class CanvasGoldenProbe {
         @Override public void drawPath(int id, float start, float end) {
             paths.add(Integer.toString(id));
             super.drawPath(id, start, end);
+        }
+
+        /** SoftwareRasterPaintContext.reset is empty; AndroidPaintContext.reset (:1581-1590) resets
+         * the paint, so the next draw before any PaintData has the default stroke again. */
+        @Override public void reset() {
+            strokeWidth = Float.NaN;
+            super.reset();
         }
 
         void clear() {
@@ -191,6 +200,7 @@ public class CanvasGoldenProbe {
         RecordingPaint paint = new RecordingPaint(ctx, SECOND_WIDTH * 2, VIEW_HEIGHT);
         ctx.setPaintContext(paint);
         int measuredRequests = 0;
+        float lastAnimationTime = FIRST_LAST_ANIMATION_TIME;
         for (int frame = 1; frame <= PAINTS; frame++) {
             long now = START_MS + (long) (frame - 1) * FRAME_MS;
             clock.now = now;
@@ -218,9 +228,15 @@ public class CanvasGoldenProbe {
                 doc.measure(ctx, 0, viewWidth, 0, VIEW_HEIGHT);
             }
             paint.clear();
+            // RemoteComposeView.onDraw (:1344-1362): times, then useCanvas, which resets the paint
+            // context it already holds (AndroidRemoteContext.useCanvas :148), then paint.
+            float animationTime = (now - START_MS) / 1000f;
+            ctx.setAnimationTime(animationTime);
+            ctx.loadFloat(RemoteContext.ID_ANIMATION_TIME, animationTime);
+            ctx.loadFloat(RemoteContext.ID_ANIMATION_DELTA_TIME, animationTime - lastAnimationTime);
+            lastAnimationTime = animationTime;
             ctx.currentTime = now;
-            ctx.setAnimationTime((now - START_MS) / 1000f);
-            ctx.loadFloat(RemoteContext.ID_ANIMATION_TIME, (now - START_MS) / 1000f);
+            if (frame > 1) paint.reset();
             ctx.mWidth = viewWidth;
             ctx.mHeight = VIEW_HEIGHT;
             doc.paint(ctx, Theme.LIGHT);
