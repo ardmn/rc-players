@@ -304,13 +304,13 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     #expect(zip(earlier, later).map { $1 - $0 } == [Self.cycleGrowthPerFrame])
   }
 
-  /// A document without layout drawing at its root: `x = 10; rect(x); x = 20; rect(x)`. AndroidX
-  /// applies top-level constants once at load, last write wins, and repaints only draws
-  /// (CoreDocument.java:1620, 2477-2490; review-kit/research/androidx-logs/out-legacy-rest.txt).
   /// The two constants the probe writes to one id, and any document size.
   private static let legacyConstants: [Float] = [10, 20]
   private static let legacyDocumentSide = 100
 
+  /// A document without layout drawing at its root: `x = 10; rect(x); x = 20; rect(x)`. AndroidX
+  /// applies top-level constants once at load, last write wins, and repaints only draws
+  /// (CoreDocument.java:1620, 2477-2490; review-kit/research/androidx-logs/out-legacy-rest.txt).
   @Test func aDocumentWithoutLayoutDrawsTheLastConstantOnEveryFrame() throws {
     let document = Writer()
     document.header(width: Self.legacyDocumentSide, height: Self.legacyDocumentSide)
