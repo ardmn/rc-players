@@ -35,7 +35,7 @@ import Foundation
   }
 }
 
-/// One component as its container's layout placed it on a frame: the bounds animator's input.
+/// One component as its container's layout placed it on a frame: the bounds state's input.
 @_spi(LayoutAnimation) public struct NativeSwiftLaidOutComponent: Equatable, Sendable {
   public let componentID: Int
   public let bounds: NativeSwiftComponentBounds

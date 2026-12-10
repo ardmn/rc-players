@@ -120,8 +120,7 @@
       guard let sessionCopy else { return [:] }
       let commands = try sessionCopy.paintCommands(shown: measured.shown)
       let costChanged = try measured.paintRequiresNewAccounting(
-        commands, budget: executionBudget, limits: limits
-      ) { $0.hasPaintCost(of: $1) }
+        commands, budget: executionBudget, limits: limits, accountedCommands: \.accountedCommands)
       if costChanged, let paintSnapshot {
         let refined = try NativeDocument(
           swiftSnapshot: paintSnapshot.replacingPaint(with: commands), timeSeconds: timeSeconds,
@@ -496,7 +495,8 @@
       textSize = textOnCircle == nil ? 16 : CGFloat(snapshot.textSize)
       textSizeIsDensityTyped = false
       textWeight = 400
-      text = textOnCircle == nil ? nil : snapshot.text
+      // Kept for a circle that cannot be drawn too: the frame's text budget charged it.
+      text = snapshot.typesetStrings.first ?? nil
       path = snapshot.path.map {
         NativePathElement(kind: $0.kind, values: $0.values.map(CGFloat.init))
       }
@@ -594,6 +594,10 @@
     }
   }
 
+  extension NativeDrawCommand: NativeAccountedDrawCommand {
+    var pathElementCount: Int { path.count }
+  }
+
   struct NativeImageDraw: Equatable {
     let imageID: Int
     let source: CGRect
@@ -611,49 +615,6 @@
     }
   }
 
-  struct NativeTextStyle: Equatable {
-    let fontStyle: Int
-    let fontFamilyID: Int
-    let fontFamilyName: String?
-    let alignment: NativeSwiftTextAlignment
-    let overflow: Int
-    let maxLines: Int
-    let letterSpacing: CGFloat
-    let lineHeightAdd: CGFloat
-    let lineHeightMultiplier: CGFloat
-    let breakStrategy: Int
-    let hyphenation: Int
-    let isJustified: Bool
-    let isUnderlined: Bool
-    let isStruckThrough: Bool
-    /// `CoreText`'s variation axes and layout features, in the one list the document wrote.
-    let fontSettings: [NativeSwiftFontSetting]
-
-    static let `default` = NativeTextStyle(
-      swiftSnapshot: NativeSwiftTextSnapshot(
-        value: "", colorARGB: 0xff00_0000, size: 16, style: NativeSwiftFontStyle.normal,
-        weight: 400, familyID: -1, alignment: .left, overflow: NativeSwiftTextOverflow.clip,
-        maximumLines: Int.max))
-
-    init(swiftSnapshot snapshot: NativeSwiftTextSnapshot) {
-      fontStyle = snapshot.style
-      fontFamilyID = snapshot.familyID
-      fontFamilyName = snapshot.familyName
-      alignment = snapshot.alignment
-      overflow = snapshot.overflow
-      maxLines = snapshot.maximumLines
-      letterSpacing = 0
-      lineHeightAdd = 0
-      lineHeightMultiplier = 1
-      breakStrategy = 0
-      hyphenation = 0
-      isJustified = false
-      isUnderlined = false
-      isStruckThrough = false
-      fontSettings = snapshot.fontSettings
-    }
-  }
-
   final class NativeDocumentView: UIView {
     private var document: NativeDocument
     private var resources: NativeResourceStore
@@ -667,6 +628,11 @@
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
+
+    /// Hands `previous`'s layout animations to this document's views of the same components.
+    func adoptLayoutAnimations(from previous: NativeDocumentView) {
+      componentView.adoptLayoutAnimations(from: [previous.componentView])
+    }
     /// The sizes the host last measured this view at, newest last: a wrapping host laid out at one
     /// follows the document's height, one laid out at another height pinned it. Several are kept
     /// because a host may probe other proposals before it lays the view out.
@@ -691,7 +657,7 @@
       }
     }
     /// The open document's size and position animations; nil shows each layout unanimated.
-    var layoutAnimations: NativeLayoutAnimations? {
+    weak var layoutAnimations: NativeLayoutAnimations? {
       didSet { componentView.layoutAnimations = layoutAnimations }
     }
     /// The document's `DrawToBitmap` targets, shared by every canvas in the component tree so a
@@ -962,6 +928,10 @@
       setNeedsLayout()
     }
 
+    /// Whether the canvases show paint refined from shown sizes, so the next pass repaints them
+    /// even once the sizes settle.
+    private var paintWasRefined = false
+
     /// Re-resolves the document against the geometry its components were just laid out at.
     ///
     /// A document may bind a component's measured size to a float and derive geometry from it — an
@@ -973,8 +943,6 @@
     /// Once per layout, and only while the sizes keep changing. A refinement can change a size —
     /// that is the point — so this would otherwise oscillate; comparing against the sizes the
     /// current tree was built from is what terminates it.
-    private var paintWasRefined = false
-
     private func refineBoundGeometry(measuresPaint: Bool) {
       guard !document.boundComponents.isEmpty, document.sessionCopy != nil else { return }
       var presentation = NativeAnimationMeasurements<NativeComponentView>(
@@ -1030,9 +998,7 @@
   /// One UIView per Remote Compose component, with a deliberately small frame-based implementation
   /// of Box, Row, and Column. Structural content wrappers remain visible in the UIKit hierarchy but
   /// are transparent to layout.
-  final class NativeComponentView: UIView, UIGestureRecognizerDelegate,
-    @preconcurrency NativeAnimatedLayoutItem
-  {
+  final class NativeComponentView: UIView, UIGestureRecognizerDelegate {
     private var node: NativeNode
     private var canvasView: NativeCanvasView?
     private var textLabels: [NativeTextLabel]
@@ -1136,15 +1102,9 @@
         } : []
       imageViews =
         promotesImage
-        ? node.commands.compactMap { command in
-          guard command.kind == NativeSwiftDrawKind.bitmap, let draw = command.image,
-            let image = images[draw.imageID]
-          else {
-            return nil
-          }
-          return NativeImageView(
-            image: image, draw: draw, alpha: command.alpha,
-            filterQuality: command.filterQuality)
+        ? Self.imageItems(in: node.commands, images: images).map {
+          NativeImageView(
+            image: $0.image, draw: $0.draw, alpha: $0.alpha, filterQuality: $0.filterQuality)
         } : []
       customView = node.custom.flatMap {
         NativeCustomComponentView(
@@ -1352,16 +1312,20 @@
           && !(promotesImage && $0.kind == NativeSwiftDrawKind.bitmap)
       }
       let text = promotesText ? node.commands.filter { $0.kind == NativeSwiftDrawKind.text } : []
-      let imageItems =
-        promotesImage
-        ? node.commands.compactMap {
-          command -> (UIImage, NativeImageDraw, CGFloat, Int?)? in
-          guard command.kind == NativeSwiftDrawKind.bitmap, let draw = command.image,
-            let image = images[draw.imageID]
-          else { return nil }
-          return (image, draw, command.alpha, command.filterQuality)
-        } : []
+      let imageItems = promotesImage ? Self.imageItems(in: node.commands, images: images) : []
       return (drawing, text, imageItems)
+    }
+
+    /// The bitmaps of `commands` that `images` holds, as an image view shows them.
+    private static func imageItems(
+      in commands: [NativeDrawCommand], images: [Int: UIImage]
+    ) -> [(image: UIImage, draw: NativeImageDraw, alpha: CGFloat, filterQuality: Int?)] {
+      commands.compactMap { command in
+        guard command.kind == NativeSwiftDrawKind.bitmap, let draw = command.image,
+          let image = images[draw.imageID]
+        else { return nil }
+        return (image, draw, command.alpha, command.filterQuality)
+      }
     }
 
     var accessibilityOrder: [Any] {
@@ -1531,16 +1495,11 @@
       }
     }
 
-    func hasPaintCost(of commands: [NativeSwiftDrawCommandSnapshot]) -> Bool {
-      guard node.commands.count == commands.count else { return false }
-      return zip(node.commands, commands).allSatisfy { previous, next in
-        previous.path.count == next.path.count
-          && (next.kind != NativeSwiftDrawKind.textOnCircle
-            || NativeRedrawEquality.same(previous.text, next.text))
-      }
-    }
+    /// The draw commands the frame that built this view accounted for it.
+    var accountedCommands: [NativeDrawCommand] { node.commands }
 
     func showPaintCommands(_ commands: [NativeSwiftDrawCommandSnapshot]?) {
+      showImagePaint(commands?.map(NativeDrawCommand.init) ?? node.commands)
       guard let canvasView else { return }
       // Promoted text and intrinsic image measurement stay with the target snapshot.
       let drawing =
@@ -1550,6 +1509,17 @@
           return NativeDrawCommand(command)
         } ?? Self.localContent(for: node, images: images).drawing
       canvasView.update(commands: drawing, images: images, fontNames: fontNames)
+    }
+
+    /// Gives the image views the alpha and drawing of `commands`' bitmaps, as AndroidX repaints an
+    /// ImageLayout each frame (ImageLayout.java:169 at eea249910d72).
+    private func showImagePaint(_ commands: [NativeDrawCommand]) {
+      guard !imageViews.isEmpty else { return }
+      for (imageView, item) in zip(imageViews, Self.imageItems(in: commands, images: images)) {
+        imageView.update(
+          image: item.image, draw: item.draw, alpha: item.alpha,
+          filterQuality: item.filterQuality)
+      }
     }
 
     override func layoutSubviews() {
@@ -1568,10 +1538,15 @@
 
       switch node.kind {
       case .text:
+        // Lines break at the laid-out width, as the reference's text measures in its target size.
+        let sizeAnimating = NativeSizeAnimatingText(
+          laidOutContent: arrangedBounds, shownContent: bounds,
+          measurementWidth: layoutCache.placedTextWidth)
         textLabels.forEach {
           $0.layoutInComponent(
-            bounds: bounds, documentScale: documentScale,
-            layoutDensityScale: layoutDensityScale, layoutDirection: layoutDirection)
+            sizeAnimating, isCoreText: node.componentKind == NativeSwiftComponentKind.coreText,
+            documentScale: documentScale, layoutDensityScale: layoutDensityScale,
+            layoutDirection: layoutDirection)
         }
       case .image: imageViews.forEach { $0.frame = bounds }
       case .custom: customView?.frame = bounds
@@ -1763,7 +1738,9 @@
       didSet { isHiddenForVisibilityOverlay = false }
     }
     var shownFrame: CGRect?
-    var layoutAnimations: NativeLayoutAnimations?
+    var boundsState = NativeSwiftComponentBoundsState()
+    weak var layoutAnimations: NativeLayoutAnimations?
+    var layoutSessionNumber: UInt64 = 0
 
     /// Placing a view under a graphics layer sets its bounds and center: UIKit leaves `frame`
     /// undefined under a transform, and a rotated view would take its rotated box as its size.
@@ -1866,7 +1843,7 @@
         isHidden = containerIsHidden
         containerChanged = true
       }
-      place(arrangement, engine: layoutEngine)
+      place(arrangement)
       guard !changedItems.isEmpty || containerChanged else { return }
       // An arranged item can sit below a structural wrapper, whose own element also resolves from
       // it, so the path from each changed item up to this container is refreshed too.
@@ -2825,4 +2802,13 @@
         alpha: CGFloat((value >> 24) & 0xff) / 255)
     }
   }
+
+  // The nonisolated engine reaches this view only from main-actor code. Swift 6.2 checks that
+  // when compiling (SE-0470), so layout pays no per-access actor check; older compilers check at
+  // run time.
+  #if compiler(>=6.2)
+    extension NativeComponentView: @MainActor NativeAnimatedLayoutItem {}
+  #else
+    extension NativeComponentView: @preconcurrency NativeAnimatedLayoutItem {}
+  #endif
 #endif

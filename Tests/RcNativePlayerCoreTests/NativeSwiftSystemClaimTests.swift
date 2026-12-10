@@ -29,13 +29,18 @@ import Testing
   }
 
   /// A component value nothing measured yet reads 0, which the density must not replace.
+  /// AndroidX's data pass loads every component value as 1 (Component.java:260-262@eea249910d72;
+  /// goldens forwardChain-none-drawBefore and -paintDataBefore, frame 2). The Kotlin player's 0
+  /// differs from it.
+  private static let dataPassComponentValue: Float = 1
+
   @Test func aComponentValueClaimsItsSystemID() throws {
     let floats = try Self.openedValues {
       $0.u8(Op.componentValue).int(NativeSwiftComponentValueType.width)
         .int(Self.boundComponentID).int(Self.claimedSystemID)
     }
 
-    #expect(floats[Self.claimedSystemID] == 0)
+    #expect(floats[Self.claimedSystemID] == Self.dataPassComponentValue)
   }
 
   /// A `FloatConstant` that names another value claims its id, though it runs as an expression.

@@ -79,6 +79,19 @@ import Testing
     #expect(budget.work == places * documentString.utf8.count)
   }
 
+  /// A document can make text of `longestDocumentTextBytes`, so that length is still document text.
+  @Test func aStringAsLongAsTheLongestDocumentTextIsChargedAtEveryPlace() throws {
+    let longestDocumentText = Self.hostString(bytes: Self.longest, filler: "l")
+    let anotherOfItsLength = Self.hostString(bytes: Self.longest, filler: "m")
+    var budget = NativeFrameBudget()
+
+    try budget.recordStrings([longestDocumentText], limits: .init())
+    try budget.recordStrings([longestDocumentText], limits: .init())
+
+    #expect(budget.textBytes == 2 * Self.longest)
+    #expect(budget.chargesTheSame(longestDocumentText, as: anotherOfItsLength))
+  }
+
   @Test func aStringLongerThanAnyDocumentTextCountsAsTheLongestDocumentText() throws {
     let longerThanADocument = Self.hostString(bytes: Self.longest + 1, filler: "l")
     var budget = NativeFrameBudget()
@@ -87,6 +100,31 @@ import Testing
 
     #expect(budget.textBytes == Self.longest)
     #expect(budget.work == Self.placementWork)
+  }
+
+  @Test func aDocumentStringOfTheSameLengthSpendsTheSameText() {
+    let budget = NativeFrameBudget()
+
+    #expect(budget.chargesTheSame("40", as: "60"))
+    #expect(!budget.chargesTheSame("40", as: "100"))
+  }
+
+  @Test func aHostStringSpendsTheSameTextOnlyAsItself() {
+    let hostString = "60"
+    let budget = NativeFrameBudget(hostStrings: [hostString])
+
+    #expect(!budget.chargesTheSame("40", as: hostString))
+    #expect(!budget.chargesTheSame(hostString, as: "40"))
+    #expect(budget.chargesTheSame(hostString, as: hostString))
+  }
+
+  @Test func aStringLongerThanAnyDocumentTextSpendsTheSameTextOnlyAsItself() {
+    let longerThanADocument = Self.hostString(bytes: Self.longest + 1, filler: "l")
+    let anotherOfItsLength = Self.hostString(bytes: Self.longest + 1, filler: "m")
+    let budget = NativeFrameBudget()
+
+    #expect(!budget.chargesTheSame(longerThanADocument, as: anotherOfItsLength))
+    #expect(budget.chargesTheSame(longerThanADocument, as: longerThanADocument))
   }
 
   @Test func theLongestDocumentTextIsAFullTextMergeInUTF8() {

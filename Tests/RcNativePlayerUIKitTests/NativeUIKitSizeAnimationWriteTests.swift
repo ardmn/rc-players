@@ -1,6 +1,6 @@
 #if canImport(UIKit)
   import Foundation
-  import RcNativePlayerCore
+  @_spi(LayoutAnimation) import RcNativePlayerCore
   import RcNativePlayerTestDocuments
   import Testing
   import UIKit
@@ -25,6 +25,23 @@
         onFrame: UIKitSizeAnimation.oracleMotionStartFrame)
       #expect(abs(writeFrameWidth - motionOrigin) <= sizeAnimationBoundsTolerance)
       #expect(writeFrameRequestsMore)
+      animated.expectBoxWidths(widths, matchOracleFrames: UIKitSizeAnimation.animationFrames)
+      #expect(await !animated.player.requestsNextFrameOnceDemandSettles(), "the write has landed")
+    }
+
+    /// A box inside a container whose size never changes animates as the oracle's box, as one
+    /// under the root does.
+    @Test func aBoxInAFixedContainerAnimatesAsTheOraclesBox() async throws {
+      let animated = try await WidthOraclePlayer.opened { oracle in
+        let initialWidth = try #require(oracle.expectedBounds.first?[NativeTestDocuments.boxID])
+          .width
+        return Documents.boxInAFixedBoxBesideACanvas(initialWidth: Float(initialWidth))
+      }
+
+      try await animated.writeTheOracleWidth()
+      let widths = try await animated.renderAnimationFrames(
+        count: UIKitSizeAnimation.animationFrames.count)
+
       animated.expectBoxWidths(widths, matchOracleFrames: UIKitSizeAnimation.animationFrames)
       #expect(await !animated.player.requestsNextFrameOnceDemandSettles(), "the write has landed")
     }
@@ -87,7 +104,8 @@
       let canvas = try #require(component.subviews.compactMap { $0 as? NativeCanvasView }.first)
 
       try await player.writeHostValue(0, named: Documents.measuredBoxWidthName)
-      try await player.renderAndInstallFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+      try await player.renderAndInstallFrame(
+        atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
       let shown = source.bounds.size
       #expect(shown.width > 0)
       #expect(abs(follower.bounds.width - shown.width) <= sizeAnimationBoundsTolerance)
@@ -98,6 +116,143 @@
       try await player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame)
       #expect(try drawnSize(of: canvas) == .zero)
       #expect(follower.bounds.width == 0)
+    }
+
+    @Test func aCircleTextAsLongAsTheCountedOneKeepsTheFramesAccounting() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.canvasWritingAMeasuredWidth(.width))
+      let canvas = try #require(player.componentView(showing: Documents.measuredCanvasID))
+      let threeDigitWidth: Float = 100
+
+      let sameDigits = try Documents.circleCommands(
+        .width, shownWidth: Documents.resizedMeasuredBoxSide)
+      let moreDigits = try Documents.circleCommands(.width, shownWidth: threeDigitWidth)
+
+      let accounted = canvas.accountedCommands
+      #expect(NativeFrameBudget().chargesTheSame(accounted, as: sameDigits))
+      #expect(!NativeFrameBudget().chargesTheSame(accounted, as: moreDigits))
+    }
+
+    /// A circle of radius 0 draws nothing, but its frame charged its text: a motion that grows the
+    /// circle with text of the same length keeps that frame's accounting.
+    @Test func aCircleGrowingFromRadiusZeroKeepsTheFramesAccounting() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.canvasWritingAMeasuredWidth(
+          .width, radiusGrowsAsTheBoxShrinks: true))
+      let canvas = try #require(player.componentView(showing: Documents.measuredCanvasID))
+      let halfWayWidth = (Documents.initialMeasuredBoxWidth + Documents.resizedMeasuredBoxSide) / 2
+      let accounted = canvas.accountedCommands
+      try #require(accounted.first?.textOnCircle == nil, "the laid-out circle cannot be drawn")
+
+      let grownCircle = try Documents.circleCommands(
+        .width, shownWidth: halfWayWidth, radiusGrowsAsTheBoxShrinks: true)
+
+      #expect(NativeFrameBudget().chargesTheSame(accounted, as: grownCircle))
+    }
+
+    /// An early frame, whose number fits the limit, shows the shown width's number; half-way the
+    /// number outgrows the limit and the frame keeps the landed text.
+    @Test func aCircleTextLongerMidMotionThanTheCountedOneIsRefusedOverTheTextLimit()
+      async throws
+    {
+      let limitBytes = Documents.peakingNumberDigitsHalfWay - 1
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.canvasWritingAMeasuredWidth(.peakingMidMotion),
+        executionLimits: try RemoteComposeNativeExecutionLimits(maximumTextBytes: limitBytes))
+      let box = try #require(player.componentView(showing: NativeTestDocuments.boxID))
+      let component = try #require(player.componentView(showing: Documents.measuredCanvasID))
+      let canvas = try #require(component.subviews.compactMap { $0 as? NativeCanvasView }.first)
+
+      try await player.writeHostValue(
+        Documents.resizedMeasuredBoxSide, named: Documents.measuredBoxWidthName)
+      try await player.renderAndInstallFrame(atSeconds: Self.secondsWhileThePeakingNumberFits)
+      let earlyNumber = Documents.peakingNumber(atWidth: Float(box.bounds.width))
+      let earlyText = try #require(circleText(of: canvas))
+      try await player.renderAndInstallFrame(
+        atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+
+      try #require(earlyNumber >= 1 && earlyText.utf8.count <= limitBytes, "\(earlyText)")
+      #expect(abs((Float(earlyText) ?? -1) - earlyNumber) <= Self.formattedNumberTolerance)
+      #expect(circleText(of: canvas) == Documents.peakingNumberTextAtTheEnds)
+    }
+
+    /// The first 60 Hz frame of the motion, where the `.peakingMidMotion` number has at most two
+    /// digits.
+    private static let secondsWhileThePeakingNumberFits =
+      SizeAnimationFrameClock.seconds(ofFrame: 1)
+    /// A number formatted without decimals is off by less than one, rounded or truncated.
+    private static let formattedNumberTolerance: Float = 1
+
+    @Test func aCircleTextAsLongAsTheCountedOneIsShownMidMotion() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.canvasWritingAMeasuredWidth(.width))
+      let box = try #require(player.componentView(showing: NativeTestDocuments.boxID))
+      let component = try #require(player.componentView(showing: Documents.measuredCanvasID))
+      let canvas = try #require(component.subviews.compactMap { $0 as? NativeCanvasView }.first)
+
+      try await player.writeHostValue(
+        Documents.resizedMeasuredBoxSide, named: Documents.measuredBoxWidthName)
+      try await player.renderAndInstallFrame(
+        atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+
+      #expect(circleText(of: canvas) == String(Int(box.bounds.width)))
+    }
+
+    /// AndroidX repaints an ImageLayout each frame at its alpha of that frame
+    /// (ImageLayout.java:76 and :169 at eea249910d72), which reads the box's shown width.
+    @Test func anImageShowsTheAlphaOfTheShownWidthMidMotion() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.imageFadingWithAMeasuredWidth(png: try onePixelPNG()))
+      let box = try #require(player.componentView(showing: NativeTestDocuments.boxID))
+      let image = try fadingImageView(in: player)
+
+      try await player.writeHostValue(
+        Documents.resizedMeasuredBoxSide, named: Documents.measuredBoxWidthName)
+      try await player.renderAndInstallFrame(
+        atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+
+      let expected = Documents.fadingImageAlpha(atBoxWidth: box.bounds.width)
+      #expect(
+        abs(image.alpha - expected) <= Documents.fadingImageAlphaTolerance, "shown \(image.alpha)")
+    }
+
+    @Test func anImageShowsTheAlphaOfTheTargetWidthOnceTheMotionLands() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.imageFadingWithAMeasuredWidth(png: try onePixelPNG()))
+      let image = try fadingImageView(in: player)
+
+      try await player.writeHostValue(
+        Documents.resizedMeasuredBoxSide, named: Documents.measuredBoxWidthName)
+      try await player.renderAndInstallFrame(
+        atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+      try await player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame)
+
+      let expected = Documents.fadingImageAlpha(
+        atBoxWidth: CGFloat(Documents.resizedMeasuredBoxSide))
+      #expect(
+        abs(image.alpha - expected) <= Documents.fadingImageAlphaTolerance, "shown \(image.alpha)")
+      #expect(await !player.requestsNextFrameOnceDemandSettles())
+    }
+
+    private func onePixelPNG() throws -> Data {
+      let onePixel = CGSize(width: 1, height: 1)
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      let image = UIGraphicsImageRenderer(size: onePixel, format: format).image { _ in }
+      return try #require(image.pngData())
+    }
+
+    /// The image view that shows `Documents.fadingImageID`'s bitmap.
+    private func fadingImageView(
+      in player: RemoteComposeNativePlayerView
+    ) throws -> NativeImageView {
+      let component = try #require(player.componentView(showing: Documents.fadingImageID))
+      return try #require(
+        component.subviews.lazy.compactMap { $0 as? NativeImageView }.first)
+    }
+
+    private func circleText(of canvas: NativeCanvasView) -> String? {
+      canvas.commands.first { $0.kind == NativeSwiftDrawKind.textOnCircle }?.text
     }
 
     private func drawnSize(of canvas: NativeCanvasView) throws -> CGSize {
@@ -123,15 +278,48 @@
         started + rest, matchOracleFrames: UIKitSizeAnimation.animationFrames)
     }
 
-    @Test func anotherDocumentMidAnimationIsShownWithoutAnimating() async throws {
+    /// A component registered mid-motion rebuilds the views in the same session; the box keeps to
+    /// the oracle's path, as the AndroidX component, not rebuilt with its view, does.
+    @Test func aBoxRebuiltMidMotionKeepsToTheOraclesPath() async throws {
       let animated = try await WidthOraclePlayer.opened()
       try await animated.writeTheOracleWidth()
+      // One frame in, so a frame of the motion still follows the rebuild before it lands.
+      let framesBeforeUpdate = 1
+      let started = try await animated.renderAnimationFrames(count: framesBeforeUpdate)
+      let movingView = animated.player.componentView(showing: UIKitSizeAnimation.componentID)
+
+      animated.player.customComponents.register(Self.registeredMidMotionName) { _ in UIView() }
+      let rest = try await animated.renderAnimationFrames(
+        count: UIKitSizeAnimation.animationFrames.count - framesBeforeUpdate,
+        fromStep: framesBeforeUpdate)
+      try #require(
+        animated.player.componentView(showing: UIKitSizeAnimation.componentID) !== movingView,
+        "the views are rebuilt")
+
+      animated.expectBoxWidths(
+        started + rest, matchOracleFrames: UIKitSizeAnimation.animationFrames)
+    }
+
+    /// A custom component name the document does not use.
+    private static let registeredMidMotionName = "registeredMidMotion"
+
+    /// A new document opened mid-motion on reused views shows its first layout at once, as in
+    /// AndroidX (`new-doc-mid`); in a window, so frames follow and the open lands no motion itself.
+    @Test func aNewDocumentOpenedMidMotionOnReusedViewsShowsItsLayoutAtOnce() async throws {
+      let animated = try await WidthOraclePlayer.opened()
+      let window = UIWindow.shown(holding: animated.player)
+      defer { window.isHidden = true }
+      try await animated.writeTheOracleWidth()
       _ = try await animated.renderAnimationFrames(count: UIKitSizeAnimation.framesBeforeUpdate)
+      let movingView = animated.player.componentView(showing: UIKitSizeAnimation.componentID)
 
       animated.player.load(
         try NativeSizeAnimationOracle.documentData(named: sizeAnimationNextDocumentName))
       try await animated.player.waitUntilTheDocumentOpens()
 
+      try #require(
+        animated.player.componentView(showing: UIKitSizeAnimation.componentID) === movingView,
+        "the views are reused")
       let newDocument = try NativeSizeAnimationOracle.load(sizeAnimationNewDocumentOracle)
       let shown = try #require(animated.player.shownBoxWidth)
       let expected = try #require(

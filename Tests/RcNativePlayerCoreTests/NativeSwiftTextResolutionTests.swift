@@ -223,7 +223,7 @@ import Testing
 }
 
 extension Writer {
-  fileprivate func textLength(_ outputID: Int, of textID: Int) {
+  func textLength(_ outputID: Int, of textID: Int) {
     u8(NativeSwiftWireOpcode.textLength).int(outputID).int(textID)
   }
 
@@ -239,7 +239,7 @@ extension Writer {
       .int(NativeSwiftTextTransformOperation.uppercase)
   }
 
-  fileprivate func idList(_ listID: Int, _ entryIDs: [Int]) {
+  func idList(_ listID: Int, _ entryIDs: [Int]) {
     u8(NativeSwiftWireOpcode.idList).int(listID).int(entryIDs.count)
     for entryID in entryIDs { int(entryID) }
   }
@@ -256,6 +256,11 @@ extension Writer {
 
   /// `IdLookup`: the id the list holds at a literal `index`.
   fileprivate func idLookup(_ outputID: Int, list listID: Int, index: Float) {
-    u8(NativeSwiftWireOpcode.idLookup).int(outputID).int(listID).float(index)
+    idLookup(outputID, list: listID, index: .literal(index))
+  }
+
+  /// `IdLookup`: the id the list holds at the position `index` gives.
+  func idLookup(_ outputID: Int, list listID: Int, index: FloatWord) {
+    u8(NativeSwiftWireOpcode.idLookup).int(outputID).int(listID).int(index.wireWord)
   }
 }

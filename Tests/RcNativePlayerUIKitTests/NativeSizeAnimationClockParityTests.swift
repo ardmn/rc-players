@@ -58,12 +58,10 @@ import Testing
 
   /// The move starts on the first frame with a numeric time, so it runs that many frames late.
   @Test func aHostClockThatIsNotANumberHoldsAChangeUntilItIsOne() throws {
-    // The frame `row-shift-step100`'s move starts on: the harness hands its write over on frame 3.
-    let rowShiftMoveStartFrame = 3
     // Mid-way through `row-shift-step100`'s move: the first frame the host clock is a number.
     let numericClockFrame = 5
     let oracle = try NativeSizeAnimationOracle.load(OracleName.rowShift)
-    let framesLate = numericClockFrame - rowShiftMoveStartFrame
+    let framesLate = numericClockFrame - (try #require(oracle.firstMotionStartFrame))
     // The oracle's frames shown `framesLate` frames late: the first holds until the rest catch up.
     let expected = oracle.expectedBounds.indices.map { frame in
       oracle.expectedBounds[max(frame - framesLate, oracle.expectedBounds.startIndex)]

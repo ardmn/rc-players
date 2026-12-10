@@ -37,12 +37,16 @@
     /// The width the oracle's first host write sets, in points.
     let writtenWidth: Float
 
-    /// Opens the oracle's document; when `hostRendersFrames`, the host renders its frame 0.
-    static func opened(hostRendersFrames: Bool = true) async throws -> WidthOraclePlayer {
+    /// Opens the document `document` builds from the oracle, the oracle's own unless given; when
+    /// `hostRendersFrames`, the host renders its frame 0.
+    static func opened(
+      hostRendersFrames: Bool = true,
+      document: (NativeSizeAnimationOracle) throws -> Data = { try $0.documentData() }
+    ) async throws -> WidthOraclePlayer {
       let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
       let clock = NativeManualPlayerClock()
       let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
-        documentBytes: oracle.documentData(), hostRendersFrames: hostRendersFrames, clock: clock)
+        documentBytes: document(oracle), hostRendersFrames: hostRendersFrames, clock: clock)
       let firstWriteFrame = try #require(oracle.hostValueWrites.keys.min())
       let writtenWidth = try #require(oracle.hostValueWrites[firstWriteFrame])
       return WidthOraclePlayer(
@@ -85,26 +89,30 @@
       let expected = frames.compactMap {
         oracle.expectedBounds[$0 - 1][UIKitSizeAnimation.componentID]?.width
       }
-      let differs = zip(expected, widths).contains { abs($0 - $1) > sizeAnimationBoundsTolerance }
       #expect(
-        widths.count == expected.count && !differs, "expected \(expected), shown \(widths)",
+        sizeAnimationWidths(widths, match: expected), "expected \(expected), shown \(widths)",
         sourceLocation: sourceLocation)
     }
   }
 
   extension RemoteComposeNativePlayerView {
-    /// A window-less player showing `documentBytes`; when `hostRendersFrames`, the host renders
-    /// its frame 0 with `renderFrame(at:)`. `clock` also stands in for the system clock.
+    /// A window-less player showing `documentBytes` under `executionLimits` with motion on; when
+    /// `hostRendersFrames`, the host renders its frame 0. `clock` also stands in for the system
+    /// clock.
     static func openedWithoutAWindow(
       documentBytes: Data, hostRendersFrames: Bool = true,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
       clock: NativeManualPlayerClock = NativeManualPlayerClock()
     ) async throws -> RemoteComposeNativePlayerView {
       var errors: [RemoteComposeNativePlayerError] = []
       let player = RemoteComposeNativePlayerView(
-        data: documentBytes, androidCompatibility: androidCompatibility, resourceResolver: nil,
-        clock: clock, onError: { errors.append($0) })
+        data: documentBytes, androidCompatibility: androidCompatibility,
+        executionLimits: executionLimits, resourceResolver: nil, clock: clock,
+        onError: { errors.append($0) })
       player.layoutAnimationSystemSeconds = { clock.now() }
+      // Motion on, whatever the simulator's Reduce Motion setting.
+      player.reducesMotion = { false }
       player.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
       try await player.waitUntilTheDocumentOpens()
       if hostRendersFrames {

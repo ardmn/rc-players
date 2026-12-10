@@ -1,6 +1,6 @@
 import Foundation
 
-extension NativeSwiftBoundsAnimator {
+extension NativeSwiftComponentBoundsState {
   /// A running animation from `origin` to `target` over `spec`'s motion duration and easing.
   struct Motion: Equatable, Sendable {
     var origin: NativeSwiftComponentBounds
@@ -61,10 +61,8 @@ extension NativeSwiftBoundsAnimator {
       startingAt startSeconds: TimeInterval?, spec newSpec: NativeSwiftAnimationSpec?
     ) -> Motion {
       // After the clock went back, `bounds(at:)` would replay from the origin; keep what is shown.
-      let clockWentBack =
-        clockWentBackSinceShown || (self.startSeconds.map { timeSeconds < $0 } ?? false)
-      return Motion(
-        origin: clockWentBack ? shownBounds : bounds(at: timeSeconds), target: target,
+      Motion(
+        origin: clockWentBackSinceShown ? shownBounds : bounds(at: timeSeconds), target: target,
         startSeconds: startSeconds, spec: newSpec ?? .default)
     }
 

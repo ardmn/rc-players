@@ -87,6 +87,72 @@
         #expect(!host.requestsFrames)
       }
 
+      /// A box moving inside a container whose size holds still lands too, though nothing makes
+      /// that container lay its children out again but the landing itself.
+      @Test func theAppGoingInactiveLandsABoxInAFixedContainer() throws {
+        let appIsInactive = NativeTestSwitch()
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.boxInAFixedBoxBesideACanvas(
+            initialWidth: Documents.initialMeasuredBoxWidth),
+          hostConditions: .switchable(appIsInactive: appIsInactive))
+        defer { host.close() }
+        #expect(host.session.setFloat(writtenWidth, for: sizeAnimationHostValueName))
+        try host.showFrame(1)
+        try host.showFrame(2)
+        let midAnimationWidth = try host.boxBounds().width
+
+        appIsInactive.isOn = true
+        host.postAppResignedActive()
+
+        #expect(midAnimationWidth != CGFloat(writtenWidth), "the animation was running")
+        #expect(try host.boxBounds().width == CGFloat(writtenWidth))
+        #expect(!host.requestsFrames)
+      }
+
+      /// Each host event that lands a box moving in a container whose size holds shows the box and
+      /// a canvas reading its width at the landed width at once, without another frame.
+      @Test(arguments: LandingEvent.allCases)
+      func aLandingShowsTheBoxAndTheCanvasReadingItAtOnce(event: LandingEvent) throws {
+        let reduceMotion = NativeTestSwitch()
+        let appIsInactive = NativeTestSwitch()
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.boxInAFixedBoxBesideACanvas(
+            initialWidth: Documents.initialMeasuredBoxWidth),
+          hostConditions: .switchable(reducesMotion: reduceMotion, appIsInactive: appIsInactive))
+        defer { host.close() }
+        #expect(host.session.setFloat(writtenWidth, for: sizeAnimationHostValueName))
+        try host.showFrame(1)
+        try host.showFrame(2)
+        let midAnimationWidth = try host.boxBounds().width
+        let midAnimationInk = try host.drawnRectWidth()
+
+        switch event {
+        case .appResignsActive:
+          appIsInactive.isOn = true
+          host.postAppResignedActive()
+        case .reduceMotionTurnsOn:
+          reduceMotion.isOn = true
+          host.postAccessibilityDisplayOptionsChanged()
+        case .viewLeavesTheWindow:
+          host.leaveTheWindow()
+        case .windowResizes:
+          host.resizeWindow(to: sizeAnimationResizedViewport)
+        }
+        let landedWidth = try host.boxBounds().width
+        let landedInk = try host.drawnRectWidth()
+
+        #expect(midAnimationWidth != CGFloat(writtenWidth), "the animation was running")
+        #expect(midAnimationInk == midAnimationWidth)
+        #expect(landedWidth == CGFloat(writtenWidth))
+        #expect(landedInk == CGFloat(writtenWidth))
+        #expect(!host.requestsFrames)
+      }
+
+      /// A host event that stops a running size animation by landing it.
+      enum LandingEvent: CaseIterable {
+        case appResignsActive, reduceMotionTurnsOn, viewLeavesTheWindow, windowResizes
+      }
+
       /// Leaving the window stops its frames as well, so a running animation lands at once.
       @Test func leavingTheWindowMidAnimationLandsIt() throws {
         let host = try AppKitSizeAnimationHost(document: Documents.boxWithAHostWidthAndVisibility())

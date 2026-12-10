@@ -156,35 +156,6 @@ struct NativeLayoutContext: Equatable {
   var layoutDirection: NativeLayoutDirection = .leftToRight
 }
 
-/// Measurements a component has already answered, keyed on the exact constraint.
-///
-/// Rows, flows and collapsible containers ask a child for its size several times per pass with the
-/// same constraint. A measurement depends only on the subtree's nodes, the context and the
-/// constraint, so the owner keeps it until it invalidates the cache (on a node update, a scale or
-/// direction change, or a trait change). A weighted child's final allocation is a separate entry.
-final class NativeLayoutSizeCache {
-  private struct Key: Hashable {
-    let width: CGFloat
-    let height: CGFloat
-  }
-
-  private var sizes: [Key: CGSize] = [:]
-
-  init() {}
-
-  func size(for available: CGSize) -> CGSize? {
-    sizes[Key(width: available.width, height: available.height)]
-  }
-
-  func store(_ size: CGSize, for available: CGSize) {
-    sizes[Key(width: available.width, height: available.height)] = size
-  }
-
-  func removeAll() {
-    sizes.removeAll(keepingCapacity: true)
-  }
-}
-
 /// A component the engine measures and places: a renderer's view, or a plain tree node in tests
 /// and in `NativeLayoutSnapshotItem`.
 protocol NativeLayoutItem: AnyObject {
@@ -204,6 +175,14 @@ struct NativeLayoutArrangement<Item: AnyObject> {
     let item: Item
     /// In the container's own coordinate space, offset modifier included.
     let frame: CGRect
+    var textMeasurementWidth: CGFloat? = nil
+    /// The offset modifier's shift included in `frame`.
+    let offset: CGVector
+    /// The placed component's id.
+    let componentID: Int
+
+    /// Where the container placed the item, before its offset modifier moved it.
+    var frameBeforeOffset: CGRect { frame.offsetBy(dx: -offset.dx, dy: -offset.dy) }
   }
 
   struct VisibilityChange {
@@ -347,9 +326,15 @@ struct NativeLayoutEngine {
         intrinsic: intrinsic.height, available: available.height))
   }
 
-  private func offsetFrame(_ node: NativeLayoutNode, _ frame: CGRect) -> CGRect {
+  /// `item` placed at `frame`, moved by its offset modifier.
+  private func placement<Item: NativeLayoutItem>(
+    of item: Item, at frame: CGRect, textMeasurementWidth: CGFloat?
+  ) -> NativeLayoutArrangement<Item>.Placement {
+    let node = item.layoutNode
     let offset = placementOffset(of: node)
-    return frame.offsetBy(dx: offset.dx, dy: offset.dy)
+    return NativeLayoutArrangement.Placement(
+      item: item, frame: frame.offsetBy(dx: offset.dx, dy: offset.dy),
+      textMeasurementWidth: textMeasurementWidth, offset: offset, componentID: node.componentID)
   }
 
   /// How far `node`'s offset modifier moves it from where its container placed it.
@@ -384,14 +369,22 @@ struct NativeLayoutEngine {
 
   /// The size `item` asks for within `available`, cached on the item.
   func preferredSize<Item: NativeLayoutItem>(of item: Item, in available: CGSize) -> CGSize {
-    if Self.hasMutableContent(item) { return measure(item, in: available) }
-    if let cached = item.layoutCache.size(for: available) { return cached }
-    let size = measure(item, in: available)
-    item.layoutCache.store(size, for: available)
-    return size
+    preferredMeasurement(of: item, in: available).size
   }
 
-  private func measure<Item: NativeLayoutItem>(_ item: Item, in available: CGSize) -> CGSize {
+  private func preferredMeasurement<Item: NativeLayoutItem>(
+    of item: Item, in available: CGSize
+  ) -> NativeLayoutMeasurement {
+    if Self.hasMutableContent(item) { return measure(item, in: available) }
+    if let cached = item.layoutCache.measurement(for: available) { return cached }
+    let measurement = measure(item, in: available)
+    item.layoutCache.store(measurement, for: available)
+    return measurement
+  }
+
+  private func measure<Item: NativeLayoutItem>(_ item: Item, in available: CGSize)
+    -> NativeLayoutMeasurement
+  {
     let node = item.layoutNode
     let insets = scaledPadding(node)
     // Every width type, `WRAP` included. A wrapping component still carries its `widthIn`
@@ -412,18 +405,19 @@ struct NativeLayoutEngine {
     // A FitBox wraps to the alternative it shows, not to the largest of everything it holds.
     if Self.isFitBox(node) {
       let fitting = fitBoxAlternativesAndSizes(of: item, in: contentAvailable).first {
-        $0.size.width <= contentAvailable.width + 0.5
-          && $0.size.height <= contentAvailable.height + 0.5
+        $0.measurement.size.width <= contentAvailable.width + 0.5
+          && $0.measurement.size.height <= contentAvailable.height + 0.5
       }
       // Nothing fits: the box is GONE and takes no space, the way a collapsible container that
       // keeps nothing does, so its parent does not reserve a box the reference hides.
-      let intrinsic = fitting?.size ?? .zero
-      return applyDimensions(
-        node,
-        to: CGSize(
-          width: intrinsic.width + insets.left + insets.right,
-          height: intrinsic.height + insets.top + insets.bottom),
-        available: available)
+      let intrinsic = fitting?.measurement.size ?? .zero
+      return NativeLayoutMeasurement(
+        size: applyDimensions(
+          node,
+          to: CGSize(
+            width: intrinsic.width + insets.left + insets.right,
+            height: intrinsic.height + insets.top + insets.bottom),
+          available: available))
     }
     let allItems = Self.flattenedLayoutItems(of: item)
     // A collapsible container wraps to what it keeps, not to everything it holds — and reports
@@ -436,7 +430,7 @@ struct NativeLayoutEngine {
         axis: node.kind == .column ? .vertical : .horizontal)
     {
       let keptItems = allItems.enumerated().filter { kept[$0.offset] }.map(\.element)
-      if keptItems.isEmpty { return .zero }
+      if keptItems.isEmpty { return NativeLayoutMeasurement(size: .zero) }
       items = keptItems
     } else {
       items = allItems
@@ -478,12 +472,14 @@ struct NativeLayoutEngine {
         width: sizes.map(\.width).max() ?? 0,
         height: sizes.map(\.height).max() ?? 0)
     }
-    return applyDimensions(
-      node,
-      to: CGSize(
-        width: intrinsic.width + insets.left + insets.right,
-        height: intrinsic.height + insets.top + insets.bottom),
-      available: available)
+    return NativeLayoutMeasurement(
+      size: applyDimensions(
+        node,
+        to: CGSize(
+          width: intrinsic.width + insets.left + insets.right,
+          height: intrinsic.height + insets.top + insets.bottom),
+        available: available),
+      textWidth: node.kind == .text ? contentAvailable.width : nil)
   }
 
   // MARK: - Layout computations
@@ -545,19 +541,21 @@ struct NativeLayoutEngine {
   /// Inside a **scrolled** container the axis that scrolls is measured unbounded: the viewport
   /// clips the content, it does not size it. A child that fills that axis is the exception — it has
   /// no natural size, so it keeps the viewport's bound.
-  private func measuredSize<Item: NativeLayoutItem>(
+  private func measurement<Item: NativeLayoutItem>(
     of child: Item, in available: CGSize, axis: Axis, container: NativeLayoutNode
-  ) -> CGSize {
-    guard container.contentAxis != nil else { return preferredSize(of: child, in: available) }
+  ) -> NativeLayoutMeasurement {
+    guard container.contentAxis != nil else {
+      return preferredMeasurement(of: child, in: available)
+    }
     let type = axis == .vertical ? child.layoutNode.heightType : child.layoutNode.widthType
     guard NativeSwiftCollapsible.measuresUnbounded(mainAxisType: type) else {
-      return preferredSize(of: child, in: available)
+      return preferredMeasurement(of: child, in: available)
     }
     let space =
       axis == .vertical
       ? CGSize(width: available.width, height: .greatestFiniteMagnitude)
       : CGSize(width: .greatestFiniteMagnitude, height: available.height)
-    return preferredSize(of: child, in: space)
+    return preferredMeasurement(of: child, in: space)
   }
 
   /// The extent a scrolled container arranges its children in along one axis, or nil when it does
@@ -579,7 +577,7 @@ struct NativeLayoutEngine {
   ) -> CGFloat? {
     guard container.contentAxis != nil else { return nil }
     let extents = items.map { child -> CGFloat in
-      let size = measuredSize(of: child, in: viewport, axis: axis, container: container)
+      let size = measurement(of: child, in: viewport, axis: axis, container: container).size
       return axis == .vertical ? size.height : size.width
     }
     guard stacking else { return extents.max() ?? 0 }
@@ -672,12 +670,12 @@ struct NativeLayoutEngine {
   }
 
   /// An alternative's natural size: the size it asks for when nothing forces it to fill.
-  private func fitBoxNaturalSize<Item: NativeLayoutItem>(_ child: Item, in available: CGSize)
-    -> CGSize
-  {
+  private func fitBoxNaturalMeasurement<Item: NativeLayoutItem>(
+    _ child: Item, in available: CGSize
+  ) -> NativeLayoutMeasurement {
     // The rule the collapsible fit test also uses: a dimension that fills has no natural size, so
     // it keeps the box's bound rather than resolving to infinity.
-    preferredSize(
+    preferredMeasurement(
       of: child,
       in: CGSize(
         width: NativeSwiftCollapsible.measuresUnbounded(mainAxisType: child.layoutNode.widthType)
@@ -688,8 +686,10 @@ struct NativeLayoutEngine {
 
   private func fitBoxAlternativesAndSizes<Item: NativeLayoutItem>(
     of item: Item, in available: CGSize
-  ) -> [(item: Item, size: CGSize)] {
-    Self.fitBoxAlternatives(of: item).map { (item: $0, size: fitBoxNaturalSize($0, in: available)) }
+  ) -> [(item: Item, measurement: NativeLayoutMeasurement)] {
+    Self.fitBoxAlternatives(of: item).map {
+      (item: $0, measurement: fitBoxNaturalMeasurement($0, in: available))
+    }
   }
 
   // MARK: - Arrangement
@@ -759,21 +759,32 @@ struct NativeLayoutEngine {
         x: content.minX, y: content.minY, width: content.width, height: extent ?? content.height)
     let runsComputes = Self.runsLayoutComputes(node)
     for child in items {
-      let size = measuredSize(of: child, in: content.size, axis: axis, container: node)
+      let measured = measurement(of: child, in: content.size, axis: axis, container: node)
+      var textWidth = measured.textWidth
       var frame =
         aligned
-        ? alignedFrame(size: size, in: space, container: node)
+        ? alignedFrame(size: measured.size, in: space, container: node)
         : CGRect(origin: content.origin, size: content.size)
       if runsComputes, !child.layoutNode.layoutComputes.isEmpty {
         // `BoxLayout` measures the child, applies its measure computations, aligns the result and
         // then applies its position computations. A canvas without a canvas content lays such a
         // child out the same way, as `CanvasLayout` delegates to `BoxLayout` then.
-        let computed = computedSize(of: child.layoutNode, measured: size, parent: bounds.size)
+        let computed = computedSize(
+          of: child.layoutNode, measured: measured.size, parent: bounds.size)
+        if computed.width != measured.size.width, textWidth != nil {
+          // AndroidX BoxLayout remeasures after a computed size. Swift already gives its label
+          // that box to draw in. Carry the constrained width without measuring the label again.
+          textWidth = max(
+            contentRect(of: child.layoutNode, in: CGRect(origin: .zero, size: computed)).width, 0)
+        }
         frame = computedFrame(
           of: child.layoutNode, frame: alignedFrame(size: computed, in: space, container: node),
           content: content, parent: bounds.size)
       }
-      result.placements.append(.init(item: child, frame: offsetFrame(child.layoutNode, frame)))
+      result.placements.append(
+        placement(
+          of: child, at: frame,
+          textMeasurementWidth: textWidth))
     }
     return result
   }
@@ -799,7 +810,8 @@ struct NativeLayoutEngine {
           isFitBoxAlternative: true))
     }
     let fitting = measured.first {
-      $0.size.width <= content.width + 0.5 && $0.size.height <= content.height + 0.5
+      $0.measurement.size.width <= content.width + 0.5
+        && $0.measurement.size.height <= content.height + 0.5
     }
     // A content that is switched off is the box's own switch: the box stays, its content does not.
     guard Self.fitBoxContentVisible(item), let winner = fitting else {
@@ -807,11 +819,10 @@ struct NativeLayoutEngine {
       // geometry it would have had, which the corpus does not compare for a gone node.
       if let first = measured.first {
         result.placements.append(
-          .init(
-            item: first.item,
-            frame: offsetFrame(
-              first.item.layoutNode,
-              alignedFrame(size: first.size, in: content, container: node))))
+          placement(
+            of: first.item,
+            at: alignedFrame(size: first.measurement.size, in: content, container: node),
+            textMeasurementWidth: first.measurement.textWidth))
       }
       if fitting == nil { result.containerIsHidden = true }
       return result
@@ -821,10 +832,10 @@ struct NativeLayoutEngine {
     result.visibilityChanges.append(
       .init(item: winner.item, isHidden: false, resetsAlpha: true, isFitBoxAlternative: true))
     result.placements.append(
-      .init(
-        item: winner.item,
-        frame: offsetFrame(
-          winner.item.layoutNode, alignedFrame(size: winner.size, in: content, container: node))))
+      placement(
+        of: winner.item,
+        at: alignedFrame(size: winner.measurement.size, in: content, container: node),
+        textMeasurementWidth: winner.measurement.textWidth))
     return result
   }
 
@@ -850,38 +861,37 @@ struct NativeLayoutEngine {
       : nil
     result.scrollExtent = scrolled
     let extent = scrolled ?? content.height
-    let sizes = items.map {
-      measuredSize(of: $0, in: content.size, axis: scrollAxis, container: node)
+    let measurements = items.map {
+      measurement(of: $0, in: content.size, axis: scrollAxis, container: node)
     }
     let weightedHeights = NativeLinearLayout.allocateWeighted(
       available: NativeLinearLayout.collapsibleWeightSpace(
         extent: extent, count: items.count, spacing: node.isCollapsible ? spacing : 0),
-      naturalSizes: sizes.map(\.height),
+      naturalSizes: measurements.map(\.size.height),
       weights: items.map { child in
         guard child.layoutNode.heightType == NativeSwiftDimensionType.weight,
           child.layoutNode.heightValue.isFinite, child.layoutNode.heightValue > 0
         else { return nil }
         return child.layoutNode.heightValue
       })
-    let heights = zip(items, zip(sizes, weightedHeights)).map { child, values in
+    let heights = zip(items, zip(measurements, weightedHeights)).map { child, values in
       applyDimensions(
-        child.layoutNode, to: values.0,
+        child.layoutNode, to: values.0.size,
         available: CGSize(width: content.width, height: values.1)
       ).height
     }
     let positions = NativeLinearLayout.positions(
       total: extent, sizes: heights, positioning: node.verticalPositioning, spacing: spacing)
     for (index, child) in items.enumerated() {
-      let size = CGSize(width: sizes[index].width, height: heights[index])
+      let measured = measurements[index]
+      let size = CGSize(width: measured.size.width, height: heights[index])
       let x = horizontalOrigin(for: size.width, in: content, container: node)
       result.placements.append(
-        .init(
-          item: child,
-          frame: offsetFrame(
-            child.layoutNode,
-            CGRect(
-              x: x, y: content.minY + positions[index], width: size.width,
-              height: size.height))))
+        placement(
+          of: child,
+          at: CGRect(
+            x: x, y: content.minY + positions[index], width: size.width, height: size.height),
+          textMeasurementWidth: measured.textWidth))
     }
     return result
   }
@@ -907,21 +917,21 @@ struct NativeLayoutEngine {
     result.scrollExtent = scrolled
     let extent = scrolled ?? content.width
     let natural = items.map {
-      measuredSize(of: $0, in: content.size, axis: scrollAxis, container: node)
+      measurement(of: $0, in: content.size, axis: scrollAxis, container: node)
+    }
+    let weights: [CGFloat?] = items.map { child in
+      guard child.layoutNode.widthType == NativeSwiftDimensionType.weight,
+        child.layoutNode.widthValue.isFinite, child.layoutNode.widthValue > 0
+      else { return nil }
+      return child.layoutNode.widthValue
     }
     let allocatedWidths = NativeLinearLayout.allocateWeighted(
       available: NativeLinearLayout.collapsibleWeightSpace(
         extent: extent, count: items.count, spacing: node.isCollapsible ? spacing : 0),
-      naturalSizes: natural.map(\.width),
-      weights: items.map { child in
-        guard child.layoutNode.widthType == NativeSwiftDimensionType.weight,
-          child.layoutNode.widthValue.isFinite, child.layoutNode.widthValue > 0
-        else { return nil }
-        return child.layoutNode.widthValue
-      })
+      naturalSizes: natural.map(\.size.width), weights: weights)
     let widths = zip(items, zip(natural, allocatedWidths)).map { child, values in
       applyDimensions(
-        child.layoutNode, to: values.0,
+        child.layoutNode, to: values.0.size,
         available: CGSize(width: values.1, height: content.height)
       ).width
     }
@@ -931,9 +941,9 @@ struct NativeLayoutEngine {
     for (index, child) in items.enumerated() {
       // Weighted children must see their final main-axis constraint before cross-axis placement;
       // wrapping text can be taller at its allocated width than at the row's full width.
-      let remeasured = preferredSize(
+      let remeasured = preferredMeasurement(
         of: child, in: CGSize(width: widths[index], height: content.height))
-      let size = CGSize(width: widths[index], height: remeasured.height)
+      let size = CGSize(width: widths[index], height: remeasured.size.height)
       let y: CGFloat
       switch node.verticalPositioning {
       case NativeSwiftPositioning.center: y = content.midY - size.height / 2
@@ -941,13 +951,14 @@ struct NativeLayoutEngine {
       default: y = content.minY
       }
       result.placements.append(
-        .init(
-          item: child,
-          frame: offsetFrame(
-            child.layoutNode,
-            CGRect(
-              x: content.minX + positions[index], y: y, width: size.width,
-              height: size.height))))
+        placement(
+          of: child,
+          at: CGRect(
+            x: content.minX + positions[index], y: y, width: size.width, height: size.height),
+          // AndroidX RowLayout remeasures weighted children at their allocated width. An
+          // unweighted run keeps the proposal from the natural measurement.
+          textMeasurementWidth: weights[index] == nil
+            ? natural[index].textWidth : remeasured.textWidth))
     }
     return result
   }
@@ -1000,13 +1011,12 @@ struct NativeLayoutEngine {
         result.visibilityChanges.append(
           .init(item: entry.item, isHidden: false, resetsAlpha: false, isFitBoxAlternative: false))
         result.placements.append(
-          .init(
-            item: entry.item,
-            frame: offsetFrame(
-              entry.item.layoutNode,
-              CGRect(
-                x: content.minX + positions[index], y: y + offset, width: entry.size.width,
-                height: entry.size.height))))
+          placement(
+            of: entry.item,
+            at: CGRect(
+              x: content.minX + positions[index], y: y + offset, width: entry.size.width,
+              height: entry.size.height),
+            textMeasurementWidth: entry.textWidth))
       }
       y += line.height
     }
@@ -1047,7 +1057,7 @@ struct NativeLayoutEngine {
       maximumItems: maximumItems, maximumLines: maximumLines)
     var lines: [NativeLayoutFlowLine<Item>] = []
     for indices in segmented.lines {
-      var lineItems: [(item: Item, size: CGSize)] = []
+      var lineItems: [(item: Item, size: CGSize, textWidth: CGFloat?)] = []
       let gaps = spacing * CGFloat(max(indices.count - 1, 0))
       let weights = indices.map { index -> CGFloat? in
         children[index].weight > 0
@@ -1060,6 +1070,7 @@ struct NativeLayoutEngine {
       var width = gaps
       for (position, index) in indices.enumerated() {
         let child = items[index]
+        let selected: NativeLayoutMeasurement
         let size: CGSize
         if weights[position] != nil {
           // The allocator splits the leftover; the child's own minimum still bounds it, because a
@@ -1067,13 +1078,14 @@ struct NativeLayoutEngine {
           // drawn narrower than the document allows.
           let minimum = CGFloat(children[index].minimumWidth)
           let share = max(max(allocated[position], minimum), 0)
-          let measured = preferredSize(
+          selected = preferredMeasurement(
             of: child, in: CGSize(width: share, height: available.height))
-          size = CGSize(width: share, height: measured.height)
+          size = CGSize(width: share, height: selected.size.height)
         } else {
-          size = preferredSize(of: child, in: available)
+          selected = preferredMeasurement(of: child, in: available)
+          size = selected.size
         }
-        lineItems.append((item: child, size: size))
+        lineItems.append((item: child, size: size, textWidth: selected.textWidth))
         width += size.width
       }
       let height = lineItems.map(\.size.height).max() ?? 0
@@ -1085,7 +1097,7 @@ struct NativeLayoutEngine {
 
 /// One wrapped line of a flow container.
 struct NativeLayoutFlowLine<Item> {
-  let items: [(item: Item, size: CGSize)]
+  let items: [(item: Item, size: CGSize, textWidth: CGFloat?)]
   let width: CGFloat
   let height: CGFloat
 }

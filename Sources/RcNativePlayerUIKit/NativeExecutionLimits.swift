@@ -198,6 +198,16 @@ public enum RemoteComposeNativeLimitError: Error, Equatable, LocalizedError, Sen
   }
 }
 
+/// A draw command as a host keeps it, read for what `NativeFrameBudget` charged for it.
+protocol NativeAccountedDrawCommand {
+  var pathElementCount: Int { get }
+  var text: String? { get }
+}
+
+extension NativeSwiftDrawCommandSnapshot: NativeAccountedDrawCommand {
+  var pathElementCount: Int { path.count }
+}
+
 struct NativeFrameBudget: Equatable, Sendable {
   static let paintField = "paint"
 
@@ -258,6 +268,45 @@ struct NativeFrameBudget: Equatable, Sendable {
     }
   }
 
+  /// True when `next` spends the text budget and work `previous` spent in this accounted frame:
+  /// document text costs its UTF-8 length at each placement, so a string of the same length costs
+  /// the same; a host or longer string, charged once per frame, only when it is the same string.
+  func chargesTheSame(_ previous: String?, as next: String?) -> Bool {
+    guard let previous, let next, chargesAtEachPlacement(previous), chargesAtEachPlacement(next)
+    else { return NativeRedrawEquality.same(previous, next) }
+
+    return previous.utf8.count == next.utf8.count
+  }
+
+  /// Whether `next` spends what `previous`, the commands this frame accounted, spent: then
+  /// replacing them needs no new accounting.
+  func chargesTheSame(
+    _ previous: [some NativeAccountedDrawCommand], as next: [NativeSwiftDrawCommandSnapshot]
+  ) -> Bool {
+    guard previous.count == next.count else { return false }
+
+    return zip(previous, next).allSatisfy { previous, next in
+      previous.pathElementCount == next.path.count
+        && (next.kind != NativeSwiftDrawKind.textOnCircle
+          || chargesTheSame(previous.text, as: next.text))
+    }
+  }
+
+  /// Whether `recordStrings` charges `string` in full at each placement rather than once a frame.
+  private func chargesAtEachPlacement(_ string: String) -> Bool {
+    !Self.chargesOnce(
+      utf8Count: string.utf8.count, onceChargedPosition: onceChargedStrings.position(of: string))
+  }
+
+  /// Whether a string of `utf8Count` bytes is charged once a frame rather than at each placement:
+  /// a host string (found at `onceChargedPosition`) or one longer than any document text.
+  private static func chargesOnce(
+    utf8Count: Int, onceChargedPosition: NativeOnceChargedStrings.Position?
+  ) -> Bool {
+    onceChargedPosition != nil
+      || utf8Count > RemoteComposeNativeExecutionLimits.longestDocumentTextBytes
+  }
+
   mutating func recordCommand(
     pathElementCount: Int, additionalWork: Int = 0, strings: [String?] = [],
     limits: RemoteComposeNativeExecutionLimits
@@ -286,9 +335,13 @@ struct NativeFrameBudget: Equatable, Sendable {
     var onceChargedAtThisPlace: Set<NativeOnceChargedStrings.Position> = []
     for case let string? in strings {
       let bytes = string.utf8.count
-      let onceChargedPosition =
-        onceChargedStrings.position(of: string)
-        ?? (bytes > longest ? onceChargedStrings.insert(string) : nil)
+      let knownPosition = onceChargedStrings.position(of: string)
+      let onceChargedPosition: NativeOnceChargedStrings.Position? =
+        if Self.chargesOnce(utf8Count: bytes, onceChargedPosition: knownPosition) {
+          knownPosition ?? onceChargedStrings.insert(string)
+        } else {
+          nil
+        }
       // A host's string counts once in the text and bounded work per place.
       if let onceChargedPosition {
         if countedOnceChargedStrings.insert(onceChargedPosition).inserted {

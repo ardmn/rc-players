@@ -24,15 +24,18 @@
 
     /// Opens `document` in a window (unless `inWindow` is false) and, when `laysOut`, lays it out
     /// as AppKit does before the first frame; `animatesLayout` is the view's own animation switch.
+    /// The view runs under `executionLimits` and reports its errors to `onError`.
     init(
       document: Data, hostConditions: NativeMacHostConditions = .activeAppWithMotion,
-      inWindow: Bool = true, laysOut: Bool = true, animatesLayout: Bool = true
+      inWindow: Bool = true, laysOut: Bool = true, animatesLayout: Bool = true,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+      onError: @escaping (String) -> Void = { _ in }
     ) throws {
       session = try NativeSwiftDocumentSession.open(data: document)
       self.hostConditions = hostConditions
       view = try NativeAppKitWindowController.makeView(
         session: session, wallClock: .capture, hostConditions: hostConditions,
-        animatesLayout: animatesLayout)
+        animatesLayout: animatesLayout, executionLimits: executionLimits, onError: onError)
       window = inWindow ? Self.window(showing: view) : nil
       view.frame = NSRect(origin: .zero, size: sizeAnimationDocumentSize)
       if laysOut { layOut() }
@@ -59,6 +62,12 @@
     func returnToTheWindow() {
       window?.contentView = view
       view.frame = NSRect(origin: .zero, size: sizeAnimationDocumentSize)
+      layOut()
+    }
+
+    /// Resizes the window's content, and with it the view, to `size`, and lays it out.
+    func resizeWindow(to size: CGSize) {
+      window?.setContentSize(size)
       layOut()
     }
 
@@ -122,6 +131,18 @@
     /// `NativeTestDocuments.boxID`'s bounds.
     func boxBounds() throws -> CGRect {
       try bounds(of: NativeTestDocuments.boxID)
+    }
+
+    /// The width of the first rect the document's first canvas paints.
+    func drawnRectWidth() throws -> CGFloat {
+      var pending: [NSView] = [view]
+      var canvas: NativeMacCanvasView?
+      while canvas == nil, let next = pending.popLast() {
+        canvas = next as? NativeMacCanvasView
+        pending.append(contentsOf: next.subviews)
+      }
+      let rect = try #require(canvas?.commands.first { $0.kind == NativeSwiftDrawKind.rect })
+      return CGFloat(rect.geometryValues[2])
     }
 
     /// Whether the size animations asked for another frame.

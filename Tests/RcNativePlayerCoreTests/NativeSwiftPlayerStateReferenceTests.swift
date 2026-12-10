@@ -306,6 +306,7 @@ import Testing
   /// The same Kotlin test: stable geometry schedules no second measure pass. Here, a frame whose
   /// measurement did not move runs its steps once, where a moved one reruns them: the first
   /// snapshot moves it from unset, and `probeValues` then runs a frame at the same measurement.
+  /// AndroidX's golden `canvasInLayout-selfCounter-none-drawBefore` steps twice on that first frame.
   @Test func stableComponentGeometryRunsNoSettlePass() throws {
     func probe(afterPasses passes: Int) -> String {
       Geometry.probeStart + String(repeating: Geometry.suffix, count: passes)

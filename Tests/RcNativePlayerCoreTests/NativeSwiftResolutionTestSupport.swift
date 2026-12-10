@@ -161,6 +161,23 @@ extension Writer {
       .int(componentID).int(valueID)
   }
 
+  /// A component value: `valueID` holds the measured height of `componentID`.
+  func componentHeight(of componentID: Int, into valueID: Int) {
+    u8(NativeSwiftWireOpcode.componentValue).int(NativeSwiftComponentValueType.height)
+      .int(componentID).int(valueID)
+  }
+
+  /// An animated float expression at `valueID` of the one word `value`: the animation words' count
+  /// goes in the high half, the value word's in the low (`FloatExpression.java:358-359`).
+  func animatedFloat(_ valueID: Int, _ value: FloatWord, animation: [Int]) {
+    let valueWords = 1
+    let halfWordBits = 16
+    u8(NativeSwiftWireOpcode.animatedFloat).int(valueID)
+      .int((animation.count << halfWordBits) | valueWords)
+      .int(value.wireWord)
+    for animationWord in animation { int(animationWord) }
+  }
+
   // MARK: Containers: each writes its opening operation, `body`, then `CONTAINER_END`.
 
   func root(componentID: Int = ResolutionTestDocument.rootComponentID, _ body: (Writer) -> Void) {
@@ -329,10 +346,16 @@ extension Writer {
 
   /// A data map of one float entry, `key` to `[valueID]`.
   func floatMap(into mapID: Int, key: String, valueID: Int) {
-    let keyBytes = Array(key.utf8)
-    let entryCount = 1
-    u8(NativeSwiftWireOpcode.idMap).int(mapID).int(entryCount).int(keyBytes.count)
-      .raw(Data(keyBytes)).u8(NativeSwiftDataMapType.float).int(valueID)
+    floatMap(into: mapID, entries: [key: valueID])
+  }
+
+  /// A data map of float entries, each key to the value at its id.
+  func floatMap(into mapID: Int, entries: KeyValuePairs<String, Int>) {
+    u8(NativeSwiftWireOpcode.idMap).int(mapID).int(entries.count)
+    for (key, valueID) in entries {
+      let keyBytes = Array(key.utf8)
+      int(keyBytes.count).raw(Data(keyBytes)).u8(NativeSwiftDataMapType.float).int(valueID)
+    }
   }
 
   /// `DataMapLookup`: the map's entry under the text at `keyTextID`.
@@ -342,8 +365,13 @@ extension Writer {
 
   /// `ColorExpression` `idIDInterpolate`: the colours at two ids blended `at` a fraction.
   func colorInterpolation(into outputID: Int, from: Int, to: Int, at fraction: Float) {
+    colorInterpolation(into: outputID, from: from, to: to, at: .literal(fraction))
+  }
+
+  /// `ColorExpression` `idIDInterpolate` at the fraction `fraction` gives.
+  func colorInterpolation(into outputID: Int, from: Int, to: Int, at fraction: FloatWord) {
     u8(NativeSwiftWireOpcode.colorExpressions).int(outputID)
-      .int(NativeSwiftColorExpressionMode.idIDInterpolate).int(from).int(to).float(fraction)
+      .int(NativeSwiftColorExpressionMode.idIDInterpolate).int(from).int(to).int(fraction.wireWord)
   }
 
   /// A static float list of `entries`.

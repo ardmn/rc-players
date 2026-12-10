@@ -27,8 +27,13 @@ protocol NativeAnimatedLayoutItem: NativeLayoutItem {
   /// Where its container's animations last showed it; its frame reads differently under a
   /// rotation.
   var shownFrame: CGRect? { get set }
-  /// The animations its container placed it through; nil for a host without them.
+  /// Its size and position animation; empty before its first layout in the current session.
+  var boundsState: NativeSwiftComponentBoundsState { get set }
+  /// The animations its container placed it through; nil for a host without them. Held weakly:
+  /// the animations hold their moving views, which would keep a closed session alive.
   var layoutAnimations: NativeLayoutAnimations? { get set }
+  /// The `sessionNumber` of the animations that last claimed it; 0 before any.
+  var layoutSessionNumber: UInt64 { get set }
   func setNeedsLayout()
 }
 
@@ -65,14 +70,43 @@ extension NativeAnimatedLayoutItem {
     for child in layoutChildren { child.setSubtreeNeedsLayout() }
   }
 
+  /// Hands the layout animations of `departed`, views that just left the tree, to the views here
+  /// that show the same components and have none yet, in order for a repeated id: AndroidX does not
+  /// rebuild components with their views. O(views in both); runs only when a view departed.
+  func adoptLayoutAnimations(from departed: [Self]) {
+    var departedViews: [Int: ArraySlice<Self>] = [:]  // lint-ok: filled through its subscript below
+    for root in departed {
+      root.forEachInSubtree { view in
+        guard view.boundsState.hasLaidOut else { return }
+
+        departedViews[view.layoutNode.componentID, default: []].append(view)
+      }
+    }
+    guard !departedViews.isEmpty else { return }
+
+    forEachInSubtree { view in
+      guard !view.boundsState.hasLaidOut,
+        let old = departedViews[view.layoutNode.componentID]?.popFirst()
+      else { return }
+
+      old.layoutAnimations?.handOver(from: old, to: view)
+    }
+  }
+
+  /// Calls `body` on this view and every component view below it.
+  private func forEachInSubtree(_ body: (Self) -> Void) {
+    body(self)
+    for child in layoutChildren { child.forEachInSubtree(body) }
+  }
+
   /// Writes `arrangement`'s placements onto its items, through the animations when it has them.
-  func place(_ arrangement: NativeLayoutArrangement<Self>, engine: NativeLayoutEngine) {
+  func place(_ arrangement: NativeLayoutArrangement<Self>) {
     guard let layoutAnimations else {
       for placement in arrangement.placements { placement.item.frame = placement.frame }
       return
     }
 
-    layoutAnimations.place(arrangement, in: self, engine: engine)
+    layoutAnimations.place(arrangement, in: self)
   }
 }
 
@@ -100,15 +134,17 @@ struct NativeAnimationMeasurements<Owner> {
   }
 
   /// Coordinate changes can keep the frame's existing work accounting. A change in any canvas's
-  /// command, path, or text cost requires re-accounting the frame with the replacement commands.
-  func paintRequiresNewAccounting(
+  /// command, path, or text cost in `budget` requires re-accounting the frame with the replacement
+  /// commands.
+  func paintRequiresNewAccounting<Accounted: NativeAccountedDrawCommand>(
     _ commands: [Int: [NativeSwiftDrawCommandSnapshot]], budget: NativeFrameBudget,
-    limits: RemoteComposeNativeExecutionLimits,
-    matchesOriginalCost: (Owner, [NativeSwiftDrawCommandSnapshot]) -> Bool
+    limits: RemoteComposeNativeExecutionLimits, accountedCommands: (Owner) -> [Accounted]
   ) throws -> Bool {
     var changedCost = false
     for (componentID, replacement) in commands {
-      if let owner = paintOwners[componentID], !matchesOriginalCost(owner, replacement) {
+      if let owner = paintOwners[componentID],
+        !budget.chargesTheSame(accountedCommands(owner), as: replacement)
+      {
         changedCost = true
       }
       try budget.validatePaintGeometry(replacement, componentID: componentID, limits: limits)
@@ -123,14 +159,19 @@ extension NativeLayoutEngine {
   static func forEachCoveredLayoutItem<Item: NativeLayoutItem>(
     of item: Item, _ body: (Item) -> Void
   ) {
-    let looksThroughFitBoxContent = isFitBox(item.layoutNode)
+    let inFitBox = isFitBox(item.layoutNode)
     for child in item.layoutChildren {
       body(child)
-      let looksThrough =
-        isStructural(child.layoutNode)
-        || (looksThroughFitBoxContent && isFitBoxContent(child.layoutNode))
-      if looksThrough { forEachCoveredLayoutItem(of: child, body) }
+      if coversChildren(of: child.layoutNode, inFitBox: inFitBox) {
+        forEachCoveredLayoutItem(of: child, body)
+      }
     }
+  }
+
+  /// Whether a container's layout also covers the children of its child `node`: a structural
+  /// wrapper, or a FitBox's content when the container is a FitBox (`inFitBox`).
+  static func coversChildren(of node: NativeLayoutNode, inFitBox: Bool) -> Bool {
+    isStructural(node) || (inFitBox && isFitBoxContent(node))
   }
 }
 

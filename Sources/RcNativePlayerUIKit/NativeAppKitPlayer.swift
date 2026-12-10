@@ -562,9 +562,10 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   /// `animatesLayout` it shows each layout without size animations.
   static func makeView(
     session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock,
-    hostConditions: NativeMacHostConditions = .system, animatesLayout: Bool = true
+    hostConditions: NativeMacHostConditions = .system, animatesLayout: Bool = true,
+    executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    onError: @escaping (String) -> Void = { _ in }
   ) throws -> any NativeMacDocumentFrames {
-    let executionLimits = RemoteComposeNativeExecutionLimits()
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     return try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session,
@@ -573,7 +574,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
         snapshot, compatibility: .compatible, executionLimits: executionLimits),
       fonts: NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:]),
       animatesLayout: animatesLayout, hostConditions: hostConditions, onEvent: { _ in },
-      onDiagnostics: { _ in }, onError: { _ in })
+      onDiagnostics: { _ in }, onError: onError)
   }
 
   /// One captured frame and the tree it was laid out as.
@@ -1984,11 +1985,27 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     {
       paintFrameEvents = []
       component.needsLayout = true
+      layoutContainersOfMovingViews()
       finishInstall()
       return
     }
     try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
     for event in effects { deliver(event) }
+  }
+
+  /// Marks every view above a moving one for layout: a container whose own size holds still
+  /// would otherwise not place its moving child again. Each container once: O(moving views +
+  /// their containers).
+  private func layoutContainersOfMovingViews() {
+    var marked: Set<ObjectIdentifier> = []
+    layoutAnimations?.forEachMovingView { view in
+      var container = (view as? NSView)?.superview
+      // Everything above a container marked in this pass is marked already.
+      while let next = container, next !== self, marked.insert(ObjectIdentifier(next)).inserted {
+        next.needsLayout = true
+        container = next.superview
+      }
+    }
   }
 
   /// What the last layout measured of the scroll with `componentID`, or nil.
@@ -2064,6 +2081,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
       current.update(
         node: snapshot.root, images: images, fontNames: fonts.namesByID,
         conformanceFontName: conformanceFontName)
+      adoptDepartedLayoutAnimations()
       finishInstall()
       return
     }
@@ -2079,6 +2097,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     }
     // Before any layout of the new tree, so its first pass already animates.
     component.layoutAnimations = layoutAnimations
+    if let outgoing { layoutAnimations?.noteDeparted(outgoing) }
+    adoptDepartedLayoutAnimations()
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
     if let changedStateLayoutID = changedStateLayoutIDs.first, let outgoing {
@@ -2110,6 +2130,15 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
       }
     }
     finishInstall()
+  }
+
+  /// Hands the animations of the views the install replaced to their new views.
+  private func adoptDepartedLayoutAnimations() {
+    guard let departed = layoutAnimations?.takeDepartedViews(of: NativeMacComponentView.self),
+      !departed.isEmpty
+    else { return }
+
+    component.adoptLayoutAnimations(from: departed)
   }
 
   private func finishInstall() {
@@ -2208,7 +2237,11 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   override func layout() {
     super.layout()
     component.frame = bounds
-    layoutAnimations?.hostLaidOutRoot(size: bounds.size, densityScale: Self.layoutDensityScale)
+    let rootChangeLands =
+      layoutAnimations?.hostLaidOutRoot(size: bounds.size, densityScale: Self.layoutDensityScale)
+      ?? false
+    // A container whose size holds would skip its pass and leave its moving child mid-motion.
+    if rootChangeLands { layoutContainersOfMovingViews() }
     // Scroll extents and measured sizes exist only after this pass, so a refinement must not
     // animate from an estimate.
     let componentsMeasuredInThisPass =
@@ -2254,8 +2287,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     do {
       let commands = try session.paintCommands(shownComponents: measurement.shown)
       let costChanged = try measurement.paintRequiresNewAccounting(
-        commands, budget: installedPaintPolicy.budget, limits: executionLimits
-      ) { $0.hasPaintCost(of: $1) }
+        commands, budget: installedPaintPolicy.budget, limits: executionLimits,
+        accountedCommands: \.node.commands)
       if costChanged {
         try NativeMacPolicy.validateRefinedPaint(
           snapshot.replacingPaint(with: commands), events: paintFrameEvents,
@@ -2489,7 +2522,11 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     guard let layoutAnimations, layoutAnimations.needsNextFrame else { return }
 
     layoutAnimations.hostChangedLayout()
-    component.setSubtreeNeedsLayout()
+    // Marked while the motions are still tracked: the layout below lands and clears them. This
+    // view's own pass then paints the canvases at the landed sizes.
+    needsLayout = true
+    component.needsLayout = true
+    layoutContainersOfMovingViews()
     layoutSubtreeIfNeeded()
   }
 
@@ -2677,9 +2714,6 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
   }
 }
 
-/// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
-/// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
-/// conformance checks at run time — as the UIKit renderer's component view does.
 @MainActor
 final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDelegate {
   private let componentID: Int
@@ -2835,9 +2869,7 @@ final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDele
   }
 }
 
-private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
-  @preconcurrency NativeAnimatedLayoutItem
-{
+private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate {
   /// The resolved component this view draws. Read by the document view's tree dump, which the
   /// conformance corpus's `tree` probe reads.
   ///
@@ -2863,7 +2895,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private(set) var componentChildren: [NativeMacComponentView]
   private var inputView: NativeMacInputView?
   private let canvas: NativeMacCanvasView?
-  private let labels: [NSTextField]
+  private let labels: [NativeMacTextLabel]
   private let imageViews: [NSImageView]
   /// This component's VoiceOver identity, when the node has semantics of its own. It is not a
   /// view: the document view publishes it, and this view only supplies its frame and activation.
@@ -3043,6 +3075,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           || (!previousIDs.contains(ObjectIdentifier(incoming))
             && !keptIDs.contains(ObjectIdentifier(outgoing)))
       }
+    // The document hands a removed view's animation to the view that replaces it.
+    for child in previous where !keptIDs.contains(ObjectIdentifier(child)) {
+      child.layoutAnimations?.noteDeparted(child)
+    }
     if positional {
       for (incoming, outgoing) in zip(next, previous) where incoming !== outgoing {
         replaceSubview(outgoing, with: incoming)
@@ -3067,89 +3103,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return nil
   }
 
-  /// The text's own one-line advance, rounded up to a whole point as the reference's measured
-  /// placeable is. Read from the attributed string rather than the field, whose cell adds padding
-  /// the overflow distance must not count.
-  private static func unboundedWidth(of label: NSTextField) -> CGFloat {
-    label.attributedStringValue.size().width.rounded(.up)
-  }
-
-  /// The horizontal padding an `NSTextField` label's cell draws its text inside, on each side. A
-  /// label asked to fit `core_text_simple`'s 228-point line answered 232.
-  private static let labelInset: CGFloat = 2
-
   /// The height of one line of the label's font, as TextKit sets it.
   private static func lineHeight(of label: NSTextField) -> CGFloat {
     guard let font = label.font else { return label.intrinsicContentSize.height }
     return NSLayoutManager().defaultLineHeight(for: font).rounded(.up)
-  }
-
-  /// The size a `CoreText` component's text takes within `maxWidth`, laid out by TextKit as the
-  /// UIKit renderer measures it: no line-fragment padding, the policy's line count, and a
-  /// truncating last line under an ellipsis. The field's own fitting size is not used — it adds
-  /// its cell padding (`core_text_simple`'s 228-point line answered 232) — and a truncating
-  /// line-break mode there makes it one line, where TextKit truncates only the last it keeps.
-  /// Line breaking is TextKit's own: where it wraps differently from Android, that is an accepted
-  /// difference, not something this host imitates.
-  private static func measuredText(
-    _ label: NSTextField, text: NativeSwiftTextSnapshot, maxWidth: CGFloat
-  ) -> CGSize {
-    guard let font = label.font else { return .zero }
-    let size = textLayoutSize(
-      text, font: font, maxWidth: maxWidth,
-      maximumLines: NativeTextPolicy.numberOfLines(
-        overflow: text.overflow, maximum: text.maximumLines))
-    return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
-  }
-
-  /// The block TextKit lays `text` out in at `font`, within `maxWidth` and at most `maximumLines`
-  /// lines (0 for no cap).
-  private static func textLayoutSize(
-    _ text: NativeSwiftTextSnapshot, font: NSFont, maxWidth: CGFloat, maximumLines: Int
-  ) -> CGSize {
-    guard maxWidth > 0 else { return .zero }
-    let storage = NSTextStorage(string: text.value, attributes: [.font: font])
-    let manager = NSLayoutManager()
-    let container = NSTextContainer(
-      size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
-    container.lineFragmentPadding = 0
-    container.maximumNumberOfLines = maximumLines
-    container.lineBreakMode = lineBreakMode(overflow: text.overflow, maximumLines: 1)
-    if maximumLines != 1, NativeTextPolicy.lineBreak(overflow: text.overflow) == .clip {
-      container.lineBreakMode = .byWordWrapping
-    }
-    manager.addTextContainer(container)
-    storage.addLayoutManager(manager)
-    manager.ensureLayout(for: container)
-    let used = manager.usedRect(for: container)
-    return CGSize(width: min(used.width, maxWidth), height: used.height)
-  }
-
-  /// `font` at another point size, the rest of its description kept.
-  private static func resized(_ font: NSFont, to size: CGFloat) -> NSFont {
-    NSFont(descriptor: font.fontDescriptor, size: size) ?? font
-  }
-
-  /// `CoreText` autosize within `available`: the font size `NativeSwiftTextAutosize.fontSize`
-  /// chooses, testing each candidate with TextKit's own layout, and the block it takes.
-  ///
-  /// The candidate block is the declared `maxLines` of text, whatever the overflow, as the
-  /// reference measures it; it fits when it is strictly shorter than the space. The size is not
-  /// rounded: a half-point font lays out a half-point block, as `core_text_autosize_height_driven`
-  /// records (23.5 in a 24-point box).
-  private static func autosizedText(
-    _ label: NSTextField, text: NativeSwiftTextSnapshot, autosize: NativeSwiftTextAutosize,
-    available: CGSize
-  ) -> MacAutosizedText? {
-    guard let font = label.font else { return nil }
-    let lineCap = text.maximumLines == Int.max ? 0 : text.maximumLines
-    func block(_ size: Float) -> CGSize {
-      textLayoutSize(
-        text, font: resized(font, to: CGFloat(size)), maxWidth: available.width,
-        maximumLines: lineCap)
-    }
-    let fontSize = autosize.fontSize { block($0).height < available.height }
-    return MacAutosizedText(fontSize: CGFloat(fontSize), size: block(fontSize))
   }
 
   private func applyLayerStyle() {
@@ -3228,22 +3185,25 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
   }
 
-  func hasPaintCost(of commands: [NativeSwiftDrawCommandSnapshot]) -> Bool {
-    guard node.commands.count == commands.count else { return false }
-    return zip(node.commands, commands).allSatisfy { previous, next in
-      previous.path.count == next.path.count
-        && (next.kind != NativeSwiftDrawKind.textOnCircle
-          || NativeRedrawEquality.same(previous.text, next.text))
-    }
-  }
-
   func showPaintCommands(_ commands: [NativeSwiftDrawCommandSnapshot]?) {
+    showImagePaint(commands ?? node.commands)
     guard let canvas else { return }
     let drawing =
       commands.map { commands in
         commands.filter { !(node.kind == .image && $0.kind == NativeSwiftDrawKind.bitmap) }
       } ?? Self.canvasCommands(for: node)
     canvas.update(commands: drawing)
+  }
+
+  /// Gives the image views the alpha and scaling of `commands`' bitmaps, as AndroidX repaints an
+  /// ImageLayout each frame (ImageLayout.java:169 at eea249910d72). The bitmap is fixed at decode.
+  private func showImagePaint(_ commands: [NativeSwiftDrawCommandSnapshot]) {
+    guard !imageViews.isEmpty else { return }
+    let bitmaps = commands.filter { $0.kind == NativeSwiftDrawKind.bitmap }
+    for (view, command) in zip(imageViews, bitmaps) {
+      guard let image = view.image, let draw = command.image else { continue }
+      Self.configure(view, image: image, draw: draw, alpha: command.alpha)
+    }
   }
 
   /// The elements VoiceOver reaches in this subtree, in document order, the same list the UIKit
@@ -3479,7 +3439,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override func layout() {
     super.layout()
-    inputView?.frame = contentRect
+    inputView?.frame = contentRect(in: bounds)
     inputView?.refresh()
     canvas?.frame = bounds
     imageViews.forEach { $0.frame = bounds }
@@ -3487,54 +3447,21 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if isStructural { return }
     if node.kind == .text {
       // `preferredSize` measures the label in the content box and adds the padding back, so the
-      // label is placed in that same box rather than at the bounds' origin.
-      let content = contentRect
-      if node.text?.autosize != nil, let label = labels.first, let font = label.font {
-        // The size chosen for the space whose block fills this content box; searching afresh with
-        // the box itself only when none was measured.
-        let chosen =
-          autosizedTexts.values.min {
-            abs($0.size.width - content.width) + abs($0.size.height - content.height)
-              < abs($1.size.width - content.width) + abs($1.size.height - content.height)
-          }
-          ?? node.text.flatMap { text in
-            text.autosize.flatMap {
-              Self.autosizedText(label, text: text, autosize: $0, available: content.size)
-            }
-          }
-        if let chosen, font.pointSize != chosen.fontSize {
-          label.font = Self.resized(font, to: chosen.fontSize)
-        }
-      }
-      for label in labels {
-        // The field draws its text inset by its cell's padding, so it is widened by that much
-        // either side and the glyphs start where the measured box does.
-        let inset = Self.labelInset
-        let height = min(
-          node.text.map { Self.measuredText(label, text: $0, maxWidth: content.width).height }
-            ?? label.intrinsicContentSize.height,
-          content.height)
-        if let marquee = node.marquee {
-          // A marquee measures its content unbounded along x and slides it under the component's
-          // clip, by the distance the content and its spacing overrun the box
-          // (`applyAndroidXMarquee`). AppKit points are the document's dp, so density is 1.
-          let natural = Self.unboundedWidth(of: label)
-          let overflow = Float(natural + CGFloat(marquee.spacing) - content.width)
-          setMarquee(
-            offset: CGFloat(
-              marquee.offset(
-                overflowDistance: max(overflow, 0), density: 1,
-                elapsedSeconds: documentView?.marqueeElapsedSeconds ?? 0)),
-            moves: marquee.moves(overflowDistance: overflow, density: 1))
-          label.frame = NSRect(
-            x: content.minX + marqueeOffset - inset, y: content.minY,
-            width: max(content.width, natural) + inset * 2, height: height)
-        } else {
-          setMarquee(offset: 0, moves: false)
-          label.frame = NSRect(
-            x: content.minX - inset, y: content.minY, width: content.width + inset * 2,
-            height: height)
-        }
+      // label is placed in that same box; lines break at the laid-out width, as the reference does.
+      let content = contentRect(in: arrangedBounds)
+      let sizeAnimating = NativeSizeAnimatingText(
+        laidOutContent: content, shownContent: contentRect(in: bounds),
+        measurementWidth: layoutCache.placedTextWidth)
+      for (label, text) in zip(labels, Self.labelTexts(for: node)) {
+        if node.marquee == nil { setMarquee(offset: 0, moves: false) }
+        label.layoutInComponent(
+          sizeAnimating, text: text,
+          isCoreText: node.componentKind == NativeSwiftComponentKind.coreText,
+          autosized: autosizedTexts.values,
+          marqueeOffset: node.marquee.map { marquee in
+            { self.slide(marquee, naturalWidth: $0, boxWidth: content.width) }
+          },
+          in: self)
       }
     }
     // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
@@ -3555,17 +3482,27 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // The engine laid the children out unbounded along x (`NativeLayoutNode.contentAxis`), so
     // their frames already reach as far as the content does; this is how far that, plus the
     // spacing, runs past the box.
-    let content = contentRect
+    let content = contentRect(in: bounds)
     let reach = componentChildren.filter { !$0.isHidden }.map(\.frame.maxX).max() ?? content.minX
-    let natural = reach - content.minX
-    let overflow = Float(natural + CGFloat(marquee.spacing) - content.width)
-    let offset = CGFloat(
-      marquee.offset(
-        overflowDistance: max(overflow, 0), density: 1,
-        elapsedSeconds: documentView?.marqueeElapsedSeconds ?? 0))
-    setMarquee(offset: offset, moves: marquee.moves(overflowDistance: overflow, density: 1))
+    let offset = slide(marquee, naturalWidth: reach - content.minX, boxWidth: content.width)
     guard offset != 0 else { return }
     for child in componentChildren { child.frame.origin.x += offset }
+  }
+
+  /// Slides `marquee` by how far content `naturalWidth` wide, plus its spacing, overruns a box
+  /// `boxWidth` wide (`applyAndroidXMarquee`), records it, and returns the offset. AppKit points are
+  /// the document's dp, so density is 1.
+  private func slide(
+    _ marquee: NativeSwiftMarqueeSnapshot, naturalWidth: CGFloat, boxWidth: CGFloat
+  ) -> CGFloat {
+    let overflow = Float(naturalWidth + CGFloat(marquee.spacing) - boxWidth)
+    setMarquee(
+      offset: CGFloat(
+        marquee.offset(
+          overflowDistance: max(overflow, 0), density: 1,
+          elapsedSeconds: documentView?.marqueeElapsedSeconds ?? 0)),
+      moves: marquee.moves(overflowDistance: overflow, density: 1))
+    return marqueeOffset
   }
 
   /// Records where the marquee is and whether it can move, telling the document view when the
@@ -3587,7 +3524,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var layoutChildren: [NativeMacComponentView] { componentChildren }
   var laidOutFrame: CGRect?
   var shownFrame: CGRect?
-  var layoutAnimations: NativeLayoutAnimations?
+  var boundsState = NativeSwiftComponentBoundsState()
+  weak var layoutAnimations: NativeLayoutAnimations?
+  var layoutSessionNumber: UInt64 = 0
   func setNeedsLayout() { needsLayout = true }
 
   /// What this view draws itself, for the engine's text and image measurements. This renderer has
@@ -3600,18 +3539,17 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       // than wrapping, so it is measured unbounded and the box takes what fits.
       if node.marquee != nil {
         return CGSize(
-          width: min(Self.unboundedWidth(of: label), available.width),
+          width: min(label.unboundedWidth(), available.width),
           height: Self.lineHeight(of: label))
       }
       if let autosize = text.autosize {
         guard
-          let chosen = Self.autosizedText(
-            label, text: text, autosize: autosize, available: available)
+          let chosen = label.autosizedText(text, autosize: autosize, available: available)
         else { return .zero }
         autosizedTexts[MacAvailableSpace(available)] = chosen
         return chosen.size
       }
-      return Self.measuredText(label, text: text, maxWidth: available.width)
+      return label.measuredSize(of: text, maxWidth: available.width)
     case .image:
       return imageViews.first?.image?.size ?? .zero
     default:
@@ -3628,7 +3566,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
     if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
-    place(arrangement, engine: NativeLayoutEngine())
+    place(arrangement)
     if arrangement.visibilityChanges.contains(where: \.isFitBoxAlternative) {
       refreshSemanticElements()
     }
@@ -3668,16 +3606,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       top: CGFloat(node.paddingTop), left: CGFloat(node.paddingLeft),
       bottom: CGFloat(node.paddingBottom), right: CGFloat(node.paddingRight))
   }
-  private var contentRect: CGRect {
+  /// The part of `componentBounds` (laid-out or shown) inside this component's padding.
+  private func contentRect(in componentBounds: CGRect) -> CGRect {
     CGRect(
-      x: insets.left, y: insets.top, width: max(bounds.width - insets.left - insets.right, 0),
-      height: max(bounds.height - insets.top - insets.bottom, 0))
+      x: insets.left, y: insets.top,
+      width: max(componentBounds.width - insets.left - insets.right, 0),
+      height: max(componentBounds.height - insets.top - insets.bottom, 0))
   }
 
   private static func makeLabel(
     _ text: NativeSwiftTextSnapshot, fontNames: [Int: String], conformanceFontName: String?
-  ) -> NSTextField {
-    let label = NSTextField(labelWithString: text.value)
+  ) -> NativeMacTextLabel {
+    let label = NativeMacTextLabel(labelWithString: text.value)
     label.drawsBackground = false
     label.isSelectable = false
     configure(label, text: text, fontNames: fontNames, conformanceFontName: conformanceFontName)
@@ -3687,11 +3627,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Everything a label takes from its text snapshot, for a new label and an updated one alike.
   /// Each property is written only when it differs, so an unchanged label is not redisplayed.
   private static func configure(
-    _ label: NSTextField, text: NativeSwiftTextSnapshot, fontNames: [Int: String],
+    _ label: NativeMacTextLabel, text: NativeSwiftTextSnapshot, fontNames: [Int: String],
     conformanceFontName: String?
   ) {
-    if !NativeRedrawEquality.same(label.stringValue, text.value) {
+    let textChanged = !NativeRedrawEquality.same(label.stringValue, text.value)
+    if textChanged {
       label.stringValue = text.value
+      label.lineBreaks = NativeTextLineBreakCache()
     }
     // A dp-typed size (`sizeIsDensityTyped`) needs no scaling here: AppKit points are this
     // player's dp, so dp-typed values resolve at density 1, as its padding does.
@@ -3720,30 +3662,42 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         })
       font = NSFont(descriptor: applied as NSFontDescriptor, size: size) ?? font
     }
-    if label.font != font { label.font = font }
+    let fontChanged = label.font != font
+    if fontChanged { label.font = font }
     let textColor = color(Int32(bitPattern: text.colorARGB))
     if label.textColor != textColor { label.textColor = textColor }
-    // The same line count the component is measured with (`measuredText`), so the field paints
-    // every line it was given room for: a multi-line clip or visible layout is not capped.
+    // The same line count the component is measured with (`measuredSize(of:maxWidth:)`), so the
+    // field paints every line it was given room for: a multi-line clip or visible layout is not
+    // capped.
     let maximumLines = NativeTextPolicy.numberOfLines(
       overflow: text.overflow, maximum: text.maximumLines)
-    if label.maximumNumberOfLines != maximumLines {
-      label.maximumNumberOfLines = maximumLines
-    }
-    let lineBreakMode = Self.lineBreakMode(
+    let maximumLinesChanged = label.maximumNumberOfLines != maximumLines
+    if maximumLinesChanged { label.maximumNumberOfLines = maximumLines }
+    let lineBreakMode = NativeMacTextLabel.lineBreakMode(
       overflow: text.overflow, maximumLines: text.maximumLines)
-    if label.lineBreakMode != lineBreakMode { label.lineBreakMode = lineBreakMode }
+    let lineBreakModeChanged = label.lineBreakMode != lineBreakMode
+    if lineBreakModeChanged { label.lineBreakMode = lineBreakMode }
+    // TextKit may still truncate by mode when the field itself only knows to wrap.
+    let overflowChanged = label.measurementOverflow != text.overflow
+    label.measurementOverflow = text.overflow
     // A truncating mode makes the field one line; several lines with an ellipsis wrap instead and
     // truncate only the last one they show.
     let truncatesLast =
       text.maximumLines > 1 && NativeTextPolicy.lineBreak(overflow: text.overflow) != .clip
       && NativeTextPolicy.lineBreak(overflow: text.overflow) != .wordWrap
-    if label.cell?.truncatesLastVisibleLine != truncatesLast {
+    let truncationChanged = label.cell?.truncatesLastVisibleLine != truncatesLast
+    if truncationChanged {
       label.cell?.truncatesLastVisibleLine = truncatesLast
     }
     let alignment = Self.alignment(
       text.alignment, direction: label.userInterfaceLayoutDirection)
-    if label.alignment != alignment { label.alignment = alignment }
+    let alignmentChanged = label.alignment != alignment
+    if alignmentChanged { label.alignment = alignment }
+    if textChanged || fontChanged || maximumLinesChanged || lineBreakModeChanged || overflowChanged
+      || truncationChanged || alignmentChanged
+    {
+      label.invalidateMeasurements()
+    }
   }
 
   /// The shared `NativeTextPolicy` alignment, so AppKit and UIKit resolve start/end, RTL and the
@@ -3759,19 +3713,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     case .right: return .right
     case .center: return .center
     case .justified: return .justified
-    }
-  }
-
-  /// The shared `NativeTextPolicy` line break. An `NSTextField` only wraps under a wrapping mode,
-  /// so a multi-line clipped label wraps and is clipped by its frame rather than being cut to one
-  /// line by `.byClipping`.
-  private static func lineBreakMode(overflow: Int, maximumLines: Int) -> NSLineBreakMode {
-    switch NativeTextPolicy.lineBreak(overflow: overflow) {
-    case .clip: return maximumLines > 1 ? .byWordWrapping : .byClipping
-    case .wordWrap: return .byWordWrapping
-    case .tail: return maximumLines > 1 ? .byWordWrapping : .byTruncatingTail
-    case .head: return maximumLines > 1 ? .byWordWrapping : .byTruncatingHead
-    case .middle: return maximumLines > 1 ? .byWordWrapping : .byTruncatingMiddle
     }
   }
 
@@ -3820,12 +3761,6 @@ private struct MacAvailableSpace: Hashable {
     width = size.width
     height = size.height
   }
-}
-
-/// The font size `CoreText` autosize chose, and the block the text takes at it.
-private struct MacAutosizedText {
-  let fontSize: CGFloat
-  let size: CGSize
 }
 
 final class NativeMacCanvasView: NSView {
@@ -4312,4 +4247,13 @@ private func nativeSystemWallClock() -> NativeSwiftWallClock {
     epochMillis: Int64((date.timeIntervalSince1970 * 1000).rounded()),
     offsetSeconds: TimeZone.current.secondsFromGMT(for: date), timeZone: .current)
 }
+
+  // The nonisolated engine reaches this view only from main-actor code. Swift 6.2 checks that when
+  // compiling (SE-0470), so layout pays no per-access actor check; older compilers check at run
+  // time.
+  #if compiler(>=6.2)
+    extension NativeMacComponentView: @MainActor NativeAnimatedLayoutItem {}
+  #else
+    extension NativeMacComponentView: @preconcurrency NativeAnimatedLayoutItem {}
+  #endif
 #endif

@@ -155,6 +155,8 @@ final class NativeSwiftFloatAnimationRuntime {
   private var springPosition: Float = 0
   private var springVelocity: Float = 0
   private var springLastTime: Float = 0
+  /// What the last `evaluate` returned, which a paint pass replays without moving the clock.
+  private(set) var lastEasedValue: Float?
 
   /// - Parameter offset: the declaring `ANIMATED_FLOAT`'s byte offset, reported by any error.
   init(animationWords words: [UInt32], offset: Int) throws {
@@ -285,6 +287,7 @@ final class NativeSwiftFloatAnimationRuntime {
     springPosition = other.springPosition
     springVelocity = other.springVelocity
     springLastTime = other.springLastTime
+    lastEasedValue = other.lastEasedValue
   }
 
   func detachedCopy() -> NativeSwiftFloatAnimationRuntime {
@@ -292,6 +295,12 @@ final class NativeSwiftFloatAnimationRuntime {
   }
 
   func evaluate(target: Float, at time: Float) -> Float {
+    let eased = easedValue(target: target, at: time)
+    lastEasedValue = eased
+    return eased
+  }
+
+  private func easedValue(target: Float, at time: Float) -> Float {
     if let springStiffness {
       if target != lastTarget {
         if !springIsFinite {

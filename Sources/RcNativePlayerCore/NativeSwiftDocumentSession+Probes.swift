@@ -9,7 +9,9 @@ extension NativeSwiftDocumentSession {
   ) throws -> NativeSwiftProbeValues {
     stateLock.lock()
     defer { stateLock.unlock() }
-    try resolveFrameAndRunDocument(timeSeconds: timeSeconds, wallClock: wallClock)
+    try resolveFrame(
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: lastMeasuredComponents,
+      runsDocument: true)
     // The resolution changed retained state, so the cached static frame is stale.
     staticSnapshotCache = nil
     return NativeSwiftProbeValues(floats: floats, integers: integers, texts: texts, colors: colors)
@@ -86,9 +88,11 @@ extension NativeSwiftDocumentSession {
     defer { stateLock.unlock() }
     try resolveUnlessResolved(at: timeSeconds)
     if let constant = document.matrixConstants[id] { return constant.values }
-    return document.matrixExpressions[id].flatMap {
-      NativeSwiftMatrixExpression.evaluate4x4($0, values: floats)
-    }
+    // What the player draws with: the value at the matrix's step, not one from frame-end values.
+    return matrixValues[id]
+      ?? document.matrixExpressions[id].flatMap {
+        NativeSwiftMatrixExpression.evaluate4x4($0, values: floats)
+      }
   }
 
   /// The slot a document's named variable occupies, or nil when it declared no such name.

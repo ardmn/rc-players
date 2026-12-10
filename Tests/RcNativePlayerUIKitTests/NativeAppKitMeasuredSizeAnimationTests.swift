@@ -43,7 +43,8 @@
           #expect(follower == shown.width)
         }
 
-        try host.showFrame(atSeconds: TimeInterval(Documents.slowFollowerMilliseconds)
+        try host.showFrame(
+          atSeconds: TimeInterval(Documents.slowFollowerMilliseconds)
             / SizeAnimationFrameClock.millisecondsPerSecond)
         #expect(try drawnSize(in: host) == CGSize(width: finalSide, height: finalSide))
         #expect(try host.bounds(of: Documents.followingBoxID).width == finalSide)
@@ -89,6 +90,103 @@
         let replaced = try session.snapshot()
         #expect(replaced.componentPaintSnapshotVersion != first.componentPaintSnapshotVersion)
         #expect(replaced.hostStrings.contains(text))
+      }
+
+      @Test func aCircleTextAsLongAsTheCountedOneIsShownMidMotion() throws {
+        var errors: [String] = []
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.canvasWritingAMeasuredWidth(.width), onError: { errors.append($0) })
+        defer { host.close() }
+
+        host.writeBoxWidth(Documents.resizedMeasuredBoxSide)
+        try host.showFrame(atSeconds: 0)
+        try host.showFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+
+        let shownWidth = try host.boxBounds().width
+        #expect(errors.isEmpty, "\(errors)")
+        #expect(try circleText(in: host) == String(Int(shownWidth)))
+      }
+
+      /// AppKit keeps the accounted commands as the core's snapshots.
+      @Test func aCircleTextAsLongAsTheCountedOneKeepsTheFramesAccounting() throws {
+        let threeDigitWidth: Float = 100
+        let accounted = try Documents.laidOutCircleCommands(.width)
+
+        let sameDigits = try Documents.circleCommands(
+          .width, shownWidth: Documents.resizedMeasuredBoxSide)
+        let moreDigits = try Documents.circleCommands(.width, shownWidth: threeDigitWidth)
+
+        #expect(NativeFrameBudget().chargesTheSame(accounted, as: sameDigits))
+        #expect(!NativeFrameBudget().chargesTheSame(accounted, as: moreDigits))
+      }
+
+      @Test func aCircleTextLongerThanTheCountedOneIsRefusedMidMotionOverTheTextLimit() throws {
+        var errors: [String] = []
+        let limitBytes = Documents.peakingNumberDigitsHalfWay - 1
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.canvasWritingAMeasuredWidth(.peakingMidMotion),
+          executionLimits: try RemoteComposeNativeExecutionLimits(maximumTextBytes: limitBytes),
+          onError: { errors.append($0) })
+        defer { host.close() }
+
+        host.writeBoxWidth(Documents.resizedMeasuredBoxSide)
+        try host.showFrame(atSeconds: 0)
+        try host.showFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+
+        let refusal = RemoteComposeNativeLimitError.textTooLong(
+          actual: Documents.peakingNumberDigitsHalfWay, maximum: limitBytes)
+        #expect(errors.contains { $0.contains(refusal.localizedDescription) }, "\(errors)")
+        #expect(try circleText(in: host) == Documents.peakingNumberTextAtTheEnds)
+      }
+
+      /// AndroidX repaints an ImageLayout each frame at its alpha of that frame
+      /// (ImageLayout.java:76 and :169 at eea249910d72), which reads the box's shown width.
+      @Test func anImageShowsTheAlphaOfTheShownWidthMidMotion() throws {
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.imageFadingWithAMeasuredWidth(png: try onePixelPNG()))
+        defer { host.close() }
+
+        host.writeBoxWidth(Documents.resizedMeasuredBoxSide)
+        try host.showFrame(atSeconds: 0)
+        try host.showFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+
+        let expected = Documents.fadingImageAlpha(atBoxWidth: try host.boxBounds().width)
+        let shown = try imageAlpha(in: host)
+        #expect(abs(shown - expected) <= Documents.fadingImageAlphaTolerance, "shown \(shown)")
+      }
+
+      @Test func anImageShowsTheAlphaOfTheTargetWidthOnceTheMotionLands() throws {
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.imageFadingWithAMeasuredWidth(png: try onePixelPNG()))
+        defer { host.close() }
+
+        host.writeBoxWidth(Documents.resizedMeasuredBoxSide)
+        try host.showFrame(atSeconds: 0)
+        try host.showFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+        try host.showFrame(SizeAnimationFrameClock.settledFrame)
+
+        let expected = Documents.fadingImageAlpha(
+          atBoxWidth: CGFloat(Documents.resizedMeasuredBoxSide))
+        let shown = try imageAlpha(in: host)
+        #expect(abs(shown - expected) <= Documents.fadingImageAlphaTolerance, "shown \(shown)")
+        #expect(!host.requestsFrames)
+      }
+
+      private func onePixelPNG() throws -> Data {
+        try NativeAppKitCanvasOperandTests.transparentPNG(width: 1, height: 1)
+      }
+
+      /// The alpha of the document's only image view, `Documents.fadingImageID`'s.
+      private func imageAlpha(in host: AppKitSizeAnimationHost) throws -> CGFloat {
+        func imageView(in view: NSView) -> NSImageView? {
+          (view as? NSImageView) ?? view.subviews.lazy.compactMap(imageView(in:)).first
+        }
+        return try #require(imageView(in: host.view)).alphaValue
+      }
+
+      private func circleText(in host: AppKitSizeAnimationHost) throws -> String? {
+        let canvas = try #require(canvases(in: host).first)
+        return canvas.commands.first { $0.kind == NativeSwiftDrawKind.textOnCircle }?.text
       }
 
       private func canvases(in host: AppKitSizeAnimationHost) -> [NativeMacCanvasView] {

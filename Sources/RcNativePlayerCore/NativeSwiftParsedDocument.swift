@@ -30,19 +30,121 @@ enum ParsedResolutionStep {
   case textLength(ParsedTextLength)
   case timeAttribute(ParsedTimeAttribute)
   case matrixVectorMath(ParsedMatrixVectorMath)
+  // Boxed: a paint outsizes the value cases, and every walk copies each step.
+  indirect case paintData(ParsedPaintDataStep)
+  case draw(ParsedCanvasDraw)
+  /// `MatrixExpression`: its 4x4 value at its wire position, for the matrix's readers.
+  case matrixExpression(ParsedMatrixExpression)
+  case constant(ParsedCanvasConstant)
+  /// A `RUN_ACTION` body that follows a component, run where it stands on every paint
+  /// (eea249910d72 RunActionOperation.java:80-98); `index` is its place in `runActions`.
+  case runAction(index: Int, actions: [ParsedAction])
 
-  /// A visitor over the numeric ids the step writes, so the decode-time scan allocates nothing.
-  func forEachNumericOutputID(_ body: (Int) -> Void) {
+  /// A visitor over the ids the step writes; `isNumeric` is false for a colour or a text. A data-map
+  /// lookup counts as numeric: only its entry, picked at run time, says which it writes.
+  func forEachOutputID(_ body: (_ id: Int, _ isNumeric: Bool) -> Void) {
     switch self {
-    case .floatExpression(let expression): body(expression.id)
-    case .integerExpression(let outputID, _), .imageSize(let outputID, _): body(outputID)
-    case .colorAttribute(let attribute): body(attribute.outputID)
-    case .idLookup(let lookup): body(lookup.outputID)
-    case .dataMapLookup(let lookup): body(lookup.outputID)
-    case .textLength(let length): body(length.outputID)
-    case .timeAttribute(let attribute): body(attribute.outputID)
-    case .matrixVectorMath(let operation): operation.outputIDs.forEach(body)
-    case .colorExpression, .colorTheme, .text: break
+    case .floatExpression(let expression): body(expression.id, true)
+    case .integerExpression(let outputID, _), .imageSize(let outputID, _): body(outputID, true)
+    case .colorExpression(let expression): body(expression.outputID, false)
+    case .colorTheme(let outputID, _, _): body(outputID, false)
+    case .colorAttribute(let attribute): body(attribute.outputID, true)
+    case .idLookup(let lookup): body(lookup.outputID, true)
+    case .dataMapLookup(let lookup): body(lookup.outputID, true)
+    case .text(let operation): body(operation.outputID, false)
+    case .textLength(let length): body(length.outputID, true)
+    case .timeAttribute(let attribute): body(attribute.outputID, true)
+    case .matrixVectorMath(let operation):
+      for outputID in operation.outputIDs { body(outputID, true) }
+    case .matrixExpression(let expression): body(expression.id, false)
+    case .constant(let constant):
+      switch constant {
+      case .float, .integer: body(constant.valueID, true)
+      case .color, .text: body(constant.valueID, false)
+      }
+    case .runAction(_, let actions):
+      for action in actions {
+        switch action {
+        case .integerExpression(let targetID, _), .floatExpression(let targetID, _),
+          .integerValue(let targetID, _), .floatValue(let targetID, _):
+          body(targetID, true)
+        case .textValue(let targetID, _): body(targetID, false)
+        case .named, .hostAction, .hostMetadataAction, .haptic, .playSound: break
+        }
+      }
+    // Their results are the frame's `framePaints` and `frameDraws`, not values.
+    case .paintData, .draw: break
+    }
+  }
+
+  /// A visitor over the value ids the step reads when it runs.
+  func forEachInputID(
+    idLists: [Int: [Int]], dataMaps: [Int: [String: (type: Int, valueID: Int)]],
+    _ body: (Int) -> Void
+  ) {
+    func words(_ floatWords: [UInt32]) {
+      for floatWord in floatWords {
+        if let inputID = NativeSwiftFloatExpression.referenceID(floatWord) { body(inputID) }
+      }
+    }
+    switch self {
+    case .floatExpression(let expression):
+      // An animated float writes its eased value there, which no input moves.
+      if expression.animationWords == nil { words(expression.words) }
+    case .integerExpression(_, let expression):
+      _ = NativeSwiftIntegerExpression.references(
+        where: {
+          body($0)
+          return false
+        }, mask: expression.mask, tokens: expression.tokens)
+    case .colorExpression(let expression):
+      typealias Mode = NativeSwiftColorExpressionMode
+      words(expression.floatWords)
+      let mode = expression.mode
+      if (Mode.colorColorInterpolate...Mode.idIDInterpolate).contains(mode) {
+        if mode & Mode.idColorInterpolate != 0 { body(expression.first) }
+        if mode & Mode.colorIDInterpolate != 0 { body(expression.second) }
+      }
+    case .colorAttribute(let attribute): body(attribute.colorID)
+    case .idLookup(let lookup): words([lookup.index])
+    case .dataMapLookup(let lookup):
+      body(lookup.keyTextID)
+      // The key picks the entry at run time, so every entry's value is read.
+      if let entries = dataMaps[lookup.mapID]?.values {
+        for entry in entries { body(entry.valueID) }
+      }
+    case .text(let operation):
+      operation.textInputs(idLists: idLists).forEach(body)
+      switch operation {
+      case .fromFloat(let conversion): words([conversion.value])
+      case .lookupInt(let lookup): body(lookup.indexID)
+      case .lookup(let lookup): words([lookup.index])
+      case .transform(let transform), .subtext(let transform):
+        words([transform.start, transform.length])
+      case .merge: break
+      }
+    case .textLength(let length): body(length.textID)
+    case .matrixVectorMath(let operation):
+      words(operation.inputWords)
+      body(operation.matrixID)
+    case .matrixExpression(let expression):
+      // A matrix operator is NaN-encoded past the float operators, so it would read as an id.
+      words(expression.words.filter { NativeSwiftMatrixExpression.referenceID(word: $0) != nil })
+    case .paintData(let step): step.paint.forEachReference(body)
+    case .draw(let draw): draw.node.commands[draw.commandIndex].forEachDrawInput(body)
+    // An expression action evaluates the expression at its id, so it reads after that id's writer.
+    case .runAction(_, let actions):
+      for action in actions {
+        switch action {
+        case .floatValue(_, let valueWord): words([valueWord])
+        case .textValue(_, let textID): body(textID)
+        case .integerExpression(_, let expressionID), .floatExpression(_, let expressionID):
+          body(expressionID)
+        case .named, .integerValue, .hostAction, .hostMetadataAction, .haptic, .playSound: break
+        }
+      }
+    // A time attribute reads longs and the clock, which no step writes.
+    case .colorTheme, .imageSize, .timeAttribute, .constant: break
     }
   }
 
@@ -57,7 +159,9 @@ enum ParsedResolutionStep {
     var lastWriterIndex: [Int: Int] = [:]
     lastWriterIndex.reserveCapacity(steps.count)
     for (index, step) in steps.enumerated() {
-      step.forEachNumericOutputID { lastWriterIndex[$0] = index }
+      step.forEachOutputID { outputID, isNumeric in
+        if isNumeric { lastWriterIndex[outputID] = index }
+      }
     }
     let floatExpressions = steps.enumerated().lazy.compactMap { index, step in
       if case .floatExpression(let expression) = step { (index, expression) } else { nil }
@@ -68,126 +172,55 @@ enum ParsedResolutionStep {
       }
     }
   }
-}
 
-/// The value operations and canvases that can read a displayed ComponentValue.
-struct ParsedComponentPaintPlan {
-  let steps: [ParsedResolutionStep]
-  let bindings: [ParsedComponentValue]
-  let valueIDs: Set<Int>
-  let nodes: [ParsedNode]
-  let nodeIDs: Set<Int>
-
-  private init() {
-    steps = []
-    bindings = []
-    valueIDs = []
-    nodes = []
-    nodeIDs = []
-  }
-
-  init(
-    candidates: [ParsedNode], componentValues: [ParsedComponentValue],
-    steps: [ParsedResolutionStep], idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression]
-  ) {
-    guard !candidates.isEmpty else {
-      self = Self()
-      return
+  /// Whether the step is a canvas read: a draw or a `PaintData`.
+  var isCanvasRead: Bool {
+    switch self {
+    case .draw, .paintData: true
+    default: false
     }
-    var reached = Set(componentValues.map(\.valueID))
-
-    var readers: [Int: [Int]] = [:]
-    for (index, step) in steps.enumerated() {
-      step.forEachPaintInput(idLists: idLists, matrices: matrices) {
-        readers[$0, default: []].append(index)
-      }
-    }
-    var pendingIDs = Array(reached)
-    var visitedSteps: Set<Int> = []
-    while let registerID = pendingIDs.popLast() {
-      for reader in readers.removeValue(forKey: registerID) ?? [] where visitedSteps.insert(reader).inserted
-      {
-        steps[reader].forEachPaintOutput {
-          if reached.insert($0).inserted { pendingIDs.append($0) }
-        }
-      }
-    }
-    let paintNodes = candidates.filter { node in
-      node.commands.contains(where: {
-        $0.referencesPaintValue(where: reached.contains, matrices: matrices)
-      })
-    }
-    guard !paintNodes.isEmpty else {
-      self = Self()
-      return
-    }
-
-    bindings = componentValues
-    self.steps = steps.filter { step in
-      var writesReachedID = false
-      step.forEachPaintOutput { if reached.contains($0) { writesReachedID = true } }
-      return writesReachedID
-    }
-    for step in self.steps { step.forEachPaintOutput { reached.insert($0) } }
-    valueIDs = reached
-    nodes = paintNodes
-    nodeIDs = Set(paintNodes.map(\.componentID))
   }
 }
 
-extension ParsedResolutionStep {
-  fileprivate func forEachPaintOutput(_ body: (Int) -> Void) {
-    switch self {
-    case .floatExpression(let expression) where expression.animationWords != nil: break
-    case .colorExpression(let expression): body(expression.outputID)
-    case .colorTheme(let outputID, _, _): body(outputID)
-    case .text(let operation): body(operation.outputID)
-    default: forEachNumericOutputID(body)
-    }
-  }
+/// A `PaintData` outside a function body as a resolution step: AndroidX `PaintBundle`'s
+/// `updateVariables` then `apply` (eea249910d72 PaintBundle.java:1521-1546 and :198-204), so each
+/// field it sets keeps the value its references had here.
+struct ParsedPaintDataStep {
+  /// Its index in the session's `framePaints`.
+  let ordinal: Int
+  /// The bundle's words, applied over the paint `previous` fixed.
+  let words: [Int]
+  /// The bundle's byte offset, for errors.
+  let offset: Int
+  /// The ordinal of the `PaintData` step before it; nil over the default paint.
+  let previous: Int?
+  /// The bundle applied to the default paint: the fields it sets, and so the ids it reads.
+  let paint: ParsedPaint
+}
 
-  fileprivate func forEachPaintInput(
-    idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression], _ body: (Int) -> Void
-  ) {
-    func words(_ words: [UInt32]) {
-      for operand in words {
-        if let inputID = NativeSwiftFloatExpression.referenceID(operand) { body(inputID) }
-      }
-    }
+/// A draw outside a function body as a resolution step: AndroidX applies it after the operations
+/// before it in wire order (eea249910d72 CanvasLayout.java:214-229).
+struct ParsedCanvasDraw {
+  /// Its index in the session's `frameDraws`.
+  let ordinal: Int
+  let node: ParsedNode
+  /// Its index in `node.commands`.
+  let commandIndex: Int
+}
+
+/// A data constant inside canvas content, which AndroidX re-applies before the operations after it
+/// on every paint (CanvasLayout.java:214-229), unlike a top-level one, loaded once.
+enum ParsedCanvasConstant {
+  case float(id: Int, value: Float)
+  case integer(id: Int, value: Int)
+  case color(id: Int, argb: UInt32)
+  case text(id: Int, text: String)
+
+  var valueID: Int {
     switch self {
-    case .floatExpression(let expression):
-      if expression.animationWords == nil { words(expression.words) }
-    case .integerExpression(_, let expression):
-      _ = NativeSwiftIntegerExpression.references(
-        where: {
-          body($0)
-          return false
-        }, mask: expression.mask, tokens: expression.tokens)
-    case .colorExpression(let expression):
-      words(expression.floatWords)
-      let mode = expression.modeAndAlpha & 0xff
-      if mode <= NativeSwiftColorExpressionMode.idIDInterpolate {
-        if mode & NativeSwiftColorExpressionMode.idColorInterpolate != 0 { body(expression.first) }
-        if mode & NativeSwiftColorExpressionMode.colorIDInterpolate != 0 { body(expression.second) }
-      }
-    case .colorAttribute(let attribute): body(attribute.colorID)
-    case .idLookup(let lookup): words([lookup.index])
-    case .dataMapLookup(let lookup): body(lookup.keyTextID)
-    case .text(let operation):
-      operation.textInputs(idLists: idLists).forEach(body)
-      switch operation {
-      case .fromFloat(let conversion): words([conversion.value])
-      case .lookupInt(let lookup): body(lookup.indexID)
-      case .lookup(let lookup): words([lookup.index])
-      case .transform(let transform), .subtext(let transform):
-        words([transform.start, transform.length])
-      case .merge: break
-      }
-    case .textLength(let length): body(length.textID)
-    case .matrixVectorMath(let operation):
-      words(operation.inputWords)
-      if let matrix = matrices[operation.matrixID] { words(matrix.words) }
-    case .colorTheme, .imageSize, .timeAttribute: break
+    case .float(let constantID, _), .integer(let constantID, _), .color(let constantID, _),
+      .text(let constantID, _):
+      constantID
     }
   }
 }
@@ -233,6 +266,8 @@ struct ParsedDocument {
   let dataMaps: [Int: [String: (type: Int, valueID: Int)]]
   let matrixConstants: [Int: NativeSwiftMatrixSnapshot]
   let matrixExpressions: [Int: ParsedMatrixExpression]
+  /// The 4x4 values of the top-level `MatrixExpression`s that read no variable, loaded once.
+  let loadedMatrixValues: [Int: [Float]]
   let animationSpecs: [Int: NativeSwiftAnimationSpec]
   let animationSpecOrder: [Int]
   let pathIDs: Set<Int>
@@ -288,10 +323,21 @@ struct ParsedDocument {
   /// Whether a float expression reads a number it or a later step writes, so the first resolution
   /// may fail until the steps rerun (see `resolveFrame`).
   let floatExpressionsReadForward: Bool
+  /// Whether a step reads an id it or a later step writes last, so a walk can move a value with
+  /// no input moved.
+  let readsALaterWrite: Bool
+  /// The positions of the steps reading a ComponentValue, directly or through steps, in wire order.
+  let componentValueReaders: [Int]
+  /// How many `PaintData` and draw steps `resolutionSteps` holds.
+  let paintDataStepCount: Int
+  let drawStepCount: Int
   /// Whether a layout word reads a component-value output, so writing one invalidates subtree
   /// estimates (see `publishComponentValues`).
   let layoutReadsComponentValues: Bool
-  let componentPaint: ParsedComponentPaintPlan
+  /// What `paintCommands` reruns and repaints when a component shows another size.
+  let componentPaintPlan: ParsedComponentPaintPlan
+  /// Whether the document draws at its top level, with no root layout.
+  let drawsAtRoot: Bool
 }
 
 struct ParsedDynamicFloatList {
@@ -348,6 +394,13 @@ struct ParsedColorExpression {
   let second: Int
   let third: Int
 
+  /// The low byte of `modeAndAlpha`, which holds the mode (AndroidX eea249910d72
+  /// ColorExpression.java:167).
+  private static let modeMask = 0xff
+
+  /// The `NativeSwiftColorExpressionMode` this expression computes its colour with.
+  var mode: Int { modeAndAlpha & Self.modeMask }
+
   /// The unsigned upper half of `modeAndAlpha`: the alpha byte, fixed-point alpha or alpha float id.
   /// The word is signed on the wire, so an id of 0x8000 or more makes it negative; masking keeps
   /// that id rather than a sign-extended negative value.
@@ -364,7 +417,7 @@ struct ParsedColorExpression {
   /// alpha as a reference in the high half of `modeAndAlpha`.
   var floatWords: [UInt32] {
     func word(_ value: Int) -> UInt32 { UInt32(bitPattern: Int32(truncatingIfNeeded: value)) }
-    switch modeAndAlpha & 0xff {
+    switch mode {
     case NativeSwiftColorExpressionMode
       .colorColorInterpolate...NativeSwiftColorExpressionMode.idIDInterpolate:
       return [word(third)]
@@ -549,10 +602,16 @@ enum NativeSwiftImpulsePhase {
 struct ParsedDrawCommand {
   /// Set when the command is drawn by an impulse, which shows it only in the matching phase.
   var impulseGate: ParsedImpulseGate?
-  /// Whether a geometry word reads a component-value binding. The bindings are only all known once
+  /// Whether a geometry word reads a component-value binding of the component that draws it, a size
+  /// a host may lay out only after the draw resolved. The bindings are only all known once
   /// the whole document has decoded, so the decoder settles it then with
   /// `markComponentGeometry(_:)` rather than every frame rebuilding the set and the word list.
   private(set) var usesComponentGeometry = false
+  /// The ordinal of its `ParsedResolutionStep.draw`, nil in a function body; set at decode end.
+  var drawStepOrdinal: Int?
+  /// The ordinal of the `PaintData` step whose paint it draws with; nil for the paint in place (a
+  /// function body's, or the reset paint before any `PaintData`). Set at decode end.
+  var paintDataOrdinal: Int?
   let kind: Int
   let words: [UInt32]
   /// Literal geometry never depends on a frame's expression table. Keeping the decoded floats
@@ -604,7 +663,7 @@ struct ParsedDrawCommand {
     self.matrixFlags = matrixFlags
   }
 
-  /// Decides `usesComponentGeometry` against the document's component-value output ids. The words
+  /// Decides `usesComponentGeometry` against the component-value output ids it may read. The words
   /// scanned are the command's own, its path's (command tokens included, as a flat scan), its
   /// image destination and its gradient coordinates.
   mutating func markComponentGeometry(_ componentValueIDs: Set<Int>) {
@@ -619,38 +678,27 @@ struct ParsedDrawCommand {
       || (path?.sourceReferences(where: componentValueIDs.contains) ?? false)
   }
 
-  func referencesPaintValue(
-    where matches: (Int) -> Bool, matrices: [Int: ParsedMatrixExpression]
-  ) -> Bool {
-    func reads(_ words: [UInt32]) -> Bool {
-      words.contains { word in NativeSwiftFloatExpression.referenceID(word).map(matches) ?? false }
-    }
-    if reads(words) || reads([paint.textSize, paint.strokeWidth, alphaWord ?? paint.alpha])
-      || (path?.references(where: matches) ?? false)
-      || [textID, paint.colorID, paint.colorFilterID].compactMap({ $0 }).contains(where: matches)
-    {
-      return true
-    }
-    if let image, reads(image.source) || reads(image.destination) || reads([image.scaleFactor]) {
-      return true
-    }
-    if let gradient = paint.gradient,
-      reads(gradient.coordinateWords) || reads(gradient.stopWords)
-        || gradient.colorWords.enumerated().contains(where: { index, word in
-          index < 16 && gradient.colorRegister & (1 << index) != 0 && matches(word)
-        })
-    {
-      return true
-    }
-    if let matrixID = paint.shaderMatrixID, let matrix = matrices[matrixID] {
-      return reads(matrix.words)
-    }
-    return false
-  }
-
+  /// The command with `values`, drawn with `fixedPaint` when a `PaintData` step fixed one.
   func resolve(
     values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: [Int: String],
-    matrices: [Int: ParsedMatrixExpression]
+    matrices: [Int: ParsedMatrixExpression], fixedPaint: ParsedPaint? = nil
+  ) throws
+    -> NativeSwiftDrawCommandSnapshot
+  {
+    // Branches, not `fixedPaint ?? paint`, which copies the paint: 10% of a small canvas's paint.
+    if let fixedPaint {
+      return try resolve(
+        values: values, integers: integers, colors: colors, texts: texts, matrices: matrices,
+        drawnWith: fixedPaint)
+    }
+    return try resolve(
+      values: values, integers: integers, colors: colors, texts: texts, matrices: matrices,
+      drawnWith: paint)
+  }
+
+  private func resolve(
+    values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: [Int: String],
+    matrices: [Int: ParsedMatrixExpression], drawnWith paint: ParsedPaint
   ) throws
     -> NativeSwiftDrawCommandSnapshot
   {
@@ -659,11 +707,11 @@ struct ParsedDrawCommand {
     let unwrittenDocumentVariable: Float = kind == NativeSwiftDrawKind.textOnCircle ? .nan : 0
     let resolvedValues =
       staticValues
-      ?? words.enumerated().map { index, word in
+      ?? words.indices.map { index in
         nanSentinelIndices.contains(index)
           ? .nan
           : NativeSwiftFloatExpression.resolve(
-            word, values: values, unwrittenDocumentVariable: unwrittenDocumentVariable)
+            words[index], values: values, unwrittenDocumentVariable: unwrittenDocumentVariable)
       }
     let resolvedPath = try path?.resolve(values: values, integers: integers) ?? []
     let commandValues: [Float] =
@@ -679,7 +727,7 @@ struct ParsedDrawCommand {
     return NativeSwiftDrawCommandSnapshot(
       kind: kind,
       values: commandValues,
-      colorARGB: try resolvePaintColor(colors: colors),
+      colorARGB: try resolvePaintColor(paint, colors: colors),
       alpha: alphaWord.map { NativeSwiftFloatExpression.resolve($0, values: values) }
         ?? min(max(NativeSwiftFloatExpression.resolve(paint.alpha, values: values), 0), 1),
       strokeWidth: NativeSwiftFloatExpression.resolve(paint.strokeWidth, values: values),
@@ -693,9 +741,10 @@ struct ParsedDrawCommand {
       textureImageID: paint.textureImageID,
       textureTileModeX: paint.textureTileModeX,
       textureTileModeY: paint.textureTileModeY,
-      shaderMatrix: paint.shaderMatrixID.flatMap { matrices[$0] }.flatMap {
-        NativeSwiftMatrixExpression.evaluate($0, values: values)
-      },
+      shaderMatrix: paint.fixedShaderMatrix
+        ?? paint.shaderMatrixID.flatMap { matrices[$0] }.flatMap {
+          NativeSwiftMatrixExpression.evaluate($0, values: values)
+        },
       filterQuality: paint.filterQuality,
       usesComponentGeometry: usesComponentGeometry,
       gradient: paint.gradient.map { gradient in
@@ -704,7 +753,7 @@ struct ParsedDrawCommand {
           // A colour word is a literal ARGB unless its bit is set in the register, where it is an
           // ID resolved from the same colour table every other paint colour comes from.
           colorsARGB: gradient.colorWords.enumerated().map { index, word in
-            if index < 16, gradient.colorRegister & (1 << index) != 0 {
+            if index < ParsedGradient.maximumColorIDs, gradient.colorRegister & (1 << index) != 0 {
               return colors[word] ?? 0
             }
             return UInt32(bitPattern: Int32(word))
@@ -734,7 +783,7 @@ struct ParsedDrawCommand {
       offscreenTarget: offscreenTarget?.resolvingComponents(values: values, integers: integers))
   }
 
-  private func resolvePaintColor(colors: [Int: UInt32]) throws -> UInt32 {
+  private func resolvePaintColor(_ paint: ParsedPaint, colors: [Int: UInt32]) throws -> UInt32 {
     let destination = paint.colorID.flatMap { colors[$0] } ?? paint.colorARGB
     guard let mode = paint.colorFilterMode else { return destination }
     // These commands carry paint state but do not draw it. Validate when a later command
