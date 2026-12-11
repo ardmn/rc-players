@@ -93,10 +93,9 @@ extension NativeSwiftDocumentSession {
     return try body()
   }
 
-  /// `resolveFrame`'s walk from `start`, again from `start` when the walk's component values,
-  /// particles or a waiting step moved, so a counter steps once a frame. A repeat of the accepted
-  /// instant keeps its particles: a particle query since must not move them. Returns the effects
-  /// of the walk that counts.
+  /// `resolveFrame`'s walk from `start`, again when its component values, particles or a waiting
+  /// step moved: a counter steps once a frame, and a repeat keeps its particles.
+  /// - Returns: the effects of the walk that counts.
   private func walkFrame(
     from start: WalkState, measuredComponents: [Int: NativeSwiftMeasuredSize], kind: WalkKind
   ) throws -> [FrameEffect] {
