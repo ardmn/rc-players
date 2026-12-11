@@ -33,6 +33,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var publishedComponentValues: [Float?]
   /// The frame the host shows; only `publish` sets it.
   var acceptedFrame: AcceptedFrame?
+  /// What changed since `acceptedFrame`; `publish` starts it empty.
+  var changesSinceAcceptedFrame = ChangesSinceFrame()
   /// Each `PaintData` step's paint as the frame's paint walk fixed it (AndroidX `mOutArray`).
   var framePaints: [Result<ParsedPaint, any Error>?]
   /// Each draw step's command as the frame's paint walk resolved it at its wire position.
@@ -217,6 +219,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     resolvedFrameTime = other.resolvedFrameTime
     publishedComponentValues = other.publishedComponentValues
     acceptedFrame = other.acceptedFrame
+    changesSinceAcceptedFrame = other.changesSinceAcceptedFrame
     synthesizedSoundCount = other.synthesizedSoundCount
     framePaints = other.framePaints
     frameDraws = other.frameDraws
@@ -238,6 +241,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private func publish(_ frame: AcceptedFrame, of candidate: NativeSwiftDocumentSession) {
     takeState(of: candidate)
     acceptedFrame = frame
+    changesSinceAcceptedFrame = ChangesSinceFrame()
     if let effects = frame.effects { pendingFrameEffects = effects }
   }
 
@@ -295,7 +299,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     firstPaintSeconds = seconds
-    acceptedFrame?.recordChange()
+    changesSinceAcceptedFrame.record()
   }
 
   /// Seconds since the first paint; the first snapshot latches it.
@@ -313,7 +317,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     defer { stateLock.unlock() }
     guard visibilityTracker.animationsEnabled != enabled else { return }
     visibilityTracker.animationsEnabled = enabled
-    acceptedFrame?.recordChange()
+    changesSinceAcceptedFrame.record()
   }
 
   /// The theme the host is showing: `NativeSwiftTheme.dark`, `.light` or `.unspecified`.
@@ -349,9 +353,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     if advanceScrollSettles(to: timeSeconds) {
       invalidateResolution()
     }
-    // Called through the optional, so the reuse check copies no accepted frame.
     if let reused = acceptedFrame?.reusableSnapshot(
-      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+      changed: changesSinceAcceptedFrame, timeSeconds: timeSeconds, wallClock: wallClock,
+      measuredComponents: measuredComponents,
       bindings: document.componentValues,
       stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })
     {

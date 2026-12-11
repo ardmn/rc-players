@@ -3,8 +3,9 @@ import Foundation
 /// A frame's state: the frame a host shows, what a walk reads and writes, and its `RUN_ACTION` state.
 extension NativeSwiftDocumentSession {
   /// The frame a host shows: everything a paint of it reads, its effects, and what tells a repeat
-  /// of its instant. Built on a candidate copy and published once its snapshot succeeded.
-  struct AcceptedFrame {
+  /// of its instant. Built on a candidate copy and published once its snapshot succeeded. A class:
+  /// every frame copies the session twice, and a reused snapshot reads it, without copying it.
+  final class AcceptedFrame {
     let timeSeconds: TimeInterval
     let wallClock: NativeSwiftWallClock?
     /// The walk state the frame's walk started from, which its paint passes start from.
@@ -25,20 +26,31 @@ extension NativeSwiftDocumentSession {
     /// Whether nothing in the frame moves with the clock, so a snapshot at another instant at the
     /// same measurements shows it again.
     let isStill: Bool
-    /// Whether nothing a frame reads changed since this frame: only then may a snapshot reuse it.
-    private(set) var isCurrent = true
-    /// The ids a host wrote since this frame, whatever the values: a repeat of its instant replays
-    /// them onto `start`.
-    private(set) var valueIDsWrittenSince: Set<Int> = []
 
-    /// This frame's snapshot while nothing a frame reads changed since it: at its instant and
+    init(
+      timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, start: WalkState, end: WalkState,
+      measuredComponents: [Int: NativeSwiftMeasuredSize], publishedComponentValues: [Float?],
+      particleValues: [(variableID: Int, values: TableValues)],
+      impulsePhases: [Int: NativeSwiftImpulsePhase], effects: [NativeSwiftEvent]?,
+      snapshot: NativeSwiftDocumentSnapshot, isStill: Bool
+    ) {
+      (self.timeSeconds, self.wallClock, self.start, self.end) = (
+        timeSeconds, wallClock, start, end
+      )
+      self.measuredComponents = measuredComponents
+      self.publishedComponentValues = publishedComponentValues
+      (self.particleValues, self.impulsePhases) = (particleValues, impulsePhases)
+      (self.effects, self.snapshot, self.isStill) = (effects, snapshot, isStill)
+    }
+
+    /// This frame's snapshot when nothing a frame reads `changed` since it: at its instant and
     /// clock with every one of `bindings` at its size, or, while `stillAt`, at its measurements.
     func reusableSnapshot(
-      timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+      changed: ChangesSinceFrame, timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
       measuredComponents: [Int: NativeSwiftMeasuredSize], bindings: [ParsedComponentValue],
       stillAt: () -> Bool
     ) -> NativeSwiftDocumentSnapshot? {
-      guard isCurrent else { return nil }
+      guard changed.isEmpty else { return nil }
 
       let showsItAgain =
         if self.timeSeconds == timeSeconds, self.wallClock == wallClock {
@@ -53,10 +65,18 @@ extension NativeSwiftDocumentSession {
       return showsItAgain ? snapshot : nil
     }
 
-    /// Records a change since this frame that wrote `valueIDs`.
-    mutating func recordChange(writing valueIDs: some Sequence<Int> = EmptyCollection()) {
-      isCurrent = false
-      valueIDsWrittenSince.formUnion(valueIDs)
+  }
+
+  /// What changed since a frame: whether anything a frame reads, and the ids a host wrote,
+  /// whatever the values, which a repeat of the frame's instant replays onto its start.
+  struct ChangesSinceFrame {
+    private(set) var isEmpty = true
+    private(set) var valueIDs: Set<Int> = []
+
+    /// Records a change that wrote `valueIDs`.
+    mutating func record(writing valueIDs: some Sequence<Int> = EmptyCollection()) {
+      isEmpty = false
+      self.valueIDs.formUnion(valueIDs)
     }
   }
 
