@@ -144,7 +144,7 @@ extension NativeSwiftDocumentSession {
   private func valuesRead(by step: ParsedResolutionStep) -> [HeldValue] {
     var outputIDs: [Int] = []
     step.forEachOutputID { outputID, _ in outputIDs.append(outputID) }
-    var valuesRead: [HeldValue] = []
+    var reads: [HeldValue] = []
     step.forEachInputID(
       idLists: document.idLists, dataMaps: document.dataMaps,
       floatExpressions: document.floatExpressions, integerExpressions: document.integerExpressions
@@ -152,9 +152,9 @@ extension NativeSwiftDocumentSession {
       // lint-ok: a failing step's few outputs, once per failure.
       guard !outputIDs.contains(inputID) else { return }
 
-      valuesRead.append((inputID, TableValues(of: inputID, in: state.walk.tables)))
+      reads.append((inputID, TableValues(of: inputID, in: state.walk.tables)))
     }
-    return valuesRead
+    return reads
   }
 
   /// Of `valuesRead`, the ids a later step wrote, with the values the walk left them.
@@ -170,10 +170,12 @@ extension NativeSwiftDocumentSession {
   private func applyStep(
     _ step: ParsedResolutionStep, in mode: CallMode, reading laterWrites: [HeldValue]
   ) throws {
-    let held = laterWrites.map { ($0.valueID, TableValues(of: $0.valueID, in: state.walk.tables)) }
+    let walkValues = laterWrites.map {
+      ($0.valueID, TableValues(of: $0.valueID, in: state.walk.tables))
+    }
     for (valueID, values) in laterWrites { values.store(at: valueID, in: &state.walk.tables) }
     defer {
-      for (valueID, values) in held { values.store(at: valueID, in: &state.walk.tables) }
+      for (valueID, values) in walkValues { values.store(at: valueID, in: &state.walk.tables) }
     }
     try applyStep(step, in: mode)
   }
