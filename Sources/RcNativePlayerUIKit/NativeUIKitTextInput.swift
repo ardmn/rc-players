@@ -352,7 +352,7 @@
     }
 
     /// Places the field over its label with the label's font, alignment and colour, or over the
-    /// whole input when it has none or the label is hidden; closes the editor once its input is
+    /// whole input when it has none or the label has no size; closes the editor once its input is
     /// gone or hidden.
     func layoutField() {
       guard let edit else { return }
@@ -371,10 +371,8 @@
         end()
         return
       }
-      // A hidden bound CoreText leaves the field the input's bounds; AndroidX keeps editing too.
       let anchor = label.convert(label.bounds, to: target)
-      let labelShows = label.superview.map(isVisibleInDocument) ?? false
-      field.frame = anchor.isEmpty || !labelShows ? target.bounds : anchor
+      field.frame = anchor.isEmpty ? target.bounds : anchor
       field.font = label.font
       field.textAlignment = label.textAlignment
       field.textColor = label.textColor
