@@ -33,6 +33,14 @@ const FIRST_WEIGHTED_CHILD_75: &[([u8; 4], u32)] =
     &[(RED, 0), (MAGENTA, 125), (BLUE, 200), (GREEN, 250)];
 /// Two weighted children around the blue mark get 75 px each: blue starts at 50 + 75.
 const TWO_EQUAL_SHARES: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 125), (GREEN, 250)];
+/// One weight with 4 px gaps takes 300 - 150 - 3 gaps = 138: blue at 196.
+const SPACED_FILLED: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 196), (GREEN, 250)];
+/// With 4 px gaps, a gone weighted child takes neither space nor a gap: blue at 54.
+const SPACED_AFTER_GONE_WEIGHT: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 54), (GREEN, 250)];
+/// A weight after an exact width 30 is ignored: the 192 px Row stays centred with 4 px gaps.
+const SPACED_PACKED_AFTER_EXACT_WIDTH: &[([u8; 4], u32)] = &[(RED, 54), (BLUE, 142), (GREEN, 196)];
+/// A Content wrapper is not laid out: blue follows red, and the other weight takes 150 px.
+const FILLED_AFTER_CONTENT_WRAPPER: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 50), (GREEN, 250)];
 /// A gone weighted child before blue takes nothing: blue follows red, and the weighted child after
 /// it takes the 150 px before green.
 const FILLED_AFTER_GONE_WEIGHT: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 50), (GREEN, 250)];
@@ -167,6 +175,46 @@ fn a_weighted_child_keeps_the_rows_vertical_alignment() {
         .filter(|&y| pixels.get_pixel(share_middle, y).0 == YELLOW)
         .collect();
     assert_eq!(rows, (top..top + CHILD_HEIGHT).collect::<Vec<u32>>());
+}
+
+#[test]
+fn gaps_and_gone_children_leave_the_weights_what_androidx_gives_them() {
+    // AndroidX remote-core 1d133428c1c7 plays these 300 x 50 documents with these marks: the share
+    // is the Row minus its other children and the gaps between the children that are not gone.
+    assert_marks("row-spaced-weight", SPACED_FILLED);
+    assert_marks(
+        "row-spaced-gone-and-plain-weights",
+        SPACED_AFTER_GONE_WEIGHT,
+    );
+    assert_marks(
+        "row-spaced-weight-after-exact-width",
+        SPACED_PACKED_AFTER_EXACT_WIDTH,
+    );
+}
+
+#[test]
+fn only_layout_components_of_the_row_take_part() {
+    // AndroidX remote-core neither lays out nor draws a Content wrapper inside the Row's content,
+    // with or without modifiers (LayoutComponent.java:465).
+    assert_marks(
+        "row-content-wrapper-with-weight",
+        FILLED_AFTER_CONTENT_WRAPPER,
+    );
+    assert_marks("row-nested-bare-content-weight", PACKED);
+}
+
+#[test]
+fn a_weighted_text_takes_its_share_whatever_its_text() {
+    // AndroidX remote-core gives weighted Text its 150 px share for a long word and a sentence.
+    assert_marks("row-weighted-long-word", FILLED);
+    assert_marks("row-weighted-sentence", FILLED);
+}
+
+#[test]
+fn a_child_of_the_other_theme_keeps_its_share() {
+    // AndroidX filters only the document's top-level operations by theme (CoreDocument.java:2488-
+    // 2499), so a dark-theme child of the Row is laid out in light theme: blue at 125 on remote-core.
+    assert_marks("row-dark-theme-weight", TWO_EQUAL_SHARES);
 }
 
 #[test]

@@ -27,6 +27,19 @@ AndroidX `remote-core` at the same revision, played on the JVM with `SoftwareRas
 | `row-gone-and-plain-weights` | `row-gone-weight` with a second weight 1 after blue | the gone one takes nothing: blue at 50, green at 250 |
 | `row-conditional-and-plain-weights` | a second weight 1 inside `ConditionalOperations` | the plain one takes 150: blue at 200 |
 
+Eight more documents were assembled byte by byte in the same wire format (white 300 × 50 Box,
+Row of 50-unit marks) and played the same way on `remote-core`; the marks below are its pixels:
+
+| Document | Case | AndroidX remote-core |
+| --- | --- | --- |
+| `row-spaced-weight` | `spacedBy(4)`, one weight | blue at 196, green at 250: the share is 138 |
+| `row-spaced-gone-and-plain-weights` | `spacedBy(4)`, a gone weight before blue, a plain one after | blue at 54, green at 250 |
+| `row-spaced-weight-after-exact-width` | `spacedBy(4)`, width 30 then a weight | packed: red 54, blue 142, green 196 |
+| `row-content-wrapper-with-weight` | a Content with a weight modifier, then a plain weight | the Content is not drawn: blue at 50 |
+| `row-nested-bare-content-weight` | a weighted child inside two bare Contents | not laid out: packed at 75, 125, 175 |
+| `row-weighted-long-word`, `row-weighted-sentence` | a weighted Text | fills: blue at 200, green at 250 |
+| `row-dark-theme-weight` | a weight inside a dark-theme section, two weights | laid out in light theme: blue at 125 |
+
 `compare/<case>.png` shows, left to right: AndroidX View, Rune and GPUI at the earlier PR head
 (`9b100006`), Rune and GPUI on `main`, and Rune and GPUI with this change.
 

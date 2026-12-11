@@ -36,6 +36,18 @@ const FILLED_AFTER_CONDITIONAL_WEIGHT: &[(usize, f32)] = &[(0, 0.0), (3, 200.0),
 /// A gone weighted child 1 takes nothing: blue (child 2) follows red, and the weighted child 3
 /// takes the 150 points before green (child 4).
 const FILLED_AFTER_GONE_WEIGHT: &[(usize, f32)] = &[(0, 0.0), (2, 50.0), (4, 250.0)];
+/// With 4-point gaps, a gone weighted child 1 takes neither space nor a gap: blue (child 2) starts
+/// at 54, and the weighted child 3 takes 300 - 150 - 3 gaps before green (child 4) at 250.
+const SPACED_AFTER_GONE_WEIGHT: &[(usize, f32)] = &[(0, 0.0), (2, 54.0), (4, 250.0)];
+/// One weight with 4-point gaps takes 300 - 150 - 3 gaps = 138: blue (child 2) at 196.
+const SPACED_FILLED: &[(usize, f32)] = &[(0, 0.0), (2, 196.0), (3, 250.0)];
+/// A weight after an exact width 30 is ignored: the 192-point Row stays centred with 4-point gaps.
+const SPACED_PACKED_AFTER_EXACT_WIDTH: &[(usize, f32)] = &[(0, 54.0), (2, 142.0), (3, 196.0)];
+/// A Content wrapper (child 1) is not laid out: blue (child 2) follows red, and the weighted child 3
+/// takes the 150 points before green (child 4).
+const FILLED_AFTER_CONTENT_WRAPPER: &[(usize, f32)] = &[(0, 0.0), (2, 50.0), (4, 250.0)];
+/// A weight nested in two bare Content wrappers is not laid out: the marks stay packed.
+const PACKED_AROUND_NESTED_CONTENT: &[(usize, f32)] = &[(0, 75.0), (2, 125.0), (3, 175.0)];
 
 #[test]
 fn a_stack_fills_when_a_child_that_is_laid_out_has_a_weight() {
@@ -139,6 +151,49 @@ fn a_weighted_child_keeps_the_rows_vertical_alignment() {
     );
 }
 
+#[test]
+fn gaps_and_gone_children_leave_the_weights_what_androidx_gives_them() {
+    // AndroidX remote-core 1d133428c1c7 plays these 300 x 50 documents with these marks: the share
+    // is the Row minus its other children and the gaps between the children that are not gone.
+    assert_marks("row-spaced-weight", SPACED_FILLED);
+    assert_marks(
+        "row-spaced-gone-and-plain-weights",
+        SPACED_AFTER_GONE_WEIGHT,
+    );
+    assert_marks(
+        "row-spaced-weight-after-exact-width",
+        SPACED_PACKED_AFTER_EXACT_WIDTH,
+    );
+}
+
+#[test]
+fn only_layout_components_of_the_row_take_part() {
+    // AndroidX remote-core neither lays out nor draws a Content wrapper inside the Row's content,
+    // with or without modifiers (LayoutComponent.java:465).
+    assert_marks(
+        "row-content-wrapper-with-weight",
+        FILLED_AFTER_CONTENT_WRAPPER,
+    );
+    assert_marks(
+        "row-nested-bare-content-weight",
+        PACKED_AROUND_NESTED_CONTENT,
+    );
+}
+
+#[test]
+fn a_weighted_text_takes_its_share_whatever_its_text() {
+    // AndroidX remote-core gives weighted Text its 150-point share for a long word and a sentence.
+    assert_marks("row-weighted-long-word", FILLED);
+    assert_marks("row-weighted-sentence", FILLED);
+}
+
+#[test]
+fn a_child_of_the_other_theme_keeps_its_share() {
+    // AndroidX filters only the document's top-level operations by theme (CoreDocument.java:2488-
+    // 2499), so a dark-theme child of the Row is laid out in light theme: blue at 125 on remote-core.
+    assert_marks("row-dark-theme-weight", TWO_EQUAL_SHARES);
+}
+
 /// Lays out `fixture` and checks where each mark's centre sits along the stack. Only the stack axis
 /// is compared: Rune puts padding outside an item's size, so a padded item grows the cross axis
 /// (tracked separately).
@@ -184,28 +239,27 @@ fn lay_out(fixture: &str, horizontal: bool) -> Runtime<RcPlayerState> {
     runtime
 }
 
-/// The laid-out rectangle of the stack's child `index`, found by its layout key.
-fn child_rect(runtime: &Runtime<RcPlayerState>, index: usize) -> Option<[f32; 4]> {
-    let suffix = format!("-r0.0.0.{index}");
-    runtime
-        .elements()
-        .into_iter()
-        .find(|element| {
-            element
-                .key
-                .as_ref()
-                .is_some_and(|key| key.ends_with(&suffix))
-        })
-        .map(|element| element.rect)
-}
-
-/// The centre of the stack's child `index`, found by its layout key.
-fn mark_center(runtime: &Runtime<RcPlayerState>, index: usize) -> Option<(f32, f32)> {
+/// The layout key of the stack's child `index`, the one Rune gives `rc-<id>-r0.0.0.<index>`.
+fn child_key(runtime: &Runtime<RcPlayerState>, index: usize) -> Option<String> {
     let suffix = format!("-r0.0.0.{index}");
     runtime
         .elements()
         .into_iter()
         .filter_map(|element| element.key)
         .find(|key| key.ends_with(&suffix))
-        .and_then(|key| runtime.find(&key))
+}
+
+/// The laid-out rectangle of the stack's child `index`.
+fn child_rect(runtime: &Runtime<RcPlayerState>, index: usize) -> Option<[f32; 4]> {
+    let key = child_key(runtime, index)?;
+    runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_ref() == Some(&key))
+        .map(|element| element.rect)
+}
+
+/// The centre of the stack's child `index`.
+fn mark_center(runtime: &Runtime<RcPlayerState>, index: usize) -> Option<(f32, f32)> {
+    runtime.find(&child_key(runtime, index)?)
 }
