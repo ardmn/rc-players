@@ -312,11 +312,13 @@ enum TextInputTestDocument {
     return wire.data
   }
 
-  /// The input with no CoreText bound to its string, then the mirror.
+  /// The input with no CoreText bound to its string, then the mirror. The string is named
+  /// ``messageName``, so a host can write it.
   static func inputWithoutLabel() -> Data {
     let wire = NativeTestWire()
     wire.header(width: documentWidth, height: documentHeight)
     wire.string(id: inputTextID, initialText)
+    wire.named(inputTextID, NativeTestWire.NamedType.string, messageName)
     wire.beginRoot()
     wire.beginColumn(id: columnID, spacing: columnSpacing)
     wire.beginSingleLineTextInput(
@@ -324,6 +326,57 @@ enum TextInputTestDocument {
     wire.end()
     wire.text(id: mirrorComponentID, reading: inputTextID)
     wire.end(2)
+    return wire.data
+  }
+
+  /// The integer ``inputWithAGoneLabel()``'s label reads its visibility from.
+  private static let labelVisibilityID = 38
+
+  /// The input around its label, which is GONE, then the mirror.
+  static func inputWithAGoneLabel() -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.integer(id: labelVisibilityID, NativeSwiftVisibility.gone)
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.singleLineCoreText(
+      id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth,
+      visibilityID: labelVisibilityID)
+    wire.end()
+    wire.text(id: mirrorComponentID, reading: inputTextID)
+    wire.end(2)
+    return wire.data
+  }
+
+  /// The string a RUN_ACTION in ``reportButton()`` copies the input's text into on every frame.
+  private static let copiedInputTextID = 36
+  /// The button in ``reportButton()``, whose click sends host action ``clickHostActionID`` with
+  /// the copied text as its metadata.
+  static let reportButtonID = 37
+
+  /// The input and the mirror, a RUN_ACTION copying the input's text every frame, and a 20-point
+  /// button that reports the copy to the host.
+  static func reportButton() -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.string(id: copiedInputTextID, "")
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    wire.copyEachFrame(textID: inputTextID, into: copiedInputTextID)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.singleLineCoreText(
+      id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
+    wire.end()
+    wire.text(id: mirrorComponentID, reading: inputTextID)
+    wire.beginBox(id: reportButtonID)
+    wire.exactSize(width: labelHeight, height: labelHeight)
+    wire.clickReporting(hostActionID: clickHostActionID, metadataTextID: copiedInputTextID)
+    wire.end(3)
     return wire.data
   }
 
@@ -478,7 +531,8 @@ extension NativeTestWire {
   /// A `CoreText` `id` showing string `textID` in one line at `fontSize`, `width` wide and, when
   /// given, `height` high; then its container end.
   func singleLineCoreText(
-    id: Int, reading textID: Int, fontSize: Float, width: Float, height: Float? = nil
+    id: Int, reading textID: Int, fontSize: Float, width: Float, height: Float? = nil,
+    visibilityID: Int? = nil
   ) {
     typealias Property = NativeSwiftTextProperty
     let propertyCount = 3
@@ -487,6 +541,7 @@ extension NativeTestWire {
     u8(Property.fontSize).float(fontSize)
     u8(Property.maxLines).int(1)
     exactSize(width: width, height: height)
+    if let visibilityID { visibility(readingInteger: visibilityID) }
     end()
   }
 
@@ -550,6 +605,18 @@ extension NativeTestWire {
   /// A click modifier that runs host action `hostActionID`.
   func clickRunning(hostActionID: Int) {
     u8(Op.modifierClick).u8(Op.hostAction).int(hostActionID).u8(Op.containerEnd)
+  }
+
+  /// A click modifier that runs host action `hostActionID` with string `metadataTextID`'s value
+  /// as its metadata (`HOST_METADATA_ACTION`).
+  func clickReporting(hostActionID: Int, metadataTextID: Int) {
+    u8(Op.modifierClick).u8(Op.hostMetadataAction).int(hostActionID).int(metadataTextID)
+      .u8(Op.containerEnd)
+  }
+
+  /// A `RUN_ACTION` writing string `textID`'s value into string `targetID` on every frame.
+  func copyEachFrame(textID: Int, into targetID: Int) {
+    u8(Op.runAction).u8(Op.valueStringChangeAction).int(targetID).int(textID).u8(Op.containerEnd)
   }
 
   /// A click modifier that writes string `textID`'s value into string `targetID`
