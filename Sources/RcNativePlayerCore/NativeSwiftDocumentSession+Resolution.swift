@@ -83,18 +83,19 @@ extension NativeSwiftDocumentSession {
       kind.advancesParticles
       && advanceParticles(timeSeconds: state.frameTimeSeconds, byAFrame: kind == .frame)
     if componentValueMoved || stepFailedWaiting || particlesMoved {
-      try rewalk(from: start, kind: kind)
+      try rewalk(from: start, kind: kind, settling: settles)
     }
     state.lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != state.walk.tables } ?? false
     if kind.resolvesAnimatedValues { state.resolvedFrameTime = state.frameTimeSeconds }
   }
 
-  /// The frame's walk again from `start` with the frame's component values and particles.
-  private func rewalk(from start: WalkState, kind: WalkKind) throws {
+  /// The frame's walk again from `start` with the frame's component values and particles, settling
+  /// as the first walk did, so a forward read lags alike whether or not a value moved.
+  private func rewalk(from start: WalkState, kind: WalkKind, settling: Bool) throws {
     restore(start, keepingParticles: particleVariableValues())
     storePublishedComponentValues()
     if frameActions != nil { frameActions = FrameActions(of: document) }
-    try walkSettledThenInWireOrder(kind, settling: true) { throw $0 }
+    try walkSettledThenInWireOrder(kind, settling: settling) { throw $0 }
   }
 
   /// The variables the particle systems publish to.
