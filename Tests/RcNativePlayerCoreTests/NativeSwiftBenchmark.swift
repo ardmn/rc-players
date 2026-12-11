@@ -1,9 +1,11 @@
+import Foundation
+import Testing
+
+@testable @_spi(LayoutAnimation) import RcNativePlayerCore
+
 #if canImport(Darwin)
   import Darwin
 #endif
-import Foundation
-@testable @_spi(LayoutAnimation) import RcNativePlayerCore
-import Testing
 
 /// Host-independent performance evidence for the pure-Swift document core.
 ///
