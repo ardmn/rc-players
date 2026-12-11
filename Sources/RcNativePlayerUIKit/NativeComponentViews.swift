@@ -614,9 +614,9 @@
   }
 
   final class NativeDocumentView: UIView {
-    private(set) var document: NativeDocument
+    private var document: NativeDocument
     private var resources: NativeResourceStore
-    let onClickArea: (Float, Float) -> Void
+    private let onClickArea: (Float, Float) -> Void
     private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
@@ -636,6 +636,9 @@
     weak var textEditor: NativeDocumentTextEditor?
     /// Each text input's bound CoreText, by input; `.some(nil)` when it has none.
     var textInputLabelComponentIDs: [Int: Int?] = [:]
+
+    /// The text of the text input `componentID` in the frame this view shows.
+    func textInputText(componentID: Int) -> String? { document.textInputTexts[componentID] }
     var contentSizing: RemoteComposeNativePlayerContentSizing {
       didSet {
         guard contentSizing != oldValue else { return }
@@ -729,6 +732,29 @@
     @objc private func handleClickArea(_ recognizer: UITapGestureRecognizer) {
       guard recognizer.state == .recognized else { return }
       handleTap(at: recognizer.location(in: componentView))
+    }
+
+    /// Handles a tap at `point`, in the root component's coordinates: a tap outside the open input
+    /// closes it, then the click areas under it run and a text input there opens, as AndroidX
+    /// `CoreDocument.onClick` runs click areas before the component tree.
+    func handleTap(at point: CGPoint) {
+      let x = Float(point.x)
+      let y = Float(point.y)
+      let movingEditor = textEditor.flatMap { $0.keepsEditing(forTapAt: point) ? nil : $0 }
+      movingEditor?.end()
+      if document.clickAreas.contains(where: { $0.contains(x: x, y: y) }) {
+        // The area's action reads the composed text, unless the tap is on the field itself.
+        textEditor?.commitComposition(
+          unlessTouchedAt: NativeSwiftPointerSample(x: x, y: y), in: componentView.node.componentID)
+        onClickArea(x, y)
+      }
+      movingEditor?.beginEditing(at: point)
+    }
+
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      // The draft belongs to the same session; a new document already discarded the editor.
+      if window == nil { textEditor?.end() }
     }
 
     /// The document is the one accessibility container: every semantic element it lists names it as
@@ -940,7 +966,7 @@
   {
     private(set) var node: NativeNode
     private var canvasView: NativeCanvasView?
-    private(set) var textLabels: [NativeTextLabel]
+    private var textLabels: [NativeTextLabel]
     private var imageViews: [NativeImageView]
     private var customView: NativeCustomComponentView?
     private(set) var componentChildren: [NativeComponentView]
@@ -970,7 +996,7 @@
     // natural sizes and then place siblings. The cache deliberately keys only identical
     // constraints; a weighted child's final width remains a separate measurement.
     let layoutCache = NativeLayoutSizeCache()
-    let onGesture: (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
+    private let onGesture: (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
     var documentScale: CGFloat = 1 {
       didSet {
         guard documentScale != oldValue else { return }
@@ -1128,6 +1154,25 @@
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
       guard recognizer.state == .recognized else { return }
       performTap(at: recognizer.location(in: self))
+    }
+
+    /// Runs this component's tap at `point` (its coordinates), unless a text input inside takes
+    /// it: AndroidX `Component.onClick` offers a click to the top-most component first.
+    func performTap(at point: CGPoint) {
+      if let editor = documentTextEditor, let root = editor.documentView?.componentView,
+        let input = editor.textInputTakingTap(at: convert(point, to: root)),
+        input !== self, input.isDescendant(of: self)
+      {
+        return
+      }
+      onGesture(
+        node.componentID, .tap, NativeSwiftPointerSample(x: Float(point.x), y: Float(point.y)))
+    }
+
+    /// The first text label of the component `id` in this subtree, the CoreText an input binds.
+    func textInputLabel(withID id: Int) -> NativeTextLabel? {
+      if node.componentID == id { return textLabels.first }
+      return componentChildren.lazy.compactMap { $0.textInputLabel(withID: id) }.first
     }
 
     func gestureRecognizer(
@@ -1884,7 +1929,7 @@
   /// accessibility element rather than a control overlaid on the component. It announces the
   /// owning component view's area (the structural union for a flattened component), and activation
   /// dispatches the same tap event the pointer path does.
-  final class NativeSemanticElement: UIAccessibilityElement {
+  private final class NativeSemanticElement: UIAccessibilityElement {
     var kind: NativeAccessibilityElementKind
     var componentID: Int
     var action: ((Int) -> Void)?
@@ -1902,6 +1947,12 @@
       self.kind = kind
       self.componentID = componentID
       super.init(accessibilityContainer: owner)
+    }
+
+    /// Also reachable with nothing to announce while activation would open a merged text input.
+    override var isAccessibilityElement: Bool {
+      get { super.isAccessibilityElement || mergedOwner?.opensNestedTextEditor == true }
+      set { super.isAccessibilityElement = newValue }
     }
 
     /// Resolved on every read so transforms, scrolled ancestors and the document's root scale are

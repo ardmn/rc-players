@@ -413,7 +413,7 @@
       }
     }
     /// How many times text editing was turned off; a draft queued before the latest is dropped.
-    private(set) var textEditingRevision: UInt64 = 0
+    private var textEditingRevision: UInt64 = 0
     /// The one platform text editor, which follows the mounted document view across remounts.
     private(set) lazy var textEditor = makeTextEditor()
 
@@ -429,14 +429,14 @@
     private var customComponentsRevision: UInt
     public private(set) var resourceResolver: (any RemoteComposeNativeResourceResolving)?
     public private(set) var downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)?
-    private(set) var documentView: NativeDocumentView?
+    private var documentView: NativeDocumentView?
     private var documentData: Data?
     /// The resources behind the frame on screen, whose fonts stay registered until replaced.
     private var installedResources: NativeResourceStore?
     private var state = State.idle
     /// Bumped whenever in-flight work stops being wanted: a (re)load or a move to the background.
     /// Asynchronous work captures it when it starts and applies its result only while it matches.
-    private(set) var generation: UInt64 = 0
+    private var generation: UInt64 = 0
     /// Whether the window scene showing this view is in the foreground. A view that has not yet
     /// been in a scene counts as active, so it loads eagerly as it always has.
     private var isSceneActive = true
@@ -514,7 +514,7 @@
     private var delayedWakeTask: Task<Void, Never>?
     private var wakeCountdown = NativeWakeCountdown()
     private var resourceCache: NativeImageCache
-    let errorLabel = UILabel()
+    private let errorLabel = UILabel()
 
     public convenience init(
       data: Data,
@@ -775,9 +775,6 @@
     /// The resolves and session copies the open session's frames cost, nil with no open session.
     /// A test hook: it counts what a scroll layout costs.
     var sessionWorkCount: NativeSessionWorkCount? { openPresentation?.engine.workCount }
-
-    /// The open session's engine, if a document is open.
-    var openEngine: NativePlayerEngine? { openPresentation?.engine }
 
     /// The open session that accepts input, whether or not an error is showing.
     private var openPresentation: NativePlayerPresentation? {
@@ -1315,7 +1312,7 @@
     /// `.refused` when no document will open.
     /// Returns whether the input was queued.
     @discardableResult
-    func enqueue(
+    private func enqueue(
       _ input: NativePlayerEngine.Input, hostWrite: UInt64? = nil,
       reply: ((RemoteComposeNativeInputAdmission) -> Void)?
     ) -> Bool {
@@ -1472,6 +1469,12 @@
         }
         pending.reply?(.refused)
       }
+    }
+
+    /// Whether `pending` is an editor draft queued before text editing was last turned off.
+    private func isDraftFromBeforeEditingWasTurnedOff(_ pending: NativePendingInput) -> Bool {
+      guard case .textInput = pending.input else { return false }
+      return pending.textEditingRevision != textEditingRevision
     }
 
     /// How the open session took one input.
@@ -1799,8 +1802,48 @@
       updateFrameDriver()
     }
 
+    /// The player's one text editor, wired to this player.
+    private func makeTextEditor() -> NativeDocumentTextEditor {
+      let editor = NativeDocumentTextEditor()
+      editor.isEnabled = allowsDocumentTextEditing
+      editor.loadEditorText = { [weak self] componentID in
+        await self?.textInputText(componentID: componentID)
+      }
+      editor.reportRefusal = { [weak self] reason in self?.onError(.decode(reason)) }
+      editor.submitDraft = { [weak self] draft, componentID, reply in
+        guard let self else {
+          reply(.refused)
+          return
+        }
+        self.enqueue(.textInput(draft, componentID: componentID), reply: reply)
+      }
+      return editor
+    }
+
+    private func textInputText(componentID: Int) async -> String? {
+      guard let engine = openPresentation?.engine else { return nil }
+      let generation = self.generation
+      let text = await engine.textInputText(componentID: componentID)
+      return generation == self.generation ? text : nil
+    }
+
+    /// Mounts `nextView` in place of the current tree. An open editor here belongs to the same
+    /// session: `NativeDocumentView.update(sessionChanged:)` has already closed one from another.
     private func replaceDocumentView(with nextView: NativeDocumentView) {
-      mountKeepingTextEditor(nextView)
+      if let previous = documentView {
+        if textEditor.isEditingOrOpening {
+          // Mounted and laid out before the old tree leaves the window, so UIKit keeps the field's
+          // live input session.
+          insertSubview(nextView, belowSubview: errorLabel)
+          nextView.frame = bounds
+          nextView.layoutIfNeeded()
+        }
+        textEditor.reanchor(in: nextView)
+        previous.removeFromSuperview()
+      } else {
+        textEditor.documentView = nextView
+      }
+      if nextView.superview == nil { insertSubview(nextView, belowSubview: errorLabel) }
       documentView = nextView
       setNeedsLayout()
       // A replaced tree drops every element VoiceOver knew; tell it to re-read the screen. An
