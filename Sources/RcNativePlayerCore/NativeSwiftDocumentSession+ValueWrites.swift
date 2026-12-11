@@ -304,21 +304,10 @@ extension NativeSwiftDocumentSession {
     case scroll(settles: NativeSwiftSettlingScrolls, positions: [Int: Float])
   }
 
-  /// What a host write leaves stale once applied.
-  enum Staleness {
-    /// The write changed nothing a frame reads.
-    case nothing
-    /// The accepted frame's snapshot, not the values a walk resolves.
-    case acceptedFrame
-    /// The values a walk resolves too: `apply` drops the target's resolved time.
-    case resolution
-  }
-
-  /// Applies `write` to `target` and returns what it leaves stale: nothing for a `clear` of a
-  /// type no host writes, or a layout or scroll write that moves no value and no settle. Reads
-  /// only the session's constants, so `target` may be `state`.
+  /// Applies `write` to `target` and returns whether a frame reads what it changed. Only a write a
+  /// walk resolves drops the resolved time. Reads only constants, so `target` may be `state`.
   @discardableResult
-  func apply(_ write: HostWrite, to target: inout FrameState) -> Staleness {
+  func apply(_ write: HostWrite, to target: inout FrameState) -> Bool {
     switch write {
     case .hostValue(let namedValue, let valueID):
       target.walk.storeHostValue(namedValue, at: valueID)
@@ -330,7 +319,7 @@ extension NativeSwiftDocumentSession {
       target.walk.setText(textID, text)
       target.walk.hostTextIDs.remove(textID)
     case .clear(let variable):
-      guard clear(variable, in: &target.walk) else { return .nothing }
+      guard clear(variable, in: &target.walk) else { return false }
     case .theme(let theme): target.walk.requestedTheme = theme
     case .density(let density, let fontScale):
       if density.isFinite, density > 0 { target.walk.hostDensity = density }
@@ -339,19 +328,19 @@ extension NativeSwiftDocumentSession {
       target.walk.loadHostDensity()
     case .firstPaint(let seconds):
       target.firstPaintSeconds = seconds
-      return .acceptedFrame
+      return true
     case .visibilityAnimations(let enabled):
       target.visibilityTracker.animationsEnabled = enabled
-      return .acceptedFrame
+      return true
     case .layoutFloats(let floatsByID):
-      guard target.walk.loadLayoutFloats(floatsByID) else { return .nothing }
+      guard target.walk.loadLayoutFloats(floatsByID) else { return false }
     case .scroll(let settles, let positions):
       let settlesMoved = target.walk.scrollSettles != settles
       target.walk.scrollSettles = settles
-      guard target.walk.loadLayoutFloats(positions) || settlesMoved else { return .nothing }
+      guard target.walk.loadLayoutFloats(positions) || settlesMoved else { return false }
     }
     target.resolvedFrameTime = nil
-    return .resolution
+    return true
   }
 
   /// Applies `write` to the live state, makes stale what it leaves stale, and logs it for a
@@ -359,7 +348,7 @@ extension NativeSwiftDocumentSession {
   /// changed anything a frame reads.
   @discardableResult
   func writeAsHost(_ write: HostWrite) -> Bool {
-    let changedAFrameInput = changingOutsideAFrame { apply(write, to: &state) != .nothing }
+    let changedAFrameInput = changingOutsideAFrame { apply(write, to: &state) }
     history.hostWrite(write, logLimit: hostWriteLogLimit) { apply($0, to: &$1) }
     return changedAFrameInput
   }
