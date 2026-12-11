@@ -659,7 +659,7 @@ struct ParsedDrawCommand {
 
   /// The command with `values`, drawn with `fixedPaint` when a `PaintData` step fixed one.
   func resolve(
-    values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: [Int: String],
+    values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: NativeSwiftTextTable,
     matrices: [Int: ParsedMatrixExpression], fixedPaint: ParsedPaint? = nil
   ) throws
     -> NativeSwiftDrawCommandSnapshot
@@ -676,7 +676,7 @@ struct ParsedDrawCommand {
   }
 
   private func resolve(
-    values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: [Int: String],
+    values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: NativeSwiftTextTable,
     matrices: [Int: ParsedMatrixExpression], drawnWith paint: ParsedPaint
   ) throws
     -> NativeSwiftDrawCommandSnapshot
@@ -810,7 +810,7 @@ struct ParsedImageDraw {
   /// size it was last drawn at, not the placeholder size it was declared with.
   var sourceIsWholeBitmap = false
 
-  func resolve(values: [Int: Float], texts: [Int: String]) -> NativeSwiftImageDrawSnapshot {
+  func resolve(values: [Int: Float], texts: NativeSwiftTextTable) -> NativeSwiftImageDrawSnapshot {
     let source = source.map { NativeSwiftFloatExpression.resolve($0, values: values) }
     let destination = destination.map { NativeSwiftFloatExpression.resolve($0, values: values) }
     return NativeSwiftImageDrawSnapshot(

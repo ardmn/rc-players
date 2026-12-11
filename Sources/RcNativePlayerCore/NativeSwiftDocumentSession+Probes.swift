@@ -22,7 +22,7 @@ extension NativeSwiftDocumentSession {
     }
     return NativeSwiftProbeValues(
       floats: state.walk.tables.floats, integers: state.walk.tables.integers,
-      texts: state.walk.tables.texts, colors: state.walk.tables.colors)
+      texts: state.walk.tables.texts.allTexts, colors: state.walk.tables.colors)
   }
 
   /// Every value the session holds now, without resolving.
@@ -31,7 +31,7 @@ extension NativeSwiftDocumentSession {
     defer { stateLock.unlock() }
     return NativeSwiftProbeValues(
       floats: state.walk.tables.floats, integers: state.walk.tables.integers,
-      texts: state.walk.tables.texts, colors: state.walk.tables.colors)
+      texts: state.walk.tables.texts.allTexts, colors: state.walk.tables.colors)
   }
 
   /// The long at `id` for conformance state probes: a host's, over the document's `LongConstant`.

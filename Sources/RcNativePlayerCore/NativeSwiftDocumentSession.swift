@@ -54,7 +54,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     state = FrameState(
       walk: WalkState(
         tables: ValueTables(
-          floats: floats, integers: integers, colors: document.colors, texts: document.texts,
+          floats: floats, integers: integers, colors: document.colors,
+          texts: NativeSwiftTextTable(constants: document.texts),
           matrices: document.loadedMatrixValues),
         claimedSystemIDs: claimed),
       publishedComponentValues: Array(repeating: nil, count: document.componentValues.count),

@@ -368,7 +368,7 @@ extension NativeSwiftDocumentSession {
     var colors: [Int: UInt32]
     /// Current text by id; each resolution resets it to the document's plus `textOverrides`
     /// (`RcPlayerState.beginFrame`).
-    var texts: [Int: String]
+    var texts: NativeSwiftTextTable
     /// Each `MatrixExpression` step's 4x4 value, as the last walk evaluated it (Kotlin
     /// `matrixValues`).
     var matrices: [Int: [Float]]
@@ -399,5 +399,53 @@ extension NativeSwiftDocumentSession {
       tables.texts[valueID] = text
       if matrix != nil || !tables.matrices.isEmpty { tables.matrices[valueID] = matrix }
     }
+  }
+}
+
+/// Texts by id: the document's constants under the texts written since. A copy of the state
+/// copies only the written texts, so a frame costs nothing per constant.
+struct NativeSwiftTextTable: Equatable, Sendable {
+  /// The document's text constants, never written.
+  private let constants: [Int: String]
+  /// Each written text that differs from its constant; nil where a write removed the text.
+  private var written: [Int: String?] = [:]
+
+  init(constants: [Int: String]) {
+    self.constants = constants
+  }
+
+  /// The text at `textID`; writing its constant back, code unit for code unit, drops the write.
+  subscript(textID: Int) -> String? {
+    get {
+      switch written[textID] {
+      case .some(let text): text
+      case .none: constants[textID]
+      }
+    }
+    set {
+      let isTheConstant =
+        switch (newValue, constants[textID]) {
+        case (.none, .none): true
+        case (.some(let text), .some(let constant)):
+          NativeSwiftKotlinEquality.sameCodeUnits(text, constant)
+        default: false
+        }
+      if isTheConstant {
+        written.removeValue(forKey: textID)
+      } else {
+        written.updateValue(newValue, forKey: textID)
+      }
+    }
+  }
+
+  /// Every text, as one dictionary. O(constants + written)
+  var allTexts: [Int: String] {
+    written.reduce(into: constants) { texts, write in texts[write.key] = write.value }
+  }
+}
+
+extension NativeSwiftTextTable: ExpressibleByDictionaryLiteral {
+  init(dictionaryLiteral constants: (Int, String)...) {
+    self.init(constants: Dictionary(uniqueKeysWithValues: constants))
   }
 }

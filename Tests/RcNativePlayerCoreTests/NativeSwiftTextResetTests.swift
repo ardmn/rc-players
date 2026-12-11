@@ -24,6 +24,29 @@ import Testing
   /// Enough frames for a text that is not reset to grow visibly.
   private static let frameCount = 3
 
+  /// A text written back to its constant, code unit for code unit, leaves the table as unwritten,
+  /// so a frame that resets its texts copies none of the constants.
+  @Test func writingAConstantBackLeavesTheTableAsUnwritten() {
+    let unwritten: NativeSwiftTextTable = [Self.mergedID: Self.documentPrefix]
+    var restored = unwritten
+
+    restored[Self.mergedID] = Self.hostPrefix
+    restored[Self.mergedID] = Self.documentPrefix
+
+    #expect(restored == unwritten)
+  }
+
+  /// A text in another Unicode form than its constant stays written, as Kotlin's `String.equals`
+  /// tells them apart.
+  @Test func aConstantInAnotherUnicodeFormStaysWritten() {
+    var table: NativeSwiftTextTable = [Self.mergedID: UnicodeForms.composedEAcute]
+
+    table[Self.mergedID] = UnicodeForms.decomposedEAcute
+
+    #expect(
+      Array(table[Self.mergedID]?.utf16 ?? "".utf16) == Array(UnicodeForms.decomposedEAcute.utf16))
+  }
+
   /// After a host writes the merged text by name, each frame appends once to the host's text.
   @Test func aHostTextWriteIsTheStartOfEveryFrame() throws {
     let session = try Self.session()
