@@ -36,15 +36,14 @@ extension NativeSwiftDocumentSession {
       (self.effects, self.snapshot, self.isStill) = (effects, snapshot, isStill)
     }
 
-    /// This frame's snapshot when nothing a frame reads `changed` since it: at its instant and
-    /// clock with every one of `bindings` at its size, or, while `stillAt`, at its measurements.
+    /// This frame's snapshot, for a session where nothing a frame reads changed since it: at its
+    /// instant and clock with every one of `bindings` at its size, or, while `stillAt`, at its
+    /// measurements.
     func reusableSnapshot(
-      changed: ChangesSinceFrame, timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+      timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
       measuredComponents: [Int: NativeSwiftMeasuredSize], bindings: [ParsedComponentValue],
       stillAt: () -> Bool
     ) -> NativeSwiftDocumentSnapshot? {
-      guard changed.isEmpty else { return nil }
-
       let showsItAgain =
         if end.frameTimeSeconds == timeSeconds, end.frameWallClock == wallClock {
           bindings.allSatisfy { binding in
@@ -56,19 +55,6 @@ extension NativeSwiftDocumentSession {
           isStill && measuredComponents == self.measuredComponents && stillAt()
         }
       return showsItAgain ? snapshot : nil
-    }
-  }
-
-  /// What changed since a frame: whether anything a frame reads, and the ids a host wrote,
-  /// whatever the values, which a repeat of the frame's instant replays onto its start.
-  struct ChangesSinceFrame {
-    private(set) var isEmpty = true
-    private(set) var valueIDs: Set<Int> = []
-
-    /// Records a change that wrote `valueIDs`.
-    mutating func record(writing valueIDs: some Sequence<Int> = EmptyCollection()) {
-      isEmpty = false
-      self.valueIDs.formUnion(valueIDs)
     }
   }
 
@@ -224,18 +210,6 @@ extension NativeSwiftDocumentSession {
       let floatArrayOverride: [Float]?
       /// Whether the id is in each id set `forEachRecord` visits, in its order.
       let records: [Bool]
-    }
-
-    /// `start` with what this state holds at `valueIDs` and in the host's settings: a frame's
-    /// start with the host's writes since the frame, an equal value counting like any other.
-    func replaying(_ valueIDs: Set<Int>, onto start: WalkState) -> WalkState {
-      var state = start
-      for valueID in valueIDs { state.store(slice(at: valueID), at: valueID) }
-      state.hostDensity = hostDensity
-      state.hostFontScale = hostFontScale
-      state.requestedTheme = requestedTheme
-      state.scrollSettles = scrollSettles
-      return state
     }
   }
 

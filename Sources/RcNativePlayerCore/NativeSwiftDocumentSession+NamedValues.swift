@@ -88,14 +88,24 @@ extension NativeSwiftDocumentSession {
   /// Writes a host's or a carried value into `variable`, once the declarations accept it.
   private func write(_ value: NativeSwiftNamedValue, to variable: ParsedNamedVariable) -> Bool {
     guard NativeSwiftNamedVariableDeclarations.accepts(value, by: variable) else { return false }
-    let variableID = variable.id
-    // `RcPlayerState.setNamedValue`: holds until the document writes it; claims a system id.
+
+    let hostValue =
+      if case .text(let text) = value {
+        NativeSwiftNamedValue.text(Self.nativeHostString(text))
+      } else { value }
+    writeAsHost { store(hostValue, at: variable.id) }
+    invalidateResolution()
+    return true
+  }
+
+  /// `RcPlayerState.setNamedValue`: holds until the document writes it; claims a system id.
+  private func store(_ value: NativeSwiftNamedValue, at variableID: Int) {
     switch value {
     case .float(let float):
       setFloat(variableID, float)
       state.walk.writtenFloatIDs.insert(variableID)
     case .text(let text):
-      setText(variableID, Self.nativeHostString(text))
+      setText(variableID, text)
       state.walk.hostTextIDs.insert(variableID)
     case .color(let argb):
       state.walk.tables.colors[variableID] = argb
@@ -117,8 +127,6 @@ extension NativeSwiftDocumentSession {
     case .floatArray(let array):
       state.walk.floatArrayOverrides[variableID] = array
     }
-    invalidateResolution(writing: [variableID])
-    return true
   }
 
   /// The authoring API addresses user values without the wire format's `USER:` prefix. Keep the
@@ -134,9 +142,11 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard value.isFinite else { return false }
-    setFloat(id, value)
-    state.walk.writtenFloatIDs.insert(id)
-    invalidateResolution(writing: [id])
+    writeAsHost {
+      setFloat(id, value)
+      state.walk.writtenFloatIDs.insert(id)
+    }
+    invalidateResolution()
     return true
   }
 
@@ -177,7 +187,16 @@ extension NativeSwiftDocumentSession {
   public func clearNamedValue(_ name: String) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let variable = namedVariable(for: name) else { return false }
+    guard let variable = namedVariable(for: name), writeAsHost({ clear(variable) }) else {
+      return false
+    }
+
+    invalidateResolution()
+    return true
+  }
+
+  /// Gives `variable` back the document's value; returns whether its type is one a host writes.
+  private func clear(_ variable: ParsedNamedVariable) -> Bool {
     let variableID = variable.id
     switch variable.type {
     case NativeSwiftNamedVariableType.float, NativeSwiftNamedVariableType.int:
@@ -209,7 +228,6 @@ extension NativeSwiftDocumentSession {
     default:
       return false
     }
-    invalidateResolution(writing: [variableID])
     return true
   }
 
@@ -234,9 +252,12 @@ extension NativeSwiftDocumentSession {
         $0.type == propertyID && $0.dataType == NativeSwiftCustomPropertyType.textReturn
       })
     else { return false }
-    setText(property.valueBits, Self.nativeHostString(value))
-    state.walk.hostTextIDs.insert(property.valueBits)
-    invalidateResolution(writing: [property.valueBits])
+    let text = Self.nativeHostString(value)
+    writeAsHost {
+      setText(property.valueBits, text)
+      state.walk.hostTextIDs.insert(property.valueBits)
+    }
+    invalidateResolution()
     return true
   }
 
@@ -250,9 +271,11 @@ extension NativeSwiftDocumentSession {
       let targetID = NativeSwiftFloatExpression.referenceID(
         UInt32(bitPattern: Int32(property.valueBits)))
     else { return false }
-    setFloat(targetID, value)
-    state.walk.writtenFloatIDs.insert(targetID)
-    invalidateResolution(writing: [targetID])
+    writeAsHost {
+      setFloat(targetID, value)
+      state.walk.writtenFloatIDs.insert(targetID)
+    }
+    invalidateResolution()
     return true
   }
 }

@@ -76,8 +76,8 @@ extension NativeSwiftDocumentSession {
     for handler in document.eventHandlers where handler.type == type && handler.filter == metadata {
       var wroteData = false
       for (id, value) in zip(handler.dataIDs, data) where id != 0 && value.isFinite {
-        invalidateResolution(writing: [id])
-        overrideFloat(id, value)
+        invalidateResolution()
+        writeAsHost { overrideFloat(id, value) }
         wroteData = true
       }
       // Re-derive dependent values so the condition reads them.
@@ -99,41 +99,49 @@ extension NativeSwiftDocumentSession {
   func execute(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
     // A sequence can mutate state before a later expression fails. Invalidate before executing the
     // first action so an error cannot leave a stale static snapshot cached over that mutation.
-    invalidateResolution(writing: actions.compactMap { $0.output?.valueID })
-    return try run(actions)
+    invalidateResolution()
+    return try run(actions, writesAsHost: true)
   }
 
   /// `execute` without invalidating the resolution: a `RUN_ACTION` step runs inside one. Without
   /// `resolveAnimatedValues` an expression gives the value its animation last eased to; without
-  /// `producesEffects` the value actions alone run, before any effect is built.
+  /// `producesEffects` the value actions alone run, before any effect is built. `writesAsHost`
+  /// stores each value as a host's write between frames (`writeAsHost`).
   func run(
-    _ actions: [ParsedAction], resolveAnimatedValues: Bool = true, producesEffects: Bool = true
+    _ actions: [ParsedAction], resolveAnimatedValues: Bool = true, producesEffects: Bool = true,
+    writesAsHost: Bool = false
   ) throws -> [NativeSwiftEvent] {
+    func store(_ write: () -> Void) {
+      if writesAsHost { writeAsHost(write) } else { write() }
+    }
     var events: [NativeSwiftEvent] = []
     for action in actions where producesEffects || !action.isEffect {
       switch action {
       case .integerExpression(let targetID, let expressionID):
         if let expression = document.integerExpressions[expressionID] {
-          overrideInteger(targetID, try evaluateInteger(expression))
+          let value = try evaluateInteger(expression)
+          store { overrideInteger(targetID, value) }
         } else if let value = state.walk.tables.integers[expressionID] {
-          overrideInteger(targetID, value)
+          store { overrideInteger(targetID, value) }
         }
       case .floatExpression(let targetID, let expressionID):
         // The id's last declared expression, animated at the last resolution's time
         // (Kotlin's `floatExpressions`).
         guard let expression = document.floatExpressions[expressionID] else { continue }
-        overrideFloat(
-          targetID, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
+        let value = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
+        store { overrideFloat(targetID, value) }
       case .integerValue(let targetID, let value):
-        overrideInteger(targetID, value)
+        store { overrideInteger(targetID, value) }
       case .floatValue(let targetID, let value):
         let resolved = NativeSwiftFloatExpression.resolve(value, values: state.walk.tables.floats)
-        if resolved.isFinite { overrideFloat(targetID, resolved) }
+        if resolved.isFinite { store { overrideFloat(targetID, resolved) } }
       case .textValue(let targetID, let textID):
         if let text = currentText(textID) {
-          setText(targetID, text)
-          // A document write: the id is no longer the host's, even when it copies a host string.
-          state.walk.hostTextIDs.remove(targetID)
+          store {
+            setText(targetID, text)
+            // A document write: the id is no longer the host's, even when it copies a host string.
+            state.walk.hostTextIDs.remove(targetID)
+          }
         }
       case .hostAction(let id):
         events.append(.action(id: id))

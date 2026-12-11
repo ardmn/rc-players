@@ -17,7 +17,7 @@ extension NativeSwiftDocumentSession {
         kind: .probe)
     }
     // The pass changed retained state, so the accepted frame is stale.
-    changesSinceAcceptedFrame.record()
+    changedSinceAcceptedFrame = true
     return NativeSwiftProbeValues(
       floats: state.walk.tables.floats, integers: state.walk.tables.integers,
       texts: state.walk.tables.texts, colors: state.walk.tables.colors)

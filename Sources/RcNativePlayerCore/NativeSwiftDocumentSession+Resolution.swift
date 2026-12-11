@@ -210,10 +210,31 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Called after any write the steps read (host, action, theme, density): the last resolution
-  /// and the accepted frame are stale. `valueIDs` are the ids written, which a repeat replays.
-  func invalidateResolution(writing valueIDs: some Sequence<Int> = EmptyCollection()) {
-    changesSinceAcceptedFrame.record(writing: valueIDs)
+  /// and the accepted frame are stale.
+  func invalidateResolution() {
+    changedSinceAcceptedFrame = true
     state.resolvedFrameTime = nil
+  }
+
+  /// Runs `write`, a host's write between frames, on the live state and then on the state a repeat
+  /// of the accepted instant starts from, so the repeat shows it as the next frame would. `write`
+  /// stores values it was given; the live state's result is returned.
+  @discardableResult
+  func writeAsHost<Written>(_ write: () -> Written) -> Written {
+    let written = write()
+    writeToRepeatStart { _ = write() }
+    return written
+  }
+
+  /// Runs `write` on the state a repeat of the accepted instant starts from, if there is one.
+  func writeToRepeatStart(_ write: () -> Void) {
+    guard var repeatStart = pendingRepeatStart else { return }
+
+    pendingRepeatStart = nil
+    swap(&state, &repeatStart)
+    write()
+    swap(&state, &repeatStart)
+    pendingRepeatStart = repeatStart
   }
 
   /// For a conformance read: reuses the last wall clock and measurements so the read does not
@@ -226,7 +247,7 @@ extension NativeSwiftDocumentSession {
         timeSeconds: timeSeconds, wallClock: state.frameWallClock,
         measuredComponents: measuredComponents)
     }
-    changesSinceAcceptedFrame.record()
+    changedSinceAcceptedFrame = true
   }
 
   /// `RcPlayerState.beginFrame`: `texts` becomes the document's with `textOverrides` applied, by
@@ -636,7 +657,7 @@ extension NativeSwiftDocumentSession {
         }
       }
     }
-    changesSinceAcceptedFrame.record()
+    changedSinceAcceptedFrame = true
     return true
   }
 

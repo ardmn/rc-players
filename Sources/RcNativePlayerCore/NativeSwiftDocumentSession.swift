@@ -23,8 +23,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   let recordedIntegers: [Int: Int]
   /// The frame the host shows; only `publish` sets it.
   var acceptedFrame: AcceptedFrame?
-  /// What changed since `acceptedFrame`; `publish` starts it empty.
-  var changesSinceAcceptedFrame = ChangesSinceFrame()
+  /// The state a repeat of the accepted frame's instant starts from: the frame's start with every
+  /// host write since (`writeAsHost`); nil while a frame resolves.
+  var pendingRepeatStart: FrameState?
+  /// Whether anything a frame reads changed since `acceptedFrame`; `publish` clears it.
+  var changedSinceAcceptedFrame = false
   /// The `RUN_ACTION` state of the frame walk or paint pass running now; nil outside one, where
   /// `RUN_ACTION` does not run.
   var frameActions: FrameActions?
@@ -173,7 +176,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     recordedIntegers = other.recordedIntegers
     state = other.state
     acceptedFrame = other.acceptedFrame
-    changesSinceAcceptedFrame = other.changesSinceAcceptedFrame
+    pendingRepeatStart = other.pendingRepeatStart
+    changedSinceAcceptedFrame = other.changedSinceAcceptedFrame
     synthesizedSoundCount = other.synthesizedSoundCount
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
   }
@@ -226,10 +230,12 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   public func setHostDensity(_ density: Float, fontScale: Float = 1) {
     stateLock.lock()
     defer { stateLock.unlock() }
-    if density.isFinite, density > 0 { state.walk.hostDensity = density }
-    if fontScale.isFinite, fontScale > 0 { state.walk.hostFontScale = fontScale }
-    // Published now (`RcPlayerState.setHostDensity`) so input before the next frame sees it.
-    loadHostDensity()
+    writeAsHost {
+      if density.isFinite, density > 0 { state.walk.hostDensity = density }
+      if fontScale.isFinite, fontScale > 0 { state.walk.hostFontScale = fontScale }
+      // Published now (`RcPlayerState.setHostDensity`) so input before the next frame sees it.
+      loadHostDensity()
+    }
     invalidateResolution()
   }
 
@@ -242,8 +248,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   public func setFirstPaintTime(_ seconds: TimeInterval) {
     stateLock.lock()
     defer { stateLock.unlock() }
-    state.firstPaintSeconds = seconds
-    changesSinceAcceptedFrame.record()
+    writeAsHost { state.firstPaintSeconds = seconds }
+    changedSinceAcceptedFrame = true
   }
 
   /// Seconds since the first paint; the first snapshot latches it.
@@ -260,8 +266,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard state.visibilityTracker.animationsEnabled != enabled else { return }
-    state.visibilityTracker.animationsEnabled = enabled
-    changesSinceAcceptedFrame.record()
+    writeAsHost { state.visibilityTracker.animationsEnabled = enabled }
+    changedSinceAcceptedFrame = true
   }
 
   /// The theme the host is showing: `NativeSwiftTheme.dark`, `.light` or `.unspecified`.
@@ -271,7 +277,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   public func setRequestedTheme(_ theme: Int) {
     stateLock.lock()
     defer { stateLock.unlock() }
-    state.walk.requestedTheme = theme
+    writeAsHost { state.walk.requestedTheme = theme }
     invalidateResolution()
   }
 
@@ -291,42 +297,37 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     defer { stateLock.unlock() }
     // A measurement is a frame input, as the measured sizes are: only a moved value is a write.
     let layoutWrites = scrollExtentWrites { measuredComponents[$0]?.scroll }
-    let movedLayoutIDs = layoutWrites.filter {
+    let layoutMoved = layoutWrites.contains {
       state.walk.tables.floats[$0.key]?.bitPattern != $0.value.bitPattern
     }
-    _ = loadLayoutFloats(layoutWrites)
-    if !movedLayoutIDs.isEmpty { invalidateResolution(writing: movedLayoutIDs.keys) }
+    writeAsHost { _ = loadLayoutFloats(layoutWrites) }
+    if layoutMoved { invalidateResolution() }
     if advanceScrollSettles(to: timeSeconds) {
       invalidateResolution()
     }
-    if let reused = acceptedFrame?.reusableSnapshot(
-      changed: changesSinceAcceptedFrame, timeSeconds: timeSeconds, wallClock: wallClock,
-      measuredComponents: measuredComponents,
-      bindings: document.componentValues,
-      stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })
+    if !changedSinceAcceptedFrame,
+      let reused = acceptedFrame?.reusableSnapshot(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+        bindings: document.componentValues,
+        stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })
     {
       return reused
     }
     // A throw gives back the state and counts the frame had before it: nothing is accepted.
-    let (savedState, savedSoundCount, savedChanges) =
-      (state, synthesizedSoundCount, changesSinceAcceptedFrame)
+    let saved = (state, synthesizedSoundCount, changedSinceAcceptedFrame, pendingRepeatStart)
+    // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
+    // its start with the host's writes since, so it steps nothing twice.
+    let repeatStart = acceptedFrame?.end.frameTimeSeconds == timeSeconds ? pendingRepeatStart : nil
+    pendingRepeatStart = nil
     do {
-      // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
-      // its start with the host's changes since and its particles, so it steps nothing twice.
-      let repeated = acceptedFrame.flatMap { $0.end.frameTimeSeconds == timeSeconds ? $0 : nil }
-      if let repeated {
-        let replayed = state.walk.replaying(
-          changesSinceAcceptedFrame.valueIDs, onto: repeated.start.walk)
-        state.walk = replayed
-      }
+      if let repeatStart { state = repeatStart }
       let frame = try acceptableFrame(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-        kind: repeated == nil ? .frame : .repeatedFrame)
+        kind: repeatStart == nil ? .frame : .repeatedFrame)
       publish(frame)
       return frame.snapshot
     } catch {
-      (state, synthesizedSoundCount, changesSinceAcceptedFrame) =
-        (savedState, savedSoundCount, savedChanges)
+      (state, synthesizedSoundCount, changedSinceAcceptedFrame, pendingRepeatStart) = saved
       throw error
     }
   }
@@ -335,7 +336,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// accepted, once its snapshot succeeded.
   private func publish(_ frame: AcceptedFrame) {
     acceptedFrame = frame
-    changesSinceAcceptedFrame = ChangesSinceFrame()
+    pendingRepeatStart = frame.start
+    changedSinceAcceptedFrame = false
     if let effects = frame.effects { pendingFrameEffects = effects }
   }
 
