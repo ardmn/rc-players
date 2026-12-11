@@ -49,6 +49,22 @@
       #expect(editor.text == Self.hostText)
     }
 
+    /// A host write is the document's text even when the single-line field cannot hold it, so the
+    /// field closes rather than show other text.
+    @Test func aHostWriteTheFieldCannotHoldClosesIt() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      let editor = try await startEditing(document, on: label)
+
+      #expect(await view.setString(textTheFieldCannotHold, for: Document.messageName))
+
+      try await waitUntil("the field closes and leaves its input") {
+        !editor.isFirstResponder && editor.superview == nil
+      }
+      #expect(!label.isHidden)
+    }
+
     @Test func theIdleElementOfAnInputWithoutALabelReadsItsText() async throws {
       let (_, window, document) = try await openEditable(data: Document.inputWithoutLabel())
       defer { window.isHidden = true }

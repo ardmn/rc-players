@@ -200,8 +200,6 @@
       case hostTurnsEditingOff
       /// A frame hides the input; the layout pass closes its editor.
       case inputIsHidden
-      /// A frame brings host text the single-line field cannot hold.
-      case hostTextTheFieldCannotHold
       case hostLoadsAnotherDocument
       case sceneEntersBackground
 
@@ -229,9 +227,6 @@
         try input(around: label(in: document)).isHidden = true
         document.setNeedsLayout()
         document.layoutIfNeeded()
-      case .hostTextTheFieldCannotHold:
-        try label(in: document).text = textTheFieldCannotHold
-        view.textEditor.documentDidUpdate()
       case .hostLoadsAnotherDocument:
         view.load(Document.named())
       case .sceneEntersBackground:
