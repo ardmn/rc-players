@@ -2201,7 +2201,14 @@ fn render_node(
                         false,
                         false,
                     );
-                    el = el.child(in_weighted_slot(item, child, true, weights_sum, snap));
+                    el = el.child(in_weighted_slot(
+                        item,
+                        child,
+                        true,
+                        *v_pos,
+                        weights_sum,
+                        snap,
+                    ));
                 }
                 el.into_any_element()
             }
@@ -2276,7 +2283,14 @@ fn render_node(
                         false,
                         false,
                     );
-                    el = el.child(in_weighted_slot(item, child, false, weights_sum, snap));
+                    el = el.child(in_weighted_slot(
+                        item,
+                        child,
+                        false,
+                        *h_pos,
+                        weights_sum,
+                        snap,
+                    ));
                 }
                 el.into_any_element()
             }
@@ -3614,12 +3628,13 @@ fn weights_sum(stack: &RcNode, horizontal: bool, snap: &RcFrameSnapshot) -> f32 
 }
 
 /// Puts a weighted child of a Row (Column) in a slot that takes its share of the free space
-/// (RowLayout.java:511). The slot stretches the child along the stack, so the child's padding and
-/// invisible wrapper sit inside the share.
+/// (RowLayout.java:511) and spans the stack's cross axis. The child stretches along the slot, so
+/// its padding and invisible wrapper sit inside the share, and keeps the stack's `cross_pos`.
 fn in_weighted_slot(
     item: AnyElement,
     child: &RcNode,
     horizontal: bool,
+    cross_pos: i32,
     weights_sum: f32,
     snap: &RcFrameSnapshot,
 ) -> AnyElement {
@@ -3631,13 +3646,16 @@ fn in_weighted_slot(
         return item;
     };
 
-    // A slot laid out across the stack's axis stretches its child along the stack.
+    // The slot's own axis is the stack's cross axis: it aligns the child there and stretches it
+    // along the stack.
     let slot = if horizontal {
         div().flex().flex_col()
     } else {
         div().flex().flex_row()
     };
-    slot.flex_grow(share)
+    apply_main_axis_alignment(slot, cross_pos)
+        .self_stretch()
+        .flex_grow(share)
         .flex_basis(px(0.0))
         .child(item)
         .into_any_element()

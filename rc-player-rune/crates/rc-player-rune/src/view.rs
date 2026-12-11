@@ -161,23 +161,34 @@ fn weights_sum(player: &RcPlayerState, stack: &RcNode, horizontal: bool) -> f32 
     )
 }
 
-/// Puts a weighted stack item in a slot that takes its share of the free space along the stack,
-/// so the item's padding and scroll sit inside the share (RowLayout.java:511); `horizontal` is the
-/// stack's axis.
+/// Puts a weighted stack item in a slot that takes its share of the free space along the stack
+/// (RowLayout.java:511) and spans the stack's cross axis. The item fills the slot along the stack,
+/// so its padding and scroll sit inside the share, and keeps the stack's `cross_pos`.
 fn grow_by_weight(
     player: &RcPlayerState,
     child: &RcNode,
     item: El,
     horizontal: bool,
+    cross_pos: i32,
     weights_sum: f32,
 ) -> El {
-    match child.weight_share(horizontal, weights_sum, |weight| {
+    let Some(share) = child.weight_share(horizontal, weights_sum, |weight| {
         player.store.resolve_word_finite(weight)
-    }) {
-        Some(share) if horizontal => el().grow(share).min_w(0.0).child(item.w_full()),
-        Some(share) => el().grow(share).min_h(0.0).child(item.h_full()),
-        None => item,
-    }
+    }) else {
+        return item;
+    };
+
+    // The slot's own axis is the stack's cross axis, where it aligns the item like the stack does.
+    let slot = if horizontal {
+        apply_col_alignment(col(), positioning::START, cross_pos)
+            .min_w(0.0)
+            .child(item.w_full())
+    } else {
+        apply_row_alignment(row(), cross_pos, positioning::TOP)
+            .min_h(0.0)
+            .child(item.h_full())
+    };
+    slot.grow(share).self_stretch()
 }
 
 fn render_node<S: HasRcPlayer>(
@@ -245,8 +256,14 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container =
-                        container.child(grow_by_weight(player, child, c, true, weights_sum));
+                    container = container.child(grow_by_weight(
+                        player,
+                        child,
+                        c,
+                        true,
+                        *v_pos,
+                        weights_sum,
+                    ));
                 }
             }
             container
@@ -265,8 +282,14 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container =
-                        container.child(grow_by_weight(player, child, c, false, weights_sum));
+                    container = container.child(grow_by_weight(
+                        player,
+                        child,
+                        c,
+                        false,
+                        *h_pos,
+                        weights_sum,
+                    ));
                 }
             }
             container
@@ -284,8 +307,14 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container =
-                        container.child(grow_by_weight(player, child, c, true, FLOW_WEIGHTS_SUM));
+                    container = container.child(grow_by_weight(
+                        player,
+                        child,
+                        c,
+                        true,
+                        *v_pos,
+                        FLOW_WEIGHTS_SUM,
+                    ));
                 }
             }
             container
