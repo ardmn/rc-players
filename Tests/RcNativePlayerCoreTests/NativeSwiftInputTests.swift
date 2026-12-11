@@ -20,10 +20,8 @@ import Testing
     (.inputFlags, Attribute.Flag.singleLine),
   ]
 
-  /// A text input over `textID` whose CoreText is `boundLabelID`, then a mirror CoreText reading
-  /// `textID` merged with a suffix (`derivedText`) or `textID` itself. With `copiesText`, a
-  /// RUN_ACTION copies `textID` into `copiedTextID` on every frame. With `mergedHalf`, a text merge
-  /// writes two copies of it into `textID`.
+  /// A text input over `textID` (CoreText `boundLabelID`) and a mirror of it with a suffix;
+  /// `copiesText` and `mergedHalf` add a per-frame copy of it and a merge writing it.
   private func openTextInput(
     attributes: [(Attribute, Int)] = editableTextDefaults, initialText: String? = "initial",
     computed: Bool = false, nestedField: Bool = false, namedText: String? = nil,

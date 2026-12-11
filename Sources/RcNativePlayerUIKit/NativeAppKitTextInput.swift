@@ -525,10 +525,10 @@
 
     override func accessibilityValue() -> Any? {
       let owner = self.owner
-      let value: String? = MainActor.assumeIsolated {
+      let text: String? = MainActor.assumeIsolated {
         owner.flatMap { $0.textInputs?.value(ofInput: $0.node.componentID) }
       }
-      return value
+      return text
     }
 
     /// An `NSAccessibilityElement` reports disabled by default; this one reports its semantics'.
