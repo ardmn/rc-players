@@ -381,7 +381,8 @@ extension NativeSwiftDocumentSession {
 
   /// Runs `RUN_ACTION` `index` while `frameActions` exists. A rerun in the same walk starts from
   /// the values before the first run, as AndroidX runs it once a paint; only the run in wire order
-  /// adds effects, so they come in document order; a run that throws leaves no writes.
+  /// adds effects, so they come in document order. A run that throws gives its targets and the
+  /// scroll settles back; texts `currentText` recomputed for it keep their new values.
   private func runFrameAction(
     at index: Int, _ actions: [ParsedAction], of step: ParsedResolutionStep,
     resolveAnimatedValues: Bool, producesEffects: Bool
