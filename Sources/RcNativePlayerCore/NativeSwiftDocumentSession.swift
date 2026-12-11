@@ -35,7 +35,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var pendingFrameEffects: [NativeSwiftEvent] = []
   /// How many sound payloads `synthesized` has made from a tone's parameters since the document
   /// opened, in frames this session accepted or actions it ran.
-  @_spi(Conformance) public internal(set) var synthesizedSoundCount = 0
+  var synthesizedSounds = 0
   /// How many snapshots this session built while it had `componentSizePaintIDs`.
   private var componentPaintSnapshotVersion: UInt64 = 0
 
@@ -178,7 +178,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     acceptedFrame = other.acceptedFrame
     pendingRepeatStart = other.pendingRepeatStart
     changedSinceAcceptedFrame = other.changedSinceAcceptedFrame
-    synthesizedSoundCount = other.synthesizedSoundCount
+    synthesizedSounds = other.synthesizedSounds
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
   }
 
@@ -199,6 +199,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       (state, changedSinceAcceptedFrame) = saved
       throw error
     }
+  }
+
+  /// `synthesizedSounds`, read under the lock that serialises the frames that count them.
+  @_spi(Conformance) public var synthesizedSoundCount: Int {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return synthesizedSounds
   }
 
   /// A session with this one's state, sharing nothing mutable.

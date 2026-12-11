@@ -116,7 +116,7 @@ extension NativeSwiftDocumentSession {
       case .tone(let soundID, let tone):
         guard let toneAudio = NativeSwiftToneSynthesizer.synthesize(tone) else { return nil }
 
-        synthesizedSoundCount += 1
+        synthesizedSounds += 1
         return .playSound(id: soundID, data: toneAudio)
       }
     }
