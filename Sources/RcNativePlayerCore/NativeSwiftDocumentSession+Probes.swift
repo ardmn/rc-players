@@ -2,9 +2,10 @@ import Foundation
 
 // Read-only value probes for the conformance lane.
 extension NativeSwiftDocumentSession {
-  /// Every value after one pass at `timeSeconds` from what the last pass left, as the Kotlin
-  /// player resolves a pass; after a `snapshot` at the same time it is a second pass. A probe is
-  /// no frame: it runs no `RUN_ACTION`, impulse or frame effect, and a throw changes nothing.
+  /// Every value after a frame's walk at `timeSeconds` from what the last walk left, a canvas's
+  /// forward reads settled as a frame settles them; after a `snapshot` at the same time it is a
+  /// second walk. A probe is no frame: it runs no `RUN_ACTION`, impulse or frame effect, and a
+  /// throw changes nothing.
   @_spi(Conformance) public func probeValues(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock? = nil
   ) throws -> NativeSwiftProbeValues {
