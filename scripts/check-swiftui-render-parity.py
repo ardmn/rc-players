@@ -54,7 +54,8 @@ COVERAGE_TOLERANCE = 0.05
 
 REFERENCE_LANE = "apple-swiftui-ios"
 MACOS_REFERENCE_LANE = "apple-swiftui-macos"
-LANES = [MACOS_REFERENCE_LANE, "native-uikit", "native-appkit", "view", "cmp-jvm"]
+VIEW_LANE, CMP_JVM_LANE = "view", "cmp-jvm"
+LANES = [MACOS_REFERENCE_LANE, "native-uikit", "native-appkit", VIEW_LANE, CMP_JVM_LANE]
 # Where the tests write each fixture's bytes and its manifest entry.
 INPUT = "input"
 MANIFEST = "manifest.json"
@@ -67,6 +68,11 @@ PARITY_OUTPUT = "RC_SWIFTUI_PARITY_OUTPUT"
 # The manifest entry fields the Swift parity tests write per fixture: pixel size and pixels per point.
 ID, WIDTH, HEIGHT, DENSITY = "id", "width", "height", "density"
 GRADLE_RERUN_TESTS = ["--rerun", "--tests"]
+# The action that runs the tests, for both `swift` and `xcodebuild`.
+TEST = "test"
+# The subcommands, and the arguments `compare` and `sheet` share.
+RUN, COMPARE, SHEET, SELFTEST = "run", "compare", "sheet", "selftest"
+DIRECTORY, LANES_ARGUMENT = "directory", "lanes"
 
 
 # What a lane writes instead of a capture when its renderer fails.
@@ -317,14 +323,14 @@ def run(output: Path, simulator: str | None) -> int:
     native = {NATIVE_ONLY: "1", PARITY_OUTPUT: str(output)}
     ok = run_step(
         "macOS: author fixtures, SwiftUI and AppKit",
-        ["swift", "test", "--filter", "SwiftUILayoutParityTests"],
+        ["swift", TEST, "--filter", "SwiftUILayoutParityTests"],
         native,
     )
     if simulator:
         ok &= run_step(
             "iOS simulator: SwiftUI reference and UIKit",
             [
-                "xcodebuild", "test", "-quiet", "-scheme", "RcComposePlayer-Package",
+                "xcodebuild", TEST, "-quiet", "-scheme", "RcComposePlayer-Package",
                 "-destination", f"platform=iOS Simulator,id={simulator}",
                 "-derivedDataPath", str(REPO / "build" / "swiftui-parity-ios"),
                 "-only-testing:RcCreationSwiftUIParityTests/SwiftUILayoutParityTests",
@@ -339,12 +345,12 @@ def run(output: Path, simulator: str | None) -> int:
         "AndroidX View",
         [gradle, ":third-party-rc-embedded-player:testDebugUnitTest", *GRADLE_RERUN_TESTS,
          "*RcViewPlayerRenderHarness*",
-         f"-Prc.embedded.input={inputs}", f"-Prc.view.output={output / 'view'}"],
+         f"-Prc.embedded.input={inputs}", f"-Prc.view.output={output / VIEW_LANE}"],
     )
     ok &= run_step(
         "CMP JVM",
         [gradle, ":rc-player-compose:jvmTest", *GRADLE_RERUN_TESTS, "*RcCmpRenderHarness*",
-         f"-Prc.cmp.input={inputs}", f"-Prc.cmp.output={output / 'cmp-jvm'}"],
+         f"-Prc.cmp.input={inputs}", f"-Prc.cmp.output={output / CMP_JVM_LANE}"],
     )
     lanes = [lane for lane in LANES if (output / lane).is_dir()]
     reference = REFERENCE_LANE if (output / REFERENCE_LANE).is_dir() else MACOS_REFERENCE_LANE
@@ -363,8 +369,8 @@ def run(output: Path, simulator: str | None) -> int:
 def selftest() -> int:
     """The comparator must fail each broken capture, not only pass a good one."""
     side, point_width = 20, 10.0
-    # The lane under test, and the one case it must pass.
-    tested, matching = "lane", "matching"
+    # The lane under test, the one case it must pass, and the case whose renderer fails.
+    tested, matching, renderer_error = "lane", "matching", "error"
 
     def square(alpha: int = FULL, stray: bool = False) -> Image:
         pixels = bytearray(side * side * 4)
@@ -379,7 +385,7 @@ def selftest() -> int:
         root = Path(temporary)
         (root / INPUT).mkdir()
         cases = {matching: square(), "translucent": square(alpha=128), "stray": square(stray=True),
-                 "missing": None, "error": None}
+                 "missing": None, renderer_error: None}
         entries = [{ID: name, WIDTH: side, HEIGHT: side, DENSITY: side / point_width}
                    for name in cases]
         (root / INPUT / MANIFEST).write_text(json.dumps(entries))
@@ -389,7 +395,7 @@ def selftest() -> int:
             write_png(capture(root, REFERENCE_LANE, name), square())
             if image is not None:
                 write_png(capture(root, tested, name), image)
-        capture(root, tested, "error", ERROR_SUFFIX).write_text("unknown operation")
+        capture(root, tested, renderer_error, ERROR_SUFFIX).write_text("unknown operation")
         results = compare(root, REFERENCE_LANE, [tested])
     failures = [name for name, row in results.items() if (row[tested] == "ok") != (name == matching)]
     for name, row in results.items():
@@ -404,27 +410,27 @@ def selftest() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    run_parser = commands.add_parser("run")
+    run_parser = commands.add_parser(RUN)
     run_parser.add_argument("--output", type=Path)
     run_parser.add_argument("--simulator", help="UDID of a booted iOS simulator for the reference")
-    compare_parser = commands.add_parser("compare")
-    compare_parser.add_argument("directory", type=Path)
+    compare_parser = commands.add_parser(COMPARE)
+    compare_parser.add_argument(DIRECTORY, type=Path)
     compare_parser.add_argument("--reference", default=REFERENCE_LANE)
-    compare_parser.add_argument("lanes", nargs="*")
-    sheet_parser = commands.add_parser("sheet")
-    sheet_parser.add_argument("directory", type=Path)
+    compare_parser.add_argument(LANES_ARGUMENT, nargs="*")
+    sheet_parser = commands.add_parser(SHEET)
+    sheet_parser.add_argument(DIRECTORY, type=Path)
     sheet_parser.add_argument("output", type=Path)
-    sheet_parser.add_argument("lanes", nargs="*")
-    commands.add_parser("selftest")
+    sheet_parser.add_argument(LANES_ARGUMENT, nargs="*")
+    commands.add_parser(SELFTEST)
     arguments = parser.parse_args()
 
-    if arguments.command == "selftest":
+    if arguments.command == SELFTEST:
         return selftest()
-    if arguments.command == "run":
+    if arguments.command == RUN:
         output = arguments.output or Path(tempfile.mkdtemp(prefix="rc-swiftui-parity-"))
         print(f"captures: {output}")
         return run(output, arguments.simulator)
-    if arguments.command == "sheet":
+    if arguments.command == SHEET:
         sheet(arguments.directory, arguments.output, arguments.lanes or [REFERENCE_LANE, *LANES])
         return 0
     lanes = arguments.lanes or [lane for lane in LANES if (arguments.directory / lane).is_dir()]
