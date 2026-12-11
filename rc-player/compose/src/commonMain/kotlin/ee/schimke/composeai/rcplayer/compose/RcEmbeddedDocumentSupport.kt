@@ -9,13 +9,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperationProfile
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 
-/**
- * Checks this document for a player configured with [embeddedDocuments], following the inline
- * embedded documents that player plays.
- *
- * A child loaded through the host's [RcDocumentResolver], or named by a URL text that changes
- * during playback, is only known then and is not checked.
- */
+/** Also checks inline children a player with [embeddedDocuments] plays; URL children are not. */
 @OptIn(ExperimentalRcPlayerApi::class, ExperimentalRcWireExtension::class)
 public fun RcDocument.composeSupportReport(
   profile: RcOperationProfile? = null,
@@ -58,10 +52,7 @@ public fun RcDocument.composeSupportReport(
   )
 
 /**
- * Finds the text inputs of the inline embedded documents a player plays, the way
- * [RenderEmbeddedDoc] plays them: a `RcDocLayout` in a document at depth `d` plays its child when
- * `d < maxDepth`, the child is decoded with the player's [extensions], and a child that cannot be
- * prepared draws nothing.
+ * Mirrors [RenderEmbeddedDoc]: plays below `maxDepth`, decodes with [extensions], skips failures.
  */
 @OptIn(ExperimentalRcPlayerApi::class, ExperimentalRcWireExtension::class)
 internal class RcEmbeddedTextInputScan(
