@@ -386,7 +386,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private func frameEffects() throws -> [FrameEffect] {
     guard !document.frameEffects.isEmpty else { return [] }
 
-    return try run(document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
+    return try run(
+      document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action),
+      in: .wireOrder(.frame))
   }
 
   /// The public snapshot of the frame resolved at `timeSeconds`.

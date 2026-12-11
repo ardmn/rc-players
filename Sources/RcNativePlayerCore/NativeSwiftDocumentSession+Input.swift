@@ -101,10 +101,7 @@ extension NativeSwiftDocumentSession {
 
   /// `execute` with each tone's synthesis left to the caller.
   func executeKeepingTones(_ actions: [ParsedAction]) throws -> [FrameEffect] {
-    // A sequence can mutate state before a later expression fails. Invalidate before executing the
-    // first action so an error cannot leave the accepted frame reused over that mutation.
-    invalidateResolution()
-    return try run(actions, writesAsHost: true)
+    try run(actions, in: .hostCall)
   }
 
   /// `effects` as events, each tone synthesised now; a tone too long for a payload is dropped.
@@ -121,23 +118,19 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// `execute` without invalidating the resolution: a `RUN_ACTION` step runs inside one. A tone
-  /// is returned unsynthesised, for its frame to synthesise once accepted.
-  ///
-  /// - Parameters:
-  ///   - resolveAnimatedValues: off, an expression gives the value its animation last eased to.
-  ///   - producesEffects: off, the value actions alone run, before any effect is built.
-  ///   - writesAsHost: each value is stored as a host's write between frames (`writeAsHost`), else
-  ///     on the live state alone.
-  func run(
-    _ actions: [ParsedAction], resolveAnimatedValues: Bool = true, producesEffects: Bool = true,
-    writesAsHost: Bool = false
-  ) throws -> [FrameEffect] {
+  /// Runs `actions` as `mode` says: a host call stores each value as a host's write
+  /// (`writeAsHost`), a walk on its state alone, and only a mode producing effects builds them.
+  /// Without `resolvesAnimatedValues` an expression gives the value its animation last eased to. A
+  /// tone is returned unsynthesised, for its frame to synthesise once accepted.
+  func run(_ actions: [ParsedAction], in mode: CallMode) throws -> [FrameEffect] {
+    // A host call can change state (texts `currentText` recomputes) before a later action fails:
+    // the resolution is stale before the first action, so an error leaves no reused frame.
+    if mode.writesAsHost { invalidateResolution() }
     func store(_ write: HostWrite) {
-      if writesAsHost { writeAsHost(write) } else { apply(write, to: &state) }
+      if mode.writesAsHost { writeAsHost(write) } else { apply(write, to: &state) }
     }
     var effects: [FrameEffect] = []
-    for action in actions where producesEffects || !action.isEffect {
+    for action in actions where mode.producesEffects || !action.isEffect {
       switch action {
       case .integerExpression(let targetID, let expressionID):
         if let expression = document.integerExpressions[expressionID] {
@@ -150,7 +143,8 @@ extension NativeSwiftDocumentSession {
         // The id's last declared expression, animated at the last resolution's time
         // (Kotlin's `floatExpressions`).
         guard let expression = document.floatExpressions[expressionID] else { continue }
-        let float = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
+        let float = try evaluatedFloat(
+          expression, resolveAnimatedValues: mode.resolvesAnimatedValues)
         store(.actionFloat(float, at: targetID))
       case .integerValue(let targetID, let value):
         store(.actionInteger(value, at: targetID))

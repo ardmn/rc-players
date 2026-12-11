@@ -36,6 +36,32 @@ extension NativeSwiftDocumentSession {
     }
   }
 
+  /// How a step or an action list runs, which decides what it writes and produces.
+  enum CallMode: Equatable {
+    /// A host's call between frames (a tap, an event): its writes are the host's, logged for a
+    /// repeat, and it produces effects.
+    case hostCall
+    /// The wire-order walk of a walk of this kind: its writes go to the walk's state.
+    case wireOrder(WalkKind)
+    /// The settle walk before a walk of this kind: values only, no effects.
+    case settle(WalkKind)
+
+    var resolvesAnimatedValues: Bool {
+      switch self {
+      case .hostCall: true
+      case .wireOrder(let kind), .settle(let kind): kind.resolvesAnimatedValues
+      }
+    }
+    var producesEffects: Bool {
+      switch self {
+      case .hostCall: true
+      case .wireOrder(let kind): kind.producesEffects
+      case .settle: false
+      }
+    }
+    var writesAsHost: Bool { self == .hostCall }
+  }
+
   /// AndroidX `CoreDocument.paint` (eea249910d72 :2403-2489): the settle walk, then every step in
   /// wire order, drawing as it goes. It walks this session: a caller that must survive a throw
   /// saves its state.
@@ -71,10 +97,7 @@ extension NativeSwiftDocumentSession {
     let bindsComponentValues = !document.componentValues.isEmpty
     let mayWait = bindsComponentValues || document.floatExpressionsReadForward
     var stepFailedWaiting = false
-    // A frame drawing a canvas settles its forward reads; any other walk reads them as the walk
-    // before left them, as Kotlin's single pass does.
-    let settles = kind.draws && document.componentPaintPlan.drawsInCanvases
-    try walkSettledThenInWireOrder(kind, settling: settles) { error in
+    try walkSettledThenInWireOrder(kind) { error in
       guard mayWait else { throw error }
       stepFailedWaiting = true
     }
@@ -83,19 +106,18 @@ extension NativeSwiftDocumentSession {
       kind.advancesParticles
       && advanceParticles(timeSeconds: state.frameTimeSeconds, byAFrame: kind == .frame)
     if componentValueMoved || stepFailedWaiting || particlesMoved {
-      try rewalk(from: start, kind: kind, settling: settles)
+      try rewalk(from: start, kind: kind)
     }
     state.lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != state.walk.tables } ?? false
     if kind.resolvesAnimatedValues { state.resolvedFrameTime = state.frameTimeSeconds }
   }
 
-  /// The frame's walk again from `start` with the frame's component values and particles, settling
-  /// as the first walk did, so a forward read lags alike whether or not a value moved.
-  private func rewalk(from start: WalkState, kind: WalkKind, settling: Bool) throws {
+  /// The frame's walk again from `start` with the frame's component values and particles.
+  private func rewalk(from start: WalkState, kind: WalkKind) throws {
     restore(start, keepingParticles: particleVariableValues())
     storePublishedComponentValues()
     if frameActions != nil { frameActions = FrameActions(of: document) }
-    try walkSettledThenInWireOrder(kind, settling: settling) { throw $0 }
+    try walkSettledThenInWireOrder(kind) { throw $0 }
   }
 
   /// The variables the particle systems publish to.
@@ -117,25 +139,32 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// The settle walk when `settling`, then every step in wire order, canvas reads only when `kind`
-  /// draws (or drawn at the root). A step failing in the settle walk keeps its value; the
-  /// wire-order walk reports it.
+  /// Whether a walk of `kind` settles its forward reads first: a paint pass and a frame drawing a
+  /// canvas do; any other walk reads them as the walk before left them, as Kotlin's single pass
+  /// does, so a forward read lags alike whether or not the walk runs again.
+  private func settlesForwardReads(in kind: WalkKind) -> Bool {
+    kind == .paint || kind.draws && document.componentPaintPlan.drawsInCanvases
+  }
+
+  /// The settle walk when `kind` settles forward reads, then every step in wire order, canvas
+  /// reads only when `kind` draws (or drawn at the root). A step failing in the settle walk keeps
+  /// its value; the wire-order walk reports it.
   private func walkSettledThenInWireOrder(
-    _ kind: WalkKind, settling: Bool, onFailure: (any Error) throws -> Void
+    _ kind: WalkKind, onFailure: (any Error) throws -> Void
   ) rethrows {
     // Indices into a local array: a `for in` copies each step, 10% of a 1000-step walk.
     let steps = document.resolutionSteps
     let readsCanvases = kind.draws || document.drawsAtRoot
-    if settling {
+    if settlesForwardReads(in: kind) {
       applySettleWalk(document.componentPaintPlan.settleWalk) { index in
         guard readsCanvases || !steps[index].isCanvasRead else { return }
-        try? applyStep(steps[index], in: kind, settling: true)
+        try? applyStep(steps[index], in: .settle(kind))
       }
     }
     for index in steps.indices {
       guard readsCanvases || !steps[index].isCanvasRead else { continue }
       do {
-        try applyStep(steps[index], in: kind)
+        try applyStep(steps[index], in: .wireOrder(kind))
       } catch {
         try onFailure(error)
       }
@@ -156,7 +185,7 @@ extension NativeSwiftDocumentSession {
     for step in document.resolutionSteps {
       switch step {
       case .draw, .paintData, .imageSize, .colorAttribute, .timeAttribute, .runAction: continue
-      default: try? applyStep(step, in: .values(animated: false))
+      default: try? applyStep(step, in: .wireOrder(.values(animated: false)))
       }
     }
   }
@@ -184,7 +213,7 @@ extension NativeSwiftDocumentSession {
       frameActions = FrameActions(of: document)
       // A throw keeps the value the step had: the frame ran the step without one, so the shown size
       // caused it, as Swift refuses a non-finite result AndroidX stores.
-      walkSettledThenInWireOrder(.paint, settling: true) { _ in }
+      walkSettledThenInWireOrder(.paint) { _ in }
       return try paint()
     }
   }
@@ -271,13 +300,12 @@ extension NativeSwiftDocumentSession {
 
   /// `RcPlayerState.applyContentStateOperation`, except that a missing lookup target keeps the
   /// output and a text index clamps (Kotlin refuses both), and `THEME` markers scope nothing.
-  /// PaintData and draw steps write `framePaints` and `frameDraws`. `settling` marks the settle
-  /// walk, which runs a `RUN_ACTION` for its values only.
+  /// PaintData and draw steps write `framePaints` and `frameDraws`. The settle walk runs a
+  /// `RUN_ACTION` for its values only.
   func applyStep(
-    _ step: ParsedResolutionStep, in kind: WalkKind = .values(animated: true),
-    settling: Bool = false
+    _ step: ParsedResolutionStep, in mode: CallMode = .wireOrder(.values(animated: true))
   ) throws {
-    let resolveAnimatedValues = kind.resolvesAnimatedValues
+    let resolveAnimatedValues = mode.resolvesAnimatedValues
     switch step {
     case .floatExpression(let expression):
       try applyFloatExpression(expression, resolveAnimatedValues: resolveAnimatedValues)
@@ -341,9 +369,7 @@ extension NativeSwiftDocumentSession {
           colors: state.walk.tables.colors)
       }
     case .runAction(let index, let actions):
-      try runFrameAction(
-        at: index, actions, of: step, resolveAnimatedValues: resolveAnimatedValues,
-        producesEffects: kind.producesEffects && !settling)
+      try runFrameAction(at: index, actions, of: step, in: mode)
     }
   }
 
@@ -351,17 +377,15 @@ extension NativeSwiftDocumentSession {
   /// first (AndroidX runs it once a paint); only the wire-order run adds effects, in document order.
   /// A throw gives back its targets and the settles, not texts `currentText` recomputed for it.
   private func runFrameAction(
-    at index: Int, _ actions: [ParsedAction], of step: ParsedResolutionStep,
-    resolveAnimatedValues: Bool, producesEffects: Bool
+    at index: Int, _ actions: [ParsedAction], of step: ParsedResolutionStep, in mode: CallMode
   ) throws {
     guard let frameActions else { return }
     let writesOfFinishedRun = frameActions.writesBeforeFirstRun[index]
     let before = writesOfFinishedRun ?? RunActionWrites(of: step, in: state.walk)
     if writesOfFinishedRun != nil { before.restore(into: &state.walk) }
     do {
-      let effects = try run(
-        actions, resolveAnimatedValues: resolveAnimatedValues, producesEffects: producesEffects)
-      if producesEffects { self.frameActions?.effects += effects }
+      let effects = try run(actions, in: mode)
+      if mode.producesEffects { self.frameActions?.effects += effects }
       if writesOfFinishedRun == nil { self.frameActions?.writesBeforeFirstRun[index] = before }
     } catch {
       before.restore(into: &state.walk)
@@ -622,7 +646,8 @@ extension NativeSwiftDocumentSession {
         }
       case .compare(let compare):
         let baseValues = state.walk.tables.floats
-        guard let result = state.particleSystems[compare.id]?.compare(compare, baseValues: baseValues),
+        guard
+          let result = state.particleSystems[compare.id]?.compare(compare, baseValues: baseValues),
           let system = state.particleSystems[compare.id]
         else { continue }
         state.particleCompareFired = state.particleCompareFired || result.fired
