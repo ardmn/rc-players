@@ -373,6 +373,25 @@ import Testing
     #expect(Spec.rectRightEdges(paintedRoot) == Spec.rectRightEdges(frame.root.commands))
   }
 
+  /// A paint at another size redoes the accepted frame from its start with the frame's rules: the
+  /// forward read still reads the frame's starting value, not the one settled at the shown size.
+  @Test func aPaintMidMotionKeepsTheRootDrawingFramesLag() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.rootDrawingDocument)
+    let frames = Self.resizingFrames.dropLast()
+    var frame = try session.snapshot()
+    for (frameIndex, resizing) in frames.enumerated() {
+      frame = try session.snapshot(
+        timeSeconds: TimeInterval(frameIndex + 1), measuredComponents: resizing.measured)
+    }
+
+    let shownBox = try #require(Self.resizingFrames.last).measured
+    let painted = try session.paintCommands(shownComponents: shownBox)
+
+    let paintedRoot = try #require(painted[frame.root.componentID])
+    let valueAtTheFramesStart = Spec.laidOutWidth + 1
+    #expect(Spec.rectRightEdges(paintedRoot) == [valueAtTheFramesStart])
+  }
+
   // MARK: A forward read of a time value outside canvases
 
   static let timeReaderID = 795
