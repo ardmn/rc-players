@@ -237,39 +237,8 @@ import Testing
         == frame.start.walk.tables.floats[Boundary.particlePositionID])
   }
 
-  /// How many times a host writes one id between frames.
-  static let writesToOneID = 100
   /// A float the host's integer register carries before it is written back to its load value.
   static let carriedFloat: Float = 3.5
-
-  /// Writes to one id between frames keep one entry, and a repeat shows the last.
-  @Test func writesToOneIDBetweenFramesKeepOneEntry() throws {
-    let session = try Self.acceptedSession(.counter)
-
-    for write in 1...Self.writesToOneID {
-      #expect(session.setFloat(Float(write), for: Matrix.hostFloatName))
-    }
-
-    let repeatStart = try #require(
-      session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
-    #expect(session.history.pendingWrites.entries.count == 1)
-    #expect(repeatStart.walk.tables.floats[Matrix.hostFloatID] == Float(Self.writesToOneID))
-  }
-
-  /// A write, a clear, then another write of one variable replay in their order: the repeat
-  /// shows the last write, not the clear.
-  @Test func aWriteAfterAClearOfItsVariableReplaysAfterTheClear() throws {
-    let session = try Self.acceptedSession(.counter)
-
-    #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
-    #expect(session.clearNamedValue(Matrix.hostFloatName))
-    #expect(session.setFloat(Self.writtenValue, for: Matrix.hostFloatName))
-
-    let repeatStart = try #require(
-      session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
-    #expect(repeatStart.walk.tables.floats[Matrix.hostFloatID] == Self.writtenValue)
-    #expect(session.history.pendingWrites.entries.count <= 2)
-  }
 
   /// A host text other than the action's `writtenText`.
   static let hostText = "host"
@@ -385,6 +354,76 @@ import Testing
       repeatStartBefore, try Self.repeatStartFields(session))
     #expect(!liveChanges.isEmpty)
     #expect(repeatStartChanges == liveChanges)
+  }
+
+  // MARK: The host-write log
+
+  /// How many random write sequences the log's property test replays.
+  static let logSequenceCount = 400
+  /// The longest sequence, in multiples of the log's limit, so a sequence flushes it several times.
+  static let logLimitsPerLongestSequence = 3
+
+  /// A seeded linear congruential generator (Knuth's MMIX constants), so a failing sequence repeats.
+  struct SeededGenerator: RandomNumberGenerator {
+    var seed: UInt64
+
+    mutating func next() -> UInt64 {
+      seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+      return seed
+    }
+  }
+
+  /// A random write of any `HostWriteKind`, with a value from a few, so writes repeat, undo and
+  /// alternate values.
+  static func randomWrite(
+    on session: NativeSwiftDocumentSession, using generator: inout SeededGenerator
+  ) throws -> NativeSwiftDocumentSession.HostWrite {
+    let kind = try #require(HostWriteKind.allCases.randomElement(using: &generator))
+    let written = try #require([Matrix.hostFloatAtLoad, writtenValue].randomElement(using: &generator))
+    let integer = try #require(
+      [Matrix.hostIntegerAtLoad, Matrix.hostIntegerWritten].randomElement(using: &generator))
+    let text = try #require([writtenText, hostText].randomElement(using: &generator))
+    switch kind {
+    case .float: return .hostValue(.float(written), at: Matrix.hostFloatID)
+    case .integer: return .hostValue(.integer(integer), at: Matrix.hostIntegerID)
+    case .text: return .hostValue(.text(text), at: Matrix.hostTextID)
+    case .actionFloat: return .actionFloat(written, at: Matrix.hostFloatID)
+    case .actionInteger: return .actionInteger(integer, at: Matrix.hostIntegerID)
+    case .actionText: return .actionText(text, at: Matrix.hostTextID)
+    case .clear:
+      let name = try #require(
+        [Matrix.hostFloatName, Matrix.hostIntegerName, Matrix.hostTextName, Matrix.hostColorName]
+          .randomElement(using: &generator))
+      return .clear(try #require(session.namedVariable(for: name)))
+    case .layoutFloats: return .layoutFloats([Matrix.hostFloatID: written])
+    case .scroll:
+      return .scroll(settles: NativeSwiftSettlingScrolls(), positions: [Matrix.hostFloatID: written])
+    case .color, .long, .floatArray, .theme, .density, .firstPaint, .visibilityAnimations:
+      return try kind.write(on: session)
+    }
+  }
+
+  /// Any sequence of host writes since the accepted frame, flushed or not, leaves the repeat
+  /// start the writes give when each is applied to it at once.
+  @Test func aRepeatStartsFromTheWritesSinceTheFrameAppliedInOrder() throws {
+    for seed in 1...Self.logSequenceCount {
+      var generator = SeededGenerator(seed: UInt64(seed))
+      let session = try Self.acceptedSession(.counter)
+      var expected = try #require(
+        session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
+      let longestSequence = session.hostWriteLogLimit * Self.logLimitsPerLongestSequence
+      let writeCount = Int.random(in: 1...longestSequence, using: &generator)
+
+      for _ in 0..<writeCount {
+        let write = try Self.randomWrite(on: session, using: &generator)
+        session.writeAsHost(write)
+        session.apply(write, to: &expected)
+      }
+
+      let repeated = try Self.repeatStartFields(session)
+      let changed = Self.changedFields(Self.fieldDescriptions(of: expected), repeated)
+      #expect(changed.isEmpty, "seed \(seed): \(changed)")
+    }
   }
 
   /// The particle's value its second step reaches, where `probeRefusedOnTheSecondStepDocument`

@@ -87,29 +87,31 @@ extension NativeSwiftDocumentSession {
   struct AcceptedFrameHistory {
     /// The frame the host shows; only `publish` sets it.
     private(set) var frame: AcceptedFrame?
-    /// The host's writes since `frame` (or since `flushedStart`), which a repeat of its instant
-    /// replays on its start.
-    private(set) var pendingWrites = PendingHostWrites()
-    /// `frame`'s start with the writes a later write to the same target could not join; nil
-    /// until then.
+    /// The host's writes since `frame` (or since `flushedStart`) in order, which a repeat of its
+    /// instant replays on its start.
+    private(set) var pendingWrites: [HostWrite] = []
+    /// `frame`'s start with the writes logged before the log last grew past its limit; nil until
+    /// then.
     private var flushedStart: FrameState?
     /// Whether anything a frame reads changed since `frame`; `publish` clears it.
     var changed = false
 
-    /// Records a host's write for a repeat of the accepted instant to replay, so the repeat shows
-    /// it as the next frame would. Kept as data: a repeat (AppKit refining) is rare, writes are not.
-    /// A write its target's entry cannot take first applies the pending ones through `apply`.
+    /// Logs a host's write for a repeat of the accepted instant to replay, so the repeat shows it
+    /// as the next frame would. Kept as data: a repeat (AppKit refining) is rare, writes are not.
+    /// Past `logLimit` writes the log is applied, through `apply`, to a start of its own once, so
+    /// the log costs no more than the copy of the state it defers.
     mutating func hostWrite(
-      _ write: HostWrite, applying apply: (HostWrite, inout FrameState) -> Void
+      _ write: HostWrite, logLimit: Int, applying apply: (HostWrite, inout FrameState) -> Void
     ) {
       guard let frame else { return }
-      guard !pendingWrites.add(write) else { return }
 
-      var start = flushedStart ?? frame.start
-      pendingWrites.replay(on: &start, apply)
+      pendingWrites.append(write)
+      guard pendingWrites.count > logLimit else { return }
+
+      var start = flushedStart.take() ?? frame.start
+      for pendingWrite in pendingWrites { apply(pendingWrite, &start) }
       flushedStart = start
-      pendingWrites.removeAll()
-      _ = pendingWrites.add(write)
+      pendingWrites.removeAll(keepingCapacity: true)
     }
 
     /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted
@@ -124,7 +126,7 @@ extension NativeSwiftDocumentSession {
       }
 
       var start = flushedStart ?? frame.start
-      pendingWrites.replay(on: &start, apply)
+      for pendingWrite in pendingWrites { apply(pendingWrite, &start) }
       return start
     }
 
@@ -146,7 +148,7 @@ extension NativeSwiftDocumentSession {
     /// Makes `frame` the accepted frame, which repeats start from, with nothing changed since.
     mutating func publish(_ frame: AcceptedFrame) {
       self.frame = frame
-      pendingWrites.removeAll()
+      pendingWrites.removeAll(keepingCapacity: true)
       flushedStart = nil
       changed = false
     }
