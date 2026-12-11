@@ -93,91 +93,37 @@ extension NativeSwiftDocumentSession {
     return try body()
   }
 
-  /// `resolveFrame`'s walk from `start`, again when its component values, particles or a waiting
-  /// step moved: a counter steps once a frame, and a repeat keeps its particles.
+  /// `resolveFrame`'s walk from `start`, again when its component values or particles moved: a
+  /// counter steps once a frame, and a repeat keeps its particles.
   /// - Returns: the effects of the walk that counts.
   private func walkFrame(
     from start: WalkState, measuredComponents: [Int: NativeSwiftMeasuredSize], kind: WalkKind
   ) throws -> [FrameEffect] {
-    // A step reading an unmeasured component or a later step's output can divide by zero; it
-    // keeps its last value, and the rerun throws if it still fails.
-    let bindsComponentValues = !document.componentValues.isEmpty
-    let mayWait = bindsComponentValues || document.floatExpressionsReadForward
-    var waitingReads: [Int: [HeldValue]] = [:]
     let firstWalkEffects = try withFrameActions(kind) {
-      try walkSettledThenInWireOrder(kind) { index, error in
-        guard mayWait else { throw error }
-        waitingReads[index] = valuesRead(by: document.resolutionSteps[index])
-      }
+      try walkSettledThenInWireOrder(kind)
       return frameActions?.effects ?? []
     }
-    let laterWrites = waitingReads.mapValues(writtenAfterTheRead)
-    let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
+    let componentValueMoved =
+      !document.componentValues.isEmpty && publishComponentValues(measuredComponents)
     let particlesMoved =
       kind.advancesParticles
       && advanceParticles(timeSeconds: state.frameTimeSeconds, byAFrame: kind == .frame)
-    let rewalks = componentValueMoved || !waitingReads.isEmpty || particlesMoved
     let effects =
-      rewalks ? try rewalk(from: start, kind: kind, laterWrites: laterWrites) : firstWalkEffects
+      componentValueMoved || particlesMoved ? try rewalk(from: start, kind: kind) : firstWalkEffects
     state.lastWalkMovedAValue = document.readsALaterWrite && start.tables != state.walk.tables
     if kind.resolvesAnimatedValues { state.resolvedFrameTime = state.frameTimeSeconds }
     return effects
   }
 
-  /// The frame's walk again from `start` with the frame's component values and particles, each
-  /// step that failed waiting reading its `laterWrites`; returns its effects.
-  private func rewalk(
-    from start: WalkState, kind: WalkKind, laterWrites: [Int: [HeldValue]]
-  ) throws -> [FrameEffect] {
+  /// The frame's walk again from `start` with the frame's component values and particles; returns
+  /// its effects.
+  private func rewalk(from start: WalkState, kind: WalkKind) throws -> [FrameEffect] {
     state.walk = start.withParticles(particleVariableIDs, from: state.walk.tables)
     storePublishedComponentValues()
     return try withFrameActions(kind) {
-      try walkSettledThenInWireOrder(kind, laterWrites: laterWrites) { throw $1 }
+      try walkSettledThenInWireOrder(kind)
       return frameActions?.effects ?? []
     }
-  }
-
-  /// One id's values in the walk's tables.
-  typealias HeldValue = (valueID: Int, values: TableValues)
-
-  /// The ids `step` reads and does not write, as the walk holds them now.
-  private func valuesRead(by step: ParsedResolutionStep) -> [HeldValue] {
-    var outputIDs: [Int] = []
-    step.forEachOutputID { outputID, _ in outputIDs.append(outputID) }
-    var reads: [HeldValue] = []
-    step.forEachInputID(
-      idLists: document.idLists, dataMaps: document.dataMaps,
-      floatExpressions: document.floatExpressions, integerExpressions: document.integerExpressions
-    ) { inputID in
-      // lint-ok: a failing step's few outputs, once per failure.
-      guard !outputIDs.contains(inputID) else { return }
-
-      reads.append((inputID, TableValues(of: inputID, in: state.walk.tables)))
-    }
-    return reads
-  }
-
-  /// Of `valuesRead`, the ids a later step wrote, with the values the walk left them.
-  private func writtenAfterTheRead(_ valuesRead: [HeldValue]) -> [HeldValue] {
-    valuesRead.compactMap { read in
-      let written = TableValues(of: read.valueID, in: state.walk.tables)
-      return written == read.values ? nil : (read.valueID, written)
-    }
-  }
-
-  /// `step` reading `laterWrites` in place of the walk's values, which it gets back after: a later
-  /// step's write reaches the step that waited for it, and every other read keeps its lag.
-  private func applyStep(
-    _ step: ParsedResolutionStep, in mode: CallMode, reading laterWrites: [HeldValue]
-  ) throws {
-    let walkValues = laterWrites.map {
-      ($0.valueID, TableValues(of: $0.valueID, in: state.walk.tables))
-    }
-    for (valueID, values) in laterWrites { values.store(at: valueID, in: &state.walk.tables) }
-    defer {
-      for (valueID, values) in walkValues { values.store(at: valueID, in: &state.walk.tables) }
-    }
-    try applyStep(step, in: mode)
   }
 
   /// The variables the particle systems publish to.
@@ -191,12 +137,9 @@ extension NativeSwiftDocumentSession {
   }
 
   /// The settle walk when `kind` settles forward reads, then every step in wire order (canvas reads
-  /// when `kind` or the root draws), a step at a `laterWrites` index reading them. A settle failure
-  /// keeps the step's value; a wire-order one goes to `onFailure` with the step's index.
-  private func walkSettledThenInWireOrder(
-    _ kind: WalkKind, laterWrites: [Int: [HeldValue]] = [:],
-    onFailure: (Int, any Error) throws -> Void
-  ) rethrows {
+  /// when `kind` or the root draws). A settle step that throws keeps its values; a wire-order one
+  /// throws.
+  private func walkSettledThenInWireOrder(_ kind: WalkKind) throws {
     // Indices into a local array: a `for in` copies each step, 10% of a 1000-step walk.
     let steps = document.resolutionSteps
     let readsCanvases = kind.draws || document.drawsAtRoot
@@ -206,15 +149,7 @@ extension NativeSwiftDocumentSession {
     }
     for index in steps.indices {
       guard readsCanvases || !steps[index].isCanvasRead else { continue }
-      do {
-        if !laterWrites.isEmpty, let writes = laterWrites[index] {
-          try applyStep(steps[index], in: .wireOrder(kind), reading: writes)
-        } else {
-          try applyStep(steps[index], in: .wireOrder(kind))
-        }
-      } catch {
-        try onFailure(index, error)
-      }
+      try applyStep(steps[index], in: .wireOrder(kind))
     }
   }
 
@@ -241,7 +176,7 @@ extension NativeSwiftDocumentSession {
   /// settle walk and canvas reads only in a document that draws at its root. It runs no
   /// `RUN_ACTION`, as no `frameActions` exists outside a frame.
   func reapplyResolutionSteps() throws {
-    try walkSettledThenInWireOrder(.values(animated: true)) { throw $1 }
+    try walkSettledThenInWireOrder(.values(animated: true))
   }
 
   /// Runs `accepted`'s walk again from its start with `shownValues` stored (`RUN_ACTION` once, no
@@ -250,19 +185,12 @@ extension NativeSwiftDocumentSession {
   func withPaintPass<Painted>(
     of accepted: AcceptedFrame, showing shownValues: [(valueID: Int, size: Float, moves: Bool)],
     _ paint: () throws -> Painted
-  ) rethrows -> Painted {
+  ) throws -> Painted {
     try transaction(.always) {
       state = accepted.start
       for (valueID, size, _) in shownValues { storeComponentValue(valueID, size) }
       return try withFrameActions(.paint) {
-        // A step the shown size makes throw keeps the frame's value, as Swift refuses a
-        // non-finite result AndroidX stores.
-        walkSettledThenInWireOrder(.paint) { index, _ in
-          document.resolutionSteps[index].forEachOutputID { valueID, _ in
-            TableValues(of: valueID, in: accepted.endTables).store(
-              at: valueID, in: &state.walk.tables)
-          }
-        }
+        try walkSettledThenInWireOrder(.paint)
         return try paint()
       }
     }
@@ -419,7 +347,8 @@ extension NativeSwiftDocumentSession {
 
   /// Runs the `RUN_ACTION` `step` while `frameActions` exists, a rerun from the values before the
   /// first (AndroidX runs it once a paint); only the wire-order run adds effects, in document order.
-  /// A throw gives back its targets and the settles, not texts `currentText` recomputed for it.
+  /// A run whose float write is not finite gives back its targets and the settles, not texts
+  /// `currentText` recomputed for it.
   private func runFrameAction(_ step: ParsedResolutionStep, in mode: CallMode) throws {
     guard let frameActions, case .runAction(let index, let actions) = step else { return }
     let writesOfFinishedRun = frameActions.writesBeforeFirstRun[index]
@@ -429,9 +358,8 @@ extension NativeSwiftDocumentSession {
       let effects = try run(actions, in: mode)
       if mode.producesEffects { self.frameActions?.effects += effects }
       if writesOfFinishedRun == nil { self.frameActions?.writesBeforeFirstRun[index] = before }
-    } catch {
+    } catch is NonFiniteRunResult {
       before.restore(into: &state.walk)
-      throw error
     }
   }
 
@@ -450,18 +378,28 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// `RcPlayerState.applyFloatExpression`: an id a document action wrote is left as written.
+  /// `RcPlayerState.applyFloatExpression`: an id a document action wrote is left as written. A
+  /// result that is not finite keeps the id's value, 0 if it has none, where AndroidX stores it.
   private func applyFloatExpression(
     _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool
   ) throws {
     guard !state.walk.overriddenFloats.contains(expression.id) else { return }
-    state.walk.setFloat(
-      expression.id, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
+    let value = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
+    if value.isFinite {
+      state.walk.setFloat(expression.id, value)
+    } else if state.walk.tables.floats[expression.id] == nil {
+      state.walk.setFloat(expression.id, 0)
+    }
   }
 
-  /// The value `expression` gives now, eased by its animation when it has one. Without
-  /// `resolveAnimatedValues` the animation's clock stays still and it gives the value it last eased
-  /// to, the value AndroidX's state holds (eea249910d72 FloatExpression.java:206-207).
+  /// Thrown by a `RUN_ACTION` run whose float write is not finite: the step keeps every value its
+  /// run would write, and the walk goes on.
+  struct NonFiniteRunResult: Error {}
+
+  /// The value `expression` gives now, eased by its animation when it has one, or a target that is
+  /// not finite, which no animation eases to. Without `resolveAnimatedValues` the animation's clock
+  /// stays still and it gives the value it last eased to, the value AndroidX's state holds
+  /// (eea249910d72 FloatExpression.java:206-207).
   func evaluatedFloat(_ expression: ParsedFloatExpression, resolveAnimatedValues: Bool)
     throws -> Float
   {
@@ -471,10 +409,10 @@ extension NativeSwiftDocumentSession {
     {
       return eased
     }
-    let target = try NativeSwiftFloatExpression.evaluate(
+    let target = try NativeSwiftFloatExpression.evaluateResult(
       expression.words, values: state.walk.tables.floats, opcode: expression.opcode,
       offset: expression.offset)
-    guard resolveAnimatedValues, isAnimated else { return target }
+    guard resolveAnimatedValues, isAnimated, target.isFinite else { return target }
     if state.floatAnimationRuntimes[expression.id] == nil {
       state.floatAnimationRuntimes[expression.id] = try NativeSwiftFloatAnimationRuntime(
         animationWords: expression.animationWords ?? [], offset: expression.offset)

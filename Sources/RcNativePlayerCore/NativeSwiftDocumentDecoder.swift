@@ -3313,8 +3313,6 @@ enum NativeSwiftDocumentDecoder {
         pending.append(contentsOf: node.children)
       }
     }
-    let floatExpressionsReadForward = ParsedResolutionStep.floatExpressionsReadForward(
-      resolutionSteps)
     // Particle equations and impulse windows read values each frame too, though no clock scan
     // counts them: a particle system or an impulse already asks for its own frames.
     let particleEquations =
@@ -3379,7 +3377,6 @@ enum NativeSwiftDocumentDecoder {
       sizeBoundComponentIDs: Set(componentValues.map(\.componentID)),
       measuredScrollIDs: Set(measuredScrolls.map(\.componentID)),
       scrollsWithExtents: scrolls,
-      floatExpressionsReadForward: floatExpressionsReadForward,
       readsALaterWrite: stepGraph.readsALaterWrite(), drawsInCanvases: drawsInCanvases,
       settleWalk: stepGraph.settleWalk(),
       componentValuesRetargetAnAnimation: componentValueReaders.contains {

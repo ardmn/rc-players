@@ -9,8 +9,6 @@ extension NativeSwiftDocumentSession {
     /// The state a replay of the frame (a paint, a repeat of its instant) starts from: the state
     /// the frame left, with the walk state its walk started from and the particles it left.
     let start: FrameState
-    /// The values the frame's walk left, which a step that fails in a paint of the frame keeps.
-    let endTables: ValueTables
     /// The host's measurements the frame resolved with, which probes and releases reuse.
     let measuredComponents: [Int: NativeSwiftMeasuredSize]
     let snapshot: NativeSwiftDocumentSnapshot
@@ -29,7 +27,6 @@ extension NativeSwiftDocumentSession {
       var start = end
       start.walk = startWalk.withParticles(particleVariableIDs, from: end.walk.tables)
       (self.start, self.measuredComponents) = (start, measuredComponents)
-      endTables = end.walk.tables
       (self.snapshot, self.isStill) = (snapshot, isStill)
     }
 

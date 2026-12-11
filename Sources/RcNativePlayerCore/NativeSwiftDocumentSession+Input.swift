@@ -134,6 +134,11 @@ extension NativeSwiftDocumentSession {
         guard let expression = document.floatExpressions[expressionID] else { continue }
         let float = try evaluatedFloat(
           expression, resolveAnimatedValues: mode.resolvesAnimatedValues)
+        // Not finite: a host's call keeps the target, a `RUN_ACTION` step every write of its run.
+        guard float.isFinite else {
+          if mode.writesAsHost { continue }
+          throw NonFiniteRunResult()
+        }
         store(.actionFloat(float, at: targetID))
       case .integerValue(let targetID, let value):
         store(.actionInteger(value, at: targetID))

@@ -136,31 +136,6 @@ enum ParsedResolutionStep {
     }
   }
 
-  /// Whether a float expression reads an id that it or a later step writes last.
-  /// O(steps + float expression words), once per decode.
-  static func floatExpressionsReadForward(_ steps: [ParsedResolutionStep]) -> Bool {
-    // A document without float expressions needs no writer table.
-    let hasFloatExpression = steps.contains {
-      if case .floatExpression = $0 { true } else { false }
-    }
-    guard hasFloatExpression else { return false }
-    var lastWriterIndex: [Int: Int] = [:]
-    lastWriterIndex.reserveCapacity(steps.count)
-    for (index, step) in steps.enumerated() {
-      step.forEachOutputID { outputID, isNumeric in
-        if isNumeric { lastWriterIndex[outputID] = index }
-      }
-    }
-    let floatExpressions = steps.enumerated().lazy.compactMap { index, step in
-      if case .floatExpression(let expression) = step { (index, expression) } else { nil }
-    }
-    return floatExpressions.contains { index, expression in
-      expression.words.lazy.compactMap(NativeSwiftFloatExpression.referenceID).contains { id in
-        lastWriterIndex[id].map { $0 >= index } ?? false
-      }
-    }
-  }
-
   /// Whether the step is a canvas read: a draw or a `PaintData`.
   var isCanvasRead: Bool {
     switch self {
@@ -305,9 +280,6 @@ struct ParsedDocument {
   /// The scrolls whose layout loads a maximum or content length, in document order, so a later
   /// one wins a variable two name. Only those the document reads are in `boundComponentIDs`.
   let scrollsWithExtents: [ParsedNode]
-  /// Whether a float expression reads a number it or a later step writes, so the first resolution
-  /// may fail until the steps rerun (see `resolveFrame`).
-  let floatExpressionsReadForward: Bool
   /// Whether a step reads an id it or a later step writes last, so a walk can move a value with
   /// no input moved.
   let readsALaterWrite: Bool
