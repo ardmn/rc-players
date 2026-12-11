@@ -218,6 +218,20 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private init(copying other: NativeSwiftDocumentSession) {
     document = other.document
     namedVariableDeclarations = other.namedVariableDeclarations
+    documentClaimedSystemIDs = other.documentClaimedSystemIDs
+    floatConstantIDs = other.floatConstantIDs
+    recordedFloats = other.recordedFloats
+    recordedIntegers = other.recordedIntegers
+    texts = other.texts
+    floats = other.floats
+    integers = other.integers
+    claimedSystemIDs = other.claimedSystemIDs
+    colors = other.colors
+    adoptState(of: other)
+  }
+
+  /// Takes every mutable value of `other`, a session of the same document, sharing nothing mutable.
+  func adoptState(of other: NativeSwiftDocumentSession) {
     texts = other.texts
     textOverrides = other.textOverrides
     textIDsWrittenSinceFrameStart = other.textIDsWrittenSinceFrameStart
@@ -226,14 +240,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     overriddenFloats = other.overriddenFloats
     overriddenIntegers = other.overriddenIntegers
     claimedSystemIDs = other.claimedSystemIDs
-    documentClaimedSystemIDs = other.documentClaimedSystemIDs
     writtenFloatIDs = other.writtenFloatIDs
-    floatConstantIDs = other.floatConstantIDs
     longOverrides = other.longOverrides
     floatArrayOverrides = other.floatArrayOverrides
     colors = other.colors
-    recordedFloats = other.recordedFloats
-    recordedIntegers = other.recordedIntegers
     hostSetColors = other.hostSetColors
     writtenIntegerAndTextIDs = other.writtenIntegerAndTextIDs
     hostTextIDs = other.hostTextIDs
