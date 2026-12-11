@@ -38,7 +38,8 @@ use rc_player_core::stack_weights::WeightsFill;
 mod stack_slots;
 
 use stack_slots::{
-    CollapsibleAxis, fill_collapsible_slot, in_weighted_slot, weights_fill, weights_sum,
+    CollapsibleAxis, fill_collapsible_slot, in_weighted_slot, stack_children, weights_fill,
+    weights_sum,
 };
 
 #[derive(Debug, Default)]
@@ -2136,17 +2137,9 @@ fn render_node(
         } => {
             let gap = snap.coord(*spaced_by).max(0.0);
             let has_weighted_child = gap > 0.0
-                && flattened_children(node).iter().any(|c| {
-                    c.modifiers.iter().any(|m| {
-                        matches!(
-                            m,
-                            RcModifier::Width {
-                                dim_type: dim_type::WEIGHT,
-                                ..
-                            }
-                        )
-                    })
-                });
+                && stack_children(node)
+                    .iter()
+                    .any(|child| child.weight(true).is_some());
             if has_weighted_child {
                 render_collapsible_container(
                     node,
@@ -2185,7 +2178,7 @@ fn render_node(
                     ));
                 }
                 let weights_sum = weights_sum(node, true, snap);
-                for child in flattened_children(node) {
+                for child in stack_children(node) {
                     let item = render_node(
                         child,
                         snap,
@@ -2218,17 +2211,9 @@ fn render_node(
         } => {
             let gap = snap.coord(*spaced_by).max(0.0);
             let has_weighted_child = gap > 0.0
-                && flattened_children(node).iter().any(|c| {
-                    c.modifiers.iter().any(|m| {
-                        matches!(
-                            m,
-                            RcModifier::Height {
-                                dim_type: dim_type::WEIGHT,
-                                ..
-                            }
-                        )
-                    })
-                });
+                && stack_children(node)
+                    .iter()
+                    .any(|child| child.weight(false).is_some());
             if has_weighted_child {
                 render_collapsible_container(
                     node,
@@ -2267,7 +2252,7 @@ fn render_node(
                     ));
                 }
                 let weights_sum = weights_sum(node, false, snap);
-                for child in flattened_children(node) {
+                for child in stack_children(node) {
                     let item = render_node(
                         child,
                         snap,
@@ -2315,7 +2300,7 @@ fn render_node(
             } else {
                 None
             };
-            let rendered_children: Vec<AnyElement> = flattened_children(node)
+            let rendered_children: Vec<AnyElement> = stack_children(node)
                 .into_iter()
                 .map(|child| {
                     render_node(
@@ -2698,7 +2683,7 @@ fn render_collapsible_container(
     } else {
         CollapsibleAxis::Column
     });
-    let children: Vec<(AnyElement, f32, f32, RcNode)> = flattened_children(node)
+    let children: Vec<(AnyElement, f32, f32, RcNode)> = stack_children(node)
         .into_iter()
         .map(|child| {
             let prio = child

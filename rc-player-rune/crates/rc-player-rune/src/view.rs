@@ -91,33 +91,25 @@ pub fn render_rc_player<S: HasRcPlayer>(state: &S) -> El {
 }
 
 /// Unwraps transparent `RcNodeKind::Content` wrapper children that Remote Compose inserts
-/// between layout containers (`Column`, `Row`, `Box`, `Canvas`) and their actual children.
+/// between layout containers (`Column`, `Row`, `Box`, `Canvas`) and their actual children, as
+/// `RcNode::stack_children` does; a Canvas also looks through its `CanvasContent`.
 /// Returns `(flattened_children, collected_draw_commands, collected_component_ids)`.
 fn unwrap_content_children<'a>(
     node: &'a RcNode,
 ) -> (Vec<&'a RcNode>, Vec<&'a RcDrawCommand>, Vec<i32>) {
-    let mut children = Vec::new();
+    let is_canvas = matches!(node.kind, RcNodeKind::Canvas);
+    let is_bare_content =
+        |child: &RcNode| matches!(child.kind, RcNodeKind::Content) && child.modifiers.is_empty();
     let mut draws: Vec<&'a RcDrawCommand> = node.draw_commands.iter().collect();
     let mut comp_ids = vec![node.component_id];
+    for child in node.children.iter().filter(|child| is_bare_content(child)) {
+        comp_ids.push(child.component_id);
+        draws.extend(child.draw_commands.iter());
+    }
 
-    for child in &node.children {
-        if matches!(child.kind, RcNodeKind::Content) && child.modifiers.is_empty() {
-            comp_ids.push(child.component_id);
-            draws.extend(child.draw_commands.iter());
-            for grand in &child.children {
-                if matches!(grand.kind, RcNodeKind::CanvasContent)
-                    && matches!(node.kind, RcNodeKind::Canvas)
-                {
-                    comp_ids.push(grand.component_id);
-                    draws.extend(grand.draw_commands.iter());
-                    children.extend(grand.children.iter());
-                } else {
-                    children.push(grand);
-                }
-            }
-        } else if matches!(child.kind, RcNodeKind::CanvasContent)
-            && matches!(node.kind, RcNodeKind::Canvas)
-        {
+    let mut children = Vec::new();
+    for child in node.stack_children() {
+        if is_canvas && matches!(child.kind, RcNodeKind::CanvasContent) {
             comp_ids.push(child.component_id);
             draws.extend(child.draw_commands.iter());
             children.extend(child.children.iter());
@@ -252,7 +244,10 @@ fn render_node<S: HasRcPlayer>(
             let mut container = row().gap(gap);
             container = apply_row_alignment(container, *h_pos, *v_pos);
             let weights_sum = weights_sum(player, node, true);
-            for (i, child) in flat_children.iter().enumerate() {
+            for (i, child) in node.stack_children().enumerate() {
+                if !child.is_laid_out_in_stack() {
+                    continue;
+                }
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
@@ -278,7 +273,10 @@ fn render_node<S: HasRcPlayer>(
             let mut container = col().gap(gap);
             container = apply_col_alignment(container, *h_pos, *v_pos);
             let weights_sum = weights_sum(player, node, false);
-            for (i, child) in flat_children.iter().enumerate() {
+            for (i, child) in node.stack_children().enumerate() {
+                if !child.is_laid_out_in_stack() {
+                    continue;
+                }
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
@@ -303,7 +301,10 @@ fn render_node<S: HasRcPlayer>(
             let gap = player.store.resolve_word_finite(*spaced_by).max(0.0) * unit_scale;
             let mut container = row().flex_wrap().gap(gap);
             container = apply_row_alignment(container, *h_pos, *v_pos);
-            for (i, child) in flat_children.iter().enumerate() {
+            for (i, child) in node.stack_children().enumerate() {
+                if !child.is_laid_out_in_stack() {
+                    continue;
+                }
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {

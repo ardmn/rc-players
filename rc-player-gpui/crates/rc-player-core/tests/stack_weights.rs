@@ -175,15 +175,35 @@ fn a_child_takes_its_weight_over_the_weights_of_the_children_not_gone() {
 }
 
 #[test]
-fn a_conditional_child_or_a_cross_axis_weight_takes_no_share() {
-    // A child inside ConditionalOperations is not a stack component (LayoutComponent.java:465).
+fn a_conditional_child_a_content_wrapper_or_a_cross_axis_weight_takes_no_share() {
+    // Neither a child inside ConditionalOperations nor a Content wrapper is a stack component
+    // (LayoutComponent.java:465).
     let mut conditional = box_with(vec![width_weight(1.0)]);
     conditional.conditional_guard = Some((0, 0, FloatWord::literal(0.0), FloatWord::literal(0.0)));
+    let mut content_wrapper = RcNode::new(3, RcNodeKind::Content);
+    content_wrapper.modifiers.push(width_weight(1.0));
     let height_weighted = box_with(vec![height(dim_type::WEIGHT)]);
 
     assert_eq!(conditional.weight_share(true, 1.0, FloatWord::as_f32), None);
     assert_eq!(
+        content_wrapper.weight_share(true, 1.0, FloatWord::as_f32),
+        None
+    );
+    assert_eq!(
         height_weighted.weight_share(true, 1.0, FloatWord::as_f32),
         None
     );
+}
+
+#[test]
+fn the_stack_children_look_through_one_bare_content_only() {
+    // The decoder nests a stack's children in one bare Content; a second one is a child of its own,
+    // which AndroidX does not lay out (`row-nested-bare-content-weight`).
+    let inner = RcNode::new(3, RcNodeKind::Content);
+    let row = row_holding(inner);
+
+    let children: Vec<&RcNode> = row.stack_children().collect();
+
+    assert_eq!(children.len(), 1);
+    assert!(!children[0].is_laid_out_in_stack());
 }

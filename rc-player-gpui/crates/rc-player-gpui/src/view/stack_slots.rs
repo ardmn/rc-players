@@ -16,6 +16,14 @@ pub(super) enum CollapsibleAxis {
     Column,
 }
 
+/// The children of a Row, Column or Flow that it lays out and draws, as AndroidX does.
+pub(super) fn stack_children(stack: &RcNode) -> Vec<&RcNode> {
+    stack
+        .stack_children()
+        .filter(|child| child.is_laid_out_in_stack())
+        .collect()
+}
+
 fn is_gone(node: &RcNode, snap: &RcFrameSnapshot) -> bool {
     resolve_visibility(node, snap) == visibility::GONE
 }

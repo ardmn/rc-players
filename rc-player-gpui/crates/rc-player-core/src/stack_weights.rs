@@ -42,23 +42,23 @@ impl RcNode {
         is_gone: impl Fn(&RcNode) -> bool,
         resolve: impl Fn(FloatWord) -> f32,
     ) -> f32 {
-        self.layout_children()
-            .filter(|child| !is_gone(child))
+        self.stack_children()
+            .filter(|child| child.shares_free_space() && !is_gone(child))
             .filter_map(|child| child.weight(horizontal))
             .map(|weight| resolve(weight).max(0.0))
             .sum()
     }
 
     /// The part of its stack's free space this child takes, `weight * free / weights_sum`
-    /// (RowLayout.java:511); `None` when it has no weight along the stack or is not a stack
-    /// component (a child inside `ConditionalOperations`, LayoutComponent.java:465).
+    /// (RowLayout.java:511); `None` when it has no weight along the stack or does not share the
+    /// space.
     pub fn weight_share(
         &self,
         horizontal: bool,
         weights_sum: f32,
         resolve: impl Fn(FloatWord) -> f32,
     ) -> Option<f32> {
-        if self.conditional_guard.is_some() {
+        if !self.shares_free_space() {
             return None;
         }
 
@@ -71,25 +71,31 @@ impl RcNode {
         })
     }
 
-    /// Children AndroidX lays out: a bare `Content` wrapper is looked through, and only layout
-    /// kinds outside `ConditionalOperations` are components of the stack (LayoutComponent.java:465).
-    fn layout_children(&self) -> impl Iterator<Item = &RcNode> {
-        self.children
-            .iter()
-            .flat_map(|child| {
-                if matches!(child.kind, RcNodeKind::Content) && child.modifiers.is_empty() {
-                    child.children.iter()
-                } else {
-                    std::slice::from_ref(child).iter()
-                }
-            })
-            .filter(|child| {
-                child.conditional_guard.is_none()
-                    && !matches!(
-                        child.kind,
-                        RcNodeKind::Root | RcNodeKind::Content | RcNodeKind::CanvasContent
-                    )
-            })
+    /// The children of a Row, Column or Flow, in wire order, as the decoder nests them: the bare
+    /// `Content` that holds them is looked through. Players draw only those `is_laid_out_in_stack`.
+    pub fn stack_children(&self) -> impl Iterator<Item = &RcNode> {
+        self.children.iter().flat_map(|child| {
+            if matches!(child.kind, RcNodeKind::Content) && child.modifiers.is_empty() {
+                child.children.iter()
+            } else {
+                std::slice::from_ref(child).iter()
+            }
+        })
+    }
+
+    /// Whether a stack child is a layout component AndroidX measures and draws; a `Content`
+    /// wrapper, with or without modifiers, is not (LayoutComponent.java:465).
+    pub fn is_laid_out_in_stack(&self) -> bool {
+        !matches!(
+            self.kind,
+            RcNodeKind::Root | RcNodeKind::Content | RcNodeKind::CanvasContent
+        )
+    }
+
+    /// Whether a stack child shares its stack's free space: a laid-out child outside
+    /// `ConditionalOperations`, which AndroidX does not make a stack component.
+    fn shares_free_space(&self) -> bool {
+        self.is_laid_out_in_stack() && self.conditional_guard.is_none()
     }
 
     /// The node's first width (or height) modifier; AndroidX keeps only that one
