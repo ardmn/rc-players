@@ -21,13 +21,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Numeric values as the document opened; `clearNamedValue` restores them.
   let recordedFloats: [Int: Float]
   let recordedIntegers: [Int: Int]
-  /// The frame the host shows; only `publish` sets it.
-  var acceptedFrame: AcceptedFrame?
-  /// The state a repeat of the accepted frame's instant starts from: the frame's start with every
-  /// host write since (`writeAsHost`); nil while a frame resolves.
-  var pendingRepeatStart: FrameState?
-  /// Whether anything a frame reads changed since `acceptedFrame`; `publish` clears it.
-  var changedSinceAcceptedFrame = false
+  /// The frame the host shows, what a repeat of its instant starts from, and whether anything a
+  /// frame reads changed since it.
+  var history = AcceptedFrameHistory()
   /// The `RUN_ACTION` state of the frame walk or paint pass running now; nil outside one, where
   /// `RUN_ACTION` does not run.
   var frameActions: FrameActions?
@@ -175,9 +171,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     recordedFloats = other.recordedFloats
     recordedIntegers = other.recordedIntegers
     state = other.state
-    acceptedFrame = other.acceptedFrame
-    pendingRepeatStart = other.pendingRepeatStart
-    changedSinceAcceptedFrame = other.changedSinceAcceptedFrame
+    history = other.history
     synthesizedSounds = other.synthesizedSounds
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
   }
@@ -192,11 +186,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Runs `resolve` on the session and, when it throws, gives the session back its state and
   /// whether it changed since the accepted frame.
   func resolveOrRestore(_ resolve: () throws -> Void) rethrows {
-    let saved = (state, changedSinceAcceptedFrame)
+    let saved = (state, history.changed)
     do {
       try resolve()
     } catch {
-      (state, changedSinceAcceptedFrame) = saved
+      (state, history.changed) = saved
       throw error
     }
   }
@@ -257,7 +251,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     writeAsHost { state.firstPaintSeconds = seconds }
-    changedSinceAcceptedFrame = true
+    history.changed = true
   }
 
   /// Seconds since the first paint; the first snapshot latches it.
@@ -275,7 +269,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     defer { stateLock.unlock() }
     guard state.visibilityTracker.animationsEnabled != enabled else { return }
     writeAsHost { state.visibilityTracker.animationsEnabled = enabled }
-    changedSinceAcceptedFrame = true
+    history.changed = true
   }
 
   /// The theme the host is showing: `NativeSwiftTheme.dark`, `.light` or `.unspecified`.
@@ -304,7 +298,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     // Taken before the frame's first write: a throw gives back what the session had before it.
-    let saved = (state, changedSinceAcceptedFrame, pendingRepeatStart)
+    let saved = (state, history)
     // A measurement is a frame input, as the measured sizes are: only a moved value is a write.
     let layoutWrites = scrollExtentWrites { measuredComponents[$0]?.scroll }
     let layoutMoved = layoutWrites.contains {
@@ -315,20 +309,16 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     if advanceScrollSettles(to: timeSeconds) {
       invalidateResolution()
     }
-    if !changedSinceAcceptedFrame,
-      let reused = acceptedFrame?.reusableSnapshot(
+    if let reused = history.reusableSnapshot(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
         bindings: document.componentValues,
         stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })
     {
       return reused
     }
-    // A frame at the accepted frame's instant and clock (AppKit refining its measurements) replays
-    // it from its start with the host's writes since; a new wall clock makes a new frame.
-    let repeatsTheAcceptedFrame =
-      acceptedFrame?.isAt(timeSeconds: timeSeconds, wallClock: wallClock) == true
-    let repeatStart = repeatsTheAcceptedFrame ? pendingRepeatStart : nil
-    pendingRepeatStart = nil
+    // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
+    // its start with the host's writes since.
+    let repeatStart = history.startForRepeat(at: timeSeconds, wallClock: wallClock)
     do {
       if let repeatStart { state = repeatStart }
       let frame = try acceptableFrame(
@@ -337,7 +327,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       publish(frame)
       return frame.snapshot
     } catch {
-      (state, changedSinceAcceptedFrame, pendingRepeatStart) = saved
+      (state, history) = saved
       throw error
     }
   }
@@ -345,9 +335,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Makes `frame` the frame paints and repeats read, with its effects: the one place a frame is
   /// accepted, once its snapshot succeeded.
   private func publish(_ frame: AcceptedFrame) {
-    acceptedFrame = frame
-    pendingRepeatStart = frame.start
-    changedSinceAcceptedFrame = false
+    history.publish(frame)
     if let effects = frame.effects { pendingFrameEffects = effects }
   }
 
@@ -457,7 +445,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
 
-    guard let accepted = acceptedFrame else { return [:] }
+    guard let accepted = history.frame else { return [:] }
     let shownValues = shownComponentValues(shownComponents, of: accepted)
     guard shownValues.contains(where: \.moves) else { return [:] }
 

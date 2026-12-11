@@ -70,7 +70,7 @@ import Testing
     _ = try Matrix.frame(session, Matrix.firstSeconds, Matrix.firstWallClock)
     reportAChange(to: session)
     _ = try Matrix.frame(session, Matrix.acceptedSeconds, Matrix.acceptedWallClock)
-    #expect(session.acceptedFrame?.frameTimeSeconds == Matrix.acceptedSeconds)
+    #expect(session.history.frame?.frameTimeSeconds == Matrix.acceptedSeconds)
     return session
   }
 
@@ -111,6 +111,86 @@ import Testing
     #expect(changed.isEmpty, "\(Self.differences(changed, accepted, repeated))")
   }
 
+  // MARK: The accepted-frame history
+
+  /// The accepted frame's snapshot, if `session`'s history would reuse it for a frame at the
+  /// accepted instant with the frame's own measurements.
+  static func reusedSnapshot(_ session: NativeSwiftDocumentSession) -> NativeSwiftDocumentSnapshot? {
+    session.history.reusableSnapshot(
+      timeSeconds: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock,
+      measuredComponents: session.history.frame?.measuredComponents ?? [:],
+      bindings: session.document.componentValues, stillAt: { false })
+  }
+
+  /// A repeat starts from the accepted frame's start only at its time with its wall clock.
+  @Test func aRepeatStartsOnlyAtTheAcceptedTimeAndWallClock() throws {
+    let history = try Self.acceptedSession(.counter).history
+
+    let atTheInstant = history.startForRepeat(
+      at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock)
+    let atANewWallClock = history.startForRepeat(
+      at: Matrix.acceptedSeconds, wallClock: Matrix.laterWallClock)
+    let atALaterTime = history.startForRepeat(
+      at: Matrix.laterSeconds, wallClock: Matrix.acceptedWallClock)
+
+    #expect(atTheInstant != nil)
+    #expect(atANewWallClock == nil)
+    #expect(atALaterTime == nil)
+  }
+
+  /// The accepted snapshot is reused at its instant until something a frame reads changes.
+  @Test func aChangeStopsTheReuseOfTheAcceptedSnapshot() throws {
+    let session = try Self.acceptedSession(.counter)
+    #expect(Self.reusedSnapshot(session) != nil)
+
+    #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
+
+    #expect(Self.reusedSnapshot(session) == nil)
+  }
+
+  /// A frame that throws leaves the history as it was: the accepted frame, the repeat start with
+  /// the host's writes since, and the changed flag.
+  @Test func aRefusedFrameLeavesTheHistoryAsItWas() throws {
+    let session = try Self.acceptedSession(.counter)
+    #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
+    let frame = session.history.frame
+    let repeatStart = try #require(
+      session.history.startForRepeat(
+        at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
+    #expect(session.setFloat(Boundary.refusingFontSize, forID: Boundary.fontSizeID))
+    let repeatStartBeforeTheFrame = Self.fieldDescriptions(
+      of: try #require(
+        session.history.startForRepeat(
+          at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock)))
+
+    #expect(throws: (any Error).self) {
+      try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
+    }
+
+    let repeatStartAfterTheFrame = try #require(
+      session.history.startForRepeat(
+        at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
+    #expect(session.history.frame === frame)
+    #expect(session.history.changed)
+    #expect(Self.fieldDescriptions(of: repeatStartAfterTheFrame) == repeatStartBeforeTheFrame)
+    #expect(Self.fieldDescriptions(of: repeatStart) != repeatStartBeforeTheFrame)
+  }
+
+  /// Accepting a frame makes its start the repeat start, dropping host writes made before it,
+  /// and clears the changed flag.
+  @Test func publishingAFrameStartsTheHistoryAfresh() throws {
+    let session = try Self.acceptedSession(.counter)
+    #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
+
+    _ = try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
+
+    let frame = try #require(session.history.frame)
+    let repeatStart = try #require(
+      session.history.startForRepeat(at: Matrix.laterSeconds, wallClock: Matrix.laterWallClock))
+    #expect(!session.history.changed)
+    #expect(Self.fieldDescriptions(of: repeatStart) == Self.fieldDescriptions(of: frame.start))
+  }
+
   /// The particle's value its second step reaches, where `probeRefusedOnTheSecondStepDocument`
   /// divides by zero: the first frame steps it to 1, a probe's step to 2.
   static let particleAfterTwoSteps: Float = 2
@@ -135,10 +215,10 @@ import Testing
     let session = try NativeSwiftDocumentSession.open(
       data: Self.probeRefusedOnTheSecondStepDocument)
     _ = try session.snapshot(timeSeconds: Matrix.acceptedSeconds)
-    #expect(!session.changedSinceAcceptedFrame)
+    #expect(!session.history.changed)
 
     #expect(throws: (any Error).self) { try session.probeValues(timeSeconds: Matrix.laterSeconds) }
 
-    #expect(!session.changedSinceAcceptedFrame)
+    #expect(!session.history.changed)
   }
 }

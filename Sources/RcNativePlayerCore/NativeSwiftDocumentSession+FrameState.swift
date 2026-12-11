@@ -82,6 +82,56 @@ extension NativeSwiftDocumentSession {
     }
   }
 
+  /// The accepted frame and what a repeat of its instant starts from. A value: a frame that throws
+  /// rolls the history back by assigning the copy saved before it.
+  struct AcceptedFrameHistory {
+    /// The frame the host shows; only `publish` sets it.
+    private(set) var frame: AcceptedFrame?
+    /// The state a repeat of `frame`'s instant starts from: its start with every host write since.
+    private var repeatStart: FrameState?
+    /// Whether anything a frame reads changed since `frame`; `publish` clears it.
+    var changed = false
+
+    /// Runs a host's write on the repeat start, if there is one, so that a repeat of the accepted
+    /// instant shows it as the next frame would.
+    mutating func hostWrite(_ write: (inout FrameState) -> Void) {
+      guard var start = repeatStart else { return }
+
+      repeatStart = nil
+      write(&start)
+      repeatStart = start
+    }
+
+    /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted
+    /// frame's instant; nil for a new frame.
+    func startForRepeat(at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?)
+      -> FrameState?
+    {
+      frame?.isAt(timeSeconds: timeSeconds, wallClock: wallClock) == true ? repeatStart : nil
+    }
+
+    /// The accepted frame's snapshot for a frame at `timeSeconds`, when nothing changed since it
+    /// and `AcceptedFrame.reusableSnapshot` shows it again.
+    func reusableSnapshot(
+      timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+      measuredComponents: [Int: NativeSwiftMeasuredSize], bindings: [ParsedComponentValue],
+      stillAt: () -> Bool
+    ) -> NativeSwiftDocumentSnapshot? {
+      guard !changed else { return nil }
+
+      return frame?.reusableSnapshot(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+        bindings: bindings, stillAt: stillAt)
+    }
+
+    /// Makes `frame` the accepted frame, which repeats start from, with nothing changed since.
+    mutating func publish(_ frame: AcceptedFrame) {
+      self.frame = frame
+      repeatStart = frame.start
+      changed = false
+    }
+  }
+
   /// A frame `resolveFrame` walked.
   struct ResolvedFrame {
     /// The walk state the frame's walk started from.

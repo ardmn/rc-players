@@ -211,7 +211,7 @@ extension NativeSwiftDocumentSession {
   /// Called after any write the steps read (host, action, theme, density): the last resolution
   /// and the accepted frame are stale.
   func invalidateResolution() {
-    changedSinceAcceptedFrame = true
+    history.changed = true
     state.resolvedFrameTime = nil
   }
 
@@ -227,26 +227,24 @@ extension NativeSwiftDocumentSession {
 
   /// Runs `write` on the state a repeat of the accepted instant starts from, if there is one.
   func writeToRepeatStart(_ write: () -> Void) {
-    guard var repeatStart = pendingRepeatStart else { return }
-
-    pendingRepeatStart = nil
-    swap(&state, &repeatStart)
-    write()
-    swap(&state, &repeatStart)
-    pendingRepeatStart = repeatStart
+    history.hostWrite { repeatStart in
+      swap(&state, &repeatStart)
+      write()
+      swap(&state, &repeatStart)
+    }
   }
 
   /// For a conformance read: reuses the last wall clock and measurements so the read does not
   /// disturb the document; a throw leaves the session as it was.
   func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {
     guard state.resolvedFrameTime != timeSeconds else { return }
-    let measuredComponents = acceptedFrame?.measuredComponents ?? [:]
+    let measuredComponents = history.frame?.measuredComponents ?? [:]
     try resolveOrRestore {
       try resolveFrame(
         timeSeconds: timeSeconds, wallClock: state.frameWallClock,
         measuredComponents: measuredComponents)
     }
-    changedSinceAcceptedFrame = true
+    history.changed = true
   }
 
   /// `RcPlayerState.beginFrame`: `texts` becomes the document's with `textOverrides` applied, by
@@ -663,7 +661,7 @@ extension NativeSwiftDocumentSession {
         }
       }
     }
-    changedSinceAcceptedFrame = true
+    history.changed = true
     return true
   }
 

@@ -10,14 +10,14 @@ extension NativeSwiftDocumentSession {
   ) throws -> NativeSwiftProbeValues {
     stateLock.lock()
     defer { stateLock.unlock() }
-    let measuredComponents = acceptedFrame?.measuredComponents ?? [:]
+    let measuredComponents = history.frame?.measuredComponents ?? [:]
     try resolveOrRestore {
       try resolveFrame(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
         kind: .probe)
     }
     // The pass changed retained state, so the accepted frame is stale.
-    changedSinceAcceptedFrame = true
+    history.changed = true
     return NativeSwiftProbeValues(
       floats: state.walk.tables.floats, integers: state.walk.tables.integers,
       texts: state.walk.tables.texts, colors: state.walk.tables.colors)

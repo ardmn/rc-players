@@ -90,7 +90,7 @@ extension NativeSwiftDocumentSession {
     let releasedValues = try onScratchState {
       try resolveFrame(
         timeSeconds: timeSeconds, wallClock: wallClock,
-        measuredComponents: acceptedFrame?.measuredComponents ?? [:],
+        measuredComponents: history.frame?.measuredComponents ?? [:],
         kind: .values(animated: false))
       return state.walk.tables.floats
     }
