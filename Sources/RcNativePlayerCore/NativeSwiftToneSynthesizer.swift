@@ -1,7 +1,7 @@
 import Foundation
 
 /// A tone sound expression's parameters, resolved: what a synthesis needs, kept until it runs.
-struct NativeSwiftTone: Equatable {
+struct NativeSwiftTone {
   let frequency: Float
   let duration: Float
   let waveform: Float
