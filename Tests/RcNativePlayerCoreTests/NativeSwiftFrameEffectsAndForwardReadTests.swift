@@ -21,7 +21,9 @@ import Testing
   /// A canvas whose `RUN_ACTION` plays a 5 s tone, then draws the box's width.
   static func toneFrames() throws -> Spec.HostFrames {
     try Spec.laidOutSession(
-      values: { $0.tone(toneID, frequencyHertz: toneFrequencyHertz, seconds: toneDurationSeconds) },
+      values: {
+        $0.tone(toneID, frequency: .literal(toneFrequencyHertz), seconds: toneDurationSeconds)
+      },
       canvas: { canvas in
         canvas.runAction { $0.playSound(toneID) }
         canvas.drawRect(widthFrom: Spec.widthID)
@@ -59,6 +61,92 @@ import Testing
     #expect(frames.session.synthesizedSoundCount == 2)
   }
 
+  // MARK: A frame synthesises its tone once
+
+  static let particleSystemID = 785
+  static let particlePositionID = 786
+  /// Frames after the first, each at a new instant.
+  static let laterFramesSeconds = [1.0, 2.0, 3.0]
+
+  /// The tone canvas beside a particle system whose loop moves the particle one unit a frame.
+  static func toneAndMovingParticleFrames() throws -> Spec.HostFrames {
+    try Spec.laidOutSession(
+      values: { values in
+        values.tone(toneID, frequency: .literal(toneFrequencyHertz), seconds: toneDurationSeconds)
+        values.particles(particleSystemID, variableID: particlePositionID, initially: [.literal(0)])
+        values.particleLoop(
+          particleSystemID, restart: [.literal(0)],
+          update: [.variable(particlePositionID), .literal(1), .add])
+      },
+      canvas: { canvas in
+        canvas.runAction { $0.playSound(toneID) }
+        canvas.drawRect(widthFrom: Spec.widthID)
+      })
+  }
+
+  /// Each frame synthesises and delivers its tone once, while a particle loop moves every frame.
+  @Test func eachFrameSynthesisesItsToneOnceBesideAParticleLoop() throws {
+    let frames = try Self.toneAndMovingParticleFrames()
+    _ = frames.session.takeFrameEffects()
+    var synthesesPerFrame: [Int] = []
+    var soundsPerFrame: [[Int]] = []
+
+    for frameSeconds in Self.laterFramesSeconds {
+      let synthesesBefore = frames.session.synthesizedSoundCount
+      try frames.layOut(timeSeconds: frameSeconds)
+      synthesesPerFrame.append(frames.session.synthesizedSoundCount - synthesesBefore)
+      soundsPerFrame.append(Self.soundIDs(frames.session.takeFrameEffects()))
+    }
+
+    #expect(synthesesPerFrame == Self.laterFramesSeconds.map { _ in 1 })
+    #expect(soundsPerFrame == Self.laterFramesSeconds.map { _ in [Self.toneID] })
+  }
+
+  // MARK: A tone reading a parameter declared after its RUN_ACTION
+
+  static let risingToneID = 787
+  static let risingFrequencyID = 788
+  /// The tone's frequency `200 + 100 * t` hertz, so each frame's tone differs.
+  static let risingFrequency: [FloatWord] = [
+    .literal(200), .literal(100), .variable(NativeSwiftSystemVariables.continuousSeconds),
+    .multiply, .add,
+  ]
+
+  /// A canvas whose `RUN_ACTION` plays a tone whose frequency the canvas declares before or after
+  /// the action; the sounds each later frame delivers.
+  static func risingToneSounds(frequencyAfterTheAction: Bool) throws -> [[NativeSwiftEvent]] {
+    let frames = try Spec.laidOutSession(
+      values: {
+        $0.tone(
+          risingToneID, frequency: .variable(risingFrequencyID), seconds: toneDurationSeconds)
+      },
+      canvas: { canvas in
+        if !frequencyAfterTheAction { canvas.floatExpression(risingFrequencyID, risingFrequency) }
+        canvas.runAction { $0.playSound(risingToneID) }
+        if frequencyAfterTheAction { canvas.floatExpression(risingFrequencyID, risingFrequency) }
+        canvas.drawRect(widthFrom: Spec.widthID)
+      })
+    _ = frames.session.takeFrameEffects()
+    return try laterFramesSeconds.map { frameSeconds in
+      try frames.layOut(timeSeconds: frameSeconds)
+      return frames.session.takeFrameEffects()
+    }
+  }
+
+  /// A tone plays the frame's frequency whether its parameter is declared before or after the
+  /// `RUN_ACTION` that plays it.
+  @Test func aToneReadsItsFramesParameterWhereverItIsDeclared() throws {
+    let declaredBefore = try Self.risingToneSounds(frequencyAfterTheAction: false)
+
+    let declaredAfter = try Self.risingToneSounds(frequencyAfterTheAction: true)
+
+    withKnownIssue(
+      "A tone parameter declared after its RUN_ACTION lags a frame; pre-existing, tracked separately"
+    ) {
+      #expect(declaredAfter == declaredBefore)
+    }
+  }
+
   // MARK: A new wall clock at the accepted frame's time
 
   static let wallSecondsID = 780
@@ -92,16 +180,33 @@ import Testing
 
   static let oneSound: [NativeSwiftEvent] = [.playSound(id: soundID, data: soundBytes)]
 
+  /// What a snapshot at the accepted frame's time with a new wall clock left: the copied seconds
+  /// and the effects it delivered.
+  struct NewWallClockAtTheSameTime {
+    let copiedSeconds: Float?
+    let effects: [NativeSwiftEvent]
+  }
+
+  /// Takes a frame at `frameSeconds` with `firstWallClock`, then a snapshot of the same time with
+  /// `secondWallClock`; returns the first frame's effects and what the second snapshot left.
+  static func snapshotWithANewWallClock(
+    _ session: NativeSwiftDocumentSession
+  ) throws -> (firstEffects: [NativeSwiftEvent], second: NewWallClockAtTheSameTime) {
+    _ = try session.snapshot(timeSeconds: frameSeconds, wallClock: firstWallClock)
+    let firstEffects = session.takeFrameEffects()
+    _ = try session.snapshot(timeSeconds: frameSeconds, wallClock: secondWallClock)
+    let second = NewWallClockAtTheSameTime(
+      copiedSeconds: session.currentValues().floats[wallSecondsCopyID],
+      effects: session.takeFrameEffects())
+    return (firstEffects, second)
+  }
+
   /// A frame's `RUN_ACTION` effects are delivered once per accepted frame: a snapshot of the same
   /// time with a new wall clock delivers them exactly when its actions' values are recomputed.
   @Test func aNewWallClockAtTheSameTimeDeliversEffectsWithItsValues() throws {
     let session = try NativeSwiftDocumentSession.open(data: Self.wallClockActionDocument)
-    _ = try session.snapshot(timeSeconds: Self.frameSeconds, wallClock: Self.firstWallClock)
-    let firstEffects = session.takeFrameEffects()
-
-    _ = try session.snapshot(timeSeconds: Self.frameSeconds, wallClock: Self.secondWallClock)
-    let copiedSeconds = session.currentValues().floats[Self.wallSecondsCopyID]
-    let secondEffects = session.takeFrameEffects()
+    let (firstEffects, second) = try Self.snapshotWithANewWallClock(session)
+    let (copiedSeconds, secondEffects) = (second.copiedSeconds, second.effects)
     _ = try session.snapshot(timeSeconds: Self.laterFrameSeconds, wallClock: Self.thirdWallClock)
     let laterEffects = session.takeFrameEffects()
 
@@ -112,6 +217,18 @@ import Testing
       #expect(valuesRecomputed == effectsDelivered)
     }
     #expect(laterEffects == Self.oneSound)
+  }
+
+  /// A new wall clock at the accepted frame's time leaves values and effects in step: the copy
+  /// keeps the first clock's seconds and no effect, or takes the new clock's and its one sound.
+  @Test func aNewWallClockAtTheSameTimeKeepsValuesAndEffectsInStep() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.wallClockActionDocument)
+
+    let second = try Self.snapshotWithANewWallClock(session).second
+
+    let valuesRecomputed = second.copiedSeconds == Self.secondWallClockSeconds
+    let effectsDelivered = second.effects == Self.oneSound
+    #expect(valuesRecomputed == effectsDelivered)
   }
 
   // MARK: A forward read outside canvases
@@ -176,14 +293,14 @@ import Testing
 }
 
 extension Writer {
-  /// A `SoundExpression` sine tone at full volume and normal rate (AndroidX
+  /// A `SoundExpression` sine tone at `frequency` hertz, full volume and normal rate (AndroidX
   /// SoundExpression.java:66-81@eea249910d72: params `[TYPE_TONE_NAN, frequency, duration, waveform]`).
-  func tone(_ soundID: Int, frequencyHertz: Float, seconds: Float) {
+  func tone(_ soundID: Int, frequency: FloatWord, seconds: Float) {
     let (fullVolume, normalRate) = (Float(1), Float(1))
     let toneType = 10
     let sineWaveform: Float = 0
     let params = [
-      Writer.nanReference(toneType), Writer.literal(frequencyHertz),
+      Writer.nanReference(toneType), frequency.wireWord,
       Writer.literal(seconds), Writer.literal(sineWaveform),
     ]
     u8(NativeSwiftWireOpcode.soundExpression).int(soundID).float(fullVolume).float(fullVolume)

@@ -119,6 +119,84 @@ import Testing
     #expect(afterADetour == hostWrite + Self.counterStep)
   }
 
+  // MARK: A scroll release before a repeat of the accepted instant
+
+  static let settlingScrollBoxID = 9
+  static let settlingScrollPositionID = 195
+  static let settlingScrollMaximumID = 196
+  static let settlingScrollNotchMaximumID = 197
+  static let settlingScrollBoxWidth: Float = 100
+  /// Three box heights that differ, so no frame reuses the one before it.
+  static let firstScrollBoxHeight: Float = 100
+  static let acceptedScrollBoxHeight: Float = 99
+  static let repeatedScrollBoxHeight: Float = 101
+  /// The host's scroll layout: a 100-unit viewport over 300 units of content.
+  static let settlingScrollMeasurement = NativeSwiftScrollMeasurement(
+    hostDimension: 100, contentDimension: 300, maxScrollPosition: nil)
+  static let firstScrollFrameSeconds = 0.5
+  /// The instant of a control frame accepted before the release, unlike `acceptedSeconds`.
+  static let earlierAcceptedScrollSeconds = 0.9
+  static let scrollReleaseSeconds = 0.98
+  /// A fling fast enough to move the scroll before the next frame, in either direction.
+  static let flingVelocities: [Float] = [2000, -2000]
+
+  /// A root holding only a vertical scroll box that follows the touch and settles on even notches.
+  static let settlingScrollDocument = ResolutionTestDocument.data(
+    side: ResolutionTestDocument.largeSide
+  ) { document in
+    document.root { root in
+      root.box(componentID: settlingScrollBoxID) { box in
+        box.scrollFollowingTouchOnEvenNotches(
+          positionID: settlingScrollPositionID, maximumID: settlingScrollMaximumID,
+          notchMaximumID: settlingScrollNotchMaximumID)
+      }
+    }
+  }
+
+  static func scrollBox(height: Float) -> [Int: NativeSwiftMeasuredSize] {
+    [
+      settlingScrollBoxID: NativeSwiftMeasuredSize(
+        width: settlingScrollBoxWidth, height: height, scroll: settlingScrollMeasurement)
+    ]
+  }
+
+  /// The scroll position at `acceptedSeconds` after a frame accepted at `acceptedAt`, a release
+  /// flung at `velocityY`, then a frame at `acceptedSeconds` with a new box height.
+  static func scrollPositionAfterARelease(
+    acceptedAt: TimeInterval, velocityY: Float
+  ) throws -> Float? {
+    let session = try NativeSwiftDocumentSession.open(data: settlingScrollDocument)
+    _ = try session.snapshot(
+      timeSeconds: firstScrollFrameSeconds,
+      measuredComponents: scrollBox(height: firstScrollBoxHeight))
+    _ = try session.snapshot(
+      timeSeconds: acceptedAt, measuredComponents: scrollBox(height: acceptedScrollBoxHeight))
+    _ = try session.releaseScroll(
+      componentID: settlingScrollBoxID,
+      sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: velocityY),
+      measurement: settlingScrollMeasurement, timeSeconds: scrollReleaseSeconds)
+
+    _ = try session.snapshot(
+      timeSeconds: acceptedSeconds,
+      measuredComponents: scrollBox(height: repeatedScrollBoxHeight))
+
+    return session.currentValues().floats[settlingScrollPositionID]
+  }
+
+  /// A repeat of the accepted instant replays the frame with every scroll change since it: the
+  /// release settles as when the frame before it was accepted earlier.
+  @Test(arguments: flingVelocities)
+  func aRepeatAfterAScrollReleaseSettlesTheScroll(velocityY: Float) throws {
+    let control = try Self.scrollPositionAfterARelease(
+      acceptedAt: Self.earlierAcceptedScrollSeconds, velocityY: velocityY)
+
+    let repeated = try Self.scrollPositionAfterARelease(
+      acceptedAt: Self.acceptedSeconds, velocityY: velocityY)
+
+    #expect(control != nil)
+    #expect(repeated == control)
+  }
+
   // MARK: A host setting a frame reads
 
   typealias Visibility = NativeSwiftVisibilityTransitionTests
@@ -355,6 +433,29 @@ import Testing
 
     let afterTheCall = Spec.rectRightEdges(try frames.paint(boxWidth: Spec.shownWidth))
     #expect(afterTheCall == beforeTheCall)
+  }
+
+  /// The width a canvas's `RUN_ACTION` writes over the measured one.
+  static let runActionWidth: Float = 7
+
+  /// A paint at the sizes its frame laid out repaints no canvas, on the first frame as on later
+  /// ones, even when a `RUN_ACTION` overwrote a measured value.
+  @Test func aPaintAtTheFramesOwnSizesRepaintsNothing() throws {
+    let frames = try Spec.laidOutSession(
+      values: { _ in },
+      canvas: { canvas in
+        canvas.runAction { $0.setFloat(Spec.widthID, to: Self.runActionWidth) }
+        canvas.drawRect(widthFrom: Spec.widthID)
+      })
+    let firstFramePaint = try frames.session.paintCommands(
+      shownComponents: Spec.box(width: Spec.laidOutWidth))
+    try frames.layOut(timeSeconds: Self.acceptedSeconds)
+
+    let laterFramePaint = try frames.session.paintCommands(
+      shownComponents: Spec.box(width: Spec.laidOutWidth))
+
+    #expect(firstFramePaint.isEmpty)
+    #expect(laterFramePaint.isEmpty)
   }
 
   // MARK: A refused frame keeps the accepted frame's measurements and impulse phase
@@ -672,5 +773,22 @@ extension Writer {
   /// The action that plays the sound at `soundID`.
   func playSound(_ soundID: Int) {
     u8(NativeSwiftWireOpcode.playSound).int(soundID)
+  }
+
+  /// A vertical scroll of `positionID` up to `maximumID` whose touch expression follows the
+  /// finger's y and settles on two even notches (`NativeSwiftTouchStopMode.notchesEven`).
+  func scrollFollowingTouchOnEvenNotches(positionID: Int, maximumID: Int, notchMaximumID: Int) {
+    let (noVelocityID, noEffects, notchCount): (Float, Int, Float) = (0, 0, 2)
+    let stopModeShift = 16
+    let oneExpressionWord = 1
+    u8(NativeSwiftWireOpcode.modifierScroll).int(NativeSwiftScrollDirection.vertical.rawValue)
+      .int(Writer.nanReference(positionID)).int(Writer.nanReference(maximumID))
+      .int(Writer.nanReference(notchMaximumID))
+    u8(NativeSwiftWireOpcode.touchExpression).int(positionID).float(0).float(0)
+      .int(Writer.nanReference(maximumID)).float(noVelocityID).int(noEffects)
+      .int(oneExpressionWord).int(Writer.nanReference(NativeSwiftSystemVariables.touchY))
+      .int(NativeSwiftTouchStopMode.notchesEven << stopModeShift | 1).float(notchCount)
+      .int(0)
+    closeContainer()
   }
 }
