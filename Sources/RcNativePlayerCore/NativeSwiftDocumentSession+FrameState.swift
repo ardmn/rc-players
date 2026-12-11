@@ -216,7 +216,7 @@ extension NativeSwiftDocumentSession {
   struct WalkState {
     var tables: ValueTables
     /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
-    /// Written only through `overrideText(textID:text:)`.
+    /// Written only through `overrideText(textID:text:documentText:)`.
     var textOverrides: [Int: String] = [:]
     /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
     var textIDsWrittenSinceFrameStart: Set<Int> = []

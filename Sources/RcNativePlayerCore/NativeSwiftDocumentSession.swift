@@ -236,7 +236,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       if density.isFinite, density > 0 { state.walk.hostDensity = density }
       if fontScale.isFinite, fontScale > 0 { state.walk.hostFontScale = fontScale }
       // Published now (`RcPlayerState.setHostDensity`) so input before the next frame sees it.
-      loadHostDensity()
+      state.walk.loadHostDensity()
     }
     invalidateResolution()
   }
@@ -304,15 +304,15 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     let layoutMoved = layoutWrites.contains {
       state.walk.tables.floats[$0.key]?.bitPattern != $0.value.bitPattern
     }
-    if !layoutWrites.isEmpty { writeAsHost { _ = loadLayoutFloats(layoutWrites) } }
+    if !layoutWrites.isEmpty { writeAsHost { _ = state.walk.loadLayoutFloats(layoutWrites) } }
     if layoutMoved { invalidateResolution() }
     if advanceScrollSettles(to: timeSeconds) {
       invalidateResolution()
     }
     if let reused = history.reusableSnapshot(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-        bindings: document.componentValues,
-        stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+      bindings: document.componentValues,
+      stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })
     {
       return reused
     }
@@ -348,7 +348,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     let frame = try resolveFrame(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
       kind: kind)
-    if kind == .frame { advanceImpulses(values: state.walk.tables.floats, timeSeconds: timeSeconds) }
+    if kind == .frame {
+      advanceImpulses(values: state.walk.tables.floats, timeSeconds: timeSeconds)
+    }
     let effects = kind.producesEffects ? try frame.runActionEffects + frameEffects() : nil
     let snapshot = try builtSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
     // Synthesised last, once nothing can refuse the frame: once per accepted frame.
@@ -537,19 +539,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 }
 
 extension NativeSwiftDocumentSession {
-  /// Every write to `texts`: records `textID` so `beginFrame` restores it; nil removes the text.
-  func writeText(textID: Int, text: String?) {
-    state.walk.tables.texts[textID] = text
-    state.walk.textIDsWrittenSinceFrameStart.insert(textID)
-  }
-
-  /// Every write to `textOverrides`: `text` is re-applied on every resolution; nil drops the
-  /// override and gives back the document's text.
-  func overrideText(textID: Int, text: String?) {
-    state.walk.textOverrides[textID] = text
-    writeText(textID: textID, text: text ?? document.texts[textID])
-  }
-
   /// `beginFrame`'s text reset: each id written since the last frame gets back its override, else
   /// the document's text. The first write copies the whole table while a detached copy, retained
   /// probe values or a snapshot's `NativeSwiftVisibilityFunction.texts` still shares it.

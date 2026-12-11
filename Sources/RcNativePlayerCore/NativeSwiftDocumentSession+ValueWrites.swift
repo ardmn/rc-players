@@ -1,85 +1,124 @@
 import Foundation
 
 // The write rules of the live value store, as `RcPlayerState` writes.
-extension NativeSwiftDocumentSession {
+extension NativeSwiftDocumentSession.WalkState {
   // MARK: - Writes
 
   /// Writes the float and its truncated integer, as AndroidX `RemoteComposeState.updateFloat`
   /// publishes both (`RcPlayerState.storeFloat`). It ends the variable's settle.
-  func storeFloat(_ id: Int, _ value: Float) {
+  mutating func storeFloat(_ id: Int, _ value: Float) {
     endSettleOnFloatOverride(of: id, value: value)
     writeFloatViews(variableID: id, value: value)
   }
 
   /// Ends the settle of `id` for a float write of `value`, which AndroidX's `overrideFloat` makes
   /// an override, and `apply` adopts, only when it changes the value the id holds.
-  func endSettleOnFloatOverride(of id: Int, value: Float?) {
+  mutating func endSettleOnFloatOverride(of id: Int, value: Float?) {
     // Most writes happen with no scroll settling: skip the lookup and the write to the settles.
-    if state.walk.scrollSettles.isSettling, value != state.walk.tables.floats[id] {
-      state.walk.scrollSettles.end(of: id)
+    if scrollSettles.isSettling, value != tables.floats[id] {
+      scrollSettles.end(of: id)
     }
   }
 
   /// Both numeric views of a float write, without ending a settle: the settle's own writes.
-  func writeFloatViews(variableID: Int, value: Float) {
-    state.walk.tables.floats[variableID] = value
-    state.walk.tables.integers[variableID] = nativeSwiftIntegerView(value)
+  mutating func writeFloatViews(variableID: Int, value: Float) {
+    tables.floats[variableID] = value
+    tables.integers[variableID] = nativeSwiftIntegerView(value)
   }
 
   /// A float write that claims a system id so the clock stops overwriting it
   /// (`RcPlayerState.setFloat`).
-  func setFloat(_ id: Int, _ value: Float) {
+  mutating func setFloat(_ id: Int, _ value: Float) {
     claimIfSystem(id)
     storeFloat(id, value)
   }
 
-  func claimIfSystem(_ id: Int) {
-    if NativeSwiftSystemVariables.isSystem(id) { state.walk.claimedSystemIDs.insert(id) }
+  mutating func claimIfSystem(_ id: Int) {
+    if NativeSwiftSystemVariables.isSystem(id) { claimedSystemIDs.insert(id) }
   }
 
   /// Writes the integer and its float unless the id already holds it; returns whether it changed
   /// (`RcPlayerState.setInteger`, AndroidX `RemoteComposeState.updateInteger`).
   @discardableResult
-  func setInteger(_ id: Int, _ value: Int) -> Bool {
-    guard state.walk.tables.integers[id] != value else { return false }
-    state.walk.tables.integers[id] = value
-    state.walk.tables.floats[id] = Float(value)
+  mutating func setInteger(_ id: Int, _ value: Int) -> Bool {
+    guard tables.integers[id] != value else { return false }
+    tables.integers[id] = value
+    tables.floats[id] = Float(value)
     return true
   }
 
   /// An action's float write; the id's float expression stops running
   /// (`RcPlayerState.overrideFloat`).
-  func overrideFloat(_ id: Int, _ value: Float) {
-    state.walk.overriddenFloats.insert(id)
+  mutating func overrideFloat(_ id: Int, _ value: Float) {
+    overriddenFloats.insert(id)
     setFloat(id, value)
-    state.walk.writtenFloatIDs.insert(id)
+    writtenFloatIDs.insert(id)
   }
 
   /// An action's integer write; the id's integer expression stops running
-  /// (`RcPlayerState.overrideInteger`).
-  func overrideInteger(_ id: Int, _ value: Int) {
-    state.walk.overriddenIntegers.insert(id)
-    state.walk.writtenIntegerAndTextIDs.insert(id)
+  /// (`RcPlayerState.overrideInteger`). A document `FloatConstant` at `id` keeps its float written.
+  mutating func overrideInteger(_ id: Int, _ value: Int, isFloatConstant: Bool) {
+    overriddenIntegers.insert(id)
+    writtenIntegerAndTextIDs.insert(id)
     guard setInteger(id, value) else { return }
-    if floatConstantIDs.contains(id) {
-      state.walk.writtenFloatIDs.insert(id)
+    if isFloatConstant {
+      writtenFloatIDs.insert(id)
     } else {
-      state.walk.writtenFloatIDs.remove(id)
+      writtenFloatIDs.remove(id)
     }
   }
 
   /// A text write that every resolution re-applies (`RcPlayerState.setText`).
-  func setText(_ id: Int, _ value: String) {
-    overrideText(textID: id, text: value)
-    state.walk.writtenIntegerAndTextIDs.insert(id)
+  mutating func setText(_ id: Int, _ value: String) {
+    overrideText(textID: id, text: value, documentText: nil)
+    writtenIntegerAndTextIDs.insert(id)
   }
 
   /// A document colour write, skipped where a host set the colour (`RcPlayerState.setColor`).
-  func setColor(_ id: Int, _ argb: UInt32) {
-    guard !state.walk.hostSetColors.contains(id) else { return }
-    state.walk.tables.colors[id] = argb
+  mutating func setColor(_ id: Int, _ argb: UInt32) {
+    guard !hostSetColors.contains(id) else { return }
+    tables.colors[id] = argb
   }
 
+  /// Every write to `texts`: records `textID` so `beginFrame` restores it; nil removes the text.
+  mutating func writeText(textID: Int, text: String?) {
+    tables.texts[textID] = text
+    textIDsWrittenSinceFrameStart.insert(textID)
+  }
+
+  /// Every write to `textOverrides`: `text` is re-applied on every resolution; nil drops the
+  /// override and gives back `documentText`, the document's text.
+  mutating func overrideText(textID: Int, text: String?, documentText: @autoclosure () -> String?) {
+    textOverrides[textID] = text
+    writeText(textID: textID, text: text ?? documentText())
+  }
+
+  /// `RcPlayerState.loadHostDensity`: always set, as an unset density reads 0 and a
+  /// `RemoteDensity.Host` document divides by it.
+  mutating func loadHostDensity() {
+    typealias System = NativeSwiftSystemVariables
+    loadSystem(System.density, hostDensity)
+    loadSystem(System.fontSize, System.defaultFontSizeSp * hostFontScale * hostDensity)
+  }
+
+  /// `RcPlayerState.loadSystem`: a float only; a claimed id is left alone.
+  mutating func loadSystem(_ id: Int, _ value: Float?) {
+    guard !claimedSystemIDs.contains(id) else { return }
+    tables.floats[id] = value
+    tables.integers.removeValue(forKey: id)
+  }
+
+  /// A layout's `updateFloat` of each variable: both numeric views, not a host write, so a host
+  /// override still wins. Returns whether anything was loaded.
+  mutating func loadLayoutFloats(_ valuesByVariable: [Int: Float]) -> Bool {
+    for (variableID, value) in valuesByVariable {
+      writeFloatViews(variableID: variableID, value: value)
+    }
+    return !valuesByVariable.isEmpty
+  }
+}
+
+extension NativeSwiftDocumentSession {
   /// An integer expression's input: the integer, else an unclaimed system id's truncated float
   /// (system values load as floats only), else 0 (`RcPlayerState.integerVariable`).
   func integerVariable(_ id: Int) -> Int {

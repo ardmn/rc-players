@@ -102,24 +102,24 @@ extension NativeSwiftDocumentSession {
   private func store(_ value: NativeSwiftNamedValue, at variableID: Int) {
     switch value {
     case .float(let float):
-      setFloat(variableID, float)
+      state.walk.setFloat(variableID, float)
       state.walk.writtenFloatIDs.insert(variableID)
     case .text(let text):
-      setText(variableID, text)
+      state.walk.setText(variableID, text)
       state.walk.hostTextIDs.insert(variableID)
     case .color(let argb):
       state.walk.tables.colors[variableID] = argb
       state.walk.hostSetColors.insert(variableID)
     case .integer(let integer, let carriedFloat):
       state.walk.writtenIntegerAndTextIDs.insert(variableID)
-      claimIfSystem(variableID)
+      state.walk.claimIfSystem(variableID)
       if let carriedFloat {
         // A carried value restores both views exactly as the previous session left them.
-        endSettleOnFloatOverride(of: variableID, value: carriedFloat)
+        state.walk.endSettleOnFloatOverride(of: variableID, value: carriedFloat)
         state.walk.tables.integers[variableID] = integer
         state.walk.tables.floats[variableID] = carriedFloat
         state.walk.writtenFloatIDs.insert(variableID)
-      } else if setInteger(variableID, integer) {
+      } else if state.walk.setInteger(variableID, integer) {
         state.walk.writtenFloatIDs.remove(variableID)
       }
     case .long(let long):
@@ -143,7 +143,7 @@ extension NativeSwiftDocumentSession {
     defer { stateLock.unlock() }
     guard value.isFinite else { return false }
     writeAsHost {
-      setFloat(id, value)
+      state.walk.setFloat(id, value)
       state.walk.writtenFloatIDs.insert(id)
     }
     invalidateResolution()
@@ -206,15 +206,16 @@ extension NativeSwiftDocumentSession {
       {
         state.walk.claimedSystemIDs.remove(variableID)
       } else if variable.type == NativeSwiftNamedVariableType.float {
-        setFloat(variableID, recordedFloats[variableID] ?? 0)
+        state.walk.setFloat(variableID, recordedFloats[variableID] ?? 0)
       } else {
-        setInteger(variableID, recordedIntegers[variableID] ?? 0)
+        state.walk.setInteger(variableID, recordedIntegers[variableID] ?? 0)
       }
       state.walk.writtenFloatIDs.remove(variableID)
       state.walk.writtenIntegerAndTextIDs.remove(variableID)
     case NativeSwiftNamedVariableType.string:
       // Drop the override instead of writing the text back, so the document can change it again.
-      overrideText(textID: variableID, text: nil)
+      state.walk.overrideText(
+        textID: variableID, text: nil, documentText: document.texts[variableID])
       state.walk.writtenIntegerAndTextIDs.remove(variableID)
       state.walk.hostTextIDs.remove(variableID)
     case NativeSwiftNamedVariableType.color:
@@ -254,7 +255,7 @@ extension NativeSwiftDocumentSession {
     else { return false }
     let text = Self.nativeHostString(value)
     writeAsHost {
-      setText(property.valueBits, text)
+      state.walk.setText(property.valueBits, text)
       state.walk.hostTextIDs.insert(property.valueBits)
     }
     invalidateResolution()
@@ -272,7 +273,7 @@ extension NativeSwiftDocumentSession {
         UInt32(bitPattern: Int32(property.valueBits)))
     else { return false }
     writeAsHost {
-      setFloat(targetID, value)
+      state.walk.setFloat(targetID, value)
       state.walk.writtenFloatIDs.insert(targetID)
     }
     invalidateResolution()

@@ -14,16 +14,6 @@ extension NativeSwiftDocumentSession {
       overriddenIDs: state.walk.writtenFloatIDs)
   }
 
-  /// A layout's `updateFloat` of each variable: both numeric views, not a host write, so a host
-  /// override still wins. Returns whether anything was loaded.
-  func loadLayoutFloats(_ valuesByVariable: [Int: Float]) -> Bool {
-    for (variableID, value) in valuesByVariable {
-      state.walk.tables.floats[variableID] = value
-      state.walk.tables.integers[variableID] = nativeSwiftIntegerView(value)
-    }
-    return !valuesByVariable.isEmpty
-  }
-
   /// Loads what a host's layout measured of its scrolls, for a host that refines frames on a copy
   /// of this session. Returns whether a value changed.
   @discardableResult
@@ -31,7 +21,7 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     let layoutWrites = scrollExtentWrites { measured[$0] }
-    guard loadLayoutFloats(layoutWrites) else { return false }
+    guard state.walk.loadLayoutFloats(layoutWrites) else { return false }
     writeScrollToRepeatStart(positions: layoutWrites)
     invalidateResolution()
     return true
@@ -51,7 +41,7 @@ extension NativeSwiftDocumentSession {
         of: positionID, at: timeSeconds, resolveRangeBound: valueWithoutFrame)
     else { return nil }
 
-    writeFloatViews(variableID: positionID, value: caughtPosition)
+    state.walk.writeFloatViews(variableID: positionID, value: caughtPosition)
     writeScrollToRepeatStart(positions: [positionID: caughtPosition])
     invalidateResolution()
     return caughtPosition
@@ -82,7 +72,7 @@ extension NativeSwiftDocumentSession {
     // A release ends the scroll's earlier settle even when it starts none, as `touchDown` would.
     state.walk.scrollSettles.end(of: touchExpression.positionID)
     let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
-    let loadedLayout = loadLayoutFloats(layoutWrites)
+    let loadedLayout = state.walk.loadLayoutFloats(layoutWrites)
     writeScrollToRepeatStart(positions: layoutWrites)
     if loadedLayout { invalidateResolution() }
     // The release reads variables, not animations: advancing those here would run them twice. Its
@@ -115,7 +105,7 @@ extension NativeSwiftDocumentSession {
     var moved = state.walk.scrollSettles != settlesBefore
     for (positionID, position) in positions {
       moved = moved || state.walk.tables.floats[positionID]?.bitPattern != position.bitPattern
-      writeFloatViews(variableID: positionID, value: position)
+      state.walk.writeFloatViews(variableID: positionID, value: position)
     }
     writeScrollToRepeatStart(positions: positions)
     return moved
@@ -127,7 +117,7 @@ extension NativeSwiftDocumentSession {
     let settles = state.walk.scrollSettles
     writeToRepeatStart {
       state.walk.scrollSettles = settles
-      _ = loadLayoutFloats(positions)
+      _ = state.walk.loadLayoutFloats(positions)
     }
   }
 

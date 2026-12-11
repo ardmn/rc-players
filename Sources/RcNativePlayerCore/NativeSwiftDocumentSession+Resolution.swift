@@ -263,45 +263,29 @@ extension NativeSwiftDocumentSession {
     let secondsWithinHour = fields.map {
       Float($0.secondOfHour) + Float($0.millisOfSecond) * Self.floatSecondsPerMillisecond
     }
-    loadSystem(System.continuousSeconds, secondsWithinHour ?? animationTime)
-    loadSystem(System.timeInSeconds, fields.map { Float($0.secondOfHour) })
-    loadSystem(
+    state.walk.loadSystem(System.continuousSeconds, secondsWithinHour ?? animationTime)
+    state.walk.loadSystem(System.timeInSeconds, fields.map { Float($0.secondOfHour) })
+    state.walk.loadSystem(
       System.timeInMinutes, fields.map { Float($0.hour * Self.minutesPerHour + $0.minute) })
-    loadSystem(System.timeInHours, fields.map { Float($0.hour) })
-    loadSystem(System.calendarMonth, fields.map { Float($0.month) })
-    loadSystem(System.offsetToUTC, wallClock.map { Float($0.offsetSeconds) })
-    loadSystem(System.weekDay, fields.map { Float($0.isoDayOfWeek) })
-    loadSystem(System.dayOfMonth, fields.map { Float($0.dayOfMonth) })
-    loadSystem(System.dayOfYear, fields.map { Float($0.dayOfYear) })
-    loadSystem(System.year, fields.map { Float($0.year) })
-    loadSystem(System.animationTime, animationTime)
-    loadHostDensity()
+    state.walk.loadSystem(System.timeInHours, fields.map { Float($0.hour) })
+    state.walk.loadSystem(System.calendarMonth, fields.map { Float($0.month) })
+    state.walk.loadSystem(System.offsetToUTC, wallClock.map { Float($0.offsetSeconds) })
+    state.walk.loadSystem(System.weekDay, fields.map { Float($0.isoDayOfWeek) })
+    state.walk.loadSystem(System.dayOfMonth, fields.map { Float($0.dayOfMonth) })
+    state.walk.loadSystem(System.dayOfYear, fields.map { Float($0.dayOfYear) })
+    state.walk.loadSystem(System.year, fields.map { Float($0.year) })
+    state.walk.loadSystem(System.animationTime, animationTime)
+    state.walk.loadHostDensity()
     // An integer the player owns, so both views; unset without a wall clock, like the calendar.
     if let wallClock {
       if !state.walk.claimedSystemIDs.contains(System.epochSecond) {
         let epochSeconds = NativeSwiftWallClock.floorDiv(
           wallClock.epochMillis, Self.millisecondsPerSecond)
-        setInteger(System.epochSecond, Int(epochSeconds))
+        state.walk.setInteger(System.epochSecond, Int(epochSeconds))
       }
     } else {
-      loadSystem(System.epochSecond, nil)
+      state.walk.loadSystem(System.epochSecond, nil)
     }
-  }
-
-  /// `RcPlayerState.loadHostDensity`: always set, as an unset density reads 0 and a
-  /// `RemoteDensity.Host` document divides by it.
-  func loadHostDensity() {
-    typealias System = NativeSwiftSystemVariables
-    loadSystem(System.density, state.walk.hostDensity)
-    loadSystem(
-      System.fontSize, System.defaultFontSizeSp * state.walk.hostFontScale * state.walk.hostDensity)
-  }
-
-  /// `RcPlayerState.loadSystem`: a float only; a claimed id is left alone.
-  private func loadSystem(_ id: Int, _ value: Float?) {
-    guard !state.walk.claimedSystemIDs.contains(id) else { return }
-    state.walk.tables.floats[id] = value
-    state.walk.tables.integers.removeValue(forKey: id)
   }
 
   /// `RcPlayerState.applyContentStateOperation`, except that a missing lookup target keeps the
@@ -318,31 +302,36 @@ extension NativeSwiftDocumentSession {
       try applyFloatExpression(expression, resolveAnimatedValues: resolveAnimatedValues)
     case .integerExpression(let outputID, let expression):
       guard !state.walk.overriddenIntegers.contains(outputID) else { return }
-      setInteger(outputID, try evaluateInteger(expression))
+      state.walk.setInteger(outputID, try evaluateInteger(expression))
     case .colorExpression(let expression):
-      if let color = color(of: expression) { setColor(expression.outputID, color) }
+      if let color = color(of: expression) { state.walk.setColor(expression.outputID, color) }
     case .colorTheme(let outputID, let light, let dark):
       // Kotlin's `applyColorTheme` picks dark for anything but light; an unspecified theme stays
       // light here (see `setRequestedTheme`).
-      setColor(outputID, state.walk.requestedTheme == NativeSwiftTheme.dark ? dark : light)
+      state.walk.setColor(
+        outputID, state.walk.requestedTheme == NativeSwiftTheme.dark ? dark : light)
     case .colorAttribute(let attribute):
       let color = state.walk.tables.colors[attribute.colorID] ?? 0
-      setFloat(attribute.outputID, NativeSwiftColorMath.colorAttribute(attribute.type, of: color))
+      state.walk.setFloat(
+        attribute.outputID, NativeSwiftColorMath.colorAttribute(attribute.type, of: color))
     case .imageSize(let outputID, let size):
-      setFloat(outputID, size)
+      state.walk.setFloat(outputID, size)
     case .idLookup(let lookup):
       guard let listedIDs = document.idLists[lookup.listID] else { return }
       let position = NativeSwiftFloatExpression.resolve(
         lookup.index, values: state.walk.tables.floats)
       let index = nativeSwiftClampedInt(position)
-      if listedIDs.indices.contains(index) { setInteger(lookup.outputID, listedIDs[index]) }
+      if listedIDs.indices.contains(index) {
+        state.walk.setInteger(lookup.outputID, listedIDs[index])
+      }
     case .dataMapLookup(let lookup):
       try applyDataMapLookup(lookup)
     case .text(let operation):
       applyTextOperation(operation)
     case .textLength(let length):
       // An unproduced text reads as empty, as in Kotlin.
-      setFloat(length.outputID, Float(state.walk.tables.texts[length.textID]?.utf16.count ?? 0))
+      state.walk.setFloat(
+        length.outputID, Float(state.walk.tables.texts[length.textID]?.utf16.count ?? 0))
     case .timeAttribute(let attribute):
       applyTimeAttribute(attribute)
     case .matrixVectorMath(let operation):
@@ -407,7 +396,7 @@ extension NativeSwiftDocumentSession {
     if let interval = timeAttribute(
       attribute, timeSeconds: state.frameTimeSeconds, wallClock: state.frameWallClock)
     {
-      setFloat(attribute.outputID, interval)
+      state.walk.setFloat(attribute.outputID, interval)
     } else if state.frameWallClock == nil {
       // No wall clock: unset, like the calendar.
       state.walk.tables.floats[attribute.outputID] = nil
@@ -420,7 +409,7 @@ extension NativeSwiftDocumentSession {
     _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true
   ) throws {
     guard !state.walk.overriddenFloats.contains(expression.id) else { return }
-    setFloat(
+    state.walk.setFloat(
       expression.id, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
   }
 
@@ -457,12 +446,13 @@ extension NativeSwiftDocumentSession {
     switch entry.type {
     case NativeSwiftDataMapType.string:
       if let mappedText = state.walk.tables.texts[entry.valueID] {
-        writeText(textID: lookup.outputID, text: mappedText)
+        state.walk.writeText(textID: lookup.outputID, text: mappedText)
       }
     case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
-      setInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
+      state.walk.setInteger(
+        lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
     case NativeSwiftDataMapType.float:
-      storeFloat(lookup.outputID, state.walk.tables.floats[entry.valueID] ?? 0)
+      state.walk.storeFloat(lookup.outputID, state.walk.tables.floats[entry.valueID] ?? 0)
     default:
       throw NativeSwiftCoreError.malformed(offset: lookup.offset, reason: "Unknown data-map type")
     }
@@ -497,7 +487,9 @@ extension NativeSwiftDocumentSession {
       guard output4[3] != 0 else { return }
       for index in output.indices { output[index] = output4[index] / output4[3] }
     }
-    for (outputID, value) in zip(operation.outputIDs, output) { setFloat(outputID, value) }
+    for (outputID, value) in zip(operation.outputIDs, output) {
+      state.walk.setFloat(outputID, value)
+    }
   }
 
   /// `RcPlayerState.publishComponentValues`: the host's measurement, else this core's estimate,
@@ -572,7 +564,7 @@ extension NativeSwiftDocumentSession {
   @discardableResult
   func storeComponentValue(_ valueID: Int, _ value: Float) -> Bool {
     guard state.walk.tables.floats[valueID]?.bitPattern != value.bitPattern else { return false }
-    storeFloat(valueID, value)
+    state.walk.storeFloat(valueID, value)
     return true
   }
 
@@ -598,19 +590,19 @@ extension NativeSwiftDocumentSession {
       guard !state.walk.writtenFloatIDs.contains(floatID),
         !state.walk.overriddenFloats.contains(floatID)
       else { return }
-      writeFloatViews(variableID: floatID, value: constantValue)
+      state.walk.writeFloatViews(variableID: floatID, value: constantValue)
     case .integer(let integerID, let constantValue):
       guard !state.walk.writtenIntegerAndTextIDs.contains(integerID),
         !state.walk.overriddenIntegers.contains(integerID)
       else { return }
-      setInteger(integerID, constantValue)
+      state.walk.setInteger(integerID, constantValue)
     case .color(let colorID, let argb):
-      setColor(colorID, argb)
+      state.walk.setColor(colorID, argb)
     case .text(let textID, let text):
       guard !state.walk.writtenIntegerAndTextIDs.contains(textID),
         state.walk.textOverrides[textID] == nil
       else { return }
-      writeText(textID: textID, text: text)
+      state.walk.writeText(textID: textID, text: text)
     }
   }
 
@@ -643,7 +635,7 @@ extension NativeSwiftDocumentSession {
         // renderer replaces these for each child; publishing the last value is still the
         // reference's externally observable register state when no loop child is painted.
         for (index, variableID) in system.variableIDs.enumerated() {
-          setFloat(variableID, system.particles.last?[index] ?? 0)
+          state.walk.setFloat(variableID, system.particles.last?[index] ?? 0)
         }
       case .compare(let compare):
         guard
@@ -657,7 +649,7 @@ extension NativeSwiftDocumentSession {
         // per particle (or pair) that passes.
         guard let published = result.published else { continue }
         for (index, variableID) in system.variableIDs.enumerated() {
-          setFloat(variableID, published[index])
+          state.walk.setFloat(variableID, published[index])
         }
       }
     }
@@ -677,22 +669,24 @@ extension NativeSwiftDocumentSession {
       let formatted = NativeSwiftTextFormatter.format(
         number, digitsBefore: conversion.digitsBefore, digitsAfter: conversion.digitsAfter,
         flags: conversion.flags)
-      writeText(textID: conversion.outputID, text: formatted)
+      state.walk.writeText(textID: conversion.outputID, text: formatted)
     case .merge(let merge):
-      writeText(
+      state.walk.writeText(
         textID: merge.outputID,
         text: (state.walk.tables.texts[merge.leftID] ?? "")
           + (state.walk.tables.texts[merge.rightID] ?? ""))
     case .lookupInt(let lookup):
       guard let textIDs = document.idLists[lookup.listID], !textIDs.isEmpty else { return }
       let index = (state.walk.tables.integers[lookup.indexID] ?? 0).clamped(to: textIDs.indices)
-      writeText(textID: lookup.outputID, text: state.walk.tables.texts[textIDs[index]] ?? "")
+      state.walk.writeText(
+        textID: lookup.outputID, text: state.walk.tables.texts[textIDs[index]] ?? "")
     case .lookup(let lookup):
       guard let textIDs = document.idLists[lookup.listID], !textIDs.isEmpty else { return }
       let position = NativeSwiftFloatExpression.resolve(
         lookup.index, values: state.walk.tables.floats)
       let index = nativeSwiftClampedInt(position).clamped(to: textIDs.indices)
-      writeText(textID: lookup.outputID, text: state.walk.tables.texts[textIDs[index]] ?? "")
+      state.walk.writeText(
+        textID: lookup.outputID, text: state.walk.tables.texts[textIDs[index]] ?? "")
     case .transform(let transform):
       resolveTextTransform(transform, values: state.walk.tables.floats)
     case .subtext(let subtext):
@@ -708,7 +702,7 @@ extension NativeSwiftDocumentSession {
       let end =
         length == Self.subtextToEnd
         ? units.count : start + length.clamped(to: 0...(units.count - start))
-      writeText(
+      state.walk.writeText(
         textID: subtext.outputID, text: String(decoding: units[start..<end], as: UTF16.self))
     }
   }
@@ -729,11 +723,11 @@ extension NativeSwiftDocumentSession {
     let selected = String(decoding: units[startOffset..<(startOffset + length)], as: UTF16.self)
     switch transform.operation {
     case NativeSwiftTextTransformOperation.lowercase:
-      writeText(textID: transform.outputID, text: selected.lowercased())
+      state.walk.writeText(textID: transform.outputID, text: selected.lowercased())
     case NativeSwiftTextTransformOperation.uppercase:
-      writeText(textID: transform.outputID, text: selected.uppercased())
+      state.walk.writeText(textID: transform.outputID, text: selected.uppercased())
     case NativeSwiftTextTransformOperation.trim:
-      writeText(
+      state.walk.writeText(
         textID: transform.outputID, text: selected.trimmingCharacters(in: .whitespacesAndNewlines))
     case NativeSwiftTextTransformOperation.capitalizeWords:
       var startsWord = true
@@ -741,7 +735,7 @@ extension NativeSwiftDocumentSession {
         result += startsWord ? String(character).uppercased() : String(character)
         startsWord = character.isWhitespace
       }
-      writeText(textID: transform.outputID, text: capitalized)
+      state.walk.writeText(textID: transform.outputID, text: capitalized)
     case NativeSwiftTextTransformOperation.capitalizeFirst:
       var result = ""
       var capitalized = false
@@ -753,8 +747,8 @@ extension NativeSwiftDocumentSession {
           result.append(character)
         }
       }
-      writeText(textID: transform.outputID, text: result)
-    default: writeText(textID: transform.outputID, text: selected)
+      state.walk.writeText(textID: transform.outputID, text: result)
+    default: state.walk.writeText(textID: transform.outputID, text: selected)
     }
   }
 
