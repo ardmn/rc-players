@@ -24,32 +24,17 @@ class RcTextInputSupportTest {
   private val header = RcHeader(RcVersion(0, 1, 0), modern = false)
 
   @Test
-  fun strictPlaybackReportsTheTextInputInACalledMacro() {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    val field = RcTextInputLayout(MACRO_FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList())
-    val body =
-      RcWireWriter()
-        .apply {
-          RcDocumentCodec.encodeOperation(this, field)
-          RcDocumentCodec.encodeOperation(this, end)
-        }
-        .toByteArray()
-    val definitions =
-      listOf(RcTextData(BOUND_TEXT_ID, "field"), RcMacroDefine(MACRO_ID, emptyList(), body))
-    val layout = listOf(RcRootLayout(ROOT_ID), RcLayoutContent(CONTENT_ID))
+  fun aTextInputInACalledMacroIsSkippableButRefusedByStrictPlayback() {
+    val report = macroDocument(callsMacro = true).composeSupportReport()
 
-    val unused = RcDocument(header, definitions + layout + listOf(end, end))
-    unused.composeSupportReport().requireRenderable(lenient = false)
-
-    val used =
-      RcDocument(
-        header,
-        definitions + layout + listOf(RcMacroCall(MACRO_ID, emptyList()), end, end, end),
-      )
-    val report = used.composeSupportReport()
-    report.requireRenderable(lenient = true)
     assertEquals("TextInputLayout", report.issues.single().operation)
+    report.requireRenderable(lenient = true)
     assertFailsWith<IllegalArgumentException> { report.requireRenderable(lenient = false) }
+  }
+
+  @Test
+  fun aTextInputInAnUncalledMacroDoesNotAffectStrictPlayback() {
+    macroDocument(callsMacro = false).composeSupportReport().requireRenderable(lenient = false)
   }
 
   @Test
@@ -116,6 +101,28 @@ class RcTextInputSupportTest {
       assertFailsWith<IllegalArgumentException> { embedded.requireRenderable(lenient = false) }
       embedded.requireRenderable(lenient = true)
     }
+  }
+
+  private fun macroDocument(callsMacro: Boolean): RcDocument {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val field = RcTextInputLayout(MACRO_FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList())
+    val body =
+      RcWireWriter()
+        .apply {
+          RcDocumentCodec.encodeOperation(this, field)
+          RcDocumentCodec.encodeOperation(this, end)
+        }
+        .toByteArray()
+    val call = if (callsMacro) listOf(RcMacroCall(MACRO_ID, emptyList()), end) else emptyList()
+    return RcDocument(
+      header,
+      listOf(
+        RcTextData(BOUND_TEXT_ID, "field"),
+        RcMacroDefine(MACRO_ID, emptyList(), body),
+        RcRootLayout(ROOT_ID),
+        RcLayoutContent(CONTENT_ID),
+      ) + call + listOf(end, end),
+    )
   }
 
   private companion object {

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
@@ -62,44 +63,56 @@ class RcStandardTextInputRenderTest {
     }
 
   @Test
-  fun bothLabelsFollowAHostTextOverrideAndTheReportIdentifiesTheMissingHint() =
-    runSkikoComposeUiTest(size = referenceViewport, density = Density(1f)) {
-      val original = RcDocumentCodec.decode(referenceBytes())
-      val field = original.operations.filterIsInstance<RcTextInputLayout>().single()
-      val hint = RcTextData(HINT_TEXT_ID, "Guide")
-      val binding = RcNamedVariable(field.textId, RcNamedVariable.STRING_TYPE, "USER:value")
-      val document =
-        original.copy(
-          operations =
-            listOf(hint, binding) +
-              original.operations.map { op ->
-                if (op === field) {
-                  field.copy(
-                    attributes =
-                      field.attributes +
-                        RcTextInputLayout.Attribute(RcTextInputLayout.HINT_ID, hint.id),
-                  )
-                } else op
-              },
-        )
-      val report = document.composeSupportReport()
-      assertTrue(report.playable)
-      assertEquals(2, report.issues.size)
-      assertTrue(report.issues.any { it.detail.contains("empty-value hint") })
+  fun theReportIdentifiesTheUndrawnHint() {
+    val report = hintedHostBoundDocument().composeSupportReport()
 
+    assertTrue(report.playable)
+    assertEquals(2, report.issues.size)
+    assertTrue(report.issues.any { it.detail.contains("empty-value hint") })
+  }
+
+  @Test
+  fun bothLabelsFollowAHostTextOverride() =
+    runSkikoComposeUiTest(size = referenceViewport, density = Density(1f)) {
       val namedValues = mutableStateMapOf<String, RcNamedValue>()
-      setContent { RcComposePlayer(document, namedValues = namedValues) }
+      setContent { RcComposePlayer(hintedHostBoundDocument(), namedValues = namedValues) }
       onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(2)
-      runOnIdle { namedValues["USER:value"] = RcNamedValue.Text("updated remotely") }
+
+      runOnIdle { namedValues[HOST_VALUE_NAME] = RcNamedValue.Text("updated remotely") }
 
       onAllNodesWithText("updated remotely", useUnmergedTree = true).assertCountEquals(2)
       onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(0)
       onAllNodes(hasSetTextAction(), useUnmergedTree = true).assertCountEquals(0)
-
-      runOnIdle { namedValues["USER:value"] = RcNamedValue.Text("") }
-      onAllNodesWithText("updated remotely", useUnmergedTree = true).assertCountEquals(0)
-      onAllNodesWithText("Guide", useUnmergedTree = true).assertCountEquals(0)
     }
+
+  @Test
+  fun anEmptyHostValueDrawsNoHint() =
+    runSkikoComposeUiTest(size = referenceViewport, density = Density(1f)) {
+      val namedValues = mutableStateMapOf<String, RcNamedValue>()
+      setContent { RcComposePlayer(hintedHostBoundDocument(), namedValues = namedValues) }
+
+      runOnIdle { namedValues[HOST_VALUE_NAME] = RcNamedValue.Text("") }
+
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(0)
+      onAllNodesWithText(HINT_TEXT, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+  /** The reference field with a hint and its text bound to the host value [HOST_VALUE_NAME]. */
+  private fun hintedHostBoundDocument(): RcDocument {
+    val original = RcDocumentCodec.decode(referenceBytes())
+    val field = original.operations.filterIsInstance<RcTextInputLayout>().single()
+    val hint = RcTextData(HINT_TEXT_ID, HINT_TEXT)
+    val binding = RcNamedVariable(field.textId, RcNamedVariable.STRING_TYPE, HOST_VALUE_NAME)
+    val hintedField =
+      field.copy(
+        attributes =
+          field.attributes + RcTextInputLayout.Attribute(RcTextInputLayout.HINT_ID, hint.id),
+      )
+    return original.copy(
+      operations =
+        listOf(hint, binding) + original.operations.map { if (it === field) hintedField else it },
+    )
+  }
 
   private fun referenceBytes(): ByteArray =
     checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/TextInputLayout-160x100.rc")).use {
@@ -111,5 +124,7 @@ class RcStandardTextInputRenderTest {
     val referenceFieldSize = Size(width = 120f, height = 32f)
     const val REFERENCE_FIELD_ID = 3
     const val HINT_TEXT_ID = 43
+    const val HINT_TEXT = "Guide"
+    const val HOST_VALUE_NAME = "USER:value"
   }
 }
