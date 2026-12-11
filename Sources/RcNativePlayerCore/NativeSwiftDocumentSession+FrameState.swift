@@ -429,7 +429,7 @@ extension NativeSwiftDocumentSession {
 
 /// Texts by id: the document's constants under the texts written since. A copy of the state
 /// copies only the written texts, so a frame costs nothing per constant.
-struct NativeSwiftTextTable: Equatable, Sendable {
+struct NativeSwiftTextTable: Sendable {
   /// The document's text constants, never written.
   private let constants: [Int: String]
   /// Each written text that differs from its constant; nil where a write removed the text.
