@@ -1457,7 +1457,7 @@ enum NativeSwiftDocumentDecoder {
         // component clips at all.
         let node = try currentNode(stack, input: input)
         node.clipsToBounds = true
-        node.orderedModifiers.append(.clip)
+        node.orderedModifiers.append(.clipRect)
       case NativeSwiftWireOpcode.modifierGraphicsLayer:  // Graphics layer
         // INT length, then that many [INT tag, value] pairs. The tag's low 10 bits are the
         // attribute id and bits 10-11 its data type: 1 is a float, anything else an int.
@@ -1479,7 +1479,7 @@ enum NativeSwiftDocumentDecoder {
           try input.word(
             NativeSwiftWireField.cornerRadius)
         }
-        node.orderedModifiers.append(.clip)
+        node.orderedModifiers.append(.roundedClip)
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try currentNode(stack, input: input)
         node.isClickable = true
