@@ -550,6 +550,6 @@
     }
 
     /// Whether the view shows: neither it nor an ancestor is hidden, and it is not faded out.
-    var isShown: Bool { !isHiddenOrHasHiddenAncestor && alphaValue > 0.01 }
+    var isShown: Bool { !isHiddenOrHasHiddenAncestor && alphaValue > nativeMinimumVisibleAlpha }
   }
 #endif

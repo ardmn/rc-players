@@ -2716,7 +2716,7 @@ enum NativeSwiftDocumentDecoder {
         node.maximumHeightWord = try input.word(NativeSwiftWireField.maximumHeight)
       case NativeSwiftWireOpcode.coreText:  // CoreText
         let textID = try input.int("core text id")
-        let own = try textProperties("CoreText")
+        let own = try textProperties(NativeSwiftNodeSnapshot.coreTextComponentKind)
         // A named style supplies defaults; the text's own properties override them.
         var properties = ParsedTextProperties()
         if let styleID = own.integers[NativeSwiftTextProperty.textStyleID], styleID != -1 {

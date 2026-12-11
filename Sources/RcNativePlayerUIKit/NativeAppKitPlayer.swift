@@ -919,7 +919,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     NativeSwiftWireOpcode.runAction: ["RunActionOperation", "RunAction"],
     NativeSwiftWireOpcode.modifierAlignBy: ["AlignByModifierOperation", "ModifierAlignBy"],
     NativeSwiftWireOpcode.layoutCompute: ["LayoutComputeOperation", "LayoutCompute"],
-    NativeSwiftWireOpcode.coreText: ["CoreText"],
+    NativeSwiftWireOpcode.coreText: [NativeSwiftNodeSnapshot.coreTextComponentKind],
     NativeSwiftWireOpcode.layoutTextInput: [NativeSwiftNodeSnapshot.textInputComponentKind],
     NativeSwiftWireOpcode.layoutFlow: ["FlowLayout", "LayoutFlow"],
     NativeSwiftWireOpcode.skip: ["Skip"],
@@ -3173,7 +3173,7 @@ final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // The *effective* state, not the document's field: a FitBox displays an alternative whose own
     // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
     // than filtered out by the modifier the box deliberately ignored.
-    guard !isHidden, alphaValue > 0.01 else { return [] }
+    guard !isHidden, alphaValue > nativeMinimumVisibleAlpha else { return [] }
     if let textInputOrder { return textInputOrder }
     let descendants = componentChildren.flatMap { $0.accessibilityOrder }
     let local: [Any] =
@@ -3199,7 +3199,7 @@ final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var structuralSemanticBounds: NSRect {
     let rendered =
       flattenedLayoutItems
-      .filter { !$0.isHidden && $0.alphaValue > 0.01 }
+      .filter { !$0.isHidden && $0.alphaValue > nativeMinimumVisibleAlpha }
       .map { convert($0.bounds, from: $0) }
       .filter { !$0.isEmpty && !$0.isNull }
       .reduce(NSRect.null) { $0.union($1) }
@@ -3350,7 +3350,7 @@ final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // offset. Convert once, here, and hand the children a point in *this* view's coordinates, which
     // is what their own hit test expects.
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) else { return nil }
+    guard !isHidden, alphaValue > nativeMinimumVisibleAlpha, bounds.contains(local) else { return nil }
     if isTextInput, let editor = documentView?.textInputHit(in: self, at: local) { return editor }
     for child in componentChildren.reversed() {
       if let hit = child.hitTest(local) { return hit }
@@ -3384,7 +3384,7 @@ final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// their superview.
   fileprivate func scrollTarget(at point: CGPoint) -> NativeMacScrollTarget? {
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) else { return nil }
+    guard !isHidden, alphaValue > nativeMinimumVisibleAlpha, bounds.contains(local) else { return nil }
     for child in componentChildren.reversed() {
       if let target = child.scrollTarget(at: local) { return target }
     }
