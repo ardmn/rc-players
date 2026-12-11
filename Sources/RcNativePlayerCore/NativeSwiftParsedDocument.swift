@@ -314,6 +314,13 @@ struct ParsedDocument {
   /// Whether a step reads an id it or a later step writes last, so a walk can move a value with
   /// no input moved.
   let readsALaterWrite: Bool
+  /// Whether a canvas (not the root) draws or holds a `PaintData`: a frame walk that draws it
+  /// settles its forward reads first.
+  let drawsInCanvases: Bool
+  /// The steps a paint pass, a drawing frame or a rerun runs before its wire-order walk, so a read
+  /// before its id's last write takes the settled value (R40: AndroidX's one-frame lag is not
+  /// copied).
+  let settleWalk: ParsedDependencyOrderWalk
   /// The positions of the steps reading a ComponentValue, directly or through steps, in wire order.
   let componentValueReaders: [Int]
   /// Whether an animated float's target reads a ComponentValue: a frame then walks at the sizes

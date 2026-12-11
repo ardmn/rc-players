@@ -143,7 +143,7 @@ extension NativeSwiftDocumentSession {
   /// canvas do; any other walk reads them as the walk before left them, as Kotlin's single pass
   /// does, so a forward read lags alike whether or not the walk runs again.
   private func settlesForwardReads(in kind: WalkKind) -> Bool {
-    kind == .paint || kind.draws && document.componentPaintPlan.drawsInCanvases
+    kind == .paint || kind.draws && document.drawsInCanvases
   }
 
   /// The settle walk when `kind` settles forward reads, then every step in wire order, canvas
@@ -156,7 +156,7 @@ extension NativeSwiftDocumentSession {
     let steps = document.resolutionSteps
     let readsCanvases = kind.draws || document.drawsAtRoot
     if settlesForwardReads(in: kind) {
-      applySettleWalk(document.componentPaintPlan.settleWalk) { index in
+      applySettleWalk(document.settleWalk) { index in
         guard readsCanvases || !steps[index].isCanvasRead else { return }
         try? applyStep(steps[index], in: .settle(kind))
       }

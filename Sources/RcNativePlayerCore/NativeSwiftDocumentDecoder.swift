@@ -3336,9 +3336,7 @@ enum NativeSwiftDocumentDecoder {
     // A document drawing at its root paints in its one walk, each draw where it stands in wire
     // order (AndroidX intent b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96): no paint
     // pass reruns its draws after the walk.
-    let componentPaintPlan = ParsedComponentPaintPlan(
-      steps: resolutionSteps, drawsAtRoot: implicitCanvasRoot != nil, graph: stepGraph,
-      canvases: paintCandidates)
+    let drawsInCanvases = implicitCanvasRoot == nil && resolutionSteps.contains { $0.isCanvasRead }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
       root: root, nodes: nodes, texts: texts, floats: floats,
@@ -3378,7 +3376,8 @@ enum NativeSwiftDocumentDecoder {
       measuredScrollIDs: Set(measuredScrolls.map(\.componentID)),
       scrollsWithExtents: scrolls,
       floatExpressionsReadForward: floatExpressionsReadForward,
-      readsALaterWrite: stepGraph.readsALaterWrite(),
+      readsALaterWrite: stepGraph.readsALaterWrite(), drawsInCanvases: drawsInCanvases,
+      settleWalk: stepGraph.settleWalk(of: Array(resolutionSteps.indices)),
       componentValueReaders: componentValueReaders,
       componentValuesRetargetAnAnimation: componentValueReaders.contains {
         stepGraph.animationTargetIDs[$0] != nil
@@ -3386,7 +3385,8 @@ enum NativeSwiftDocumentDecoder {
       paintDataStepCount: paintDataStepCount, drawStepCount: paintDataOrdinalByDraw.count,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(where: componentValueIDs.contains),
-      componentPaintPlan: componentPaintPlan, drawsAtRoot: implicitCanvasRoot != nil)
+      componentPaintPlan: ParsedComponentPaintPlan(canvases: paintCandidates),
+      drawsAtRoot: implicitCanvasRoot != nil)
   }
 
   private static func currentNode(_ stack: [ParsedNode], input: WireReader) throws -> ParsedNode {
