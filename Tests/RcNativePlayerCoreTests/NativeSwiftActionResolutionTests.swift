@@ -86,6 +86,41 @@ import Testing
     #expect(widths == [start + Float(clicks) * step], "\(widths)")
   }
 
+  /// A click copies an animated value as the last frame showed it, not its target: AndroidX's
+  /// action reads `context.getFloat` (FloatExpression.java:102), which the frame's
+  /// `apply` loaded with the animated value (FloatExpression.java:207).
+  @Test func aFloatExpressionActionCopiesTheAnimatedValueTheFrameShowed() throws {
+    let (sourceName, sourceID, animatedID) = ("source", 58, 59)
+    let (copyID, readAnimatedID) = (70, 71)
+    let target: Float = 100
+    let tweenStart = 1.0
+    let halfway = tweenStart + 0.5
+    let session = try ResolutionTestDocument.session { document in
+      document.floatConstant(sourceID, 0)
+      document.namedVariable(
+        id: sourceID, type: NativeSwiftNamedVariableType.float, name: sourceName)
+      document.animatedFloat(
+        animatedID, .variable(sourceID), animation: NativeSwiftPaintReplayTests.linearTween)
+      document.floatConstant(copyID, 0)
+      document.floatExpression(readAnimatedID, [.variable(animatedID)])
+      document.root { root in
+        root.clickableBox { $0.setFloat(copyID, toExpression: readAnimatedID) }
+        root.drawRect(widthFrom: animatedID)
+        root.drawRect(widthFrom: copyID)
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setFloat(target, for: sourceName))
+    _ = try session.snapshot(timeSeconds: tweenStart)
+    let shown = try #require(try session.snapshot(timeSeconds: halfway).drawnWidths.first)
+
+    _ = try session.click(componentID: Self.clickBoxID, timeSeconds: halfway)
+    let widths = try session.snapshot(timeSeconds: halfway).drawnWidths
+
+    #expect(shown > 0 && shown < target, "\(shown)")
+    #expect(widths.last == shown, "\(widths)")
+  }
+
   /// AndroidX `ValueIntegerExpressionChangeActionOperationTest.testIncrementMultipleTimes`:
   /// I42 = 0, expression [42] + 1, three clicks give 1, 2, 3.
   @Test func anIntegerExpressionActionIncrementsOnEachClick() throws {
