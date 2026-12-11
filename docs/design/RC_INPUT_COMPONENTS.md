@@ -5,18 +5,20 @@
 The native AppKit host supports the version 7 `TextInputLayout` operation for plain single-line
 fields. Pass `inputs: .init(editable: true)` when creating the view to allow editing. A click on
 unhandled content opens one AppKit editor at the first `CoreText` bound to the field’s `DATA_TEXT`.
-Without a matching label, the editor fills the layout. Like an `NSTextField`, an idle input is in
-the window’s key-view loop and VoiceOver reads it as a text field with the text as its value. Tab,
-Shift-Tab, VoiceOver focus or press open the editor; as in AndroidX, showing the window does not.
-Typing updates the document string and its other bindings. Enter, losing focus, or clicking outside
-the input dismisses the editor; a click in the input’s padding keeps it. As in AndroidX, the
+Without a matching label, or while that label is hidden, the editor fills the layout. Like an
+`NSTextField`, an idle input is in the window’s key-view loop and VoiceOver reads it as a text field
+with the text as its value. Tab, Shift-Tab, VoiceOver focus or press open the editor; as in
+AndroidX, showing the window does not. Typing updates the document string and its other bindings.
+Enter, losing focus, or clicking outside the input dismisses the editor and keeps its text, an input
+method's composition included; a click in the input’s padding keeps the editor. As in AndroidX, the
 innermost input under a click takes it before a clickable ancestor or an enclosing input does, and a
 document click area under it runs too. As in AndroidX, the semantics' enabled flag does not stop an
-input from editing. Tab and Shift-Tab move to the next and previous key view. An active editor keeps
-its focus and selection in an unrelated StateLayout transition. Each keystroke writes the document
-string and installs the resolved frame through ordinary reconciliation, against the same budgets as
-other updates. A refused edit, such as one past the player’s string limit, puts the last admitted
-text back and reports the reason through `onError`.
+input from editing. Tab and Shift-Tab move to the next and previous key view, also after a frame
+rebuilds the inputs. An active editor keeps its focus and selection in an unrelated StateLayout
+transition. Each keystroke writes the document string and installs the resolved frame through
+ordinary reconciliation, against the same budgets as other updates. A refused edit, such as one past
+the player’s string limit, puts the last admitted text back, undoes what the refused frame's actions
+wrote, and reports the reason through `onError`.
 
 Set `inputFlags` to the single-line flag. The keyboard type can be unspecified or plain text, and
 the IME action can be none or default. Other non-default options, including hints, multiline
