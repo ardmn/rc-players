@@ -33,7 +33,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// The effects of the last accepted frame, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
   /// How many sound payloads `synthesized` has made from a tone's parameters since the document
-  /// opened, in frames this session accepted or actions it ran.
+  /// opened, in any pass: a count of work done, so no `transaction` rolls it back.
   var synthesizedSounds = 0
   /// How many snapshots this session built while it had `componentSizePaintIDs`.
   private var componentPaintSnapshotVersion: UInt64 = 0
@@ -193,7 +193,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     fileprivate let history: AcceptedFrameHistory
     fileprivate let frameActions: FrameActions?
     fileprivate let pendingFrameEffects: [NativeSwiftEvent]
-    fileprivate let synthesizedSounds: Int
   }
 
   /// When a `transaction` gives the session back its checkpoint.
@@ -208,12 +207,12 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   func checkpoint() -> Checkpoint {
     Checkpoint(
       state: state, history: history, frameActions: frameActions,
-      pendingFrameEffects: pendingFrameEffects, synthesizedSounds: synthesizedSounds)
+      pendingFrameEffects: pendingFrameEffects)
   }
 
   private func rollBack(to saved: Checkpoint) {
     (state, history, frameActions) = (saved.state, saved.history, saved.frameActions)
-    (pendingFrameEffects, synthesizedSounds) = (saved.pendingFrameEffects, saved.synthesizedSounds)
+    pendingFrameEffects = saved.pendingFrameEffects
   }
 
   /// `body`'s result, with the session given back `saved` (by default what it holds now) as
