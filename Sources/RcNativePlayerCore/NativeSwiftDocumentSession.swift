@@ -202,12 +202,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     (state, history) = (saved.state, saved.history)
   }
 
-  /// `body`'s result, with the session given back `saved` (by default what it holds now) as
-  /// `rollback` says.
+  /// `body`'s result, with the session given back what it holds now as `rollback` says.
   func transaction<Result>(
-    _ rollback: Rollback, from saved: Checkpoint? = nil, _ body: () throws -> Result
+    _ rollback: Rollback, _ body: () throws -> Result
   ) rethrows -> Result {
-    let saved = saved ?? checkpoint()
+    let saved = checkpoint()
     do {
       let result = try body()
       if rollback == .always { rollBack(to: saved) }
@@ -304,24 +303,18 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> NativeSwiftDocumentSnapshot {
     stateLock.lock()
     defer { stateLock.unlock() }
-    // A measurement is a frame input, as the measured sizes are: only a moved value is a write.
-    let layoutWrites = scrollExtentWrites { measuredComponents[$0]?.scroll }
-    // A throw gives back what the session had before the frame's first write; a snapshot that
-    // writes nothing before it reuses the accepted one needs no copy.
-    let writesBeforeTheWalk = !layoutWrites.isEmpty || state.walk.scrollSettles.isSettling
-    let savedBeforeTheWrites = writesBeforeTheWalk ? checkpoint() : nil
-    if !layoutWrites.isEmpty { writeAsHost(.layoutFloats(layoutWrites)) }
-    advanceScrollSettles(to: timeSeconds)
-    if let reused = history.reusableSnapshot(
-      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-      bindings: document.componentValues,
-      stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })
-    {
-      return reused
-    }
-    // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
-    // its start with the host's writes since.
-    return try transaction(.onThrow, from: savedBeforeTheWrites) {
+    // A throw gives back what the session had before the frame's inputs.
+    return try transaction(.onThrow) {
+      loadFrameInputs(timeSeconds: timeSeconds, measuredComponents: measuredComponents)
+      if let reused = history.reusableSnapshot(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+        bindings: document.componentValues,
+        stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })
+      {
+        return reused
+      }
+      // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
+      // its start with the host's writes since.
       let repeatStart = repeatStart(at: timeSeconds, wallClock: wallClock)
       if let repeatStart { state = repeatStart }
       let (frame, effects) = try acceptableFrame(
@@ -330,6 +323,16 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       publish(frame, effects: effects)
       return frame.snapshot
     }
+  }
+
+  /// Writes the frame's inputs that come before its walk: the scroll extents `measuredComponents`
+  /// measured, a moved value being a write, and the settling scrolls at `timeSeconds`.
+  private func loadFrameInputs(
+    timeSeconds: TimeInterval, measuredComponents: [Int: NativeSwiftMeasuredSize]
+  ) {
+    let layoutWrites = scrollExtentWrites { measuredComponents[$0]?.scroll }
+    if !layoutWrites.isEmpty { writeAsHost(.layoutFloats(layoutWrites)) }
+    advanceScrollSettles(to: timeSeconds)
   }
 
   /// Makes `frame` the frame paints and repeats read, and `effects`, unless nil, the host's: the one
