@@ -39,6 +39,57 @@ import Testing
     #expect(components(shownStack).first?.visibility == NativeSwiftVisibility.visible)
   }
 
+  /// A tap writes a Swift `String` the author holds to a text variable, as main's API did.
+  @Test func setWritesATypedStringToATextVariable() throws {
+    let status = RemoteVariable("status", default: "Idle")
+    let running: String = "Running"
+    let session = try open(Self.textSetterDocument(status, action: .set(status, to: running)))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == running)
+  }
+
+  /// An interpolated remote value is read when the action runs, not printed as Swift text.
+  @Test func setWritesInterpolatedRemoteValuesAtPlayTime() throws {
+    let status = RemoteVariable("status", default: "Idle")
+    let count = RemoteVariable("count", default: 3)
+    let session = try open(
+      Self.textSetterDocument(status, action: .set(status, to: "Count \(count)")))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == "Count 3")
+  }
+
+  /// A text showing `status` above a square that runs `action` when tapped.
+  private static func textSetterDocument(
+    _ status: RemoteVariable<String>, action: RemoteAction
+  ) -> RemoteDocument {
+    RemoteDocument(width: 100, height: 100) {
+      RemoteVStack {
+        RemoteText(status)
+        RemoteColor.blue.frame(width: 40, height: 20).onTapGesture(action)
+      }
+    }
+  }
+
+  /// The text and the square of a ``textSetterDocument(_:action:)``.
+  private func setterRows(_ session: NativeSwiftDocumentSession) throws
+    -> [NativeSwiftNodeSnapshot]
+  {
+    components(try #require(components(try session.snapshot().root).first))
+  }
+
+  private func tapSetter(in session: NativeSwiftDocumentSession) throws {
+    let square = try #require(try setterRows(session).last)
+    _ = try session.click(componentID: square.componentID, timeSeconds: 0)
+  }
+
+  private func setterText(in session: NativeSwiftDocumentSession) throws -> String? {
+    try setterRows(session).first?.text?.value
+  }
+
   @Test func toggleFlipsABoolAndConditionsFollow() throws {
     let isOn = RemoteVariable("wifi", default: false)
     let document = RemoteDocument(width: 100, height: 100) {

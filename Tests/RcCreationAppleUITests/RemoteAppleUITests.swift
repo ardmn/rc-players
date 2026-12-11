@@ -78,6 +78,17 @@ import Testing
     #expect(session.writtenNamedValues().contains { $0.name == wifi.name })
   }
 
+  /// A toggle is named by its type alone, as code written before labels took any view names it.
+  @Test func aToggleIsNamedWithoutItsLabelType() throws {
+    func wifiToggle() -> RemoteToggle {
+      RemoteToggle("Wi-Fi", isOn: RemoteVariable("wifi", default: true))
+    }
+
+    let session = try open(RemoteDocument(width: 390, height: 100) { wifiToggle() })
+
+    #expect(try texts(session) == ["Wi-Fi"])
+  }
+
   /// A disabled section's controls take no taps and draw dimmed.
   @Test func disabledControlsTakeNoTaps() throws {
     let document = RemoteDocument(width: 390, height: 400) {
