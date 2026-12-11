@@ -438,7 +438,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// The canvases `paintCommands` repaints: those whose commands read a value a component's
   /// width or height reaches.
   @_spi(LayoutAnimation) public var componentSizePaintIDs: Set<Int> {
-    document.componentPaintPlan.nodeIDs
+    document.componentPaintNodeIDs
   }
 
   /// Each `componentSizePaintIDs` canvas's paint at `shownComponents`' sizes, [:] if none moved,
@@ -446,8 +446,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   @_spi(LayoutAnimation) public func paintCommands(
     shownComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> [Int: [NativeSwiftDrawCommandSnapshot]] {
-    let plan = document.componentPaintPlan
-    guard !shownComponents.isEmpty, !plan.nodes.isEmpty else { return [:] }
+    let nodes = document.componentPaintNodes
+    guard !shownComponents.isEmpty, !nodes.isEmpty else { return [:] }
     stateLock.lock()
     defer { stateLock.unlock() }
 
@@ -457,8 +457,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
     return try withPaintPass(of: accepted, showing: shownValues) {
       var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
-      result.reserveCapacity(plan.nodes.count)
-      for node in plan.nodes {
+      result.reserveCapacity(nodes.count)
+      for node in nodes {
         result[node.componentID] = try resolvedPaintCommands(
           of: node, values: state.walk.tables.floats, colors: state.walk.tables.colors,
           movingFrameDraws: true)

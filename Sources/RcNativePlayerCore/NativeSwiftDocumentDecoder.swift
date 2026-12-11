@@ -3386,7 +3386,8 @@ enum NativeSwiftDocumentDecoder {
       paintDataStepCount: paintDataStepCount, drawStepCount: paintDataOrdinalByDraw.count,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(where: componentValueIDs.contains),
-      componentPaintPlan: ParsedComponentPaintPlan(canvases: paintCandidates),
+      componentPaintNodes: paintCandidates,
+      componentPaintNodeIDs: Set(paintCandidates.map(\.componentID)),
       drawsAtRoot: implicitCanvasRoot != nil)
   }
 

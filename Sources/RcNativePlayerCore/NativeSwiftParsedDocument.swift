@@ -305,8 +305,12 @@ struct ParsedDocument {
   /// Whether a layout word reads a component-value output, so writing one invalidates subtree
   /// estimates (see `publishComponentValues`).
   let layoutReadsComponentValues: Bool
-  /// What `paintCommands` reruns and repaints when a component shows another size.
-  let componentPaintPlan: ParsedComponentPaintPlan
+  /// The canvases `paintCommands` repaints when a component shows another size: those whose
+  /// commands read a value a ComponentValue reaches (AndroidX's paint loop, eea249910d72
+  /// CoreDocument.java:2466-2489).
+  let componentPaintNodes: [ParsedNode]
+  /// The component ids of `componentPaintNodes`.
+  let componentPaintNodeIDs: Set<Int>
   /// Whether the document draws at its top level, with no root layout.
   let drawsAtRoot: Bool
 }
