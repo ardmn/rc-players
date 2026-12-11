@@ -561,3 +561,11 @@ extension Writer {
     for param in params { int(param) }
   }
 }
+
+extension NativeSwiftToneSynthesizer {
+  /// The WAV payload of the tone `parameters` describe as `values` resolve them, as a frame
+  /// synthesises it.
+  static func synthesize(parameters: [UInt32], values: [Int: Float]) -> Data? {
+    tone(parameters: parameters, values: values).flatMap(NativeSwiftToneSynthesizer().synthesize)
+  }
+}

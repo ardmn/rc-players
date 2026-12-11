@@ -319,25 +319,18 @@ import Testing
       data: texty.data, toleratingRootlessData: true
     ).probeValues(timeSeconds: 0)
     #expect(
-      textyValues.integers[40] == 8 && textyValues.floats[40] == 8,
-      Comment(
-        rawValue:
-          "an id lookup resolved to \(String(describing: textyValues.integers[40]))"))
+      textyValues.integers[40] == 8 && textyValues.floats[40] == 8, Comment(rawValue:
+      "an id lookup resolved to \(String(describing: textyValues.integers[40]))"))
     #expect(
-      textyValues.integers[41] == nil, Comment(rawValue: "an out-of-range id lookup wrote its slot")
-    )
+      textyValues.integers[41] == nil, Comment(rawValue: "an out-of-range id lookup wrote its slot"))
     #expect(
-      textyValues.floats[42] == 19 && textyValues.floats[43] == 19,
-      Comment(
-        rawValue:
-          "text lengths resolved to \(String(describing: textyValues.floats[42])), "
-          + "\(String(describing: textyValues.floats[43]))"))
+      textyValues.floats[42] == 19 && textyValues.floats[43] == 19, Comment(rawValue:
+      "text lengths resolved to \(String(describing: textyValues.floats[42])), "
+        + "\(String(describing: textyValues.floats[43]))"))
     #expect(
-      textyValues.texts[44] == "Remote" && textyValues.texts[45] == "RemoteCompose",
-      Comment(
-        rawValue:
-          "subtexts resolved to \(String(describing: textyValues.texts[44])), "
-          + "\(String(describing: textyValues.texts[45]))"))
+      textyValues.texts[44] == "Remote" && textyValues.texts[45] == "RemoteCompose", Comment(rawValue:
+      "subtexts resolved to \(String(describing: textyValues.texts[44])), "
+        + "\(String(describing: textyValues.texts[45]))"))
     #expect(textyValues.floats[46] == nil, Comment(rawValue: "a text measurement invented a value"))
 
     // A CoreText that names a TextStyle inherits what it does not set itself, through the style's
@@ -358,10 +351,8 @@ import Testing
       .children.flatMap { [$0] + $0.children }.compactMap(\.text)
     #expect(
       styledTexts.count == 2 && styledTexts[0].size == 20 && styledTexts[0].weight == 700
-        && styledTexts[1].overflow == 1,
-      Comment(
-        rawValue:
-          "styled text resolved to \(styledTexts.map { ($0.size, $0.weight, $0.overflow) })"))
+        && styledTexts[1].overflow == 1, Comment(rawValue:
+      "styled text resolved to \(styledTexts.map { ($0.size, $0.weight, $0.overflow) })"))
 
     // An impulse opens a window on the animation clock. Its setup draws once, on the first frame
     // inside the window; its trailing process body draws on every later frame inside it; nothing
@@ -382,32 +373,23 @@ import Testing
     }
     let waiting = try impulseFrame(0)
     #expect(
-      waiting.right.isEmpty && waiting.wake == 0.25,
-      Comment(
-        rawValue:
-          "a waiting impulse drew \(waiting.right) and woke after \(String(describing: waiting.wake))"
-      ))
+      waiting.right.isEmpty && waiting.wake == 0.25, Comment(rawValue:
+      "a waiting impulse drew \(waiting.right) and woke after \(String(describing: waiting.wake))"))
     let first = try impulseFrame(0.6)
     let again = try impulseFrame(0.6)
     let later = try impulseFrame(1.0)
     let after = try impulseFrame(2.0)
     #expect(
-      first.right == [10] && again.right == [10] && first.wake == 0,
-      Comment(
-        rawValue:
-          "an impulse's first frame drew \(first.right), then \(again.right) on re-resolution"))
+      first.right == [10] && again.right == [10] && first.wake == 0, Comment(rawValue:
+      "an impulse's first frame drew \(first.right), then \(again.right) on re-resolution"))
     #expect(later.right == [20], Comment(rawValue: "an impulse's process body drew \(later.right)"))
     #expect(
-      after.right.isEmpty && after.wake == 0.25,
-      Comment(
-        rawValue:
-          "a closed impulse drew \(after.right), woke after \(String(describing: after.wake))"))
+      after.right.isEmpty && after.wake == 0.25, Comment(rawValue:
+      "a closed impulse drew \(after.right), woke after \(String(describing: after.wake))"))
     let impulseRecord = try impulseSession.snapshot(timeSeconds: 0).impulses
     #expect(
-      impulseRecord == [NativeSwiftImpulseSnapshot(duration: 1, startAt: 0.5)],
-      Comment(
-        rawValue:
-          "impulse records resolved to \(impulseRecord)"))
+      impulseRecord == [NativeSwiftImpulseSnapshot(duration: 1, startAt: 0.5)], Comment(rawValue:
+      "impulse records resolved to \(impulseRecord)"))
     // Only drawing is gated; state inside an impulse would run outside its window, so it refuses.
     let stateful = Writer()
     stateful.header(width: 100, height: 100)
@@ -426,10 +408,8 @@ import Testing
       data: rootlessValuesDocument(), toleratingRootlessData: true
     ).probeValues(timeSeconds: 0, wallClock: NativeSwiftWallClock(epochMillis: 1_789_050_600_999))
     #expect(
-      epoch.integers[32] == 1_789_050_600 && epoch.floats[32] == Float(1_789_050_600),
-      Comment(
-        rawValue:
-          "EPOCH_SECOND resolved to \(String(describing: epoch.integers[32]))"))
+      epoch.integers[32] == 1_789_050_600 && epoch.floats[32] == Float(1_789_050_600), Comment(rawValue:
+      "EPOCH_SECOND resolved to \(String(describing: epoch.integers[32]))"))
 
     // A loop unrolls with the index bound per pass, and ends holding its last value. A path built
     // with PATH_CREATE / PATH_APPEND is drawable, and a leading RESET empties it.
@@ -445,16 +425,12 @@ import Testing
     let loopedSession = try NativeSwiftDocumentSession.open(data: looped.data)
     let loopedCommands = try loopedSession.snapshot().root.commands
     #expect(
-      loopedCommands.filter { $0.kind == 10 }.map { $0.values[0] } == [0, 1, 2],
-      Comment(
-        rawValue:
-          "a loop drew at \(loopedCommands.map { ($0.kind, $0.values) })"))
+      loopedCommands.filter { $0.kind == 10 }.map { $0.values[0] } == [0, 1, 2], Comment(rawValue:
+      "a loop drew at \(loopedCommands.map { ($0.kind, $0.values) })"))
     let loopIndex = try loopedSession.probeValues(timeSeconds: 0).floats[70]
+    #expect(loopIndex == 2, Comment(rawValue: "a loop's index ended on \(String(describing: loopIndex))"))
     #expect(
-      loopIndex == 2, Comment(rawValue: "a loop's index ended on \(String(describing: loopIndex))"))
-    #expect(
-      loopedCommands.contains { $0.kind == 18 },
-      Comment(rawValue: "a created and appended path did not draw"))
+      loopedCommands.contains { $0.kind == 18 }, Comment(rawValue: "a created and appended path did not draw"))
 
     // A ColorTheme resolves to its dark fallback under a dark theme, and to its light one under
     // a light or unspecified theme. A colour the host has set stays the host's.
@@ -470,11 +446,9 @@ import Testing
     themedSession.setRequestedTheme(NativeSwiftTheme.light)
     let light = try themedSession.probeValues(timeSeconds: 0).colors[10]
     #expect(
-      unthemed == 0xFF11_1111 && dark == 0xFF22_2222 && light == 0xFF11_1111,
-      Comment(
-        rawValue:
-          "a colour theme resolved to \(String(describing: unthemed)), \(String(describing: dark)), "
-          + "\(String(describing: light))"))
+      unthemed == 0xFF11_1111 && dark == 0xFF22_2222 && light == 0xFF11_1111, Comment(rawValue:
+      "a colour theme resolved to \(String(describing: unthemed)), \(String(describing: dark)), "
+        + "\(String(describing: light))"))
 
     // TEXT_FROM_FLOAT formats as AndroidX's StringUtils does: zero and space padding either side of
     // the point, grouping, separators, rounding, parentheses and the legacy mode. Each expectation
@@ -503,8 +477,8 @@ import Testing
       // FULL_FORMAT is Java's Float.toString.
       (0.0001, 0, 0, 4096, "1.0E-4"),
       (1.0e7, 0, 0, 4096, "1.0E7"),
-      (12_345_678, 0, 0, 4096, "1.2345678E7"),
-      (1_234_567, 0, 0, 4096, "1234567.0"),
+      (12345678, 0, 0, 4096, "1.2345678E7"),
+      (1234567, 0, 0, 4096, "1234567.0"),
       (0.001, 0, 0, 4096, "0.001"),
       (0.00012345, 0, 0, 4096, "1.2345E-4"),
       (3.4e38, 0, 0, 4096, "3.4E38"),
@@ -520,10 +494,8 @@ import Testing
         value, digitsBefore: before, digitsAfter: after, flags: flags)
       #expect(
         actual == expected,
-        Comment(
-          rawValue:
-            "\(value) with \(before).\(after) flags \(flags) formatted as [\(actual)], not [\(expected)]"
-        ))
+        Comment(rawValue:
+        "\(value) with \(before).\(after) flags \(flags) formatted as [\(actual)], not [\(expected)]"))
     }
 
     // A document that reads a discrete wall-clock field asks a host to re-resolve at least once a
@@ -631,15 +603,12 @@ import Testing
     #expect(
       stateNode.componentKind == "StateLayout",
       "a state layout reported kind \(stateNode.componentKind)")
-    #expect(
-      stateNode.stateIndex == 0,
-      "state index resolved to \(String(describing: stateNode.stateIndex))")
+    #expect(stateNode.stateIndex == 0, "state index resolved to \(String(describing: stateNode.stateIndex))")
     // The container takes the active child's size whatever the document asks for: both its fill
     // width and fixed 100-point height are dropped.
     #expect(
       stateNode.widthType == 2 && stateNode.heightType == 2,
-      "a dimensioned state layout kept its own size: \(stateNode.widthType)/\(stateNode.heightType)"
-    )
+      "a dimensioned state layout kept its own size: \(stateNode.widthType)/\(stateNode.heightType)")
     #expect(
       stateNode.children.map(\.visibility) == [1, 0],
       "state layout children were \(stateNode.children.map(\.visibility)), expected only the first")
@@ -714,10 +683,8 @@ import Testing
       "an unconstrained weighted child should not force a wrap: \(withoutMinimum.lines)")
     // The caps still apply: items per line, and lines before the rest are discarded.
     let capped = NativeSwiftFlow.segment(
-      [
-        NativeSwiftFlow.Child(measuredWidth: 10), NativeSwiftFlow.Child(measuredWidth: 10),
-        NativeSwiftFlow.Child(measuredWidth: 10),
-      ],
+      [NativeSwiftFlow.Child(measuredWidth: 10), NativeSwiftFlow.Child(measuredWidth: 10),
+       NativeSwiftFlow.Child(measuredWidth: 10)],
       available: 1000, spacing: 0, maximumItems: 2, maximumLines: 1)
     #expect(
       capped.lines == [[0, 1]] && capped.discarded == [2],
@@ -725,22 +692,18 @@ import Testing
     // Once the line cap is reached, everything from that child on is discarded — a later, smaller
     // child must not land on the still-open line and come out ahead of the one that was dropped.
     let cappedSuffix = NativeSwiftFlow.segment(
-      [
-        NativeSwiftFlow.Child(measuredWidth: 80),
-        NativeSwiftFlow.Child(measuredWidth: 0, weight: 1, minimumWidth: 30),
-        NativeSwiftFlow.Child(measuredWidth: 20),
-      ],
+      [NativeSwiftFlow.Child(measuredWidth: 80),
+       NativeSwiftFlow.Child(measuredWidth: 0, weight: 1, minimumWidth: 30),
+       NativeSwiftFlow.Child(measuredWidth: 20)],
       available: 100, spacing: 0, maximumLines: 1)
     #expect(
       cappedSuffix.lines == [[0]] && cappedSuffix.discarded == [1, 2],
       "a capped suffix produced \(cappedSuffix.lines) / \(cappedSuffix.discarded)")
     // A GONE child is in neither the line, its spacing, nor its item count.
     let goneFlow = NativeSwiftFlow.segment(
-      [
-        NativeSwiftFlow.Child(measuredWidth: 100, isGone: true),
-        NativeSwiftFlow.Child(measuredWidth: 100),
-        NativeSwiftFlow.Child(measuredWidth: 100),
-      ],
+      [NativeSwiftFlow.Child(measuredWidth: 100, isGone: true),
+       NativeSwiftFlow.Child(measuredWidth: 100),
+       NativeSwiftFlow.Child(measuredWidth: 100)],
       available: 100, spacing: 10, maximumItems: 2)
     #expect(
       goneFlow.lines == [[1], [2]],
@@ -849,8 +812,7 @@ import Testing
     blockLoomMacro.u8(249).int(0)
     blockLoomMacro.u8(42).float(10).float(10).float(40).float(40).u8(214)
     blockLoomMacro.u8(214)
-    let blockLoomSnapshot = try NativeSwiftDocumentSession.open(data: blockLoomMacro.data)
-      .snapshot()
+    let blockLoomSnapshot = try NativeSwiftDocumentSession.open(data: blockLoomMacro.data).snapshot()
     #expect(
       blockLoomSnapshot.root.commands.count == 1,
       "a LOOM macro argument did not expand its supplied block")
@@ -906,7 +868,7 @@ import Testing
     staticDrawing.u8(38).int(42).u8(214).u8(214).u8(214)
     let drawingCommands =
       try NativeSwiftDocumentSession.open(data: staticDrawing.data).snapshot().root.children[0]
-      .commands
+        .commands
     #expect(drawingCommands.map(\.kind) == [6, 2, 3, 5, 10, 12, 13, 14, 16, 11, 7])
     #expect(drawingCommands.last?.path.count == 2)
   }
@@ -1180,8 +1142,7 @@ import Testing
       try NativeSwiftDocumentSession.open(data: filterQuality.data).snapshot().root.commands
     #expect(
       filterCommands.map(\.filterQuality) == [nil, 3, 0, 1, 1],
-      "paint filter quality resolved to \(filterCommands.map { String(describing: $0.filterQuality) })"
-    )
+      "paint filter quality resolved to \(filterCommands.map { String(describing: $0.filterQuality) })")
 
     // A collapsible container keeps the children that fit and drops the rest, in priority order.
     // The decision is a pure function so both renderers and this test share it.
@@ -1334,18 +1295,14 @@ import Testing
     let valueSession = try NativeSwiftDocumentSession.open(data: valueActions.data)
     let untouched = try valueSession.probeValues(timeSeconds: 0)
     #expect(
-      untouched.floats[40] == 1 && untouched.texts[10] == "before",
-      Comment(
-        rawValue:
-          "an inert action ran: \(String(describing: untouched.floats[40]))"))
+      untouched.floats[40] == 1 && untouched.texts[10] == "before", Comment(rawValue:
+      "an inert action ran: \(String(describing: untouched.floats[40]))"))
     _ = try valueSession.click(componentID: 3, timeSeconds: 0)
     let clicked = try valueSession.probeValues(timeSeconds: 0)
     #expect(
-      clicked.floats[40] == 7 && clicked.texts[10] == "after",
-      Comment(
-        rawValue:
-          "value actions set \(String(describing: clicked.floats[40])), "
-          + "\(String(describing: clicked.texts[10]))"))
+      clicked.floats[40] == 7 && clicked.texts[10] == "after", Comment(rawValue:
+      "value actions set \(String(describing: clicked.floats[40])), "
+        + "\(String(describing: clicked.texts[10]))"))
 
     let integerAction = Writer()
     integerAction.header(width: 100, height: 100)
@@ -1440,38 +1397,27 @@ import Testing
     #expect(snapshot.clickAreas[0].contentDescription == "Door")
     #expect(snapshot.clickAreas[0].right == 10)
     #expect(try session.clickAreas(x: 10, y: 5, timeSeconds: 0) == nil)
-    #expect(
-      try session.clickAreas(x: 9, y: 5, timeSeconds: 0)
-        == [.actionWithMetadata(id: 7, metadata: "open://door")])
-    #expect(
-      try session.click(componentID: 3, timeSeconds: 0) == [
-        .action(id: 4), .actionWithMetadata(id: 5, metadata: "open://door"),
-        .haptic(type: 2), .playSound(id: 9, data: sound),
-      ])
+    #expect(try session.clickAreas(x: 9, y: 5, timeSeconds: 0)
+      == [.actionWithMetadata(id: 7, metadata: "open://door")])
+    #expect(try session.click(componentID: 3, timeSeconds: 0) == [
+      .action(id: 4), .actionWithMetadata(id: 5, metadata: "open://door"),
+      .haptic(type: 2), .playSound(id: 9, data: sound),
+    ])
     #expect(session.setFloat(20, for: "edge"))
     #expect(try session.snapshot().clickAreas[0].right == 20)
-    #expect(
-      try session.clickAreas(x: 10, y: 5, timeSeconds: 0)
-        == [.actionWithMetadata(id: 7, metadata: "open://door")])
+    #expect(try session.clickAreas(x: 10, y: 5, timeSeconds: 0)
+      == [.actionWithMetadata(id: 7, metadata: "open://door")])
   }
 
   @Test func nativeToneSynthesisIsBounded() {
-    let tone: [UInt32] = [
-      0xff80_000a, Float(440).bitPattern, Float(0.1).bitPattern,
-      Float(0).bitPattern,
-    ]
-    let synthesizer = NativeSwiftToneSynthesizer()
-    let wav = NativeSwiftToneSynthesizer.tone(parameters: tone, values: [:])
-      .flatMap(synthesizer.synthesize)
+    let tone: [UInt32] = [0xff80_000a, Float(440).bitPattern, Float(0.1).bitPattern,
+      Float(0).bitPattern]
+    let wav = NativeSwiftToneSynthesizer.synthesize(parameters: tone, values: [:])
     #expect(wav?.count == 44 + 2_205 * 2)
     #expect(wav?.prefix(4) == Data("RIFF".utf8))
-    let tooLong: [UInt32] = [
-      0xff80_000a, Float(440).bitPattern, Float(100).bitPattern,
-      Float(0).bitPattern,
-    ]
-    #expect(
-      NativeSwiftToneSynthesizer.tone(parameters: tooLong, values: [:])
-        .flatMap(synthesizer.synthesize) == nil)
+    let tooLong: [UInt32] = [0xff80_000a, Float(440).bitPattern, Float(100).bitPattern,
+      Float(0).bitPattern]
+    #expect(NativeSwiftToneSynthesizer.synthesize(parameters: tooLong, values: [:]) == nil)
   }
 
   @Test func standaloneSoundAndHapticRunOncePerFrameInstant() throws {
@@ -2042,18 +1988,16 @@ import Testing
       timeSeconds: 0, wallClock: NativeSwiftWallClock(epochMillis: 1_789_050_600_999))
     #expect(
       first.floats[51] == 12 && first.floats[52] == 9 && first.integers[60] == 1_789_050_599,
-      Comment(
-        rawValue:
-          "first resolution read length×2 \(String(describing: first.floats[51])), lookup+1 "
+      Comment(rawValue:
+        "first resolution read length×2 \(String(describing: first.floats[51])), lookup+1 "
           + "\(String(describing: first.floats[52])), epoch-1 "
           + "\(String(describing: first.integers[60]))"))
     let later = try session.probeValues(
       timeSeconds: 5, wallClock: NativeSwiftWallClock(epochMillis: 1_789_050_605_000))
     #expect(
       later.integers[32] == 1_789_050_605 && later.integers[60] == 1_789_050_604,
-      Comment(
-        rawValue:
-          "a later frame's epoch resolved to \(String(describing: later.integers[32])), "
+      Comment(rawValue:
+        "a later frame's epoch resolved to \(String(describing: later.integers[32])), "
           + "epoch-1 to \(String(describing: later.integers[60]))"))
   }
 
@@ -2108,9 +2052,8 @@ import Testing
     let values = try session.probeValues(timeSeconds: 0)
     #expect(
       values.floats[21] == 3 && values.integers[22] == 2,
-      Comment(
-        rawValue:
-          "after a click, float 21 is \(String(describing: values.floats[21])) and integer 22 is "
+      Comment(rawValue:
+        "after a click, float 21 is \(String(describing: values.floats[21])) and integer 22 is "
           + "\(String(describing: values.integers[22]))"))
   }
 
@@ -2145,8 +2088,7 @@ import Testing
           "AASMAAEAAAABAAAAAAAAAAQABQAEAAABkAAGAAQAAAGQDAkAJAAAACBhbmltYXRpb25fc3BlY19jb21wb25lbnRf"
           + "YmluZGluZwAOAAQAAAIByP////7M/////f////8AAAABAAAABAAAAAAQAAAAAX/AAABDAAAAAX/AAADJ/////Mr/"
           + "///7/////wAAAAIAAAACEAAAAABCyAAAQwAAAABCSAAADgAAAAtC8AAAAAAAAkQgAAAAAAAEAAAABAAAAAXWyv//"
-          + "//r/////AAAAAgAAAAIQAAAAAELIAABDAAAAAEJIAAAOAAAAFkRhAAAAAAADQiAAAAAAAAUAAAAAAAAAB9bW1tY="
-      ))
+          + "//r/////AAAAAgAAAAIQAAAAAELIAABDAAAAAEJIAAAOAAAAFkRhAAAAAAADQiAAAAAAAAUAAAAAAAAAB9bW1tY="))
     let root = try NativeSwiftDocumentSession.open(data: document).snapshot().root
     var adopted: [Int?] = []
     func collect(_ node: NativeSwiftNodeSnapshot) {
@@ -3231,7 +3173,7 @@ import Testing
     let gold = Data(
       base64Encoded:
         "AASMAAEAAAABAAAAAAAAAAIABQAEAAABLAAGAAQAAAEswgAAAAEAAAAAAABCyAAAAAAAAT+AAAAAAAABAAAAAUAA"
-        + "AAAAAAABAAAAAUBAAADWUAAAAFpDQgAA"
+          + "AAAAAAABAAAAAUBAAADWUAAAAFpDQgAA"
     )!
     expectMalformed(gold, "particle_compare_conditional_respawn's misaligned payload")
   }

@@ -112,10 +112,8 @@ struct ParsedStepGraph {
     }
   }
 
-  /// The walk before one wire-order run of the steps, so a read before its id's last write that a
-  /// draw or a `PaintData` reaches takes the settled value: those writers and theirs, cycles aside,
-  /// but a `RUN_ACTION` counter, which runs once a frame; one sharing a cycle stays at its
-  /// position, as in AndroidX. A forward read no canvas reaches keeps its lag. O(steps + reads)
+  /// The walk settling each forward read a draw or `PaintData` reaches (cycles aside, but a lone
+  /// `RUN_ACTION` counter, as in AndroidX); other forward reads keep their lag. O(steps + reads)
   func settleWalk() -> ParsedDependencyOrderWalk {
     let reads = PassReads(inputIDs: inputIDs, outputIDs: outputIDs)
     var feedsACanvas = isCanvasRead
