@@ -372,7 +372,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       advanceImpulses(values: state.walk.tables.floats, timeSeconds: timeSeconds)
     }
     let effects = kind.producesEffects ? try frame.runActionEffects + frameEffects() : nil
-    let snapshot = try builtSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+    let snapshot = try builtSnapshot(timeSeconds: timeSeconds)
     // Synthesised last, once nothing can refuse the frame: once per accepted frame.
     return AcceptedFrame(
       startWalk: frame.start, end: state, particleVariableIDs: particleVariableIDs,
@@ -391,9 +391,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   }
 
   /// The public snapshot of the frame resolved at `timeSeconds`.
-  private func builtSnapshot(
-    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?
-  ) throws -> NativeSwiftDocumentSnapshot {
+  private func builtSnapshot(timeSeconds: TimeInterval) throws -> NativeSwiftDocumentSnapshot {
     let values = state.walk.tables.floats
     let resolvedColors = state.walk.tables.colors
     // Resolved ahead of the snapshot's other fields: resolving advances the visibility transitions,

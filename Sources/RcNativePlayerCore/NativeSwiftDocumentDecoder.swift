@@ -3377,8 +3377,7 @@ enum NativeSwiftDocumentDecoder {
       scrollsWithExtents: scrolls,
       floatExpressionsReadForward: floatExpressionsReadForward,
       readsALaterWrite: stepGraph.readsALaterWrite(), drawsInCanvases: drawsInCanvases,
-      settleWalk: stepGraph.settleWalk(of: Array(resolutionSteps.indices)),
-      componentValueReaders: componentValueReaders,
+      settleWalk: stepGraph.settleWalk(),
       componentValuesRetargetAnAnimation: componentValueReaders.contains {
         stepGraph.animationTargetIDs[$0] != nil
       },

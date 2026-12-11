@@ -321,8 +321,6 @@ struct ParsedDocument {
   /// before its id's last write takes the settled value (R40: AndroidX's one-frame lag is not
   /// copied).
   let settleWalk: ParsedDependencyOrderWalk
-  /// The positions of the steps reading a ComponentValue, directly or through steps, in wire order.
-  let componentValueReaders: [Int]
   /// Whether an animated float's target reads a ComponentValue: a frame then walks at the sizes
   /// before the layout's, and again at the layout's, which retargets the animation as AndroidX's
   /// goldens draw it.

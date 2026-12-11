@@ -156,7 +156,7 @@ extension NativeSwiftDocumentSession {
     let steps = document.resolutionSteps
     let readsCanvases = kind.draws || document.drawsAtRoot
     if settlesForwardReads(in: kind) {
-      applySettleWalk(document.settleWalk) { index in
+      applySettleWalk { index in
         guard readsCanvases || !steps[index].isCanvasRead else { return }
         try? applyStep(steps[index], in: .settle(kind))
       }
@@ -218,9 +218,10 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// `walk`'s steps through `apply`, each reading the writes it sees in wire order: what runs in
-  /// wire order leave once nothing moves.
-  func applySettleWalk(_ settleWalk: ParsedDependencyOrderWalk, apply: (Int) -> Void) {
+  /// The document's settle walk, its steps through `apply`, each reading the writes it sees in
+  /// wire order: what runs in wire order leave once nothing moves.
+  func applySettleWalk(apply: (Int) -> Void) {
+    let settleWalk = document.settleWalk
     guard !settleWalk.steps.isEmpty else { return }
     var keptWrites = [TableValues?](repeating: nil, count: settleWalk.slotCount)
     for step in settleWalk.steps {

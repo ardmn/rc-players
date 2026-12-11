@@ -95,13 +95,6 @@ struct ParsedStepGraph {
     return isIncluded.indices.filter { isIncluded[$0] }
   }
 
-  /// `seeds` and every id a writer of an id in the result reads. O(ids + reads).
-  func idsFeeding(_ seeds: Set<Int>) -> Set<Int> {
-    Self.closure(of: seeds) { valueID in
-      writers[valueID, default: []].flatMap { inputIDs[$0] }
-    }
-  }
-
   /// `seeds` and the outputs of every step reading an id in the result. O(ids + reads).
   func idsReached(from seeds: Set<Int>) -> Set<Int> {
     Self.closure(of: seeds) { valueID in
@@ -116,16 +109,15 @@ struct ParsedStepGraph {
     }
   }
 
-  /// The walk before one wire-order run of `indices`, so a read before its id's last write takes
+  /// The walk before one wire-order run of the steps, so a read before its id's last write takes
   /// the settled value: those writers and theirs, cycles aside, but a `RUN_ACTION` counter, which
   /// runs once a frame; one sharing a cycle stays at its position, as in AndroidX. O(steps + reads)
-  func settleWalk(of indices: [Int]) -> ParsedDependencyOrderWalk {
-    let reads = PassReads(
-      inputIDs: indices.map { inputIDs[$0] }, outputIDs: indices.map { outputIDs[$0] })
-    var isMember = [Bool](repeating: false, count: indices.count)
+  func settleWalk() -> ParsedDependencyOrderWalk {
+    let reads = PassReads(inputIDs: inputIDs, outputIDs: outputIDs)
+    var isMember = [Bool](repeating: false, count: inputIDs.count)
     var pendingSteps: [Int] = []
     func include(_ step: Int) {
-      let isCounter = isRunAction[indices[step]] && !reads.sharesACycle[step]
+      let isCounter = isRunAction[step] && !reads.sharesACycle[step]
       guard !reads.isCyclic[step] || isCounter, !isMember[step] else { return }
       isMember[step] = true
       pendingSteps.append(step)
