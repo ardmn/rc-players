@@ -50,7 +50,9 @@ extension NativeSwiftDocumentSession {
           written.append((name, .color(argb)))
         }
       case NativeSwiftNamedVariableType.long:
-        if let long = liveState.walk.longOverrides[variableID] { written.append((name, .long(long))) }
+        if let long = liveState.walk.longOverrides[variableID] {
+          written.append((name, .long(long)))
+        }
       case NativeSwiftNamedVariableType.floatArray:
         if let array = liveState.walk.floatArrayOverrides[variableID] {
           written.append((name, .floatArray(array)))

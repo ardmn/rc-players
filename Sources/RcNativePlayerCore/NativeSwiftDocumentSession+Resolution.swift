@@ -415,7 +415,8 @@ extension NativeSwiftDocumentSession {
         animationWords: expression.animationWords ?? [], offset: expression.offset)
     }
     let time = Float(liveState.frameTimeSeconds)
-    return liveState.floatAnimationRuntimes[expression.id]?.evaluate(target: target, at: time) ?? target
+    return liveState.floatAnimationRuntimes[expression.id]?.evaluate(target: target, at: time)
+      ?? target
   }
 
   /// `RcPlayerState.applyDataOperation` for a data-map lookup; a missing key or map keeps the
@@ -442,7 +443,8 @@ extension NativeSwiftDocumentSession {
   /// `RcPlayerState.applyMatrixVectorMath`; a perspective divide by zero keeps the outputs.
   /// Allocates four arrays of at most four floats per step.
   private func applyMatrixVectorMath(_ operation: ParsedMatrixVectorMath) {
-    guard let matrix = resolvedMatrix(operation.matrixID, values: liveState.walk.tables.floats) else {
+    guard let matrix = resolvedMatrix(operation.matrixID, values: liveState.walk.tables.floats)
+    else {
       return
     }
     // `matrix` is a row-major 4x4.
@@ -544,7 +546,9 @@ extension NativeSwiftDocumentSession {
   /// Stores a component value unless `valueID` already holds its bits; returns whether it moved.
   @discardableResult
   func storeComponentValue(_ valueID: Int, _ value: Float) -> Bool {
-    guard liveState.walk.tables.floats[valueID]?.bitPattern != value.bitPattern else { return false }
+    guard liveState.walk.tables.floats[valueID]?.bitPattern != value.bitPattern else {
+      return false
+    }
     liveState.walk.storeFloat(valueID, value)
     return true
   }
@@ -595,8 +599,8 @@ extension NativeSwiftDocumentSession {
       liveState.particleClock.steps(to: timeSeconds, byAFrame: byAFrame)
     else { return false }
 
-    for definition in document.particleDefinitions where liveState.particleSystems[definition.id] == nil
-    {
+    for definition in document.particleDefinitions
+    where liveState.particleSystems[definition.id] == nil {
       liveState.particleSystems[definition.id] = NativeSwiftParticleSystemRuntime(
         definition: definition, values: liveState.walk.tables.floats)
     }
@@ -620,7 +624,8 @@ extension NativeSwiftDocumentSession {
       case .compare(let compare):
         let baseValues = liveState.walk.tables.floats
         guard
-          let result = liveState.particleSystems[compare.id]?.compare(compare, baseValues: baseValues),
+          let result = liveState.particleSystems[compare.id]?.compare(
+            compare, baseValues: baseValues),
           let system = liveState.particleSystems[compare.id]
         else { continue }
         liveState.particleCompareFired = liveState.particleCompareFired || result.fired

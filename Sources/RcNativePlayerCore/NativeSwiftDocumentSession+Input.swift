@@ -33,11 +33,14 @@ extension NativeSwiftDocumentSession {
     for area in document.clickAreas {
       let left = NativeSwiftFloatExpression.resolve(area.left, values: liveState.walk.tables.floats)
       let top = NativeSwiftFloatExpression.resolve(area.top, values: liveState.walk.tables.floats)
-      let right = NativeSwiftFloatExpression.resolve(area.right, values: liveState.walk.tables.floats)
-      let bottom = NativeSwiftFloatExpression.resolve(area.bottom, values: liveState.walk.tables.floats)
+      let right = NativeSwiftFloatExpression.resolve(
+        area.right, values: liveState.walk.tables.floats)
+      let bottom = NativeSwiftFloatExpression.resolve(
+        area.bottom, values: liveState.walk.tables.floats)
       if x >= left && x < right && y >= top && y < bottom {
         events.append(
-          .actionWithMetadata(id: area.id, metadata: liveState.walk.tables.texts[area.metadataID] ?? "")
+          .actionWithMetadata(
+            id: area.id, metadata: liveState.walk.tables.texts[area.metadataID] ?? "")
         )
       }
     }
@@ -83,7 +86,8 @@ extension NativeSwiftDocumentSession {
       if wroteData { try reapplyResolutionSteps() }
       if let condition = handler.condition {
         let result = try NativeSwiftFloatExpression.evaluate(
-          condition, values: liveState.walk.tables.floats, opcode: NativeSwiftWireOpcode.eventAction,
+          condition, values: liveState.walk.tables.floats,
+          opcode: NativeSwiftWireOpcode.eventAction,
           offset: handler.offset)
         guard result != 0 else { continue }
       }
@@ -140,7 +144,8 @@ extension NativeSwiftDocumentSession {
       case .integerValue(let targetID, let value):
         store(.actionInteger(value, at: targetID))
       case .floatValue(let targetID, let value):
-        let resolved = NativeSwiftFloatExpression.resolve(value, values: liveState.walk.tables.floats)
+        let resolved = NativeSwiftFloatExpression.resolve(
+          value, values: liveState.walk.tables.floats)
         if resolved.isFinite { store(.actionFloat(resolved, at: targetID)) }
       case .textValue(let targetID, let textID):
         if let text = currentText(textID) {

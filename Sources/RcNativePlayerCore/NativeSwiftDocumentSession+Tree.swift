@@ -175,7 +175,8 @@ extension NativeSwiftDocumentSession {
           stateDescriptionID: $0.stateDescriptionID, mode: $0.mode,
           contentDescription: liveState.walk.tables.texts[$0.contentDescriptionID],
           text: liveState.walk.tables.texts[$0.textID],
-          stateDescription: liveState.walk.tables.texts[$0.stateDescriptionID], isEnabled: $0.isEnabled,
+          stateDescription: liveState.walk.tables.texts[$0.stateDescriptionID],
+          isEnabled: $0.isEnabled,
           isClickable: $0.isClickable)
       },
       // A state layout takes the active child's size whatever the document asks for, matching the
