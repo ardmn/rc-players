@@ -13,7 +13,7 @@ extension NativeSwiftDocumentSession.WalkState {
 
   /// Ends the settle of `id` for a float write of `value`, which AndroidX's `overrideFloat` makes
   /// an override, and `apply` adopts, only when it changes the value the id holds.
-  mutating func endSettleOnFloatOverride(of id: Int, value: Float?) {
+  mutating func endSettleOnFloatOverride(of id: Int, value: Float) {
     // Most writes happen with no scroll settling: skip the lookup and the write to the settles.
     if scrollSettles.isSettling, value != tables.floats[id] {
       scrollSettles.end(of: id)

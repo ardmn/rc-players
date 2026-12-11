@@ -362,10 +362,8 @@ extension ParsedAction {
     case .textValue(_, let textID): body(textID)
     case .floatExpression(_, let expressionID):
       // The decoder refuses a float action whose expression is not declared.
-      let words = floatExpressions[expressionID]?.words ?? []
-      for operandID in words.lazy.compactMap(NativeSwiftFloatExpression.referenceID) {
-        body(operandID)
-      }
+      let words = floatExpressions[expressionID]?.words
+      words?.lazy.compactMap(NativeSwiftFloatExpression.referenceID).forEach(body)
     case .integerExpression(_, let expressionID):
       guard let expression = integerExpressions[expressionID] else { return body(expressionID) }
 

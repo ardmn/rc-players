@@ -459,7 +459,7 @@ extension NativeSwiftDocumentSession {
 
   /// `RcPlayerState.applyFloatExpression`: an id a document action wrote is left as written.
   private func applyFloatExpression(
-    _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true
+    _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool
   ) throws {
     guard !state.walk.overriddenFloats.contains(expression.id) else { return }
     state.walk.setFloat(
@@ -469,7 +469,7 @@ extension NativeSwiftDocumentSession {
   /// The value `expression` gives now, eased by its animation when it has one. Without
   /// `resolveAnimatedValues` the animation's clock stays still and it gives the value it last eased
   /// to, the value AndroidX's state holds (eea249910d72 FloatExpression.java:206-207).
-  func evaluatedFloat(_ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true)
+  func evaluatedFloat(_ expression: ParsedFloatExpression, resolveAnimatedValues: Bool)
     throws -> Float
   {
     let isAnimated = expression.animationWords != nil
