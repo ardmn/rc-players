@@ -286,8 +286,10 @@ import Testing
     ForwardReadFrame(hostWrite: 9, measured: measuredBox),
   ]
 
-  /// Frames measuring the box at a new width each, with no host write.
-  static let resizingFrames = [Float(40), 50, 60].map { width in
+  /// Frames measuring the box at a new width each (laid out, midway, shown), with no host write.
+  static let resizingFrames = [
+    Spec.laidOutWidth, (Spec.laidOutWidth + Spec.shownWidth) / 2, Spec.shownWidth,
+  ].map { width in
     ForwardReadFrame(
       hostWrite: nil,
       measured: [boxID: NativeSwiftMeasuredSize(width: width, height: measuredBoxHeight)])
