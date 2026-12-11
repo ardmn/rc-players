@@ -422,10 +422,8 @@ import Testing
     }
   }
 
-  /// For each of `paintCostUnrelatedValueCounts`: a size-animation canvas laid out at its target
-  /// width beside that many float expressions it does not read, then `frames` paints at the shown
-  /// width, the median after the warm-up. O(frames x (n + canvas steps)): a paint replays the
-  /// whole frame.
+  /// Per `paintCostUnrelatedValueCounts`: the median of `frames` shown-width paints of a canvas
+  /// beside that many values it does not read; O(frames x n), as a paint replays the frame.
   private static func measurePaintCost() throws -> [PaintCostReport] {
     typealias Spec = SizeAnimationPaintSpec
     return try paintCostUnrelatedValueCounts.map { unrelatedValueCount in
