@@ -131,21 +131,33 @@ struct HIGButton: RemoteView {
 /// let wifi = RemoteVariable("wifi", default: true)
 /// RemoteToggle("Wi-Fi", isOn: wifi)
 /// ```
-public struct RemoteToggle<Label: RemoteView>: RemoteView {
-  let label: Label
+///
+/// The label's type is hidden, so `RemoteToggle` names the type whatever its label is.
+public struct RemoteToggle: RemoteView {
+  let label: AnyRemoteView
   let isOn: RemoteBinding<RemoteBool>
 
   /// A switch whose label is `label`. The row is one tap target and one accessibility element,
   /// as AndroidX's `RemoteSwitchButton`, so VoiceOver does not reach a control inside the label.
-  public init(isOn: RemoteBinding<RemoteBool>, @RemoteViewBuilder label: () -> Label) {
-    self.label = label()
+  public init(isOn: RemoteBinding<RemoteBool>, @RemoteViewBuilder label: () -> some RemoteView) {
+    self.label = AnyRemoteView(label())
     self.isOn = isOn
   }
 
+  /// A switch titled `title`: `RemoteToggle("Wi-Fi", isOn: $isOn)`.
+  public init(_ title: RemoteString, isOn: RemoteBinding<RemoteBool>) {
+    self.init(isOn: isOn) { RemoteText(title) }
+  }
+
+  /// A switch titled `title` that writes the host's named variable `isOn`.
+  public init(_ title: RemoteString, isOn: RemoteVariable<Bool>) {
+    self.init(title, isOn: RemoteBinding(isOn))
+  }
+
   /// The switch's size: iOS's 51 by 31 points, with a 27-point knob.
-  static var trackWidth: RemoteFloat { 51 }
-  static var trackHeight: RemoteFloat { 31 }
-  static var knobInset: RemoteFloat { 2 }
+  static let trackWidth: RemoteFloat = 51
+  static let trackHeight: RemoteFloat = 31
+  static let knobInset: RemoteFloat = 2
 
   public var body: some RemoteView {
     let label = label
@@ -183,18 +195,6 @@ public struct RemoteToggle<Label: RemoteView>: RemoteView {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .clipShape(.roundedRectangle(cornerRadius: 15.5))
-  }
-}
-
-extension RemoteToggle where Label == RemoteText {
-  /// A switch titled `title`: `RemoteToggle("Wi-Fi", isOn: $isOn)`.
-  public init(_ title: RemoteString, isOn: RemoteBinding<RemoteBool>) {
-    self.init(isOn: isOn) { RemoteText(title) }
-  }
-
-  /// A switch titled `title` that writes the host's named variable `isOn`.
-  public init(_ title: RemoteString, isOn: RemoteVariable<Bool>) {
-    self.init(title, isOn: RemoteBinding(isOn))
   }
 }
 
