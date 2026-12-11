@@ -15,8 +15,8 @@ struct ParsedStepGraph {
   let readers: [Int: [Int]]
   /// Whether each step is a `RUN_ACTION`, by position.
   let isRunAction: [Bool]
-  /// Whether each step is a draw or a `PaintData`, by position.
-  let isCanvasRead: [Bool]
+  /// The steps, by position.
+  private let steps: [ParsedResolutionStep]
 
   /// The graph of `steps`, whose `RUN_ACTION` float and integer writes evaluate
   /// `floatExpressions` and `integerExpressions`. O(steps + reads).
@@ -51,7 +51,7 @@ struct ParsedStepGraph {
 
       return true
     }
-    isCanvasRead = steps.map(\.isCanvasRead)
+    self.steps = steps
   }
 
   /// The positions listing each id in `idsByPosition`, ascending.
@@ -116,8 +116,8 @@ struct ParsedStepGraph {
   /// `RUN_ACTION` counter, as in AndroidX); other forward reads keep their lag. O(steps + reads)
   func settleWalk() -> ParsedDependencyOrderWalk {
     let reads = PassReads(inputIDs: inputIDs, outputIDs: outputIDs)
-    var feedsACanvas = isCanvasRead
-    var pendingFeeders = isCanvasRead.indices.filter { isCanvasRead[$0] }
+    var feedsACanvas = steps.map(\.isCanvasRead)
+    var pendingFeeders = steps.indices.filter { steps[$0].isCanvasRead }
     while let step = pendingFeeders.popLast() {
       for read in reads.reads[step] where !feedsACanvas[read.writer] {
         feedsACanvas[read.writer] = true
