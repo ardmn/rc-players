@@ -270,7 +270,8 @@ extension NativeSwiftDocumentSession {
       }
     }
 
-    /// Each id set a `Slice` records membership of, in one order.
+    /// Each id set a `Slice` records membership of, in one order; a contract test fails when a
+    /// `Set<Int>` field of `WalkState` is missing here.
     private mutating func forEachRecord(_ body: (inout Set<Int>) -> Void) {
       body(&textIDsWrittenSinceFrameStart)
       body(&overriddenFloats)

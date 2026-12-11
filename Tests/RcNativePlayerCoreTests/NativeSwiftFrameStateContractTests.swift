@@ -111,6 +111,35 @@ import Testing
     #expect(changed.isEmpty, "\(Self.differences(changed, accepted, repeated))")
   }
 
+  // MARK: A walk state's slice
+
+  /// The names of `value`'s fields whose type is `fieldType`.
+  static func fieldNames(of value: Any, ofType fieldType: Any.Type) -> [String] {
+    Mirror(reflecting: value).children.compactMap { child in
+      type(of: child.value) == fieldType ? child.label : nil
+    }
+  }
+
+  /// A slice records every id set of the walk state and every per-id override, so a field added
+  /// to `WalkState` without being added to `Slice` fails here rather than escaping a restore.
+  @Test func aSliceRecordsEveryIDSetAndOverrideOfTheWalkState() throws {
+    let walk = try Self.acceptedSession(.counter).state.walk
+    let slice = walk.slice(at: Self.undeclaredValueID)
+
+    let idSets = Self.fieldNames(of: walk, ofType: Set<Int>.self)
+    let overrides =
+      Self.fieldNames(of: walk, ofType: [Int: String].self)
+      + Self.fieldNames(of: walk, ofType: [Int: Int64].self)
+      + Self.fieldNames(of: walk, ofType: [Int: [Float]].self)
+    let sliceOverrides =
+      Self.fieldNames(of: slice, ofType: String?.self)
+      + Self.fieldNames(of: slice, ofType: Int64?.self)
+      + Self.fieldNames(of: slice, ofType: [Float]?.self)
+
+    #expect(slice.records.count == idSets.count, "\(idSets)")
+    #expect(sliceOverrides.count == overrides.count, "\(overrides) vs \(sliceOverrides)")
+  }
+
   // MARK: The accepted-frame history
 
   /// The accepted frame's snapshot, if `session`'s history would reuse it for a frame at the
