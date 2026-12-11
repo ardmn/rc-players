@@ -20,6 +20,7 @@ import kotlin.test.assertFailsWith
 
 class RcTextInputSupportTest {
   private val header = RcHeader(RcVersion(0, 1, 0), modern = false)
+  private val end = RcNoArg(RcOpcodes.CONTAINER_END)
 
   @Test
   fun aTextInputInACalledMacroIsSkippableButRefusedByStrictPlayback() {
@@ -36,8 +37,33 @@ class RcTextInputSupportTest {
   }
 
   @Test
+  fun equalTextInputsReportTheirOwnWireIndices() {
+    val field = RcTextInputLayout(FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList())
+    val operations =
+      listOf(
+        RcTextData(BOUND_TEXT_ID, "field"),
+        RcRootLayout(ROOT_ID),
+        RcLayoutContent(CONTENT_ID),
+        field,
+        end,
+        field.copy(),
+        end,
+        end,
+        end,
+      )
+
+    val indices =
+      RcDocument(header, operations)
+        .composeSupportReport()
+        .issues
+        .filter { it.operation == "TextInputLayout" }
+        .map { it.operationIndex }
+
+    assertEquals(operations.indices.filter { operations[it] is RcTextInputLayout }, indices)
+  }
+
+  @Test
   fun unusedReferencedTextInputDoesNotAffectStrictPlayback() {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
       RcDocument(
         header,
@@ -58,7 +84,6 @@ class RcTextInputSupportTest {
   }
 
   private fun macroDocument(callsMacro: Boolean): RcDocument {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val field = RcTextInputLayout(MACRO_FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList())
     val body =
       RcWireWriter()
