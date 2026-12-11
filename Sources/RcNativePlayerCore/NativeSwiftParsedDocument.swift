@@ -221,11 +221,9 @@ struct ParsedDocument {
   let root: ParsedNode
   let nodes: [Int: ParsedNode]
   let texts: [Int: String]
-  let floats: [Int: Float]
   let colors: [Int: UInt32]
-  let integers: [Int: Int]
   /// Literal `FloatConstant`s and `IntegerConstant`s in wire order: one id may hold both, loaded
-  /// in order as `RcSeedValues.load` does, which the two maps above cannot express.
+  /// in order as `RcSeedValues.load` does, which a map by id cannot express.
   let numericConstants: [ParsedNumericConstant]
   /// What a resolution runs, in wire order; see `ParsedResolutionStep`.
   let resolutionSteps: [ParsedResolutionStep]
@@ -241,7 +239,6 @@ struct ParsedDocument {
   /// `BooleanConstant` values; retained as the reference retains them, read by nothing yet.
   let booleanConstants: [Int: Bool]
   let timeAttributes: [ParsedTimeAttribute]
-  let images: [Int: ParsedImageResource]
   let sounds: [Int: ParsedSound]
   let clickAreas: [ParsedClickArea]
   let frameEffects: [ParsedFrameEffect]

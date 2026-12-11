@@ -3339,13 +3339,12 @@ enum NativeSwiftDocumentDecoder {
     let drawsInCanvases = implicitCanvasRoot == nil && resolutionSteps.contains { $0.isCanvasRead }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      root: root, nodes: nodes, texts: texts, floats: floats,
-      colors: colors, integers: integers, numericConstants: numericConstants,
+      root: root, nodes: nodes, texts: texts, colors: colors, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,
       namedVariables: namedVariables, expressions: expressions,
       floatExpressions: floatExpressions,
       componentValues: componentValues, longConstants: longConstants,
-      booleanConstants: booleanConstants, timeAttributes: timeAttributes, images: images,
+      booleanConstants: booleanConstants, timeAttributes: timeAttributes,
       sounds: sounds, clickAreas: clickAreas,
       frameEffects: frameEffects,
       textProducers: ParsedTextOperation.producers(
