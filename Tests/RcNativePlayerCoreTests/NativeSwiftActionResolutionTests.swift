@@ -191,7 +191,8 @@ import Testing
   /// Design rule (d): a float result that is not finite keeps the value it had, and nothing is
   /// refused for it, a click's write included.
   @Test func aClickWhoseFloatExpressionIsNotFiniteKeepsItsTarget() throws {
-    let (targetID, divisionByZeroID) = (50, 51)
+    let targetID = 50
+    let divisionByZeroID = targetID + 1
     let start: Float = 4
     let session = try ResolutionTestDocument.session { document in
       document.floatConstant(targetID, start)

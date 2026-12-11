@@ -63,7 +63,8 @@ import Testing
   /// was, so the next finite target tweens from that value: 100 to 50, halfway at 75.
   @Test func aTweenAfterATargetThatIsNotFiniteStartsFromTheValueBeforeIt() throws {
     let divisorName = "divisor"
-    let (numerator, duration): (Float, Double) = (100, 1)
+    let numerator: Float = 100
+    let duration: Double = 1
     let (zeroDivisor, halvingDivisor): (Float, Float) = (0, 2)
     let linearTween = [
       Writer.literal(Float(duration)), Int(NativeSwiftFloatEasingType.cubicLinear.rawValue),

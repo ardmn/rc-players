@@ -180,7 +180,7 @@ extension Writer {
     let halfWordBits = 16
     u8(NativeSwiftWireOpcode.animatedFloat).int(valueID)
       .int((animation.count << halfWordBits) | words.count)
-    for word in words { int(word.wireWord) }
+    for targetWord in words { int(targetWord.wireWord) }
     for animationWord in animation { int(animationWord) }
   }
 
