@@ -4,37 +4,86 @@
     @_spi(RemoteComposeController) import RcNativePlayerCore
   #endif
 
-  /// Text input editing: the field AppKit overlays on a `TextInputLayout`, its focus and IME.
-  extension NativeMacDocumentView: NSTextFieldDelegate {
+  /// What a text input controller needs from the view that shows the document.
+  protocol NativeMacTextInputHost: NSView {
+    /// The controller of the document's text inputs, which component views find through this host.
+    var textInputs: NativeMacTextInputController { get }
+    /// The installed component tree.
+    var textInputRoot: NativeMacComponentView? { get }
+    /// The installed frame's policy report, which an editor without a bound label is checked
+    /// against before it opens.
+    func textInputPolicyReport() throws -> NativeMacPolicyReport
+    /// Resolves and installs the frame an edit produced; throws when the host refuses it.
+    func installEditedText() throws
+    /// Reports an editor that could not open or an edit the document refused.
+    func reportTextInputError(_ message: String)
+  }
+
+  /// Text input editing in a document view: the field AppKit overlays on a `TextInputLayout`, its
+  /// focus, IME, undo, key-view links and accessibility order, as AndroidX `AndroidTextInputSupport`
+  /// does for the Android host.
+  @MainActor final class NativeMacTextInputController: NSObject, NSTextFieldDelegate {
+    /// The native field overlaid on a `TextInputLayout` while the user edits it.
+    private struct Editor {
+      let field: NSTextField
+      let componentID: Int
+      /// The CoreText the field replaces on screen, when the input has one.
+      let labelComponentID: Int?
+      /// The input's view, which hosts the field.
+      weak var target: NativeMacComponentView?
+      /// The label hidden under the field while editing.
+      weak var label: NSTextField?
+    }
+
+    /// The view showing the document; set once it exists.
+    weak var host: (any NativeMacTextInputHost)?
     /// Whether the host lets this document's text inputs edit.
-    var acceptsTextInput: Bool { inputConfiguration.editable && session.hasTextInputs }
+    let acceptsTextInput: Bool
+    private let session: NativeSwiftDocumentSession
+    private let executionLimits: RemoteComposeNativeExecutionLimits
+    /// The active edit, if any.
+    private var editor: Editor?
+    /// Each text input's bound CoreText, by input, once looked up; `.some(nil)` when it has none.
+    private var boundLabelComponentIDs: [Int: Int?] = [:]
+    /// Ends the edit on a click outside the field; installed only while editing.
+    private var pointerMonitor: Any?
+    /// The text input views of the installed tree, by component, whose key-view links a rebuilt
+    /// input takes over.
+    private var keyViewInputs: [Int: NativeMacComponentView] = [:]
+
+    init(
+      session: NativeSwiftDocumentSession, editable: Bool,
+      executionLimits: RemoteComposeNativeExecutionLimits
+    ) {
+      self.session = session
+      self.executionLimits = executionLimits
+      acceptsTextInput = editable && session.hasTextInputs
+    }
 
     /// Whether an editor is open on one of the document's text inputs.
-    var isEditingText: Bool { textInput.editor != nil }
+    var isEditing: Bool { editor != nil }
 
-    /// Opens the editor on the input a click lands on, after the document's click areas ran: AndroidX
-    /// `CoreDocument.onClick` offers the click to the components last.
-    func beginTextInputTakingClick(at point: NSPoint) {
-      if acceptsTextInput, let target = textInputTakingClick(at: point) {
-        beginTextInput(target)
-      }
+    /// Opens the editor on the input a click at `point` (host coordinates) lands on, after the
+    /// document's click areas ran: AndroidX `CoreDocument.onClick` offers the click to the
+    /// components last.
+    func beginTakingClick(at point: NSPoint) {
+      if acceptsTextInput, let target = inputTakingClick(at: point) { begin(target) }
     }
 
     /// `children` with the open editor's field added: an ancestor whose semantics hide descendants
     /// must not hide the field being typed into.
-    func addingOpenTextInputField(to children: [Any]) -> [Any] {
-      guard let field = textInput.editor?.field,
-        !children.contains(where: { $0 as AnyObject === field })
+    func addingOpenField(to children: [Any]) -> [Any] {
+      guard let field = editor?.field, !children.contains(where: { $0 as AnyObject === field })
       else { return children }
       return children + [field]
     }
 
-    /// The innermost input under `point` (this view's coordinates), unless a tap or a control other
-    /// than the open editor is nearer: AndroidX `Component.onClick`, top-most first.
-    func textInputTakingClick(at point: NSPoint) -> NativeMacComponentView? {
-      guard let hit = deepestView(at: point) else { return nil }
+    /// The innermost input under `point` (host coordinates), unless a tap or a control other than
+    /// the open editor is nearer: AndroidX `Component.onClick`, top-most first.
+    func inputTakingClick(at point: NSPoint) -> NativeMacComponentView? {
+      guard let hit = host?.deepestView(at: point) else { return nil }
       for view in hit.selfAndSuperviews {
-        if view is NSControl, view !== textInput.editor?.field { return nil }
+        if view is NSControl, view !== editor?.field { return nil }
         guard let component = view as? NativeMacComponentView else { continue }
         if component.opensTextEditor { return component }
         if component.node.supportedGestures.contains(.tap) { return nil }
@@ -43,52 +92,51 @@
     }
 
     /// Opens the editor on `target`, from a click, the key-view loop or an accessibility action.
-    func beginTextInput(_ target: NativeMacComponentView) {
+    func begin(_ target: NativeMacComponentView) {
       let componentID = target.node.componentID
-      guard let window, textInput.editor?.componentID != componentID,
+      guard let host, let window = host.window, editor?.componentID != componentID,
         let input = session.textInput(componentID: componentID)
       else { return }
       if let refusal = NativeSwiftDocumentSession.textInputRefusal(input.value) {
-        onError("Native text input failed: \(refusal)")
+        host.reportTextInputError("Native text input failed: \(refusal)")
         return
       }
       let anchor = input.labelComponentID.flatMap { target.component(withID: $0) } ?? target
       let label = anchor.textInputLabel
       if label == nil {
         do {
-          let report = try NativeMacPolicy.evaluate(
-            snapshot, compatibility: compatibility, executionLimits: executionLimits)
-          try validate(events: [], against: report, editing: (componentID, label))
+          try validate(
+            events: [], against: host.textInputPolicyReport(), editing: (componentID, label))
         } catch {
-          onError("Native text input failed: \(error.localizedDescription)")
+          host.reportTextInputError("Native text input failed: \(error.localizedDescription)")
           return
         }
       }
-      endTextInput()
-      let field = makeTextInputField(text: input.value)
-      textInput.editor = NativeMacTextInputState.Editor(
+      end()
+      let field = makeField(text: input.value)
+      editor = Editor(
         field: field, componentID: componentID, labelComponentID: input.labelComponentID,
         target: target, label: label)
       target.addSubview(field, positioned: .above, relativeTo: nil)
-      updateTextInputLayout()
-      if textInput.editor != nil, window.makeFirstResponder(field) {
+      updateLayout()
+      if editor != nil, window.makeFirstResponder(field) {
         label?.isHidden = true
         observeUndo(of: field.currentEditor())
         // AppKit's window field editor can keep a click away from the document's recognizer.
         // Observe pointer downs before dispatch only while editing. The click still reaches its target.
-        textInput.pointerMonitor = NSEvent.addLocalMonitorForEvents(
+        pointerMonitor = NSEvent.addLocalMonitorForEvents(
           matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         ) { [weak self] event in
           MainActor.assumeIsolated { self?.didPressPointer(event) }
           return event
         }
       } else {
-        endTextInput()
+        end()
       }
     }
 
     /// A borderless single-line field that draws only its text over the hidden label.
-    private func makeTextInputField(text: String) -> NSTextField {
+    private func makeField(text: String) -> NSTextField {
       let field = NativeMacTextInputField(string: text)
       field.isBordered = false
       field.isBezeled = false
@@ -103,11 +151,11 @@
     /// Ends the edit on a press that does not land on the edited input. A press in the input's
     /// padding keeps the editor and its caret, as a press in an NSTextField's bezel does.
     private func didPressPointer(_ event: NSEvent) {
-      guard let editor = textInput.editor, let window, event.window === window else { return }
+      guard let editor, let window = host?.window, event.window === window else { return }
       // The frame view's coordinates are the window's, so it hit-tests the event location as is.
       let pressed = window.contentView?.superview?.hitTest(event.locationInWindow)
       let landsOnInput = editor.target.map { pressed?.isDescendant(of: $0) == true } ?? false
-      if !landsOnInput { finishTextInput() }
+      if !landsOnInput { finish() }
     }
 
     /// What the field editor's undo manager posts after an undo or a redo.
@@ -133,18 +181,19 @@
 
     @objc private func fieldEditorDidUndoOrRedo(_ notification: Notification) { admitFieldText() }
 
-    func removeTextInputPointerMonitor() {
-      guard let monitor = textInput.pointerMonitor else { return }
-      textInput.pointerMonitor = nil
+    func removePointerMonitor() {
+      guard let monitor = pointerMonitor else { return }
+      pointerMonitor = nil
       NSEvent.removeMonitor(monitor)
     }
 
-    func reanchorTextInput(in root: NativeMacComponentView) {
-      guard var editor = textInput.editor else { return }
+    /// Moves the open editor into `root`, a rebuilt tree, or ends it when its input is gone.
+    func reanchor(in root: NativeMacComponentView) {
+      guard var editor else { return }
       guard let target = root.component(withID: editor.componentID), target.opensTextEditor,
         !target.isHiddenOrHasHiddenAncestor
       else {
-        endTextInput()
+        end()
         return
       }
       let anchor = editor.labelComponentID.flatMap { target.component(withID: $0) } ?? target
@@ -154,13 +203,16 @@
       editor.target = target
       editor.label = anchor.textInputLabel
       editor.label?.isHidden = true
-      textInput.editor = editor
+      self.editor = editor
     }
 
-    func updateTextInputLayout() {
-      guard let editor = textInput.editor else { return }
-      guard let target = editor.target, target.isDescendant(of: component), target.isShown else {
-        endTextInput()
+    /// Places the field over its label (or input) and shows the document's text in it.
+    func updateLayout() {
+      guard let editor else { return }
+      guard let target = editor.target, let root = host?.textInputRoot,
+        target.isDescendant(of: root), target.isShown
+      else {
+        end()
         return
       }
       let field = editor.field
@@ -182,15 +234,15 @@
     }
 
     /// The field editing `target`, if it is the input being edited.
-    func textInputField(of target: NativeMacComponentView) -> NSTextField? {
-      textInput.editor.flatMap { $0.target === target ? $0.field : nil }
+    func field(of target: NativeMacComponentView) -> NSTextField? {
+      editor.flatMap { $0.target === target ? $0.field : nil }
     }
 
     /// The elements VoiceOver reaches in a text input: the field (the editor's while editing), then
     /// the input's other content, unless its semantics hide descendants. The bound label's text is
     /// the field's value, so it is not repeated; its semantic element, if any, stays.
-    func textInputAccessibilityOrder(of target: NativeMacComponentView) -> [Any] {
-      let field: Any = textInputField(of: target) ?? target.textInputElement
+    func accessibilityOrder(of target: NativeMacComponentView) -> [Any] {
+      let field: Any = field(of: target) ?? target.textInputElement
       guard target.semanticBehavior?.descriptor.hidesDescendants != true else { return [field] }
       let boundLabel = boundLabelComponentID(ofInput: target.node.componentID)
         .flatMap { target.component(withID: $0)?.textInputLabel }
@@ -202,53 +254,56 @@
     /// The CoreText bound to the text input `componentID`. The session's document never changes, so
     /// each input's subtree is searched once, not on every accessibility query.
     func boundLabelComponentID(ofInput componentID: Int) -> Int? {
-      if let cached = textInput.boundLabelComponentIDs[componentID] { return cached }
+      if let cached = boundLabelComponentIDs[componentID] { return cached }
       let labelComponentID = session.textInput(componentID: componentID)?.labelComponentID
-      textInput.boundLabelComponentIDs[componentID] = .some(labelComponentID)
+      boundLabelComponentIDs[componentID] = .some(labelComponentID)
       return labelComponentID
     }
 
-    func textInputHit(in target: NativeMacComponentView, at point: NSPoint) -> NSView? {
-      guard let editor = textInput.editor, editor.target === target else { return nil }
+    /// The input's text, read by its accessibility element.
+    func value(ofInput componentID: Int) -> String? {
+      session.textInputValue(componentID: componentID)
+    }
+
+    /// The open field's view under `point` (`target`'s coordinates), when `target` is being edited.
+    func hit(in target: NativeMacComponentView, at point: NSPoint) -> NSView? {
+      guard let editor, editor.target === target else { return nil }
       return editor.field.hitTest(point)
     }
 
-    func endTextInput() {
-      guard let editor = textInput.editor else { return }
-      textInput.editor = nil
-      removeTextInputPointerMonitor()
+    /// Closes the editor, keeping the document's text, and shows the label again.
+    func end() {
+      guard let editor else { return }
+      self.editor = nil
+      removePointerMonitor()
       stopObservingUndo()
       editor.field.delegate = nil
-      if editor.field.currentEditor() != nil { window?.makeFirstResponder(nil) }
+      if editor.field.currentEditor() != nil { host?.window?.makeFirstResponder(nil) }
       editor.field.removeFromSuperview()
       editor.label?.isHidden = false
     }
 
     func controlTextDidEndEditing(_ notification: Notification) {
-      guard let field = textInput.editor?.field, notification.object as? NSTextField === field
-      else {
-        return
-      }
-      finishTextInput()
+      guard let field = editor?.field, notification.object as? NSTextField === field else { return }
+      finish()
     }
 
     /// Ends the edit the user leaves, committing an input method's composition first, which admits
     /// it through `controlTextDidChange`: AndroidX `AndroidTextInputSupport.dismiss(true)` commits.
-    private func finishTextInput() {
-      if let fieldEditor = textInput.editor?.field.currentEditor() as? NSTextView,
-        fieldEditor.hasMarkedText()
+    private func finish() {
+      if let fieldEditor = editor?.field.currentEditor() as? NSTextView, fieldEditor.hasMarkedText()
       {
         fieldEditor.unmarkText()
       }
-      endTextInput()
+      end()
     }
 
     /// Tab and Shift-Tab move along the key-view loop from the input the field covers: the overlay
     /// is not in the loop, so AppKit's own move from it would leave the window first responder.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool
     {
-      guard let editor = textInput.editor, control === editor.field, let target = editor.target,
-        let window
+      guard let editor, control === editor.field, let target = editor.target,
+        let window = host?.window
       else { return false }
       let movesForward: Bool
       switch selector {
@@ -258,10 +313,10 @@
       }
       // Read while editing, when the input itself is not a valid key view.
       let neighbour = movesForward ? target.nextValidKeyView : target.previousValidKeyView
-      endTextInput()
+      end()
       guard neighbour != nil else {
         // An input added after the window built its loop has no neighbours; it keeps the focus.
-        beginTextInput(target)
+        begin(target)
         return true
       }
       if movesForward {
@@ -273,17 +328,14 @@
     }
 
     func controlTextDidChange(_ notification: Notification) {
-      guard let field = textInput.editor?.field, notification.object as? NSTextField === field
-      else {
-        return
-      }
+      guard let field = editor?.field, notification.object as? NSTextField === field else { return }
       admitFieldText()
     }
 
     /// Applies the field's text to the document, or shows the document's text again when the
     /// document refuses it. Every change to the field's text comes here.
     private func admitFieldText() {
-      guard let editor = textInput.editor,
+      guard let editor, let host,
         let fieldEditor = editor.field.currentEditor() as? NSTextView, !fieldEditor.hasMarkedText()
       else { return }
       let editedText = fieldEditor.string
@@ -294,11 +346,11 @@
       var checkpoint: NativeSwiftTextInputCheckpoint?
       do {
         checkpoint = try session.editTextInput(editedText, componentID: editor.componentID)
-        try resolveAndInstall(timeSeconds: sampleTime(), wallClock: nativeSystemWallClock())
+        try host.installEditedText()
       } catch {
         if let checkpoint { session.restoreTextInput(checkpoint) }
         resetFieldEditor(fieldEditor, to: previous)
-        onError("Native text edit failed: \(error.localizedDescription)")
+        host.reportTextInputError("Native text edit failed: \(error.localizedDescription)")
       }
     }
 
@@ -310,27 +362,25 @@
     }
 
     /// AppKit links a window's key-view loop once, so an input view a frame rebuilt is outside it.
-    /// Each rebuilt input takes over the links of the view it replaces. O(components), with inputs.
+    /// Each rebuilt input takes over the links of the view it replaces, and inputs the frame no
+    /// longer has are let go. O(components), with inputs.
     func linkRebuiltInputsIntoKeyViewLoop() {
       guard acceptsTextInput else { return }
       var inputs: [Int: NativeMacComponentView] = [:]
-      component.collectTextInputs(into: &inputs)
+      host?.textInputRoot?.collectTextInputs(into: &inputs)
       for (componentID, input) in inputs {
-        guard let replaced = textInput.keyViewInputs[componentID], replaced !== input else {
-          continue
-        }
+        guard let replaced = keyViewInputs[componentID], replaced !== input else { continue }
         let next = replaced.nextKeyView
         replaced.previousKeyView?.nextKeyView = input
         input.nextKeyView = next
       }
-      textInput.keyViewInputs = inputs
+      keyViewInputs = inputs
     }
 
     /// Checks a frame's events and strings against the host's limits, with the open editor's text.
     func validate(events: [NativeSwiftEvent], against report: NativeMacPolicyReport) throws {
       try validate(
-        events: events, against: report,
-        editing: textInput.editor.map { ($0.componentID, $0.label) })
+        events: events, against: report, editing: editor.map { ($0.componentID, $0.label) })
     }
 
     /// Checks a frame's events and strings against the host's limits. A bound CoreText is already in
@@ -348,30 +398,30 @@
   }
 
   extension NativeMacComponentView {
+    /// The text input controller of the document this view is in.
+    var textInputs: NativeMacTextInputController? {
+      superview?.selfAndSuperviews.lazy.compactMap {
+        ($0 as? any NativeMacTextInputHost)?.textInputs
+      }
+      .first
+    }
+
     /// Adds this view and its descendant views that are text inputs to `inputs`, by component.
     func collectTextInputs(into inputs: inout [Int: NativeMacComponentView]) {
       if isTextInput { inputs[node.componentID] = self }
       for child in componentChildren { child.collectTextInputs(into: &inputs) }
     }
 
-    /// AndroidX offers a click to the top-most component first (`Component.onClick`), and a text
-    /// input takes it, so an ancestor's tap does not begin on a press that lands on one.
-    func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
-      guard gestureRecognizer === tapRecognizer, let documentView else { return true }
-      return documentView.textInputTakingClick(at: gestureRecognizer.location(in: documentView))
-        == nil
-    }
-
     var isTextInput: Bool { node.componentKind == NativeSwiftNodeSnapshot.textInputComponentKind }
 
     /// The elements VoiceOver reaches in this input when it opens an editor, else `nil`.
     var textInputOrder: [Any]? {
-      guard opensTextEditor, let documentView else { return nil }
-      return documentView.textInputAccessibilityOrder(of: self)
+      guard opensTextEditor, let textInputs else { return nil }
+      return textInputs.accessibilityOrder(of: self)
     }
 
     var receivesTextInput: Bool {
-      isTextInput && documentView?.acceptsTextInput == true
+      isTextInput && textInputs?.acceptsTextInput == true
     }
 
     /// Whether focusing, pressing or clicking this view opens a text editor. An input with a tap of
@@ -384,8 +434,8 @@
     /// Whether this input can open an editor and has none open: AppKit's key-view loop and VoiceOver
     /// reach it as a text field, and focusing it opens the editor, as an NSTextField does.
     private var isIdleTextInput: Bool {
-      guard opensTextEditor, let documentView else { return false }
-      return documentView.textInputField(of: self) == nil
+      guard opensTextEditor, let textInputs else { return false }
+      return textInputs.field(of: self) == nil
     }
 
     /// The semantics this input's field announces, from the same resolution as its semantic element.
@@ -394,7 +444,7 @@
         return NativeMacTextInputSemantics()
       }
       let documentSetsRole = descriptor.role != nil && descriptor.role != .unknown
-      let boundLabelComponentID = documentView?.boundLabelComponentID(ofInput: node.componentID)
+      let boundLabelComponentID = textInputs?.boundLabelComponentID(ofInput: node.componentID)
       var semantics = NativeMacTextInputSemantics(
         label: resolvedSemanticLabel(omittingTextOf: boundLabelComponentID),
         identifier: NativeAppKitAccessibility.identifier(
@@ -419,42 +469,10 @@
 
     /// Opens the editor for an accessibility press or focus; returns whether one is open.
     func openTextEditor() -> Bool {
-      guard isIdleTextInput, let documentView else { return false }
-      documentView.beginTextInput(self)
-      return documentView.textInputField(of: self) != nil
+      guard isIdleTextInput, let textInputs else { return false }
+      textInputs.begin(self)
+      return textInputs.field(of: self) != nil
     }
-
-    /// The input's text, read by its accessibility element.
-    var textInputValue: String? {
-      documentView?.session.textInputValue(componentID: node.componentID)
-    }
-
-    var textInputLabel: NSTextField? { labels.first }
-  }
-
-  /// A document view's text input state: the open editor and what it looks up.
-  struct NativeMacTextInputState {
-    /// The native field overlaid on a `TextInputLayout` while the user edits it.
-    struct Editor {
-      let field: NSTextField
-      let componentID: Int
-      /// The CoreText the field replaces on screen, when the input has one.
-      let labelComponentID: Int?
-      /// The input's view, which hosts the field.
-      weak var target: NativeMacComponentView?
-      /// The label hidden under the field while editing.
-      weak var label: NSTextField?
-    }
-
-    /// The active edit, if any.
-    var editor: Editor?
-    /// Each text input's bound CoreText, by input, once looked up; `.some(nil)` when it has none.
-    var boundLabelComponentIDs: [Int: Int?] = [:]
-    /// Ends the edit on a click outside the field; installed only while editing.
-    var pointerMonitor: Any?
-    /// The text input views of the installed tree, by component, whose key-view links a rebuilt
-    /// input takes over.
-    var keyViewInputs: [Int: NativeMacComponentView] = [:]
   }
 
   /// What VoiceOver hears for a text input's field besides its value, read on every query by both
@@ -507,7 +525,10 @@
 
     override func accessibilityValue() -> Any? {
       let owner = self.owner
-      return MainActor.assumeIsolated { owner?.textInputValue }
+      let value: String? = MainActor.assumeIsolated {
+        owner.flatMap { $0.textInputs?.value(ofInput: $0.node.componentID) }
+      }
+      return value
     }
 
     /// An `NSAccessibilityElement` reports disabled by default; this one reports its semantics'.

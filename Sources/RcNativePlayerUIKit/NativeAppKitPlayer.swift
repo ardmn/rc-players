@@ -1633,7 +1633,7 @@ private struct MacInsets: Equatable {
   static let zero = MacInsets(top: 0, left: 0, bottom: 0, right: 0)
 }
 
-final class NativeMacDocumentView: NSView {
+private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
   private(set) var inputConfiguration: NativeSwiftInputConfiguration
   func returnInput(_ value: String, componentID: Int) -> Bool {
     guard inputConfiguration.editable,
@@ -1643,17 +1643,17 @@ final class NativeMacDocumentView: NSView {
     return true
   }
 
-  /// The open text editor and what text input looks up.
-  var textInput = NativeMacTextInputState()
-  let session: NativeSwiftDocumentSession
-  let compatibility: NativeMacCompatibility
-  let executionLimits: RemoteComposeNativeExecutionLimits
+  /// The document's text inputs: the open editor, its focus and what it looks up.
+  let textInputs: NativeMacTextInputController
+  private let session: NativeSwiftDocumentSession
+  private let compatibility: NativeMacCompatibility
+  private let executionLimits: RemoteComposeNativeExecutionLimits
   private let onEvent: (NativeSwiftEvent) -> Void
   private let soundPlayer: any RemoteComposeNativeSoundPlaying
   private let hapticHandler: ((Int) -> Void)?
   private let onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
-  let onError: (String) -> Void
-  private(set) var snapshot: NativeSwiftDocumentSnapshot
+  private let onError: (String) -> Void
+  private var snapshot: NativeSwiftDocumentSnapshot
   /// How long the document has been on screen, which a marquee's component reads during layout.
   var marqueeElapsedSeconds: TimeInterval { snapshot.marqueeElapsedSeconds }
 
@@ -1670,7 +1670,7 @@ final class NativeMacDocumentView: NSView {
   /// StateLayout's outgoing branch) so a bitmap id is one target for the whole document, as the
   /// core's resource budget counts it.
   private let offscreenTargets = NativeOffscreenTargets()
-  private(set) var component: NativeMacComponentView!
+  private var component: NativeMacComponentView!
   /// The outgoing StateLayout branch during a native transition. AppKit owns the interpolation here
   /// — this is intentionally a view transition, not a second implementation of Android's layout
   /// animator.
@@ -1776,7 +1776,7 @@ final class NativeMacDocumentView: NSView {
 
   override var isFlipped: Bool { true }
 
-  fileprivate init(
+  init(
     snapshot: NativeSwiftDocumentSnapshot,
     resolvedAt timeSeconds: TimeInterval,
     wallClock: NativeSwiftWallClock?,
@@ -1826,10 +1826,13 @@ final class NativeMacDocumentView: NSView {
     self.onEvent = onEvent
     self.onDiagnostics = onDiagnostics
     self.onError = onError
+    textInputs = NativeMacTextInputController(
+      session: session, editable: inputConfiguration.editable, executionLimits: executionLimits)
     super.init(
       frame: NSRect(
         x: 0, y: 0, width: CGFloat(snapshot.width),
         height: CGFloat(snapshot.height)))
+    textInputs.host = self
     timeline.resume(at: Self.now)
     try install(snapshot, report: report)
     for event in session.takeFrameEffects() { deliver(event) }
@@ -1864,7 +1867,7 @@ final class NativeMacDocumentView: NSView {
       MainActor.assumeIsolated {
         stopDisplayFrames()
         delayedWakeTimer?.invalidate()
-        removeTextInputPointerMonitor()
+        textInputs.removePointerMonitor()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
       }
     }
@@ -1881,11 +1884,24 @@ final class NativeMacDocumentView: NSView {
     layoutSubtreeIfNeeded()
   }
 
+  var textInputRoot: NativeMacComponentView? { component }
+
+  func textInputPolicyReport() throws -> NativeMacPolicyReport {
+    try NativeMacPolicy.evaluate(
+      snapshot, compatibility: compatibility, executionLimits: executionLimits)
+  }
+
+  func installEditedText() throws {
+    try resolveAndInstall(timeSeconds: sampleTime(), wallClock: nativeSystemWallClock())
+  }
+
+  func reportTextInputError(_ message: String) { onError(message) }
+
   @objc private func handleClickArea(_ recognizer: NSClickGestureRecognizer) {
     guard recognizer.state == .ended else { return }
     let point = recognizer.location(in: self)
     runClickAreas(at: point)
-    beginTextInputTakingClick(at: point)
+    textInputs.beginTakingClick(at: point)
   }
 
   private func runClickAreas(at point: NSPoint) {
@@ -1932,7 +1948,7 @@ final class NativeMacDocumentView: NSView {
   /// to one resolution per frame: `refineBoundGeometry()` re-resolves only when a layout pass
   /// actually changes a bound component's size, instead of first installing an unmeasured frame
   /// and then correcting it on every tick and every click.
-  func resolveAndInstall(
+  private func resolveAndInstall(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, events: [NativeSwiftEvent] = []
   ) throws {
     let next = try session.snapshot(
@@ -1971,7 +1987,7 @@ final class NativeMacDocumentView: NSView {
   /// The innermost scrolled component under a document-space point. Scroll handling belongs to the
   /// modifier itself, so this geometric lookup must not require the component to declare a document
   /// gesture action.
-  fileprivate func scrollTarget(at point: CGPoint) -> NativeMacScrollTarget? {
+  func scrollTarget(at point: CGPoint) -> NativeMacScrollTarget? {
     component.scrollTarget(at: point)
   }
 
@@ -1988,7 +2004,7 @@ final class NativeMacDocumentView: NSView {
       report = try NativeMacPolicy.evaluate(
         next, compatibility: compatibility, executionLimits: executionLimits)
     }
-    try validate(events: events, against: report)
+    try textInputs.validate(events: events, against: report)
     let outgoing = component
     let changedStateLayoutIDs = changedStateLayouts(
       from: snapshot.root, to: next.root)
@@ -2032,7 +2048,7 @@ final class NativeMacDocumentView: NSView {
       component.frame = bounds
       addSubview(component)
       component.layoutSubtreeIfNeeded()
-      reanchorTextInput(in: component)
+      textInputs.reanchor(in: component)
       // Keep the view logically interactive while Core Animation fades its layer in.
       component.layer?.opacity = 0
       addSubview(outgoing, positioned: .below, relativeTo: component)
@@ -2051,14 +2067,14 @@ final class NativeMacDocumentView: NSView {
         stateTransition = nil
         addSubview(component)
       }
-      reanchorTextInput(in: component)
+      textInputs.reanchor(in: component)
       outgoing?.removeFromSuperview()
     }
     finishInstall()
   }
 
   private func finishInstall() {
-    linkRebuiltInputsIntoKeyViewLoop()
+    textInputs.linkRebuiltInputsIntoKeyViewLoop()
     // A document that reads a discrete wall-clock field has to be re-resolved at least once a
     // second, or its clock freezes on the first frame; one with a WAKE_IN or an impulse asks for
     // its own time. The driver re-arms this after each wake.
@@ -2099,7 +2115,7 @@ final class NativeMacDocumentView: NSView {
   /// The active component tree's elements in document order. An outgoing StateLayout branch is a
   /// transient presentation and is not listed, as it is not in the tree dump.
   override func accessibilityChildren() -> [Any]? {
-    var children = addingOpenTextInputField(to: component?.accessibilityOrder ?? [])
+    var children = textInputs.addingOpenField(to: component?.accessibilityOrder ?? [])
     for case let element as NSAccessibilityElement in children {
       element.setAccessibilityParent(self)
     }
@@ -2142,7 +2158,7 @@ final class NativeMacDocumentView: NSView {
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     if window == nil {
-      endTextInput()
+      textInputs.end()
       pauseTimeline()
       soundPlayer.stopAll()
     } else if NSApplication.shared.isActive {
@@ -2155,9 +2171,9 @@ final class NativeMacDocumentView: NSView {
     super.layout()
     component.frame = bounds
     // A scroll's extents exist only once its children are arranged in this pass.
-    if !snapshot.measuredScrolls.isEmpty || isEditingText { component.layoutSubtreeIfNeeded() }
+    if !snapshot.measuredScrolls.isEmpty || textInputs.isEditing { component.layoutSubtreeIfNeeded() }
     refineBoundGeometry()
-    updateTextInputLayout()
+    textInputs.updateLayout()
   }
 
   /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
@@ -2341,7 +2357,7 @@ final class NativeMacDocumentView: NSView {
     fallbackFrameTimer = nil
   }
 
-  func sampleTime() -> TimeInterval {
+  private func sampleTime() -> TimeInterval {
     sampleTime(at: Self.now)
   }
 
@@ -2787,7 +2803,9 @@ final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private(set) var componentChildren: [NativeMacComponentView]
   private var inputView: NativeMacInputView?
   private let canvas: NativeMacCanvasView?
-  let labels: [NSTextField]
+  private let labels: [NSTextField]
+  /// The label a text input's editor takes the place of, when this view is a CoreText.
+  var textInputLabel: NSTextField? { labels.first }
   /// The idle text input's text field element.
   private(set) lazy var textInputElement = NativeMacTextInputElement(owner: self)
   private let imageViews: [NSImageView]
@@ -2798,7 +2816,7 @@ final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// The document view's `DrawToBitmap` targets, handed to this view's canvas and to every child,
   /// including children built when an update replaces one.
   private let offscreenTargets: NativeOffscreenTargets
-  private(set) weak var tapRecognizer: NSClickGestureRecognizer?
+  private weak var tapRecognizer: NSClickGestureRecognizer?
   private weak var doubleClickRecognizer: NSClickGestureRecognizer?
   private var lastTapTimestamp: TimeInterval = -.infinity
   /// Rows, columns, flows and collapsible containers ask a child for its size several times per
@@ -2987,7 +3005,7 @@ final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   /// The document view this component is installed in, for the document-wide clock.
-  var documentView: NativeMacDocumentView? {
+  private var documentView: NativeMacDocumentView? {
     var ancestor = superview
     while let view = ancestor {
       if let document = view as? NativeMacDocumentView { return document }
@@ -3298,6 +3316,14 @@ final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     gestureRecognizer === tapRecognizer && otherGestureRecognizer === doubleClickRecognizer
   }
 
+  /// AndroidX offers a click to the top-most component first (`Component.onClick`), and a text
+  /// input takes it, so an ancestor's tap does not begin on a press that lands on one.
+  func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
+    guard gestureRecognizer === tapRecognizer, let documentView else { return true }
+    let point = gestureRecognizer.location(in: documentView)
+    return documentView.textInputs.inputTakingClick(at: point) == nil
+  }
+
   private func isClickPair(
     _ first: NSGestureRecognizer, _ second: NSGestureRecognizer
   ) -> Bool {
@@ -3351,7 +3377,7 @@ final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // is what their own hit test expects.
     let local = superview.map { convert(point, from: $0) } ?? point
     guard !isHidden, alphaValue > nativeMinimumVisibleAlpha, bounds.contains(local) else { return nil }
-    if isTextInput, let editor = documentView?.textInputHit(in: self, at: local) { return editor }
+    if isTextInput, let editor = documentView?.textInputs.hit(in: self, at: local) { return editor }
     for child in componentChildren.reversed() {
       if let hit = child.hitTest(local) { return hit }
     }
@@ -4231,7 +4257,7 @@ private func nativeAppKitResidentBytes() -> UInt64 {
 ///
 /// The AppKit host plays in real time, so it publishes the real instant; a test or a capture that
 /// needs a frozen clock supplies its own `NativeSwiftWallClock` instead.
-func nativeSystemWallClock() -> NativeSwiftWallClock {
+private func nativeSystemWallClock() -> NativeSwiftWallClock {
   let date = Date()
   return NativeSwiftWallClock(
     epochMillis: Int64((date.timeIntervalSince1970 * 1000).rounded()),
