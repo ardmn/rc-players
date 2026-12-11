@@ -1,5 +1,5 @@
 import Testing
-@testable @_spi(RemoteComposeController) import RcNativePlayerCore
+@testable @_spi(RemoteComposeController) @_spi(Conformance) import RcNativePlayerCore
 
 @Suite struct NativeSwiftInputTests {
   private let textInputID = 10
@@ -9,6 +9,7 @@ import Testing
   private let suffixTextID = 22
   private let nestedFieldID = 12
   private let nestedLabelID = 13
+  private let copiedTextID = 23
   private typealias Attribute = NativeSwiftTextInputAttribute
   /// AndroidX `RcScope.EditableText` / `RcScope.TextInputLayout` defaults.
   private static let editableTextDefaults: [(Attribute, Int)] = [
@@ -18,10 +19,12 @@ import Testing
   ]
 
   /// A text input over `textID` whose CoreText is `boundLabelID`, then a mirror CoreText reading
-  /// `textID` merged with a suffix (`derivedText`) or `textID` itself.
+  /// `textID` merged with a suffix (`derivedText`) or `textID` itself. With `copiesText`, a
+  /// RUN_ACTION copies `textID` into `copiedTextID` on every frame.
   private func openTextInput(
     attributes: [(Attribute, Int)] = editableTextDefaults, initialText: String? = "initial",
-    computed: Bool = false, nestedField: Bool = false, namedText: String? = nil
+    computed: Bool = false, nestedField: Bool = false, namedText: String? = nil,
+    copiesText: Bool = false
   ) throws -> NativeSwiftDocumentSession {
     try ResolutionTestDocument.session { document in
       if let initialText { document.text(id: textID, initialText) }
@@ -32,7 +35,9 @@ import Testing
       document.text(id: suffixTextID, " shown")
       document.textMerge(into: derivedID, textID, suffixTextID)
       if computed { document.textFromFloat(textID, .literal(1)) }
+      if copiesText { document.text(id: copiedTextID, "") }
       document.root { root in
+        if copiesText { root.runAction { $0.setText(into: copiedTextID, fromTextAt: textID) } }
         root.textInput(componentID: textInputID, textID: textID, attributes: attributes) { field in
           if nestedField {
             // The nested input uses the same data id and has an earlier matching CoreText.
@@ -76,6 +81,18 @@ import Testing
 
     #expect(session.textInputValue(componentID: textInputID) == "initial")
     #expect(try session.snapshot().root.children.last?.text?.value == "initial shown")
+  }
+
+  @Test func aRestoredEditUndoesTheWritesItsFrameRan() throws {
+    let session = try openTextInput(copiesText: true)
+    _ = try session.snapshot()
+    let checkpoint = try session.editTextInput("typed", componentID: textInputID)
+    _ = try session.snapshot(timeSeconds: 1)
+    #expect(session.currentValues().texts[copiedTextID] == "typed")
+
+    session.restoreTextInput(checkpoint)
+
+    #expect(session.currentValues().texts[copiedTextID] == "initial")
   }
 
   @Test func aRestoredEditLeavesTheNamedTextUnwritten() throws {
