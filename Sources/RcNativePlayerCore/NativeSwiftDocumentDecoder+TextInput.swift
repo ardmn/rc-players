@@ -53,4 +53,13 @@ extension NativeSwiftDocumentDecoder {
       }
     }
   }
+
+  /// Each text input's DATA_TEXT id, by input component.
+  static func textInputTextIDs(of textInputNodes: [(node: ParsedNode, offset: Int)]) -> [Int: Int] {
+    Dictionary(
+      textInputNodes.compactMap { input in
+        input.node.textInputID.map { (input.node.componentID, $0) }
+      },
+      uniquingKeysWith: { first, _ in first })
+  }
 }

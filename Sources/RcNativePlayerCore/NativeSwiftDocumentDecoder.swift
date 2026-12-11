@@ -3252,14 +3252,8 @@ enum NativeSwiftDocumentDecoder {
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      root: root, nodes: nodes,
-      textInputTextIDs: Dictionary(
-        textInputNodes.compactMap { input in
-          input.node.textInputID.map { (input.node.componentID, $0) }
-        },
-        uniquingKeysWith: { first, _ in first }),
-      texts: texts,
-      floats: floats,
+      root: root, nodes: nodes, textInputTextIDs: textInputTextIDs(of: textInputNodes),
+      texts: texts, floats: floats,
       colors: colors, integers: integers, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,
       namedVariables: namedVariables, expressions: expressions,
