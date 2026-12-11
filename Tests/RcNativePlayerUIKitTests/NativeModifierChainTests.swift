@@ -291,7 +291,7 @@ extension NativeTestWire {
 @MainActor @Suite struct NativeModifierChainPaintTests {
   private typealias Document = ModifierChainDocument
   /// The padding before the decorations, on every edge.
-  private static let outer: Float = 8
+  private nonisolated static let outer: Float = 8
   /// The size modifier's side.
   private static let side: Float = 20
   /// An avatar's side, and its circle's radius.
@@ -303,6 +303,10 @@ extension NativeTestWire {
   /// Why a decoration written before an inset clip loses its corners, tracked separately.
   private static let boxClipFallback: Comment =
     "the clip falls back to the box and rounds the decoration's corners"
+  /// Why a decoration written before a clip at its own inset loses its corners: the clip is a mask
+  /// or bounds clip on the layer that also holds the decoration. Tracked separately.
+  private static let maskCutsTheLayersDecorations: Comment =
+    "the clip masks the layer, which holds the decoration too"
   /// How far inside a square's corner a point still lies outside the circle the square holds, for
   /// any radius above `cornerMargin / (1 - 1/√2)`, about 7.
   private static let cornerMargin: Float = 2
@@ -488,6 +492,21 @@ extension NativeTestWire {
     #expect(!pixels.isPainted(.blue, x: inRightPadding, y: Self.insideSize.y))
   }
 
+  /// AndroidX paints a background before a clip at its own inset, so the clip leaves its corner.
+  @Test func aBackgroundBeforeARoundedClipAtItsInsetKeepsItsCorner() throws {
+    let pixels = try ModifierChainPixels(
+      Document.decorated([
+        .padding(Self.outer), .background(.red), .roundedClip(radius: Self.side / 2),
+        .width(Self.side), .height(Self.side),
+      ]))
+    let inTheCorner = Int(Self.outer) + 1
+
+    #expect(pixels.isPainted(.red, x: Self.insideSize.x, y: Self.insideSize.y))
+    withKnownIssue(Self.maskCutsTheLayersDecorations) {
+      #expect(pixels.isPainted(.red, x: inTheCorner, y: inTheCorner))
+    }
+  }
+
   /// A background written before an inset clip is painted before it, so the clip leaves it whole.
   @Test func aBackgroundBeforeAnInsetClipStaysWhole() throws {
     let pixels = try ModifierChainPixels(
@@ -529,6 +548,22 @@ extension NativeTestWire {
       #expect(pixels.isPainted(.red, x: Int(borderWidth / 2), y: Self.insideSize.y))
       withKnownIssue(Self.boxClipFallback) {
         #expect(pixels.isPainted(.red, x: 0, y: 0))
+      }
+    }
+
+    /// AndroidX paints a border before a clip at its own inset, so the clip leaves its corner.
+    @Test func aBorderBeforeARoundedClipAtItsInsetKeepsItsCorner() throws {
+      let borderWidth: Float = 2
+      let pixels = try ModifierChainPixels(
+        Document.decorated([
+          .padding(Self.outer), .border(width: borderWidth, .red),
+          .roundedClip(radius: Self.side / 2), .width(Self.side), .height(Self.side),
+        ]))
+      let onTheStroke = Int(Self.outer)
+
+      #expect(pixels.isPainted(.red, x: onTheStroke, y: Self.insideSize.y))
+      withKnownIssue(Self.maskCutsTheLayersDecorations) {
+        #expect(pixels.isPainted(.red, x: onTheStroke, y: onTheStroke))
       }
     }
 
@@ -577,17 +612,19 @@ extension NativeTestWire {
       #expect(pixels.isPainted(.red, x: onTheArcAt45Degrees, y: onTheArcAt45Degrees))
     }
 
-    /// AndroidX `BorderModifierOperation` rounds a circle border with half the shorter side. The
-    /// stroke point lies in both its legacy and default strokes; the corner point in neither.
-    @Test func aCircleBorderAtAnInsetIsRound() throws {
+    /// AndroidX `BorderModifierOperation` rounds a circle border with half the shorter side,
+    /// with or without a padding before it. The stroke point lies in both its legacy and default
+    /// strokes; the corner point in neither.
+    @Test(arguments: [0, outer])
+    func aCircleBorderIsRound(paddingBefore: Float) throws {
       let borderWidth: Float = 4
       let pixels = try ModifierChainPixels(
         Document.decorated([
-          .padding(Self.outer), .border(width: borderWidth, .red, shape: .circle),
+          .padding(paddingBefore), .border(width: borderWidth, .red, shape: .circle),
           .width(Self.side), .height(Self.side),
         ]))
-      let insideBothStrokes = Int(Self.outer + borderWidth / 4)
-      let middle = Int(Self.outer + Self.side / 2)
+      let insideBothStrokes = Int(paddingBefore + borderWidth / 4)
+      let middle = Int(paddingBefore + Self.side / 2)
 
       #expect(pixels.isPainted(.red, x: insideBothStrokes, y: middle))
       #expect(!pixels.isPainted(.red, x: insideBothStrokes, y: insideBothStrokes))
@@ -825,6 +862,25 @@ extension NativeTestWire {
         throws: RemoteComposeNativeLimitError.coordinateTooLarge(
           componentID: Document.paddedBoxID, field: NativeFrameBudget.layoutField,
           actual: Double(outsideLeft), maximum: limit)
+      ) {
+        try NativeAppKitWindowController.renderFrame(data: document, executionLimits: limits)
+      }
+    }
+
+    /// Every clip's corner radius is held to the coordinate limit, not only the last one's.
+    @Test func aFirstClipRadiusBeyondTheCoordinateLimitIsRefused() throws {
+      let (hugeRadius, smallRadius): (Float, Float) = (1_000, 2)
+      let limit = Double(hugeRadius) / 2
+      let document = Document.decorated([
+        .roundedClip(radius: hugeRadius), .roundedClip(radius: smallRadius),
+        .width(Document.side), .height(Document.side),
+      ])
+      let limits = try RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: limit)
+
+      #expect(
+        throws: RemoteComposeNativeLimitError.coordinateTooLarge(
+          componentID: Document.paddedBoxID, field: NativeFrameBudget.layoutField,
+          actual: Double(hugeRadius), maximum: limit)
       ) {
         try NativeAppKitWindowController.renderFrame(data: document, executionLimits: limits)
       }

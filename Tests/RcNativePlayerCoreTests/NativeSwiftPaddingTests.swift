@@ -416,10 +416,10 @@ import Testing
     let inset = NativeSwiftInsets(left: Self.side)
 
     let insets = try Self.chainInsets { box in
-      box.roundedClip(radius: radius)
+      box.roundedClip(radius: .literal(radius))
       box.padding(left: .literal(Self.side))
       box.clip()
-      box.roundedClip(radius: radius)
+      box.roundedClip(radius: .literal(radius))
     }
 
     #expect(
@@ -435,5 +435,39 @@ import Testing
     let insets = try Self.chainInsets { $0.clip() }
 
     #expect(insets.clips == [NativeSwiftModifierClip()])
+  }
+
+  /// A clip that reads the clock keeps the frames coming even when a later clip follows it: AndroidX
+  /// applies both (`ComponentModifiers.paint`).
+  @Test func aClockInAnEarlierClipRadiusAsksForContinuousFrames() throws {
+    let session = try ResolutionTestDocument.session(side: ResolutionTestDocument.largeSide) {
+      document in
+      document.root { root in
+        root.box(componentID: Self.paddedBoxID) { box in
+          box.roundedClip(radius: .variable(NativeSwiftSystemVariables.continuousSeconds))
+          box.roundedClip(radius: .literal(Self.side))
+          box.content(componentID: Self.anonymousContentID) { _ in }
+        }
+      }
+    }
+
+    #expect(try session.snapshot(timeSeconds: 0).needsContinuousFrames)
+  }
+
+  /// A component value read by an earlier clip's radius makes the layout read component values.
+  @Test func aComponentValueInAnEarlierClipRadiusIsReadByLayout() throws {
+    let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
+      document in
+      document.componentWidth(of: Self.paddedBoxID, into: Self.widthID)
+      document.root { root in
+        root.box(componentID: Self.paddedBoxID) { box in
+          box.roundedClip(radius: .variable(Self.widthID))
+          box.roundedClip(radius: .literal(Self.side))
+          box.content(componentID: Self.anonymousContentID) { _ in }
+        }
+      }
+    }
+
+    #expect(try NativeSwiftDocumentDecoder.decode(documentBytes).layoutReadsComponentValues)
   }
 }

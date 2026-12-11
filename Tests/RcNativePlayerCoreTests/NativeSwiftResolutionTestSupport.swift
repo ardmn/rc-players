@@ -315,9 +315,9 @@ extension Writer {
   func clip() { u8(NativeSwiftWireOpcode.modifierClipRect) }
 
   /// A clip with `radius` on every corner: AndroidX `RoundedClipRectModifierOperation`.
-  func roundedClip(radius: Float) {
-    u8(NativeSwiftWireOpcode.modifierRoundedClipRect).float(radius).float(radius).float(radius)
-      .float(radius)
+  func roundedClip(radius: FloatWord) {
+    u8(NativeSwiftWireOpcode.modifierRoundedClipRect)
+    for _ in 0..<4 { int(radius.wireWord) }
   }
 
   // MARK: Actions
