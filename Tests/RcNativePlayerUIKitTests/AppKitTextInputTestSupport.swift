@@ -409,7 +409,9 @@
       final class Sentinel: @unchecked Sendable { var hasRun = false }
       let sentinel = Sentinel()
       let mainRunLoop = CFRunLoopGetMain()
-      CFRunLoopPerformBlock(mainRunLoop, CFRunLoopMode.defaultMode.rawValue) { sentinel.hasRun = true }
+      CFRunLoopPerformBlock(mainRunLoop, CFRunLoopMode.defaultMode.rawValue) {
+        sentinel.hasRun = true
+      }
       while !sentinel.hasRun {
         _ = CFRunLoopRunInMode(.defaultMode, activationRetryInterval, true)
       }
