@@ -28,7 +28,7 @@
       #expect(editor.text == Self.hostText)
     }
 
-    @Test func aRefusedDraftOfAnInputWithoutALabelShowsTheHostsText() async throws {
+    @Test func aRefusedDraftOfAnInputWithoutALabelShowsAHostWriteMadeMeanwhile() async throws {
       // The mirror and the field may both count against the text budget.
       let stringsShowingTheText = 2
       let textBytesForTheHostsText = stringsShowingTheText * Self.hostText.utf8.count
@@ -44,12 +44,15 @@
         view.textEditor.activeField?.isFirstResponder == true
       }
       let editor = try #require(view.textEditor.activeField)
-      #expect(await view.setString(Self.hostText, for: Document.messageName))
-      try await waitUntil("the host's text is admitted") { !view.hasOutstandingInput }
-
+      let heldReplies = try holdReplies(of: view)
       type(draftPastTheLimit, into: editor)
+      try await waitUntil("the draft is refused with its reply held") {
+        !errors.isEmpty && heldReplies.count == 1
+      }
+      #expect(await view.setString(Self.hostText, for: Document.messageName))
 
-      try await waitUntil("the draft is refused") { !errors.isEmpty && !view.hasOutstandingInput }
+      heldReplies.release()
+
       #expect(editor.text == Self.hostText)
     }
 
@@ -93,6 +96,26 @@
       try await waitUntil("the mirror shows the edit") { mirror.text == "edited" }
       #expect(editor.isFirstResponder)
       #expect(editor.frame == (try #require(editor.superview)).bounds)
+    }
+
+    @Test func aRemountKeepsEditingAnInputWhoseBoundLabelIsGone() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.inputWithAGoneLabel(siblingDrawTime: siblingDrawTime))
+      defer { window.isHidden = true }
+      #expect(try idleElement(in: document).accessibilityActivate())
+      try await waitUntil("the field opens") {
+        view.textEditor.activeField?.isFirstResponder == true
+      }
+      let editor = try #require(view.textEditor.activeField)
+
+      view.renderFrame(at: TimeInterval(siblingDrawTime))
+
+      try await waitUntil("the frame with newly present sibling drawing replaces the root") {
+        document.superview == nil
+      }
+      let remounted = try mountedDocument(in: view)
+      #expect(editor.isFirstResponder)
+      #expect(editor.isDescendant(of: remounted))
     }
 
     /// A refused frame leaves no trace: a document action that copied the refused text before the

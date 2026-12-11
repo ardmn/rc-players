@@ -332,8 +332,9 @@ enum TextInputTestDocument {
   /// The integer ``inputWithAGoneLabel()``'s label reads its visibility from.
   private static let labelVisibilityID = 38
 
-  /// The input around its label, which is GONE, then the mirror.
-  static func inputWithAGoneLabel() -> Data {
+  /// The input around its label, which is GONE, then the mirror. With `siblingDrawTime`, a canvas
+  /// after the mirror starts drawing at that time, which remounts the root.
+  static func inputWithAGoneLabel(siblingDrawTime: Float? = nil) -> Data {
     let wire = NativeTestWire()
     wire.header(width: documentWidth, height: documentHeight)
     wire.string(id: inputTextID, initialText)
@@ -347,6 +348,9 @@ enum TextInputTestDocument {
       visibilityID: labelVisibilityID)
     wire.end()
     wire.text(id: mirrorComponentID, reading: inputTextID)
+    if let siblingDrawTime {
+      wire.canvasDrawingASquare(id: canvasID, side: 10, from: siblingDrawTime)
+    }
     wire.end(2)
     return wire.data
   }
