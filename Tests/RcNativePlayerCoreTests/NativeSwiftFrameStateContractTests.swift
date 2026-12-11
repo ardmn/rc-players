@@ -3,10 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// The frame state's contract, over every field it and the history's freshness have, read by
-/// reflection so a field added later is covered too: a refused snapshot leaves each field as it
-/// was, and a repeat of the accepted instant with nothing changed leaves each field as the
-/// accepted frame left it.
+/// Every frame-state field, read by reflection: a refused snapshot leaves it as it was, and a
+/// repeat of the accepted instant leaves it as the accepted frame left it.
 @Suite struct NativeSwiftFrameStateContractTests {
   typealias Matrix = FrameBoundaryMatrix
   typealias Boundary = NativeSwiftFrameBoundaryTests

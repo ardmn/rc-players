@@ -566,10 +566,10 @@ import Testing
     #expect(session.takeFrameEffects().isEmpty)
   }
 
-  /// A run action that throws after two writes in the first frame leaves neither written.
+  /// A first frame refused after its run action's two writes leaves neither written.
   // No AndroidX analogue: refusing a frame is Swift's own.
   @Test(arguments: RunActionPlacement.allCases)
-  func aRunActionThatThrowsInTheFirstFrameLeavesNoneOfItsWrites(
+  func aFirstFrameRefusedAfterTheRunActionLeavesNoneOfItsWrites(
     at placement: RunActionPlacement
   ) throws {
     let session = try Self.dividingSession(at: placement)
@@ -581,10 +581,10 @@ import Testing
     #expect(values.texts[Self.appendedTextID] == Self.unwrittenText)
   }
 
-  /// A run action that throws after two writes in a later frame leaves the good frame's values.
+  /// A later frame refused after its run action's two writes leaves the good frame's values.
   // No AndroidX analogue: refusing a frame is Swift's own.
   @Test(arguments: RunActionPlacement.allCases)
-  func aRunActionThatThrowsAfterAGoodFrameLeavesNoneOfItsWrites(
+  func aFrameRefusedAfterAGoodOneLeavesNoneOfTheRunActionsWrites(
     at placement: RunActionPlacement
   ) throws {
     let session = try Self.dividingSession(at: placement)
@@ -655,11 +655,11 @@ import Testing
     return drawn
   }
 
-  /// A run action that writes a text and then throws leaves it unwritten: the next frame draws
+  /// A frame refused after its run action writes a text leaves it unwritten: the next frame draws
   /// what a session that never failed draws, one append a finished frame.
   // No AndroidX analogue: refusing a frame is Swift's own.
   @Test(arguments: [1, 2])
-  func aRunActionThatThrowsAfterATextWriteLeavesTheTextUnwritten(finishedFrames: Int) throws {
+  func aFrameRefusedAfterARunActionsTextWriteLeavesTheTextUnwritten(finishedFrames: Int) throws {
     let failed = try NativeSwiftDocumentSession.open(
       data: Self.runActionAppendingADrawnTextDocument)
     let neverFailed = try NativeSwiftDocumentSession.open(

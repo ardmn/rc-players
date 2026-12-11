@@ -421,42 +421,42 @@ import Testing
     #expect(after[Self.derivedFromTheWriteID] == before[Self.derivedFromTheWriteID])
   }
 
-  // MARK: A run action that throws at the shown width
+  // MARK: A run action whose write is not finite at the shown width
 
-  /// A canvas run action copying the width, then `1 / (width - shownWidth)`, which throws at the
+  /// A canvas run action copying the width, then `1 / (width - shownWidth)`, not finite at the
   /// shown width; the canvas draws the copy.
-  static let throwingRunWidthCopyID = 645
-  static let throwingRunWidthID = 646
-  static let throwingRunQuotientID = 647
-  static let throwingRunQuotientCopyID = 648
+  static let nonFiniteRunWidthCopyID = 645
+  static let nonFiniteRunWidthID = 646
+  static let nonFiniteRunQuotientID = 647
+  static let nonFiniteRunQuotientCopyID = 648
 
-  static func throwingRunAtTheShownWidth() throws -> Spec.HostFrames {
+  static func nonFiniteRunAtTheShownWidth() throws -> Spec.HostFrames {
     try Spec.laidOutSession(
       values: { document in
-        document.floatConstant(throwingRunWidthCopyID, 0)
-        document.floatExpression(throwingRunWidthID, [.variable(Spec.widthID)])
+        document.floatConstant(nonFiniteRunWidthCopyID, 0)
+        document.floatExpression(nonFiniteRunWidthID, [.variable(Spec.widthID)])
         document.floatExpression(
-          throwingRunQuotientID,
+          nonFiniteRunQuotientID,
           [.literal(1), .variable(Spec.widthID), .literal(Spec.shownWidth), .subtract, .divide])
       },
       canvas: { canvas in
         canvas.runAction {
-          $0.setFloat(throwingRunWidthCopyID, toExpression: throwingRunWidthID)
-          $0.setFloat(throwingRunQuotientCopyID, toExpression: throwingRunQuotientID)
+          $0.setFloat(nonFiniteRunWidthCopyID, toExpression: nonFiniteRunWidthID)
+          $0.setFloat(nonFiniteRunQuotientCopyID, toExpression: nonFiniteRunQuotientID)
         }
-        canvas.drawRect(widthFrom: throwingRunWidthCopyID)
+        canvas.drawRect(widthFrom: nonFiniteRunWidthCopyID)
       })
   }
 
-  /// A run action that throws at the shown width keeps the values its writes had, as any paint
-  /// step that throws there does: its first write is not drawn.
-  @Test func aRunActionThatThrowsAtTheShownWidthKeepsItsWritesLaidOut() throws {
-    let host = try Self.throwingRunAtTheShownWidth()
+  /// A run action whose second write is not finite at the shown width skips only that write: the
+  /// drawn copy is the shown width.
+  @Test func aRunActionSkipsItsNonFiniteWriteAtTheShownWidth() throws {
+    let host = try Self.nonFiniteRunAtTheShownWidth()
     try host.layOut(timeSeconds: 1)
 
     let painted = Spec.rectRightEdges(try host.paint(boxWidth: Spec.shownWidth))
 
-    #expect(painted == [Spec.laidOutWidth])
+    #expect(painted == [Spec.shownWidth])
   }
 
   // MARK: Two forward reads in a laid-out frame

@@ -3,8 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
 
-/// A host event after a paint pass, and a run that fails only in a paint's settle walk, beside the
-/// spec's cells.
+/// A host event after a paint pass, and a run whose write is not finite only in a paint's settle
+/// walk, beside the spec's cells.
 extension NativeSwiftRunActionSpecTests {
   /// A counter a run action beside a size-bound canvas steps once per frame.
   static let steppedCounterID = 486
@@ -56,7 +56,7 @@ extension NativeSwiftRunActionSpecTests {
   /// `draw counter; RUN_ACTION { counter += 1; quotient = 100 / (copy - shown) }; draw counter;
   /// copy = width`: the draw before the action reads the counter forward, so the settle walk runs
   /// the action, after the copy it reads forward.
-  static let runFailingInThePaintSettleDocument = SizeAnimationPaintSpec.document(
+  static let runNonFiniteInThePaintSettleDocument = SizeAnimationPaintSpec.document(
     values: { document in
       document.floatConstant(settleCounterID, settleCounterStart)
       document.floatExpression(
@@ -79,16 +79,17 @@ extension NativeSwiftRunActionSpecTests {
       canvas.floatExpression(widthCopyID, [.variable(SizeAnimationPaintSpec.widthID)])
     })
 
-  /// A run action that throws in a paint's settle walk after stepping the counter leaves none of
-  /// its writes: the draw reading the counter forward shows the frame's start value.
-  // No AndroidX analogue: its division gives Infinity (AnimatedFloatExpression.java:876).
-  @Test func aRunFailingInAPaintsSettleLeavesNoneOfItsWritesForTheDrawBeforeIt() throws {
+  /// A run whose write is not finite only in a paint's settle walk keeps its counter step: both
+  /// draws show the counter stepped once.
+  // AndroidX writes Infinity there (AnimatedFloatExpression.java:876); rule (d) skips that write.
+  @Test func aRunWithANonFiniteWriteInAPaintsSettleKeepsItsOtherWrite() throws {
     typealias Spec = SizeAnimationPaintSpec
     let frames = try Spec.HostFrames(
-      session: NativeSwiftDocumentSession.open(data: Self.runFailingInThePaintSettleDocument))
+      session: NativeSwiftDocumentSession.open(data: Self.runNonFiniteInThePaintSettleDocument))
 
     let painted = Spec.rectRightEdges(try frames.paint(boxWidth: Spec.shownWidth))
 
-    #expect(painted.first == Self.settleCounterStart)
+    let steppedOnce = Self.settleCounterStart + 1
+    #expect(painted == [steppedOnce, steppedOnce])
   }
 }
