@@ -201,6 +201,8 @@ fn only_layout_components_of_the_row_take_part() {
         FILLED_AFTER_CONTENT_WRAPPER,
     );
     assert_marks("row-nested-bare-content-weight", PACKED);
+    assert_marks("row-nested-bare-content-exact", PACKED);
+    assert_marks("row-content-wrapper-exact", PACKED);
 }
 
 #[test]

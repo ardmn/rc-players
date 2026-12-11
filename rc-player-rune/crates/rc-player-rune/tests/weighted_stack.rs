@@ -46,7 +46,7 @@ const SPACED_PACKED_AFTER_EXACT_WIDTH: &[(usize, f32)] = &[(0, 54.0), (2, 142.0)
 /// A Content wrapper (child 1) is not laid out: blue (child 2) follows red, and the weighted child 3
 /// takes the 150 points before green (child 4).
 const FILLED_AFTER_CONTENT_WRAPPER: &[(usize, f32)] = &[(0, 0.0), (2, 50.0), (4, 250.0)];
-/// A weight nested in two bare Content wrappers is not laid out: the marks stay packed.
+/// A child inside a Content wrapper is not laid out: the marks stay packed.
 const PACKED_AROUND_NESTED_CONTENT: &[(usize, f32)] = &[(0, 75.0), (2, 125.0), (3, 175.0)];
 
 #[test]
@@ -178,6 +178,11 @@ fn only_layout_components_of_the_row_take_part() {
         "row-nested-bare-content-weight",
         PACKED_AROUND_NESTED_CONTENT,
     );
+    assert_marks(
+        "row-nested-bare-content-exact",
+        PACKED_AROUND_NESTED_CONTENT,
+    );
+    assert_marks("row-content-wrapper-exact", PACKED_AROUND_NESTED_CONTENT);
 }
 
 #[test]

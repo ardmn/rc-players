@@ -37,6 +37,8 @@ Row of 50-unit marks) and played the same way on `remote-core`; the marks below 
 | `row-spaced-weight-after-exact-width` | `spacedBy(4)`, width 30 then a weight | packed: red 54, blue 142, green 196 |
 | `row-content-wrapper-with-weight` | a Content with a weight modifier, then a plain weight | the Content is not drawn: blue at 50 |
 | `row-nested-bare-content-weight` | a weighted child inside two bare Contents | not laid out: packed at 75, 125, 175 |
+| `row-nested-bare-content-exact` | a 50 px child inside two bare Contents | not drawn: packed at 75, 125, 175 |
+| `row-content-wrapper-exact` | a 50 px child inside a Content with a width | not drawn: packed at 75, 125, 175 |
 | `row-weighted-long-word`, `row-weighted-sentence` | a weighted Text | fills: blue at 200, green at 250 |
 | `row-dark-theme-weight` | a weight inside a dark-theme section, two weights | laid out in light theme: blue at 125 |
 
