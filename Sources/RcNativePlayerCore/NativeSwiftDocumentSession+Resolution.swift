@@ -88,7 +88,7 @@ extension NativeSwiftDocumentSession {
   private func withFrameActions<Result>(
     _ kind: WalkKind, _ body: () throws -> Result
   ) rethrows -> Result {
-    frameActions = FrameActions(of: document, walking: kind)
+    frameActions = FrameActions(runActionCount: document.runActions.count, walking: kind)
     defer { frameActions = nil }
     return try body()
   }

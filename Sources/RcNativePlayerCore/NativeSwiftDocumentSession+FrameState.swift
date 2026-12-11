@@ -175,12 +175,13 @@ extension NativeSwiftDocumentSession {
     /// The effects of the runs in the wire-order walk, in document order.
     var effects: [FrameEffect] = []
 
-    /// The state of a walk of `kind`; nil for a walk that runs no `RUN_ACTION` and for a document
-    /// without one.
-    init?(of document: ParsedDocument, walking kind: WalkKind) {
-      guard kind.runsActions, !document.runActions.isEmpty else { return nil }
+    /// The state of a walk of `kind` in a document with `runActionCount` `RUN_ACTION`s; nil for a
+    /// walk that runs none and for a document without one. A count, as passing the document
+    /// copied it on every walk.
+    init?(runActionCount: Int, walking kind: WalkKind) {
+      guard kind.runsActions, runActionCount > 0 else { return nil }
 
-      writesBeforeFirstRun = Array(repeating: nil, count: document.runActions.count)
+      writesBeforeFirstRun = Array(repeating: nil, count: runActionCount)
     }
   }
 }
