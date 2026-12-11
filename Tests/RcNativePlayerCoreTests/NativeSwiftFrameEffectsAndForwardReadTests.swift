@@ -332,8 +332,8 @@ import Testing
   }
 
   /// A forward read of a time value lags one frame in every frame, as Kotlin's single pass does,
-  /// whether or not the frame moved a component value: from the second frame on, the reader holds
-  /// the previous frame's `10 * time + 1`.
+  /// whether or not the frame moved a component value: the first frame reads the value's initial
+  /// 0, each later frame the previous frame's `10 * time`.
   @Test func aForwardReadOfTimeLagsOneFrameWhetherOrNotASizeMoved() throws {
     let session = try NativeSwiftDocumentSession.open(data: Self.stallingBoxForwardReadDocument)
 
@@ -342,7 +342,7 @@ import Testing
       return session.currentValues().floats[Self.timeReaderID]
     }
 
-    let firstFrameReader = Self.timeScale * Float(Self.wholeSecondFrames[0]) + 1
+    let firstFrameReader: Float = 1
     let previousFrameReaders = Self.wholeSecondFrames.dropLast().map {
       Self.timeScale * Float($0) + 1
     }
