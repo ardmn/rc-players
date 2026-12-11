@@ -146,6 +146,15 @@ fn a_weighted_child_draws_across_its_share_inside_its_padding() {
 }
 
 #[test]
+fn a_weighted_child_that_fills_the_row_height_spans_it() {
+    // AndroidX remote-core draws the weight 1, fillMaxHeight child over its whole share.
+    let pixels = render("row-weight-fill-height", true);
+
+    let share: Vec<u32> = (MARK_SIZE..STACK_LENGTH - 2 * MARK_SIZE).collect();
+    assert_eq!(covered(&pixels, YELLOW, true), share);
+}
+
+#[test]
 fn a_collapsible_row_stretches_its_weighted_child_over_its_share() {
     // AndroidX draws the yellow weighted child from 50 to 200 (`collapsible-row-weight.png`).
     let pixels = render("collapsible-row-weight", true);

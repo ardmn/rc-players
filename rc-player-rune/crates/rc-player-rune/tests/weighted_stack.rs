@@ -26,6 +26,10 @@ const FIRST_WEIGHTED_CHILD_75: &[(usize, f32)] = &[(0, 0.0), (2, 125.0), (4, 200
 /// Two weighted children (1 and 3) get 75 points each, so the blue mark (child 2) starts at 50 + 75
 /// and green (child 4) at 250.
 const TWO_EQUAL_SHARES: &[(usize, f32)] = &[(0, 0.0), (2, 125.0), (4, 250.0)];
+/// The weighted child of the one-weight fixtures, after the red mark.
+const WEIGHTED_CHILD: usize = 1;
+/// What three marks leave of the stack: the share of a lone weighted child.
+const LONE_WEIGHT_SHARE: f32 = STACK_LENGTH - 3.0 * MARK_SIZE;
 /// A weighted child inside `ConditionalOperations` (child 2) takes nothing, so blue and green are
 /// children 3 and 4 at the filled positions.
 const FILLED_AFTER_CONDITIONAL_WEIGHT: &[(usize, f32)] = &[(0, 0.0), (3, 200.0), (4, 250.0)];
@@ -110,6 +114,16 @@ fn a_weighted_childs_padding_sits_inside_its_share() {
     }
 }
 
+#[test]
+fn a_weighted_child_that_fills_the_row_height_spans_it() {
+    // AndroidX remote-core sizes the weight 1, fillMaxHeight child to the Row's 50 points.
+    let runtime = lay_out("row-weight-fill-height", true);
+
+    let rect = child_rect(&runtime, WEIGHTED_CHILD);
+
+    assert_eq!(rect, Some([MARK_SIZE, 0.0, LONE_WEIGHT_SHARE, MARK_SIZE]));
+}
+
 /// Lays out `fixture` and checks where each mark's centre sits along the stack. Only the stack axis
 /// is compared: Rune puts padding outside an item's size, so a padded item grows the cross axis
 /// (tracked separately).
@@ -153,6 +167,21 @@ fn lay_out(fixture: &str, horizontal: bool) -> Runtime<RcPlayerState> {
     runtime.frame(0.0);
 
     runtime
+}
+
+/// The laid-out rectangle of the stack's child `index`, found by its layout key.
+fn child_rect(runtime: &Runtime<RcPlayerState>, index: usize) -> Option<[f32; 4]> {
+    let suffix = format!("-r0.0.0.{index}");
+    runtime
+        .elements()
+        .into_iter()
+        .find(|element| {
+            element
+                .key
+                .as_ref()
+                .is_some_and(|key| key.ends_with(&suffix))
+        })
+        .map(|element| element.rect)
 }
 
 /// The centre of the stack's child `index`, found by its layout key.
