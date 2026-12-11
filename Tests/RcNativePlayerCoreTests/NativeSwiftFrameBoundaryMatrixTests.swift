@@ -23,10 +23,15 @@ import Testing
   }
 
   /// What `cell` must observe: a paint shows only its accepted frame; a later frame shows a host
-  /// write and nothing else of the call; a retry after a throw plays as if nothing threw.
+  /// write and nothing else of the call; a retry after a throw plays as if nothing threw; a new
+  /// frame at the accepted instant plays as a frame at a later instant with the same inputs.
   static func expected(_ cell: Matrix.Cell, document: Data) throws -> Matrix.Observed {
     if cell.observation == .retryAfterAThrow {
       return try Matrix.play(cell.state, cell.call, .nextFrame, document: document)
+    }
+    if cell.call.kind == .newFrameAtTheAcceptedInstant {
+      return try Matrix.play(
+        cell.state, nil, cell.observation, document: document, aLaterFrameInsteadOfTheCall: true)
     }
     var withoutTheCall = try Matrix.play(cell.state, nil, cell.observation, document: document)
     if cell.call.kind == .hostWrite && cell.observation != .paint {
@@ -34,6 +39,12 @@ import Testing
       withoutTheCall.rightEdges = withoutTheCall.rightEdges.dropLast(hostRects.count) + hostRects
     }
     return withoutTheCall
+  }
+
+  /// Whether `cell` draws clocks that its stand-in frame at `standInSeconds` sets apart from the
+  /// new frame at the accepted instant, so only its effects compare.
+  static func readsTheInstantTheStandInFrameMoves(_ cell: Matrix.Cell) -> Bool {
+    cell.state == .clocks && cell.call.kind == .newFrameAtTheAcceptedInstant
   }
 
   /// A call between frames changes what a frame shows only as the accepted-frame rules say.
@@ -45,8 +56,14 @@ import Testing
 
     let observed = try Matrix.play(cell.state, cell.call, cell.observation, document: document)
 
-    #expect(observed == expected)
-    if cell.observation == .paint || cell.observation == .repeatOfTheAcceptedInstant {
+    if Self.readsTheInstantTheStandInFrameMoves(cell) {
+      #expect(observed.effects == expected.effects)
+    } else {
+      #expect(observed == expected)
+    }
+    let paintsOrRepeats =
+      cell.observation == .paint || cell.observation == .repeatOfTheAcceptedInstant
+    if paintsOrRepeats && cell.call.kind != .newFrameAtTheAcceptedInstant {
       #expect(observed.effects.isEmpty)
     }
     if cell.state == .effectsOrder && !observed.effects.isEmpty {

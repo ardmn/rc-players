@@ -19,6 +19,9 @@ enum FrameBoundaryMatrix {
   static let firstWallClock = NativeSwiftWallClock(epochMillis: 5_000)
   static let acceptedWallClock = NativeSwiftWallClock(epochMillis: 11_000)
   static let laterWallClock = NativeSwiftWallClock(epochMillis: 22_000)
+  /// The instant of the frame that stands in for a new frame at the accepted instant: between
+  /// the accepted frame and `laterSeconds`, inside the impulse's window after its first frame.
+  static let standInSeconds = 1.125
 
   // MARK: Ids and values
 
@@ -187,6 +190,8 @@ enum FrameBoundaryMatrix {
     case hostWrite
     /// A write to a register the document itself writes every frame.
     case documentOwnedRegisterWrite
+    /// A new frame at the accepted instant: a snapshot with a new wall clock.
+    case newFrameAtTheAcceptedInstant
   }
 
   /// A public session call between the accepted frame and the observation.
@@ -211,6 +216,8 @@ enum FrameBoundaryMatrix {
     case clearHostFloat
     case particleRegisterWrite
     case bindingRegisterWrite
+    /// A snapshot at the accepted instant with `laterWallClock`.
+    case newWallClockSnapshot
 
     var testDescription: String { rawValue }
 
@@ -224,6 +231,7 @@ enum FrameBoundaryMatrix {
         .hostColorWrite, .clearHostFloat:
         .hostWrite
       case .particleRegisterWrite, .bindingRegisterWrite: .documentOwnedRegisterWrite
+      case .newWallClockSnapshot: .newFrameAtTheAcceptedInstant
       }
     }
 
@@ -277,6 +285,8 @@ enum FrameBoundaryMatrix {
       case .particleRegisterWrite:
         _ = session.setFloat(Boundary.hostParticleWrite, forID: Boundary.particlePositionID)
       case .bindingRegisterWrite: _ = session.setFloat(Spec.shownWidth, forID: Spec.widthID)
+      case .newWallClockSnapshot:
+        run.shown = try frame(session, acceptedSeconds, laterWallClock)
       }
     }
   }
@@ -397,9 +407,11 @@ enum FrameBoundaryMatrix {
       update: [.variable(Boundary.particlePositionID), .literal(1), .add])
   }
 
-  /// Plays a first frame, the accepted frame, `call` (none when nil), then `observation`.
+  /// Plays a first frame, the accepted frame, `call` (none when nil), then `observation`; with
+  /// `aLaterFrameInsteadOfTheCall`, a frame at `standInSeconds` and `laterWallClock` replaces the call.
   static func play(
-    _ state: State, _ call: Call?, _ observation: Observation, document: Data
+    _ state: State, _ call: Call?, _ observation: Observation, document: Data,
+    aLaterFrameInsteadOfTheCall: Bool = false
   ) throws -> Observed {
     let session = try NativeSwiftDocumentSession.open(data: document)
     state.prepare(session)
@@ -407,7 +419,11 @@ enum FrameBoundaryMatrix {
     var run = Run(shown: try frame(session, acceptedSeconds, acceptedWallClock))
     _ = session.takeFrameEffects()
 
-    try call?.make(on: session, into: &run)
+    if aLaterFrameInsteadOfTheCall {
+      run.shown = try frame(session, standInSeconds, laterWallClock)
+    } else {
+      try call?.make(on: session, into: &run)
+    }
 
     let commands: [NativeSwiftDrawCommandSnapshot]
     switch observation {
