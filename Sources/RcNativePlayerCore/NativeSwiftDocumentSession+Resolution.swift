@@ -188,10 +188,9 @@ extension NativeSwiftDocumentSession {
     kind.draws && document.drawsInCanvases
   }
 
-  /// The settle walk when `kind` settles forward reads, then every step in wire order, canvas
-  /// reads only when `kind` draws (or drawn at the root), a step at an index of `laterWrites`
-  /// reading them. A step failing in the settle walk keeps its value; the wire-order walk reports
-  /// it to `onFailure` with the step's index.
+  /// The settle walk when `kind` settles forward reads, then every step in wire order (canvas reads
+  /// when `kind` or the root draws), a step at a `laterWrites` index reading them. A settle failure
+  /// keeps the step's value; a wire-order one goes to `onFailure` with the step's index.
   private func walkSettledThenInWireOrder(
     _ kind: WalkKind, laterWrites: [Int: [HeldValue]] = [:],
     onFailure: (Int, any Error) throws -> Void
