@@ -237,6 +237,59 @@ import Testing
         == frame.start.walk.tables.floats[Boundary.particlePositionID])
   }
 
+  /// How many times a host writes one id between frames.
+  static let writesToOneID = 100
+  /// A float the host's integer register carries before it is written back to its load value.
+  static let carriedFloat: Float = 3.5
+
+  /// Writes to one id between frames keep one entry, and a repeat shows the last.
+  @Test func writesToOneIDBetweenFramesKeepOneEntry() throws {
+    let session = try Self.acceptedSession(.counter)
+
+    for write in 1...Self.writesToOneID {
+      #expect(session.setFloat(Float(write), for: Matrix.hostFloatName))
+    }
+
+    let repeatStart = try #require(
+      session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
+    #expect(session.history.pendingWrites.entries.count == 1)
+    #expect(repeatStart.walk.tables.floats[Matrix.hostFloatID] == Float(Self.writesToOneID))
+  }
+
+  /// A write, a clear, then another write of one variable replay in their order: the repeat
+  /// shows the last write, not the clear.
+  @Test func aWriteAfterAClearOfItsVariableReplaysAfterTheClear() throws {
+    let session = try Self.acceptedSession(.counter)
+
+    #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
+    #expect(session.clearNamedValue(Matrix.hostFloatName))
+    #expect(session.setFloat(Self.writtenValue, for: Matrix.hostFloatName))
+
+    let repeatStart = try #require(
+      session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
+    #expect(repeatStart.walk.tables.floats[Matrix.hostFloatID] == Self.writtenValue)
+    #expect(session.history.pendingWrites.entries.count <= 2)
+  }
+
+  /// An integer written away from its value and back drops the float it carried on a repeat as
+  /// on the live state, though its last write equals the value the repeat starts from.
+  @Test func anIntegerWrittenBackToItsValueDropsItsCarriedFloatOnARepeat() throws {
+    let session = try Self.acceptedSession(.counter)
+    #expect(
+      session.restoreNamedValue(
+        .integer(Matrix.hostIntegerAtLoad, float: Self.carriedFloat),
+        forDeclaredName: Matrix.hostIntegerName))
+    _ = try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
+
+    #expect(session.setInteger(Matrix.hostIntegerWritten, for: Matrix.hostIntegerName))
+    #expect(session.setInteger(Matrix.hostIntegerAtLoad, for: Matrix.hostIntegerName))
+
+    let repeatStart = try #require(
+      session.repeatStart(at: Matrix.laterSeconds, wallClock: Matrix.laterWallClock))
+    #expect(!session.state.walk.writtenFloatIDs.contains(Matrix.hostIntegerID))
+    #expect(!repeatStart.walk.writtenFloatIDs.contains(Matrix.hostIntegerID))
+  }
+
   // MARK: Host writes
 
   /// An id no document here declares, for the writes that take any id.

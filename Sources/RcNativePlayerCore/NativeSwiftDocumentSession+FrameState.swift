@@ -87,15 +87,29 @@ extension NativeSwiftDocumentSession {
   struct AcceptedFrameHistory {
     /// The frame the host shows; only `publish` sets it.
     private(set) var frame: AcceptedFrame?
-    /// The host's writes since `frame`, which a repeat of its instant replays on its start.
-    private var hostWritesSinceFrame: [HostWrite] = []
+    /// The host's writes since `frame` (or since `flushedStart`), which a repeat of its instant
+    /// replays on its start.
+    private(set) var pendingWrites = PendingHostWrites()
+    /// `frame`'s start with the writes a later write to the same target could not join; nil
+    /// until then.
+    private var flushedStart: FrameState?
     /// Whether anything a frame reads changed since `frame`; `publish` clears it.
     var changed = false
 
     /// Records a host's write for a repeat of the accepted instant to replay, so the repeat shows
     /// it as the next frame would. Kept as data: a repeat (AppKit refining) is rare, writes are not.
-    mutating func hostWrite(_ write: HostWrite) {
-      if frame != nil { hostWritesSinceFrame.append(write) }
+    /// A write its target's entry cannot take first applies the pending ones through `apply`.
+    mutating func hostWrite(
+      _ write: HostWrite, applying apply: (HostWrite, inout FrameState) -> Void
+    ) {
+      guard let frame else { return }
+      guard !pendingWrites.add(write) else { return }
+
+      var start = flushedStart ?? frame.start
+      pendingWrites.replay(on: &start, apply)
+      flushedStart = start
+      pendingWrites = PendingHostWrites()
+      _ = pendingWrites.add(write)
     }
 
     /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted
@@ -109,8 +123,8 @@ extension NativeSwiftDocumentSession {
         return nil
       }
 
-      var start = frame.start
-      for write in hostWritesSinceFrame { apply(write, &start) }
+      var start = flushedStart ?? frame.start
+      pendingWrites.replay(on: &start, apply)
       return start
     }
 
@@ -132,7 +146,8 @@ extension NativeSwiftDocumentSession {
     /// Makes `frame` the accepted frame, which repeats start from, with nothing changed since.
     mutating func publish(_ frame: AcceptedFrame) {
       self.frame = frame
-      hostWritesSinceFrame.removeAll()
+      pendingWrites = PendingHostWrites()
+      flushedStart = nil
       changed = false
     }
   }
