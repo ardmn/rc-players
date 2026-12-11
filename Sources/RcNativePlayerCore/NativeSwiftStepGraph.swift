@@ -329,3 +329,63 @@ struct ParsedDependencyOrderWalk {
   /// How many writes the walk keeps aside.
   let slotCount: Int
 }
+
+// What an action reads and writes, as the step graph orders it.
+extension ParsedAction {
+  /// The value id running this action writes, and whether a number; nil for an effect.
+  var output: (valueID: Int, isNumeric: Bool)? {
+    switch self {
+    case .integerExpression(let targetID, _), .floatExpression(let targetID, _),
+      .integerValue(let targetID, _), .floatValue(let targetID, _):
+      (targetID, true)
+    case .textValue(let targetID, _): (targetID, false)
+    case .named, .hostAction, .hostMetadataAction, .haptic, .playSound: nil
+    }
+  }
+
+  /// A visitor over the value ids running this action reads. An expression action declared in
+  /// `floatExpressions` or `integerExpressions` evaluates the expression's operands where it runs;
+  /// one not declared there reads the value at the expression's id.
+  func forEachInputID(
+    floatExpressions: [Int: ParsedFloatExpression] = [:],
+    integerExpressions: [Int: ParsedIntegerExpression] = [:], _ body: (Int) -> Void
+  ) {
+    switch self {
+    case .floatValue(_, let valueWord):
+      if let inputID = NativeSwiftFloatExpression.referenceID(valueWord) { body(inputID) }
+    case .named(let action): body(action.valueID)
+    case .textValue(_, let textID): body(textID)
+    case .floatExpression(_, let expressionID):
+      guard let expression = floatExpressions[expressionID] else { return body(expressionID) }
+
+      for operandID in expression.words.lazy.compactMap(NativeSwiftFloatExpression.referenceID) {
+        body(operandID)
+      }
+    case .integerExpression(_, let expressionID):
+      guard let expression = integerExpressions[expressionID] else { return body(expressionID) }
+
+      _ = NativeSwiftIntegerExpression.references(
+        where: {
+          body($0)
+          return false
+        }, mask: expression.mask, tokens: expression.tokens)
+    case .integerValue, .hostAction, .hostMetadataAction, .haptic, .playSound: break
+    }
+  }
+
+  /// Whether the action reaches the host (an action, a haptic, a sound) instead of writing a
+  /// value.
+  var isEffect: Bool {
+    switch self {
+    case .hostAction, .hostMetadataAction, .haptic, .playSound, .named: true
+    case .integerExpression, .floatExpression, .integerValue, .floatValue, .textValue: false
+    }
+  }
+
+  /// Whether running this action reads a variable `isTarget` accepts.
+  func reads(where isTarget: (Int) -> Bool) -> Bool {
+    var readsATarget = false
+    forEachInputID { readsATarget = readsATarget || isTarget($0) }
+    return readsATarget
+  }
+}

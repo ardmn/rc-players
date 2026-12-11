@@ -340,9 +340,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     // A measurement is a frame input, as the measured sizes are: only a moved value is a write.
     let layoutWrites = scrollExtentWrites { measuredComponents[$0]?.scroll }
     let movedLayoutIDs = layoutWrites.filter { floats[$0.key]?.bitPattern != $0.value.bitPattern }
-    if loadLayoutFloats(layoutWrites), !movedLayoutIDs.isEmpty {
-      invalidateResolution(writing: movedLayoutIDs.keys)
-    }
+    _ = loadLayoutFloats(layoutWrites)
+    if !movedLayoutIDs.isEmpty { invalidateResolution(writing: movedLayoutIDs.keys) }
     if advanceScrollSettles(to: timeSeconds) {
       invalidateResolution()
     }
@@ -359,10 +358,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return frame.snapshot
   }
 
-  /// The accepted frame's snapshot when nothing a frame reads changed since it and a snapshot at
-  /// these inputs would show it again: a refinement at its instant and clock giving every binding
-  /// the size it had, or a still document at the same measurements, which a host may ask for
-  /// again without re-resolving the whole tree.
+  /// The accepted frame's snapshot while nothing a frame reads changed since it: at its instant
+  /// and clock with every binding at its size, or for a still document at the same measurements.
   private func reusableSnapshot(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize]
