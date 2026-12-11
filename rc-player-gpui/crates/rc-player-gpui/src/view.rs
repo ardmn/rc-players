@@ -35,6 +35,12 @@ use crate::state::{
 use crate::wire::{click_type, dim_type, positioning, visibility};
 use rc_player_core::stack_weights::WeightsFill;
 
+mod stack_slots;
+
+use stack_slots::{
+    CollapsibleAxis, fill_collapsible_slot, in_weighted_slot, weights_fill, weights_sum,
+};
+
 #[derive(Debug, Default)]
 struct LongPressTracker {
     pressed_at: Option<Instant>,
@@ -134,7 +140,7 @@ impl Render for RcPlayerView {
             &self.state,
             &mut self.handles,
             &mut id_counter,
-            ParentAxis::None,
+            None,
             RcVisibility::Visible,
             true,
             false,
@@ -236,16 +242,6 @@ impl Render for RcPlayerView {
 
         viewport.child(root_el)
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ParentAxis {
-    None,
-    Row,
-    Column,
-    CollapsibleRow,
-    CollapsibleColumn,
-    BoxOverlay,
 }
 
 fn next_id(prefix: &'static str, component_id: i32, counter: &mut usize) -> ElementId {
@@ -1858,7 +1854,7 @@ fn render_node(
     state: &Entity<RcDocumentState>,
     handles: &mut ViewHandles,
     counter: &mut usize,
-    parent_axis: ParentAxis,
+    collapsible_axis: Option<CollapsibleAxis>,
     inherited_vis: RcVisibility,
     is_root: bool,
     ignore_own_visibility: bool,
@@ -1933,7 +1929,7 @@ fn render_node(
             state,
             handles,
             counter,
-            parent_axis,
+            collapsible_axis,
             effective_vis,
             false,
             ignore_own_visibility,
@@ -1983,7 +1979,7 @@ fn render_node(
                     state,
                     handles,
                     counter,
-                    ParentAxis::Column,
+                    None,
                     effective_vis,
                     false,
                     false,
@@ -2016,7 +2012,7 @@ fn render_node(
                     state,
                     handles,
                     counter,
-                    ParentAxis::Column,
+                    None,
                     effective_vis,
                     false,
                     false,
@@ -2066,7 +2062,7 @@ fn render_node(
                         state,
                         handles,
                         counter,
-                        ParentAxis::BoxOverlay,
+                        None,
                         effective_vis,
                         false,
                         true,
@@ -2196,7 +2192,7 @@ fn render_node(
                         state,
                         handles,
                         counter,
-                        ParentAxis::Row,
+                        None,
                         effective_vis,
                         false,
                         false,
@@ -2278,7 +2274,7 @@ fn render_node(
                         state,
                         handles,
                         counter,
-                        ParentAxis::Column,
+                        None,
                         effective_vis,
                         false,
                         false,
@@ -2328,7 +2324,7 @@ fn render_node(
                         state,
                         handles,
                         counter,
-                        ParentAxis::Row,
+                        None,
                         effective_vis,
                         false,
                         false,
@@ -2377,7 +2373,7 @@ fn render_node(
                         state,
                         handles,
                         counter,
-                        ParentAxis::Column,
+                        None,
                         effective_vis,
                         false,
                         true,
@@ -2447,13 +2443,13 @@ fn render_node(
             state,
             handles,
             counter,
-            parent_axis,
+            collapsible_axis,
             weights_fill,
         )
     };
     let visible_el = if effective_vis == RcVisibility::Invisible {
         // An invisible weighted item keeps its share of the stack (AndroidX skips only gone ones).
-        let hidden = fill_collapsible_slot(div().opacity(0.0), node, parent_axis);
+        let hidden = fill_collapsible_slot(div().opacity(0.0), node, collapsible_axis);
         hidden.child(wrapped).into_any_element()
     } else {
         wrapped
@@ -2522,7 +2518,7 @@ fn render_embedded_rc_doc(
             state,
             handles,
             counter,
-            ParentAxis::Column,
+            None,
             RcVisibility::Visible,
             false,
             false,
@@ -2611,7 +2607,7 @@ fn render_box_container(
                 state,
                 handles,
                 counter,
-                ParentAxis::Column,
+                None,
                 effective_vis,
                 false,
                 false,
@@ -2646,7 +2642,7 @@ fn render_box_container(
                 state,
                 handles,
                 counter,
-                ParentAxis::BoxOverlay,
+                None,
                 effective_vis,
                 false,
                 false,
@@ -2697,11 +2693,11 @@ fn render_collapsible_container(
     } else {
         None
     };
-    let axis = if is_row {
-        ParentAxis::CollapsibleRow
+    let axis = Some(if is_row {
+        CollapsibleAxis::Row
     } else {
-        ParentAxis::CollapsibleColumn
-    };
+        CollapsibleAxis::Column
+    });
     let children: Vec<(AnyElement, f32, f32, RcNode)> = flattened_children(node)
         .into_iter()
         .map(|child| {
@@ -2818,7 +2814,7 @@ fn render_canvas_node(
                     state,
                     handles,
                     counter,
-                    ParentAxis::Column,
+                    None,
                     effective_vis,
                     false,
                     false,
@@ -3039,7 +3035,7 @@ fn apply_modifier_chain(
     state: &Entity<RcDocumentState>,
     handles: &mut ViewHandles,
     counter: &mut usize,
-    parent_axis: ParentAxis,
+    collapsible_axis: Option<CollapsibleAxis>,
     weights_fill: WeightsFill,
 ) -> (AnyElement, ModifierSummary) {
     let mut summary = ModifierSummary::default();
@@ -3113,7 +3109,7 @@ fn apply_modifier_chain(
 
         let mut layer_div = div().flex().flex_col().items_start();
         if is_outermost {
-            layer_div = fill_collapsible_slot(layer_div, node, parent_axis);
+            layer_div = fill_collapsible_slot(layer_div, node, collapsible_axis);
         }
         if !is_outermost {
             layer_div = layer_div.size_full();
@@ -3608,66 +3604,6 @@ fn children_request_fill_height(node: &RcNode) -> bool {
             .any(|m| matches!(m, RcModifier::Height { .. }))
             && children_request_fill_height(child))
     })
-}
-
-/// The axes `node` fills because of its children's weights in this frame.
-fn weights_fill(node: &RcNode, snap: &RcFrameSnapshot) -> WeightsFill {
-    node.weights_fill(
-        |child| resolve_visibility(child, snap) == visibility::GONE,
-        |weight| snap.float(weight),
-    )
-}
-
-/// The sum of the weights along `stack` of its children that share its free space.
-fn weights_sum(stack: &RcNode, horizontal: bool, snap: &RcFrameSnapshot) -> f32 {
-    stack.weights_sum(
-        horizontal,
-        |child| resolve_visibility(child, snap) == visibility::GONE,
-        |weight| snap.float(weight),
-    )
-}
-
-/// Puts a weighted child of a Row (Column) in a slot that takes its share of the free space
-/// (RowLayout.java:511) and spans the stack's cross axis. The child stretches along the slot, so
-/// its padding and invisible wrapper sit inside the share, and keeps the stack's `cross_pos`.
-fn in_weighted_slot(
-    item: AnyElement,
-    child: &RcNode,
-    horizontal: bool,
-    cross_pos: i32,
-    weights_sum: f32,
-    snap: &RcFrameSnapshot,
-) -> AnyElement {
-    let is_gone = resolve_visibility(child, snap) == visibility::GONE;
-    let Some(share) = child
-        .weight_share(horizontal, weights_sum, |weight| snap.float(weight))
-        .filter(|_| !is_gone)
-    else {
-        return item;
-    };
-
-    // The slot's own axis is the stack's cross axis: it aligns the child there and stretches it
-    // along the stack.
-    let slot = if horizontal {
-        div().flex().flex_col()
-    } else {
-        div().flex().flex_row()
-    };
-    apply_main_axis_alignment(slot, cross_pos)
-        .self_stretch()
-        .flex_grow(share)
-        .flex_basis(px(0.0))
-        .child(item)
-        .into_any_element()
-}
-
-/// Fills the slot a collapsible stack sizes for a weighted item along the stack.
-fn fill_collapsible_slot(item: Div, node: &RcNode, parent_axis: ParentAxis) -> Div {
-    match parent_axis {
-        ParentAxis::CollapsibleRow if node.weight(true).is_some() => item.w_full(),
-        ParentAxis::CollapsibleColumn if node.weight(false).is_some() => item.h_full(),
-        _ => item,
-    }
 }
 
 fn flattened_children(node: &RcNode) -> Vec<&RcNode> {
