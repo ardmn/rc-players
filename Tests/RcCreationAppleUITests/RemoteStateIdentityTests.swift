@@ -136,22 +136,22 @@ import Testing
   @Test func twoPayloadStatesFromOneWrapperValueAreIndependent() throws {
     let zero = RemoteState(wrappedValue: RemoteInt(0))
     let probe = try ControlSessionProbe(
-      RemoteDocument.stateTestScreen { PairOrSingle.pair(zero, zero) })
+      RemoteDocument.stateTestScreen { CounterPair.pair(zero, zero) })
 
     try probe.tap("First 0")
 
     #expect(try probe.texts() == ["First 1", "Second 0"])
   }
 
-  /// A case whose tag lives in its payload's spare bits still gets its state: the payload is
+  /// A case whose tag lives in its state's storage pointer still gets its state: the payload is
   /// projected before the slot is written and the tag put back after.
   @Test func stateInASpareBitTaggedCaseInstalls() throws {
     let probe = try ControlSessionProbe(
-      RemoteDocument.stateTestScreen { PairOrSingle.single(RemoteState(wrappedValue: 0)) })
+      RemoteDocument.stateTestScreen { LeftOrRight.right(RemoteState(wrappedValue: 0)) })
 
-    try probe.tap("Single 0")
+    try probe.tap("Right 0")
 
-    #expect(try probe.texts() == ["Single 1"])
+    #expect(try probe.texts() == ["Right 1"])
   }
 
   /// SwiftUI (NSHostingView): two `@State`s set from one `State(initialValue:)` are two storages;
@@ -381,10 +381,9 @@ private enum CounterOrText: RemoteView {
   }
 }
 
-/// Two payload cases holding state, so the tag shares the payload's spare bits.
-private enum PairOrSingle: RemoteView {
+/// One case whose payload holds two counters.
+private enum CounterPair: RemoteView {
   case pair(RemoteState<RemoteInt>, RemoteState<RemoteInt>)
-  case single(RemoteState<RemoteInt>)
 
   var body: some RemoteView {
     switch self {
@@ -397,10 +396,28 @@ private enum PairOrSingle: RemoteView {
           "Second \(second.wrappedValue)",
           action: .set(second.projectedValue, to: second.wrappedValue + 1))
       }
-    case .single(let count):
+    }
+  }
+}
+
+/// Two cases of one payload type: the second's tag is a spare bit of the state's storage pointer.
+private enum LeftOrRight: RemoteView {
+  case left(RemoteState<RemoteInt>)
+  case right(RemoteState<RemoteInt>)
+
+  var body: some RemoteView {
+    switch self {
+    case .left(let count), .right(let count):
       RemoteButton(
-        "Single \(count.wrappedValue)",
+        "\(self.side) \(count.wrappedValue)",
         action: .set(count.projectedValue, to: count.wrappedValue + 1))
+    }
+  }
+
+  private var side: RemoteString {
+    switch self {
+    case .left: "Left"
+    case .right: "Right"
     }
   }
 }
