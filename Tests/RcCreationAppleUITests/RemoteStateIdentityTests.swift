@@ -115,15 +115,43 @@ import Testing
     #expect(try probe.texts().contains("Name after 1"))
   }
 
-  /// As SwiftUI's, only a struct's stored properties are installed: state in an enum's case is
-  /// refused when read, naming where it was declared.
-  @Test func enumCaseStateIsRefused() {
-    let counter = RemoteState(wrappedValue: RemoteInt(0))
-    let declaredAt = "\(#fileID):\(#line - 1)"
+  /// SwiftUI installs state in an enum view's case payload; a stateless case written first does
+  /// not hide it.
+  @Test func enumCaseStateInstallsAfterAStatelessCase() throws {
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen {
+        RemoteVStack(spacing: 0) {
+          CounterOrText.text
+          CounterOrText.counter(RemoteState(wrappedValue: 0))
+        }
+      })
 
-    #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)) {
-      try RemoteDocument.stateTestScreen { CounterCase.counter(counter) }.encode()
-    }
+    try probe.tap("Case 0")
+
+    #expect(try probe.texts() == ["No counter", "Case 1"])
+  }
+
+  /// SwiftUI (NSHostingView): two `State`s in one enum payload, set from one value, are two
+  /// storages; writing the first leaves the second at 0.
+  @Test func twoPayloadStatesFromOneWrapperValueAreIndependent() throws {
+    let zero = RemoteState(wrappedValue: RemoteInt(0))
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { PairOrSingle.pair(zero, zero) })
+
+    try probe.tap("First 0")
+
+    #expect(try probe.texts() == ["First 1", "Second 0"])
+  }
+
+  /// A case whose tag lives in its payload's spare bits still gets its state: the payload is
+  /// projected before the slot is written and the tag put back after.
+  @Test func stateInASpareBitTaggedCaseInstalls() throws {
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { PairOrSingle.single(RemoteState(wrappedValue: 0)) })
+
+    try probe.tap("Single 0")
+
+    #expect(try probe.texts() == ["Single 1"])
   }
 
   /// SwiftUI (NSHostingView): two `@State`s set from one `State(initialValue:)` are two storages;
@@ -337,15 +365,41 @@ private struct Counters: RemoteView {
   }
 }
 
-/// A view whose counter state is its case's payload.
-private enum CounterCase: RemoteView {
+/// A view whose counter state exists only in its `counter` case.
+private enum CounterOrText: RemoteView {
+  case text
   case counter(RemoteState<RemoteInt>)
 
   var body: some RemoteView {
     switch self {
+    case .text: RemoteText("No counter")
     case .counter(let count):
       RemoteButton(
         "Case \(count.wrappedValue)",
+        action: .set(count.projectedValue, to: count.wrappedValue + 1))
+    }
+  }
+}
+
+/// Two payload cases holding state, so the tag shares the payload's spare bits.
+private enum PairOrSingle: RemoteView {
+  case pair(RemoteState<RemoteInt>, RemoteState<RemoteInt>)
+  case single(RemoteState<RemoteInt>)
+
+  var body: some RemoteView {
+    switch self {
+    case .pair(let first, let second):
+      RemoteVStack(spacing: 0) {
+        RemoteButton(
+          "First \(first.wrappedValue)",
+          action: .set(first.projectedValue, to: first.wrappedValue + 1))
+        RemoteButton(
+          "Second \(second.wrappedValue)",
+          action: .set(second.projectedValue, to: second.wrappedValue + 1))
+      }
+    case .single(let count):
+      RemoteButton(
+        "Single \(count.wrappedValue)",
         action: .set(count.projectedValue, to: count.wrappedValue + 1))
     }
   }

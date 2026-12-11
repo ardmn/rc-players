@@ -2,11 +2,11 @@ import Testing
 
 @testable import RcCreation
 
-/// The fields read from type metadata are the ones the compiler laid out: each name is the
+/// The fields and cases read from type metadata are the ones the compiler laid out: each name is the
 /// `Mirror` label and each offset is `MemoryLayout.offset(of:)` of the same stored property.
-@Suite struct RemoteStructLayoutTests {
+@Suite struct RemoteTypeLayoutTests {
   @Test func emptyStructHasNoFields() {
-    let layout = RemoteStructLayout(of: EmptyStruct.self)
+    let layout = RemoteTypeLayout(of: EmptyStruct.self)
 
     #expect(layout.storedFields.map(\.isEmpty) == true)
   }
@@ -34,7 +34,7 @@ import Testing
 
   /// Only a stored `RemoteState` is one: not an optional of it, nor a binding.
   @Test func onlyStoredRemoteStatesAreState() {
-    let layout = RemoteStructLayout(of: StateHolder<RemoteString>.self)
+    let layout = RemoteTypeLayout(of: StateHolder<RemoteString>.self)
 
     #expect(
       layout.storedFields?.map { [$0.name: $0.isRemoteState] } == [
@@ -46,16 +46,30 @@ import Testing
   /// wrapper's first stored property whatever its value type.
   @Test(arguments: [RemoteState<RemoteBool>.self, RemoteState<RemoteString>.self] as [Any.Type])
   func stateStorageIsTheWrappersFirstField(wrapper: Any.Type) {
-    let first = RemoteStructLayout(of: wrapper).storedFields?.first
+    let first = RemoteTypeLayout(of: wrapper).storedFields?.first
 
     #expect(first?.name == "storage")
     #expect(first?.offset == 0)
   }
 
-  @Test func classesAndEnumsAreNotStructs() {
-    #expect(RemoteStructLayout(of: ReferenceType.self).isNotAStruct)
-    #expect(RemoteStructLayout(of: Optional<PaddingModifier>.self).isNotAStruct)
+  @Test func classesHaveNoLayout() {
+    #expect(RemoteTypeLayout(of: ReferenceType.self).isUnsupported)
   }
+
+  /// Payload cases in tag order, each with its `RemoteState` offsets inside the payload: a lone
+  /// state at 0, a tuple's at its element offset, none in an indirect (boxed) case.
+  @Test func enumPayloadCasesMatchCompiler() {
+    let layout = RemoteTypeLayout(of: CasesWithState<String>.self)
+    let mixedStateOffset = MemoryLayout<(Int8, RemoteState<RemoteInt>, String)>.offset(of: \.1)
+    let caseNames = [
+      CasesWithState<String>.single(Self.zero), .mixed(1, Self.zero, "text"), .boxed(Self.zero),
+    ].map { Mirror(reflecting: $0).children.first?.label }
+
+    #expect(layout.enumCases?.map(\.name) == caseNames)
+    #expect(layout.enumCases?.map(\.stateOffsets) == [[0], [mixedStateOffset ?? -1], []])
+  }
+
+  private static let zero = RemoteState(wrappedValue: RemoteInt(0))
 
   /// Expects the metadata's (name, offset) pairs to be `value`'s `Mirror` labels with the offsets
   /// of `storedProperties`, listed in declaration order.
@@ -68,19 +82,23 @@ import Testing
       storedProperties.map { MemoryLayout<Value>.offset(of: $0) }
     ).map { "\($0 ?? "?")@\($1 ?? -1)" }
 
-    let read = RemoteStructLayout(of: Value.self).storedFields?.map { "\($0.name)@\($0.offset)" }
+    let read = RemoteTypeLayout(of: Value.self).storedFields?.map { "\($0.name)@\($0.offset)" }
 
     #expect(read == compiled, sourceLocation: sourceLocation)
   }
 }
 
-extension RemoteStructLayout {
+extension RemoteTypeLayout {
   fileprivate var storedFields: [RemoteStoredField]? {
-    if case .fields(let fields) = self { fields } else { nil }
+    if case .structFields(let fields) = self { fields } else { nil }
   }
 
-  fileprivate var isNotAStruct: Bool {
-    if case .notAStruct = self { true } else { false }
+  fileprivate var isUnsupported: Bool {
+    if case .unsupported = self { true } else { false }
+  }
+
+  fileprivate var enumCases: [RemoteEnumCase]? {
+    if case .enumCases(let cases) = self { cases } else { nil }
   }
 }
 
@@ -115,3 +133,11 @@ private struct StateHolder<Value: RemoteSlotValue> {
 }
 
 private final class ReferenceType {}
+
+/// Payload cases declared after an empty one, so the cases' order is the tag order, not the source.
+private enum CasesWithState<Extra> {
+  case empty
+  case single(RemoteState<RemoteInt>)
+  case mixed(Int8, RemoteState<RemoteInt>, Extra)
+  indirect case boxed(RemoteState<RemoteInt>)
+}
