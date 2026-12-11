@@ -25,6 +25,8 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+# A test's status, as `results.tsv` and the summary print it.
+PASS, SKIPPED, FAIL, TIMEOUT, EMPTY = "pass", "skipped", "fail", "timeout", "empty"
 
 
 def parse_args():
@@ -84,16 +86,16 @@ def exact_filter(test):
 
 def classify(code, timed_out, log):
     if timed_out:
-        return "timeout"
+        return TIMEOUT
     if code != 0:
-        return "fail"
+        return FAIL
     # swift-testing prints `➜ Test name() skipped.` (or `skipped: "reason"`) and exits 0.
     if re.search(r"^\S+ Test .*\) skipped[.:]", log, re.MULTILINE):
-        return "skipped"
+        return SKIPPED
     # An exact filter that matched nothing still exits 0; that is a runner problem, not a pass.
     ran_swift_testing = re.search(r"Test run with [1-9]\d* tests?", log)
     ran_xctest = re.search(r"Executed [1-9]\d* tests?", log)
-    return "pass" if ran_swift_testing or ran_xctest else "empty"
+    return PASS if ran_swift_testing or ran_xctest else EMPTY
 
 
 def main():
@@ -131,9 +133,9 @@ def main():
         for test, status, elapsed, log_path in results:
             tsv.write(f"{test}\t{status}\t{elapsed:.2f}\t{log_path.relative_to(out)}\n")
 
-    statuses = ("pass", "skipped", "fail", "timeout", "empty")
+    statuses = (PASS, SKIPPED, FAIL, TIMEOUT, EMPTY)
     counts = {s: sum(1 for r in results if r[1] == s) for s in statuses}
-    accepted = {"pass"} if args.require_ran else {"pass", "skipped"}
+    accepted = {PASS} if args.require_ran else {PASS, SKIPPED}
     problems = [r for r in results if r[1] not in accepted]
     lines = [
         "## Swift tests, one process each",
