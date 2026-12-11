@@ -446,8 +446,7 @@ public object RcLayoutTree {
           RcLayoutNode.TextInput(
             operation,
             modifiers,
-            optionalContent(container, seenIds, styles)
-              ?: directContent(container, seenIds, styles),
+            textInputContent(operation, container, seenIds, styles),
             canvasOperations(container),
           )
         is RcRowLayout ->
@@ -577,6 +576,37 @@ public object RcLayoutTree {
         "${container.operation::class.simpleName} requires LayoutComponentContent",
       )
 
+  /**
+   * The content wrapper's components and the direct components, in wire order, as AndroidX
+   * `LayoutComponent.inflate` collects them (LayoutComponent.java:252-347 at eea249910d72).
+   */
+  private fun textInputContent(
+    operation: RcTextInputLayout,
+    container: RcLinkedNode.Container,
+    seenIds: MutableSet<Int>,
+    styles: Map<Int, RcTextStyle>,
+  ): RcLayoutNode.Content? {
+    var wrapper: RcLayoutNode.Content? = null
+    val children = mutableListOf<RcLayoutNode>()
+    for (child in container.children.filterIsInstance<RcLinkedNode.Container>()) {
+      when {
+        child.operation is RcLayoutContent -> {
+          if (wrapper != null) {
+            throw RcLayoutException("Component has more than one LayoutComponentContent child")
+          }
+          val content = parse(child, seenIds, styles) as RcLayoutNode.Content
+          wrapper = content
+          children += content.children
+        }
+        child.operation.isLayoutComponent() -> children += parse(child, seenIds, styles)
+      }
+    }
+    return wrapper?.copy(children = children)
+      ?: children
+        .takeIf { it.isNotEmpty() }
+        ?.let { RcLayoutNode.Content(operation.componentId, RcLayoutModifiers(), it, emptyList()) }
+  }
+
   private fun directContent(
     container: RcLinkedNode.Container,
     seenIds: MutableSet<Int>,
@@ -584,7 +614,6 @@ public object RcLayoutTree {
   ): RcLayoutNode.Content? {
     val componentId =
       when (val operation = container.operation) {
-        is RcTextInputLayout -> operation.componentId
         is RcRowLayout -> operation.componentId
         is RcColumnLayout -> operation.componentId
         is RcFlowLayout -> operation.componentId
