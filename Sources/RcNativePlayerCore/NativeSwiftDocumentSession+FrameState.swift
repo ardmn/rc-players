@@ -58,63 +58,47 @@ extension NativeSwiftDocumentSession {
   /// What a walk reads and writes besides the clock and the measured sizes: the value tables, who
   /// owns each value, the host's inputs and the settling scrolls. Copy-on-write tables, so keeping
   /// it costs a table copy only once the session writes.
-  struct WalkState {
-    private var tables: ValueTables
-    private var textOverrides: [Int: String]
-    private var textIDsWrittenSinceFrameStart: Set<Int>
-    private var overriddenFloats: Set<Int>
-    private var overriddenIntegers: Set<Int>
-    private var claimedSystemIDs: Set<Int>
-    private var writtenFloatIDs: Set<Int>
-    private var writtenIntegerAndTextIDs: Set<Int>
-    private var hostTextIDs: Set<Int>
-    private var hostSetColors: Set<Int>
-    private var longOverrides: [Int: Int64]
-    private var floatArrayOverrides: [Int: [Float]]
-    private var hostDensity: Float
-    private var hostFontScale: Float
-    private var requestedTheme: Int
-    private var scrollSettles: NativeSwiftSettlingScrolls
-
-    /// What `session` holds now.
-    init(of session: NativeSwiftDocumentSession) {
-      tables = ValueTables(of: session)
-      textOverrides = session.textOverrides
-      textIDsWrittenSinceFrameStart = session.textIDsWrittenSinceFrameStart
-      overriddenFloats = session.overriddenFloats
-      overriddenIntegers = session.overriddenIntegers
-      claimedSystemIDs = session.claimedSystemIDs
-      writtenFloatIDs = session.writtenFloatIDs
-      writtenIntegerAndTextIDs = session.writtenIntegerAndTextIDs
-      hostTextIDs = session.hostTextIDs
-      hostSetColors = session.hostSetColors
-      longOverrides = session.longOverrides
-      floatArrayOverrides = session.floatArrayOverrides
-      hostDensity = session.hostDensity
-      hostFontScale = session.hostFontScale
-      requestedTheme = session.requestedTheme
-      scrollSettles = session.scrollSettles
-    }
+  struct WalkState: Equatable {
+    var tables: ValueTables
+    /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
+    /// Written only through `overrideText(textID:text:)`.
+    var textOverrides: [Int: String] = [:]
+    /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
+    var textIDsWrittenSinceFrameStart: Set<Int> = []
+    /// Ids whose float expression stops running after an action write (`overriddenFloats`).
+    var overriddenFloats: Set<Int> = []
+    /// Ids whose integer expression stops running after an action write (`overriddenIntegers`).
+    var overriddenIntegers: Set<Int> = []
+    /// System ids the player no longer loads (`RcPlayerState.claimedSystemIds`).
+    var claimedSystemIDs: Set<Int>
+    /// Ids whose float a host or an action wrote, reported by `writtenNamedValues`.
+    var writtenFloatIDs: Set<Int> = []
+    /// Integer and text ids a host or action wrote, as opposed to ones only computations fill.
+    var writtenIntegerAndTextIDs: Set<Int> = []
+    /// The text ids holding a host's string (set by name or by a custom component) and not since
+    /// overwritten by a document action or cleared; their values are the snapshot's `hostStrings`.
+    var hostTextIDs: Set<Int> = []
+    /// Colour ids a host set by name; document writes skip them (`RcPlayerState.colorOverrides`).
+    var hostSetColors: Set<Int> = []
+    /// The longs a host has set by name, over the document's `LongConstant`s.
+    var longOverrides: [Int: Int64] = [:]
+    /// The float arrays a host has set by name, over the lists the document keeps at those ids.
+    var floatArrayOverrides: [Int: [Float]] = [:]
+    var hostDensity: Float = 1
+    var hostFontScale: Float = 1
+    var requestedTheme = NativeSwiftTheme.unspecified
+    /// The scrolls settling after a release.
+    var scrollSettles = NativeSwiftSettlingScrolls()
 
     /// Whether this state holds what `other` holds, texts code unit for code unit. O(1) for
     /// tables sharing storage, O(n) for texts.
     func holdsTheSame(as other: WalkState) -> Bool {
-      let sameTexts = { (texts: [Int: String], otherTexts: [Int: String]) in
-        Self.sameTables(texts, otherTexts, same: NativeSwiftKotlinEquality.sameCodeUnits)
-      }
-      return tables.floats == other.tables.floats && tables.integers == other.tables.integers
-        && tables.colors == other.tables.colors && tables.matrices == other.tables.matrices
-        && sameTexts(tables.texts, other.tables.texts)
-        && sameTexts(textOverrides, other.textOverrides)
-        && textIDsWrittenSinceFrameStart == other.textIDsWrittenSinceFrameStart
-        && overriddenFloats == other.overriddenFloats
-        && overriddenIntegers == other.overriddenIntegers
-        && claimedSystemIDs == other.claimedSystemIDs && writtenFloatIDs == other.writtenFloatIDs
-        && writtenIntegerAndTextIDs == other.writtenIntegerAndTextIDs
-        && hostTextIDs == other.hostTextIDs && hostSetColors == other.hostSetColors
-        && longOverrides == other.longOverrides && floatArrayOverrides == other.floatArrayOverrides
-        && hostDensity == other.hostDensity && hostFontScale == other.hostFontScale
-        && requestedTheme == other.requestedTheme && scrollSettles == other.scrollSettles
+      // Swift's `==` equates canonically equivalent texts; a host's write keeps its code units.
+      self == other
+        && Self.sameTables(
+          tables.texts, other.tables.texts, same: NativeSwiftKotlinEquality.sameCodeUnits)
+        && Self.sameTables(
+          textOverrides, other.textOverrides, same: NativeSwiftKotlinEquality.sameCodeUnits)
     }
 
     /// Whether `table` and `other` hold the same ids with values `same` equates.
@@ -124,30 +108,51 @@ extension NativeSwiftDocumentSession {
       table.count == other.count && table.allSatisfy { same($0.value, other[$0.key]) }
     }
 
-    /// The float this state holds at `valueID`.
-    func float(at valueID: Int) -> Float? { tables.floats[valueID] }
+    /// What this state holds at `valueID`.
+    func slice(at valueID: Int) -> Slice {
+      var state = self
+      var records: [Bool] = []
+      state.forEachRecord { records.append($0.contains(valueID)) }
+      return Slice(
+        values: TableValues(of: valueID, in: tables), textOverride: textOverrides[valueID],
+        longOverride: longOverrides[valueID], floatArrayOverride: floatArrayOverrides[valueID],
+        records: records)
+    }
 
-    /// Whether an action's write holds `valueID`'s float in this state.
-    func isOverriddenFloat(_ valueID: Int) -> Bool { overriddenFloats.contains(valueID) }
+    /// Puts `slice` back at `valueID`, unset where it was unset.
+    mutating func store(_ slice: Slice, at valueID: Int) {
+      slice.values.store(at: valueID, in: &tables)
+      textOverrides[valueID] = slice.textOverride
+      longOverrides[valueID] = slice.longOverride
+      floatArrayOverrides[valueID] = slice.floatArrayOverride
+      var isMember = slice.records.makeIterator()
+      forEachRecord { record in
+        guard let isMember = isMember.next(), record.contains(valueID) != isMember else { return }
 
-    /// Gives `session` this state.
-    func restore(into session: NativeSwiftDocumentSession) {
-      tables.restore(into: session)
-      session.textOverrides = textOverrides
-      session.textIDsWrittenSinceFrameStart = textIDsWrittenSinceFrameStart
-      session.overriddenFloats = overriddenFloats
-      session.overriddenIntegers = overriddenIntegers
-      session.claimedSystemIDs = claimedSystemIDs
-      session.writtenFloatIDs = writtenFloatIDs
-      session.writtenIntegerAndTextIDs = writtenIntegerAndTextIDs
-      session.hostTextIDs = hostTextIDs
-      session.hostSetColors = hostSetColors
-      session.longOverrides = longOverrides
-      session.floatArrayOverrides = floatArrayOverrides
-      session.hostDensity = hostDensity
-      session.hostFontScale = hostFontScale
-      session.requestedTheme = requestedTheme
-      session.scrollSettles = scrollSettles
+        if isMember { record.insert(valueID) } else { record.remove(valueID) }
+      }
+    }
+
+    /// Each id set a `Slice` records membership of, in one order.
+    private mutating func forEachRecord(_ body: (inout Set<Int>) -> Void) {
+      body(&textIDsWrittenSinceFrameStart)
+      body(&overriddenFloats)
+      body(&overriddenIntegers)
+      body(&claimedSystemIDs)
+      body(&writtenFloatIDs)
+      body(&writtenIntegerAndTextIDs)
+      body(&hostTextIDs)
+      body(&hostSetColors)
+    }
+
+    /// What a walk state holds at one id: its values, overrides and membership of each record.
+    struct Slice {
+      let values: TableValues
+      let textOverride: String?
+      let longOverride: Int64?
+      let floatArrayOverride: [Float]?
+      /// Whether the id is in each id set `forEachRecord` visits, in its order.
+      let records: [Bool]
     }
 
     /// This state with what changed from `end` to `current`: a frame's start with the host's
@@ -215,87 +220,40 @@ extension NativeSwiftDocumentSession {
   }
 
   /// What a `RUN_ACTION` run can write (`run`'s value actions through `ValueWrites`): its targets'
-  /// values, override and write records, and the settling scrolls a float write ends.
+  /// slices of the walk state, and the settling scrolls a float write ends.
   struct RunActionWrites {
-    private struct Target {
-      let valueID: Int
-      let values: TableValues
-      let textOverride: String?
-      let isOverriddenFloat: Bool
-      let isOverriddenInteger: Bool
-      let isClaimedSystemID: Bool
-      let isWrittenFloat: Bool
-      let isWrittenIntegerOrText: Bool
-      let isHostText: Bool
-      let isTextWrittenSinceFrameStart: Bool
-    }
-
-    private let targets: [Target]
+    private let targets: [(valueID: Int, slice: WalkState.Slice)]
     private let scrollSettles: NativeSwiftSettlingScrolls
 
-    /// What `step`'s targets in `session` hold now.
-    init(of step: ParsedResolutionStep, in session: NativeSwiftDocumentSession) {
-      var targets: [Target] = []
-      step.forEachOutputID { valueID, _ in
-        targets.append(
-          Target(
-            valueID: valueID, values: TableValues(of: valueID, in: session),
-            textOverride: session.textOverrides[valueID],
-            isOverriddenFloat: session.overriddenFloats.contains(valueID),
-            isOverriddenInteger: session.overriddenIntegers.contains(valueID),
-            isClaimedSystemID: session.claimedSystemIDs.contains(valueID),
-            isWrittenFloat: session.writtenFloatIDs.contains(valueID),
-            isWrittenIntegerOrText: session.writtenIntegerAndTextIDs.contains(valueID),
-            isHostText: session.hostTextIDs.contains(valueID),
-            isTextWrittenSinceFrameStart: session.textIDsWrittenSinceFrameStart.contains(valueID)))
-      }
+    /// What `step`'s targets in `state` hold now.
+    init(of step: ParsedResolutionStep, in state: WalkState) {
+      var targets: [(valueID: Int, slice: WalkState.Slice)] = []
+      step.forEachOutputID { valueID, _ in targets.append((valueID, state.slice(at: valueID))) }
       self.targets = targets
-      scrollSettles = session.scrollSettles
+      scrollSettles = state.scrollSettles
     }
 
-    /// Gives `session` back the captured state.
-    func restore(into session: NativeSwiftDocumentSession) {
-      func restore(_ isMember: Bool, of valueID: Int, in records: inout Set<Int>) {
-        guard records.contains(valueID) != isMember else { return }
-
-        if isMember { records.insert(valueID) } else { records.remove(valueID) }
-      }
-      for target in targets {
-        let valueID = target.valueID
-        target.values.store(at: valueID, in: session)
-        session.textOverrides[valueID] = target.textOverride
-        restore(target.isOverriddenFloat, of: valueID, in: &session.overriddenFloats)
-        restore(target.isOverriddenInteger, of: valueID, in: &session.overriddenIntegers)
-        restore(target.isClaimedSystemID, of: valueID, in: &session.claimedSystemIDs)
-        restore(target.isWrittenFloat, of: valueID, in: &session.writtenFloatIDs)
-        restore(target.isWrittenIntegerOrText, of: valueID, in: &session.writtenIntegerAndTextIDs)
-        restore(target.isHostText, of: valueID, in: &session.hostTextIDs)
-        restore(
-          target.isTextWrittenSinceFrameStart, of: valueID,
-          in: &session.textIDsWrittenSinceFrameStart)
-      }
-      session.scrollSettles = scrollSettles
+    /// Gives `state` back the captured slices.
+    func restore(into state: inout WalkState) {
+      for target in targets { state.store(target.slice, at: target.valueID) }
+      state.scrollSettles = scrollSettles
     }
   }
 
   /// The session's value tables, to tell whether a walk moved a value. A NaN counts as moved.
   struct ValueTables: Equatable {
+    /// Current float value by id (`RcPlayerState.floats`).
     var floats: [Int: Float]
+    /// Current integer value by id (`RcPlayerState.integers`).
     var integers: [Int: Int]
+    /// Current colour by id (`RcPlayerState.colors`).
     var colors: [Int: UInt32]
+    /// Current text by id; each resolution resets it to the document's plus `textOverrides`
+    /// (`RcPlayerState.beginFrame`).
     var texts: [Int: String]
+    /// Each `MatrixExpression` step's 4x4 value, as the last walk evaluated it (Kotlin
+    /// `matrixValues`).
     var matrices: [Int: [Float]]
-
-    init(of session: NativeSwiftDocumentSession) {
-      (floats, integers, colors) = (session.floats, session.integers, session.colors)
-      (texts, matrices) = (session.texts, session.matrixValues)
-    }
-
-    /// Gives `session` these tables.
-    func restore(into session: NativeSwiftDocumentSession) {
-      (session.floats, session.integers, session.colors) = (floats, integers, colors)
-      (session.texts, session.matrixValues) = (texts, matrices)
-    }
   }
 
   /// What one id holds in each of the session's value tables.
@@ -306,22 +264,106 @@ extension NativeSwiftDocumentSession {
     let text: String?
     let matrix: [Float]?
 
-    init(of valueID: Int, in session: NativeSwiftDocumentSession) {
-      float = session.floats[valueID]
-      integer = session.integers[valueID]
-      color = session.colors[valueID]
-      text = session.texts[valueID]
+    init(of valueID: Int, in tables: ValueTables) {
+      float = tables.floats[valueID]
+      integer = tables.integers[valueID]
+      color = tables.colors[valueID]
+      text = tables.texts[valueID]
       // Most documents have no matrix: skip hashing the id for an empty table.
-      matrix = session.matrixValues.isEmpty ? nil : session.matrixValues[valueID]
+      matrix = tables.matrices.isEmpty ? nil : tables.matrices[valueID]
     }
 
     /// Puts these values back at `valueID`, unset where they were unset.
-    func store(at valueID: Int, in session: NativeSwiftDocumentSession) {
-      session.floats[valueID] = float
-      session.integers[valueID] = integer
-      session.colors[valueID] = color
-      session.texts[valueID] = text
-      if matrix != nil || !session.matrixValues.isEmpty { session.matrixValues[valueID] = matrix }
+    func store(at valueID: Int, in tables: inout ValueTables) {
+      tables.floats[valueID] = float
+      tables.integers[valueID] = integer
+      tables.colors[valueID] = color
+      tables.texts[valueID] = text
+      if matrix != nil || !tables.matrices.isEmpty { tables.matrices[valueID] = matrix }
     }
+  }
+}
+
+// The walk state's fields by name, as the session's code reads and writes them.
+extension NativeSwiftDocumentSession {
+  var floats: [Int: Float] {
+    get { walk.tables.floats }
+    _modify { yield &walk.tables.floats }
+  }
+  var integers: [Int: Int] {
+    get { walk.tables.integers }
+    _modify { yield &walk.tables.integers }
+  }
+  var colors: [Int: UInt32] {
+    get { walk.tables.colors }
+    _modify { yield &walk.tables.colors }
+  }
+  var texts: [Int: String] {
+    get { walk.tables.texts }
+    _modify { yield &walk.tables.texts }
+  }
+  var matrixValues: [Int: [Float]] {
+    get { walk.tables.matrices }
+    _modify { yield &walk.tables.matrices }
+  }
+  var textOverrides: [Int: String] {
+    get { walk.textOverrides }
+    _modify { yield &walk.textOverrides }
+  }
+  var textIDsWrittenSinceFrameStart: Set<Int> {
+    get { walk.textIDsWrittenSinceFrameStart }
+    _modify { yield &walk.textIDsWrittenSinceFrameStart }
+  }
+  var overriddenFloats: Set<Int> {
+    get { walk.overriddenFloats }
+    _modify { yield &walk.overriddenFloats }
+  }
+  var overriddenIntegers: Set<Int> {
+    get { walk.overriddenIntegers }
+    _modify { yield &walk.overriddenIntegers }
+  }
+  var claimedSystemIDs: Set<Int> {
+    get { walk.claimedSystemIDs }
+    _modify { yield &walk.claimedSystemIDs }
+  }
+  var writtenFloatIDs: Set<Int> {
+    get { walk.writtenFloatIDs }
+    _modify { yield &walk.writtenFloatIDs }
+  }
+  var writtenIntegerAndTextIDs: Set<Int> {
+    get { walk.writtenIntegerAndTextIDs }
+    _modify { yield &walk.writtenIntegerAndTextIDs }
+  }
+  var hostTextIDs: Set<Int> {
+    get { walk.hostTextIDs }
+    _modify { yield &walk.hostTextIDs }
+  }
+  var hostSetColors: Set<Int> {
+    get { walk.hostSetColors }
+    _modify { yield &walk.hostSetColors }
+  }
+  var longOverrides: [Int: Int64] {
+    get { walk.longOverrides }
+    _modify { yield &walk.longOverrides }
+  }
+  var floatArrayOverrides: [Int: [Float]] {
+    get { walk.floatArrayOverrides }
+    _modify { yield &walk.floatArrayOverrides }
+  }
+  var hostDensity: Float {
+    get { walk.hostDensity }
+    _modify { yield &walk.hostDensity }
+  }
+  var hostFontScale: Float {
+    get { walk.hostFontScale }
+    _modify { yield &walk.hostFontScale }
+  }
+  var requestedTheme: Int {
+    get { walk.requestedTheme }
+    _modify { yield &walk.requestedTheme }
+  }
+  var scrollSettles: NativeSwiftSettlingScrolls {
+    get { walk.scrollSettles }
+    _modify { yield &walk.scrollSettles }
   }
 }

@@ -16,52 +16,17 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   let document: ParsedDocument
   /// What a host may write by name. Immutable, like `document`, so it needs no lock.
   public let namedVariableDeclarations: NativeSwiftNamedVariableDeclarations
-  /// Current text by id; each resolution resets it to the document's plus `textOverrides`
-  /// (`RcPlayerState.beginFrame`). Written by the initialisers, `writeText` and `WalkState`.
-  var texts: [Int: String]
-  /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
-  /// Written only through `overrideText(textID:text:)` and given back by `WalkState`.
-  var textOverrides: [Int: String] = [:]
-  /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
-  var textIDsWrittenSinceFrameStart: Set<Int> = []
-  /// Current float value by id (`RcPlayerState.floats`), written through `storeFloat`/`setInteger`
-  /// and directly by the open seed, `loadSystem`, a named write, a time attribute's clear and
-  /// `loadLayoutFloats`.
+  /// Everything a frame walk reads and writes but the clock and the measured sizes; the
+  /// accessors below give its fields by name.
   // Exclusivity checks off (the lock serialises access; they cost ~10%): never pass it `inout`.
-  @exclusivity(unchecked) var floats: [Int: Float]
-  /// Current integer value by id (`RcPlayerState.integers`).
-  @exclusivity(unchecked) var integers: [Int: Int]
-  /// Ids whose float expression stops running after an action write (`overriddenFloats`).
-  var overriddenFloats: Set<Int> = []
-  /// Ids whose integer expression stops running after an action write (`overriddenIntegers`).
-  var overriddenIntegers: Set<Int> = []
-  /// System ids the player no longer loads (`RcPlayerState.claimedSystemIds`).
-  var claimedSystemIDs: Set<Int>
+  @exclusivity(unchecked) var walk: WalkState
   /// System ids the document itself claims; clearing a named value keeps these claimed.
   let documentClaimedSystemIDs: Set<Int>
-  /// Ids whose float a host or an action wrote, reported by `writtenNamedValues`.
-  var writtenFloatIDs: Set<Int> = []
   /// Ids the document declares as a `FloatConstant`.
   let floatConstantIDs: Set<Int>
-  /// The longs a host has set by name, over the document's `LongConstant`s.
-  var longOverrides: [Int: Int64] = [:]
-  /// The float arrays a host has set by name, over the lists the document keeps at those ids.
-  var floatArrayOverrides: [Int: [Float]] = [:]
-  var hostDensity: Float = 1
-  var hostFontScale: Float = 1
-  var requestedTheme = NativeSwiftTheme.unspecified
-  /// Current colour by id (`RcPlayerState.colors`).
-  var colors: [Int: UInt32]
   /// Numeric values as the document opened; `clearNamedValue` restores them.
   let recordedFloats: [Int: Float]
   let recordedIntegers: [Int: Int]
-  /// Colour ids a host set by name; document writes skip them (`RcPlayerState.colorOverrides`).
-  var hostSetColors: Set<Int> = []
-  /// Integer and text ids a host or action wrote, as opposed to ones only computations fill.
-  var writtenIntegerAndTextIDs: Set<Int> = []
-  /// The text ids holding a host's string (set by name or by a custom component) and not since
-  /// overwritten by a document action or cleared; their values are the snapshot's `hostStrings`.
-  var hostTextIDs: Set<Int> = []
   /// Wall clock of the last resolution, read by animations and time attributes.
   var frameWallClock: NativeSwiftWallClock?
   /// Time of the last resolution, read by animations and time attributes.
@@ -73,9 +38,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var publishedComponentValues: [Float?]
   /// The frame the host shows; only `publish` sets it.
   var acceptedFrame: AcceptedFrame?
-  /// Each `MatrixExpression` step's 4x4 value, as the last walk evaluated it (Kotlin
-  /// `matrixValues`).
-  var matrixValues: [Int: [Float]]
   /// Each `PaintData` step's paint as the frame's paint walk fixed it (AndroidX `mOutArray`).
   var framePaints: [Result<ParsedPaint, any Error>?]
   /// Each draw step's command as the frame's paint walk resolved it at its wire position.
@@ -110,28 +72,27 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private var componentPaintSnapshotVersion: UInt64 = 0
   /// The custom visibility animations playing, by component.
   var visibilityTracker = NativeSwiftVisibilityTracker()
-  /// The scrolls settling after a release; under `stateLock`, like all the session's state.
-  var scrollSettles = NativeSwiftSettlingScrolls()
 
   private init(document: ParsedDocument) {
     self.document = document
     namedVariableDeclarations = NativeSwiftNamedVariableDeclarations(
       variables: document.namedVariables)
-    texts = document.texts
-    colors = document.colors
     publishedComponentValues = Array(repeating: nil, count: document.componentValues.count)
     framePaints = Array(repeating: nil, count: document.paintDataStepCount)
     frameDraws = Array(repeating: nil, count: document.drawStepCount)
-    matrixValues = document.loadedMatrixValues
     let (floats, integers) = Self.initialNumericViews(of: document)
-    (self.floats, self.integers) = (floats, integers)
     (recordedFloats, recordedIntegers) = (floats, integers)
     floatConstantIDs = Set(
       document.numericConstants.compactMap {
         if case .float(let constantID, _) = $0 { constantID } else { nil }
       })
     let claimed = Self.systemIDsClaimed(by: document)
-    (claimedSystemIDs, documentClaimedSystemIDs) = (claimed, claimed)
+    documentClaimedSystemIDs = claimed
+    walk = WalkState(
+      tables: ValueTables(
+        floats: floats, integers: integers, colors: document.colors, texts: document.texts,
+        matrices: document.loadedMatrixValues),
+      claimedSystemIDs: claimed)
     // As `RcPlayerState`'s init: input before the first frame must see the clock and density.
     beginFrame(timeSeconds: 0, wallClock: nil)
     if document.drawsAtRoot { applyDataPass() }
@@ -247,10 +208,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     floatConstantIDs = other.floatConstantIDs
     recordedFloats = other.recordedFloats
     recordedIntegers = other.recordedIntegers
-    (texts, floats, integers, colors) = (other.texts, other.floats, other.integers, other.colors)
-    claimedSystemIDs = other.claimedSystemIDs
+    walk = other.walk
     publishedComponentValues = other.publishedComponentValues
-    matrixValues = other.matrixValues
     (framePaints, frameDraws) = (other.framePaints, other.frameDraws)
     takeState(of: other)
     floatAnimationRuntimes = floatAnimationRuntimes.mapValues { $0.detachedCopy() }
@@ -259,35 +218,17 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// Gives this session `other`'s mutable state, sharing its runtimes; not its frame effects.
   private func takeState(of other: NativeSwiftDocumentSession) {
-    texts = other.texts
-    textOverrides = other.textOverrides
-    textIDsWrittenSinceFrameStart = other.textIDsWrittenSinceFrameStart
-    floats = other.floats
-    integers = other.integers
-    overriddenFloats = other.overriddenFloats
-    overriddenIntegers = other.overriddenIntegers
-    claimedSystemIDs = other.claimedSystemIDs
-    writtenFloatIDs = other.writtenFloatIDs
-    longOverrides = other.longOverrides
-    floatArrayOverrides = other.floatArrayOverrides
-    colors = other.colors
-    hostSetColors = other.hostSetColors
-    writtenIntegerAndTextIDs = other.writtenIntegerAndTextIDs
-    hostTextIDs = other.hostTextIDs
+    walk = other.walk
     frameWallClock = other.frameWallClock
     frameTimeSeconds = other.frameTimeSeconds
     resolvedFrameTime = other.resolvedFrameTime
     publishedComponentValues = other.publishedComponentValues
     acceptedFrame = other.acceptedFrame
-    matrixValues = other.matrixValues
     framePaints = other.framePaints
     frameDraws = other.frameDraws
-    hostDensity = other.hostDensity
-    hostFontScale = other.hostFontScale
     floatAnimationRuntimes = other.floatAnimationRuntimes
     particleSystems = other.particleSystems
     impulseInitialPass = other.impulseInitialPass
-    requestedTheme = other.requestedTheme
     impulsePhases = other.impulsePhases
     lastImpulseFrameTime = other.lastImpulseFrameTime
     lastParticleFrameTime = other.lastParticleFrameTime
@@ -297,7 +238,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     lastWalkMovedAValue = other.lastWalkMovedAValue
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
     visibilityTracker = other.visibilityTracker
-    scrollSettles = other.scrollSettles
   }
 
   /// Makes `candidate`'s state the session's and `frame` the frame its paints and repeats read,
@@ -450,7 +390,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       Self.measuredSize(of: binding, in: measuredComponents)?.bitPattern
         == Self.measuredSize(of: binding, in: accepted.measuredComponents)?.bitPattern
     }
-    return keepsEverySize && WalkState(of: self).holdsTheSame(as: accepted.end)
+    return keepsEverySize && walk.holdsTheSame(as: accepted.end)
   }
 
   /// This session's frame at `timeSeconds`, resolved, with its impulses, effects and snapshot.
@@ -469,7 +409,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     }
     let snapshot = try builtSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
     return AcceptedFrame(
-      timeSeconds: timeSeconds, wallClock: wallClock, start: frame.start, end: WalkState(of: self),
+      timeSeconds: timeSeconds, wallClock: wallClock, start: frame.start, end: walk,
       measuredComponents: measuredComponents, publishedComponentValues: publishedComponentValues,
       particleValues: particleVariableValues(), impulsePhases: impulsePhases, effects: effects,
       snapshot: snapshot)
@@ -554,7 +494,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     guard let accepted = acceptedFrame else { return [:] }
     let shownValues = shownComponentValues(shownComponents, of: accepted)
     let shownValuesMove = shownValues.contains {
-      accepted.end.float(at: $0.valueID)?.bitPattern != $0.size.bitPattern
+      accepted.end.tables.floats[$0.valueID]?.bitPattern != $0.size.bitPattern
     }
     guard shownValuesMove else { return [:] }
 

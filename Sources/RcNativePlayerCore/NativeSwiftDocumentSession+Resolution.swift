@@ -33,14 +33,14 @@ extension NativeSwiftDocumentSession {
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     resolvedFrameTime = nil
     if let repeated {
-      let replayed = repeated.start.replaying(changesFrom: repeated.end, to: WalkState(of: self))
+      let replayed = repeated.start.replaying(changesFrom: repeated.end, to: walk)
       restore(replayed, keepingParticles: repeated.particleValues)
     }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     if !document.componentValuesRetargetAnAnimation {
       storeMeasuredSizes(measuredComponents)
     }
-    let start = WalkState(of: self)
+    let start = walk
     frameActions =
       isFrame ? FrameActions(of: document, producesEffects: repeated == nil) : nil
     defer { frameActions = nil }
@@ -59,7 +59,7 @@ extension NativeSwiftDocumentSession {
     from start: WalkState, measuredComponents: [Int: NativeSwiftMeasuredSize],
     resolveAnimatedValues: Bool, drawing: Bool, advancesParticles: Bool
   ) throws {
-    let valuesBeforeTheWalk = document.readsALaterWrite ? ValueTables(of: self) : nil
+    let valuesBeforeTheWalk = document.readsALaterWrite ? walk.tables : nil
     // A step reading an unmeasured component or a later step's output can divide by zero; it
     // keeps its last value, and the rerun throws if it still fails.
     let bindsComponentValues = !document.componentValues.isEmpty
@@ -79,7 +79,7 @@ extension NativeSwiftDocumentSession {
     if componentValueMoved || stepFailedWaiting || particlesMoved {
       try rewalk(from: start, resolveAnimatedValues: resolveAnimatedValues, drawing: drawing)
     }
-    lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != ValueTables(of: self) } ?? false
+    lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != walk.tables } ?? false
     if resolveAnimatedValues { resolvedFrameTime = frameTimeSeconds }
   }
 
@@ -98,7 +98,7 @@ extension NativeSwiftDocumentSession {
   /// What the particle systems last published to their variables.
   func particleVariableValues() -> [(variableID: Int, values: TableValues)] {
     particleSystems.values.flatMap { system in
-      system.variableIDs.map { ($0, TableValues(of: $0, in: self)) }
+      system.variableIDs.map { ($0, TableValues(of: $0, in: walk.tables)) }
     }
   }
 
@@ -107,8 +107,8 @@ extension NativeSwiftDocumentSession {
   private func restore(
     _ state: WalkState, keepingParticles particles: [(variableID: Int, values: TableValues)]
   ) {
-    state.restore(into: self)
-    for particle in particles { particle.values.store(at: particle.variableID, in: self) }
+    walk = state
+    for particle in particles { particle.values.store(at: particle.variableID, in: &walk.tables) }
   }
 
   /// The settle walk when `settling`, then every step in wire order, canvas reads only when
@@ -189,17 +189,21 @@ extension NativeSwiftDocumentSession {
 
   /// `walk`'s steps through `apply`, each reading the writes it sees in wire order: what runs in
   /// wire order leave once nothing moves.
-  func applySettleWalk(_ walk: ParsedDependencyOrderWalk, apply: (Int) -> Void) {
-    guard !walk.steps.isEmpty else { return }
-    var keptWrites = [TableValues?](repeating: nil, count: walk.slotCount)
-    for step in walk.steps {
-      for (valueID, slot) in step.restoredReads { keptWrites[slot]?.store(at: valueID, in: self) }
+  func applySettleWalk(_ settleWalk: ParsedDependencyOrderWalk, apply: (Int) -> Void) {
+    guard !settleWalk.steps.isEmpty else { return }
+    var keptWrites = [TableValues?](repeating: nil, count: settleWalk.slotCount)
+    for step in settleWalk.steps {
+      for (valueID, slot) in step.restoredReads {
+        keptWrites[slot]?.store(at: valueID, in: &walk.tables)
+      }
       apply(step.index)
       for (valueID, slot) in step.keptWrites {
-        keptWrites[slot] = TableValues(of: valueID, in: self)
+        keptWrites[slot] = TableValues(of: valueID, in: walk.tables)
       }
     }
-    for (valueID, slot) in walk.restoredEnds { keptWrites[slot]?.store(at: valueID, in: self) }
+    for (valueID, slot) in settleWalk.restoredEnds {
+      keptWrites[slot]?.store(at: valueID, in: &walk.tables)
+    }
   }
 
   /// Called after any write the steps read (host, action, theme, density): both caches are stale.
@@ -345,8 +349,8 @@ extension NativeSwiftDocumentSession {
   ) throws {
     guard let frameActions else { return }
     let writesOfFinishedRun = frameActions.writesBeforeFirstRun[index]
-    let before = writesOfFinishedRun ?? RunActionWrites(of: step, in: self)
-    if writesOfFinishedRun != nil { before.restore(into: self) }
+    let before = writesOfFinishedRun ?? RunActionWrites(of: step, in: walk)
+    if writesOfFinishedRun != nil { before.restore(into: &walk) }
     let emitsEffects = frameActions.producesEffects && !frameActions.isSettling
     do {
       let events = try run(
@@ -354,7 +358,7 @@ extension NativeSwiftDocumentSession {
       if emitsEffects { self.frameActions?.effects += events }
       if writesOfFinishedRun == nil { self.frameActions?.writesBeforeFirstRun[index] = before }
     } catch {
-      before.restore(into: self)
+      before.restore(into: &walk)
       throw error
     }
   }
@@ -488,7 +492,7 @@ extension NativeSwiftDocumentSession {
   ) -> [(valueID: Int, size: Float)] {
     zip(document.componentValues, accepted.publishedComponentValues).compactMap {
       binding, published in
-      guard !accepted.start.isOverriddenFloat(binding.valueID) else { return nil }
+      guard !accepted.start.overriddenFloats.contains(binding.valueID) else { return nil }
 
       let shownSize = Self.measuredSize(of: binding, in: shownComponents)
       return (shownSize ?? published).map { (binding.valueID, $0) }
