@@ -235,18 +235,6 @@
     case input
   }
 
-  struct NativePendingInput {
-    let input: NativePlayerEngine.Input
-    /// Receives the document's answer; nil for a gesture nobody awaits.
-    let reply: ((RemoteComposeNativeInputAdmission) -> Void)?
-    /// For a write through `submit`, from the host that seeds reopens (`namedValueSeed`): which
-    /// of that host's writes to the name it is (`hostWriteCounts`). Nil for a `set*` call or a
-    /// gesture.
-    var hostWrite: UInt64?
-    /// How many times text editing had been turned off when this input was queued.
-    var textEditingRevision: UInt64 = 0
-  }
-
   private struct NativeFrameRequest {
     let time: TimeInterval
     let wallClock: NativeSwiftWallClock?
@@ -275,7 +263,7 @@
   private final class NativePlayerPresentation {
     let engine: NativePlayerEngine
     let resources: NativeResourceStore
-    var inputs = NativeBoundedQueue<NativePendingInput>(capacity: nativePlayerInputCapacity)
+    var inputs = NativeInputQueue(capacity: nativePlayerInputCapacity)
     var activity = NativePumpActivity.idle
     /// A frame `renderFrame(at:)` accepted; the pump starts it as soon as it is free.
     var pendingFrame: NativeFrameRequest?
@@ -314,15 +302,10 @@
     /// Whether a move to the background must reopen the bytes: input other than a scroll layout is
     /// queued or applying. The document view offers a dropped scroll layout again on activation.
     var needsReopenAfterBackground: Bool {
-      (activity == .input && !isApplyingScrollLayout)
-        || inputs.contains { !$0.input.isScrollLayout }
+      (activity == .input && !isApplyingScrollLayout) || inputs.holdsInputOtherThanScrollLayout
     }
-    /// Whether queued input will install a frame of its own. A scroll layout may bring none, and a
-    /// text draft may be refused or dropped, so a frame queued behind only those is installed
-    /// rather than skipped.
-    var queuesInputThatInstallsAFrame: Bool {
-      inputs.contains { !$0.input.isScrollLayout && !$0.input.isTextInput }
-    }
+    /// Whether queued input will install a frame of its own; see `NativeInputQueue`.
+    var queuesInputThatInstallsAFrame: Bool { inputs.holdsInputThatInstallsAFrame }
     /// Whether the input being applied is a scroll layout.
     var isApplyingScrollLayout = false
 
@@ -1340,43 +1323,18 @@
         reply?(isOpeningDocument ? .deferred : .refused)
         return false
       }
-      guard isSceneActive else {
-        reply?(.deferred)
-        return false
-      }
-      var replacedDraft: NativePendingInput?
-      // A draft is never deferred for room. One editor is open at a time and its drafts merge at
-      // the tail, so the queue holds at most one input beyond its capacity.
-      let queued = presentation.inputs.append(
-        NativePendingInput(
-          input: input, reply: reply, hostWrite: hostWrite,
-          textEditingRevision: textEditingRevision),
-        exceedingCapacity: input.isTextInput
-      ) { last, next in
-        if next.input.replacesDraft(last.input) {
-          replacedDraft = last
-          return next
-        }
-        return Self.coalescedScrollLayouts(last, next)
-      }
-      guard queued else {
+      guard isSceneActive,
+        case .queued(let replacedDraft) = presentation.inputs.append(
+          NativePendingInput(
+            input: input, reply: reply, hostWrite: hostWrite,
+            textEditingRevision: textEditingRevision))
+      else {
         reply?(.deferred)
         return false
       }
       replacedDraft?.reply?(.deferred)
       startPump(for: presentation)
       return true
-    }
-
-    /// `earlier` and `later` as one queued input when both are scroll layouts, which nobody
-    /// awaits: the engine then loads them in order with at most one resolve.
-    private static func coalescedScrollLayouts(
-      _ earlier: NativePendingInput, _ later: NativePendingInput
-    ) -> NativePendingInput? {
-      guard earlier.reply == nil, later.reply == nil,
-        let input = earlier.input.coalescing(later.input)
-      else { return nil }
-      return NativePendingInput(input: input, reply: nil, hostWrite: nil)
     }
 
     private func startPump(for presentation: NativePlayerPresentation) {
@@ -1406,10 +1364,9 @@
           // The queue has room for one more input: wake one write waiting for it, not every one,
           // or `n` waiting writes would cost about `n²/2` offers. Once it is empty, wake them all,
           // so a woken write that gave up instead cannot leave the others waiting.
-          // A draft queued past the capacity can leave it full: then there is no room to offer.
           if presentation.inputs.isEmpty {
             inputAvailability.signal()
-          } else if presentation.inputs.count < presentation.inputs.capacity {
+          } else if presentation.inputs.hasRoom {
             inputAvailability.signalOne()
           }
           await applyInput(pending, to: presentation, generation: generation)
@@ -1588,7 +1545,7 @@
       do {
         let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
         guard let frame = update.frame,
-          !supersededByQueuedInput || Self.judgesItsOwnFrame(input)
+          !supersededByQueuedInput || NativeInputQueue.judgesItsOwnFrame(input)
         else {
           // No frame (a scroll layout the screen already shows), or a queued input will install
           // its own: deliver the events without building this frame.
@@ -1634,15 +1591,6 @@
         return false
       }
       return presentation.engine.declarations.accepts(.float(0), for: name)
-    }
-
-    /// Whether `input`'s frame is judged even when queued input will install a later one: a
-    /// refused named write or draft is undone, so it must be the one refused.
-    private static func judgesItsOwnFrame(_ input: NativePlayerEngine.Input) -> Bool {
-      switch input {
-      case .setNamed, .clearNamed, .textInput: true
-      default: false
-      }
     }
 
     private func dispatch(_ events: [RemoteComposeNativePlayerEvent], generation: UInt64) {
