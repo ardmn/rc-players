@@ -71,11 +71,11 @@ pub(super) fn in_weighted_slot(
     };
 
     // The slot's own axis is the stack's cross axis: it aligns the child there and stretches it
-    // along the stack.
+    // along the stack. A zero minimum lets the share win over the child's content, as in AndroidX.
     let slot = if horizontal {
-        div().flex().flex_col()
+        div().flex().flex_col().min_w(px(0.0))
     } else {
-        div().flex().flex_row()
+        div().flex().flex_row().min_h(px(0.0))
     };
     apply_main_axis_alignment(slot, cross_pos)
         .self_stretch()
