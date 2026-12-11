@@ -6,7 +6,9 @@ import Testing
 /// `Mirror` label and each offset is `MemoryLayout.offset(of:)` of the same stored property.
 @Suite struct RemoteStructLayoutTests {
   @Test func emptyStructHasNoFields() {
-    #expect(RemoteStructLayout(of: EmptyStruct.self) == .fields([]))
+    let layout = RemoteStructLayout(of: EmptyStruct.self)
+
+    #expect(layout.storedFields.map(\.isEmpty) == true)
   }
 
   @Test func genericStructFieldsFollowTheirArgument() {
@@ -51,8 +53,8 @@ import Testing
   }
 
   @Test func classesAndEnumsAreNotStructs() {
-    #expect(RemoteStructLayout(of: ReferenceType.self) == .notAStruct)
-    #expect(RemoteStructLayout(of: PaddingModifier?.self) == .notAStruct)
+    #expect(RemoteStructLayout(of: ReferenceType.self).isNotAStruct)
+    #expect(RemoteStructLayout(of: Optional<PaddingModifier>.self).isNotAStruct)
   }
 
   /// Expects the metadata's (name, offset) pairs to be `value`'s `Mirror` labels with the offsets
@@ -75,6 +77,10 @@ import Testing
 extension RemoteStructLayout {
   fileprivate var storedFields: [RemoteStoredField]? {
     if case .fields(let fields) = self { fields } else { nil }
+  }
+
+  fileprivate var isNotAStruct: Bool {
+    if case .notAStruct = self { true } else { false }
   }
 }
 

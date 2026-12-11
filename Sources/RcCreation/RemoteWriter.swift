@@ -525,17 +525,23 @@ package final class RemoteWriter {
     }
   }
 
+  /// Writes the `body` of a copy of `view` that holds this insertion's ``RemoteState`` slots.
   private func writeBody(of view: some RemoteView) throws(RemoteEncodingError) {
-    let installed = try installStates(of: view)
-    defer { installed.forEach(stateInstallations.pop) }
-    try write(view.body)
+    var installed = view
+    try installStates(in: &installed)
+    if let forwarding = installed as? any RemoteStateForwarding {
+      try writeForwardedBody(of: forwarding)
+    } else {
+      try write(installed.body)
+    }
   }
 
-  /// The slots of the views being written, which their ``RemoteState`` properties read.
-  let stateInstallations = RemoteStateInstallations()
+  private func writeForwardedBody(of view: some RemoteStateForwarding) throws(RemoteEncodingError) {
+    try write(try view.body(installingStatesWith: self))
+  }
 
-  /// View types found to hold no ``RemoteState``, so their later insertions skip reflection.
-  var statelessViewTypes: Set<ObjectIdentifier> = []
+  /// The ``RemoteState`` fields of each view type written so far.
+  var stateFieldsByType: [ObjectIdentifier: [RemoteStoredField]] = [:]
 
   /// Runs `body` with `modifier` applied to the next built-in view it writes.
   func withModifier(
@@ -550,7 +556,7 @@ package final class RemoteWriter {
   func writeRoot(_ content: any RemoteView) throws(RemoteEncodingError) {
     emit(.rootLayout(RootLayout(componentId: newComponentID())))
     parents.append(.root)
-    try withStateInstallations { () throws(RemoteEncodingError) in try write(content) }
+    try write(content)
     parents.removeLast()
     emit(.containerEnd(ContainerEnd()))
   }

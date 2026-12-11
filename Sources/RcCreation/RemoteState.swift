@@ -15,22 +15,25 @@ import RcWireOperations
 /// }
 /// ```
 ///
-/// Each insertion of a view gets its own storage, as in SwiftUI. Read the value in a remote
-/// condition or expression; pass `$isOn` to ``RemoteAction``s, a toggle or a child's binding.
+/// Each insertion of a struct view or modifier gets its own storage per property, as in SwiftUI;
+/// a class or enum holds none. Read the value in a remote condition or expression; pass `$isOn` to
+/// ``RemoteAction``s, a toggle or a child's binding.
 ///
 /// The storage has no name, so hosts cannot see it: share host values through ``RemoteVariable``.
 @propertyWrapper
 public struct RemoteState<Value: RemoteSlotValue>: Sendable {
   let storage: RemoteStateStorage
-  private let read: @Sendable (RemoteStateSlot) -> Value
+  private let read: @Sendable (RemoteStateStorage) -> Value
 
-  private init(storage: RemoteStateStorage, read: @escaping @Sendable (RemoteStateSlot) -> Value) {
+  private init(
+    storage: RemoteStateStorage, read: @escaping @Sendable (RemoteStateStorage) -> Value
+  ) {
     self.storage = storage
     self.read = read
   }
 
   /// The value at this view's insertion, as the player reads it.
-  public var wrappedValue: Value { read(RemoteStateInstallations.current?.slot(for: storage)) }
+  public var wrappedValue: Value { read(storage) }
 
   /// A binding to this view's storage, to pass to a control or a child view.
   public var projectedValue: RemoteBinding<Value> { RemoteBinding(ownerValue: wrappedValue) }
@@ -40,9 +43,7 @@ extension RemoteState where Value == RemoteBool {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var isOn = false`.
   public init(wrappedValue: RemoteBool, fileID: String = #fileID, line: Int = #line) {
     let storage = RemoteStateStorage(.init(wrappedValue.int), declaredAt: "\(fileID):\(line)")
-    self.init(storage: storage) { slot in
-      RemoteBool(int: RemoteInt(node: RemoteInt.Node(slot, of: storage)))
-    }
+    self.init(storage: storage) { installed in RemoteBool(int: RemoteInt(node: .init(installed))) }
   }
 
   public init(initialValue: RemoteBool, fileID: String = #fileID, line: Int = #line) {
@@ -54,7 +55,7 @@ extension RemoteState where Value == RemoteInt {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var count = 0`.
   public init(wrappedValue: RemoteInt, fileID: String = #fileID, line: Int = #line) {
     let storage = RemoteStateStorage(.init(wrappedValue), declaredAt: "\(fileID):\(line)")
-    self.init(storage: storage) { slot in RemoteInt(node: RemoteInt.Node(slot, of: storage)) }
+    self.init(storage: storage) { installed in RemoteInt(node: .init(installed)) }
   }
 
   public init(initialValue: RemoteInt, fileID: String = #fileID, line: Int = #line) {
@@ -72,7 +73,7 @@ extension RemoteState where Value == RemoteFloat {
     let initial: RemoteStateStorage.Initial =
       wrappedValue.constant.map { .float($0) } ?? .notConstant
     let storage = RemoteStateStorage(initial, declaredAt: "\(fileID):\(line)")
-    self.init(storage: storage) { slot in RemoteFloat(node: RemoteFloat.Node(slot, of: storage)) }
+    self.init(storage: storage) { installed in RemoteFloat(node: .init(installed)) }
   }
 
   @_disfavoredOverload
@@ -87,9 +88,7 @@ extension RemoteState where Value == RemoteString {
     let initial: RemoteStateStorage.Initial =
       if case .constant(let text) = wrappedValue.node { .string(text) } else { .notConstant }
     let storage = RemoteStateStorage(initial, declaredAt: "\(fileID):\(line)")
-    self.init(storage: storage) { slot in
-      RemoteString(node: RemoteString.Node(slot, of: storage))
-    }
+    self.init(storage: storage) { installed in RemoteString(node: .init(installed)) }
   }
 
   public init(initialValue: RemoteString, fileID: String = #fileID, line: Int = #line) {
@@ -186,8 +185,8 @@ extension RemoteInt: RemoteSlotValue {}
 extension RemoteFloat: RemoteSlotValue {}
 extension RemoteString: RemoteSlotValue {}
 
-/// One ``RemoteState`` property's identity and initial value. Copies of a view share it; the writer
-/// gives each insertion that holds it a slot of its own.
+/// One ``RemoteState`` property's initial value and, in the copy of a view being written, the slot
+/// of that insertion. It is ``RemoteState``'s first stored property, which the writer replaces.
 final class RemoteStateStorage: Sendable {
   /// The value each slot starts with, in the kind of wire constant it needs.
   enum Initial: Sendable {
@@ -206,128 +205,99 @@ final class RemoteStateStorage: Sendable {
   let initial: Initial
   /// Where the property is declared, `file:line`, for errors about it.
   let declaredAt: String
+  /// The slot's wire id, or `nil` where no insertion of the view is being written: a read outside
+  /// `body`, or while a stack looks ahead for flexible children.
+  let slot: Int32?
 
-  init(_ initial: Initial, declaredAt: String) {
+  init(_ initial: Initial, declaredAt: String, slot: Int32? = nil) {
     self.initial = initial
     self.declaredAt = declaredAt
-  }
-}
-
-/// The slot a read resolved to: its wire id, or `nil` when no insertion of the view is being
-/// written (a read outside `body`, or while a stack looks ahead for flexible children).
-typealias RemoteStateSlot = Int32?
-
-/// The slots of the views being written, innermost insertion last for each storage.
-///
-/// Confined to the thread that encodes one document: bound for the duration of
-/// ``RemoteWriter/writeRoot(_:)`` and read only by the views that writer evaluates.
-final class RemoteStateInstallations: @unchecked Sendable {
-  @TaskLocal static var current: RemoteStateInstallations?
-
-  private var slots: [ObjectIdentifier: [Int32]] = [:]
-
-  func slot(for storage: RemoteStateStorage) -> Int32? {
-    slots[ObjectIdentifier(storage)]?.last
-  }
-
-  func push(_ slot: Int32, for storage: RemoteStateStorage) {
-    slots[ObjectIdentifier(storage), default: []].append(slot)
-  }
-
-  func pop(_ storage: RemoteStateStorage) {
-    let key = ObjectIdentifier(storage)
-    slots[key]?.removeLast()
-    if slots[key]?.isEmpty == true { slots[key] = nil }
+    self.slot = slot
   }
 }
 
 extension RemoteWriter {
-  /// Gives each ``RemoteState`` that `view` holds a slot for this insertion, as SwiftUI installs a
-  /// view's state where it is inserted: a new data id holding the initial value.
-  func installStates(of view: some RemoteView) throws(RemoteEncodingError)
-    -> [RemoteStateStorage]
-  {
-    // Keyed by the view's own type: a forwarding view's type names its owner's type too.
-    let viewType = ObjectIdentifier(type(of: view))
-    if statelessViewTypes.contains(viewType) { return [] }
-    let owner: Any = (view as? any RemoteStateForwarding)?.forwardedStateOwner ?? view
-    let mirror = Mirror(reflecting: owner)
-    // Only a stored `RemoteState` is installed: `as?` alone also opens an optional, and then
-    // whether a type holds state would depend on its value.
-    let properties = mirror.children.compactMap { child in
-      type(of: child.value) is any RemoteStateInstallable.Type
-        ? (child.value as? any RemoteStateInstallable).map { (child.label, $0.installableStorage) }
-        : nil
+  /// Gives each ``RemoteState`` stored in `owner` a new slot for this insertion, as SwiftUI installs
+  /// a view's state: each field gets storage of its own, found by its offset, so two fields holding
+  /// copies of one wrapper stay two states.
+  func installStates<Owner>(in owner: inout Owner) throws(RemoteEncodingError) {
+    let fields = try stateFields(of: Owner.self)
+    if fields.isEmpty { return }
+    let storages = withUnsafeBytes(of: &owner) { bytes in
+      fields.map { bytes.load(fromByteOffset: $0.offset, as: RemoteStateStorage.self) }
     }
-    // An enum's cases hold different properties, so one stateless value says nothing of its type.
-    if properties.isEmpty, mirror.displayStyle != .enum { statelessViewTypes.insert(viewType) }
-    // Every initial value is checked before any slot is pushed, so a refusal leaves no slot pushed.
-    let slotIDs = try properties.map { (label, storage) throws(RemoteEncodingError) in
-      let slotID = newDataID()
-      switch storage.initial {
-      case .integer(let integer):
-        declare(.integerConstant(IntegerConstant(id: slotID, value: try Self.int32(integer))))
-      case .float(let float):
-        declare(.floatConstant(FloatConstant(id: slotID, value: try Self.finite(float))))
-      case .string(let text):
-        declare(.textData(TextData(textId: slotID, text: text)))
-      case .notConstant:
-        // The wrapper's stored property is `_name`; the error names the declared `name`.
-        let name = label.map { String($0.drop { $0 == "_" }) } ?? "?"
-        throw RemoteEncodingError.nonConstantInitialState(property: "\(type(of: owner)).\(name)")
-      }
-      return slotID
+    // Every initial value is checked before any field is written, so a refusal changes nothing.
+    let installed = try zip(fields, storages).map {
+      (field, storage) throws(RemoteEncodingError) in
+      RemoteStateStorage(
+        storage.initial, declaredAt: storage.declaredAt,
+        slot: try declareSlot(storage.initial, property: "\(Owner.self).\(field.name.dropFirst())"))
     }
-    for ((_, storage), slotID) in zip(properties, slotIDs) {
-      stateInstallations.push(slotID, for: storage)
-    }
-    return properties.map(\.1)
-  }
-
-  /// Runs `body` with this writer's slots visible to the ``RemoteState`` reads it evaluates.
-  func withStateInstallations(_ body: () throws(RemoteEncodingError) -> Void)
-    throws(RemoteEncodingError)
-  {
-    let result = RemoteStateInstallations.$current.withValue(stateInstallations) {
-      () -> Result<Void, RemoteEncodingError> in
-      do throws(RemoteEncodingError) {
-        return .success(try body())
-      } catch {
-        return .failure(error)
+    withUnsafeMutableBytes(of: &owner) { bytes in
+      guard let base = bytes.baseAddress else { return }
+      for (field, storage) in zip(fields, installed) {
+        (base + field.offset).assumingMemoryBound(to: RemoteStateStorage.self).pointee = storage
       }
     }
-    try result.get()
   }
-}
 
-/// A stored property the writer installs before evaluating its view's `body`.
-protocol RemoteStateInstallable {
-  var installableStorage: RemoteStateStorage { get }
-}
+  /// The ``RemoteState`` fields of `type`, read once per type from its metadata.
+  private func stateFields(of type: Any.Type) throws(RemoteEncodingError) -> [RemoteStoredField] {
+    let key = ObjectIdentifier(type)
+    if let cached = stateFieldsByType[key] { return cached }
+    let fields: [RemoteStoredField]
+    switch RemoteStructLayout(of: type) {
+    case .notAStruct: fields = []
+    case .withoutFieldMetadata:
+      throw RemoteEncodingError.viewWithoutFieldMetadata(type: "\(type)")
+    case .fields(let stored): fields = stored.filter(\.isRemoteState)
+    }
+    stateFieldsByType[key] = fields
+    return fields
+  }
 
-extension RemoteState: RemoteStateInstallable {
-  var installableStorage: RemoteStateStorage { storage }
+  /// A new slot holding `initial`; `property` names the declaration (`Type.name`) in an error.
+  private func declareSlot(_ initial: RemoteStateStorage.Initial, property: String)
+    throws(RemoteEncodingError) -> Int32
+  {
+    let slotID = newDataID()
+    switch initial {
+    case .integer(let integer):
+      declare(.integerConstant(IntegerConstant(id: slotID, value: try Self.int32(integer))))
+    case .float(let float):
+      declare(.floatConstant(FloatConstant(id: slotID, value: try Self.finite(float))))
+    case .string(let text):
+      declare(.textData(TextData(textId: slotID, text: text)))
+    case .notConstant:
+      throw RemoteEncodingError.nonConstantInitialState(property: property)
+    }
+    return slotID
+  }
 }
 
 /// A view whose `body` also reads state owned by another value it holds: a modifier's.
-protocol RemoteStateForwarding {
-  var forwardedStateOwner: any Sendable { get }
+protocol RemoteStateForwarding: RemoteView {
+  /// `body`, with the held owner's state installed for this insertion.
+  func body(installingStatesWith writer: RemoteWriter) throws(RemoteEncodingError) -> Body
 }
 
 extension RemoteInt.Node {
-  init(_ slot: RemoteStateSlot, of storage: RemoteStateStorage) {
-    self = slot.map { .declared($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
+  /// A read of `storage`: its slot, or a refusal naming the declaration.
+  init(_ storage: RemoteStateStorage) {
+    self = storage.slot.map { .declared($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
   }
 }
 
 extension RemoteFloat.Node {
-  init(_ slot: RemoteStateSlot, of storage: RemoteStateStorage) {
-    self = slot.map { .declared($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
+  /// A read of `storage`: its slot, or a refusal naming the declaration.
+  init(_ storage: RemoteStateStorage) {
+    self = storage.slot.map { .declared($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
   }
 }
 
 extension RemoteString.Node {
-  init(_ slot: RemoteStateSlot, of storage: RemoteStateStorage) {
-    self = slot.map { .declared($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
+  /// A read of `storage`: its slot, or a refusal naming the declaration.
+  init(_ storage: RemoteStateStorage) {
+    self = storage.slot.map { .declared($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
   }
 }

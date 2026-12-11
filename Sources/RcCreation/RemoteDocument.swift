@@ -44,6 +44,9 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// A ``RemoteState`` property, named `Type.property`, started from a value the player computes; a
   /// slot starts from a constant.
   case nonConstantInitialState(property: String)
+  /// A view type, named here, has stored properties but no field metadata (built with reflection
+  /// metadata disabled), so its ``RemoteState``s cannot be found.
+  case viewWithoutFieldMetadata(type: String)
   /// The bindings refused an operation.
   case wire(WireError)
 }

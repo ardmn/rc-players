@@ -48,7 +48,12 @@ public struct RemoteModifiedByViewModifier<Content: RemoteView, Modifier: Remote
 }
 
 extension RemoteModifiedByViewModifier: RemoteStateForwarding {
-  var forwardedStateOwner: any Sendable { modifier }
+  func body(installingStatesWith writer: RemoteWriter) throws(RemoteEncodingError) -> Modifier.Body
+  {
+    var installed = modifier
+    try writer.installStates(in: &installed)
+    return installed.body(content: RemoteViewModifierContent(view: content))
+  }
 }
 
 extension RemoteView {
