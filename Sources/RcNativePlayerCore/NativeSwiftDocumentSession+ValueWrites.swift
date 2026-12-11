@@ -108,6 +108,37 @@ extension NativeSwiftDocumentSession.WalkState {
     tables.integers.removeValue(forKey: id)
   }
 
+  /// `RcPlayerState.setNamedValue`: holds until the document writes it; claims a system id.
+  mutating func storeHostValue(_ value: NativeSwiftNamedValue, at variableID: Int) {
+    switch value {
+    case .float(let float):
+      setFloat(variableID, float)
+      writtenFloatIDs.insert(variableID)
+    case .text(let text):
+      setText(variableID, text)
+      hostTextIDs.insert(variableID)
+    case .color(let argb):
+      tables.colors[variableID] = argb
+      hostSetColors.insert(variableID)
+    case .integer(let integer, let carriedFloat):
+      writtenIntegerAndTextIDs.insert(variableID)
+      claimIfSystem(variableID)
+      if let carriedFloat {
+        // A carried value restores both views exactly as the previous session left them.
+        endSettleOnFloatOverride(of: variableID, value: carriedFloat)
+        tables.integers[variableID] = integer
+        tables.floats[variableID] = carriedFloat
+        writtenFloatIDs.insert(variableID)
+      } else if setInteger(variableID, integer) {
+        writtenFloatIDs.remove(variableID)
+      }
+    case .long(let long):
+      longOverrides[variableID] = long
+    case .floatArray(let array):
+      floatArrayOverrides[variableID] = array
+    }
+  }
+
   /// A layout's `updateFloat` of each variable: both numeric views, not a host write, so a host
   /// override still wins. Returns whether anything was loaded.
   mutating func loadLayoutFloats(_ valuesByVariable: [Int: Float]) -> Bool {
@@ -243,5 +274,70 @@ extension NativeSwiftDocumentSession {
     case minutes: secondsPerMinute
     default: secondsPerHour
     }
+  }
+}
+
+// A host's writes between frames, as data applied alike to the live state and the repeat start.
+extension NativeSwiftDocumentSession {
+  /// One write a host (or a host-driven action) makes between frames.
+  enum HostWrite {
+    /// A host's value by name or id (`RcPlayerState.setNamedValue`).
+    case value(NativeSwiftNamedValue, at: Int)
+    /// An action's float write: the id's expression stops running (`overrideFloat`).
+    case actionFloat(Float, at: Int)
+    /// An action's integer write: the id's expression stops running (`overrideInteger`).
+    case actionInteger(Int, at: Int)
+    /// An action's text write: the id is no longer the host's, even when it copies a host string.
+    case actionText(String, at: Int)
+    /// Gives a named variable back the document's value (`clearNamedValue`).
+    case clear(ParsedNamedVariable)
+    case theme(Int)
+    /// The playback density and font scale; a non-finite or non-positive one is ignored.
+    case density(Float, fontScale: Float)
+    case firstPaint(TimeInterval)
+    case visibilityAnimations(enabled: Bool)
+    /// A layout's measured scroll extents (`updateFloat`), under any host override.
+    case layoutFloats([Int: Float])
+    /// The scroll settles, and the positions a settle, a catch or a layout moved.
+    case scroll(settles: NativeSwiftSettlingScrolls, positions: [Int: Float])
+  }
+
+  /// Applies `write` to `target`; returns false for a `clear` of a type no host writes or an
+  /// empty `layoutFloats`. Reads only the session's constants, so `target` may be `state`.
+  @discardableResult
+  func apply(_ write: HostWrite, to target: inout FrameState) -> Bool {
+    switch write {
+    case .value(let value, let valueID): target.walk.storeHostValue(value, at: valueID)
+    case .actionFloat(let value, let valueID): target.walk.overrideFloat(valueID, value)
+    case .actionInteger(let value, let valueID):
+      target.walk.overrideInteger(
+        valueID, value, isFloatConstant: floatConstantIDs.contains(valueID))
+    case .actionText(let text, let textID):
+      target.walk.setText(textID, text)
+      target.walk.hostTextIDs.remove(textID)
+    case .clear(let variable): return clear(variable, in: &target.walk)
+    case .theme(let theme): target.walk.requestedTheme = theme
+    case .density(let density, let fontScale):
+      if density.isFinite, density > 0 { target.walk.hostDensity = density }
+      if fontScale.isFinite, fontScale > 0 { target.walk.hostFontScale = fontScale }
+      // Published now (`RcPlayerState.setHostDensity`) so input before the next frame sees it.
+      target.walk.loadHostDensity()
+    case .firstPaint(let seconds): target.firstPaintSeconds = seconds
+    case .visibilityAnimations(let enabled): target.visibilityTracker.animationsEnabled = enabled
+    case .layoutFloats(let floatsByID): return target.walk.loadLayoutFloats(floatsByID)
+    case .scroll(let settles, let positions):
+      target.walk.scrollSettles = settles
+      _ = target.walk.loadLayoutFloats(positions)
+    }
+    return true
+  }
+
+  /// Applies `write` to the live state and to the state a repeat of the accepted instant starts
+  /// from, so the repeat shows it as the next frame would; returns what the live state's gave.
+  @discardableResult
+  func writeAsHost(_ write: HostWrite) -> Bool {
+    let applied = apply(write, to: &state)
+    history.hostWrite { apply(write, to: &$0) }
+    return applied
   }
 }

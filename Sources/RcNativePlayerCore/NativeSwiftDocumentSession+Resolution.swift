@@ -215,25 +215,6 @@ extension NativeSwiftDocumentSession {
     state.resolvedFrameTime = nil
   }
 
-  /// Runs `write`, a host's write between frames, on the live state and then on the state a repeat
-  /// of the accepted instant starts from, so the repeat shows it as the next frame would. `write`
-  /// stores values it was given; the live state's result is returned.
-  @discardableResult
-  func writeAsHost<Written>(_ write: () -> Written) -> Written {
-    let written = write()
-    writeToRepeatStart { _ = write() }
-    return written
-  }
-
-  /// Runs `write` on the state a repeat of the accepted instant starts from, if there is one.
-  func writeToRepeatStart(_ write: () -> Void) {
-    history.hostWrite { repeatStart in
-      swap(&state, &repeatStart)
-      write()
-      swap(&state, &repeatStart)
-    }
-  }
-
   /// For a conformance read: reuses the last wall clock and measurements so the read does not
   /// disturb the document; a throw leaves the session as it was.
   func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {

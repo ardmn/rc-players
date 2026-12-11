@@ -21,8 +21,9 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     let layoutWrites = scrollExtentWrites { measured[$0] }
-    guard state.walk.loadLayoutFloats(layoutWrites) else { return false }
-    writeScrollToRepeatStart(positions: layoutWrites)
+    guard !layoutWrites.isEmpty else { return false }
+
+    writeAsHost(.scroll(settles: state.walk.scrollSettles, positions: layoutWrites))
     invalidateResolution()
     return true
   }
@@ -41,8 +42,7 @@ extension NativeSwiftDocumentSession {
         of: positionID, at: timeSeconds, resolveRangeBound: valueWithoutFrame)
     else { return nil }
 
-    state.walk.writeFloatViews(variableID: positionID, value: caughtPosition)
-    writeScrollToRepeatStart(positions: [positionID: caughtPosition])
+    writeAsHost(.scroll(settles: state.walk.scrollSettles, positions: [positionID: caughtPosition]))
     invalidateResolution()
     return caughtPosition
   }
@@ -72,9 +72,8 @@ extension NativeSwiftDocumentSession {
     // A release ends the scroll's earlier settle even when it starts none, as `touchDown` would.
     state.walk.scrollSettles.end(of: touchExpression.positionID)
     let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
-    let loadedLayout = state.walk.loadLayoutFloats(layoutWrites)
-    writeScrollToRepeatStart(positions: layoutWrites)
-    if loadedLayout { invalidateResolution() }
+    writeAsHost(.scroll(settles: state.walk.scrollSettles, positions: layoutWrites))
+    if !layoutWrites.isEmpty { invalidateResolution() }
     // The release reads variables, not animations: advancing those here would run them twice. Its
     // walk is undone, so a counter steps only in frames.
     let releasedValues = try onScratchState {
@@ -88,8 +87,9 @@ extension NativeSwiftDocumentSession {
       releasedWith: sample, values: releasedValues, at: timeSeconds)
     guard let settle else { return false }
 
-    state.walk.scrollSettles.start(settle: settle, of: touchExpression.positionID)
-    writeScrollToRepeatStart(positions: [:])
+    var settles = state.walk.scrollSettles
+    settles.start(settle: settle, of: touchExpression.positionID)
+    writeAsHost(.scroll(settles: settles, positions: [:]))
     invalidateResolution()
     return true
   }
@@ -102,23 +102,11 @@ extension NativeSwiftDocumentSession {
     let settlesBefore = state.walk.scrollSettles
     let positions = state.walk.scrollSettles.advance(
       to: timeSeconds, resolveRangeBound: valueWithoutFrame)
-    var moved = state.walk.scrollSettles != settlesBefore
-    for (positionID, position) in positions {
-      moved = moved || state.walk.tables.floats[positionID]?.bitPattern != position.bitPattern
-      state.walk.writeFloatViews(variableID: positionID, value: position)
-    }
-    writeScrollToRepeatStart(positions: positions)
+    let moved =
+      state.walk.scrollSettles != settlesBefore
+      || positions.contains { state.walk.tables.floats[$0.key]?.bitPattern != $0.value.bitPattern }
+    writeAsHost(.scroll(settles: state.walk.scrollSettles, positions: positions))
     return moved
-  }
-
-  /// Gives the state a repeat of the accepted instant starts from the live scroll settles and
-  /// `positions`: what a host's scroll, its layout or a settle moved since the frame.
-  private func writeScrollToRepeatStart(positions: [Int: Float]) {
-    let settles = state.walk.scrollSettles
-    writeToRepeatStart {
-      state.walk.scrollSettles = settles
-      _ = state.walk.loadLayoutFloats(positions)
-    }
   }
 
   /// An unresolved float's value from the session's variables alone: a constant, or the variable

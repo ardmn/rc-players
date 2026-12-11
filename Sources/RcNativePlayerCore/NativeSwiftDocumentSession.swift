@@ -12,7 +12,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// What a host may write by name. Immutable, like `document`, so it needs no lock.
   public let namedVariableDeclarations: NativeSwiftNamedVariableDeclarations
   /// Everything a frame reads and writes and the session keeps between frames.
-  // Exclusivity checks off (the lock serialises access; they cost ~10%): never pass it `inout`.
+  // Exclusivity checks off (the lock serialises access; they cost ~10%): a function given it
+  // `inout` (`apply(_:to:)`, WalkState's write rules) must not reach it any other way.
   @exclusivity(unchecked) var state: FrameState
   /// System ids the document itself claims; clearing a named value keeps these claimed.
   let documentClaimedSystemIDs: Set<Int>
@@ -232,12 +233,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   public func setHostDensity(_ density: Float, fontScale: Float = 1) {
     stateLock.lock()
     defer { stateLock.unlock() }
-    writeAsHost {
-      if density.isFinite, density > 0 { state.walk.hostDensity = density }
-      if fontScale.isFinite, fontScale > 0 { state.walk.hostFontScale = fontScale }
-      // Published now (`RcPlayerState.setHostDensity`) so input before the next frame sees it.
-      state.walk.loadHostDensity()
-    }
+    writeAsHost(.density(density, fontScale: fontScale))
     invalidateResolution()
   }
 
@@ -250,7 +246,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   public func setFirstPaintTime(_ seconds: TimeInterval) {
     stateLock.lock()
     defer { stateLock.unlock() }
-    writeAsHost { state.firstPaintSeconds = seconds }
+    writeAsHost(.firstPaint(seconds))
     history.changed = true
   }
 
@@ -268,7 +264,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard state.visibilityTracker.animationsEnabled != enabled else { return }
-    writeAsHost { state.visibilityTracker.animationsEnabled = enabled }
+    writeAsHost(.visibilityAnimations(enabled: enabled))
     history.changed = true
   }
 
@@ -279,7 +275,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   public func setRequestedTheme(_ theme: Int) {
     stateLock.lock()
     defer { stateLock.unlock() }
-    writeAsHost { state.walk.requestedTheme = theme }
+    writeAsHost(.theme(theme))
     invalidateResolution()
   }
 
@@ -304,7 +300,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     let layoutMoved = layoutWrites.contains {
       state.walk.tables.floats[$0.key]?.bitPattern != $0.value.bitPattern
     }
-    if !layoutWrites.isEmpty { writeAsHost { _ = state.walk.loadLayoutFloats(layoutWrites) } }
+    if !layoutWrites.isEmpty { writeAsHost(.layoutFloats(layoutWrites)) }
     if layoutMoved { invalidateResolution() }
     if advanceScrollSettles(to: timeSeconds) {
       invalidateResolution()

@@ -93,40 +93,9 @@ extension NativeSwiftDocumentSession {
       if case .text(let text) = value {
         NativeSwiftNamedValue.text(Self.nativeHostString(text))
       } else { value }
-    writeAsHost { store(hostValue, at: variable.id) }
+    writeAsHost(.value(hostValue, at: variable.id))
     invalidateResolution()
     return true
-  }
-
-  /// `RcPlayerState.setNamedValue`: holds until the document writes it; claims a system id.
-  private func store(_ value: NativeSwiftNamedValue, at variableID: Int) {
-    switch value {
-    case .float(let float):
-      state.walk.setFloat(variableID, float)
-      state.walk.writtenFloatIDs.insert(variableID)
-    case .text(let text):
-      state.walk.setText(variableID, text)
-      state.walk.hostTextIDs.insert(variableID)
-    case .color(let argb):
-      state.walk.tables.colors[variableID] = argb
-      state.walk.hostSetColors.insert(variableID)
-    case .integer(let integer, let carriedFloat):
-      state.walk.writtenIntegerAndTextIDs.insert(variableID)
-      state.walk.claimIfSystem(variableID)
-      if let carriedFloat {
-        // A carried value restores both views exactly as the previous session left them.
-        state.walk.endSettleOnFloatOverride(of: variableID, value: carriedFloat)
-        state.walk.tables.integers[variableID] = integer
-        state.walk.tables.floats[variableID] = carriedFloat
-        state.walk.writtenFloatIDs.insert(variableID)
-      } else if state.walk.setInteger(variableID, integer) {
-        state.walk.writtenFloatIDs.remove(variableID)
-      }
-    case .long(let long):
-      state.walk.longOverrides[variableID] = long
-    case .floatArray(let array):
-      state.walk.floatArrayOverrides[variableID] = array
-    }
   }
 
   /// The authoring API addresses user values without the wire format's `USER:` prefix. Keep the
@@ -142,10 +111,7 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard value.isFinite else { return false }
-    writeAsHost {
-      state.walk.setFloat(id, value)
-      state.walk.writtenFloatIDs.insert(id)
-    }
+    writeAsHost(.value(.float(value), at: id))
     invalidateResolution()
     return true
   }
@@ -187,7 +153,7 @@ extension NativeSwiftDocumentSession {
   public func clearNamedValue(_ name: String) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let variable = namedVariable(for: name), writeAsHost({ clear(variable) }) else {
+    guard let variable = namedVariable(for: name), writeAsHost(.clear(variable)) else {
       return false
     }
 
@@ -195,8 +161,9 @@ extension NativeSwiftDocumentSession {
     return true
   }
 
-  /// Gives `variable` back the document's value; returns whether its type is one a host writes.
-  private func clear(_ variable: ParsedNamedVariable) -> Bool {
+  /// Gives `variable` back the document's value in `walk`; returns whether its type is one a host
+  /// writes. Reads only the session's constants, so `walk` may be the session's state.
+  func clear(_ variable: ParsedNamedVariable, in walk: inout WalkState) -> Bool {
     let variableID = variable.id
     switch variable.type {
     case NativeSwiftNamedVariableType.float, NativeSwiftNamedVariableType.int:
@@ -204,28 +171,28 @@ extension NativeSwiftDocumentSession {
       if NativeSwiftSystemVariables.isSystem(variableID),
         !documentClaimedSystemIDs.contains(variableID)
       {
-        state.walk.claimedSystemIDs.remove(variableID)
+        walk.claimedSystemIDs.remove(variableID)
       } else if variable.type == NativeSwiftNamedVariableType.float {
-        state.walk.setFloat(variableID, recordedFloats[variableID] ?? 0)
+        walk.setFloat(variableID, recordedFloats[variableID] ?? 0)
       } else {
-        state.walk.setInteger(variableID, recordedIntegers[variableID] ?? 0)
+        walk.setInteger(variableID, recordedIntegers[variableID] ?? 0)
       }
-      state.walk.writtenFloatIDs.remove(variableID)
-      state.walk.writtenIntegerAndTextIDs.remove(variableID)
+      walk.writtenFloatIDs.remove(variableID)
+      walk.writtenIntegerAndTextIDs.remove(variableID)
     case NativeSwiftNamedVariableType.string:
       // Drop the override instead of writing the text back, so the document can change it again.
-      state.walk.overrideText(
+      walk.overrideText(
         textID: variableID, text: nil, documentText: document.texts[variableID])
-      state.walk.writtenIntegerAndTextIDs.remove(variableID)
-      state.walk.hostTextIDs.remove(variableID)
+      walk.writtenIntegerAndTextIDs.remove(variableID)
+      walk.hostTextIDs.remove(variableID)
     case NativeSwiftNamedVariableType.color:
       // No longer the host's, so the document's dark palette applies to it again.
-      state.walk.tables.colors[variableID] = document.colors[variableID]
-      state.walk.hostSetColors.remove(variableID)
+      walk.tables.colors[variableID] = document.colors[variableID]
+      walk.hostSetColors.remove(variableID)
     case NativeSwiftNamedVariableType.long:
-      state.walk.longOverrides[variableID] = nil
+      walk.longOverrides[variableID] = nil
     case NativeSwiftNamedVariableType.floatArray:
-      state.walk.floatArrayOverrides[variableID] = nil
+      walk.floatArrayOverrides[variableID] = nil
     default:
       return false
     }
@@ -254,10 +221,7 @@ extension NativeSwiftDocumentSession {
       })
     else { return false }
     let text = Self.nativeHostString(value)
-    writeAsHost {
-      state.walk.setText(property.valueBits, text)
-      state.walk.hostTextIDs.insert(property.valueBits)
-    }
+    writeAsHost(.value(.text(text), at: property.valueBits))
     invalidateResolution()
     return true
   }
@@ -272,10 +236,7 @@ extension NativeSwiftDocumentSession {
       let targetID = NativeSwiftFloatExpression.referenceID(
         UInt32(bitPattern: Int32(property.valueBits)))
     else { return false }
-    writeAsHost {
-      state.walk.setFloat(targetID, value)
-      state.walk.writtenFloatIDs.insert(targetID)
-    }
+    writeAsHost(.value(.float(value), at: targetID))
     invalidateResolution()
     return true
   }

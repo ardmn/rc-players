@@ -77,7 +77,7 @@ extension NativeSwiftDocumentSession {
       var wroteData = false
       for (id, value) in zip(handler.dataIDs, data) where id != 0 && value.isFinite {
         invalidateResolution()
-        writeAsHost { state.walk.overrideFloat(id, value) }
+        writeAsHost(.actionFloat(value, at: id))
         wroteData = true
       }
       // Re-derive dependent values so the condition reads them.
@@ -128,13 +128,14 @@ extension NativeSwiftDocumentSession {
   /// - Parameters:
   ///   - resolveAnimatedValues: off, an expression gives the value its animation last eased to.
   ///   - producesEffects: off, the value actions alone run, before any effect is built.
-  ///   - writesAsHost: each value is stored as a host's write between frames (`writeAsHost`).
+  ///   - writesAsHost: each value is stored as a host's write between frames (`writeAsHost`), else
+  ///     on the live state alone.
   func run(
     _ actions: [ParsedAction], resolveAnimatedValues: Bool = true, producesEffects: Bool = true,
     writesAsHost: Bool = false
   ) throws -> [FrameEffect] {
-    func store(_ write: () -> Void) {
-      if writesAsHost { writeAsHost(write) } else { write() }
+    func store(_ write: HostWrite) {
+      if writesAsHost { writeAsHost(write) } else { apply(write, to: &state) }
     }
     var effects: [FrameEffect] = []
     for action in actions where producesEffects || !action.isEffect {
@@ -142,37 +143,24 @@ extension NativeSwiftDocumentSession {
       case .integerExpression(let targetID, let expressionID):
         if let expression = document.integerExpressions[expressionID] {
           let integer = try evaluateInteger(expression)
-          store {
-            state.walk.overrideInteger(
-              targetID, integer, isFloatConstant: floatConstantIDs.contains(targetID))
-          }
+          store(.actionInteger(integer, at: targetID))
         } else if let integer = state.walk.tables.integers[expressionID] {
-          store {
-            state.walk.overrideInteger(
-              targetID, integer, isFloatConstant: floatConstantIDs.contains(targetID))
-          }
+          store(.actionInteger(integer, at: targetID))
         }
       case .floatExpression(let targetID, let expressionID):
         // The id's last declared expression, animated at the last resolution's time
         // (Kotlin's `floatExpressions`).
         guard let expression = document.floatExpressions[expressionID] else { continue }
         let float = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
-        store { state.walk.overrideFloat(targetID, float) }
+        store(.actionFloat(float, at: targetID))
       case .integerValue(let targetID, let value):
-        store {
-          state.walk.overrideInteger(
-            targetID, value, isFloatConstant: floatConstantIDs.contains(targetID))
-        }
+        store(.actionInteger(value, at: targetID))
       case .floatValue(let targetID, let value):
         let resolved = NativeSwiftFloatExpression.resolve(value, values: state.walk.tables.floats)
-        if resolved.isFinite { store { state.walk.overrideFloat(targetID, resolved) } }
+        if resolved.isFinite { store(.actionFloat(resolved, at: targetID)) }
       case .textValue(let targetID, let textID):
         if let text = currentText(textID) {
-          store {
-            state.walk.setText(targetID, text)
-            // A document write: the id is no longer the host's, even when it copies a host string.
-            state.walk.hostTextIDs.remove(targetID)
-          }
+          store(.actionText(text, at: targetID))
         }
       case .hostAction(let id):
         effects.append(.event(.action(id: id)))

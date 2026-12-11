@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
+@testable @_spi(Conformance) @_spi(LayoutAnimation) @_spi(RemoteComposeController) import RcNativePlayerCore
 
 /// The frame state's contract, over every field it has, read by reflection so a field added later
 /// is covered too: a refused snapshot leaves each field as it was, and a repeat of the accepted
@@ -115,7 +115,8 @@ import Testing
 
   /// The accepted frame's snapshot, if `session`'s history would reuse it for a frame at the
   /// accepted instant with the frame's own measurements.
-  static func reusedSnapshot(_ session: NativeSwiftDocumentSession) -> NativeSwiftDocumentSnapshot? {
+  static func reusedSnapshot(_ session: NativeSwiftDocumentSession) -> NativeSwiftDocumentSnapshot?
+  {
     session.history.reusableSnapshot(
       timeSeconds: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock,
       measuredComponents: session.history.frame?.measuredComponents ?? [:],
@@ -189,6 +190,84 @@ import Testing
       session.history.startForRepeat(at: Matrix.laterSeconds, wallClock: Matrix.laterWallClock))
     #expect(!session.history.changed)
     #expect(Self.fieldDescriptions(of: repeatStart) == Self.fieldDescriptions(of: frame.start))
+  }
+
+  // MARK: Host writes
+
+  /// An id no document here declares, for the writes that take any id.
+  static let undeclaredValueID = 791
+  static let writtenValue: Float = 5
+  static let writtenText = "written"
+  static let writtenLong: Int64 = 5
+  static let writtenFloatArray: [Float] = [1, 2]
+  static let writtenDensity: Float = 2
+  static let writtenFontScale: Float = 1.5
+  /// A first paint other than `reportAChange`'s.
+  static let writtenFirstPaintSeconds = 0.25
+
+  /// One of each kind of `HostWrite`.
+  enum HostWriteKind: String, CaseIterable, CustomTestStringConvertible, Sendable {
+    case float, integer, text, color, long, floatArray
+    case actionFloat, actionInteger, actionText
+    case clear, theme, density, firstPaint, visibilityAnimations, layoutFloats, scroll
+
+    var testDescription: String { rawValue }
+
+    /// The write, on `session`'s document with `Matrix.declareHostRegisters`.
+    func write(on session: NativeSwiftDocumentSession) throws
+      -> NativeSwiftDocumentSession.HostWrite
+    {
+      let spec = NativeSwiftFrameStateContractTests.self
+      let valueID = spec.undeclaredValueID
+      switch self {
+      case .float: return .value(.float(spec.writtenValue), at: Matrix.hostFloatID)
+      case .integer: return .value(.integer(Matrix.hostIntegerWritten), at: Matrix.hostIntegerID)
+      case .text: return .value(.text(spec.writtenText), at: Matrix.hostTextID)
+      case .color: return .value(.color(Matrix.hostColorWritten), at: Matrix.hostColorID)
+      case .long: return .value(.long(spec.writtenLong), at: valueID)
+      case .floatArray: return .value(.floatArray(spec.writtenFloatArray), at: valueID)
+      case .actionFloat: return .actionFloat(spec.writtenValue, at: valueID)
+      case .actionInteger: return .actionInteger(Matrix.hostIntegerWritten, at: valueID)
+      case .actionText: return .actionText(spec.writtenText, at: Matrix.hostTextID)
+      case .clear: return .clear(try #require(session.namedVariable(for: Matrix.hostFloatName)))
+      case .theme: return .theme(NativeSwiftTheme.dark)
+      case .density: return .density(spec.writtenDensity, fontScale: spec.writtenFontScale)
+      case .firstPaint: return .firstPaint(spec.writtenFirstPaintSeconds)
+      case .visibilityAnimations: return .visibilityAnimations(enabled: false)
+      case .layoutFloats: return .layoutFloats([valueID: spec.writtenValue])
+      case .scroll:
+        return .scroll(
+          settles: NativeSwiftSettlingScrolls(), positions: [valueID: spec.writtenValue])
+      }
+    }
+  }
+
+  /// The repeat start of `session`'s accepted frame, described field by field.
+  static func repeatStartFields(_ session: NativeSwiftDocumentSession) throws -> [String: String] {
+    fieldDescriptions(
+      of: try #require(
+        session.history.startForRepeat(
+          at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock)))
+  }
+
+  /// A host write changes the same fields of the repeat start as of the live state, so a repeat
+  /// of the accepted instant shows it as the next frame would.
+  @Test(arguments: HostWriteKind.allCases)
+  func aHostWriteChangesTheRepeatStartAsItChangesTheLiveState(_ kind: HostWriteKind) throws {
+    let session = try Self.acceptedSession(.counter)
+    if kind == .clear {
+      #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
+    }
+    let liveBefore = Self.fieldDescriptions(of: session.state)
+    let repeatStartBefore = try Self.repeatStartFields(session)
+
+    #expect(session.writeAsHost(try kind.write(on: session)))
+
+    let liveChanges = Self.changedFields(liveBefore, Self.fieldDescriptions(of: session.state))
+    let repeatStartChanges = Self.changedFields(
+      repeatStartBefore, try Self.repeatStartFields(session))
+    #expect(!liveChanges.isEmpty)
+    #expect(repeatStartChanges == liveChanges)
   }
 
   /// The particle's value its second step reaches, where `probeRefusedOnTheSecondStepDocument`
