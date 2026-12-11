@@ -3,7 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
 
-/// A host event after a paint pass, beside the spec's host-event cells.
+/// A host event after a paint pass, and a run that fails only in a paint's settle walk, beside the
+/// spec's cells.
 extension NativeSwiftRunActionSpecTests {
   /// A counter a run action beside a size-bound canvas steps once per frame.
   static let steppedCounterID = 486
@@ -38,5 +39,56 @@ extension NativeSwiftRunActionSpecTests {
       type: Self.eventType, metadata: Self.eventFilter, data: [Self.eventWrite], timeSeconds: 0)
 
     #expect(session.currentValues().floats[Self.steppedCounterID] == Self.eventWrite)
+  }
+
+  /// A counter a canvas draws before and after the run action that steps it.
+  static let settleCounterID = 491
+  static let settleCounterStart: Float = 10
+  static let settleCounterPlusOneID = 492
+  /// The box width, copied after the run action, so the action reads it forward.
+  static let widthCopyID = 493
+  /// What the run action's second write divides: by the copied width less the shown width, zero
+  /// only in a paint's settle walk at the shown width.
+  static let settleQuotientID = 494
+  static let settleQuotientExpressionID = 495
+  static let settleDividend: Float = 100
+
+  /// `draw counter; RUN_ACTION { counter += 1; quotient = 100 / (copy - shown) }; draw counter;
+  /// copy = width`: the draw before the action reads the counter forward, so the settle walk runs
+  /// the action, after the copy it reads forward.
+  static let runFailingInThePaintSettleDocument = SizeAnimationPaintSpec.document(
+    values: { document in
+      document.floatConstant(settleCounterID, settleCounterStart)
+      document.floatExpression(
+        settleCounterPlusOneID, [.variable(settleCounterID), .literal(1), .add])
+      document.floatConstant(settleQuotientID, 0)
+      document.floatExpression(
+        settleQuotientExpressionID,
+        [
+          .literal(settleDividend), .variable(widthCopyID),
+          .literal(SizeAnimationPaintSpec.shownWidth), .subtract, .divide,
+        ])
+    },
+    canvas: { canvas in
+      canvas.drawRect(widthFrom: settleCounterID)
+      canvas.runAction { actions in
+        actions.setFloat(settleCounterID, toExpression: settleCounterPlusOneID)
+        actions.setFloat(settleQuotientID, toExpression: settleQuotientExpressionID)
+      }
+      canvas.drawRect(widthFrom: settleCounterID)
+      canvas.floatExpression(widthCopyID, [.variable(SizeAnimationPaintSpec.widthID)])
+    })
+
+  /// A run action that throws in a paint's settle walk after stepping the counter leaves none of
+  /// its writes: the draw reading the counter forward shows the frame's start value.
+  // No AndroidX analogue: its division gives Infinity (AnimatedFloatExpression.java:876).
+  @Test func aRunFailingInAPaintsSettleLeavesNoneOfItsWritesForTheDrawBeforeIt() throws {
+    typealias Spec = SizeAnimationPaintSpec
+    let frames = try Spec.HostFrames(
+      session: NativeSwiftDocumentSession.open(data: Self.runFailingInThePaintSettleDocument))
+
+    let painted = Spec.rectRightEdges(try frames.paint(boxWidth: Spec.shownWidth))
+
+    #expect(painted.first == Self.settleCounterStart)
   }
 }
