@@ -199,6 +199,9 @@ public enum RemoteComposeNativeLimitError: Error, Equatable, LocalizedError, Sen
 }
 
 struct NativeFrameBudget: Equatable, Sendable {
+  /// The field a limit error names for a component's paddings, spacing and modifier insets.
+  static let layoutField = "layout"
+
   private(set) var nodes = 0
   private(set) var drawCommands = 0
   private(set) var pathElements = 0

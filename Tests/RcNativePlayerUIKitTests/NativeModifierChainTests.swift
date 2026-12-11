@@ -743,8 +743,8 @@ extension NativeTestWire {
 
       #expect(
         throws: RemoteComposeNativeLimitError.coordinateTooLarge(
-          componentID: Document.paddedBoxID, field: "layout", actual: Double(outsideLeft),
-          maximum: limit)
+          componentID: Document.paddedBoxID, field: NativeFrameBudget.layoutField,
+          actual: Double(outsideLeft), maximum: limit)
       ) {
         try NativeAppKitWindowController.renderFrame(data: document, executionLimits: limits)
       }
@@ -821,8 +821,8 @@ extension NativeTestWire {
 
       #expect(
         throws: RemoteComposeNativeLimitError.coordinateTooLarge(
-          componentID: Document.paddedBoxID, field: "layout", actual: Double(outsideLeft),
-          maximum: limit)
+          componentID: Document.paddedBoxID, field: NativeFrameBudget.layoutField,
+          actual: Double(outsideLeft), maximum: limit)
       ) {
         try NativeDocument(frame: frame, timeSeconds: 0, limits: limits)
       }

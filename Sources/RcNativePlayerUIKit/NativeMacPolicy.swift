@@ -142,7 +142,8 @@ public enum NativeMacPolicy {
           node.minimumHeight, node.maximumHeight, node.cornerRadius,
           node.spacing,
         ].map(Double.init) + node.modifierInsets.edges.map(Double.init),
-        componentID: node.componentID, field: "layout", limits: executionLimits)
+        componentID: node.componentID, field: NativeFrameBudget.layoutField,
+        limits: executionLimits)
       for command in node.commands {
         try budget.recordCommand(
           pathElementCount: command.path.count, strings: command.typesetStrings,

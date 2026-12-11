@@ -114,7 +114,7 @@
             node.spacing,
           ]
           .map(Double.init) + node.modifierInsets.edges.map(Double.init),
-          componentID: node.componentID, field: "layout", limits: limits)
+          componentID: node.componentID, field: NativeFrameBudget.layoutField, limits: limits)
         if let text = node.text {
           try budget.recordCommand(pathElementCount: 0, strings: [text.value], limits: limits)
           try budget.validateFinite(
