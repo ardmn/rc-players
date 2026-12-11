@@ -236,14 +236,11 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// An event's walk: every step again in wire order at the same instant, without `beginFrame`,
-  /// canvas reads only in a document that draws at its root. It runs no `RUN_ACTION`, as no
-  /// `frameActions` exists outside a frame.
+  /// An event's walk: a walk of values again at the same instant, without `beginFrame`, so no
+  /// settle walk and canvas reads only in a document that draws at its root. It runs no
+  /// `RUN_ACTION`, as no `frameActions` exists outside a frame.
   func reapplyResolutionSteps() throws {
-    let steps = document.resolutionSteps
-    for index in steps.indices where document.drawsAtRoot || !steps[index].isCanvasRead {
-      try applyStep(steps[index])
-    }
+    try walkSettledThenInWireOrder(.values(animated: true)) { throw $1 }
   }
 
   /// Runs `accepted`'s walk again from its start with `shownValues` stored (`RUN_ACTION` once, no
@@ -350,9 +347,7 @@ extension NativeSwiftDocumentSession {
   /// output and a text index clamps (Kotlin refuses both), and `THEME` markers scope nothing.
   /// PaintData and draw steps write `framePaints` and `frameDraws`. The settle walk runs a
   /// `RUN_ACTION` for its values only.
-  func applyStep(
-    _ step: ParsedResolutionStep, in mode: CallMode = .wireOrder(.values(animated: true))
-  ) throws {
+  func applyStep(_ step: ParsedResolutionStep, in mode: CallMode) throws {
     let resolveAnimatedValues = mode.resolvesAnimatedValues
     switch step {
     case .floatExpression(let expression):
