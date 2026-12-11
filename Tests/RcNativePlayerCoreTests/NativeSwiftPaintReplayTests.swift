@@ -387,32 +387,31 @@ import Testing
     #expect(threw == neverThrew)
   }
 
-  /// A root run action writing `actionWrite`, a value derived from it, and a second run action
-  /// copying `1 / divisor`, which throws once the host sets the divisor to zero.
+  /// A root run action writing `actionWrite`, a value derived from it, then a text whose font size
+  /// the host sets: a size of zero makes the snapshot throw after the run action wrote.
   static let actionWrittenID = 635
-  static let divisorID = 636
   static let derivedFromTheWriteID = 637
-  static let reciprocalID = 638
-  static let reciprocalCopyID = 639
   static let actionWrite: Float = 10
 
-  static let failingSecondActionDocument = ResolutionTestDocument.data { document in
+  static let failingAfterTheActionDocument = ResolutionTestDocument.data { document in
     document.floatConstant(actionWrittenID, 0)
-    document.floatConstant(divisorID, 1)
+    document.floatConstant(fontSizeID, goodFontSize)
+    document.text(id: textID, anyText)
     document.root { root in
       root.runAction { $0.setFloat(actionWrittenID, to: actionWrite) }
       root.floatExpression(derivedFromTheWriteID, [.variable(actionWrittenID), .literal(1), .add])
-      root.floatExpression(reciprocalID, [.literal(1), .variable(divisorID), .divide])
-      root.runAction { $0.setFloat(reciprocalCopyID, toExpression: reciprocalID) }
       root.drawRect(widthFrom: derivedFromTheWriteID)
+      root.textLayout(
+        id: textComponentID, textID: textID, color: ResolutionTestDocument.opaqueBlack,
+        sizeWord: Writer.nanReference(fontSizeID))
     }
   }
 
   /// A frame whose snapshot throws leaves no values: neither the run action's write nor a value
   /// derived from it.
   @Test func aSnapshotThatThrowsLeavesNoValueDerivedFromARunActionsWrite() throws {
-    let session = try NativeSwiftDocumentSession.open(data: Self.failingSecondActionDocument)
-    _ = session.setFloat(0, forID: Self.divisorID)
+    let session = try NativeSwiftDocumentSession.open(data: Self.failingAfterTheActionDocument)
+    _ = session.setFloat(Self.failingFontSize, forID: Self.fontSizeID)
     let before = session.currentValues().floats
 
     #expect(throws: (any Error).self) { try session.snapshot(timeSeconds: 0) }

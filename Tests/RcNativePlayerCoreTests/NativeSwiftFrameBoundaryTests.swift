@@ -30,20 +30,14 @@ import Testing
 
   static let counterID = 740
   static let counterPlusStepID = 741
-  static let divisorID = 742
-  static let reciprocalID = 743
   static let counterSoundID = 744
   static let counterSoundBytes = Data([1])
   static let counterStart: Float = 0
   static let counterStep: Float = 1
-  /// The divisor a frame draws `1 / divisor` with, and the one whose infinite rect refuses it.
-  static let goodDivisor: Float = 1
-  static let refusingDivisor: Float = 0
-
-  /// A root running `counter := counter + step` and a sound, then drawing `1 / divisor`.
+  /// A root running `counter := counter + step` and a sound, then laying out the refusable label.
   static let refusableCounterDocument = ResolutionTestDocument.data { document in
     document.floatConstant(counterID, counterStart)
-    document.floatConstant(divisorID, goodDivisor)
+    declareRefusableLabel(document)
     document.sound(counterSoundID, counterSoundBytes)
     document.floatExpression(
       counterPlusStepID, [.variable(counterID), .literal(counterStep), .add])
@@ -52,8 +46,7 @@ import Testing
         actions.setFloat(counterID, toExpression: counterPlusStepID)
         actions.playSound(counterSoundID)
       }
-      root.floatExpression(reciprocalID, [.literal(1), .variable(divisorID), .divide])
-      root.drawRect(widthFrom: reciprocalID)
+      refusableLabel(root)
     }
   }
 
@@ -67,7 +60,7 @@ import Testing
     _ = try session.snapshot(timeSeconds: Self.acceptedSeconds)
     _ = session.takeFrameEffects()
     Self.refuse(
-      session, writing: Self.refusingDivisor, to: Self.divisorID, restoring: Self.goodDivisor
+      session, writing: Self.refusingFontSize, to: Self.fontSizeID, restoring: Self.goodFontSize
     ) {
       _ = try session.snapshot(timeSeconds: Self.laterSeconds)
     }
@@ -200,18 +193,18 @@ import Testing
   /// A refused frame long after the release, when the settle has ended.
   static let refusedAfterTheSettleSeconds = 30.0
 
-  /// `settlingScrollDocument` with a rect `1 / divisor` wide, which a zero divisor refuses.
+  /// `settlingScrollDocument` with the refusable label after the scroll box.
   static let refusableSettlingScrollDocument = ResolutionTestDocument.data(
     side: ResolutionTestDocument.largeSide
   ) { document in
-    document.floatConstant(divisorID, goodDivisor)
+    declareRefusableLabel(document)
     document.root { root in
       root.box(componentID: settlingScrollBoxID) { box in
         box.scrollFollowingTouchOnEvenNotches(
           positionID: settlingScrollPositionID, maximumID: settlingScrollMaximumID,
           notchMaximumID: settlingScrollNotchMaximumID)
       }
-      root.floatExpression(reciprocalID, [.literal(1), .variable(divisorID), .divide])
+      refusableLabel(root)
     }
   }
 
@@ -232,13 +225,13 @@ import Testing
     _ = try session.snapshot(
       timeSeconds: acceptedSeconds, measuredComponents: scrollBox(height: acceptedScrollBoxHeight))
     if refusingInBetween {
-      refuse(session, writing: refusingDivisor, to: divisorID, restoring: goodDivisor) {
+      refuse(session, writing: refusingFontSize, to: fontSizeID, restoring: goodFontSize) {
         _ = try session.snapshot(
           timeSeconds: refusedAfterTheSettleSeconds,
           measuredComponents: scrollBox(height: acceptedScrollBoxHeight))
       }
     } else {
-      #expect(session.setFloat(goodDivisor, forID: divisorID))
+      #expect(session.setFloat(goodFontSize, forID: fontSizeID))
     }
 
     _ = try session.snapshot(
@@ -537,18 +530,29 @@ import Testing
   static let refusedFirstBoxWidth: Float = 80
   static let refusedSecondBoxWidth: Float = 90
 
+  /// Declares the font size `goodFontSize` and the text `refusableLabel` lays out.
+  static func declareRefusableLabel(_ document: Writer) {
+    document.floatConstant(fontSizeID, goodFontSize)
+    document.text(id: labelTextID, "label")
+  }
+
+  /// A label whose font size `fontSizeID` holds: a host write of `refusingFontSize` refuses the
+  /// frame.
+  static func refusableLabel(_ root: Writer) {
+    root.textLayout(
+      id: labelID, textID: labelTextID, color: ResolutionTestDocument.opaqueBlack,
+      sizeWord: Writer.nanReference(fontSizeID))
+  }
+
   /// A label whose font size `fontSizeID` holds, after what `build` writes into the root.
   static func refusableByFontSize(_ build: @escaping (Writer) -> Void) -> Data {
     ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
       document.componentWidth(of: Spec.boxID, into: Spec.widthID)
       document.componentWidth(of: secondBoxID, into: secondBoxWidthID)
-      document.floatConstant(fontSizeID, goodFontSize)
-      document.text(id: labelTextID, "label")
+      declareRefusableLabel(document)
       document.root { root in
         build(root)
-        root.textLayout(
-          id: labelID, textID: labelTextID, color: ResolutionTestDocument.opaqueBlack,
-          sizeWord: Writer.nanReference(fontSizeID))
+        refusableLabel(root)
       }
     }
   }

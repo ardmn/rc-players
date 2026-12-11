@@ -354,10 +354,7 @@ enum FrameBoundaryMatrix {
       state.declare(document)
       if hostWrite { declareHostRegisters(document) }
       if particles { declareMovingParticle(document) }
-      if refusable {
-        document.floatConstant(Boundary.fontSizeID, Boundary.goodFontSize)
-        document.text(id: Boundary.labelTextID, "label")
-      }
+      if refusable { Boundary.declareRefusableLabel(document) }
       document.root { root in
         state.beforeTheCanvas(root)
         root.box(componentID: Spec.boxID)
@@ -372,12 +369,7 @@ enum FrameBoundaryMatrix {
         if call == .releaseScroll {
           root.box(componentID: Boundary.scrollBoxID) { $0.scrollSettlingOnEvenNotches() }
         }
-        if refusable {
-          root.textLayout(
-            id: Boundary.labelID, textID: Boundary.labelTextID,
-            color: ResolutionTestDocument.opaqueBlack,
-            sizeWord: Writer.nanReference(Boundary.fontSizeID))
-        }
+        if refusable { Boundary.refusableLabel(root) }
       }
     }
   }

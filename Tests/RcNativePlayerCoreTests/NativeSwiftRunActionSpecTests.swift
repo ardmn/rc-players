@@ -384,15 +384,19 @@ import Testing
   static let quotientID = 451
   static let quotientCopyID = 452
   static let dividend: Float = 100
-  /// What the run action writes before it divides: the counter stepped and a text appended to
-  /// itself, so a second run in one frame shows.
+  /// What the run action writes before its frame can fail: the counter stepped and a text
+  /// appended to itself, so a second run in one frame shows.
   static let appendedTextID = 454
   static let appendedTextWithSuffixID = 455
   static let suffixTextID = 456
   static let appendedSuffix = "+"
   /// The width every component has before layout (Component.java:260-262@eea249910d72): a box
-  /// kept at it divides by zero.
+  /// kept at it gives the seeded-width label a zero font size.
   static let seededWidth: Float = 1
+  /// A label `width - seededWidth` in font size, laid out after the run action.
+  static let seededWidthFontSizeID = 457
+  static let seededWidthLabelTextID = 458
+  static let seededWidthLabelID = 459
 
   /// Where the dividing run action sits: in the root, or in a canvas that a paint pass replays.
   enum RunActionPlacement: String, CaseIterable, CustomTestStringConvertible, Sendable {
@@ -409,6 +413,23 @@ import Testing
     quotientValues(document)
     counter(document)
     appendingValues(document)
+    seededWidthLabelValues(document)
+  }
+
+  /// The font size `width - seededWidth` and the text `seededWidthLabel` lays out.
+  static func seededWidthLabelValues(_ document: Writer) {
+    document.floatExpression(
+      seededWidthFontSizeID,
+      [.variable(SizeAnimationPaintSpec.widthID), .literal(seededWidth), .subtract])
+    document.text(id: seededWidthLabelTextID, unwrittenText)
+  }
+
+  /// A label whose font size is zero at the seeded width, so a frame keeping the box there fails.
+  static func seededWidthLabel(_ root: Writer) {
+    root.textLayout(
+      id: seededWidthLabelID, textID: seededWidthLabelTextID,
+      color: ResolutionTestDocument.opaqueBlack,
+      sizeWord: Writer.nanReference(seededWidthFontSizeID))
   }
 
   /// `quotient := dividend / (width - 1)` and its copy, still `unwrittenMarker`.
@@ -430,7 +451,7 @@ import Testing
   }
 
   /// A run action stepping the counter, appending to a text, copying `quotient`, then playing a
-  /// sound: a walk before the box's measurement divides by zero after the writes.
+  /// sound; the seeded-width label after it fails a walk before the box's measurement.
   static func dividingRunAction(_ actions: Writer) {
     stepCounter(actions)
     actions.setText(into: appendedTextID, fromTextAt: appendedTextWithSuffixID)
@@ -438,21 +459,26 @@ import Testing
     actions.u8(NativeSwiftWireOpcode.playSound).int(soundID)
   }
 
-  /// The measured box, the dividing run action at `placement`, and a canvas drawing the copy.
+  /// The measured box, the dividing run action at `placement`, a canvas drawing the copy, and the
+  /// seeded-width label after the run action.
   static func runActionDividingByAMeasuredWidth(at placement: RunActionPlacement) -> Data {
     let drawCopy = { (canvas: Writer) in canvas.drawRect(widthFrom: quotientCopyID) }
     return switch placement {
     case .root:
       SizeAnimationPaintSpec.document(
         values: dividingValues, canvas: drawCopy,
-        besideTheCanvas: { $0.runAction(dividingRunAction) })
+        besideTheCanvas: { root in
+          root.runAction(dividingRunAction)
+          seededWidthLabel(root)
+        })
     case .canvas:
       SizeAnimationPaintSpec.document(
         values: dividingValues,
         canvas: { canvas in
           canvas.runAction(dividingRunAction)
           drawCopy(canvas)
-        })
+        },
+        besideTheCanvas: seededWidthLabel)
     }
   }
 
@@ -471,7 +497,7 @@ import Testing
       timeSeconds: timeSeconds, measuredComponents: SizeAnimationPaintSpec.box(width: width))
   }
 
-  /// A frame that keeps the box at the seeded width; it throws on the division.
+  /// A frame that keeps the box at the seeded width; it throws on the label's zero font size.
   static func failedFrame(
     _ session: NativeSwiftDocumentSession, timeSeconds: TimeInterval = 0
   ) {
@@ -485,7 +511,7 @@ import Testing
 
   /// A run action whose first walk fails on the seeded width runs once after layout, sound
   /// included: 100 / (40 - 1).
-  // No AndroidX analogue: its division gives Infinity (AnimatedFloatExpression.java:876).
+  // No AndroidX analogue: refusing a frame is Swift's own.
   @Test(arguments: RunActionPlacement.allCases)
   func aRunActionWhoseFirstWalkFailsRunsOnceAfterLayout(at placement: RunActionPlacement) throws {
     let session = try Self.dividingSession(at: placement)
@@ -515,7 +541,7 @@ import Testing
   }
 
   /// A frame that fails delivers none of its run action's effects, first frame or later.
-  // No AndroidX analogue: its division gives Infinity (AnimatedFloatExpression.java:876).
+  // No AndroidX analogue: refusing a frame is Swift's own.
   @Test(arguments: RunActionPlacement.allCases)
   func aFailedFrameDeliversNoEffects(at placement: RunActionPlacement) throws {
     let session = try Self.dividingSession(at: placement)
@@ -528,7 +554,7 @@ import Testing
   }
 
   /// A paint after a failed first frame is no frame: it delivers no sound.
-  // No AndroidX analogue: its division gives Infinity (AnimatedFloatExpression.java:876).
+  // No AndroidX analogue: refusing a frame is Swift's own.
   @Test(arguments: RunActionPlacement.allCases)
   func aPaintAfterAFailedFrameDeliversNoEffects(at placement: RunActionPlacement) throws {
     let session = try Self.dividingSession(at: placement)
@@ -541,7 +567,7 @@ import Testing
   }
 
   /// A run action that throws after two writes in the first frame leaves neither written.
-  // No AndroidX analogue: its division gives Infinity (AnimatedFloatExpression.java:876).
+  // No AndroidX analogue: refusing a frame is Swift's own.
   @Test(arguments: RunActionPlacement.allCases)
   func aRunActionThatThrowsInTheFirstFrameLeavesNoneOfItsWrites(
     at placement: RunActionPlacement
@@ -556,7 +582,7 @@ import Testing
   }
 
   /// A run action that throws after two writes in a later frame leaves the good frame's values.
-  // No AndroidX analogue: its division gives Infinity (AnimatedFloatExpression.java:876).
+  // No AndroidX analogue: refusing a frame is Swift's own.
   @Test(arguments: RunActionPlacement.allCases)
   func aRunActionThatThrowsAfterAGoodFrameLeavesNoneOfItsWrites(
     at placement: RunActionPlacement
@@ -592,13 +618,15 @@ import Testing
     #expect(values.texts[Self.appendedTextID] == Self.unwrittenText + Self.appendedSuffix)
   }
 
-  /// The dividing run action in a canvas that draws the text the action appends to, after it.
+  /// The dividing run action in a canvas that draws the text the action appends to, after it,
+  /// and the seeded-width label after the canvas.
   static let runActionAppendingADrawnTextDocument = SizeAnimationPaintSpec.document(
     values: dividingValues,
     canvas: { canvas in
       canvas.runAction(dividingRunAction)
       canvas.drawText(appendedTextID)
-    })
+    },
+    besideTheCanvas: seededWidthLabel)
 
   /// The texts the canvas of the appending document draws in `snapshot`.
   static func drawnTexts(_ snapshot: NativeSwiftDocumentSnapshot) throws -> [String?] {
@@ -629,7 +657,7 @@ import Testing
 
   /// A run action that writes a text and then throws leaves it unwritten: the next frame draws
   /// what a session that never failed draws, one append a finished frame.
-  // No AndroidX analogue: its division gives Infinity (AnimatedFloatExpression.java:876).
+  // No AndroidX analogue: refusing a frame is Swift's own.
   @Test(arguments: [1, 2])
   func aRunActionThatThrowsAfterATextWriteLeavesTheTextUnwritten(finishedFrames: Int) throws {
     let failed = try NativeSwiftDocumentSession.open(
@@ -836,44 +864,46 @@ import Testing
   static let overwritingTextID = 481
   static let textBeforeTheRunAction = "a"
   static let textTheRunActionWrites = "x"
-  /// `divisorQuotient := dividend / (divisor - 1)`, its copy, the divisor at a good value, and
-  /// the expression a run action writes to the divisor to divide by zero.
-  static let divisorID = 482
-  static let divisorQuotientID = 483
-  static let divisorQuotientCopyID = 484
-  static let zeroingDivisorID = 485
-  static let goodDivisor: Float = 2
-  static let zeroingDivisor: Float = 1
+  /// A label's font size at a good value, the expression a run action writes to it to refuse the
+  /// frame, and the label's text and component.
+  static let runActionFontSizeID = 482
+  static let zeroingFontSizeID = 485
+  static let runActionLabelTextID = 486
+  static let runActionLabelID = 487
+  static let goodFontSize: Float = 12
+  static let zeroFontSize: Float = 0
 
-  /// A canvas whose run action copies `overwritingTextID` into `overwrittenTextID`, sets the
-  /// divisor to divide by zero and copies the quotient; a particle system the host can step.
-  static let runActionOverwritingATextThenDividingByZeroDocument =
+  /// A canvas whose run action copies `overwritingTextID` into `overwrittenTextID` and sets the
+  /// label's font size to zero, then the label after the canvas; a particle system the host can
+  /// step.
+  static let runActionOverwritingATextThenZeroingAFontSizeDocument =
     SizeAnimationPaintSpec.document(
       values: { document in
-        document.floatConstant(divisorID, goodDivisor)
-        document.floatExpression(zeroingDivisorID, [.literal(zeroingDivisor)])
-        document.floatExpression(
-          divisorQuotientID,
-          [.literal(dividend), .variable(divisorID), .literal(1), .subtract, .divide])
-        document.floatConstant(divisorQuotientCopyID, unwrittenMarker)
+        document.floatConstant(runActionFontSizeID, goodFontSize)
+        document.floatExpression(zeroingFontSizeID, [.literal(zeroFontSize)])
         document.text(id: overwrittenTextID, textBeforeTheRunAction)
         document.text(id: overwritingTextID, textTheRunActionWrites)
+        document.text(id: runActionLabelTextID, textBeforeTheRunAction)
         steppableParticles(document)
       },
       canvas: { canvas in
         canvas.runAction { actions in
           actions.setText(into: overwrittenTextID, fromTextAt: overwritingTextID)
-          actions.setFloat(divisorID, toExpression: zeroingDivisorID)
-          actions.setFloat(divisorQuotientCopyID, toExpression: divisorQuotientID)
+          actions.setFloat(runActionFontSizeID, toExpression: zeroingFontSizeID)
         }
         canvas.drawText(overwrittenTextID)
+      },
+      besideTheCanvas: { root in
+        root.textLayout(
+          id: runActionLabelID, textID: runActionLabelTextID,
+          color: ResolutionTestDocument.opaqueBlack,
+          sizeWord: Writer.nanReference(runActionFontSizeID))
       })
 
   /// A particle snapshot after a failed frame runs no run action and reads the text unwritten.
-  // No AndroidX analogue: its division gives Infinity (AnimatedFloatExpression.java:876).
   @Test func aParticleSnapshotAfterAFailedFrameReadsTheTextBeforeTheRunAction() throws {
     let session = try NativeSwiftDocumentSession.open(
-      data: Self.runActionOverwritingATextThenDividingByZeroDocument)
+      data: Self.runActionOverwritingATextThenZeroingAFontSizeDocument)
     #expect(throws: (any Error).self) {
       try Self.frame(session, boxWidth: SizeAnimationPaintSpec.laidOutWidth)
     }
@@ -882,7 +912,7 @@ import Testing
 
     #expect(particles != nil)
     let values = session.currentValues()
-    #expect(values.floats[Self.divisorID] == Self.goodDivisor)
+    #expect(values.floats[Self.runActionFontSizeID] == Self.goodFontSize)
     #expect(values.texts[Self.overwrittenTextID] == Self.textBeforeTheRunAction)
   }
 

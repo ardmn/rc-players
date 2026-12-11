@@ -466,7 +466,7 @@ import Testing
       measurement: Scroll.settlingScrollMeasurement,
       timeSeconds: Scroll.earlierAcceptedScrollSeconds)
     _ = try session.snapshot(timeSeconds: Scroll.acceptedSeconds, measuredComponents: box)
-    #expect(session.setFloat(Scroll.refusingDivisor, forID: Scroll.divisorID))
+    #expect(session.setFloat(Scroll.refusingFontSize, forID: Scroll.fontSizeID))
     let changedBefore = session.history.changed
     let repeatStartBefore = Self.fieldDescriptions(
       of: try #require(session.repeatStart(at: Scroll.acceptedSeconds, wallClock: nil)))
