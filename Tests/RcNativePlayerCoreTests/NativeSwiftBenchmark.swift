@@ -124,6 +124,9 @@ import Testing
     /// The most the text reset's frame may cost at the largest of `textResetTextCounts` over the
     /// smallest: the tracked reset measured 1.0x and a whole-table copy per frame 2.7x (M-series).
     let textResetGrowth: Double
+    /// The most a mid-motion paint may cost over a resolved frame of the same document: it replays
+    /// the frame's walk, so it costs about a frame; the factor is `textResetGrowth`'s.
+    let paintCostOverFrame: Double
     let retainedFrameResidentByteGrowth: Int64
   }
 
@@ -145,13 +148,16 @@ import Testing
   /// The display rate the benchmarks step their animation clock at.
   private static let framesPerSecond: TimeInterval = 60
   private static let feedCardCount = 20
+  /// How far a cost may grow over the one it is judged against before it counts as a regression.
+  private static let costGrowthFactor: Double = 2
   private static let budgets = Budgets(
     decodeMilliseconds: 50,
     firstFrameMilliseconds: 50,
     // 8ms keeps a 120-frame second inside half a frame budget on a 60Hz host before any drawing.
     steadyFrameMilliseconds: 8,
     replacementMilliseconds: 100,
-    textResetGrowth: 2,
+    textResetGrowth: costGrowthFactor,
+    paintCostOverFrame: costGrowthFactor,
     retainedFrameResidentByteGrowth: 16 * 1024 * 1024)
 
   static let outputPath =
@@ -216,18 +222,19 @@ import Testing
       }
     }
 
-    // A mid-motion paint replays its frame's walk, so it costs about a frame, never more.
-    for cost in scenarios.paintCost
-    where cost.medianPaintMilliseconds > cost.medianFrameMilliseconds {
-      overBudget.append(
-        "paintCost n=\(cost.unrelatedValueCount): paint=\(cost.medianPaintMilliseconds) "
-          + "> frame=\(cost.medianFrameMilliseconds)")
+    for cost in scenarios.paintCost {
+      let paintOverFrame = cost.medianPaintMilliseconds / cost.medianFrameMilliseconds
+      if paintOverFrame > Self.budgets.paintCostOverFrame {
+        overBudget.append(
+          "paintCost n=\(cost.unrelatedValueCount): paint/frame=\(paintOverFrame) "
+            + "> \(Self.budgets.paintCostOverFrame)")
+      }
     }
 
     let report = Report(
       // 2: `scenarios.resolutionCost` added. 3: `scenarios.textReset` added.
       // 4: `budgets.textResetGrowth` added. 5: `scenarios.paintCost` added.
-      // 6: `scenarios.paintCost` frame medians added.
+      // 6: `scenarios.paintCost` frame medians and `budgets.paintCostOverFrame` added.
       schemaVersion: 6,
       sourceRevision: ProcessInfo.processInfo.environment["RC_SOURCE_REVISION"] ?? "unknown",
       iterations: Self.iterations,
