@@ -271,6 +271,19 @@ import Testing
     #expect(reads.count == 1)
   }
 
+  @Test func aStackReadsACustomBodyInARoundedBackgroundOnce() throws {
+    let reads = BodyReads()
+    let column = RemoteVStack {
+      square
+      CountedText(reads: reads)
+        .background(.red, in: .roundedRectangle(cornerRadius: Self.cornerRadius))
+    }
+
+    _ = try document(column).encode()
+
+    #expect(reads.count == 1)
+  }
+
   @Test func aModifierOnSeveralViewsSpacesEachViewAsAMember() throws {
     let column = RemoteVStack {
       square
