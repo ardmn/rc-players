@@ -80,6 +80,10 @@ extension NativeSwiftDocumentSession {
     }
     let start = state.walk
     let effects = try walkFrame(from: start, measuredComponents: measuredComponents, kind: kind)
+    state.lastWalkMovedAValue = walkMovedAValue(from: start)
+    if kind.resolvesAnimatedValues {
+      history.freshness.finishResolution(at: timeSeconds)
+    }
     return ResolvedFrame(start: start, runActionEffects: effects)
   }
 
@@ -108,15 +112,15 @@ extension NativeSwiftDocumentSession {
     let particlesMoved =
       kind.advancesParticles
       && advanceParticles(timeSeconds: state.frameTimeSeconds, byAFrame: kind == .frame)
-    let effects =
-      componentValueMoved || particlesMoved ? try rewalk(from: start, kind: kind) : firstWalkEffects
-    state.lastWalkMovedAValue = document.idsReadFromAWalksStart.contains {
+    return componentValueMoved || particlesMoved
+      ? try rewalk(from: start, kind: kind) : firstWalkEffects
+  }
+
+  /// Whether the walk from `start` left one of `idsReadFromAWalksStart` other than it found it.
+  private func walkMovedAValue(from start: WalkState) -> Bool {
+    document.idsReadFromAWalksStart.contains {
       TableValues(of: $0, in: start.tables) != TableValues(of: $0, in: state.walk.tables)
     }
-    if kind.resolvesAnimatedValues {
-      history.freshness.finishResolution(at: state.frameTimeSeconds)
-    }
-    return effects
   }
 
   /// The frame's walk again from `start` with the frame's component values and particles; returns
@@ -352,12 +356,10 @@ extension NativeSwiftDocumentSession {
   /// once a frame; a float write that is not finite is skipped, as `run` skips it.
   private func runFrameAction(_ index: Int, _ actions: [ParsedAction], in mode: CallMode) throws {
     guard let frameActions else { return }
-    let writesOfFinishedRun = frameActions.writesBeforeFirstRun[index]
-    let before = writesOfFinishedRun ?? RunActionWrites(of: actions, in: state.walk)
-    if writesOfFinishedRun != nil { before.restore(into: &state.walk) }
+    let firstRunStart = frameActions.startRun(index, writing: actions, in: &state.walk)
     let effects = try run(actions, in: mode)
-    if mode.producesEffects { self.frameActions?.effects += effects }
-    if writesOfFinishedRun == nil { self.frameActions?.writesBeforeFirstRun[index] = before }
+    self.frameActions?.finishRun(
+      index, firstRunStart: firstRunStart, effects: mode.producesEffects ? effects : [])
   }
 
   /// Kept out of `applyStep`: the wall clock's `TimeZone` has a run-time size, so inlining would

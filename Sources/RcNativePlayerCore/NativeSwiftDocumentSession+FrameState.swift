@@ -198,10 +198,11 @@ extension NativeSwiftDocumentSession {
   /// One frame walk's or paint pass's `RUN_ACTION` state: what each action's runs change, before
   /// its first run, and the effects of its run at its document position.
   struct FrameActions {
-    /// For each of `document.runActions`, nil until a run of it finishes.
-    var writesBeforeFirstRun: [RunActionWrites?]
+    /// For each of `document.runActions`, what its targets held before its first run; nil until a
+    /// run of it finishes.
+    private var writesBeforeFirstRun: [RunActionWrites?]
     /// The effects of the runs in the wire-order walk, in document order.
-    var effects: [FrameEffect] = []
+    private(set) var effects: [FrameEffect] = []
 
     /// The state of a walk of `kind` in a document with `runActionCount` `RUN_ACTION`s; nil for a
     /// walk that runs none and for a document without one.
@@ -209,6 +210,28 @@ extension NativeSwiftDocumentSession {
       guard kind.runsActions, runActionCount > 0 else { return nil }
 
       writesBeforeFirstRun = Array(repeating: nil, count: runActionCount)
+    }
+
+    /// Starts run `index`, writing `actions`' targets in `walk`: once a run of it finished, `walk`
+    /// gets back what that first run found, so the action acts once a walk.
+    /// - Returns: what the targets hold now, for `finishRun`, when no run of `index` finished.
+    func startRun(_ index: Int, writing actions: [ParsedAction], in walk: inout WalkState)
+      -> RunActionWrites?
+    {
+      if let firstRunStart = writesBeforeFirstRun[index] {
+        firstRunStart.restore(into: &walk)
+        return nil
+      }
+      return RunActionWrites(of: actions, in: walk)
+    }
+
+    /// Ends run `index`: keeps `firstRunStart`, `startRun`'s result, for the runs after it, and
+    /// `effects` after those of the runs before.
+    mutating func finishRun(
+      _ index: Int, firstRunStart: RunActionWrites?, effects runEffects: [FrameEffect]
+    ) {
+      if let firstRunStart { writesBeforeFirstRun[index] = firstRunStart }
+      effects += runEffects
     }
   }
 }
