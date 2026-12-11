@@ -185,16 +185,16 @@ internal val LocalRcEmbeddedHost: ProvidableCompositionLocal<RcEmbeddedHostConte
  * `rc:embedded/<id>` URL string.
  */
 internal fun findInlineEmbeddedDoc(
+  state: RcPlayerState,
   urlId: Int,
   url: String?,
-  binaryData: (id: Int) -> RcBinaryData?,
 ): RcBinaryData? {
-  val direct = binaryData(urlId)
+  val direct = state.binaryData(urlId)
   if (direct != null && direct.type == RcBinaryData.TYPE_RC_DOC) return direct
   if (url != null && url.startsWith(RcDocLayout.EMBEDDED_URL_PREFIX)) {
     val parsedId = url.substring(RcDocLayout.EMBEDDED_URL_PREFIX.length).trim().toIntOrNull()
     if (parsedId != null) {
-      val byPrefix = binaryData(parsedId)
+      val byPrefix = state.binaryData(parsedId)
       if (byPrefix != null && byPrefix.type == RcBinaryData.TYPE_RC_DOC) return byPrefix
     }
   }
@@ -451,7 +451,7 @@ internal fun RenderEmbeddedDoc(
   val extensions = LocalRcPlayerExtensions.current
   val density = LocalDensity.current
   val url = state.text(node.operation.urlId)
-  val inlineBlob = findInlineEmbeddedDoc(node.operation.urlId, url, state::binaryData)
+  val inlineBlob = findInlineEmbeddedDoc(state, node.operation.urlId, url)
 
   val childPrepared: RcPreparedDocument? =
     if (inlineBlob != null) {

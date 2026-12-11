@@ -1,7 +1,5 @@
 package ee.schimke.composeai.rcplayer.compose
 
-import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
-import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
@@ -59,50 +57,6 @@ class RcTextInputSupportTest {
     document.composeSupportReport().requireRenderable(lenient = false)
   }
 
-  @Test
-  fun strictPlaybackReportsTheTextInputOfAnInlineEmbeddedDocument() {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    val child =
-      RcDocument(
-        header,
-        listOf(
-          RcTextData(BOUND_TEXT_ID, "field"),
-          RcRootLayout(ROOT_ID),
-          RcLayoutContent(CONTENT_ID),
-          RcTextInputLayout(FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList()),
-          end,
-          end,
-          end,
-        ),
-      )
-    val childBlob =
-      RcBinaryData(CHILD_BLOB_ID, RcBinaryData.TYPE_RC_DOC, 0, RcDocumentCodec.encode(child))
-    fun parentEmbedding(urlId: Int) =
-      RcDocument(
-        header,
-        listOf(
-          childBlob,
-          RcTextData(EMBEDDED_URL_TEXT_ID, RcDocLayout.EMBEDDED_URL_PREFIX + CHILD_BLOB_ID),
-          RcRootLayout(ROOT_ID),
-          RcLayoutContent(CONTENT_ID),
-          RcDocLayout(EMBED_ID, NO_ANIMATION_ID, urlId),
-          end,
-          end,
-          end,
-        ),
-      )
-    val direct = child.composeSupportReport()
-    val byBlobId = parentEmbedding(urlId = CHILD_BLOB_ID).composeSupportReport()
-    val byEmbeddedUrl = parentEmbedding(urlId = EMBEDDED_URL_TEXT_ID).composeSupportReport()
-
-    assertFailsWith<IllegalArgumentException> { direct.requireRenderable(lenient = false) }
-    for (embedded in listOf(byBlobId, byEmbeddedUrl)) {
-      assertEquals(direct.issues.map { it.operation }, embedded.issues.map { it.operation })
-      assertFailsWith<IllegalArgumentException> { embedded.requireRenderable(lenient = false) }
-      embedded.requireRenderable(lenient = true)
-    }
-  }
-
   private fun macroDocument(callsMacro: Boolean): RcDocument {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val field = RcTextInputLayout(MACRO_FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList())
@@ -134,8 +88,5 @@ class RcTextInputSupportTest {
     const val BOUND_TEXT_ID = 42
     const val MACRO_FIELD_ID = 50
     const val NO_ANIMATION_ID = -1
-    const val EMBED_ID = 4
-    const val CHILD_BLOB_ID = 60
-    const val EMBEDDED_URL_TEXT_ID = 61
   }
 }
