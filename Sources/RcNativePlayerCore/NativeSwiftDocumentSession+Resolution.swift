@@ -127,7 +127,7 @@ extension NativeSwiftDocumentSession {
   /// The frame's walk again from `start` with the frame's component values and particles; returns
   /// its effects.
   private func rewalk(from start: WalkState, kind: WalkKind) throws -> [FrameEffect] {
-    restore(start, keepingParticles: particleVariableValues())
+    state.walk = start.withParticles(particleVariableIDs, from: state.walk.tables)
     storePublishedComponentValues()
     return try withFrameActions(kind) {
       try walkSettledThenInWireOrder(kind) { throw $1 }
@@ -137,22 +137,6 @@ extension NativeSwiftDocumentSession {
 
   /// The variables the particle systems publish to.
   var particleVariableIDs: [Int] { state.particleSystems.values.flatMap(\.variableIDs) }
-
-  /// What the particle systems last published to their variables.
-  func particleVariableValues() -> [(variableID: Int, values: TableValues)] {
-    particleVariableIDs.map { ($0, TableValues(of: $0, in: state.walk.tables)) }
-  }
-
-  /// Gives the session the walk state `walk` with the particle variables `particles`: the
-  /// particle runtimes advance once an instant, outside the walk.
-  private func restore(
-    _ walk: WalkState, keepingParticles particles: [(variableID: Int, values: TableValues)]
-  ) {
-    state.walk = walk
-    for particle in particles {
-      particle.values.store(at: particle.variableID, in: &state.walk.tables)
-    }
-  }
 
   /// Whether a walk of `kind` settles the forward reads its canvases draw: a walk that draws a
   /// canvas does, a frame or a paint alike; any other walk reads them as the walk before left

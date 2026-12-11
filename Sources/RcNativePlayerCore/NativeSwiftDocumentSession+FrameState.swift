@@ -11,9 +11,6 @@ extension NativeSwiftDocumentSession {
     let start: FrameState
     /// The values the frame's walk left, which a step that fails in a paint of the frame keeps.
     let endTables: ValueTables
-    /// The frame's instant and wall clock.
-    let frameTimeSeconds: TimeInterval
-    let frameWallClock: NativeSwiftWallClock?
     /// The host's measurements the frame resolved with, which probes and releases reuse.
     let measuredComponents: [Int: NativeSwiftMeasuredSize]
     /// The frame's run action and frame effects; nil for a repeat of the instant before it.
@@ -32,21 +29,16 @@ extension NativeSwiftDocumentSession {
       snapshot: NativeSwiftDocumentSnapshot, isStill: Bool
     ) {
       var start = end
-      start.walk = startWalk
-      for variableID in particleVariableIDs {
-        TableValues(of: variableID, in: end.walk.tables).store(
-          at: variableID, in: &start.walk.tables)
-      }
+      start.walk = startWalk.withParticles(particleVariableIDs, from: end.walk.tables)
       (self.start, self.measuredComponents) = (start, measuredComponents)
       endTables = end.walk.tables
-      (frameTimeSeconds, frameWallClock) = (end.frameTimeSeconds, end.frameWallClock)
       (self.effects, self.snapshot, self.isStill) = (effects, snapshot, isStill)
     }
 
     /// Whether a frame at `timeSeconds` and `wallClock` is at this frame's instant: the same time
     /// and the same wall clock, as a new wall clock makes a new frame.
     func isAt(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?) -> Bool {
-      frameTimeSeconds == timeSeconds && frameWallClock == wallClock
+      start.frameTimeSeconds == timeSeconds && start.frameWallClock == wallClock
     }
 
     /// This frame's snapshot, for a session where nothing a frame reads changed since it: at its
@@ -272,6 +264,16 @@ extension NativeSwiftDocumentSession {
     var requestedTheme = NativeSwiftTheme.unspecified
     /// The scrolls settling after a release.
     var scrollSettles = NativeSwiftSettlingScrolls()
+
+    /// This walk state with the particle variables `particleVariableIDs` as `tables` holds them:
+    /// the particle runtimes advance once an instant, outside the walk.
+    func withParticles(_ particleVariableIDs: [Int], from tables: ValueTables) -> Self {
+      var walk = self
+      for variableID in particleVariableIDs {
+        TableValues(of: variableID, in: tables).store(at: variableID, in: &walk.tables)
+      }
+      return walk
+    }
 
     /// What this state holds at `valueID`.
     func slice(at valueID: Int) -> Slice {
