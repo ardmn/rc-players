@@ -3,6 +3,13 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
+/// A text table of `constants` alone, written as a dictionary literal.
+extension NativeSwiftTextTable: ExpressibleByDictionaryLiteral {
+  public init(dictionaryLiteral constants: (Int, String)...) {
+    self.init(constants: Dictionary(uniqueKeysWithValues: constants))
+  }
+}
+
 /// Every resolution starts from the document's texts with the written ones applied
 /// (`RcPlayerState.beginFrame`), whatever wrote them. The unwritten case, Kotlin's
 /// `aMergeOntoItsOwnOutputAppendsOncePerFrame`, is in `NativeSwiftTextResolutionTests`.

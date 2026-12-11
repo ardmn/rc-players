@@ -443,9 +443,3 @@ struct NativeSwiftTextTable: Equatable, Sendable {
     written.reduce(into: constants) { texts, write in texts[write.key] = write.value }
   }
 }
-
-extension NativeSwiftTextTable: ExpressibleByDictionaryLiteral {
-  init(dictionaryLiteral constants: (Int, String)...) {
-    self.init(constants: Dictionary(uniqueKeysWithValues: constants))
-  }
-}
