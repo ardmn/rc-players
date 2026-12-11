@@ -523,4 +523,36 @@ import Testing
     let oneStepAFrame = Self.frameTimesSeconds.indices.map { Float($0 + 1) }
     #expect(counters == oneStepAFrame)
   }
+
+  static let totalID = 53
+
+  /// `total = total * 0 + dividend / divisor; divisor = 1 + 1; total = total + 1` and a root box
+  /// `total` wide: the first step waits for the divisor and reads the id a later step adds to.
+  static func waitingStepWritingALaterStepsInput() throws -> NativeSwiftDocumentSession {
+    try ResolutionTestDocument.session { document in
+      document.floatExpression(
+        totalID,
+        [
+          .variable(totalID), .literal(0), .multiply, .literal(dividend),
+          .variable(laterDivisorID), .divide, .add,
+        ])
+      document.floatExpression(laterDivisorID, [.literal(1), .literal(1), .add])
+      document.floatExpression(totalID, [.variable(totalID), .literal(1), .add])
+      document.root { root in
+        root.box(componentID: quotientWidthBoxID) { $0.width(.variable(totalID)) }
+      }
+    }
+  }
+
+  @Test func aStepThatWaitedKeepsItsOwnWriteForTheStepsAfterIt() throws {
+    let session = try Self.waitingStepWritingALaterStepsInput()
+
+    let totals = try Self.frameTimesSeconds.map { time in
+      _ = try session.snapshot(timeSeconds: time)
+      return session.currentValues().floats[Self.totalID]
+    }
+
+    let quotientPlusOne = Self.dividend / 2 + 1
+    #expect(totals == Self.frameTimesSeconds.map { _ in quotientPlusOne })
+  }
 }
