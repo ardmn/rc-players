@@ -5,7 +5,7 @@ import Testing
 
 /// What a frame delivers and computes: a paint or a repeat synthesises no sound, a new wall clock
 /// at the same instant delivers effects with recomputed values, and a forward read outside canvases
-/// equals what it reads. An open decision's departure from its rule is a known issue.
+/// lags one frame. An open decision's departure from its rule is a known issue.
 @Suite struct NativeSwiftFrameEffectsAndForwardReadTests {
   typealias Spec = SizeAnimationPaintSpec
 
@@ -272,23 +272,30 @@ import Testing
     ForwardReadFrame(hostWrite: 9, measured: measuredBox),
   ]
 
-  /// A forward read outside canvases follows one rule in every frame: the reader equals the value
-  /// it reads, whether a host write or a new size changed that value.
-  @Test func aForwardReadOutsideCanvasesFollowsOneRuleEveryFrame() throws {
+  /// What a float id nothing has written reads: AndroidX IntFloatMap.get returns 0 for a missing
+  /// key (IntFloatMap.java:78-83@eea249910d72).
+  static let unwrittenFloat: Float = 0
+
+  /// A forward read outside canvases lags one frame in every frame, whether a host write or a new
+  /// size changed the value it reads, as AndroidX's single in-order pass over the operations per
+  /// paint does (CoreDocument.java:2466-2488@eea249910d72). The first frame reads the value as the
+  /// document declares it before any walk: the box width unwritten plus the host's initial value.
+  @Test func aForwardReadOutsideCanvasesLagsOneFrameInEveryFrame() throws {
     let session = try NativeSwiftDocumentSession.open(data: Self.forwardReadDocument)
-    var readerAndRead: [(reader: Float?, read: Float?)] = []
+    var readerPerFrame: [Float?] = []
+    var readPerFrame: [Float?] = []
 
     for (frameIndex, frame) in Self.forwardReadFrames.enumerated() {
       if let hostWrite = frame.hostWrite { session.setFloat(hostWrite, forID: Self.hostValueID) }
       _ = try session.snapshot(
         timeSeconds: TimeInterval(frameIndex + 1), measuredComponents: frame.measured)
       let floats = session.currentValues().floats
-      readerAndRead.append((floats[Self.forwardReaderID], floats[Self.readValueID]))
+      readerPerFrame.append(floats[Self.forwardReaderID])
+      readPerFrame.append(floats[Self.readValueID])
     }
 
-    withKnownIssue("Forward reads outside canvases: open decision, tracked separately") {
-      for frameValues in readerAndRead { #expect(frameValues.reader == frameValues.read) }
-    }
+    let readBeforeAnyWalk: Float? = Self.unwrittenFloat + Self.hostInitialValue
+    #expect(readerPerFrame == [readBeforeAnyWalk] + readPerFrame.dropLast())
   }
 
   // MARK: A forward read of a time value outside canvases

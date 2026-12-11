@@ -495,4 +495,31 @@ import Testing
 
     #expect(drawn == Self.chainWidths.map { [$0 + Self.chainLength] })
   }
+
+  // MARK: A forward read inside a canvas at the shown width
+
+  /// `width + 1`, which the canvas draws before it declares it.
+  static let widthPlusOneID = 649
+
+  /// A canvas drawing `width + 1`, then declaring it from the box's width.
+  static func forwardReadInTheCanvas() throws -> Spec.HostFrames {
+    try Spec.laidOutSession(
+      values: { _ in },
+      canvas: { canvas in
+        canvas.drawRect(widthFrom: widthPlusOneID)
+        canvas.floatExpression(widthPlusOneID, [.variable(Spec.widthID), .literal(1), .add])
+      })
+  }
+
+  /// A paint at the shown width settles a draw's forward read as the frame's walk does: the draw
+  /// shows the shown width plus one, as a frame laid out at that width draws (canvas wire-order
+  /// design, Revision 3 refinement; run-action frame-state design, Amendment (b)).
+  @Test func aPaintAtTheShownWidthSettlesADrawsForwardRead() throws {
+    let host = try Self.forwardReadInTheCanvas()
+    try host.layOut(timeSeconds: 1)
+
+    let painted = Spec.rectRightEdges(try host.paint(boxWidth: Spec.shownWidth))
+
+    #expect(painted == [Spec.shownWidth + 1])
+  }
 }
