@@ -15,13 +15,17 @@ public data class RcTextInputLayout(
   /**
    * The last value wins when an attribute occurs more than once. Missing values default to zero.
    */
-  public fun attribute(id: Int): Int = attributes.lastOrNull { it.id == id }?.value ?: 0
+  public fun attribute(parameterId: Int): Int =
+    attributes.lastOrNull { it.parameterId == parameterId }?.parameterValue ?: 0
 
-  public data class Attribute(
-    val id: Int, // lint-ok: public attribute key used in named arguments
-    val value: Int, // lint-ok: public attribute payload used in named arguments
-  )
+  /** One sparse wire attribute: an AndroidX parameter id (`P_*`) and its value. */
+  public data class Attribute(val parameterId: Int, val parameterValue: Int)
 
+  /**
+   * Every parameter id AndroidX defines, as the protocol lists every known value; this player reads
+   * only [HINT_ID] (TextInputLayout.java:143-149 at eea249910d72,
+   * https://cs.android.com/androidx/platform/frameworks/support/+/eea249910d72:compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/TextInputLayout.java;l=143-149).
+   */
   public companion object {
     public const val KEYBOARD_TYPE: Int = 1
     public const val IME_ACTION: Int = 2
@@ -36,9 +40,7 @@ public data class RcTextInputLayout(
 internal object TextInputLayoutCodec : RcOperationCodec<RcTextInputLayout> {
   private const val ATTRIBUTES_COUNT_FIELD =
     "attributes.count" // lint-ok: sparse text attribute count
-  private const val OPERATION_NAME =
-    "TextInputLayout" // lint-ok: AndroidX wire name also used by Compose
-  override val spec = RcOperationSpec(RcOpcodes.LAYOUT_TEXT_INPUT, OPERATION_NAME)
+  override val spec = RcOperationSpec(RcOpcodes.LAYOUT_TEXT_INPUT, "TextInputLayout")
 
   override fun decode(input: RcWireReader): RcTextInputLayout {
     val componentId = input.readDeclaredId("componentId")
@@ -50,12 +52,12 @@ internal object TextInputLayoutCodec : RcOperationCodec<RcTextInputLayout> {
     }
     val attributes =
       List(count) { index ->
-        val attributeIdField = "attributes[$index].id"
+        val attributeIdField = "attributes[$index].parameterId"
         val attributeId = input.readU8(attributeIdField)
         if (attributeId !in RcTextInputLayout.KEYBOARD_TYPE..RcTextInputLayout.CONTENT_TYPE) {
           input.fail(attributeIdField, "Unknown text input attribute $attributeId")
         }
-        val attributeValueField = "attributes[$index].value"
+        val attributeValueField = "attributes[$index].parameterValue"
         val attributeValue =
           if (attributeId == RcTextInputLayout.HINT_ID) input.readId(attributeValueField)
           else input.readInt(attributeValueField)
@@ -71,9 +73,11 @@ internal object TextInputLayoutCodec : RcOperationCodec<RcTextInputLayout> {
     output.writeInt(value.textId)
     output.writeU16(value.attributes.size)
     value.attributes.forEach { attribute ->
-      require(attribute.id in RcTextInputLayout.KEYBOARD_TYPE..RcTextInputLayout.CONTENT_TYPE)
-      output.writeU8(attribute.id)
-      output.writeInt(attribute.value)
+      require(
+        attribute.parameterId in RcTextInputLayout.KEYBOARD_TYPE..RcTextInputLayout.CONTENT_TYPE,
+      )
+      output.writeU8(attribute.parameterId)
+      output.writeInt(attribute.parameterValue)
     }
   }
 }

@@ -4287,10 +4287,10 @@ final class ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout : ee.schimk
     final class Attribute { // ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout.Attribute|null[0]
         constructor <init>(kotlin/Int, kotlin/Int) // ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout.Attribute.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
 
-        final val id // ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout.Attribute.id|{}id[0]
-            final fun <get-id>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout.Attribute.id.<get-id>|<get-id>(){}[0]
-        final val value // ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout.Attribute.value|{}value[0]
-            final fun <get-value>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout.Attribute.value.<get-value>|<get-value>(){}[0]
+        final val parameterId // ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout.Attribute.parameterId|{}parameterId[0]
+            final fun <get-parameterId>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout.Attribute.parameterId.<get-parameterId>|<get-parameterId>(){}[0]
+        final val parameterValue // ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout.Attribute.parameterValue|{}parameterValue[0]
+            final fun <get-parameterValue>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout.Attribute.parameterValue.<get-parameterValue>|<get-parameterValue>(){}[0]
 
         final fun component1(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout.Attribute.component1|component1(){}[0]
         final fun component2(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout.Attribute.component2|component2(){}[0]

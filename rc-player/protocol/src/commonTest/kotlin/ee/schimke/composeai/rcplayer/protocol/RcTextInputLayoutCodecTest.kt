@@ -52,7 +52,7 @@ class RcTextInputLayoutCodecTest {
         .toByteArray()
 
     val failure = assertFailsWith<RcWireException> { RcDocumentCodec.decodeOperations(wire) }
-    assertEquals("attributes[0].id", failure.fieldName)
+    assertEquals("attributes[0].parameterId", failure.fieldName)
   }
 
   @Test

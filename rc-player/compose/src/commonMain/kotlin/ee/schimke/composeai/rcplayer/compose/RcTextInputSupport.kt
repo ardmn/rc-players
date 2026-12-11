@@ -2,13 +2,16 @@ package ee.schimke.composeai.rcplayer.compose
 
 import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
+import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 
-internal const val RC_TEXT_INPUT_LAYOUT_NAME =
-  "TextInputLayout" // lint-ok: same name as the protocol codec
+/** The protocol codec's name for the operation. */
+internal val RC_TEXT_INPUT_LAYOUT_NAME: String =
+  RcDocumentCodec.supportedOperations.single { it.opcode == RcOpcodes.LAYOUT_TEXT_INPUT }.name
 
 /** What every player without a platform editor tells its host about a text input. */
 internal const val RC_TEXT_INPUT_READ_ONLY_DETAIL =
