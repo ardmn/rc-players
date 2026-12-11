@@ -31,8 +31,10 @@ contract below provides a separate host draft API.
 Set `RemoteComposeNativePlayerView.allowsDocumentTextEditing` to enable a plain single-line field.
 The property exists on every UIKit platform the package builds (iOS, Mac Catalyst, visionOS); the
 editor is tested on iOS. UIKit presents a `UITextField` over the input's bound `CoreText`, or over
-the input itself when none is bound, and keeps marked IME text in the field until composition
-commits. Each committed edit is written to the live session, as AndroidX `TextInputSession.setText`
+the input itself when none is bound or it is hidden, and keeps marked IME text in the field until
+composition commits. After each admitted frame the open field shows the document's text, a host's
+write included, unless the user's draft is still unanswered. Each committed edit is written to
+the live session, as AndroidX `TextInputSession.setText`
 does, and admitted against its whole frame. A refused edit, such as one past the player's string
 limit, restores the last accepted value and reports the reason through `onError`, as does a tap on
 an input whose text the field cannot hold. Every committed change is queued in order with the
