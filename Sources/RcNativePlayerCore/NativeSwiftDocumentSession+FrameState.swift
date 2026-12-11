@@ -88,9 +88,11 @@ extension NativeSwiftDocumentSession {
     /// `frame`'s start with the writes logged before the log last grew past its limit; nil until
     /// then.
     private var flushedStart: FrameState?
-    /// Whether anything a frame reads changed since `frame`; `publish` clears it and only
-    /// `markChanged` sets it.
-    private(set) var changed = false
+    /// Whether `frame` and the last resolution are still current; `publish` makes `frame` current.
+    var freshness = FrameFreshness()
+
+    /// Whether anything a frame reads changed since `frame`.
+    var changed: Bool { freshness.changedSinceTheAcceptedFrame }
 
     /// Logs a host's write for a repeat of the accepted instant to replay: repeats are rare, writes
     /// are not. Past `logLimit` writes, `apply` folds the log into a start of its own once.
@@ -139,18 +141,41 @@ extension NativeSwiftDocumentSession {
         bindings: bindings, stillAt: stillAt)
     }
 
-    /// Records that something a frame reads changed since `frame`, so its snapshot is not reused.
-    /// Called only through the session's `changingOutsideAFrame`.
-    mutating func markChanged() {
-      changed = true
-    }
-
     /// Makes `frame` the accepted frame, which repeats start from, with nothing changed since.
     mutating func publish(_ frame: AcceptedFrame) {
       self.frame = frame
       pendingWrites.removeAll(keepingCapacity: true)
       flushedStart = nil
-      changed = false
+      freshness.acceptFrame()
+    }
+  }
+
+  /// Whether the accepted frame and the last resolution are still current: a change outside any
+  /// frame makes the frame stale, and the resolution too when a walk reads what it changed.
+  struct FrameFreshness {
+    /// Whether anything a frame reads changed since the accepted frame.
+    private(set) var changedSinceTheAcceptedFrame = false
+    /// The instant of the last finished resolution; nil before the first, while one runs and once
+    /// a change a walk reads makes it stale.
+    private(set) var resolvedTime: TimeInterval?
+
+    /// Records a change outside any frame to what frames read; `includingTheResolution` when a
+    /// walk reads it too.
+    mutating func invalidate(includingTheResolution: Bool) {
+      changedSinceTheAcceptedFrame = true
+      if includingTheResolution { resolvedTime = nil }
+    }
+
+    mutating func beginResolution() {
+      resolvedTime = nil
+    }
+
+    mutating func finishResolution(at timeSeconds: TimeInterval) {
+      resolvedTime = timeSeconds
+    }
+
+    mutating func acceptFrame() {
+      changedSinceTheAcceptedFrame = false
     }
   }
 
@@ -198,8 +223,6 @@ extension NativeSwiftDocumentSession {
     var frameWallClock: NativeSwiftWallClock?
     /// Time of the last resolution, read by animations and time attributes.
     var frameTimeSeconds: TimeInterval = 0
-    /// Time of the last finished resolution; nil before the first or while one runs.
-    var resolvedFrameTime: TimeInterval?
     /// What the last `publishComponentValues` gave each of `document.componentValues`, by index;
     /// nil before the first.
     var publishedComponentValues: [Float?]

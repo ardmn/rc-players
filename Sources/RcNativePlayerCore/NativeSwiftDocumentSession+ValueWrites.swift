@@ -302,10 +302,19 @@ extension NativeSwiftDocumentSession {
     case layoutFloats([Int: Float])
     /// The scroll settles, and the positions a settle, a catch or a layout moved.
     case scroll(settles: NativeSwiftSettlingScrolls, positions: [Int: Float])
+
+    /// Whether a walk reads what the write changes; the first paint and the visibility animations
+    /// change only what a snapshot shows.
+    var isReadByAWalk: Bool {
+      switch self {
+      case .firstPaint, .visibilityAnimations: false
+      default: true
+      }
+    }
   }
 
-  /// Applies `write` to `target` and returns whether a frame reads what it changed. Only a write a
-  /// walk resolves drops the resolved time. Reads only constants, so `target` may be `state`.
+  /// Applies `write` to `target` and returns whether a frame reads what it changed. Reads only
+  /// constants, so `target` may be `state`.
   @discardableResult
   func apply(_ write: ValueWrite, to target: inout FrameState) -> Bool {
     switch write {
@@ -328,10 +337,8 @@ extension NativeSwiftDocumentSession {
       target.walk.loadHostDensity()
     case .firstPaint(let seconds):
       target.firstPaintSeconds = seconds
-      return true
     case .visibilityAnimations(let enabled):
       target.visibilityTracker.animationsEnabled = enabled
-      return true
     case .layoutFloats(let floatsByID):
       guard target.walk.loadLayoutFloats(floatsByID) else { return false }
     case .scroll(let settles, let positions):
@@ -339,7 +346,6 @@ extension NativeSwiftDocumentSession {
       target.walk.scrollSettles = settles
       guard target.walk.loadLayoutFloats(positions) || settlesMoved else { return false }
     }
-    target.resolvedFrameTime = nil
     return true
   }
 
@@ -348,18 +354,20 @@ extension NativeSwiftDocumentSession {
   /// changed anything a frame reads.
   @discardableResult
   func writeAsHost(_ write: ValueWrite) -> Bool {
-    let changedAFrameInput = changingOutsideAFrame { apply(write, to: &state) }
+    let changedAFrameInput = apply(write, to: &state)
+    if changedAFrameInput {
+      history.freshness.invalidate(includingTheResolution: write.isReadByAWalk)
+    }
     history.hostWrite(write, logLimit: hostWriteLogLimit) { apply($0, to: &$1) }
     return changedAFrameInput
   }
 
-  /// Runs `change`, a change outside any frame to what frames read (a host write, a probe, a
-  /// particle query), and marks the accepted frame stale when it returns true: the one place the
-  /// session sets `history.changed`.
+  /// Runs `change`, a change outside any frame that resolves or advances what frames read (a
+  /// probe, a particle query), and marks the accepted frame stale when it returns true.
   @discardableResult
   func changingOutsideAFrame(_ change: () throws -> Bool) rethrows -> Bool {
     let changed = try change()
-    if changed { history.markChanged() }
+    if changed { history.freshness.invalidate(includingTheResolution: false) }
     return changed
   }
 

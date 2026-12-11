@@ -73,7 +73,7 @@ extension NativeSwiftDocumentSession {
     state.frameTimeSeconds = timeSeconds
     state.frameWallClock = wallClock
     // Only a resolution that finished counts for `resolveUnlessResolved`.
-    state.resolvedFrameTime = nil
+    history.freshness.beginResolution()
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     if !document.componentValuesRetargetAnAnimation {
       storeMeasuredSizes(measuredComponents)
@@ -113,7 +113,9 @@ extension NativeSwiftDocumentSession {
     state.lastWalkMovedAValue = document.idsReadFromAWalksStart.contains {
       TableValues(of: $0, in: start.tables) != TableValues(of: $0, in: state.walk.tables)
     }
-    if kind.resolvesAnimatedValues { state.resolvedFrameTime = state.frameTimeSeconds }
+    if kind.resolvesAnimatedValues {
+      history.freshness.finishResolution(at: state.frameTimeSeconds)
+    }
     return effects
   }
 
@@ -221,7 +223,7 @@ extension NativeSwiftDocumentSession {
   /// For a conformance read: reuses the last wall clock and measurements so the read does not
   /// disturb the document; a throw leaves the session as it was.
   func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {
-    guard state.resolvedFrameTime != timeSeconds else { return }
+    guard history.freshness.resolvedTime != timeSeconds else { return }
     let measuredComponents = history.frame?.measuredComponents ?? [:]
     try changingOutsideAFrame {
       try transaction(.onThrow) {
