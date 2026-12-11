@@ -15,7 +15,9 @@
       let (view, window, document) = try await openEditable(data: Document.inputWithoutLabel())
       defer { window.isHidden = true }
       #expect(try idleElement(in: document).accessibilityActivate())
-      try await waitUntil("the field opens") { view.textEditor.activeField?.isFirstResponder == true }
+      try await waitUntil("the field opens") {
+        view.textEditor.activeField?.isFirstResponder == true
+      }
       let editor = try #require(view.textEditor.activeField)
 
       #expect(await view.setString(Self.hostText, for: Document.messageName))
@@ -38,7 +40,9 @@
         data: Document.inputWithoutLabel(), limits: limits, onError: { errors.append($0) })
       defer { window.isHidden = true }
       #expect(try idleElement(in: document).accessibilityActivate())
-      try await waitUntil("the field opens") { view.textEditor.activeField?.isFirstResponder == true }
+      try await waitUntil("the field opens") {
+        view.textEditor.activeField?.isFirstResponder == true
+      }
       let editor = try #require(view.textEditor.activeField)
       #expect(await view.setString(Self.hostText, for: Document.messageName))
       try await waitUntil("the host's text is admitted") { !view.hasOutstandingInput }
@@ -79,7 +83,9 @@
       defer { window.isHidden = true }
       let mirror = try mirror(in: document)
       #expect(try idleElement(in: document).accessibilityActivate())
-      try await waitUntil("the field opens") { view.textEditor.activeField?.isFirstResponder == true }
+      try await waitUntil("the field opens") {
+        view.textEditor.activeField?.isFirstResponder == true
+      }
       let editor = try #require(view.textEditor.activeField)
 
       type("edited", into: editor)
