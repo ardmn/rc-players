@@ -156,44 +156,6 @@ extension NativeSwiftDocumentSession {
     return writeAsHost(.clear(variable))
   }
 
-  /// Gives `variable` back the document's value in `walk`; returns whether its type is one a host
-  /// writes. Reads only the session's constants, so `walk` may be the session's state.
-  func clear(_ variable: ParsedNamedVariable, in walk: inout WalkState) -> Bool {
-    let variableID = variable.id
-    switch variable.type {
-    case NativeSwiftNamedVariableType.float, NativeSwiftNamedVariableType.int:
-      // An unclaimed system variable returns to the clock; any other gets its recorded value.
-      if NativeSwiftSystemVariables.isSystem(variableID),
-        !documentClaimedSystemIDs.contains(variableID)
-      {
-        walk.claimedSystemIDs.remove(variableID)
-      } else if variable.type == NativeSwiftNamedVariableType.float {
-        walk.setFloat(variableID, recordedFloats[variableID] ?? 0)
-      } else {
-        walk.setInteger(variableID, recordedIntegers[variableID] ?? 0)
-      }
-      walk.writtenFloatIDs.remove(variableID)
-      walk.writtenIntegerAndTextIDs.remove(variableID)
-    case NativeSwiftNamedVariableType.string:
-      // Drop the override instead of writing the text back, so the document can change it again.
-      walk.overrideText(
-        textID: variableID, text: nil, documentText: document.texts[variableID])
-      walk.writtenIntegerAndTextIDs.remove(variableID)
-      walk.hostTextIDs.remove(variableID)
-    case NativeSwiftNamedVariableType.color:
-      // No longer the host's, so the document's dark palette applies to it again.
-      walk.tables.colors[variableID] = document.colors[variableID]
-      walk.hostSetColors.remove(variableID)
-    case NativeSwiftNamedVariableType.long:
-      walk.longOverrides[variableID] = nil
-    case NativeSwiftNamedVariableType.floatArray:
-      walk.floatArrayOverrides[variableID] = nil
-    default:
-      return false
-    }
-    return true
-  }
-
   /// A host write by the name a host addresses it with; see `namedVariable(for:)`. An `.integer`
   /// with a float view is refused: only a restore carries one (`restoreNamedValue`).
   @_spi(RemoteComposeController)

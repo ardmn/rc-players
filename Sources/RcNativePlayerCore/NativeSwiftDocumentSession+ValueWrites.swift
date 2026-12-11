@@ -313,40 +313,98 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Applies `write` to `target` and returns whether a frame reads what it changed. Reads only
-  /// constants, so `target` may be `state`.
+  /// The document's values as it opened, which a host write reads besides the state it writes.
+  /// Immutable, so `apply` cannot reach the session's state but through its `target`.
+  struct DocumentConstants {
+    /// System ids the document itself claims; clearing a named value keeps these claimed.
+    let claimedSystemIDs: Set<Int>
+    /// Ids the document declares as a `FloatConstant`.
+    let floatConstantIDs: Set<Int>
+    /// Numeric values as the document opened; `clear` restores them.
+    let recordedFloats: [Int: Float]
+    let recordedIntegers: [Int: Int]
+    /// The document's texts and colours, which `clear` gives back.
+    let texts: [Int: String]
+    let colors: [Int: UInt32]
+
+    /// Applies `write` to `target` and returns whether a frame reads what it changed.
+    func apply(_ write: ValueWrite, to target: inout FrameState) -> Bool {
+      switch write {
+      case .hostValue(let namedValue, let valueID):
+        target.walk.storeHostValue(namedValue, at: valueID)
+      case .actionFloat(let float, let valueID): target.walk.overrideFloat(valueID, float)
+      case .actionInteger(let integer, let valueID):
+        target.walk.overrideInteger(
+          valueID, integer, isFloatConstant: floatConstantIDs.contains(valueID))
+      case .actionText(let text, let textID):
+        target.walk.setText(textID, text)
+        target.walk.hostTextIDs.remove(textID)
+      case .clear(let variable):
+        guard clear(variable, in: &target.walk) else { return false }
+      case .theme(let theme): target.walk.requestedTheme = theme
+      case .density(let density, let fontScale):
+        if density.isFinite, density > 0 { target.walk.hostDensity = density }
+        if fontScale.isFinite, fontScale > 0 { target.walk.hostFontScale = fontScale }
+        // Published now (`RcPlayerState.setHostDensity`) so input before the next frame sees it.
+        target.walk.loadHostDensity()
+      case .firstPaint(let seconds):
+        target.firstPaintSeconds = seconds
+      case .visibilityAnimations(let enabled):
+        target.visibilityTracker.animationsEnabled = enabled
+      case .layoutFloats(let floatsByID):
+        guard target.walk.loadLayoutFloats(floatsByID) else { return false }
+      case .scroll(let settles, let positions):
+        let settlesMoved = target.walk.scrollSettles != settles
+        target.walk.scrollSettles = settles
+        guard target.walk.loadLayoutFloats(positions) || settlesMoved else { return false }
+      }
+      return true
+    }
+
+    /// Gives `variable` back the document's value in `walk`; returns whether its type is one a host
+    /// writes.
+    func clear(_ variable: ParsedNamedVariable, in walk: inout WalkState) -> Bool {
+      let variableID = variable.id
+      switch variable.type {
+      case NativeSwiftNamedVariableType.float, NativeSwiftNamedVariableType.int:
+        // An unclaimed system variable returns to the clock; any other gets its recorded value.
+        if NativeSwiftSystemVariables.isSystem(variableID),
+          !claimedSystemIDs.contains(variableID)
+        {
+          walk.claimedSystemIDs.remove(variableID)
+        } else if variable.type == NativeSwiftNamedVariableType.float {
+          walk.setFloat(variableID, recordedFloats[variableID] ?? 0)
+        } else {
+          walk.setInteger(variableID, recordedIntegers[variableID] ?? 0)
+        }
+        walk.writtenFloatIDs.remove(variableID)
+        walk.writtenIntegerAndTextIDs.remove(variableID)
+      case NativeSwiftNamedVariableType.string:
+        // Drop the override instead of writing the text back, so the document can change it again.
+        walk.overrideText(
+          textID: variableID, text: nil, documentText: texts[variableID])
+        walk.writtenIntegerAndTextIDs.remove(variableID)
+        walk.hostTextIDs.remove(variableID)
+      case NativeSwiftNamedVariableType.color:
+        // No longer the host's, so the document's dark palette applies to it again.
+        walk.tables.colors[variableID] = colors[variableID]
+        walk.hostSetColors.remove(variableID)
+      case NativeSwiftNamedVariableType.long:
+        walk.longOverrides[variableID] = nil
+      case NativeSwiftNamedVariableType.floatArray:
+        walk.floatArrayOverrides[variableID] = nil
+      default:
+        return false
+      }
+      return true
+    }
+  }
+
+  /// Applies `write` to `target` (`DocumentConstants.apply`); returns whether a frame reads what
+  /// it changed.
   @discardableResult
   func apply(_ write: ValueWrite, to target: inout FrameState) -> Bool {
-    switch write {
-    case .hostValue(let namedValue, let valueID):
-      target.walk.storeHostValue(namedValue, at: valueID)
-    case .actionFloat(let float, let valueID): target.walk.overrideFloat(valueID, float)
-    case .actionInteger(let integer, let valueID):
-      target.walk.overrideInteger(
-        valueID, integer, isFloatConstant: floatConstantIDs.contains(valueID))
-    case .actionText(let text, let textID):
-      target.walk.setText(textID, text)
-      target.walk.hostTextIDs.remove(textID)
-    case .clear(let variable):
-      guard clear(variable, in: &target.walk) else { return false }
-    case .theme(let theme): target.walk.requestedTheme = theme
-    case .density(let density, let fontScale):
-      if density.isFinite, density > 0 { target.walk.hostDensity = density }
-      if fontScale.isFinite, fontScale > 0 { target.walk.hostFontScale = fontScale }
-      // Published now (`RcPlayerState.setHostDensity`) so input before the next frame sees it.
-      target.walk.loadHostDensity()
-    case .firstPaint(let seconds):
-      target.firstPaintSeconds = seconds
-    case .visibilityAnimations(let enabled):
-      target.visibilityTracker.animationsEnabled = enabled
-    case .layoutFloats(let floatsByID):
-      guard target.walk.loadLayoutFloats(floatsByID) else { return false }
-    case .scroll(let settles, let positions):
-      let settlesMoved = target.walk.scrollSettles != settles
-      target.walk.scrollSettles = settles
-      guard target.walk.loadLayoutFloats(positions) || settlesMoved else { return false }
-    }
-    return true
+    constants.apply(write, to: &target)
   }
 
   /// Applies `write` to the live state, makes stale what it leaves stale, and logs it for a

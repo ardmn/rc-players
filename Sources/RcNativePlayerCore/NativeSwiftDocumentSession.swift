@@ -13,13 +13,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   public let namedVariableDeclarations: NativeSwiftNamedVariableDeclarations
   /// Everything a frame reads and writes and the session keeps between frames.
   var state: FrameState
-  /// System ids the document itself claims; clearing a named value keeps these claimed.
-  let documentClaimedSystemIDs: Set<Int>
-  /// Ids the document declares as a `FloatConstant`.
-  let floatConstantIDs: Set<Int>
-  /// Numeric values as the document opened; `clearNamedValue` restores them.
-  let recordedFloats: [Int: Float]
-  let recordedIntegers: [Int: Int]
+  /// The document's values as it opened, which a host write reads.
+  let constants: DocumentConstants
   /// How many host writes the history logs between frames before applying them to a repeat start
   /// of its own: the value slots a document fills, so the log never costs more than the copy of
   /// the tables it defers.
@@ -40,14 +35,16 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     namedVariableDeclarations = NativeSwiftNamedVariableDeclarations(
       variables: document.namedVariables)
     let (floats, integers) = Self.initialNumericViews(of: document)
-    (recordedFloats, recordedIntegers) = (floats, integers)
     hostWriteLogLimit = Self.valueSlotCount(of: document, seededFloats: floats.count)
-    floatConstantIDs = Set(
-      document.numericConstants.compactMap {
-        if case .float(let constantID, _) = $0 { constantID } else { nil }
-      })
     let claimed = Self.systemIDsClaimed(by: document)
-    documentClaimedSystemIDs = claimed
+    constants = DocumentConstants(
+      claimedSystemIDs: claimed,
+      floatConstantIDs: Set(
+        document.numericConstants.compactMap {
+          if case .float(let constantID, _) = $0 { constantID } else { nil }
+        }),
+      recordedFloats: floats, recordedIntegers: integers, texts: document.texts,
+      colors: document.colors)
     state = FrameState(
       walk: WalkState(
         tables: ValueTables(
@@ -173,10 +170,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private init(copying other: NativeSwiftDocumentSession) {
     document = other.document
     namedVariableDeclarations = other.namedVariableDeclarations
-    documentClaimedSystemIDs = other.documentClaimedSystemIDs
-    floatConstantIDs = other.floatConstantIDs
-    recordedFloats = other.recordedFloats
-    recordedIntegers = other.recordedIntegers
+    constants = other.constants
     hostWriteLogLimit = other.hostWriteLogLimit
     state = other.state
     history = other.history
