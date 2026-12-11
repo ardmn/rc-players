@@ -253,7 +253,9 @@ import Testing
     #expect(session.currentValues().floats[quotientID] == numerator)
   }
 
-  static let (canvasReaderID, canvasWrittenID, eventCanvasID) = (42, 43, 16)
+  static let canvasReaderID = 42
+  static let canvasWrittenID = 43
+  static let eventCanvasID = 16
 
   /// A canvas drawing `reader = written + 1` before `written = [40]`, and an event writing [40].
   static let eventBesideACanvasForwardRead = ResolutionTestDocument.data { document in
