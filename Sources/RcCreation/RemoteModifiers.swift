@@ -120,6 +120,12 @@ public struct RemoteAction: Hashable, Sendable {
     .set(RemoteBinding(variable), to: value)
   }
 
+  /// Disfavoured so that a literal or an interpolation still builds a play-time ``RemoteString``.
+  @_disfavoredOverload
+  public static func set(_ variable: RemoteVariable<String>, to value: String) -> RemoteAction {
+    .set(variable, to: RemoteString(value))
+  }
+
   public static func set(
     _ variable: RemoteVariable<RemoteVisibility>, to value: RemoteVisibility
   ) -> RemoteAction {
