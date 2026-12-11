@@ -99,7 +99,6 @@ extension NativeSwiftDocumentSession {
   private func walkFrame(
     from start: WalkState, measuredComponents: [Int: NativeSwiftMeasuredSize], kind: WalkKind
   ) throws -> [FrameEffect] {
-    let valuesBeforeTheWalk = document.readsALaterWrite ? state.walk.tables : nil
     // A step reading an unmeasured component or a later step's output can divide by zero; it
     // keeps its last value, and the rerun throws if it still fails.
     let bindsComponentValues = !document.componentValues.isEmpty
@@ -120,7 +119,7 @@ extension NativeSwiftDocumentSession {
     let rewalks = componentValueMoved || !waitingReads.isEmpty || particlesMoved
     let effects =
       rewalks ? try rewalk(from: start, kind: kind, laterWrites: laterWrites) : firstWalkEffects
-    state.lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != state.walk.tables } ?? false
+    state.lastWalkMovedAValue = document.readsALaterWrite && start.tables != state.walk.tables
     if kind.resolvesAnimatedValues { state.resolvedFrameTime = state.frameTimeSeconds }
     return effects
   }
