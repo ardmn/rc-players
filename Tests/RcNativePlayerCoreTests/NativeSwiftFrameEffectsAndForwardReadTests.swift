@@ -334,6 +334,38 @@ import Testing
     #expect(withCanvas.readers == [Self.readerBeforeAnyWalk] + withCanvas.reads.dropLast())
   }
 
+  // MARK: A still document with a forward read
+
+  static let stillReaderID = 776
+  static let stillWrittenID = 777
+  static let stillWrittenValue: Float = 5
+  static let stillFrameTimesSeconds = [1.0, 2.0, 3.0, 4.0]
+
+  /// `reader = written + 1` declared before `written = 5` beside a canvas drawing the box's
+  /// width: nothing moves, and the reader reads forward outside canvases.
+  static func stillForwardReadFrames() throws -> Spec.HostFrames {
+    try Spec.laidOutSession(
+      values: { document in
+        document.floatExpression(stillReaderID, [.variable(stillWrittenID), .literal(1), .add])
+        document.floatExpression(stillWrittenID, [.literal(stillWrittenValue)])
+      },
+      canvas: { $0.drawRect(widthFrom: Spec.widthID) })
+  }
+
+  /// A still document's forward read settles by the second frame, so later frames reuse its
+  /// snapshot instead of rebuilding it.
+  @Test func aStillDocumentWithAForwardReadReusesItsSettledSnapshot() throws {
+    let host = try Self.stillForwardReadFrames()
+
+    let versions = try Self.stillFrameTimesSeconds.map { time in
+      try host.layOut(timeSeconds: time)
+      return host.frame.componentPaintSnapshotVersion
+    }
+
+    let settledVersion = try #require(versions.first)
+    #expect(versions == versions.map { _ in settledVersion })
+  }
+
   // MARK: A forward read in a draw at the document's root
 
   static let rootDrawnValueID = 774

@@ -138,9 +138,9 @@ import Testing
     }
   }
 
-  /// A division by a later step's output is not finite on the first pass, so the first resolution
-  /// runs the steps again rather than refusing the document.
-  @Test func aDivisionByALaterExpressionResolvesOnTheFirstFrame() throws {
+  /// A division by a later step's output is not finite on the first frame, so the quotient keeps
+  /// its unwritten 0 and the frame draws it rather than refusing the document.
+  @Test func aDivisionByALaterExpressionDrawsZeroOnTheFirstFrame() throws {
     let (quotientID, divisorID) = (50, 51)
     let dividend: Float = 10
     let session = try ResolutionTestDocument.session { document in
@@ -150,7 +150,7 @@ import Testing
     }
 
     let widths = try session.snapshot(timeSeconds: 0).drawnWidths
-    #expect(widths == [dividend / 2], "\(widths)")
+    #expect(widths == [NativeSwiftValueOrderTests.unwrittenFloat], "\(widths)")
   }
 
   // MARK: - Transitions of the live store
