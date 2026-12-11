@@ -516,21 +516,25 @@ extension NativeSwiftDocumentSession {
     // never assigns, and expects all three GONE while their unmodified ancestors stay VISIBLE.
     // Defaulting to visible instead looks safer and is wrong; a component whose visibility nobody
     // has decided is hidden, not shown.
-    let value = state.walk.tables.integers[id] ?? NativeSwiftVisibility.gone
-    if value >= NativeSwiftVisibility.overrideGone {
-      if value & NativeSwiftVisibility.overrideVisible == NativeSwiftVisibility.overrideVisible {
+    let storedVisibility = state.walk.tables.integers[id] ?? NativeSwiftVisibility.gone
+    if storedVisibility >= NativeSwiftVisibility.overrideGone {
+      if storedVisibility & NativeSwiftVisibility.overrideVisible
+        == NativeSwiftVisibility.overrideVisible
+      {
         return NativeSwiftVisibility.visible
       }
-      if value & NativeSwiftVisibility.overrideGone == NativeSwiftVisibility.overrideGone {
+      if storedVisibility & NativeSwiftVisibility.overrideGone == NativeSwiftVisibility.overrideGone
+      {
         return NativeSwiftVisibility.gone
       }
-      if value & NativeSwiftVisibility.overrideInvisible == NativeSwiftVisibility.overrideInvisible
+      if storedVisibility & NativeSwiftVisibility.overrideInvisible
+        == NativeSwiftVisibility.overrideInvisible
       {
         return NativeSwiftVisibility.invisible
       }
       return NativeSwiftVisibility.gone
     }
-    switch value {
+    switch storedVisibility {
     case NativeSwiftVisibility.visible: return NativeSwiftVisibility.visible
     case NativeSwiftVisibility.gone: return NativeSwiftVisibility.gone
     case NativeSwiftVisibility.invisible: return NativeSwiftVisibility.invisible

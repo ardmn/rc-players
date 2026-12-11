@@ -122,11 +122,13 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// `execute` without invalidating the resolution: a `RUN_ACTION` step runs inside one. Without
-  /// `resolveAnimatedValues` an expression gives the value its animation last eased to; without
-  /// `producesEffects` the value actions alone run, before any effect is built. `writesAsHost`
-  /// stores each value as a host's write between frames (`writeAsHost`). A tone is returned
-  /// unsynthesised: a frame synthesises it once accepted.
+  /// `execute` without invalidating the resolution: a `RUN_ACTION` step runs inside one. A tone
+  /// is returned unsynthesised, for its frame to synthesise once accepted.
+  ///
+  /// - Parameters:
+  ///   - resolveAnimatedValues: off, an expression gives the value its animation last eased to.
+  ///   - producesEffects: off, the value actions alone run, before any effect is built.
+  ///   - writesAsHost: each value is stored as a host's write between frames (`writeAsHost`).
   func run(
     _ actions: [ParsedAction], resolveAnimatedValues: Bool = true, producesEffects: Bool = true,
     writesAsHost: Bool = false
@@ -139,17 +141,17 @@ extension NativeSwiftDocumentSession {
       switch action {
       case .integerExpression(let targetID, let expressionID):
         if let expression = document.integerExpressions[expressionID] {
-          let value = try evaluateInteger(expression)
-          store { overrideInteger(targetID, value) }
-        } else if let value = state.walk.tables.integers[expressionID] {
-          store { overrideInteger(targetID, value) }
+          let integer = try evaluateInteger(expression)
+          store { overrideInteger(targetID, integer) }
+        } else if let integer = state.walk.tables.integers[expressionID] {
+          store { overrideInteger(targetID, integer) }
         }
       case .floatExpression(let targetID, let expressionID):
         // The id's last declared expression, animated at the last resolution's time
         // (Kotlin's `floatExpressions`).
         guard let expression = document.floatExpressions[expressionID] else { continue }
-        let value = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
-        store { overrideFloat(targetID, value) }
+        let float = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
+        store { overrideFloat(targetID, float) }
       case .integerValue(let targetID, let value):
         store { overrideInteger(targetID, value) }
       case .floatValue(let targetID, let value):
@@ -173,7 +175,7 @@ extension NativeSwiftDocumentSession {
       case .playSound(let id):
         if let sound = document.sounds[id] {
           switch sound {
-          case .data(let data): effects.append(.event(.playSound(id: id, data: data)))
+          case .data(let soundData): effects.append(.event(.playSound(id: id, data: soundData)))
           case .expression(let parameters):
             if let tone = NativeSwiftToneSynthesizer.tone(
               parameters: parameters, values: state.walk.tables.floats)
