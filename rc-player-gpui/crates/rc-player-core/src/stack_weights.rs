@@ -12,14 +12,9 @@ pub struct WeightsFill {
 }
 
 impl RcNode {
-    /// The axes this Row or Column fills, padding included: it sets no size of its own along the
-    /// stack, and a laid-out child that is not gone has a positive weight there.
-    ///
-    /// AndroidX `RowLayout.isInHorizontalFill` (RowLayout.java:133-134) and
-    /// `ColumnLayout.isInVerticalFill` (ColumnLayout.java:135-136) only ask whether a child has a
-    /// weight; the View player still packs a stack whose weighted child is gone or weighs 0 (the
-    /// `row-gone-weight` and `row-zero-weight` renders), so those children do not count here.
-    /// `is_gone` reports a child's resolved visibility and `resolve` a weight's current value.
+    /// The axes this Row or Column fills: it sets no size of its own along the stack, and a
+    /// laid-out child that is not gone has a positive weight there (RowLayout.java:133-134; the
+    /// View player packs the `row-gone-weight` and `row-zero-weight` renders).
     pub fn weights_fill(
         &self,
         is_gone: impl Fn(&RcNode) -> bool,
