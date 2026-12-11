@@ -90,17 +90,22 @@ import Testing
   /// action reads `context.getFloat` (FloatExpression.java:102), which the frame's
   /// `apply` loaded with the animated value (FloatExpression.java:207).
   @Test func aFloatExpressionActionCopiesTheAnimatedValueTheFrameShowed() throws {
-    let (sourceName, sourceID, animatedID) = ("source", 58, 59)
-    let (copyID, readAnimatedID) = (70, 71)
+    let sourceID = 58
+    let animatedID = 59
+    let copyID = 70
+    let readAnimatedID = 71
+    let sourceName = "source"
     let target: Float = 100
+    let tweenSeconds = 1.0
     let tweenStart = 1.0
-    let halfway = tweenStart + 0.5
+    let halfway = tweenStart + tweenSeconds / 2
     let session = try ResolutionTestDocument.session { document in
       document.floatConstant(sourceID, 0)
       document.namedVariable(
         id: sourceID, type: NativeSwiftNamedVariableType.float, name: sourceName)
       document.animatedFloat(
-        animatedID, .variable(sourceID), animation: NativeSwiftPaintReplayTests.linearTween)
+        animatedID, .variable(sourceID),
+        animation: [Writer.literal(Float(tweenSeconds)), Self.linearEasing])
       document.floatConstant(copyID, 0)
       document.floatExpression(readAnimatedID, [.variable(animatedID)])
       document.root { root in
@@ -120,6 +125,9 @@ import Testing
     #expect(shown > 0 && shown < target, "\(shown)")
     #expect(widths.last == shown, "\(widths)")
   }
+
+  /// The tween easing word of a linear animation.
+  private static let linearEasing = Int(NativeSwiftFloatEasingType.cubicLinear.rawValue)
 
   /// AndroidX `ValueIntegerExpressionChangeActionOperationTest.testIncrementMultipleTimes`:
   /// I42 = 0, expression [42] + 1, three clicks give 1, 2, 3.
