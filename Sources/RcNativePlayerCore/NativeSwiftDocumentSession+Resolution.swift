@@ -104,34 +104,79 @@ extension NativeSwiftDocumentSession {
     // keeps its last value, and the rerun throws if it still fails.
     let bindsComponentValues = !document.componentValues.isEmpty
     let mayWait = bindsComponentValues || document.floatExpressionsReadForward
-    var stepFailedWaiting = false
+    var waitingReads: [Int: [HeldValue]] = [:]
     let firstWalkEffects = try withFrameActions(kind) {
-      try walkSettledThenInWireOrder(kind) { _, error in
+      try walkSettledThenInWireOrder(kind) { index, error in
         guard mayWait else { throw error }
-        stepFailedWaiting = true
+        waitingReads[index] = valuesRead(by: document.resolutionSteps[index])
       }
       return frameActions?.effects ?? []
     }
+    let laterWrites = waitingReads.mapValues(writtenAfterTheRead)
     let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
     let particlesMoved =
       kind.advancesParticles
       && advanceParticles(timeSeconds: state.frameTimeSeconds, byAFrame: kind == .frame)
-    let rewalks = componentValueMoved || stepFailedWaiting || particlesMoved
-    let effects = rewalks ? try rewalk(from: start, kind: kind) : firstWalkEffects
+    let rewalks = componentValueMoved || !waitingReads.isEmpty || particlesMoved
+    let effects =
+      rewalks ? try rewalk(from: start, kind: kind, laterWrites: laterWrites) : firstWalkEffects
     state.lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != state.walk.tables } ?? false
     if kind.resolvesAnimatedValues { state.resolvedFrameTime = state.frameTimeSeconds }
     return effects
   }
 
-  /// The frame's walk again from `start` with the frame's component values and particles; returns
-  /// its effects.
-  private func rewalk(from start: WalkState, kind: WalkKind) throws -> [FrameEffect] {
+  /// The frame's walk again from `start` with the frame's component values and particles, each
+  /// step that failed waiting reading its `laterWrites`; returns its effects.
+  private func rewalk(
+    from start: WalkState, kind: WalkKind, laterWrites: [Int: [HeldValue]]
+  ) throws -> [FrameEffect] {
     state.walk = start.withParticles(particleVariableIDs, from: state.walk.tables)
     storePublishedComponentValues()
     return try withFrameActions(kind) {
-      try walkSettledThenInWireOrder(kind) { throw $1 }
+      try walkSettledThenInWireOrder(kind, laterWrites: laterWrites) { throw $1 }
       return frameActions?.effects ?? []
     }
+  }
+
+  /// One id's values in the walk's tables.
+  typealias HeldValue = (valueID: Int, values: TableValues)
+
+  /// The ids `step` reads and does not write, as the walk holds them now.
+  private func valuesRead(by step: ParsedResolutionStep) -> [HeldValue] {
+    var outputIDs: [Int] = []
+    step.forEachOutputID { outputID, _ in outputIDs.append(outputID) }
+    var valuesRead: [HeldValue] = []
+    step.forEachInputID(
+      idLists: document.idLists, dataMaps: document.dataMaps,
+      floatExpressions: document.floatExpressions, integerExpressions: document.integerExpressions
+    ) { inputID in
+      // lint-ok: a failing step's few outputs, once per failure.
+      guard !outputIDs.contains(inputID) else { return }
+
+      valuesRead.append((inputID, TableValues(of: inputID, in: state.walk.tables)))
+    }
+    return valuesRead
+  }
+
+  /// Of `valuesRead`, the ids a later step wrote, with the values the walk left them.
+  private func writtenAfterTheRead(_ valuesRead: [HeldValue]) -> [HeldValue] {
+    valuesRead.compactMap { read in
+      let written = TableValues(of: read.valueID, in: state.walk.tables)
+      return written == read.values ? nil : (read.valueID, written)
+    }
+  }
+
+  /// `step` reading `laterWrites` in place of the walk's values, which it gets back after: a later
+  /// step's write reaches the step that waited for it, and every other read keeps its lag.
+  private func applyStep(
+    _ step: ParsedResolutionStep, in mode: CallMode, reading laterWrites: [HeldValue]
+  ) throws {
+    let held = laterWrites.map { ($0.valueID, TableValues(of: $0.valueID, in: state.walk.tables)) }
+    for (valueID, values) in laterWrites { values.store(at: valueID, in: &state.walk.tables) }
+    defer {
+      for (valueID, values) in held { values.store(at: valueID, in: &state.walk.tables) }
+    }
+    try applyStep(step, in: mode)
   }
 
   /// The variables the particle systems publish to.
@@ -145,10 +190,12 @@ extension NativeSwiftDocumentSession {
   }
 
   /// The settle walk when `kind` settles forward reads, then every step in wire order, canvas
-  /// reads only when `kind` draws (or drawn at the root). A step failing in the settle walk keeps
-  /// its value; the wire-order walk reports it to `onFailure` with the step's index.
+  /// reads only when `kind` draws (or drawn at the root), a step at an index of `laterWrites`
+  /// reading them. A step failing in the settle walk keeps its value; the wire-order walk reports
+  /// it to `onFailure` with the step's index.
   private func walkSettledThenInWireOrder(
-    _ kind: WalkKind, onFailure: (Int, any Error) throws -> Void
+    _ kind: WalkKind, laterWrites: [Int: [HeldValue]] = [:],
+    onFailure: (Int, any Error) throws -> Void
   ) rethrows {
     // Indices into a local array: a `for in` copies each step, 10% of a 1000-step walk.
     let steps = document.resolutionSteps
@@ -160,7 +207,11 @@ extension NativeSwiftDocumentSession {
     for index in steps.indices {
       guard readsCanvases || !steps[index].isCanvasRead else { continue }
       do {
-        try applyStep(steps[index], in: .wireOrder(kind))
+        if !laterWrites.isEmpty, let writes = laterWrites[index] {
+          try applyStep(steps[index], in: .wireOrder(kind), reading: writes)
+        } else {
+          try applyStep(steps[index], in: .wireOrder(kind))
+        }
       } catch {
         try onFailure(index, error)
       }

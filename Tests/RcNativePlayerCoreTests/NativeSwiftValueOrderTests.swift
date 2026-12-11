@@ -496,4 +496,31 @@ import Testing
     let settledQuotient = Self.dividend / 2
     #expect(quotients == Self.frameTimesSeconds.map { _ in settledQuotient })
   }
+
+  static let laterCounterID = 52
+
+  /// `quotient = dividend / counter; counter = counter + 1` and a root box `quotient` wide: the
+  /// first walk divides by the counter's unwritten 0, so the quotient waits for the counter's step.
+  static func divisionByALaterCounter() throws -> NativeSwiftDocumentSession {
+    try ResolutionTestDocument.session { document in
+      document.floatExpression(
+        quotientID, [.literal(dividend), .variable(laterCounterID), .divide])
+      document.floatExpression(laterCounterID, [.variable(laterCounterID), .literal(1), .add])
+      document.root { root in
+        root.box(componentID: quotientWidthBoxID) { $0.width(.variable(quotientID)) }
+      }
+    }
+  }
+
+  @Test func aCounterAStepWaitsForStepsOnceAFrame() throws {
+    let session = try Self.divisionByALaterCounter()
+
+    let counters = try Self.frameTimesSeconds.map { time in
+      _ = try session.snapshot(timeSeconds: time)
+      return session.currentValues().floats[Self.laterCounterID]
+    }
+
+    let oneStepAFrame = Self.frameTimesSeconds.indices.map { Float($0 + 1) }
+    #expect(counters == oneStepAFrame)
+  }
 }

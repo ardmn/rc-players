@@ -378,7 +378,7 @@ extension NativeSwiftDocumentSession {
   }
 
   /// What one id holds in each of the session's value tables.
-  struct TableValues {
+  struct TableValues: Equatable {
     let float: Float?
     let integer: Int?
     let color: UInt32?
