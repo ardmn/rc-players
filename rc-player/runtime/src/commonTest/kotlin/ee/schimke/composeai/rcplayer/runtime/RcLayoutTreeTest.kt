@@ -32,6 +32,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcRippleModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyle
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcTouchCancelModifier
@@ -689,6 +690,32 @@ class RcLayoutTreeTest {
     assertEquals(-1, text.operation.componentId)
     assertEquals(-1, text.operation.animationId)
     assertEquals(core.properties, text.resolvedStyle)
+  }
+
+  /** AndroidX LayoutComponent.inflate (LayoutComponent.java:252-347) keeps both, in wire order. */
+  @Test
+  fun textInputLaysOutDirectChildrenAndContentChildrenInWireOrder() {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val directChildId = 5
+    val contentChildId = 4
+    val root =
+      requireNotNull(
+        treeOf(
+          RcRootLayout(1),
+          RcTextInputLayout(componentId = 2, animationId = -1, textId = 42, emptyList()),
+          RcBoxLayout(directChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+          end,
+          RcLayoutContent(3),
+          RcBoxLayout(contentChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+          ends = 4,
+        ),
+      )
+
+    val field = assertIs<RcLayoutNode.TextInput>(root.children.single())
+    assertEquals(
+      listOf(directChildId, contentChildId),
+      requireNotNull(field.content).children.map { it.componentId },
+    )
   }
 
   private fun treeOf(
