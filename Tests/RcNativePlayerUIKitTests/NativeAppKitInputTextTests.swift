@@ -850,11 +850,15 @@
         EditableTextDocument.data(.init(fieldLabelIsGone: true)))
       let mirror = try host.label(EditableTextDocument.mirrorLabelID)
 
-      try host.click(host.component(EditableTextDocument.fieldID))
-      let editor = try #require(host.activeField?.currentEditor() as? NSTextView)
+      let input = try host.component(EditableTextDocument.fieldID)
+
+      try host.click(input)
+      let field = try #require(host.activeField)
+      let editor = try #require(field.currentEditor() as? NSTextView)
       editor.replaceAllText(with: "edited")
 
-      #expect(host.activeField != nil)
+      #expect(host.activeField === field)
+      #expect(field.frame == input.bounds)
       #expect(mirror.stringValue == "edited")
     }
 

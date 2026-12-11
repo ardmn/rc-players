@@ -5,7 +5,7 @@
 The native AppKit host supports the version 7 `TextInputLayout` operation for plain single-line
 fields. Pass `inputs: .init(editable: true)` when creating the view to allow editing. A click on
 unhandled content opens one AppKit editor at the first `CoreText` bound to the field’s `DATA_TEXT`.
-Without a matching label, or while that label is hidden, the editor fills the layout. Like an
+Without a matching label, or while that label is GONE, the editor fills the layout. Like an
 `NSTextField`, an idle input is in the window’s key-view loop and VoiceOver reads it as a text field
 with the text as its value. Tab, Shift-Tab, VoiceOver focus or press open the editor; as in
 AndroidX, showing the window does not. Typing updates the document string and its other bindings.
