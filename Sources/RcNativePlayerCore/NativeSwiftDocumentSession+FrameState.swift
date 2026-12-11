@@ -9,6 +9,8 @@ extension NativeSwiftDocumentSession {
     /// The state a replay of the frame (a paint, a repeat of its instant) starts from: the state
     /// the frame left, with the walk state its walk started from and the particles it left.
     let start: FrameState
+    /// The values the frame's walk left, which a step that fails in a paint of the frame keeps.
+    let endTables: ValueTables
     /// The frame's instant and wall clock.
     let frameTimeSeconds: TimeInterval
     let frameWallClock: NativeSwiftWallClock?
@@ -38,6 +40,7 @@ extension NativeSwiftDocumentSession {
           at: variableID, in: &start.walk.tables)
       }
       (self.start, self.measuredComponents) = (start, measuredComponents)
+      endTables = end.walk.tables
       (frameTimeSeconds, frameWallClock) = (end.frameTimeSeconds, end.frameWallClock)
       publishedComponentValues = end.publishedComponentValues
       (self.effects, self.snapshot, self.isStill) = (effects, snapshot, isStill)

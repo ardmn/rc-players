@@ -97,7 +97,7 @@ extension NativeSwiftDocumentSession {
     let bindsComponentValues = !document.componentValues.isEmpty
     let mayWait = bindsComponentValues || document.floatExpressionsReadForward
     var stepFailedWaiting = false
-    try walkSettledThenInWireOrder(kind) { error in
+    try walkSettledThenInWireOrder(kind) { _, error in
       guard mayWait else { throw error }
       stepFailedWaiting = true
     }
@@ -117,7 +117,7 @@ extension NativeSwiftDocumentSession {
     restore(start, keepingParticles: particleVariableValues())
     storePublishedComponentValues()
     frameActions = FrameActions(of: document, walking: kind)
-    try walkSettledThenInWireOrder(kind) { throw $0 }
+    try walkSettledThenInWireOrder(kind) { throw $1 }
   }
 
   /// The variables the particle systems publish to.
@@ -148,9 +148,9 @@ extension NativeSwiftDocumentSession {
 
   /// The settle walk when `kind` settles forward reads, then every step in wire order, canvas
   /// reads only when `kind` draws (or drawn at the root). A step failing in the settle walk keeps
-  /// its value; the wire-order walk reports it.
+  /// its value; the wire-order walk reports it to `onFailure` with the step's index.
   private func walkSettledThenInWireOrder(
-    _ kind: WalkKind, onFailure: (any Error) throws -> Void
+    _ kind: WalkKind, onFailure: (Int, any Error) throws -> Void
   ) rethrows {
     // Indices into a local array: a `for in` copies each step, 10% of a 1000-step walk.
     let steps = document.resolutionSteps
@@ -166,7 +166,7 @@ extension NativeSwiftDocumentSession {
       do {
         try applyStep(steps[index], in: .wireOrder(kind))
       } catch {
-        try onFailure(error)
+        try onFailure(index, error)
       }
     }
   }
@@ -211,9 +211,14 @@ extension NativeSwiftDocumentSession {
       state = accepted.start
       for (valueID, size, _) in shownValues { storeComponentValue(valueID, size) }
       frameActions = FrameActions(of: document, walking: .paint)
-      // A throw keeps the value the step had: the frame ran the step without one, so the shown size
-      // caused it, as Swift refuses a non-finite result AndroidX stores.
-      walkSettledThenInWireOrder(.paint) { _ in }
+      // A step the shown size makes throw keeps the frame's value, as Swift refuses a non-finite
+      // result AndroidX stores.
+      walkSettledThenInWireOrder(.paint) { index, _ in
+        document.resolutionSteps[index].forEachOutputID { valueID, _ in
+          TableValues(of: valueID, in: accepted.endTables).store(
+            at: valueID, in: &state.walk.tables)
+        }
+      }
       return try paint()
     }
   }
