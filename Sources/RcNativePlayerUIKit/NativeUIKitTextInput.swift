@@ -40,8 +40,8 @@
     }
   }
 
-  /// An idle TextInputLayout's VoiceOver identity: its value is the text its bound label shows, and
-  /// activating it opens the editor, which then stands in its place.
+  /// An idle TextInputLayout's VoiceOver identity: its value is the input's text in the shown
+  /// frame, and activating it opens the editor, which then stands in its place.
   final class NativeTextInputElement: UIAccessibilityElement {
     /// Its identifier before the input's component id; the keyboard journey script reads it too.
     static let identifierPrefix = "rc-native-idle-text-input-"
@@ -67,7 +67,7 @@
     }
 
     override var accessibilityValue: String? {
-      get { owner?.boundLabel?.text }
+      get { owner?.textInputText }
       set {}
     }
 
@@ -320,11 +320,10 @@
     }
 
     /// Shows text the document now holds (a host write, for example) in the field, unless the
-    /// user has a draft the document has not answered yet. An input without a bound label shows
-    /// no text of its own, so its field keeps the user's.
+    /// user has a draft the document has not answered yet.
     func documentDidUpdate() {
       guard let edit, !drafts.holdsUnacceptedText(edit.committedFieldText),
-        let admittedText = edit.label?.text,
+        let admittedText = edit.target?.textInputText,
         !NativeRedrawEquality.same(edit.field.text, admittedText)
       else { return }
       replaceFieldText(of: edit, with: admittedText)
@@ -457,7 +456,7 @@
       guard drafts.record(admission, to: draft), self.edit === edit,
         let fieldText = edit.committedFieldText, NativeRedrawEquality.same(fieldText, draft)
       else { return }
-      replaceFieldText(of: edit, with: edit.label?.text ?? drafts.acceptedText)
+      replaceFieldText(of: edit, with: edit.target?.textInputText ?? drafts.acceptedText)
     }
 
     // MARK: UITextFieldDelegate
@@ -578,6 +577,11 @@
 
     /// What the open field covers: the bound label's component, or the input itself.
     var fieldAnchor: UIView { boundLabel?.superview ?? self }
+
+    /// The input's text in the frame the document view shows.
+    var textInputText: String? {
+      enclosingDocumentView?.textInputText(componentID: textInputComponentID)
+    }
 
     /// The semantics this input's idle element and open field announce, from the same resolution
     /// as its semantic element.

@@ -41,8 +41,7 @@ extension NativeSwiftDocumentSession {
   /// The component ids of the document's text inputs, in no particular order.
   @_spi(RemoteComposeController)
   public var textInputComponentIDs: [Int] {
-    guard document.hasTextInputs else { return [] }
-    return document.nodes.compactMap { $0.value.textInputID == nil ? nil : $0.key }
+    Array(document.textInputTextIDs.keys)
   }
 
   /// The first CoreText in `input`'s subtree that reads `textID`, outside any nested input.

@@ -433,7 +433,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformancePathIDs: document.pathIDs, conformancePathTweenIDs: document.pathTweenIDs,
       conformanceShaderUniformNames: document.shaderUniformNames,
       conformanceConditionalTraces: document.conditionalTraces,
-      hostStrings: hostTextIDs.compactMap { texts[$0] })
+      hostStrings: hostTextIDs.compactMap { texts[$0] },
+      textInputTextStorage: document.textInputTextIDs.compactMapValues { texts[$0] })
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
       staticSnapshotCache = StaticSnapshotCache(
         measuredComponents: measuredComponents, snapshot: snapshot)

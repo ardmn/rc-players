@@ -1,7 +1,7 @@
 #if canImport(UIKit)
   import CoreText
   #if canImport(RcNativePlayerCore)
-    import RcNativePlayerCore
+    @_spi(RemoteComposeController) import RcNativePlayerCore
   #endif
   #if canImport(RcPlayerAppleFonts)
     import RcPlayerAppleFonts
@@ -36,6 +36,8 @@
     /// Whether the document binds a component's measured size, which a frame only estimates, so
     /// every frame is refined; one that only reads scroll extents is refined when they change.
     let bindsComponentSizes: Bool
+    /// Each text input's text in this frame, by input component.
+    let textInputTexts: [Int: String]
     /// Set only when `boundComponents` is not empty. See `refined(measuredComponents:)`.
     private(set) var sessionCopy: NativeFrameSessionCopy?
     /// The scroll layout this document was resolved with: its frame's session's, or the one a
@@ -98,6 +100,7 @@
     ) throws {
       self.timeSeconds = timeSeconds
       self.wallClock = wallClock
+      textInputTexts = swiftSnapshot.textInputTexts
       var budget = NativeFrameBudget(hostStrings: swiftSnapshot.hostStrings)
       var downloadableByID: [Int: NativeDownloadableFont] = [:]
       try budget.validateDocumentDimensions(
@@ -639,6 +642,9 @@
     weak var textEditor: NativeDocumentTextEditor?
     /// Each text input's bound CoreText, by input; `.some(nil)` when it has none.
     var textInputLabelComponentIDs: [Int: Int?] = [:]
+
+    /// The text of the text input `componentID` in the frame this view shows.
+    func textInputText(componentID: Int) -> String? { document.textInputTexts[componentID] }
     var contentSizing: RemoteComposeNativePlayerContentSizing {
       didSet {
         guard contentSizing != oldValue else { return }

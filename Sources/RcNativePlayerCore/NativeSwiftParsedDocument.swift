@@ -77,7 +77,9 @@ struct ParsedDocument {
   let densityBehavior: Int
   let root: ParsedNode
   let nodes: [Int: ParsedNode]
-  let hasTextInputs: Bool
+  /// Each text input's DATA_TEXT, by input component.
+  let textInputTextIDs: [Int: Int]
+  var hasTextInputs: Bool { !textInputTextIDs.isEmpty }
   let texts: [Int: String]
   let floats: [Int: Float]
   let colors: [Int: UInt32]
