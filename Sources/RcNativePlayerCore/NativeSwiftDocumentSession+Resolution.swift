@@ -173,13 +173,13 @@ extension NativeSwiftDocumentSession {
   /// effects), then `paint`; the session's state is given back after. The pass reads the frame's
   /// own state alone: its clock, its animations where it left them, its particles and impulses.
   func withPaintPass<Painted>(
-    of accepted: AcceptedFrame, showing shownValues: [(valueID: Int, size: Float)],
+    of accepted: AcceptedFrame, showing shownValues: [(valueID: Int, size: Float, moves: Bool)],
     _ paint: () throws -> Painted
   ) rethrows -> Painted {
     defer { frameActions = nil }
     return try onScratchState {
       state = accepted.start
-      for (valueID, size) in shownValues { storeComponentValue(valueID, size) }
+      for (valueID, size, _) in shownValues { storeComponentValue(valueID, size) }
       frameActions = FrameActions(of: document)
       // A throw keeps the value the step had: the frame ran the step without one, so the shown size
       // caused it, as Swift refuses a non-finite result AndroidX stores.
@@ -532,18 +532,19 @@ extension NativeSwiftDocumentSession {
     return changed
   }
 
-  /// What a paint pass of `accepted` writes at each binding: a shown component's shown size, any
-  /// other's what the frame's `publishComponentValues` gave it, not an estimate from the frame's
-  /// final values; an id an action wrote keeps its value.
+  /// What a paint pass of `accepted` writes at each binding its start did not override: a shown
+  /// component's shown size, any other's what the frame's `publishComponentValues` gave it, not an
+  /// estimate from the frame's final values. `moves` tells a size other than the frame published.
   func shownComponentValues(
     _ shownComponents: [Int: NativeSwiftMeasuredSize], of accepted: AcceptedFrame
-  ) -> [(valueID: Int, size: Float)] {
+  ) -> [(valueID: Int, size: Float, moves: Bool)] {
     zip(document.componentValues, accepted.end.publishedComponentValues).compactMap {
       binding, published in
-      guard !accepted.start.walk.overriddenFloats.contains(binding.valueID) else { return nil }
+      guard !accepted.start.walk.overriddenFloats.contains(binding.valueID),
+        let size = Self.measuredSize(of: binding, in: shownComponents) ?? published
+      else { return nil }
 
-      let shownSize = Self.measuredSize(of: binding, in: shownComponents)
-      return (shownSize ?? published).map { (binding.valueID, $0) }
+      return (binding.valueID, size, size.bitPattern != published?.bitPattern)
     }
   }
 

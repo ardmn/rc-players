@@ -448,10 +448,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
     guard let accepted = acceptedFrame else { return [:] }
     let shownValues = shownComponentValues(shownComponents, of: accepted)
-    let shownValuesMove = shownValues.contains {
-      accepted.end.walk.tables.floats[$0.valueID]?.bitPattern != $0.size.bitPattern
-    }
-    guard shownValuesMove else { return [:] }
+    guard shownValues.contains(where: \.moves) else { return [:] }
 
     return try withPaintPass(of: accepted, showing: shownValues) {
       var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
