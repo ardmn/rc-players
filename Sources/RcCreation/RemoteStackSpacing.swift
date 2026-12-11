@@ -194,12 +194,9 @@ enum RemoteStackGapLayout {
   /// no `spacedBy`.
   case perMember([Double])
 
-  /// The layout for `gaps`. A stack with a flexible member writes nonzero gaps per member even
-  /// when they are equal: AndroidX's `RowLayout` and `ColumnLayout` share out the leftover space
-  /// without counting `spacedBy`, so the gaps would push the last member out.
-  ///
-  /// An `explicit` spacing goes in `spacedBy` even with one member, since a member such as a
-  /// ``RemoteEnvironmentReader`` can write several views.
+  /// The layout for `gaps`. With a flexible member, nonzero gaps go per member: AndroidX shares
+  /// out leftover space without counting `spacedBy`. Otherwise an `explicit` spacing stays in
+  /// `spacedBy` even for one member, which may be a ``RemoteEnvironmentReader`` of several views.
   init(gaps: [Double], explicit: Double?, hasFlexibleMember: Bool) {
     let between = gaps.dropFirst()
     let first = explicit ?? between.first ?? 0
