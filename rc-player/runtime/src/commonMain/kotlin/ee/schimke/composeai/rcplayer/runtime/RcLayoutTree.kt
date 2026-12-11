@@ -219,10 +219,10 @@ public sealed interface RcLayoutNode {
     override val componentId: Int = operation.componentId
     override val animationId: Int = operation.animationId
     override val horizontalPositioning: Int
-      get() = 1 // BoxLayout.START
+      get() = RcBoxLayout.START
 
     override val verticalPositioning: Int
-      get() = 4 // BoxLayout.TOP
+      get() = RcBoxLayout.TOP
   }
 
   public data class Row(

@@ -1267,6 +1267,15 @@ public data class RcBoxLayout(
   val verticalPositioning: Int,
 ) : RcOperation {
   override val opcode: Int = RcOpcodes.LAYOUT_BOX
+
+  /** Positioning values, from AndroidX BoxLayout.java:43-47 at eea249910d72. */
+  public companion object {
+    public const val START: Int = 1
+    public const val CENTER: Int = 2
+    public const val END: Int = 3
+    public const val TOP: Int = 4
+    public const val BOTTOM: Int = 5
+  }
 }
 
 public data class RcRowLayout(

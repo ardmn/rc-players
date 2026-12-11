@@ -409,6 +409,12 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcBorderModifier : ee/
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcBoxLayout : ee/schimke/composeai/rcplayer/protocol/RcOperation {
+	public static final field BOTTOM I
+	public static final field CENTER I
+	public static final field Companion Lee/schimke/composeai/rcplayer/protocol/RcBoxLayout$Companion;
+	public static final field END I
+	public static final field START I
+	public static final field TOP I
 	public fun <init> (IIII)V
 	public final fun component1 ()I
 	public final fun component2 ()I
@@ -424,6 +430,9 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcBoxLayout : ee/schim
 	public final fun getVerticalPositioning ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcplayer/protocol/RcBoxLayout$Companion {
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcCanvasContent : ee/schimke/composeai/rcplayer/protocol/RcOperation {

@@ -944,6 +944,19 @@ final class ee.schimke.composeai.rcplayer.protocol/RcBoxLayout : ee.schimke.comp
     final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.toString|toString(){}[0]
+
+    final object Companion { // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.Companion|null[0]
+        final const val BOTTOM // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.Companion.BOTTOM|{}BOTTOM[0]
+            final fun <get-BOTTOM>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.Companion.BOTTOM.<get-BOTTOM>|<get-BOTTOM>(){}[0]
+        final const val CENTER // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.Companion.CENTER|{}CENTER[0]
+            final fun <get-CENTER>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.Companion.CENTER.<get-CENTER>|<get-CENTER>(){}[0]
+        final const val END // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.Companion.END|{}END[0]
+            final fun <get-END>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.Companion.END.<get-END>|<get-END>(){}[0]
+        final const val START // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.Companion.START|{}START[0]
+            final fun <get-START>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.Companion.START.<get-START>|<get-START>(){}[0]
+        final const val TOP // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.Companion.TOP|{}TOP[0]
+            final fun <get-TOP>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcBoxLayout.Companion.TOP.<get-TOP>|<get-TOP>(){}[0]
+    }
 }
 
 final class ee.schimke.composeai.rcplayer.protocol/RcCanvasContent : ee.schimke.composeai.rcplayer.protocol/RcOperation { // ee.schimke.composeai.rcplayer.protocol/RcCanvasContent|null[0]
