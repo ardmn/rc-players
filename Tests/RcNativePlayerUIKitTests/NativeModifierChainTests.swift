@@ -417,6 +417,19 @@ extension NativeTestWire {
     #expect(!pixels.isPainted(.red, x: Self.insideThinPadding, y: Self.insideThinPadding))
   }
 
+  /// A clip rect on the rounded clip's own bounds cuts nothing more, so the corner stays cut.
+  @Test func aClipRectOnARoundedClipsBoundsKeepsTheCornerCut() throws {
+    let pixels = try ModifierChainPixels(
+      Document.decorated([
+        .clipRect, .roundedClip(radius: Self.avatarRadius), .clipRect, .background(.red),
+        .width(Self.avatarSide), .height(Self.avatarSide),
+      ]))
+    let center = Int(Self.avatarRadius)
+
+    #expect(pixels.isPainted(.red, x: center, y: center))
+    #expect(!pixels.isPainted(.red, x: Self.unpaddedAvatarCorner.x, y: Self.unpaddedAvatarCorner.y))
+  }
+
   /// The same with both clips inset: each cuts at its own inset.
   @Test func twoInsetClipsBothCut() throws {
     let pixels = try ModifierChainPixels(
@@ -632,18 +645,38 @@ extension NativeTestWire {
   @Test func anInsetClipMasksUntilItsPaddingGoesAway() {
     let layer = Self.layer()
     var decorations = NativeModifierDecorations(
-      clips: true, insets: NativeSwiftModifierChainInsets(clip: Self.inset))
+      insets: NativeSwiftModifierChainInsets(clips: [NativeSwiftModifierClip(inset: Self.inset)]))
 
     decorations.apply(to: layer)
 
     #expect(layer.mask != nil)
     #expect(!layer.masksToBounds)
 
-    decorations.insets = NativeSwiftModifierChainInsets()
+    decorations.insets = NativeSwiftModifierChainInsets(clips: [NativeSwiftModifierClip()])
     decorations.apply(to: layer)
 
     #expect(layer.mask == nil)
     #expect(layer.masksToBounds)
+  }
+
+  /// Each inset clip nests its mask in the one before, and a clip that goes away takes its mask
+  /// with it.
+  @Test func eachInsetClipNestsAMaskUntilItGoesAway() {
+    let layer = Self.layer()
+    let outerClip = NativeSwiftModifierClip(inset: Self.inset)
+    var decorations = NativeModifierDecorations(
+      insets: NativeSwiftModifierChainInsets(clips: [outerClip, outerClip]))
+
+    decorations.apply(to: layer)
+
+    #expect(layer.mask?.mask != nil)
+    #expect(layer.mask?.mask?.mask == nil)
+
+    decorations.insets = NativeSwiftModifierChainInsets(clips: [outerClip])
+    decorations.apply(to: layer)
+
+    #expect(layer.mask != nil)
+    #expect(layer.mask?.mask == nil)
   }
 }
 

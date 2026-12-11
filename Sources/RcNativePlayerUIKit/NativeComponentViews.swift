@@ -270,8 +270,6 @@
     let maximumWidth: CGFloat?
     let maximumHeight: CGFloat?
     let padding: UIEdgeInsets
-    let cornerRadius: CGFloat
-    let clipsToBounds: Bool
     let graphicsLayer: NativeSwiftGraphicsLayerSnapshot?
     let backgroundColor: UIColor?
     let modifierInsets: NativeSwiftModifierChainInsets
@@ -345,8 +343,6 @@
       padding = UIEdgeInsets(
         top: CGFloat(snapshot.padding.top), left: CGFloat(snapshot.padding.left),
         bottom: CGFloat(snapshot.padding.bottom), right: CGFloat(snapshot.padding.right))
-      cornerRadius = CGFloat(snapshot.cornerRadius)
-      clipsToBounds = snapshot.clipsToBounds
       graphicsLayer = snapshot.graphicsLayer
       backgroundColor = snapshot.backgroundARGB.map(UIColor.init(remoteComposeARGB:))
       modifierInsets = snapshot.modifierInsets
@@ -1276,7 +1272,7 @@
       guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else { return nil }
       let isInside = self.point(inside: point, with: event)
       // An inset clip is a mask, not `clipsToBounds`, and still keeps touches inside the box.
-      if clipsToBounds || decorations.clipIsInset, !isInside { return nil }
+      if clipsToBounds || decorations.hasInsetClip, !isInside { return nil }
       if clipsToBounds, layer.cornerRadius > 0,
         !UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).contains(point)
       {
@@ -1767,13 +1763,11 @@
       NativeLayoutEngine.flattenedLayoutItems(of: self)
     }
 
-    /// The node's background and clip; a scroll's or marquee's content is larger than its box by
+    /// The node's background and clips; a scroll's or marquee's content is larger than its box by
     /// design, so the box clips it.
     private var decorations: NativeModifierDecorations {
       NativeModifierDecorations(
         background: node.backgroundColor?.cgColor,
-        cornerRadius: node.cornerRadius * layoutUnitScale,
-        clips: node.cornerRadius > 0 || node.clipsToBounds,
         clipsContentToBox: node.scrollDirection != nil || node.layout.marquee,
         insets: node.modifierInsets, insetScale: layoutUnitScale)
     }

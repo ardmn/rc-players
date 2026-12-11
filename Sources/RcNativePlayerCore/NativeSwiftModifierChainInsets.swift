@@ -10,27 +10,44 @@ public final class NativeSwiftModifierChainInsets: Sendable {
   public let background: NativeSwiftInsets
   /// The border's inset.
   public let border: NativeSwiftInsets
-  /// The clip's inset.
-  public let clip: NativeSwiftInsets
-  /// Whether the background is written before the clip, which AndroidX then paints unclipped.
-  public let backgroundPrecedesClip: Bool
-  /// Whether the border is written before the clip, which AndroidX then paints unclipped.
-  public let borderPrecedesClip: Bool
+  /// Every clip modifier in chain order; AndroidX applies each, so they intersect.
+  public let clips: [NativeSwiftModifierClip]
 
-  /// Shared by every component with no padding, which most are, so they allocate nothing.
+  /// Shared by every component with no padding and no clip, which most are, so they allocate
+  /// nothing.
   static let empty = NativeSwiftModifierChainInsets()
 
   init(
     outerPadding: NativeSwiftInsets = NativeSwiftInsets(),
     background: NativeSwiftInsets = NativeSwiftInsets(),
-    border: NativeSwiftInsets = NativeSwiftInsets(), clip: NativeSwiftInsets = NativeSwiftInsets(),
-    backgroundPrecedesClip: Bool = false, borderPrecedesClip: Bool = false
+    border: NativeSwiftInsets = NativeSwiftInsets(), clips: [NativeSwiftModifierClip] = []
   ) {
     self.outerPadding = outerPadding
     self.background = background
     self.border = border
-    self.clip = clip
-    self.backgroundPrecedesClip = backgroundPrecedesClip
-    self.borderPrecedesClip = borderPrecedesClip
+    self.clips = clips
+  }
+}
+
+/// One clip modifier: AndroidX `ClipRectModifierOperation` or `RoundedClipRectModifierOperation`,
+/// at the bounds the paddings before it leave.
+public struct NativeSwiftModifierClip: Sendable, Equatable {
+  /// The paddings written before the clip.
+  public let inset: NativeSwiftInsets
+  /// The largest corner radius; 0 for a clip rect.
+  public let cornerRadius: Float
+  /// Whether the background is written before the clip, which AndroidX then paints unclipped.
+  public let backgroundPrecedes: Bool
+  /// Whether the border is written before the clip, which AndroidX then paints unclipped.
+  public let borderPrecedes: Bool
+
+  init(
+    inset: NativeSwiftInsets = NativeSwiftInsets(), cornerRadius: Float = 0,
+    backgroundPrecedes: Bool = false, borderPrecedes: Bool = false
+  ) {
+    self.inset = inset
+    self.cornerRadius = cornerRadius
+    self.backgroundPrecedes = backgroundPrecedes
+    self.borderPrecedes = borderPrecedes
   }
 }

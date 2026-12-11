@@ -141,6 +141,7 @@ extension NativeSwiftDocumentSession {
     let cornerRadii = try node.cornerRadiusWords.map {
       try resolvedFloat($0, NativeSwiftWireField.cornerRadius, values: values)
     }
+    let cornerRadius = cornerRadii.max() ?? 0
 
     let resolvedWidth = try resolvedDimension(
       node.widthWord, type: stateLayoutDimension(node, isWidth: true), NativeSwiftWireField.width,
@@ -152,7 +153,6 @@ extension NativeSwiftDocumentSession {
     let modifierChain = try Self.modifierChain(of: node) {
       try resolvedFloat($0, $1, values: values)
     }
-    let cornerRadius = modifierChain.clipRectReplacesRoundedClip ? 0 : cornerRadii.max() ?? 0
 
     return NativeSwiftNodeSnapshot(
       kind: node.kind,
@@ -430,33 +430,32 @@ extension NativeSwiftDocumentSession {
 
   /// Every padding summed, and the paddings each size and decoration modifier follows, in one
   /// walk of the chain: the one owner of that rule for the snapshot, the estimate and flattening.
-  /// `resolve` reads a padding word for its wire field.
-  /// - Returns: The summed padding, the insets, and whether the clip kept is a clip rect, whose
-  ///   square corners replace the rounded clip's radius.
+  /// `resolve` reads a padding or corner radius word for its wire field.
   private static func modifierChain(
     of node: ParsedNode, resolve: (UInt32, String) throws -> Float
-  ) rethrows -> (
-    padding: NativeSwiftInsets, insets: NativeSwiftModifierChainInsets,
-    clipRectReplacesRoundedClip: Bool
-  ) {
-    // Without a padding every inset is zero, so no decoration can sit outside the clip. A state
-    // layout takes its active child's size, so it drops its own padding: the reference reports
-    // an 80x80 container for an 80x80 child behind a 20pt padding, not 120x120.
-    let hasPadding = node.orderedModifiers.contains { modifier in
-      if case .padding = modifier { return true }
-      return false
+  ) rethrows -> (padding: NativeSwiftInsets, insets: NativeSwiftModifierChainInsets) {
+    // A state layout takes its active child's size, so it drops its own padding: the reference
+    // reports an 80x80 container for an 80x80 child behind a 20pt padding, not 120x120.
+    let paddingCounts = node.stateIndexID == nil
+    let hasPaddingOrClip = node.orderedModifiers.contains { modifier in
+      switch modifier {
+      case .padding: return paddingCounts
+      case .clipRect, .roundedClip: return true
+      case .width, .height, .background, .border: return false
+      }
     }
-    guard hasPadding, node.stateIndexID == nil else {
-      return (NativeSwiftInsets(), NativeSwiftModifierChainInsets.empty, false)
+    guard hasPaddingOrClip else {
+      return (NativeSwiftInsets(), NativeSwiftModifierChainInsets.empty)
     }
     var (sum, outer) = (NativeSwiftInsets(), NativeSwiftInsets())
-    var (background, border, clip) = (NativeSwiftInsets(), NativeSwiftInsets(), NativeSwiftInsets())
-    var (widthSeen, heightSeen, backgroundSeen, borderSeen) = (false, false, false, false)
-    var (backgroundPrecedesClip, borderPrecedesClip) = (false, false)
-    // AndroidX applies every clip at its own bounds; the host keeps one: the last, the innermost.
-    var keptClip: ParsedChainModifier?
-    for modifier in node.orderedModifiers {
+    var (background, border) = (NativeSwiftInsets(), NativeSwiftInsets())
+    var (widthSeen, heightSeen) = (false, false)
+    // Chain positions: the last background and border are the ones painted.
+    var (backgroundPosition, borderPosition) = (-1, -1)
+    var clips: [(position: Int, inset: NativeSwiftInsets, cornerRadius: Float)] = []
+    for (position, modifier) in node.orderedModifiers.enumerated() {
       switch modifier {
+      case .padding where !paddingCounts: break
       case .padding(let words):
         sum.left += try resolve(words.left, NativeSwiftWireField.paddingLeft)
         sum.top += try resolve(words.top, NativeSwiftWireField.paddingTop)
@@ -471,28 +470,27 @@ extension NativeSwiftDocumentSession {
       case .width, .height: break
       case .background:
         background = sum
-        backgroundSeen = true
-        backgroundPrecedesClip = false
+        backgroundPosition = position
       case .border:
         border = sum
-        borderSeen = true
-        borderPrecedesClip = false
-      case .clipRect where keptClip == .roundedClip && sum == clip:
-        // At the rounded clip's own bounds a clip rect cuts nothing the rounded one keeps.
-        break
-      case .clipRect, .roundedClip:
-        keptClip = modifier
-        clip = sum
-        backgroundPrecedesClip = backgroundSeen
-        borderPrecedesClip = borderSeen
+        borderPosition = position
+      case .clipRect:
+        clips.append((position, sum, 0))
+      case .roundedClip(let words):
+        let radii = try words.map { try resolve($0, NativeSwiftWireField.cornerRadius) }
+        clips.append((position, sum, radii.max() ?? 0))
       }
     }
     return (
       sum,
       NativeSwiftModifierChainInsets(
-        outerPadding: outer, background: background, border: border, clip: clip,
-        backgroundPrecedesClip: backgroundPrecedesClip, borderPrecedesClip: borderPrecedesClip),
-      keptClip == .clipRect
+        outerPadding: outer, background: background, border: border,
+        clips: clips.map { clip in
+          NativeSwiftModifierClip(
+            inset: clip.inset, cornerRadius: clip.cornerRadius,
+            backgroundPrecedes: backgroundPosition >= 0 && backgroundPosition < clip.position,
+            borderPrecedes: borderPosition >= 0 && borderPosition < clip.position)
+        })
     )
   }
 

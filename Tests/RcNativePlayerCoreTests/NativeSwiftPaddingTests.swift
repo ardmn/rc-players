@@ -376,7 +376,7 @@ import Testing
 
     #expect(insets.border == NativeSwiftInsets())
     #expect(insets.background == first)
-    #expect(insets.clip == both)
+    #expect(insets.clips.map(\.inset) == [both])
   }
 
   /// A decoration written before the clip is painted before it, so the clip leaves it whole.
@@ -402,42 +402,38 @@ import Testing
       box.redBackground()
     }
 
-    #expect(backgroundFirst.backgroundPrecedesClip)
-    #expect(!backgroundFirst.borderPrecedesClip)
-    #expect(clipFirst.borderPrecedesClip)
-    #expect(!clipFirst.backgroundPrecedesClip)
-    #expect(!backgroundAgainAfterTheClip.backgroundPrecedesClip)
+    #expect(backgroundFirst.clips.map(\.backgroundPrecedes) == [true])
+    #expect(backgroundFirst.clips.map(\.borderPrecedes) == [false])
+    #expect(clipFirst.clips.map(\.borderPrecedes) == [true])
+    #expect(clipFirst.clips.map(\.backgroundPrecedes) == [false])
+    #expect(backgroundAgainAfterTheClip.clips.map(\.backgroundPrecedes) == [false])
   }
 
-  /// AndroidX clips with each shape at its own bounds, so the clips intersect. The one clip kept
-  /// is the innermost with its own shape: a clip rect inside a rounded clip has no corners.
-  @Test func theInnermostClipKeepsItsOwnShape() throws {
+  /// AndroidX applies every clip in chain order, each with its own shape at the bounds the
+  /// paddings before it leave (`ComponentModifiers.paint`), so none replaces another.
+  @Test func everyClipKeepsItsOwnShapeAndInset() throws {
     let radius: Float = 12
-    let clipRectInside = try Self.paddedBox { box in
+    let inset = NativeSwiftInsets(left: Self.side)
+
+    let insets = try Self.chainInsets { box in
       box.roundedClip(radius: radius)
       box.padding(left: .literal(Self.side))
       box.clip()
-    }
-    let roundedClipInside = try Self.paddedBox { box in
-      box.clip()
-      box.padding(left: .literal(Self.side))
       box.roundedClip(radius: radius)
     }
 
-    #expect(clipRectInside.cornerRadius == 0)
-    #expect(roundedClipInside.cornerRadius == radius)
+    #expect(
+      insets.clips == [
+        NativeSwiftModifierClip(cornerRadius: radius),
+        NativeSwiftModifierClip(inset: inset),
+        NativeSwiftModifierClip(inset: inset, cornerRadius: radius),
+      ])
   }
 
-  /// A clip rect at a rounded clip's own bounds cuts nothing the rounded clip keeps.
-  @Test func aClipRectAtARoundedClipsBoundsKeepsItsCorners() throws {
-    let radius: Float = 12
+  /// A clip with no padding anywhere is still listed: the host clips to the box for it.
+  @Test func aClipWithNoPaddingIsListedAtTheBox() throws {
+    let insets = try Self.chainInsets { $0.clip() }
 
-    let box = try Self.paddedBox { box in
-      box.padding(left: .literal(Self.side))
-      box.roundedClip(radius: radius)
-      box.clip()
-    }
-
-    #expect(box.cornerRadius == radius)
+    #expect(insets.clips == [NativeSwiftModifierClip()])
   }
 }

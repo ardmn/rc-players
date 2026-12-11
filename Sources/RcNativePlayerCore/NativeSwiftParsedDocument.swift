@@ -658,8 +658,9 @@ struct ParsedInsetWords: Equatable {
 enum ParsedChainModifier: Equatable {
   case padding(ParsedInsetWords)
   case width, height, background, border
-  /// A clip to the box's bounds (`clipsToBounds`) or a rounded one (`cornerRadiusWords`).
-  case clipRect, roundedClip
+  case clipRect
+  /// A rounded clip with its four corner radius words.
+  case roundedClip([UInt32])
 }
 
 // `ParsedNode` itself is declared in NativeSwiftDocumentDecoder.swift, beside the only code that

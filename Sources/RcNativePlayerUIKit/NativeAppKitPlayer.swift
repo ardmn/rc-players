@@ -3080,7 +3080,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       border: border.map { Self.color(Int32(bitPattern: $0)).cgColor },
       borderWidth: CGFloat(node.borderWidth),
       borderCornerRadius: CGFloat(node.borderCornerRadius),
-      cornerRadius: CGFloat(node.cornerRadius), clips: node.cornerRadius > 0,
       clipsContentToBox: node.scrollDirection != nil || node.marquee != nil,
       insets: node.modifierInsets)
     self.decorations = decorations

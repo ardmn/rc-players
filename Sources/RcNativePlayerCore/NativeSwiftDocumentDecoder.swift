@@ -1479,7 +1479,7 @@ enum NativeSwiftDocumentDecoder {
           try input.word(
             NativeSwiftWireField.cornerRadius)
         }
-        node.orderedModifiers.append(.roundedClip)
+        node.orderedModifiers.append(.roundedClip(node.cornerRadiusWords))
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try currentNode(stack, input: input)
         node.isClickable = true

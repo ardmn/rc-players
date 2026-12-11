@@ -463,7 +463,6 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public let maximumWidth: Float
   public let minimumHeight: Float
   public let maximumHeight: Float
-  /// The rounded clip's radius; 0 when a clip rect inside it is the clip kept.
   public let cornerRadius: Float
   public let clipsToBounds: Bool
   public let graphicsLayer: NativeSwiftGraphicsLayerSnapshot?
