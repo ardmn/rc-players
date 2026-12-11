@@ -115,19 +115,62 @@ import Testing
     #expect(try probe.texts().contains("Name after 1"))
   }
 
-  /// An enum view's cases hold different values, so a stateless case does not hide another's state.
-  @Test func enumCaseStateInstallsAfterAStatelessCase() throws {
+  /// As SwiftUI's, only a struct's stored properties are installed: state in an enum's case is
+  /// refused when read, naming where it was declared.
+  @Test func enumCaseStateIsRefused() {
+    let counter = RemoteState(wrappedValue: RemoteInt(0))
+    let declaredAt = "\(#fileID):\(#line - 1)"
+
+    #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)) {
+      try RemoteDocument.stateTestScreen { CounterCase.counter(counter) }.encode()
+    }
+  }
+
+  /// SwiftUI (NSHostingView): two `@State`s set from one `State(initialValue:)` are two storages;
+  /// writing the first leaves the second at 0.
+  @Test func twoPropertiesFromOneWrapperValueAreIndependent() throws {
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { TwoCountersFromOneWrapper() })
+
+    try probe.tap("First 0")
+
+    #expect(try probe.texts() == ["First 1", "Second 0"])
+  }
+
+  /// SwiftUI finds state from the type's stored fields, so a custom mirror that hides them changes
+  /// nothing.
+  @Test func stateBehindACustomMirrorIsInstalled() throws {
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { CounterBehindDebugMirror() })
+
+    try probe.tap("Hidden 0")
+
+    #expect(try probe.texts() == ["Hidden 1"])
+  }
+
+  /// Whether a type holds state does not depend on the first value of it that was written.
+  @Test func stateIsInstalledWhicheverValueOfTheTypeComesFirst() throws {
     let probe = try ControlSessionProbe(
       RemoteDocument.stateTestScreen {
         RemoteVStack(spacing: 0) {
-          CounterOrText.text
-          CounterOrText.counter(RemoteState(wrappedValue: 0))
+          CounterShownIf(showsCounter: false)
+          CounterShownIf(showsCounter: true)
         }
       })
 
-    try probe.tap("Case 0")
+    try probe.tap("Shown 0")
 
-    #expect(try probe.texts().contains("Case 1"))
+    #expect(try probe.texts() == ["Placeholder", "Shown 1"])
+  }
+
+  /// SwiftUI installs state only in a struct; a class view's state is refused when read, naming
+  /// where it was declared.
+  @Test func classViewStateIsRefused() {
+    let view = ClassCounter()
+
+    #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: ClassCounter.declaredAt)) {
+      try RemoteDocument.stateTestScreen { view }.encode()
+    }
   }
 
   /// Only a stored `RemoteState` is installed; one inside an optional is refused when read, and
@@ -294,19 +337,76 @@ private struct Counters: RemoteView {
   }
 }
 
-/// A view whose counter state exists only in its `counter` case.
-private enum CounterOrText: RemoteView {
-  case text
+/// A view whose counter state is its case's payload.
+private enum CounterCase: RemoteView {
   case counter(RemoteState<RemoteInt>)
 
   var body: some RemoteView {
     switch self {
-    case .text: RemoteText("No counter")
     case .counter(let count):
       RemoteButton(
         "Case \(count.wrappedValue)",
         action: .set(count.projectedValue, to: count.wrappedValue + 1))
     }
+  }
+}
+
+/// Two counters whose wrappers are copies of one value, as the SwiftUI comparison sets them.
+private struct TwoCountersFromOneWrapper: RemoteView {
+  @RemoteState private var first: RemoteInt
+  @RemoteState private var second: RemoteInt
+
+  init() {
+    let zero = RemoteState(wrappedValue: RemoteInt(0))
+    _first = zero
+    _second = zero
+  }
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteButton("First \(first)", action: .set($first, to: first + 1))
+      RemoteButton("Second \(second)", action: .set($second, to: second + 1))
+    }
+  }
+}
+
+/// A counter whose custom mirror shows a debug field instead of its state.
+private struct CounterBehindDebugMirror: RemoteView, CustomReflectable {
+  @RemoteState private var count = 0
+
+  var body: some RemoteView {
+    RemoteButton("Hidden \(count)", action: .set($count, to: count + 1))
+  }
+
+  var customMirror: Mirror { Mirror(self, children: ["kind": "debug"]) }
+}
+
+/// A counter shown only for one value, with a mirror that shows the state only for that value.
+private struct CounterShownIf: RemoteView, CustomReflectable {
+  let showsCounter: Bool
+  @RemoteState private var count = 0
+
+  var body: some RemoteView {
+    if showsCounter {
+      RemoteButton("Shown \(count)", action: .set($count, to: count + 1))
+    } else {
+      RemoteText("Placeholder")
+    }
+  }
+
+  var customMirror: Mirror {
+    showsCounter
+      ? Mirror(self, children: ["_count": _count]) : Mirror(self, children: ["visible": false])
+  }
+}
+
+/// A class view with a counter: SwiftUI installs state only in structs.
+private final class ClassCounter: RemoteView, @unchecked Sendable {
+  static let declaredAt = "\(#fileID):\(#line + 1)"
+  @RemoteState private var count = 0
+
+  var body: some RemoteView {
+    RemoteButton("Class \(count)", action: .set($count, to: count + 1))
   }
 }
 
