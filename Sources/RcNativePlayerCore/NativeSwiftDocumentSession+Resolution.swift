@@ -170,17 +170,15 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Runs `accepted`'s walk again from its start with `shownValues` stored (`RUN_ACTION` once, no
-  /// effects), then `paint`; the session's state is given back after.
+  /// effects), then `paint`; the session's state is given back after. The pass reads the frame's
+  /// own state alone: its clock, its animations where it left them, its particles and impulses.
   func withPaintPass<Painted>(
     of accepted: AcceptedFrame, showing shownValues: [(valueID: Int, size: Float)],
     _ paint: () throws -> Painted
   ) rethrows -> Painted {
     defer { frameActions = nil }
     return try onScratchState {
-      state.frameTimeSeconds = accepted.end.frameTimeSeconds
-      state.frameWallClock = accepted.end.frameWallClock
-      state.impulsePhases = accepted.end.impulsePhases
-      state.walk = accepted.start.walk
+      state = accepted.start
       for (valueID, size) in shownValues { storeComponentValue(valueID, size) }
       frameActions = FrameActions(of: document)
       // A throw keeps the value the step had: the frame ran the step without one, so the shown size
