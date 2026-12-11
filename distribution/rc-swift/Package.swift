@@ -27,7 +27,8 @@ var creationHostDependencies: [Target.Dependency] = ["RcCreation", "RcNativePlay
 var targets: [Target] = [
   .target(name: "RcNativePlayerCore"),
   .target(name: "RcWireOperations"),
-  .target(name: "RcCreation", dependencies: ["RcWireOperations"]),
+  .target(name: "RcSwiftEnumWitnesses"),
+  .target(name: "RcCreation", dependencies: ["RcWireOperations", "RcSwiftEnumWitnesses"]),
   .target(name: "RcCreationFoundation", dependencies: ["RcCreation"]),
   .target(name: "RcCreationAppleUI", dependencies: ["RcCreation", "RcCreationFoundation"]),
 ]

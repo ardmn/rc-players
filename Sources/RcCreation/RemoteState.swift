@@ -1,3 +1,4 @@
+import RcSwiftEnumWitnesses
 import RcWireOperations
 
 /// A value a view owns where it is inserted, as SwiftUI's `State`, kept and written by the player.
@@ -15,9 +16,9 @@ import RcWireOperations
 /// }
 /// ```
 ///
-/// Each insertion of a struct view or modifier gets its own storage per property, as in SwiftUI;
-/// a class or enum holds none. Read the value in a remote condition or expression; pass `$isOn` to
-/// ``RemoteAction``s, a toggle or a child's binding.
+/// Each insertion of a view or modifier gets its own storage per property or enum payload value, as
+/// in SwiftUI; a class holds none. Read the value in a remote condition or expression; pass `$isOn`
+/// to ``RemoteAction``s, a toggle or a child's binding.
 ///
 /// The storage has no name, so hosts cannot see it: share host values through ``RemoteVariable``.
 @propertyWrapper
@@ -212,39 +213,86 @@ extension RemoteWriter {
   /// a view's state: each field gets storage of its own, found by its offset, so two fields holding
   /// copies of one wrapper stay two states.
   func installStates<Owner>(in owner: inout Owner) throws(RemoteEncodingError) {
-    let fields = try stateFields(of: Owner.self)
-    if fields.isEmpty { return }
-    let storages = withUnsafeBytes(of: &owner) { bytes in
-      fields.map { bytes.load(fromByteOffset: $0.offset, as: RemoteStateStorage.self) }
+    let fields: [RemoteStateField]
+    let tag: UInt32?
+    switch try stateLocations(of: Owner.self) {
+    case .fields(let structFields): (fields, tag) = (structFields, nil)
+    case .payloads(let caseFields):
+      guard let activeTag = Self.enumTag(of: &owner), caseFields.indices.contains(Int(activeTag))
+      else { return }
+      (fields, tag) = (caseFields[Int(activeTag)], activeTag)
     }
+    if fields.isEmpty { return }
+    let storages =
+      Self.withStateBytes(of: &owner, tag: tag) { base in
+        fields.map { (base + $0.offset).load(as: RemoteStateStorage.self) }
+      } ?? []
     // Every initial value is checked before any field is written, so a refusal changes nothing.
     let installed = try zip(fields, storages).map {
       (field, storage) throws(RemoteEncodingError) in
       RemoteStateStorage(
         storage.initial, declaredAt: storage.declaredAt,
-        slot: try declareSlot(storage.initial, property: "\(Owner.self).\(field.name.dropFirst())"))
+        slot: try declareSlot(storage.initial, property: "\(Owner.self).\(field.property)"))
     }
-    withUnsafeMutableBytes(of: &owner) { bytes in
-      guard let base = bytes.baseAddress else { return }
+    Self.withStateBytes(of: &owner, tag: tag) { base in
       for (field, storage) in zip(fields, installed) {
         (base + field.offset).assumingMemoryBound(to: RemoteStateStorage.self).pointee = storage
       }
     }
   }
 
-  /// The ``RemoteState`` fields of `type`, read once per type from its metadata.
-  private func stateFields(of type: Any.Type) throws(RemoteEncodingError) -> [RemoteStoredField] {
+  /// The case an enum `owner` holds, from its value witnesses.
+  private static func enumTag<Owner>(of owner: inout Owner) -> UInt32? {
+    withUnsafeBytes(of: &owner) { bytes in
+      bytes.baseAddress.map { rc_swift_enum_tag($0, metadata(of: Owner.self)) }
+    }
+  }
+
+  /// Runs `body` on `owner`'s bytes; for an enum's case `tag`, on its payload, projected out of the
+  /// tag bits it may share and tagged again after, as SwiftUI's `IAGTypeApplyMutableEnumData` does.
+  private static func withStateBytes<Owner, Result>(
+    of owner: inout Owner, tag: UInt32?, _ body: (UnsafeMutableRawPointer) -> Result
+  ) -> Result? {
+    withUnsafeMutableBytes(of: &owner) { bytes in
+      guard let base = bytes.baseAddress else { return nil }
+      guard let tag else { return body(base) }
+      rc_swift_enum_project_payload(base, metadata(of: Owner.self))
+      defer { rc_swift_enum_inject_tag(base, tag, metadata(of: Owner.self)) }
+      return body(base)
+    }
+  }
+
+  private static func metadata(of type: Any.Type) -> UnsafeRawPointer {
+    unsafeBitCast(type, to: UnsafeRawPointer.self)
+  }
+
+  /// Where `type` keeps its ``RemoteState``s, read once per type from its metadata.
+  private func stateLocations(of type: Any.Type) throws(RemoteEncodingError)
+    -> RemoteStateLocations
+  {
     let key = ObjectIdentifier(type)
-    if let cached = stateFieldsByType[key] { return cached }
-    let fields: [RemoteStoredField]
-    switch RemoteStructLayout(of: type) {
-    case .notAStruct: fields = []
+    if let cached = stateLocationsByType[key] { return cached }
+    let locations: RemoteStateLocations
+    switch RemoteTypeLayout(of: type) {
+    case .unsupported: locations = .fields([])
     case .withoutFieldMetadata:
       throw RemoteEncodingError.viewWithoutFieldMetadata(type: "\(type)")
-    case .fields(let stored): fields = stored.filter(\.isRemoteState)
+    case .structFields(let stored):
+      // A wrapper's stored property is `_name`; errors name the declared `name`.
+      locations = .fields(
+        stored.filter(\.isRemoteState).map {
+          RemoteStateField(property: String($0.name.dropFirst()), offset: $0.offset)
+        })
+    case .enumCases(let cases):
+      locations = .payloads(
+        cases.map { payloadCase in
+          payloadCase.stateOffsets.map {
+            RemoteStateField(property: payloadCase.name, offset: $0)
+          }
+        })
     }
-    stateFieldsByType[key] = fields
-    return fields
+    stateLocationsByType[key] = locations
+    return locations
   }
 
   /// A new slot holding `initial`; `property` names the declaration (`Type.name`) in an error.
@@ -264,6 +312,20 @@ extension RemoteWriter {
     }
     return slotID
   }
+}
+
+/// Where a view type keeps its ``RemoteState``s.
+enum RemoteStateLocations {
+  /// A struct's state fields.
+  case fields([RemoteStateField])
+  /// The state fields of each payload case's payload, by tag.
+  case payloads([[RemoteStateField]])
+}
+
+/// A ``RemoteState`` at `offset`, declared as `property`: a struct's field or an enum's case.
+struct RemoteStateField {
+  let property: String
+  let offset: Int
 }
 
 /// A view whose `body` also reads state owned by another value it holds: a modifier's.

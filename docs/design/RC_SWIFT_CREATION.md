@@ -161,8 +161,10 @@ name.
   `RemoteIf`, `visible(if:)` or an expression. Having no `NamedVariable`, a slot is invisible to
   the host; share a value with the host through `RemoteVariable`. A read outside the view's `body`
   throws `RemoteEncodingError.stateOutsideView(declaredAt:)`, naming the declaration. As in
-  SwiftUI, the writer finds state from a struct's stored fields in its type metadata, so each
-  property is its own state and a custom mirror changes nothing; a class or an enum holds none. Known
+  SwiftUI, the writer finds state from the type metadata, in a struct's stored fields or the
+  payload of an enum's current case (through the enum's value witnesses, a small C module because
+  arm64e signs them), so each property is its own state and a custom mirror changes nothing; a
+  class or an `indirect` case holds none. Known
   limitation: SwiftUI resets a removed branch's state, but a slot under a `RemoteSwitch` state
   keeps its value when the player leaves that state and comes back. A `RemoteButtonStyle` cannot
   hold state yet.

@@ -540,8 +540,8 @@ package final class RemoteWriter {
     try write(try view.body(installingStatesWith: self))
   }
 
-  /// The ``RemoteState`` fields of each view type written so far.
-  var stateFieldsByType: [ObjectIdentifier: [RemoteStoredField]] = [:]
+  /// Where each view type written so far keeps its ``RemoteState``s.
+  var stateLocationsByType: [ObjectIdentifier: RemoteStateLocations] = [:]
 
   /// Runs `body` with `modifier` applied to the next built-in view it writes.
   func withModifier(
