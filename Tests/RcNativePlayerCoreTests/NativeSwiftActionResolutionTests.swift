@@ -277,6 +277,52 @@ import Testing
     #expect(session.currentValues().integers[Self.handledMarkerID] == 1)
   }
 
+  /// An event's re-derivation keeps an animated value where its frame showed it (R40, no jumps;
+  /// AndroidX leaves event routing to the host): the handler copies the shown value, not 100.
+  @Test func anEventActionCopiesTheAnimatedValueTheFrameShowed() throws {
+    let sourceID = 58
+    let animatedID = 59
+    let copyID = 70
+    let readAnimatedID = 71
+    let sourceName = "source"
+    let target: Float = 100
+    let tweenSeconds = 1.0
+    let tweenStart = 1.0
+    let halfway = tweenStart + tweenSeconds / 2
+    let eventData: Float = 3
+    let session = try ResolutionTestDocument.session { document in
+      document.floatConstant(Self.eventDataID, 0)
+      document.floatConstant(sourceID, 0)
+      document.namedVariable(
+        id: sourceID, type: NativeSwiftNamedVariableType.float, name: sourceName)
+      document.animatedFloat(
+        animatedID, .variable(sourceID),
+        animation: [Writer.literal(Float(tweenSeconds)), Self.linearEasing])
+      document.floatConstant(copyID, 0)
+      document.floatExpression(readAnimatedID, [.variable(animatedID)])
+      document.eventHandler(
+        type: Self.eventType, filter: Self.eventFilter, flags: Self.handlerFlag,
+        dataIDs: [Self.eventDataID], condition: [.literal(1)]
+      ) { $0.setFloat(copyID, toExpression: readAnimatedID) }
+      document.root { root in
+        root.drawRect(widthFrom: animatedID)
+        root.drawRect(widthFrom: copyID)
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setFloat(target, for: sourceName))
+    _ = try session.snapshot(timeSeconds: tweenStart)
+    let shown = try #require(try session.snapshot(timeSeconds: halfway).drawnWidths.first)
+
+    let dispatch = try session.dispatchEvent(
+      type: Self.eventType, metadata: Self.eventFilter, data: [eventData], timeSeconds: halfway)
+    let widths = try session.snapshot(timeSeconds: halfway).drawnWidths
+
+    #expect(dispatch.handledFlags == [Self.handlerFlag], "\(dispatch.handledFlags)")
+    #expect(shown > 0 && shown < target, "\(shown)")
+    #expect(widths.last == shown, "\(widths)")
+  }
+
   /// `RcPlayerState`'s init ends with `beginFrame()`, so an event before any frame reads the
   /// loaded density 1: 14 / [DENSITY] is 14, not a refused 14 / 0.
   @Test func anEventBeforeTheFirstFrameReadsTheLoadedDensity() throws {
