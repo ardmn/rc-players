@@ -2149,15 +2149,14 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     finishTextInput()
   }
 
-  /// Ends the edit the user leaves, admitting its text first, an input method's composition
-  /// included: AndroidX `AndroidTextInputSupport.dismiss(true)` commits the editor's text.
+  /// Ends the edit the user leaves, committing an input method's composition first, which admits
+  /// it through `controlTextDidChange`: AndroidX `AndroidTextInputSupport.dismiss(true)` commits.
   private func finishTextInput() {
     if let fieldEditor = textInputEditor?.field.currentEditor() as? NSTextView,
       fieldEditor.hasMarkedText()
     {
       fieldEditor.unmarkText()
     }
-    admitFieldText()
     endTextInput()
   }
 
@@ -2391,7 +2390,6 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       guard let replaced = keyViewInputs[componentID], replaced !== input else { continue }
       let next = replaced.nextKeyView
       replaced.previousKeyView?.nextKeyView = input
-      replaced.nextKeyView = nil
       input.nextKeyView = next
     }
     keyViewInputs = inputs
