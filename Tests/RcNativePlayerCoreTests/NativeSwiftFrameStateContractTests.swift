@@ -249,12 +249,13 @@ import Testing
       let spec = NativeSwiftFrameStateContractTests.self
       let valueID = spec.undeclaredValueID
       switch self {
-      case .float: return .value(.float(spec.writtenValue), at: Matrix.hostFloatID)
-      case .integer: return .value(.integer(Matrix.hostIntegerWritten), at: Matrix.hostIntegerID)
-      case .text: return .value(.text(spec.writtenText), at: Matrix.hostTextID)
-      case .color: return .value(.color(Matrix.hostColorWritten), at: Matrix.hostColorID)
-      case .long: return .value(.long(spec.writtenLong), at: valueID)
-      case .floatArray: return .value(.floatArray(spec.writtenFloatArray), at: valueID)
+      case .float: return .hostValue(.float(spec.writtenValue), at: Matrix.hostFloatID)
+      case .integer:
+        return .hostValue(.integer(Matrix.hostIntegerWritten), at: Matrix.hostIntegerID)
+      case .text: return .hostValue(.text(spec.writtenText), at: Matrix.hostTextID)
+      case .color: return .hostValue(.color(Matrix.hostColorWritten), at: Matrix.hostColorID)
+      case .long: return .hostValue(.long(spec.writtenLong), at: valueID)
+      case .floatArray: return .hostValue(.floatArray(spec.writtenFloatArray), at: valueID)
       case .actionFloat: return .actionFloat(spec.writtenValue, at: valueID)
       case .actionInteger: return .actionInteger(Matrix.hostIntegerWritten, at: valueID)
       case .actionText: return .actionText(spec.writtenText, at: Matrix.hostTextID)

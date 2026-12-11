@@ -93,7 +93,7 @@ extension NativeSwiftDocumentSession {
       if case .text(let text) = value {
         NativeSwiftNamedValue.text(Self.nativeHostString(text))
       } else { value }
-    writeAsHost(.value(hostValue, at: variable.id))
+    writeAsHost(.hostValue(hostValue, at: variable.id))
     invalidateResolution()
     return true
   }
@@ -111,7 +111,7 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard value.isFinite else { return false }
-    writeAsHost(.value(.float(value), at: id))
+    writeAsHost(.hostValue(.float(value), at: id))
     invalidateResolution()
     return true
   }
@@ -221,7 +221,7 @@ extension NativeSwiftDocumentSession {
       })
     else { return false }
     let text = Self.nativeHostString(value)
-    writeAsHost(.value(.text(text), at: property.valueBits))
+    writeAsHost(.hostValue(.text(text), at: property.valueBits))
     invalidateResolution()
     return true
   }
@@ -236,7 +236,7 @@ extension NativeSwiftDocumentSession {
       let targetID = NativeSwiftFloatExpression.referenceID(
         UInt32(bitPattern: Int32(property.valueBits)))
     else { return false }
-    writeAsHost(.value(.float(value), at: targetID))
+    writeAsHost(.hostValue(.float(value), at: targetID))
     invalidateResolution()
     return true
   }

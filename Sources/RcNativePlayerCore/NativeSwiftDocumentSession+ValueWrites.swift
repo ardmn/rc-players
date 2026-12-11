@@ -282,7 +282,7 @@ extension NativeSwiftDocumentSession {
   /// One write a host (or a host-driven action) makes between frames.
   enum HostWrite {
     /// A host's value by name or id (`RcPlayerState.setNamedValue`).
-    case value(NativeSwiftNamedValue, at: Int)
+    case hostValue(NativeSwiftNamedValue, at: Int)
     /// An action's float write: the id's expression stops running (`overrideFloat`).
     case actionFloat(Float, at: Int)
     /// An action's integer write: the id's expression stops running (`overrideInteger`).
@@ -307,11 +307,12 @@ extension NativeSwiftDocumentSession {
   @discardableResult
   func apply(_ write: HostWrite, to target: inout FrameState) -> Bool {
     switch write {
-    case .value(let value, let valueID): target.walk.storeHostValue(value, at: valueID)
-    case .actionFloat(let value, let valueID): target.walk.overrideFloat(valueID, value)
-    case .actionInteger(let value, let valueID):
+    case .hostValue(let namedValue, let valueID):
+      target.walk.storeHostValue(namedValue, at: valueID)
+    case .actionFloat(let float, let valueID): target.walk.overrideFloat(valueID, float)
+    case .actionInteger(let integer, let valueID):
       target.walk.overrideInteger(
-        valueID, value, isFloatConstant: floatConstantIDs.contains(valueID))
+        valueID, integer, isFloatConstant: floatConstantIDs.contains(valueID))
     case .actionText(let text, let textID):
       target.walk.setText(textID, text)
       target.walk.hostTextIDs.remove(textID)
