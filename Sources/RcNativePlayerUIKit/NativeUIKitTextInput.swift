@@ -578,9 +578,6 @@
       textEditor?.end(discardingDraft: true)
     }
 
-    /// The text of the text input `componentID` in the frame this view shows.
-    func textInputText(componentID: Int) -> String? { document.textInputTexts[componentID] }
-
     /// Handles a tap at `point`, in the root component's coordinates: a tap outside the open input
     /// closes it, then the click areas under it run and a text input there opens, as AndroidX
     /// `CoreDocument.onClick` runs click areas before the component tree.
@@ -642,7 +639,7 @@
 
     /// The input's text in the frame the document view shows.
     var textInputText: String? {
-      enclosingDocumentView?.textInputText(componentID: textInputComponentID)
+      enclosingDocumentView?.document.textInputTexts[textInputComponentID]
     }
 
     /// The semantics this input's idle element and open field announce, from the same resolution
