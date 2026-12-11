@@ -165,6 +165,49 @@ import Testing
     #expect(try stackSpacing(row) == Self.explicitLength)
   }
 
+  @Test func anEnvironmentReadersViewsTakeTheExplicitSpacingBesideASpacer() throws {
+    let row = RemoteHStack(spacing: Double(Self.explicitLength)) {
+      RemoteEnvironmentReader { _ in
+        square
+        square
+      }
+      RemoteSpacer()
+      square
+    }
+
+    #expect(
+      try memberGaps(row, along: .horizontal)
+        == [0, Self.explicitLength, Self.explicitLength, Self.explicitLength])
+  }
+
+  @Test func anEnvironmentReadersViewsTakeTheAutomaticSpacing() throws {
+    let row = RemoteHStack {
+      RemoteEnvironmentReader { _ in
+        square
+        square
+      }
+      RemoteSpacer()
+      square
+    }
+
+    #expect(try memberGaps(row, along: .horizontal) == [0, Self.swiftUIStandardSpacing, 0, 0])
+  }
+
+  @Test(arguments: [true, false])
+  func anEnvironmentReaderSeesTheEnvironmentAroundIt(readsSpacer: Bool) throws {
+    let row = RemoteHStack {
+      square
+      RemoteEnvironmentReader { environment in
+        if environment.readsSpacer { RemoteSpacer() } else { square }
+      }
+      .environment(\.readsSpacer, readsSpacer)
+      square
+    }
+
+    let gap = readsSpacer ? 0 : Self.swiftUIStandardSpacing
+    #expect(try spaceBefore(row, along: .horizontal) == [0, gap, gap])
+  }
+
   @Test func aSpacerKeepsTheDefaultMinimumAlongItsStack() throws {
     let row = RemoteHStack { RemoteSpacer() }
     let column = RemoteVStack { RemoteSpacer() }
@@ -337,6 +380,17 @@ import Testing
     return children(of: root).map { axis == .horizontal ? $0.padding.left : $0.padding.top }
   }
 
+  /// The space in front of each child of the document's only stack, in points, however written:
+  /// the stack's spacing plus the child's padding facing the previous child.
+  private func spaceBefore(_ stack: some RemoteView, along axis: RemoteStackAxis) throws
+    -> [Float]
+  {
+    let spacing = try stackSpacing(stack)
+    return try memberGaps(stack, along: axis).enumerated().map { index, padding in
+      index == 0 ? padding : padding + spacing
+    }
+  }
+
   /// The least width and height the spacer in the document's only container may take, in points.
   private func spacerMinimum(_ container: some RemoteView) throws -> (width: Float, height: Float) {
     let session = try NativeSwiftDocumentSession.open(data: document(container).encodedData())
@@ -368,5 +422,17 @@ private struct TwoTextLines: RemoteView {
   var body: some RemoteView {
     RemoteText("First")
     RemoteText("Second")
+  }
+}
+
+/// Whether a reader in a test writes a spacer rather than a square.
+private struct ReadsSpacerKey: RemoteEnvironmentKey {
+  static let defaultValue = false
+}
+
+extension RemoteEnvironmentValues {
+  fileprivate var readsSpacer: Bool {
+    get { self[ReadsSpacerKey.self] }
+    set { self[ReadsSpacerKey.self] = newValue }
   }
 }
