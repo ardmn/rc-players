@@ -190,8 +190,10 @@ fn render_node<S: HasRcPlayer>(
     parent_h: f32,
     path_key: &str,
 ) -> Option<El> {
+    // AndroidX still lays out a component of the other theme (CoreDocument.java:2488-2499 filters
+    // only top-level operations), so it keeps its place, and its weighted share, empty.
     if !player.theme.matches_filter(node.theme_filter) {
-        return None;
+        return Some(el());
     }
     if let Some((uid, cond_type, left, right)) = node.conditional_guard
         && !player
