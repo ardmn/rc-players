@@ -243,15 +243,6 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Called after any write the steps read (host, action, theme, density): the last resolution
-  /// and the accepted frame are stale.
-  func invalidateResolution() {
-    changingOutsideAFrame {
-      state.resolvedFrameTime = nil
-      return true
-    }
-  }
-
   /// For a conformance read: reuses the last wall clock and measurements so the read does not
   /// disturb the document; a throw leaves the session as it was.
   func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {

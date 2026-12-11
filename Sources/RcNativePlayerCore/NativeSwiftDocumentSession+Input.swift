@@ -120,9 +120,6 @@ extension NativeSwiftDocumentSession {
   /// Runs `actions` as `mode` says (where each value is stored, whether effects are built, whether
   /// animations ease). A tone is returned unsynthesised, for its frame to synthesise once accepted.
   func run(_ actions: [ParsedAction], in mode: CallMode) throws -> [FrameEffect] {
-    // A host call can change state (texts `currentText` recomputes) before a later action fails:
-    // the resolution is stale before the first action, so an error leaves no reused frame.
-    if mode.writesAsHost { invalidateResolution() }
     func store(_ write: HostWrite) {
       if mode.writesAsHost { writeAsHost(write) } else { apply(write, to: &state) }
     }
