@@ -495,6 +495,31 @@
       return editor
     }
 
+    /// Mounts `nextView` in place of the current tree. An open editor here belongs to the same
+    /// session: `NativeDocumentView.update(sessionChanged:)` has already closed one from another.
+    func mountKeepingTextEditor(_ nextView: NativeDocumentView) {
+      if let previous = documentView {
+        if textEditor.isEditingOrOpening {
+          // Mounted and laid out before the old tree leaves the window, so UIKit keeps the field's
+          // live input session.
+          insertSubview(nextView, belowSubview: errorLabel)
+          nextView.frame = bounds
+          nextView.layoutIfNeeded()
+        }
+        textEditor.reanchor(in: nextView)
+        previous.removeFromSuperview()
+      } else {
+        textEditor.documentView = nextView
+      }
+      if nextView.superview == nil { insertSubview(nextView, belowSubview: errorLabel) }
+    }
+
+    /// Whether `pending` is an editor draft queued before text editing was last turned off.
+    func isDraftFromBeforeEditingWasTurnedOff(_ pending: NativePendingInput) -> Bool {
+      guard case .textInput = pending.input else { return false }
+      return pending.textEditingRevision != textEditingRevision
+    }
+
     private func textInputText(componentID: Int) async -> String? {
       guard let engine = openEngine else { return nil }
       let generation = self.generation
@@ -554,6 +579,36 @@
     }
   }
 
+  // MARK: - Document view
+
+  extension NativeDocumentView {
+    /// The text of the text input `componentID` in the frame this view shows.
+    func textInputText(componentID: Int) -> String? { document.textInputTexts[componentID] }
+
+    /// Handles a tap at `point`, in the root component's coordinates: a tap outside the open input
+    /// closes it, then the click areas under it run and a text input there opens, as AndroidX
+    /// `CoreDocument.onClick` runs click areas before the component tree.
+    func handleTap(at point: CGPoint) {
+      let x = Float(point.x)
+      let y = Float(point.y)
+      let movingEditor = textEditor.flatMap { $0.keepsEditing(forTapAt: point) ? nil : $0 }
+      movingEditor?.end()
+      if document.clickAreas.contains(where: { $0.contains(x: x, y: y) }) {
+        // The area's action reads the composed text, unless the tap is on the field itself.
+        textEditor?.commitComposition(
+          unlessTouchedAt: NativeSwiftPointerSample(x: x, y: y), in: componentView.node.componentID)
+        onClickArea(x, y)
+      }
+      movingEditor?.beginEditing(at: point)
+    }
+
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      // The draft belongs to the same session; a new document already discarded the editor.
+      if window == nil { textEditor?.end() }
+    }
+  }
+
   // MARK: - Text input components
 
   extension NativeComponentView {
@@ -565,6 +620,19 @@
     var isShown: Bool { !isHidden && alpha > nativeMinimumVisibleAlpha }
     var textInputComponentID: Int { node.componentID }
     var handlesTap: Bool { node.gestureTypes.contains(.tap) }
+
+    /// Runs this component's tap at `point` (its coordinates), unless a text input inside takes
+    /// it: AndroidX `Component.onClick` offers a click to the top-most component first.
+    func performTap(at point: CGPoint) {
+      if let editor = documentTextEditor, let root = editor.documentView?.componentView,
+        let input = editor.textInputTakingTap(at: convert(point, to: root)),
+        input !== self, input.isDescendant(of: self)
+      {
+        return
+      }
+      onGesture(
+        node.componentID, .tap, NativeSwiftPointerSample(x: Float(point.x), y: Float(point.y)))
+    }
 
     /// The CoreText bound to this input's text, if any.
     var boundLabelComponentID: Int? {
@@ -674,12 +742,13 @@
         || componentChildren.contains { $0.isShown && $0.holdsInputOpeningWithoutTap }
     }
 
-    /// The open text field, when it is in this subtree.
-    var openTextFieldInSubtree: UITextField? {
+    /// What VoiceOver reaches of this subtree when its semantics hide descendants: the open text
+    /// field, if it is inside, so the user can still reach what they type into.
+    var openTextFieldInSubtreeOrder: [Any] {
       guard let field = documentTextEditor?.activeField, field.isDescendant(of: self) else {
-        return nil
+        return []
       }
-      return field
+      return [field]
     }
 
     /// An idle input joins keyboard navigation as a `UITextField` does, so Tab reaches it. While
@@ -734,6 +803,14 @@
     func textInputLabel(withID id: Int) -> NativeTextLabel? {
       if node.componentID == id { return textLabels.first }
       return componentChildren.lazy.compactMap { $0.textInputLabel(withID: id) }.first
+    }
+  }
+
+  extension NativeSemanticElement {
+    /// Also reachable with nothing to announce while activation would open a merged text input.
+    override var isAccessibilityElement: Bool {
+      get { super.isAccessibilityElement || mergedOwner?.opensNestedTextEditor == true }
+      set { super.isAccessibilityElement = newValue }
     }
   }
 

@@ -235,7 +235,7 @@
     case input
   }
 
-  private struct NativePendingInput {
+  struct NativePendingInput {
     let input: NativePlayerEngine.Input
     /// Receives the document's answer; nil for a gesture nobody awaits.
     let reply: ((RemoteComposeNativeInputAdmission) -> Void)?
@@ -430,7 +430,7 @@
       }
     }
     /// How many times text editing was turned off; a draft queued before the latest is dropped.
-    private var textEditingRevision: UInt64 = 0
+    private(set) var textEditingRevision: UInt64 = 0
     /// The one platform text editor, which follows the mounted document view across remounts.
     private(set) lazy var textEditor = makeTextEditor()
 
@@ -446,7 +446,7 @@
     private var customComponentsRevision: UInt
     public private(set) var resourceResolver: (any RemoteComposeNativeResourceResolving)?
     public private(set) var downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)?
-    private var documentView: NativeDocumentView?
+    private(set) var documentView: NativeDocumentView?
     private var documentData: Data?
     /// The resources behind the frame on screen, whose fonts stay registered until replaced.
     private var installedResources: NativeResourceStore?
@@ -531,7 +531,7 @@
     private var delayedWakeTask: Task<Void, Never>?
     private var wakeCountdown = NativeWakeCountdown()
     private var resourceCache: NativeImageCache
-    private let errorLabel = UILabel()
+    let errorLabel = UILabel()
 
     public convenience init(
       data: Data,
@@ -1517,12 +1517,6 @@
       }
     }
 
-    /// Whether `pending` is an editor draft queued before text editing was last turned off.
-    private func isDraftFromBeforeEditingWasTurnedOff(_ pending: NativePendingInput) -> Bool {
-      guard case .textInput = pending.input else { return false }
-      return pending.textEditingRevision != textEditingRevision
-    }
-
     /// How the open session took one input.
     private enum NativeInputOutcome {
       /// The document applied it.
@@ -1857,30 +1851,14 @@
       updateFrameDriver()
     }
 
-    /// Mounts `nextView` in place of the current tree. An open editor here belongs to the same
-    /// session: `NativeDocumentView.update(sessionChanged:)` has already closed one from another.
     private func replaceDocumentView(with nextView: NativeDocumentView) {
-      if let previous = documentView {
-        if textEditor.isEditingOrOpening {
-          // Mounted and laid out before the old tree leaves the window, so UIKit keeps the field's
-          // live input session.
-          insertSubview(nextView, belowSubview: errorLabel)
-          nextView.frame = bounds
-          nextView.layoutIfNeeded()
-        }
-        textEditor.reanchor(in: nextView)
-        previous.removeFromSuperview()
-      } else {
-        textEditor.documentView = nextView
-      }
-      if nextView.superview == nil { insertSubview(nextView, belowSubview: errorLabel) }
+      mountKeepingTextEditor(nextView)
       documentView = nextView
       setNeedsLayout()
       // A replaced tree drops every element VoiceOver knew; tell it to re-read the screen. An
       // in-place update keeps the elements, so it does not announce anything.
       if UIAccessibility.isVoiceOverRunning {
-        UIAccessibility.post(
-          notification: .layoutChanged, argument: textEditor.activeField)
+        UIAccessibility.post(notification: .layoutChanged, argument: textEditor.activeField)
       }
     }
 
