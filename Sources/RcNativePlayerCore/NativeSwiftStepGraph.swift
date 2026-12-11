@@ -347,12 +347,12 @@ extension ParsedAction {
     }
   }
 
-  /// A visitor over the value ids running this action reads. An expression action declared in
-  /// `floatExpressions` or `integerExpressions` evaluates the expression's operands where it runs;
-  /// one not declared there reads the value at the expression's id.
+  /// A visitor over the value ids running this action reads. An expression action evaluates the
+  /// operands of its expression in `floatExpressions` or `integerExpressions` where it runs; an
+  /// integer action naming an integer constant instead reads the value at that id.
   func forEachInputID(
-    floatExpressions: [Int: ParsedFloatExpression] = [:],
-    integerExpressions: [Int: ParsedIntegerExpression] = [:], _ body: (Int) -> Void
+    floatExpressions: [Int: ParsedFloatExpression],
+    integerExpressions: [Int: ParsedIntegerExpression], _ body: (Int) -> Void
   ) {
     switch self {
     case .floatValue(_, let valueWord):
@@ -360,9 +360,9 @@ extension ParsedAction {
     case .named(let action): body(action.valueID)
     case .textValue(_, let textID): body(textID)
     case .floatExpression(_, let expressionID):
-      guard let expression = floatExpressions[expressionID] else { return body(expressionID) }
-
-      for operandID in expression.words.lazy.compactMap(NativeSwiftFloatExpression.referenceID) {
+      // The decoder refuses a float action whose expression is not declared.
+      let words = floatExpressions[expressionID]?.words ?? []
+      for operandID in words.lazy.compactMap(NativeSwiftFloatExpression.referenceID) {
         body(operandID)
       }
     case .integerExpression(_, let expressionID):
