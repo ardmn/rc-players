@@ -2,25 +2,30 @@ import Foundation
 
 /// A frame's state: the frame a host shows, what a walk reads and writes, and its `RUN_ACTION` state.
 extension NativeSwiftDocumentSession {
-  /// The frame a host shows: the state it started from and left, its effects and its snapshot.
+  /// The frame a host shows: the state it started from, its instant, its effects and its snapshot.
   /// Built from a frame that resolved and published once its snapshot succeeded. A class: a reused
-  /// snapshot and every paint read it without copying its states.
+  /// snapshot and every paint read it without copying its state.
   final class AcceptedFrame {
     /// The state a replay of the frame (a paint, a repeat of its instant) starts from: the state
     /// the frame left, with the walk state its walk started from and the particles it left.
     let start: FrameState
-    /// The state the frame left.
-    let end: FrameState
+    /// The frame's instant and wall clock.
+    let frameTimeSeconds: TimeInterval
+    let frameWallClock: NativeSwiftWallClock?
+    /// What the frame's `publishComponentValues` gave each of `document.componentValues`.
+    let publishedComponentValues: [Float?]
     /// The host's measurements the frame resolved with, which probes and releases reuse.
     let measuredComponents: [Int: NativeSwiftMeasuredSize]
     /// The frame's run action and frame effects; nil for a repeat of the instant before it.
     let effects: [NativeSwiftEvent]?
     let snapshot: NativeSwiftDocumentSnapshot
-    /// Whether nothing in the frame moves with the clock, so a snapshot at another instant at the
-    /// same measurements shows it again.
+    /// Whether nothing in the frame moved with the clock at its own instant; a snapshot at another
+    /// instant also needs nothing to move at that one (`reusableSnapshot`'s `stillAt`).
     let isStill: Bool
 
-    /// - Parameter startWalk: the walk state the frame's walk started from.
+    /// - Parameters:
+    ///   - startWalk: the walk state the frame's walk started from.
+    ///   - end: the state the frame left.
     init(
       startWalk: WalkState, end: FrameState, particleVariableIDs: [Int],
       measuredComponents: [Int: NativeSwiftMeasuredSize], effects: [NativeSwiftEvent]?,
@@ -32,8 +37,16 @@ extension NativeSwiftDocumentSession {
         TableValues(of: variableID, in: end.walk.tables).store(
           at: variableID, in: &start.walk.tables)
       }
-      (self.start, self.end, self.measuredComponents) = (start, end, measuredComponents)
+      (self.start, self.measuredComponents) = (start, measuredComponents)
+      (frameTimeSeconds, frameWallClock) = (end.frameTimeSeconds, end.frameWallClock)
+      publishedComponentValues = end.publishedComponentValues
       (self.effects, self.snapshot, self.isStill) = (effects, snapshot, isStill)
+    }
+
+    /// Whether a frame at `timeSeconds` and `wallClock` is at this frame's instant: the same time
+    /// and the same wall clock, as a new wall clock makes a new frame.
+    func isAt(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?) -> Bool {
+      frameTimeSeconds == timeSeconds && frameWallClock == wallClock
     }
 
     /// This frame's snapshot, for a session where nothing a frame reads changed since it: at its
@@ -45,7 +58,7 @@ extension NativeSwiftDocumentSession {
       stillAt: () -> Bool
     ) -> NativeSwiftDocumentSnapshot? {
       let showsItAgain =
-        if end.frameTimeSeconds == timeSeconds, end.frameWallClock == wallClock {
+        if isAt(timeSeconds: timeSeconds, wallClock: wallClock) {
           bindings.allSatisfy { binding in
             NativeSwiftDocumentSession.measuredSize(of: binding, in: measuredComponents)?.bitPattern
               == NativeSwiftDocumentSession.measuredSize(of: binding, in: self.measuredComponents)?

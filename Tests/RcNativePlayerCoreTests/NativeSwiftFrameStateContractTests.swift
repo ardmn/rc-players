@@ -70,7 +70,7 @@ import Testing
     _ = try Matrix.frame(session, Matrix.firstSeconds, Matrix.firstWallClock)
     reportAChange(to: session)
     _ = try Matrix.frame(session, Matrix.acceptedSeconds, Matrix.acceptedWallClock)
-    #expect(session.acceptedFrame?.end.frameTimeSeconds == Matrix.acceptedSeconds)
+    #expect(session.acceptedFrame?.frameTimeSeconds == Matrix.acceptedSeconds)
     return session
   }
 
