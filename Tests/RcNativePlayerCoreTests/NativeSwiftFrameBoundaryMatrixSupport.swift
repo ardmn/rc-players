@@ -64,6 +64,8 @@ enum FrameBoundaryMatrix {
     case measuredSize
     /// An impulse: its setup draws on its first frame inside the window, its process body after.
     case impulsePhase
+    /// An impulse at the root whose first-frame segment holds a haptic, fired on its first frame.
+    case impulseFirstFrameEffect
     /// A host caption written decomposed (`e` + U+0301) before the frame, drawn by its length.
     case hostTextUnicodeForm
     /// `x := x + 1` as an integer run action, drawn before and after it.
@@ -89,7 +91,7 @@ enum FrameBoundaryMatrix {
         document.timeAttribute(
           Boundary.wallClockSecondsID, NativeSwiftTimeAttributeType.second,
           of: Boundary.undeclaredInstantID)
-      case .particle, .measuredSize, .impulsePhase: break
+      case .particle, .measuredSize, .impulsePhase, .impulseFirstFrameEffect: break
       case .hostTextUnicodeForm:
         document.text(id: Boundary.captionID, Boundary.composedEAcute)
         document.namedVariable(
@@ -108,8 +110,13 @@ enum FrameBoundaryMatrix {
     }
 
     func beforeTheCanvas(_ root: Writer) {
-      guard self == .counter else { return }
-      root.runAction { $0.setFloat(counterID, toExpression: counterPlusOneID) }
+      switch self {
+      case .counter: root.runAction { $0.setFloat(counterID, toExpression: counterPlusOneID) }
+      case .impulseFirstFrameEffect: Boundary.impulseWithAFirstFrameHaptic(root)
+      case .effectsOrder, .clocks, .particle, .measuredSize, .impulsePhase, .hostTextUnicodeForm,
+        .integerActionExpression, .floatActionExpression:
+        break
+      }
     }
 
     func draw(_ canvas: Writer) {
@@ -129,6 +136,7 @@ enum FrameBoundaryMatrix {
       case .particle: canvas.drawRect(widthFrom: Boundary.particlePositionID)
       case .measuredSize: canvas.drawRect(widthFrom: Spec.widthID)
       case .impulsePhase: Self.impulse(canvas)
+      case .impulseFirstFrameEffect: break
       case .hostTextUnicodeForm: canvas.drawRect(widthFrom: Boundary.captionLengthID)
       case .integerActionExpression:
         canvas.drawRect(widthFrom: integerTargetID)

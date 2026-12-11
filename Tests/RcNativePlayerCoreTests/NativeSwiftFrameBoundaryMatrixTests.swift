@@ -52,6 +52,9 @@ import Testing
     if cell.state == .effectsOrder && !observed.effects.isEmpty {
       #expect(observed.effects == Self.soundsInDocumentOrder)
     }
+    if cell.state == .impulseFirstFrameEffect {
+      #expect(observed.effects.isEmpty)
+    }
     if cell.state == .hostTextUnicodeForm {
       #expect(observed.rightEdges.first == Float(Boundary.decomposedEAcute.utf16.count))
     }

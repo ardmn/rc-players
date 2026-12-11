@@ -197,6 +197,70 @@ import Testing
     #expect(repeated == control)
   }
 
+  /// A refused frame long after the release, when the settle has ended.
+  static let refusedAfterTheSettleSeconds = 30.0
+
+  /// `settlingScrollDocument` with a rect `1 / divisor` wide, which a zero divisor refuses.
+  static let refusableSettlingScrollDocument = ResolutionTestDocument.data(
+    side: ResolutionTestDocument.largeSide
+  ) { document in
+    document.floatConstant(divisorID, goodDivisor)
+    document.root { root in
+      root.box(componentID: settlingScrollBoxID) { box in
+        box.scrollFollowingTouchOnEvenNotches(
+          positionID: settlingScrollPositionID, maximumID: settlingScrollMaximumID,
+          notchMaximumID: settlingScrollNotchMaximumID)
+      }
+      root.floatExpression(reciprocalID, [.literal(1), .variable(divisorID), .divide])
+    }
+  }
+
+  /// The scroll position after a release flung at `velocityY`, a frame accepted at
+  /// `acceptedSeconds`, a refused frame when `refusingInBetween`, then a repeat of
+  /// `acceptedSeconds` with a new box height.
+  static func scrollPositionAfterARepeat(
+    velocityY: Float, refusingInBetween: Bool
+  ) throws -> Float? {
+    let session = try NativeSwiftDocumentSession.open(data: refusableSettlingScrollDocument)
+    _ = try session.snapshot(
+      timeSeconds: firstScrollFrameSeconds,
+      measuredComponents: scrollBox(height: firstScrollBoxHeight))
+    _ = try session.releaseScroll(
+      componentID: settlingScrollBoxID,
+      sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: velocityY),
+      measurement: settlingScrollMeasurement, timeSeconds: earlierAcceptedScrollSeconds)
+    _ = try session.snapshot(
+      timeSeconds: acceptedSeconds, measuredComponents: scrollBox(height: acceptedScrollBoxHeight))
+    if refusingInBetween {
+      refuse(session, writing: refusingDivisor, to: divisorID, restoring: goodDivisor) {
+        _ = try session.snapshot(
+          timeSeconds: refusedAfterTheSettleSeconds,
+          measuredComponents: scrollBox(height: acceptedScrollBoxHeight))
+      }
+    } else {
+      #expect(session.setFloat(goodDivisor, forID: divisorID))
+    }
+
+    _ = try session.snapshot(
+      timeSeconds: acceptedSeconds, measuredComponents: scrollBox(height: repeatedScrollBoxHeight))
+
+    return session.currentValues().floats[settlingScrollPositionID]
+  }
+
+  /// A refused frame changes nothing, an ongoing scroll settle included: a repeat of the accepted
+  /// instant after it lands where it lands with the same host writes and no refused frame.
+  @Test(arguments: flingVelocities)
+  func aRefusedFrameLeavesAScrollSettleAlone(velocityY: Float) throws {
+    let control = try Self.scrollPositionAfterARepeat(
+      velocityY: velocityY, refusingInBetween: false)
+
+    let afterARefusal = try Self.scrollPositionAfterARepeat(
+      velocityY: velocityY, refusingInBetween: true)
+
+    #expect(control != nil)
+    #expect(afterARefusal == control)
+  }
+
   // MARK: A host setting a frame reads
 
   typealias Visibility = NativeSwiftVisibilityTransitionTests
@@ -662,6 +726,102 @@ import Testing
     let frame = try session.snapshot(timeSeconds: Self.acceptedInsideTheImpulseSeconds)
 
     #expect(frame.drawnWidths == [Self.impulseSetupRightEdge])
+  }
+
+  // MARK: An impulse's first-frame effect
+
+  static let impulseHapticType = 3
+  static let impulseHaptic: [NativeSwiftEvent] = [.haptic(type: impulseHapticType)]
+  /// The first frame inside the impulse's window, and a later frame inside it.
+  static let firstFrameInsideTheImpulseSeconds = 0.6
+  static let laterFrameInsideTheImpulseSeconds = 0.7
+  /// The wall clock of the first frame, a new one at the same instant, and the later frame's.
+  static let firstImpulseFrameWallClock = NativeSwiftWallClock(epochMillis: 1_000)
+  static let newWallClockAtTheFirstFrame = NativeSwiftWallClock(epochMillis: 2_000)
+  static let laterImpulseFrameWallClock = NativeSwiftWallClock(epochMillis: 2_100)
+  /// A host register the click and the host write change.
+  static let impulseHostValueID = 777
+  static let impulseHostWrite: Float = 4
+  static let impulseClickWrite: Float = 5
+
+  /// An impulse at `root` whose first-frame segment holds a haptic and whose process body is empty.
+  static func impulseWithAFirstFrameHaptic(_ root: Writer) {
+    root.container(
+      { impulse in
+        impulse.u8(NativeSwiftWireOpcode.hapticFeedback).int(impulseHapticType)
+        impulse.container({ _ in }, opening: { $0.u8(impulseProcessOpcode) })
+      },
+      opening: {
+        $0.u8(impulseStartOpcode).float(impulseDurationSeconds).float(impulseStartSeconds)
+      })
+  }
+
+  /// A clickable box writing `impulseClickWrite`, then the impulse with a first-frame haptic.
+  static let impulseHapticDocument = ResolutionTestDocument.data { document in
+    document.floatConstant(impulseHostValueID, 0)
+    document.root { root in
+      root.clickableBox { $0.setFloat(impulseHostValueID, to: impulseClickWrite) }
+      impulseWithAFirstFrameHaptic(root)
+    }
+  }
+
+  /// A host call at the instant of the impulse's first frame, before a frame with a new wall clock.
+  enum HostCallAtTheImpulsesFirstFrame: String, CaseIterable, CustomTestStringConvertible,
+    Sendable
+  {
+    case nothing
+    case hostWrite
+    case click
+    case dispatchEvent
+
+    var testDescription: String { rawValue }
+
+    /// Makes this call at `firstFrameInsideTheImpulseSeconds`.
+    func call(on session: NativeSwiftDocumentSession) throws {
+      let spec = NativeSwiftFrameBoundaryTests.self
+      let matrix = FrameBoundaryMatrix.self
+      switch self {
+      case .nothing: break
+      case .hostWrite:
+        #expect(session.setFloat(spec.impulseHostWrite, forID: spec.impulseHostValueID))
+      case .click:
+        _ = try session.click(
+          componentID: ResolutionTestDocument.clickBoxID,
+          timeSeconds: spec.firstFrameInsideTheImpulseSeconds)
+      case .dispatchEvent:
+        _ = try session.dispatchEvent(
+          type: matrix.unhandledEventType, metadata: matrix.unhandledEventMetadata,
+          data: matrix.unhandledEventData, timeSeconds: spec.firstFrameInsideTheImpulseSeconds)
+      }
+    }
+  }
+
+  /// An impulse's first-frame effect fires once per window, whatever the host calls at that
+  /// instant: AndroidX applies the first-frame list on the first paint inside the window only
+  /// (`mInitialPass`, ImpulseOperation.java:164-178@eea249910d72).
+  @Test(arguments: HostCallAtTheImpulsesFirstFrame.allCases)
+  func anImpulsesFirstFrameEffectFiresOncePerWindow(
+    _ hostCall: HostCallAtTheImpulsesFirstFrame
+  ) throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.impulseHapticDocument)
+    _ = try session.snapshot(
+      timeSeconds: Self.firstFrameInsideTheImpulseSeconds,
+      wallClock: Self.firstImpulseFrameWallClock)
+    let firstFrameEffects = session.takeFrameEffects()
+    try hostCall.call(on: session)
+
+    _ = try session.snapshot(
+      timeSeconds: Self.firstFrameInsideTheImpulseSeconds,
+      wallClock: Self.newWallClockAtTheFirstFrame)
+    let newWallClockEffects = session.takeFrameEffects()
+    _ = try session.snapshot(
+      timeSeconds: Self.laterFrameInsideTheImpulseSeconds,
+      wallClock: Self.laterImpulseFrameWallClock)
+    let laterFrameEffects = session.takeFrameEffects()
+
+    #expect(firstFrameEffects == Self.impulseHaptic)
+    #expect(newWallClockEffects.isEmpty)
+    #expect(laterFrameEffects.isEmpty)
   }
 
   // MARK: Run actions against AndroidX
