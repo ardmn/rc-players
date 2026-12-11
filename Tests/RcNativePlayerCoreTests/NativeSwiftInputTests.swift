@@ -10,6 +10,8 @@ import Testing
   private let nestedFieldID = 12
   private let nestedLabelID = 13
   private let copiedTextID = 23
+  private let firstHalfTextID = 24
+  private let secondHalfTextID = 25
   private typealias Attribute = NativeSwiftTextInputAttribute
   /// AndroidX `RcScope.EditableText` / `RcScope.TextInputLayout` defaults.
   private static let editableTextDefaults: [(Attribute, Int)] = [
@@ -20,11 +22,12 @@ import Testing
 
   /// A text input over `textID` whose CoreText is `boundLabelID`, then a mirror CoreText reading
   /// `textID` merged with a suffix (`derivedText`) or `textID` itself. With `copiesText`, a
-  /// RUN_ACTION copies `textID` into `copiedTextID` on every frame.
+  /// RUN_ACTION copies `textID` into `copiedTextID` on every frame. With `mergedHalf`, a text merge
+  /// writes two copies of it into `textID`.
   private func openTextInput(
     attributes: [(Attribute, Int)] = editableTextDefaults, initialText: String? = "initial",
     computed: Bool = false, nestedField: Bool = false, namedText: String? = nil,
-    copiesText: Bool = false
+    copiesText: Bool = false, mergedHalf: String? = nil
   ) throws -> NativeSwiftDocumentSession {
     try ResolutionTestDocument.session { document in
       if let initialText { document.text(id: textID, initialText) }
@@ -35,6 +38,11 @@ import Testing
       document.text(id: suffixTextID, " shown")
       document.textMerge(into: derivedID, textID, suffixTextID)
       if computed { document.textFromFloat(textID, .literal(1)) }
+      if let mergedHalf {
+        document.text(id: firstHalfTextID, mergedHalf)
+        document.text(id: secondHalfTextID, mergedHalf)
+        document.textMerge(into: textID, firstHalfTextID, secondHalfTextID)
+      }
       if copiesText { document.text(id: copiedTextID, "") }
       document.root { root in
         if copiesText { root.runAction { $0.setText(into: copiedTextID, fromTextAt: textID) } }
@@ -144,8 +152,7 @@ import Testing
 
   /// A text input the player cannot present as a plain single-line field.
   enum UnsupportedTextInput: CaseIterable {
-    case withoutSingleLineFlag, passwordKeyboard, duplicateAttribute, withoutDataText,
-      computedText, multiLineText
+    case withoutSingleLineFlag, passwordKeyboard, duplicateAttribute
   }
 
   @Test(arguments: UnsupportedTextInput.allCases)
@@ -160,11 +167,45 @@ import Testing
       case .passwordKeyboard:
         _ = try openTextInput(attributes: [singleLine, (.keyboardType, passwordKeyboard)])
       case .duplicateAttribute: _ = try openTextInput(attributes: [singleLine, singleLine])
-      case .withoutDataText: _ = try openTextInput(initialText: nil)
-      case .computedText: _ = try openTextInput(computed: true)
-      case .multiLineText: _ = try openTextInput(initialText: "line one\nline two")
       }
     }
+  }
+
+  /// Text a plain single-line editor cannot hold or write back.
+  enum TextAnEditorCannotTake: CaseIterable {
+    case missingDataText, writtenByATextOperation, multiLine, pastTheStringLimit
+  }
+
+  /// AndroidX reads the text with no checks (`TextInputSession.getText`,
+  /// <https://android.googlesource.com/platform/frameworks/support/+/eea249910d72/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/TextInputSession.java#93>),
+  /// so the document plays; the editor's rules apply only to editing.
+  @Test(arguments: TextAnEditorCannotTake.allCases)
+  func aTextInputWhoseTextAnEditorCannotTakeStillPlays(_ text: TextAnEditorCannotTake) throws {
+    let halfPastTheStringLimit = String(
+      repeating: "a", count: NativeSwiftDocumentDecoder.maximumStringBytes / 2 + 1)
+
+    let session =
+      switch text {
+      case .missingDataText: try openTextInput(initialText: nil)
+      case .writtenByATextOperation: try openTextInput(computed: true)
+      case .multiLine: try openTextInput(initialText: "line one\nline two")
+      case .pastTheStringLimit:
+        try openTextInput(initialText: nil, mergedHalf: halfPastTheStringLimit)
+      }
+
+    #expect(try session.snapshot().root.children.contains { $0.componentID == textInputID })
+  }
+
+  /// AndroidX `TextInputSession.getText` reads a missing string as empty and `setText` writes it
+  /// (<https://android.googlesource.com/platform/frameworks/support/+/eea249910d72/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/TextInputSession.java#93>).
+  @Test func aTextInputWithoutItsDataTextEditsAnEmptyString() throws {
+    let session = try openTextInput(initialText: nil)
+
+    let emptyBeforeTheEdit = session.textInput(componentID: textInputID)?.value
+    try session.editTextInput("typed", componentID: textInputID)
+
+    #expect(emptyBeforeTheEdit == "")
+    #expect(session.textInputValue(componentID: textInputID) == "typed")
   }
 
   @Test func oversizedUnicodeEditIsRejectedWithoutChangingDocumentText() throws {
