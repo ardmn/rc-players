@@ -45,10 +45,9 @@ package protocol RemoteEnvironmentReading {
   func content(in environment: RemoteEnvironmentValues) -> any RemoteStackContent
 }
 
-/// The children a stack written in `environment` lays out: `content`'s statements, with builder
-/// blocks, branches, loops, environment readers and the bodies of your own views opened up, as
-/// SwiftUI's stacks see them. A wrapper (a modifier, an environment value) around several views
-/// becomes one member per view, each wrapped alike.
+/// The children a stack written in `environment` lays out, as SwiftUI's stacks see them: builder
+/// blocks, branches, loops, environment readers and your own views' bodies opened up, and a
+/// wrapper around several views made one member per view, each wrapped alike.
 func stackMembers(_ content: any RemoteStackContent, in environment: RemoteEnvironmentValues)
   -> [any RemoteStackContent]
 {
