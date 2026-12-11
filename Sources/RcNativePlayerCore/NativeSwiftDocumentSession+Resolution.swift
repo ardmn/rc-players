@@ -175,7 +175,6 @@ extension NativeSwiftDocumentSession {
   ) -> NativeSwiftDocumentSession {
     let pass = NativeSwiftDocumentSession(copying: self, detachingParticles: false)
     (pass.frameTimeSeconds, pass.frameWallClock) = (accepted.timeSeconds, accepted.wallClock)
-    pass.publishedComponentValues = accepted.publishedComponentValues
     pass.impulsePhases = accepted.impulsePhases
     pass.restore(accepted.start, keepingParticles: accepted.particleValues)
     for (valueID, size) in shownValues { pass.storeComponentValue(valueID, size) }
