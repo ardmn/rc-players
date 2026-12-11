@@ -428,6 +428,94 @@ import Testing
     #expect(Spec.rectRightEdges(canvas) == [Spec.shownWidth, Self.secondBoxLaidOutWidth])
   }
 
+  /// A read-only host call between a frame and its paint: none of them is a frame.
+  enum ReadOnlyCallAfterTheFrame: String, CaseIterable, CustomTestStringConvertible, Sendable {
+    case probeValues
+    case particleSnapshot
+    case particleSnapshots
+    case releaseScroll
+
+    var testDescription: String { rawValue }
+
+    /// Makes this call at `laterSeconds`.
+    func call(on session: NativeSwiftDocumentSession) throws {
+      let spec = NativeSwiftFrameBoundaryTests.self
+      switch self {
+      case .probeValues: _ = try session.probeValues(timeSeconds: spec.laterSeconds)
+      case .particleSnapshot:
+        _ = try session.particleSnapshot(id: spec.particleSystemID, timeSeconds: spec.laterSeconds)
+      case .particleSnapshots: _ = try session.particleSnapshots(timeSeconds: spec.laterSeconds)
+      case .releaseScroll:
+        _ = try session.releaseScroll(
+          componentID: spec.scrollBoxID,
+          sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: 0),
+          measurement: nil, timeSeconds: spec.laterSeconds,
+          wallClock: NativeSwiftWallClock(epochMillis: spec.laterWallClockMillis))
+      }
+    }
+  }
+
+  /// Two measured boxes drawn by a canvas, a moving particle, a scroll box and a refusable label.
+  static let twoMeasuredBoxesAndHostCallTargetsDocument = ResolutionTestDocument.data(
+    side: ResolutionTestDocument.largeSide
+  ) { document in
+    document.componentWidth(of: Spec.boxID, into: Spec.widthID)
+    document.componentWidth(of: secondBoxID, into: secondBoxWidthID)
+    document.floatConstant(fontSizeID, goodFontSize)
+    document.text(id: labelTextID, "label")
+    FrameBoundaryMatrix.declareMovingParticle(document)
+    document.root { root in
+      root.box(componentID: Spec.boxID)
+      root.box(componentID: secondBoxID)
+      root.canvas(componentID: Spec.canvasID) { canvas in
+        canvas.drawRect(widthFrom: Spec.widthID)
+        canvas.drawRect(widthFrom: secondBoxWidthID)
+      }
+      root.box(componentID: scrollBoxID) { $0.scrollSettlingOnEvenNotches() }
+      root.textLayout(
+        id: labelID, textID: labelTextID, color: labelColor,
+        sizeWord: Writer.nanReference(fontSizeID))
+    }
+  }
+
+  /// The canvas's rect right edges in a paint of the frame measured with the second box
+  /// `secondBoxLaidOutWidth` wide, after a refused frame when `afterARefusal`, then `hostCall`.
+  static func paintedWidths(
+    after hostCall: ReadOnlyCallAfterTheFrame?, afterARefusal: Bool
+  ) throws -> [Float] {
+    let session = try NativeSwiftDocumentSession.open(
+      data: twoMeasuredBoxesAndHostCallTargetsDocument)
+    _ = try session.snapshot(
+      timeSeconds: acceptedSeconds,
+      measuredComponents: measurements(first: Spec.laidOutWidth, second: secondBoxLaidOutWidth))
+    if afterARefusal {
+      refuse(session, writing: refusingFontSize, to: fontSizeID, restoring: goodFontSize) {
+        _ = try session.snapshot(
+          timeSeconds: laterSeconds,
+          measuredComponents: measurements(
+            first: refusedFirstBoxWidth, second: refusedSecondBoxWidth))
+      }
+    }
+    try hostCall?.call(on: session)
+
+    let paint = try session.paintCommands(shownComponents: Spec.box(width: Spec.shownWidth))
+    return Spec.rectRightEdges(try #require(paint[Spec.canvasID]))
+  }
+
+  /// A paint of the accepted frame draws that frame's measured sizes whatever the host called
+  /// after it: the shown box at its shown width, the other at its accepted width.
+  @Test(arguments: ReadOnlyCallAfterTheFrame.allCases, [false, true])
+  func aPaintDrawsItsFramesMeasuredSizes(
+    after hostCall: ReadOnlyCallAfterTheFrame, afterARefusal: Bool
+  ) throws {
+    let withoutTheCall = try Self.paintedWidths(after: nil, afterARefusal: afterARefusal)
+
+    let withTheCall = try Self.paintedWidths(after: hostCall, afterARefusal: afterARefusal)
+
+    #expect(withTheCall == withoutTheCall)
+    #expect(withTheCall == [Spec.shownWidth, Self.secondBoxLaidOutWidth])
+  }
+
   /// `IMPULSE_START` and `IMPULSE_PROCESS` (Operations.java:329-330@eea249910d72).
   static let impulseStartOpcode = 164
   static let impulseProcessOpcode = 165
