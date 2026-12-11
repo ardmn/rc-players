@@ -124,6 +124,21 @@ fn a_weighted_child_that_fills_the_row_height_spans_it() {
     assert_eq!(rect, Some([MARK_SIZE, 0.0, LONE_WEIGHT_SHARE, MARK_SIZE]));
 }
 
+#[test]
+fn a_weighted_child_keeps_the_rows_vertical_alignment() {
+    // AndroidX remote-core centres the 20-point tall weighted child in the 50-point Row.
+    const CHILD_HEIGHT: f32 = 20.0;
+    let runtime = lay_out("row-centered-short-weight", true);
+
+    let rect = child_rect(&runtime, WEIGHTED_CHILD);
+
+    let top = (MARK_SIZE - CHILD_HEIGHT) / 2.0;
+    assert_eq!(
+        rect,
+        Some([MARK_SIZE, top, LONE_WEIGHT_SHARE, CHILD_HEIGHT])
+    );
+}
+
 /// Lays out `fixture` and checks where each mark's centre sits along the stack. Only the stack axis
 /// is compared: Rune puts padding outside an item's size, so a padded item grows the cross axis
 /// (tracked separately).

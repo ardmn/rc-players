@@ -155,6 +155,21 @@ fn a_weighted_child_that_fills_the_row_height_spans_it() {
 }
 
 #[test]
+fn a_weighted_child_keeps_the_rows_vertical_alignment() {
+    // AndroidX remote-core centres the 20 px tall weighted child in the 50 px Row: rows 15..35.
+    const CHILD_HEIGHT: u32 = 20;
+    let share_middle = MARK_SIZE + (STACK_LENGTH - 3 * MARK_SIZE) / 2;
+    let top = (MARK_SIZE - CHILD_HEIGHT) / 2;
+
+    let pixels = render("row-centered-short-weight", true);
+
+    let rows: Vec<u32> = (0..MARK_SIZE)
+        .filter(|&y| pixels.get_pixel(share_middle, y).0 == YELLOW)
+        .collect();
+    assert_eq!(rows, (top..top + CHILD_HEIGHT).collect::<Vec<u32>>());
+}
+
+#[test]
 fn a_collapsible_row_stretches_its_weighted_child_over_its_share() {
     // AndroidX draws the yellow weighted child from 50 to 200 (`collapsible-row-weight.png`).
     let pixels = render("collapsible-row-weight", true);

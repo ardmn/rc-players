@@ -11,7 +11,7 @@ weighted child (yellow), then blue and green 50 marks. When the stack fills, the
 200 and 250; when it stays packed, at 75, 125 and 175. Two documents put a magenta mark and a
 second child (cyan) after the weighted child.
 
-Seven more documents are documents of this set edited by hand (a field changed or a child added), so
+Eight more documents are documents of this set edited by hand (a field changed or a child added), so
 the program above does not write them and they have no View render. Their expected marks come from
 AndroidX `remote-core` at the same revision, played on the JVM with `SoftwareRasterPaintContext` at
 300 × 50, and from the share rule `weight * free / sum of weights` (`RowLayout.java:484-511`):
@@ -19,6 +19,7 @@ AndroidX `remote-core` at the same revision, played on the JVM with `SoftwareRas
 | Document | Edit | AndroidX remote-core |
 | --- | --- | --- |
 | `row-weight-fill-height` | the weighted child's height is `fillMaxHeight` | the child spans 50..200 and the full height |
+| `row-centered-short-weight` | the Row centres vertically; the weighted child is 20 tall | the child sits at 15..35 |
 | `row-half-weight` | the weight is 0.5 | fills: red, blue and green at 0, 200 and 250 |
 | `row-two-quarter-weights` | a second weighted child after blue; both weigh 0.25 | 75 each: blue at 125, green at 250 |
 | `row-two-weights-first-padded` | two weights 1; the first has padding 10 left and right | 75 each: blue at 125 |
