@@ -96,12 +96,7 @@ extension NativeSwiftDocumentSession {
   /// Runs actions in order, each seeing earlier writes; a value write overrides the document's
   /// expression at that id (`executeActionsUnchecked`).
   func execute(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
-    synthesized(try executeKeepingTones(actions))
-  }
-
-  /// `execute` with each tone's synthesis left to the caller.
-  func executeKeepingTones(_ actions: [ParsedAction]) throws -> [FrameEffect] {
-    try run(actions, in: .hostCall)
+    synthesized(try run(actions, in: .hostCall))
   }
 
   /// `effects` as events, each tone synthesised now; a tone too long for a payload is dropped.
