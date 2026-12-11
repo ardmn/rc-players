@@ -105,7 +105,7 @@ import Testing
     }
     let laidOutCanvases = canvasCommands(laidOutSnapshot)
     let again = session.detachedCopy()
-    again.changingOutsideAFrame { true }
+    again.history.freshness.invalidate(includingTheResolution: false)
     guard let againSnapshot = try? again.snapshot(measuredComponents: laidOutSizes),
       canvasCommands(againSnapshot) == laidOutCanvases
     else { return .notIdempotent }

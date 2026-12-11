@@ -420,13 +420,10 @@ extension NativeSwiftDocumentSession {
     return changedAFrameInput
   }
 
-  /// Runs `change`, a change outside any frame that resolves or advances what frames read (a
-  /// probe, a particle query), and marks the accepted frame stale when it returns true.
-  @discardableResult
-  func changingOutsideAFrame(_ change: () throws -> Bool) rethrows -> Bool {
-    let changed = try change()
-    if changed { history.freshness.invalidate(includingTheResolution: false) }
-    return changed
+  /// Runs `change`, a change outside any frame that advances what frames read (a particle query),
+  /// and marks the accepted frame stale when it returns true.
+  func changingOutsideAFrame(_ change: () -> Bool) {
+    if change() { history.freshness.invalidate(includingTheResolution: false) }
   }
 
   /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted
