@@ -3084,7 +3084,6 @@ enum NativeSwiftDocumentDecoder {
         NativeSwiftOperationSpan(
           opcode: opcode, offset: opcodeOffset, endOffset: input.offset))
     }
-    try validateTextInputs(textInputNodes, texts: texts, textOperations: textOperations)
     guard impulseScopes.isEmpty else { throw input.malformed("Unclosed impulse") }
     guard functionScope == nil else { throw input.malformed("Unclosed FloatFunctionDefine") }
     guard stack.isEmpty else { throw input.malformed("Unclosed layout container") }

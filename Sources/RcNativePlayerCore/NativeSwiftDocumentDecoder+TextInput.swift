@@ -30,27 +30,4 @@ extension NativeSwiftDocumentDecoder {
         reason: "Only plain single-line text input is supported")
     }
   }
-
-  /// Checks that each text input edits a constant DATA_TEXT, which no text operation writes, and
-  /// that the editor accepts its initial text.
-  static func validateTextInputs(
-    _ textInputNodes: [(node: ParsedNode, offset: Int)], texts: [Int: String],
-    textOperations: [ParsedTextOperation]
-  ) throws {
-    guard !textInputNodes.isEmpty else { return }
-    let producedTextIDs = Set(textOperations.map(\.outputID))
-    for (node, offset) in textInputNodes {
-      guard let textID = node.textInputID, let initialText = texts[textID],
-        !producedTextIDs.contains(textID)
-      else {
-        throw NativeSwiftCoreError.malformed(
-          offset: offset,
-          reason:
-            "\(NativeSwiftNodeSnapshot.textInputComponentKind) requires a constant DATA_TEXT")
-      }
-      if let refusal = NativeSwiftDocumentSession.textInputRefusal(initialText) {
-        throw NativeSwiftCoreError.malformed(offset: offset, reason: refusal)
-      }
-    }
-  }
 }

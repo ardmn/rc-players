@@ -22,8 +22,10 @@ wrote, and reports the reason through `onError`.
 
 Set `inputFlags` to the single-line flag. The keyboard type can be unspecified or plain text, and
 the IME action can be none or default. Other non-default options, including hints, multiline
-editing, and secure entry, fail decoding. A native host without editing support plays the box and
-its content without an editor. Edits belong to the active document session. The custom control
+editing, and secure entry, fail decoding. As in AndroidX, the input's text itself is not checked:
+a document whose text has several lines, is past the string limit, or is written by a text operation
+plays, and only opening the editor on text it cannot hold reports the reason through `onError`. A
+native host without editing support plays the box and its content without an editor. Edits belong to the active document session. The custom control
 contract below provides a separate host draft API.
 
 ## Custom input controls

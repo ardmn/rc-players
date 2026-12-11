@@ -24,7 +24,7 @@ extension NativeSwiftDocumentSession {
   public func textInputValue(componentID: Int) -> String? {
     stateLock.lock()
     defer { stateLock.unlock() }
-    return document.nodes[componentID]?.textInputID.flatMap { texts[$0] }
+    return document.nodes[componentID]?.textInputID.map { texts[$0] ?? "" }
   }
 
   /// The text and first CoreText bound to it, if present, for a native editor to present.
@@ -32,9 +32,8 @@ extension NativeSwiftDocumentSession {
   public func textInput(componentID: Int) -> (value: String, labelComponentID: Int?)? {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let node = document.nodes[componentID], let textID = node.textInputID,
-      let currentText = texts[textID]
-    else { return nil }
+    guard let node = document.nodes[componentID], let textID = node.textInputID else { return nil }
+    let currentText = texts[textID] ?? ""
     // The wire reader caps both node count and depth. Traverse only on activation in wire order.
     var pending = Array(node.children.reversed())
     while let child = pending.popLast() {
@@ -74,8 +73,7 @@ extension NativeSwiftDocumentSession {
   {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let textID = document.nodes[componentID]?.textInputID, let previous = texts[textID]
-    else {
+    guard let textID = document.nodes[componentID]?.textInputID else {
       throw NativeSwiftCoreError.malformed(
         offset: 0, reason: "Component \(componentID) is not an editable text input")
     }
@@ -85,7 +83,7 @@ extension NativeSwiftDocumentSession {
 
     let checkpoint = NativeSwiftTextInputCheckpoint(
       session: ObjectIdentifier(self), state: detachedCopy())
-    if !editedText.utf8.elementsEqual(previous.utf8) {
+    if !editedText.utf8.elementsEqual((texts[textID] ?? "").utf8) {
       setText(textID, editedText)
       hostTextIDs.remove(textID)
       invalidateResolution()
