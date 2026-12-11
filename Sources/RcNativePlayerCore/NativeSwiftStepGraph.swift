@@ -198,7 +198,8 @@ private struct PassReads {
   }
 
   /// The members in `writersFirstOrder`, so one walk leaves each value as walks in wire order
-  /// repeated until nothing moves. No member is cyclic. O(steps + member reads and writes).
+  /// repeated until nothing moves. No two members share a cycle; a member reading its own write (a
+  /// lone `RUN_ACTION` counter) runs once. O(steps + member reads and writes).
   func dependencyOrderWalk(of isMember: [Bool]) -> ParsedDependencyOrderWalk {
     typealias Write = ParsedDependencyOrderWalk.Write
     // The member whose write of each id the table holds at this point of the walk.
