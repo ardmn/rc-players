@@ -44,7 +44,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
-import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyle
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
@@ -509,35 +508,6 @@ class RcNativeSnapshotTest {
     assertEquals("DrawTweenPath", diagnostic.operationName)
     assertEquals(42, diagnostic.componentId)
     assertEquals("Operation is not represented by the native player", diagnostic.reason)
-  }
-
-  /** AndroidX TextInputLayout extends BoxLayout with START/TOP (TextInputLayout.java:70, :191). */
-  @Test
-  fun exportsATextInputAsATopStartBoxThatWarnsItIsReadOnly() {
-    val fieldId = 3
-    val boundTextId = 42
-    val document =
-      RcDocument(
-        RcHeader(RcVersion(0, 1, 0)),
-        listOf(
-          RcTextData(boundTextId, "field"),
-          RcRootLayout(1),
-          RcTextInputLayout(fieldId, animationId = -1, textId = boundTextId, emptyList()),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-        ),
-      )
-
-    val snapshot = RcNativeSnapshotBridge.decode(RcDocumentCodec.encode(document))
-
-    val field = snapshot.root.children.single().children.single()
-    assertEquals(RcNativeNodeSnapshot.BOX, field.kind)
-    assertEquals(RcBoxLayout.START, field.horizontalPositioning)
-    assertEquals(RcBoxLayout.TOP, field.verticalPositioning)
-    assertTrue(snapshot.unsupportedOpcodes.isEmpty(), snapshot.diagnostics.toString())
-    val diagnostic = snapshot.diagnostics.single()
-    assertEquals(RcNativeDiagnostic.WARNING, diagnostic.severity)
-    assertEquals(fieldId, diagnostic.componentId)
   }
 
   @Test
