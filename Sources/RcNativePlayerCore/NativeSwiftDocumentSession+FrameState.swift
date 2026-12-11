@@ -315,23 +315,30 @@ extension NativeSwiftDocumentSession {
   }
 
   /// What a `RUN_ACTION` run can write (`run`'s value actions through `ValueWrites`): its targets'
-  /// slices of the walk state, and the settling scrolls a float write ends.
+  /// slices of the walk state, and the settle of each target, which a float write to it ends.
   struct RunActionWrites {
-    private let targets: [(valueID: Int, slice: WalkState.Slice)]
-    private let scrollSettles: NativeSwiftSettlingScrolls
+    private let targets:
+      [(valueID: Int, slice: WalkState.Slice, scrollSettle: NativeSwiftScrollSettle?)]
 
     /// What `step`'s targets in `state` hold now.
     init(of step: ParsedResolutionStep, in state: WalkState) {
-      var targets: [(valueID: Int, slice: WalkState.Slice)] = []
-      step.forEachOutputID { valueID, _ in targets.append((valueID, state.slice(at: valueID))) }
+      var targets: [(valueID: Int, slice: WalkState.Slice, scrollSettle: NativeSwiftScrollSettle?)] =
+        []
+      step.forEachOutputID { valueID, _ in
+        targets.append((valueID, state.slice(at: valueID), state.scrollSettles[valueID]))
+      }
       self.targets = targets
-      scrollSettles = state.scrollSettles
     }
 
-    /// Gives `state` back the captured slices.
+    /// Gives `state` back the captured slices and its targets' settles; another id's settle stays
+    /// as it is, as only another writer ended it.
     func restore(into state: inout WalkState) {
-      for target in targets { state.store(target.slice, at: target.valueID) }
-      state.scrollSettles = scrollSettles
+      for target in targets {
+        state.store(target.slice, at: target.valueID)
+        if state.scrollSettles[target.valueID] != target.scrollSettle {
+          state.scrollSettles[target.valueID] = target.scrollSettle
+        }
+      }
     }
   }
 

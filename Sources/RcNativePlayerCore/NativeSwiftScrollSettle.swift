@@ -171,6 +171,12 @@ struct NativeSwiftSettlingScrolls: Sendable, Equatable {
     settlesByPositionID[positionID] = nil
   }
 
+  /// The settle of `positionID`, nil when it is not settling; setting nil ends it.
+  subscript(positionID: Int) -> NativeSwiftScrollSettle? {
+    get { settlesByPositionID[positionID] }
+    set { settlesByPositionID[positionID] = newValue }
+  }
+
   /// Ends the settle of `positionID` (`touchDown`) and returns its position at `time`, or nil when
   /// it was not settling.
   mutating func catchSettle(
