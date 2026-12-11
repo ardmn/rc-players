@@ -9,6 +9,9 @@
   /// The macOS input view's editors follow the document's value by code units, as Kotlin's
   /// `String.equals` compares it.
   @MainActor @Suite(.serialized) struct NativeAppKitInputTextTests {
+    /// Text an input method composes before the user commits it.
+    private static let composedText = "日本"
+
     private func textInput(value: String) -> NativeSwiftCustomSnapshot {
       NativeSwiftCustomSnapshot(
         config: NativeSwiftInput.text,
@@ -243,6 +246,53 @@
 
       #expect(field.superview == nil)
       #expect(host.activeField == nil)
+    }
+
+    /// AndroidX commits the editor's text when the field loses focus or a press lands outside it
+    /// (`AndroidTextInputSupport.dismiss(true)`), so text an input method is composing is kept.
+    @Test func focusLossKeepsTheTextAnInputMethodIsComposing() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      let editor = try host.beginEditing()
+      editor.composeOverAllText(Self.composedText)
+      #expect(editor.hasMarkedText())
+
+      #expect(host.window.makeFirstResponder(nil))
+      host.finishEvent()
+
+      #expect(host.activeField == nil)
+      #expect(mirror.stringValue == Self.composedText)
+    }
+
+    @Test func aClickOutsideKeepsTheTextAnInputMethodIsComposing() throws {
+      let mirrorClickAction = 80
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(mirrorClickAction: mirrorClickAction)))
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      let editor = try host.beginEditing()
+      editor.composeOverAllText(Self.composedText)
+      #expect(editor.hasMarkedText())
+
+      try host.click(mirror)
+      host.finishEvent()
+
+      #expect(host.activeField == nil)
+      #expect(mirror.stringValue == Self.composedText)
+      #expect(host.actions == [mirrorClickAction])
+    }
+
+    @Test func committingTheCompositionAdmitsItsText() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      let editor = try host.beginEditing()
+      editor.composeOverAllText(Self.composedText)
+      #expect(mirror.stringValue == EditableTextDocument.initialText)
+
+      editor.unmarkText()
+      host.finishEvent()
+
+      #expect(editor.string == Self.composedText)
+      #expect(mirror.stringValue == Self.composedText)
     }
 
     @Test func showingTheWindowLeavesTheFieldIdle() throws {
@@ -642,6 +692,27 @@
       #expect(host.window.firstResponder === first.currentEditor())
     }
 
+    @Test func tabAndShiftTabMoveEditingOnAfterAStateLayoutRebuild() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(labelsHaveFixedSize: true, hasStateLayoutOnTextLength: true, hasSecondField: true)))
+      let editor = try host.beginEditing()
+      editor.replaceAllText(with: "")
+      host.document.layoutSubtreeIfNeeded()
+
+      try host.pressTab()
+
+      let second = try #require(host.activeField)
+      #expect(second.stringValue == EditableTextDocument.secondFieldInitialText)
+      #expect(host.window.firstResponder === second.currentEditor())
+
+      try host.pressShiftTab()
+
+      let first = try #require(host.activeField)
+      #expect(first.stringValue == "")
+      #expect(host.window.firstResponder === first.currentEditor())
+    }
+
     @Test func tabFromAnInputOutsideTheKeyViewLoopKeepsEditingIt() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
       host.removeKeyViewLoop()
@@ -767,6 +838,21 @@
       #expect(try host.beginEditing().string == EditableTextDocument.initialText)
     }
 
+    /// AndroidX starts editing from the input's own click (`TextInputLayout.onClick`) whatever its
+    /// text component shows, so a GONE bound CoreText does not stop the visible input.
+    @Test func anInputWhoseBoundLabelIsGoneStillEdits() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(fieldLabelIsGone: true)))
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+
+      try host.click(host.component(EditableTextDocument.fieldID))
+      let editor = try #require(host.activeField?.currentEditor() as? NSTextView)
+      editor.replaceAllText(with: "edited")
+
+      #expect(host.activeField != nil)
+      #expect(mirror.stringValue == "edited")
+    }
+
     @Test func anEditorWithoutALabelCountsItsTextAgainstTheStringLimit() throws {
       let mirrorAndEditor = 2
       let host = try AppKitTextInputHost(
@@ -781,6 +867,27 @@
 
       #expect(host.errors.count == 1)
       #expect(mirror.stringValue == EditableTextDocument.initialText)
+    }
+
+    /// A refused frame leaves no trace: a document action that copied the refused text before the
+    /// limit check must not hand it to the host on the next click.
+    @Test func aClickAfterARejectedEditReportsTheAdmittedText() throws {
+      let labelsShowingTheText = 3
+      let mirrorClickAction = 80
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(
+            labelsHaveFixedSize: true, mirrorClickAction: mirrorClickAction,
+            copiesTextEachFrameAndBindsGeometry: true, mirrorClickReportsCopy: true)),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumTextBytes: labelsShowingTheText * LimitBelowALongEdit.longEdit.utf8.count - 1))
+      let editor = try host.beginEditing()
+      editor.replaceAllText(with: LimitBelowALongEdit.longEdit)
+
+      try host.click(host.label(EditableTextDocument.mirrorLabelID))
+
+      #expect(host.errors.count == 1)
+      #expect(host.actionMetadata == [EditableTextDocument.initialText])
     }
 
     @Test func aFrameRefinedAfterARejectedEditShowsTheAdmittedText() throws {

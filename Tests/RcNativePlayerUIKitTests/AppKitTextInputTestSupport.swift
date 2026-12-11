@@ -30,6 +30,8 @@
     struct Options {
       /// Labels with an exact height, so an edit cannot change any enclosing geometry.
       var labelsHaveFixedSize = false
+      /// Whether the CoreText bound to the first input's text is GONE while the input shows.
+      var fieldLabelIsGone = false
       /// The host action a click on the mirror sends; `nil` leaves the mirror unclickable.
       var mirrorClickAction: Int?
       /// A sibling StateLayout that switches branch when the edited text becomes empty.
@@ -54,6 +56,8 @@
       /// A RUN_ACTION copying the edited text, every frame, into a text a fixed label shows, and a
       /// binding of the root's measured width, so a layout change re-resolves the frame.
       var copiesTextEachFrameAndBindsGeometry = false
+      /// Whether the mirror's click action carries the copied text as its metadata.
+      var mirrorClickReportsCopy = false
       /// Whether the first input's semantics say it is disabled.
       var fieldIsDisabled = false
       /// The first input's semantic role (`NativeSwiftAccessibilityRole`); `nil` writes unknown.
@@ -77,6 +81,7 @@
     private static let fieldCaptionTextID = 41
     private static let copyTextID = 61
     private static let rootWidthID = 62
+    private static let fieldLabelVisibilityID = 63
     private static let outerTextID = 71
     /// How far the outer input reaches past the inner one, so a click can land beside it.
     private static let outerInputMargin: Float = 16
@@ -117,6 +122,9 @@
       wire.u8(Op.header).int(documentVersion).int(0).int(0)
         .int(documentSize.width).int(documentSize.height).int(0).int(0)
       wire.u8(Op.dataText).int(textID).utf8(initialText)
+      if options.fieldLabelIsGone {
+        wire.u8(Op.dataInt).int(fieldLabelVisibilityID).int(NativeSwiftVisibility.gone)
+      }
       if options.hasSecondField {
         wire.u8(Op.dataText).int(secondFieldTextID).utf8(secondFieldInitialText)
       }
@@ -181,6 +189,7 @@
         wire.fixedLabel(
           id: fieldLabelID, textID: textID, fontSize: labelFontSize, width: labelWidth,
           height: options.labelsHaveFixedSize ? labelHeight : nil)
+        if options.fieldLabelIsGone { wire.u8(Op.modifierVisibility).int(fieldLabelVisibilityID) }
         if options.fieldLabelIsDescribed {
           wire.semantics(
             describedBy: fieldLabelDescriptionTextID, mode: NativeSwiftAccessibilityMode.set)
@@ -214,7 +223,13 @@
       }
       if let action = options.mirrorClickAction {
         wire.u8(Op.layoutBox).int(mirrorClickBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)
-        wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
+        wire.u8(Op.modifierClick)
+        if options.mirrorClickReportsCopy {
+          wire.u8(Op.hostMetadataAction).int(action).int(copyTextID)
+        } else {
+          wire.u8(Op.hostAction).int(action)
+        }
+        wire.u8(Op.containerEnd)
       }
       if options.labelsHaveFixedSize {
         wire.fixedLabel(
@@ -310,6 +325,8 @@
     var errors: [String] { events.errors }
     /// The host action ids the document sent, in order, click areas' included.
     var actions: [Int] { events.actions }
+    /// The metadata of the host actions that carry one, in order.
+    var actionMetadata: [String] { events.actionMetadata }
     private let events: EventLog
     private let placement: Placement
     private let offscreenOrigin = NSPoint(x: -10_000, y: -10_000)
@@ -317,6 +334,7 @@
     private final class EventLog {
       var errors: [String] = []
       var actions: [Int] = []
+      var actionMetadata: [String] = []
     }
 
     init(
@@ -333,8 +351,11 @@
         inputs: editable ? .init(editable: true) : nil,
         onEvent: { event in
           switch event {
-          case .action(let actionID), .actionWithMetadata(let actionID, _):
+          case .action(let actionID):
             events.actions.append(actionID)
+          case .actionWithMetadata(let actionID, let metadata):
+            events.actions.append(actionID)
+            events.actionMetadata.append(metadata)
           default: break
           }
         },
@@ -589,6 +610,13 @@
     /// Types `text` over the whole current string, as one edit through the input system.
     func replaceAllText(with text: String) {
       insertText(text, replacementRange: NSRange(location: 0, length: string.utf16.count))
+    }
+
+    /// Puts `text` over the whole current string as an input method's uncommitted composition.
+    func composeOverAllText(_ text: String) {
+      setMarkedText(
+        text, selectedRange: NSRange(location: text.utf16.count, length: 0),
+        replacementRange: NSRange(location: 0, length: string.utf16.count))
     }
   }
 #endif
