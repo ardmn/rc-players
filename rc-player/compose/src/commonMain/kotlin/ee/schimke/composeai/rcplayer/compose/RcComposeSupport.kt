@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcAddMesh2D
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
@@ -192,12 +193,30 @@ public fun RcDocument.composeSupportReport(
   )
 
 /** [availableImageIds] lists external bitmaps already supplied by the host. */
+@OptIn(ExperimentalRcPlayerApi::class, ExperimentalRcWireExtension::class)
 public fun RcDocument.composeSupportReport(
   profile: RcOperationProfile? = null,
   availableFontFamilies: Set<String> = emptySet(),
   allowExternalImagePlaceholders: Boolean = false,
   availableCustomComponents: Set<String> = emptySet(),
   availableImageIds: Set<Int>,
+): RcComposeSupportReport =
+  supportReport(
+    profile,
+    availableFontFamilies,
+    allowExternalImagePlaceholders,
+    availableCustomComponents,
+    availableImageIds,
+    RcEmbeddedTextInputScan(RcEmbeddedDocuments.Disabled.maxDepth, RcPlayerExtensions.None),
+  )
+
+internal fun RcDocument.supportReport(
+  profile: RcOperationProfile?,
+  availableFontFamilies: Set<String>,
+  allowExternalImagePlaceholders: Boolean,
+  availableCustomComponents: Set<String>,
+  availableImageIds: Set<Int>,
+  embeddedTextInputs: RcEmbeddedTextInputScan,
 ): RcComposeSupportReport {
   val issues = mutableListOf<RcComposeSupportIssue>()
   val bitmapIds = operations.filterIsInstance<RcBitmapData>().mapTo(mutableSetOf()) { it.imageId }
@@ -1127,13 +1146,13 @@ public fun RcDocument.composeSupportReport(
       issues += RcComposeSupportIssue(-1, "ContainerStructure", it.message ?: "invalid")
     },
   )
-  issues += textInputIssues(linkedOperations.orEmpty(), operations)
+  issues += textInputIssues(linkedOperations.orEmpty(), operations, embeddedTextInputs)
   issues += offscreenAllocationIssues(reachable, operations)
   return RcComposeSupportReport(issues)
 }
 
 /** Flattens the linked tree in pre-order so checks can inspect expanded operations. */
-private fun flattenLinkedOperations(linked: RcLinkedDocument): List<RcOperation> = buildList {
+internal fun flattenLinkedOperations(linked: RcLinkedDocument): List<RcOperation> = buildList {
   fun visit(node: RcLinkedNode) {
     add(node.operation())
     if (node is RcLinkedNode.Container) node.children.forEach(::visit)

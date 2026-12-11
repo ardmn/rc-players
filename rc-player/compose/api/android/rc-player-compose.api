@@ -213,6 +213,13 @@ public final class ee/schimke/composeai/rcplayer/compose/RcDrawObserverKt {
 	public static final fun getLocalRcDrawObserver ()Landroidx/compose/runtime/ProvidableCompositionLocal;
 }
 
+public final class ee/schimke/composeai/rcplayer/compose/RcEmbeddedDocumentSupportKt {
+	public static final fun composeSupportReport (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;Ljava/util/Set;Lee/schimke/composeai/rcplayer/compose/RcEmbeddedDocuments;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
+	public static final fun composeSupportReport (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;Ljava/util/Set;Lee/schimke/composeai/rcplayer/compose/RcEmbeddedDocuments;Lee/schimke/composeai/rcplayer/compose/RcPlayerExtensions;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
+	public static synthetic fun composeSupportReport$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;Ljava/util/Set;Lee/schimke/composeai/rcplayer/compose/RcEmbeddedDocuments;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
+	public static synthetic fun composeSupportReport$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;Ljava/util/Set;Lee/schimke/composeai/rcplayer/compose/RcEmbeddedDocuments;Lee/schimke/composeai/rcplayer/compose/RcPlayerExtensions;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
+}
+
 public final class ee/schimke/composeai/rcplayer/compose/RcEmbeddedDocuments {
 	public static final field $stable I
 	public static final field Companion Lee/schimke/composeai/rcplayer/compose/RcEmbeddedDocuments$Companion;
