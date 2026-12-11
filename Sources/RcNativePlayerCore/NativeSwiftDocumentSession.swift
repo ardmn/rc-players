@@ -313,8 +313,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     {
       return reused
     }
-    // A throw gives back the state and counts the frame had before it: nothing is accepted.
-    let saved = (state, synthesizedSoundCount, changedSinceAcceptedFrame, pendingRepeatStart)
+    // A throw gives back what the session had before the frame: nothing is accepted.
+    let saved = (state, changedSinceAcceptedFrame, pendingRepeatStart)
     // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
     // its start with the host's writes since, so it steps nothing twice.
     let repeatStart = acceptedFrame?.end.frameTimeSeconds == timeSeconds ? pendingRepeatStart : nil
@@ -327,7 +327,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       publish(frame)
       return frame.snapshot
     } catch {
-      (state, synthesizedSoundCount, changedSinceAcceptedFrame, pendingRepeatStart) = saved
+      (state, changedSinceAcceptedFrame, pendingRepeatStart) = saved
       throw error
     }
   }
