@@ -203,7 +203,7 @@ class RcEmbeddedTextInputSupportTest {
   private object MarkerExtension : RcPlayerExtension {
     override val wire: RcWireExtension =
       object : RcWireExtension {
-        override val id: String = MARKER_EXTENSION_ID
+        override val id: String = MARKER_EXTENSION_ID // lint-ok: RcWireExtension.id override
         override val codecs = listOf(MarkerCodec)
       }
 
