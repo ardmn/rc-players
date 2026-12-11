@@ -1,13 +1,11 @@
 import Foundation
 
-/// A text input's DATA_TEXT before an edit whose frame the host might refuse.
+/// A session's state before a text edit whose frame the host might refuse. The whole state, as
+/// resolving that frame runs the document's actions, which may write other values from the edit.
 @_spi(RemoteComposeController)
 public struct NativeSwiftTextInputCheckpoint: Sendable {
   let session: ObjectIdentifier
-  let textID: Int
-  let override: String?
-  let wasWritten: Bool
-  let wasHostText: Bool
+  let state: NativeSwiftDocumentSession
 }
 
 // Taps, gestures, events and the document actions they run.
@@ -65,7 +63,7 @@ extension NativeSwiftDocumentSession {
 
   /// Updates a text input's DATA_TEXT. The next resolution publishes its dependent values.
   ///
-  /// - Returns: The DATA_TEXT as it was, for `restoreTextInput(_:)` if the host refuses the frame
+  /// - Returns: The session as it was, for `restoreTextInput(_:)` if the host refuses the frame
   ///   the edit resolves to.
   /// - Throws: `NativeSwiftCoreError` when `componentID` is not a text input or the input cannot
   ///   hold `editedText`; the DATA_TEXT keeps its value.
@@ -86,9 +84,7 @@ extension NativeSwiftDocumentSession {
     }
 
     let checkpoint = NativeSwiftTextInputCheckpoint(
-      session: ObjectIdentifier(self), textID: textID, override: textOverrides[textID],
-      wasWritten: writtenIntegerAndTextIDs.contains(textID),
-      wasHostText: hostTextIDs.contains(textID))
+      session: ObjectIdentifier(self), state: detachedCopy())
     if !editedText.utf8.elementsEqual(previous.utf8) {
       setText(textID, editedText)
       hostTextIDs.remove(textID)
@@ -97,17 +93,14 @@ extension NativeSwiftDocumentSession {
     return checkpoint
   }
 
-  /// Puts a text input's DATA_TEXT back as `editTextInput(_:componentID:)` found it.
+  /// Puts the session back as `editTextInput(_:componentID:)` found it, undoing the edit and every
+  /// write the frames resolved since made.
   @_spi(RemoteComposeController)
   public func restoreTextInput(_ previous: NativeSwiftTextInputCheckpoint) {
     precondition(previous.session == ObjectIdentifier(self))
     stateLock.lock()
     defer { stateLock.unlock() }
-    let textID = previous.textID
-    overrideText(textID: textID, text: previous.override)
-    if !previous.wasWritten { writtenIntegerAndTextIDs.remove(textID) }
-    if previous.wasHostText { hostTextIDs.insert(textID) }
-    invalidateResolution()
+    adoptState(of: previous.state)
   }
 
   /// Effects emitted while resolving the latest frame. Draining prevents layout refinements from

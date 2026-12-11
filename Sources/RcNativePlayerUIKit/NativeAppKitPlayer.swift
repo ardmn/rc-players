@@ -2189,7 +2189,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     guard let previous = session.textInputValue(componentID: editor.componentID),
       !NativeRedrawEquality.same(previous, editedText)
     else { return }
-    // A refused frame puts the text back, as a refused named write does (`applyNamedWrite`).
+    // A refused frame leaves the document as the edit found it, its action writes included.
     var checkpoint: NativeSwiftTextInputCheckpoint?
     do {
       checkpoint = try session.editTextInput(editedText, componentID: editor.componentID)
