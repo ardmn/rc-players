@@ -258,7 +258,7 @@
     /// shown and the field can hold the text. Text it cannot hold is reported.
     private func canPresent(on target: NativeComponentView, text: String) -> Bool {
       guard let documentView, documentView.window != nil, target.isDescendant(of: documentView),
-        isVisibleInDocument(target.fieldAnchor)
+        isVisibleInDocument(target)
       else { return false }
       if let refusal = NativeSwiftDocumentSession.textInputRefusal(text) {
         reportRefusal?(refusal)
@@ -304,7 +304,7 @@
       // draft.
       guard next.window != nil, next.window === window,
         let target = next.componentView.textInputTarget(withID: edit.componentID),
-        target.isShownTextInput, isVisibleInDocument(target.fieldAnchor)
+        target.isShownTextInput, isVisibleInDocument(target)
       else { return }
 
       edit.label?.isHidden = false
@@ -352,11 +352,12 @@
     }
 
     /// Places the field over its label with the label's font, alignment and colour, or over the
-    /// whole input when it has none; closes the editor once its input or label is gone or hidden.
+    /// whole input when it has none or the label is hidden; closes the editor once its input is
+    /// gone or hidden.
     func layoutField() {
       guard let edit else { return }
       guard let documentView, let target = edit.target, target.isDescendant(of: documentView),
-        target.isShownTextInput, isVisibleInDocument(target.fieldAnchor)
+        target.isShownTextInput, isVisibleInDocument(target)
       else {
         end()
         return
@@ -370,8 +371,10 @@
         end()
         return
       }
+      // A hidden bound CoreText leaves the field the input's bounds; AndroidX keeps editing too.
       let anchor = label.convert(label.bounds, to: target)
-      field.frame = anchor.isEmpty ? target.bounds : anchor
+      let labelShows = label.superview.map(isVisibleInDocument) ?? false
+      field.frame = anchor.isEmpty || !labelShows ? target.bounds : anchor
       field.font = label.font
       field.textAlignment = label.textAlignment
       field.textColor = label.textColor
@@ -427,7 +430,7 @@
     /// (one takes VoiceOver itself), and the document still shows the input.
     private func moveVoiceOver(toIdle target: NativeComponentView) {
       guard isEnabled, case .idle = state, target.isTextInput,
-        isVisibleInDocument(target.fieldAnchor)
+        isVisibleInDocument(target)
       else { return }
       voiceOver.post(.layoutChanged, target.textInputElement)
     }
@@ -574,9 +577,6 @@
     var boundLabel: NativeTextLabel? {
       boundLabelComponentID.flatMap { textInputLabel(withID: $0) }
     }
-
-    /// What the open field covers: the bound label's component, or the input itself.
-    var fieldAnchor: UIView { boundLabel?.superview ?? self }
 
     /// The input's text in the frame the document view shows.
     var textInputText: String? {
