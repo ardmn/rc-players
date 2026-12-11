@@ -76,7 +76,6 @@ extension NativeSwiftDocumentSession {
     for handler in document.eventHandlers where handler.type == type && handler.filter == metadata {
       var wroteData = false
       for (id, value) in zip(handler.dataIDs, data) where id != 0 && value.isFinite {
-        invalidateResolution()
         writeAsHost(.actionFloat(value, at: id))
         wroteData = true
       }

@@ -11,7 +11,7 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     let measuredComponents = history.frame?.measuredComponents ?? [:]
-    try resolveOrRestore {
+    try transaction(.onThrow) {
       try resolveFrame(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
         kind: .probe)

@@ -186,21 +186,48 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
   }
 
-  /// `body`'s result on the session's state, which is given back after, thrown or not.
-  func onScratchState<Result>(_ body: () throws -> Result) rethrows -> Result {
-    let saved = state
-    defer { state = saved }
-    return try body()
+  /// Everything a rollback gives back: the frame state, the history, and the frame's actions and
+  /// effects outside the frame state.
+  struct Checkpoint {
+    fileprivate let state: FrameState
+    fileprivate let history: AcceptedFrameHistory
+    fileprivate let frameActions: FrameActions?
+    fileprivate let pendingFrameEffects: [NativeSwiftEvent]
+    fileprivate let synthesizedSounds: Int
   }
 
-  /// Runs `resolve` on the session and, when it throws, gives the session back its state and
-  /// whether it changed since the accepted frame.
-  func resolveOrRestore(_ resolve: () throws -> Void) rethrows {
-    let saved = (state, history.changed)
+  /// When a `transaction` gives the session back its checkpoint.
+  enum Rollback {
+    /// After the body, thrown or not: the body works on scratch state.
+    case always
+    /// Only when the body throws.
+    case onThrow
+  }
+
+  /// What the session holds now, for `transaction` to give back.
+  func checkpoint() -> Checkpoint {
+    Checkpoint(
+      state: state, history: history, frameActions: frameActions,
+      pendingFrameEffects: pendingFrameEffects, synthesizedSounds: synthesizedSounds)
+  }
+
+  private func rollBack(to saved: Checkpoint) {
+    (state, history, frameActions) = (saved.state, saved.history, saved.frameActions)
+    (pendingFrameEffects, synthesizedSounds) = (saved.pendingFrameEffects, saved.synthesizedSounds)
+  }
+
+  /// `body`'s result, with the session given back `saved` (by default what it holds now) as
+  /// `rollback` says.
+  func transaction<Result>(
+    _ rollback: Rollback, from saved: Checkpoint? = nil, _ body: () throws -> Result
+  ) rethrows -> Result {
+    let saved = saved ?? checkpoint()
     do {
-      try resolve()
+      let result = try body()
+      if rollback == .always { rollBack(to: saved) }
+      return result
     } catch {
-      (state, history.changed) = saved
+      rollBack(to: saved)
       throw error
     }
   }
@@ -243,7 +270,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     writeAsHost(.density(density, fontScale: fontScale))
-    invalidateResolution()
   }
 
   /// Pins the instant the document was first painted, on the `timeSeconds` clock.
@@ -256,7 +282,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     writeAsHost(.firstPaint(seconds))
-    history.changed = true
   }
 
   /// Seconds since the first paint; the first snapshot latches it.
@@ -274,7 +299,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     defer { stateLock.unlock() }
     guard state.visibilityTracker.animationsEnabled != enabled else { return }
     writeAsHost(.visibilityAnimations(enabled: enabled))
-    history.changed = true
   }
 
   /// The theme the host is showing: `NativeSwiftTheme.dark`, `.light` or `.unspecified`.
@@ -285,7 +309,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     writeAsHost(.theme(theme))
-    invalidateResolution()
   }
 
   /// - Parameter measuredComponents: what the host laid each bound component out at, once it knows.
@@ -307,15 +330,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     // A throw gives back what the session had before the frame's first write; a snapshot that
     // writes nothing before it reuses the accepted one needs no copy.
     let writesBeforeTheWalk = !layoutWrites.isEmpty || state.walk.scrollSettles.isSettling
-    let savedBeforeTheWrites = writesBeforeTheWalk ? (state, history) : nil
-    let layoutMoved = layoutWrites.contains {
-      state.walk.tables.floats[$0.key]?.bitPattern != $0.value.bitPattern
-    }
+    let savedBeforeTheWrites = writesBeforeTheWalk ? checkpoint() : nil
     if !layoutWrites.isEmpty { writeAsHost(.layoutFloats(layoutWrites)) }
-    if layoutMoved { invalidateResolution() }
-    if advanceScrollSettles(to: timeSeconds) {
-      invalidateResolution()
-    }
+    advanceScrollSettles(to: timeSeconds)
     if let reused = history.reusableSnapshot(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
       bindings: document.componentValues,
@@ -325,18 +342,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     }
     // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
     // its start with the host's writes since.
-    let saved = savedBeforeTheWrites ?? (state, history)
-    let repeatStart = repeatStart(at: timeSeconds, wallClock: wallClock)
-    do {
+    return try transaction(.onThrow, from: savedBeforeTheWrites) {
+      let repeatStart = repeatStart(at: timeSeconds, wallClock: wallClock)
       if let repeatStart { state = repeatStart }
       let frame = try acceptableFrame(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
         kind: repeatStart == nil ? .frame : .repeatedFrame)
       publish(frame)
       return frame.snapshot
-    } catch {
-      (state, history) = saved
-      throw error
     }
   }
 

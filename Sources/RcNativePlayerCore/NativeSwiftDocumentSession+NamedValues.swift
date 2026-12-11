@@ -94,7 +94,6 @@ extension NativeSwiftDocumentSession {
         NativeSwiftNamedValue.text(Self.nativeHostString(text))
       } else { value }
     writeAsHost(.hostValue(hostValue, at: variable.id))
-    invalidateResolution()
     return true
   }
 
@@ -112,7 +111,6 @@ extension NativeSwiftDocumentSession {
     defer { stateLock.unlock() }
     guard value.isFinite else { return false }
     writeAsHost(.hostValue(.float(value), at: id))
-    invalidateResolution()
     return true
   }
 
@@ -153,12 +151,9 @@ extension NativeSwiftDocumentSession {
   public func clearNamedValue(_ name: String) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let variable = namedVariable(for: name), writeAsHost(.clear(variable)) else {
-      return false
-    }
+    guard let variable = namedVariable(for: name) else { return false }
 
-    invalidateResolution()
-    return true
+    return writeAsHost(.clear(variable))
   }
 
   /// Gives `variable` back the document's value in `walk`; returns whether its type is one a host
@@ -222,7 +217,6 @@ extension NativeSwiftDocumentSession {
     else { return false }
     let text = Self.nativeHostString(value)
     writeAsHost(.hostValue(.text(text), at: property.valueBits))
-    invalidateResolution()
     return true
   }
 
@@ -237,7 +231,6 @@ extension NativeSwiftDocumentSession {
         UInt32(bitPattern: Int32(property.valueBits)))
     else { return false }
     writeAsHost(.hostValue(.float(value), at: targetID))
-    invalidateResolution()
     return true
   }
 }

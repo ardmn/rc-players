@@ -140,12 +140,14 @@ extension NativeSwiftDocumentSession.WalkState {
   }
 
   /// A layout's `updateFloat` of each variable: both numeric views, not a host write, so a host
-  /// override still wins. Returns whether anything was loaded.
+  /// override still wins. Returns whether a float's bits moved.
   mutating func loadLayoutFloats(_ valuesByVariable: [Int: Float]) -> Bool {
+    var moved = false
     for (variableID, value) in valuesByVariable {
+      moved = moved || tables.floats[variableID]?.bitPattern != value.bitPattern
       writeFloatViews(variableID: variableID, value: value)
     }
-    return !valuesByVariable.isEmpty
+    return moved
   }
 }
 
@@ -302,10 +304,21 @@ extension NativeSwiftDocumentSession {
     case scroll(settles: NativeSwiftSettlingScrolls, positions: [Int: Float])
   }
 
-  /// Applies `write` to `target`; returns false for a `clear` of a type no host writes or an
-  /// empty `layoutFloats`. Reads only the session's constants, so `target` may be `state`.
+  /// What a host write leaves stale once applied.
+  enum Staleness {
+    /// The write changed nothing a frame reads.
+    case nothing
+    /// The accepted frame's snapshot, not the values a walk resolves.
+    case acceptedFrame
+    /// The values a walk resolves too: `apply` drops the target's resolved time.
+    case resolution
+  }
+
+  /// Applies `write` to `target` and returns what it leaves stale: nothing for a `clear` of a
+  /// type no host writes, or a layout or scroll write that moves no value and no settle. Reads
+  /// only the session's constants, so `target` may be `state`.
   @discardableResult
-  func apply(_ write: HostWrite, to target: inout FrameState) -> Bool {
+  func apply(_ write: HostWrite, to target: inout FrameState) -> Staleness {
     switch write {
     case .hostValue(let namedValue, let valueID):
       target.walk.storeHostValue(namedValue, at: valueID)
@@ -316,30 +329,40 @@ extension NativeSwiftDocumentSession {
     case .actionText(let text, let textID):
       target.walk.setText(textID, text)
       target.walk.hostTextIDs.remove(textID)
-    case .clear(let variable): return clear(variable, in: &target.walk)
+    case .clear(let variable):
+      guard clear(variable, in: &target.walk) else { return .nothing }
     case .theme(let theme): target.walk.requestedTheme = theme
     case .density(let density, let fontScale):
       if density.isFinite, density > 0 { target.walk.hostDensity = density }
       if fontScale.isFinite, fontScale > 0 { target.walk.hostFontScale = fontScale }
       // Published now (`RcPlayerState.setHostDensity`) so input before the next frame sees it.
       target.walk.loadHostDensity()
-    case .firstPaint(let seconds): target.firstPaintSeconds = seconds
-    case .visibilityAnimations(let enabled): target.visibilityTracker.animationsEnabled = enabled
-    case .layoutFloats(let floatsByID): return target.walk.loadLayoutFloats(floatsByID)
+    case .firstPaint(let seconds):
+      target.firstPaintSeconds = seconds
+      return .acceptedFrame
+    case .visibilityAnimations(let enabled):
+      target.visibilityTracker.animationsEnabled = enabled
+      return .acceptedFrame
+    case .layoutFloats(let floatsByID):
+      guard target.walk.loadLayoutFloats(floatsByID) else { return .nothing }
     case .scroll(let settles, let positions):
+      let settlesMoved = target.walk.scrollSettles != settles
       target.walk.scrollSettles = settles
-      _ = target.walk.loadLayoutFloats(positions)
+      guard target.walk.loadLayoutFloats(positions) || settlesMoved else { return .nothing }
     }
-    return true
+    target.resolvedFrameTime = nil
+    return .resolution
   }
 
-  /// Applies `write` to the live state and records it for a repeat of the accepted instant, which
-  /// shows it as the next frame would; returns what the live state's gave.
+  /// Applies `write` to the live state, makes stale what it leaves stale, and logs it for a
+  /// repeat of the accepted instant, which shows it as the next frame would. Returns whether it
+  /// changed anything a frame reads.
   @discardableResult
   func writeAsHost(_ write: HostWrite) -> Bool {
-    let applied = apply(write, to: &state)
+    let staleness = apply(write, to: &state)
+    if staleness != .nothing { history.changed = true }
     history.hostWrite(write, logLimit: hostWriteLogLimit) { apply($0, to: &$1) }
-    return applied
+    return staleness != .nothing
   }
 
   /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted

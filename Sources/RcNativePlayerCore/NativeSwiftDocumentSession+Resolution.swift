@@ -178,8 +178,7 @@ extension NativeSwiftDocumentSession {
     of accepted: AcceptedFrame, showing shownValues: [(valueID: Int, size: Float, moves: Bool)],
     _ paint: () throws -> Painted
   ) rethrows -> Painted {
-    defer { frameActions = nil }
-    return try onScratchState {
+    try transaction(.always) {
       state = accepted.start
       for (valueID, size, _) in shownValues { storeComponentValue(valueID, size) }
       frameActions = FrameActions(of: document)
@@ -221,7 +220,7 @@ extension NativeSwiftDocumentSession {
   func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {
     guard state.resolvedFrameTime != timeSeconds else { return }
     let measuredComponents = history.frame?.measuredComponents ?? [:]
-    try resolveOrRestore {
+    try transaction(.onThrow) {
       try resolveFrame(
         timeSeconds: timeSeconds, wallClock: state.frameWallClock,
         measuredComponents: measuredComponents)

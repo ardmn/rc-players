@@ -24,7 +24,6 @@ extension NativeSwiftDocumentSession {
     guard !layoutWrites.isEmpty else { return false }
 
     writeAsHost(.scroll(settles: state.walk.scrollSettles, positions: layoutWrites))
-    invalidateResolution()
     return true
   }
 
@@ -36,16 +35,14 @@ extension NativeSwiftDocumentSession {
   public func catchScroll(componentID: Int, timeSeconds: TimeInterval) -> Float? {
     stateLock.lock()
     defer { stateLock.unlock() }
+    var settles = state.walk.scrollSettles
     guard timeSeconds.isFinite,
-      let positionID = document.nodes[componentID]?.scrollTouchExpression?.positionID
+      let positionID = document.nodes[componentID]?.scrollTouchExpression?.positionID,
+      let caughtPosition = settles.catchSettle(
+        of: positionID, at: timeSeconds, resolveRangeBound: valueWithoutFrame)
     else { return nil }
-    let caughtPosition = withScrollSettles {
-      $0.catchSettle(of: positionID, at: timeSeconds, resolveRangeBound: valueWithoutFrame)
-    }
-    guard let caughtPosition else { return nil }
 
-    writeAsHost(.scroll(settles: state.walk.scrollSettles, positions: [positionID: caughtPosition]))
-    invalidateResolution()
+    writeAsHost(.scroll(settles: settles, positions: [positionID: caughtPosition]))
     return caughtPosition
   }
 
@@ -74,11 +71,11 @@ extension NativeSwiftDocumentSession {
     // A release ends the scroll's earlier settle even when it starts none, as `touchDown` would.
     state.walk.scrollSettles.end(of: touchExpression.positionID)
     let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
+    // The settle ended above, so this write leaves the frame stale only when a position moved.
     writeAsHost(.scroll(settles: state.walk.scrollSettles, positions: layoutWrites))
-    if !layoutWrites.isEmpty { invalidateResolution() }
     // The release reads variables, not animations: advancing those here would run them twice. Its
     // walk is undone, so a counter steps only in frames.
-    let releasedValues = try onScratchState {
+    let releasedValues = try transaction(.always) {
       try resolveFrame(
         timeSeconds: timeSeconds, wallClock: wallClock,
         measuredComponents: history.frame?.measuredComponents ?? [:],
@@ -92,35 +89,17 @@ extension NativeSwiftDocumentSession {
     var settles = state.walk.scrollSettles
     settles.start(settle: settle, of: touchExpression.positionID)
     writeAsHost(.scroll(settles: settles, positions: [:]))
-    invalidateResolution()
     return true
   }
 
-  /// Moves every settling scroll to where its curve is at `timeSeconds` (`TouchExpression.apply`).
-  /// Returns whether a position or a settle moved.
-  func advanceScrollSettles(to timeSeconds: TimeInterval) -> Bool {
-    guard state.walk.scrollSettles.isSettling, timeSeconds.isFinite else { return false }
+  /// Moves every settling scroll to where its curve is at `timeSeconds` (`TouchExpression.apply`);
+  /// the frame is stale when a position or a settle moved.
+  func advanceScrollSettles(to timeSeconds: TimeInterval) {
+    guard state.walk.scrollSettles.isSettling, timeSeconds.isFinite else { return }
 
-    let settlesBefore = state.walk.scrollSettles
-    let positions = withScrollSettles {
-      $0.advance(to: timeSeconds, resolveRangeBound: valueWithoutFrame)
-    }
-    let moved =
-      state.walk.scrollSettles != settlesBefore
-      || positions.contains { state.walk.tables.floats[$0.key]?.bitPattern != $0.value.bitPattern }
-    writeAsHost(.scroll(settles: state.walk.scrollSettles, positions: positions))
-    return moved
-  }
-
-  /// `body` on the scroll settles, moved out of the state while it runs, so `body` may read the
-  /// state (`valueWithoutFrame`) without an overlapping access and without copying the settles.
-  private func withScrollSettles<Result>(
-    _ body: (inout NativeSwiftSettlingScrolls) -> Result
-  ) -> Result {
-    var settles = NativeSwiftSettlingScrolls()
-    swap(&settles, &state.walk.scrollSettles)
-    defer { swap(&settles, &state.walk.scrollSettles) }
-    return body(&settles)
+    var settles = state.walk.scrollSettles
+    let positions = settles.advance(to: timeSeconds, resolveRangeBound: valueWithoutFrame)
+    writeAsHost(.scroll(settles: settles, positions: positions))
   }
 
   /// An unresolved float's value from the session's variables alone: a constant, or the variable
