@@ -2188,6 +2188,7 @@ fn render_node(
                         counter,
                     ));
                 }
+                let weights_sum = weights_sum(node, true, snap);
                 for child in flattened_children(node) {
                     let item = render_node(
                         child,
@@ -2200,7 +2201,7 @@ fn render_node(
                         false,
                         false,
                     );
-                    el = el.child(in_weighted_slot(item, child, true, snap));
+                    el = el.child(in_weighted_slot(item, child, true, weights_sum, snap));
                 }
                 el.into_any_element()
             }
@@ -2262,6 +2263,7 @@ fn render_node(
                         counter,
                     ));
                 }
+                let weights_sum = weights_sum(node, false, snap);
                 for child in flattened_children(node) {
                     let item = render_node(
                         child,
@@ -2274,7 +2276,7 @@ fn render_node(
                         false,
                         false,
                     );
-                    el = el.child(in_weighted_slot(item, child, false, snap));
+                    el = el.child(in_weighted_slot(item, child, false, weights_sum, snap));
                 }
                 el.into_any_element()
             }
@@ -3602,16 +3604,30 @@ fn weights_fill(node: &RcNode, snap: &RcFrameSnapshot) -> WeightsFill {
     )
 }
 
-/// Puts a weighted child of a Row (Column) in a slot that grows by its weight (RowLayout.java:511). The slot stretches the child along the stack, so the child's padding and
+/// The sum of the weights along `stack` of its children that share its free space.
+fn weights_sum(stack: &RcNode, horizontal: bool, snap: &RcFrameSnapshot) -> f32 {
+    stack.weights_sum(
+        horizontal,
+        |child| resolve_visibility(child, snap) == visibility::GONE,
+        |weight| snap.float(weight),
+    )
+}
+
+/// Puts a weighted child of a Row (Column) in a slot that takes its share of the free space
+/// (RowLayout.java:511). The slot stretches the child along the stack, so the child's padding and
 /// invisible wrapper sit inside the share.
 fn in_weighted_slot(
     item: AnyElement,
     child: &RcNode,
     horizontal: bool,
+    weights_sum: f32,
     snap: &RcFrameSnapshot,
 ) -> AnyElement {
     let is_gone = resolve_visibility(child, snap) == visibility::GONE;
-    let Some(weight) = child.weight(horizontal).filter(|_| !is_gone) else {
+    let Some(share) = child
+        .weight_share(horizontal, weights_sum, |weight| snap.float(weight))
+        .filter(|_| !is_gone)
+    else {
         return item;
     };
 
@@ -3621,7 +3637,7 @@ fn in_weighted_slot(
     } else {
         div().flex().flex_row()
     };
-    slot.flex_grow(snap.float(weight).max(0.0))
+    slot.flex_grow(share)
         .flex_basis(px(0.0))
         .child(item)
         .into_any_element()

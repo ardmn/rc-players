@@ -1,5 +1,6 @@
-//! Model-level cases of `RcNode::weights_fill` that the AndroidX writer cannot produce; the
-//! writer-produced cases are rendered against AndroidX in the backends' `weighted_stack` tests.
+//! Model-level cases of `RcNode::weights_fill`, `weights_sum` and `weight_share` that the AndroidX
+//! writer cannot produce; the writer-produced cases are rendered against AndroidX in the backends'
+//! `weighted_stack` tests.
 
 use rc_player_core::model::{RcModifier, RcNode, RcNodeKind};
 use rc_player_core::stack_weights::WeightsFill;
@@ -22,6 +23,14 @@ fn width(dim_type: i32) -> RcModifier {
     RcModifier::Width {
         dim_type,
         value: FloatWord::literal(1.0),
+    }
+}
+
+/// A width weight of `value`.
+fn width_weight(value: f32) -> RcModifier {
+    RcModifier::Width {
+        dim_type: dim_type::WEIGHT,
+        value: FloatWord::literal(value),
     }
 }
 
@@ -129,4 +138,52 @@ fn a_row_fills_through_a_wrap_width_but_not_through_its_own_size() {
 
     assert_eq!(fill_of(&wrapped_row), FILLS_WIDTH);
     assert_eq!(fill_of(&sized_row), FILLS_NOTHING);
+}
+
+#[test]
+fn a_child_takes_its_weight_over_the_weights_of_the_children_not_gone() {
+    // RowLayout.java:484-511: the sum skips gone children, and each child takes weight / sum.
+    const GONE_ID: i32 = 9;
+    const GONE_WEIGHT: f32 = 1.0;
+    const SMALL_WEIGHT: f32 = 0.5;
+    const LARGE_WEIGHT: f32 = 1.5;
+    const SHOWN_WEIGHTS_SUM: f32 = SMALL_WEIGHT + LARGE_WEIGHT;
+    let mut gone = box_with(vec![width_weight(GONE_WEIGHT)]);
+    gone.component_id = GONE_ID;
+    let small = box_with(vec![width_weight(SMALL_WEIGHT)]);
+    let large = box_with(vec![width_weight(LARGE_WEIGHT)]);
+    let mut row = row_holding(gone);
+    row.children[0]
+        .children
+        .extend([small.clone(), large.clone()]);
+
+    let sum = row.weights_sum(
+        true,
+        |child| child.component_id == GONE_ID,
+        FloatWord::as_f32,
+    );
+
+    assert_eq!(sum, SHOWN_WEIGHTS_SUM);
+    assert_eq!(
+        small.weight_share(true, sum, FloatWord::as_f32),
+        Some(SMALL_WEIGHT / SHOWN_WEIGHTS_SUM)
+    );
+    assert_eq!(
+        large.weight_share(true, sum, FloatWord::as_f32),
+        Some(LARGE_WEIGHT / SHOWN_WEIGHTS_SUM)
+    );
+}
+
+#[test]
+fn a_conditional_child_or_a_cross_axis_weight_takes_no_share() {
+    // A child inside ConditionalOperations is not a stack component (LayoutComponent.java:465).
+    let mut conditional = box_with(vec![width_weight(1.0)]);
+    conditional.conditional_guard = Some((0, 0, FloatWord::literal(0.0), FloatWord::literal(0.0)));
+    let height_weighted = box_with(vec![height(dim_type::WEIGHT)]);
+
+    assert_eq!(conditional.weight_share(true, 1.0, FloatWord::as_f32), None);
+    assert_eq!(
+        height_weighted.weight_share(true, 1.0, FloatWord::as_f32),
+        None
+    );
 }

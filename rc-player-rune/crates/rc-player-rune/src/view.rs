@@ -148,18 +148,34 @@ fn node_visibility(player: &RcPlayerState, node: &RcNode) -> RcVisibility {
         .unwrap_or(RcVisibility::Visible)
 }
 
-/// Puts a weighted stack item in a slot that grows by its weight along the stack, so the item's
-/// padding and scroll sit inside the share (RowLayout.java:511); `horizontal` is the stack's axis.
-fn grow_by_weight(player: &RcPlayerState, child: &RcNode, item: El, horizontal: bool) -> El {
-    match child.weight(horizontal) {
-        Some(weight) => {
-            let weight = player.store.resolve_word_finite(weight).max(0.0);
-            if horizontal {
-                el().grow(weight).min_w(0.0).child(item.w_full())
-            } else {
-                el().grow(weight).min_h(0.0).child(item.h_full())
-            }
-        }
+/// What a Flow divides its children's weights by: 1 keeps them raw. AndroidX shares a Flow's space
+/// line by line (FlowLayout.java:216-279), which this layout does not model.
+const FLOW_WEIGHTS_SUM: f32 = 1.0;
+
+/// The sum of the weights along `stack` of its children that share its free space.
+fn weights_sum(player: &RcPlayerState, stack: &RcNode, horizontal: bool) -> f32 {
+    stack.weights_sum(
+        horizontal,
+        |child| node_visibility(player, child).is_gone(),
+        |weight| player.store.resolve_word_finite(weight),
+    )
+}
+
+/// Puts a weighted stack item in a slot that takes its share of the free space along the stack,
+/// so the item's padding and scroll sit inside the share (RowLayout.java:511); `horizontal` is the
+/// stack's axis.
+fn grow_by_weight(
+    player: &RcPlayerState,
+    child: &RcNode,
+    item: El,
+    horizontal: bool,
+    weights_sum: f32,
+) -> El {
+    match child.weight_share(horizontal, weights_sum, |weight| {
+        player.store.resolve_word_finite(weight)
+    }) {
+        Some(share) if horizontal => el().grow(share).min_w(0.0).child(item.w_full()),
+        Some(share) => el().grow(share).min_h(0.0).child(item.h_full()),
         None => item,
     }
 }
@@ -224,11 +240,13 @@ fn render_node<S: HasRcPlayer>(
             let gap = player.store.resolve_word_finite(*spaced_by).max(0.0) * unit_scale;
             let mut container = row().gap(gap);
             container = apply_row_alignment(container, *h_pos, *v_pos);
+            let weights_sum = weights_sum(player, node, true);
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(grow_by_weight(player, child, c, true));
+                    container =
+                        container.child(grow_by_weight(player, child, c, true, weights_sum));
                 }
             }
             container
@@ -242,11 +260,13 @@ fn render_node<S: HasRcPlayer>(
             let gap = player.store.resolve_word_finite(*spaced_by).max(0.0) * unit_scale;
             let mut container = col().gap(gap);
             container = apply_col_alignment(container, *h_pos, *v_pos);
+            let weights_sum = weights_sum(player, node, false);
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(grow_by_weight(player, child, c, false));
+                    container =
+                        container.child(grow_by_weight(player, child, c, false, weights_sum));
                 }
             }
             container
@@ -264,7 +284,8 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(grow_by_weight(player, child, c, true));
+                    container =
+                        container.child(grow_by_weight(player, child, c, true, FLOW_WEIGHTS_SUM));
                 }
             }
             container

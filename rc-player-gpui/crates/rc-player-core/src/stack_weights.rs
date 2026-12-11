@@ -26,7 +26,7 @@ impl RcNode {
         resolve: impl Fn(FloatWord) -> f32,
     ) -> WeightsFill {
         let fills = |horizontal| {
-            self.wraps(horizontal) && self.children_have_weights(horizontal, &is_gone, &resolve)
+            self.wraps(horizontal) && self.weights_sum(horizontal, &is_gone, &resolve) > 0.0
         };
         WeightsFill {
             width: matches!(self.kind, RcNodeKind::Row { .. }) && fills(true),
@@ -34,19 +34,40 @@ impl RcNode {
         }
     }
 
-    /// Whether a laid-out child that is not gone has a positive width (or height) weight: the
-    /// weights AndroidX `RowLayout.computeWrapSize` sums (RowLayout.java:178-190).
-    fn children_have_weights(
+    /// The sum of the width (or height) weights of the laid-out children that are not gone: the
+    /// `totalWeights` AndroidX `RowLayout` divides the free space by (RowLayout.java:484-493).
+    pub fn weights_sum(
         &self,
         horizontal: bool,
         is_gone: impl Fn(&RcNode) -> bool,
         resolve: impl Fn(FloatWord) -> f32,
-    ) -> bool {
-        self.layout_children().any(|child| {
-            child
-                .weight(horizontal)
-                .is_some_and(|weight| resolve(weight) > 0.0)
-                && !is_gone(child)
+    ) -> f32 {
+        self.layout_children()
+            .filter(|child| !is_gone(child))
+            .filter_map(|child| child.weight(horizontal))
+            .map(|weight| resolve(weight).max(0.0))
+            .sum()
+    }
+
+    /// The part of its stack's free space this child takes, `weight * free / weights_sum`
+    /// (RowLayout.java:511); `None` when it has no weight along the stack or is not a stack
+    /// component (a child inside `ConditionalOperations`, LayoutComponent.java:465).
+    pub fn weight_share(
+        &self,
+        horizontal: bool,
+        weights_sum: f32,
+        resolve: impl Fn(FloatWord) -> f32,
+    ) -> Option<f32> {
+        if self.conditional_guard.is_some() {
+            return None;
+        }
+
+        let weight = resolve(self.weight(horizontal)?).max(0.0);
+        // Only zero weights: the `row-zero-weight` render gives the child nothing.
+        Some(if weights_sum > 0.0 {
+            weight / weights_sum
+        } else {
+            0.0
         })
     }
 
