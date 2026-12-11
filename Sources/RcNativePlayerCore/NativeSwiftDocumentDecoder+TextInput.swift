@@ -16,14 +16,16 @@ extension NativeSwiftDocumentDecoder {
         attributes.updateValue(attributeValue, forKey: attribute) == nil
       else { throw input.malformed("Invalid or duplicate text input attribute \(key)") }
     }
-    let keyboard =
-      attributes.removeValue(forKey: .keyboardType) ?? Attribute.unspecifiedKeyboard
-    let ime = attributes.removeValue(forKey: .imeAction) ?? Attribute.noIMEAction
-    let flags = attributes.removeValue(forKey: .inputFlags)
-    guard flags == Attribute.singleLine,
-      keyboard == Attribute.unspecifiedKeyboard || keyboard == Attribute.textKeyboard,
-      ime == Attribute.noIMEAction || ime == Attribute.defaultIMEAction,
-      attributes.values.allSatisfy({ $0 == 0 })
+    let checkedAttributes: Set<Attribute> = [.keyboardType, .imeAction, .inputFlags]
+    func value(_ attribute: Attribute) -> Int { attributes[attribute] ?? attribute.defaultValue }
+    let keyboard = value(.keyboardType)
+    let ime = value(.imeAction)
+    let othersAreDefault = attributes.allSatisfy { attribute, value in
+      checkedAttributes.contains(attribute) || value == attribute.defaultValue
+    }
+    guard value(.inputFlags) == Attribute.Flag.singleLine, othersAreDefault,
+      keyboard == Attribute.Keyboard.unspecified || keyboard == Attribute.Keyboard.text,
+      ime == Attribute.IMEAction.none || ime == Attribute.IMEAction.default
     else {
       throw NativeSwiftCoreError.unsupported(
         opcode: opcode, offset: offset,

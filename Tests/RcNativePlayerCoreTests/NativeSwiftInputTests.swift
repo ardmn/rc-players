@@ -12,12 +12,12 @@ import Testing
   private let copiedTextID = 23
   private let firstHalfTextID = 24
   private let secondHalfTextID = 25
-  private typealias Attribute = NativeSwiftTextInputAttribute
+  typealias Attribute = NativeSwiftTextInputAttribute
   /// AndroidX `RcScope.EditableText` / `RcScope.TextInputLayout` defaults.
   private static let editableTextDefaults: [(Attribute, Int)] = [
-    (.keyboardType, Attribute.textKeyboard),
-    (.imeAction, Attribute.defaultIMEAction),
-    (.inputFlags, Attribute.singleLine),
+    (.keyboardType, Attribute.Keyboard.text),
+    (.imeAction, Attribute.IMEAction.default),
+    (.inputFlags, Attribute.Flag.singleLine),
   ]
 
   /// A text input over `textID` whose CoreText is `boundLabelID`, then a mirror CoreText reading
@@ -51,7 +51,7 @@ import Testing
             // The nested input uses the same data id and has an earlier matching CoreText.
             field.textInput(
               componentID: nestedFieldID, textID: textID,
-              attributes: [(.inputFlags, Attribute.singleLine)]
+              attributes: [(.inputFlags, Attribute.Flag.singleLine)]
             ) { $0.coreText(textID, componentID: nestedLabelID) }
           }
           field.coreText(textID, componentID: boundLabelID)
@@ -157,18 +157,49 @@ import Testing
 
   @Test(arguments: UnsupportedTextInput.allCases)
   func unsupportedTextInputIsRefusedAtOpen(_ input: UnsupportedTextInput) {
-    let singleLine: (Attribute, Int) = (.inputFlags, Attribute.singleLine)
-    // AndroidX `TextInputLayout.KEYBOARD_PASSWORD` (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/TextInputLayout.java#80>).
-    let passwordKeyboard = 7
+    let singleLine: (Attribute, Int) = (.inputFlags, Attribute.Flag.singleLine)
 
     #expect(throws: NativeSwiftCoreError.self) {
       switch input {
       case .withoutSingleLineFlag: _ = try openTextInput(attributes: [])
       case .passwordKeyboard:
-        _ = try openTextInput(attributes: [singleLine, (.keyboardType, passwordKeyboard)])
+        _ = try openTextInput(
+          attributes: [singleLine, (.keyboardType, Attribute.Keyboard.password)])
       case .duplicateAttribute: _ = try openTextInput(attributes: [singleLine, singleLine])
       }
     }
+  }
+
+  /// Every AndroidX attribute value but the defaults, plain text keyboard and default IME action.
+  static let valuesAPlainSingleLineInputCannotTake: [(Attribute, Int)] =
+    [
+      Attribute.Keyboard.ascii, Attribute.Keyboard.number, Attribute.Keyboard.phone,
+      Attribute.Keyboard.uri, Attribute.Keyboard.email, Attribute.Keyboard.password,
+      Attribute.Keyboard.numberPassword, Attribute.Keyboard.decimal,
+    ].map { (.keyboardType, $0) }
+    + [
+      Attribute.IMEAction.go, Attribute.IMEAction.search, Attribute.IMEAction.send,
+      Attribute.IMEAction.previous, Attribute.IMEAction.next, Attribute.IMEAction.done,
+    ].map { (.imeAction, $0) }
+    + [
+      Attribute.Flag.commitOnDone, Attribute.Flag.autoCorrect,
+      Attribute.Flag.capitalizeCharacters, Attribute.Flag.capitalizeWords,
+      Attribute.Flag.capitalizeSentences,
+    ].map { (.inputFlags, Attribute.Flag.singleLine | $0) }
+    + [
+      Attribute.Filter.digits, Attribute.Filter.decimal, Attribute.Filter.alphanumeric,
+      Attribute.Filter.hexadecimal,
+    ].map { (.filter, $0) }
+    + (Attribute.ContentType.personName...Attribute.ContentType.creditCardSecurityCode)
+    .map { (.contentType, $0) }
+
+  @Test(arguments: valuesAPlainSingleLineInputCannotTake)
+  func anAttributeValueThePlayerCannotPresentIsRefusedAtOpen(attribute: Attribute, value: Int) {
+    let singleLine: (Attribute, Int) = (.inputFlags, Attribute.Flag.singleLine)
+    let attributes =
+      attribute == .inputFlags ? [(attribute, value)] : [singleLine, (attribute, value)]
+
+    #expect(throws: NativeSwiftCoreError.self) { _ = try openTextInput(attributes: attributes) }
   }
 
   /// Text a plain single-line editor cannot hold or write back.

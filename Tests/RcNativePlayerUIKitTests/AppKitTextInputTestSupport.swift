@@ -271,9 +271,9 @@
     ) {
       typealias Attribute = NativeSwiftTextInputAttribute
       let defaults: [(Attribute, Int)] = [
-        (.keyboardType, Attribute.textKeyboard),
-        (.imeAction, Attribute.defaultIMEAction),
-        (.inputFlags, Attribute.singleLine),
+        (.keyboardType, Attribute.Keyboard.text),
+        (.imeAction, Attribute.IMEAction.default),
+        (.inputFlags, Attribute.Flag.singleLine),
       ]
       u8(Op.layoutTextInput).int(id).int(Self.noAnimationID).int(textID)
         .u16(defaults.count)
