@@ -448,4 +448,36 @@ import Testing
 
     #expect(!session.history.changed)
   }
+
+  /// An instant after the accepted one at which the flung scroll still settles.
+  static let refusedMidSettleSeconds = 1.02
+
+  /// A frame refused while a scroll settles leaves the history as it was: the settle's move
+  /// before the walk is no host write for a repeat of the accepted instant to replay.
+  @Test func aRefusedFrameDuringASettleLeavesTheHistoryAsItWas() throws {
+    typealias Scroll = NativeSwiftFrameBoundaryTests
+    let session = try NativeSwiftDocumentSession.open(
+      data: Scroll.refusableSettlingScrollDocument)
+    let box = Scroll.scrollBox(height: Scroll.firstScrollBoxHeight)
+    _ = try session.snapshot(timeSeconds: Scroll.firstScrollFrameSeconds, measuredComponents: box)
+    _ = try session.releaseScroll(
+      componentID: Scroll.settlingScrollBoxID,
+      sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: Scroll.flingVelocity),
+      measurement: Scroll.settlingScrollMeasurement,
+      timeSeconds: Scroll.earlierAcceptedScrollSeconds)
+    _ = try session.snapshot(timeSeconds: Scroll.acceptedSeconds, measuredComponents: box)
+    #expect(session.setFloat(Scroll.refusingDivisor, forID: Scroll.divisorID))
+    let changedBefore = session.history.changed
+    let repeatStartBefore = Self.fieldDescriptions(
+      of: try #require(session.repeatStart(at: Scroll.acceptedSeconds, wallClock: nil)))
+
+    #expect(throws: (any Error).self) {
+      try session.snapshot(timeSeconds: Self.refusedMidSettleSeconds, measuredComponents: box)
+    }
+
+    let repeatStartAfter = Self.fieldDescriptions(
+      of: try #require(session.repeatStart(at: Scroll.acceptedSeconds, wallClock: nil)))
+    #expect(session.history.changed == changedBefore)
+    #expect(repeatStartAfter == repeatStartBefore)
+  }
 }
