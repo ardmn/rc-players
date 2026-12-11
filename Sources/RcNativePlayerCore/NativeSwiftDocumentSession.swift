@@ -194,9 +194,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// macro body once however often it is called.
   @_spi(Conformance) public var operationCensus: [Int] { document.operationCensus }
 
-  /// A session with `other`'s state and no frame effects; a paint pass, which never advances
-  /// particles, shares them unless `detachingParticles`.
-  init(copying other: NativeSwiftDocumentSession, detachingParticles: Bool = true) {
+  /// A session with `other`'s state and no frame effects.
+  init(copying other: NativeSwiftDocumentSession) {
     document = other.document
     namedVariableDeclarations = other.namedVariableDeclarations
     documentClaimedSystemIDs = other.documentClaimedSystemIDs
@@ -207,8 +206,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     publishedComponentValues = other.publishedComponentValues
     (framePaints, frameDraws) = (other.framePaints, other.frameDraws)
     takeState(of: other)
-    floatAnimationRuntimes = floatAnimationRuntimes.mapValues { $0.detachedCopy() }
-    if detachingParticles { particleSystems = particleSystems.mapValues { $0.detachedCopy() } }
   }
 
   /// Gives this session `other`'s mutable state, sharing its runtimes; not its frame effects.

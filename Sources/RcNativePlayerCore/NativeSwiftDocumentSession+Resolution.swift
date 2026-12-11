@@ -181,7 +181,7 @@ extension NativeSwiftDocumentSession {
   func paintPass(
     of accepted: AcceptedFrame, showing shownValues: [(valueID: Int, size: Float)]
   ) -> NativeSwiftDocumentSession {
-    let pass = NativeSwiftDocumentSession(copying: self, detachingParticles: false)
+    let pass = NativeSwiftDocumentSession(copying: self)
     (pass.frameTimeSeconds, pass.frameWallClock) = (accepted.timeSeconds, accepted.wallClock)
     pass.impulsePhases = accepted.impulsePhases
     pass.restore(accepted.start, keepingParticles: accepted.particleValues)
@@ -414,8 +414,12 @@ extension NativeSwiftDocumentSession {
     let target = try NativeSwiftFloatExpression.evaluate(
       expression.words, values: floats, opcode: expression.opcode, offset: expression.offset)
     guard resolveAnimatedValues, isAnimated else { return target }
-    return try animationRuntime(for: expression).evaluate(
-      target: target, at: Float(frameTimeSeconds))
+    if floatAnimationRuntimes[expression.id] == nil {
+      floatAnimationRuntimes[expression.id] = try NativeSwiftFloatAnimationRuntime(
+        animationWords: expression.animationWords ?? [], offset: expression.offset)
+    }
+    return floatAnimationRuntimes[expression.id]?.evaluate(
+      target: target, at: Float(frameTimeSeconds)) ?? target
   }
 
   /// `RcPlayerState.applyDataOperation` for a data-map lookup; a missing key or map keeps the
@@ -572,17 +576,6 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// The retained runtime for an expression that carries animation words.
-  private func animationRuntime(
-    for expression: ParsedFloatExpression
-  ) throws -> NativeSwiftFloatAnimationRuntime {
-    if let existing = floatAnimationRuntimes[expression.id] { return existing }
-    let runtime = try NativeSwiftFloatAnimationRuntime(
-      animationWords: expression.animationWords ?? [], offset: expression.offset)
-    floatAnimationRuntimes[expression.id] = runtime
-    return runtime
-  }
-
   /// Returns whether the systems advanced, which they do once per frame instant.
   @discardableResult
   func advanceParticles(timeSeconds: TimeInterval) -> Bool {
@@ -600,8 +593,8 @@ extension NativeSwiftDocumentSession {
     for operation in document.particleOperations {
       switch operation {
       case .loop(let loop):
+        particleSystems[loop.id]?.advance(loop: loop, baseValues: floats)
         guard let system = particleSystems[loop.id] else { continue }
-        system.advance(loop: loop, baseValues: floats)
         // The ordinary resolver sees the latest particle while drawing a loop body. UIKit's loop
         // renderer replaces these for each child; publishing the last value is still the
         // reference's externally observable register state when no loop child is painted.
@@ -609,8 +602,9 @@ extension NativeSwiftDocumentSession {
           setFloat(variableID, system.particles.last?[index] ?? 0)
         }
       case .compare(let compare):
-        guard let system = particleSystems[compare.id] else { continue }
-        let result = system.compare(compare, baseValues: floats)
+        guard let result = particleSystems[compare.id]?.compare(compare, baseValues: floats),
+          let system = particleSystems[compare.id]
+        else { continue }
         particleCompareFired = particleCompareFired || result.fired
         // As with a loop, the registers keep the last particle the comparison loaded. Its body is
         // drawn once, against them, whether or not anything passed; the reference draws it once

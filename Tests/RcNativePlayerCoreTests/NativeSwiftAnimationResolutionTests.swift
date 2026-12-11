@@ -256,7 +256,7 @@ import Testing
     var target: Float
     private(set) var seconds: Float
     private(set) var animatedValue: Float = .nan
-    private let runtime: NativeSwiftFloatAnimationRuntime
+    private var runtime: NativeSwiftFloatAnimationRuntime
 
     init(target: Float, firstFrameSeconds: Float) throws {
       self.target = target

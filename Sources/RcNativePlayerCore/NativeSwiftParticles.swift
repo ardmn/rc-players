@@ -49,7 +49,7 @@ enum ParsedParticleOperation {
   case compare(ParsedParticleCompare)
 }
 
-final class NativeSwiftParticleSystemRuntime {
+struct NativeSwiftParticleSystemRuntime {
   let id: Int
   let variableIDs: [Int]
   let initializationEquations: [[UInt32]]
@@ -71,18 +71,6 @@ final class NativeSwiftParticleSystemRuntime {
     }
   }
 
-  private init(copying other: NativeSwiftParticleSystemRuntime) {
-    id = other.id
-    variableIDs = other.variableIDs
-    initializationEquations = other.initializationEquations
-    definitionOffset = other.definitionOffset
-    particles = other.particles
-  }
-
-  func detachedCopy() -> NativeSwiftParticleSystemRuntime {
-    NativeSwiftParticleSystemRuntime(copying: self)
-  }
-
   var snapshot: NativeSwiftParticleSystemSnapshot {
     NativeSwiftParticleSystemSnapshot(id: id, variableIDs: variableIDs, particles: particles)
   }
@@ -93,7 +81,7 @@ final class NativeSwiftParticleSystemRuntime {
   /// its own variable ids, and each iteration overwrites all of them before evaluating anything, so
   /// the table a particle's equations read is exactly `baseValues` plus its own variables -- what a
   /// fresh copy per particle gave, without copying the whole value table up to 8,000 times a frame.
-  func advance(loop: ParsedParticleLoop, baseValues: [Int: Float]) {
+  mutating func advance(loop: ParsedParticleLoop, baseValues: [Int: Float]) {
     guard loop.updateEquations.count == variableIDs.count else { return }
     var values = baseValues
     var variables: [Float] = [0, 0, 0]
@@ -141,7 +129,7 @@ final class NativeSwiftParticleSystemRuntime {
   /// Every equation of a passing particle (or pair) is resolved before any is evaluated, so all of
   /// them read the values from before the update, as the reference's substituted copies do. An
   /// expression that fails to evaluate counts as 0, as a loop's does.
-  func compare(_ compare: ParsedParticleCompare, baseValues: [Int: Float])
+  mutating func compare(_ compare: ParsedParticleCompare, baseValues: [Int: Float])
     -> (published: [Float]?, fired: Bool)
   {
     let count = particles.count
