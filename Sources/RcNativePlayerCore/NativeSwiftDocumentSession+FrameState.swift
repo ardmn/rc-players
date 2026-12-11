@@ -319,15 +319,23 @@ extension NativeSwiftDocumentSession {
   /// What a `RUN_ACTION` run can write (`run`'s value actions through `ValueWrites`): its targets'
   /// slices of the walk state, and the settle of each target, which a float write to it ends.
   struct RunActionWrites {
-    private let targets:
-      [(valueID: Int, slice: WalkState.Slice, scrollSettle: NativeSwiftScrollSettle?)]
+    /// One target's slice and settle as they were.
+    private struct Target {
+      let valueID: Int
+      let slice: WalkState.Slice
+      let scrollSettle: NativeSwiftScrollSettle?
+    }
+
+    private let targets: [Target]
 
     /// What `step`'s targets in `state` hold now.
     init(of step: ParsedResolutionStep, in state: WalkState) {
-      var targets: [(valueID: Int, slice: WalkState.Slice, scrollSettle: NativeSwiftScrollSettle?)] =
-        []
+      var targets: [Target] = []
       step.forEachOutputID { valueID, _ in
-        targets.append((valueID, state.slice(at: valueID), state.scrollSettles[valueID]))
+        targets.append(
+          Target(
+            valueID: valueID, slice: state.slice(at: valueID),
+            scrollSettle: state.scrollSettles[valueID]))
       }
       self.targets = targets
     }

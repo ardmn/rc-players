@@ -379,7 +379,8 @@ import Testing
     on session: NativeSwiftDocumentSession, using generator: inout SeededGenerator
   ) throws -> NativeSwiftDocumentSession.HostWrite {
     let kind = try #require(HostWriteKind.allCases.randomElement(using: &generator))
-    let written = try #require([Matrix.hostFloatAtLoad, writtenValue].randomElement(using: &generator))
+    let written = try #require(
+      [Matrix.hostFloatAtLoad, writtenValue].randomElement(using: &generator))
     let integer = try #require(
       [Matrix.hostIntegerAtLoad, Matrix.hostIntegerWritten].randomElement(using: &generator))
     let text = try #require([writtenText, hostText].randomElement(using: &generator))
@@ -397,7 +398,8 @@ import Testing
       return .clear(try #require(session.namedVariable(for: name)))
     case .layoutFloats: return .layoutFloats([Matrix.hostFloatID: written])
     case .scroll:
-      return .scroll(settles: NativeSwiftSettlingScrolls(), positions: [Matrix.hostFloatID: written])
+      return .scroll(
+        settles: NativeSwiftSettlingScrolls(), positions: [Matrix.hostFloatID: written])
     case .color, .long, .floatArray, .theme, .density, .firstPaint, .visibilityAnimations:
       return try kind.write(on: session)
     }
