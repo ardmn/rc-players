@@ -38,27 +38,16 @@ extension NativeSwiftDocumentSession {
 
   /// AndroidX `CoreDocument.paint` (eea249910d72 :2403-2489): the settle walk, then every step in
   /// wire order, drawing as it goes. It walks this session: a caller that must survive a throw
-  /// resolves a copy. A `.frame` at the accepted frame's instant walks as a `.repeatedFrame`.
+  /// saves its state.
   @discardableResult
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize], kind: WalkKind = .values(animated: true)
   ) throws -> ResolvedFrame {
-    // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
-    // its start with the host's changes since and its particles, so it steps nothing twice.
-    let repeated = acceptedFrame.flatMap {
-      kind == .frame && $0.end.frameTimeSeconds == timeSeconds ? $0 : nil
-    }
-    let kind = repeated == nil ? kind : .repeatedFrame
     state.frameTimeSeconds = timeSeconds
     state.frameWallClock = wallClock
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     state.resolvedFrameTime = nil
-    if let repeated {
-      let replayed = state.walk.replaying(
-        changesSinceAcceptedFrame.valueIDs, onto: repeated.start.walk)
-      state.walk = replayed
-    }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     if !document.componentValuesRetargetAnAnimation {
       storeMeasuredSizes(measuredComponents)
@@ -67,8 +56,7 @@ extension NativeSwiftDocumentSession {
     frameActions = kind.runsActions ? FrameActions(of: document) : nil
     defer { frameActions = nil }
     try walkFrame(from: start, measuredComponents: measuredComponents, kind: kind)
-    let runActionEffects = kind == .frame ? frameActions?.effects ?? [] : nil
-    return ResolvedFrame(start: start, runActionEffects: runActionEffects)
+    return ResolvedFrame(start: start, runActionEffects: frameActions?.effects ?? [])
   }
 
   /// `resolveFrame`'s walk from `start`, again from `start` when the walk's component values,

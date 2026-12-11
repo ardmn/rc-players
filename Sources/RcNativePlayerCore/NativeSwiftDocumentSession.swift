@@ -311,8 +311,17 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     let (savedState, savedSoundCount, savedChanges) =
       (state, synthesizedSoundCount, changesSinceAcceptedFrame)
     do {
+      // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
+      // its start with the host's changes since and its particles, so it steps nothing twice.
+      let repeated = acceptedFrame.flatMap { $0.end.frameTimeSeconds == timeSeconds ? $0 : nil }
+      if let repeated {
+        let replayed = state.walk.replaying(
+          changesSinceAcceptedFrame.valueIDs, onto: repeated.start.walk)
+        state.walk = replayed
+      }
       let frame = try acceptableFrame(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+        kind: repeated == nil ? .frame : .repeatedFrame)
       publish(frame)
       return frame.snapshot
     } catch {
@@ -330,25 +339,30 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     if let effects = frame.effects { pendingFrameEffects = effects }
   }
 
-  /// This session's frame at `timeSeconds`, resolved, with its impulses, effects and snapshot.
+  /// This session's frame at `timeSeconds`, resolved as `kind`, with its impulses, its effects
+  /// (none for a repeat) and its snapshot.
   private func acceptableFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-    measuredComponents: [Int: NativeSwiftMeasuredSize]
+    measuredComponents: [Int: NativeSwiftMeasuredSize], kind: WalkKind
   ) throws -> AcceptedFrame {
     let frame = try resolveFrame(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-      kind: .frame)
+      kind: kind)
     advanceImpulses(values: state.walk.tables.floats, timeSeconds: timeSeconds)
-    var effects = frame.runActionEffects
-    if effects != nil, !document.frameEffects.isEmpty {
-      effects? += try execute(
-        document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
-    }
+    let effects = kind.producesEffects ? try frame.runActionEffects + frameEffects() : nil
     let snapshot = try builtSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
     return AcceptedFrame(
       startWalk: frame.start, end: state, particleVariableIDs: particleVariableIDs,
       measuredComponents: measuredComponents, effects: effects, snapshot: snapshot,
       isStill: canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock))
+  }
+
+  /// The effects of the document's frame actions whose impulse allows them this frame.
+  private func frameEffects() throws -> [NativeSwiftEvent] {
+    guard !document.frameEffects.isEmpty else { return [] }
+
+    return try execute(
+      document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
   }
 
   /// The public snapshot of the frame resolved at `timeSeconds`.

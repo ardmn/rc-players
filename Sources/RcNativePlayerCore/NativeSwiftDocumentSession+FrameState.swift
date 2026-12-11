@@ -76,8 +76,8 @@ extension NativeSwiftDocumentSession {
   struct ResolvedFrame {
     /// The walk state the frame's walk started from.
     let start: WalkState
-    /// The effects of its run actions; nil for a repeat of the accepted frame's instant.
-    let runActionEffects: [NativeSwiftEvent]?
+    /// The effects of its run actions; none unless the walk produces effects.
+    let runActionEffects: [NativeSwiftEvent]
   }
 
   /// One frame walk's or paint pass's `RUN_ACTION` state: what each action's runs change, before
