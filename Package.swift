@@ -100,10 +100,12 @@ var targets: [Target] = [
   .target(name: "RcComposePlayerSwiftUI", dependencies: swiftUIDependencies),
   .target(name: "RcNativePlayerCore"),
   // Writes through the generated bindings: every operation it emits is a `WireOperation`.
-  .target(name: "RcCreation", dependencies: ["RcWireOperations", "RcSwiftEnumWitnesses"]),
+  .target(
+    name: "RcCreation",  // lint-ok: target names
+    dependencies: ["RcWireOperations", "RcSwiftEnumWitnesses"]),  // lint-ok: target names
   // The three enum value-witness calls RcCreation makes to reach a view's case payload, in C
   // because only clang signs and authenticates them on arm64e.
-  .target(name: "RcSwiftEnumWitnesses"),
+  .target(name: "RcSwiftEnumWitnesses"),  // lint-ok: target names
   .target(name: "RcCreationFoundation", dependencies: ["RcCreation"]),
   .target(name: "RcCreationAppleUI", dependencies: ["RcCreation", "RcCreationFoundation"]),
   .target(name: "RcCreationHost", dependencies: creationHostDependencies),
@@ -179,7 +181,8 @@ if coreOnly {
     "RcNativePlayerCore", "RcNativePlayerCoreTests", "RcCreation", "RcCreationTests",
     "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
     "RcCreationHost", "RcCreationHostTests",
-    "RcWireOperations", "RcWireOperationsTests", "RcSwiftEnumWitnesses",
+    "RcWireOperations", "RcWireOperationsTests",
+    "RcSwiftEnumWitnesses",  // lint-ok: target names
   ]
   products = products.filter {
     [

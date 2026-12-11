@@ -27,8 +27,10 @@ var creationHostDependencies: [Target.Dependency] = ["RcCreation", "RcNativePlay
 var targets: [Target] = [
   .target(name: "RcNativePlayerCore"),
   .target(name: "RcWireOperations"),
-  .target(name: "RcSwiftEnumWitnesses"),
-  .target(name: "RcCreation", dependencies: ["RcWireOperations", "RcSwiftEnumWitnesses"]),
+  .target(name: "RcSwiftEnumWitnesses"),  // lint-ok: target names
+  .target(
+    name: "RcCreation",  // lint-ok: target names
+    dependencies: ["RcWireOperations", "RcSwiftEnumWitnesses"]),  // lint-ok: target names
   .target(name: "RcCreationFoundation", dependencies: ["RcCreation"]),
   .target(name: "RcCreationAppleUI", dependencies: ["RcCreation", "RcCreationFoundation"]),
 ]
