@@ -86,24 +86,45 @@ extension Writer {
   /// An action that copies an expression's value reads the expression's operands, not its id, so a
   /// scroll whose maximum id only an operand-free expression's copy names reads no extent.
   @Test func copyingAnOperandFreeExpressionAtAScrollsMaximumIDMeasuresNoScroll() throws {
-    let copiesOperandFreeExpression = try NativeSwiftDocumentSession.open(
-      data: ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+    let copiesOperandFreeExpression = try Self.scrollCopyingFromItsMaximumID(
+      declaring: { document in
         document.floatConstant(Self.expressionCopyID, 0)
         document.floatExpression(Self.expressionAtMaxID.maxID, Self.operandFreeExpression)
-        document.root { root in
-          root.box(componentID: Self.expressionAtMaxID.boxID) { box in
-            box.scroll(
-              .vertical, positionID: Self.expressionAtMaxID.positionID,
-              maxID: Self.expressionAtMaxID.maxID, notchMaxID: Self.expressionAtMaxID.notchMaxID)
-          }
-          root.clickableBox {
-            $0.setFloat(Self.expressionCopyID, toExpression: Self.expressionAtMaxID.maxID)
-          }
-        }
-      }
-    ).snapshot()
+      },
+      copying: { $0.setFloat(Self.expressionCopyID, toExpression: Self.expressionAtMaxID.maxID) })
 
     #expect(copiesOperandFreeExpression.measuredScrolls.isEmpty)
+  }
+
+  /// An action that copies an integer expression's value reads the expression's operands, not its
+  /// id, so a scroll whose maximum id only an operand-free integer expression's copy names reads no
+  /// extent.
+  @Test func copyingAnOperandFreeIntegerExpressionAtAScrollsMaximumIDMeasuresNoScroll() throws {
+    let copiesOperandFreeIntegerExpression = try Self.scrollCopyingFromItsMaximumID(
+      declaring: { document in
+        document.integerConstant(Self.expressionCopyID, 0)
+        document.integerExpression(
+          Self.expressionAtMaxID.maxID, Self.operandFreeIntegerExpression)
+      },
+      copying: {
+        $0.setInteger(Self.expressionCopyID, toExpression: Self.expressionAtMaxID.maxID)
+      })
+
+    #expect(copiesOperandFreeIntegerExpression.measuredScrolls.isEmpty)
+  }
+
+  /// An action that copies a text reads the texts, which hold no scroll extent, so a scroll whose
+  /// maximum id only a copied text's id names reads no extent.
+  @Test func copyingATextAtAScrollsMaximumIDMeasuresNoScroll() throws {
+    let copiesText = try Self.scrollCopyingFromItsMaximumID(
+      declaring: { document in
+        document.text(id: Self.expressionCopyID, Self.copiedText)
+        document.text(id: Self.expressionAtMaxID.maxID, Self.copiedText)
+      },
+      copying: { $0.setText(into: Self.expressionCopyID, fromTextAt: Self.expressionAtMaxID.maxID) }
+    )
+
+    #expect(copiesText.measuredScrolls.isEmpty)
   }
 
   /// A document that binds a component's size but reads no scroll extent measures no scroll, so
@@ -196,6 +217,10 @@ extension Writer {
   private static let expressionAtMaxID = (boxID: 9, positionID: 195, maxID: 196, notchMaxID: 197)
   /// Any expression of literals alone, so it reads no variable.
   private static let operandFreeExpression: [FloatWord] = [.literal(5), .literal(1), .add]
+  /// The integer twin of `operandFreeExpression`.
+  private static let operandFreeIntegerExpression: [IntegerWord] = [.literal(5), .literal(1), .add]
+  /// Any text; a text reads no variable.
+  private static let copiedText = "copied"
   /// The variable a tap copies that expression's value into.
   private static let expressionCopyID = 50
   /// The variable the tap copies into.
@@ -268,6 +293,26 @@ extension Writer {
   /// `rowCount` scrolled rows keeping their extents in variables. The last row's tap copies each
   /// of `tapCopies`; an impulse or a particle starts at the variable given for it; `declarations`
   /// are written after the variables, before the root.
+  /// A large document whose `declaring` values go before a vertically scrolled box and a tap that
+  /// runs `copying`, opened.
+  private static func scrollCopyingFromItsMaximumID(
+    declaring: (Writer) -> Void, copying: @escaping (Writer) -> Void
+  ) throws -> NativeSwiftDocumentSnapshot {
+    try NativeSwiftDocumentSession.open(
+      data: ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+        declaring(document)
+        document.root { root in
+          root.box(componentID: expressionAtMaxID.boxID) { box in
+            box.scroll(
+              .vertical, positionID: expressionAtMaxID.positionID,
+              maxID: expressionAtMaxID.maxID, notchMaxID: expressionAtMaxID.notchMaxID)
+          }
+          root.clickableBox(copying)
+        }
+      }
+    ).snapshot()
+  }
+
   private static func scrolledRowDocument(
     rowCount: Int = 1, tapCopies copiedIDs: [Int], impulseStartsAt impulseStartID: Int? = nil,
     particleStartsAt particleStartID: Int? = nil, declarations: (Writer) -> Void = { _ in }

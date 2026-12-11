@@ -846,9 +846,9 @@ extension ParsedNode {
   /// it covers every word a node can carry — geometry, padding, spacing, corner radii, text, and
   /// each draw command's own words, path, gradient and image fields. Without
   /// `countingScrollExtents` it skips a scroll's maximum and content length, which layout writes;
-  /// `includingReadsWhenRun` adds what the node's actions read when a tap runs them.
+  /// `actionReads` adds the node's actions it accepts, read when a tap runs them.
   func references(
-    where isTarget: (Int) -> Bool, includingReadsWhenRun: Bool = false,
+    where isTarget: (Int) -> Bool, actionReads: (ParsedAction) -> Bool = { _ in false },
     countingScrollExtents: Bool = true
   ) -> Bool {
     func matches(_ word: UInt32) -> Bool {
@@ -886,11 +886,7 @@ extension ParsedNode {
       return true
     }
     if let marqueeVelocityWord, matches(marqueeVelocityWord) { return true }
-    if includingReadsWhenRun,
-      actions.values.joined().contains(where: { $0.reads(where: isTarget) })
-    {
-      return true
-    }
+    if actions.values.joined().contains(where: actionReads) { return true }
     if let collapsiblePriorityWord, matches(collapsiblePriorityWord) { return true }
     if let text,
       matches(text.sizeWord) || matches(text.weightWord)
@@ -940,8 +936,7 @@ extension ParsedNode {
     }
     return children.contains {
       $0.references(
-        where: isTarget, includingReadsWhenRun: includingReadsWhenRun,
-        countingScrollExtents: countingScrollExtents)
+        where: isTarget, actionReads: actionReads, countingScrollExtents: countingScrollExtents)
     }
   }
 }

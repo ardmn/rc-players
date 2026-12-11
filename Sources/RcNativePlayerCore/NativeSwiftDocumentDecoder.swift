@@ -3168,14 +3168,18 @@ enum NativeSwiftDocumentDecoder {
     func references(where isTarget: (Int) -> Bool, in words: [UInt32]) -> Bool {
       words.contains { NativeSwiftFloatExpression.referenceID($0).map(isTarget) ?? false }
     }
+    func actionReads(_ action: ParsedAction, where isTarget: (Int) -> Bool) -> Bool {
+      action.readsNumber(
+        where: isTarget, floatExpressions: floatExpressions, integerExpressions: integerExpressions)
+    }
     // Actions, handler conditions and functions read when a tap or an event runs them, so they
     // count for a value read on demand (a scroll's extents), not for a clock that needs frames.
     func readWhenRun(where isTarget: (Int) -> Bool) -> Bool {
       eventHandlers.contains { handler in
         references(where: isTarget, in: handler.condition ?? [])
-          || handler.actions.contains { $0.reads(where: isTarget) }
+          || handler.actions.contains { actionReads($0, where: isTarget) }
       }
-        || runActions.contains { $0.actions.contains { $0.reads(where: isTarget) } }
+        || runActions.contains { $0.actions.contains { actionReads($0, where: isTarget) } }
         || functions.values.contains { function in
           function.expressions.contains { references(where: isTarget, in: $0.words) }
             || function.commands.contains { references(where: isTarget, in: $0.words) }
@@ -3186,7 +3190,8 @@ enum NativeSwiftDocumentDecoder {
       countingScrollExtents: Bool = true
     ) -> Bool {
       if root.references(
-        where: isTarget, includingReadsWhenRun: includingReadsWhenRun,
+        where: isTarget,
+        actionReads: { includingReadsWhenRun && actionReads($0, where: isTarget) },
         countingScrollExtents: countingScrollExtents)
       {
         return true

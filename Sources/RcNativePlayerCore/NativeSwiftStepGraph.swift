@@ -386,10 +386,18 @@ extension ParsedAction {
     }
   }
 
-  /// Whether running this action reads a variable `isTarget` accepts.
-  func reads(where isTarget: (Int) -> Bool) -> Bool {
+  /// Whether running this action reads a number `isTarget` accepts: an expression's operands, not
+  /// the expression's own id. A copied text is read from the texts, which hold no number.
+  func readsNumber(
+    where isTarget: (Int) -> Bool, floatExpressions: [Int: ParsedFloatExpression],
+    integerExpressions: [Int: ParsedIntegerExpression]
+  ) -> Bool {
+    if case .textValue = self { return false }
+
     var readsATarget = false
-    forEachInputID { readsATarget = readsATarget || isTarget($0) }
+    forEachInputID(floatExpressions: floatExpressions, integerExpressions: integerExpressions) {
+      readsATarget = readsATarget || isTarget($0)
+    }
     return readsATarget
   }
 }
