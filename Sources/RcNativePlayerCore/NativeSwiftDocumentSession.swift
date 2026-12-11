@@ -351,7 +351,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     let frame = try resolveFrame(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
       kind: kind)
-    if kind == .frame {
+    if kind.isANewFrame {
       advanceImpulses(values: state.walk.tables.floats, timeSeconds: timeSeconds)
     }
     let effects = kind.producesEffects ? try frame.runActionEffects + frameEffects() : nil

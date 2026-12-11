@@ -26,6 +26,9 @@ extension NativeSwiftDocumentSession {
     /// Whether `RUN_ACTION` runs, once a walk, from the values before its first run.
     var runsActions: Bool { self == .frame || self == .repeatedFrame || self == .paint }
     var producesEffects: Bool { self == .frame }
+    /// Whether it is a new frame's walk, which advances the impulses and takes the particles' step
+    /// for a frame.
+    var isANewFrame: Bool { self == .frame }
     var advancesParticles: Bool { self == .frame || self == .probe }
     var resolvesAnimatedValues: Bool {
       switch self {
@@ -111,7 +114,7 @@ extension NativeSwiftDocumentSession {
       !document.componentValues.isEmpty && publishComponentValues(measuredComponents)
     let particlesMoved =
       kind.advancesParticles
-      && advanceParticles(timeSeconds: state.frameTimeSeconds, byAFrame: kind == .frame)
+      && advanceParticles(timeSeconds: state.frameTimeSeconds, byAFrame: kind.isANewFrame)
     return componentValueMoved || particlesMoved
       ? try rewalk(from: start, kind: kind) : firstWalkEffects
   }
