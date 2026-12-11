@@ -25,7 +25,7 @@ import Testing
     try ResolutionTestDocument.session { document in
       document.floatConstant(targetID, valueBeforeTheRun)
       document.root { _ in }
-    }.state.walk
+    }.liveState.walk
   }
 
   /// The walk's frame actions for one `RUN_ACTION`.

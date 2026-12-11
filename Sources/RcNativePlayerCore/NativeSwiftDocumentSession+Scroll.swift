@@ -10,8 +10,8 @@ extension NativeSwiftDocumentSession {
     // A host or action write holds over the layout's value, as AndroidX `overrideFloat` does.
     return NativeSwiftScrollExtents.writes(
       of: document.scrollsWithExtents, measurement: measurement,
-      currentFloats: state.walk.tables.floats,
-      overriddenIDs: state.walk.writtenFloatIDs)
+      currentFloats: liveState.walk.tables.floats,
+      overriddenIDs: liveState.walk.writtenFloatIDs)
   }
 
   /// Loads what a host's layout measured of its scrolls, for a host that refines frames on a copy
@@ -35,7 +35,7 @@ extension NativeSwiftDocumentSession {
   public func catchScroll(componentID: Int, timeSeconds: TimeInterval) -> Float? {
     stateLock.lock()
     defer { stateLock.unlock() }
-    var settles = state.walk.scrollSettles
+    var settles = liveState.walk.scrollSettles
     guard timeSeconds.isFinite,
       let positionID = document.nodes[componentID]?.scrollTouchExpression?.positionID,
       let caughtPosition = settles.catchSettle(
@@ -69,7 +69,7 @@ extension NativeSwiftDocumentSession {
     else { return false }
 
     // A release ends the scroll's earlier settle even when it starts none, as `touchDown` would.
-    var endedSettles = state.walk.scrollSettles
+    var endedSettles = liveState.walk.scrollSettles
     endedSettles.end(of: touchExpression.positionID)
     let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
     writeAsHost(.scroll(settles: endedSettles, positions: layoutWrites))
@@ -80,13 +80,13 @@ extension NativeSwiftDocumentSession {
         timeSeconds: timeSeconds, wallClock: wallClock,
         measuredComponents: history.frame?.measuredComponents ?? [:],
         kind: .values(animated: false))
-      return state.walk.tables.floats
+      return liveState.walk.tables.floats
     }
     let settle = touchExpression.settle(
       releasedWith: sample, values: releasedValues, at: timeSeconds)
     guard let settle else { return false }
 
-    var settles = state.walk.scrollSettles
+    var settles = liveState.walk.scrollSettles
     settles.start(settle: settle, of: touchExpression.positionID)
     writeAsHost(.scroll(settles: settles, positions: [:]))
     return true
@@ -95,9 +95,9 @@ extension NativeSwiftDocumentSession {
   /// Moves every settling scroll to where its curve is at `timeSeconds` (`TouchExpression.apply`);
   /// the frame is stale when a position or a settle moved.
   func advanceScrollSettles(to timeSeconds: TimeInterval) {
-    guard state.walk.scrollSettles.isSettling, timeSeconds.isFinite else { return }
+    guard liveState.walk.scrollSettles.isSettling, timeSeconds.isFinite else { return }
 
-    var settles = state.walk.scrollSettles
+    var settles = liveState.walk.scrollSettles
     let positions = settles.advance(to: timeSeconds, resolveRangeBound: valueWithoutFrame)
     writeAsHost(.scroll(settles: settles, positions: positions))
   }
@@ -107,11 +107,11 @@ extension NativeSwiftDocumentSession {
   func valueWithoutFrame(of unresolved: UInt32) -> Float? {
     switch NativeSwiftFloatExpression.referenceID(unresolved) {
     case .some(let variableID)
-    where state.walk.overriddenFloats.contains(variableID)
-      || state.walk.writtenFloatIDs.contains(variableID):
-      state.walk.tables.floats[variableID]
+    where liveState.walk.overriddenFloats.contains(variableID)
+      || liveState.walk.writtenFloatIDs.contains(variableID):
+      liveState.walk.tables.floats[variableID]
     case .some(let variableID) where document.floatExpressions[variableID] != nil: nil
-    case .some(let variableID): state.walk.tables.floats[variableID]
+    case .some(let variableID): liveState.walk.tables.floats[variableID]
     case .none: Float(bitPattern: unresolved)
     }
   }

@@ -31,13 +31,13 @@ extension NativeSwiftDocumentSession {
     guard x.isFinite, y.isFinite, !document.clickAreas.isEmpty else { return nil }
     var events: [NativeSwiftEvent] = []
     for area in document.clickAreas {
-      let left = NativeSwiftFloatExpression.resolve(area.left, values: state.walk.tables.floats)
-      let top = NativeSwiftFloatExpression.resolve(area.top, values: state.walk.tables.floats)
-      let right = NativeSwiftFloatExpression.resolve(area.right, values: state.walk.tables.floats)
-      let bottom = NativeSwiftFloatExpression.resolve(area.bottom, values: state.walk.tables.floats)
+      let left = NativeSwiftFloatExpression.resolve(area.left, values: liveState.walk.tables.floats)
+      let top = NativeSwiftFloatExpression.resolve(area.top, values: liveState.walk.tables.floats)
+      let right = NativeSwiftFloatExpression.resolve(area.right, values: liveState.walk.tables.floats)
+      let bottom = NativeSwiftFloatExpression.resolve(area.bottom, values: liveState.walk.tables.floats)
       if x >= left && x < right && y >= top && y < bottom {
         events.append(
-          .actionWithMetadata(id: area.id, metadata: state.walk.tables.texts[area.metadataID] ?? "")
+          .actionWithMetadata(id: area.id, metadata: liveState.walk.tables.texts[area.metadataID] ?? "")
         )
       }
     }
@@ -83,7 +83,7 @@ extension NativeSwiftDocumentSession {
       if wroteData { try reapplyResolutionSteps() }
       if let condition = handler.condition {
         let result = try NativeSwiftFloatExpression.evaluate(
-          condition, values: state.walk.tables.floats, opcode: NativeSwiftWireOpcode.eventAction,
+          condition, values: liveState.walk.tables.floats, opcode: NativeSwiftWireOpcode.eventAction,
           offset: handler.offset)
         guard result != 0 else { continue }
       }
@@ -116,7 +116,7 @@ extension NativeSwiftDocumentSession {
   /// animations ease). A tone is returned unsynthesised, for its frame to synthesise once accepted.
   func run(_ actions: [ParsedAction], in mode: CallMode) throws -> [FrameEffect] {
     func store(_ write: ValueWrite) {
-      if mode.writesAsHost { writeAsHost(write) } else { apply(write, to: &state) }
+      if mode.writesAsHost { writeAsHost(write) } else { apply(write, to: &liveState) }
     }
     var effects: [FrameEffect] = []
     for action in actions where mode.producesEffects || !action.isEffect {
@@ -125,7 +125,7 @@ extension NativeSwiftDocumentSession {
         if let expression = document.integerExpressions[expressionID] {
           let integer = try evaluateInteger(expression)
           store(.actionInteger(integer, at: targetID))
-        } else if let integer = state.walk.tables.integers[expressionID] {
+        } else if let integer = liveState.walk.tables.integers[expressionID] {
           store(.actionInteger(integer, at: targetID))
         }
       case .floatExpression(let targetID, let expressionID):
@@ -140,7 +140,7 @@ extension NativeSwiftDocumentSession {
       case .integerValue(let targetID, let value):
         store(.actionInteger(value, at: targetID))
       case .floatValue(let targetID, let value):
-        let resolved = NativeSwiftFloatExpression.resolve(value, values: state.walk.tables.floats)
+        let resolved = NativeSwiftFloatExpression.resolve(value, values: liveState.walk.tables.floats)
         if resolved.isFinite { store(.actionFloat(resolved, at: targetID)) }
       case .textValue(let targetID, let textID):
         if let text = currentText(textID) {
@@ -159,21 +159,21 @@ extension NativeSwiftDocumentSession {
           case .data(let soundData): effects.append(.event(.playSound(id: id, data: soundData)))
           case .expression(let parameters):
             if let tone = NativeSwiftToneSynthesizer.tone(
-              parameters: parameters, values: state.walk.tables.floats)
+              parameters: parameters, values: liveState.walk.tables.floats)
             {
               effects.append(.tone(soundID: id, tone))
             }
           }
         }
       case .named(let action):
-        guard let name = state.walk.tables.texts[action.nameTextID] else { continue }
+        guard let name = liveState.walk.tables.texts[action.nameTextID] else { continue }
         let value: NativeSwiftActionValue
         switch action.valueType {
         case NativeSwiftHostActionValueType.none: value = .none
         case NativeSwiftHostActionValueType.float:
-          value = .float(state.walk.tables.floats[action.valueID] ?? 0)
+          value = .float(liveState.walk.tables.floats[action.valueID] ?? 0)
         case NativeSwiftHostActionValueType.integer:
-          value = .integer(state.walk.tables.integers[action.valueID] ?? 0)
+          value = .integer(liveState.walk.tables.integers[action.valueID] ?? 0)
         case NativeSwiftHostActionValueType.string: value = .text(currentText(action.valueID) ?? "")
         default: continue
         }
@@ -189,7 +189,7 @@ extension NativeSwiftDocumentSession {
     for operation in textOperationsInDependencyOrder(computing: id) {
       applyTextOperation(operation)
     }
-    return state.walk.tables.texts[id]
+    return liveState.walk.tables.texts[id]
   }
 
   /// The text operation that computes `textID`, preceded by the ones computing each text it reads,
@@ -197,7 +197,7 @@ extension NativeSwiftDocumentSession {
   /// An iterative post-order walk, O(the texts `textID` depends on).
   private func textOperationsInDependencyOrder(computing textID: Int) -> [ParsedTextOperation] {
     func producer(of id: Int) -> ParsedTextOperation? {
-      state.walk.textOverrides[id] == nil ? document.textProducers[id] : nil
+      liveState.walk.textOverrides[id] == nil ? document.textProducers[id] : nil
     }
     var order: [ParsedTextOperation] = []
     var visited: Set<Int> = []

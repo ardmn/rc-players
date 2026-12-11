@@ -21,38 +21,38 @@ extension NativeSwiftDocumentSession {
       let variableID = variable.id
       switch variable.type {
       case NativeSwiftNamedVariableType.int:
-        if state.walk.writtenIntegerAndTextIDs.contains(variableID)
-          || state.walk.writtenFloatIDs.contains(variableID),
-          let integer = state.walk.tables.integers[variableID]
+        if liveState.walk.writtenIntegerAndTextIDs.contains(variableID)
+          || liveState.walk.writtenFloatIDs.contains(variableID),
+          let integer = liveState.walk.tables.integers[variableID]
         {
           let carriedFloat =
-            state.walk.writtenFloatIDs.contains(variableID)
-            ? state.walk.tables.floats[variableID] : nil
+            liveState.walk.writtenFloatIDs.contains(variableID)
+            ? liveState.walk.tables.floats[variableID] : nil
           written.append((name, .integer(integer, float: carriedFloat)))
         }
       case NativeSwiftNamedVariableType.float:
-        if state.walk.writtenFloatIDs.contains(variableID),
-          let float = state.walk.tables.floats[variableID]
+        if liveState.walk.writtenFloatIDs.contains(variableID),
+          let float = liveState.walk.tables.floats[variableID]
         {
           written.append((name, .float(float)))
         }
       case NativeSwiftNamedVariableType.string:
-        if state.walk.writtenIntegerAndTextIDs.contains(variableID),
-          let text = state.walk.tables.texts[variableID]
+        if liveState.walk.writtenIntegerAndTextIDs.contains(variableID),
+          let text = liveState.walk.tables.texts[variableID]
         {
           written.append((name, .text(text)))
         }
       case NativeSwiftNamedVariableType.color:
         // Only a host writes a colour by name; the document's own are restored by its bytes.
-        if state.walk.hostSetColors.contains(variableID),
-          let argb = state.walk.tables.colors[variableID]
+        if liveState.walk.hostSetColors.contains(variableID),
+          let argb = liveState.walk.tables.colors[variableID]
         {
           written.append((name, .color(argb)))
         }
       case NativeSwiftNamedVariableType.long:
-        if let long = state.walk.longOverrides[variableID] { written.append((name, .long(long))) }
+        if let long = liveState.walk.longOverrides[variableID] { written.append((name, .long(long))) }
       case NativeSwiftNamedVariableType.floatArray:
-        if let array = state.walk.floatArrayOverrides[variableID] {
+        if let array = liveState.walk.floatArrayOverrides[variableID] {
           written.append((name, .floatArray(array)))
         }
       default:

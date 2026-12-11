@@ -307,7 +307,7 @@ extension NativeSwiftDocumentSession {
     func withParticles(_ particleVariableIDs: [Int], from tables: ValueTables) -> Self {
       var walk = self
       for variableID in particleVariableIDs {
-        TableValues(of: variableID, in: tables).store(at: variableID, in: &walk.tables)
+        ValuesAtID(variableID, in: tables).store(at: variableID, in: &walk.tables)
       }
       return walk
     }
@@ -318,7 +318,7 @@ extension NativeSwiftDocumentSession {
       var records: [Bool] = []
       state.forEachRecord { records.append($0.contains(valueID)) }
       return Slice(
-        values: TableValues(of: valueID, in: tables), textOverride: textOverrides[valueID],
+        values: ValuesAtID(valueID, in: tables), textOverride: textOverrides[valueID],
         longOverride: longOverrides[valueID], floatArrayOverride: floatArrayOverrides[valueID],
         records: records)
     }
@@ -352,7 +352,7 @@ extension NativeSwiftDocumentSession {
 
     /// What a walk state holds at one id: its values, overrides and membership of each record.
     struct Slice {
-      let values: TableValues
+      let values: ValuesAtID
       let textOverride: String?
       let longOverride: Int64?
       let floatArrayOverride: [Float]?
@@ -373,22 +373,22 @@ extension NativeSwiftDocumentSession {
 
     private let targets: [Target]
 
-    /// What the targets of `actions` in `state` hold now.
-    init(of actions: [ParsedAction], in state: WalkState) {
+    /// What the targets of `actions` in `walk` hold now.
+    init(of actions: [ParsedAction], in walk: WalkState) {
       targets = actions.compactMap(\.output).map { output in
         Target(
-          valueID: output.valueID, slice: state.slice(at: output.valueID),
-          scrollSettle: state.scrollSettles[output.valueID])
+          valueID: output.valueID, slice: walk.slice(at: output.valueID),
+          scrollSettle: walk.scrollSettles[output.valueID])
       }
     }
 
-    /// Gives `state` back the captured slices and its targets' settles; another id's settle stays
+    /// Gives `walk` back the captured slices and its targets' settles; another id's settle stays
     /// as it is, as only another writer ended it.
-    func restore(into state: inout WalkState) {
+    func restore(into walk: inout WalkState) {
       for target in targets {
-        state.store(target.slice, at: target.valueID)
-        if state.scrollSettles[target.valueID] != target.scrollSettle {
-          state.scrollSettles[target.valueID] = target.scrollSettle
+        walk.store(target.slice, at: target.valueID)
+        if walk.scrollSettles[target.valueID] != target.scrollSettle {
+          walk.scrollSettles[target.valueID] = target.scrollSettle
         }
       }
     }
@@ -411,14 +411,14 @@ extension NativeSwiftDocumentSession {
   }
 
   /// What one id holds in each of the session's value tables.
-  struct TableValues: Equatable {
+  struct ValuesAtID: Equatable {
     let float: Float?
     let integer: Int?
     let color: UInt32?
     let text: String?
     let matrix: [Float]?
 
-    init(of valueID: Int, in tables: ValueTables) {
+    init(_ valueID: Int, in tables: ValueTables) {
       float = tables.floats[valueID]
       integer = tables.integers[valueID]
       color = tables.colors[valueID]

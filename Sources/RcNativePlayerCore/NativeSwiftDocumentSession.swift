@@ -12,7 +12,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// What a host may write by name. Immutable, like `document`, so it needs no lock.
   public let namedVariableDeclarations: NativeSwiftNamedVariableDeclarations
   /// Everything a frame reads and writes and the session keeps between frames.
-  var state: FrameState
+  var liveState: FrameState
   /// The document's values as it opened, which a host write reads.
   let constants: DocumentConstants
   /// How many host writes the history logs between frames before applying them to a repeat start
@@ -45,7 +45,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         }),
       recordedFloats: floats, recordedIntegers: integers, texts: document.texts,
       colors: document.colors)
-    state = FrameState(
+    liveState = FrameState(
       walk: WalkState(
         tables: ValueTables(
           floats: floats, integers: integers, colors: document.colors,
@@ -172,7 +172,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     namedVariableDeclarations = other.namedVariableDeclarations
     constants = other.constants
     hostWriteLogLimit = other.hostWriteLogLimit
-    state = other.state
+    liveState = other.liveState
     history = other.history
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
   }
@@ -181,7 +181,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// its walk, and no transaction's body sets `pendingFrameEffects` but by publishing, its last
   /// step.
   private struct Checkpoint {
-    let state: FrameState
+    let liveState: FrameState
     let history: AcceptedFrameHistory
   }
 
@@ -195,11 +195,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// What the session holds now, for `transaction` to give back.
   private func checkpoint() -> Checkpoint {
-    Checkpoint(state: state, history: history)
+    Checkpoint(liveState: liveState, history: history)
   }
 
   private func rollBack(to saved: Checkpoint) {
-    (state, history) = (saved.state, saved.history)
+    (liveState, history) = (saved.liveState, saved.history)
   }
 
   /// `body`'s result, with the session given back what it holds now as `rollback` says.
@@ -264,8 +264,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// Seconds since the first paint; the first snapshot latches it.
   private func marqueeElapsedSeconds(at timeSeconds: TimeInterval) -> TimeInterval {
-    if state.firstPaintSeconds == nil { state.firstPaintSeconds = timeSeconds }
-    return max(timeSeconds - (state.firstPaintSeconds ?? timeSeconds), 0)
+    if liveState.firstPaintSeconds == nil { liveState.firstPaintSeconds = timeSeconds }
+    return max(timeSeconds - (liveState.firstPaintSeconds ?? timeSeconds), 0)
   }
 
   /// Whether a component's change of visibility plays its custom visibility animation — the
@@ -275,7 +275,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   public func setVisibilityAnimationsEnabled(_ enabled: Bool) {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard state.visibilityTracker.animationsEnabled != enabled else { return }
+    guard liveState.visibilityTracker.animationsEnabled != enabled else { return }
     writeAsHost(.visibilityAnimations(enabled: enabled))
   }
 
@@ -316,7 +316,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
       // its start with the host's writes since.
       let repeatStart = repeatStart(at: timeSeconds, wallClock: wallClock)
-      if let repeatStart { state = repeatStart }
+      if let repeatStart { liveState = repeatStart }
       let (frame, effects) = try acceptableFrame(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
         kind: repeatStart == nil ? .frame : .repeatedFrame)
@@ -352,12 +352,12 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
       kind: kind)
     if kind.isANewFrame {
-      advanceImpulses(values: state.walk.tables.floats, timeSeconds: timeSeconds)
+      advanceImpulses(values: liveState.walk.tables.floats, timeSeconds: timeSeconds)
     }
     let effects = kind.producesEffects ? try frame.runActionEffects + frameEffects() : nil
     let snapshot = try builtSnapshot(timeSeconds: timeSeconds)
     let accepted = AcceptedFrame(
-      startWalk: frame.start, end: state, particleVariableIDs: particleVariableIDs,
+      startWalk: frame.start, end: liveState, particleVariableIDs: particleVariableIDs,
       measuredComponents: measuredComponents, snapshot: snapshot,
       isStill: canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock))
     // Synthesised last, once nothing can refuse the frame: once per accepted frame.
@@ -376,8 +376,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// The public snapshot of the frame resolved at `timeSeconds`.
   private func builtSnapshot(timeSeconds: TimeInterval) throws -> NativeSwiftDocumentSnapshot {
-    let values = state.walk.tables.floats
-    let resolvedColors = state.walk.tables.colors
+    let values = liveState.walk.tables.floats
+    let resolvedColors = liveState.walk.tables.colors
     // Resolved ahead of the snapshot's other fields: resolving advances the visibility transitions,
     // and whether one is still playing decides `needsContinuousFrames`.
     let root = try resolve(
@@ -392,18 +392,18 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       images: document.imageSnapshots,
       clickAreas: document.clickAreas.map { area in
         NativeSwiftClickAreaSnapshot(
-          id: area.id, contentDescription: state.walk.tables.texts[area.contentDescriptionID],
+          id: area.id, contentDescription: liveState.walk.tables.texts[area.contentDescriptionID],
           left: NativeSwiftFloatExpression.resolve(area.left, values: values),
           top: NativeSwiftFloatExpression.resolve(area.top, values: values),
           right: NativeSwiftFloatExpression.resolve(area.right, values: values),
           bottom: NativeSwiftFloatExpression.resolve(area.bottom, values: values),
-          metadata: state.walk.tables.texts[area.metadataID])
+          metadata: liveState.walk.tables.texts[area.metadataID])
       },
       needsContinuousFrames: document.needsContinuousFrames || document.hasParticleLoop
-        || state.particleCompareFired || state.visibilityTracker.hasActiveTransition
-        || state.walk.scrollSettles.isSettling
-        || state.floatAnimationRuntimes.contains {
-          !state.walk.overriddenFloats.contains($0.key)
+        || liveState.particleCompareFired || liveState.visibilityTracker.hasActiveTransition
+        || liveState.walk.scrollSettles.isSettling
+        || liveState.floatAnimationRuntimes.contains {
+          !liveState.walk.overriddenFloats.contains($0.key)
             && $0.value.isAnimating(at: Float(timeSeconds))
         },
       needsWallClockRefresh: document.needsWallClockRefresh || measuresFromNowForAMissingArgument,
@@ -415,9 +415,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         NativeSwiftAccessibilitySnapshot(
           contentDescriptionID: $0.contentDescriptionID, role: $0.role, textID: $0.textID,
           stateDescriptionID: $0.stateDescriptionID, mode: $0.mode,
-          contentDescription: state.walk.tables.texts[$0.contentDescriptionID],
-          text: state.walk.tables.texts[$0.textID],
-          stateDescription: state.walk.tables.texts[$0.stateDescriptionID], isEnabled: $0.isEnabled,
+          contentDescription: liveState.walk.tables.texts[$0.contentDescriptionID],
+          text: liveState.walk.tables.texts[$0.textID],
+          stateDescription: liveState.walk.tables.texts[$0.stateDescriptionID], isEnabled: $0.isEnabled,
           isClickable: $0.isClickable)
       },
       impulses: document.impulses.map {
@@ -431,7 +431,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformancePathIDs: document.pathIDs, conformancePathTweenIDs: document.pathTweenIDs,
       conformanceShaderUniformNames: document.shaderUniformNames,
       conformanceConditionalTraces: document.conditionalTraces,
-      hostStrings: state.walk.hostTextIDs.compactMap { state.walk.tables.texts[$0] },
+      hostStrings: liveState.walk.hostTextIDs.compactMap { liveState.walk.tables.texts[$0] },
       componentPaintVersion: componentPaintSnapshotVersion)
   }
 
@@ -460,7 +460,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       result.reserveCapacity(nodes.count)
       for node in nodes {
         result[node.componentID] = try resolvedPaintCommands(
-          of: node, values: state.walk.tables.floats, colors: state.walk.tables.colors,
+          of: node, values: liveState.walk.tables.floats, colors: liveState.walk.tables.colors,
           movingFrameDraws: true)
       }
       return result
@@ -478,14 +478,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       let startAt = NativeSwiftFloatExpression.resolve(impulse.startAtWord, values: values)
       let duration = NativeSwiftFloatExpression.resolve(impulse.durationWord, values: values)
       if time < startAt {
-        state.impulsePhases[index] = .waiting
+        liveState.impulsePhases[index] = .waiting
       } else if time <= startAt + duration {
-        state.impulsePhases[index] =
-          state.impulseInitialPass[index, default: true] ? .initialize : .process
-        state.impulseInitialPass[index] = false
+        liveState.impulsePhases[index] =
+          liveState.impulseInitialPass[index, default: true] ? .initialize : .process
+        liveState.impulseInitialPass[index] = false
       } else {
-        state.impulsePhases[index] = .idle
-        state.impulseInitialPass[index] = true
+        liveState.impulsePhases[index] = .idle
+        liveState.impulseInitialPass[index] = true
       }
     }
   }
@@ -493,7 +493,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Whether a command drawn inside an impulse belongs to the impulse's phase at this frame.
   func impulseAllows(_ gate: ParsedImpulseGate?) -> Bool {
     guard let gate else { return true }
-    let phase = state.impulsePhases[gate.impulse] ?? .idle
+    let phase = liveState.impulsePhases[gate.impulse] ?? .idle
     if gate.segment == document.impulses[gate.impulse].processSegment { return phase == .process }
     return phase == .initialize
   }
@@ -504,7 +504,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       return seconds.isFinite && seconds >= 0 ? TimeInterval(seconds) : nil
     }
     for (index, impulse) in document.impulses.enumerated() {
-      switch state.impulsePhases[index] ?? .idle {
+      switch liveState.impulsePhases[index] ?? .idle {
       case .waiting:
         let startAt = NativeSwiftFloatExpression.resolve(impulse.startAtWord, values: values)
         requests.append(max(TimeInterval(startAt) - timeSeconds, 0))
@@ -525,7 +525,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     defer { stateLock.unlock() }
     try resolveUnlessResolved(at: timeSeconds)
     changingOutsideAFrame { advanceParticles(timeSeconds: timeSeconds, byAFrame: false) }
-    return state.particleSystems[id]?.snapshot
+    return liveState.particleSystems[id]?.snapshot
   }
 
   /// Advances retained particle systems to this frame and returns every decoded system in stable
@@ -538,7 +538,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     defer { stateLock.unlock() }
     try resolveUnlessResolved(at: timeSeconds)
     changingOutsideAFrame { advanceParticles(timeSeconds: timeSeconds, byAFrame: false) }
-    return document.particleDefinitions.compactMap { state.particleSystems[$0.id]?.snapshot }
+    return document.particleDefinitions.compactMap { liveState.particleSystems[$0.id]?.snapshot }
   }
 }
 
@@ -546,11 +546,11 @@ extension NativeSwiftDocumentSession {
   /// `beginFrame`'s text reset: each id written since the last frame gets back its override, else
   /// the document's text. A write copies only the written texts (`NativeSwiftTextTable`).
   func restoreTextsWrittenSinceFrameStart() {
-    for writtenTextID in state.walk.textIDsWrittenSinceFrameStart {
-      state.walk.tables.texts[writtenTextID] =
-        state.walk.textOverrides[writtenTextID] ?? document.texts[writtenTextID]
+    for writtenTextID in liveState.walk.textIDsWrittenSinceFrameStart {
+      liveState.walk.tables.texts[writtenTextID] =
+        liveState.walk.textOverrides[writtenTextID] ?? document.texts[writtenTextID]
     }
-    state.walk.textIDsWrittenSinceFrameStart.removeAll(keepingCapacity: true)
+    liveState.walk.textIDsWrittenSinceFrameStart.removeAll(keepingCapacity: true)
   }
 }
 

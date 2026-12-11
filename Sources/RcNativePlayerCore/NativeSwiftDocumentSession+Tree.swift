@@ -8,15 +8,15 @@ extension NativeSwiftDocumentSession {
     (!document.needsWallClockRefresh || wallClock == nil)
       && (wallClock == nil || document.timeAttributes.isEmpty)
       && !document.needsContinuousFrames
-      && !state.lastWalkMovedAValue
+      && !liveState.lastWalkMovedAValue
       && !document.hasMarquee
       && document.impulses.isEmpty
       && document.particleOperations.isEmpty
       && document.runActions.isEmpty
       && document.frameEffects.isEmpty
-      && !state.visibilityTracker.hasActiveTransition
-      && !state.floatAnimationRuntimes.contains {
-        !state.walk.overriddenFloats.contains($0.key)
+      && !liveState.visibilityTracker.hasActiveTransition
+      && !liveState.floatAnimationRuntimes.contains {
+        !liveState.walk.overriddenFloats.contains($0.key)
           && $0.value.isAnimating(at: Float(timeSeconds))
       }
   }
@@ -44,13 +44,13 @@ extension NativeSwiftDocumentSession {
         } ?? Float(bitPattern: source.weightWord)
       let weight = NativeSwiftTextSnapshot.fontWeight(resolvedWeight)
       text = NativeSwiftTextSnapshot(
-        value: state.walk.tables.texts[source.textID] ?? "",
+        value: liveState.walk.tables.texts[source.textID] ?? "",
         colorARGB: source.colorID.flatMap { resolvedColors[$0] } ?? source.colorARGB,
         size: size,
         style: source.style,
         weight: weight,
         familyID: source.familyID,
-        familyName: state.walk.tables.texts[source.familyID],
+        familyName: liveState.walk.tables.texts[source.familyID],
         alignment: source.alignment,
         overflow: source.overflow,
         maximumLines: source.maximumLines,
@@ -81,7 +81,7 @@ extension NativeSwiftDocumentSession {
 
     let custom: NativeSwiftCustomSnapshot?
     if let source = node.custom {
-      guard let config = state.walk.tables.texts[source.configID] else {
+      guard let config = liveState.walk.tables.texts[source.configID] else {
         throw NativeSwiftCoreError.malformed(
           offset: source.offset,
           reason: "Custom component \(node.componentID) has no config text")
@@ -97,7 +97,7 @@ extension NativeSwiftDocumentSession {
         switch property.dataType {
         case NativeSwiftCustomPropertyType.stringProperty:
           integerValue = property.valueBits
-          textValue = state.walk.tables.texts[property.valueBits]
+          textValue = liveState.walk.tables.texts[property.valueBits]
         case NativeSwiftCustomPropertyType.colorIDProperty:
           integerValue = Int(Int32(bitPattern: resolvedColors[property.valueBits] ?? 0))
           textValue = nil
@@ -120,7 +120,7 @@ extension NativeSwiftDocumentSession {
       ?? NativeSwiftVisibility.visible
     var visibilityTransition: NativeSwiftVisibilityTransitionSnapshot?
     if visibilityOverride == nil, node.visibilityID != nil,
-      let (timeline, transitionState) = state.visibilityTracker.observe(
+      let (timeline, transitionState) = liveState.visibilityTracker.observe(
         id: node.componentID, visibility: visibility, spec: node.animationSpec,
         specID: node.animationSpecID, timeSeconds: timeSeconds)
     {
@@ -133,9 +133,9 @@ extension NativeSwiftDocumentSession {
         functionID: functionID,
         function: document.functions[functionID].map {
           NativeSwiftVisibilityFunction(
-            function: $0, values: values, integers: state.walk.tables.integers,
+            function: $0, values: values, integers: liveState.walk.tables.integers,
             colors: resolvedColors,
-            texts: state.walk.tables.texts, matrices: document.matrixExpressions,
+            texts: liveState.walk.tables.texts, matrices: document.matrixExpressions,
             progress: transitionState.progress,
             componentID: node.componentID)
         })
@@ -173,9 +173,9 @@ extension NativeSwiftDocumentSession {
         NativeSwiftAccessibilitySnapshot(
           contentDescriptionID: $0.contentDescriptionID, role: $0.role, textID: $0.textID,
           stateDescriptionID: $0.stateDescriptionID, mode: $0.mode,
-          contentDescription: state.walk.tables.texts[$0.contentDescriptionID],
-          text: state.walk.tables.texts[$0.textID],
-          stateDescription: state.walk.tables.texts[$0.stateDescriptionID], isEnabled: $0.isEnabled,
+          contentDescription: liveState.walk.tables.texts[$0.contentDescriptionID],
+          text: liveState.walk.tables.texts[$0.textID],
+          stateDescription: liveState.walk.tables.texts[$0.stateDescriptionID], isEnabled: $0.isEnabled,
           isClickable: $0.isClickable)
       },
       // A state layout takes the active child's size whatever the document asks for, matching the
@@ -306,7 +306,7 @@ extension NativeSwiftDocumentSession {
     for index in node.commands.indices where impulseAllows(node.commands[index].impulseGate) {
       if let ordinal = node.commands[index].drawStepOrdinal,
         let resolved = movingFrameDraws
-          ? state.frameDraws[ordinal].take() : state.frameDraws[ordinal]
+          ? liveState.frameDraws[ordinal].take() : liveState.frameDraws[ordinal]
       {
         commands.append(try resolved.get())
       } else {
@@ -325,8 +325,8 @@ extension NativeSwiftDocumentSession {
   ) throws -> NativeSwiftDrawCommandSnapshot {
     let fixedPaint = try fixedPaint(ofCommand: commandIndex, of: node)?.get()
     return try node.commands[commandIndex].resolve(
-      values: values, integers: state.walk.tables.integers, colors: resolvedColors,
-      texts: state.walk.tables.texts,
+      values: values, integers: liveState.walk.tables.integers, colors: resolvedColors,
+      texts: liveState.walk.tables.texts,
       matrices: document.matrixExpressions, fixedPaint: fixedPaint)
   }
 
@@ -339,7 +339,7 @@ extension NativeSwiftDocumentSession {
     guard node.commands[commandIndex].drawStepOrdinal != nil,
       let ordinal = node.commands[commandIndex].paintDataOrdinal
     else { return nil }
-    return state.framePaints[ordinal]
+    return liveState.framePaints[ordinal]
   }
 
   /// A component's `LayoutComputeOperation` with the frame's values and lists its body reads, so a
@@ -368,7 +368,7 @@ extension NativeSwiftDocumentSession {
     // player.
     let dynamicListIDs = listIDs.filter {
       document.dynamicFloatLists[$0] != nil && document.floatLists[$0] == nil
-        && state.walk.floatArrayOverrides[$0] == nil
+        && liveState.walk.floatArrayOverrides[$0] == nil
     }
     return NativeSwiftLayoutComputeSnapshot(
       type: compute.type, boundsID: compute.boundsID, animateChanges: compute.animateChanges,
@@ -483,7 +483,7 @@ extension NativeSwiftDocumentSession {
   ) -> [NativeSwiftFontSetting] {
     var settings: [NativeSwiftFontSetting] = []
     for (tagID, word) in zip(source.fontSettingTagIDs, source.fontSettingValueWords) {
-      guard let tag = state.walk.tables.texts[tagID], !tag.isEmpty else { continue }
+      guard let tag = liveState.walk.tables.texts[tagID], !tag.isEmpty else { continue }
       let value = NativeSwiftFloatExpression.resolve(word, values: values)
       if value.isFinite { settings.append(NativeSwiftFontSetting(tag: tag, value: value)) }
     }
@@ -516,7 +516,7 @@ extension NativeSwiftDocumentSession {
     // never assigns, and expects all three GONE while their unmodified ancestors stay VISIBLE.
     // Defaulting to visible instead looks safer and is wrong; a component whose visibility nobody
     // has decided is hidden, not shown.
-    let storedVisibility = state.walk.tables.integers[id] ?? NativeSwiftVisibility.gone
+    let storedVisibility = liveState.walk.tables.integers[id] ?? NativeSwiftVisibility.gone
     if storedVisibility >= NativeSwiftVisibility.overrideGone {
       if storedVisibility & NativeSwiftVisibility.overrideVisible
         == NativeSwiftVisibility.overrideVisible
@@ -605,7 +605,7 @@ extension NativeSwiftDocumentSession {
     if let text = node.text {
       if type == NativeSwiftComponentValueType.width {
         intrinsic =
-          Float(state.walk.tables.texts[text.textID]?.count ?? 0) * float(text.sizeWord) * 0.6
+          Float(liveState.walk.tables.texts[text.textID]?.count ?? 0) * float(text.sizeWord) * 0.6
       } else {
         intrinsic = float(text.sizeWord) * 1.2
       }

@@ -39,7 +39,7 @@ import Testing
   /// which holds whether the resolution is stale.
   static func frameFields(of session: NativeSwiftDocumentSession) -> [String: String] {
     let freshness = fieldDescriptions(of: session.history.freshness)
-    return fieldDescriptions(of: session.state).merging(
+    return fieldDescriptions(of: session.liveState).merging(
       freshness.map { ("history.freshness.\($0.key)", $0.value) }, uniquingKeysWith: { $1 })
   }
 
@@ -131,7 +131,7 @@ import Testing
   /// A slice records every id set of the walk state and every per-id override, so a field added
   /// to `WalkState` without being added to `Slice` fails here rather than escaping a restore.
   @Test func aSliceRecordsEveryIDSetAndOverrideOfTheWalkState() throws {
-    let walk = try Self.acceptedSession(.counter).state.walk
+    let walk = try Self.acceptedSession(.counter).liveState.walk
     let slice = walk.slice(at: Self.undeclaredValueID)
 
     let idSets = Self.fieldNames(of: walk, ofType: Set<Int>.self)
@@ -262,7 +262,7 @@ import Testing
 
     let repeatStart = try #require(
       session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
-    #expect(session.state.walk.tables.texts[Matrix.hostTextID] == Self.hostText)
+    #expect(session.liveState.walk.tables.texts[Matrix.hostTextID] == Self.hostText)
     #expect(repeatStart.walk.tables.texts[Matrix.hostTextID] == Self.hostText)
   }
 
@@ -281,7 +281,7 @@ import Testing
 
     let repeatStart = try #require(
       session.repeatStart(at: Matrix.laterSeconds, wallClock: Matrix.laterWallClock))
-    #expect(!session.state.walk.writtenFloatIDs.contains(Matrix.hostIntegerID))
+    #expect(!session.liveState.walk.writtenFloatIDs.contains(Matrix.hostIntegerID))
     #expect(!repeatStart.walk.writtenFloatIDs.contains(Matrix.hostIntegerID))
   }
 
@@ -352,12 +352,12 @@ import Testing
     if kind == .clear {
       #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
     }
-    let liveBefore = Self.fieldDescriptions(of: session.state)
+    let liveBefore = Self.fieldDescriptions(of: session.liveState)
     let repeatStartBefore = try Self.repeatStartFields(session)
 
     #expect(session.writeAsHost(try kind.write(on: session)))
 
-    let liveChanges = Self.changedFields(liveBefore, Self.fieldDescriptions(of: session.state))
+    let liveChanges = Self.changedFields(liveBefore, Self.fieldDescriptions(of: session.liveState))
     let repeatStartChanges = Self.changedFields(
       repeatStartBefore, try Self.repeatStartFields(session))
     #expect(!liveChanges.isEmpty)

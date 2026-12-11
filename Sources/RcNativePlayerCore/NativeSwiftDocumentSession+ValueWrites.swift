@@ -155,13 +155,13 @@ extension NativeSwiftDocumentSession {
   /// An integer expression's input: the integer, else an unclaimed system id's truncated float
   /// (system values load as floats only), else 0 (`RcPlayerState.integerVariable`).
   func integerVariable(_ id: Int) -> Int {
-    state.walk.tables.integers[id] ?? unclaimedSystemFloat(id).map(nativeSwiftIntegerView) ?? 0
+    liveState.walk.tables.integers[id] ?? unclaimedSystemFloat(id).map(nativeSwiftIntegerView) ?? 0
   }
 
   /// The float the player loaded at system id `id`, unless the document or a write claimed it.
   private func unclaimedSystemFloat(_ id: Int) -> Float? {
-    NativeSwiftSystemVariables.isSystem(id) && !state.walk.claimedSystemIDs.contains(id)
-      ? state.walk.tables.floats[id] : nil
+    NativeSwiftSystemVariables.isSystem(id) && !liveState.walk.claimedSystemIDs.contains(id)
+      ? liveState.walk.tables.floats[id] : nil
   }
 
   func evaluateInteger(_ expression: ParsedIntegerExpression) throws -> Int {
@@ -174,14 +174,14 @@ extension NativeSwiftDocumentSession {
   /// to 32 bits as the Kotlin player's `Long.toInt()` is; the others read the integer.
   func dataMapInteger(type: Int, valueID: Int) -> Int {
     guard type == NativeSwiftDataMapType.long else {
-      return state.walk.tables.integers[valueID] ?? 0
+      return liveState.walk.tables.integers[valueID] ?? 0
     }
     return Int(Int32(truncatingIfNeeded: long(valueID) ?? 0))
   }
 
   /// The long at `id`: a host's, over the document's `LongConstant`.
   func long(_ id: Int) -> Int64? {
-    state.walk.longOverrides[id] ?? document.longConstants[id]
+    liveState.walk.longOverrides[id] ?? document.longConstants[id]
   }
 
   /// Whether a `fromArgument` interval reads its argument as now — the host's long at it was
@@ -412,7 +412,7 @@ extension NativeSwiftDocumentSession {
   /// changed anything a frame reads.
   @discardableResult
   func writeAsHost(_ write: ValueWrite) -> Bool {
-    let changedAFrameInput = apply(write, to: &state)
+    let changedAFrameInput = apply(write, to: &liveState)
     if changedAFrameInput {
       history.freshness.invalidate(includingTheResolution: write.isReadByAWalk)
     }
