@@ -92,6 +92,7 @@
 
       try await waitUntil("the mirror shows the edit") { mirror.text == "edited" }
       #expect(editor.isFirstResponder)
+      #expect(editor.frame == (try #require(editor.superview)).bounds)
     }
 
     /// A refused frame leaves no trace: a document action that copied the refused text before the
