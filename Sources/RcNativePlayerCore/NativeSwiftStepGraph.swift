@@ -54,43 +54,6 @@ struct ParsedStepGraph {
     }
   }
 
-  /// The steps, in wire order, reading `seeds` directly or through outputs (animation targets too),
-  /// the later writers of their outputs, and the writer before a read of an id rewritten later.
-  /// O(steps + reads x writers per id).
-  func readerSteps(of seeds: Set<Int>) -> [Int] {
-    let targetReaders = animationTargetIDs.reduce(into: [Int: [Int]]()) { targetReaders, entry in
-      for targetID in entry.value { targetReaders[targetID, default: []].append(entry.key) }
-    }
-    var isIncluded = [Bool](repeating: false, count: inputIDs.count)
-    var reachedIDs = seeds
-    var pendingIDs = Array(seeds)
-    var pendingSteps: [Int] = []
-    repeat {
-      while let valueID = pendingIDs.popLast() {
-        for reader in readers[valueID, default: []] + targetReaders[valueID, default: []]
-        where !isIncluded[reader] {
-          pendingSteps.append(reader)
-        }
-      }
-      while let step = pendingSteps.popLast() {
-        guard !isIncluded[step] else { continue }
-        isIncluded[step] = true
-        for inputID in inputIDs[step] {
-          guard let idWriters = writers[inputID], let lastWriter = idWriters.last,
-            lastWriter > step,
-            let writerBefore = idWriters.last(where: { $0 < step })  // lint-ok: O(writers of an id)
-          else { continue }
-          pendingSteps.append(writerBefore)
-        }
-        for outputID in outputIDs[step] {
-          if reachedIDs.insert(outputID).inserted { pendingIDs.append(outputID) }
-          pendingSteps += writers[outputID, default: []].filter { $0 > step && !isIncluded[$0] }
-        }
-      }
-    } while !pendingIDs.isEmpty
-    return isIncluded.indices.filter { isIncluded[$0] }
-  }
-
   /// `seeds` and the outputs of every step reading an id in the result. O(ids + reads).
   func idsReached(from seeds: Set<Int>) -> Set<Int> {
     Self.closure(of: seeds) { valueID in

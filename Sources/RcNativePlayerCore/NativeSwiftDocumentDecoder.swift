@@ -3281,7 +3281,6 @@ enum NativeSwiftDocumentDecoder {
       floatExpressions: floatExpressions, integerExpressions: integerExpressions)
     let settleWalk = stepGraph.settleWalk()
     let paintReachedIDs = stepGraph.idsReached(from: componentValueIDs)
-    let componentValueReaders = stepGraph.readerSteps(of: componentValueIDs)
     var paintCandidates: [ParsedNode] = []
     // Which draw commands read a component-value binding is fixed by now; settle it once here
     // rather than on every frame. The walk is iterative: the tree is up to `maximumNestingDepth`
@@ -3381,8 +3380,8 @@ enum NativeSwiftDocumentDecoder {
       idsReadFromAWalksStart: stepGraph.idsReadFromAWalksStart(
         settleWalk: settleWalk, componentValueIDs: componentValueIDs),
       drawsInCanvases: drawsInCanvases, settleWalk: settleWalk,
-      componentValuesRetargetAnAnimation: componentValueReaders.contains {
-        stepGraph.animationTargetIDs[$0] != nil
+      componentValuesRetargetAnAnimation: stepGraph.animationTargetIDs.values.contains {
+        $0.contains(where: paintReachedIDs.contains)
       },
       paintDataStepCount: paintDataStepCount, drawStepCount: paintDataOrdinalByDraw.count,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
