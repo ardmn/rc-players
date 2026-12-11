@@ -154,13 +154,13 @@ import Testing
 
   /// A repeat starts from the accepted frame's start only at its time with its wall clock.
   @Test func aRepeatStartsOnlyAtTheAcceptedTimeAndWallClock() throws {
-    let history = try Self.acceptedSession(.counter).history
+    let session = try Self.acceptedSession(.counter)
 
-    let atTheInstant = history.startForRepeat(
+    let atTheInstant = session.repeatStart(
       at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock)
-    let atANewWallClock = history.startForRepeat(
+    let atANewWallClock = session.repeatStart(
       at: Matrix.acceptedSeconds, wallClock: Matrix.laterWallClock)
-    let atALaterTime = history.startForRepeat(
+    let atALaterTime = session.repeatStart(
       at: Matrix.laterSeconds, wallClock: Matrix.acceptedWallClock)
 
     #expect(atTheInstant != nil)
@@ -185,12 +185,12 @@ import Testing
     #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
     let frame = session.history.frame
     let repeatStart = try #require(
-      session.history.startForRepeat(
+      session.repeatStart(
         at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
     #expect(session.setFloat(Boundary.refusingFontSize, forID: Boundary.fontSizeID))
     let repeatStartBeforeTheFrame = Self.fieldDescriptions(
       of: try #require(
-        session.history.startForRepeat(
+        session.repeatStart(
           at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock)))
 
     #expect(throws: (any Error).self) {
@@ -198,7 +198,7 @@ import Testing
     }
 
     let repeatStartAfterTheFrame = try #require(
-      session.history.startForRepeat(
+      session.repeatStart(
         at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
     #expect(session.history.frame === frame)
     #expect(session.history.changed)
@@ -216,9 +216,25 @@ import Testing
 
     let frame = try #require(session.history.frame)
     let repeatStart = try #require(
-      session.history.startForRepeat(at: Matrix.laterSeconds, wallClock: Matrix.laterWallClock))
+      session.repeatStart(at: Matrix.laterSeconds, wallClock: Matrix.laterWallClock))
     #expect(!session.history.changed)
     #expect(Self.fieldDescriptions(of: repeatStart) == Self.fieldDescriptions(of: frame.start))
+  }
+
+  /// A host write made before the accepted frame is not replayed on its repeat: a particle
+  /// register the host wrote is where the frame's particle step left it.
+  @Test func aRepeatReplaysNoHostWriteFromBeforeTheAcceptedFrame() throws {
+    let session = try Self.acceptedSession(.particle)
+    #expect(session.setFloat(Boundary.hostParticleWrite, forID: Boundary.particlePositionID))
+    _ = try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
+    let frame = try #require(session.history.frame)
+
+    let repeatStart = try #require(
+      session.repeatStart(at: Matrix.laterSeconds, wallClock: Matrix.laterWallClock))
+
+    #expect(
+      repeatStart.walk.tables.floats[Boundary.particlePositionID]
+        == frame.start.walk.tables.floats[Boundary.particlePositionID])
   }
 
   // MARK: Host writes
@@ -276,7 +292,7 @@ import Testing
   static func repeatStartFields(_ session: NativeSwiftDocumentSession) throws -> [String: String] {
     fieldDescriptions(
       of: try #require(
-        session.history.startForRepeat(
+        session.repeatStart(
           at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock)))
   }
 

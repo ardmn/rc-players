@@ -24,7 +24,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   let recordedIntegers: [Int: Int]
   /// The frame the host shows, what a repeat of its instant starts from, and whether anything a
   /// frame reads changed since it.
-  // Exclusivity checks off as for `state`; `hostWrite`'s closure reaches only `state`.
+  // Exclusivity checks off as for `state`, under the same lock.
   @exclusivity(unchecked) var history = AcceptedFrameHistory()
   /// The `RUN_ACTION` state of the frame walk or paint pass running now; nil outside one, where
   /// `RUN_ACTION` does not run.
@@ -318,7 +318,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
     // its start with the host's writes since.
     let saved = savedBeforeTheWrites ?? (state, history)
-    let repeatStart = history.startForRepeat(at: timeSeconds, wallClock: wallClock)
+    let repeatStart = repeatStart(at: timeSeconds, wallClock: wallClock)
     do {
       if let repeatStart { state = repeatStart }
       let frame = try acceptableFrame(

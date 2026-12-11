@@ -87,27 +87,31 @@ extension NativeSwiftDocumentSession {
   struct AcceptedFrameHistory {
     /// The frame the host shows; only `publish` sets it.
     private(set) var frame: AcceptedFrame?
-    /// The state a repeat of `frame`'s instant starts from: its start with every host write since.
-    private var repeatStart: FrameState?
+    /// The host's writes since `frame`, which a repeat of its instant replays on its start.
+    private var hostWritesSinceFrame: [HostWrite] = []
     /// Whether anything a frame reads changed since `frame`; `publish` clears it.
     var changed = false
 
-    /// Runs a host's write on the repeat start, if there is one, so that a repeat of the accepted
-    /// instant shows it as the next frame would.
-    mutating func hostWrite(_ write: (inout FrameState) -> Void) {
-      guard var start = repeatStart else { return }
-
-      repeatStart = nil
-      write(&start)
-      repeatStart = start
+    /// Records a host's write for a repeat of the accepted instant to replay, so the repeat shows
+    /// it as the next frame would. Kept as data: a repeat (AppKit refining) is rare, writes are not.
+    mutating func hostWrite(_ write: HostWrite) {
+      if frame != nil { hostWritesSinceFrame.append(write) }
     }
 
     /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted
-    /// frame's instant; nil for a new frame.
-    func startForRepeat(at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?)
-      -> FrameState?
-    {
-      frame?.isAt(timeSeconds: timeSeconds, wallClock: wallClock) == true ? repeatStart : nil
+    /// frame's instant: the frame's start with the host's writes since, each through `apply`; nil
+    /// for a new frame.
+    func startForRepeat(
+      at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+      applying apply: (HostWrite, inout FrameState) -> Void
+    ) -> FrameState? {
+      guard let frame, frame.isAt(timeSeconds: timeSeconds, wallClock: wallClock) else {
+        return nil
+      }
+
+      var start = frame.start
+      for write in hostWritesSinceFrame { apply(write, &start) }
+      return start
     }
 
     /// The accepted frame's snapshot for a frame at `timeSeconds`, when nothing changed since it
@@ -128,7 +132,7 @@ extension NativeSwiftDocumentSession {
     /// Makes `frame` the accepted frame, which repeats start from, with nothing changed since.
     mutating func publish(_ frame: AcceptedFrame) {
       self.frame = frame
-      repeatStart = frame.start
+      hostWritesSinceFrame.removeAll()
       changed = false
     }
   }

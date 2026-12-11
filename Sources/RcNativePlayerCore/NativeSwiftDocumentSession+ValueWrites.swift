@@ -333,12 +333,18 @@ extension NativeSwiftDocumentSession {
     return true
   }
 
-  /// Applies `write` to the live state and to the state a repeat of the accepted instant starts
-  /// from, so the repeat shows it as the next frame would; returns what the live state's gave.
+  /// Applies `write` to the live state and records it for a repeat of the accepted instant, which
+  /// shows it as the next frame would; returns what the live state's gave.
   @discardableResult
   func writeAsHost(_ write: HostWrite) -> Bool {
     let applied = apply(write, to: &state)
-    history.hostWrite { apply(write, to: &$0) }
+    history.hostWrite(write)
     return applied
+  }
+
+  /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted
+  /// frame's instant; nil for a new frame.
+  func repeatStart(at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?) -> FrameState? {
+    history.startForRepeat(at: timeSeconds, wallClock: wallClock) { apply($0, to: &$1) }
   }
 }
