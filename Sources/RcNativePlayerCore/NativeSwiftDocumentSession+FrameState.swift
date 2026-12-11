@@ -31,6 +31,28 @@ extension NativeSwiftDocumentSession {
     /// them onto `start`.
     private(set) var valueIDsWrittenSince: Set<Int> = []
 
+    /// This frame's snapshot while nothing a frame reads changed since it: at its instant and
+    /// clock with every one of `bindings` at its size, or, while `stillAt`, at its measurements.
+    func reusableSnapshot(
+      timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+      measuredComponents: [Int: NativeSwiftMeasuredSize], bindings: [ParsedComponentValue],
+      stillAt: () -> Bool
+    ) -> NativeSwiftDocumentSnapshot? {
+      guard isCurrent else { return nil }
+
+      let showsItAgain =
+        if self.timeSeconds == timeSeconds, self.wallClock == wallClock {
+          bindings.allSatisfy { binding in
+            NativeSwiftDocumentSession.measuredSize(of: binding, in: measuredComponents)?.bitPattern
+              == NativeSwiftDocumentSession.measuredSize(of: binding, in: self.measuredComponents)?
+              .bitPattern
+          }
+        } else {
+          isStill && measuredComponents == self.measuredComponents && stillAt()
+        }
+      return showsItAgain ? snapshot : nil
+    }
+
     /// Records a change since this frame that wrote `valueIDs`.
     mutating func recordChange(writing valueIDs: some Sequence<Int> = EmptyCollection()) {
       isCurrent = false

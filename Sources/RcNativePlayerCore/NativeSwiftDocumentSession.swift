@@ -349,8 +349,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     if advanceScrollSettles(to: timeSeconds) {
       invalidateResolution()
     }
-    if let reused = reusableSnapshot(
-      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
+    // Called through the optional, so the reuse check copies no accepted frame.
+    if let reused = acceptedFrame?.reusableSnapshot(
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+      bindings: document.componentValues,
+      stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })
     {
       return reused
     }
@@ -360,27 +363,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
     publish(frame, of: candidate)
     return frame.snapshot
-  }
-
-  /// The accepted frame's snapshot while nothing a frame reads changed since it: at its instant
-  /// and clock with every binding at its size, or for a still document at the same measurements.
-  private func reusableSnapshot(
-    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-    measuredComponents: [Int: NativeSwiftMeasuredSize]
-  ) -> NativeSwiftDocumentSnapshot? {
-    guard let accepted = acceptedFrame, accepted.isCurrent else { return nil }
-
-    let showsItAgain =
-      if accepted.timeSeconds == timeSeconds, accepted.wallClock == wallClock {
-        document.componentValues.allSatisfy { binding in
-          Self.measuredSize(of: binding, in: measuredComponents)?.bitPattern
-            == Self.measuredSize(of: binding, in: accepted.measuredComponents)?.bitPattern
-        }
-      } else {
-        accepted.isStill && measuredComponents == accepted.measuredComponents
-          && canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
-      }
-    return showsItAgain ? accepted.snapshot : nil
   }
 
   /// This session's frame at `timeSeconds`, resolved, with its impulses, effects and snapshot.
