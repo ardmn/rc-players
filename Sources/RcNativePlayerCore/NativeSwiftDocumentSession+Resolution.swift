@@ -26,7 +26,7 @@ extension NativeSwiftDocumentSession {
   ) throws -> ResolvedFrame {
     let isFrame = pass == .frame
     // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
-    // its start with the host's changes since, so it steps nothing twice.
+    // its start with the host's changes since and its particles, so it steps nothing twice.
     let repeated = acceptedFrame.flatMap { isFrame && $0.timeSeconds == timeSeconds ? $0 : nil }
     frameTimeSeconds = timeSeconds
     frameWallClock = wallClock
@@ -34,7 +34,7 @@ extension NativeSwiftDocumentSession {
     resolvedFrameTime = nil
     if let repeated {
       let replayed = repeated.start.replaying(changesFrom: repeated.end, to: WalkState(of: self))
-      restore(replayed, keepingParticles: particleVariableValues())
+      restore(replayed, keepingParticles: repeated.particleValues)
     }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     if !document.componentValuesRetargetAnAnimation {
@@ -46,16 +46,18 @@ extension NativeSwiftDocumentSession {
     defer { frameActions = nil }
     try walkFrame(
       from: start, measuredComponents: measuredComponents,
-      resolveAnimatedValues: resolveAnimatedValues, drawing: pass != .values)
+      resolveAnimatedValues: resolveAnimatedValues, drawing: pass != .values,
+      advancesParticles: pass != .values && repeated == nil)
     let runActionEffects = repeated == nil ? frameActions?.effects ?? [] : nil
     return ResolvedFrame(start: start, runActionEffects: runActionEffects)
   }
 
   /// `resolveFrame`'s walk from `start`, again from `start` when the walk's component values,
-  /// particles or a waiting step moved, so a counter steps once a frame.
+  /// particles or a waiting step moved, so a counter steps once a frame. A repeat of the accepted
+  /// instant keeps its particles: a particle query since must not move them.
   private func walkFrame(
     from start: WalkState, measuredComponents: [Int: NativeSwiftMeasuredSize],
-    resolveAnimatedValues: Bool, drawing: Bool
+    resolveAnimatedValues: Bool, drawing: Bool, advancesParticles: Bool
   ) throws {
     let valuesBeforeTheWalk = document.readsALaterWrite ? ValueTables(of: self) : nil
     // A step reading an unmeasured component or a later step's output can divide by zero; it
@@ -73,7 +75,7 @@ extension NativeSwiftDocumentSession {
       stepFailedWaiting = true
     }
     let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
-    let particlesMoved = drawing && advanceParticles(timeSeconds: frameTimeSeconds)
+    let particlesMoved = advancesParticles && advanceParticles(timeSeconds: frameTimeSeconds)
     if componentValueMoved || stepFailedWaiting || particlesMoved {
       try rewalk(from: start, resolveAnimatedValues: resolveAnimatedValues, drawing: drawing)
     }
