@@ -3,6 +3,19 @@ import Testing
 
 @testable @_spi(Conformance) import RcNativePlayerCore
 
+extension Writer {
+  /// A scroll modifier along `direction` keeping its position, maximum and content length in the
+  /// variables at `positionID`, `maxID` and `notchMaxID`.
+  fileprivate func scroll(
+    _ direction: NativeSwiftScrollDirection, positionID: Int, maxID: Int, notchMaxID: Int
+  ) {
+    u8(NativeSwiftWireOpcode.modifierScroll).int(direction.rawValue)
+      .int(Writer.nanReference(positionID)).int(Writer.nanReference(maxID))
+      .int(Writer.nanReference(notchMaxID))
+    closeContainer()
+  }
+}
+
 /// Which scrolls a host has to measure, those whose published extents the document reads, and how
 /// the measured extents reach the values that read them.
 @Suite struct NativeSwiftScrollExtentsTests {
@@ -68,6 +81,29 @@ import Testing
     ).snapshot()
 
     #expect(particleReadsContentLength.measuredScrolls == [Self.onlyRow.componentID])
+  }
+
+  /// An action that copies an expression's value reads the expression's operands, not its id, so a
+  /// scroll whose maximum id only an operand-free expression's copy names reads no extent.
+  @Test func copyingAnOperandFreeExpressionAtAScrollsMaximumIDMeasuresNoScroll() throws {
+    let copiesOperandFreeExpression = try NativeSwiftDocumentSession.open(
+      data: ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+        document.floatConstant(Self.expressionCopyID, 0)
+        document.floatExpression(Self.expressionAtMaxID.maxID, Self.operandFreeExpression)
+        document.root { root in
+          root.box(componentID: Self.expressionAtMaxID.boxID) { box in
+            box.scroll(
+              .vertical, positionID: Self.expressionAtMaxID.positionID,
+              maxID: Self.expressionAtMaxID.maxID, notchMaxID: Self.expressionAtMaxID.notchMaxID)
+          }
+          root.clickableBox {
+            $0.setFloat(Self.expressionCopyID, toExpression: Self.expressionAtMaxID.maxID)
+          }
+        }
+      }
+    ).snapshot()
+
+    #expect(copiesOperandFreeExpression.measuredScrolls.isEmpty)
   }
 
   /// A document that binds a component's size but reads no scroll extent measures no scroll, so
@@ -155,6 +191,13 @@ import Testing
   /// The particle system and its one variable in a document a particle reads.
   private static let particleSystemID = 70
   private static let particleVariableID = 71
+  /// A scrolled box whose maximum id the document also declares as an operand-free float
+  /// expression; any ids the suite's other documents do not use.
+  private static let expressionAtMaxID = (boxID: 9, positionID: 195, maxID: 196, notchMaxID: 197)
+  /// Any expression of literals alone, so it reads no variable.
+  private static let operandFreeExpression: [FloatWord] = [.literal(5), .literal(1), .add]
+  /// The variable a tap copies that expression's value into.
+  private static let expressionCopyID = 50
   /// The variable the tap copies into.
   private static let tapCopyID = 60
   /// The name a host writes the row's maximum by.
@@ -252,10 +295,8 @@ import Testing
     for row in rows {
       output.u8(Op.layoutRow).int(row.componentID).int(0)
         .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
-      output.u8(Op.modifierScroll).int(NativeSwiftScrollDirection.horizontal.rawValue)
-        .int(Writer.nanReference(row.positionID)).int(Writer.nanReference(row.maxID))
-        .int(Writer.nanReference(row.notchMaxID))
-      output.u8(Op.containerEnd)
+      output.scroll(
+        .horizontal, positionID: row.positionID, maxID: row.maxID, notchMaxID: row.notchMaxID)
       if row.index == rowCount - 1, !copiedIDs.isEmpty {
         output.u8(Op.modifierClick)
         for copiedID in copiedIDs {
