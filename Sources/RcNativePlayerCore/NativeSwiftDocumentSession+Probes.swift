@@ -11,21 +11,25 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     let measuredComponents = acceptedFrame?.measuredComponents ?? [:]
-    try resolveOnACopy { copy in
-      try copy.resolveFrame(
+    try resolveOrRestore {
+      try resolveFrame(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
         kind: .probe)
     }
     // The pass changed retained state, so the accepted frame is stale.
     changesSinceAcceptedFrame.record()
-    return NativeSwiftProbeValues(floats: floats, integers: integers, texts: texts, colors: colors)
+    return NativeSwiftProbeValues(
+      floats: state.walk.tables.floats, integers: state.walk.tables.integers,
+      texts: state.walk.tables.texts, colors: state.walk.tables.colors)
   }
 
   /// Every value the session holds now, without resolving.
   @_spi(Conformance) public func currentValues() -> NativeSwiftProbeValues {
     stateLock.lock()
     defer { stateLock.unlock() }
-    return NativeSwiftProbeValues(floats: floats, integers: integers, texts: texts, colors: colors)
+    return NativeSwiftProbeValues(
+      floats: state.walk.tables.floats, integers: state.walk.tables.integers,
+      texts: state.walk.tables.texts, colors: state.walk.tables.colors)
   }
 
   /// The long at `id` for conformance state probes: a host's, over the document's `LongConstant`.
@@ -42,7 +46,7 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     try resolveUnlessResolved(at: timeSeconds)
-    return floatList(id: id, staticFirst: !dynamic, values: floats)
+    return floatList(id: id, staticFirst: !dynamic, values: state.walk.tables.floats)
   }
 
   /// A float list as `values` resolves it: a static `DataListFloat` (when `staticFirst`) with its
@@ -50,7 +54,7 @@ extension NativeSwiftDocumentSession {
   func floatList(id: Int, staticFirst: Bool, values: [Int: Float]) -> [Float]? {
     // A host's float array replaces whatever list the document keeps at the id, static or dynamic,
     // as the Kotlin player's `floatValues` reads its override first.
-    if let override = floatArrayOverrides[id] { return override }
+    if let override = state.walk.floatArrayOverrides[id] { return override }
     if staticFirst {
       if var result = document.floatLists[id]?.map({
         NativeSwiftFloatExpression.resolve($0, values: values)
@@ -93,9 +97,9 @@ extension NativeSwiftDocumentSession {
     try resolveUnlessResolved(at: timeSeconds)
     if let constant = document.matrixConstants[id] { return constant.values }
     // What the player draws with: the value at the matrix's step, not one from frame-end values.
-    return matrixValues[id]
+    return state.walk.tables.matrices[id]
       ?? document.matrixExpressions[id].flatMap {
-        NativeSwiftMatrixExpression.evaluate4x4($0, values: floats)
+        NativeSwiftMatrixExpression.evaluate4x4($0, values: state.walk.tables.floats)
       }
   }
 

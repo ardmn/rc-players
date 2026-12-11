@@ -2,24 +2,17 @@ import Foundation
 
 /// A frame's state: the frame a host shows, what a walk reads and writes, and its `RUN_ACTION` state.
 extension NativeSwiftDocumentSession {
-  /// The frame a host shows: everything a paint of it reads, its effects, and what tells a repeat
-  /// of its instant. Built on a candidate copy and published once its snapshot succeeded. A class:
-  /// every frame copies the session twice, and a reused snapshot reads it, without copying it.
+  /// The frame a host shows: the state it started from and left, its effects and its snapshot.
+  /// Built from a frame that resolved and published once its snapshot succeeded. A class: a reused
+  /// snapshot and every paint read it without copying its states.
   final class AcceptedFrame {
-    let timeSeconds: TimeInterval
-    let wallClock: NativeSwiftWallClock?
-    /// The walk state the frame's walk started from, which its paint passes start from.
-    let start: WalkState
-    /// The walk state the frame left; a repeat of its instant replays the changes since.
-    let end: WalkState
+    /// The state a replay of the frame (a paint, a repeat of its instant) starts from: the state
+    /// the frame left, with the walk state its walk started from and the particles it left.
+    let start: FrameState
+    /// The state the frame left.
+    let end: FrameState
     /// The host's measurements the frame resolved with, which probes and releases reuse.
     let measuredComponents: [Int: NativeSwiftMeasuredSize]
-    /// What the frame's `publishComponentValues` gave each of `document.componentValues`.
-    let publishedComponentValues: [Float?]
-    /// The particle variables as the frame's particles left them.
-    let particleValues: [(variableID: Int, values: TableValues)]
-    /// Each impulse's phase in the frame.
-    let impulsePhases: [Int: NativeSwiftImpulsePhase]
     /// The frame's run action and frame effects; nil for a repeat of the instant before it.
     let effects: [NativeSwiftEvent]?
     let snapshot: NativeSwiftDocumentSnapshot
@@ -27,19 +20,19 @@ extension NativeSwiftDocumentSession {
     /// same measurements shows it again.
     let isStill: Bool
 
+    /// - Parameter startWalk: the walk state the frame's walk started from.
     init(
-      timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, start: WalkState, end: WalkState,
-      measuredComponents: [Int: NativeSwiftMeasuredSize], publishedComponentValues: [Float?],
-      particleValues: [(variableID: Int, values: TableValues)],
-      impulsePhases: [Int: NativeSwiftImpulsePhase], effects: [NativeSwiftEvent]?,
+      startWalk: WalkState, end: FrameState, particleVariableIDs: [Int],
+      measuredComponents: [Int: NativeSwiftMeasuredSize], effects: [NativeSwiftEvent]?,
       snapshot: NativeSwiftDocumentSnapshot, isStill: Bool
     ) {
-      (self.timeSeconds, self.wallClock, self.start, self.end) = (
-        timeSeconds, wallClock, start, end
-      )
-      self.measuredComponents = measuredComponents
-      self.publishedComponentValues = publishedComponentValues
-      (self.particleValues, self.impulsePhases) = (particleValues, impulsePhases)
+      var start = end
+      start.walk = startWalk
+      for variableID in particleVariableIDs {
+        TableValues(of: variableID, in: end.walk.tables).store(
+          at: variableID, in: &start.walk.tables)
+      }
+      (self.start, self.end, self.measuredComponents) = (start, end, measuredComponents)
       (self.effects, self.snapshot, self.isStill) = (effects, snapshot, isStill)
     }
 
@@ -53,7 +46,7 @@ extension NativeSwiftDocumentSession {
       guard changed.isEmpty else { return nil }
 
       let showsItAgain =
-        if self.timeSeconds == timeSeconds, self.wallClock == wallClock {
+        if end.frameTimeSeconds == timeSeconds, end.frameWallClock == wallClock {
           bindings.allSatisfy { binding in
             NativeSwiftDocumentSession.measuredSize(of: binding, in: measuredComponents)?.bitPattern
               == NativeSwiftDocumentSession.measuredSize(of: binding, in: self.measuredComponents)?
@@ -64,7 +57,6 @@ extension NativeSwiftDocumentSession {
         }
       return showsItAgain ? snapshot : nil
     }
-
   }
 
   /// What changed since a frame: whether anything a frame reads, and the ids a host wrote,
@@ -102,6 +94,52 @@ extension NativeSwiftDocumentSession {
 
       writesBeforeFirstRun = Array(repeating: nil, count: document.runActions.count)
     }
+  }
+}
+
+extension NativeSwiftDocumentSession {
+  /// Everything a frame reads and writes and the session keeps between frames: the walk state,
+  /// the clock, the animations, impulses and particles, and what the frame drew. A value, so a
+  /// candidate frame is a saved copy and accepting it is an assignment.
+  struct FrameState {
+    var walk: WalkState
+    /// Wall clock of the last resolution, read by animations and time attributes.
+    var frameWallClock: NativeSwiftWallClock?
+    /// Time of the last resolution, read by animations and time attributes.
+    var frameTimeSeconds: TimeInterval = 0
+    /// Time of the last finished resolution; nil before the first or while one runs.
+    var resolvedFrameTime: TimeInterval?
+    /// What the last `publishComponentValues` gave each of `document.componentValues`, by index;
+    /// nil before the first.
+    var publishedComponentValues: [Float?]
+    /// Each `PaintData` step's paint as the frame's paint walk fixed it (AndroidX `mOutArray`).
+    var framePaints: [Result<ParsedPaint, any Error>?]
+    /// Each draw step's command as the frame's paint walk resolved it at its wire position.
+    var frameDraws: [Result<NativeSwiftDrawCommandSnapshot, any Error>?]
+    /// Each animated float's animation, by id.
+    var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
+    /// Each particle system, by id.
+    var particleSystems: [Int: NativeSwiftParticleSystemRuntime] = [:]
+    /// AndroidX's per-impulse "first frame in the window" bit.
+    var impulseInitialPass: [Int: Bool] = [:]
+    /// Each impulse's phase at the frame last advanced to.
+    var impulsePhases: [Int: NativeSwiftImpulsePhase] = [:]
+    /// The instant impulses last advanced to.
+    var lastImpulseFrameTime: TimeInterval?
+    /// The instant particles last advanced to.
+    var lastParticleFrameTime: TimeInterval?
+    /// Whether a particle comparison's condition passed on the frame last advanced to: the
+    /// reference asks for another frame then, and only then, where a loop always asks.
+    var particleCompareFired = false
+    /// The instant this session was first painted at, on the clock its frames are resolved
+    /// against; what a marquee times itself from. Latched by the first snapshot unless a host
+    /// pinned it.
+    var firstPaintSeconds: TimeInterval?
+    /// Whether the last frame's walks left a value other than they found, which only a document
+    /// that `readsALaterWrite` can do: its snapshot is reused once a walk changes nothing.
+    var lastWalkMovedAValue = false
+    /// The custom visibility animations playing, by component.
+    var visibilityTracker = NativeSwiftVisibilityTracker()
   }
 }
 
@@ -263,89 +301,5 @@ extension NativeSwiftDocumentSession {
       tables.texts[valueID] = text
       if matrix != nil || !tables.matrices.isEmpty { tables.matrices[valueID] = matrix }
     }
-  }
-}
-
-// The walk state's fields by name, as the session's code reads and writes them.
-extension NativeSwiftDocumentSession {
-  var floats: [Int: Float] {
-    get { walk.tables.floats }
-    _modify { yield &walk.tables.floats }
-  }
-  var integers: [Int: Int] {
-    get { walk.tables.integers }
-    _modify { yield &walk.tables.integers }
-  }
-  var colors: [Int: UInt32] {
-    get { walk.tables.colors }
-    _modify { yield &walk.tables.colors }
-  }
-  var texts: [Int: String] {
-    get { walk.tables.texts }
-    _modify { yield &walk.tables.texts }
-  }
-  var matrixValues: [Int: [Float]] {
-    get { walk.tables.matrices }
-    _modify { yield &walk.tables.matrices }
-  }
-  var textOverrides: [Int: String] {
-    get { walk.textOverrides }
-    _modify { yield &walk.textOverrides }
-  }
-  var textIDsWrittenSinceFrameStart: Set<Int> {
-    get { walk.textIDsWrittenSinceFrameStart }
-    _modify { yield &walk.textIDsWrittenSinceFrameStart }
-  }
-  var overriddenFloats: Set<Int> {
-    get { walk.overriddenFloats }
-    _modify { yield &walk.overriddenFloats }
-  }
-  var overriddenIntegers: Set<Int> {
-    get { walk.overriddenIntegers }
-    _modify { yield &walk.overriddenIntegers }
-  }
-  var claimedSystemIDs: Set<Int> {
-    get { walk.claimedSystemIDs }
-    _modify { yield &walk.claimedSystemIDs }
-  }
-  var writtenFloatIDs: Set<Int> {
-    get { walk.writtenFloatIDs }
-    _modify { yield &walk.writtenFloatIDs }
-  }
-  var writtenIntegerAndTextIDs: Set<Int> {
-    get { walk.writtenIntegerAndTextIDs }
-    _modify { yield &walk.writtenIntegerAndTextIDs }
-  }
-  var hostTextIDs: Set<Int> {
-    get { walk.hostTextIDs }
-    _modify { yield &walk.hostTextIDs }
-  }
-  var hostSetColors: Set<Int> {
-    get { walk.hostSetColors }
-    _modify { yield &walk.hostSetColors }
-  }
-  var longOverrides: [Int: Int64] {
-    get { walk.longOverrides }
-    _modify { yield &walk.longOverrides }
-  }
-  var floatArrayOverrides: [Int: [Float]] {
-    get { walk.floatArrayOverrides }
-    _modify { yield &walk.floatArrayOverrides }
-  }
-  var hostDensity: Float {
-    get { walk.hostDensity }
-    _modify { yield &walk.hostDensity }
-  }
-  var hostFontScale: Float {
-    get { walk.hostFontScale }
-    _modify { yield &walk.hostFontScale }
-  }
-  var requestedTheme: Int {
-    get { walk.requestedTheme }
-    _modify { yield &walk.requestedTheme }
-  }
-  var scrollSettles: NativeSwiftSettlingScrolls {
-    get { walk.scrollSettles }
-    _modify { yield &walk.scrollSettles }
   }
 }

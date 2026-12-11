@@ -47,22 +47,23 @@ extension NativeSwiftDocumentSession {
     // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
     // its start with the host's changes since and its particles, so it steps nothing twice.
     let repeated = acceptedFrame.flatMap {
-      kind == .frame && $0.timeSeconds == timeSeconds ? $0 : nil
+      kind == .frame && $0.end.frameTimeSeconds == timeSeconds ? $0 : nil
     }
     let kind = repeated == nil ? kind : .repeatedFrame
-    frameTimeSeconds = timeSeconds
-    frameWallClock = wallClock
+    state.frameTimeSeconds = timeSeconds
+    state.frameWallClock = wallClock
     // Only a resolution that finished counts for `resolveUnlessResolved`.
-    resolvedFrameTime = nil
+    state.resolvedFrameTime = nil
     if let repeated {
-      let replayed = walk.replaying(changesSinceAcceptedFrame.valueIDs, onto: repeated.start)
-      restore(replayed, keepingParticles: repeated.particleValues)
+      let replayed = state.walk.replaying(
+        changesSinceAcceptedFrame.valueIDs, onto: repeated.start.walk)
+      state.walk = replayed
     }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     if !document.componentValuesRetargetAnAnimation {
       storeMeasuredSizes(measuredComponents)
     }
-    let start = walk
+    let start = state.walk
     frameActions = kind.runsActions ? FrameActions(of: document) : nil
     defer { frameActions = nil }
     try walkFrame(from: start, measuredComponents: measuredComponents, kind: kind)
@@ -76,7 +77,7 @@ extension NativeSwiftDocumentSession {
   private func walkFrame(
     from start: WalkState, measuredComponents: [Int: NativeSwiftMeasuredSize], kind: WalkKind
   ) throws {
-    let valuesBeforeTheWalk = document.readsALaterWrite ? walk.tables : nil
+    let valuesBeforeTheWalk = document.readsALaterWrite ? state.walk.tables : nil
     // A step reading an unmeasured component or a later step's output can divide by zero; it
     // keeps its last value, and the rerun throws if it still fails.
     let bindsComponentValues = !document.componentValues.isEmpty
@@ -90,12 +91,13 @@ extension NativeSwiftDocumentSession {
       stepFailedWaiting = true
     }
     let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
-    let particlesMoved = kind.advancesParticles && advanceParticles(timeSeconds: frameTimeSeconds)
+    let particlesMoved =
+      kind.advancesParticles && advanceParticles(timeSeconds: state.frameTimeSeconds)
     if componentValueMoved || stepFailedWaiting || particlesMoved {
       try rewalk(from: start, kind: kind)
     }
-    lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != walk.tables } ?? false
-    if kind.resolvesAnimatedValues { resolvedFrameTime = frameTimeSeconds }
+    state.lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != state.walk.tables } ?? false
+    if kind.resolvesAnimatedValues { state.resolvedFrameTime = state.frameTimeSeconds }
   }
 
   /// The frame's walk again from `start` with the frame's component values and particles.
@@ -106,20 +108,23 @@ extension NativeSwiftDocumentSession {
     try walkSettledThenInWireOrder(kind, settling: true) { throw $0 }
   }
 
+  /// The variables the particle systems publish to.
+  var particleVariableIDs: [Int] { state.particleSystems.values.flatMap(\.variableIDs) }
+
   /// What the particle systems last published to their variables.
   func particleVariableValues() -> [(variableID: Int, values: TableValues)] {
-    particleSystems.values.flatMap { system in
-      system.variableIDs.map { ($0, TableValues(of: $0, in: walk.tables)) }
-    }
+    particleVariableIDs.map { ($0, TableValues(of: $0, in: state.walk.tables)) }
   }
 
-  /// Gives the session `state` with the particle variables `particles`: the particle runtimes
-  /// advance once an instant, outside the walk.
+  /// Gives the session the walk state `walk` with the particle variables `particles`: the
+  /// particle runtimes advance once an instant, outside the walk.
   private func restore(
-    _ state: WalkState, keepingParticles particles: [(variableID: Int, values: TableValues)]
+    _ walk: WalkState, keepingParticles particles: [(variableID: Int, values: TableValues)]
   ) {
-    walk = state
-    for particle in particles { particle.values.store(at: particle.variableID, in: &walk.tables) }
+    state.walk = walk
+    for particle in particles {
+      particle.values.store(at: particle.variableID, in: &state.walk.tables)
+    }
   }
 
   /// The settle walk when `settling`, then every step in wire order, canvas reads only when `kind`
@@ -149,7 +154,7 @@ extension NativeSwiftDocumentSession {
 
   /// Stores what the frame's `publishComponentValues` gave each binding.
   private func storePublishedComponentValues() {
-    for (binding, published) in zip(document.componentValues, publishedComponentValues) {
+    for (binding, published) in zip(document.componentValues, state.publishedComponentValues) {
       if let published { storeComponentValue(binding.valueID, published) }
     }
   }
@@ -176,21 +181,25 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// A copy of the session at `accepted`'s inputs with `shownValues` stored, after the frame's
-  /// walk ran again on it (`RUN_ACTION` once, no effects); it never touches `self`.
-  func paintPass(
-    of accepted: AcceptedFrame, showing shownValues: [(valueID: Int, size: Float)]
-  ) -> NativeSwiftDocumentSession {
-    let pass = NativeSwiftDocumentSession(copying: self)
-    (pass.frameTimeSeconds, pass.frameWallClock) = (accepted.timeSeconds, accepted.wallClock)
-    pass.impulsePhases = accepted.impulsePhases
-    pass.restore(accepted.start, keepingParticles: accepted.particleValues)
-    for (valueID, size) in shownValues { pass.storeComponentValue(valueID, size) }
-    pass.frameActions = FrameActions(of: document)
-    // A throw keeps the value the step had: the frame ran the step without one, so the shown size
-    // caused it, as Swift refuses a non-finite result AndroidX stores.
-    pass.walkSettledThenInWireOrder(.paint, settling: true) { _ in }
-    return pass
+  /// Runs `accepted`'s walk again from its start with `shownValues` stored (`RUN_ACTION` once, no
+  /// effects), then `paint`; the session's state is given back after.
+  func withPaintPass<Painted>(
+    of accepted: AcceptedFrame, showing shownValues: [(valueID: Int, size: Float)],
+    _ paint: () throws -> Painted
+  ) rethrows -> Painted {
+    defer { frameActions = nil }
+    return try onScratchState {
+      state.frameTimeSeconds = accepted.end.frameTimeSeconds
+      state.frameWallClock = accepted.end.frameWallClock
+      state.impulsePhases = accepted.end.impulsePhases
+      state.walk = accepted.start.walk
+      for (valueID, size) in shownValues { storeComponentValue(valueID, size) }
+      frameActions = FrameActions(of: document)
+      // A throw keeps the value the step had: the frame ran the step without one, so the shown size
+      // caused it, as Swift refuses a non-finite result AndroidX stores.
+      walkSettledThenInWireOrder(.paint, settling: true) { _ in }
+      return try paint()
+    }
   }
 
   /// `walk`'s steps through `apply`, each reading the writes it sees in wire order: what runs in
@@ -200,15 +209,15 @@ extension NativeSwiftDocumentSession {
     var keptWrites = [TableValues?](repeating: nil, count: settleWalk.slotCount)
     for step in settleWalk.steps {
       for (valueID, slot) in step.restoredReads {
-        keptWrites[slot]?.store(at: valueID, in: &walk.tables)
+        keptWrites[slot]?.store(at: valueID, in: &state.walk.tables)
       }
       apply(step.index)
       for (valueID, slot) in step.keptWrites {
-        keptWrites[slot] = TableValues(of: valueID, in: walk.tables)
+        keptWrites[slot] = TableValues(of: valueID, in: state.walk.tables)
       }
     }
     for (valueID, slot) in settleWalk.restoredEnds {
-      keptWrites[slot]?.store(at: valueID, in: &walk.tables)
+      keptWrites[slot]?.store(at: valueID, in: &state.walk.tables)
     }
   }
 
@@ -216,17 +225,18 @@ extension NativeSwiftDocumentSession {
   /// and the accepted frame are stale. `valueIDs` are the ids written, which a repeat replays.
   func invalidateResolution(writing valueIDs: some Sequence<Int> = EmptyCollection()) {
     changesSinceAcceptedFrame.record(writing: valueIDs)
-    resolvedFrameTime = nil
+    state.resolvedFrameTime = nil
   }
 
   /// For a conformance read: reuses the last wall clock and measurements so the read does not
   /// disturb the document; a throw leaves the session as it was.
   func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {
-    guard resolvedFrameTime != timeSeconds else { return }
+    guard state.resolvedFrameTime != timeSeconds else { return }
     let measuredComponents = acceptedFrame?.measuredComponents ?? [:]
-    try resolveOnACopy { copy in
-      try copy.resolveFrame(
-        timeSeconds: timeSeconds, wallClock: frameWallClock, measuredComponents: measuredComponents)
+    try resolveOrRestore {
+      try resolveFrame(
+        timeSeconds: timeSeconds, wallClock: state.frameWallClock,
+        measuredComponents: measuredComponents)
     }
     changesSinceAcceptedFrame.record()
   }
@@ -262,7 +272,7 @@ extension NativeSwiftDocumentSession {
     loadHostDensity()
     // An integer the player owns, so both views; unset without a wall clock, like the calendar.
     if let wallClock {
-      if !claimedSystemIDs.contains(System.epochSecond) {
+      if !state.walk.claimedSystemIDs.contains(System.epochSecond) {
         let epochSeconds = NativeSwiftWallClock.floorDiv(
           wallClock.epochMillis, Self.millisecondsPerSecond)
         setInteger(System.epochSecond, Int(epochSeconds))
@@ -276,15 +286,16 @@ extension NativeSwiftDocumentSession {
   /// `RemoteDensity.Host` document divides by it.
   func loadHostDensity() {
     typealias System = NativeSwiftSystemVariables
-    loadSystem(System.density, hostDensity)
-    loadSystem(System.fontSize, System.defaultFontSizeSp * hostFontScale * hostDensity)
+    loadSystem(System.density, state.walk.hostDensity)
+    loadSystem(
+      System.fontSize, System.defaultFontSizeSp * state.walk.hostFontScale * state.walk.hostDensity)
   }
 
   /// `RcPlayerState.loadSystem`: a float only; a claimed id is left alone.
   private func loadSystem(_ id: Int, _ value: Float?) {
-    guard !claimedSystemIDs.contains(id) else { return }
-    floats[id] = value
-    integers.removeValue(forKey: id)
+    guard !state.walk.claimedSystemIDs.contains(id) else { return }
+    state.walk.tables.floats[id] = value
+    state.walk.tables.integers.removeValue(forKey: id)
   }
 
   /// `RcPlayerState.applyContentStateOperation`, except that a missing lookup target keeps the
@@ -300,22 +311,23 @@ extension NativeSwiftDocumentSession {
     case .floatExpression(let expression):
       try applyFloatExpression(expression, resolveAnimatedValues: resolveAnimatedValues)
     case .integerExpression(let outputID, let expression):
-      guard !overriddenIntegers.contains(outputID) else { return }
+      guard !state.walk.overriddenIntegers.contains(outputID) else { return }
       setInteger(outputID, try evaluateInteger(expression))
     case .colorExpression(let expression):
       if let color = color(of: expression) { setColor(expression.outputID, color) }
     case .colorTheme(let outputID, let light, let dark):
       // Kotlin's `applyColorTheme` picks dark for anything but light; an unspecified theme stays
       // light here (see `setRequestedTheme`).
-      setColor(outputID, requestedTheme == NativeSwiftTheme.dark ? dark : light)
+      setColor(outputID, state.walk.requestedTheme == NativeSwiftTheme.dark ? dark : light)
     case .colorAttribute(let attribute):
-      let color = colors[attribute.colorID] ?? 0
+      let color = state.walk.tables.colors[attribute.colorID] ?? 0
       setFloat(attribute.outputID, NativeSwiftColorMath.colorAttribute(attribute.type, of: color))
     case .imageSize(let outputID, let size):
       setFloat(outputID, size)
     case .idLookup(let lookup):
       guard let listedIDs = document.idLists[lookup.listID] else { return }
-      let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
+      let position = NativeSwiftFloatExpression.resolve(
+        lookup.index, values: state.walk.tables.floats)
       let index = nativeSwiftClampedInt(position)
       if listedIDs.indices.contains(index) { setInteger(lookup.outputID, listedIDs[index]) }
     case .dataMapLookup(let lookup):
@@ -324,27 +336,33 @@ extension NativeSwiftDocumentSession {
       applyTextOperation(operation)
     case .textLength(let length):
       // An unproduced text reads as empty, as in Kotlin.
-      setFloat(length.outputID, Float(texts[length.textID]?.utf16.count ?? 0))
+      setFloat(length.outputID, Float(state.walk.tables.texts[length.textID]?.utf16.count ?? 0))
     case .timeAttribute(let attribute):
       applyTimeAttribute(attribute)
     case .matrixVectorMath(let operation):
       applyMatrixVectorMath(operation)
     case .paintData(let step):
-      framePaints[step.ordinal] = Result {
-        guard var paint = try step.previous.flatMap({ framePaints[$0] })?.get() else {
+      state.framePaints[step.ordinal] = Result {
+        guard var paint = try step.previous.flatMap({ state.framePaints[$0] })?.get() else {
           return step.paint
         }
         try ParsedPaint.apply(bundle: step.words, to: &paint, offset: step.offset)
         return paint
-      }.map { $0.fixed(values: floats, colors: colors, matrices: matrixValues) }
+      }.map {
+        $0.fixed(
+          values: state.walk.tables.floats, colors: state.walk.tables.colors,
+          matrices: state.walk.tables.matrices)
+      }
     case .matrixExpression(let expression):
-      matrixValues[expression.id] = NativeSwiftMatrixExpression.evaluate4x4(
-        expression, values: floats)
+      state.walk.tables.matrices[expression.id] = NativeSwiftMatrixExpression.evaluate4x4(
+        expression, values: state.walk.tables.floats)
     case .constant(let constant):
       applyCanvasConstant(constant)
     case .draw(let draw):
-      frameDraws[draw.ordinal] = Result {
-        try resolvedDrawCommand(draw.commandIndex, of: draw.node, values: floats, colors: colors)
+      state.frameDraws[draw.ordinal] = Result {
+        try resolvedDrawCommand(
+          draw.commandIndex, of: draw.node, values: state.walk.tables.floats,
+          colors: state.walk.tables.colors)
       }
     case .runAction(let index, let actions):
       try runFrameAction(
@@ -362,15 +380,15 @@ extension NativeSwiftDocumentSession {
   ) throws {
     guard let frameActions else { return }
     let writesOfFinishedRun = frameActions.writesBeforeFirstRun[index]
-    let before = writesOfFinishedRun ?? RunActionWrites(of: step, in: walk)
-    if writesOfFinishedRun != nil { before.restore(into: &walk) }
+    let before = writesOfFinishedRun ?? RunActionWrites(of: step, in: state.walk)
+    if writesOfFinishedRun != nil { before.restore(into: &state.walk) }
     do {
       let events = try run(
         actions, resolveAnimatedValues: resolveAnimatedValues, producesEffects: producesEffects)
       if producesEffects { self.frameActions?.effects += events }
       if writesOfFinishedRun == nil { self.frameActions?.writesBeforeFirstRun[index] = before }
     } catch {
-      before.restore(into: &walk)
+      before.restore(into: &state.walk)
       throw error
     }
   }
@@ -380,13 +398,13 @@ extension NativeSwiftDocumentSession {
   @inline(never)
   private func applyTimeAttribute(_ attribute: ParsedTimeAttribute) {
     if let interval = timeAttribute(
-      attribute, timeSeconds: frameTimeSeconds, wallClock: frameWallClock)
+      attribute, timeSeconds: state.frameTimeSeconds, wallClock: state.frameWallClock)
     {
       setFloat(attribute.outputID, interval)
-    } else if frameWallClock == nil {
+    } else if state.frameWallClock == nil {
       // No wall clock: unset, like the calendar.
-      floats[attribute.outputID] = nil
-      integers[attribute.outputID] = nil
+      state.walk.tables.floats[attribute.outputID] = nil
+      state.walk.tables.integers[attribute.outputID] = nil
     }
   }
 
@@ -394,7 +412,7 @@ extension NativeSwiftDocumentSession {
   private func applyFloatExpression(
     _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true
   ) throws {
-    guard !overriddenFloats.contains(expression.id) else { return }
+    guard !state.walk.overriddenFloats.contains(expression.id) else { return }
     setFloat(
       expression.id, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
   }
@@ -407,35 +425,37 @@ extension NativeSwiftDocumentSession {
   {
     let isAnimated = expression.animationWords != nil
     if isAnimated, !resolveAnimatedValues,
-      let eased = floatAnimationRuntimes[expression.id]?.lastEasedValue
+      let eased = state.floatAnimationRuntimes[expression.id]?.lastEasedValue
     {
       return eased
     }
     let target = try NativeSwiftFloatExpression.evaluate(
-      expression.words, values: floats, opcode: expression.opcode, offset: expression.offset)
+      expression.words, values: state.walk.tables.floats, opcode: expression.opcode,
+      offset: expression.offset)
     guard resolveAnimatedValues, isAnimated else { return target }
-    if floatAnimationRuntimes[expression.id] == nil {
-      floatAnimationRuntimes[expression.id] = try NativeSwiftFloatAnimationRuntime(
+    if state.floatAnimationRuntimes[expression.id] == nil {
+      state.floatAnimationRuntimes[expression.id] = try NativeSwiftFloatAnimationRuntime(
         animationWords: expression.animationWords ?? [], offset: expression.offset)
     }
-    return floatAnimationRuntimes[expression.id]?.evaluate(
-      target: target, at: Float(frameTimeSeconds)) ?? target
+    return state.floatAnimationRuntimes[expression.id]?.evaluate(
+      target: target, at: Float(state.frameTimeSeconds)) ?? target
   }
 
   /// `RcPlayerState.applyDataOperation` for a data-map lookup; a missing key or map keeps the
   /// output.
   private func applyDataMapLookup(_ lookup: ParsedDataMapLookup) throws {
-    guard let key = texts[lookup.keyTextID], let entry = document.dataMaps[lookup.mapID]?[key]
+    guard let key = state.walk.tables.texts[lookup.keyTextID],
+      let entry = document.dataMaps[lookup.mapID]?[key]
     else { return }
     switch entry.type {
     case NativeSwiftDataMapType.string:
-      if let mappedText = texts[entry.valueID] {
+      if let mappedText = state.walk.tables.texts[entry.valueID] {
         writeText(textID: lookup.outputID, text: mappedText)
       }
     case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
       setInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
     case NativeSwiftDataMapType.float:
-      storeFloat(lookup.outputID, floats[entry.valueID] ?? 0)
+      storeFloat(lookup.outputID, state.walk.tables.floats[entry.valueID] ?? 0)
     default:
       throw NativeSwiftCoreError.malformed(offset: lookup.offset, reason: "Unknown data-map type")
     }
@@ -444,10 +464,14 @@ extension NativeSwiftDocumentSession {
   /// `RcPlayerState.applyMatrixVectorMath`; a perspective divide by zero keeps the outputs.
   /// Allocates four arrays of at most four floats per step.
   private func applyMatrixVectorMath(_ operation: ParsedMatrixVectorMath) {
-    guard let matrix = resolvedMatrix(operation.matrixID, values: floats) else { return }
+    guard let matrix = resolvedMatrix(operation.matrixID, values: state.walk.tables.floats) else {
+      return
+    }
     // `matrix` is a row-major 4x4.
     func entry(_ row: Int, _ column: Int) -> Float { matrix[row * 4 + column] }
-    let input = operation.inputWords.map { NativeSwiftFloatExpression.resolve($0, values: floats) }
+    let input = operation.inputWords.map {
+      NativeSwiftFloatExpression.resolve($0, values: state.walk.tables.floats)
+    }
     var output = [Float](repeating: 0, count: operation.outputIDs.count)
     if operation.type == NativeSwiftMatrixVectorMathType.multiply {
       for row in output.indices {
@@ -488,13 +512,14 @@ extension NativeSwiftDocumentSession {
       } else if let node = document.nodes[binding.componentID] {
         if document.layoutReadsComponentValues { estimates.removeAll(keepingCapacity: true) }
         componentSize = estimatedDimension(
-          of: node.parent ?? node, type: binding.type, available: documentSize, values: floats,
+          of: node.parent ?? node, type: binding.type, available: documentSize,
+          values: state.walk.tables.floats,
           estimates: &estimates)
       } else {
         // As in Kotlin: an unknown component resolves to the document's size, not unset.
         componentSize = documentSize
       }
-      publishedComponentValues[index] = componentSize
+      state.publishedComponentValues[index] = componentSize
       changed = storeComponentValue(binding.valueID, componentSize) || changed
     }
     return changed
@@ -506,9 +531,9 @@ extension NativeSwiftDocumentSession {
   func shownComponentValues(
     _ shownComponents: [Int: NativeSwiftMeasuredSize], of accepted: AcceptedFrame
   ) -> [(valueID: Int, size: Float)] {
-    zip(document.componentValues, accepted.publishedComponentValues).compactMap {
+    zip(document.componentValues, accepted.end.publishedComponentValues).compactMap {
       binding, published in
-      guard !accepted.start.overriddenFloats.contains(binding.valueID) else { return nil }
+      guard !accepted.start.walk.overriddenFloats.contains(binding.valueID) else { return nil }
 
       let shownSize = Self.measuredSize(of: binding, in: shownComponents)
       return (shownSize ?? published).map { (binding.valueID, $0) }
@@ -538,7 +563,7 @@ extension NativeSwiftDocumentSession {
   /// Stores a component value unless `valueID` already holds its bits; returns whether it moved.
   @discardableResult
   func storeComponentValue(_ valueID: Int, _ value: Float) -> Bool {
-    guard floats[valueID]?.bitPattern != value.bitPattern else { return false }
+    guard state.walk.tables.floats[valueID]?.bitPattern != value.bitPattern else { return false }
     storeFloat(valueID, value)
     return true
   }
@@ -551,7 +576,7 @@ extension NativeSwiftDocumentSession {
       return [v[0], v[1], 0, v[2], v[3], v[4], 0, v[5], v[6], v[7], v[8], 0, 0, 0, 0, 1]
     }
     // Read before its step first ran (a forward read on the first walk): evaluated here.
-    return matrixValues[id]
+    return state.walk.tables.matrices[id]
       ?? document.matrixExpressions[id].flatMap {
         NativeSwiftMatrixExpression.evaluate4x4($0, values: values)
       }
@@ -562,16 +587,21 @@ extension NativeSwiftDocumentSession {
   private func applyCanvasConstant(_ constant: ParsedCanvasConstant) {
     switch constant {
     case .float(let floatID, let constantValue):
-      guard !writtenFloatIDs.contains(floatID), !overriddenFloats.contains(floatID) else { return }
+      guard !state.walk.writtenFloatIDs.contains(floatID),
+        !state.walk.overriddenFloats.contains(floatID)
+      else { return }
       writeFloatViews(variableID: floatID, value: constantValue)
     case .integer(let integerID, let constantValue):
-      guard !writtenIntegerAndTextIDs.contains(integerID), !overriddenIntegers.contains(integerID)
+      guard !state.walk.writtenIntegerAndTextIDs.contains(integerID),
+        !state.walk.overriddenIntegers.contains(integerID)
       else { return }
       setInteger(integerID, constantValue)
     case .color(let colorID, let argb):
       setColor(colorID, argb)
     case .text(let textID, let text):
-      guard !writtenIntegerAndTextIDs.contains(textID), textOverrides[textID] == nil else { return }
+      guard !state.walk.writtenIntegerAndTextIDs.contains(textID),
+        state.walk.textOverrides[textID] == nil
+      else { return }
       writeText(textID: textID, text: text)
     }
   }
@@ -579,22 +609,23 @@ extension NativeSwiftDocumentSession {
   /// Returns whether the systems advanced, which they do once per frame instant.
   @discardableResult
   func advanceParticles(timeSeconds: TimeInterval) -> Bool {
-    guard !document.particleOperations.isEmpty, lastParticleFrameTime != timeSeconds else {
+    guard !document.particleOperations.isEmpty, state.lastParticleFrameTime != timeSeconds else {
       return false
     }
-    lastParticleFrameTime = timeSeconds
-    for definition in document.particleDefinitions where particleSystems[definition.id] == nil {
-      particleSystems[definition.id] = NativeSwiftParticleSystemRuntime(
-        definition: definition, values: floats)
+    state.lastParticleFrameTime = timeSeconds
+    for definition in document.particleDefinitions where state.particleSystems[definition.id] == nil
+    {
+      state.particleSystems[definition.id] = NativeSwiftParticleSystemRuntime(
+        definition: definition, values: state.walk.tables.floats)
     }
-    particleCompareFired = false
+    state.particleCompareFired = false
     // Wire order, each seeing what the ones before it left; registers go through `setFloat`, as in
     // the reference runtime.
     for operation in document.particleOperations {
       switch operation {
       case .loop(let loop):
-        particleSystems[loop.id]?.advance(loop: loop, baseValues: floats)
-        guard let system = particleSystems[loop.id] else { continue }
+        state.particleSystems[loop.id]?.advance(loop: loop, baseValues: state.walk.tables.floats)
+        guard let system = state.particleSystems[loop.id] else { continue }
         // The ordinary resolver sees the latest particle while drawing a loop body. UIKit's loop
         // renderer replaces these for each child; publishing the last value is still the
         // reference's externally observable register state when no loop child is painted.
@@ -602,10 +633,12 @@ extension NativeSwiftDocumentSession {
           setFloat(variableID, system.particles.last?[index] ?? 0)
         }
       case .compare(let compare):
-        guard let result = particleSystems[compare.id]?.compare(compare, baseValues: floats),
-          let system = particleSystems[compare.id]
+        guard
+          let result = state.particleSystems[compare.id]?.compare(
+            compare, baseValues: state.walk.tables.floats),
+          let system = state.particleSystems[compare.id]
         else { continue }
-        particleCompareFired = particleCompareFired || result.fired
+        state.particleCompareFired = state.particleCompareFired || result.fired
         // As with a loop, the registers keep the last particle the comparison loaded. Its body is
         // drawn once, against them, whether or not anything passed; the reference draws it once
         // per particle (or pair) that passes.
@@ -626,31 +659,37 @@ extension NativeSwiftDocumentSession {
   func applyTextOperation(_ operation: ParsedTextOperation) {
     switch operation {
     case .fromFloat(let conversion):
-      let number = NativeSwiftFloatExpression.resolve(conversion.value, values: floats)
+      let number = NativeSwiftFloatExpression.resolve(
+        conversion.value, values: state.walk.tables.floats)
       let formatted = NativeSwiftTextFormatter.format(
         number, digitsBefore: conversion.digitsBefore, digitsAfter: conversion.digitsAfter,
         flags: conversion.flags)
       writeText(textID: conversion.outputID, text: formatted)
     case .merge(let merge):
       writeText(
-        textID: merge.outputID, text: (texts[merge.leftID] ?? "") + (texts[merge.rightID] ?? ""))
+        textID: merge.outputID,
+        text: (state.walk.tables.texts[merge.leftID] ?? "")
+          + (state.walk.tables.texts[merge.rightID] ?? ""))
     case .lookupInt(let lookup):
       guard let textIDs = document.idLists[lookup.listID], !textIDs.isEmpty else { return }
-      let index = (integers[lookup.indexID] ?? 0).clamped(to: textIDs.indices)
-      writeText(textID: lookup.outputID, text: texts[textIDs[index]] ?? "")
+      let index = (state.walk.tables.integers[lookup.indexID] ?? 0).clamped(to: textIDs.indices)
+      writeText(textID: lookup.outputID, text: state.walk.tables.texts[textIDs[index]] ?? "")
     case .lookup(let lookup):
       guard let textIDs = document.idLists[lookup.listID], !textIDs.isEmpty else { return }
-      let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
+      let position = NativeSwiftFloatExpression.resolve(
+        lookup.index, values: state.walk.tables.floats)
       let index = nativeSwiftClampedInt(position).clamped(to: textIDs.indices)
-      writeText(textID: lookup.outputID, text: texts[textIDs[index]] ?? "")
+      writeText(textID: lookup.outputID, text: state.walk.tables.texts[textIDs[index]] ?? "")
     case .transform(let transform):
-      resolveTextTransform(transform, values: floats)
+      resolveTextTransform(transform, values: state.walk.tables.floats)
     case .subtext(let subtext):
       // O(text length) per resolution.
-      let units = Array((texts[subtext.textID] ?? "").utf16)
-      let startPosition = NativeSwiftFloatExpression.resolve(subtext.start, values: floats)
+      let units = Array((state.walk.tables.texts[subtext.textID] ?? "").utf16)
+      let startPosition = NativeSwiftFloatExpression.resolve(
+        subtext.start, values: state.walk.tables.floats)
       let start = nativeSwiftClampedInt(startPosition).clamped(to: 0...units.count)
-      let lengthValue = NativeSwiftFloatExpression.resolve(subtext.length, values: floats)
+      let lengthValue = NativeSwiftFloatExpression.resolve(
+        subtext.length, values: state.walk.tables.floats)
       let length = nativeSwiftClampedInt(lengthValue)
       // Clamp against the remaining units before adding, so a saturated length cannot overflow.
       let end =
@@ -665,7 +704,7 @@ extension NativeSwiftDocumentSession {
   /// Decode the selected units directly instead of stepping Swift character indices, which would
   /// move differently for emoji and combining sequences.
   private func resolveTextTransform(_ transform: ParsedTextTransform, values: [Int: Float]) {
-    let source = texts[transform.textID] ?? ""
+    let source = state.walk.tables.texts[transform.textID] ?? ""
     let units = Array(source.utf16)
     let start = max(
       0, nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(transform.start, values: values)))
@@ -711,14 +750,15 @@ extension NativeSwiftDocumentSession {
     typealias Mode = NativeSwiftColorExpressionMode
     let mode = expression.mode
     func float(_ word: Int) -> Float {
-      NativeSwiftFloatExpression.resolve(UInt32(bitPattern: Int32(word)), values: floats)
+      NativeSwiftFloatExpression.resolve(
+        UInt32(bitPattern: Int32(word)), values: state.walk.tables.floats)
     }
     switch mode {
     case Mode.colorColorInterpolate...Mode.idIDInterpolate:
       // The interpolation modes are two bits: `idColorInterpolate` marks the first colour an id,
       // `colorIDInterpolate` the second, and `idIDInterpolate` both.
       func colorOperand(_ word: Int, isID: Bool) -> UInt32 {
-        isID ? colors[word] ?? 0 : UInt32(bitPattern: Int32(word))
+        isID ? state.walk.tables.colors[word] ?? 0 : UInt32(bitPattern: Int32(word))
       }
       let first = colorOperand(expression.first, isID: mode & Mode.idColorInterpolate != 0)
       let second = colorOperand(expression.second, isID: mode & Mode.colorIDInterpolate != 0)
@@ -728,7 +768,9 @@ extension NativeSwiftDocumentSession {
         switch mode {
         case Mode.hsv: Float(expression.alphaField) / AndroidXColorMath.maximum
         case Mode.argb: Float(expression.alphaField) / AndroidXColorMath.argbAlphaScale
-        default: NativeSwiftFloatExpression.resolve(expression.alphaReferenceWord, values: floats)
+        default:
+          NativeSwiftFloatExpression.resolve(
+            expression.alphaReferenceWord, values: state.walk.tables.floats)
         }
       let (first, second, third) =
         (float(expression.first), float(expression.second), float(expression.third))

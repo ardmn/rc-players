@@ -9,16 +9,17 @@ extension NativeSwiftDocumentSession {
     guard !document.scrollsWithExtents.isEmpty else { return [:] }
     // A host or action write holds over the layout's value, as AndroidX `overrideFloat` does.
     return NativeSwiftScrollExtents.writes(
-      of: document.scrollsWithExtents, measurement: measurement, currentFloats: floats,
-      overriddenIDs: writtenFloatIDs)
+      of: document.scrollsWithExtents, measurement: measurement,
+      currentFloats: state.walk.tables.floats,
+      overriddenIDs: state.walk.writtenFloatIDs)
   }
 
   /// A layout's `updateFloat` of each variable: both numeric views, not a host write, so a host
   /// override still wins. Returns whether anything was loaded.
   func loadLayoutFloats(_ valuesByVariable: [Int: Float]) -> Bool {
     for (variableID, value) in valuesByVariable {
-      floats[variableID] = value
-      integers[variableID] = nativeSwiftIntegerView(value)
+      state.walk.tables.floats[variableID] = value
+      state.walk.tables.integers[variableID] = nativeSwiftIntegerView(value)
     }
     return !valuesByVariable.isEmpty
   }
@@ -45,7 +46,7 @@ extension NativeSwiftDocumentSession {
     defer { stateLock.unlock() }
     guard timeSeconds.isFinite,
       let positionID = document.nodes[componentID]?.scrollTouchExpression?.positionID,
-      let caughtPosition = scrollSettles.catchSettle(
+      let caughtPosition = state.walk.scrollSettles.catchSettle(
         of: positionID, at: timeSeconds, resolveRangeBound: valueWithoutFrame)
     else { return nil }
 
@@ -77,19 +78,23 @@ extension NativeSwiftDocumentSession {
     else { return false }
 
     // A release ends the scroll's earlier settle even when it starts none, as `touchDown` would.
-    scrollSettles.end(of: touchExpression.positionID)
+    state.walk.scrollSettles.end(of: touchExpression.positionID)
     let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
     if loadLayoutFloats(layoutWrites) { invalidateResolution(writing: layoutWrites.keys) }
-    // The release reads variables, not animations: advancing those here would run them twice. It
-    // walks a copy, so a counter steps only in frames.
-    let walk = NativeSwiftDocumentSession(copying: self)
-    try walk.resolveFrame(
-      timeSeconds: timeSeconds, wallClock: wallClock,
-      measuredComponents: acceptedFrame?.measuredComponents ?? [:], kind: .values(animated: false))
-    let settle = touchExpression.settle(releasedWith: sample, values: walk.floats, at: timeSeconds)
+    // The release reads variables, not animations: advancing those here would run them twice. Its
+    // walk is undone, so a counter steps only in frames.
+    let releasedValues = try onScratchState {
+      try resolveFrame(
+        timeSeconds: timeSeconds, wallClock: wallClock,
+        measuredComponents: acceptedFrame?.measuredComponents ?? [:],
+        kind: .values(animated: false))
+      return state.walk.tables.floats
+    }
+    let settle = touchExpression.settle(
+      releasedWith: sample, values: releasedValues, at: timeSeconds)
     guard let settle else { return false }
 
-    scrollSettles.start(settle: settle, of: touchExpression.positionID)
+    state.walk.scrollSettles.start(settle: settle, of: touchExpression.positionID)
     invalidateResolution()
     return true
   }
@@ -97,13 +102,14 @@ extension NativeSwiftDocumentSession {
   /// Moves every settling scroll to where its curve is at `timeSeconds` (`TouchExpression.apply`).
   /// Returns whether a position or a settle moved.
   func advanceScrollSettles(to timeSeconds: TimeInterval) -> Bool {
-    guard scrollSettles.isSettling, timeSeconds.isFinite else { return false }
+    guard state.walk.scrollSettles.isSettling, timeSeconds.isFinite else { return false }
 
-    let settlesBefore = scrollSettles
-    let positions = scrollSettles.advance(to: timeSeconds, resolveRangeBound: valueWithoutFrame)
-    var moved = scrollSettles != settlesBefore
+    let settlesBefore = state.walk.scrollSettles
+    let positions = state.walk.scrollSettles.advance(
+      to: timeSeconds, resolveRangeBound: valueWithoutFrame)
+    var moved = state.walk.scrollSettles != settlesBefore
     for (positionID, position) in positions {
-      moved = moved || floats[positionID]?.bitPattern != position.bitPattern
+      moved = moved || state.walk.tables.floats[positionID]?.bitPattern != position.bitPattern
       writeFloatViews(variableID: positionID, value: position)
     }
     return moved
@@ -114,10 +120,11 @@ extension NativeSwiftDocumentSession {
   func valueWithoutFrame(of unresolved: UInt32) -> Float? {
     switch NativeSwiftFloatExpression.referenceID(unresolved) {
     case .some(let variableID)
-    where overriddenFloats.contains(variableID) || writtenFloatIDs.contains(variableID):
-      floats[variableID]
+    where state.walk.overriddenFloats.contains(variableID)
+      || state.walk.writtenFloatIDs.contains(variableID):
+      state.walk.tables.floats[variableID]
     case .some(let variableID) where document.floatExpressions[variableID] != nil: nil
-    case .some(let variableID): floats[variableID]
+    case .some(let variableID): state.walk.tables.floats[variableID]
     case .none: Float(bitPattern: unresolved)
     }
   }

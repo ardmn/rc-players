@@ -15,13 +15,15 @@ extension NativeSwiftDocumentSession {
   /// an override, and `apply` adopts, only when it changes the value the id holds.
   func endSettleOnFloatOverride(of id: Int, value: Float?) {
     // Most writes happen with no scroll settling: skip the lookup and the write to the settles.
-    if scrollSettles.isSettling, value != floats[id] { scrollSettles.end(of: id) }
+    if state.walk.scrollSettles.isSettling, value != state.walk.tables.floats[id] {
+      state.walk.scrollSettles.end(of: id)
+    }
   }
 
   /// Both numeric views of a float write, without ending a settle: the settle's own writes.
   func writeFloatViews(variableID: Int, value: Float) {
-    floats[variableID] = value
-    integers[variableID] = nativeSwiftIntegerView(value)
+    state.walk.tables.floats[variableID] = value
+    state.walk.tables.integers[variableID] = nativeSwiftIntegerView(value)
   }
 
   /// A float write that claims a system id so the clock stops overwriting it
@@ -32,61 +34,62 @@ extension NativeSwiftDocumentSession {
   }
 
   func claimIfSystem(_ id: Int) {
-    if NativeSwiftSystemVariables.isSystem(id) { claimedSystemIDs.insert(id) }
+    if NativeSwiftSystemVariables.isSystem(id) { state.walk.claimedSystemIDs.insert(id) }
   }
 
   /// Writes the integer and its float unless the id already holds it; returns whether it changed
   /// (`RcPlayerState.setInteger`, AndroidX `RemoteComposeState.updateInteger`).
   @discardableResult
   func setInteger(_ id: Int, _ value: Int) -> Bool {
-    guard integers[id] != value else { return false }
-    integers[id] = value
-    floats[id] = Float(value)
+    guard state.walk.tables.integers[id] != value else { return false }
+    state.walk.tables.integers[id] = value
+    state.walk.tables.floats[id] = Float(value)
     return true
   }
 
   /// An action's float write; the id's float expression stops running
   /// (`RcPlayerState.overrideFloat`).
   func overrideFloat(_ id: Int, _ value: Float) {
-    overriddenFloats.insert(id)
+    state.walk.overriddenFloats.insert(id)
     setFloat(id, value)
-    writtenFloatIDs.insert(id)
+    state.walk.writtenFloatIDs.insert(id)
   }
 
   /// An action's integer write; the id's integer expression stops running
   /// (`RcPlayerState.overrideInteger`).
   func overrideInteger(_ id: Int, _ value: Int) {
-    overriddenIntegers.insert(id)
-    writtenIntegerAndTextIDs.insert(id)
+    state.walk.overriddenIntegers.insert(id)
+    state.walk.writtenIntegerAndTextIDs.insert(id)
     guard setInteger(id, value) else { return }
     if floatConstantIDs.contains(id) {
-      writtenFloatIDs.insert(id)
+      state.walk.writtenFloatIDs.insert(id)
     } else {
-      writtenFloatIDs.remove(id)
+      state.walk.writtenFloatIDs.remove(id)
     }
   }
 
   /// A text write that every resolution re-applies (`RcPlayerState.setText`).
   func setText(_ id: Int, _ value: String) {
     overrideText(textID: id, text: value)
-    writtenIntegerAndTextIDs.insert(id)
+    state.walk.writtenIntegerAndTextIDs.insert(id)
   }
 
   /// A document colour write, skipped where a host set the colour (`RcPlayerState.setColor`).
   func setColor(_ id: Int, _ argb: UInt32) {
-    guard !hostSetColors.contains(id) else { return }
-    colors[id] = argb
+    guard !state.walk.hostSetColors.contains(id) else { return }
+    state.walk.tables.colors[id] = argb
   }
 
   /// An integer expression's input: the integer, else an unclaimed system id's truncated float
   /// (system values load as floats only), else 0 (`RcPlayerState.integerVariable`).
   func integerVariable(_ id: Int) -> Int {
-    integers[id] ?? unclaimedSystemFloat(id).map(nativeSwiftIntegerView) ?? 0
+    state.walk.tables.integers[id] ?? unclaimedSystemFloat(id).map(nativeSwiftIntegerView) ?? 0
   }
 
   /// The float the player loaded at system id `id`, unless the document or a write claimed it.
   private func unclaimedSystemFloat(_ id: Int) -> Float? {
-    NativeSwiftSystemVariables.isSystem(id) && !claimedSystemIDs.contains(id) ? floats[id] : nil
+    NativeSwiftSystemVariables.isSystem(id) && !state.walk.claimedSystemIDs.contains(id)
+      ? state.walk.tables.floats[id] : nil
   }
 
   func evaluateInteger(_ expression: ParsedIntegerExpression) throws -> Int {
@@ -98,13 +101,15 @@ extension NativeSwiftDocumentSession {
   /// A data-map entry's integer value: a long entry reads the long (a host's included), truncated
   /// to 32 bits as the Kotlin player's `Long.toInt()` is; the others read the integer.
   func dataMapInteger(type: Int, valueID: Int) -> Int {
-    guard type == NativeSwiftDataMapType.long else { return integers[valueID] ?? 0 }
+    guard type == NativeSwiftDataMapType.long else {
+      return state.walk.tables.integers[valueID] ?? 0
+    }
     return Int(Int32(truncatingIfNeeded: long(valueID) ?? 0))
   }
 
   /// The long at `id`: a host's, over the document's `LongConstant`.
   func long(_ id: Int) -> Int64? {
-    longOverrides[id] ?? document.longConstants[id]
+    state.walk.longOverrides[id] ?? document.longConstants[id]
   }
 
   /// Whether a `fromArgument` interval reads its argument as now — the host's long at it was
