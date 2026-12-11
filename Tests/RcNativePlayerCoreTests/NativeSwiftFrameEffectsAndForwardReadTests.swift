@@ -204,8 +204,8 @@ import Testing
     return (firstEffects, second)
   }
 
-  /// A frame's `RUN_ACTION` effects are delivered once per accepted frame: a snapshot of the same
-  /// time with a new wall clock delivers them exactly when its actions' values are recomputed.
+  /// A snapshot at the same time with a new wall clock is a new frame: its `RUN_ACTION` values
+  /// follow the new clock and its effects are delivered.
   @Test func aNewWallClockAtTheSameTimeDeliversEffectsWithItsValues() throws {
     let session = try NativeSwiftDocumentSession.open(data: Self.wallClockActionDocument)
     let (firstEffects, second) = try Self.snapshotWithANewWallClock(session)
@@ -214,11 +214,8 @@ import Testing
     let laterEffects = session.takeFrameEffects()
 
     #expect(firstEffects == Self.oneSound)
-    withKnownIssue("New wall clock at the same time: open decision, tracked separately") {
-      let valuesRecomputed = copiedSeconds == Self.secondWallClockSeconds
-      let effectsDelivered = secondEffects == Self.oneSound
-      #expect(valuesRecomputed == effectsDelivered)
-    }
+    #expect(copiedSeconds == Self.secondWallClockSeconds)
+    #expect(secondEffects == Self.oneSound)
     #expect(laterEffects == Self.oneSound)
   }
 

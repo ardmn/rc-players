@@ -315,9 +315,12 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     }
     // A throw gives back what the session had before the frame: nothing is accepted.
     let saved = (state, changedSinceAcceptedFrame, pendingRepeatStart)
-    // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
-    // its start with the host's writes since, so it steps nothing twice.
-    let repeatStart = acceptedFrame?.end.frameTimeSeconds == timeSeconds ? pendingRepeatStart : nil
+    // A frame at the accepted frame's instant and clock (AppKit refining its measurements) replays
+    // it from its start with the host's writes since; a new wall clock makes a new frame.
+    let repeatsTheAcceptedFrame =
+      acceptedFrame?.end.frameTimeSeconds == timeSeconds
+      && acceptedFrame?.end.frameWallClock == wallClock
+    let repeatStart = repeatsTheAcceptedFrame ? pendingRepeatStart : nil
     pendingRepeatStart = nil
     do {
       if let repeatStart { state = repeatStart }
