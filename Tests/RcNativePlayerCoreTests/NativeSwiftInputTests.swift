@@ -70,8 +70,8 @@ import Testing
     #expect(session.textInput(componentID: textInputID)?.labelComponentID == boundLabelID)
     #expect(session.textInputValue(componentID: textInputID) == "initial")
 
-    try session.editTextInput("é", componentID: textInputID)
-    try session.editTextInput(decomposed, componentID: textInputID)
+    _ = try session.editTextInput("é", componentID: textInputID)
+    _ = try session.editTextInput(decomposed, componentID: textInputID)
 
     let after = try session.snapshot()
     let visible = try #require(after.root.children.first?.children.first?.text?.value)
@@ -138,14 +138,14 @@ import Testing
       NativeSwiftDocumentDecoder.maximumStringBytes / "🏡".utf8.count + 1
 
     #expect(throws: NativeSwiftCoreError.self) {
-      try session.editTextInput("line one\nline two", componentID: textInputID)
+      _ = try session.editTextInput("line one\nline two", componentID: textInputID)
     }
     #expect(throws: NativeSwiftCoreError.self) {
-      try session.editTextInput(
+      _ = try session.editTextInput(
         String(repeating: "🏡", count: emojiCountPastTheStringLimit), componentID: textInputID)
     }
     #expect(throws: NativeSwiftCoreError.self) {
-      try session.editTextInput("ignored", componentID: boundLabelID)
+      _ = try session.editTextInput("ignored", componentID: boundLabelID)
     }
     #expect(session.textInputValue(componentID: textInputID) == "initial")
   }
@@ -233,7 +233,7 @@ import Testing
     let session = try openTextInput(initialText: nil)
 
     let emptyBeforeTheEdit = session.textInput(componentID: textInputID)?.value
-    try session.editTextInput("typed", componentID: textInputID)
+    _ = try session.editTextInput("typed", componentID: textInputID)
 
     #expect(emptyBeforeTheEdit == "")
     #expect(session.textInputValue(componentID: textInputID) == "typed")

@@ -67,7 +67,6 @@ extension NativeSwiftDocumentSession {
   /// - Throws: `NativeSwiftCoreError` when `componentID` is not a text input or the input cannot
   ///   hold `editedText`; the DATA_TEXT keeps its value.
   @_spi(RemoteComposeController)
-  @discardableResult
   public func editTextInput(_ editedText: String, componentID: Int) throws
     -> NativeSwiftTextInputCheckpoint
   {

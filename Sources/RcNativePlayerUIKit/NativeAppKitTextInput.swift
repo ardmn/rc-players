@@ -208,11 +208,6 @@
       return labelComponentID
     }
 
-    /// The document's current value of the text input `componentID`.
-    func textInputValue(componentID: Int) -> String? {
-      session.textInputValue(componentID: componentID)
-    }
-
     func textInputHit(in target: NativeMacComponentView, at point: NSPoint) -> NSView? {
       guard let editor = textInput.editor, editor.target === target else { return nil }
       return editor.field.hitTest(point)
@@ -430,7 +425,9 @@
     }
 
     /// The input's text, read by its accessibility element.
-    var textInputValue: String? { documentView?.textInputValue(componentID: node.componentID) }
+    var textInputValue: String? {
+      documentView?.session.textInputValue(componentID: node.componentID)
+    }
 
     var textInputLabel: NSTextField? { labels.first }
   }
