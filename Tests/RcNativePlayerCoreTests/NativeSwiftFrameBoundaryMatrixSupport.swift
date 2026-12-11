@@ -678,3 +678,169 @@ extension FrameBoundaryMatrix {
       rightEdges: Spec.rectRightEdges(commands), effects: session.takeFrameEffects())
   }
 }
+
+// MARK: - Host calls that retarget an animation in flight
+
+/// The input space of `aCallThatRetargetsAnAnimationShowsFromTheNextFrame`: an animated float is
+/// in flight at the accepted frame, a call writes the value its target reads, the accepted frame
+/// is painted, then the next frame is drawn.
+extension FrameBoundaryMatrix {
+  static let animatedTargetFloatID = 830
+  static let animatedTargetIntegerID = 831
+  static let animatedValueID = 832
+  static let animatedTargetFloatName = "USER:animatedTargetFloat"
+  static let animatedTargetIntegerName = "USER:animatedTargetInteger"
+  /// The target at load, the target written before the motion starts, and the call's target.
+  static let targetAtLoad = 0
+  static let targetBeforeTheMotion = 50
+  static let targetWrittenByTheCall = 100
+  /// 60 fps frames: the first, the one that starts the motion, the accepted one, and the next
+  /// one, which is also the instant of the call. A spring integrates a longer gap unstably
+  /// (`NativeSwiftAnimationResolutionTests`), so the frames stay this close.
+  static let retargetFrameSeconds = (first: 0.0, motionStart: 0.016, accepted: 0.032, next: 0.048)
+  /// A tween slower than the frames, so every frame here is mid-motion.
+  static let tweenSeconds: Float = 2
+  /// The retargeting event's type, metadata and handler flag: any values the handler names.
+  static let retargetEventType = 9
+  static let retargetEventMetadata = 11
+  static let retargetHandlerFlag = 1
+  static let retargetClickBoxID = 834
+
+  /// How the animated float moves towards its target.
+  enum Motion: String, CaseIterable, CustomTestStringConvertible, Sendable {
+    /// A linear tween of `tweenSeconds`.
+    case tween
+    /// `NativeSwiftAnimationResolutionTests.spring`.
+    case spring
+
+    var testDescription: String { rawValue }
+
+    var animationWords: [Int] {
+      switch self {
+      case .tween:
+        [Writer.literal(tweenSeconds), Int(NativeSwiftFloatEasingType.cubicLinear.rawValue)]
+      case .spring: NativeSwiftAnimationResolutionTests.spring
+      }
+    }
+  }
+
+  /// The call between the accepted frame and its paint that writes the target.
+  enum RetargetCall: String, CaseIterable, CustomTestStringConvertible, Sendable {
+    /// A click on a box whose action writes the float target.
+    case click
+    /// An event whose handler writes its data into the float target.
+    case dispatchEvent
+    /// `setFloat` on the float target's name.
+    case hostFloatWrite
+    /// `setInteger` on the integer target's name.
+    case hostIntegerWrite
+
+    var testDescription: String { rawValue }
+
+    /// The register the animated float follows.
+    var targetID: Int {
+      self == .hostIntegerWrite ? animatedTargetIntegerID : animatedTargetFloatID
+    }
+
+    /// Moves the target from `targetAtLoad` to `value` without the call itself.
+    func writeTarget(_ value: Int, on session: NativeSwiftDocumentSession) -> Bool {
+      self == .hostIntegerWrite
+        ? session.setInteger(value, for: animatedTargetIntegerName)
+        : session.setFloat(Float(value), for: animatedTargetFloatName)
+    }
+
+    func make(on session: NativeSwiftDocumentSession) throws {
+      switch self {
+      case .click:
+        _ = try session.click(
+          componentID: retargetClickBoxID, timeSeconds: retargetFrameSeconds.next)
+      case .dispatchEvent:
+        let dispatch = try session.dispatchEvent(
+          type: retargetEventType, metadata: retargetEventMetadata,
+          data: [Float(targetWrittenByTheCall)], timeSeconds: retargetFrameSeconds.next)
+        #expect(dispatch.handledFlags == [retargetHandlerFlag], "\(dispatch.handledFlags)")
+      case .hostFloatWrite, .hostIntegerWrite:
+        #expect(writeTarget(targetWrittenByTheCall, on: session))
+      }
+    }
+  }
+
+  struct RetargetCell: Hashable, Sendable, CustomTestStringConvertible {
+    let motion: Motion
+    let call: RetargetCall
+
+    var testDescription: String { "\(motion.rawValue)-\(call.rawValue)" }
+  }
+
+  static let retargetCells = Motion.allCases.flatMap { motion in
+    RetargetCall.allCases.map { RetargetCell(motion: motion, call: $0) }
+  }
+
+  /// A canvas drawing the box's width, then the animated float over `call`'s target.
+  static func retargetDocument(_ cell: RetargetCell) -> Data {
+    ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+      document.componentWidth(of: Spec.boxID, into: Spec.widthID)
+      document.floatConstant(animatedTargetFloatID, Float(targetAtLoad))
+      document.namedVariable(
+        id: animatedTargetFloatID, type: NativeSwiftNamedVariableType.float,
+        name: animatedTargetFloatName)
+      document.integerConstant(animatedTargetIntegerID, targetAtLoad)
+      document.namedVariable(
+        id: animatedTargetIntegerID, type: NativeSwiftNamedVariableType.int,
+        name: animatedTargetIntegerName)
+      document.animatedFloat(
+        animatedValueID, .variable(cell.call.targetID), animation: cell.motion.animationWords)
+      document.eventHandler(
+        type: retargetEventType, filter: retargetEventMetadata, flags: retargetHandlerFlag,
+        dataIDs: [animatedTargetFloatID], condition: [.literal(1)]
+      ) { _ in }
+      document.root { root in
+        root.box(componentID: Spec.boxID)
+        root.clickableBox(componentID: retargetClickBoxID) {
+          $0.setFloat(animatedTargetFloatID, to: Float(targetWrittenByTheCall))
+        }
+        root.canvas(componentID: Spec.canvasID) { canvas in
+          canvas.drawRect(widthFrom: Spec.widthID)
+          canvas.drawRect(widthFrom: animatedValueID)
+        }
+      }
+    }
+  }
+
+  /// What the host sees after the accepted frame: the paint at the shown width, then the next
+  /// frame.
+  struct RetargetObserved: Equatable, CustomStringConvertible {
+    var acceptedFrame: [Float]
+    var paint: [Float]?
+    var nextFrame: [Float]
+
+    var description: String {
+      "accepted \(acceptedFrame), paint \(paint as Any), next \(nextFrame)"
+    }
+  }
+
+  /// Plays the motion up to the accepted frame, then `call` (none when nil), a paint when
+  /// `paints`, and the next frame.
+  static func play(
+    _ cell: RetargetCell, call: RetargetCall?, paints: Bool, document: Data
+  ) throws -> RetargetObserved {
+    let session = try NativeSwiftDocumentSession.open(data: document)
+    let seconds = retargetFrameSeconds
+    _ = try frame(session, seconds.first, firstWallClock)
+    #expect(cell.call.writeTarget(targetBeforeTheMotion, on: session))
+    _ = try frame(session, seconds.motionStart, firstWallClock)
+    let accepted = try frame(session, seconds.accepted, acceptedWallClock)
+
+    try call?.make(on: session)
+
+    var paint: [Float]?
+    if paints {
+      let painted = try session.paintCommands(shownComponents: Spec.box(width: Spec.shownWidth))
+      paint = try Spec.rectRightEdges(painted[Spec.canvasID] ?? canvasCommands(accepted))
+    }
+    let next = try frame(session, seconds.next, laterWallClock)
+    return try RetargetObserved(
+      acceptedFrame: Spec.rectRightEdges(canvasCommands(accepted)), paint: paint,
+      nextFrame: Spec.rectRightEdges(canvasCommands(next)))
+  }
+}

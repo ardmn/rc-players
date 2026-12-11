@@ -61,7 +61,7 @@ import Testing
 
   /// `remote-m3`'s selection-control spring, from `RcFloatExpressionRuntimeTest`: stiffness 1400,
   /// critical damping, stop threshold 0.001.
-  private static let spring: [Int] = {
+  static let spring: [Int] = {
     let (stiffness, criticalDamping, stopThreshold): (Float, Float, Float) = (
       1400, 74.833_15, 0.001
     )

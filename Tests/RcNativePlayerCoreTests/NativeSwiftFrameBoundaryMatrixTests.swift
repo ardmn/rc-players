@@ -78,3 +78,20 @@ import Testing
     }
   }
 }
+
+extension NativeSwiftFrameBoundaryMatrixTests {
+  /// A call that retargets an animation in flight leaves the paint of the accepted frame alone and
+  /// shows from the next frame, which the paint between them does not change.
+  @Test(arguments: Matrix.retargetCells)
+  func aCallThatRetargetsAnAnimationShowsFromTheNextFrame(_ cell: Matrix.RetargetCell) throws {
+    let document = Matrix.retargetDocument(cell)
+    let withoutTheCall = try Matrix.play(cell, call: nil, paints: true, document: document)
+    let withoutThePaint = try Matrix.play(cell, call: cell.call, paints: false, document: document)
+
+    let observed = try Matrix.play(cell, call: cell.call, paints: true, document: document)
+
+    #expect(observed.paint == withoutTheCall.paint, "\(observed) vs \(withoutTheCall)")
+    #expect(observed.nextFrame == withoutThePaint.nextFrame, "\(observed) vs \(withoutThePaint)")
+    #expect(observed.nextFrame != withoutTheCall.nextFrame, "\(observed) vs \(withoutTheCall)")
+  }
+}
