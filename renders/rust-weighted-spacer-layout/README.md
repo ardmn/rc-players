@@ -11,10 +11,10 @@ weighted child (yellow), then blue and green 50 marks. When the stack fills, the
 200 and 250; when it stays packed, at 75, 125 and 175. Two documents put a magenta mark and a
 second child (cyan) after the weighted child.
 
-Five more documents are `row-weight.rc` edited by hand (a field changed or a child added), so the program above does not
-write them and they have no View render. Their expected marks come from AndroidX `remote-core` at
-the same revision, played on the JVM with `SoftwareRasterPaintContext` at 300 × 50, and from the
-share rule `weight * free / sum of weights` (`RowLayout.java:484-511`):
+Six more documents are documents of this set edited by hand (a field changed or a child added), so
+the program above does not write them and they have no View render. Their expected marks come from
+AndroidX `remote-core` at the same revision, played on the JVM with `SoftwareRasterPaintContext` at
+300 × 50, and from the share rule `weight * free / sum of weights` (`RowLayout.java:484-511`):
 
 | Document | Edit | AndroidX remote-core |
 | --- | --- | --- |
@@ -22,6 +22,7 @@ share rule `weight * free / sum of weights` (`RowLayout.java:484-511`):
 | `row-two-quarter-weights` | a second weighted child after blue; both weigh 0.25 | 75 each: blue at 125, green at 250 |
 | `row-two-weights-first-padded` | two weights 1; the first has padding 10 left and right | 75 each: blue at 125 |
 | `row-two-weights-first-padded-invisible` | the same, the first child invisible | 75 each: blue at 125 |
+| `row-gone-and-plain-weights` | `row-gone-weight` with a second weight 1 after blue | the gone one takes nothing: blue at 50, green at 250 |
 | `row-conditional-and-plain-weights` | a second weight 1 inside `ConditionalOperations` | the plain one takes 150: blue at 200 |
 
 `compare/<case>.png` shows, left to right: AndroidX View, Rune and GPUI at the earlier PR head

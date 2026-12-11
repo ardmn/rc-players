@@ -32,6 +32,9 @@ const FIRST_WEIGHTED_CHILD_75: &[([u8; 4], u32)] =
     &[(RED, 0), (MAGENTA, 125), (BLUE, 200), (GREEN, 250)];
 /// Two weighted children around the blue mark get 75 px each: blue starts at 50 + 75.
 const TWO_EQUAL_SHARES: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 125), (GREEN, 250)];
+/// A gone weighted child before blue takes nothing: blue follows red, and the weighted child after
+/// it takes the 150 px before green.
+const FILLED_AFTER_GONE_WEIGHT: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 50), (GREEN, 250)];
 
 #[test]
 fn a_stack_fills_when_a_child_that_is_laid_out_has_a_weight() {
@@ -101,10 +104,11 @@ fn a_weight_takes_its_part_of_the_weights_sum() {
 }
 
 #[test]
-fn a_weight_inside_conditional_operations_takes_no_share() {
-    // Only stack components share the space (LayoutComponent.java:465): the plain weight 1 takes
-    // all 150 px next to a conditional weight 1.
+fn a_gone_or_conditional_weight_takes_no_share() {
+    // Gone children and children inside ConditionalOperations do not share the space
+    // (RowLayout.java:487-488, LayoutComponent.java:465): the plain weight 1 takes all 150 px.
     assert_marks("row-conditional-and-plain-weights", FILLED);
+    assert_marks("row-gone-and-plain-weights", FILLED_AFTER_GONE_WEIGHT);
 }
 
 #[test]
@@ -117,6 +121,27 @@ fn a_weighted_childs_padding_sits_inside_its_share() {
     ] {
         assert_marks(fixture, TWO_EQUAL_SHARES);
     }
+}
+
+#[test]
+fn a_weighted_child_draws_across_its_share_inside_its_padding() {
+    // AndroidX remote-core draws yellow over 50..200 for one weight, and over 60..115 and 175..250
+    // for two weights of 75 px with padding 10 on the first.
+    const TWO_WEIGHTS_SHARE: u32 = 75;
+    const FIRST_WEIGHT_PADDING: u32 = 10;
+    let first_share_start = MARK_SIZE;
+    let second_share_start = first_share_start + TWO_WEIGHTS_SHARE + MARK_SIZE;
+    let lone_share: Vec<u32> = (MARK_SIZE..STACK_LENGTH - 2 * MARK_SIZE).collect();
+    let padded_shares: Vec<u32> = (first_share_start + FIRST_WEIGHT_PADDING
+        ..first_share_start + TWO_WEIGHTS_SHARE - FIRST_WEIGHT_PADDING)
+        .chain(second_share_start..second_share_start + TWO_WEIGHTS_SHARE)
+        .collect();
+
+    let lone = render("row-weight", true);
+    let padded = render("row-two-weights-first-padded", true);
+
+    assert_eq!(covered(&lone, YELLOW, true), lone_share);
+    assert_eq!(covered(&padded, YELLOW, true), padded_shares);
 }
 
 #[test]

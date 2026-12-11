@@ -29,6 +29,9 @@ const TWO_EQUAL_SHARES: &[(usize, f32)] = &[(0, 0.0), (2, 125.0), (4, 250.0)];
 /// A weighted child inside `ConditionalOperations` (child 2) takes nothing, so blue and green are
 /// children 3 and 4 at the filled positions.
 const FILLED_AFTER_CONDITIONAL_WEIGHT: &[(usize, f32)] = &[(0, 0.0), (3, 200.0), (4, 250.0)];
+/// A gone weighted child 1 takes nothing: blue (child 2) follows red, and the weighted child 3
+/// takes the 150 points before green (child 4).
+const FILLED_AFTER_GONE_WEIGHT: &[(usize, f32)] = &[(0, 0.0), (2, 50.0), (4, 250.0)];
 
 #[test]
 fn a_stack_fills_when_a_child_that_is_laid_out_has_a_weight() {
@@ -86,13 +89,14 @@ fn a_weight_takes_its_part_of_the_weights_sum() {
 }
 
 #[test]
-fn a_weight_inside_conditional_operations_takes_no_share() {
-    // Only stack components share the space (LayoutComponent.java:465): the plain weight 1 takes
-    // all 150 points next to a conditional weight 1.
+fn a_gone_or_conditional_weight_takes_no_share() {
+    // Gone children and children inside ConditionalOperations do not share the space
+    // (RowLayout.java:487-488, LayoutComponent.java:465): the plain weight 1 takes all 150 points.
     assert_marks(
         "row-conditional-and-plain-weights",
         FILLED_AFTER_CONDITIONAL_WEIGHT,
     );
+    assert_marks("row-gone-and-plain-weights", FILLED_AFTER_GONE_WEIGHT);
 }
 
 #[test]
