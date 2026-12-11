@@ -53,17 +53,12 @@ extension NativeSwiftDocumentSession {
     var writesBeforeFirstRun: [RunActionWrites?]
     /// The effects of the runs in the wire-order walk, in document order.
     var effects: [NativeSwiftEvent] = []
-    /// Whether runs build effects: only in the first walk of an instant, never in a paint pass.
-    let producesEffects: Bool
-    /// Whether the settle walk runs the actions now, for their values only.
-    var isSettling = false
 
     /// Nil for a document without `RUN_ACTION`.
-    init?(of document: ParsedDocument, producesEffects: Bool) {
+    init?(of document: ParsedDocument) {
       guard !document.runActions.isEmpty else { return nil }
 
       writesBeforeFirstRun = Array(repeating: nil, count: document.runActions.count)
-      self.producesEffects = producesEffects
     }
   }
 }

@@ -389,7 +389,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> AcceptedFrame {
     let frame = try resolveFrame(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-      pass: .frame)
+      kind: .frame)
     advanceImpulses(values: floats, timeSeconds: timeSeconds)
     var effects = frame.runActionEffects
     if effects != nil, !document.frameEffects.isEmpty {

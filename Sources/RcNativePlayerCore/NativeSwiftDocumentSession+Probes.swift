@@ -14,7 +14,7 @@ extension NativeSwiftDocumentSession {
     try resolveOnACopy { copy in
       try copy.resolveFrame(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-        pass: .probe)
+        kind: .probe)
     }
     // The pass changed retained state, so the accepted frame is stale.
     acceptedFrame?.recordChange()

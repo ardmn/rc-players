@@ -85,7 +85,7 @@ extension NativeSwiftDocumentSession {
     let walk = NativeSwiftDocumentSession(copying: self)
     try walk.resolveFrame(
       timeSeconds: timeSeconds, wallClock: wallClock,
-      measuredComponents: acceptedFrame?.measuredComponents ?? [:], resolveAnimatedValues: false)
+      measuredComponents: acceptedFrame?.measuredComponents ?? [:], kind: .values(animated: false))
     let settle = touchExpression.settle(releasedWith: sample, values: walk.floats, at: timeSeconds)
     guard let settle else { return false }
 
