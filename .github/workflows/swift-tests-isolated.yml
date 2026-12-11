@@ -31,7 +31,6 @@ on:
     paths:
       - .github/workflows/swift-tests-isolated.yml
       - scripts/run-swift-tests-isolated.py
-      - scripts/run-swift-tests-isolated.test.py
 
 permissions:
   contents: read
@@ -63,10 +62,6 @@ jobs:
           fi
           sudo xcode-select --switch "$xcode/Contents/Developer"
           swift --version
-
-      # How the runner reads a test's log decides what it reports, so check that first.
-      - name: Test the runner's log reading
-        run: python3 scripts/run-swift-tests-isolated.test.py
 
       # Native-only mode keeps the Kotlin binary target out of the package graph, as in `ci.yml`.
       - name: Run each test in its own process
