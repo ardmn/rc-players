@@ -284,7 +284,8 @@ import Testing
     let animatedID = 59
     let copyID = 70
     let readAnimatedID = 71
-    let (firstTarget, secondTarget): (Float, Float) = (100, 20)
+    let firstTarget: Float = 100
+    let secondTarget: Float = 20
     let tweenSeconds = 1.0
     let tweenStart = 1.0
     let halfway = tweenStart + tweenSeconds / 2
