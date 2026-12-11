@@ -196,6 +196,9 @@ enum NativeSwiftFloatExpression {
     return Int(word & referenceMask)
   }
 
+  /// The refusal of an expression whose result is not one finite value.
+  static let invalidResultReason = "Invalid float expression result"
+
   /// The expression's value; a result that is not finite throws, as a malformed expression does.
   ///
   /// - Parameters:
@@ -215,7 +218,7 @@ enum NativeSwiftFloatExpression {
       words, values: values, variables: variables, arrays: arrays, opcode: opcode, offset: offset)
     guard result.isFinite else {
       throw NativeSwiftCoreError.malformed(
-        offset: offset, reason: "Invalid float expression result")
+        offset: offset, reason: invalidResultReason)
     }
     return result
   }
@@ -406,7 +409,7 @@ enum NativeSwiftFloatExpression {
     }
     guard stack.count == 1, let result = stack.last else {
       throw NativeSwiftCoreError.malformed(
-        offset: offset, reason: "Invalid float expression result")
+        offset: offset, reason: invalidResultReason)
     }
     return result
   }

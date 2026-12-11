@@ -349,10 +349,8 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Runs `document.runActions[index]`, `actions`, while `frameActions` exists, a rerun from the
-  /// values before the first (AndroidX runs it once a paint); only the wire-order run adds effects,
-  /// in document order. A run whose float write is not finite gives back its targets and the
-  /// settles, not texts `currentText` recomputed for it.
+  /// Runs `actions`, `document.runActions[index]`, from the values before its first run, so it acts
+  /// once a frame; a float write that is not finite gives back every target of the run.
   private func runFrameAction(_ index: Int, _ actions: [ParsedAction], in mode: CallMode) throws {
     guard let frameActions else { return }
     let writesOfFinishedRun = frameActions.writesBeforeFirstRun[index]
@@ -388,9 +386,9 @@ extension NativeSwiftDocumentSession {
     _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool
   ) throws {
     guard !state.walk.overriddenFloats.contains(expression.id) else { return }
-    let value = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
-    if value.isFinite {
-      state.walk.setFloat(expression.id, value)
+    let result = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
+    if result.isFinite {
+      state.walk.setFloat(expression.id, result)
     } else if state.walk.tables.floats[expression.id] == nil {
       state.walk.setFloat(expression.id, 0)
     }
@@ -400,10 +398,8 @@ extension NativeSwiftDocumentSession {
   /// run would write, and the walk goes on.
   struct NonFiniteRunResult: Error {}
 
-  /// The value `expression` gives now, eased by its animation when it has one, or a target that is
-  /// not finite, which no animation eases to. Without `resolveAnimatedValues` the animation's clock
-  /// stays still and it gives the value it last eased to, the value AndroidX's state holds
-  /// (eea249910d72 FloatExpression.java:206-207).
+  /// The value `expression` gives now, eased by its animation when it has a finite target. Without
+  /// `resolveAnimatedValues` it gives the value last eased to (FloatExpression.java:206-207).
   func evaluatedFloat(_ expression: ParsedFloatExpression, resolveAnimatedValues: Bool)
     throws -> Float
   {
