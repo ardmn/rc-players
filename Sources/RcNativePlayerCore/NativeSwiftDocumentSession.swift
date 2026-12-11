@@ -189,13 +189,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return try body()
   }
 
-  /// Runs `resolve` on the session and, when it throws, gives the session back its state.
+  /// Runs `resolve` on the session and, when it throws, gives the session back its state and
+  /// whether it changed since the accepted frame.
   func resolveOrRestore(_ resolve: () throws -> Void) rethrows {
-    let saved = state
+    let saved = (state, changedSinceAcceptedFrame)
     do {
       try resolve()
     } catch {
-      state = saved
+      (state, changedSinceAcceptedFrame) = saved
       throw error
     }
   }

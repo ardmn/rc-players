@@ -110,4 +110,35 @@ import Testing
     let changed = Self.changedFields(accepted, repeated)
     #expect(changed.isEmpty, "\(Self.differences(changed, accepted, repeated))")
   }
+
+  /// The particle's value its second step reaches, where `probeRefusedOnTheSecondStepDocument`
+  /// divides by zero: the first frame steps it to 1, a probe's step to 2.
+  static let particleAfterTwoSteps: Float = 2
+  static let refusedReciprocalID = 790
+
+  /// A moving particle and `1 / (particle - particleAfterTwoSteps)`, which refuses the walk that
+  /// steps the particle a second time.
+  static let probeRefusedOnTheSecondStepDocument = ResolutionTestDocument.data { document in
+    Matrix.declareMovingParticle(document)
+    document.floatExpression(
+      refusedReciprocalID,
+      [
+        .literal(1), .variable(Boundary.particlePositionID), .literal(particleAfterTwoSteps),
+        .subtract, .divide,
+      ])
+    document.root { _ in }
+  }
+
+  /// A probe that throws changes nothing, the accepted frame's standing included: a snapshot after
+  /// it may reuse the frame.
+  @Test func aRefusedProbeLeavesTheAcceptedFrameCurrent() throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: Self.probeRefusedOnTheSecondStepDocument)
+    _ = try session.snapshot(timeSeconds: Matrix.acceptedSeconds)
+    #expect(!session.changedSinceAcceptedFrame)
+
+    #expect(throws: (any Error).self) { try session.probeValues(timeSeconds: Matrix.laterSeconds) }
+
+    #expect(!session.changedSinceAcceptedFrame)
+  }
 }
