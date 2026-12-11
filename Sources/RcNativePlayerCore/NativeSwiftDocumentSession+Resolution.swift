@@ -168,10 +168,8 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// A copy of the session at `accepted`'s start, clocks, particles and impulse phases with
-  /// `shownValues` stored, after the frame's walk ran again on it (settle walk, then wire order;
-  /// `RUN_ACTION` once, no effects). It reads nothing live but the runtimes, and never touches
-  /// `self`.
+  /// A copy of the session at `accepted`'s inputs with `shownValues` stored, after the frame's
+  /// walk ran again on it (`RUN_ACTION` once, no effects); it never touches `self`.
   func paintPass(
     of accepted: AcceptedFrame, showing shownValues: [(valueID: Int, size: Float)]
   ) -> NativeSwiftDocumentSession {

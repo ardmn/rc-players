@@ -68,6 +68,7 @@
 		100000000000000000000112 /* NativeSwiftDocumentSession+NamedValues.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000112 /* NativeSwiftDocumentSession+NamedValues.swift */; };
 		100000000000000000000113 /* NativeSwiftDocumentSession+Probes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000113 /* NativeSwiftDocumentSession+Probes.swift */; };
 		100000000000000000000F02 /* NativeSwiftDocumentSession+FrameState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000F02 /* NativeSwiftDocumentSession+FrameState.swift */; };
+		100000000000000000000F03 /* NativeSwiftDocumentSession+Scroll.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000F03 /* NativeSwiftDocumentSession+Scroll.swift */; };
 		100000000000000000000114 /* NativeSwiftDocumentSession+Resolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000114 /* NativeSwiftDocumentSession+Resolution.swift */; };
 		100000000000000000000115 /* NativeSwiftDocumentSession+Tree.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000115 /* NativeSwiftDocumentSession+Tree.swift */; };
 		100000000000000000000116 /* NativeSwiftDocumentSession+ValueWrites.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000116 /* NativeSwiftDocumentSession+ValueWrites.swift */; };
@@ -188,6 +189,7 @@
 		200000000000000000000112 /* NativeSwiftDocumentSession+NamedValues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+NamedValues.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+NamedValues.swift"; sourceTree = "<group>"; };
 		200000000000000000000113 /* NativeSwiftDocumentSession+Probes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+Probes.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+Probes.swift"; sourceTree = "<group>"; };
 		200000000000000000000F02 /* NativeSwiftDocumentSession+FrameState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+FrameState.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+FrameState.swift"; sourceTree = "<group>"; };
+		200000000000000000000F03 /* NativeSwiftDocumentSession+Scroll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+Scroll.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+Scroll.swift"; sourceTree = "<group>"; };
 		200000000000000000000114 /* NativeSwiftDocumentSession+Resolution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+Resolution.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+Resolution.swift"; sourceTree = "<group>"; };
 		200000000000000000000115 /* NativeSwiftDocumentSession+Tree.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+Tree.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+Tree.swift"; sourceTree = "<group>"; };
 		200000000000000000000116 /* NativeSwiftDocumentSession+ValueWrites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+ValueWrites.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+ValueWrites.swift"; sourceTree = "<group>"; };
@@ -349,6 +351,7 @@
 				200000000000000000000112 /* NativeSwiftDocumentSession+NamedValues.swift */,
 				200000000000000000000113 /* NativeSwiftDocumentSession+Probes.swift */,
 				200000000000000000000F02 /* NativeSwiftDocumentSession+FrameState.swift */,
+				200000000000000000000F03 /* NativeSwiftDocumentSession+Scroll.swift */,
 				200000000000000000000114 /* NativeSwiftDocumentSession+Resolution.swift */,
 				200000000000000000000115 /* NativeSwiftDocumentSession+Tree.swift */,
 				200000000000000000000116 /* NativeSwiftDocumentSession+ValueWrites.swift */,
@@ -534,6 +537,7 @@
 				100000000000000000000112 /* NativeSwiftDocumentSession+NamedValues.swift in Sources */,
 				100000000000000000000113 /* NativeSwiftDocumentSession+Probes.swift in Sources */,
 				100000000000000000000F02 /* NativeSwiftDocumentSession+FrameState.swift in Sources */,
+				100000000000000000000F03 /* NativeSwiftDocumentSession+Scroll.swift in Sources */,
 				100000000000000000000114 /* NativeSwiftDocumentSession+Resolution.swift in Sources */,
 				100000000000000000000115 /* NativeSwiftDocumentSession+Tree.swift in Sources */,
 				100000000000000000000116 /* NativeSwiftDocumentSession+ValueWrites.swift in Sources */,

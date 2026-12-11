@@ -151,11 +151,9 @@ struct ParsedStepGraph {
     }
   }
 
-  /// The walk run before one wire-order run of the steps at `indices`, so a read before its id's
-  /// last write takes the settled value: those writers and theirs, cycles aside. A `RUN_ACTION`
-  /// reading only itself (a counter) is a writer too, as it runs once a frame however often a walk
-  /// reaches it; one sharing a cycle runs at its document position, as AndroidX runs it. O(steps +
-  /// reads).
+  /// The walk before one wire-order run of `indices`, so a read before its id's last write takes
+  /// the settled value: those writers and theirs, cycles aside, but a `RUN_ACTION` counter, which
+  /// runs once a frame; one sharing a cycle stays at its position, as in AndroidX. O(steps + reads)
   func settleWalk(of indices: [Int]) -> ParsedDependencyOrderWalk {
     let reads = PassReads(
       inputIDs: indices.map { inputIDs[$0] }, outputIDs: indices.map { outputIDs[$0] })
