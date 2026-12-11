@@ -1,0 +1,113 @@
+import Foundation
+import Testing
+
+@testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
+
+/// The frame state's contract, over every field it has, read by reflection so a field added later
+/// is covered too: a refused snapshot leaves each field as it was, and a repeat of the accepted
+/// instant with nothing changed leaves each field as the accepted frame left it.
+@Suite struct NativeSwiftFrameStateContractTests {
+  typealias Matrix = FrameBoundaryMatrix
+  typealias Boundary = NativeSwiftFrameBoundaryTests
+  typealias FrameState = NativeSwiftDocumentSession.FrameState
+
+  /// The nested values whose fields are listed one by one rather than as a whole.
+  static let expandedFieldTypes: [Any.Type] = [
+    NativeSwiftDocumentSession.WalkState.self, NativeSwiftDocumentSession.ValueTables.self,
+  ]
+
+  /// Each field of `state` by its path (`walk.tables.floats`), described with every dictionary
+  /// and set in a stable order.
+  static func fieldDescriptions(of state: FrameState) -> [String: String] {
+    var fields: [String: String] = [:]
+    func add(_ value: Any, at path: String) {
+      let mirror = Mirror(reflecting: value)
+      guard expandedFieldTypes.contains(where: { $0 == mirror.subjectType }) || path.isEmpty else {
+        fields[path] = stableDescription(of: value)
+        return
+      }
+      for child in mirror.children {
+        let label = child.label ?? "?"
+        add(child.value, at: path.isEmpty ? label : "\(path).\(label)")
+      }
+    }
+    add(state, at: "")
+    return fields
+  }
+
+  /// `value` described through its reflection, a dictionary's entries and a set's members sorted.
+  static func stableDescription(of value: Any) -> String {
+    let mirror = Mirror(reflecting: value)
+    let children = mirror.children.map { child in
+      "\(child.label.map { "\($0): " } ?? "")\(stableDescription(of: child.value))"
+    }
+    switch mirror.displayStyle {
+    case .dictionary, .set: return "[\(children.sorted().joined(separator: ", "))]"
+    case .struct, .class, .tuple, .enum, .optional, .collection:
+      return children.isEmpty
+        ? String(describing: value) : "\(mirror.subjectType)(\(children.joined(separator: ", ")))"
+    default: return String(describing: value)
+    }
+  }
+
+  /// The fields whose descriptions differ between `before` and `after`.
+  static func changedFields(_ before: [String: String], _ after: [String: String]) -> [String] {
+    Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }.sorted()
+  }
+
+  /// Each of `fields` with its description before and after, for a failure message.
+  static func differences(
+    _ fields: [String], _ before: [String: String], _ after: [String: String]
+  ) -> [String] {
+    fields.map { "\($0): \(before[$0] ?? "absent") -> \(after[$0] ?? "absent")" }
+  }
+
+  /// A session of `state`'s document, refusable, at its accepted frame, which it walked.
+  static func acceptedSession(_ state: Matrix.State) throws -> NativeSwiftDocumentSession {
+    let session = try NativeSwiftDocumentSession.open(
+      data: Matrix.document(state, .hostFloatWrite, refusable: true))
+    state.prepare(session)
+    _ = try Matrix.frame(session, Matrix.firstSeconds, Matrix.firstWallClock)
+    reportAChange(to: session)
+    _ = try Matrix.frame(session, Matrix.acceptedSeconds, Matrix.acceptedWallClock)
+    #expect(session.acceptedFrame?.end.frameTimeSeconds == Matrix.acceptedSeconds)
+    return session
+  }
+
+  /// A host call that changes nothing a frame reads but makes the next snapshot walk: it pins the
+  /// first paint where the first frame latched it.
+  static func reportAChange(to session: NativeSwiftDocumentSession) {
+    session.setFirstPaintTime(Matrix.firstSeconds)
+  }
+
+  /// A snapshot that throws leaves every field of the frame state as it was before it.
+  @Test(arguments: Matrix.State.allCases)
+  func aRefusedSnapshotLeavesEveryFieldAsItWas(_ state: Matrix.State) throws {
+    let session = try Self.acceptedSession(state)
+    #expect(session.setFloat(Boundary.refusingFontSize, forID: Boundary.fontSizeID))
+    let before = Self.fieldDescriptions(of: session.state)
+
+    #expect(throws: (any Error).self) {
+      try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
+    }
+
+    let after = Self.fieldDescriptions(of: session.state)
+    let changed = Self.changedFields(before, after)
+    #expect(changed.isEmpty, "\(Self.differences(changed, before, after))")
+  }
+
+  /// A repeat of the accepted instant with nothing changed leaves every field of the frame state
+  /// as the accepted frame left it.
+  @Test(arguments: Matrix.State.allCases)
+  func aRepeatLeavesEveryFieldAsTheAcceptedFrameDid(_ state: Matrix.State) throws {
+    let session = try Self.acceptedSession(state)
+    let accepted = Self.fieldDescriptions(of: session.state)
+
+    Self.reportAChange(to: session)
+    _ = try Matrix.frame(session, Matrix.acceptedSeconds, Matrix.acceptedWallClock)
+
+    let repeated = Self.fieldDescriptions(of: session.state)
+    let changed = Self.changedFields(accepted, repeated)
+    #expect(changed.isEmpty, "\(Self.differences(changed, accepted, repeated))")
+  }
+}
