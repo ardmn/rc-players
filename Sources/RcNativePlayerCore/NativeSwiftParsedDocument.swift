@@ -69,10 +69,12 @@ enum ParsedResolutionStep {
     }
   }
 
-  /// A visitor over the value ids the step reads when it runs.
+  /// A visitor over the value ids the step reads when it runs; a `RUN_ACTION` reads its
+  /// expressions in `floatExpressions` and `integerExpressions`.
   func forEachInputID(
     idLists: [Int: [Int]], dataMaps: [Int: [String: (type: Int, valueID: Int)]],
-    _ body: (Int) -> Void
+    floatExpressions: [Int: ParsedFloatExpression],
+    integerExpressions: [Int: ParsedIntegerExpression], _ body: (Int) -> Void
   ) {
     func words(_ floatWords: [UInt32]) {
       for floatWord in floatWords {
@@ -125,7 +127,10 @@ enum ParsedResolutionStep {
     case .paintData(let step): step.paint.forEachReference(body)
     case .draw(let draw): draw.node.commands[draw.commandIndex].forEachDrawInput(body)
     case .runAction(_, let actions):
-      for action in actions { action.forEachInputID(body) }
+      for action in actions {
+        action.forEachInputID(
+          floatExpressions: floatExpressions, integerExpressions: integerExpressions, body)
+      }
     // A time attribute reads longs and the clock, which no step writes.
     case .colorTheme, .imageSize, .timeAttribute, .constant: break
     }
@@ -469,16 +474,32 @@ extension ParsedAction {
     }
   }
 
-  /// A visitor over the value ids running this action reads. An expression action evaluates the
-  /// expression at its id, so it reads after that id's writer.
-  func forEachInputID(_ body: (Int) -> Void) {
+  /// A visitor over the value ids running this action reads. An expression action declared in
+  /// `floatExpressions` or `integerExpressions` evaluates the expression's operands where it runs;
+  /// one not declared there reads the value at the expression's id.
+  func forEachInputID(
+    floatExpressions: [Int: ParsedFloatExpression] = [:],
+    integerExpressions: [Int: ParsedIntegerExpression] = [:], _ body: (Int) -> Void
+  ) {
     switch self {
     case .floatValue(_, let valueWord):
       if let inputID = NativeSwiftFloatExpression.referenceID(valueWord) { body(inputID) }
     case .named(let action): body(action.valueID)
     case .textValue(_, let textID): body(textID)
-    case .integerExpression(_, let expressionID), .floatExpression(_, let expressionID):
-      body(expressionID)
+    case .floatExpression(_, let expressionID):
+      guard let expression = floatExpressions[expressionID] else { return body(expressionID) }
+
+      for operandID in expression.words.lazy.compactMap(NativeSwiftFloatExpression.referenceID) {
+        body(operandID)
+      }
+    case .integerExpression(_, let expressionID):
+      guard let expression = integerExpressions[expressionID] else { return body(expressionID) }
+
+      _ = NativeSwiftIntegerExpression.references(
+        where: {
+          body($0)
+          return false
+        }, mask: expression.mask, tokens: expression.tokens)
     case .integerValue, .hostAction, .hostMetadataAction, .haptic, .playSound: break
     }
   }

@@ -26,19 +26,10 @@ struct ParsedStepGraph {
   ) {
     inputIDs = steps.map { step in
       var inputIDs: [Int] = []
-      guard case .runAction(_, let actions) = step else {
-        step.forEachInputID(idLists: idLists, dataMaps: dataMaps) { inputIDs.append($0) }
-        return inputIDs
-      }
-      for action in actions {
-        if let operandIDs = Self.operandIDs(
-          of: action, floatExpressions: floatExpressions, integerExpressions: integerExpressions)
-        {
-          inputIDs += operandIDs
-        } else {
-          action.forEachInputID { inputIDs.append($0) }
-        }
-      }
+      step.forEachInputID(
+        idLists: idLists, dataMaps: dataMaps, floatExpressions: floatExpressions,
+        integerExpressions: integerExpressions
+      ) { inputIDs.append($0) }
       return inputIDs
     }
     outputIDs = steps.map { step in
@@ -57,32 +48,6 @@ struct ParsedStepGraph {
       guard case .runAction = $0 else { return false }
 
       return true
-    }
-  }
-
-  /// The ids a run of `action` reads through its declared expression: a run evaluates the
-  /// expression's operands where it runs, not the value the expression's step last wrote. Nil
-  /// for an action without a declared expression.
-  private static func operandIDs(
-    of action: ParsedAction, floatExpressions: [Int: ParsedFloatExpression],
-    integerExpressions: [Int: ParsedIntegerExpression]
-  ) -> [Int]? {
-    switch action {
-    case .floatExpression(_, let expressionID):
-      return floatExpressions[expressionID].map {
-        $0.words.compactMap(NativeSwiftFloatExpression.referenceID)
-      }
-    case .integerExpression(_, let expressionID):
-      return integerExpressions[expressionID].map { expression in
-        var operandIDs: [Int] = []
-        _ = NativeSwiftIntegerExpression.references(
-          where: {
-            operandIDs.append($0)
-            return false
-          }, mask: expression.mask, tokens: expression.tokens)
-        return operandIDs
-      }
-    default: return nil
     }
   }
 
