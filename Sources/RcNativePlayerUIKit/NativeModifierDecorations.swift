@@ -4,7 +4,7 @@ import QuartzCore
   import RcNativePlayerCore
 #endif
 
-/// A component's background, border and clip, each inset by the paddings written before it, as
+/// A component's background, border and clips, each inset by the paddings written before it, as
 /// AndroidX `ComponentModifiers.paint` paints them; shared by the UIKit and AppKit views.
 struct NativeModifierDecorations {
   var background: CGColor?
@@ -52,23 +52,24 @@ struct NativeModifierDecorations {
   /// Whether a clip is inset from the box, on a mask rather than the layer's own bounds.
   var hasInsetClip: Bool { drawnClips.contains { !$0.isOnBox } }
 
-  /// Whether a drawn background or border sits inside the box, on a sublayer of its own.
-  private var backgroundIsInset: Bool { background != nil && !insets.background.isZero }
-  private var borderIsInset: Bool { border != nil && !insets.border.isZero }
+  /// Where each decoration is drawn, decided here only. An inset background is a sublayer; one on
+  /// the box is the layer's own color, which the box clip's corner rounds. A border is always a
+  /// sublayer: the layer's own border would take the clip's corner, not the border's shape
+  /// (AndroidX `BorderModifierOperation`), and would draw above the children.
+  private var backgroundOnSublayer: Bool { background != nil && !insets.background.isZero }
+  private var borderOnSublayer: Bool { border != nil }
 
   func apply(to layer: CALayer) {
     let clips = drawnClips
     let insetClips = clips.filter { !$0.isOnBox }
-    layer.backgroundColor = backgroundIsInset ? nil : background
-    layer.borderColor = borderIsInset ? nil : border
-    layer.borderWidth = borderIsInset || border == nil ? 0 : borderWidth
+    layer.backgroundColor = backgroundOnSublayer ? nil : background
     layer.cornerRadius = boxCornerRadius(of: clips, in: layer.bounds)
     layer.masksToBounds = clipsContentToBox || clips.count > insetClips.count
     let hasInsetLayers =
       layer.mask != nil || layer.value(forKey: Self.backgroundLayerKey) != nil
       || layer.value(forKey: Self.borderLayerKey) != nil
-    // Most components have no inset decoration: their layer's own properties are all they need.
-    guard backgroundIsInset || borderIsInset || !insetClips.isEmpty || hasInsetLayers else {
+    // Most components have no border or inset decoration: their layer's own properties suffice.
+    guard backgroundOnSublayer || borderOnSublayer || !insetClips.isEmpty || hasInsetLayers else {
       return
     }
     // Sublayers and masks are not a view's own layer, so they would animate every change.
@@ -77,11 +78,11 @@ struct NativeModifierDecorations {
     let backgroundLayer = updateSublayer(
       Self.backgroundLayerKey, in: layer, above: nil,
       frame: frame(in: layer.bounds, insetBy: insets.background),
-      color: backgroundIsInset ? background : nil, borderWidth: 0, cornerRadius: 0)
+      color: backgroundOnSublayer ? background : nil, borderWidth: 0, cornerRadius: 0)
     let borderFrame = frame(in: layer.bounds, insetBy: insets.border)
     updateSublayer(
       Self.borderLayerKey, in: layer, above: backgroundLayer, frame: borderFrame,
-      color: borderIsInset ? border : nil, borderWidth: borderWidth,
+      color: borderOnSublayer ? border : nil, borderWidth: borderWidth,
       cornerRadius: Self.radius(borderCornerRadius, fittingIn: borderFrame))
     layer.mask = mask(cuttingTo: insetClips, in: layer.bounds, reusing: layer.mask)
     CATransaction.commit()
@@ -112,10 +113,10 @@ struct NativeModifierDecorations {
     return first
   }
 
-  /// Refits `layer` after its bounds change. With no inset decoration only the corner radius
+  /// Refits `layer` after its bounds change. With no sublayer or mask only the corner radius
   /// depends on the bounds, so a layout pass skips the rest of `apply(to:)`.
   func layout(_ layer: CALayer) {
-    guard !backgroundIsInset, !borderIsInset, !hasInsetClip else {
+    guard !backgroundOnSublayer, !borderOnSublayer, !hasInsetClip else {
       return apply(to: layer)
     }
 
