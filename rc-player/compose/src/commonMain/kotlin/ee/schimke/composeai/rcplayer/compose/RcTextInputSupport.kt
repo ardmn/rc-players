@@ -10,6 +10,10 @@ import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 internal const val RC_TEXT_INPUT_LAYOUT_NAME =
   "TextInputLayout" // lint-ok: same name as the protocol codec
 
+/** What every player without a platform editor tells its host about a text input. */
+internal const val RC_TEXT_INPUT_READ_ONLY_DETAIL =
+  "content renders read-only. Platform editing and IME are unavailable"
+
 internal fun textInputIssues(
   linkedOperations: List<RcOperation>,
   wireOperations: List<RcOperation>,
@@ -47,7 +51,7 @@ private fun fieldIssues(field: RcTextInputLayout, index: Int): List<RcComposeSup
       RcComposeSupportIssue(
         index,
         RC_TEXT_INPUT_LAYOUT_NAME,
-        "content renders read-only. Platform editing and IME are unavailable",
+        RC_TEXT_INPUT_READ_ONLY_DETAIL,
         RcComposeSupportSeverity.SKIPPABLE,
       ),
     )

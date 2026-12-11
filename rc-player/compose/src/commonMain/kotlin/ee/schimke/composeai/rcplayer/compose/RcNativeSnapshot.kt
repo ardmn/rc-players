@@ -1146,6 +1146,7 @@ public object RcNativeSnapshotBridge {
           is RcCanvasLayout,
           is RcCanvasContent -> RcNativeNodeSnapshot.CANVAS
           is RcBoxLayout,
+          is RcTextInputLayout,
           is RcStateLayout -> RcNativeNodeSnapshot.BOX
           is RcRowLayout -> RcNativeNodeSnapshot.ROW
           is RcColumnLayout -> RcNativeNodeSnapshot.COLUMN
@@ -1389,6 +1390,8 @@ public object RcNativeSnapshotBridge {
           componentId,
           "CoreText layout geometry and shaping are approximate in the native POC",
         )
+      } else if (operation is RcTextInputLayout) {
+        diagnostics.warning(operation, componentId, RC_TEXT_INPUT_READ_ONLY_DETAIL)
       } else if (
         operation !is RcRootLayout &&
           operation !is RcLayoutContent &&
@@ -1672,6 +1675,7 @@ public object RcNativeSnapshotBridge {
         horizontalPositioning =
           when (operation) {
             is RcBoxLayout -> operation.horizontalPositioning
+            is RcTextInputLayout -> RcBoxLayout.START
             is RcRowLayout -> operation.horizontalPositioning
             is RcColumnLayout -> operation.horizontalPositioning
             is RcStateLayout -> operation.horizontalPositioning
@@ -1680,6 +1684,7 @@ public object RcNativeSnapshotBridge {
         verticalPositioning =
           when (operation) {
             is RcBoxLayout -> operation.verticalPositioning
+            is RcTextInputLayout -> RcBoxLayout.TOP
             is RcRowLayout -> operation.verticalPositioning
             is RcColumnLayout -> operation.verticalPositioning
             is RcStateLayout -> operation.verticalPositioning
