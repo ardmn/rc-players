@@ -2165,29 +2165,7 @@ enum NativeSwiftDocumentDecoder {
         node.componentKind = NativeSwiftNodeSnapshot.textInputComponentKind
         node.animationID = try input.int("text input animation id")
         node.textInputID = try input.int("text input data id")
-        typealias Attribute = NativeSwiftTextInputAttribute
-        let attributeCount = Int(try input.u16("text input attribute count"))
-        var attributes: [Attribute: Int] = [:]
-        for _ in 0..<attributeCount {
-          let key = try input.u8("text input attribute id")
-          let attributeValue = try input.int("text input attribute value")
-          guard let attribute = Attribute(rawValue: key),
-            attributes.updateValue(attributeValue, forKey: attribute) == nil
-          else { throw input.malformed("Invalid or duplicate text input attribute \(key)") }
-        }
-        let keyboard =
-          attributes.removeValue(forKey: .keyboardType) ?? Attribute.unspecifiedKeyboard
-        let ime = attributes.removeValue(forKey: .imeAction) ?? Attribute.noIMEAction
-        let flags = attributes.removeValue(forKey: .inputFlags)
-        guard flags == Attribute.singleLine,
-          keyboard == Attribute.unspecifiedKeyboard || keyboard == Attribute.textKeyboard,
-          ime == Attribute.noIMEAction || ime == Attribute.defaultIMEAction,
-          attributes.values.allSatisfy({ $0 == 0 })
-        else {
-          throw NativeSwiftCoreError.unsupported(
-            opcode: opcode, offset: opcodeOffset,
-            reason: "Only plain single-line text input is supported")
-        }
+        try readPlainSingleLineTextInputAttributes(&input, opcode: opcode, offset: opcodeOffset)
         try begin(node)
         textInputNodes.append((node, opcodeOffset))
       case NativeSwiftWireOpcode.layoutRow:  // Row
@@ -3106,22 +3084,7 @@ enum NativeSwiftDocumentDecoder {
         NativeSwiftOperationSpan(
           opcode: opcode, offset: opcodeOffset, endOffset: input.offset))
     }
-    if !textInputNodes.isEmpty {
-      let producedTextIDs = Set(textOperations.map(\.outputID))
-      for (node, offset) in textInputNodes {
-        guard let textID = node.textInputID, let initialText = texts[textID],
-          !producedTextIDs.contains(textID)
-        else {
-          throw NativeSwiftCoreError.malformed(
-            offset: offset,
-            reason:
-              "\(NativeSwiftNodeSnapshot.textInputComponentKind) requires a constant DATA_TEXT")
-        }
-        if let refusal = NativeSwiftDocumentSession.textInputRefusal(initialText) {
-          throw NativeSwiftCoreError.malformed(offset: offset, reason: refusal)
-        }
-      }
-    }
+    try validateTextInputs(textInputNodes, texts: texts, textOperations: textOperations)
     guard impulseScopes.isEmpty else { throw input.malformed("Unclosed impulse") }
     guard functionScope == nil else { throw input.malformed("Unclosed FloatFunctionDefine") }
     guard stack.isEmpty else { throw input.malformed("Unclosed layout container") }
