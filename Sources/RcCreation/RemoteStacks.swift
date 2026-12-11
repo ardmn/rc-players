@@ -138,6 +138,7 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     let layouts = members.map { RcCreation.memberLayout(of: $0, along: .horizontal) }
     let gaps = RemoteStackGapLayout(
       gaps: try stackGaps(layouts: layouts, explicit: spacing, axis: .horizontal),
+      explicit: spacing,
       hasFlexibleMember: layouts.contains(where: \.isFlexible))
     let layout = RowLayout(
       componentId: componentID, animationId: IdEncoding.noId,
@@ -187,6 +188,7 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     let layouts = members.map { RcCreation.memberLayout(of: $0, along: .vertical) }
     let gaps = RemoteStackGapLayout(
       gaps: try stackGaps(layouts: layouts, explicit: spacing, axis: .vertical),
+      explicit: spacing,
       hasFlexibleMember: layouts.contains(where: \.isFlexible))
     let layout = ColumnLayout(
       componentId: componentID, animationId: IdEncoding.noId,
