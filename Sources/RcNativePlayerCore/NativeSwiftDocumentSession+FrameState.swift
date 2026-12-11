@@ -14,8 +14,6 @@ extension NativeSwiftDocumentSession {
     /// The frame's instant and wall clock.
     let frameTimeSeconds: TimeInterval
     let frameWallClock: NativeSwiftWallClock?
-    /// What the frame's `publishComponentValues` gave each of `document.componentValues`.
-    let publishedComponentValues: [Float?]
     /// The host's measurements the frame resolved with, which probes and releases reuse.
     let measuredComponents: [Int: NativeSwiftMeasuredSize]
     /// The frame's run action and frame effects; nil for a repeat of the instant before it.
@@ -42,7 +40,6 @@ extension NativeSwiftDocumentSession {
       (self.start, self.measuredComponents) = (start, measuredComponents)
       endTables = end.walk.tables
       (frameTimeSeconds, frameWallClock) = (end.frameTimeSeconds, end.frameWallClock)
-      publishedComponentValues = end.publishedComponentValues
       (self.effects, self.snapshot, self.isStill) = (effects, snapshot, isStill)
     }
 

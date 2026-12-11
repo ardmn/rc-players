@@ -544,7 +544,7 @@ extension NativeSwiftDocumentSession {
   func shownComponentValues(
     _ shownComponents: [Int: NativeSwiftMeasuredSize], of accepted: AcceptedFrame
   ) -> [(valueID: Int, size: Float, moves: Bool)] {
-    zip(document.componentValues, accepted.publishedComponentValues).compactMap {
+    zip(document.componentValues, accepted.start.publishedComponentValues).compactMap {
       binding, published in
       guard !accepted.start.walk.overriddenFloats.contains(binding.valueID),
         let size = Self.measuredSize(of: binding, in: shownComponents) ?? published
