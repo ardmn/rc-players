@@ -156,10 +156,8 @@ extension NativeSwiftDocumentSession {
     let steps = document.resolutionSteps
     let readsCanvases = kind.draws || document.drawsAtRoot
     if settlesForwardReads(in: kind) {
-      applySettleWalk { index in
-        guard readsCanvases || !steps[index].isCanvasRead else { return }
-        try? applyStep(steps[index], in: .settle(kind))
-      }
+      // A walk that settles draws, so it reads every canvas step.
+      applySettleWalk { try? applyStep(steps[$0], in: .settle(kind)) }
     }
     for index in steps.indices {
       guard readsCanvases || !steps[index].isCanvasRead else { continue }
