@@ -24,11 +24,14 @@ enum SizeAnimationPaintSpec {
   /// writes, laid out once with the box `laidOutWidth` wide.
   static func laidOutSession(
     values: (Writer) -> Void, canvas draws: (Writer) -> Void,
-    besideTheCanvas beside: (Writer) -> Void = { _ in }
+    besideTheCanvas beside: (Writer) -> Void = { _ in },
+    toneSynthesizer: any NativeSwiftToneSynthesizing = NativeSwiftToneSynthesizer()
   ) throws -> HostFrames {
-    try HostFrames(
+    let prepared = try NativeSwiftPreparedDocument.decode(
+      data: document(values: values, canvas: draws, besideTheCanvas: beside))
+    return try HostFrames(
       session: NativeSwiftDocumentSession.open(
-        data: document(values: values, canvas: draws, besideTheCanvas: beside)))
+        prepared: prepared, toneSynthesizer: toneSynthesizer))
   }
 
   /// The document `laidOutSession` opens, before any layout.

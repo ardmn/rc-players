@@ -18,8 +18,18 @@ import Testing
   static let firstFrameSeconds = 0.0
   static let nextFrameSeconds = 1.0
 
+  /// Counts the tones a session synthesises, each synthesised as the player does.
+  final class RecordingToneSynthesizer: NativeSwiftToneSynthesizing {
+    private(set) var synthesisCount = 0
+
+    func synthesize(_ tone: NativeSwiftTone) -> Data? {
+      synthesisCount += 1
+      return NativeSwiftToneSynthesizer().synthesize(tone)
+    }
+  }
+
   /// A canvas whose `RUN_ACTION` plays a 5 s tone, then draws the box's width.
-  static func toneFrames() throws -> Spec.HostFrames {
+  static func toneFrames(synthesizer: RecordingToneSynthesizer) throws -> Spec.HostFrames {
     try Spec.laidOutSession(
       values: {
         $0.tone(toneID, frequency: .literal(toneFrequencyHertz), seconds: toneDurationSeconds)
@@ -27,7 +37,7 @@ import Testing
       canvas: { canvas in
         canvas.runAction { $0.playSound(toneID) }
         canvas.drawRect(widthFrom: Spec.widthID)
-      })
+      }, toneSynthesizer: synthesizer)
   }
 
   /// The ids of the sounds in `effects`.
@@ -41,8 +51,9 @@ import Testing
   /// A frame synthesises its tone once; a paint at a shown width, and a repeat of the frame's
   /// instant, synthesise and deliver nothing; the next frame synthesises it again.
   @Test func aPaintAndARepeatDoNotSynthesiseTheFramesTone() throws {
-    let frames = try Self.toneFrames()
-    let frameSynthesisCount = frames.session.synthesizedSoundCount
+    let synthesizer = RecordingToneSynthesizer()
+    let frames = try Self.toneFrames(synthesizer: synthesizer)
+    let frameSynthesisCount = synthesizer.synthesisCount
     let frameSounds = Self.soundIDs(frames.session.takeFrameEffects())
 
     _ = try frames.paint(boxWidth: Spec.shownWidth)
@@ -50,7 +61,7 @@ import Testing
     try frames.layOut(timeSeconds: Self.firstFrameSeconds)
     _ = try frames.paint(boxWidth: Spec.shownWidth)
     let repeatEffects = frames.session.takeFrameEffects()
-    let synthesisCountAfterPaints = frames.session.synthesizedSoundCount
+    let synthesisCountAfterPaints = synthesizer.synthesisCount
     try frames.layOut(timeSeconds: Self.nextFrameSeconds)
 
     #expect(frameSynthesisCount == 1)
@@ -58,7 +69,7 @@ import Testing
     #expect(paintEffects.isEmpty)
     #expect(repeatEffects.isEmpty)
     #expect(synthesisCountAfterPaints == 1)
-    #expect(frames.session.synthesizedSoundCount == 2)
+    #expect(synthesizer.synthesisCount == 2)
   }
 
   // MARK: A frame synthesises its tone once
@@ -69,7 +80,9 @@ import Testing
   static let laterFramesSeconds = [1.0, 2.0, 3.0]
 
   /// The tone canvas beside a particle system whose loop moves the particle one unit a frame.
-  static func toneAndMovingParticleFrames() throws -> Spec.HostFrames {
+  static func toneAndMovingParticleFrames(
+    synthesizer: RecordingToneSynthesizer
+  ) throws -> Spec.HostFrames {
     try Spec.laidOutSession(
       values: { values in
         values.tone(toneID, frequency: .literal(toneFrequencyHertz), seconds: toneDurationSeconds)
@@ -81,20 +94,21 @@ import Testing
       canvas: { canvas in
         canvas.runAction { $0.playSound(toneID) }
         canvas.drawRect(widthFrom: Spec.widthID)
-      })
+      }, toneSynthesizer: synthesizer)
   }
 
   /// Each frame synthesises and delivers its tone once, while a particle loop moves every frame.
   @Test func eachFrameSynthesisesItsToneOnceBesideAParticleLoop() throws {
-    let frames = try Self.toneAndMovingParticleFrames()
+    let synthesizer = RecordingToneSynthesizer()
+    let frames = try Self.toneAndMovingParticleFrames(synthesizer: synthesizer)
     _ = frames.session.takeFrameEffects()
     var synthesesPerFrame: [Int] = []
     var soundsPerFrame: [[Int]] = []
 
     for frameSeconds in Self.laterFramesSeconds {
-      let synthesesBefore = frames.session.synthesizedSoundCount
+      let synthesesBefore = synthesizer.synthesisCount
       try frames.layOut(timeSeconds: frameSeconds)
-      synthesesPerFrame.append(frames.session.synthesizedSoundCount - synthesesBefore)
+      synthesesPerFrame.append(synthesizer.synthesisCount - synthesesBefore)
       soundsPerFrame.append(Self.soundIDs(frames.session.takeFrameEffects()))
     }
 

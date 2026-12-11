@@ -1412,12 +1412,16 @@ import Testing
   @Test func nativeToneSynthesisIsBounded() {
     let tone: [UInt32] = [0xff80_000a, Float(440).bitPattern, Float(0.1).bitPattern,
       Float(0).bitPattern]
-    let wav = NativeSwiftToneSynthesizer.synthesize(parameters: tone, values: [:])
+    let synthesizer = NativeSwiftToneSynthesizer()
+    let wav = NativeSwiftToneSynthesizer.tone(parameters: tone, values: [:])
+      .flatMap(synthesizer.synthesize)
     #expect(wav?.count == 44 + 2_205 * 2)
     #expect(wav?.prefix(4) == Data("RIFF".utf8))
     let tooLong: [UInt32] = [0xff80_000a, Float(440).bitPattern, Float(100).bitPattern,
       Float(0).bitPattern]
-    #expect(NativeSwiftToneSynthesizer.synthesize(parameters: tooLong, values: [:]) == nil)
+    #expect(
+      NativeSwiftToneSynthesizer.tone(parameters: tooLong, values: [:])
+        .flatMap(synthesizer.synthesize) == nil)
   }
 
   @Test func standaloneSoundAndHapticRunOncePerFrameInstant() throws {
