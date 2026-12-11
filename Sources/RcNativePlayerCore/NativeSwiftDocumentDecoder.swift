@@ -3279,6 +3279,7 @@ enum NativeSwiftDocumentDecoder {
     let stepGraph = ParsedStepGraph(
       steps: resolutionSteps, idLists: idLists, dataMaps: dataMaps,
       floatExpressions: floatExpressions, integerExpressions: integerExpressions)
+    let settleWalk = stepGraph.settleWalk()
     let paintReachedIDs = stepGraph.idsReached(from: componentValueIDs)
     let componentValueReaders = stepGraph.readerSteps(of: componentValueIDs)
     var paintCandidates: [ParsedNode] = []
@@ -3377,8 +3378,9 @@ enum NativeSwiftDocumentDecoder {
       sizeBoundComponentIDs: Set(componentValues.map(\.componentID)),
       measuredScrollIDs: Set(measuredScrolls.map(\.componentID)),
       scrollsWithExtents: scrolls,
-      readsALaterWrite: stepGraph.readsALaterWrite(), drawsInCanvases: drawsInCanvases,
-      settleWalk: stepGraph.settleWalk(),
+      idsReadFromAWalksStart: stepGraph.idsReadFromAWalksStart(
+        settleWalk: settleWalk, componentValueIDs: componentValueIDs),
+      drawsInCanvases: drawsInCanvases, settleWalk: settleWalk,
       componentValuesRetargetAnAnimation: componentValueReaders.contains {
         stepGraph.animationTargetIDs[$0] != nil
       },

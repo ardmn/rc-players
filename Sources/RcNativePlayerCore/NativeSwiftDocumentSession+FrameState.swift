@@ -217,8 +217,8 @@ extension NativeSwiftDocumentSession {
     /// against; what a marquee times itself from. Latched by the first snapshot unless a host
     /// pinned it.
     var firstPaintSeconds: TimeInterval?
-    /// Whether the last frame's walks left a value other than they found, which only a document
-    /// that `readsALaterWrite` can do: its snapshot is reused once a walk changes nothing.
+    /// Whether the last frame's walk left one of `idsReadFromAWalksStart` other than it found it:
+    /// the next walk may then move a value, so the snapshot is reused only once it did not.
     var lastWalkMovedAValue = false
     /// The custom visibility animations playing, by component.
     var visibilityTracker = NativeSwiftVisibilityTracker()
@@ -356,8 +356,8 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// The session's value tables, to tell whether a walk moved a value. A NaN counts as moved.
-  struct ValueTables: Equatable {
+  /// The session's value tables.
+  struct ValueTables {
     /// Current float value by id (`RcPlayerState.floats`).
     var floats: [Int: Float]
     /// Current integer value by id (`RcPlayerState.integers`).

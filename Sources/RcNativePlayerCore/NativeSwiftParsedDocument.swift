@@ -280,9 +280,9 @@ struct ParsedDocument {
   /// The scrolls whose layout loads a maximum or content length, in document order, so a later
   /// one wins a variable two name. Only those the document reads are in `boundComponentIDs`.
   let scrollsWithExtents: [ParsedNode]
-  /// Whether a step reads an id it or a later step writes last, so a walk can move a value with
-  /// no input moved.
-  let readsALaterWrite: Bool
+  /// The ids a walk can move with no input moved, as a step reads them before a later write
+  /// (`ParsedStepGraph.idsReadFromAWalksStart`); empty when no step reads a later write.
+  let idsReadFromAWalksStart: [Int]
   /// Whether a canvas (not the root) draws or holds a `PaintData`: a frame walk that draws it
   /// settles its forward reads first.
   let drawsInCanvases: Bool

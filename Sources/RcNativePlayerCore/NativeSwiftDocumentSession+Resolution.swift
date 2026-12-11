@@ -110,7 +110,9 @@ extension NativeSwiftDocumentSession {
       && advanceParticles(timeSeconds: state.frameTimeSeconds, byAFrame: kind == .frame)
     let effects =
       componentValueMoved || particlesMoved ? try rewalk(from: start, kind: kind) : firstWalkEffects
-    state.lastWalkMovedAValue = document.readsALaterWrite && start.tables != state.walk.tables
+    state.lastWalkMovedAValue = document.idsReadFromAWalksStart.contains {
+      TableValues(of: $0, in: start.tables) != TableValues(of: $0, in: state.walk.tables)
+    }
     if kind.resolvesAnimatedValues { state.resolvedFrameTime = state.frameTimeSeconds }
     return effects
   }
