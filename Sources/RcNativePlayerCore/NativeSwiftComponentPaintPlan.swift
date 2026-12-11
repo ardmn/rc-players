@@ -16,8 +16,8 @@ final class ParsedComponentPaintPlan {
   /// copied).
   let settleWalk: ParsedDependencyOrderWalk
 
-  /// The passes over `steps`, which draw after the walk unless `drawsAtRoot`; `canvases` read ids a
-  /// ComponentValue reaches. O(steps + reads).
+  /// The plan of `steps`, whose canvas reads run in the walk unless `drawsAtRoot`; `canvases` read
+  /// ids a ComponentValue reaches. O(steps + reads).
   init(
     steps: [ParsedResolutionStep], drawsAtRoot: Bool, graph: ParsedStepGraph,
     canvases nodes: [ParsedNode]

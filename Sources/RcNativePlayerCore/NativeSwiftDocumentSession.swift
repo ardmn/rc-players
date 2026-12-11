@@ -5,7 +5,7 @@ import Foundation
 /// The `NativeSwiftDocumentSession+*.swift` extensions read members that are internal only because
 /// `private` stops at the file; every access to them holds `stateLock` (public entry points).
 public final class NativeSwiftDocumentSession: @unchecked Sendable {
-  // Preserve the synchronous API while serializing its mutable session and snapshot cache. A
+  // Serializes the synchronous API's access to the session's state and accepted frame. A
   // recursive lock is required because click() forwards to gesture().
   let stateLock = NSRecursiveLock()
   let document: ParsedDocument
@@ -135,8 +135,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// Opens a fresh session over an already-decoded ``NativeSwiftPreparedDocument``.
   ///
-  /// The returned session shares the immutable parsed AST and owns its own mutable variables,
-  /// animation runtimes, and snapshot cache.
+  /// The returned session shares the immutable parsed AST and owns its own frame state (values,
+  /// animations, particles) and accepted frame.
   public static func open(
     prepared: NativeSwiftPreparedDocument
   ) -> NativeSwiftDocumentSession {

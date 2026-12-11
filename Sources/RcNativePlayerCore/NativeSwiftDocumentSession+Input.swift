@@ -103,7 +103,7 @@ extension NativeSwiftDocumentSession {
   /// `execute` with each tone's synthesis left to the caller.
   func executeKeepingTones(_ actions: [ParsedAction]) throws -> [FrameEffect] {
     // A sequence can mutate state before a later expression fails. Invalidate before executing the
-    // first action so an error cannot leave a stale static snapshot cached over that mutation.
+    // first action so an error cannot leave the accepted frame reused over that mutation.
     invalidateResolution()
     return try run(actions, writesAsHost: true)
   }

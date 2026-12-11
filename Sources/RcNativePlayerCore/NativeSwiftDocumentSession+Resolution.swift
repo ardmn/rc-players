@@ -159,9 +159,9 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Every step again in wire order at the same instant, without `beginFrame`, but canvas draws
-  /// and `PaintData`. A walk outside a frame (an event's) runs no `RUN_ACTION`, as no
-  /// `frameActions` exists then.
+  /// An event's walk: every step again in wire order at the same instant, without `beginFrame`,
+  /// canvas reads only in a document that draws at its root. It runs no `RUN_ACTION`, as no
+  /// `frameActions` exists outside a frame.
   func reapplyResolutionSteps() throws {
     let steps = document.resolutionSteps
     for index in steps.indices where document.drawsAtRoot || !steps[index].isCanvasRead {
