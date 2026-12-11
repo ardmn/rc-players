@@ -16,41 +16,20 @@ extension NativeSwiftDocumentDecoder {
         attributes.updateValue(attributeValue, forKey: attribute) == nil
       else { throw input.malformed("Invalid or duplicate text input attribute \(key)") }
     }
-    let keyboard =
-      attributes.removeValue(forKey: .keyboardType) ?? Attribute.unspecifiedKeyboard
-    let ime = attributes.removeValue(forKey: .imeAction) ?? Attribute.noIMEAction
-    let flags = attributes.removeValue(forKey: .inputFlags)
-    guard flags == Attribute.singleLine,
-      keyboard == Attribute.unspecifiedKeyboard || keyboard == Attribute.textKeyboard,
-      ime == Attribute.noIMEAction || ime == Attribute.defaultIMEAction,
-      attributes.values.allSatisfy({ $0 == 0 })
+    let checkedAttributes: Set<Attribute> = [.keyboardType, .imeAction, .inputFlags]
+    func value(_ attribute: Attribute) -> Int { attributes[attribute] ?? attribute.defaultValue }
+    let keyboard = value(.keyboardType)
+    let ime = value(.imeAction)
+    let othersAreDefault = attributes.allSatisfy { attribute, value in
+      checkedAttributes.contains(attribute) || value == attribute.defaultValue
+    }
+    guard value(.inputFlags) == Attribute.Flag.singleLine, othersAreDefault,
+      keyboard == Attribute.Keyboard.unspecified || keyboard == Attribute.Keyboard.text,
+      ime == Attribute.IMEAction.none || ime == Attribute.IMEAction.default
     else {
       throw NativeSwiftCoreError.unsupported(
         opcode: opcode, offset: offset,
         reason: "Only plain single-line text input is supported")
-    }
-  }
-
-  /// Checks that each text input edits a constant DATA_TEXT, which no text operation writes, and
-  /// that the editor accepts its initial text.
-  static func validateTextInputs(
-    _ textInputNodes: [(node: ParsedNode, offset: Int)], texts: [Int: String],
-    textOperations: [ParsedTextOperation]
-  ) throws {
-    guard !textInputNodes.isEmpty else { return }
-    let producedTextIDs = Set(textOperations.map(\.outputID))
-    for (node, offset) in textInputNodes {
-      guard let textID = node.textInputID, let initialText = texts[textID],
-        !producedTextIDs.contains(textID)
-      else {
-        throw NativeSwiftCoreError.malformed(
-          offset: offset,
-          reason:
-            "\(NativeSwiftNodeSnapshot.textInputComponentKind) requires a constant DATA_TEXT")
-      }
-      if let refusal = NativeSwiftDocumentSession.textInputRefusal(initialText) {
-        throw NativeSwiftCoreError.malformed(offset: offset, reason: refusal)
-      }
     }
   }
 

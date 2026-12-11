@@ -607,6 +607,19 @@
       #expect(host.errors.count == errorsBeforeFocus + 1)
     }
 
+    /// AndroidX plays a document whose input holds text a single-line editor cannot take; only
+    /// opening the editor on it fails.
+    @Test func anInputHoldingTwoLinesPlaysButRefusesToOpenItsEditor() throws {
+      let twoLines = "line one\nline two"
+      let host = try AppKitTextInputHost(EditableTextDocument.data(.init(fieldText: twoLines)))
+      let errorsBeforeTheClick = host.errors.count
+
+      try host.click(host.label(EditableTextDocument.fieldLabelID))
+
+      #expect(host.activeField == nil)
+      #expect(host.errors.count == errorsBeforeTheClick + 1)
+    }
+
     @Test func anInputWithItsOwnClickKeepsItForKeyboardAndVoiceOver() throws {
       let fieldClickAction = 81
       let host = try AppKitTextInputHost(

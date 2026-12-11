@@ -570,9 +570,6 @@
 
   // MARK: - Document view
 
-  /// The alpha at or below which a view counts as hidden: not drawn, hit or read by VoiceOver.
-  let nativeMinimumVisibleAlpha: CGFloat = 0.01
-
   extension NativeDocumentView {
     /// Drops the open editor and its draft before a document from a new session is applied, even
     /// when this tree cannot take it and the player replaces the tree: a draft belongs to its

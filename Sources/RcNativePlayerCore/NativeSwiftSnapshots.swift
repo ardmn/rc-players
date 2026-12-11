@@ -438,7 +438,8 @@ public struct NativeSwiftImageResourceSnapshot: Sendable {
 public struct NativeSwiftNodeSnapshot: Sendable {
   @_spi(RemoteComposeController)
   public static let textInputComponentKind = "TextInputLayout"
-  static let coreTextComponentKind = "CoreText"
+  @_spi(RemoteComposeController)
+  public static let coreTextComponentKind = "CoreText"
 
   public enum Kind: Sendable {
     case root, content, canvas, box, row, column, text, image, custom

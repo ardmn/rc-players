@@ -398,6 +398,9 @@ jobs:
             echo "::endgroup::"
           done
           exit "$status"
+      # How the isolated Swift test runner reads a test's log decides what it reports.
+      - name: Test the isolated Swift test runner's log reading
+        run: python3 scripts/run-swift-tests-isolated.test.py
       # The release's publish plan decides which coordinates reach Maven Central, and a module it
       # wrongly skips is unrepairable (Central refuses a second upload of a version). #512 was two
       # dist modules going stale because the plan could not see what they package; these fixtures

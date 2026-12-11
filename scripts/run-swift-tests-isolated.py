@@ -89,8 +89,9 @@ def classify(code, timed_out, log):
         return TIMEOUT
     if code != 0:
         return FAIL
-    # swift-testing prints `➜ Test name() skipped.` (or `skipped: "reason"`) and exits 0.
-    if re.search(r"^\S+ Test .*\) skipped[.:]", log, re.MULTILINE):
+    # swift-testing prints `➜ Test name() skipped.` (or `skipped: "reason"`), or the test's
+    # display name in quotes, and exits 0.
+    if re.search(r'^\S+ Test (?:.*\)|".*") skipped[.:]', log, re.MULTILINE):
         return SKIPPED
     # An exact filter that matched nothing still exits 0; that is a runner problem, not a pass.
     ran_swift_testing = re.search(r"Test run with [1-9]\d* tests?", log)

@@ -528,7 +528,7 @@ extension NativeTestWire {
   func beginSingleLineTextInput(id: Int, editing textID: Int, width: Float, height: Float) {
     typealias Attribute = NativeSwiftTextInputAttribute
     u8(Op.layoutTextInput).int(id).int(Self.noAnimationID).int(textID)
-    u16(1).u8(Attribute.inputFlags.rawValue).int(Attribute.singleLine)
+    u16(1).u8(Attribute.inputFlags.rawValue).int(Attribute.Flag.singleLine)
     exactSize(width: width, height: height)
   }
 

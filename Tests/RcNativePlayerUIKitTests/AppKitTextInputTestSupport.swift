@@ -28,6 +28,8 @@
 
     /// The optional parts of the document.
     struct Options {
+      /// The first input's DATA_TEXT when the document opens.
+      var fieldText = initialText
       /// Labels with an exact height, so an edit cannot change any enclosing geometry.
       var labelsHaveFixedSize = false
       /// Whether the CoreText bound to the first input's text is GONE while the input shows.
@@ -75,7 +77,7 @@
     }
 
     private static let textID = 20
-    private static let secondFieldID = 30
+    static let secondFieldID = 30
     private static let secondFieldTextID = 32
     static let fieldCaptionText = "caption"
     private static let fieldCaptionTextID = 41
@@ -121,7 +123,7 @@
       let wire = NativeTestWire()
       wire.u8(Op.header).int(documentVersion).int(0).int(0)
         .int(documentSize.width).int(documentSize.height).int(0).int(0)
-      wire.u8(Op.dataText).int(textID).utf8(initialText)
+      wire.u8(Op.dataText).int(textID).utf8(options.fieldText)
       if options.fieldLabelIsGone {
         wire.u8(Op.dataInt).int(fieldLabelVisibilityID).int(NativeSwiftVisibility.gone)
       }
@@ -269,9 +271,9 @@
     ) {
       typealias Attribute = NativeSwiftTextInputAttribute
       let defaults: [(Attribute, Int)] = [
-        (.keyboardType, Attribute.textKeyboard),
-        (.imeAction, Attribute.defaultIMEAction),
-        (.inputFlags, Attribute.singleLine),
+        (.keyboardType, Attribute.Keyboard.text),
+        (.imeAction, Attribute.IMEAction.default),
+        (.inputFlags, Attribute.Flag.singleLine),
       ]
       u8(Op.layoutTextInput).int(id).int(Self.noAnimationID).int(textID)
         .u16(defaults.count)
