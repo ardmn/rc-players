@@ -3,9 +3,10 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// Review findings whose expected behaviour is an open decision: each test states the rule and
-/// marks today's departure from it as a known issue.
-@Suite struct NativeSwiftRemainingFindingsTests {
+/// What a frame delivers and computes: a paint or a repeat synthesises no sound, a new wall clock
+/// at the same instant delivers effects with recomputed values, and a forward read outside canvases
+/// equals what it reads. An open decision's departure from its rule is a known issue.
+@Suite struct NativeSwiftFrameEffectsAndForwardReadTests {
   typealias Spec = SizeAnimationPaintSpec
 
   // MARK: A paint does not synthesise the sound its frame played
