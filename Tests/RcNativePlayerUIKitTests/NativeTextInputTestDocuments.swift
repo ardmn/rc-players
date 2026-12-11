@@ -43,13 +43,15 @@ enum TextInputTestDocument {
   static let firstBranchTextID = 7
   static let secondBranchTextID = 8
   static let canvasID = 9
+  /// The float ``named(bindsRootWidth:)`` binds the root's measured width to.
+  static let rootWidthFloatID = 41
   /// The second input ``twoInputs()`` adds after the mirror, its label and its string.
   static let secondInputComponentID = 11
   static let secondLabelComponentID = 12
   static let secondInputTextID = 24
   static let secondInitialText = "second"
   static let initialText = "initial"
-  /// The name ``named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:)`` declares
+  /// The name ``named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:inputText:bindsRootWidth:)`` declares
   /// the input's string under.
   static let messageName = "message"
   /// The name of the integer that picks the StateLayout's branch.
@@ -64,7 +66,7 @@ enum TextInputTestDocument {
   static let labelFontSize: Float = 16
   static let columnSpacing: Float = 8
 
-  /// Where ``named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:)`` puts a
+  /// Where ``named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:inputText:bindsRootWidth:)`` puts a
   /// StateLayout whose branch the integer ``branchName`` selects.
   enum Branches {
     case none
@@ -83,9 +85,11 @@ enum TextInputTestDocument {
   ///   - actionComponentID: when given, a clickable box with that id after the mirror.
   ///   - clickAreaOverInput: a document click area covering the input.
   ///   - inputText: the input's string when the document opens.
+  ///   - bindsRootWidth: binds the root's measured width to a float, so a layout pass whose sizes
+  ///     changed refines the shown frame.
   static func named(
     branches: Branches = .none, siblingDrawTime: Float? = nil, actionComponentID: Int? = nil,
-    clickAreaOverInput: Bool = false, inputText: String = initialText
+    clickAreaOverInput: Bool = false, inputText: String = initialText, bindsRootWidth: Bool = false
   ) -> Data {
     let stringIDs = (input: inputTextID, firstBranch: 22, secondBranch: 23)
     let branchIndexID = 21
@@ -101,6 +105,10 @@ enum TextInputTestDocument {
     }
     if clickAreaOverInput {
       wire.clickArea(id: clickAreaID, width: inputWidth, height: inputHeight)
+    }
+    if bindsRootWidth {
+      wire.u8(NativeSwiftWireOpcode.componentValue).int(NativeSwiftComponentValueType.width)
+        .int(NativeTestWire.rootComponentID).int(rootWidthFloatID)
     }
     wire.beginRoot()
     wire.beginColumn(id: columnID, spacing: columnSpacing)
@@ -185,7 +193,7 @@ enum TextInputTestDocument {
   static let inputDescriptionTextID = 25
   /// The clickable box ``labelInsideClickableBox()`` puts between the input and its label.
   static let clickableBoxID = 13
-  /// The click area ``named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:)``
+  /// The click area ``named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:inputText:bindsRootWidth:)``
   /// places over the input.
   static let clickAreaID = 31
   /// The host action every clickable box in these documents runs.

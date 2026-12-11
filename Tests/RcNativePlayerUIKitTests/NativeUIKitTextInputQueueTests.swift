@@ -398,6 +398,87 @@
       #expect(descendants(of: document).contains { $0 is UITextField && $0.isFirstResponder })
     }
 
+    @Test func aRefinedFrameOlderThanAnAcceptedDraftLeavesTheFieldAlone() async throws {
+      let actionComponentID = 10
+      let (view, window, _) = try await openEditable(
+        data: Document.named(actionComponentID: actionComponentID, bindsRootWidth: true))
+      defer { window.isHidden = true }
+      view.contentSizing = .wrapContent
+      window.layoutIfNeeded()
+      let document = try mountedDocument(in: view)
+      let editor = try await startEditing(document, on: label(in: document))
+      type("ab", into: editor)
+      try await waitUntil("ab is shown") {
+        !view.hasOutstandingInput && (try? mirror(in: mountedDocument(in: view)).text) == "ab"
+      }
+      var fieldTextAfterTheRefine: String?
+      // The tap's frame is not installed yet, so the shown frame predates the accepted "abc".
+      view.onInputApplied = { input in
+        guard case .gesture = input, fieldTextAfterTheRefine == nil else { return }
+        window.frame.size.width -= self.narrowingThatRefinesTheShownFrame
+        window.layoutIfNeeded()
+        view.layoutIfNeeded()
+        try? self.mountedDocument(in: view).layoutIfNeeded()
+        fieldTextAfterTheRefine = editor.text
+        self.type((editor.text ?? "") + "d", into: editor)
+      }
+      let action = try #require(
+        accessibilityElement(in: document, forComponentID: actionComponentID))
+
+      type("abc", into: editor)
+      #expect(action.accessibilityActivate())
+
+      try await waitUntil("the tap and the drafts are answered") {
+        fieldTextAfterTheRefine != nil && !view.hasOutstandingInput
+      }
+      #expect(fieldTextAfterTheRefine == "abc")
+      #expect(editor.text == "abcd")
+      #expect(try mirror(in: mountedDocument(in: view)).text == "abcd")
+    }
+
+    @Test func aDraftRefusedBeforeTheAcceptedDraftsFrameIsShownKeepsTheAcceptedText()
+      async throws
+    {
+      let actionComponentID = 10
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: textLimitBytes)
+      let draftOverTheLimit = String(repeating: "x", count: 2 * textLimitBytes)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: Document.named(actionComponentID: actionComponentID), limits: limits,
+        onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let action = try #require(
+        accessibilityElement(in: document, forComponentID: actionComponentID))
+      type("ab", into: editor)
+      try await waitUntil("ab is answered") { !view.hasOutstandingInput }
+      // Two taps around the refused draft: the second keeps the first tap's frame, the first one
+      // with "abc", off the screen until after the refusal. It is applied after the refusal.
+      var tapsApplied = 0
+      var fieldTextAfterTheRefusal: String?
+      view.onInputApplied = { input in
+        switch input {
+        case .textInput("abc", _):
+          _ = action.accessibilityActivate()
+          self.type(draftOverTheLimit, into: editor)
+          _ = action.accessibilityActivate()
+        case .gesture:
+          tapsApplied += 1
+          if tapsApplied == 2 { fieldTextAfterTheRefusal = editor.text }
+        default:
+          break
+        }
+      }
+
+      type("abc", into: editor)
+
+      try await waitUntil("the refusal is reported and the taps are answered") {
+        !errors.isEmpty && tapsApplied == 2 && !view.hasOutstandingInput
+      }
+      #expect(fieldTextAfterTheRefusal == "abc")
+      #expect(editor.text == "abc")
+    }
+
     // MARK: - Test utilities
 
     /// Activates `componentID`'s action each time the input queue gives up an input, until the
@@ -427,6 +508,10 @@
     /// A string limit with room for the document's few short strings but not for a draft of twice
     /// this many bytes.
     private var textLimitBytes: Int { 40 }
+
+    /// How much narrower the window gets, so the root's bound width changes and the shown frame is
+    /// refined.
+    private var narrowingThatRefinesTheShownFrame: CGFloat { 20 }
 
     /// Writes `branch` `times` times, alternating 0 and 1, each as its own task, to fill the
     /// input queue ahead of an edit.
