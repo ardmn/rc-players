@@ -547,8 +547,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
 extension NativeSwiftDocumentSession {
   /// `beginFrame`'s text reset: each id written since the last frame gets back its override, else
-  /// the document's text. The first write copies the whole table while a detached copy, retained
-  /// probe values or a snapshot's `NativeSwiftVisibilityFunction.texts` still shares it.
+  /// the document's text. A write copies only the written texts (`NativeSwiftTextTable`).
   func restoreTextsWrittenSinceFrameStart() {
     for writtenTextID in state.walk.textIDsWrittenSinceFrameStart {
       state.walk.tables.texts[writtenTextID] =

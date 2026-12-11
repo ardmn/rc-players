@@ -171,8 +171,7 @@ extension NativeSwiftDocumentSession {
     var effects: [FrameEffect] = []
 
     /// The state of a walk of `kind` in a document with `runActionCount` `RUN_ACTION`s; nil for a
-    /// walk that runs none and for a document without one. A count, as passing the document
-    /// copied it on every walk.
+    /// walk that runs none and for a document without one.
     init?(runActionCount: Int, walking kind: WalkKind) {
       guard kind.runsActions, runActionCount > 0 else { return nil }
 
