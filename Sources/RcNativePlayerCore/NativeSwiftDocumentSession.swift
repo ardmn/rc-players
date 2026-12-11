@@ -193,13 +193,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
   }
 
-  /// Everything a rollback gives back: the frame state, the history, and the frame's actions and
-  /// effects outside the frame state.
+  /// Everything a rollback gives back: the frame state, the history, and the walk's `RUN_ACTION`
+  /// state outside the frame state. No transaction's body sets `pendingFrameEffects` but by
+  /// publishing, its last step.
   struct Checkpoint {
     fileprivate let state: FrameState
     fileprivate let history: AcceptedFrameHistory
     fileprivate let frameActions: FrameActions?
-    fileprivate let pendingFrameEffects: [NativeSwiftEvent]
   }
 
   /// When a `transaction` gives the session back its checkpoint.
@@ -212,14 +212,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// What the session holds now, for `transaction` to give back.
   func checkpoint() -> Checkpoint {
-    Checkpoint(
-      state: state, history: history, frameActions: frameActions,
-      pendingFrameEffects: pendingFrameEffects)
+    Checkpoint(state: state, history: history, frameActions: frameActions)
   }
 
   private func rollBack(to saved: Checkpoint) {
     (state, history, frameActions) = (saved.state, saved.history, saved.frameActions)
-    pendingFrameEffects = saved.pendingFrameEffects
   }
 
   /// `body`'s result, with the session given back `saved` (by default what it holds now) as
