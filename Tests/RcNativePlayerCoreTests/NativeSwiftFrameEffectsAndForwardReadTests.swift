@@ -247,14 +247,28 @@ import Testing
     boxID: NativeSwiftMeasuredSize(width: measuredBoxWidth, height: measuredBoxHeight)
   ]
 
-  /// `A = B + 0` declared before `B = boxWidth + host`, at document level; the root holds the box.
-  static let forwardReadDocument = ResolutionTestDocument.data { document in
-    document.componentWidth(of: boxID, into: boxWidthID)
-    document.floatConstant(hostValueID, hostInitialValue)
-    document.floatExpression(forwardReaderID, [.variable(readValueID), .literal(0), .add])
-    document.floatExpression(readValueID, [.variable(boxWidthID), .variable(hostValueID), .add])
-    document.root { root in
-      root.box(componentID: boxID) { $0.width(.literal(boxDeclaredWidth)) }
+  static let unrelatedCanvasID = 16
+  static let unrelatedCanvasWidthID = 773
+  static let unrelatedCanvasWidth: Float = 7
+
+  /// `A = B + 0` declared before `B = boxWidth + host`, at document level; the root holds the box
+  /// and, `besideAnUnrelatedCanvas`, a canvas drawing a constant.
+  static func forwardReadDocument(besideAnUnrelatedCanvas: Bool = false) -> Data {
+    ResolutionTestDocument.data { document in
+      document.componentWidth(of: boxID, into: boxWidthID)
+      document.floatConstant(hostValueID, hostInitialValue)
+      document.floatConstant(unrelatedCanvasWidthID, unrelatedCanvasWidth)
+      document.floatExpression(forwardReaderID, [.variable(readValueID), .literal(0), .add])
+      document.floatExpression(
+        readValueID, [.variable(boxWidthID), .variable(hostValueID), .add])
+      document.root { root in
+        root.box(componentID: boxID) { $0.width(.literal(boxDeclaredWidth)) }
+        if besideAnUnrelatedCanvas {
+          root.canvas(componentID: unrelatedCanvasID) {
+            $0.drawRect(widthFrom: unrelatedCanvasWidthID)
+          }
+        }
+      }
     }
   }
 
@@ -272,30 +286,89 @@ import Testing
     ForwardReadFrame(hostWrite: 9, measured: measuredBox),
   ]
 
+  /// Frames measuring the box at a new width each, with no host write.
+  static let resizingFrames = [Float(40), 50, 60].map { width in
+    ForwardReadFrame(
+      hostWrite: nil,
+      measured: [boxID: NativeSwiftMeasuredSize(width: width, height: measuredBoxHeight)])
+  }
+
   /// What a float id nothing has written reads: AndroidX IntFloatMap.get returns 0 for a missing
   /// key (IntFloatMap.java:78-83@eea249910d72).
   static let unwrittenFloat: Float = 0
+  /// The first frame's reader: the read value as declared, the box width unwritten plus the host's
+  /// initial value.
+  static let readerBeforeAnyWalk: Float? = unwrittenFloat + hostInitialValue
 
-  /// A forward read outside canvases lags one frame in every frame, whether a host write or a new
-  /// size changed the value it reads, as AndroidX's single in-order pass over the operations per
-  /// paint does (CoreDocument.java:2466-2488@eea249910d72). The first frame reads the value as the
-  /// document declares it before any walk: the box width unwritten plus the host's initial value.
-  @Test func aForwardReadOutsideCanvasesLagsOneFrameInEveryFrame() throws {
-    let session = try NativeSwiftDocumentSession.open(data: Self.forwardReadDocument)
-    var readerPerFrame: [Float?] = []
-    var readPerFrame: [Float?] = []
-
-    for (frameIndex, frame) in Self.forwardReadFrames.enumerated() {
-      if let hostWrite = frame.hostWrite { session.setFloat(hostWrite, forID: Self.hostValueID) }
+  /// The reader `A` and the read value `B` after each of `frames`, one frame per second.
+  static func readerAndReadPerFrame(
+    _ document: Data, frames: [ForwardReadFrame]
+  ) throws -> (readers: [Float?], reads: [Float?]) {
+    let session = try NativeSwiftDocumentSession.open(data: document)
+    var readers: [Float?] = []
+    var reads: [Float?] = []
+    for (frameIndex, frame) in frames.enumerated() {
+      if let hostWrite = frame.hostWrite { session.setFloat(hostWrite, forID: hostValueID) }
       _ = try session.snapshot(
         timeSeconds: TimeInterval(frameIndex + 1), measuredComponents: frame.measured)
       let floats = session.currentValues().floats
-      readerPerFrame.append(floats[Self.forwardReaderID])
-      readPerFrame.append(floats[Self.readValueID])
+      readers.append(floats[forwardReaderID])
+      reads.append(floats[readValueID])
     }
+    return (readers, reads)
+  }
 
-    let readBeforeAnyWalk: Float? = Self.unwrittenFloat + Self.hostInitialValue
-    #expect(readerPerFrame == [readBeforeAnyWalk] + readPerFrame.dropLast())
+  /// A forward read outside canvases lags one frame in every frame, as AndroidX's single in-order
+  /// pass per paint does (CoreDocument.java:2466-2488@eea249910d72).
+  @Test func aForwardReadOutsideCanvasesLagsOneFrameInEveryFrame() throws {
+    let perFrame = try Self.readerAndReadPerFrame(
+      Self.forwardReadDocument(), frames: Self.forwardReadFrames)
+
+    #expect(perFrame.readers == [Self.readerBeforeAnyWalk] + perFrame.reads.dropLast())
+  }
+
+  /// A canvas that reads nothing of the forward read leaves it lagging one frame, as without it.
+  @Test func anUnrelatedCanvasDoesNotSettleAForwardReadOutsideCanvases() throws {
+    let withoutCanvas = try Self.readerAndReadPerFrame(
+      Self.forwardReadDocument(), frames: Self.resizingFrames)
+
+    let withCanvas = try Self.readerAndReadPerFrame(
+      Self.forwardReadDocument(besideAnUnrelatedCanvas: true), frames: Self.resizingFrames)
+
+    #expect(withCanvas.readers == withoutCanvas.readers)
+    #expect(withCanvas.readers == [Self.readerBeforeAnyWalk] + withCanvas.reads.dropLast())
+  }
+
+  // MARK: A forward read in a draw at the document's root
+
+  static let rootDrawnValueID = 774
+
+  /// No root layout: a rect drawn at the document's root reads `boxWidth + 1`, declared after it,
+  /// beside the box.
+  static let rootDrawingDocument = ResolutionTestDocument.data(
+    side: ResolutionTestDocument.largeSide
+  ) { document in
+    document.componentWidth(of: boxID, into: boxWidthID)
+    document.drawRect(widthFrom: rootDrawnValueID)
+    document.floatExpression(rootDrawnValueID, [.variable(boxWidthID), .literal(1), .add])
+    document.box(componentID: boxID)
+  }
+
+  /// A paint at the accepted frame's own size draws what that frame drew: the last frame, at a new
+  /// width, draws a lagging read, and the paint settles nothing the frame's walk left lagging.
+  @Test func aPaintAtTheFramesSizeDrawsTheRootDrawingFramesValue() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.rootDrawingDocument)
+    var frame = try session.snapshot()
+    for (frameIndex, resizing) in Self.resizingFrames.enumerated() {
+      frame = try session.snapshot(
+        timeSeconds: TimeInterval(frameIndex + 1), measuredComponents: resizing.measured)
+    }
+    let acceptedSize = try #require(Self.resizingFrames.last).measured
+
+    let painted = try session.paintCommands(shownComponents: acceptedSize)
+
+    let paintedRoot = painted[frame.root.componentID] ?? frame.root.commands
+    #expect(Spec.rectRightEdges(paintedRoot) == Spec.rectRightEdges(frame.root.commands))
   }
 
   // MARK: A forward read of a time value outside canvases

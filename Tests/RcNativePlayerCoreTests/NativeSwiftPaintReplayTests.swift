@@ -522,4 +522,42 @@ import Testing
 
     #expect(painted == [Spec.shownWidth + 1])
   }
+
+  // MARK: A step that cannot be computed at the shown width
+
+  /// `time + 1000 / width`, which divides by zero at a zero width.
+  static let timePlusInverseWidthID = 650
+  static let inverseWidthNumerator: Float = 1000
+  static let earlierFrameSeconds = 1.0
+  static let acceptedFrameSeconds = 2.0
+  static let zeroWidth: Float = 0
+
+  /// A canvas drawing `time + 1000 / width`, declared in the canvas.
+  static func timePlusInverseWidthCanvas() throws -> Spec.HostFrames {
+    try Spec.laidOutSession(
+      values: { _ in },
+      canvas: { canvas in
+        canvas.floatExpression(
+          timePlusInverseWidthID,
+          [
+            .variable(NativeSwiftSystemVariables.animationTime), .literal(inverseWidthNumerator),
+            .variable(Spec.widthID), .divide, .add,
+          ])
+        canvas.drawRect(widthFrom: timePlusInverseWidthID)
+      })
+  }
+
+  /// A step that cannot be computed at the shown width keeps the accepted frame's value, not an
+  /// earlier frame's (run-action frame-state design, Amendment (b)).
+  @Test func aStepThatFailsAtTheShownWidthKeepsTheAcceptedFramesValue() throws {
+    let host = try Self.timePlusInverseWidthCanvas()
+    try host.layOut(timeSeconds: Self.earlierFrameSeconds)
+    try host.layOut(timeSeconds: Self.acceptedFrameSeconds)
+
+    let painted = Spec.rectRightEdges(try host.paint(boxWidth: Self.zeroWidth))
+
+    let acceptedFrameValue =
+      Float(Self.acceptedFrameSeconds) + Self.inverseWidthNumerator / Spec.laidOutWidth
+    #expect(painted == [acceptedFrameValue])
+  }
 }
