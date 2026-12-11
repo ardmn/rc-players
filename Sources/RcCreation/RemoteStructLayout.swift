@@ -1,9 +1,5 @@
-/// A struct's stored properties, read from its type metadata as SwiftUI finds a view's dynamic
-/// properties (OpenSwiftUI `DynamicPropertyCache.fields(of:)`), so a custom mirror plays no part.
-///
-/// The layouts are Swift's stable ABI, swift/include/swift/ABI/Metadata.h: `StructMetadata`
-/// (kind, descriptor, field offset vector), `TargetStructDescriptor` and the `FieldDescriptor`
-/// records of swift/include/swift/RemoteInspection/Records.h.
+/// A struct's stored fields from its type metadata (swift/ABI/Metadata.h), as SwiftUI's
+/// `DynamicPropertyCache` finds them, so a custom mirror plays no part.
 enum RemoteStructLayout {
   /// A class, an enum or any other kind: SwiftUI installs no state in them either.
   case notAStruct

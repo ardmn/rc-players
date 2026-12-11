@@ -96,17 +96,8 @@ extension RemoteState where Value == RemoteString {
   }
 }
 
-/// A view's access to a value it does not own, as SwiftUI's `Binding`: actions write the owner's
-/// ``RemoteState`` or the host's ``RemoteVariable``.
-///
-/// ```swift
-/// struct WiFiSwitch: RemoteView {
-///   @RemoteBinding var isOn: RemoteBool
-///   var body: some RemoteView { RemoteToggle("Wi-Fi", isOn: $isOn) }
-/// }
-///
-/// WiFiSwitch(isOn: $isOn)
-/// ```
+/// A value a view does not own, as SwiftUI's `Binding`: `@RemoteBinding var isOn: RemoteBool`,
+/// given `$isOn`, writes the owner's ``RemoteState`` or the host's ``RemoteVariable``.
 @propertyWrapper
 public struct RemoteBinding<Value: RemoteSlotValue>: Hashable, Sendable {
   /// The owner's value, as the player reads it.
