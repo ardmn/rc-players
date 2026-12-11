@@ -44,7 +44,7 @@ pub(super) fn weights_sum(stack: &RcNode, horizontal: bool, snap: &RcFrameSnapsh
 
 /// The part of the free space `child` takes in this frame; `None` when it takes none of it
 /// because it has no weight along the stack, does not share the space, or is gone.
-fn weight_share(
+pub(super) fn weight_share(
     child: &RcNode,
     horizontal: bool,
     weights_sum: f32,

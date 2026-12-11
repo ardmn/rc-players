@@ -38,8 +38,8 @@ use rc_player_core::stack_weights::WeightsFill;
 mod stack_slots;
 
 use stack_slots::{
-    CollapsibleAxis, fill_collapsible_slot, in_weighted_slot, stack_children, weights_fill,
-    weights_sum,
+    CollapsibleAxis, fill_collapsible_slot, in_weighted_slot, stack_children, weight_share,
+    weights_fill, weights_sum,
 };
 
 #[derive(Debug, Default)]
@@ -1043,22 +1043,22 @@ impl Element for RcCollapsibleElement {
         } else {
             bounds.size.height
         };
-        let kept = if self.collapsible {
+        let kept: Vec<usize> = if self.collapsible {
             select_collapsible_indices(&sizes, &prios, self.is_row, self.gap, Some(main_bound))
         } else {
             (0..list.len()).collect()
         };
+        // AndroidX skips gone children: they take neither space nor a gap (RowLayout.java:487).
+        let kept: Vec<usize> = kept
+            .into_iter()
+            .filter(|&idx| resolve_visibility(&list[idx].3, &self.snap) != visibility::GONE)
+            .collect();
 
-        // Distribute remaining main-axis space across retained weighted children.
-        // AndroidX non-collapsible RowLayout/ColumnLayout divides remaining space without
-        // subtracting `spacedBy` gaps first, then adds gaps when placing children.
+        // Distribute what the other kept children and the gaps between them leave across the
+        // weighted ones, as AndroidX remote-core does (`row-spaced-weight`: a 138 share).
         let total_weight: f32 = kept.iter().map(|&idx| weights[idx].max(0.0)).sum();
         if total_weight > 0.0 {
-            let mut used_unweighted = if self.collapsible {
-                self.gap * (kept.len().saturating_sub(1) as f32)
-            } else {
-                px(0.0)
-            };
+            let mut used_unweighted = self.gap * (kept.len().saturating_sub(1) as f32);
             for &idx in &kept {
                 if weights[idx] <= 0.0 {
                     used_unweighted += if self.is_row {
@@ -2683,6 +2683,7 @@ fn render_collapsible_container(
     } else {
         CollapsibleAxis::Column
     });
+    let weights_sum = weights_sum(node, is_row, snap);
     let children: Vec<(AnyElement, f32, f32, RcNode)> = stack_children(node)
         .into_iter()
         .map(|child| {
@@ -2694,27 +2695,7 @@ fn render_collapsible_container(
                     _ => None,
                 })
                 .unwrap_or(0.0);
-            let weight = child
-                .modifiers
-                .iter()
-                .find_map(|m| match (is_row, m) {
-                    (
-                        true,
-                        RcModifier::Width {
-                            dim_type: dim_type::WEIGHT,
-                            value,
-                        },
-                    )
-                    | (
-                        false,
-                        RcModifier::Height {
-                            dim_type: dim_type::WEIGHT,
-                            value,
-                        },
-                    ) => Some(snap.float(*value).max(0.0)),
-                    _ => None,
-                })
-                .unwrap_or(0.0);
+            let weight = weight_share(child, is_row, weights_sum, snap).unwrap_or(0.0);
             let el = render_node(
                 child,
                 snap,
