@@ -408,4 +408,36 @@ import Testing
     #expect(!clipFirst.backgroundPrecedesClip)
     #expect(!backgroundAgainAfterTheClip.backgroundPrecedesClip)
   }
+
+  /// AndroidX clips with each shape at its own bounds, so the clips intersect. The one clip kept
+  /// is the innermost with its own shape: a clip rect inside a rounded clip has no corners.
+  @Test func theInnermostClipKeepsItsOwnShape() throws {
+    let radius: Float = 12
+    let clipRectInside = try Self.paddedBox { box in
+      box.roundedClip(radius: radius)
+      box.padding(left: .literal(Self.side))
+      box.clip()
+    }
+    let roundedClipInside = try Self.paddedBox { box in
+      box.clip()
+      box.padding(left: .literal(Self.side))
+      box.roundedClip(radius: radius)
+    }
+
+    #expect(clipRectInside.cornerRadius == 0)
+    #expect(roundedClipInside.cornerRadius == radius)
+  }
+
+  /// A clip rect at a rounded clip's own bounds cuts nothing the rounded clip keeps.
+  @Test func aClipRectAtARoundedClipsBoundsKeepsItsCorners() throws {
+    let radius: Float = 12
+
+    let box = try Self.paddedBox { box in
+      box.padding(left: .literal(Self.side))
+      box.roundedClip(radius: radius)
+      box.clip()
+    }
+
+    #expect(box.cornerRadius == radius)
+  }
 }

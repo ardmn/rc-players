@@ -314,6 +314,12 @@ extension Writer {
   /// A clip to the component's own bounds: AndroidX `ClipRectModifierOperation`.
   func clip() { u8(NativeSwiftWireOpcode.modifierClipRect) }
 
+  /// A clip with `radius` on every corner: AndroidX `RoundedClipRectModifierOperation`.
+  func roundedClip(radius: Float) {
+    u8(NativeSwiftWireOpcode.modifierRoundedClipRect).float(radius).float(radius).float(radius)
+      .float(radius)
+  }
+
   // MARK: Actions
 
   func setInteger(_ valueID: Int, to number: Int) {

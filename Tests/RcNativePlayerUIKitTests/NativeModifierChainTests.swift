@@ -53,6 +53,8 @@ enum ModifierChainDocument {
     case background(Color)
     case border(width: Float, Color, shape: BorderShape = .rectangle)
     case roundedClip(radius: Float)
+    /// A clip to the box's own bounds: AndroidX `ClipRectModifierOperation`.
+    case clipRect
     /// A click that writes `tapCountID`, which makes the component take taps.
     case click
     case offset(x: Float)
@@ -194,6 +196,8 @@ extension NativeTestWire {
       opaque(color).int(shapeType)
     case .roundedClip(let radius):
       u8(Op.modifierRoundedClipRect).float(radius).float(radius).float(radius).float(radius)
+    case .clipRect:
+      u8(Op.modifierClipRect)
     case .click:
       u8(Op.modifierClick)
       u8(Op.valueFloatChangeAction).int(ModifierChainDocument.tapCountID).float(1)
@@ -380,6 +384,31 @@ extension NativeTestWire {
 
     #expect(pixels.isPainted(.red, x: Self.avatarCorner.x, y: Self.avatarCorner.y))
     #expect(!pixels.isPainted(.red, x: Self.inOuterPadding.x, y: Self.inOuterPadding.y))
+  }
+
+  /// AndroidX clips with each shape at its own bounds: the square at the size lies inside the
+  /// box's rounded clip there, so the background keeps its corner.
+  @Test func aClipRectAfterAPaddingTakesNoRoundingFromAnEarlierClip() throws {
+    let pixels = try ModifierChainPixels(
+      Document.decorated([
+        .roundedClip(radius: Self.avatarRadius), .padding(Self.outer), .clipRect,
+        .background(.red), .width(Self.avatarSide), .height(Self.avatarSide),
+      ]))
+
+    #expect(pixels.isPainted(.red, x: Self.avatarCorner.x, y: Self.avatarCorner.y))
+  }
+
+  /// The opposite order: the box's square holds the inset rounded clip, which still rounds.
+  @Test func aRoundedClipAfterAPaddingRoundsInsideAnEarlierClipRect() throws {
+    let pixels = try ModifierChainPixels(
+      Document.decorated([
+        .clipRect, .padding(Self.outer), .roundedClip(radius: Self.avatarRadius),
+        .background(.red), .width(Self.avatarSide), .height(Self.avatarSide),
+      ]))
+    let center = Int(Self.outer + Self.avatarRadius)
+
+    #expect(pixels.isPainted(.red, x: center, y: center))
+    #expect(!pixels.isPainted(.red, x: Self.avatarCorner.x, y: Self.avatarCorner.y))
   }
 
   /// A child offset past the content shows only inside the clip, which the outer padding insets.
