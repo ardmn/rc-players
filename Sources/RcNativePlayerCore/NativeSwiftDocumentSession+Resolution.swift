@@ -350,19 +350,15 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Runs `actions`, `document.runActions[index]`, from the values before its first run, so it acts
-  /// once a frame; a float write that is not finite gives back every target of the run.
+  /// once a frame; a float write that is not finite is skipped, as `run` skips it.
   private func runFrameAction(_ index: Int, _ actions: [ParsedAction], in mode: CallMode) throws {
     guard let frameActions else { return }
     let writesOfFinishedRun = frameActions.writesBeforeFirstRun[index]
     let before = writesOfFinishedRun ?? RunActionWrites(of: actions, in: state.walk)
     if writesOfFinishedRun != nil { before.restore(into: &state.walk) }
-    do {
-      let effects = try run(actions, in: mode)
-      if mode.producesEffects { self.frameActions?.effects += effects }
-      if writesOfFinishedRun == nil { self.frameActions?.writesBeforeFirstRun[index] = before }
-    } catch is NonFiniteRunResult {
-      before.restore(into: &state.walk)
-    }
+    let effects = try run(actions, in: mode)
+    if mode.producesEffects { self.frameActions?.effects += effects }
+    if writesOfFinishedRun == nil { self.frameActions?.writesBeforeFirstRun[index] = before }
   }
 
   /// Kept out of `applyStep`: the wall clock's `TimeZone` has a run-time size, so inlining would
@@ -393,10 +389,6 @@ extension NativeSwiftDocumentSession {
       state.walk.setFloat(expression.id, 0)
     }
   }
-
-  /// Thrown by a `RUN_ACTION` run whose float write is not finite: the step keeps every value its
-  /// run would write, and the walk goes on.
-  struct NonFiniteRunResult: Error {}
 
   /// The value `expression` gives now, eased by its animation when it has a finite target. Without
   /// `resolveAnimatedValues` it gives the value last eased to (FloatExpression.java:206-207).
