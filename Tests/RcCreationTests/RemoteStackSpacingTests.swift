@@ -181,6 +181,12 @@ import Testing
     #expect(try spacerMinimum(none) == (0, 0))
   }
 
+  @Test func aSpacerInitializerReferenceTakesNoArguments() throws {
+    let makeSpacer: () -> RemoteSpacer = RemoteSpacer.init
+
+    #expect(try spacerMinimum(RemoteHStack { makeSpacer() }) == (Self.swiftUISpacerMinLength, 0))
+  }
+
   @Test func aSpacerOutsideAStackKeepsItsMinimumOnBothAxes() throws {
     let spacer = RemoteZStack { RemoteSpacer() }
 
