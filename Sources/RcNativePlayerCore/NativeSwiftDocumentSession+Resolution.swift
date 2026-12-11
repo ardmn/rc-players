@@ -240,8 +240,10 @@ extension NativeSwiftDocumentSession {
   /// Called after any write the steps read (host, action, theme, density): the last resolution
   /// and the accepted frame are stale.
   func invalidateResolution() {
-    history.changed = true
-    state.resolvedFrameTime = nil
+    changingOutsideAFrame {
+      state.resolvedFrameTime = nil
+      return true
+    }
   }
 
   /// For a conformance read: reuses the last wall clock and measurements so the read does not
@@ -249,12 +251,14 @@ extension NativeSwiftDocumentSession {
   func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {
     guard state.resolvedFrameTime != timeSeconds else { return }
     let measuredComponents = history.frame?.measuredComponents ?? [:]
-    try transaction(.onThrow) {
-      try resolveFrame(
-        timeSeconds: timeSeconds, wallClock: state.frameWallClock,
-        measuredComponents: measuredComponents)
+    try changingOutsideAFrame {
+      try transaction(.onThrow) {
+        try resolveFrame(
+          timeSeconds: timeSeconds, wallClock: state.frameWallClock,
+          measuredComponents: measuredComponents)
+      }
+      return true
     }
-    history.changed = true
   }
 
   /// `RcPlayerState.beginFrame`: `texts` becomes the document's with `textOverrides` applied, by
@@ -611,7 +615,8 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Returns whether the systems advanced: once per new frame, and once per instant for a probe or
-  /// a particle query, whose advance a frame at that instant takes as its own.
+  /// a particle query, whose advance a frame at that instant takes as its own. A caller outside a
+  /// frame marks the accepted frame stale when they did.
   @discardableResult
   func advanceParticles(timeSeconds: TimeInterval, byAFrame: Bool) -> Bool {
     guard !document.particleOperations.isEmpty else { return false }
@@ -660,7 +665,6 @@ extension NativeSwiftDocumentSession {
         }
       }
     }
-    history.changed = true
     return true
   }
 

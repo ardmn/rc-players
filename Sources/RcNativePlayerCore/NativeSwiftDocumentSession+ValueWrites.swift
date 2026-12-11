@@ -359,10 +359,19 @@ extension NativeSwiftDocumentSession {
   /// changed anything a frame reads.
   @discardableResult
   func writeAsHost(_ write: HostWrite) -> Bool {
-    let staleness = apply(write, to: &state)
-    if staleness != .nothing { history.changed = true }
+    let changedAFrameInput = changingOutsideAFrame { apply(write, to: &state) != .nothing }
     history.hostWrite(write, logLimit: hostWriteLogLimit) { apply($0, to: &$1) }
-    return staleness != .nothing
+    return changedAFrameInput
+  }
+
+  /// Runs `change`, a change outside any frame to what frames read (a host write, a probe, a
+  /// particle query), and marks the accepted frame stale when it returns true: the one place the
+  /// session sets `history.changed`.
+  @discardableResult
+  func changingOutsideAFrame(_ change: () throws -> Bool) rethrows -> Bool {
+    let changed = try change()
+    if changed { history.markChanged() }
+    return changed
   }
 
   /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted

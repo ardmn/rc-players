@@ -93,8 +93,9 @@ extension NativeSwiftDocumentSession {
     /// `frame`'s start with the writes logged before the log last grew past its limit; nil until
     /// then.
     private var flushedStart: FrameState?
-    /// Whether anything a frame reads changed since `frame`; `publish` clears it.
-    var changed = false
+    /// Whether anything a frame reads changed since `frame`; `publish` clears it and only
+    /// `markChanged` sets it.
+    private(set) var changed = false
 
     /// Logs a host's write for a repeat of the accepted instant to replay: repeats are rare, writes
     /// are not. Past `logLimit` writes, `apply` folds the log into a start of its own once.
@@ -141,6 +142,12 @@ extension NativeSwiftDocumentSession {
       return frame?.reusableSnapshot(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
         bindings: bindings, stillAt: stillAt)
+    }
+
+    /// Records that something a frame reads changed since `frame`, so its snapshot is not reused.
+    /// Called only through the session's `changingOutsideAFrame`.
+    mutating func markChanged() {
+      changed = true
     }
 
     /// Makes `frame` the accepted frame, which repeats start from, with nothing changed since.
