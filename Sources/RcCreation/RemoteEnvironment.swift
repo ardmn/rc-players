@@ -74,8 +74,10 @@ public struct RemoteEnvironmentContent<Content: RemoteView>: RemoteView, RemoteP
   let content: Content
   let transform: @Sendable (inout RemoteEnvironmentValues) -> Void
 
-  package func wrapping(_ view: any RemoteView) -> (any RemoteStackContent)? {
-    RemoteEnvironmentContent<AnyRemoteView>(content: AnyRemoteView(view), transform: transform)
+  package func wrapping(_ views: [any RemoteView]) -> [any RemoteStackContent] {
+    views.map { view in
+      RemoteEnvironmentContent<AnyRemoteView>(content: AnyRemoteView(view), transform: transform)
+    }
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {

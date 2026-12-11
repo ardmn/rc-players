@@ -30,7 +30,7 @@ public struct RemoteViewModifierContent: RemoteView, RemotePrimitive, RemoteCont
 
   package var wrappedContent: any RemoteStackContent { view }
 
-  package func wrapping(_ view: any RemoteView) -> (any RemoteStackContent)? { view }
+  package func wrapping(_ views: [any RemoteView]) -> [any RemoteStackContent] { views }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.write(view)

@@ -244,10 +244,17 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
 
   /// A rounded background draws one box around all of its content; any other modifier is
   /// written on each view.
-  package func wrapping(_ view: any RemoteView) -> (any RemoteStackContent)? {
-    guard roundedBackground == nil else { return nil }
+  package func wrapping(_ views: [any RemoteView]) -> [any RemoteStackContent] {
+    guard roundedBackground == nil else {
+      let content = RemoteForEach(views) { view in AnyRemoteView(view) }
+      return [
+        RemoteModifiedContent<RemoteForEach<AnyRemoteView>>(content: content, modifier: modifier)
+      ]
+    }
 
-    return RemoteModifiedContent<AnyRemoteView>(content: AnyRemoteView(view), modifier: modifier)
+    return views.map { view in
+      RemoteModifiedContent<AnyRemoteView>(content: AnyRemoteView(view), modifier: modifier)
+    }
   }
 
   /// The colour and corner radius of a background drawn in a box behind the content: a rounded
@@ -306,8 +313,10 @@ public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent
   let content: Content
   let weight: Double
 
-  package func wrapping(_ view: any RemoteView) -> (any RemoteStackContent)? {
-    RemoteFlexWeightedContent<AnyRemoteView>(content: AnyRemoteView(view), weight: weight)
+  package func wrapping(_ views: [any RemoteView]) -> [any RemoteStackContent] {
+    views.map { view in
+      RemoteFlexWeightedContent<AnyRemoteView>(content: AnyRemoteView(view), weight: weight)
+    }
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {

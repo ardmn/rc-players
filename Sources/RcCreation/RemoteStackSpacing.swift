@@ -55,13 +55,12 @@ func stackMembers(_ content: any RemoteStackContent) -> [any RemoteStackContent]
   return [content]
 }
 
-/// `wrapper` around each view it wraps, or `nil` when it writes its content as one view.
+/// `wrapper` around the views it wraps, as read once here, or `nil` when it wraps stack content
+/// that is not a view.
 private func wrappedMembers(of wrapper: any RemoteContentWrapping) -> [any RemoteStackContent]? {
   let members = stackMembers(wrapper.wrappedContent)
-  let wrapped = members.compactMap { member in
-    (member as? any RemoteView).flatMap(wrapper.wrapping)
-  }
-  return wrapped.count == members.count ? wrapped : nil
+  let views = members.compactMap { member in member as? any RemoteView }
+  return views.count == members.count ? wrapper.wrapping(views) : nil
 }
 
 private func body(of view: some RemoteView) -> any RemoteStackContent { view.body }
