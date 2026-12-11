@@ -7,15 +7,8 @@ struct NativeSwiftTone: Equatable {
   let waveform: Float
 }
 
-/// What turns a tone a frame plays into its sound payload; a session takes one when it opens.
-protocol NativeSwiftToneSynthesizing {
-  /// `tone`'s sound payload; nil for a tone the payload cannot hold, which the frame drops.
-  func synthesize(_ tone: NativeSwiftTone) -> Data?
-}
-
-/// Bounded PCM synthesis for the wire's tone sound expression; every session's synthesizer
-/// unless a test gives another.
-struct NativeSwiftToneSynthesizer: NativeSwiftToneSynthesizing {
+/// Bounded PCM synthesis for the wire's tone sound expression.
+enum NativeSwiftToneSynthesizer {
   /// The tone `parameters` describe as `values` resolve them; nil for a malformed tag or a
   /// non-finite parameter.
   static func tone(parameters: [UInt32], values: [Int: Float]) -> NativeSwiftTone? {
@@ -28,8 +21,8 @@ struct NativeSwiftToneSynthesizer: NativeSwiftToneSynthesizing {
     return tone.frequency.isFinite && tone.duration.isFinite && tone.waveform.isFinite ? tone : nil
   }
 
-  /// `tone`'s WAV payload; nil past the longest tone a payload holds.
-  func synthesize(_ tone: NativeSwiftTone) -> Data? {
+  /// `tone`'s WAV payload; nil past the longest tone a payload holds, which the frame drops.
+  static func synthesize(_ tone: NativeSwiftTone) -> Data? {
     let (frequency, duration, waveform) = (tone.frequency, tone.duration, tone.waveform)
     let kind = waveform >= 0 && waveform <= 3 ? Int(waveform) : 0
     let sampleRate = 22_050

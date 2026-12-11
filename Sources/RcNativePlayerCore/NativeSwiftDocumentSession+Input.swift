@@ -110,7 +110,7 @@ extension NativeSwiftDocumentSession {
       switch effect {
       case .event(let event): return event
       case .tone(let soundID, let tone):
-        guard let toneAudio = toneSynthesizer.synthesize(tone) else { return nil }
+        guard let toneAudio = NativeSwiftToneSynthesizer.synthesize(tone) else { return nil }
 
         return .playSound(id: soundID, data: toneAudio)
       }

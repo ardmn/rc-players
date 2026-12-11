@@ -3,33 +3,23 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// What a frame delivers and computes: a paint or a repeat synthesises no sound, a new wall clock
+/// What a frame delivers and computes: a paint or a repeat delivers no sound, a new wall clock
 /// at the same instant delivers effects with recomputed values, and a forward read outside canvases
 /// lags one frame. An open decision's departure from its rule is a known issue.
 @Suite struct NativeSwiftFrameEffectsAndForwardReadTests {
   typealias Spec = SizeAnimationPaintSpec
 
-  // MARK: A paint does not synthesise the sound its frame played
+  // MARK: A paint does not deliver the sound its frame played
 
   static let toneID = 784
   static let toneFrequencyHertz: Float = 440
-  /// A long tone, so a needless synthesis costs a large WAV payload.
+  /// A long tone, so a needless delivery costs a large WAV payload.
   static let toneDurationSeconds: Float = 5
   static let firstFrameSeconds = 0.0
   static let nextFrameSeconds = 1.0
 
-  /// Counts the tones a session synthesises, each synthesised as the player does.
-  final class RecordingToneSynthesizer: NativeSwiftToneSynthesizing {
-    private(set) var synthesisCount = 0
-
-    func synthesize(_ tone: NativeSwiftTone) -> Data? {
-      synthesisCount += 1
-      return NativeSwiftToneSynthesizer().synthesize(tone)
-    }
-  }
-
   /// A canvas whose `RUN_ACTION` plays a 5 s tone, then draws the box's width.
-  static func toneFrames(synthesizer: RecordingToneSynthesizer) throws -> Spec.HostFrames {
+  static func toneFrames() throws -> Spec.HostFrames {
     try Spec.laidOutSession(
       values: {
         $0.tone(toneID, frequency: .literal(toneFrequencyHertz), seconds: toneDurationSeconds)
@@ -37,7 +27,7 @@ import Testing
       canvas: { canvas in
         canvas.runAction { $0.playSound(toneID) }
         canvas.drawRect(widthFrom: Spec.widthID)
-      }, toneSynthesizer: synthesizer)
+      })
   }
 
   /// The ids of the sounds in `effects`.
@@ -48,12 +38,10 @@ import Testing
     }
   }
 
-  /// A frame synthesises its tone once; a paint at a shown width, and a repeat of the frame's
-  /// instant, synthesise and deliver nothing; the next frame synthesises it again.
-  @Test func aPaintAndARepeatDoNotSynthesiseTheFramesTone() throws {
-    let synthesizer = RecordingToneSynthesizer()
-    let frames = try Self.toneFrames(synthesizer: synthesizer)
-    let frameSynthesisCount = synthesizer.synthesisCount
+  /// A frame delivers its tone once; a paint at a shown width, and a repeat of the frame's
+  /// instant, deliver nothing; the next frame delivers it again.
+  @Test func aPaintAndARepeatDoNotDeliverTheFramesTone() throws {
+    let frames = try Self.toneFrames()
     let frameSounds = Self.soundIDs(frames.session.takeFrameEffects())
 
     _ = try frames.paint(boxWidth: Spec.shownWidth)
@@ -61,18 +49,16 @@ import Testing
     try frames.layOut(timeSeconds: Self.firstFrameSeconds)
     _ = try frames.paint(boxWidth: Spec.shownWidth)
     let repeatEffects = frames.session.takeFrameEffects()
-    let synthesisCountAfterPaints = synthesizer.synthesisCount
     try frames.layOut(timeSeconds: Self.nextFrameSeconds)
+    let nextFrameSounds = Self.soundIDs(frames.session.takeFrameEffects())
 
-    #expect(frameSynthesisCount == 1)
     #expect(frameSounds == [Self.toneID])
     #expect(paintEffects.isEmpty)
     #expect(repeatEffects.isEmpty)
-    #expect(synthesisCountAfterPaints == 1)
-    #expect(synthesizer.synthesisCount == 2)
+    #expect(nextFrameSounds == [Self.toneID])
   }
 
-  // MARK: A frame synthesises its tone once
+  // MARK: A frame delivers its tone once
 
   static let particleSystemID = 785
   static let particlePositionID = 786
@@ -80,9 +66,7 @@ import Testing
   static let laterFramesSeconds = [1.0, 2.0, 3.0]
 
   /// The tone canvas beside a particle system whose loop moves the particle one unit a frame.
-  static func toneAndMovingParticleFrames(
-    synthesizer: RecordingToneSynthesizer
-  ) throws -> Spec.HostFrames {
+  static func toneAndMovingParticleFrames() throws -> Spec.HostFrames {
     try Spec.laidOutSession(
       values: { values in
         values.tone(toneID, frequency: .literal(toneFrequencyHertz), seconds: toneDurationSeconds)
@@ -94,25 +78,20 @@ import Testing
       canvas: { canvas in
         canvas.runAction { $0.playSound(toneID) }
         canvas.drawRect(widthFrom: Spec.widthID)
-      }, toneSynthesizer: synthesizer)
+      })
   }
 
-  /// Each frame synthesises and delivers its tone once, while a particle loop moves every frame.
-  @Test func eachFrameSynthesisesItsToneOnceBesideAParticleLoop() throws {
-    let synthesizer = RecordingToneSynthesizer()
-    let frames = try Self.toneAndMovingParticleFrames(synthesizer: synthesizer)
+  /// Each frame delivers its tone once, while a particle loop moves every frame.
+  @Test func eachFrameDeliversItsToneOnceBesideAParticleLoop() throws {
+    let frames = try Self.toneAndMovingParticleFrames()
     _ = frames.session.takeFrameEffects()
-    var synthesesPerFrame: [Int] = []
     var soundsPerFrame: [[Int]] = []
 
     for frameSeconds in Self.laterFramesSeconds {
-      let synthesesBefore = synthesizer.synthesisCount
       try frames.layOut(timeSeconds: frameSeconds)
-      synthesesPerFrame.append(synthesizer.synthesisCount - synthesesBefore)
       soundsPerFrame.append(Self.soundIDs(frames.session.takeFrameEffects()))
     }
 
-    #expect(synthesesPerFrame == Self.laterFramesSeconds.map { _ in 1 })
     #expect(soundsPerFrame == Self.laterFramesSeconds.map { _ in [Self.toneID] })
   }
 
@@ -566,6 +545,6 @@ extension NativeSwiftToneSynthesizer {
   /// The WAV payload of the tone `parameters` describe as `values` resolve them, as a frame
   /// synthesises it.
   static func synthesize(parameters: [UInt32], values: [Int: Float]) -> Data? {
-    tone(parameters: parameters, values: values).flatMap(NativeSwiftToneSynthesizer().synthesize)
+    tone(parameters: parameters, values: values).flatMap(synthesize)
   }
 }

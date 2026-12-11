@@ -32,14 +32,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var frameActions: FrameActions?
   /// The effects of the last accepted frame, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
-  /// What makes the sound payload of each tone a frame or a host call plays.
-  let toneSynthesizer: any NativeSwiftToneSynthesizing
   /// How many snapshots this session built while it had `componentSizePaintIDs`.
   private var componentPaintSnapshotVersion: UInt64 = 0
 
-  private init(document: ParsedDocument, toneSynthesizer: any NativeSwiftToneSynthesizing) {
+  private init(document: ParsedDocument) {
     self.document = document
-    self.toneSynthesizer = toneSynthesizer
     namedVariableDeclarations = NativeSwiftNamedVariableDeclarations(
       variables: document.namedVariables)
     let (floats, integers) = Self.initialNumericViews(of: document)
@@ -146,14 +143,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   public static func open(
     prepared: NativeSwiftPreparedDocument
   ) -> NativeSwiftDocumentSession {
-    open(prepared: prepared, toneSynthesizer: NativeSwiftToneSynthesizer())
-  }
-
-  /// A fresh session over `prepared` whose tones `toneSynthesizer` turns into sound payloads.
-  static func open(
-    prepared: NativeSwiftPreparedDocument, toneSynthesizer: any NativeSwiftToneSynthesizing
-  ) -> NativeSwiftDocumentSession {
-    NativeSwiftDocumentSession(document: prepared.parsed, toneSynthesizer: toneSynthesizer)
+    NativeSwiftDocumentSession(document: prepared.parsed)
   }
 
   /// The operation spans of a document the decoder accepts, for structure-aware mutation.
@@ -190,7 +180,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     hostWriteLogLimit = other.hostWriteLogLimit
     state = other.state
     history = other.history
-    toneSynthesizer = other.toneSynthesizer
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
   }
 
