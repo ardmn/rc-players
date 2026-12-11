@@ -290,9 +290,6 @@ extension Writer {
     var notchMaxID: Int { positionID + 2 }
   }
 
-  /// `rowCount` scrolled rows keeping their extents in variables. The last row's tap copies each
-  /// of `tapCopies`; an impulse or a particle starts at the variable given for it; `declarations`
-  /// are written after the variables, before the root.
   /// A large document whose `declaring` values go before a vertically scrolled box and a tap that
   /// runs `copying`, opened.
   private static func scrollCopyingFromItsMaximumID(
@@ -313,6 +310,9 @@ extension Writer {
     ).snapshot()
   }
 
+  /// `rowCount` scrolled rows keeping their extents in variables. The last row's tap copies each
+  /// of `tapCopies`; an impulse or a particle starts at the variable given for it; `declarations`
+  /// are written after the variables, before the root.
   private static func scrolledRowDocument(
     rowCount: Int = 1, tapCopies copiedIDs: [Int], impulseStartsAt impulseStartID: Int? = nil,
     particleStartsAt particleStartID: Int? = nil, declarations: (Writer) -> Void = { _ in }

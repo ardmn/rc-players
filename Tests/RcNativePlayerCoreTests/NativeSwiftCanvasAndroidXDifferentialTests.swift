@@ -80,10 +80,6 @@ import Testing
     cell.writer == .selfCounter || cell.writer == .cycle
   }
 
-  /// The cells compared under `r40Reason` on AndroidX's extra-pass frames; every other frame of
-  /// them, and every frame of every other cell, matches AndroidX.
-  static let r40DeviationCells = Matrix.cells.filter(hasCounter)
-
   /// The second deliberate difference (coordinator, 2026-12-10).
   static let rootOnceAtLoadReason: Comment =
     "R40: View player applies root ops once at load; AndroidX intent is wire order (b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96)"

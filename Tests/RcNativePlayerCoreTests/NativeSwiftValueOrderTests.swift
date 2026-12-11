@@ -457,4 +457,43 @@ import Testing
     let after = try session.probeValues(timeSeconds: 0)
     #expect(after.integers[70] == 3, "Kotlin 3; Swift \(String(describing: after.integers[70]))")
   }
+
+  // MARK: - A division by a value written later in wire order
+
+  static let quotientID = 50
+  static let laterDivisorID = 51
+  static let dividend: Float = 100
+  static let quotientWidthBoxID = 7
+  static let unrelatedCanvasID = 16
+  static let frameTimesSeconds = [0.0, 1.0, 2.0]
+
+  /// `quotient = dividend / divisor; divisor = 1 + 1`, a root box `quotient` wide, and, when
+  /// `besideACanvas`, a canvas drawing an unrelated rect: the first wire-order read divides by an
+  /// unwritten 0.
+  static func divisionByALaterWrite(besideACanvas: Bool) throws -> NativeSwiftDocumentSession {
+    try ResolutionTestDocument.session { document in
+      document.floatExpression(
+        quotientID, [.literal(dividend), .variable(laterDivisorID), .divide])
+      document.floatExpression(laterDivisorID, [.literal(1), .literal(1), .add])
+      document.root { root in
+        root.box(componentID: quotientWidthBoxID) { $0.width(.variable(quotientID)) }
+        if besideACanvas {
+          root.canvas(componentID: unrelatedCanvasID) { $0.drawRect(widthFrom: laterDivisorID) }
+        }
+      }
+    }
+  }
+
+  @Test(arguments: [false, true])
+  func aDivisionByALaterWriteResolvesOnEveryFrame(besideACanvas: Bool) throws {
+    let session = try Self.divisionByALaterWrite(besideACanvas: besideACanvas)
+
+    let quotients = try Self.frameTimesSeconds.map { time in
+      _ = try session.snapshot(timeSeconds: time)
+      return session.currentValues().floats[Self.quotientID]
+    }
+
+    let settledQuotient = Self.dividend / 2
+    #expect(quotients == Self.frameTimesSeconds.map { _ in settledQuotient })
+  }
 }

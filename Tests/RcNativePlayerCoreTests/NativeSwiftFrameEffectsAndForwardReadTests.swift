@@ -522,6 +522,41 @@ import Testing
 
     #expect(bound == unbound)
   }
+
+  // MARK: A probe of a forward read in a canvas
+
+  static let probedCanvasID = 17
+  static let canvasForwardReaderID = 800
+  static let canvasForwardWrittenID = 801
+  static let canvasForwardWrittenValue: Float = 5
+
+  /// A canvas drawing `reader = written + 1`, declared before `written = 5`, then a rect `written`
+  /// wide: the read is forward, in a canvas.
+  static let canvasForwardReadDocument = ResolutionTestDocument.data { document in
+    document.root { root in
+      root.canvas(componentID: probedCanvasID) { canvas in
+        canvas.floatExpression(
+          canvasForwardReaderID, [.variable(canvasForwardWrittenID), .literal(1), .add])
+        canvas.drawRect(widthFrom: canvasForwardReaderID)
+        canvas.floatExpression(canvasForwardWrittenID, [.literal(canvasForwardWrittenValue)])
+        canvas.drawRect(widthFrom: canvasForwardWrittenID)
+      }
+    }
+  }
+
+  /// A probe is a frame's walk without its effects, so it gives the value the first frame shows.
+  @Test func aProbeGivesTheCanvasForwardReadTheFirstFrameShows() throws {
+    let probedSession = try NativeSwiftDocumentSession.open(data: Self.canvasForwardReadDocument)
+    let shownSession = try NativeSwiftDocumentSession.open(data: Self.canvasForwardReadDocument)
+
+    let probed = try probedSession.probeValues(timeSeconds: Self.firstFrameSeconds)
+    _ = try shownSession.snapshot(timeSeconds: Self.firstFrameSeconds)
+    let shown = shownSession.currentValues()
+
+    let probedReader = probed.floats[Self.canvasForwardReaderID]
+    let shownReader = shown.floats[Self.canvasForwardReaderID]
+    #expect(probedReader == shownReader)
+  }
 }
 
 extension Writer {
