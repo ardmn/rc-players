@@ -1,11 +1,63 @@
 import Foundation
 import Testing
 
-@testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
+@testable @_spi(Conformance) @_spi(LayoutAnimation) @_spi(RemoteComposeController) import RcNativePlayerCore
 
 /// Review findings whose expected behaviour is an open decision: each test states the rule and
 /// marks today's departure from it as a known issue.
 @Suite struct NativeSwiftRemainingFindingsTests {
+  typealias Spec = SizeAnimationPaintSpec
+
+  // MARK: A paint does not synthesise the sound its frame played
+
+  static let toneID = 784
+  static let toneFrequencyHertz: Float = 440
+  /// A long tone, so a needless synthesis costs a large WAV payload.
+  static let toneDurationSeconds: Float = 5
+  static let firstFrameSeconds = 0.0
+  static let nextFrameSeconds = 1.0
+
+  /// A canvas whose `RUN_ACTION` plays a 5 s tone, then draws the box's width.
+  static func toneFrames() throws -> Spec.HostFrames {
+    try Spec.laidOutSession(
+      values: { $0.tone(toneID, frequencyHertz: toneFrequencyHertz, seconds: toneDurationSeconds) },
+      canvas: { canvas in
+        canvas.runAction { $0.playSound(toneID) }
+        canvas.drawRect(widthFrom: Spec.widthID)
+      })
+  }
+
+  /// The ids of the sounds in `effects`.
+  static func soundIDs(_ effects: [NativeSwiftEvent]) -> [Int] {
+    effects.compactMap { effect in
+      guard case .playSound(let soundID, _) = effect else { return nil }
+      return soundID
+    }
+  }
+
+  /// A frame synthesises its tone once; a paint at a shown width, and a repeat of the frame's
+  /// instant, synthesise and deliver nothing; the next frame synthesises it again.
+  @Test func aPaintAndARepeatDoNotSynthesiseTheFramesTone() throws {
+    let frames = try Self.toneFrames()
+    let frameSynthesisCount = frames.session.synthesizedSoundCount
+    let frameSounds = Self.soundIDs(frames.session.takeFrameEffects())
+
+    _ = try frames.paint(boxWidth: Spec.shownWidth)
+    let paintEffects = frames.session.takeFrameEffects()
+    try frames.layOut(timeSeconds: Self.firstFrameSeconds)
+    _ = try frames.paint(boxWidth: Spec.shownWidth)
+    let repeatEffects = frames.session.takeFrameEffects()
+    let synthesisCountAfterPaints = frames.session.synthesizedSoundCount
+    try frames.layOut(timeSeconds: Self.nextFrameSeconds)
+
+    #expect(frameSynthesisCount == 1)
+    #expect(frameSounds == [Self.toneID])
+    #expect(paintEffects.isEmpty)
+    #expect(repeatEffects.isEmpty)
+    #expect(synthesisCountAfterPaints == 1)
+    #expect(frames.session.synthesizedSoundCount == 2)
+  }
+
   // MARK: A new wall clock at the accepted frame's time
 
   static let wallSecondsID = 780
@@ -119,5 +171,22 @@ import Testing
     withKnownIssue("Forward reads outside canvases: open decision, tracked separately") {
       for frameValues in readerAndRead { #expect(frameValues.reader == frameValues.read) }
     }
+  }
+}
+
+extension Writer {
+  /// A `SoundExpression` sine tone at full volume and normal rate (AndroidX
+  /// SoundExpression.java:66-81@eea249910d72: params `[TYPE_TONE_NAN, frequency, duration, waveform]`).
+  func tone(_ soundID: Int, frequencyHertz: Float, seconds: Float) {
+    let (fullVolume, normalRate) = (Float(1), Float(1))
+    let toneType = 10
+    let sineWaveform: Float = 0
+    let params = [
+      Writer.nanReference(toneType), Writer.literal(frequencyHertz),
+      Writer.literal(seconds), Writer.literal(sineWaveform),
+    ]
+    u8(NativeSwiftWireOpcode.soundExpression).int(soundID).float(fullVolume).float(fullVolume)
+      .float(normalRate).int(params.count)
+    for param in params { int(param) }
   }
 }
