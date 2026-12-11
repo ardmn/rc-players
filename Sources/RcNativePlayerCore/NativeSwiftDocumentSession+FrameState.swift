@@ -96,10 +96,8 @@ extension NativeSwiftDocumentSession {
     /// Whether anything a frame reads changed since `frame`; `publish` clears it.
     var changed = false
 
-    /// Logs a host's write for a repeat of the accepted instant to replay, so the repeat shows it
-    /// as the next frame would. Kept as data: a repeat (AppKit refining) is rare, writes are not.
-    /// Past `logLimit` writes the log is applied, through `apply`, to a start of its own once, so
-    /// the log costs no more than the copy of the state it defers.
+    /// Logs a host's write for a repeat of the accepted instant to replay: repeats are rare, writes
+    /// are not. Past `logLimit` writes, `apply` folds the log into a start of its own once.
     mutating func hostWrite(
       _ write: HostWrite, logLimit: Int, applying apply: (HostWrite, inout FrameState) -> Void
     ) {

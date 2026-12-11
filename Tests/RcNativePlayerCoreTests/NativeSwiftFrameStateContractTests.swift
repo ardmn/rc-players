@@ -363,20 +363,10 @@ import Testing
   /// The longest sequence, in multiples of the log's limit, so a sequence flushes it several times.
   static let logLimitsPerLongestSequence = 3
 
-  /// A seeded linear congruential generator (Knuth's MMIX constants), so a failing sequence repeats.
-  struct SeededGenerator: RandomNumberGenerator {
-    var seed: UInt64
-
-    mutating func next() -> UInt64 {
-      seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-      return seed
-    }
-  }
-
   /// A random write of any `HostWriteKind`, with a value from a few, so writes repeat, undo and
   /// alternate values.
   static func randomWrite(
-    on session: NativeSwiftDocumentSession, using generator: inout SeededGenerator
+    on session: NativeSwiftDocumentSession, using generator: inout SplitMix64
   ) throws -> NativeSwiftDocumentSession.HostWrite {
     let kind = try #require(HostWriteKind.allCases.randomElement(using: &generator))
     let written = try #require(
@@ -409,7 +399,7 @@ import Testing
   /// start the writes give when each is applied to it at once.
   @Test func aRepeatStartsFromTheWritesSinceTheFrameAppliedInOrder() throws {
     for seed in 1...Self.logSequenceCount {
-      var generator = SeededGenerator(seed: UInt64(seed))
+      var generator = SplitMix64(seed: UInt64(seed))
       let session = try Self.acceptedSession(.counter)
       var expected = try #require(
         session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))

@@ -118,10 +118,8 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Runs `actions` as `mode` says: a host call stores each value as a host's write
-  /// (`writeAsHost`), a walk on its state alone, and only a mode producing effects builds them.
-  /// Without `resolvesAnimatedValues` an expression gives the value its animation last eased to. A
-  /// tone is returned unsynthesised, for its frame to synthesise once accepted.
+  /// Runs `actions` as `mode` says (where each value is stored, whether effects are built, whether
+  /// animations ease). A tone is returned unsynthesised, for its frame to synthesise once accepted.
   func run(_ actions: [ParsedAction], in mode: CallMode) throws -> [FrameEffect] {
     // A host call can change state (texts `currentText` recomputes) before a later action fails:
     // the resolution is stale before the first action, so an error leaves no reused frame.
