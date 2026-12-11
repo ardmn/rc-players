@@ -56,4 +56,26 @@ import Testing
       #expect(observed.rightEdges.first == Float(Boundary.decomposedEAcute.utf16.count))
     }
   }
+
+  /// A host write equal to a value the frame produced counts like any other write: every
+  /// observation matches a session that reached the same value through a value no frame
+  /// produced, and the next frame's action starts from the write.
+  @Test(arguments: Matrix.equalWriteCells)
+  func aHostWriteEqualToAFrameValueCountsLikeAnyOtherWrite(_ cell: Matrix.EqualWriteCell) throws {
+    let document = Matrix.equalWriteDocument(cell.producer)
+    let viaADifferentValueFirst = try Matrix.play(
+      cell.producer, writes: cell.write.viaADifferentValueFirst, cell.observation,
+      document: document)
+
+    let observed = try Matrix.play(
+      cell.producer, writes: cell.write.values, cell.observation, document: document)
+
+    #expect(observed == viaADifferentValueFirst)
+    let lastWrite = try #require(cell.write.values.last)
+    if cell.observation == .nextFrame,
+      let afterTheAction = cell.producer.afterTheAction(from: lastWrite)
+    {
+      #expect(observed.rightEdges.last == Float(afterTheAction))
+    }
+  }
 }

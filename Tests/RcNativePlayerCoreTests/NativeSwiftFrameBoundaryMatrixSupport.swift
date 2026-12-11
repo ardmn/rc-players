@@ -418,14 +418,14 @@ enum FrameBoundaryMatrix {
       rightEdges: Spec.rectRightEdges(commands), effects: session.takeFrameEffects())
   }
 
-  /// A frame at `timeSeconds` and `wallClock` with the box laid out `Spec.laidOutWidth` wide.
+  /// A frame at `timeSeconds` and `wallClock` with the box laid out `boxWidth` wide.
   static func frame(
     _ session: NativeSwiftDocumentSession, _ timeSeconds: TimeInterval,
-    _ wallClock: NativeSwiftWallClock
+    _ wallClock: NativeSwiftWallClock, boxWidth: Float = Spec.laidOutWidth
   ) throws -> NativeSwiftDocumentSnapshot {
     try session.snapshot(
       timeSeconds: timeSeconds, wallClock: wallClock,
-      measuredComponents: Spec.box(width: Spec.laidOutWidth))
+      measuredComponents: Spec.box(width: boxWidth))
   }
 
   /// A snapshot at `laterSeconds` refused by a zero font size, then the good size restored.
@@ -442,5 +442,239 @@ enum FrameBoundaryMatrix {
     _ frame: NativeSwiftDocumentSnapshot
   ) throws -> [NativeSwiftDrawCommandSnapshot] {
     try #require(Spec.node(Spec.canvasID, in: frame.root)).commands
+  }
+}
+
+// MARK: - Host writes equal to a value the frame produced
+
+/// The input space of `aHostWriteEqualToAFrameValueCountsLikeAnyOtherWrite`: a frame moves a
+/// register from `frameStartValue` to `frameEndValue`, then the host writes a value the frame
+/// itself produced, then the frame is observed.
+extension FrameBoundaryMatrix {
+  /// The register's value before and after the accepted frame: a float, an integer, or the
+  /// length of a text.
+  static let frameStartValue = 10
+  static let frameEndValue = 20
+  /// Values no frame produces: the reference session's first write, and the detour of a host
+  /// that writes the register back.
+  static let referenceDetourValue = 7
+  static let writeBackDetourValue = 9
+  static let equalWriteFloatID = 820
+  static let equalWriteFloatPlusStepID = 821
+  static let equalWriteIntegerID = 822
+  static let equalWriteIntegerPlusStepID = 823
+  static let equalWriteTextID = 824
+  static let equalWriteFrameEndTextID = 825
+  static let equalWriteTextLengthID = 826
+  static let equalWriteIntegerName = "USER:equalWriteInteger"
+  static let equalWriteTextName = "USER:equalWriteText"
+
+  /// The text a register of text holds when its value is `value`: drawn by its length.
+  static func text(ofLength value: Int) -> String { String(repeating: "x", count: value) }
+
+  /// How the accepted frame moves the register from `frameStartValue` to `frameEndValue`.
+  enum Producer: String, CaseIterable, CustomTestStringConvertible, Sendable {
+    /// A float run action `x := x + 10` (`ValueFloatExpressionChange`).
+    case floatActionExpression
+    /// A float run action `x := 20` (`ValueFloatChange`).
+    case floatActionLiteral
+    /// An integer run action `x := x + 10` (`ValueIntegerExpressionChange`).
+    case integerActionExpression
+    /// An integer run action `x := 20` (`ValueIntegerChange`).
+    case integerActionLiteral
+    /// A run action writing a 20-character text over a 10-character one (`ValueStringChange`).
+    case textActionLiteral
+    /// The box's width bound by `ComponentValue`, measured 10 wide and then 20 wide.
+    case componentWidth
+
+    var testDescription: String { rawValue }
+
+    /// The register the canvas draws, before and after the frame's own write.
+    var drawnID: Int {
+      switch self {
+      case .floatActionExpression, .floatActionLiteral: equalWriteFloatID
+      case .integerActionExpression, .integerActionLiteral: equalWriteIntegerID
+      case .textActionLiteral: equalWriteTextLengthID
+      case .componentWidth: Spec.widthID
+      }
+    }
+
+    /// The box widths of the frames up to and including the accepted one.
+    var boxWidthsUpToTheAcceptedFrame: [Float] {
+      self == .componentWidth
+        ? [Float(frameStartValue), Float(frameEndValue)] : [Spec.laidOutWidth]
+    }
+
+    func declare(_ document: Writer) {
+      let step = frameEndValue - frameStartValue
+      switch self {
+      case .floatActionExpression, .floatActionLiteral:
+        document.floatConstant(equalWriteFloatID, Float(frameStartValue))
+        document.floatExpression(
+          equalWriteFloatPlusStepID, [.variable(equalWriteFloatID), .literal(Float(step)), .add])
+      case .integerActionExpression, .integerActionLiteral:
+        document.integerConstant(equalWriteIntegerID, frameStartValue)
+        document.namedVariable(
+          id: equalWriteIntegerID, type: NativeSwiftNamedVariableType.int,
+          name: equalWriteIntegerName)
+        document.integerExpression(
+          equalWriteIntegerPlusStepID, [.variable(equalWriteIntegerID), .literal(step), .add])
+      case .textActionLiteral:
+        document.text(id: equalWriteTextID, text(ofLength: frameStartValue))
+        document.namedVariable(
+          id: equalWriteTextID, type: NativeSwiftNamedVariableType.string,
+          name: equalWriteTextName)
+        document.text(id: equalWriteFrameEndTextID, text(ofLength: frameEndValue))
+        document.textLength(equalWriteTextLengthID, of: equalWriteTextID)
+      case .componentWidth: break
+      }
+    }
+
+    /// The frame's own write, between the two draws.
+    func act(_ canvas: Writer) {
+      switch self {
+      case .floatActionExpression:
+        canvas.runAction { $0.setFloat(equalWriteFloatID, toExpression: equalWriteFloatPlusStepID) }
+      case .floatActionLiteral:
+        canvas.runAction { $0.setFloat(equalWriteFloatID, to: Float(frameEndValue)) }
+      case .integerActionExpression:
+        canvas.runAction {
+          $0.setInteger(equalWriteIntegerID, toExpression: equalWriteIntegerPlusStepID)
+        }
+      case .integerActionLiteral:
+        canvas.runAction { $0.setInteger(equalWriteIntegerID, to: frameEndValue) }
+      case .textActionLiteral:
+        canvas.runAction {
+          $0.setText(into: equalWriteTextID, fromTextAt: equalWriteFrameEndTextID)
+        }
+      case .componentWidth: break
+      }
+    }
+
+    /// The register after the frame's own action ran on `value`; nil when the measured width
+    /// replaces it (no approved rule for that later frame).
+    func afterTheAction(from value: Int) -> Int? {
+      switch self {
+      case .floatActionExpression, .integerActionExpression:
+        value + frameEndValue - frameStartValue
+      case .floatActionLiteral, .integerActionLiteral, .textActionLiteral: frameEndValue
+      case .componentWidth: nil
+      }
+    }
+
+    /// The host's write of `value` to the register through its public setter.
+    func write(_ value: Int, on session: NativeSwiftDocumentSession) -> Bool {
+      switch self {
+      case .floatActionExpression, .floatActionLiteral:
+        session.setFloat(Float(value), forID: equalWriteFloatID)
+      case .integerActionExpression, .integerActionLiteral:
+        session.setInteger(value, for: equalWriteIntegerName)
+      case .textActionLiteral: session.setString(text(ofLength: value), for: equalWriteTextName)
+      case .componentWidth: session.setFloat(Float(value), forID: Spec.widthID)
+      }
+    }
+  }
+
+  /// What the host writes after the accepted frame.
+  enum EqualWrite: String, CaseIterable, CustomTestStringConvertible, Sendable {
+    /// The value the frame ended with.
+    case frameEndValue
+    /// The value the frame started from.
+    case frameStartValue
+    /// Another value, then the frame-end value back.
+    case writeBackAfterADetour
+
+    var testDescription: String { rawValue }
+
+    /// The values written, in order.
+    var values: [Int] {
+      switch self {
+      case .frameEndValue: [FrameBoundaryMatrix.frameEndValue]
+      case .frameStartValue: [FrameBoundaryMatrix.frameStartValue]
+      case .writeBackAfterADetour: [writeBackDetourValue, FrameBoundaryMatrix.frameEndValue]
+      }
+    }
+
+    /// A session that reaches the same last value through a value no frame produced.
+    var viaADifferentValueFirst: [Int] { [referenceDetourValue] + values.suffix(1) }
+  }
+
+  /// How the frame is seen after the host write.
+  enum EqualWriteObservation: String, CaseIterable, CustomTestStringConvertible, Sendable {
+    case repeatOfTheAcceptedInstant
+    /// The accepted instant again with the box measured `Spec.shownWidth` wide.
+    case repeatWithChangedMeasuredSizes
+    /// A paint of the accepted frame at the shown width.
+    case paint
+    case nextFrame
+
+    var testDescription: String { rawValue }
+  }
+
+  struct EqualWriteCell: Hashable, Sendable, CustomTestStringConvertible {
+    let producer: Producer
+    let write: EqualWrite
+    let observation: EqualWriteObservation
+
+    var testDescription: String {
+      "\(producer.rawValue)-\(write.rawValue)-\(observation.rawValue)"
+    }
+  }
+
+  static let equalWriteCells = Producer.allCases.flatMap { producer in
+    EqualWrite.allCases.flatMap { write in
+      EqualWriteObservation.allCases.map {
+        EqualWriteCell(producer: producer, write: write, observation: $0)
+      }
+    }
+  }
+
+  static func equalWriteDocument(_ producer: Producer) -> Data {
+    ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+      document.componentWidth(of: Spec.boxID, into: Spec.widthID)
+      producer.declare(document)
+      document.root { root in
+        root.box(componentID: Spec.boxID)
+        root.canvas(componentID: Spec.canvasID) { canvas in
+          canvas.drawRect(widthFrom: producer.drawnID)
+          producer.act(canvas)
+          canvas.drawRect(widthFrom: producer.drawnID)
+        }
+      }
+    }
+  }
+
+  /// Plays the frames up to the accepted one, the host's `writes`, then `observation`.
+  static func play(
+    _ producer: Producer, writes: [Int], _ observation: EqualWriteObservation, document: Data
+  ) throws -> Observed {
+    let session = try NativeSwiftDocumentSession.open(data: document)
+    let widths = producer.boxWidthsUpToTheAcceptedFrame
+    let acceptedWidth = try #require(widths.last)
+    for width in widths.dropLast() {
+      _ = try frame(session, firstSeconds, firstWallClock, boxWidth: width)
+    }
+    let shown = try frame(session, acceptedSeconds, acceptedWallClock, boxWidth: acceptedWidth)
+    _ = session.takeFrameEffects()
+
+    for value in writes { _ = producer.write(value, on: session) }
+
+    let commands: [NativeSwiftDrawCommandSnapshot]
+    switch observation {
+    case .repeatOfTheAcceptedInstant:
+      commands = try canvasCommands(
+        frame(session, acceptedSeconds, acceptedWallClock, boxWidth: acceptedWidth))
+    case .repeatWithChangedMeasuredSizes:
+      commands = try canvasCommands(
+        frame(session, acceptedSeconds, acceptedWallClock, boxWidth: Spec.shownWidth))
+    case .paint:
+      let painted = try session.paintCommands(shownComponents: Spec.box(width: Spec.shownWidth))
+      commands = try painted[Spec.canvasID] ?? canvasCommands(shown)
+    case .nextFrame:
+      commands = try canvasCommands(
+        frame(session, laterSeconds, laterWallClock, boxWidth: acceptedWidth))
+    }
+    return Observed(
+      rightEdges: Spec.rectRightEdges(commands), effects: session.takeFrameEffects())
   }
 }
