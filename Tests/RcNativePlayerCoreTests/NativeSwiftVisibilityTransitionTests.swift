@@ -75,8 +75,7 @@ import Testing
     return writer.data
   }
 
-  static func box(_ snapshot: NativeSwiftDocumentSnapshot) throws -> NativeSwiftNodeSnapshot
-  {
+  static func box(_ snapshot: NativeSwiftDocumentSnapshot) throws -> NativeSwiftNodeSnapshot {
     func find(_ node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       if node.componentID == boxID { return node }
       return node.children.lazy.compactMap(find).first
