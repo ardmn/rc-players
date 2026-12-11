@@ -53,6 +53,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var frameActions: FrameActions?
   /// The effects of the last accepted frame, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
+  /// How many sound payloads `run` has synthesised from a tone's parameters since the document
+  /// opened, in frames this session accepted or actions it ran.
+  @_spi(Conformance) public internal(set) var synthesizedSoundCount = 0
   /// The instant this session was first painted at, on the clock its frames are resolved against;
   /// what a marquee times itself from. Latched by the first snapshot unless a host pinned it.
   private var firstPaintSeconds: TimeInterval?
@@ -214,6 +217,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     resolvedFrameTime = other.resolvedFrameTime
     publishedComponentValues = other.publishedComponentValues
     acceptedFrame = other.acceptedFrame
+    synthesizedSoundCount = other.synthesizedSoundCount
     framePaints = other.framePaints
     frameDraws = other.frameDraws
     floatAnimationRuntimes = other.floatAnimationRuntimes

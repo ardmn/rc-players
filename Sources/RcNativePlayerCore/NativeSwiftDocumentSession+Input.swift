@@ -147,6 +147,7 @@ extension NativeSwiftDocumentSession {
             if let toneAudio = NativeSwiftToneSynthesizer.synthesize(
               parameters: parameters, values: floats)
             {
+              synthesizedSoundCount += 1
               events.append(.playSound(id: id, data: toneAudio))
             }
           }
