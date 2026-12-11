@@ -592,19 +592,14 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Returns whether the systems advanced: once per new frame, and once per instant for a probe or
-  /// a particle query, whose advance a frame at that instant takes as its own. A caller outside a
-  /// frame marks the accepted frame stale when they did.
+  /// Returns whether the systems advanced, when `state.particleClock` steps them. A caller outside
+  /// a frame marks the accepted frame stale when they did.
   @discardableResult
   func advanceParticles(timeSeconds: TimeInterval, byAFrame: Bool) -> Bool {
-    guard !document.particleOperations.isEmpty else { return false }
-    if let last = state.lastParticleAdvance, last.timeSeconds == timeSeconds,
-      !(byAFrame && last.byAFrame)
-    {
-      if byAFrame { state.lastParticleAdvance = ParticleAdvance(timeSeconds, byAFrame: true) }
-      return false
-    }
-    state.lastParticleAdvance = ParticleAdvance(timeSeconds, byAFrame: byAFrame)
+    guard !document.particleOperations.isEmpty,
+      state.particleClock.steps(to: timeSeconds, byAFrame: byAFrame)
+    else { return false }
+
     for definition in document.particleDefinitions where state.particleSystems[definition.id] == nil
     {
       state.particleSystems[definition.id] = NativeSwiftParticleSystemRuntime(

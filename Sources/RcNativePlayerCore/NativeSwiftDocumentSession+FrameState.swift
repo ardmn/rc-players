@@ -58,14 +58,22 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// The instant particles advanced to, and whether a frame (rather than a probe or a particle
-  /// query) advanced them there.
-  struct ParticleAdvance {
-    let timeSeconds: TimeInterval
-    let byAFrame: Bool
+  /// When the particle systems step: once per new frame, and once per instant for a probe or a
+  /// particle query, whose step a frame at that instant takes as its own.
+  struct ParticleClock {
+    /// The instant the systems last stepped to, and whether a frame took that step.
+    private var lastStep: (timeSeconds: TimeInterval, byAFrame: Bool)?
 
-    init(_ timeSeconds: TimeInterval, byAFrame: Bool) {
-      (self.timeSeconds, self.byAFrame) = (timeSeconds, byAFrame)
+    /// Whether the systems step for an advance to `timeSeconds`, by a frame or not; records it.
+    mutating func steps(to timeSeconds: TimeInterval, byAFrame: Bool) -> Bool {
+      guard let lastStep, lastStep.timeSeconds == timeSeconds, !(byAFrame && lastStep.byAFrame)
+      else {
+        lastStep = (timeSeconds, byAFrame)
+        return true
+      }
+
+      if byAFrame { self.lastStep = (timeSeconds, true) }
+      return false
     }
   }
 
@@ -207,8 +215,8 @@ extension NativeSwiftDocumentSession {
     var impulseInitialPass: [Int: Bool] = [:]
     /// Each impulse's phase at the frame last advanced to.
     var impulsePhases: [Int: NativeSwiftImpulsePhase] = [:]
-    /// The instant particles last advanced to, and by what.
-    var lastParticleAdvance: ParticleAdvance?
+    /// When the particle systems step next.
+    var particleClock = ParticleClock()
     /// Whether a particle comparison's condition passed on the frame last advanced to: the
     /// reference asks for another frame then, and only then, where a loop always asks.
     var particleCompareFired = false
