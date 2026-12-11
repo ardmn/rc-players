@@ -293,10 +293,12 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> NativeSwiftDocumentSnapshot {
     stateLock.lock()
     defer { stateLock.unlock() }
-    // Taken before the frame's first write: a throw gives back what the session had before it.
-    let saved = (state, history)
     // A measurement is a frame input, as the measured sizes are: only a moved value is a write.
     let layoutWrites = scrollExtentWrites { measuredComponents[$0]?.scroll }
+    // A throw gives back what the session had before the frame's first write; a snapshot that
+    // writes nothing before it reuses the accepted one needs no copy.
+    let writesBeforeTheWalk = !layoutWrites.isEmpty || state.walk.scrollSettles.isSettling
+    let savedBeforeTheWrites = writesBeforeTheWalk ? (state, history) : nil
     let layoutMoved = layoutWrites.contains {
       state.walk.tables.floats[$0.key]?.bitPattern != $0.value.bitPattern
     }
@@ -314,6 +316,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     }
     // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
     // its start with the host's writes since.
+    let saved = savedBeforeTheWrites ?? (state, history)
     let repeatStart = history.startForRepeat(at: timeSeconds, wallClock: wallClock)
     do {
       if let repeatStart { state = repeatStart }
