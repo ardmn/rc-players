@@ -188,6 +188,25 @@ import Testing
     #expect(session.currentValues().floats[targetID] == last)
   }
 
+  /// Design rule (d): a float result that is not finite keeps the value it had, and nothing is
+  /// refused for it, a click's write included.
+  @Test func aClickWhoseFloatExpressionIsNotFiniteKeepsItsTarget() throws {
+    let (targetID, divisionByZeroID) = (50, 51)
+    let start: Float = 4
+    let session = try ResolutionTestDocument.session { document in
+      document.floatConstant(targetID, start)
+      document.floatExpression(divisionByZeroID, [.literal(1), .literal(0), .divide])
+      document.root { root in
+        root.clickableBox { $0.setFloat(targetID, toExpression: divisionByZeroID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+
+    _ = try session.click(componentID: Self.clickBoxID, timeSeconds: 0)
+
+    #expect(session.currentValues().floats[targetID] == start)
+  }
+
   /// `RcPlayerState.clearNamedValue` writes the recorded value (0, none recorded) and keeps the
   /// action's override over the expression.
   @Test func aClearKeepsADocumentActionsOverride() throws {
