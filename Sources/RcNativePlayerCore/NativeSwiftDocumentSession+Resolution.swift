@@ -139,11 +139,11 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Whether a walk of `kind` settles its forward reads first: a paint pass and a frame drawing a
-  /// canvas do; any other walk reads them as the walk before left them, as Kotlin's single pass
-  /// does, so a forward read lags alike whether or not the walk runs again.
+  /// Whether a walk of `kind` settles the forward reads its canvases draw: a walk that draws a
+  /// canvas does, a frame or a paint alike; any other walk reads them as the walk before left
+  /// them, as Kotlin's single pass does, so a forward read lags alike whether or not it runs again.
   private func settlesForwardReads(in kind: WalkKind) -> Bool {
-    kind == .paint || kind.draws && document.drawsInCanvases
+    kind.draws && document.drawsInCanvases
   }
 
   /// The settle walk when `kind` settles forward reads, then every step in wire order, canvas
