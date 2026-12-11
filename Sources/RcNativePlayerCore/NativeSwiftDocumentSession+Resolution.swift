@@ -71,7 +71,7 @@ extension NativeSwiftDocumentSession {
   @discardableResult
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-    measuredComponents: [Int: NativeSwiftMeasuredSize], kind: WalkKind = .values(animated: true)
+    measuredComponents: [Int: NativeSwiftMeasuredSize], kind: WalkKind
   ) throws -> ResolvedFrame {
     state.frameTimeSeconds = timeSeconds
     state.frameWallClock = wallClock
@@ -155,8 +155,7 @@ extension NativeSwiftDocumentSession {
     let steps = document.resolutionSteps
     let readsCanvases = kind.draws || document.drawsAtRoot
     if settlesForwardReads(in: kind) {
-      // A walk that settles draws, so it reads every canvas step.
-      applySettleWalk { try? applyStep(steps[$0], in: .settle(kind)) }
+      applySettleWalk(before: kind)
     }
     for index in steps.indices {
       guard readsCanvases || !steps[index].isCanvasRead else { continue }
@@ -207,17 +206,19 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// The document's settle walk, its steps through `apply`, each reading the writes it sees in
-  /// wire order: what runs in wire order leave once nothing moves.
-  func applySettleWalk(apply: (Int) -> Void) {
+  /// The document's settle walk before a walk of `kind`, each step reading the writes it sees in
+  /// wire order: what runs in wire order leave once nothing moves. A step that throws keeps its
+  /// values; a walk that settles draws, so it reads every canvas step.
+  private func applySettleWalk(before kind: WalkKind) {
     let settleWalk = document.settleWalk
+    let resolutionSteps = document.resolutionSteps
     guard !settleWalk.steps.isEmpty else { return }
     var keptWrites = [TableValues?](repeating: nil, count: settleWalk.slotCount)
     for step in settleWalk.steps {
       for (valueID, slot) in step.restoredReads {
         keptWrites[slot]?.store(at: valueID, in: &state.walk.tables)
       }
-      apply(step.index)
+      try? applyStep(resolutionSteps[step.index], in: .settle(kind))
       for (valueID, slot) in step.keptWrites {
         keptWrites[slot] = TableValues(of: valueID, in: state.walk.tables)
       }
@@ -235,7 +236,7 @@ extension NativeSwiftDocumentSession {
     try transaction(.onThrow) {
       try resolveFrame(
         timeSeconds: timeSeconds, wallClock: state.frameWallClock,
-        measuredComponents: measuredComponents)
+        measuredComponents: measuredComponents, kind: .values(animated: true))
     }
     // The walk changed retained state, so the accepted frame is stale.
     history.freshness.invalidate(includingTheResolution: false)

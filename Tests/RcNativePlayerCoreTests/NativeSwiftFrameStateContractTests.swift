@@ -154,7 +154,7 @@ import Testing
   /// accepted instant with the frame's own measurements.
   static func reusedSnapshot(_ session: NativeSwiftDocumentSession) -> NativeSwiftDocumentSnapshot?
   {
-    session.history.reusableSnapshot(
+    session.history.unchangedFrame?.reusableSnapshot(
       timeSeconds: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock,
       measuredComponents: session.history.frame?.measuredComponents ?? [:],
       bindings: session.document.componentValues, stillAt: { false })

@@ -180,9 +180,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Everything a rollback gives back: the frame state and the history. `frameActions` ends with
   /// its walk, and no transaction's body sets `pendingFrameEffects` but by publishing, its last
   /// step.
-  struct Checkpoint {
-    fileprivate let state: FrameState
-    fileprivate let history: AcceptedFrameHistory
+  private struct Checkpoint {
+    let state: FrameState
+    let history: AcceptedFrameHistory
   }
 
   /// When a `transaction` gives the session back its checkpoint.
@@ -194,7 +194,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   }
 
   /// What the session holds now, for `transaction` to give back.
-  func checkpoint() -> Checkpoint {
+  private func checkpoint() -> Checkpoint {
     Checkpoint(state: state, history: history)
   }
 
@@ -306,7 +306,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     // A throw gives back what the session had before the frame's inputs.
     return try transaction(.onThrow) {
       loadFrameInputs(timeSeconds: timeSeconds, measuredComponents: measuredComponents)
-      if let reused = history.reusableSnapshot(
+      if let reused = history.unchangedFrame?.reusableSnapshot(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
         bindings: document.componentValues,
         stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })

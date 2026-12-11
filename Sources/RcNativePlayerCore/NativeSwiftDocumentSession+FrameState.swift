@@ -126,20 +126,8 @@ extension NativeSwiftDocumentSession {
       return start
     }
 
-    /// The accepted frame's snapshot for a frame at `timeSeconds`, when nothing changed since it
-    /// and `AcceptedFrame.reusableSnapshot` shows it again.
-    @inline(__always)
-    func reusableSnapshot(
-      timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-      measuredComponents: [Int: NativeSwiftMeasuredSize], bindings: [ParsedComponentValue],
-      stillAt: () -> Bool
-    ) -> NativeSwiftDocumentSnapshot? {
-      guard !changed else { return nil }
-
-      return frame?.reusableSnapshot(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-        bindings: bindings, stillAt: stillAt)
-    }
+    /// `frame`, when nothing a frame reads changed since it: its snapshot may be shown again.
+    var unchangedFrame: AcceptedFrame? { changed ? nil : frame }
 
     /// Makes `frame` the accepted frame, which repeats start from, with nothing changed since.
     mutating func publish(_ frame: AcceptedFrame) {
