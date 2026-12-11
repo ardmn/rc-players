@@ -3,9 +3,10 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// The frame state's contract, over every field it has, read by reflection so a field added later
-/// is covered too: a refused snapshot leaves each field as it was, and a repeat of the accepted
-/// instant with nothing changed leaves each field as the accepted frame left it.
+/// The frame state's contract, over every field it and the history's freshness have, read by
+/// reflection so a field added later is covered too: a refused snapshot leaves each field as it
+/// was, and a repeat of the accepted instant with nothing changed leaves each field as the
+/// accepted frame left it.
 @Suite struct NativeSwiftFrameStateContractTests {
   typealias Matrix = FrameBoundaryMatrix
   typealias Boundary = NativeSwiftFrameBoundaryTests
@@ -14,11 +15,12 @@ import Testing
   /// The nested values whose fields are listed one by one rather than as a whole.
   static let expandedFieldTypes: [Any.Type] = [
     NativeSwiftDocumentSession.WalkState.self, NativeSwiftDocumentSession.ValueTables.self,
+    NativeSwiftDocumentSession.FrameFreshness.self,
   ]
 
-  /// Each field of `state` by its path (`walk.tables.floats`), described with every dictionary
-  /// and set in a stable order.
-  static func fieldDescriptions(of state: FrameState) -> [String: String] {
+  /// Each field of `state`, a frame state or a freshness, by its path (`walk.tables.floats`),
+  /// described with every dictionary and set in a stable order.
+  static func fieldDescriptions(of state: Any) -> [String: String] {
     var fields: [String: String] = [:]
     func add(_ value: Any, at path: String) {
       let mirror = Mirror(reflecting: value)
@@ -33,6 +35,14 @@ import Testing
     }
     add(state, at: "")
     return fields
+  }
+
+  /// Each field of `session`'s frame state and of its history's freshness (`history.freshness.…`),
+  /// which holds whether the resolution is stale.
+  static func frameFields(of session: NativeSwiftDocumentSession) -> [String: String] {
+    let freshness = fieldDescriptions(of: session.history.freshness)
+    return fieldDescriptions(of: session.state).merging(
+      freshness.map { ("history.freshness.\($0.key)", $0.value) }, uniquingKeysWith: { $1 })
   }
 
   /// `value` described through its reflection, a dictionary's entries and a set's members sorted.
@@ -85,13 +95,13 @@ import Testing
   func aRefusedSnapshotLeavesEveryFieldAsItWas(_ state: Matrix.State) throws {
     let session = try Self.acceptedSession(state)
     #expect(session.setFloat(Boundary.refusingFontSize, forID: Boundary.fontSizeID))
-    let before = Self.fieldDescriptions(of: session.state)
+    let before = Self.frameFields(of: session)
 
     #expect(throws: (any Error).self) {
       try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
     }
 
-    let after = Self.fieldDescriptions(of: session.state)
+    let after = Self.frameFields(of: session)
     let changed = Self.changedFields(before, after)
     #expect(changed.isEmpty, "\(Self.differences(changed, before, after))")
   }
@@ -101,12 +111,12 @@ import Testing
   @Test(arguments: Matrix.State.allCases)
   func aRepeatLeavesEveryFieldAsTheAcceptedFrameDid(_ state: Matrix.State) throws {
     let session = try Self.acceptedSession(state)
-    let accepted = Self.fieldDescriptions(of: session.state)
+    let accepted = Self.frameFields(of: session)
 
     Self.reportAChange(to: session)
     _ = try Matrix.frame(session, Matrix.acceptedSeconds, Matrix.acceptedWallClock)
 
-    let repeated = Self.fieldDescriptions(of: session.state)
+    let repeated = Self.frameFields(of: session)
     let changed = Self.changedFields(accepted, repeated)
     #expect(changed.isEmpty, "\(Self.differences(changed, accepted, repeated))")
   }
@@ -416,37 +426,6 @@ import Testing
       let changed = Self.changedFields(Self.fieldDescriptions(of: expected), repeated)
       #expect(changed.isEmpty, "seed \(seed): \(changed)")
     }
-  }
-
-  /// The particle's value its second step reaches, where `probeRefusedOnTheSecondStepDocument`
-  /// divides by zero: the first frame steps it to 1, a probe's step to 2.
-  static let particleAfterTwoSteps: Float = 2
-  static let refusedReciprocalID = 790
-
-  /// A moving particle and `1 / (particle - particleAfterTwoSteps)`, which refuses the walk that
-  /// steps the particle a second time.
-  static let probeRefusedOnTheSecondStepDocument = ResolutionTestDocument.data { document in
-    Matrix.declareMovingParticle(document)
-    document.floatExpression(
-      refusedReciprocalID,
-      [
-        .literal(1), .variable(Boundary.particlePositionID), .literal(particleAfterTwoSteps),
-        .subtract, .divide,
-      ])
-    document.root { _ in }
-  }
-
-  /// A probe that throws changes nothing, the accepted frame's standing included: a snapshot after
-  /// it may reuse the frame.
-  @Test func aRefusedProbeLeavesTheAcceptedFrameCurrent() throws {
-    let session = try NativeSwiftDocumentSession.open(
-      data: Self.probeRefusedOnTheSecondStepDocument)
-    _ = try session.snapshot(timeSeconds: Matrix.acceptedSeconds)
-    #expect(!session.history.changed)
-
-    #expect(throws: (any Error).self) { try session.probeValues(timeSeconds: Matrix.laterSeconds) }
-
-    #expect(!session.history.changed)
   }
 
   /// An instant after the accepted one at which the flung scroll still settles.

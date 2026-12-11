@@ -545,17 +545,17 @@ import Testing
       })
   }
 
-  /// A step that cannot be computed at the shown width keeps the accepted frame's value, not an
-  /// earlier frame's (run-action frame-state design, Amendment (b)).
-  @Test func aStepThatFailsAtTheShownWidthKeepsTheAcceptedFramesValue() throws {
+  /// A paint at another size redoes the accepted frame at that size, so a step not finite there
+  /// keeps the value it had before that frame (run-action frame-state design, Amendment (d)).
+  @Test func aStepNonFiniteAtThePaintsWidthKeepsTheValueFromBeforeTheFrame() throws {
     let host = try Self.timePlusInverseWidthCanvas()
     try host.layOut(timeSeconds: Self.earlierFrameSeconds)
     try host.layOut(timeSeconds: Self.acceptedFrameSeconds)
 
     let painted = Spec.rectRightEdges(try host.paint(boxWidth: Self.zeroWidth))
 
-    let acceptedFrameValue =
-      Float(Self.acceptedFrameSeconds) + Self.inverseWidthNumerator / Spec.laidOutWidth
-    #expect(painted == [acceptedFrameValue])
+    let valueBeforeTheAcceptedFrame =
+      Float(Self.earlierFrameSeconds) + Self.inverseWidthNumerator / Spec.laidOutWidth
+    #expect(painted == [valueBeforeTheAcceptedFrame])
   }
 }

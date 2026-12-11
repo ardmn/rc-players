@@ -138,9 +138,9 @@ import Testing
     }
   }
 
-  /// A division by a later step's output is not finite on the first frame, so the quotient keeps
-  /// its unwritten 0 and the frame draws it rather than refusing the document.
-  @Test func aDivisionByALaterExpressionDrawsZeroOnTheFirstFrame() throws {
+  /// The document's data pass writes a later divisor before the first frame, so that frame divides
+  /// by it: AndroidX `CoreDocument.applyOperations`, CoreDocument.java:1596-1621 at eea249910d72.
+  @Test func aDivisionByALaterExpressionReadsTheDataPassValueOnTheFirstFrame() throws {
     let (quotientID, divisorID) = (50, 51)
     let dividend: Float = 10
     let session = try ResolutionTestDocument.session { document in
@@ -150,7 +150,7 @@ import Testing
     }
 
     let widths = try session.snapshot(timeSeconds: 0).drawnWidths
-    #expect(widths == [NativeSwiftValueOrderTests.unwrittenFloat], "\(widths)")
+    #expect(widths == [dividend / 2], "\(widths)")
   }
 
   // MARK: - Transitions of the live store
