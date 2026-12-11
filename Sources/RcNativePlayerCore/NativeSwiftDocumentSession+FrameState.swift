@@ -112,6 +112,7 @@ extension NativeSwiftDocumentSession {
 
     /// The accepted frame's snapshot for a frame at `timeSeconds`, when nothing changed since it
     /// and `AcceptedFrame.reusableSnapshot` shows it again.
+    @inline(__always)
     func reusableSnapshot(
       timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
       measuredComponents: [Int: NativeSwiftMeasuredSize], bindings: [ParsedComponentValue],

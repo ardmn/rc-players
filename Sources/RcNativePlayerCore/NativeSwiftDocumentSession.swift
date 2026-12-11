@@ -24,7 +24,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   let recordedIntegers: [Int: Int]
   /// The frame the host shows, what a repeat of its instant starts from, and whether anything a
   /// frame reads changed since it.
-  var history = AcceptedFrameHistory()
+  // Exclusivity checks off as for `state`; `hostWrite`'s closure reaches only `state`.
+  @exclusivity(unchecked) var history = AcceptedFrameHistory()
   /// The `RUN_ACTION` state of the frame walk or paint pass running now; nil outside one, where
   /// `RUN_ACTION` does not run.
   var frameActions: FrameActions?
