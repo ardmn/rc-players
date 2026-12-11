@@ -363,12 +363,12 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       isStill: canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock))
   }
 
-  /// The effects of the document's frame actions whose impulse allows them this frame.
+  /// The effects of the document's frame actions whose impulse allows them this frame. They are
+  /// sounds and haptics, which write nothing, so the frame stays resolved.
   private func frameEffects() throws -> [FrameEffect] {
     guard !document.frameEffects.isEmpty else { return [] }
 
-    return try executeKeepingTones(
-      document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
+    return try run(document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
   }
 
   /// The public snapshot of the frame resolved at `timeSeconds`.
