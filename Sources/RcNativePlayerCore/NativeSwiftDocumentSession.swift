@@ -33,7 +33,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var frameActions: FrameActions?
   /// The effects of the last accepted frame, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
-  /// How many sound payloads `run` has synthesised from a tone's parameters since the document
+  /// How many sound payloads `synthesized` has made from a tone's parameters since the document
   /// opened, in frames this session accepted or actions it ran.
   @_spi(Conformance) public internal(set) var synthesizedSoundCount = 0
   /// How many snapshots this session built while it had `componentSizePaintIDs`.
@@ -353,17 +353,18 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     advanceImpulses(values: state.walk.tables.floats, timeSeconds: timeSeconds)
     let effects = kind.producesEffects ? try frame.runActionEffects + frameEffects() : nil
     let snapshot = try builtSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+    // Synthesised last, once nothing can refuse the frame: once per accepted frame.
     return AcceptedFrame(
       startWalk: frame.start, end: state, particleVariableIDs: particleVariableIDs,
-      measuredComponents: measuredComponents, effects: effects, snapshot: snapshot,
+      measuredComponents: measuredComponents, effects: effects.map(synthesized), snapshot: snapshot,
       isStill: canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock))
   }
 
   /// The effects of the document's frame actions whose impulse allows them this frame.
-  private func frameEffects() throws -> [NativeSwiftEvent] {
+  private func frameEffects() throws -> [FrameEffect] {
     guard !document.frameEffects.isEmpty else { return [] }
 
-    return try execute(
+    return try executeKeepingTones(
       document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
   }
 

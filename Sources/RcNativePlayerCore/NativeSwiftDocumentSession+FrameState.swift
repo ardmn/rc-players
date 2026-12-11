@@ -63,7 +63,15 @@ extension NativeSwiftDocumentSession {
     /// The walk state the frame's walk started from.
     let start: WalkState
     /// The effects of its run actions; none unless the walk produces effects.
-    let runActionEffects: [NativeSwiftEvent]
+    let runActionEffects: [FrameEffect]
+  }
+
+  /// An effect an action produced: an event, or a tone whose synthesis waits until the frame that
+  /// produced it is accepted, so a walk that runs again synthesises nothing.
+  enum FrameEffect {
+    case event(NativeSwiftEvent)
+    /// A tone's sound id and its parameters where its action ran.
+    case tone(soundID: Int, NativeSwiftTone)
   }
 
   /// One frame walk's or paint pass's `RUN_ACTION` state: what each action's runs change, before
@@ -72,7 +80,7 @@ extension NativeSwiftDocumentSession {
     /// For each of `document.runActions`, nil until a run of it finishes.
     var writesBeforeFirstRun: [RunActionWrites?]
     /// The effects of the runs in the wire-order walk, in document order.
-    var effects: [NativeSwiftEvent] = []
+    var effects: [FrameEffect] = []
 
     /// Nil for a document without `RUN_ACTION`.
     init?(of document: ParsedDocument) {

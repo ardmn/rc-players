@@ -390,9 +390,9 @@ extension NativeSwiftDocumentSession {
     let before = writesOfFinishedRun ?? RunActionWrites(of: step, in: state.walk)
     if writesOfFinishedRun != nil { before.restore(into: &state.walk) }
     do {
-      let events = try run(
+      let effects = try run(
         actions, resolveAnimatedValues: resolveAnimatedValues, producesEffects: producesEffects)
-      if producesEffects { self.frameActions?.effects += events }
+      if producesEffects { self.frameActions?.effects += effects }
       if writesOfFinishedRun == nil { self.frameActions?.writesBeforeFirstRun[index] = before }
     } catch {
       before.restore(into: &state.walk)

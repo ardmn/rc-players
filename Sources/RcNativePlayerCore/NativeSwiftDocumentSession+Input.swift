@@ -97,24 +97,44 @@ extension NativeSwiftDocumentSession {
   /// Runs actions in order, each seeing earlier writes; a value write overrides the document's
   /// expression at that id (`executeActionsUnchecked`).
   func execute(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
+    synthesized(try executeKeepingTones(actions))
+  }
+
+  /// `execute` with each tone's synthesis left to the caller.
+  func executeKeepingTones(_ actions: [ParsedAction]) throws -> [FrameEffect] {
     // A sequence can mutate state before a later expression fails. Invalidate before executing the
     // first action so an error cannot leave a stale static snapshot cached over that mutation.
     invalidateResolution()
     return try run(actions, writesAsHost: true)
   }
 
+  /// `effects` as events, each tone synthesised now; a tone too long for a payload is dropped.
+  func synthesized(_ effects: [FrameEffect]) -> [NativeSwiftEvent] {
+    effects.compactMap { effect in
+      switch effect {
+      case .event(let event): return event
+      case .tone(let soundID, let tone):
+        guard let toneAudio = NativeSwiftToneSynthesizer.synthesize(tone) else { return nil }
+
+        synthesizedSoundCount += 1
+        return .playSound(id: soundID, data: toneAudio)
+      }
+    }
+  }
+
   /// `execute` without invalidating the resolution: a `RUN_ACTION` step runs inside one. Without
   /// `resolveAnimatedValues` an expression gives the value its animation last eased to; without
   /// `producesEffects` the value actions alone run, before any effect is built. `writesAsHost`
-  /// stores each value as a host's write between frames (`writeAsHost`).
+  /// stores each value as a host's write between frames (`writeAsHost`). A tone is returned
+  /// unsynthesised: a frame synthesises it once accepted.
   func run(
     _ actions: [ParsedAction], resolveAnimatedValues: Bool = true, producesEffects: Bool = true,
     writesAsHost: Bool = false
-  ) throws -> [NativeSwiftEvent] {
+  ) throws -> [FrameEffect] {
     func store(_ write: () -> Void) {
       if writesAsHost { writeAsHost(write) } else { write() }
     }
-    var events: [NativeSwiftEvent] = []
+    var effects: [FrameEffect] = []
     for action in actions where producesEffects || !action.isEffect {
       switch action {
       case .integerExpression(let targetID, let expressionID):
@@ -144,21 +164,21 @@ extension NativeSwiftDocumentSession {
           }
         }
       case .hostAction(let id):
-        events.append(.action(id: id))
+        effects.append(.event(.action(id: id)))
       case .hostMetadataAction(let id, let textID):
-        events.append(.actionWithMetadata(id: id, metadata: currentText(textID) ?? ""))
+        effects.append(
+          .event(.actionWithMetadata(id: id, metadata: currentText(textID) ?? "")))
       case .haptic(let type):
-        if type >= 0 { events.append(.haptic(type: type)) }
+        if type >= 0 { effects.append(.event(.haptic(type: type))) }
       case .playSound(let id):
         if let sound = document.sounds[id] {
           switch sound {
-          case .data(let data): events.append(.playSound(id: id, data: data))
+          case .data(let data): effects.append(.event(.playSound(id: id, data: data)))
           case .expression(let parameters):
-            if let toneAudio = NativeSwiftToneSynthesizer.synthesize(
+            if let tone = NativeSwiftToneSynthesizer.tone(
               parameters: parameters, values: state.walk.tables.floats)
             {
-              synthesizedSoundCount += 1
-              events.append(.playSound(id: id, data: toneAudio))
+              effects.append(.tone(soundID: id, tone))
             }
           }
         }
@@ -174,10 +194,10 @@ extension NativeSwiftDocumentSession {
         case NativeSwiftHostActionValueType.string: value = .text(currentText(action.valueID) ?? "")
         default: continue
         }
-        events.append(.namedAction(name: name, value: value))
+        effects.append(.event(.namedAction(name: name, value: value)))
       }
     }
-    return events
+    return effects
   }
 
   /// Text `id` now (`RcPlayerState.currentText`): one with a frame-wide producer (`textProducers`)
