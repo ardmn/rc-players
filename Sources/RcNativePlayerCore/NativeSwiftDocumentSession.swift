@@ -170,7 +170,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   @_spi(Conformance) public var operationCensus: [Int] { document.operationCensus }
 
   /// A session with `other`'s state and frame, and no frame effects.
-  init(copying other: NativeSwiftDocumentSession) {
+  private init(copying other: NativeSwiftDocumentSession) {
     document = other.document
     namedVariableDeclarations = other.namedVariableDeclarations
     documentClaimedSystemIDs = other.documentClaimedSystemIDs
