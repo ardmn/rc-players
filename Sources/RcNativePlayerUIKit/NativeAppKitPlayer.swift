@@ -2064,10 +2064,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
 
   private func updateTextInputLayout() {
     guard let editor = textInputEditor else { return }
-    guard let target = editor.target, target.isDescendant(of: component),
-      let anchor = editor.anchor, anchor.isDescendant(of: target),
-      !anchor.isHiddenOrHasHiddenAncestor, anchor.alphaValue > 0.01
-    else {
+    guard let target = editor.target, target.isDescendant(of: component), target.isShown else {
       endTextInput()
       return
     }
@@ -2077,8 +2074,13 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       field.font = label.font
       field.textColor = label.textColor
       field.alignment = label.alignment
+      // A hidden bound CoreText leaves the field the input's bounds; AndroidX keeps editing too.
       let textFrame = target.convert(label.frame, from: parent)
-      if !textFrame.isEmpty { frame = textFrame }
+      if !textFrame.isEmpty, let anchor = editor.anchor, anchor.isDescendant(of: target),
+        anchor.isShown
+      {
+        frame = textFrame
+      }
     }
     if field.frame != frame { field.frame = frame }
     if let active = field.currentEditor() as? NSTextView, !active.hasMarkedText(),
@@ -4726,5 +4728,8 @@ extension NSView {
   fileprivate var selfAndSuperviews: UnfoldFirstSequence<NSView> {
     sequence(first: self, next: \.superview)
   }
+
+  /// Whether the view shows: neither it nor an ancestor is hidden, and it is not faded out.
+  fileprivate var isShown: Bool { !isHiddenOrHasHiddenAncestor && alphaValue > 0.01 }
 }
 #endif
