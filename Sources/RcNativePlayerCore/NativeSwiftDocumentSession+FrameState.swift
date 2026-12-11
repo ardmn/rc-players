@@ -58,6 +58,17 @@ extension NativeSwiftDocumentSession {
     }
   }
 
+  /// The instant particles advanced to, and whether a frame (rather than a probe or a particle
+  /// query) advanced them there.
+  struct ParticleAdvance {
+    let timeSeconds: TimeInterval
+    let byAFrame: Bool
+
+    init(_ timeSeconds: TimeInterval, byAFrame: Bool) {
+      (self.timeSeconds, self.byAFrame) = (timeSeconds, byAFrame)
+    }
+  }
+
   /// A frame `resolveFrame` walked.
   struct ResolvedFrame {
     /// The walk state the frame's walk started from.
@@ -118,10 +129,8 @@ extension NativeSwiftDocumentSession {
     var impulseInitialPass: [Int: Bool] = [:]
     /// Each impulse's phase at the frame last advanced to.
     var impulsePhases: [Int: NativeSwiftImpulsePhase] = [:]
-    /// The instant impulses last advanced to.
-    var lastImpulseFrameTime: TimeInterval?
-    /// The instant particles last advanced to.
-    var lastParticleFrameTime: TimeInterval?
+    /// The instant particles last advanced to, and by what.
+    var lastParticleAdvance: ParticleAdvance?
     /// Whether a particle comparison's condition passed on the frame last advanced to: the
     /// reference asks for another frame then, and only then, where a loop always asks.
     var particleCompareFired = false

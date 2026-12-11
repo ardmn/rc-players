@@ -80,7 +80,8 @@ extension NativeSwiftDocumentSession {
     }
     let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
     let particlesMoved =
-      kind.advancesParticles && advanceParticles(timeSeconds: state.frameTimeSeconds)
+      kind.advancesParticles
+      && advanceParticles(timeSeconds: state.frameTimeSeconds, byAFrame: kind == .frame)
     if componentValueMoved || stepFailedWaiting || particlesMoved {
       try rewalk(from: start, kind: kind)
     }
@@ -614,13 +615,18 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Returns whether the systems advanced, which they do once per frame instant.
+  /// Returns whether the systems advanced: once per new frame, and once per instant for a probe or
+  /// a particle query, whose advance a frame at that instant takes as its own.
   @discardableResult
-  func advanceParticles(timeSeconds: TimeInterval) -> Bool {
-    guard !document.particleOperations.isEmpty, state.lastParticleFrameTime != timeSeconds else {
+  func advanceParticles(timeSeconds: TimeInterval, byAFrame: Bool) -> Bool {
+    guard !document.particleOperations.isEmpty else { return false }
+    if let last = state.lastParticleAdvance, last.timeSeconds == timeSeconds,
+      !(byAFrame && last.byAFrame)
+    {
+      if byAFrame { state.lastParticleAdvance = ParticleAdvance(timeSeconds, byAFrame: true) }
       return false
     }
-    state.lastParticleFrameTime = timeSeconds
+    state.lastParticleAdvance = ParticleAdvance(timeSeconds, byAFrame: byAFrame)
     for definition in document.particleDefinitions where state.particleSystems[definition.id] == nil
     {
       state.particleSystems[definition.id] = NativeSwiftParticleSystemRuntime(

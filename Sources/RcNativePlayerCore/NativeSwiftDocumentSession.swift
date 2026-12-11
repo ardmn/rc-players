@@ -353,7 +353,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     let frame = try resolveFrame(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
       kind: kind)
-    advanceImpulses(values: state.walk.tables.floats, timeSeconds: timeSeconds)
+    if kind == .frame { advanceImpulses(values: state.walk.tables.floats, timeSeconds: timeSeconds) }
     let effects = kind.producesEffects ? try frame.runActionEffects + frameEffects() : nil
     let snapshot = try builtSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
     // Synthesised last, once nothing can refuse the frame: once per accepted frame.
@@ -468,10 +468,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// AndroidX `ImpulseOperation`: waiting before the window, initializing on the first frame inside
   /// it, processing on every later frame inside it, idle after it, which re-arms the first frame.
-  /// Advanced once per frame time, so resolving a frame twice does not consume the first frame.
+  /// Advanced once per new frame, as AndroidX does once per paint (ImpulseOperation.java:164-178
+  /// @eea249910d72); a repeat of the accepted instant replays its phases.
   private func advanceImpulses(values: [Int: Float], timeSeconds: TimeInterval) {
-    guard !document.impulses.isEmpty, state.lastImpulseFrameTime != timeSeconds else { return }
-    state.lastImpulseFrameTime = timeSeconds
+    guard !document.impulses.isEmpty else { return }
     let time = Float(timeSeconds)
     for (index, impulse) in document.impulses.enumerated() {
       let startAt = NativeSwiftFloatExpression.resolve(impulse.startAtWord, values: values)
@@ -523,7 +523,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     try resolveUnlessResolved(at: timeSeconds)
-    advanceParticles(timeSeconds: timeSeconds)
+    advanceParticles(timeSeconds: timeSeconds, byAFrame: false)
     return state.particleSystems[id]?.snapshot
   }
 
@@ -536,7 +536,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     try resolveUnlessResolved(at: timeSeconds)
-    advanceParticles(timeSeconds: timeSeconds)
+    advanceParticles(timeSeconds: timeSeconds, byAFrame: false)
     return document.particleDefinitions.compactMap { state.particleSystems[$0.id]?.snapshot }
   }
 }
