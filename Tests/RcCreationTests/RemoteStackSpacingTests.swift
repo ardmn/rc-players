@@ -147,6 +147,24 @@ import Testing
       try memberGaps(stack, along: .horizontal) == [0, Self.explicitLength, Self.explicitLength])
   }
 
+  @Test func explicitSpacingSeparatesTheViewsAnEnvironmentReaderWrites() throws {
+    let column = RemoteVStack(spacing: Double(Self.explicitLength)) {
+      RemoteEnvironmentReader { _ in
+        square
+        square
+      }
+    }
+    let row = RemoteHStack(spacing: Double(Self.explicitLength)) {
+      RemoteEnvironmentReader { _ in
+        square
+        square
+      }
+    }
+
+    #expect(try stackSpacing(column) == Self.explicitLength)
+    #expect(try stackSpacing(row) == Self.explicitLength)
+  }
+
   @Test func aSpacerKeepsTheDefaultMinimumAlongItsStack() throws {
     let row = RemoteHStack { RemoteSpacer() }
     let column = RemoteVStack { RemoteSpacer() }
