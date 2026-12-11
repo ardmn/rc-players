@@ -79,45 +79,60 @@ extension NativeSwiftDocumentSession {
       storeMeasuredSizes(measuredComponents)
     }
     let start = state.walk
+    let effects = try walkFrame(from: start, measuredComponents: measuredComponents, kind: kind)
+    return ResolvedFrame(start: start, runActionEffects: effects)
+  }
+
+  /// `body`'s result, run with `frameActions` a fresh walk of `kind`'s and nil again after: the one
+  /// owner of its lifetime.
+  private func withFrameActions<Result>(
+    _ kind: WalkKind, _ body: () throws -> Result
+  ) rethrows -> Result {
     frameActions = FrameActions(of: document, walking: kind)
     defer { frameActions = nil }
-    try walkFrame(from: start, measuredComponents: measuredComponents, kind: kind)
-    return ResolvedFrame(start: start, runActionEffects: frameActions?.effects ?? [])
+    return try body()
   }
 
   /// `resolveFrame`'s walk from `start`, again from `start` when the walk's component values,
   /// particles or a waiting step moved, so a counter steps once a frame. A repeat of the accepted
-  /// instant keeps its particles: a particle query since must not move them.
+  /// instant keeps its particles: a particle query since must not move them. Returns the effects
+  /// of the walk that counts.
   private func walkFrame(
     from start: WalkState, measuredComponents: [Int: NativeSwiftMeasuredSize], kind: WalkKind
-  ) throws {
+  ) throws -> [FrameEffect] {
     let valuesBeforeTheWalk = document.readsALaterWrite ? state.walk.tables : nil
     // A step reading an unmeasured component or a later step's output can divide by zero; it
     // keeps its last value, and the rerun throws if it still fails.
     let bindsComponentValues = !document.componentValues.isEmpty
     let mayWait = bindsComponentValues || document.floatExpressionsReadForward
     var stepFailedWaiting = false
-    try walkSettledThenInWireOrder(kind) { _, error in
-      guard mayWait else { throw error }
-      stepFailedWaiting = true
+    let firstWalkEffects = try withFrameActions(kind) {
+      try walkSettledThenInWireOrder(kind) { _, error in
+        guard mayWait else { throw error }
+        stepFailedWaiting = true
+      }
+      return frameActions?.effects ?? []
     }
     let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
     let particlesMoved =
       kind.advancesParticles
       && advanceParticles(timeSeconds: state.frameTimeSeconds, byAFrame: kind == .frame)
-    if componentValueMoved || stepFailedWaiting || particlesMoved {
-      try rewalk(from: start, kind: kind)
-    }
+    let rewalks = componentValueMoved || stepFailedWaiting || particlesMoved
+    let effects = rewalks ? try rewalk(from: start, kind: kind) : firstWalkEffects
     state.lastWalkMovedAValue = valuesBeforeTheWalk.map { $0 != state.walk.tables } ?? false
     if kind.resolvesAnimatedValues { state.resolvedFrameTime = state.frameTimeSeconds }
+    return effects
   }
 
-  /// The frame's walk again from `start` with the frame's component values and particles.
-  private func rewalk(from start: WalkState, kind: WalkKind) throws {
+  /// The frame's walk again from `start` with the frame's component values and particles; returns
+  /// its effects.
+  private func rewalk(from start: WalkState, kind: WalkKind) throws -> [FrameEffect] {
     restore(start, keepingParticles: particleVariableValues())
     storePublishedComponentValues()
-    frameActions = FrameActions(of: document, walking: kind)
-    try walkSettledThenInWireOrder(kind) { throw $1 }
+    return try withFrameActions(kind) {
+      try walkSettledThenInWireOrder(kind) { throw $1 }
+      return frameActions?.effects ?? []
+    }
   }
 
   /// The variables the particle systems publish to.
@@ -208,16 +223,17 @@ extension NativeSwiftDocumentSession {
     try transaction(.always) {
       state = accepted.start
       for (valueID, size, _) in shownValues { storeComponentValue(valueID, size) }
-      frameActions = FrameActions(of: document, walking: .paint)
-      // A step the shown size makes throw keeps the frame's value, as Swift refuses a non-finite
-      // result AndroidX stores.
-      walkSettledThenInWireOrder(.paint) { index, _ in
-        document.resolutionSteps[index].forEachOutputID { valueID, _ in
-          TableValues(of: valueID, in: accepted.endTables).store(
-            at: valueID, in: &state.walk.tables)
+      return try withFrameActions(.paint) {
+        // A step the shown size makes throw keeps the frame's value, as Swift refuses a
+        // non-finite result AndroidX stores.
+        walkSettledThenInWireOrder(.paint) { index, _ in
+          document.resolutionSteps[index].forEachOutputID { valueID, _ in
+            TableValues(of: valueID, in: accepted.endTables).store(
+              at: valueID, in: &state.walk.tables)
+          }
         }
+        return try paint()
       }
-      return try paint()
     }
   }
 
