@@ -80,6 +80,12 @@ public struct RemoteEnvironmentContent<Content: RemoteView>: RemoteView, RemoteP
     }
   }
 
+  package func environment(inside outer: RemoteEnvironmentValues) -> RemoteEnvironmentValues {
+    var inner = outer
+    transform(&inner)
+    return inner
+  }
+
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.withEnvironment(transform) { () throws(RemoteEncodingError) in
       try writer.write(content)
@@ -114,7 +120,9 @@ extension RemoteView {
 ///   RemoteColor.fixed(.white).background(environment.tint)
 /// }
 /// ```
-public struct RemoteEnvironmentReader<Content: RemoteView>: RemoteView, RemotePrimitive {
+public struct RemoteEnvironmentReader<Content: RemoteView>: RemoteView, RemotePrimitive,
+  RemoteEnvironmentReading
+{
   public typealias Body = Never
 
   let content: @Sendable (RemoteEnvironmentValues) -> Content
@@ -122,6 +130,10 @@ public struct RemoteEnvironmentReader<Content: RemoteView>: RemoteView, RemotePr
   public init(@RemoteViewBuilder content: @escaping @Sendable (RemoteEnvironmentValues) -> Content)
   {
     self.content = content
+  }
+
+  package func content(in environment: RemoteEnvironmentValues) -> any RemoteStackContent {
+    content(environment)
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {

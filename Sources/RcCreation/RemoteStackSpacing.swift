@@ -39,26 +39,41 @@ extension RemoteForEach: RemoteBuilderContent {
   package var builderMembers: [any RemoteStackContent] { contents }
 }
 
-/// The children a stack lays out: `content`'s statements, with builder blocks, branches, loops
-/// and the bodies of your own views opened up, as SwiftUI's stacks see them. A wrapper (a modifier,
-/// an environment value) around several views becomes one member per view, each wrapped alike.
-func stackMembers(_ content: any RemoteStackContent) -> [any RemoteStackContent] {
+/// Content that builds its views from the environment it is written in.
+package protocol RemoteEnvironmentReading {
+  /// The content written in `environment`.
+  func content(in environment: RemoteEnvironmentValues) -> any RemoteStackContent
+}
+
+/// The children a stack written in `environment` lays out: `content`'s statements, with builder
+/// blocks, branches, loops, environment readers and the bodies of your own views opened up, as
+/// SwiftUI's stacks see them. A wrapper (a modifier, an environment value) around several views
+/// becomes one member per view, each wrapped alike.
+func stackMembers(_ content: any RemoteStackContent, in environment: RemoteEnvironmentValues)
+  -> [any RemoteStackContent]
+{
   if let builder = content as? any RemoteBuilderContent {
-    return builder.builderMembers.flatMap(stackMembers)
+    return builder.builderMembers.flatMap { member in stackMembers(member, in: environment) }
+  }
+  if let reader = content as? any RemoteEnvironmentReading {
+    return stackMembers(reader.content(in: environment), in: environment)
   }
   if let wrapper = content as? any RemoteContentWrapping {
-    return wrappedMembers(of: wrapper) ?? [content]
+    return wrappedMembers(of: wrapper, in: environment) ?? [content]
   }
   if !(content is any RemotePrimitive), let view = content as? any RemoteView {
-    return stackMembers(body(of: view))
+    return stackMembers(body(of: view), in: environment)
   }
   return [content]
 }
 
 /// `wrapper` around the views it wraps, as read once here, or `nil` when it wraps stack content
 /// that is not a view.
-private func wrappedMembers(of wrapper: any RemoteContentWrapping) -> [any RemoteStackContent]? {
-  let members = stackMembers(wrapper.wrappedContent)
+private func wrappedMembers(
+  of wrapper: any RemoteContentWrapping, in environment: RemoteEnvironmentValues
+) -> [any RemoteStackContent]? {
+  let members = stackMembers(
+    wrapper.wrappedContent, in: wrapper.environment(inside: environment))
   let views = members.compactMap { member in member as? any RemoteView }
   return views.count == members.count ? wrapper.wrapping(views) : nil
 }
@@ -119,19 +134,22 @@ struct RemoteMemberLayout: Equatable {
 /// A view that states its own layout in a stack: the built-in views whose spacing is not the
 /// standard one, the stacks, which take theirs from their members, and modifiers that change it.
 protocol RemoteSpacingReporting {
-  func memberLayout(along axis: RemoteStackAxis) -> RemoteMemberLayout
+  func memberLayout(along axis: RemoteStackAxis, in environment: RemoteEnvironmentValues)
+    -> RemoteMemberLayout
 }
 
 /// `member`'s layout in a stack along `axis`, looking through wrappers to the view they modify.
-func memberLayout(of member: any RemoteStackContent, along axis: RemoteStackAxis)
-  -> RemoteMemberLayout
-{
+func memberLayout(
+  of member: any RemoteStackContent, along axis: RemoteStackAxis,
+  in environment: RemoteEnvironmentValues
+) -> RemoteMemberLayout {
   if let reporting = member as? any RemoteSpacingReporting {
-    return reporting.memberLayout(along: axis)
+    return reporting.memberLayout(along: axis, in: environment)
   }
   let flexWeight = (member as? any RemoteFlexWeightReporting)?.containsFlexWeight
   if let wrapper = member as? any RemoteContentWrapping {
-    var layout = wrappedLayout(of: wrapper.wrappedContent, along: axis)
+    var layout = wrappedLayout(
+      of: wrapper.wrappedContent, along: axis, in: wrapper.environment(inside: environment))
     layout.isFlexible = flexWeight ?? layout.isFlexible
     return layout
   }
@@ -139,10 +157,14 @@ func memberLayout(of member: any RemoteStackContent, along axis: RemoteStackAxis
 }
 
 /// The layout a wrapper takes from the content it wraps.
-func wrappedLayout(of content: any RemoteStackContent, along axis: RemoteStackAxis)
-  -> RemoteMemberLayout
-{
-  edgeLayout(stackMembers(content).map { memberLayout(of: $0, along: axis) })
+func wrappedLayout(
+  of content: any RemoteStackContent, along axis: RemoteStackAxis,
+  in environment: RemoteEnvironmentValues
+) -> RemoteMemberLayout {
+  edgeLayout(
+    stackMembers(content, in: environment).map { member in
+      memberLayout(of: member, along: axis, in: environment)
+    })
 }
 
 /// Members in a line, as one: flexible if any of them is, and spaced as the member on each edge.
@@ -157,19 +179,24 @@ private func edgeLayout(_ inner: [RemoteMemberLayout]) -> RemoteMemberLayout {
 /// members: along the stack's own axis the member on each edge decides; across it, all of them do.
 /// The stack itself never shares its parent's leftover space.
 func stackLayout(
-  members: [any RemoteStackContent], stackAxis: RemoteStackAxis, along axis: RemoteStackAxis
+  members: [any RemoteStackContent], stackAxis: RemoteStackAxis, along axis: RemoteStackAxis,
+  in environment: RemoteEnvironmentValues
 ) -> RemoteMemberLayout {
-  guard stackAxis == axis else { return overlappingLayout(members: members, along: axis) }
+  guard stackAxis == axis else {
+    return overlappingLayout(members: members, along: axis, in: environment)
+  }
 
-  let edges = edgeLayout(members.map { memberLayout(of: $0, along: axis) })
+  let edges = edgeLayout(
+    members.map { member in memberLayout(of: member, along: axis, in: environment) })
   return RemoteMemberLayout(isFlexible: false, start: edges.start, end: edges.end)
 }
 
 /// The layout of members that all face the same neighbours, as a z-stack's overlapping views do.
-func overlappingLayout(members: [any RemoteStackContent], along axis: RemoteStackAxis)
-  -> RemoteMemberLayout
-{
-  let inner = members.map { memberLayout(of: $0, along: axis) }
+func overlappingLayout(
+  members: [any RemoteStackContent], along axis: RemoteStackAxis,
+  in environment: RemoteEnvironmentValues
+) -> RemoteMemberLayout {
+  let inner = members.map { member in memberLayout(of: member, along: axis, in: environment) }
   return RemoteMemberLayout(
     isFlexible: false, start: .union(inner.map(\.start)), end: .union(inner.map(\.end)))
 }
@@ -194,12 +221,12 @@ enum RemoteStackGapLayout {
   /// no `spacedBy`.
   case perMember([Double])
 
-  /// The layout for `gaps`. With a flexible member, nonzero gaps go per member: AndroidX shares
-  /// out leftover space without counting `spacedBy`. Otherwise an `explicit` spacing stays in
-  /// `spacedBy` even for one member, which may be a ``RemoteEnvironmentReader`` of several views.
-  init(gaps: [Double], explicit: Double?, hasFlexibleMember: Bool) {
+  /// The layout for `gaps`. A stack with a flexible member writes nonzero gaps per member even
+  /// when they are equal: AndroidX's `RowLayout` and `ColumnLayout` share out the leftover space
+  /// without counting `spacedBy`, so the gaps would push the last member out.
+  init(gaps: [Double], hasFlexibleMember: Bool) {
     let between = gaps.dropFirst()
-    let first = explicit ?? between.first ?? 0
+    let first = between.first ?? 0
     let isUniform = between.allSatisfy { $0 == first }
     let spacedByOverflows = hasFlexibleMember && first != 0
     self = isUniform && !spacedByOverflows ? .uniform(first) : .perMember(gaps)

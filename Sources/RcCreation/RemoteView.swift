@@ -67,6 +67,15 @@ package protocol RemoteContentWrapping {
   /// wrapper per view, as SwiftUI applies a modifier to each, or one around all of them when the
   /// wrapper writes its content as one view.
   func wrapping(_ views: [any RemoteView]) -> [any RemoteStackContent]
+
+  /// The environment the wrapped content is written in, inside `outer`.
+  func environment(inside outer: RemoteEnvironmentValues) -> RemoteEnvironmentValues
+}
+
+extension RemoteContentWrapping {
+  package func environment(inside outer: RemoteEnvironmentValues) -> RemoteEnvironmentValues {
+    outer
+  }
 }
 
 /// Whether `content` is a ``RemoteSpacer``, however modified: it has no children to draw.
