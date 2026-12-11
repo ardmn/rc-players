@@ -23,6 +23,12 @@ const FILLED_EXACT_ROW: &[(usize, f32)] = &[(0, 25.0), (2, 175.0), (3, 225.0)];
 /// The weighted child 1 takes 75 points, so the magenta mark (child 2) starts at 50 + 75; blue and
 /// green are children 4 and 5.
 const FIRST_WEIGHTED_CHILD_75: &[(usize, f32)] = &[(0, 0.0), (2, 125.0), (4, 200.0), (5, 250.0)];
+/// Two weighted children (1 and 3) get 75 points each, so the blue mark (child 2) starts at 50 + 75
+/// and green (child 4) at 250.
+const TWO_EQUAL_SHARES: &[(usize, f32)] = &[(0, 0.0), (2, 125.0), (4, 250.0)];
+/// A weighted child inside `ConditionalOperations` (child 2) takes nothing, so blue and green are
+/// children 3 and 4 at the filled positions.
+const FILLED_AFTER_CONDITIONAL_WEIGHT: &[(usize, f32)] = &[(0, 0.0), (3, 200.0), (4, 250.0)];
 
 #[test]
 fn a_stack_fills_when_a_child_that_is_laid_out_has_a_weight() {
@@ -68,6 +74,35 @@ fn only_the_weight_along_the_stack_shares_the_space() {
     // height weight.
     for fixture in ["column-both-weights", "row-cross-axis-weight"] {
         assert_marks(fixture, FIRST_WEIGHTED_CHILD_75);
+    }
+}
+
+#[test]
+fn a_weight_takes_its_part_of_the_weights_sum() {
+    // AndroidX gives a child weight * free / sum of weights (RowLayout.java:484-511), so one weight
+    // 0.5 takes all 150 points and two weights 0.25 take 75 each.
+    assert_marks("row-half-weight", FILLED);
+    assert_marks("row-two-quarter-weights", TWO_EQUAL_SHARES);
+}
+
+#[test]
+fn a_weight_inside_conditional_operations_takes_no_share() {
+    // Only stack components share the space (LayoutComponent.java:465): the plain weight 1 takes
+    // all 150 points next to a conditional weight 1.
+    assert_marks(
+        "row-conditional-and-plain-weights",
+        FILLED_AFTER_CONDITIONAL_WEIGHT,
+    );
+}
+
+#[test]
+fn a_weighted_childs_padding_sits_inside_its_share() {
+    // AndroidX sizes the whole item by its share; padding 10 on the first does not move the second.
+    for fixture in [
+        "row-two-weights-first-padded",
+        "row-two-weights-first-padded-invisible",
+    ] {
+        assert_marks(fixture, TWO_EQUAL_SHARES);
     }
 }
 

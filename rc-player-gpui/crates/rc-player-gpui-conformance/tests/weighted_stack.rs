@@ -30,6 +30,8 @@ const FILLED_EXACT_ROW: &[([u8; 4], u32)] = &[(RED, 25), (BLUE, 175), (GREEN, 22
 /// The weighted child before the magenta mark takes 75 px, so the mark starts at 50 + 75.
 const FIRST_WEIGHTED_CHILD_75: &[([u8; 4], u32)] =
     &[(RED, 0), (MAGENTA, 125), (BLUE, 200), (GREEN, 250)];
+/// Two weighted children around the blue mark get 75 px each: blue starts at 50 + 75.
+const TWO_EQUAL_SHARES: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 125), (GREEN, 250)];
 
 #[test]
 fn a_stack_fills_when_a_child_that_is_laid_out_has_a_weight() {
@@ -87,6 +89,33 @@ fn only_the_weight_along_the_stack_shares_the_space() {
             Vec::<u32>::new(),
             "{fixture}"
         );
+    }
+}
+
+#[test]
+fn a_weight_takes_its_part_of_the_weights_sum() {
+    // AndroidX gives a child weight * free / sum of weights (RowLayout.java:484-511), so one weight
+    // 0.5 takes all 150 px and two weights 0.25 take 75 each.
+    assert_marks("row-half-weight", FILLED);
+    assert_marks("row-two-quarter-weights", TWO_EQUAL_SHARES);
+}
+
+#[test]
+fn a_weight_inside_conditional_operations_takes_no_share() {
+    // Only stack components share the space (LayoutComponent.java:465): the plain weight 1 takes
+    // all 150 px next to a conditional weight 1.
+    assert_marks("row-conditional-and-plain-weights", FILLED);
+}
+
+#[test]
+fn a_weighted_childs_padding_sits_inside_its_share() {
+    // AndroidX sizes the whole item by its share; padding 10 on the first does not move the second,
+    // visible or invisible.
+    for fixture in [
+        "row-two-weights-first-padded",
+        "row-two-weights-first-padded-invisible",
+    ] {
+        assert_marks(fixture, TWO_EQUAL_SHARES);
     }
 }
 
