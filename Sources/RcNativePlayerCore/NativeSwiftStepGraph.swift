@@ -15,6 +15,8 @@ struct ParsedStepGraph {
   let readers: [Int: [Int]]
   /// Whether each step is a `RUN_ACTION`, by position.
   let isRunAction: [Bool]
+  /// Whether each step is a draw or a `PaintData`, by position.
+  let isCanvasRead: [Bool]
 
   /// The graph of `steps`, whose `RUN_ACTION` float and integer writes evaluate
   /// `floatExpressions` and `integerExpressions`. O(steps + reads).
@@ -49,6 +51,7 @@ struct ParsedStepGraph {
 
       return true
     }
+    isCanvasRead = steps.map(\.isCanvasRead)
   }
 
   /// The positions listing each id in `idsByPosition`, ascending.
@@ -109,11 +112,20 @@ struct ParsedStepGraph {
     }
   }
 
-  /// The walk before one wire-order run of the steps, so a read before its id's last write takes
-  /// the settled value: those writers and theirs, cycles aside, but a `RUN_ACTION` counter, which
-  /// runs once a frame; one sharing a cycle stays at its position, as in AndroidX. O(steps + reads)
+  /// The walk before one wire-order run of the steps, so a read before its id's last write that a
+  /// draw or a `PaintData` reaches takes the settled value: those writers and theirs, cycles aside,
+  /// but a `RUN_ACTION` counter, which runs once a frame; one sharing a cycle stays at its
+  /// position, as in AndroidX. A forward read no canvas reaches keeps its lag. O(steps + reads)
   func settleWalk() -> ParsedDependencyOrderWalk {
     let reads = PassReads(inputIDs: inputIDs, outputIDs: outputIDs)
+    var feedsACanvas = isCanvasRead
+    var pendingFeeders = isCanvasRead.indices.filter { isCanvasRead[$0] }
+    while let step = pendingFeeders.popLast() {
+      for read in reads.reads[step] where !feedsACanvas[read.writer] {
+        feedsACanvas[read.writer] = true
+        pendingFeeders.append(read.writer)
+      }
+    }
     var isMember = [Bool](repeating: false, count: inputIDs.count)
     var pendingSteps: [Int] = []
     func include(_ step: Int) {
@@ -122,7 +134,9 @@ struct ParsedStepGraph {
       isMember[step] = true
       pendingSteps.append(step)
     }
-    for read in reads.reads.joined() where read.isForward { include(read.writer) }
+    for step in reads.reads.indices where feedsACanvas[step] {
+      for read in reads.reads[step] where read.isForward { include(read.writer) }
+    }
     while let step = pendingSteps.popLast() {
       for read in reads.reads[step] { include(read.writer) }
     }
