@@ -300,7 +300,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     let layoutMoved = layoutWrites.contains {
       state.walk.tables.floats[$0.key]?.bitPattern != $0.value.bitPattern
     }
-    writeAsHost { _ = loadLayoutFloats(layoutWrites) }
+    if !layoutWrites.isEmpty { writeAsHost { _ = loadLayoutFloats(layoutWrites) } }
     if layoutMoved { invalidateResolution() }
     if advanceScrollSettles(to: timeSeconds) {
       invalidateResolution()
