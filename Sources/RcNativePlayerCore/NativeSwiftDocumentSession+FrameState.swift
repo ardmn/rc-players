@@ -183,9 +183,10 @@ extension NativeSwiftDocumentSession {
     /// The effects of the runs in the wire-order walk, in document order.
     var effects: [FrameEffect] = []
 
-    /// Nil for a document without `RUN_ACTION`.
-    init?(of document: ParsedDocument) {
-      guard !document.runActions.isEmpty else { return nil }
+    /// The state of a walk of `kind`; nil for a walk that runs no `RUN_ACTION` and for a document
+    /// without one.
+    init?(of document: ParsedDocument, walking kind: WalkKind) {
+      guard kind.runsActions, !document.runActions.isEmpty else { return nil }
 
       writesBeforeFirstRun = Array(repeating: nil, count: document.runActions.count)
     }

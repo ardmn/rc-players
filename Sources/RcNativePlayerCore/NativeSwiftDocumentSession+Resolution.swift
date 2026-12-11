@@ -79,7 +79,7 @@ extension NativeSwiftDocumentSession {
       storeMeasuredSizes(measuredComponents)
     }
     let start = state.walk
-    frameActions = kind.runsActions ? FrameActions(of: document) : nil
+    frameActions = FrameActions(of: document, walking: kind)
     defer { frameActions = nil }
     try walkFrame(from: start, measuredComponents: measuredComponents, kind: kind)
     return ResolvedFrame(start: start, runActionEffects: frameActions?.effects ?? [])
@@ -116,7 +116,7 @@ extension NativeSwiftDocumentSession {
   private func rewalk(from start: WalkState, kind: WalkKind) throws {
     restore(start, keepingParticles: particleVariableValues())
     storePublishedComponentValues()
-    if frameActions != nil { frameActions = FrameActions(of: document) }
+    frameActions = FrameActions(of: document, walking: kind)
     try walkSettledThenInWireOrder(kind) { throw $0 }
   }
 
@@ -210,7 +210,7 @@ extension NativeSwiftDocumentSession {
     try transaction(.always) {
       state = accepted.start
       for (valueID, size, _) in shownValues { storeComponentValue(valueID, size) }
-      frameActions = FrameActions(of: document)
+      frameActions = FrameActions(of: document, walking: .paint)
       // A throw keeps the value the step had: the frame ran the step without one, so the shown size
       // caused it, as Swift refuses a non-finite result AndroidX stores.
       walkSettledThenInWireOrder(.paint) { _ in }
