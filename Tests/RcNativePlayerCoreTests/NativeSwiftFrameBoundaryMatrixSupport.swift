@@ -810,9 +810,9 @@ extension FrameBoundaryMatrix {
   /// What the host sees after the accepted frame: the paint at the shown width, then the next
   /// frame.
   struct RetargetObserved: Equatable, CustomStringConvertible {
-    var acceptedFrame: [Float]
-    var paint: [Float]?
-    var nextFrame: [Float]
+    let acceptedFrame: [Float]
+    let paint: [Float]?
+    let nextFrame: [Float]
 
     var description: String {
       "accepted \(acceptedFrame), paint \(paint as Any), next \(nextFrame)"
