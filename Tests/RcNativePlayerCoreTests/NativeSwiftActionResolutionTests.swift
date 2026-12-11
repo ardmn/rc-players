@@ -252,6 +252,39 @@ import Testing
     #expect(dispatch.handledFlags == [Self.handlerFlag], "\(dispatch.handledFlags)")
     #expect(session.currentValues().floats[quotientID] == numerator)
   }
+
+  static let (canvasReaderID, canvasWrittenID, eventCanvasID) = (42, 43, 16)
+
+  /// A canvas drawing `reader = written + 1` before `written = [40]`, and an event writing [40].
+  static let eventBesideACanvasForwardRead = ResolutionTestDocument.data { document in
+    document.floatConstant(eventDataID, 0)
+    document.eventHandler(
+      type: eventType, filter: eventFilter, flags: handlerFlag, dataIDs: [eventDataID],
+      condition: [.literal(1)]
+    ) { $0.setInteger(handledMarkerID, to: 1) }
+    document.root { root in
+      root.canvas(componentID: eventCanvasID) { canvas in
+        canvas.floatExpression(canvasReaderID, [.variable(canvasWrittenID), .literal(1), .add])
+        canvas.drawRect(widthFrom: canvasReaderID)
+        canvas.floatExpression(canvasWrittenID, [.variable(eventDataID)])
+        canvas.drawRect(widthFrom: canvasWrittenID)
+      }
+    }
+  }
+
+  /// An event's walk draws nothing, so a canvas forward read keeps the value the frame left, as
+  /// the Kotlin player's one pass reads it.
+  @Test func anEventsWalkLeavesACanvasForwardReadAsTheFrameLeftIt() throws {
+    let eventData: Float = 3
+    let session = try NativeSwiftDocumentSession.open(data: Self.eventBesideACanvasForwardRead)
+    _ = try session.snapshot(timeSeconds: 0)
+    let readBeforeTheEvent = session.currentValues().floats[Self.canvasReaderID]
+
+    _ = try session.dispatchEvent(
+      type: Self.eventType, metadata: Self.eventFilter, data: [eventData], timeSeconds: 0)
+
+    #expect(session.currentValues().floats[Self.canvasReaderID] == readBeforeTheEvent)
+  }
 }
 
 extension Writer {
