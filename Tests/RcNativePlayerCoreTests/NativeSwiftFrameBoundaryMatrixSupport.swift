@@ -335,7 +335,7 @@ enum FrameBoundaryMatrix {
   /// The canvas's rect right edges and the effects the observation leaves.
   struct Observed: Equatable, CustomStringConvertible {
     var rightEdges: [Float]
-    var effects: [NativeSwiftEvent]
+    let effects: [NativeSwiftEvent]
 
     var description: String { "rects \(rightEdges), effects \(effects)" }
   }
