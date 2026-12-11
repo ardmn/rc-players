@@ -882,6 +882,8 @@ extension NativeSwiftDocumentSession {
     /// This state with what changed from `end` to `current`: a frame's start with the host's
     /// changes since the frame ended, per id in the tables and sets.
     func replaying(changesFrom end: WalkState, to current: WalkState) -> WalkState {
+      // Nothing changed since the frame ended, as for most refinements: no per-field replay.
+      guard !current.holdsTheSame(as: end) else { return self }
       func replayed<T: Equatable>(_ path: KeyPath<WalkState, T>) -> T {
         current[keyPath: path] == end[keyPath: path] ? self[keyPath: path] : current[keyPath: path]
       }
