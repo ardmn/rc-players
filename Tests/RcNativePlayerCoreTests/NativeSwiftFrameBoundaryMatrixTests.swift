@@ -57,10 +57,8 @@ import Testing
     }
   }
 
-  /// A host write equal to a value the frame produced counts like any other write: every
-  /// observation matches a session that reached the same value through a value no frame
-  /// produced, and a repeat of the accepted instant, like the next frame, replays the frame from
-  /// the write.
+  /// A host write equal to a value the frame produced counts like any other write: a repeat of
+  /// the accepted instant, like the next frame, runs the frame's action on the write.
   @Test(arguments: Matrix.equalWriteCells)
   func aHostWriteEqualToAFrameValueCountsLikeAnyOtherWrite(_ cell: Matrix.EqualWriteCell) throws {
     let document = Matrix.equalWriteDocument(cell.producer)
