@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 use std::process::{self, Command};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::RgbaImage;
 
@@ -184,6 +185,9 @@ fn covered(pixels: &RgbaImage, color: [u8; 4], horizontal: bool) -> Vec<u32> {
         .collect()
 }
 
+/// The number of renders this test process has started.
+static NEXT_RENDER: AtomicUsize = AtomicUsize::new(0);
+
 /// Renders an AndroidX-written fixture at its own viewport size.
 fn render(fixture: &str, horizontal: bool) -> RgbaImage {
     let (width, height) = if horizontal {
@@ -194,7 +198,12 @@ fn render(fixture: &str, horizontal: bool) -> RgbaImage {
     let input = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../renders/rust-weighted-spacer-layout/androidx")
         .join(format!("{fixture}.rc"));
-    let png = std::env::temp_dir().join(format!("rc-gpui-{fixture}-{}.png", process::id()));
+    // Tests run in parallel and may render the same fixture, so each render gets its own file.
+    let render_index = NEXT_RENDER.fetch_add(1, Ordering::Relaxed);
+    let png = std::env::temp_dir().join(format!(
+        "rc-gpui-{fixture}-{}-{render_index}.png",
+        process::id()
+    ));
     let mut renderer = Command::new(env!("CARGO_BIN_EXE_rc-gpui-render"));
     if cfg!(target_os = "linux") && std::env::var_os("VK_ICD_FILENAMES").is_none() {
         for driver in [
