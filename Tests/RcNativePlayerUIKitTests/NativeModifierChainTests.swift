@@ -306,6 +306,11 @@ extension NativeTestWire {
   /// How far inside a square's corner a point still lies outside the circle the square holds, for
   /// any radius above `cornerMargin / (1 - 1/√2)`, about 7.
   private static let cornerMargin: Float = 2
+  /// A padding thin enough that an avatar circle's corner reaches past it: the arc leaves the
+  /// square's corner further in than `thinPadding + 1` for any radius above about 10.
+  private static let thinPadding: Float = 2
+  /// A pixel just inside that padding, still outside the circle.
+  private static let insideThinPadding = Int(thinPadding) + 1
   /// A point inside an avatar's square but outside its circle, near the top-left corner.
   private static let avatarCorner = (x: Int(outer + cornerMargin), y: Int(outer + cornerMargin))
   /// The same for an avatar at the document's top left, with no padding before it.
@@ -386,9 +391,9 @@ extension NativeTestWire {
     #expect(!pixels.isPainted(.red, x: Self.inOuterPadding.x, y: Self.inOuterPadding.y))
   }
 
-  /// AndroidX clips with each shape at its own bounds: the square at the size lies inside the
-  /// box's rounded clip there, so the background keeps its corner.
-  @Test func aClipRectAfterAPaddingTakesNoRoundingFromAnEarlierClip() throws {
+  /// AndroidX applies each clip with its own shape at its own bounds: the box's rounded corner
+  /// does not reach the corner of the square at the size, so the background keeps it.
+  @Test func aClipRectAfterAPaddingKeepsItsSquareCorner() throws {
     let pixels = try ModifierChainPixels(
       Document.decorated([
         .roundedClip(radius: Self.avatarRadius), .padding(Self.outer), .clipRect,
@@ -396,6 +401,35 @@ extension NativeTestWire {
       ]))
 
     #expect(pixels.isPainted(.red, x: Self.avatarCorner.x, y: Self.avatarCorner.y))
+  }
+
+  /// AndroidX applies every clip in the chain, so a clip rect inside a rounded clip leaves the
+  /// rounded corner cut where it reaches inside the clip rect.
+  @Test func aRoundedClipStillCutsItsCornerInsideALaterClipRect() throws {
+    let pixels = try ModifierChainPixels(
+      Document.decorated([
+        .roundedClip(radius: Self.avatarRadius), .padding(Self.thinPadding), .clipRect,
+        .background(.red), .width(Self.avatarSide), .height(Self.avatarSide),
+      ]))
+    let center = Int(Self.thinPadding + Self.avatarRadius)
+
+    #expect(pixels.isPainted(.red, x: center, y: center))
+    #expect(!pixels.isPainted(.red, x: Self.insideThinPadding, y: Self.insideThinPadding))
+  }
+
+  /// The same with both clips inset: each cuts at its own inset.
+  @Test func twoInsetClipsBothCut() throws {
+    let pixels = try ModifierChainPixels(
+      Document.decorated([
+        .padding(Self.thinPadding), .roundedClip(radius: Self.avatarRadius),
+        .padding(Self.thinPadding), .clipRect, .background(.red), .width(Self.avatarSide),
+        .height(Self.avatarSide),
+      ]))
+    let center = Int(Self.thinPadding * 2 + Self.avatarRadius)
+    let insideTheClipRect = Self.insideThinPadding + Int(Self.thinPadding)
+
+    #expect(pixels.isPainted(.red, x: center, y: center))
+    #expect(!pixels.isPainted(.red, x: insideTheClipRect, y: insideTheClipRect))
   }
 
   /// The opposite order: the box's square holds the inset rounded clip, which still rounds.
@@ -420,6 +454,19 @@ extension NativeTestWire {
           .padding(Self.outer), .roundedClip(radius: smallRadius), .width(Self.side),
           .height(Self.side),
         ],
+        child: (side: Self.side, color: .blue), childModifiers: [.offset(x: Self.side / 2)]))
+    let insideClip = Int(Self.outer + Self.side) - 2
+    let inRightPadding = Int(Self.outer + Self.side) + 2
+
+    #expect(pixels.isPainted(.blue, x: insideClip, y: Self.insideSize.y))
+    #expect(!pixels.isPainted(.blue, x: inRightPadding, y: Self.insideSize.y))
+  }
+
+  /// A clip rect clips the content as a rounded clip does, on AppKit too.
+  @Test func anInsetClipRectClipsTheContent() throws {
+    let pixels = try ModifierChainPixels(
+      Document.decorated(
+        [.padding(Self.outer), .clipRect, .width(Self.side), .height(Self.side)],
         child: (side: Self.side, color: .blue), childModifiers: [.offset(x: Self.side / 2)]))
     let insideClip = Int(Self.outer + Self.side) - 2
     let inRightPadding = Int(Self.outer + Self.side) + 2
