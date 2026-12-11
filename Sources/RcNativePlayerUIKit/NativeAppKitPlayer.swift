@@ -1663,6 +1663,9 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   private var boundLabelComponentIDs: [Int: Int?] = [:]
   /// Ends the edit on a click outside the field; installed only while editing.
   private var textInputPointerMonitor: Any?
+  /// The text input views of the installed tree, by component, whose key-view links a rebuilt
+  /// input takes over.
+  private var keyViewInputs: [Int: NativeMacComponentView] = [:]
   /// Whether the host lets this document's text inputs edit.
   var acceptsTextInput: Bool { inputConfiguration.editable && session.hasTextInputs }
   private let session: NativeSwiftDocumentSession
@@ -2378,6 +2381,22 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     finishInstall()
   }
 
+  /// AppKit links a window's key-view loop once, so an input view a frame rebuilt is outside it.
+  /// Each rebuilt input takes over the links of the view it replaces. O(components), with inputs.
+  private func linkRebuiltInputsIntoKeyViewLoop() {
+    guard acceptsTextInput else { return }
+    var inputs: [Int: NativeMacComponentView] = [:]
+    component.collectTextInputs(into: &inputs)
+    for (componentID, input) in inputs {
+      guard let replaced = keyViewInputs[componentID], replaced !== input else { continue }
+      let next = replaced.nextKeyView
+      replaced.previousKeyView?.nextKeyView = input
+      replaced.nextKeyView = nil
+      input.nextKeyView = next
+    }
+    keyViewInputs = inputs
+  }
+
   /// Checks a frame's events and strings against the host's limits. A bound CoreText is already in
   /// the frame; an editor without one draws the input's text itself, so that text counts too.
   private func validate(
@@ -2392,6 +2411,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   }
 
   private func finishInstall() {
+    linkRebuiltInputsIntoKeyViewLoop()
     // A document that reads a discrete wall-clock field has to be re-resolved at least once a
     // second, or its clock freezes on the first frame; one with a WAKE_IN or an impulse asks for
     // its own time. The driver re-arms this after each wake.
@@ -3563,6 +3583,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       if let match = child.component(withID: id) { return match }
     }
     return nil
+  }
+
+  /// Adds this view and its descendant views that are text inputs to `inputs`, by component.
+  func collectTextInputs(into inputs: inout [Int: NativeMacComponentView]) {
+    if isTextInput { inputs[node.componentID] = self }
+    for child in componentChildren { child.collectTextInputs(into: &inputs) }
   }
 
   func collectMeasuredSizes(
