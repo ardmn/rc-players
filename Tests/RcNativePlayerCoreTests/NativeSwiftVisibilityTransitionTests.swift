@@ -17,7 +17,7 @@ import Testing
 
   /// `AnimationSpec`: an id, motion duration and easing, visibility duration and easing, the packed
   /// enter and exit words, and the function ids when either side is CUSTOM.
-  private static func spec(
+  static func spec(
     _ writer: Writer, id: Int = 1, motion: Float = 300, visibility: Float = 300,
     easing: Int = linear, enter: Int, exit: Int, enterFunction: Int = -1, exitFunction: Int = -1
   ) {
@@ -37,7 +37,7 @@ import Testing
 
   /// A function drawing the rectangle (x, y, width, progress × 100) from the arguments it is
   /// called with — 0 for one it does not declare — then its component.
-  private static func boundsFunction(_ writer: Writer, id: Int, arguments: [Int]) {
+  static func boundsFunction(_ writer: Writer, id: Int, arguments: [Int]) {
     writer.u8(Op.functionDefine).int(id).int(arguments.count)
     for argument in arguments { writer.int(argument) }
     func argument(_ index: Int) -> Int {
@@ -54,7 +54,7 @@ import Testing
   }
 
   /// A root holding one 100×100 box whose visibility follows the integer the host names "shown".
-  private static func document(
+  static func document(
     initiallyShown: Bool = true, specs: (Writer) -> Void, functions: (Writer) -> Void = { _ in }
   ) -> Data {
     let writer = Writer()
@@ -75,7 +75,7 @@ import Testing
     return writer.data
   }
 
-  private static func box(_ snapshot: NativeSwiftDocumentSnapshot) throws -> NativeSwiftNodeSnapshot
+  static func box(_ snapshot: NativeSwiftDocumentSnapshot) throws -> NativeSwiftNodeSnapshot
   {
     func find(_ node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       if node.componentID == boxID { return node }

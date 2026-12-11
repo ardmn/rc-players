@@ -657,7 +657,7 @@ extension FrameBoundaryMatrix {
     let shown = try frame(session, acceptedSeconds, acceptedWallClock, boxWidth: acceptedWidth)
     _ = session.takeFrameEffects()
 
-    for value in writes { _ = producer.write(value, on: session) }
+    for hostWrite in writes { _ = producer.write(hostWrite, on: session) }
 
     let commands: [NativeSwiftDrawCommandSnapshot]
     switch observation {

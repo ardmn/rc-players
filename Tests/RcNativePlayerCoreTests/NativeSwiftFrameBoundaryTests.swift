@@ -90,6 +90,91 @@ import Testing
     #expect(session.takeFrameEffects() == Self.counterSound)
   }
 
+  // MARK: A host write before a repeat of the accepted instant
+
+  /// Host writes to the counter: one no frame produced, and the accepted frame's end value.
+  static let counterWrites: [Float] = [5, counterStart + counterStep]
+  /// A value the host writes first in the comparison session.
+  static let counterDetourWrite: Float = 3
+
+  /// The counter after the accepted frame, the host's `writes`, then a repeat of the frame.
+  static func counterAfterARepeat(writing writes: [Float]) throws -> Float? {
+    let session = try NativeSwiftDocumentSession.open(data: refusableCounterDocument)
+    _ = try session.snapshot(timeSeconds: acceptedSeconds)
+    for hostWrite in writes { #expect(session.setFloat(hostWrite, forID: counterID)) }
+
+    _ = try session.snapshot(timeSeconds: acceptedSeconds)
+
+    return session.currentValues().floats[counterID]
+  }
+
+  /// A repeat of the accepted instant replays the frame from its start with the host's write
+  /// applied, whatever the value, as after a write of another value first.
+  @Test(arguments: counterWrites)
+  func aRepeatReplaysTheFrameFromTheHostsWrite(_ hostWrite: Float) throws {
+    let direct = try Self.counterAfterARepeat(writing: [hostWrite])
+    let afterADetour = try Self.counterAfterARepeat(writing: [Self.counterDetourWrite, hostWrite])
+
+    #expect(direct == hostWrite + Self.counterStep)
+    #expect(afterADetour == hostWrite + Self.counterStep)
+  }
+
+  // MARK: A host setting a frame reads
+
+  typealias Visibility = NativeSwiftVisibilityTransitionTests
+  static let exitFunctionID = 9
+  static let exitFunctionArgumentID = 500
+  static let shownName = "shown"
+  /// The instants of the first frame, the frame the box goes gone in, and the accepted frame
+  /// mid-exit.
+  static let beforeTheExitSeconds = 0.0
+  static let exitStartSeconds = 1.0
+  static let midExitSeconds = 1.1
+
+  /// A box whose exit plays a custom visibility animation.
+  static let customExitDocument = Visibility.document(
+    specs: {
+      Visibility.spec(
+        $0, enter: NativeSwiftLayoutAnimation.custom, exit: NativeSwiftLayoutAnimation.custom,
+        enterFunction: exitFunctionID, exitFunction: exitFunctionID)
+    },
+    functions: {
+      Visibility.boundsFunction($0, id: exitFunctionID, arguments: [exitFunctionArgumentID])
+    })
+
+  /// Turning visibility animations off before a repeat of the accepted instant ends the exit in
+  /// that repeat.
+  @Test func aRepeatAfterVisibilityAnimationsAreTurnedOffEndsTheTransition() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.customExitDocument)
+    _ = try session.snapshot(timeSeconds: Self.beforeTheExitSeconds)
+    #expect(session.setInteger(NativeSwiftVisibility.gone, for: Self.shownName))
+    _ = try session.snapshot(timeSeconds: Self.exitStartSeconds)
+    let midExit = try session.snapshot(timeSeconds: Self.midExitSeconds)
+    try #require(try Visibility.box(midExit).visibilityTransition != nil)
+    session.setVisibilityAnimationsEnabled(false)
+
+    let repeated = try session.snapshot(timeSeconds: Self.midExitSeconds)
+
+    #expect(try Visibility.box(repeated).visibilityTransition == nil)
+    #expect(!repeated.needsContinuousFrames)
+  }
+
+  /// The marquee's instant, and the first paint time the host pins after its first frame.
+  static let marqueeSeconds = 10.0
+  static let pinnedFirstPaintSeconds = 9.0
+
+  /// Pinning the first paint time before a repeat of the accepted instant moves the marquee's
+  /// clock in that repeat.
+  @Test func aRepeatAfterTheFirstPaintTimeIsPinnedReadsThePinnedClock() throws {
+    let session = try NativeSwiftDocumentSession.open(data: MarqueeTickerDocument.encodedBytes)
+    _ = try session.snapshot(timeSeconds: Self.marqueeSeconds)
+    session.setFirstPaintTime(Self.pinnedFirstPaintSeconds)
+
+    let repeated = try session.snapshot(timeSeconds: Self.marqueeSeconds)
+
+    #expect(repeated.marqueeElapsedSeconds == Self.marqueeSeconds - Self.pinnedFirstPaintSeconds)
+  }
+
   // MARK: Run action effects after a forward read
 
   static let forwardReadValueID = 745
