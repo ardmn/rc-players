@@ -81,7 +81,7 @@ extension NativeSwiftDocumentSession {
     private(set) var frame: AcceptedFrame?
     /// The host's writes since `frame` (or since `flushedStart`) in order, which a repeat of its
     /// instant replays on its start.
-    private(set) var pendingWrites: [HostWrite] = []
+    private(set) var pendingWrites: [ValueWrite] = []
     /// `frame`'s start with the writes logged before the log last grew past its limit; nil until
     /// then.
     private var flushedStart: FrameState?
@@ -92,7 +92,7 @@ extension NativeSwiftDocumentSession {
     /// Logs a host's write for a repeat of the accepted instant to replay: repeats are rare, writes
     /// are not. Past `logLimit` writes, `apply` folds the log into a start of its own once.
     mutating func hostWrite(
-      _ write: HostWrite, logLimit: Int, applying apply: (HostWrite, inout FrameState) -> Void
+      _ write: ValueWrite, logLimit: Int, applying apply: (ValueWrite, inout FrameState) -> Void
     ) {
       guard let frame else { return }
 
@@ -110,7 +110,7 @@ extension NativeSwiftDocumentSession {
     /// for a new frame.
     func startForRepeat(
       at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-      applying apply: (HostWrite, inout FrameState) -> Void
+      applying apply: (ValueWrite, inout FrameState) -> Void
     ) -> FrameState? {
       guard let frame, frame.isAt(timeSeconds: timeSeconds, wallClock: wallClock) else {
         return nil

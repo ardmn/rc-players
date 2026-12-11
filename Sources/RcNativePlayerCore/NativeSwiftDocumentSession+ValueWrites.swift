@@ -279,10 +279,10 @@ extension NativeSwiftDocumentSession {
   }
 }
 
-// A host's writes between frames, as data applied alike to the live state and the repeat start.
+// Value writes as data; a host's apply alike to the live state and the repeat start.
 extension NativeSwiftDocumentSession {
-  /// One write a host (or a host-driven action) makes between frames.
-  enum HostWrite {
+  /// One write to the values a frame reads: a host's, or an action's, a `RUN_ACTION`'s included.
+  enum ValueWrite {
     /// A host's value by name or id (`RcPlayerState.setNamedValue`).
     case hostValue(NativeSwiftNamedValue, at: Int)
     /// An action's float write: the id's expression stops running (`overrideFloat`).
@@ -307,7 +307,7 @@ extension NativeSwiftDocumentSession {
   /// Applies `write` to `target` and returns whether a frame reads what it changed. Only a write a
   /// walk resolves drops the resolved time. Reads only constants, so `target` may be `state`.
   @discardableResult
-  func apply(_ write: HostWrite, to target: inout FrameState) -> Bool {
+  func apply(_ write: ValueWrite, to target: inout FrameState) -> Bool {
     switch write {
     case .hostValue(let namedValue, let valueID):
       target.walk.storeHostValue(namedValue, at: valueID)
@@ -347,7 +347,7 @@ extension NativeSwiftDocumentSession {
   /// repeat of the accepted instant, which shows it as the next frame would. Returns whether it
   /// changed anything a frame reads.
   @discardableResult
-  func writeAsHost(_ write: HostWrite) -> Bool {
+  func writeAsHost(_ write: ValueWrite) -> Bool {
     let changedAFrameInput = changingOutsideAFrame { apply(write, to: &state) }
     history.hostWrite(write, logLimit: hostWriteLogLimit) { apply($0, to: &$1) }
     return changedAFrameInput

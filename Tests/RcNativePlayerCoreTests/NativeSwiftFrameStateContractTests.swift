@@ -290,8 +290,8 @@ import Testing
   /// A first paint other than `reportAChange`'s.
   static let writtenFirstPaintSeconds = 0.25
 
-  /// One of each kind of `HostWrite`.
-  enum HostWriteKind: String, CaseIterable, CustomTestStringConvertible, Sendable {
+  /// One of each kind of `ValueWrite`.
+  enum ValueWriteKind: String, CaseIterable, CustomTestStringConvertible, Sendable {
     case float, integer, text, color, long, floatArray
     case actionFloat, actionInteger, actionText
     case clear, theme, density, firstPaint, visibilityAnimations, layoutFloats, scroll
@@ -300,7 +300,7 @@ import Testing
 
     /// The write, on `session`'s document with `Matrix.declareHostRegisters`.
     func write(on session: NativeSwiftDocumentSession) throws
-      -> NativeSwiftDocumentSession.HostWrite
+      -> NativeSwiftDocumentSession.ValueWrite
     {
       let spec = NativeSwiftFrameStateContractTests.self
       let valueID = spec.undeclaredValueID
@@ -338,8 +338,8 @@ import Testing
 
   /// A host write changes the same fields of the repeat start as of the live state, so a repeat
   /// of the accepted instant shows it as the next frame would.
-  @Test(arguments: HostWriteKind.allCases)
-  func aHostWriteChangesTheRepeatStartAsItChangesTheLiveState(_ kind: HostWriteKind) throws {
+  @Test(arguments: ValueWriteKind.allCases)
+  func aHostWriteChangesTheRepeatStartAsItChangesTheLiveState(_ kind: ValueWriteKind) throws {
     let session = try Self.acceptedSession(.counter)
     if kind == .clear {
       #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
@@ -363,12 +363,12 @@ import Testing
   /// The longest sequence, in multiples of the log's limit, so a sequence flushes it several times.
   static let logLimitsPerLongestSequence = 3
 
-  /// A random write of any `HostWriteKind`, with a value from a few, so writes repeat, undo and
+  /// A random write of any `ValueWriteKind`, with a value from a few, so writes repeat, undo and
   /// alternate values.
   static func randomWrite(
     on session: NativeSwiftDocumentSession, using generator: inout SplitMix64
-  ) throws -> NativeSwiftDocumentSession.HostWrite {
-    let kind = try #require(HostWriteKind.allCases.randomElement(using: &generator))
+  ) throws -> NativeSwiftDocumentSession.ValueWrite {
+    let kind = try #require(ValueWriteKind.allCases.randomElement(using: &generator))
     let written = try #require(
       [Matrix.hostFloatAtLoad, writtenValue].randomElement(using: &generator))
     let integer = try #require(
