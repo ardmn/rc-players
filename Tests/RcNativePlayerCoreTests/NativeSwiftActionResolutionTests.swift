@@ -277,26 +277,22 @@ import Testing
     #expect(session.currentValues().integers[Self.handledMarkerID] == 1)
   }
 
-  /// An event's re-derivation keeps an animated value where its frame showed it (R40, no jumps;
-  /// AndroidX leaves event routing to the host): the handler copies the shown value, not 100.
-  @Test func anEventActionCopiesTheAnimatedValueTheFrameShowed() throws {
-    let sourceID = 58
+  /// An event that retargets an animation keeps it where its frame showed it and moves on from
+  /// there (R40, no jumps, as a host `setFloat` does; AndroidX leaves event routing to the host):
+  /// the handler copies the shown value, not its new data.
+  @Test func anEventRetargetingAnAnimationCopiesTheValueTheFrameShowed() throws {
     let animatedID = 59
     let copyID = 70
     let readAnimatedID = 71
-    let sourceName = "source"
-    let target: Float = 100
+    let (firstTarget, secondTarget): (Float, Float) = (100, 20)
     let tweenSeconds = 1.0
     let tweenStart = 1.0
     let halfway = tweenStart + tweenSeconds / 2
-    let eventData: Float = 3
+    let afterRetarget = halfway + tweenSeconds / 4
     let session = try ResolutionTestDocument.session { document in
       document.floatConstant(Self.eventDataID, 0)
-      document.floatConstant(sourceID, 0)
-      document.namedVariable(
-        id: sourceID, type: NativeSwiftNamedVariableType.float, name: sourceName)
       document.animatedFloat(
-        animatedID, .variable(sourceID),
+        animatedID, .variable(Self.eventDataID),
         animation: [Writer.literal(Float(tweenSeconds)), Self.linearEasing])
       document.floatConstant(copyID, 0)
       document.floatExpression(readAnimatedID, [.variable(animatedID)])
@@ -310,17 +306,21 @@ import Testing
       }
     }
     _ = try session.snapshot(timeSeconds: 0)
-    #expect(session.setFloat(target, for: sourceName))
+    _ = try session.dispatchEvent(
+      type: Self.eventType, metadata: Self.eventFilter, data: [firstTarget],
+      timeSeconds: tweenStart)
     _ = try session.snapshot(timeSeconds: tweenStart)
     let shown = try #require(try session.snapshot(timeSeconds: halfway).drawnWidths.first)
 
-    let dispatch = try session.dispatchEvent(
-      type: Self.eventType, metadata: Self.eventFilter, data: [eventData], timeSeconds: halfway)
-    let widths = try session.snapshot(timeSeconds: halfway).drawnWidths
+    _ = try session.dispatchEvent(
+      type: Self.eventType, metadata: Self.eventFilter, data: [secondTarget],
+      timeSeconds: halfway)
+    let atRetarget = try session.snapshot(timeSeconds: halfway).drawnWidths
+    let later = try #require(try session.snapshot(timeSeconds: afterRetarget).drawnWidths.first)
 
-    #expect(dispatch.handledFlags == [Self.handlerFlag], "\(dispatch.handledFlags)")
-    #expect(shown > 0 && shown < target, "\(shown)")
-    #expect(widths.last == shown, "\(widths)")
+    #expect(shown > secondTarget && shown < firstTarget, "\(shown)")
+    #expect(atRetarget == [shown, shown], "\(atRetarget)")
+    #expect(later < shown && later > secondTarget, "\(later)")
   }
 
   /// `RcPlayerState`'s init ends with `beginFrame()`, so an event before any frame reads the
