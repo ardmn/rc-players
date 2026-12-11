@@ -2189,7 +2189,7 @@ fn render_node(
                     ));
                 }
                 for child in flattened_children(node) {
-                    el = el.child(render_node(
+                    let item = render_node(
                         child,
                         snap,
                         state,
@@ -2199,7 +2199,8 @@ fn render_node(
                         effective_vis,
                         false,
                         false,
-                    ));
+                    );
+                    el = el.child(in_weighted_slot(item, child, true, snap));
                 }
                 el.into_any_element()
             }
@@ -2262,7 +2263,7 @@ fn render_node(
                     ));
                 }
                 for child in flattened_children(node) {
-                    el = el.child(render_node(
+                    let item = render_node(
                         child,
                         snap,
                         state,
@@ -2272,7 +2273,8 @@ fn render_node(
                         effective_vis,
                         false,
                         false,
-                    ));
+                    );
+                    el = el.child(in_weighted_slot(item, child, false, snap));
                 }
                 el.into_any_element()
             }
@@ -2435,7 +2437,7 @@ fn render_node(
     };
     let visible_el = if effective_vis == RcVisibility::Invisible {
         // An invisible weighted item keeps its share of the stack (AndroidX skips only gone ones).
-        let hidden = size_by_stack_weight(div().opacity(0.0), node, parent_axis, snap);
+        let hidden = fill_collapsible_slot(div().opacity(0.0), node, parent_axis);
         hidden.child(wrapped).into_any_element()
     } else {
         wrapped
@@ -3043,8 +3045,8 @@ fn apply_modifier_chain(
     let mut current_has_padding = false;
 
     for m in &node.modifiers {
-        // The stack sizes the whole item by its weight (`size_by_stack_weight` on the outermost
-        // layer), wherever padding or a clip sits; any other weight leaves the item wrapped.
+        // The stack sizes the whole item by its weight (`in_weighted_slot`, `fill_collapsible_slot`),
+        // wherever padding or a clip sits; any other weight leaves the item wrapped.
         if matches!(
             m,
             RcModifier::Width {
@@ -3095,7 +3097,7 @@ fn apply_modifier_chain(
 
         let mut layer_div = div().flex().flex_col().items_start();
         if is_outermost {
-            layer_div = size_by_stack_weight(layer_div, node, parent_axis, snap);
+            layer_div = fill_collapsible_slot(layer_div, node, parent_axis);
         }
         if !is_outermost {
             layer_div = layer_div.size_full();
@@ -3600,29 +3602,37 @@ fn weights_fill(node: &RcNode, snap: &RcFrameSnapshot) -> WeightsFill {
     )
 }
 
-/// Sizes an item along its parent stack by the item's weight there: a Row or Column grows it by
-/// its share (RowLayout.java:501-511), and a collapsible stack sizes the slot itself, so the item
-/// fills it.
-fn size_by_stack_weight(
-    item: Div,
-    node: &RcNode,
-    parent_axis: ParentAxis,
+/// Puts a weighted child of a Row (Column) in a slot that grows by its weight (RowLayout.java:511). The slot stretches the child along the stack, so the child's padding and
+/// invisible wrapper sit inside the share.
+fn in_weighted_slot(
+    item: AnyElement,
+    child: &RcNode,
+    horizontal: bool,
     snap: &RcFrameSnapshot,
-) -> Div {
-    let (horizontal, collapsible) = match parent_axis {
-        ParentAxis::Row => (true, false),
-        ParentAxis::Column => (false, false),
-        ParentAxis::CollapsibleRow => (true, true),
-        ParentAxis::CollapsibleColumn => (false, true),
-        ParentAxis::None | ParentAxis::BoxOverlay => return item,
+) -> AnyElement {
+    let is_gone = resolve_visibility(child, snap) == visibility::GONE;
+    let Some(weight) = child.weight(horizontal).filter(|_| !is_gone) else {
+        return item;
     };
-    match node.weight(horizontal) {
-        None => item,
-        Some(_) if collapsible && horizontal => item.w_full(),
-        Some(_) if collapsible => item.h_full(),
-        Some(weight) => item
-            .flex_grow(snap.float(weight).max(0.0))
-            .flex_basis(px(0.0)),
+
+    // A slot laid out across the stack's axis stretches its child along the stack.
+    let slot = if horizontal {
+        div().flex().flex_col()
+    } else {
+        div().flex().flex_row()
+    };
+    slot.flex_grow(snap.float(weight).max(0.0))
+        .flex_basis(px(0.0))
+        .child(item)
+        .into_any_element()
+}
+
+/// Fills the slot a collapsible stack sizes for a weighted item along the stack.
+fn fill_collapsible_slot(item: Div, node: &RcNode, parent_axis: ParentAxis) -> Div {
+    match parent_axis {
+        ParentAxis::CollapsibleRow if node.weight(true).is_some() => item.w_full(),
+        ParentAxis::CollapsibleColumn if node.weight(false).is_some() => item.h_full(),
+        _ => item,
     }
 }
 

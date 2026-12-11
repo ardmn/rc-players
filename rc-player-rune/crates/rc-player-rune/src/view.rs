@@ -148,16 +148,16 @@ fn node_visibility(player: &RcPlayerState, node: &RcNode) -> RcVisibility {
         .unwrap_or(RcVisibility::Visible)
 }
 
-/// Gives a stack item its weighted share along the stack, outside any padding or scroll the item
-/// draws; `horizontal` is the stack's axis (RowLayout.java:501-511).
+/// Puts a weighted stack item in a slot that grows by its weight along the stack, so the item's
+/// padding and scroll sit inside the share (RowLayout.java:511); `horizontal` is the stack's axis.
 fn grow_by_weight(player: &RcPlayerState, child: &RcNode, item: El, horizontal: bool) -> El {
     match child.weight(horizontal) {
         Some(weight) => {
-            let item = item.grow(player.store.resolve_word_finite(weight).max(0.0));
+            let weight = player.store.resolve_word_finite(weight).max(0.0);
             if horizontal {
-                item.min_w(0.0)
+                el().grow(weight).min_w(0.0).child(item.w_full())
             } else {
-                item.min_h(0.0)
+                el().grow(weight).min_h(0.0).child(item.h_full())
             }
         }
         None => item,
