@@ -106,10 +106,13 @@ import Testing
 
   static let risingToneID = 787
   static let risingFrequencyID = 788
+  /// The rising tone's frequency at time 0, and how much it rises each second.
+  static let risingFrequencyAtZeroHertz: Float = 200
+  static let risingHertzPerSecond: Float = 100
   /// The tone's frequency `200 + 100 * t` hertz, so each frame's tone differs.
   static let risingFrequency: [FloatWord] = [
-    .literal(200), .literal(100), .variable(NativeSwiftSystemVariables.continuousSeconds),
-    .multiply, .add,
+    .literal(risingFrequencyAtZeroHertz), .literal(risingHertzPerSecond),
+    .variable(NativeSwiftSystemVariables.continuousSeconds), .multiply, .add,
   ]
 
   /// A canvas whose `RUN_ACTION` plays a tone whose frequency the canvas declares before or after
