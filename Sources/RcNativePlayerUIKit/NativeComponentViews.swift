@@ -8,9 +8,6 @@
   #endif
   import UIKit
 
-  /// The alpha at or below which a view counts as hidden: not drawn, hit or read by VoiceOver.
-  let nativeMinimumVisibleAlpha: CGFloat = 0.01
-
   struct NativeDocument {
     let size: CGSize
     let density: CGFloat
@@ -131,8 +128,7 @@
             let name = String(family.dropFirst("google:".count)).trimmingCharacters(
               in: .whitespacesAndNewlines)
             if !name.isEmpty {
-              downloadableByID[text.familyID] = NativeDownloadableFont(
-                id: text.familyID, family: name)
+              downloadableByID[text.familyID] = NativeDownloadableFont(id: text.familyID, family: name)
             }
           }
         }
@@ -204,8 +200,7 @@
         if let custom = node.custom, !availableCustomComponents.contains(custom.config) {
           issues.append(
             RemoteComposeNativePlayerDiagnostic(
-              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom,
-              operationName: "Custom",
+              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom, operationName: "Custom",
               componentID: node.componentID,
               reason: "Host custom component '\(custom.config)' is not registered"))
         }
@@ -630,7 +625,6 @@
     private var appliedMeasurementsAreShown = true
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
-    /// The root component's view.
     let componentView: NativeComponentView
     /// The document's `DrawToBitmap` targets, shared by every canvas in the component tree so a
     /// bitmap id is one target for the whole document, as the core's resource budget counts it.
@@ -704,16 +698,13 @@
     }
 
     /// `sessionChanged`: the document comes from a new session, which has no scroll layout yet.
-    /// The open editor and its draft are dropped first, even when this tree cannot take the
-    /// document and the player replaces it.
     func update(
       document: NativeDocument,
       resources: NativeResourceStore,
       customComponents: RemoteComposeNativeCustomComponentRegistry,
       sessionChanged: Bool = false
     ) -> Bool {
-      // A draft belongs to its session and is not replayed into another one.
-      if sessionChanged { textEditor?.end(discardingDraft: true) }
+      if sessionChanged { dropTextEditorOfTheOldSession() }
       guard
         self.customComponents === customComponents,
         customComponentsRevision == customComponents.revision
@@ -753,7 +744,6 @@
       for area in document.clickAreas where area.right > area.left && area.bottom > area.top {
         let element = NativeClickAreaElement(owner: componentView, area: area) { [weak self] in
           guard let self else { return }
-          // The area's action reads the composed text, as after a tap outside the field.
           self.textEditor?.commitComposition()
           self.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
         }
@@ -1106,8 +1096,7 @@
     private func installGestureRecognizers() {
       var doubleTapRecognizer: UITapGestureRecognizer?
       if node.gestureTypes.contains(.doubleTap) {
-        let recognizer = UITapGestureRecognizer(
-          target: self, action: #selector(handleDoubleTap(_:)))
+        let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
         recognizer.numberOfTapsRequired = 2
         recognizer.delegate = self
         addGestureRecognizer(recognizer)
@@ -1297,8 +1286,7 @@
         return local + descendants
       }
       let owner = semanticElement.isAccessibilityElement ? [semanticElement] : []
-      return descriptor.hidesDescendants
-        ? owner + openTextFieldInSubtreeOrder : owner + local + descendants
+      return descriptor.hidesDescendants ? owner + openFieldInSubtree : owner + local + descendants
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -1377,8 +1365,7 @@
         rotationAngle: CGFloat(graphicsLayer.rotationZ) * .pi / 180
       ).scaledBy(x: CGFloat(graphicsLayer.scaleX), y: CGFloat(graphicsLayer.scaleY))
       let origin = Self.graphicsLayerTransformOrigin(of: graphicsLayer, in: bounds.size)
-      let dx = origin.x - anchor.x
-      let dy = origin.y - anchor.y
+      let dx = origin.x - anchor.x, dy = origin.y - anchor.y
       let originX = dx - (linear.a * dx + linear.c * dy)
       let originY = dy - (linear.b * dx + linear.d * dy)
       layer.transform = CATransform3DMakeAffineTransform(
@@ -1948,10 +1935,8 @@
     }
 
     override func accessibilityActivate() -> Bool {
-      let click = mergedOwner?.offerUnconditionalClick()
-      if click == .openedTextEditor { return true }
-      guard let action else { return false }
-      guard !requiresEnabledToActivate || isEnabled else { return false }
+      if mergedOwner?.offerUnconditionalClick() == .openedTextEditor { return true }
+      guard !requiresEnabledToActivate || isEnabled, let action else { return false }
       action(componentID)
       return true
     }

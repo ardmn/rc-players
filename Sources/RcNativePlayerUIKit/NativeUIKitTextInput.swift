@@ -570,7 +570,17 @@
 
   // MARK: - Document view
 
+  /// The alpha at or below which a view counts as hidden: not drawn, hit or read by VoiceOver.
+  let nativeMinimumVisibleAlpha: CGFloat = 0.01
+
   extension NativeDocumentView {
+    /// Drops the open editor and its draft before a document from a new session is applied, even
+    /// when this tree cannot take it and the player replaces the tree: a draft belongs to its
+    /// session and is not replayed into another one.
+    func dropTextEditorOfTheOldSession() {
+      textEditor?.end(discardingDraft: true)
+    }
+
     /// The text of the text input `componentID` in the frame this view shows.
     func textInputText(componentID: Int) -> String? { document.textInputTexts[componentID] }
 
@@ -733,7 +743,7 @@
 
     /// What VoiceOver reaches of this subtree when its semantics hide descendants: the open text
     /// field, if it is inside, so the user can still reach what they type into.
-    var openTextFieldInSubtreeOrder: [Any] {
+    var openFieldInSubtree: [Any] {
       guard let field = documentTextEditor?.activeField, field.isDescendant(of: self) else {
         return []
       }
