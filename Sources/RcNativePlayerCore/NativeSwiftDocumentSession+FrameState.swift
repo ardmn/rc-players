@@ -108,7 +108,7 @@ extension NativeSwiftDocumentSession {
       var start = flushedStart ?? frame.start
       pendingWrites.replay(on: &start, apply)
       flushedStart = start
-      pendingWrites = PendingHostWrites()
+      pendingWrites.removeAll()
       _ = pendingWrites.add(write)
     }
 
@@ -146,7 +146,7 @@ extension NativeSwiftDocumentSession {
     /// Makes `frame` the accepted frame, which repeats start from, with nothing changed since.
     mutating func publish(_ frame: AcceptedFrame) {
       self.frame = frame
-      pendingWrites = PendingHostWrites()
+      pendingWrites.removeAll()
       flushedStart = nil
       changed = false
     }

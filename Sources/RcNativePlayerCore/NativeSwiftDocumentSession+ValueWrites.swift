@@ -390,17 +390,20 @@ extension NativeSwiftDocumentSession.HostWrite {
     }
   }
 
-  /// The ids whose values or records the write reads or changes; density loads two system ids.
-  var touchedIDs: [Int] {
+  /// Calls `body` with each id whose value or record the write reads or changes; density loads
+  /// two system ids. Builds no list, as every host write walks them.
+  func forEachTouchedID(_ body: (Int) -> Void) {
     switch self {
     case .hostValue(_, let valueID), .actionFloat(_, let valueID), .actionInteger(_, let valueID):
-      [valueID]
-    case .actionText(_, let textID): [textID]
-    case .clear(let variable): [variable.id]
-    case .density: [NativeSwiftSystemVariables.density, NativeSwiftSystemVariables.fontSize]
-    case .layoutFloats(let floatsByID): Array(floatsByID.keys)
-    case .scroll(_, let positions): Array(positions.keys)
-    case .theme, .firstPaint, .visibilityAnimations: []
+      body(valueID)
+    case .actionText(_, let textID): body(textID)
+    case .clear(let variable): body(variable.id)
+    case .density:
+      body(NativeSwiftSystemVariables.density)
+      body(NativeSwiftSystemVariables.fontSize)
+    case .layoutFloats(let floatsByID): floatsByID.keys.forEach(body)
+    case .scroll(_, let positions): positions.keys.forEach(body)
+    case .theme, .firstPaint, .visibilityAnimations: break
     }
   }
 
@@ -466,9 +469,11 @@ extension NativeSwiftDocumentSession {
     /// Adds `write`, into its target's entry when nothing written since stands between them;
     /// false when the target has an entry it cannot take, for the caller to flush first.
     mutating func add(_ write: HostWrite) -> Bool {
-      let target = write.target
-      guard let index = entryIndexByTarget[target] else {
-        append(write)
+      let newIndex = entries.count
+      let index = Self.valueAfterInserting(&entryIndexByTarget[write.target, default: newIndex])
+      guard index != newIndex else {
+        entries.append(Entry(write: write))
+        record(write, at: newIndex)
         return true
       }
       guard !isTouchedAfter(index, by: write) else { return false }
@@ -487,22 +492,29 @@ extension NativeSwiftDocumentSession {
       {
         return true
       }
-      return write.touchedIDs.contains { (lastEntryTouchingID[$0] ?? index) > index }
+      var isTouchedLater = false
+      write.forEachTouchedID {
+        isTouchedLater = isTouchedLater || lastEntryTouchingID[$0, default: index] > index
+      }
+      return isTouchedLater
     }
 
-    private mutating func append(_ write: HostWrite) {
-      entryIndexByTarget[write.target] = entries.count
-      entries.append(Entry(write: write))
-      record(write, at: entries.count - 1)
-    }
-
+    /// Marks `index` as the last entry touching `write`'s ids and settles; no later entry
+    /// touches them, or `add` would not have put the write there.
     private mutating func record(_ write: HostWrite, at index: Int) {
-      for valueID in write.touchedIDs {
-        lastEntryTouchingID[valueID] = max(lastEntryTouchingID[valueID] ?? index, index)
-      }
-      if write.touchesScrollSettles {
-        lastEntryTouchingSettles = max(lastEntryTouchingSettles ?? index, index)
-      }
+      write.forEachTouchedID { lastEntryTouchingID[$0] = index }
+      if write.touchesScrollSettles { lastEntryTouchingSettles = index }
+    }
+
+    /// The value a `subscript(_:default:)` access stored: one hash lookup finds or inserts it.
+    private static func valueAfterInserting(_ value: inout Int) -> Int { value }
+
+    /// Drops every entry, keeping the storage a host writing every tick fills again.
+    mutating func removeAll() {
+      entries.removeAll(keepingCapacity: true)
+      entryIndexByTarget.removeAll(keepingCapacity: true)
+      lastEntryTouchingID.removeAll(keepingCapacity: true)
+      lastEntryTouchingSettles = nil
     }
 
     /// Replays the entries on `state` through `apply`, in order.

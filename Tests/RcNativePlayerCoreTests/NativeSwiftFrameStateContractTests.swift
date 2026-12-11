@@ -271,6 +271,24 @@ import Testing
     #expect(session.history.pendingWrites.entries.count <= 2)
   }
 
+  /// A host text other than the action's `writtenText`.
+  static let hostText = "host"
+
+  /// A host text write after an action's write of the same text replays after it: the repeat
+  /// shows the host's text, as the live state does.
+  @Test func aHostTextWriteAfterAnActionTextWriteReplaysAfterIt() throws {
+    let session = try Self.acceptedSession(.counter)
+
+    #expect(session.setString(Self.hostText, for: Matrix.hostTextName))
+    #expect(session.writeAsHost(.actionText(Self.writtenText, at: Matrix.hostTextID)))
+    #expect(session.setString(Self.hostText, for: Matrix.hostTextName))
+
+    let repeatStart = try #require(
+      session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
+    #expect(session.state.walk.tables.texts[Matrix.hostTextID] == Self.hostText)
+    #expect(repeatStart.walk.tables.texts[Matrix.hostTextID] == Self.hostText)
+  }
+
   /// An integer written away from its value and back drops the float it carried on a repeat as
   /// on the live state, though its last write equals the value the repeat starts from.
   @Test func anIntegerWrittenBackToItsValueDropsItsCarriedFloatOnARepeat() throws {
