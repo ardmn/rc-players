@@ -290,6 +290,106 @@ import Testing
       for frameValues in readerAndRead { #expect(frameValues.reader == frameValues.read) }
     }
   }
+
+  // MARK: A forward read of a time value outside canvases
+
+  static let timeReaderID = 795
+  static let tenTimesTimeID = 796
+  static let integerTimeReaderID = 797
+  static let integerTimeID = 798
+  static let stallingBoxWidthID = 799
+  static let timedBoxID = 6
+  static let timedBoxWidthID = 91
+  static let timedBoxHeight: Float = 10
+  static let animationTime = NativeSwiftSystemVariables.animationTime
+  /// `tenTimesTime` is `10 * time`, so a frame at whole seconds reads it as a multiple of ten.
+  static let timeScale: Float = 10
+  /// The time below which the stalling box keeps its width, so frames up to it move no size.
+  static let stallUntilSeconds: Float = 2
+  static let wholeSecondFrames = [1.0, 2.0, 3.0, 4.0]
+
+  /// `reader = tenTimesTime + 1` declared before `tenTimesTime = 10 * time`, at document level,
+  /// beside a box `10 * max(time, 2)` wide whose width is bound to a component value.
+  static let stallingBoxForwardReadDocument = ResolutionTestDocument.data(
+    side: ResolutionTestDocument.largeSide
+  ) { document in
+    document.componentWidth(of: timedBoxID, into: timedBoxWidthID)
+    document.floatExpression(timeReaderID, [.variable(tenTimesTimeID), .literal(1), .add])
+    document.floatExpression(
+      tenTimesTimeID, [.variable(animationTime), .literal(timeScale), .multiply])
+    document.floatExpression(
+      stallingBoxWidthID,
+      [
+        .variable(animationTime), .literal(stallUntilSeconds), .maximum, .literal(timeScale),
+        .multiply,
+      ])
+    document.root { root in
+      root.box(componentID: timedBoxID) { box in
+        box.width(.variable(stallingBoxWidthID))
+        box.height(.literal(timedBoxHeight))
+      }
+    }
+  }
+
+  /// A forward read of a time value lags one frame in every frame, as Kotlin's single pass does,
+  /// whether or not the frame moved a component value: from the second frame on, the reader holds
+  /// the previous frame's `10 * time + 1`.
+  @Test func aForwardReadOfTimeLagsOneFrameWhetherOrNotASizeMoved() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.stallingBoxForwardReadDocument)
+
+    let readerPerFrame = try Self.wholeSecondFrames.map { seconds in
+      _ = try session.snapshot(timeSeconds: seconds)
+      return session.currentValues().floats[Self.timeReaderID]
+    }
+
+    let firstFrameReader = Self.timeScale * Float(Self.wholeSecondFrames[0]) + 1
+    let previousFrameReaders = Self.wholeSecondFrames.dropLast().map {
+      Self.timeScale * Float($0) + 1
+    }
+    #expect(readerPerFrame == [firstFrameReader] + previousFrameReaders)
+  }
+
+  /// `reader = tenTimesTime + 1` and `integerReader = integerTime + 1`, each declared before the
+  /// time value it reads, beside a box `10 * time` wide whose width is bound to a component value
+  /// when `bindsWidth`.
+  static func timeForwardReadDocument(bindsWidth: Bool) -> Data {
+    ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+      if bindsWidth { document.componentWidth(of: timedBoxID, into: timedBoxWidthID) }
+      document.floatExpression(timeReaderID, [.variable(tenTimesTimeID), .literal(1), .add])
+      document.floatExpression(
+        tenTimesTimeID, [.variable(animationTime), .literal(timeScale), .multiply])
+      document.integerExpression(
+        integerTimeReaderID, [.variable(integerTimeID), .literal(1), .add])
+      document.integerExpression(integerTimeID, [.variable(animationTime), .literal(0), .add])
+      document.root { root in
+        root.box(componentID: timedBoxID) { box in
+          box.width(.variable(tenTimesTimeID))
+          box.height(.literal(timedBoxHeight))
+        }
+      }
+    }
+  }
+
+  /// The float and integer forward readers after each of the first three whole-second frames.
+  static func timeReadersPerFrame(bindsWidth: Bool) throws -> [[Float?]] {
+    let session = try NativeSwiftDocumentSession.open(
+      data: timeForwardReadDocument(bindsWidth: bindsWidth))
+    return try wholeSecondFrames.dropLast().map { seconds in
+      _ = try session.snapshot(timeSeconds: seconds)
+      let values = session.currentValues()
+      return [values.floats[timeReaderID], values.integers[integerTimeReaderID].map(Float.init)]
+    }
+  }
+
+  /// Binding a box's width to a component value, which moves every frame, leaves a forward read
+  /// of time outside canvases lagging as it lags with nothing bound.
+  @Test func aBoundComponentValueDoesNotChangeAForwardReadsLag() throws {
+    let unbound = try Self.timeReadersPerFrame(bindsWidth: false)
+
+    let bound = try Self.timeReadersPerFrame(bindsWidth: true)
+
+    #expect(bound == unbound)
+  }
 }
 
 extension Writer {
