@@ -239,9 +239,12 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteSpacingReporting 
   let length: RemoteFloat?
   let minLength: Double
 
+  /// Flexible space, at least SwiftUI's default minimum (8 points) along the stack.
+  public init() { self.init(minLength: nil) }
+
   /// Flexible space, at least `minLength` points along the stack, or SwiftUI's default minimum
   /// (8 points) when `nil`.
-  public init(minLength: Double? = nil) {
+  public init(minLength: Double?) {
     length = nil
     self.minLength = minLength ?? RemoteLayoutMetrics.spacerMinLength
   }
