@@ -12,9 +12,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// What a host may write by name. Immutable, like `document`, so it needs no lock.
   public let namedVariableDeclarations: NativeSwiftNamedVariableDeclarations
   /// Everything a frame reads and writes and the session keeps between frames.
-  // Exclusivity checks off (the lock serialises access; they cost ~10%): a function given it
-  // `inout` (`apply(_:to:)`, WalkState's write rules) must not reach it any other way.
-  @exclusivity(unchecked) var state: FrameState
+  var state: FrameState
   /// System ids the document itself claims; clearing a named value keeps these claimed.
   let documentClaimedSystemIDs: Set<Int>
   /// Ids the document declares as a `FloatConstant`.
@@ -24,8 +22,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   let recordedIntegers: [Int: Int]
   /// The frame the host shows, what a repeat of its instant starts from, and whether anything a
   /// frame reads changed since it.
-  // Exclusivity checks off as for `state`, under the same lock.
-  @exclusivity(unchecked) var history = AcceptedFrameHistory()
+  var history = AcceptedFrameHistory()
   /// The `RUN_ACTION` state of the frame walk or paint pass running now; nil outside one, where
   /// `RUN_ACTION` does not run.
   var frameActions: FrameActions?

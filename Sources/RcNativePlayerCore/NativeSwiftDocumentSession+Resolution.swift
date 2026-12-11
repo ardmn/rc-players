@@ -414,8 +414,8 @@ extension NativeSwiftDocumentSession {
       state.floatAnimationRuntimes[expression.id] = try NativeSwiftFloatAnimationRuntime(
         animationWords: expression.animationWords ?? [], offset: expression.offset)
     }
-    return state.floatAnimationRuntimes[expression.id]?.evaluate(
-      target: target, at: Float(state.frameTimeSeconds)) ?? target
+    let time = Float(state.frameTimeSeconds)
+    return state.floatAnimationRuntimes[expression.id]?.evaluate(target: target, at: time) ?? target
   }
 
   /// `RcPlayerState.applyDataOperation` for a data-map lookup; a missing key or map keeps the
@@ -610,7 +610,10 @@ extension NativeSwiftDocumentSession {
     for operation in document.particleOperations {
       switch operation {
       case .loop(let loop):
-        state.particleSystems[loop.id]?.advance(loop: loop, baseValues: state.walk.tables.floats)
+        do {
+          let baseValues = state.walk.tables.floats
+          state.particleSystems[loop.id]?.advance(loop: loop, baseValues: baseValues)
+        }
         guard let system = state.particleSystems[loop.id] else { continue }
         // The ordinary resolver sees the latest particle while drawing a loop body. UIKit's loop
         // renderer replaces these for each child; publishing the last value is still the
@@ -619,9 +622,8 @@ extension NativeSwiftDocumentSession {
           state.walk.setFloat(variableID, system.particles.last?[index] ?? 0)
         }
       case .compare(let compare):
-        guard
-          let result = state.particleSystems[compare.id]?.compare(
-            compare, baseValues: state.walk.tables.floats),
+        let baseValues = state.walk.tables.floats
+        guard let result = state.particleSystems[compare.id]?.compare(compare, baseValues: baseValues),
           let system = state.particleSystems[compare.id]
         else { continue }
         state.particleCompareFired = state.particleCompareFired || result.fired

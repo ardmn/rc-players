@@ -37,10 +37,12 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard timeSeconds.isFinite,
-      let positionID = document.nodes[componentID]?.scrollTouchExpression?.positionID,
-      let caughtPosition = state.walk.scrollSettles.catchSettle(
-        of: positionID, at: timeSeconds, resolveRangeBound: valueWithoutFrame)
+      let positionID = document.nodes[componentID]?.scrollTouchExpression?.positionID
     else { return nil }
+    let caughtPosition = withScrollSettles {
+      $0.catchSettle(of: positionID, at: timeSeconds, resolveRangeBound: valueWithoutFrame)
+    }
+    guard let caughtPosition else { return nil }
 
     writeAsHost(.scroll(settles: state.walk.scrollSettles, positions: [positionID: caughtPosition]))
     invalidateResolution()
@@ -100,13 +102,25 @@ extension NativeSwiftDocumentSession {
     guard state.walk.scrollSettles.isSettling, timeSeconds.isFinite else { return false }
 
     let settlesBefore = state.walk.scrollSettles
-    let positions = state.walk.scrollSettles.advance(
-      to: timeSeconds, resolveRangeBound: valueWithoutFrame)
+    let positions = withScrollSettles {
+      $0.advance(to: timeSeconds, resolveRangeBound: valueWithoutFrame)
+    }
     let moved =
       state.walk.scrollSettles != settlesBefore
       || positions.contains { state.walk.tables.floats[$0.key]?.bitPattern != $0.value.bitPattern }
     writeAsHost(.scroll(settles: state.walk.scrollSettles, positions: positions))
     return moved
+  }
+
+  /// `body` on the scroll settles, moved out of the state while it runs, so `body` may read the
+  /// state (`valueWithoutFrame`) without an overlapping access and without copying the settles.
+  private func withScrollSettles<Result>(
+    _ body: (inout NativeSwiftSettlingScrolls) -> Result
+  ) -> Result {
+    var settles = NativeSwiftSettlingScrolls()
+    swap(&settles, &state.walk.scrollSettles)
+    defer { swap(&settles, &state.walk.scrollSettles) }
+    return body(&settles)
   }
 
   /// An unresolved float's value from the session's variables alone: a constant, or the variable
