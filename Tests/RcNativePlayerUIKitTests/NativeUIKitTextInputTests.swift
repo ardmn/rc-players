@@ -280,6 +280,23 @@
       #expect(!descendants(of: view).contains { $0 is UITextField })
     }
 
+    /// AndroidX plays a document whose input opens with text a single-line field cannot hold;
+    /// only opening the editor on it fails.
+    @Test func anInputOpeningWithMultilineTextPlaysAndReportsWhyItDoesNotOpen() async throws {
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, _) = try await openEditable(
+        data: Document.named(inputText: textTheFieldCannotHold), onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let document = try mountedDocument(in: view)
+      let label = try label(in: document)
+
+      document.handleTap(at: try pointInRoot(center(of: label), of: label, in: document))
+
+      try await waitUntil("the refusal is reported through onError") { !errors.isEmpty }
+      #expect(try errors.first?.errorDescription == refusal(of: textTheFieldCannotHold))
+      #expect(!descendants(of: view).contains { $0 is UITextField })
+    }
+
     @Test func aHostWriteTheFieldCannotHoldClosesTheEditor() async throws {
       let (view, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }

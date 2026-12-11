@@ -225,6 +225,14 @@ import Testing
     #expect(try session.snapshot().root.children.contains { $0.componentID == textInputID })
   }
 
+  @Test func aTextInputWithoutItsDataTextShowsHostsAnEmptyString() throws {
+    let session = try openTextInput(initialText: nil)
+
+    let shownText = try session.snapshot().textInputTexts[textInputID]
+
+    #expect(shownText == "")
+  }
+
   /// AndroidX `TextInputSession.getText` reads a missing string as empty and `setText` writes it
   /// (<https://android.googlesource.com/platform/frameworks/support/+/eea249910d72/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/TextInputSession.java#93>).
   @Test func aTextInputWithoutItsDataTextEditsAnEmptyString() throws {

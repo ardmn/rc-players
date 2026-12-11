@@ -82,15 +82,16 @@ enum TextInputTestDocument {
   ///     time; its first drawing forces a fresh UIKit root in the same session.
   ///   - actionComponentID: when given, a clickable box with that id after the mirror.
   ///   - clickAreaOverInput: a document click area covering the input.
+  ///   - inputText: the input's string when the document opens.
   static func named(
     branches: Branches = .none, siblingDrawTime: Float? = nil, actionComponentID: Int? = nil,
-    clickAreaOverInput: Bool = false
+    clickAreaOverInput: Bool = false, inputText: String = initialText
   ) -> Data {
     let stringIDs = (input: inputTextID, firstBranch: 22, secondBranch: 23)
     let branchIndexID = 21
     let wire = NativeTestWire()
     wire.header(width: documentWidth, height: documentHeight)
-    wire.string(id: stringIDs.input, initialText)
+    wire.string(id: stringIDs.input, inputText)
     wire.named(stringIDs.input, NativeTestWire.NamedType.string, messageName)
     if branches != .none {
       wire.integer(id: branchIndexID, 0)
