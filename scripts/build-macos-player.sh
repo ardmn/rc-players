@@ -70,6 +70,7 @@ xcrun swiftc \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeSharedTypes.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeTextOnCircle.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeAppKitPlayer.swift" \
+  "$repo_root/Sources/RcNativePlayerUIKit/NativeAppKitTextInput.swift" \
   -o "$app/Contents/MacOS/RemoteComposePlayer"
 
 codesign --force --deep --sign - "$app"
