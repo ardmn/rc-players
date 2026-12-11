@@ -332,16 +332,13 @@ extension NativeSwiftDocumentSession {
 
     private let targets: [Target]
 
-    /// What `step`'s targets in `state` hold now.
-    init(of step: ParsedResolutionStep, in state: WalkState) {
-      var targets: [Target] = []
-      step.forEachOutputID { valueID, _ in
-        targets.append(
-          Target(
-            valueID: valueID, slice: state.slice(at: valueID),
-            scrollSettle: state.scrollSettles[valueID]))
+    /// What the targets of `actions` in `state` hold now.
+    init(of actions: [ParsedAction], in state: WalkState) {
+      targets = actions.compactMap(\.output).map { output in
+        Target(
+          valueID: output.valueID, slice: state.slice(at: output.valueID),
+          scrollSettle: state.scrollSettles[output.valueID])
       }
-      self.targets = targets
     }
 
     /// Gives `state` back the captured slices and its targets' settles; another id's settle stays
