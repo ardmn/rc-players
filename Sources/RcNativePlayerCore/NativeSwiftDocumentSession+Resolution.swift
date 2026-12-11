@@ -417,18 +417,16 @@ extension NativeSwiftDocumentSession {
           draw.commandIndex, of: draw.node, values: state.walk.tables.floats,
           colors: state.walk.tables.colors)
       }
-    case .runAction(let index, let actions):
-      try runFrameAction(at: index, actions, of: step, in: mode)
+    case .runAction:
+      try runFrameAction(step, in: mode)
     }
   }
 
-  /// Runs `RUN_ACTION` `index` while `frameActions` exists, a rerun from the values before the
+  /// Runs the `RUN_ACTION` `step` while `frameActions` exists, a rerun from the values before the
   /// first (AndroidX runs it once a paint); only the wire-order run adds effects, in document order.
   /// A throw gives back its targets and the settles, not texts `currentText` recomputed for it.
-  private func runFrameAction(
-    at index: Int, _ actions: [ParsedAction], of step: ParsedResolutionStep, in mode: CallMode
-  ) throws {
-    guard let frameActions else { return }
+  private func runFrameAction(_ step: ParsedResolutionStep, in mode: CallMode) throws {
+    guard let frameActions, case .runAction(let index, let actions) = step else { return }
     let writesOfFinishedRun = frameActions.writesBeforeFirstRun[index]
     let before = writesOfFinishedRun ?? RunActionWrites(of: step, in: state.walk)
     if writesOfFinishedRun != nil { before.restore(into: &state.walk) }
