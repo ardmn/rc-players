@@ -330,27 +330,27 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return try transaction(.onThrow, from: savedBeforeTheWrites) {
       let repeatStart = repeatStart(at: timeSeconds, wallClock: wallClock)
       if let repeatStart { state = repeatStart }
-      let frame = try acceptableFrame(
+      let (frame, effects) = try acceptableFrame(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
         kind: repeatStart == nil ? .frame : .repeatedFrame)
-      publish(frame)
+      publish(frame, effects: effects)
       return frame.snapshot
     }
   }
 
-  /// Makes `frame` the frame paints and repeats read, with its effects: the one place a frame is
-  /// accepted, once its snapshot succeeded.
-  private func publish(_ frame: AcceptedFrame) {
+  /// Makes `frame` the frame paints and repeats read, and `effects`, unless nil, the host's: the one
+  /// place a frame is accepted, once its snapshot succeeded.
+  private func publish(_ frame: AcceptedFrame, effects: [NativeSwiftEvent]?) {
     history.publish(frame)
-    if let effects = frame.effects { pendingFrameEffects = effects }
+    if let effects { pendingFrameEffects = effects }
   }
 
-  /// This session's frame at `timeSeconds`, resolved as `kind`, with its impulses, its effects
-  /// (none for a repeat) and its snapshot.
+  /// This session's frame at `timeSeconds`, resolved as `kind`, with its impulses and its snapshot,
+  /// and the frame's run action and frame effects (nil for a repeat).
   private func acceptableFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize], kind: WalkKind
-  ) throws -> AcceptedFrame {
+  ) throws -> (frame: AcceptedFrame, effects: [NativeSwiftEvent]?) {
     let frame = try resolveFrame(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
       kind: kind)
@@ -359,11 +359,12 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     }
     let effects = kind.producesEffects ? try frame.runActionEffects + frameEffects() : nil
     let snapshot = try builtSnapshot(timeSeconds: timeSeconds)
-    // Synthesised last, once nothing can refuse the frame: once per accepted frame.
-    return AcceptedFrame(
+    let accepted = AcceptedFrame(
       startWalk: frame.start, end: state, particleVariableIDs: particleVariableIDs,
-      measuredComponents: measuredComponents, effects: effects.map(synthesized), snapshot: snapshot,
+      measuredComponents: measuredComponents, snapshot: snapshot,
       isStill: canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock))
+    // Synthesised last, once nothing can refuse the frame: once per accepted frame.
+    return (accepted, effects.map(synthesized))
   }
 
   /// The effects of the document's frame actions whose impulse allows them this frame. They are

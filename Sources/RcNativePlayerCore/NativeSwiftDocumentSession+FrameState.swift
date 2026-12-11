@@ -2,7 +2,7 @@ import Foundation
 
 /// A frame's state: the frame a host shows, what a walk reads and writes, and its `RUN_ACTION` state.
 extension NativeSwiftDocumentSession {
-  /// The frame a host shows: the state it started from, its instant, its effects and its snapshot.
+  /// The frame a host shows: the state it started from, its instant and its snapshot.
   /// Built from a frame that resolved and published once its snapshot succeeded. A class: a reused
   /// snapshot and every paint read it without copying its state.
   final class AcceptedFrame {
@@ -13,8 +13,6 @@ extension NativeSwiftDocumentSession {
     let endTables: ValueTables
     /// The host's measurements the frame resolved with, which probes and releases reuse.
     let measuredComponents: [Int: NativeSwiftMeasuredSize]
-    /// The frame's run action and frame effects; nil for a repeat of the instant before it.
-    let effects: [NativeSwiftEvent]?
     let snapshot: NativeSwiftDocumentSnapshot
     /// Whether nothing in the frame moved with the clock at its own instant; a snapshot at another
     /// instant also needs nothing to move at that one (`reusableSnapshot`'s `stillAt`).
@@ -25,14 +23,14 @@ extension NativeSwiftDocumentSession {
     ///   - end: the state the frame left.
     init(
       startWalk: WalkState, end: FrameState, particleVariableIDs: [Int],
-      measuredComponents: [Int: NativeSwiftMeasuredSize], effects: [NativeSwiftEvent]?,
-      snapshot: NativeSwiftDocumentSnapshot, isStill: Bool
+      measuredComponents: [Int: NativeSwiftMeasuredSize], snapshot: NativeSwiftDocumentSnapshot,
+      isStill: Bool
     ) {
       var start = end
       start.walk = startWalk.withParticles(particleVariableIDs, from: end.walk.tables)
       (self.start, self.measuredComponents) = (start, measuredComponents)
       endTables = end.walk.tables
-      (self.effects, self.snapshot, self.isStill) = (effects, snapshot, isStill)
+      (self.snapshot, self.isStill) = (snapshot, isStill)
     }
 
     /// Whether a frame at `timeSeconds` and `wallClock` is at this frame's instant: the same time
