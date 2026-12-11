@@ -530,7 +530,7 @@ class RcNativeSnapshotTest {
 
     val snapshot = RcNativeSnapshotBridge.decode(RcDocumentCodec.encode(document))
 
-    val field = snapshot.root.children.single()
+    val field = snapshot.root.children.single().children.single()
     assertEquals(RcNativeNodeSnapshot.BOX, field.kind)
     assertEquals(RcBoxLayout.START, field.horizontalPositioning)
     assertEquals(RcBoxLayout.TOP, field.verticalPositioning)
