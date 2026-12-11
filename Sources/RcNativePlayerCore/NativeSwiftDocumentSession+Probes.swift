@@ -16,8 +16,8 @@ extension NativeSwiftDocumentSession {
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
         pass: .probe)
     }
-    // The pass changed retained state, so the cached static frame is stale.
-    staticSnapshotCache = nil
+    // The pass changed retained state, so the accepted frame is stale.
+    acceptedFrame?.recordChange()
     return NativeSwiftProbeValues(floats: floats, integers: integers, texts: texts, colors: colors)
   }
 

@@ -95,15 +95,18 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Moves every settling scroll to where its curve is at `timeSeconds` (`TouchExpression.apply`).
-  /// Returns whether any position was written.
+  /// Returns whether a position or a settle moved.
   func advanceScrollSettles(to timeSeconds: TimeInterval) -> Bool {
     guard scrollSettles.isSettling, timeSeconds.isFinite else { return false }
 
+    let settlesBefore = scrollSettles
     let positions = scrollSettles.advance(to: timeSeconds, resolveRangeBound: valueWithoutFrame)
+    var moved = scrollSettles != settlesBefore
     for (positionID, position) in positions {
+      moved = moved || floats[positionID]?.bitPattern != position.bitPattern
       writeFloatViews(variableID: positionID, value: position)
     }
-    return true
+    return moved
   }
 
   /// An unresolved float's value from the session's variables alone: a constant, or the variable

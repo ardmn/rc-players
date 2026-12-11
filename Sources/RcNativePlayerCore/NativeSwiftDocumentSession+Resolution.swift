@@ -33,7 +33,7 @@ extension NativeSwiftDocumentSession {
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     resolvedFrameTime = nil
     if let repeated {
-      let replayed = walk.replaying(valueIDsWrittenSinceAcceptedFrame, onto: repeated.start)
+      let replayed = walk.replaying(repeated.valueIDsWrittenSince, onto: repeated.start)
       restore(replayed, keepingParticles: repeated.particleValues)
     }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
@@ -206,11 +206,10 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Called after any write the steps read (host, action, theme, density): both caches are stale.
-  /// `valueIDs` are the ids written, which a repeat of the accepted frame's instant replays.
+  /// Called after any write the steps read (host, action, theme, density): the last resolution
+  /// and the accepted frame are stale. `valueIDs` are the ids written, which a repeat replays.
   func invalidateResolution(writing valueIDs: some Sequence<Int> = EmptyCollection()) {
-    valueIDsWrittenSinceAcceptedFrame.formUnion(valueIDs)
-    staticSnapshotCache = nil
+    acceptedFrame?.recordChange(writing: valueIDs)
     resolvedFrameTime = nil
   }
 
@@ -223,7 +222,7 @@ extension NativeSwiftDocumentSession {
       try copy.resolveFrame(
         timeSeconds: timeSeconds, wallClock: frameWallClock, measuredComponents: measuredComponents)
     }
-    staticSnapshotCache = nil
+    acceptedFrame?.recordChange()
   }
 
   /// `RcPlayerState.beginFrame`: `texts` becomes the document's with `textOverrides` applied, by
@@ -611,7 +610,7 @@ extension NativeSwiftDocumentSession {
         }
       }
     }
-    staticSnapshotCache = nil
+    acceptedFrame?.recordChange()
     return true
   }
 

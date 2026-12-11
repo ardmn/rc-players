@@ -5,11 +5,6 @@ import Foundation
 /// The `NativeSwiftDocumentSession+*.swift` extensions read members that are internal only because
 /// `private` stops at the file; every access to them holds `stateLock` (public entry points).
 public final class NativeSwiftDocumentSession: @unchecked Sendable {
-  struct StaticSnapshotCache {
-    let measuredComponents: [Int: NativeSwiftMeasuredSize]
-    let snapshot: NativeSwiftDocumentSnapshot
-  }
-
   // Preserve the synchronous API while serializing its mutable session and snapshot cache. A
   // recursive lock is required because click() forwards to gesture().
   let stateLock = NSRecursiveLock()
@@ -38,9 +33,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var publishedComponentValues: [Float?]
   /// The frame the host shows; only `publish` sets it.
   var acceptedFrame: AcceptedFrame?
-  /// The ids a host wrote since `acceptedFrame`, whatever the values: a repeat of its instant
-  /// replays them onto the frame's start.
-  var valueIDsWrittenSinceAcceptedFrame: Set<Int> = []
   /// Each `PaintData` step's paint as the frame's paint walk fixed it (AndroidX `mOutArray`).
   var framePaints: [Result<ParsedPaint, any Error>?]
   /// Each draw step's command as the frame's paint walk resolved it at its wire position.
@@ -64,11 +56,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// The instant this session was first painted at, on the clock its frames are resolved against;
   /// what a marquee times itself from. Latched by the first snapshot unless a host pinned it.
   private var firstPaintSeconds: TimeInterval?
-  // A host may request another frame for a document that has no clock-driven state. Preserve the
-  // public value snapshot while sharing its copy-on-write storage instead of re-resolving the
-  // complete parsed tree each time. Measurements remain part of the cache key because they are the
-  // deliberate second pass of the layout contract.
-  var staticSnapshotCache: StaticSnapshotCache?
   /// Whether the last frame's walks left a value other than they found, which only a document
   /// that `readsALaterWrite` can do: its snapshot is reused once a walk changes nothing.
   var lastWalkMovedAValue = false
@@ -227,7 +214,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     resolvedFrameTime = other.resolvedFrameTime
     publishedComponentValues = other.publishedComponentValues
     acceptedFrame = other.acceptedFrame
-    valueIDsWrittenSinceAcceptedFrame = other.valueIDsWrittenSinceAcceptedFrame
     framePaints = other.framePaints
     frameDraws = other.frameDraws
     floatAnimationRuntimes = other.floatAnimationRuntimes
@@ -238,7 +224,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     lastParticleFrameTime = other.lastParticleFrameTime
     particleCompareFired = other.particleCompareFired
     firstPaintSeconds = other.firstPaintSeconds
-    staticSnapshotCache = other.staticSnapshotCache
     lastWalkMovedAValue = other.lastWalkMovedAValue
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
     visibilityTracker = other.visibilityTracker
@@ -249,7 +234,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private func publish(_ frame: AcceptedFrame, of candidate: NativeSwiftDocumentSession) {
     takeState(of: candidate)
     acceptedFrame = frame
-    valueIDsWrittenSinceAcceptedFrame = []
     if let effects = frame.effects { pendingFrameEffects = effects }
   }
 
@@ -307,7 +291,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     firstPaintSeconds = seconds
-    staticSnapshotCache = nil
+    acceptedFrame?.recordChange()
   }
 
   /// Seconds since the first paint; the first snapshot latches it.
@@ -325,7 +309,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     defer { stateLock.unlock() }
     guard visibilityTracker.animationsEnabled != enabled else { return }
     visibilityTracker.animationsEnabled = enabled
-    staticSnapshotCache = nil
+    acceptedFrame?.recordChange()
   }
 
   /// The theme the host is showing: `NativeSwiftTheme.dark`, `.light` or `.unspecified`.
@@ -356,50 +340,46 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     // A measurement is a frame input, as the measured sizes are: only a moved value is a write.
     let layoutWrites = scrollExtentWrites { measuredComponents[$0]?.scroll }
     let movedLayoutIDs = layoutWrites.filter { floats[$0.key]?.bitPattern != $0.value.bitPattern }
-    if loadLayoutFloats(layoutWrites) {
+    if loadLayoutFloats(layoutWrites), !movedLayoutIDs.isEmpty {
       invalidateResolution(writing: movedLayoutIDs.keys)
     }
     if advanceScrollSettles(to: timeSeconds) {
       invalidateResolution()
     }
-    if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock),
-      let cached = staticSnapshotCache, cached.measuredComponents == measuredComponents
+    if let reused = reusableSnapshot(
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
     {
-      return cached.snapshot
-    }
-    if let accepted = acceptedFrame,
-      resolvesAgain(
-        accepted, timeSeconds: timeSeconds, wallClock: wallClock,
-        measuredComponents: measuredComponents)
-    {
-      return accepted.snapshot
+      return reused
     }
     // A frame resolves on a candidate copy, so a throw leaves the session as it was.
     let candidate = NativeSwiftDocumentSession(copying: self)
     let frame = try candidate.acceptableFrame(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
     publish(frame, of: candidate)
-    if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
-      staticSnapshotCache = StaticSnapshotCache(
-        measuredComponents: measuredComponents, snapshot: frame.snapshot)
-    }
     return frame.snapshot
   }
 
-  /// Whether a snapshot would resolve `accepted` again: a refinement at its instant and clock
-  /// giving every binding the size it had, with nothing changed since the frame ended.
-  private func resolvesAgain(
-    _ accepted: AcceptedFrame, timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+  /// The accepted frame's snapshot when nothing a frame reads changed since it and a snapshot at
+  /// these inputs would show it again: a refinement at its instant and clock giving every binding
+  /// the size it had, or a still document at the same measurements, which a host may ask for
+  /// again without re-resolving the whole tree.
+  private func reusableSnapshot(
+    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize]
-  ) -> Bool {
-    guard accepted.timeSeconds == timeSeconds, accepted.wallClock == wallClock else { return false }
+  ) -> NativeSwiftDocumentSnapshot? {
+    guard let accepted = acceptedFrame, accepted.isCurrent else { return nil }
 
-    let keepsEverySize = document.componentValues.allSatisfy { binding in
-      Self.measuredSize(of: binding, in: measuredComponents)?.bitPattern
-        == Self.measuredSize(of: binding, in: accepted.measuredComponents)?.bitPattern
-    }
-    return keepsEverySize && valueIDsWrittenSinceAcceptedFrame.isEmpty
-      && walk.holdsTheSame(as: accepted.end)
+    let showsItAgain =
+      if accepted.timeSeconds == timeSeconds, accepted.wallClock == wallClock {
+        document.componentValues.allSatisfy { binding in
+          Self.measuredSize(of: binding, in: measuredComponents)?.bitPattern
+            == Self.measuredSize(of: binding, in: accepted.measuredComponents)?.bitPattern
+        }
+      } else {
+        accepted.isStill && measuredComponents == accepted.measuredComponents
+          && canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+      }
+    return showsItAgain ? accepted.snapshot : nil
   }
 
   /// This session's frame at `timeSeconds`, resolved, with its impulses, effects and snapshot.
@@ -421,7 +401,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       timeSeconds: timeSeconds, wallClock: wallClock, start: frame.start, end: walk,
       measuredComponents: measuredComponents, publishedComponentValues: publishedComponentValues,
       particleValues: particleVariableValues(), impulsePhases: impulsePhases, effects: effects,
-      snapshot: snapshot)
+      snapshot: snapshot,
+      isStill: canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock))
   }
 
   /// The public snapshot of the frame resolved at `timeSeconds`.

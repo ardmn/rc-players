@@ -22,6 +22,20 @@ extension NativeSwiftDocumentSession {
     /// The frame's run action and frame effects; nil for a repeat of the instant before it.
     let effects: [NativeSwiftEvent]?
     let snapshot: NativeSwiftDocumentSnapshot
+    /// Whether nothing in the frame moves with the clock, so a snapshot at another instant at the
+    /// same measurements shows it again.
+    let isStill: Bool
+    /// Whether nothing a frame reads changed since this frame: only then may a snapshot reuse it.
+    private(set) var isCurrent = true
+    /// The ids a host wrote since this frame, whatever the values: a repeat of its instant replays
+    /// them onto `start`.
+    private(set) var valueIDsWrittenSince: Set<Int> = []
+
+    /// Records a change since this frame that wrote `valueIDs`.
+    mutating func recordChange(writing valueIDs: some Sequence<Int> = EmptyCollection()) {
+      isCurrent = false
+      valueIDsWrittenSince.formUnion(valueIDs)
+    }
   }
 
   /// A frame `resolveFrame` walked.
@@ -58,7 +72,7 @@ extension NativeSwiftDocumentSession {
   /// What a walk reads and writes besides the clock and the measured sizes: the value tables, who
   /// owns each value, the host's inputs and the settling scrolls. Copy-on-write tables, so keeping
   /// it costs a table copy only once the session writes.
-  struct WalkState: Equatable {
+  struct WalkState {
     var tables: ValueTables
     /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
     /// Written only through `overrideText(textID:text:)`.
@@ -89,24 +103,6 @@ extension NativeSwiftDocumentSession {
     var requestedTheme = NativeSwiftTheme.unspecified
     /// The scrolls settling after a release.
     var scrollSettles = NativeSwiftSettlingScrolls()
-
-    /// Whether this state holds what `other` holds, texts code unit for code unit. O(1) for
-    /// tables sharing storage, O(n) for texts.
-    func holdsTheSame(as other: WalkState) -> Bool {
-      // Swift's `==` equates canonically equivalent texts; a host's write keeps its code units.
-      self == other
-        && Self.sameTables(
-          tables.texts, other.tables.texts, same: NativeSwiftKotlinEquality.sameCodeUnits)
-        && Self.sameTables(
-          textOverrides, other.textOverrides, same: NativeSwiftKotlinEquality.sameCodeUnits)
-    }
-
-    /// Whether `table` and `other` hold the same ids with values `same` equates.
-    static func sameTables<Value>(
-      _ table: [Int: Value], _ other: [Int: Value], same: (Value?, Value?) -> Bool
-    ) -> Bool {
-      table.count == other.count && table.allSatisfy { same($0.value, other[$0.key]) }
-    }
 
     /// What this state holds at `valueID`.
     func slice(at valueID: Int) -> Slice {
