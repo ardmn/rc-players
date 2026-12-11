@@ -23,7 +23,7 @@ extension NativeSwiftDocumentSession {
     let layoutWrites = scrollExtentWrites { measured[$0] }
     guard !layoutWrites.isEmpty else { return false }
 
-    writeAsHost(.scroll(settles: state.walk.scrollSettles, positions: layoutWrites))
+    writeAsHost(.layoutFloats(layoutWrites))
     return true
   }
 
