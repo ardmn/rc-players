@@ -69,10 +69,10 @@ extension NativeSwiftDocumentSession {
     else { return false }
 
     // A release ends the scroll's earlier settle even when it starts none, as `touchDown` would.
-    state.walk.scrollSettles.end(of: touchExpression.positionID)
+    var endedSettles = state.walk.scrollSettles
+    endedSettles.end(of: touchExpression.positionID)
     let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
-    // The settle ended above, so this write leaves the frame stale only when a position moved.
-    writeAsHost(.scroll(settles: state.walk.scrollSettles, positions: layoutWrites))
+    writeAsHost(.scroll(settles: endedSettles, positions: layoutWrites))
     // The release reads variables, not animations: advancing those here would run them twice. Its
     // walk is undone, so a counter steps only in frames.
     let releasedValues = try transaction(.always) {

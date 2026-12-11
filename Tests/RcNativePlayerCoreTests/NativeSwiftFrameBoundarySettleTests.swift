@@ -89,11 +89,7 @@ extension NativeSwiftFrameBoundaryTests {
     }
 
     #expect(!startsASettle)
-    withKnownIssue(
-      "A release that ends a settle and starts none keeps requesting frames; pre-existing, tracked separately"
-    ) {
-      #expect(requestsFrames == Self.framesAfterTheSecondReleaseSeconds.map { _ in false })
-    }
+    #expect(requestsFrames == Self.framesAfterTheSecondReleaseSeconds.map { _ in false })
   }
 
   // MARK: A release that starts a settle at the accepted instant
