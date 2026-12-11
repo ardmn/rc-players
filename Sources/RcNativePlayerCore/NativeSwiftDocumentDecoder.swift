@@ -1453,11 +1453,9 @@ enum NativeSwiftDocumentDecoder {
           ParsedDrawCommand(kind: NativeSwiftDrawKind.oval, words: words, paint: paint))
       case NativeSwiftWireOpcode.modifierClipRect:  // Clip to the component's bounds
         // No payload. The reference clips to the component's laid-out width and height at paint
-        // time, taking them from layout rather than the wire, so all this has to record is that the
-        // component clips at all.
-        let node = try currentNode(stack, input: input)
-        node.clipsToBounds = true
-        node.orderedModifiers.append(.clipRect)
+        // time, taking them from layout rather than the wire, so all this has to record is where
+        // in the chain the component clips.
+        try currentNode(stack, input: input).orderedModifiers.append(.clipRect)
       case NativeSwiftWireOpcode.modifierGraphicsLayer:  // Graphics layer
         // INT length, then that many [INT tag, value] pairs. The tag's low 10 bits are the
         // attribute id and bits 10-11 its data type: 1 is a float, anything else an int.
@@ -1475,11 +1473,10 @@ enum NativeSwiftDocumentDecoder {
         }
       case NativeSwiftWireOpcode.modifierRoundedClipRect:  // Rounded clip rectangle
         let node = try currentNode(stack, input: input)
-        node.cornerRadiusWords = try (0..<4).map { _ in
-          try input.word(
-            NativeSwiftWireField.cornerRadius)
+        let radiusWords = try (0..<4).map { _ in
+          try input.word(NativeSwiftWireField.cornerRadius)
         }
-        node.orderedModifiers.append(.roundedClip(node.cornerRadiusWords))
+        node.orderedModifiers.append(.roundedClip(radiusWords))
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try currentNode(stack, input: input)
         node.isClickable = true
@@ -3479,13 +3476,6 @@ final class ParsedNode {
   fileprivate(set) var maximumWidthWord: UInt32 = nativeSwiftNegativeOneWord
   fileprivate(set) var minimumHeightWord: UInt32 = 0
   fileprivate(set) var maximumHeightWord: UInt32 = nativeSwiftNegativeOneWord
-  // Four words rather than one: a rounded clip states a radius per corner, and the maximum of four
-  // references is not itself a word, so the reduction has to wait until they resolve.
-  fileprivate(set) var cornerRadiusWords: [UInt32] = []
-  /// Set by MODIFIER_CLIP_RECT, which clips a component to its own laid-out bounds and carries no
-  /// payload to say so. Separate from `cornerRadiusWords` because a square clip is not a zero-radius
-  /// rounded clip: the rounded modifier states radii, this one states nothing at all.
-  fileprivate(set) var clipsToBounds = false
   fileprivate(set) var graphicsLayer: [Int: Float] = [:]
   fileprivate(set) var offsetXWord: UInt32?
   fileprivate(set) var offsetYWord: UInt32?

@@ -659,7 +659,8 @@ enum ParsedChainModifier: Equatable {
   case padding(ParsedInsetWords)
   case width, height, background, border
   case clipRect
-  /// A rounded clip with its four corner radius words.
+  /// A rounded clip with its four corner radius words: the maximum of four references is not
+  /// itself a word, so the reduction waits until they resolve.
   case roundedClip([UInt32])
 }
 
@@ -687,10 +688,13 @@ extension ParsedNode {
       return true
     }
     if orderedModifiers.contains(where: { modifier in
-      guard case .padding(let words) = modifier else { return false }
-
-      return matches(words.left) || matches(words.top) || matches(words.right)
-        || matches(words.bottom)
+      switch modifier {
+      case .padding(let words):
+        return matches(words.left) || matches(words.top) || matches(words.right)
+          || matches(words.bottom)
+      case .roundedClip(let radiusWords): return radiusWords.contains(where: matches)
+      case .width, .height, .background, .border, .clipRect: return false
+      }
     }) {
       return true
     }
@@ -699,7 +703,6 @@ extension ParsedNode {
     {
       return true
     }
-    if cornerRadiusWords.contains(where: matches) { return true }
     if let offsetXWord, matches(offsetXWord) { return true }
     if let offsetYWord, matches(offsetYWord) { return true }
     if let zIndexWord, matches(zIndexWord) { return true }

@@ -138,10 +138,6 @@ extension NativeSwiftDocumentSession {
       node.maximumWidthWord, NativeSwiftWireField.maximumWidth, values: values)
     let maximumHeight = try resolvedFloat(
       node.maximumHeightWord, NativeSwiftWireField.maximumHeight, values: values)
-    let cornerRadii = try node.cornerRadiusWords.map {
-      try resolvedFloat($0, NativeSwiftWireField.cornerRadius, values: values)
-    }
-    let cornerRadius = cornerRadii.max() ?? 0
 
     let resolvedWidth = try resolvedDimension(
       node.widthWord, type: stateLayoutDimension(node, isWidth: true), NativeSwiftWireField.width,
@@ -194,8 +190,6 @@ extension NativeSwiftDocumentSession {
       minimumHeight: try resolvedFloat(
         node.minimumHeightWord, NativeSwiftWireField.minimumHeight, values: values),
       maximumHeight: maximumHeight > 1_000_000 ? -1 : maximumHeight,
-      cornerRadius: cornerRadius,
-      clipsToBounds: node.clipsToBounds,
       graphicsLayer: node.graphicsLayer.isEmpty
         ? nil
         : NativeSwiftGraphicsLayerSnapshot(

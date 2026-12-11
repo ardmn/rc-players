@@ -463,8 +463,6 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public let maximumWidth: Float
   public let minimumHeight: Float
   public let maximumHeight: Float
-  public let cornerRadius: Float
-  public let clipsToBounds: Bool
   public let graphicsLayer: NativeSwiftGraphicsLayerSnapshot?
   public let offsetX: Float
   public let offsetY: Float
@@ -1153,4 +1151,16 @@ public struct NativeSwiftCustomPropertySnapshot: Sendable {
   public let floatValue: Float
   public let integerValue: Int
   public let textValue: String?
+}
+
+extension NativeSwiftNodeSnapshot {
+  /// The last rounded clip's largest corner radius, or 0. Kept for source compatibility: the
+  /// clips, in chain order, are `modifierInsets.clips`.
+  public var cornerRadius: Float {
+    modifierInsets.clips.last(where: { $0.cornerRadius > 0 })?.cornerRadius ?? 0
+  }
+
+  /// Whether the component has a clip with square corners. Kept for source compatibility: the
+  /// clips, in chain order, are `modifierInsets.clips`.
+  public var clipsToBounds: Bool { modifierInsets.clips.contains { $0.cornerRadius == 0 } }
 }
