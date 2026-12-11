@@ -1133,7 +1133,7 @@ public fun RcDocument.composeSupportReport(
 }
 
 /** Flattens the linked tree in pre-order so checks can inspect expanded operations. */
-private fun flattenLinkedOperations(linked: RcLinkedDocument): List<RcOperation> = buildList {
+internal fun flattenLinkedOperations(linked: RcLinkedDocument): List<RcOperation> = buildList {
   fun visit(node: RcLinkedNode) {
     add(node.operation())
     if (node is RcLinkedNode.Container) node.children.forEach(::visit)
