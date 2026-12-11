@@ -529,7 +529,6 @@ import Testing
   static let fontSizeID = 767
   static let labelTextID = 768
   static let labelID = 769
-  static let labelColor: UInt32 = 0xFF00_0000
   /// The label's font size, and the size 0 that refuses a frame.
   static let goodFontSize: Float = 12
   static let refusingFontSize: Float = 0
@@ -548,7 +547,7 @@ import Testing
       document.root { root in
         build(root)
         root.textLayout(
-          id: labelID, textID: labelTextID, color: labelColor,
+          id: labelID, textID: labelTextID, color: ResolutionTestDocument.opaqueBlack,
           sizeWord: Writer.nanReference(fontSizeID))
       }
     }
@@ -638,7 +637,7 @@ import Testing
       }
       root.box(componentID: scrollBoxID) { $0.scrollSettlingOnEvenNotches() }
       root.textLayout(
-        id: labelID, textID: labelTextID, color: labelColor,
+        id: labelID, textID: labelTextID, color: ResolutionTestDocument.opaqueBlack,
         sizeWord: Writer.nanReference(fontSizeID))
     }
   }

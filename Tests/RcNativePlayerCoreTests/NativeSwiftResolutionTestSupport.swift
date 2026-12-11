@@ -16,6 +16,8 @@ enum ResolutionTestDocument {
   static let noLayoutAnimation = -1
   /// The box `Writer.clickableBox` writes when a test names no other.
   static let clickBoxID = 3
+  /// Opaque black as ARGB: the colour of any text or host colour whose value no test checks.
+  static let opaqueBlack: UInt32 = 0xFF00_0000
 
   /// The bytes of a document: a `side` x `side` header, then what `build` writes.
   static func data(side: Int = side, _ build: (Writer) -> Void) -> Data {

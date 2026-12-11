@@ -44,7 +44,6 @@ enum FrameBoundaryMatrix {
   static let hostFloatWritten: Float = 7
   static let hostIntegerAtLoad = 3
   static let hostIntegerWritten = 7
-  static let hostColorAtLoad: UInt32 = 0xFF00_0000
   static let hostColorWritten: UInt32 = 0xFF00_FF00
   /// `dispatchEvent`'s type, metadata and payload: an event no document here handles.
   static let unhandledEventType = 5
@@ -375,7 +374,8 @@ enum FrameBoundaryMatrix {
         }
         if refusable {
           root.textLayout(
-            id: Boundary.labelID, textID: Boundary.labelTextID, color: Boundary.labelColor,
+            id: Boundary.labelID, textID: Boundary.labelTextID,
+            color: ResolutionTestDocument.opaqueBlack,
             sizeWord: Writer.nanReference(Boundary.fontSizeID))
         }
       }
@@ -393,7 +393,7 @@ enum FrameBoundaryMatrix {
     document.namedVariable(
       id: hostTextID, type: NativeSwiftNamedVariableType.string, name: hostTextName)
     document.textLength(hostTextLengthID, of: hostTextID)
-    document.colorConstant(hostColorID, hostColorAtLoad)
+    document.colorConstant(hostColorID, ResolutionTestDocument.opaqueBlack)
     document.namedVariable(
       id: hostColorID, type: NativeSwiftNamedVariableType.color, name: hostColorName)
   }

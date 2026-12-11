@@ -52,7 +52,6 @@ enum PaintReplayMatrix {
   static let goodFontSize: Float = 12
   static let failingFontSize: Float = 0
   static let anyText = "t"
-  static let opaqueBlack: UInt32 = 0xFF00_0000
   /// The scroll box's position at rest: nothing drags it.
   static let scrollPositionAtRest: Float = 0
 
@@ -138,7 +137,8 @@ enum PaintReplayMatrix {
           }
           if throwingText {
             root.textLayout(
-              id: throwingTextComponentID, textID: throwingTextID, color: opaqueBlack,
+              id: throwingTextComponentID, textID: throwingTextID,
+              color: ResolutionTestDocument.opaqueBlack,
               sizeWord: Writer.nanReference(fontSizeID))
           }
         })

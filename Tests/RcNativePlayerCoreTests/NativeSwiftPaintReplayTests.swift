@@ -278,9 +278,8 @@ import Testing
   static let goodFontSize: Float = 12
   static let failingFontSize: Float = 0
   static let soundBytes = Data([1, 2, 3])
-  /// Any text, drawn in any opaque colour.
+  /// Any text.
   static let anyText = "hello"
-  static let opaqueBlack: UInt32 = 0xFF00_0000
   static let firstFrameSeconds = 0.0
   static let failingFrameSeconds = 1.0
 
@@ -298,7 +297,7 @@ import Testing
         actions.u8(NativeSwiftWireOpcode.playSound).int(soundID)
       }
       root.textLayout(
-        id: textComponentID, textID: textID, color: opaqueBlack,
+        id: textComponentID, textID: textID, color: ResolutionTestDocument.opaqueBlack,
         sizeWord: Writer.nanReference(fontSizeID))
     }
   }
@@ -360,7 +359,7 @@ import Testing
     document.root { root in
       root.drawRect(widthFrom: failingTweenID)
       root.textLayout(
-        id: textComponentID, textID: textID, color: opaqueBlack,
+        id: textComponentID, textID: textID, color: ResolutionTestDocument.opaqueBlack,
         sizeWord: Writer.nanReference(fontSizeID))
     }
   }
