@@ -74,7 +74,7 @@ extension NativeSwiftDocumentSession {
     for handler in document.eventHandlers where handler.type == type && handler.filter == metadata {
       var wroteData = false
       for (id, value) in zip(handler.dataIDs, data) where id != 0 && value.isFinite {
-        invalidateResolution()
+        invalidateResolution(writing: [id])
         overrideFloat(id, value)
         wroteData = true
       }
@@ -97,7 +97,7 @@ extension NativeSwiftDocumentSession {
   func execute(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
     // A sequence can mutate state before a later expression fails. Invalidate before executing the
     // first action so an error cannot leave a stale static snapshot cached over that mutation.
-    invalidateResolution()
+    invalidateResolution(writing: actions.compactMap { $0.output?.valueID })
     return try run(actions)
   }
 

@@ -38,6 +38,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var publishedComponentValues: [Float?]
   /// The frame the host shows; only `publish` sets it.
   var acceptedFrame: AcceptedFrame?
+  /// The ids a host wrote since `acceptedFrame`, whatever the values: a repeat of its instant
+  /// replays them onto the frame's start.
+  var valueIDsWrittenSinceAcceptedFrame: Set<Int> = []
   /// Each `PaintData` step's paint as the frame's paint walk fixed it (AndroidX `mOutArray`).
   var framePaints: [Result<ParsedPaint, any Error>?]
   /// Each draw step's command as the frame's paint walk resolved it at its wire position.
@@ -224,6 +227,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     resolvedFrameTime = other.resolvedFrameTime
     publishedComponentValues = other.publishedComponentValues
     acceptedFrame = other.acceptedFrame
+    valueIDsWrittenSinceAcceptedFrame = other.valueIDsWrittenSinceAcceptedFrame
     framePaints = other.framePaints
     frameDraws = other.frameDraws
     floatAnimationRuntimes = other.floatAnimationRuntimes
@@ -245,6 +249,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private func publish(_ frame: AcceptedFrame, of candidate: NativeSwiftDocumentSession) {
     takeState(of: candidate)
     acceptedFrame = frame
+    valueIDsWrittenSinceAcceptedFrame = []
     if let effects = frame.effects { pendingFrameEffects = effects }
   }
 
@@ -348,8 +353,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> NativeSwiftDocumentSnapshot {
     stateLock.lock()
     defer { stateLock.unlock() }
-    if loadLayoutFloats(scrollExtentWrites { measuredComponents[$0]?.scroll }) {
-      invalidateResolution()
+    // A measurement is a frame input, as the measured sizes are: only a moved value is a write.
+    let layoutWrites = scrollExtentWrites { measuredComponents[$0]?.scroll }
+    let movedLayoutIDs = layoutWrites.filter { floats[$0.key]?.bitPattern != $0.value.bitPattern }
+    if loadLayoutFloats(layoutWrites) {
+      invalidateResolution(writing: movedLayoutIDs.keys)
     }
     if advanceScrollSettles(to: timeSeconds) {
       invalidateResolution()
@@ -390,7 +398,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       Self.measuredSize(of: binding, in: measuredComponents)?.bitPattern
         == Self.measuredSize(of: binding, in: accepted.measuredComponents)?.bitPattern
     }
-    return keepsEverySize && walk.holdsTheSame(as: accepted.end)
+    return keepsEverySize && valueIDsWrittenSinceAcceptedFrame.isEmpty
+      && walk.holdsTheSame(as: accepted.end)
   }
 
   /// This session's frame at `timeSeconds`, resolved, with its impulses, effects and snapshot.

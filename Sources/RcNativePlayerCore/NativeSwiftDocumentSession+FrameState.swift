@@ -155,66 +155,15 @@ extension NativeSwiftDocumentSession {
       let records: [Bool]
     }
 
-    /// This state with what changed from `end` to `current`: a frame's start with the host's
-    /// changes since the frame ended, per id in the tables and sets.
-    func replaying(changesFrom end: WalkState, to current: WalkState) -> WalkState {
-      // Nothing changed since the frame ended, as for most refinements: no per-field replay.
-      guard !current.holdsTheSame(as: end) else { return self }
-      func replayed<T: Equatable>(_ path: KeyPath<WalkState, T>) -> T {
-        current[keyPath: path] == end[keyPath: path] ? self[keyPath: path] : current[keyPath: path]
-      }
-      func replayed<Value>(
-        _ path: KeyPath<WalkState, [Int: Value]>, same: (Value?, Value?) -> Bool
-      ) -> [Int: Value] {
-        let (endValues, currentValues) = (end[keyPath: path], current[keyPath: path])
-        guard !Self.sameTables(currentValues, endValues, same: same) else {
-          return self[keyPath: path]
-        }
-        var values = self[keyPath: path]
-        for (valueID, value) in currentValues where !same(endValues[valueID], value) {
-          values[valueID] = value
-        }
-        for valueID in endValues.keys where currentValues[valueID] == nil {
-          values.removeValue(forKey: valueID)
-        }
-        return values
-      }
-      func replayed<Value: Equatable>(_ path: KeyPath<WalkState, [Int: Value]>) -> [Int: Value] {
-        // Equal tables sharing storage compare in O(1).
-        guard current[keyPath: path] != end[keyPath: path] else { return self[keyPath: path] }
-        return replayed(path, same: ==)
-      }
-      // Swift's `==` equates canonically equivalent texts; a host's write keeps its code units.
-      func replayedTexts(_ path: KeyPath<WalkState, [Int: String]>) -> [Int: String] {
-        replayed(path, same: NativeSwiftKotlinEquality.sameCodeUnits)
-      }
-      func replayed(_ path: KeyPath<WalkState, Set<Int>>) -> Set<Int> {
-        let (endIDs, currentIDs) = (end[keyPath: path], current[keyPath: path])
-        guard currentIDs != endIDs else { return self[keyPath: path] }
-        return self[keyPath: path].subtracting(endIDs.subtracting(currentIDs))
-          .union(currentIDs.subtracting(endIDs))
-      }
-      var state = self
-      state.tables.floats = replayed(\.tables.floats)
-      state.tables.integers = replayed(\.tables.integers)
-      state.tables.colors = replayed(\.tables.colors)
-      state.tables.texts = replayedTexts(\.tables.texts)
-      state.tables.matrices = replayed(\.tables.matrices)
-      state.textOverrides = replayedTexts(\.textOverrides)
-      state.textIDsWrittenSinceFrameStart = replayed(\.textIDsWrittenSinceFrameStart)
-      state.overriddenFloats = replayed(\.overriddenFloats)
-      state.overriddenIntegers = replayed(\.overriddenIntegers)
-      state.claimedSystemIDs = replayed(\.claimedSystemIDs)
-      state.writtenFloatIDs = replayed(\.writtenFloatIDs)
-      state.writtenIntegerAndTextIDs = replayed(\.writtenIntegerAndTextIDs)
-      state.hostTextIDs = replayed(\.hostTextIDs)
-      state.hostSetColors = replayed(\.hostSetColors)
-      state.longOverrides = replayed(\.longOverrides)
-      state.floatArrayOverrides = replayed(\.floatArrayOverrides)
-      state.hostDensity = replayed(\.hostDensity)
-      state.hostFontScale = replayed(\.hostFontScale)
-      state.requestedTheme = replayed(\.requestedTheme)
-      state.scrollSettles = replayed(\.scrollSettles)
+    /// `start` with what this state holds at `valueIDs` and in the host's settings: a frame's
+    /// start with the host's writes since the frame, an equal value counting like any other.
+    func replaying(_ valueIDs: Set<Int>, onto start: WalkState) -> WalkState {
+      var state = start
+      for valueID in valueIDs { state.store(slice(at: valueID), at: valueID) }
+      state.hostDensity = hostDensity
+      state.hostFontScale = hostFontScale
+      state.requestedTheme = requestedTheme
+      state.scrollSettles = scrollSettles
       return state
     }
   }

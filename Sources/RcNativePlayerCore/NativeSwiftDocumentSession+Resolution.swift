@@ -33,7 +33,7 @@ extension NativeSwiftDocumentSession {
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     resolvedFrameTime = nil
     if let repeated {
-      let replayed = repeated.start.replaying(changesFrom: repeated.end, to: walk)
+      let replayed = walk.replaying(valueIDsWrittenSinceAcceptedFrame, onto: repeated.start)
       restore(replayed, keepingParticles: repeated.particleValues)
     }
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
@@ -207,7 +207,9 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Called after any write the steps read (host, action, theme, density): both caches are stale.
-  func invalidateResolution() {
+  /// `valueIDs` are the ids written, which a repeat of the accepted frame's instant replays.
+  func invalidateResolution(writing valueIDs: some Sequence<Int> = EmptyCollection()) {
+    valueIDsWrittenSinceAcceptedFrame.formUnion(valueIDs)
     staticSnapshotCache = nil
     resolvedFrameTime = nil
   }

@@ -29,8 +29,9 @@ extension NativeSwiftDocumentSession {
   public func publishScrollLayout(_ measured: [Int: NativeSwiftScrollMeasurement]) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard loadLayoutFloats(scrollExtentWrites { measured[$0] }) else { return false }
-    invalidateResolution()
+    let layoutWrites = scrollExtentWrites { measured[$0] }
+    guard loadLayoutFloats(layoutWrites) else { return false }
+    invalidateResolution(writing: layoutWrites.keys)
     return true
   }
 
@@ -49,7 +50,7 @@ extension NativeSwiftDocumentSession {
     else { return nil }
 
     writeFloatViews(variableID: positionID, value: caughtPosition)
-    invalidateResolution()
+    invalidateResolution(writing: [positionID])
     return caughtPosition
   }
 
@@ -78,7 +79,7 @@ extension NativeSwiftDocumentSession {
     // A release ends the scroll's earlier settle even when it starts none, as `touchDown` would.
     scrollSettles.end(of: touchExpression.positionID)
     let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
-    if loadLayoutFloats(layoutWrites) { invalidateResolution() }
+    if loadLayoutFloats(layoutWrites) { invalidateResolution(writing: layoutWrites.keys) }
     // The release reads variables, not animations: advancing those here would run them twice. It
     // walks a copy, so a counter steps only in frames.
     let walk = NativeSwiftDocumentSession(copying: self)

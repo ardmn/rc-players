@@ -63,15 +63,7 @@ enum ParsedResolutionStep {
       case .color, .text: body(constant.valueID, false)
       }
     case .runAction(_, let actions):
-      for action in actions {
-        switch action {
-        case .integerExpression(let targetID, _), .floatExpression(let targetID, _),
-          .integerValue(let targetID, _), .floatValue(let targetID, _):
-          body(targetID, true)
-        case .textValue(let targetID, _): body(targetID, false)
-        case .named, .hostAction, .hostMetadataAction, .haptic, .playSound: break
-        }
-      }
+      for output in actions.lazy.compactMap(\.output) { body(output.valueID, output.isNumeric) }
     // Their results are the frame's `framePaints` and `frameDraws`, not values.
     case .paintData, .draw: break
     }
@@ -466,6 +458,17 @@ enum ParsedAction {
 }
 
 extension ParsedAction {
+  /// The value id running this action writes, and whether a number; nil for an effect.
+  var output: (valueID: Int, isNumeric: Bool)? {
+    switch self {
+    case .integerExpression(let targetID, _), .floatExpression(let targetID, _),
+      .integerValue(let targetID, _), .floatValue(let targetID, _):
+      (targetID, true)
+    case .textValue(let targetID, _): (targetID, false)
+    case .named, .hostAction, .hostMetadataAction, .haptic, .playSound: nil
+    }
+  }
+
   /// A visitor over the value ids running this action reads. An expression action evaluates the
   /// expression at its id, so it reads after that id's writer.
   func forEachInputID(_ body: (Int) -> Void) {

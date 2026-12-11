@@ -108,7 +108,7 @@ extension NativeSwiftDocumentSession {
     case .floatArray(let array):
       floatArrayOverrides[variableID] = array
     }
-    invalidateResolution()
+    invalidateResolution(writing: [variableID])
     return true
   }
 
@@ -127,7 +127,7 @@ extension NativeSwiftDocumentSession {
     guard value.isFinite else { return false }
     setFloat(id, value)
     writtenFloatIDs.insert(id)
-    invalidateResolution()
+    invalidateResolution(writing: [id])
     return true
   }
 
@@ -200,7 +200,7 @@ extension NativeSwiftDocumentSession {
     default:
       return false
     }
-    invalidateResolution()
+    invalidateResolution(writing: [variableID])
     return true
   }
 
@@ -227,7 +227,7 @@ extension NativeSwiftDocumentSession {
     else { return false }
     setText(property.valueBits, Self.nativeHostString(value))
     hostTextIDs.insert(property.valueBits)
-    invalidateResolution()
+    invalidateResolution(writing: [property.valueBits])
     return true
   }
 
@@ -243,7 +243,7 @@ extension NativeSwiftDocumentSession {
     else { return false }
     setFloat(targetID, value)
     writtenFloatIDs.insert(targetID)
-    invalidateResolution()
+    invalidateResolution(writing: [targetID])
     return true
   }
 }
