@@ -59,6 +59,38 @@ import Testing
     #expect(try Self.animated(session, at: halfway + duration) == 0)
   }
 
+  /// Design rule (d): a frame whose animated target is not finite keeps the animated value as it
+  /// was, so the next finite target tweens from that value: 100 to 50, halfway at 75.
+  @Test func aTweenAfterATargetThatIsNotFiniteStartsFromTheValueBeforeIt() throws {
+    let divisorName = "divisor"
+    let (numerator, duration): (Float, Double) = (100, 1)
+    let (zeroDivisor, halvingDivisor): (Float, Float) = (0, 2)
+    let linearTween = [
+      Writer.literal(Float(duration)), Int(NativeSwiftFloatEasingType.cubicLinear.rawValue),
+    ]
+    let session = try NativeSwiftDocumentSession.open(
+      data: ResolutionTestDocument.data { document in
+        document.floatConstant(Self.sourceID, 1)
+        document.namedVariable(
+          id: Self.sourceID, type: NativeSwiftNamedVariableType.float, name: divisorName)
+        document.animatedFloat(
+          Self.animatedID, [.literal(numerator), .variable(Self.sourceID), .divide],
+          animation: linearTween)
+        document.root { $0.drawRect(widthFrom: Self.animatedID) }
+      })
+    _ = try Self.animated(session, at: 0)
+    #expect(session.setFloat(zeroDivisor, for: divisorName))
+    _ = try Self.animated(session, at: duration)
+    #expect(session.setFloat(halvingDivisor, for: divisorName))
+    let retargetTime = 2 * duration
+
+    _ = try Self.animated(session, at: retargetTime)
+    let halfway = try #require(try Self.animated(session, at: retargetTime + duration / 2))
+
+    let expected = (numerator + numerator / halvingDivisor) / 2
+    #expect(abs(halfway - expected) <= Self.tolerance, "\(halfway)")
+  }
+
   /// `remote-m3`'s selection-control spring, from `RcFloatExpressionRuntimeTest`: stiffness 1400,
   /// critical damping, stop threshold 0.001.
   static let spring: [Int] = {

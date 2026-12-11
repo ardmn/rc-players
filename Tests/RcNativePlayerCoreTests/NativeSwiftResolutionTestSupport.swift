@@ -169,14 +169,18 @@ extension Writer {
       .int(componentID).int(valueID)
   }
 
-  /// An animated float expression at `valueID` of the one word `value`: the animation words' count
-  /// goes in the high half, the value word's in the low (`FloatExpression.java:358-359`).
+  /// An animated float expression at `valueID` of the one word `value`.
   func animatedFloat(_ valueID: Int, _ value: FloatWord, animation: [Int]) {
-    let valueWords = 1
+    animatedFloat(valueID, [value], animation: animation)
+  }
+
+  /// An animated float expression at `valueID` of `words`: the animation words' count goes in the
+  /// high half, the value words' in the low (`FloatExpression.java:358-359`).
+  func animatedFloat(_ valueID: Int, _ words: [FloatWord], animation: [Int]) {
     let halfWordBits = 16
     u8(NativeSwiftWireOpcode.animatedFloat).int(valueID)
-      .int((animation.count << halfWordBits) | valueWords)
-      .int(value.wireWord)
+      .int((animation.count << halfWordBits) | words.count)
+    for word in words { int(word.wireWord) }
     for animationWord in animation { int(animationWord) }
   }
 
