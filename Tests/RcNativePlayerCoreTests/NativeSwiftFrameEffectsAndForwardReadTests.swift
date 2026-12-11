@@ -406,6 +406,44 @@ import Testing
     #expect(Spec.rectRightEdges(paintedRoot) == [valueAtTheFramesStart])
   }
 
+  static let rootParticleSystemID = 797
+  static let rootParticlePositionID = 798
+
+  /// `rootDrawingDocument` beside a particle whose loop moves it every frame, so each frame walks
+  /// its steps a second time.
+  static let rootDrawingDocumentBesideAMovingParticle = ResolutionTestDocument.data(
+    side: ResolutionTestDocument.largeSide
+  ) { document in
+    document.componentWidth(of: boxID, into: boxWidthID)
+    document.particles(
+      rootParticleSystemID, variableID: rootParticlePositionID, initially: [.literal(0)])
+    document.particleLoop(
+      rootParticleSystemID, restart: [.literal(0)],
+      update: [.variable(rootParticlePositionID), .literal(1), .add])
+    document.drawRect(widthFrom: rootDrawnValueID)
+    document.floatExpression(rootDrawnValueID, [.variable(boxWidthID), .literal(1), .add])
+    document.box(componentID: boxID)
+  }
+
+  /// Each frame at a new width draws the root's forward read as the frame before left it, also
+  /// when a moving particle makes the frame walk again: a root draw settles nothing.
+  @Test func aRootDrawingFrameThatWalksAgainKeepsTheForwardReadsLag() throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: Self.rootDrawingDocumentBesideAMovingParticle)
+    _ = try session.snapshot()
+    var drawn: [Float] = []
+    var reads: [Float?] = []
+
+    for (frameIndex, resizing) in Self.resizingFrames.enumerated() {
+      let frame = try session.snapshot(
+        timeSeconds: TimeInterval(frameIndex + 1), measuredComponents: resizing.measured)
+      drawn += Spec.rectRightEdges(frame.root.commands)
+      reads.append(session.currentValues().floats[Self.rootDrawnValueID])
+    }
+
+    #expect(drawn.dropFirst().map(Optional.some) == Array(reads.dropLast()))
+  }
+
   // MARK: A forward read of a time value outside canvases
 
   static let timeReaderID = 795
