@@ -692,13 +692,18 @@
       #expect(host.window.firstResponder === first.currentEditor())
     }
 
-    @Test func tabAndShiftTabMoveEditingOnAfterAStateLayoutRebuild() throws {
+    /// Edits that switch the sibling StateLayout, which rebuilds both inputs' views, each time.
+    @Test(arguments: [[""], ["", "retyped"]])
+    func tabAndShiftTabMoveEditingOnAfterStateLayoutRebuilds(edits: [String]) throws {
       let host = try AppKitTextInputHost(
         EditableTextDocument.data(
           .init(labelsHaveFixedSize: true, hasStateLayoutOnTextLength: true, hasSecondField: true)))
       let editor = try host.beginEditing()
-      editor.replaceAllText(with: "")
-      host.document.layoutSubtreeIfNeeded()
+      for edit in edits {
+        editor.replaceAllText(with: edit)
+        host.document.layoutSubtreeIfNeeded()
+        host.finishEvent()
+      }
 
       try host.pressTab()
 
@@ -709,7 +714,7 @@
       try host.pressShiftTab()
 
       let first = try #require(host.activeField)
-      #expect(first.stringValue == "")
+      #expect(first.stringValue == edits.last)
       #expect(host.window.firstResponder === first.currentEditor())
     }
 
