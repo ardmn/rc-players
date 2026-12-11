@@ -2011,7 +2011,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     // The frame view's coordinates are the window's, so it hit-tests the event location as is.
     let pressed = window.contentView?.superview?.hitTest(event.locationInWindow)
     let landsOnInput = editor.target.map { pressed?.isDescendant(of: $0) == true } ?? false
-    if !landsOnInput { endTextInput() }
+    if !landsOnInput { finishTextInput() }
   }
 
   /// What the field editor's undo manager posts after an undo or a redo.
@@ -2141,6 +2141,18 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     guard let field = textInputEditor?.field, notification.object as? NSTextField === field else {
       return
     }
+    finishTextInput()
+  }
+
+  /// Ends the edit the user leaves, admitting its text first, an input method's composition
+  /// included: AndroidX `AndroidTextInputSupport.dismiss(true)` commits the editor's text.
+  private func finishTextInput() {
+    if let fieldEditor = textInputEditor?.field.currentEditor() as? NSTextView,
+      fieldEditor.hasMarkedText()
+    {
+      fieldEditor.unmarkText()
+    }
+    admitFieldText()
     endTextInput()
   }
 
