@@ -1651,8 +1651,6 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     let labelComponentID: Int?
     /// The input's view, which hosts the field.
     weak var target: NativeMacComponentView?
-    /// The view whose label frame the field takes: the bound CoreText's, or the target itself.
-    weak var anchor: NativeMacComponentView?
     /// The label hidden under the field while editing.
     weak var label: NSTextField?
   }
@@ -1975,7 +1973,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     let field = makeTextInputField(text: input.value)
     textInputEditor = TextInputEditor(
       field: field, componentID: componentID, labelComponentID: input.labelComponentID,
-      target: target, anchor: anchor, label: label)
+      target: target, label: label)
     target.addSubview(field, positioned: .above, relativeTo: nil)
     updateTextInputLayout()
     if textInputEditor != nil, window.makeFirstResponder(field) {
@@ -2059,7 +2057,6 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     // field editor and its selection when its control never leaves that window.
     target.addSubview(editor.field, positioned: .above, relativeTo: nil)
     editor.target = target
-    editor.anchor = anchor
     editor.label = anchor.textInputLabel
     editor.label?.isHidden = true
     textInputEditor = editor
@@ -2077,13 +2074,8 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       field.font = label.font
       field.textColor = label.textColor
       field.alignment = label.alignment
-      // A hidden bound CoreText leaves the field the input's bounds; AndroidX keeps editing too.
       let textFrame = target.convert(label.frame, from: parent)
-      if !textFrame.isEmpty, let anchor = editor.anchor, anchor.isDescendant(of: target),
-        anchor.isShown
-      {
-        frame = textFrame
-      }
+      if !textFrame.isEmpty { frame = textFrame }
     }
     if field.frame != frame { field.frame = frame }
     if let active = field.currentEditor() as? NSTextView, !active.hasMarkedText(),
