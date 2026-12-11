@@ -13,8 +13,6 @@ struct ParsedStepGraph {
   let writers: [Int: [Int]]
   /// The steps reading each id in `inputIDs`, ascending.
   let readers: [Int: [Int]]
-  /// Whether each step is a `RUN_ACTION`, by position.
-  let isRunAction: [Bool]
   /// The steps, by position.
   private let steps: [ParsedResolutionStep]
 
@@ -46,11 +44,6 @@ struct ParsedStepGraph {
     }
     writers = Self.positions(of: outputIDs)
     readers = Self.positions(of: inputIDs)
-    isRunAction = steps.map {
-      guard case .runAction = $0 else { return false }
-
-      return true
-    }
     self.steps = steps
   }
 
@@ -139,7 +132,7 @@ struct ParsedStepGraph {
     var isMember = [Bool](repeating: false, count: inputIDs.count)
     var pendingSteps: [Int] = []
     func include(_ step: Int) {
-      let isCounter = isRunAction[step] && !reads.sharesACycle[step]
+      let isCounter = steps[step].isRunAction && !reads.sharesACycle[step]
       guard !reads.isCyclic[step] || isCounter, !isMember[step] else { return }
       isMember[step] = true
       pendingSteps.append(step)

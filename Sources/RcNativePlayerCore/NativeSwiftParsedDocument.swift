@@ -136,6 +136,11 @@ enum ParsedResolutionStep {
     }
   }
 
+  /// Whether the step is a `RUN_ACTION`.
+  var isRunAction: Bool {
+    if case .runAction = self { true } else { false }
+  }
+
   /// Whether the step is a canvas read: a draw or a `PaintData`.
   var isCanvasRead: Bool {
     switch self {
