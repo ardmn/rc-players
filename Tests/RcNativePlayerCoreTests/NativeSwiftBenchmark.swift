@@ -83,6 +83,8 @@ import Testing
     /// The paints the median is taken over, after the warm-up.
     let sampledPaints: Int
     let medianPaintMilliseconds: Double
+    /// The median of as many resolved frames of the same session, which a paint may not exceed.
+    let medianFrameMilliseconds: Double
   }
 
   /// No unrelated value, then counts a factor of 10 apart, so a paint whose cost grows with the
@@ -214,10 +216,19 @@ import Testing
       }
     }
 
+    // A mid-motion paint replays its frame's walk, so it costs about a frame, never more.
+    for cost in scenarios.paintCost
+    where cost.medianPaintMilliseconds > cost.medianFrameMilliseconds {
+      overBudget.append(
+        "paintCost n=\(cost.unrelatedValueCount): paint=\(cost.medianPaintMilliseconds) "
+          + "> frame=\(cost.medianFrameMilliseconds)")
+    }
+
     let report = Report(
       // 2: `scenarios.resolutionCost` added. 3: `scenarios.textReset` added.
       // 4: `budgets.textResetGrowth` added. 5: `scenarios.paintCost` added.
-      schemaVersion: 5,
+      // 6: `scenarios.paintCost` frame medians added.
+      schemaVersion: 6,
       sourceRevision: ProcessInfo.processInfo.environment["RC_SOURCE_REVISION"] ?? "unknown",
       iterations: Self.iterations,
       frames: Self.frames,
@@ -264,8 +275,8 @@ import Testing
     for cost in scenarios.paintCost {
       print(
         String(
-          format: "mid-motion paint, %d unrelated values: %.4fms/paint", cost.unrelatedValueCount,
-          cost.medianPaintMilliseconds))
+          format: "mid-motion paint, %d unrelated values: %.4fms/paint, %.4fms/frame",
+          cost.unrelatedValueCount, cost.medianPaintMilliseconds, cost.medianFrameMilliseconds))
     }
     #expect(
       report.passed,
@@ -424,8 +435,9 @@ import Testing
     }
   }
 
-  /// Per `paintCostUnrelatedValueCounts`: the median of `frames` shown-width paints of a canvas
-  /// beside that many values it does not read; O(frames x n), as a paint replays the frame.
+  /// Per `paintCostUnrelatedValueCounts`: the medians of `frames` resolved frames, then of as many
+  /// shown-width paints, of a canvas beside that many values it does not read; O(frames x n), as a
+  /// paint replays the frame.
   private static func measurePaintCost() throws -> [PaintCostReport] {
     typealias Spec = SizeAnimationPaintSpec
     return try paintCostUnrelatedValueCounts.map { unrelatedValueCount in
@@ -437,6 +449,16 @@ import Testing
           }
         },
         canvas: { $0.drawRect(widthFrom: Spec.widthID) })
+      let laidOutBox = Spec.box(width: Spec.laidOutWidth)
+      let frameMilliseconds = try (1...Self.frames).map { frame in
+        // A host write the frame reads, untimed, so each frame resolves instead of reusing the
+        // still document's snapshot.
+        frames.session.setHostDensity(1)
+        let started = ProcessInfo.processInfo.systemUptime
+        _ = try frames.session.snapshot(
+          timeSeconds: TimeInterval(frame) / Self.framesPerSecond, measuredComponents: laidOutBox)
+        return milliseconds(since: started)
+      }
       let shownBox = Spec.box(width: Spec.shownWidth)
       let paintMilliseconds = try (0..<Self.frames).map { _ in
         let started = ProcessInfo.processInfo.systemUptime
@@ -448,7 +470,8 @@ import Testing
       let timed = Array(paintMilliseconds.dropFirst(resolutionWarmUpFrames))
       return PaintCostReport(
         unrelatedValueCount: unrelatedValueCount, sampledPaints: timed.count,
-        medianPaintMilliseconds: median(timed))
+        medianPaintMilliseconds: median(timed),
+        medianFrameMilliseconds: median(Array(frameMilliseconds.dropFirst(resolutionWarmUpFrames))))
     }
   }
 

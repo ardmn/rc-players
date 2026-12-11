@@ -11,7 +11,8 @@ Three benchmark lanes cover the native Swift player across core, mobile (iOS), a
    and the per-frame text reset of a document with 100 and 1000 texts, one written by a host and
    one by a text step (`scenarios.textReset`), which fails when 1000 texts cost over 2x 100
    (`budgets.textResetGrowth`), and one mid-motion `paintCommands` of a size-animation canvas
-   beside 0, 100 and 1000 values it does not read (`scenarios.paintCost`).
+   beside 0, 100 and 1000 values it does not read (`scenarios.paintCost`), which fails when it
+   costs more than a resolved frame of the same session.
 2. **Mobile / iOS simulator (`scripts/measure-apple-players-simulator.sh` → `build/apple-player-simulator-benchmark.json`)**:
    compares CMP and native UIKit in the same Release simulator app on startup, first presentation,
    120-frame animation cadence, `UIScrollView` scroll, 12-card feed arrival, and document
