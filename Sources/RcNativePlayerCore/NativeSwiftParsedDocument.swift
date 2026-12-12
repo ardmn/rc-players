@@ -248,8 +248,7 @@ struct ParsedColorExpression {
   var floatWords: [UInt32] {
     func word(_ value: Int) -> UInt32 { UInt32(bitPattern: Int32(truncatingIfNeeded: value)) }
     switch modeAndAlpha & 0xff {
-    case NativeSwiftColorExpressionMode
-      .colorColorInterpolate...NativeSwiftColorExpressionMode.idIDInterpolate:
+    case NativeSwiftColorExpressionMode.colorColorInterpolate...NativeSwiftColorExpressionMode.idIDInterpolate:
       return [word(third)]
     case NativeSwiftColorExpressionMode.hsv, NativeSwiftColorExpressionMode.argb:
       return [word(first), word(second), word(third)]
@@ -472,8 +471,7 @@ struct ParsedDrawCommand {
     self.nanSentinelIndices = nanSentinelIndices.filter {
       words.indices.contains($0) && NativeSwiftFloatExpression.referenceID(words[$0]) == 0
     }
-    staticValues =
-      words.contains { NativeSwiftFloatExpression.referenceID($0) != nil }
+    staticValues = words.contains { NativeSwiftFloatExpression.referenceID($0) != nil }
       ? nil : words.map(Float.init(bitPattern:))
     self.paint = paint
     self.path = path

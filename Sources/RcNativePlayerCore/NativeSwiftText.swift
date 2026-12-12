@@ -1,6 +1,7 @@
 import Foundation
 
-struct ParsedTextFromFloat: Hashable, Sendable {
+struct ParsedTextFromFloat {
+  let wireOffset: Int
   let outputID: Int
   let value: UInt32
   let digitsBefore: Int
@@ -8,25 +9,29 @@ struct ParsedTextFromFloat: Hashable, Sendable {
   let flags: Int
 }
 
-struct ParsedTextMerge: Hashable, Sendable {
+struct ParsedTextMerge {
+  let wireOffset: Int
   let outputID: Int
   let leftID: Int
   let rightID: Int
 }
 
-struct ParsedTextLookupInt: Hashable, Sendable {
+struct ParsedTextLookupInt {
+  let wireOffset: Int
   let outputID: Int
   let listID: Int
   let indexID: Int
 }
 
-struct ParsedTextLookup: Hashable, Sendable {
+struct ParsedTextLookup {
+  let wireOffset: Int
   let outputID: Int
   let listID: Int
   let index: UInt32
 }
 
-struct ParsedTextTransform: Hashable, Sendable {
+struct ParsedTextTransform {
+  let wireOffset: Int
   let outputID: Int
   let textID: Int
   let start: UInt32
@@ -34,7 +39,7 @@ struct ParsedTextTransform: Hashable, Sendable {
   let operation: Int
 }
 
-enum ParsedTextOperation: Hashable, Sendable {
+enum ParsedTextOperation {
   case fromFloat(ParsedTextFromFloat)
   case merge(ParsedTextMerge)
   case lookupInt(ParsedTextLookupInt)
@@ -42,6 +47,17 @@ enum ParsedTextOperation: Hashable, Sendable {
   case transform(ParsedTextTransform)
   /// `TEXT_SUBTEXT`: a slice by UTF-16 offset, where a length of -1 means "to the end".
   case subtext(ParsedTextTransform)
+
+  /// Distinguishes wire occurrences, even when two writers have the same operands and output.
+  var wireOffset: Int {
+    switch self {
+    case .fromFloat(let conversion): conversion.wireOffset
+    case .merge(let merge): merge.wireOffset
+    case .lookupInt(let lookup): lookup.wireOffset
+    case .lookup(let lookup): lookup.wireOffset
+    case .transform(let transform), .subtext(let transform): transform.wireOffset
+    }
+  }
 
   /// The text the operation writes.
   var outputID: Int {

@@ -19,11 +19,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Current text by id; each resolution resets it to the document's plus `textOverrides`
   /// (`RcPlayerState.beginFrame`). Written only in this file: the initialisers and `writeText`.
   private(set) var texts: [Int: String]
-  /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
-  /// Written only through `overrideText(textID:text:)`.
+  /// Texts set by a write or replaced by a dirty editor producer, re-applied every resolution
+  /// (`RcPlayerState.textOverrides`).
   private(set) var textOverrides: [Int: String] = [:]
-  /// Each writer's last inputs since the user edited their shared output.
-  var editedTextProducerInputs: [Int: [ParsedTextOperation: NativeSwiftTextProducerInputs]] = [:]
+  /// By text ID and writer wire offset, each writer's last inputs since the user edited the text.
+  var editedTextProducerInputs: [Int: [Int: NativeSwiftTextProducerInputs]] = [:]
   /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
   private var textIDsWrittenSinceFrameStart: Set<Int> = []
   /// Current float value by id (`RcPlayerState.floats`), written through `storeFloat`/`setInteger`
