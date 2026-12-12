@@ -325,7 +325,7 @@ def run(output: Path, simulator: str | None) -> int:
     native = {NATIVE_ONLY: "1", PARITY_OUTPUT: str(output)}
     ok = run_step(
         "macOS: author fixtures, SwiftUI and AppKit",
-        ["swift", TEST, "--filter", PARITY_SUITE],
+        ["swift", TEST, "--filter", PARITY_SUITE],  # lint-ok: swift's own flag
         native,
     )
     if simulator:

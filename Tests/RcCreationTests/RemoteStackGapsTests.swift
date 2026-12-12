@@ -16,8 +16,8 @@ import Testing
     let declared = DeclaredLengths()
 
     var lengths = RemoteGapsFromLastShown(
-      members: members, declare: { length in declared.append(length) }
-    ) { _, _ in Self.standardSpacing }
+      members: members, declare: { length in declared.append(length) },
+      distance: { _, _ in Self.standardSpacing })
     let last = try lengths.length(after: Self.runLength - 1, to: .standard)
 
     #expect(declared.lengths.count == Self.runLength)
@@ -27,9 +27,8 @@ import Testing
   @Test func aLengthAfterAFixedMemberIsItsDistance() throws {
     let members = [RemoteStackMember(content: EmptyRemoteView(), edge: .standard)]
 
-    var lengths = RemoteGapsFromLastShown(members: members, declare: { $0 }) { _, _ in
-      Self.standardSpacing
-    }
+    var lengths = RemoteGapsFromLastShown(
+      members: members, declare: { $0 }, distance: { _, _ in Self.standardSpacing })
 
     #expect(try lengths.length(after: 0, to: .standard).constant == Float(Self.standardSpacing))
     #expect(try lengths.length(after: -1, to: .standard).constant == 0)

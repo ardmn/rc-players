@@ -138,7 +138,7 @@ var targets: [Target] = [
   // The document core's suite is its own target so it also runs on Linux.
   .testTarget(
     name: "RcNativePlayerCoreTests",
-    dependencies: ["RcNativePlayerCore", "RcNativePlayerTestDocuments"],
+    dependencies: ["RcNativePlayerCore", "RcNativePlayerTestDocuments"],  // lint-ok: target names
     resources: [.copy("Fixtures")]
   ),
   // Documents the UIKit and overlay suites both build, written once. Test-only: no product
@@ -181,8 +181,8 @@ if nativeOnly {
 }
 if coreOnly {
   let coreTargets: Set<String> = [
-    "RcNativePlayerCore", "RcNativePlayerCoreTests", "RcNativePlayerTestDocuments", "RcCreation",
-    "RcCreationTests",
+    "RcNativePlayerCore", "RcNativePlayerCoreTests", "RcCreation", "RcCreationTests",
+    "RcNativePlayerTestDocuments",  // lint-ok: target names
     "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",

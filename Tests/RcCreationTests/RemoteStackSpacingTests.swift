@@ -32,6 +32,8 @@ import Testing
   private static let side: RemoteFloat = 10
   /// Any radius: a rounded background with even corners is drawn in one box.
   private static let cornerRadius = 4.0
+  /// Any inset that is not zero: SwiftUI's edge rule depends only on whether it is.
+  private static let paddingInset: RemoteFloat = 10
 
   private var square: some RemoteView { RemoteColor.red.frame(width: Self.side, height: Self.side) }
 
@@ -206,7 +208,7 @@ import Testing
   ])
   func paddingMakesOnlyItsInsetSidesStandard(padded: RemoteEdgeSet, facesNextLine: Bool) throws {
     let stack = RemoteVStack {
-      RemoteText("Padded").padding(padded, 10)
+      RemoteText("Padded").padding(padded, Self.paddingInset)
       RemoteText("Plain")
     }
 
