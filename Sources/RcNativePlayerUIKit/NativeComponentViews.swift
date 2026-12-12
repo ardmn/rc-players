@@ -35,6 +35,9 @@
     let bindsComponentSizes: Bool
     /// Each text input's text in this frame, by input component.
     let textInputTexts: [Int: String]
+    /// How many editor drafts the session had taken when it resolved this frame; a refinement
+    /// keeps its frame's number.
+    private(set) var textEditNumber: UInt64 = 0
     /// Set only when `boundComponents` is not empty. See `refined(measuredComponents:)`.
     private(set) var sessionCopy: NativeFrameSessionCopy?
     /// The scroll layout this document was resolved with: its frame's session's, or the one a
@@ -62,6 +65,7 @@
         limits: limits, androidCompatibility: androidCompatibility)
       sessionCopy = frame.sessionCopy
       heldScrollLayout = frame.heldScrollLayout
+      textEditNumber = frame.textEditNumber
     }
 
     /// Whether refining against `measuredComponents` would change nothing: no size binding, and the
@@ -87,6 +91,7 @@
       else { return nil }
       document.sessionCopy = sessionCopy
       document.heldScrollLayout = measuredComponents.compactMapValues(\.scroll)
+      document.textEditNumber = textEditNumber
       return document
     }
 
@@ -639,6 +644,9 @@
 
     /// The text of the text input `componentID` in the frame this view shows.
     func textInputText(componentID: Int) -> String? { document.textInputTexts[componentID] }
+    /// How many editor drafts the frame this view shows includes.
+    var shownTextEditNumber: UInt64 { document.textEditNumber }
+
     var contentSizing: RemoteComposeNativePlayerContentSizing {
       didSet {
         guard contentSizing != oldValue else { return }

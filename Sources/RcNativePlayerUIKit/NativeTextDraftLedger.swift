@@ -10,6 +10,9 @@ final class NativeTextDraftLedger {
   private(set) var acceptedText = ""
   /// The newest text queued or accepted, so an unchanged field is not queued twice.
   private(set) var newestDraft = ""
+  /// How many drafts the session had taken when it accepted `acceptedText` or the field opened on
+  /// it; a frame resolved before that holds older text.
+  private(set) var acceptedEditNumber: UInt64 = 0
   /// Signalled whenever a draft is answered, for `waitUntilAnswered()`.
   private let answered = RemoteComposeNativeInputAvailability()
 
@@ -17,6 +20,18 @@ final class NativeTextDraftLedger {
   func fieldShows(documentText: String) {
     acceptedText = documentText
     newestDraft = documentText
+  }
+
+  /// The field opens on `documentText`, which includes `editNumber` drafts.
+  func fieldOpens(documentText: String, editNumber: UInt64) {
+    fieldShows(documentText: documentText)
+    acceptedEditNumber = editNumber
+  }
+
+  /// Whether a frame resolved after `frameEditNumber` drafts holds text at least as new as the
+  /// accepted text, so the field may show it.
+  func isCurrent(frameEditNumber: UInt64) -> Bool {
+    frameEditNumber >= acceptedEditNumber
   }
 
   /// Records `draft` as queued.
@@ -29,15 +44,21 @@ final class NativeTextDraftLedger {
     return true
   }
 
-  /// Records the document's answer to `draft`.
+  /// Records the document's answer to `draft`; `editNumber` is the session's draft count with an
+  /// accepted one.
   ///
   /// - Returns: Whether the field should show the document's text again: the document refused
   ///   the draft and nothing newer is queued. The draft is then no longer the newest, so the same
   ///   text typed again is queued again.
-  func record(_ admission: RemoteComposeNativeInputAdmission, to draft: String) -> Bool {
+  func record(
+    _ admission: RemoteComposeNativeInputAdmission, to draft: String, editNumber: UInt64?
+  ) -> Bool {
     unansweredCount -= 1
     answered.signal()
-    if admission == .accepted { acceptedText = draft }
+    if admission == .accepted {
+      acceptedText = draft
+      if let editNumber { acceptedEditNumber = editNumber }
+    }
     guard admission == .refused, unansweredCount == 0 else { return false }
     newestDraft = acceptedText
     return true

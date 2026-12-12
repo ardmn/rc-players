@@ -4,10 +4,13 @@ import Testing
 
 @MainActor @Suite struct NativeTextDraftLedgerTests {
   private let documentText = "document"
+  /// The session's draft count when the field opened, and after the next accepted draft.
+  private let editNumberAtOpen: UInt64 = 3
+  private var editNumberOfTheNextDraft: UInt64 { editNumberAtOpen + 1 }
 
   private func ledgerShowingDocumentText() -> NativeTextDraftLedger {
     let ledger = NativeTextDraftLedger()
-    ledger.fieldShows(documentText: documentText)
+    ledger.fieldOpens(documentText: documentText, editNumber: editNumberAtOpen)
     return ledger
   }
 
@@ -31,18 +34,39 @@ import Testing
     let ledger = ledgerShowingDocumentText()
     _ = ledger.queue("draft")
 
-    let showsDocumentText = ledger.record(.accepted, to: "draft")
+    let showsDocumentText = ledger.record(
+      .accepted, to: "draft", editNumber: editNumberOfTheNextDraft)
 
     #expect(!showsDocumentText)
     #expect(ledger.acceptedText == "draft")
     #expect(!ledger.holdsUnacceptedText("draft"))
   }
 
+  @Test func aFrameIsCurrentFromTheOpenUntilADraftIsAcceptedPastIt() {
+    let ledger = ledgerShowingDocumentText()
+
+    #expect(ledger.isCurrent(frameEditNumber: editNumberAtOpen))
+    _ = ledger.queue("draft")
+    _ = ledger.record(.accepted, to: "draft", editNumber: editNumberOfTheNextDraft)
+
+    #expect(!ledger.isCurrent(frameEditNumber: editNumberAtOpen))
+    #expect(ledger.isCurrent(frameEditNumber: editNumberOfTheNextDraft))
+  }
+
+  @Test func aRefusedDraftLeavesTheCurrentFramesAsTheyWere() {
+    let ledger = ledgerShowingDocumentText()
+    _ = ledger.queue("refused")
+
+    _ = ledger.record(.refused, to: "refused", editNumber: nil)
+
+    #expect(ledger.isCurrent(frameEditNumber: editNumberAtOpen))
+  }
+
   @Test func aRefusedLastDraftGivesWayAndCanBeQueuedAgain() {
     let ledger = ledgerShowingDocumentText()
     _ = ledger.queue("refused")
 
-    let showsDocumentText = ledger.record(.refused, to: "refused")
+    let showsDocumentText = ledger.record(.refused, to: "refused", editNumber: nil)
 
     #expect(showsDocumentText)
     #expect(ledger.acceptedText == documentText)
@@ -54,7 +78,7 @@ import Testing
     _ = ledger.queue("refused")
     _ = ledger.queue("newer")
 
-    let showsDocumentText = ledger.record(.refused, to: "refused")
+    let showsDocumentText = ledger.record(.refused, to: "refused", editNumber: nil)
 
     #expect(!showsDocumentText)
     #expect(!ledger.queue("newer"))
@@ -64,7 +88,7 @@ import Testing
     let ledger = ledgerShowingDocumentText()
     _ = ledger.queue("replaced")
 
-    #expect(!ledger.record(.deferred, to: "replaced"))
+    #expect(!ledger.record(.deferred, to: "replaced", editNumber: nil))
     #expect(ledger.acceptedText == documentText)
   }
 
@@ -88,8 +112,8 @@ import Testing
       waitReturned = true
     }
 
-    _ = ledger.record(.accepted, to: "first")
-    _ = ledger.record(.accepted, to: "second")
+    _ = ledger.record(.accepted, to: "first", editNumber: editNumberOfTheNextDraft)
+    _ = ledger.record(.accepted, to: "second", editNumber: editNumberOfTheNextDraft + 1)
 
     await waiter.value
     #expect(waitReturned)

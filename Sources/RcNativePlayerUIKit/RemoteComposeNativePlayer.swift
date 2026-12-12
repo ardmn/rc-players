@@ -320,7 +320,7 @@
       activity = .idle
       pendingFrame = nil
       deferredFrameTime = nil
-      for pending in inputs.removeAll() { pending.reply?(.deferred) }
+      for pending in inputs.removeAll() { pending.reply?(.deferred, nil) }
     }
   }
 
@@ -1300,7 +1300,7 @@
     ) async -> RemoteComposeNativeInputAdmission {
       await withCheckedContinuation {
         (continuation: CheckedContinuation<RemoteComposeNativeInputAdmission, Never>) in
-        enqueue(input, hostWrite: hostWrite) { admission in
+        enqueue(input, hostWrite: hostWrite) { admission, _ in
           continuation.resume(returning: admission)
         }
       }
@@ -1314,10 +1314,10 @@
     @discardableResult
     private func enqueue(
       _ input: NativePlayerEngine.Input, hostWrite: UInt64? = nil,
-      reply: ((RemoteComposeNativeInputAdmission) -> Void)?
+      reply: NativeInputReply?
     ) -> Bool {
       guard let presentation = openPresentation else {
-        reply?(isOpeningDocument ? .deferred : .refused)
+        reply?(isOpeningDocument ? .deferred : .refused, nil)
         return false
       }
       guard isSceneActive,
@@ -1326,10 +1326,10 @@
             input: input, reply: reply, hostWrite: hostWrite,
             textEditingRevision: textEditingRevision))
       else {
-        reply?(.deferred)
+        reply?(.deferred, nil)
         return false
       }
-      replacedDraft?.reply?(.deferred)
+      replacedDraft?.reply?(.deferred, nil)
       startPump(for: presentation)
       return true
     }
@@ -1433,7 +1433,7 @@
         if case .success(let update) = result, update.accepted {
           recordOutcome(.accepted, of: pending, on: presentation)
         }
-        pending.reply?(.deferred)
+        pending.reply?(.deferred, nil)
         return
       }
       // Checked after applying, so a draft in flight when editing was turned off is dropped too.
@@ -1441,7 +1441,7 @@
         if case .success(let update) = result {
           await presentation.engine.restoreTextInput(after: update)
         }
-        pending.reply?(.refused)
+        pending.reply?(.refused, nil)
         return
       }
       switch result {
@@ -1455,7 +1455,11 @@
           await presentation.engine.restoreTextInput(after: update)
         }
         recordOutcome(outcome, of: pending, on: presentation, restoredFloat: restoredFloat)
-        pending.reply?(outcome == .accepted ? .accepted : .refused)
+        if outcome == .accepted {
+          pending.reply?(.accepted, update.frame?.textEditNumber)
+        } else {
+          pending.reply?(.refused, nil)
+        }
       case .failure(let error):
         if !(error is CancellationError) {
           if case .textInput = pending.input {
@@ -1467,7 +1471,7 @@
               restoredFloat: Self.isNamedFloatWrite(pending.input, on: presentation))
           }
         }
-        pending.reply?(.refused)
+        pending.reply?(.refused, nil)
       }
     }
 
@@ -1759,7 +1763,7 @@
       case .acknowledgedText(let value, let completion):
         enqueue(
           .customText(value, componentID: componentID, propertyID: propertyID),
-          reply: { completion($0 == .accepted) })
+          reply: { admission, _ in completion(admission == .accepted) })
       }
     }
 
@@ -1812,7 +1816,7 @@
       editor.reportRefusal = { [weak self] reason in self?.onError(.decode(reason)) }
       editor.submitDraft = { [weak self] draft, componentID, reply in
         guard let self else {
-          reply(.refused)
+          reply(.refused, nil)
           return
         }
         self.enqueue(.textInput(draft, componentID: componentID), reply: reply)
@@ -1820,7 +1824,7 @@
       return editor
     }
 
-    private func textInputText(componentID: Int) async -> String? {
+    private func textInputText(componentID: Int) async -> NativePlayerEngine.TextInputText? {
       guard let engine = openPresentation?.engine else { return nil }
       let generation = self.generation
       let text = await engine.textInputText(componentID: componentID)

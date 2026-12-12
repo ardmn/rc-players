@@ -1,10 +1,16 @@
 #if canImport(Foundation)
   import Foundation
 
+  /// Receives the document's answer to an input and, for an accepted editor draft, the number of
+  /// drafts the session has taken with it (`NativePlayerEngine.Frame.textEditNumber`).
+  typealias NativeInputReply = (
+    _ admission: RemoteComposeNativeInputAdmission, _ textEditNumber: UInt64?
+  ) -> Void
+
   struct NativePendingInput {
     let input: NativePlayerEngine.Input
     /// Receives the document's answer; nil for a gesture nobody awaits.
-    let reply: ((RemoteComposeNativeInputAdmission) -> Void)?
+    let reply: NativeInputReply?
     /// For a write through `submit`, from the host that seeds reopens (`namedValueSeed`): which
     /// of that host's writes to the name it is (`hostWriteCounts`). Nil for a `set*` call or a
     /// gesture.

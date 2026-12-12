@@ -199,8 +199,8 @@
       let submitDraft = try #require(view.textEditor.submitDraft)
       var heldReplies: [(admission: RemoteComposeNativeInputAdmission, release: () -> Void)] = []
       view.textEditor.submitDraft = { draft, componentID, reply in
-        submitDraft(draft, componentID) { admission in
-          heldReplies.append((admission, { reply(admission) }))
+        submitDraft(draft, componentID) { admission, editNumber in
+          heldReplies.append((admission, { reply(admission, editNumber) }))
         }
       }
       view.onInputApplied = { input in
@@ -371,10 +371,10 @@
       var textAtReopen: String?
       var mirrorAtReopen: String?
       view.textEditor.loadEditorText = { componentID in
-        let text = await loadEditorText(componentID)
-        textAtReopen = text
+        let loaded = await loadEditorText(componentID)
+        textAtReopen = loaded?.text
         mirrorAtReopen = mirror.text
-        return text
+        return loaded
       }
       let writes = switchBranches(of: view, times: writesThatKeepADraftQueued)
 

@@ -101,7 +101,7 @@ import Testing
   /// A queued input with a writer awaiting its answer, unless it is a scroll layout.
   private func pending(_ input: NativePlayerEngine.Input) -> NativePendingInput {
     NativePendingInput(
-      input: input, reply: input.isScrollLayout ? nil : { _ in }, hostWrite: nil)
+      input: input, reply: input.isScrollLayout ? nil : { _, _ in }, hostWrite: nil)
   }
 
   private func replacedDraft(_ admission: NativeInputQueue.Admission) -> NativePendingInput? {
