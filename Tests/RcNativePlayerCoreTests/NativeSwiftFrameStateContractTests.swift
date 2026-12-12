@@ -103,10 +103,16 @@ import Testing
     #expect(changed.isEmpty, "\(Self.differences(changed, before, after))")
   }
 
+  /// The fields a measurement and the values and draws reading it live in.
+  static let measuredFields: Set = [
+    "publishedComponentValues", "walk.tables.floats", "walk.tables.integers", "frameDraws",
+  ]
+
   /// An unchanged request at the accepted instant at other measurements, a paint of the accepted
-  /// frame, leaves every field of the frame state as the accepted frame left it.
+  /// frame, loads the new measurement, as AndroidX's measure does, and leaves every other field of
+  /// the frame state as the accepted frame left it.
   @Test(arguments: Matrix.State.allCases)
-  func anUnchangedRefinementLeavesEveryFieldAsTheAcceptedFrameDid(_ state: Matrix.State) throws {
+  func anUnchangedRefinementChangesOnlyTheMeasuredFields(_ state: Matrix.State) throws {
     let session = try Self.acceptedSession(state)
     let accepted = Self.frameFields(of: session)
 
@@ -115,7 +121,10 @@ import Testing
 
     let refined = Self.frameFields(of: session)
     let changed = Self.changedFields(accepted, refined)
-    #expect(changed.isEmpty, "\(Self.differences(changed, accepted, refined))")
+    #expect(
+      Set(changed).isSubset(of: Self.measuredFields),
+      "\(Self.differences(changed, accepted, refined))")
+    #expect(session.liveState.publishedComponentValues == [Matrix.Spec.shownWidth])
   }
 
 

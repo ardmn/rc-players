@@ -350,22 +350,25 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return (accepted, synthesized(effects))
   }
 
-  /// `accepted` painted at `measuredComponents`: its walk again from its start at its own clock
-  /// (Amendment b's paint pass), so `RUN_ACTION` runs once and nothing steps or plays again; the
-  /// live state stays as it was. The visibility animations are the live ones, which a host's
-  /// `setVisibilityAnimationsEnabled(false)` ends at once.
+  /// `accepted` painted at `measuredComponents` from its start (Amendment b): nothing steps or plays
+  /// again, and the live state takes the new measurements, as AndroidX's measure loads them. The
+  /// visibility animations stay the live ones, so turning them off ends them at once.
   private func painted(
     _ accepted: AcceptedFrame, at measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> AcceptedFrame {
     let visibilityTracker = liveState.visibilityTracker
-    return try transaction(.always) {
+    var paintedState: FrameState?
+    let painted = try transaction(.always) {
       liveState = accepted.start
       liveState.visibilityTracker = visibilityTracker
       let frame = try resolveFrame(
         timeSeconds: accepted.start.frameTimeSeconds, wallClock: accepted.start.frameWallClock,
         measuredComponents: measuredComponents, kind: .paint)
+      paintedState = liveState
       return try acceptedFrame(resolved: frame, measuredComponents: measuredComponents)
     }
+    if let paintedState { liveState = paintedState }
+    return painted
   }
 
   /// The frame the live state holds after `frame`'s walk, with its snapshot.
