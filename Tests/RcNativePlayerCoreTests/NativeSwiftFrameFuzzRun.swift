@@ -55,7 +55,8 @@ final class FrameFuzzRun {
   let recipe: FrameFuzzRecipe
   private(set) var outputs: [FrameFuzzOutput] = []
   private(set) var violations: [FrameFuzzViolation] = []
-  /// The calls the model knew changed nothing since the accepted frame: twins drop them.
+  /// The requests the model knew changed nothing since the accepted frame, at its sizes: twins
+  /// drop them. A request at new sizes stays: it lays the frame out again.
   private(set) var unchangedRequestSteps: Set<Int> = []
   private var session: NativeSwiftDocumentSession?
   private var host = FrameFuzzHost()
@@ -250,7 +251,7 @@ final class FrameFuzzRun {
       pendingRects = [:]
       acceptHere()
     } else if !classificationUnknown, let accepted {
-      unchangedRequestSteps.insert(step)
+      if boxWidth == accepted.boxWidth { unchangedRequestSteps.insert(step) }
       checkUnchanged(
         accepted, boxWidth: boxWidth, tree: tree, effects: effects,
         values: (valuesBefore, valuesAfter), counterBefore: counterBefore)
@@ -291,12 +292,13 @@ final class FrameFuzzRun {
     if let counterBefore, counter != counterBefore {
       flag(.unchangedRequestIsAPaintPass, "RUN_ACTION stepped the counter from \(counterBefore)")
     }
+    // A request at new sizes lays the accepted frame out again; only its effects are checked.
+    guard boxWidth == accepted.boxWidth else { return }
     if values.before != values.after {
       flag(
         .unchangedRequestIsAPaintPass,
         "it changed the session's values: \(FrameFuzzCheck.firstDifference(values.before, values.after))")
     }
-    guard boxWidth == accepted.boxWidth else { return }
     if tree != accepted.tree {
       flag(
         .unchangedRequestIsAPaintPass,
