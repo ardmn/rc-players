@@ -67,11 +67,10 @@ struct ParsedStepGraph {
   }
 
   /// The ids whose values at a walk's start can move what the walk leaves: those a step reads
-  /// before their last writer, the settle walk's reads and `componentValueIDs`. Empty when no step
-  /// reads a later write, as one walk then leaves what the next would. O(steps + reads)
-  func idsReadFromAWalksStart(settleWalk: ParsedDependencyOrderWalk, componentValueIDs: Set<Int>)
-    -> [Int]
-  {
+  /// before their last writer and `componentValueIDs` (the settle walk only recomputes the former).
+  /// Empty when no step reads a later write, as one walk then leaves what the next would.
+  /// O(steps + reads)
+  func idsReadFromAWalksStart(componentValueIDs: Set<Int>) -> [Int] {
     var forwardReadIDs: Set<Int> = []
     for index in inputIDs.indices {
       for valueID in reads(ofStep: index)
@@ -81,8 +80,7 @@ struct ParsedStepGraph {
     }
     guard !forwardReadIDs.isEmpty else { return [] }
 
-    let settleReadIDs = settleWalk.steps.flatMap { reads(ofStep: $0.index) }
-    return Array(forwardReadIDs.union(settleReadIDs).union(componentValueIDs))
+    return Array(forwardReadIDs.union(componentValueIDs))
   }
 
   /// The walk settling each forward read a draw or `PaintData` reaches (cycles aside, but a lone

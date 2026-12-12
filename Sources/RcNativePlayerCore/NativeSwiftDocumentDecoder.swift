@@ -3378,7 +3378,7 @@ enum NativeSwiftDocumentDecoder {
       measuredScrollIDs: Set(measuredScrolls.map(\.componentID)),
       scrollsWithExtents: scrolls,
       idsReadFromAWalksStart: stepGraph.idsReadFromAWalksStart(
-        settleWalk: settleWalk, componentValueIDs: componentValueIDs),
+        componentValueIDs: componentValueIDs),
       drawsInCanvases: drawsInCanvases, settleWalk: settleWalk,
       componentValuesRetargetAnAnimation: stepGraph.animationTargetIDs.values.contains {
         $0.contains(where: paintReachedIDs.contains)
