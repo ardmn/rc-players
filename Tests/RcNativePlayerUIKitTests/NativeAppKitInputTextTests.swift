@@ -66,6 +66,7 @@
       #expect(field.frame != input.bounds)
 
       try host.click(host.component(EditableTextDocument.fieldPaddingButtonID))
+      host.document.layoutSubtreeIfNeeded()
 
       #expect(try host.component(EditableTextDocument.fieldLabelID).isHidden)
       #expect(host.activeField === field)
