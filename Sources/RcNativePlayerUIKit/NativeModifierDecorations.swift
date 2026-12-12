@@ -50,19 +50,6 @@ struct NativeModifierDecorations {
   static let backgroundLayerKey = "rc.modifier.background"
   private static let borderLayerKey = "rc.modifier.border"
 
-  /// A clip as the host draws it, with its corner radius in points.
-  private struct DrawnClip {
-    let inset: NativeSwiftInsets
-    let cornerRadius: CGFloat
-  }
-
-  /// Every clip, in chain order.
-  private var drawnClips: [DrawnClip] {
-    chain.clips.map {
-      DrawnClip(inset: $0.inset, cornerRadius: CGFloat($0.cornerRadius) * insetScale)
-    }
-  }
-
   /// Which layer draws each decoration and clip, decided only here: `apply(to:content:)` draws it
   /// and the frame validators charge its layers before any view exists. The content has its own
   /// container view when `keepsContentInMaskedView`. Clips are indices into the chain's clips.
@@ -91,8 +78,12 @@ struct NativeModifierDecorations {
       let inContainer = chain.keepsContentInMaskedView
       backgroundOnSublayer = hasBackground && (inContainer || !chain.background.isZero)
       borderOnSublayer = hasBorder
-      boxClips = inContainer ? [] : clips.filter { chain.clips[$0].inset.isZero }
-      maskedClips = inContainer ? Array(clips) : clips.filter { !chain.clips[$0].inset.isZero }
+      func usesBoxBounds(_ index: Int) -> Bool {
+        let clip = chain.clips[index]
+        return !inContainer && clip.inset.isZero && clip.hasUniformCorners
+      }
+      boxClips = clips.filter(usesBoxBounds)
+      maskedClips = clips.filter { !usesBoxBounds($0) }
       backgroundClips =
         inContainer && backgroundOnSublayer
         ? clips.filter { !chain.clips[$0].backgroundPrecedes } : []
@@ -117,7 +108,7 @@ struct NativeModifierDecorations {
   /// container the chain keeps, every clip masks `content` and each decoration only by the clips
   /// written before it; without, every clip cuts the whole layer, decorations included.
   func apply(to layer: CALayer, content: CALayer? = nil) {
-    let clips = drawnClips
+    let clips = chain.clips
     let boxClips = placement.boxClips.map { clips[$0] }
     let maskedClips = placement.maskedClips.map { clips[$0] }
     layer.backgroundColor = placement.backgroundOnSublayer ? nil : background
@@ -160,9 +151,9 @@ struct NativeModifierDecorations {
 
   /// A mask that cuts to every one of `clips`: each later clip masks the earlier one's layer, so
   /// they intersect as AndroidX's canvas clips do. Reuses the shape layers of `existing`.
-  private func mask(cuttingTo clips: [DrawnClip], in bounds: CGRect, reusing existing: CALayer?)
-    -> CALayer?
-  {
+  private func mask(
+    cuttingTo clips: [NativeSwiftModifierClip], in bounds: CGRect, reusing existing: CALayer?
+  ) -> CALayer? {
     let local = CGRect(origin: .zero, size: bounds.size)
     var reusable = existing as? CAShapeLayer
     var (first, previous): (CAShapeLayer?, CAShapeLayer?) = (nil, nil)
@@ -172,9 +163,7 @@ struct NativeModifierDecorations {
       // The first mask sits in the layer's coordinates, each nested one in its parent mask's.
       shape.frame = previous == nil ? bounds : local
       let clipFrame = frame(in: local, insetBy: clip.inset)
-      let radius = Self.radius(clip.cornerRadius, fittingIn: clipFrame)
-      shape.path = CGPath(
-        roundedRect: clipFrame, cornerWidth: radius, cornerHeight: radius, transform: nil)
+      shape.path = clipPath(for: clip, in: clipFrame)
       previous?.mask = shape
       previous = shape
       first = first ?? shape
@@ -192,14 +181,54 @@ struct NativeModifierDecorations {
       return apply(to: layer, content: content)
     }
 
-    layer.cornerRadius = boxCornerRadius(of: drawnClips, in: layer.bounds)
+    layer.cornerRadius = boxCornerRadius(of: chain.clips, in: layer.bounds)
   }
 
   /// The corner radius of `clips`, all on the box, fitted to `bounds`: the largest, as rounded
   /// rectangles at one bounds intersect to the most rounded.
-  private func boxCornerRadius(of clips: [DrawnClip], in bounds: CGRect) -> CGFloat {
+  private func boxCornerRadius(of clips: [NativeSwiftModifierClip], in bounds: CGRect)
+    -> CGFloat
+  {
     let radius = clips.map(\.cornerRadius).max() ?? 0
-    return Self.radius(radius, fittingIn: bounds)
+    return Self.radius(CGFloat(radius) * insetScale, fittingIn: bounds)
+  }
+
+  private func clipPath(for clip: NativeSwiftModifierClip, in rect: CGRect) -> CGPath {
+    if clip.hasUniformCorners {
+      let radius = Self.radius(CGFloat(clip.cornerRadius) * insetScale, fittingIn: rect)
+      return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+    }
+    guard !rect.isEmpty else { return CGPath(rect: rect, transform: nil) }
+
+    let radii = clip.cornerRadii.map { max(0, CGFloat($0) * insetScale) }
+    var (topLeft, topRight, bottomLeft, bottomRight) = (radii[0], radii[1], radii[2], radii[3])
+    // SkRRect scales every radius by the same factor when a pair does not fit its edge.
+    let scale = min(
+      1, rect.width / max(topLeft + topRight, bottomLeft + bottomRight),
+      rect.height / max(topLeft + bottomLeft, topRight + bottomRight))
+    topLeft *= scale
+    topRight *= scale
+    bottomLeft *= scale
+    bottomRight *= scale
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: rect.minX + topLeft, y: rect.minY))
+
+    func addCorner(x: CGFloat, y: CGFloat, radius: CGFloat, start: CGFloat) {
+      let center = CGPoint(x: x, y: y)
+      if radius == 0 {
+        path.addLine(to: center)
+      } else {
+        path.addRelativeArc(center: center, radius: radius, startAngle: start, delta: .pi / 2)
+      }
+    }
+    addCorner(
+      x: rect.maxX - topRight, y: rect.minY + topRight, radius: topRight, start: -.pi / 2)
+    addCorner(x: rect.maxX - bottomRight, y: rect.maxY - bottomRight, radius: bottomRight, start: 0)
+    addCorner(
+      x: rect.minX + bottomLeft, y: rect.maxY - bottomLeft, radius: bottomLeft, start: .pi / 2)
+    addCorner(x: rect.minX + topLeft, y: rect.minY + topLeft, radius: topLeft, start: .pi)
+    path.closeSubpath()
+    return path
   }
 
   /// `radius`, at most half the shorter side of `frame` and never negative.
@@ -224,7 +253,7 @@ struct NativeModifierDecorations {
   @discardableResult
   private func updateSublayer(
     _ key: String, in layer: CALayer, above lowerLayer: CALayer?, frame: CGRect, color: CGColor?,
-    borderWidth: CGFloat, cornerRadius: CGFloat, clips: [DrawnClip]
+    borderWidth: CGFloat, cornerRadius: CGFloat, clips: [NativeSwiftModifierClip]
   ) -> CALayer? {
     let existing = layer.value(forKey: key) as? CALayer
     guard let color else {

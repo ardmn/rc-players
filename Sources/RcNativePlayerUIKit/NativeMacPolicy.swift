@@ -141,7 +141,7 @@ public enum NativeMacPolicy {
           node.padding.right, node.padding.bottom, node.minimumWidth, node.maximumWidth,
           node.minimumHeight, node.maximumHeight, node.spacing,
         ].map(Double.init) + node.modifierChain.edges.map(Double.init)
-          + node.modifierChain.clips.map { Double($0.cornerRadius) },
+          + node.modifierChain.clips.flatMap { $0.cornerRadii.map(Double.init) },
         componentID: node.componentID, field: NativeFrameBudget.layoutField,
         limits: executionLimits)
       let childDepth = try budget.recordDecorationLayers(

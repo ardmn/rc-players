@@ -493,7 +493,7 @@ extension NativeSwiftDocumentSession {
     var (background, border) = (NativeSwiftInsets(), NativeSwiftInsets())
     // Chain positions: the last background and border are the ones painted.
     var (backgroundPosition, borderPosition): (Int?, Int?) = (nil, nil)
-    var clips: [(position: Int, inset: NativeSwiftInsets, cornerRadius: Float, isRounded: Bool)] =
+    var clips: [(position: Int, inset: NativeSwiftInsets, cornerRadii: [Float], isRounded: Bool)] =
       []
     for (position, modifier) in node.orderedModifiers.enumerated() {
       try paddings.add(modifier, resolve: resolve)
@@ -506,10 +506,10 @@ extension NativeSwiftDocumentSession {
         border = paddings.sum
         borderPosition = position
       case .clipRect:
-        clips.append((position, paddings.sum, 0, false))
+        clips.append((position, paddings.sum, [], false))
       case .roundedClip(let words):
         let radii = try words.map { try resolve($0, NativeSwiftWireField.cornerRadius) }
-        clips.append((position, paddings.sum, radii.max() ?? 0, true))
+        clips.append((position, paddings.sum, radii, true))
       }
     }
     return (
@@ -518,7 +518,7 @@ extension NativeSwiftDocumentSession {
         outerPadding: paddings.outer, background: background, border: border,
         clips: clips.map { clip in
           NativeSwiftModifierClip(
-            inset: clip.inset, cornerRadius: clip.cornerRadius, isRounded: clip.isRounded,
+            inset: clip.inset, cornerRadii: clip.cornerRadii, isRounded: clip.isRounded,
             backgroundPrecedes: backgroundPosition.map { $0 < clip.position } ?? false,
             borderPrecedes: borderPosition.map { $0 < clip.position } ?? false)
         })

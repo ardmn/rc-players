@@ -114,7 +114,7 @@
             node.spacing,
           ]
           .map(Double.init) + node.modifierChain.edges.map(Double.init)
-            + node.modifierChain.clips.map { Double($0.cornerRadius) },
+            + node.modifierChain.clips.flatMap { $0.cornerRadii.map(Double.init) },
           componentID: node.componentID, field: NativeFrameBudget.layoutField, limits: limits)
         let childDepth = try budget.recordDecorationLayers(
           node.decorationPlacement, depth: depth, limits: limits)

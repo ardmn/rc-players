@@ -53,6 +53,7 @@ enum ModifierChainDocument {
     case background(Color)
     case border(width: Float, Color, shape: BorderShape = .rectangle)
     case roundedClip(radius: Float)
+    case asymmetricClip(topLeft: Float, topRight: Float, bottomLeft: Float, bottomRight: Float)
     /// A clip to the box's own bounds: AndroidX `ClipRectModifierOperation`.
     case clipRect
     /// A click that writes `tapCountID`, which makes the component take taps.
@@ -212,6 +213,9 @@ extension NativeTestWire {
       opaque(color).int(shapeType)
     case .roundedClip(let radius):
       u8(Op.modifierRoundedClipRect).float(radius).float(radius).float(radius).float(radius)
+    case .asymmetricClip(let topLeft, let topRight, let bottomLeft, let bottomRight):
+      u8(Op.modifierRoundedClipRect).float(topLeft).float(topRight).float(bottomLeft)
+        .float(bottomRight)
     case .clipRect:
       u8(Op.modifierClipRect)
     case .click:
@@ -486,6 +490,35 @@ extension NativeTestWire {
 
     #expect(pixels.isPainted(.blue, x: insideClip, y: Self.insideSize.y))
     #expect(!pixels.isPainted(.blue, x: inRightPadding, y: Self.insideSize.y))
+  }
+
+  @Test func insetClipsIntersectWithoutRoundingOtherCorners() throws {
+    let pixels = try ModifierChainPixels(
+      Document.decorated(
+        [
+          .padding(4), .asymmetricClip(topLeft: 0, topRight: 16, bottomLeft: 0, bottomRight: 0),
+          .padding(2), .asymmetricClip(topLeft: 0, topRight: 0, bottomLeft: 0, bottomRight: 8),
+          .width(Self.side), .height(Self.side),
+        ],
+        child: (side: Self.side, color: .blue)))
+
+    #expect(pixels.isPainted(.blue, x: 7, y: 7))
+    #expect(pixels.isPainted(.blue, x: 7, y: 24))
+    #expect(!pixels.isPainted(.blue, x: 24, y: 7))
+    #expect(!pixels.isPainted(.blue, x: 24, y: 24))
+    #expect(pixels.isPainted(.blue, x: 16, y: 16))
+  }
+
+  @Test func anAsymmetricClipAtTheBoxBoundsUsesItsOwnCorners() throws {
+    let pixels = try ModifierChainPixels(
+      Document.decorated([
+        .asymmetricClip(topLeft: 0, topRight: 12, bottomLeft: 0, bottomRight: 0),
+        .background(.red), .width(Self.side), .height(Self.side),
+      ]))
+
+    #expect(pixels.isPainted(.red, x: 1, y: 1))
+    #expect(!pixels.isPainted(.red, x: 18, y: 1))
+    #expect(pixels.isPainted(.red, x: 18, y: 18))
   }
 
   /// A clip rect clips the content as a rounded clip does, on AppKit too.

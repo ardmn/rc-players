@@ -34,7 +34,13 @@ public struct NativeSwiftModifierClip: Sendable, Equatable {
   /// The paddings written before the clip.
   public let inset: NativeSwiftInsets
   /// The largest corner radius as written; 0 for a clip rect.
-  public let cornerRadius: Float
+  public var cornerRadius: Float { cornerRadii.max() ?? 0 }
+  /// Radii in wire order: top left, top right, bottom left, bottom right.
+  package let cornerRadii: [Float]
+  package var hasUniformCorners: Bool {
+    guard let first = cornerRadii.first else { return true }
+    return cornerRadii.dropFirst().allSatisfy { $0 == first }
+  }
   /// Whether this is a rounded clip, whatever its corners; false for a clip rect.
   public let isRounded: Bool
   /// Whether the background is written before the clip, which AndroidX then paints unclipped.
@@ -46,8 +52,18 @@ public struct NativeSwiftModifierClip: Sendable, Equatable {
     inset: NativeSwiftInsets = NativeSwiftInsets(), cornerRadius: Float = 0,
     isRounded: Bool = false, backgroundPrecedes: Bool = false, borderPrecedes: Bool = false
   ) {
+    self.init(
+      inset: inset,
+      cornerRadii: isRounded || cornerRadius != 0 ? Array(repeating: cornerRadius, count: 4) : [],
+      isRounded: isRounded, backgroundPrecedes: backgroundPrecedes, borderPrecedes: borderPrecedes)
+  }
+
+  init(
+    inset: NativeSwiftInsets, cornerRadii: [Float], isRounded: Bool,
+    backgroundPrecedes: Bool, borderPrecedes: Bool
+  ) {
     self.inset = inset
-    self.cornerRadius = cornerRadius
+    self.cornerRadii = cornerRadii
     self.isRounded = isRounded
     self.backgroundPrecedes = backgroundPrecedes
     self.borderPrecedes = borderPrecedes
