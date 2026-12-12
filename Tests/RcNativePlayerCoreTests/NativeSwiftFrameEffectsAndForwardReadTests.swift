@@ -334,6 +334,38 @@ import Testing
     #expect(withCanvas.readers == [Self.readerBeforeAnyWalk] + withCanvas.reads.dropLast())
   }
 
+  // MARK: A tween of a later target outside canvases
+
+  static let laterTweenID = 778
+  static let laterTargetID = 779
+  static let laterTarget: Float = 50
+  static let laterTweenSeconds: Float = 1
+  static let laterTweenLinear = [
+    Writer.literal(laterTweenSeconds), Int(NativeSwiftFloatEasingType.cubicLinear.rawValue),
+  ]
+  /// The opening frame, where the tween reads the target unwritten, the frame it starts easing
+  /// on, and a frame past its landing.
+  static let laterTweenFrames: [TimeInterval] = [0, 1, 2.5]
+
+  /// `T = tween(target)` declared before `target = 50`, beside the box: no canvas reads it.
+  static let laterTweenDocument = ResolutionTestDocument.data { document in
+    document.animatedFloat(laterTweenID, .variable(laterTargetID), animation: laterTweenLinear)
+    document.floatExpression(laterTargetID, [.literal(laterTarget)])
+    document.root { root in
+      root.box(componentID: boxID) { $0.width(.literal(boxDeclaredWidth)) }
+    }
+  }
+
+  /// The tween reads its target a frame late, as any forward read outside canvases, then eases to
+  /// it: the frame after its landing shows the target, not the opening frame reused.
+  @Test func aTweenOfALaterTargetOutsideCanvasesLandsOnItsTarget() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.laterTweenDocument)
+
+    for time in Self.laterTweenFrames { _ = try session.snapshot(timeSeconds: time) }
+
+    #expect(session.currentValues().floats[Self.laterTweenID] == Self.laterTarget)
+  }
+
   // MARK: A still document with a forward read
 
   static let stillReaderID = 776
