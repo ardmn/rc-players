@@ -112,6 +112,58 @@
       #expect(document.textInputState(componentID: 3)?.text == "1000.0")
     }
 
+    @Test func remountingRespectsTheEditorOnlyTextBudget() async throws {
+      let wire = NativeTestWire()
+      let inputID = 3
+      wire.header(width: 100, height: 100)
+      wire.u8(NativeSwiftWireOpcode.componentValue).int(NativeSwiftComponentValueType.width)
+        .int(NativeTestWire.rootComponentID).int(21)
+      wire.u8(NativeSwiftWireOpcode.textFromFloat).int(20).int(NativeTestWire.reference(21))
+        .int(0).int(NativeSwiftTextFormatter.Flag.fullFormat)
+      wire.beginRoot()
+      wire.beginSingleLineTextInput(id: inputID, editing: 20, width: 90, height: 60)
+      wire.end()
+      wire.canvasDrawingASquare(id: 7, side: 10, from: siblingDrawTime)
+      wire.end()
+
+      let limits = try RemoteComposeNativeExecutionLimits().copy(maximumTextBytes: 5)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, original) = try await openEditable(
+        data: wire.data, limits: limits, onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      view.contentSizing = .wrapContent
+      view.bounds.size.width = 100
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+      original.layoutIfNeeded()
+      let input = try #require(original.componentView.textInputTarget(withID: inputID))
+      view.textEditor.beginEditing(on: input)
+      try await waitUntil("the editor is focused") {
+        view.textEditor.activeField?.isFirstResponder == true
+      }
+      let field = try #require(view.textEditor.activeField)
+      let before = try #require(field.text)
+      try #require(before.utf8.count <= 5)
+
+      // Resize after the frame resolves, so only the replacement tree sees the larger width.
+      view.onDiagnostics = { _ in view.bounds.size.width = 1000 }
+      view.renderFrame(at: TimeInterval(siblingDrawTime))
+      try await waitUntil("the sibling drawing remounts the tree") { original.superview == nil }
+      view.onDiagnostics = { _ in }
+
+      let replacement = try mountedDocument(in: view)
+      #expect(field.text == before)
+      replacement.layoutIfNeeded()
+      #expect(field.isFirstResponder)
+      #expect(field.isDescendant(of: replacement))
+      #expect(field.text == before)
+      #expect(errors.count == 1)
+
+      view.textEditor.end()
+      replacement.layoutIfNeeded()
+      #expect(replacement.textInputState(componentID: inputID)?.text == "1000.0")
+    }
+
     @Test func reopeningKeepsAnAdmittedNamedComputedInput() async throws {
       let wire = NativeTestWire()
       wire.header(width: 160, height: 100)

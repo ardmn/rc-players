@@ -1836,7 +1836,7 @@
           // live input session.
           insertSubview(nextView, belowSubview: errorLabel)
           nextView.frame = bounds
-          nextView.layoutIfNeeded()
+          nextView.layOutComponentsBeforeEditorReanchor()
         }
         textEditor.reanchor(in: nextView)
         previous.removeFromSuperview()

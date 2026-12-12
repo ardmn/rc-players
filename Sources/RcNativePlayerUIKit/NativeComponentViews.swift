@@ -876,11 +876,23 @@
       }
     }
 
-    override func layoutSubviews() {
-      super.layoutSubviews()
+    /// Prepares the incoming tree's placement without refining the document before its editor
+    /// moves over. The regular layout will validate the refined frame with that editor attached.
+    func layOutComponentsBeforeEditorReanchor() {
+      placeRootComponent()
+      componentView.layoutIfNeeded()
+      setNeedsLayout()
+    }
+
+    private func placeRootComponent() {
       Self.placeComponent(
         componentView, showing: document, inside: bounds, contentSizing: contentSizing,
         layoutDirection: effectiveUserInterfaceLayoutDirection)
+    }
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      placeRootComponent()
       // A scroll's extents exist only once its children are arranged in this pass.
       if document.measuresScrolls || !document.textEditMeasurements.isEmpty {
         componentView.layoutIfNeeded()
