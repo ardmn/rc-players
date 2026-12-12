@@ -89,13 +89,19 @@ class RcLayoutTreeTest {
    */
   @Test
   fun aBoxLaysOutAChildOutsideAContentWrapper() {
+    val directChildId = 11
     val root =
       requireNotNull(
-        treeOf(RcRootLayout(1), RcBoxLayout(2, 20, 1, 4), RcBoxLayout(3, 30, 1, 4), ends = 3),
+        treeOf(
+          RcRootLayout(1),
+          RcBoxLayout(componentId = 10, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+          RcBoxLayout(directChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+          ends = 3,
+        ),
       )
 
     val box = assertIs<RcLayoutNode.Box>(root.children.single())
-    assertEquals(listOf(3), requireNotNull(box.content).children.map { it.componentId })
+    assertEquals(listOf(directChildId), requireNotNull(box.content).children.map { it.componentId })
   }
 
   @Test
@@ -756,7 +762,7 @@ class RcLayoutTreeTest {
           RcTextInputLayout(componentId = 10, animationId = -1, textId = 42, emptyList()),
           RcBoxLayout(directChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
           RcNoArg(RcOpcodes.CONTAINER_END),
-          RcLayoutContent(13),
+          RcLayoutContent(componentId = 13),
           RcBoxLayout(wrappedChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
           ends = 4,
         ),
@@ -781,7 +787,7 @@ class RcLayoutTreeTest {
           RcBoxLayout(componentId = 10, -1, RcBoxLayout.START, RcBoxLayout.TOP),
           RcBoxLayout(directChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
           RcNoArg(RcOpcodes.CONTAINER_END),
-          RcLayoutContent(13),
+          RcLayoutContent(componentId = 13),
           RcBoxLayout(wrappedChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
           ends = 4,
         ),
