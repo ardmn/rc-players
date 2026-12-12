@@ -57,7 +57,7 @@ import Testing
   }
 
   /// Payload cases in tag order, each with its `RemoteState` offsets inside the payload: a lone
-  /// state at 0, a tuple's at its element offset, none in an indirect (boxed) case.
+  /// state at 0, a tuple's at its element offset; an indirect case's are in its heap box.
   @Test func enumPayloadCasesMatchCompiler() {
     let layout = RemoteTypeLayout(of: CasesWithState<String>.self)
     let mixedStateOffset = MemoryLayout<(Int8, RemoteState<RemoteInt>, String)>.offset(of: \.1)
@@ -66,8 +66,13 @@ import Testing
     ].map { Mirror(reflecting: $0).children.first?.label }
 
     #expect(layout.enumCases?.map(\.name) == caseNames)
-    #expect(layout.enumCases?.map(\.stateOffsets) == [[0], [mixedStateOffset ?? -1], []])
+    #expect(layout.enumCases?.map(\.stateOffsets) == [[0], [mixedStateOffset ?? -1], [0]])
+    #expect(layout.enumCases?.map(\.boxedPayloadOffset) == [nil, nil, Self.heapObjectHeaderSize])
   }
+
+  /// A heap object's header: its metadata and reference count words (swift/Runtime/HeapObject.h).
+  /// A box's payload follows it, rounded up to the payload's alignment, here a pointer's.
+  private static let heapObjectHeaderSize = 2 * MemoryLayout<UnsafeRawPointer>.size
 
   private static let zero = RemoteState(wrappedValue: RemoteInt(0))
 

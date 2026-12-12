@@ -312,6 +312,7 @@ jobs:
               Sources/RcCreation \
               Sources/RcSwiftEnumWitnesses \
               Tests/RcCreationTests \
+              Tests/RcCreationReflectionFreeViews \
               Sources/RcCreationFoundation \
               Sources/RcCreationAppleUI \
               Tests/RcCreationAppleUITests \

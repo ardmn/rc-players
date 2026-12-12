@@ -191,6 +191,59 @@ import Testing
     #expect(try probe.texts() == ["Placeholder", "Shown 1"])
   }
 
+  /// SwiftUI (NSHostingView) installs state in an `indirect` case's boxed payload.
+  @Test func indirectCaseStateInstalls() throws {
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { BoxedCounter.boxed(RemoteState(wrappedValue: 0)) })
+
+    try probe.tap("Boxed 0")
+
+    #expect(try probe.texts() == ["Boxed 1"])
+  }
+
+  /// SwiftUI (NSHostingView) installs no state held in a struct's tuple field; reading it is
+  /// refused, naming the declaration.
+  @Test func stateInATupleFieldIsRefused() {
+    let declaredAt = "\(#fileID):\(#line + 1)"
+    let counter = RemoteState(wrappedValue: RemoteInt(0))
+
+    #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)) {
+      try RemoteDocument.stateTestScreen { CounterInATuple(pair: (counter, 1)) }.encode()
+    }
+  }
+
+  /// SwiftUI (NSHostingView) installs no state held in a struct's enum field either.
+  @Test func stateInAnEnumFieldIsRefused() {
+    let declaredAt = "\(#fileID):\(#line + 1)"
+    let counter = RemoteState(wrappedValue: RemoteInt(0))
+
+    #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)) {
+      try RemoteDocument.stateTestScreen { CounterInAnEnum(holder: .counter(counter)) }.encode()
+    }
+  }
+
+  /// `init(initialValue:)` starts each type's storage at its value, as SwiftUI's
+  /// `State(initialValue:)` does `State(wrappedValue:)`.
+  @Test func initialValueStartsEachStateType() throws {
+    let probe = try ControlSessionProbe(RemoteDocument.stateTestScreen { InitialValues() })
+
+    #expect(
+      try probe.texts() == [
+        InitialValues.flagText, "\(InitialValues.count)", InitialValues.levelText,
+        InitialValues.name,
+      ])
+  }
+
+  /// A child that takes `$count` through `init(projectedValue:)` writes the owner's state, as
+  /// SwiftUI's `Binding(projectedValue:)`.
+  @Test func projectedValueBindingWritesTheOwnersState() throws {
+    let probe = try ControlSessionProbe(RemoteDocument.stateTestScreen { StepperOwner() })
+
+    try probe.tap("Step")
+
+    #expect(try probe.texts() == ["Owner 1", "Step"])
+  }
+
   /// SwiftUI installs state only in a struct; a class view's state is refused when read, naming
   /// where it was declared.
   @Test func classViewStateIsRefused() {
@@ -546,4 +599,91 @@ private struct SwitchBelow: RemoteViewModifier {
       RemoteToggle(title, isOn: $isOn)
     }
   }
+}
+
+/// A counter in an `indirect` case: its payload lives in a heap box.
+private enum BoxedCounter: RemoteView {
+  indirect case boxed(RemoteState<RemoteInt>)
+  case none
+
+  var body: some RemoteView {
+    switch self {
+    case .boxed(let count):
+      RemoteButton(
+        "Boxed \(count.wrappedValue)",
+        action: .set(count.projectedValue, to: count.wrappedValue + 1))
+    case .none: RemoteText("None")
+    }
+  }
+}
+
+/// A view keeping its counter in a tuple field, which is not a state declaration.
+private struct CounterInATuple: RemoteView {
+  let pair: (RemoteState<RemoteInt>, Int)
+
+  var body: some RemoteView { RemoteText("Tuple \(pair.0.wrappedValue)") }
+}
+
+/// A view keeping its counter in an enum field, which is not a state declaration.
+private struct CounterInAnEnum: RemoteView {
+  enum Holder { case counter(RemoteState<RemoteInt>) }
+
+  let holder: Holder
+
+  var body: some RemoteView {
+    switch holder {
+    case .counter(let count): RemoteText("Enum \(count.wrappedValue)")
+    }
+  }
+}
+
+/// One state of each value type, set through `init(initialValue:)`.
+private struct InitialValues: RemoteView {
+  static let flagText = "On"
+  static let count = 2
+  static let level = 0.5
+  static let levelText = "0.5"
+  static let name = "Home"
+
+  @RemoteState private var flag: RemoteBool
+  @RemoteState private var count: RemoteInt
+  @RemoteState private var level: RemoteFloat
+  @RemoteState private var name: RemoteString
+
+  init() {
+    _flag = RemoteState(initialValue: true)
+    _count = RemoteState(initialValue: RemoteInt(Self.count))
+    _level = RemoteState(initialValue: RemoteFloat(Self.level))
+    _name = RemoteState(initialValue: RemoteString(Self.name))
+  }
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteText(flag.select(ifTrue: RemoteString(Self.flagText), ifFalse: "Off"))
+      RemoteText("\(count)")
+      RemoteText("\(level, decimals: 1)")
+      RemoteText(name)
+    }
+  }
+}
+
+/// An owner showing its count, and a child stepping it through a binding.
+private struct StepperOwner: RemoteView {
+  @RemoteState private var count = 0
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteText("Owner \(count)")
+      Stepper(count: $count)
+    }
+  }
+}
+
+/// A child given its owner's count as `init(projectedValue:)`.
+private struct Stepper: RemoteView {
+  @RemoteBinding private var count: RemoteInt
+
+  init(count: RemoteBinding<RemoteInt>) { _count = RemoteBinding(projectedValue: count) }
+
+  var body: some RemoteView { RemoteButton("Step", action: .set($count, to: count + 1)) }
 }

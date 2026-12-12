@@ -8,6 +8,10 @@ import Testing
 /// Documents written by RcCreation and read back by the native document core: what a Swift author
 /// composes is what a player gets.
 @Suite struct RemoteDocumentRoundTripTests {
+  /// A document that fits one line of text.
+  private static let oneLineWidth = 200.0
+  private static let oneLineHeight = 50.0
+
   /// The components under `node`, looking through the content wrappers layouts put around their
   /// children.
   private func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
@@ -162,7 +166,7 @@ import Testing
 
   @Test func selectedTextFollowsItsCondition() throws {
     let isOn = RemoteVariable("isOn", default: false)
-    let document = RemoteDocument(width: 200, height: 50) {
+    let document = RemoteDocument(width: Self.oneLineWidth, height: Self.oneLineHeight) {
       RemoteText(RemoteBool(isOn).select(ifTrue: "On", ifFalse: "Off"))
     }
     let session = try open(document)
@@ -176,7 +180,7 @@ import Testing
   /// `stringSelect_true` / `stringSelect_false` (remote-creation-expression, androidx-main 63b65cc).
   @Test(arguments: [(true, "true"), (false, "false")])
   func aConstantConditionSelectsItsTextWhenWritten(condition: Bool, expectedText: String) throws {
-    let document = RemoteDocument(width: 200, height: 50) {
+    let document = RemoteDocument(width: Self.oneLineWidth, height: Self.oneLineHeight) {
       RemoteText(RemoteBool(condition).select(ifTrue: "true", ifFalse: "false"))
     }
 
@@ -187,7 +191,7 @@ import Testing
   /// Equal branches write one text: AndroidX RemoteBooleanTest `peepholeOptimization_sameBranch`.
   @Test func equalBranchesSelectTheirTextWhenWritten() throws {
     let isOn = RemoteVariable("isOn", default: false)
-    let document = RemoteDocument(width: 200, height: 50) {
+    let document = RemoteDocument(width: Self.oneLineWidth, height: Self.oneLineHeight) {
       RemoteText(RemoteBool(isOn).select(ifTrue: "Same", ifFalse: "Same"))
     }
 

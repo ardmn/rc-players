@@ -5,6 +5,10 @@ import Testing
 
 @testable import RcCreation
 
+#if canImport(RcCreationReflectionFreeViews)
+  import RcCreationReflectionFreeViews
+#endif
+
 /// The building blocks component libraries are made from: conditions, actions that compute
 /// their value, the environment, paths and system values, read back through the native player.
 @Suite struct RemoteStateTests {
@@ -62,17 +66,46 @@ import Testing
     #expect(try setterText(in: session) == "Count 3")
   }
 
+  #if canImport(RcCreationReflectionFreeViews)
+    /// A view without field metadata holds no state the writer can find, so it encodes; SwiftUI
+    /// finds none there either.
+    @Test func statelessViewWithoutFieldMetadataEncodes() throws {
+      let document = RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide)
+      {
+        TitleWithoutFieldMetadata(title: "Hello")
+      }
+
+      #expect(try components(try open(document).snapshot().root).first?.text?.value == "Hello")
+    }
+
+    /// Its state is never installed, so reading it is refused, naming the declaration.
+    @Test func stateWithoutFieldMetadataIsRefusedWhenRead() {
+      let declaredAt = CounterWithoutFieldMetadata.declaredAt
+
+      #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)) {
+        try RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
+          CounterWithoutFieldMetadata()
+        }.encode()
+      }
+    }
+  #endif
+
   /// A text showing `status` above a square that runs `action` when tapped.
   private static func textSetterDocument(
     _ status: RemoteVariable<String>, action: RemoteAction
   ) -> RemoteDocument {
-    RemoteDocument(width: 100, height: 100) {
+    RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
       RemoteVStack {
         RemoteText(status)
-        RemoteColor.blue.frame(width: 40, height: 20).onTapGesture(action)
+        RemoteColor.blue.frame(width: setterWidth, height: setterHeight).onTapGesture(action)
       }
     }
   }
+
+  /// Any size that fits the text and the square; the tests tap the square by its id.
+  private static let setterDocumentSide = 100.0
+  private static let setterWidth: RemoteFloat = 40
+  private static let setterHeight: RemoteFloat = 20
 
   /// The text and the square of a ``textSetterDocument(_:action:)``.
   private func setterRows(_ session: NativeSwiftDocumentSession) throws

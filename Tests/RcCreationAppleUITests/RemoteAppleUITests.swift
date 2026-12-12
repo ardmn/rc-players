@@ -10,6 +10,11 @@ import Testing
 /// The Apple component libraries, read back through the native player: what a tap does, what a
 /// widget's document declares, and the colours a theme gives.
 @Suite struct RemoteAppleUITests {
+  /// An iPhone's width in points, as the other documents here use.
+  private static let phoneWidth = 390.0
+  /// Tall enough for one control row.
+  private static let controlRowHeight = 100.0
+
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
   }
@@ -84,7 +89,8 @@ import Testing
       RemoteToggle("Wi-Fi", isOn: RemoteVariable("wifi", default: true))
     }
 
-    let session = try open(RemoteDocument(width: 390, height: 100) { wifiToggle() })
+    let session = try open(
+      RemoteDocument(width: Self.phoneWidth, height: Self.controlRowHeight) { wifiToggle() })
 
     #expect(try texts(session) == ["Wi-Fi"])
   }

@@ -175,6 +175,16 @@ if nativeOnly {
       // Read from the checkout by path (the JVM test writes it there), not as a bundle resource.
       exclude: ["Fixtures"]
     ))
+  // Views from a module without field metadata, as apps built with `-disable-reflection-metadata`
+  // ship them. Its unsafe flag keeps it out of the released package.
+  targets.append(
+    .target(
+      name: "RcCreationReflectionFreeViews",  // lint-ok: target names
+      dependencies: ["RcCreation"],  // lint-ok: target names
+      path: "Tests/RcCreationReflectionFreeViews",
+      swiftSettings: [.unsafeFlags(["-Xfrontend", "-disable-reflection-metadata"])]))
+  targets.first { $0.name == "RcCreationTests" }?.dependencies.append(
+    "RcCreationReflectionFreeViews")  // lint-ok: target names
 }
 if coreOnly {
   let coreTargets: Set<String> = [
@@ -182,7 +192,7 @@ if coreOnly {
     "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",
-    "RcSwiftEnumWitnesses",  // lint-ok: target names
+    "RcSwiftEnumWitnesses", "RcCreationReflectionFreeViews",  // lint-ok: target names
   ]
   products = products.filter {
     [
