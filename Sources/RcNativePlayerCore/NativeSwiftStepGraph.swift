@@ -84,7 +84,7 @@ struct ParsedStepGraph {
   /// The walk settling each forward read a draw or `PaintData` reaches (cycles aside, but a lone
   /// `RUN_ACTION` counter, as in AndroidX); other forward reads keep their lag. O(steps + reads)
   func settleWalk() -> ParsedDependencyOrderWalk {
-    let reads = PassReads(inputIDs: inputIDs.indices.map(reads(ofStep:)), outputIDs: outputIDs)
+    let reads = PassReads(inputIDs: settleReads(), outputIDs: outputIDs)
     var feedsACanvas = steps.map(\.isCanvasRead)
     var pendingFeeders = steps.indices.filter { steps[$0].isCanvasRead }
     while let step = pendingFeeders.popLast() {
@@ -108,6 +108,22 @@ struct ParsedStepGraph {
       for read in reads.reads[step] { include(read.writer) }
     }
     return reads.dependencyOrderWalk(of: isMember)
+  }
+
+  /// Each step's `reads(ofStep:)` except the target ids whose writer reads the tween back: AndroidX
+  /// restarts such a tween once per paint, so that edge closes no cycle
+  /// (review-kit/research/androidx-logs/out-tweencycle-*.txt). O(steps + reads)
+  private func settleReads() -> [[Int]] {
+    let readsWithTargets = PassReads(
+      inputIDs: inputIDs.indices.map(reads(ofStep:)), outputIDs: outputIDs)
+    return inputIDs.indices.map { index in
+      let components = readsWithTargets.stronglyConnectedComponent
+      let closesACycle = Set(
+        readsWithTargets.reads[index].filter { components[$0.writer] == components[index] }
+          .map(\.valueID))
+      return inputIDs[index]
+        + animationTargetIDs[index, default: []].filter { !closesACycle.contains($0) }
+    }
   }
 
   /// `seeds` and every id `next` gives for an id in the result. O(ids + edges).
@@ -144,6 +160,8 @@ private struct PassReads {
   let isCyclic: [Bool]
   /// Whether each step is on a read cycle with another step: `r = s + 1; s = r + 1`.
   let sharesACycle: [Bool]
+  /// Each step's strongly connected component, numbered in the order they finish.
+  let stronglyConnectedComponent: [Int]
   /// Every step, each after the writers its reads see unless they share a cycle.
   let writersFirstOrder: [Int]
 
@@ -163,7 +181,7 @@ private struct PassReads {
       }
     }
     (self.outputIDs, writers) = (outputIDs, writersByID)
-    (isCyclic, sharesACycle, writersFirstOrder) = Self.components(reads)
+    (isCyclic, sharesACycle, stronglyConnectedComponent, writersFirstOrder) = Self.components(reads)
   }
 
   /// The members in `writersFirstOrder`, so one walk leaves each value as walks in wire order
@@ -220,18 +238,20 @@ private struct PassReads {
     return low
   }
 
-  /// Per step, whether it is on a read cycle and whether another step shares it, and the steps in
-  /// the order Tarjan's strongly connected components finish, which puts writers before their
-  /// readers. Iterative, O(steps + reads).
+  /// Per step, whether it is on a read cycle, whether another step shares it and its strongly
+  /// connected component, and the steps in the order Tarjan's components finish, which puts
+  /// writers before their readers. Iterative, O(steps + reads).
   private static func components(
     _ reads: [[Read]]
-  ) -> (isCyclic: [Bool], sharesACycle: [Bool], order: [Int]) {
+  ) -> (isCyclic: [Bool], sharesACycle: [Bool], component: [Int], order: [Int]) {
     let unvisited = -1
     var visitOrder = [Int](repeating: unvisited, count: reads.count)
     var lowLink = visitOrder
     var onStack = [Bool](repeating: false, count: reads.count)
     var isCyclic = onStack
     var sharesACycle = onStack
+    var component = visitOrder
+    var componentCount = 0
     var stack: [Int] = []
     var order: [Int] = []
     order.reserveCapacity(reads.count)
@@ -269,12 +289,14 @@ private struct PassReads {
           for member in order[firstMember...] {
             isCyclic[member] = componentIsCyclic
             sharesACycle[member] = hasOtherMembers
+            component[member] = componentCount
           }
+          componentCount += 1
         }
         if let parent = frames.last?.step { lowLink[parent] = min(lowLink[parent], lowLink[step]) }
       }
     }
-    return (isCyclic, sharesACycle, order)
+    return (isCyclic, sharesACycle, component, order)
   }
 }
 

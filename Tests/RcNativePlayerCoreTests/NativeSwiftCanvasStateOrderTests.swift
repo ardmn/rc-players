@@ -507,6 +507,63 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     #expect(beforeWrite.allSatisfy { $0 == [target] }, "\(beforeWrite)")
   }
 
+  /// A tween the canvas draws and the later id its target reads, which reads the tween back.
+  private static let selfTargetedTweenID = 504
+  private static let tweenReadBackID = 505
+  /// `X = T + 10`: the offset the read-back adds to the tween.
+  private static let readBackOffset: Float = 10
+  /// `T = tween(X > 50 ? 0 : 100)`: the threshold and the two targets it picks between.
+  private static let pingPongThreshold: Float = 50
+  private static let pingPongTargetAbove: Float = 0
+  private static let pingPongTargetAtOrBelow: Float = 100
+  /// The frame times both AndroidX and these tests paint, in seconds.
+  private static let readBackFrames: [TimeInterval] = [0, 0.5, 1, 1.5, 2, 3]
+
+  /// The rect widths each frame draws for `rect(T); T = tween(target); X = readBack`, every
+  /// operation inside one canvas.
+  private static func readBackFrameWidths(
+    target: [FloatWord], readBack: [FloatWord]
+  ) throws -> [[Float]] {
+    let document = ResolutionTestDocument.data { document in
+      document.root { root in
+        root.canvas(componentID: Spec.canvasID) { canvas in
+          canvas.drawRect(widthFrom: selfTargetedTweenID)
+          canvas.animatedFloat(selfTargetedTweenID, target, animation: linearTween)
+          canvas.floatExpression(tweenReadBackID, readBack)
+        }
+      }
+    }
+    let session = try NativeSwiftDocumentSession.open(data: document)
+    return try readBackFrames.map { try session.snapshot(timeSeconds: $0).drawnWidths }
+  }
+
+  /// `rect(T); T = tween(X); X = T + 10` draws AndroidX's frames at eea249910d72: one pass of the
+  /// canvas per paint restarts the tween toward the read-back before the next paint
+  /// (review-kit/research/androidx-logs/out-tweencycle-tween.txt, TweenCycleProbe.java).
+  @Test func aTweenWhoseTargetReadsItBackDrawsAndroidXsFrames() throws {
+    let frames = try Self.readBackFrameWidths(
+      target: [.variable(Self.tweenReadBackID)],
+      readBack: [.variable(Self.selfTargetedTweenID), .literal(Self.readBackOffset), .add])
+
+    let androidXWidths: [Float] = [0, 0, 5, 10, 15, 20]
+    #expect(frames == androidXWidths.map { [$0] })
+  }
+
+  /// `rect(T); T = tween(X > 50 ? 0 : 100); X = T` swings as AndroidX's frames at eea249910d72
+  /// (review-kit/research/androidx-logs/out-tweencycle-pingpong.txt, TweenCycleProbe.java).
+  @Test func aPingPongTweenOfItsOwnReadBackDrawsAndroidXsFrames() throws {
+    let ifElse = FloatWord.operation(NativeSwiftFloatOperator.ifElse)
+    let frames = try Self.readBackFrameWidths(
+      target: [
+        .literal(Self.pingPongTargetAtOrBelow), .literal(Self.pingPongTargetAbove),
+        .variable(Self.tweenReadBackID), .literal(Self.pingPongThreshold), .subtract, ifElse,
+      ],
+      readBack: [.variable(Self.selfTargetedTweenID)])
+
+    let androidXWidths: [Float] = [100, 100, 50, 0, 50, 100]
+    #expect(frames == androidXWidths.map { [$0] })
+  }
+
   /// The two constants the probe writes to one id, and any document size.
   private static let legacyConstants: [Float] = [10, 20]
   private static let legacyDocumentSide = 100
