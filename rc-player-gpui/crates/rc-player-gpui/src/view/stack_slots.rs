@@ -1,19 +1,20 @@
 //! How GPUI sizes the children of a Row, Column or Flow by their weights. The rule itself lives
 //! in `rc_player_core::stack_weights`; this module turns it into GPUI slots.
 
-use gpui::{AnyElement, Div, IntoElement, ParentElement, Styled, div, px};
+use gpui::{AnyElement, Div, IntoElement, ParentElement, Pixels, Styled, div, px};
 
 use super::{apply_main_axis_alignment, resolve_visibility};
-use crate::model::RcNode;
+use crate::model::{RcModifier, RcNode};
 use crate::state::RcFrameSnapshot;
-use crate::wire::visibility;
+use crate::wire::{FloatWord, visibility};
 use rc_player_core::stack_weights::WeightsFill;
 
-/// The axis of the `RcCollapsibleElement` that lays a child out: it sizes the child's slot itself.
+/// The axis of a slot explicitly sized by its parent (a collapsible stack or Flow).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum CollapsibleAxis {
+pub(super) enum WeightedSlotAxis {
     Row,
     Column,
+    Flow,
 }
 
 /// The children of a Row, Column or Flow that it lays out and draws, as AndroidX does.
@@ -40,6 +41,32 @@ pub(super) fn weights_sum(stack: &RcNode, horizontal: bool, snap: &RcFrameSnapsh
         |child| is_gone(child, snap),
         |weight| snap.float(weight),
     )
+}
+
+/// A child's positive weight in a Flow. Flow normalizes weights only within the child's line.
+pub(super) fn flow_weight(child: &RcNode, snap: &RcFrameSnapshot) -> Option<f32> {
+    child
+        .weight(true)
+        .map(|weight| snap.float(weight))
+        .filter(|weight| *weight > 0.0 && !is_gone(child, snap))
+}
+
+/// Flow uses the last horizontal minimum to form lines before assigning actual weighted widths.
+pub(super) fn flow_min_width(child: &RcNode, snap: &RcFrameSnapshot) -> Pixels {
+    let min = child.modifiers.iter().rev().find_map(horizontal_minimum);
+    px(min.map(|word| snap.coord(word).max(0.0)).unwrap_or(0.0))
+}
+
+pub(super) fn horizontal_minimum(modifier: &RcModifier) -> Option<FloatWord> {
+    match modifier {
+        RcModifier::WidthIn { min, .. }
+        | RcModifier::DimensionConstraints {
+            constraint_type: 0 | 2,
+            min,
+            ..
+        } => Some(*min),
+        _ => None,
+    }
 }
 
 /// The part of the free space `child` takes in this frame; `None` when it takes none of it
@@ -85,15 +112,17 @@ pub(super) fn in_weighted_slot(
         .into_any_element()
 }
 
-/// Fills the slot a collapsible stack sizes for a weighted item along the stack.
-pub(super) fn fill_collapsible_slot(
+/// Stretches an item along the slot that its parent explicitly sizes for it.
+pub(super) fn fill_weighted_slot(
     item: Div,
     node: &RcNode,
-    collapsible_axis: Option<CollapsibleAxis>,
+    weighted_slot_axis: Option<WeightedSlotAxis>,
 ) -> Div {
-    match collapsible_axis {
-        Some(CollapsibleAxis::Row) if node.weight(true).is_some() => item.w_full(),
-        Some(CollapsibleAxis::Column) if node.weight(false).is_some() => item.h_full(),
+    match weighted_slot_axis {
+        Some(WeightedSlotAxis::Row | WeightedSlotAxis::Flow) if node.weight(true).is_some() => {
+            item.w_full()
+        }
+        Some(WeightedSlotAxis::Column) if node.weight(false).is_some() => item.h_full(),
         _ => item,
     }
 }

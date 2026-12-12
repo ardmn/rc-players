@@ -69,10 +69,14 @@ impl RcNode {
     }
 
     /// The children of a Row, Column or Flow, in wire order, as the decoder nests them: the bare
-    /// `Content` that holds them is looked through. Players draw only those `is_laid_out_in_stack`.
+    /// structural `Content` is looked through. A conditional wrapper remains a child so the
+    /// `is_laid_out_in_stack` check can exclude its entire subtree.
     pub fn stack_children(&self) -> impl Iterator<Item = &RcNode> {
         self.children.iter().flat_map(|child| {
-            if matches!(child.kind, RcNodeKind::Content) && child.modifiers.is_empty() {
+            if matches!(child.kind, RcNodeKind::Content)
+                && child.modifiers.is_empty()
+                && child.conditional_guard.is_none()
+            {
                 child.children.iter()
             } else {
                 std::slice::from_ref(child).iter()

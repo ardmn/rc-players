@@ -282,6 +282,52 @@ fn conditional_components_take_no_space_in_flow() {
 }
 
 #[test]
+fn content_inside_a_condition_does_not_supply_stack_children() {
+    for axis in ["row", "column"] {
+        let horizontal = axis == "row";
+        for condition in [0, 1] {
+            let fixture = format!("{axis}-guarded-wrapper-{condition}");
+            let runtime = lay_out(&fixture, horizontal);
+            let elements = runtime.elements();
+            let rect = |component_id| {
+                let prefix = format!("rc-{component_id}-");
+                elements
+                    .iter()
+                    .find(|element| {
+                        element
+                            .key
+                            .as_ref()
+                            .is_some_and(|key| key.starts_with(&prefix))
+                    })
+                    .map(|element| element.rect)
+            };
+            assert!(rect(5).is_none(), "{fixture} yellow");
+            let stack_rect = rect(3).expect("stack");
+            let (origin, length) = if horizontal {
+                (stack_rect[0], stack_rect[2])
+            } else {
+                (stack_rect[1], stack_rect[3])
+            };
+            assert_eq!((origin, length), (0.0, 3.0 * MARK_SIZE), "{fixture} wrap");
+
+            for (component_id, start) in [(4, 0.0), (6, MARK_SIZE), (7, 2.0 * MARK_SIZE)] {
+                let along =
+                    rect(component_id).map(
+                        |[x, y, width, height]| {
+                            if horizontal { (x, width) } else { (y, height) }
+                        },
+                    );
+                assert_eq!(
+                    along,
+                    Some((start, MARK_SIZE)),
+                    "{fixture} child {component_id}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn only_included_stack_operations_change_sibling_visibility() {
     // Each action sets the visibility of the yellow mark to GONE. In AndroidX the action
     // in the conditional Box never runs, whether the Row has a Content wrapper or uses

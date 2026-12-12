@@ -289,6 +289,92 @@ fn conditional_components_take_no_space_in_flow() {
 }
 
 #[test]
+fn content_inside_a_condition_does_not_supply_stack_children() {
+    for axis in ["row", "column"] {
+        let horizontal = axis == "row";
+        for condition in [0, 1] {
+            let fixture = format!("{axis}-guarded-wrapper-{condition}");
+            let pixels = render(&fixture, horizontal);
+            for (color, start) in [(RED, 0), (BLUE, MARK_SIZE), (GREEN, 2 * MARK_SIZE)] {
+                assert_eq!(
+                    covered(&pixels, color, horizontal),
+                    (start..start + MARK_SIZE).collect::<Vec<_>>(),
+                    "{fixture} mark {color:?}"
+                );
+            }
+            assert!(covered(&pixels, YELLOW, horizontal).is_empty(), "{fixture}");
+        }
+    }
+}
+
+#[test]
+fn flow_gives_its_weighted_child_the_space_left_in_its_line() {
+    let pixels = render("flow-weight", true);
+    for (color, span) in [
+        (RED, 0..50),
+        (YELLOW, 50..200),
+        (BLUE, 200..250),
+        (GREEN, 250..300),
+    ] {
+        assert_eq!(
+            covered(&pixels, color, true),
+            span.collect::<Vec<_>>(),
+            "mark {color:?}"
+        );
+    }
+}
+
+#[test]
+fn flow_shares_each_lines_remaining_width_separately() {
+    for fixture in [
+        "flow-weight-two-lines",
+        "flow-weight-min-within-line",
+        "flow-weight-max",
+    ] {
+        let pixels = render_at_size(fixture, STACK_LENGTH, 2 * MARK_SIZE);
+        for (y, color, span) in [
+            (25, RED, 0..50),
+            (25, YELLOW, 55..135),
+            (25, CYAN, 140..300),
+            (75, BLUE, 0..50),
+            (75, MAGENTA, 55..245),
+            (75, GREEN, 250..300),
+        ] {
+            assert_flow_span(&pixels, y, color, span, fixture);
+        }
+    }
+}
+
+#[test]
+fn a_weighted_minimum_can_move_a_flow_child_to_the_next_line() {
+    for fixture in ["flow-weight-min-wrap", "flow-weight-constraint-wrap"] {
+        let pixels = render_at_size(fixture, STACK_LENGTH, 2 * MARK_SIZE);
+        assert_flow_span(&pixels, 25, RED, 0..50, fixture);
+        assert_flow_span(&pixels, 25, YELLOW, 0..0, fixture);
+        assert_flow_span(&pixels, 75, YELLOW, 0..98, fixture);
+        assert_flow_span(&pixels, 75, CYAN, 103..299, fixture);
+        assert_flow_span(&pixels, 75, BLUE, 0..0, fixture);
+    }
+}
+
+fn assert_flow_span(
+    pixels: &RgbaImage,
+    y: u32,
+    color: [u8; 4],
+    span: std::ops::Range<u32>,
+    fixture: &str,
+) {
+    let covered: Vec<_> = (0..STACK_LENGTH)
+        .filter(|&x| pixels.get_pixel(x, y).0 == color)
+        .collect();
+    assert_eq!(
+        covered,
+        span.collect::<Vec<_>>(),
+        "{fixture} row y={y} mark {color:?}"
+    );
+}
+
+#[test]
 fn a_collapsible_row_stretches_its_weighted_child_over_its_share() {
     // AndroidX draws the yellow weighted child from 50 to 200 (`collapsible-row-weight.png`).
     let pixels = render("collapsible-row-weight", true);
@@ -406,6 +492,10 @@ fn render(fixture: &str, horizontal: bool) -> RgbaImage {
     } else {
         (MARK_SIZE, STACK_LENGTH)
     };
+    render_at_size(fixture, width, height)
+}
+
+fn render_at_size(fixture: &str, width: u32, height: u32) -> RgbaImage {
     let input = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../renders/rust-weighted-spacer-layout/androidx")
         .join(format!("{fixture}.rc"));

@@ -68,6 +68,17 @@ inside the conditional box, whether the Row's children are direct or wrapped in 
 AndroidX removes the yellow mark when the action is inside a direct box or in the structural
 Content itself.
 
+The following hand-assembled fixtures use the same pinned AndroidX `remote-core` renderer.
+The Row and Column use start alignment. Flow uses the experimental profile.
+
+| Document | Case | AndroidX remote-core |
+| --- | --- | --- |
+| `{row,column}-guarded-wrapper-{0,1}` | A weighted yellow Box inside Content, itself the direct child of a false or true ConditionalOperations | yellow is absent, the fixed marks start at 0, 50 and 100, and the stack wraps to 150 units |
+| `flow-weight` | A single weighted yellow Box and three fixed marks inside a 300-unit line | yellow spans [50,200), blue starts at 200 |
+| `flow-weight-two-lines` | A 300-unit Flow with up to three children per line and 5-unit gaps | the first line's 1:2 weights take 80 and 160 units, the second line's only weight takes 190 |
+| `flow-weight-min-within-line`, `flow-weight-max` | The first line's yellow child has minimum 100 or maximum 60 | yellow takes the 80-unit weighted share after the line is chosen |
+| `flow-weight-min-wrap`, `flow-weight-constraint-wrap` | The yellow child has minimum 250 in a 299-unit Flow, encoded as WidthIn or DimensionConstraints | red stays alone on the first line; on the second line yellow occupies [0,98) and cyan occupies [103,299) |
+
 `compare/<case>.png` shows, left to right: AndroidX View, Rune and GPUI at the earlier PR head
 (`9b100006`), Rune and GPUI on `main`, and Rune and GPUI with this change.
 

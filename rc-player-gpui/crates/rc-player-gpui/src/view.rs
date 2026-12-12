@@ -38,8 +38,8 @@ use rc_player_core::stack_weights::{WeightsFill, effective_stack_gap};
 mod stack_slots;
 
 use stack_slots::{
-    CollapsibleAxis, fill_collapsible_slot, in_weighted_slot, stack_children, weight_share,
-    weights_fill, weights_sum,
+    WeightedSlotAxis, fill_weighted_slot, flow_min_width, flow_weight, horizontal_minimum,
+    in_weighted_slot, stack_children, weight_share, weights_fill, weights_sum,
 };
 
 #[derive(Debug, Default)]
@@ -1224,6 +1224,12 @@ fn select_collapsible_indices(
 // Custom GPUI Element: FlowLayout (row-wrapping without CSS align-content stretch)
 // ---------------------------------------------------------------------------
 
+struct RcFlowChild {
+    element: AnyElement,
+    weight: f32,
+    min_width: Pixels,
+}
+
 struct RcFlowElement {
     style: Style,
     h_pos: i32,
@@ -1232,7 +1238,7 @@ struct RcFlowElement {
     max_items: usize,
     max_lines: usize,
     bg_overlay: Option<AnyElement>,
-    children: Rc<RefCell<Vec<AnyElement>>>,
+    children: Vec<RcFlowChild>,
 }
 
 impl Element for RcFlowElement {
@@ -1262,8 +1268,8 @@ impl Element for RcFlowElement {
                 width: AvailableSpace::MaxContent,
                 height: AvailableSpace::MaxContent,
             };
-            for (k, child) in self.children.borrow_mut().iter_mut().enumerate() {
-                let s = child.layout_as_root(avail, window, cx);
+            for (k, child) in self.children.iter_mut().enumerate() {
+                let s = child.element.layout_as_root(avail, window, cx);
                 if k > 0 {
                     total_w += self.gap;
                 }
@@ -1298,10 +1304,10 @@ impl Element for RcFlowElement {
             bg.layout_as_root(box_avail, window, cx);
             bg.prepaint_at(bounds.origin, window, cx);
         }
-        let mut list = self.children.borrow_mut();
+        let list = &mut self.children;
         let mut sizes = Vec::with_capacity(list.len());
-        for el in list.iter_mut() {
-            let s = el.layout_as_root(
+        for child in list.iter_mut() {
+            let s = child.element.layout_as_root(
                 Size {
                     width: AvailableSpace::MaxContent,
                     height: AvailableSpace::MaxContent,
@@ -1317,10 +1323,11 @@ impl Element for RcFlowElement {
         let mut cur_row: Vec<usize> = Vec::new();
         let mut cur_w = px(0.0);
         for (idx, s) in sizes.iter().enumerate() {
+            let width = s.width.max(list[idx].min_width);
             let needed = if cur_row.is_empty() {
-                s.width
+                width
             } else {
-                cur_w + self.gap + s.width
+                cur_w + self.gap + width
             };
             let exceeds_width = !cur_row.is_empty() && needed > bounds.size.width + px(0.5);
             let exceeds_items = !cur_row.is_empty() && cur_row.len() >= self.max_items;
@@ -1329,7 +1336,7 @@ impl Element for RcFlowElement {
                 if rows.len() >= self.max_lines {
                     break;
                 }
-                cur_w = s.width;
+                cur_w = width;
                 cur_row.push(idx);
             } else {
                 cur_w = needed;
@@ -1338,6 +1345,37 @@ impl Element for RcFlowElement {
         }
         if !cur_row.is_empty() && rows.len() < self.max_lines {
             rows.push(cur_row);
+        }
+
+        // AndroidX measures every Flow line as a Row. The weight only sizes children once
+        // the line is known, and does not make a wrapping Flow fill the parent.
+        for row in &rows {
+            let mut available_width = bounds.size.width - self.gap * (row.len() - 1) as f32;
+            let mut total_weight = 0.0;
+            for &idx in row {
+                let weight = list[idx].weight;
+                if weight > 0.0 {
+                    total_weight += f64::from(weight);
+                } else {
+                    available_width -= sizes[idx].width;
+                }
+            }
+            let free = available_width.max(px(0.0));
+            for &idx in row {
+                let child = &mut list[idx];
+                if child.weight > 0.0 {
+                    let share = free * (f64::from(child.weight) / total_weight) as f32;
+                    let measured = child.element.layout_as_root(
+                        size(
+                            AvailableSpace::Definite(share),
+                            AvailableSpace::Definite(bounds.size.height),
+                        ),
+                        window,
+                        cx,
+                    );
+                    sizes[idx] = size(share, measured.height);
+                }
+            }
         }
 
         let mut row_heights = Vec::with_capacity(rows.len());
@@ -1367,7 +1405,7 @@ impl Element for RcFlowElement {
             for &idx in row {
                 let s = sizes[idx];
                 let dy = align_offset(rh, s.height, self.v_pos);
-                list[idx].prepaint_at(
+                list[idx].element.prepaint_at(
                     point(bounds.origin.x + x_cursor, bounds.origin.y + y_cursor + dy),
                     window,
                     cx,
@@ -1393,9 +1431,9 @@ impl Element for RcFlowElement {
         if let Some(bg) = self.bg_overlay.as_mut() {
             bg.paint(window, cx);
         }
-        let mut list = self.children.borrow_mut();
-        for el in list.iter_mut().take(*prepaint) {
-            el.paint(window, cx);
+        let list = &mut self.children;
+        for child in list.iter_mut().take(*prepaint) {
+            child.element.paint(window, cx);
         }
     }
 }
@@ -1862,7 +1900,7 @@ fn render_node(
     state: &Entity<RcDocumentState>,
     handles: &mut ViewHandles,
     counter: &mut usize,
-    collapsible_axis: Option<CollapsibleAxis>,
+    weighted_slot_axis: Option<WeightedSlotAxis>,
     inherited_vis: RcVisibility,
     is_root: bool,
     ignore_own_visibility: bool,
@@ -1937,7 +1975,7 @@ fn render_node(
             state,
             handles,
             counter,
-            collapsible_axis,
+            weighted_slot_axis,
             effective_vis,
             false,
             ignore_own_visibility,
@@ -2309,20 +2347,28 @@ fn render_node(
             } else {
                 None
             };
-            let rendered_children: Vec<AnyElement> = stack_children(node)
+            let rendered_children = stack_children(node)
                 .into_iter()
                 .map(|child| {
-                    render_node(
+                    let weight = flow_weight(child, snap);
+                    let element = render_node(
                         child,
                         snap,
                         state,
                         handles,
                         counter,
-                        None,
+                        weight.map(|_| WeightedSlotAxis::Flow),
                         effective_vis,
                         false,
                         false,
-                    )
+                    );
+                    RcFlowChild {
+                        element,
+                        weight: weight.unwrap_or(0.0),
+                        min_width: weight
+                            .map(|_| flow_min_width(child, snap))
+                            .unwrap_or(px(0.0)),
+                    }
                 })
                 .collect();
             RcFlowElement {
@@ -2341,7 +2387,7 @@ fn render_node(
                     usize::MAX
                 },
                 bg_overlay,
-                children: Rc::new(RefCell::new(rendered_children)),
+                children: rendered_children,
             }
             .into_any_element()
         }
@@ -2437,13 +2483,13 @@ fn render_node(
             state,
             handles,
             counter,
-            collapsible_axis,
+            weighted_slot_axis,
             weights_fill,
         )
     };
     let visible_el = if effective_vis == RcVisibility::Invisible {
         // An invisible weighted item keeps its share of the stack (AndroidX skips only gone ones).
-        let hidden = fill_collapsible_slot(div().opacity(0.0), node, collapsible_axis);
+        let hidden = fill_weighted_slot(div().opacity(0.0), node, weighted_slot_axis);
         hidden.child(wrapped).into_any_element()
     } else {
         wrapped
@@ -2687,9 +2733,9 @@ fn render_collapsible_container(
         None
     };
     let axis = Some(if is_row {
-        CollapsibleAxis::Row
+        WeightedSlotAxis::Row
     } else {
-        CollapsibleAxis::Column
+        WeightedSlotAxis::Column
     });
     let weights_sum = weights_sum(node, is_row, snap);
     let children: Vec<(AnyElement, f32, f32, RcNode)> = stack_children(node)
@@ -3009,7 +3055,7 @@ fn apply_modifier_chain(
     state: &Entity<RcDocumentState>,
     handles: &mut ViewHandles,
     counter: &mut usize,
-    collapsible_axis: Option<CollapsibleAxis>,
+    weighted_slot_axis: Option<WeightedSlotAxis>,
     weights_fill: WeightsFill,
 ) -> (AnyElement, ModifierSummary) {
     let mut summary = ModifierSummary::default();
@@ -3033,7 +3079,7 @@ fn apply_modifier_chain(
     let mut current_has_padding = false;
 
     for m in &node.modifiers {
-        // The stack sizes the whole item by its weight (`in_weighted_slot`, `fill_collapsible_slot`),
+        // The stack sizes the whole item by its weight (`in_weighted_slot`, `fill_weighted_slot`),
         // wherever padding or a clip sits. A later size on that axis cannot replace the weight.
         let skip_size = match m {
             RcModifier::Width { dim_type, .. } => width_is_weight || *dim_type == dim_type::WEIGHT,
@@ -3043,6 +3089,11 @@ fn apply_modifier_chain(
             _ => false,
         };
         if skip_size {
+            continue;
+        }
+        // Flow already used the horizontal minimum to segment the lines. Width is exact
+        // when remeasuring a weighted child, as in AndroidX compositional layout.
+        if weighted_slot_axis == Some(WeightedSlotAxis::Flow) && horizontal_minimum(m).is_some() {
             continue;
         }
         // AndroidX `StateLayout.measure` ignores its own Width/Height/Padding modifiers and wraps
@@ -3083,7 +3134,7 @@ fn apply_modifier_chain(
 
         let mut layer_div = div().flex().flex_col().items_start();
         if is_outermost {
-            layer_div = fill_collapsible_slot(layer_div, node, collapsible_axis);
+            layer_div = fill_weighted_slot(layer_div, node, weighted_slot_axis);
         }
         if !is_outermost {
             layer_div = layer_div.size_full();
