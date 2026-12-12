@@ -671,4 +671,49 @@ import Testing
     #expect(session.history.changed == changedBefore)
     #expect(repeatStartAfter == repeatStartBefore)
   }
+
+  // MARK: Table copies
+
+  /// Whether `lhs` and `rhs` share one storage. A dictionary is one reference to its storage, so
+  /// a copy nothing wrote to still holds the original's.
+  static func sharesStorage<Key, Value>(_ lhs: [Key: Value], _ rhs: [Key: Value]) -> Bool {
+    unsafeBitCast(lhs, to: UnsafeRawPointer.self) == unsafeBitCast(rhs, to: UnsafeRawPointer.self)
+  }
+
+  /// The tables of `walk` that share no storage with those of `original`, by name.
+  static func copiedTables(
+    _ walk: NativeSwiftDocumentSession.WalkState,
+    from original: NativeSwiftDocumentSession.WalkState
+  ) -> [String] {
+    let (copy, tables) = (walk.tables, original.tables)
+    let tablesByName: [(name: String, shared: Bool)] = [
+      ("floats", sharesStorage(copy.floats, tables.floats)),
+      ("integers", sharesStorage(copy.integers, tables.integers)),
+      ("colors", sharesStorage(copy.colors, tables.colors)),
+      ("matrices", sharesStorage(copy.matrices, tables.matrices)),
+    ]
+    return tablesByName.filter { !$0.shared }.map(\.name)
+  }
+
+  /// Storing the particle values a walk state already holds writes no table, so it copies none.
+  @Test func storingUnchangedParticleValuesCopiesNoTable() throws {
+    let session = try Self.acceptedSession(.particle)
+    let start = try #require(session.history.frame).start.walk
+
+    let withParticles = start.withParticles([Boundary.particlePositionID], from: start.tables)
+
+    #expect(Self.copiedTables(withParticles, from: start).isEmpty)
+  }
+
+  /// Storing a moved particle value writes, and so copies, the float table alone.
+  @Test func storingAMovedParticleValueCopiesOnlyTheFloatTable() throws {
+    let session = try Self.acceptedSession(.particle)
+    let start = try #require(session.history.frame).start.walk
+    var moved = start.tables
+    moved.floats[Boundary.particlePositionID] = Boundary.hostParticleWrite
+
+    let withParticles = start.withParticles([Boundary.particlePositionID], from: moved)
+
+    #expect(Self.copiedTables(withParticles, from: start) == ["floats"])
+  }
 }

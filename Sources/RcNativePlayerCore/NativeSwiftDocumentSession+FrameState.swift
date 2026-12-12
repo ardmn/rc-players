@@ -513,13 +513,26 @@ extension NativeSwiftDocumentSession {
       matrix = tables.matrices.isEmpty ? nil : tables.matrices[valueID]
     }
 
-    /// Puts these values back at `valueID`, unset where they were unset.
+    /// Puts these values back at `valueID`, unset where they were unset. Writes only a table whose
+    /// value differs, as a write copies a table another state shares.
     func store(at valueID: Int, in tables: inout ValueTables) {
-      tables.floats[valueID] = float
-      tables.integers[valueID] = integer
-      tables.colors[valueID] = color
-      tables.texts[valueID] = text
-      if matrix != nil || !tables.matrices.isEmpty { tables.matrices[valueID] = matrix }
+      typealias Same = NativeSwiftKotlinEquality
+      if !Same.sameBitsOrBothNaN(tables.floats[valueID], float) { tables.floats[valueID] = float }
+      if tables.integers[valueID] != integer { tables.integers[valueID] = integer }
+      if tables.colors[valueID] != color { tables.colors[valueID] = color }
+      if !Same.sameCodeUnits(tables.texts[valueID], text) { tables.texts[valueID] = text }
+      if matrix != nil || !tables.matrices.isEmpty,
+        !Self.sameMatrix(tables.matrices[valueID], matrix)
+      {
+        tables.matrices[valueID] = matrix
+      }
+    }
+
+    /// `sameBitsOrBothNaN` for matrices, with nil equal only to nil.
+    private static func sameMatrix(_ lhs: [Float]?, _ rhs: [Float]?) -> Bool {
+      guard let lhs, let rhs else { return lhs == nil && rhs == nil }
+
+      return NativeSwiftKotlinEquality.sameBitsOrBothNaN(lhs, rhs)
     }
   }
 }
