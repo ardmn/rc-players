@@ -168,7 +168,11 @@ public struct RemoteToggle: RemoteView {
       // The label is written once, so its own state survives a flip; only the track has a row per
       // state (AndroidX RowSwitch, SwitchWidget.kt:153, androidx-main 63b65cc).
       RemoteHStack(alignment: .center, spacing: 12) {
-        label.foregroundStyle(theme.label).flexWeight(1)
+        // The container takes the leftover width while the label keeps its own view sizes.
+        RemoteVStack(alignment: .leading) {
+          label.foregroundStyle(theme.label)
+        }
+        .flexWeight(1)
         RemoteSwitch(isOn.wrappedValue) { on in
           Self.track(
             on ? theme.toggleOn : theme.fill, knob: theme.thumb,
