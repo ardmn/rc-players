@@ -11,13 +11,15 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     let measuredComponents = history.frame?.measuredComponents ?? [:]
-    try transaction(.onThrow) {
-      try resolveFrame(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-        kind: .probe)
+    // The pass changes retained state, so the accepted frame is stale.
+    try changingOutsideAFrame {
+      try transaction(.onThrow) {
+        try resolveFrame(
+          timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+          kind: .probe)
+      }
+      return .acceptedFrame
     }
-    // The pass changed retained state, so the accepted frame is stale.
-    history.freshness.invalidate(includingTheResolution: false)
     return NativeSwiftProbeValues(
       floats: liveState.walk.tables.floats, integers: liveState.walk.tables.integers,
       texts: liveState.walk.tables.texts.allTexts, colors: liveState.walk.tables.colors)

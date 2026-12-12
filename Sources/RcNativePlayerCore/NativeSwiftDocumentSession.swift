@@ -526,7 +526,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     try resolveUnlessResolved(at: timeSeconds)
-    changingOutsideAFrame { advanceParticles(timeSeconds: timeSeconds, byAFrame: false) }
+    changingOutsideAFrame {
+      advanceParticles(timeSeconds: timeSeconds, byAFrame: false) ? .acceptedFrame : .nothing
+    }
     return liveState.particleSystems[id]?.snapshot
   }
 
@@ -539,7 +541,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     try resolveUnlessResolved(at: timeSeconds)
-    changingOutsideAFrame { advanceParticles(timeSeconds: timeSeconds, byAFrame: false) }
+    changingOutsideAFrame {
+      advanceParticles(timeSeconds: timeSeconds, byAFrame: false) ? .acceptedFrame : .nothing
+    }
     return document.particleDefinitions.compactMap { liveState.particleSystems[$0.id]?.snapshot }
   }
 }

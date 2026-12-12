@@ -412,18 +412,39 @@ extension NativeSwiftDocumentSession {
   /// changed anything a frame reads.
   @discardableResult
   func writeAsHost(_ write: ValueWrite) -> Bool {
-    let changedAFrameInput = apply(write, to: &liveState)
-    if changedAFrameInput {
-      history.freshness.invalidate(includingTheResolution: write.isReadByAWalk)
-    }
-    history.hostWrite(write, logLimit: hostWriteLogLimit) { apply($0, to: &$1) }
-    return changedAFrameInput
+    changingOutsideAFrame {
+      let changedAFrameInput = apply(write, to: &liveState)
+      history.hostWrite(write, logLimit: hostWriteLogLimit) { apply($0, to: &$1) }
+      return switch (changedAFrameInput, write.isReadByAWalk) {
+      case (false, _): .nothing
+      case (true, false): .acceptedFrame
+      case (true, true): .acceptedFrameAndResolution
+      }
+    } != .nothing
   }
 
-  /// Runs `change`, a change outside any frame that advances what frames read (a particle query),
-  /// and marks the accepted frame stale when it returns true.
-  func changingOutsideAFrame(_ change: () -> Bool) {
-    if change() { history.freshness.invalidate(includingTheResolution: false) }
+  /// What a change outside any frame leaves stale.
+  enum Staleness {
+    /// Nothing a frame reads changed.
+    case nothing
+    /// What a frame reads changed, so the accepted frame is stale.
+    case acceptedFrame
+    /// What a walk reads changed, so the last resolution is stale too.
+    case acceptedFrameAndResolution
+  }
+
+  /// The one way to change what frames read outside any frame (a host write, a particle query, a
+  /// probe or conformance walk): runs `change` and marks stale what its result says. A throw marks
+  /// nothing, as `change` rolls itself back.
+  @discardableResult
+  func changingOutsideAFrame(_ change: () throws -> Staleness) rethrows -> Staleness {
+    let staleness = try change()
+    switch staleness {
+    case .nothing: break
+    case .acceptedFrame: history.freshness.invalidate(includingTheResolution: false)
+    case .acceptedFrameAndResolution: history.freshness.invalidate(includingTheResolution: true)
+    }
+    return staleness
   }
 
   /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted

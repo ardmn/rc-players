@@ -223,13 +223,15 @@ extension NativeSwiftDocumentSession {
   func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {
     guard history.freshness.resolvedTime != timeSeconds else { return }
     let measuredComponents = history.frame?.measuredComponents ?? [:]
-    try transaction(.onThrow) {
-      try resolveFrame(
-        timeSeconds: timeSeconds, wallClock: liveState.frameWallClock,
-        measuredComponents: measuredComponents, kind: .values(animated: true))
+    // The walk changes retained state, so the accepted frame is stale.
+    try changingOutsideAFrame {
+      try transaction(.onThrow) {
+        try resolveFrame(
+          timeSeconds: timeSeconds, wallClock: liveState.frameWallClock,
+          measuredComponents: measuredComponents, kind: .values(animated: true))
+      }
+      return .acceptedFrame
     }
-    // The walk changed retained state, so the accepted frame is stale.
-    history.freshness.invalidate(includingTheResolution: false)
   }
 
   /// `RcPlayerState.beginFrame`: `texts` becomes the document's with `textOverrides` applied, by
