@@ -86,14 +86,10 @@ pub(super) fn in_weighted_slot(
 }
 
 /// Fills the slot a collapsible stack sizes for a weighted item along the stack.
-pub(super) fn fill_collapsible_slot(
-    item: Div,
-    node: &RcNode,
-    collapsible_axis: Option<CollapsibleAxis>,
-) -> Div {
+pub(super) fn fill_collapsible_slot(item: Div, collapsible_axis: Option<CollapsibleAxis>) -> Div {
     match collapsible_axis {
-        Some(CollapsibleAxis::Row) if node.weight(true).is_some() => item.w_full(),
-        Some(CollapsibleAxis::Column) if node.weight(false).is_some() => item.h_full(),
-        _ => item,
+        Some(CollapsibleAxis::Row) => item.w_full(),
+        Some(CollapsibleAxis::Column) => item.h_full(),
+        None => item,
     }
 }

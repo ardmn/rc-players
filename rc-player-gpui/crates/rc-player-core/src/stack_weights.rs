@@ -2,7 +2,15 @@
 //! does (`renders/rust-weighted-spacer-layout` holds its renders of every case).
 
 use crate::model::{RcModifier, RcNode, RcNodeKind};
-use crate::wire::{FloatWord, dim_type};
+use crate::wire::{FloatWord, dim_type, positioning};
+
+/// A distributed arrangement supplies its own gap (CompositionalLinearMeasure.java).
+pub fn effective_stack_gap(main_pos: i32, spaced_by: f32) -> f32 {
+    match main_pos {
+        positioning::SPACE_BETWEEN | positioning::SPACE_EVENLY | positioning::SPACE_AROUND => 0.0,
+        _ => spaced_by.max(0.0),
+    }
+}
 
 /// The axes a Row or Column fills because of its children's weights (`RcNode::weights_fill`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -45,8 +53,7 @@ impl RcNode {
     }
 
     /// The part of its stack's free space this child takes, `weight * free / weights_sum`
-    /// (RowLayout.java:511); `None` when it has no weight along the stack or does not share the
-    /// space.
+    /// (RowLayout.java:511); `None` when the child is measured at its natural size.
     pub fn weight_share(
         &self,
         horizontal: bool,
@@ -57,13 +64,8 @@ impl RcNode {
             return None;
         }
 
-        let weight = resolve(self.weight(horizontal)?).max(0.0);
-        // Only zero weights: the `row-zero-weight` render gives the child nothing.
-        Some(if weights_sum > 0.0 {
-            weight / weights_sum
-        } else {
-            0.0
-        })
+        let weight = resolve(self.weight(horizontal)?);
+        (weight > 0.0 && weights_sum > 0.0).then(|| weight / weights_sum)
     }
 
     /// The children of a Row, Column or Flow, in wire order, as the decoder nests them: the bare

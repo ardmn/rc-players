@@ -33,7 +33,7 @@ use crate::state::{
     argb_with_alpha,
 };
 use crate::wire::{click_type, dim_type, positioning, visibility};
-use rc_player_core::stack_weights::WeightsFill;
+use rc_player_core::stack_weights::{WeightsFill, effective_stack_gap};
 
 mod stack_slots;
 
@@ -953,7 +953,13 @@ impl Element for RcCollapsibleElement {
                 width: AvailableSpace::MaxContent,
                 height: AvailableSpace::MaxContent,
             };
-            for (k, (el, _, _, _)) in self.children.borrow_mut().iter_mut().enumerate() {
+            for (k, (el, _, _, _)) in self
+                .children
+                .borrow_mut()
+                .iter_mut()
+                .filter(|(_, _, _, node)| resolve_visibility(node, &self.snap) != visibility::GONE)
+                .enumerate()
+            {
                 let s = el.layout_as_root(avail, window, cx);
                 if k > 0 {
                     total_main += self.gap;
@@ -1000,11 +1006,14 @@ impl Element for RcCollapsibleElement {
             bg.prepaint_at(bounds.origin, window, cx);
         }
         let mut list = self.children.borrow_mut();
-        let mut sizes = Vec::with_capacity(list.len());
-        let mut prios = Vec::with_capacity(list.len());
-        let mut weights = Vec::with_capacity(list.len());
-        for (el, prio, weight, _) in list.iter_mut() {
-            let s = if *weight > 0.0 {
+        let mut sizes = vec![size(px(0.0), px(0.0)); list.len()];
+        let mut kept = Vec::with_capacity(list.len());
+        for (idx, (el, _, weight, node)) in list.iter_mut().enumerate() {
+            if resolve_visibility(node, &self.snap) == visibility::GONE {
+                continue;
+            }
+            kept.push(idx);
+            sizes[idx] = if *weight > 0.0 {
                 // Weighted children contribute 0 unweighted main-axis size during selection,
                 // then receive their proportional share of remaining space below.
                 let cross_avail = if self.is_row {
@@ -1034,33 +1043,24 @@ impl Element for RcCollapsibleElement {
                     cx,
                 )
             };
-            sizes.push(s);
-            prios.push(*prio);
-            weights.push(*weight);
         }
         let main_bound = if self.is_row {
             bounds.size.width
         } else {
             bounds.size.height
         };
-        let kept: Vec<usize> = if self.collapsible {
-            select_collapsible_indices(&sizes, &prios, self.is_row, self.gap, Some(main_bound))
-        } else {
-            (0..list.len()).collect()
-        };
-        // AndroidX skips gone children: they take neither space nor a gap (RowLayout.java:487).
-        let kept: Vec<usize> = kept
-            .into_iter()
-            .filter(|&idx| resolve_visibility(&list[idx].3, &self.snap) != visibility::GONE)
-            .collect();
+        if self.collapsible {
+            kept =
+                select_collapsible_indices(kept, &sizes, &list, self.is_row, self.gap, main_bound);
+        }
 
         // Distribute what the other kept children and the gaps between them leave across the
         // weighted ones, as AndroidX remote-core does (`row-spaced-weight`: a 138 share).
-        let total_weight: f32 = kept.iter().map(|&idx| weights[idx].max(0.0)).sum();
+        let total_weight: f32 = kept.iter().map(|&idx| list[idx].2).sum();
         if total_weight > 0.0 {
             let mut used_unweighted = self.gap * (kept.len().saturating_sub(1) as f32);
             for &idx in &kept {
-                if weights[idx] <= 0.0 {
+                if list[idx].2 <= 0.0 {
                     used_unweighted += if self.is_row {
                         sizes[idx].width
                     } else {
@@ -1070,8 +1070,9 @@ impl Element for RcCollapsibleElement {
             }
             let remaining = (main_bound - used_unweighted).max(px(0.0));
             for &idx in &kept {
-                if weights[idx] > 0.0 {
-                    let share = remaining * (weights[idx] / total_weight);
+                let weight = list[idx].2;
+                if weight > 0.0 {
+                    let share = remaining * (weight / total_weight);
                     let w_avail = if self.is_row {
                         Size {
                             width: AvailableSpace::Definite(share),
@@ -1094,17 +1095,11 @@ impl Element for RcCollapsibleElement {
         }
 
         // Collapse container itself to GONE when no visible child survives.
-        if self.collapsible {
-            let has_visible_kept = kept
-                .iter()
-                .any(|&idx| resolve_visibility(&list[idx].3, &self.snap) != visibility::GONE);
-            let frozen = self.snap.runtime.borrow().freeze_simulation;
-            if !has_visible_kept && !frozen {
-                self.snap
-                    .layout_tracker
-                    .borrow_mut()
-                    .set_visibility(self.component_id, RcVisibility::Gone);
-            }
+        if self.collapsible && kept.is_empty() && !self.snap.runtime.borrow().freeze_simulation {
+            self.snap
+                .layout_tracker
+                .borrow_mut()
+                .set_visibility(self.component_id, RcVisibility::Gone);
         }
 
         let mut total_main = px(0.0);
@@ -1120,7 +1115,20 @@ impl Element for RcCollapsibleElement {
         }
         let main_pos = if self.is_row { self.h_pos } else { self.v_pos };
         let cross_pos = if self.is_row { self.v_pos } else { self.h_pos };
-        let mut cursor = align_offset(main_bound, total_main, main_pos);
+        let free = (main_bound - total_main).max(px(0.0));
+        let count = kept.len() as f32;
+        let (mut cursor, gap) = match main_pos {
+            positioning::SPACE_BETWEEN => (px(0.0), free / (count - 1.0).max(1.0)),
+            positioning::SPACE_EVENLY => {
+                let gap = free / (count + 1.0);
+                (gap, gap)
+            }
+            positioning::SPACE_AROUND => {
+                let gap = free / count.max(1.0);
+                (gap * 0.5, gap)
+            }
+            _ => (align_offset(main_bound, total_main, main_pos), self.gap),
+        };
 
         for (idx, (el, _, _, node)) in list.iter_mut().enumerate() {
             if kept.contains(&idx) {
@@ -1128,12 +1136,12 @@ impl Element for RcCollapsibleElement {
                 let (dx, dy) = if self.is_row {
                     let cy = align_offset(bounds.size.height, s.height, cross_pos);
                     let x = cursor;
-                    cursor += s.width + self.gap;
+                    cursor += s.width + gap;
                     (x, cy)
                 } else {
                     let cx_off = align_offset(bounds.size.width, s.width, cross_pos);
                     let y = cursor;
-                    cursor += s.height + self.gap;
+                    cursor += s.height + gap;
                     (cx_off, y)
                 };
                 el.prepaint_at(
@@ -1174,17 +1182,18 @@ impl Element for RcCollapsibleElement {
 }
 
 fn select_collapsible_indices(
+    mut order: Vec<usize>,
     sizes: &[Size<Pixels>],
-    priorities: &[f32],
+    children: &[RcCollapsibleChild],
     is_row: bool,
     gap: Pixels,
-    max_main: Option<Pixels>,
+    max_main: Pixels,
 ) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..sizes.len()).collect();
     // Higher priority kept first; ties preserve original wire order.
     order.sort_by(|&a, &b| {
-        priorities[b]
-            .total_cmp(&priorities[a])
+        children[b]
+            .1
+            .total_cmp(&children[a].1)
             .then_with(|| a.cmp(&b))
     });
     let mut kept = Vec::new();
@@ -1200,9 +1209,7 @@ fn select_collapsible_indices(
         } else {
             item_main + gap
         };
-        if let Some(limit) = max_main
-            && used + extra > limit + px(0.5)
-        {
+        if used + extra > max_main + px(0.5) {
             continue;
         }
         used += extra;
@@ -2094,7 +2101,7 @@ fn render_node(
             true,
             *h_pos,
             *v_pos,
-            *spaced_by,
+            px(effective_stack_gap(*h_pos, snap.coord(*spaced_by))),
             needs_fill_w,
             needs_fill_h,
             bg_draws,
@@ -2117,7 +2124,7 @@ fn render_node(
             true,
             *h_pos,
             *v_pos,
-            *spaced_by,
+            px(effective_stack_gap(*v_pos, snap.coord(*spaced_by))),
             needs_fill_w,
             needs_fill_h,
             bg_draws,
@@ -2135,8 +2142,9 @@ fn render_node(
             spaced_by,
             collapsible: false,
         } => {
-            let gap = snap.coord(*spaced_by).max(0.0);
-            let has_weighted_child = gap > 0.0
+            let raw_gap = snap.coord(*spaced_by);
+            let gap = px(effective_stack_gap(*h_pos, raw_gap));
+            let has_weighted_child = raw_gap > 0.0
                 && stack_children(node)
                     .iter()
                     .any(|child| child.weight(true).is_some());
@@ -2147,7 +2155,7 @@ fn render_node(
                     false,
                     *h_pos,
                     *v_pos,
-                    *spaced_by,
+                    gap,
                     needs_fill_w,
                     needs_fill_h,
                     bg_draws,
@@ -2159,7 +2167,7 @@ fn render_node(
                     effective_vis,
                 )
             } else {
-                let mut el = div().relative().flex().flex_row().gap(px(gap));
+                let mut el = div().relative().flex().flex_row().gap(gap);
                 if needs_fill_w {
                     el = el.w_full();
                 }
@@ -2209,8 +2217,9 @@ fn render_node(
             spaced_by,
             collapsible: false,
         } => {
-            let gap = snap.coord(*spaced_by).max(0.0);
-            let has_weighted_child = gap > 0.0
+            let raw_gap = snap.coord(*spaced_by);
+            let gap = px(effective_stack_gap(*v_pos, raw_gap));
+            let has_weighted_child = raw_gap > 0.0
                 && stack_children(node)
                     .iter()
                     .any(|child| child.weight(false).is_some());
@@ -2221,7 +2230,7 @@ fn render_node(
                     false,
                     *h_pos,
                     *v_pos,
-                    *spaced_by,
+                    gap,
                     needs_fill_w,
                     needs_fill_h,
                     bg_draws,
@@ -2233,7 +2242,7 @@ fn render_node(
                     effective_vis,
                 )
             } else {
-                let mut el = div().relative().flex().flex_col().gap(px(gap));
+                let mut el = div().relative().flex().flex_col().gap(gap);
                 if needs_fill_w {
                     el = el.w_full();
                 }
@@ -2434,7 +2443,7 @@ fn render_node(
     };
     let visible_el = if effective_vis == RcVisibility::Invisible {
         // An invisible weighted item keeps its share of the stack (AndroidX skips only gone ones).
-        let hidden = fill_collapsible_slot(div().opacity(0.0), node, collapsible_axis);
+        let hidden = fill_collapsible_slot(div().opacity(0.0), collapsible_axis);
         hidden.child(wrapped).into_any_element()
     } else {
         wrapped
@@ -2651,7 +2660,7 @@ fn render_collapsible_container(
     collapsible: bool,
     h_pos: i32,
     v_pos: i32,
-    spaced_by: crate::wire::FloatWord,
+    gap: Pixels,
     has_explicit_w: bool,
     has_explicit_h: bool,
     bg_draws: Vec<RcDrawCommand>,
@@ -2662,7 +2671,6 @@ fn render_collapsible_container(
     counter: &mut usize,
     effective_vis: RcVisibility,
 ) -> AnyElement {
-    let gap = px(snap.coord(spaced_by).max(0.0));
     let mut style = Style::default();
     if has_explicit_w {
         style.size.width = Length::Definite(relative(1.0));
@@ -2678,11 +2686,11 @@ fn render_collapsible_container(
     } else {
         None
     };
-    let axis = Some(if is_row {
+    let axis = if is_row {
         CollapsibleAxis::Row
     } else {
         CollapsibleAxis::Column
-    });
+    };
     let weights_sum = weights_sum(node, is_row, snap);
     let children: Vec<(AnyElement, f32, f32, RcNode)> = stack_children(node)
         .into_iter()
@@ -2702,7 +2710,7 @@ fn render_collapsible_container(
                 state,
                 handles,
                 counter,
-                axis,
+                (weight > 0.0).then_some(axis),
                 effective_vis,
                 false,
                 false,
@@ -3018,23 +3026,23 @@ fn apply_modifier_chain(
         .modifiers
         .iter()
         .any(|m| matches!(m, RcModifier::Height { .. }));
+    let width_is_weight = node.weight(true).is_some();
+    let height_is_weight = node.weight(false).is_some();
 
     let mut layers: Vec<Vec<&RcModifier>> = vec![Vec::new()];
     let mut current_has_padding = false;
 
     for m in &node.modifiers {
         // The stack sizes the whole item by its weight (`in_weighted_slot`, `fill_collapsible_slot`),
-        // wherever padding or a clip sits; any other weight leaves the item wrapped.
-        if matches!(
-            m,
-            RcModifier::Width {
-                dim_type: dim_type::WEIGHT,
-                ..
-            } | RcModifier::Height {
-                dim_type: dim_type::WEIGHT,
-                ..
+        // wherever padding or a clip sits. A later size on that axis cannot replace the weight.
+        let skip_size = match m {
+            RcModifier::Width { dim_type, .. } => width_is_weight || *dim_type == dim_type::WEIGHT,
+            RcModifier::Height { dim_type, .. } => {
+                height_is_weight || *dim_type == dim_type::WEIGHT
             }
-        ) {
+            _ => false,
+        };
+        if skip_size {
             continue;
         }
         // AndroidX `StateLayout.measure` ignores its own Width/Height/Padding modifiers and wraps
@@ -3075,7 +3083,7 @@ fn apply_modifier_chain(
 
         let mut layer_div = div().flex().flex_col().items_start();
         if is_outermost {
-            layer_div = fill_collapsible_slot(layer_div, node, collapsible_axis);
+            layer_div = fill_collapsible_slot(layer_div, collapsible_axis);
         }
         if !is_outermost {
             layer_div = layer_div.size_full();

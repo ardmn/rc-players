@@ -228,6 +228,74 @@ fn a_collapsible_row_stretches_its_weighted_child_over_its_share() {
     assert_eq!(covered(&pixels, YELLOW, true), share);
 }
 
+#[test]
+fn a_zero_weight_preserves_natural_padding_in_rows_and_columns() {
+    const PACKED_WITH_PADDING: &[([u8; 4], u32)] = &[(RED, 65), (BLUE, 135), (GREEN, 185)];
+    const PACKED_WITH_PADDING_AND_GAPS: &[([u8; 4], u32)] = &[(RED, 59), (BLUE, 137), (GREEN, 191)];
+    const FILLED_WITH_PADDING: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 70), (GREEN, 250)];
+    const FILLED_WITH_PADDING_AND_GAPS: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 78), (GREEN, 250)];
+    for axis in ["row", "column"] {
+        for (case, marks) in [
+            ("only-0", PACKED_WITH_PADDING),
+            ("only-4", PACKED_WITH_PADDING_AND_GAPS),
+            ("mixed-0", FILLED_WITH_PADDING),
+            ("mixed-4", FILLED_WITH_PADDING_AND_GAPS),
+        ] {
+            assert_marks(&format!("{axis}-zero-padded-{case}"), marks);
+        }
+    }
+}
+
+#[test]
+fn a_dimension_after_weight_does_not_clip_it() {
+    const UNGAPPED_SHARE: std::ops::Range<u32> = 50..200;
+    const GAPPED_SHARE: std::ops::Range<u32> = 54..192;
+    for axis in ["row", "column"] {
+        let horizontal = axis == "row";
+        for (gap, share) in [(0, UNGAPPED_SHARE), (4, GAPPED_SHARE)] {
+            let fixture = format!("{axis}-exact-after-weight-{gap}");
+            let pixels = render(&fixture, horizontal);
+            assert_eq!(
+                covered(&pixels, YELLOW, horizontal),
+                share.collect::<Vec<_>>(),
+                "{fixture}"
+            );
+        }
+    }
+}
+
+#[test]
+fn space_arrangements_ignore_the_explicit_gap() {
+    for axis in ["row", "column"] {
+        for arrangement in ["between", "evenly", "around"] {
+            assert_marks(&format!("{axis}-spaced-weight-space-{arrangement}"), FILLED);
+        }
+    }
+}
+
+#[test]
+fn collapsible_space_arrangements_distribute_the_remaining_space() {
+    const BETWEEN: &[([u8; 4], u32)] = &[(RED, 40), (BLUE, 210)];
+    const EVENLY: &[([u8; 4], u32)] = &[(RED, 80), (BLUE, 170)];
+    const AROUND: &[([u8; 4], u32)] = &[(RED, 70), (BLUE, 180)];
+    for axis in ["row", "column"] {
+        for (arrangement, marks) in [("between", BETWEEN), ("evenly", EVENLY), ("around", AROUND)] {
+            assert_marks(&format!("{axis}-collapsible-space-{arrangement}"), marks);
+        }
+    }
+}
+
+#[test]
+fn a_gone_child_does_not_cost_a_gap_in_a_collapsible_stack() {
+    // A centered 104 px stack holds exactly two marks and one gap, whether exact or wrapped.
+    const MARKS: &[([u8; 4], u32)] = &[(RED, 98), (BLUE, 152)];
+    for axis in ["row", "column"] {
+        for case in ["gone-4", "gone-wrap-4"] {
+            assert_marks(&format!("{axis}-collapsible-{case}"), MARKS);
+        }
+    }
+}
+
 /// Renders `fixture` and checks that each mark covers exactly `MARK_SIZE` px from its start, along
 /// the stack's centre line.
 fn assert_marks(fixture: &str, marks: &[([u8; 4], u32)]) {

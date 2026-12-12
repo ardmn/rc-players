@@ -42,6 +42,18 @@ Row of 50-unit marks) and played the same way on `remote-core`; the marks below 
 | `row-weighted-long-word`, `row-weighted-sentence` | a weighted Text | fills: blue at 200, green at 250 |
 | `row-dark-theme-weight` | a weight inside a dark-theme section, two weights | laid out in light theme: blue at 125 |
 
+The following pairs of Row and Column documents use the same wire format and AndroidX
+`remote-core` pin. Coordinates run along the stack's main axis.
+
+| Document suffix | Case | AndroidX remote-core |
+| --- | --- | --- |
+| `zero-padded-only-{0,4}` | a weight 0 with 10 units of padding on each side | the packed blue mark starts at 135 or 137 |
+| `zero-padded-mixed-{0,4}` | the padded zero weight followed by a positive weight | blue starts at 70 or 78, green at 250 |
+| `exact-after-weight-{0,4}` | a size of 30 after a weight on the same axis | yellow spans 50..200 or 54..192 |
+| `spaced-weight-space-{between,evenly,around}` | positive weight, a Space arrangement and `spacedBy(4)` | yellow spans 50..200 and blue starts at 200 for all three |
+| `collapsible-space-{between,evenly,around}` | a GONE weight and two marks in an exact 220 units | blue starts at 210, 170 or 180 respectively |
+| `collapsible-gone-4`, `collapsible-gone-wrap-4` | a GONE weight and two marks with one gap | red and blue start at 98 and 152 in either sizing mode |
+
 `compare/<case>.png` shows, left to right: AndroidX View, Rune and GPUI at the earlier PR head
 (`9b100006`), Rune and GPUI on `main`, and Rune and GPUI with this change.
 

@@ -4,6 +4,7 @@
 //! Rune `El` elements laid out natively by Rune's Taffy engine.
 
 use rc_player_core::model::*;
+use rc_player_core::stack_weights::effective_stack_gap;
 use rc_player_core::wire::{bitmap_scale, click_type, dim_type, positioning};
 use rune::tok::{Family, TextStyle};
 use rune::{Align, Color, Cx, El, ScrollSpec, SurfaceFit, col, el, row, text};
@@ -140,10 +141,6 @@ fn node_visibility(player: &RcPlayerState, node: &RcNode) -> RcVisibility {
         .unwrap_or(RcVisibility::Visible)
 }
 
-/// What a Flow divides its children's weights by: 1 keeps them raw. AndroidX shares a Flow's space
-/// line by line (FlowLayout.java:216-279), which this layout does not model.
-const FLOW_WEIGHTS_SUM: f32 = 1.0;
-
 /// The sum of the weights along `stack` of its children that share its free space.
 fn weights_sum(player: &RcPlayerState, stack: &RcNode, horizontal: bool) -> f32 {
     stack.weights_sum(
@@ -162,11 +159,18 @@ fn grow_by_weight(
     item: El,
     horizontal: bool,
     cross_pos: i32,
-    weights_sum: f32,
+    weights_sum: Option<f32>,
 ) -> El {
-    let Some(share) = child.weight_share(horizontal, weights_sum, |weight| {
-        player.store.resolve_word_finite(weight)
-    }) else {
+    let resolve = |weight| player.store.resolve_word_finite(weight);
+    let share = match weights_sum {
+        Some(sum) => child.weight_share(horizontal, sum, resolve),
+        // Flow keeps raw weights: it would have to measure each line to normalize them.
+        None if child.conditional_guard.is_none() => child
+            .weight(horizontal)
+            .map(|weight| resolve(weight).max(0.0)),
+        None => None,
+    };
+    let Some(share) = share else {
         return item;
     };
 
@@ -242,7 +246,8 @@ fn render_node<S: HasRcPlayer>(
             spaced_by,
             ..
         } => {
-            let gap = player.store.resolve_word_finite(*spaced_by).max(0.0) * unit_scale;
+            let gap = effective_stack_gap(*h_pos, player.store.resolve_word_finite(*spaced_by))
+                * unit_scale;
             let mut container = row().gap(gap);
             container = apply_row_alignment(container, *h_pos, *v_pos);
             let weights_sum = weights_sum(player, node, true);
@@ -259,7 +264,7 @@ fn render_node<S: HasRcPlayer>(
                         c,
                         true,
                         *v_pos,
-                        weights_sum,
+                        Some(weights_sum),
                     ));
                 }
             }
@@ -271,7 +276,8 @@ fn render_node<S: HasRcPlayer>(
             spaced_by,
             ..
         } => {
-            let gap = player.store.resolve_word_finite(*spaced_by).max(0.0) * unit_scale;
+            let gap = effective_stack_gap(*v_pos, player.store.resolve_word_finite(*spaced_by))
+                * unit_scale;
             let mut container = col().gap(gap);
             container = apply_col_alignment(container, *h_pos, *v_pos);
             let weights_sum = weights_sum(player, node, false);
@@ -288,7 +294,7 @@ fn render_node<S: HasRcPlayer>(
                         c,
                         false,
                         *h_pos,
-                        weights_sum,
+                        Some(weights_sum),
                     ));
                 }
             }
@@ -310,14 +316,8 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(grow_by_weight(
-                        player,
-                        child,
-                        c,
-                        true,
-                        *v_pos,
-                        FLOW_WEIGHTS_SUM,
-                    ));
+                    container =
+                        container.child(grow_by_weight(player, child, c, true, *v_pos, None));
                 }
             }
             container

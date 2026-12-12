@@ -199,6 +199,33 @@ fn a_child_of_the_other_theme_keeps_its_share() {
     assert_marks("row-dark-theme-weight", TWO_EQUAL_SHARES);
 }
 
+#[test]
+fn a_zero_weight_preserves_natural_padding_in_rows_and_columns() {
+    const PACKED_WITH_PADDING: &[(usize, f32)] = &[(0, 65.0), (2, 135.0), (3, 185.0)];
+    const PACKED_WITH_PADDING_AND_GAPS: &[(usize, f32)] = &[(0, 59.0), (2, 137.0), (3, 191.0)];
+    const FILLED_WITH_PADDING: &[(usize, f32)] = &[(0, 0.0), (2, 70.0), (4, 250.0)];
+    const FILLED_WITH_PADDING_AND_GAPS: &[(usize, f32)] = &[(0, 0.0), (2, 78.0), (4, 250.0)];
+    for axis in ["row", "column"] {
+        for (case, marks) in [
+            ("only-0", PACKED_WITH_PADDING),
+            ("only-4", PACKED_WITH_PADDING_AND_GAPS),
+            ("mixed-0", FILLED_WITH_PADDING),
+            ("mixed-4", FILLED_WITH_PADDING_AND_GAPS),
+        ] {
+            assert_marks(&format!("{axis}-zero-padded-{case}"), marks);
+        }
+    }
+}
+
+#[test]
+fn space_arrangements_ignore_the_explicit_gap() {
+    for axis in ["row", "column"] {
+        for arrangement in ["between", "evenly", "around"] {
+            assert_marks(&format!("{axis}-spaced-weight-space-{arrangement}"), FILLED);
+        }
+    }
+}
+
 /// Lays out `fixture` and checks where each mark's centre sits along the stack. Only the stack axis
 /// is compared: Rune puts padding outside an item's size, so a padded item grows the cross axis
 /// (tracked separately).
