@@ -57,7 +57,9 @@ enum RemoteTypeLayout {
       cases.append(
         RemoteEnumCase(
           name: record.name, stateOffsets: stateOffsets(inPayload: payload),
-          boxedPayloadOffset: record.isIndirectCase ? boxedPayloadOffset(of: payload) : nil))
+          boxedPayload: record.isIndirectCase
+            ? RemoteEnumCase.BoxedPayload(type: payload, offset: boxedPayloadOffset(of: payload))
+            : nil))
     }
     return .enumCases(cases)
   }
@@ -79,7 +81,14 @@ enum RemoteTypeLayout {
     return (0..<count).compactMap { index in
       let element = tuple + tupleElementsOffset + index * tupleElementSize
       let elementType = unsafeBitCast(element.load(as: UnsafeRawPointer.self), to: Any.Type.self)
-      return isRemoteState(elementType) ? element.load(fromByteOffset: wordSize, as: Int.self) : nil
+      guard isRemoteState(elementType) else { return nil }
+      // TargetTupleTypeMetadata::Element in swift/ABI/Metadata.h uses a word on Darwin and a
+      // UInt32 offset followed by padding on other targets.
+      #if canImport(Darwin)
+        return element.load(fromByteOffset: wordSize, as: Int.self)
+      #else
+        return Int(element.load(fromByteOffset: wordSize, as: UInt32.self))
+      #endif
     }
   }
 
@@ -213,6 +222,11 @@ struct RemoteStoredField {
 struct RemoteEnumCase {
   let name: String
   let stateOffsets: [Int]
-  /// For an `indirect` case, where its heap box holds the payload; `nil` for an inline payload.
-  let boxedPayloadOffset: Int?
+  /// An indirect case's typed payload and where the heap box holds it.
+  struct BoxedPayload {
+    let type: Any.Type
+    let offset: Int
+  }
+
+  let boxedPayload: BoxedPayload?
 }

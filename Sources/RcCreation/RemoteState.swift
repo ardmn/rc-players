@@ -230,7 +230,7 @@ extension RemoteWriter {
       let active = cases[Int(tag)]
       try install(
         active.stateOffsets.map { StateLocation(property: active.name, offset: $0) }, in: &owner,
-        activeCase: ActiveCase(tag: tag, boxedPayloadOffset: active.boxedPayloadOffset))
+        activeCase: ActiveCase(tag: tag, boxedPayload: active.boxedPayload))
     }
   }
 
@@ -243,15 +243,19 @@ extension RemoteWriter {
   /// The case an enum owner holds, and where its payload is when boxed.
   private struct ActiveCase {
     let tag: UInt32
-    let boxedPayloadOffset: Int?
+    let boxedPayload: RemoteEnumCase.BoxedPayload?
   }
 
   private func install<Owner>(
     _ states: [StateLocation], in owner: inout Owner, activeCase: ActiveCase?
   ) throws(RemoteEncodingError) {
     if states.isEmpty { return }
-    let storages = Self.withStateBytes(of: &owner, activeCase: activeCase) { base in
-      states.map { (base + $0.offset).load(as: RemoteStateStorage.self) }
+    let box = activeCase?.boxedPayload
+    let storages = Self.withProjectedPayload(of: &owner, tag: activeCase?.tag) { projected in
+      let base =
+        box.map { projected.load(as: UnsafeMutableRawPointer.self) + $0.offset }
+        ?? projected
+      return states.map { (base + $0.offset).load(as: RemoteStateStorage.self) }
     }
     // Every initial value is checked before any field is written, so a refusal changes nothing.
     let installed = try zip(states, storages).map {
@@ -260,9 +264,16 @@ extension RemoteWriter {
         storage.initial, declaredAt: storage.declaredAt,
         slot: try declareSlot(storage.initial, property: "\(Owner.self).\(state.property)"))
     }
-    Self.withStateBytes(of: &owner, activeCase: activeCase) { base in
+    func replaceStates(at base: UnsafeMutableRawPointer) {
       for (state, storage) in zip(states, installed) {
         (base + state.offset).assumingMemoryBound(to: RemoteStateStorage.self).pointee = storage
+      }
+    }
+    Self.withProjectedPayload(of: &owner, tag: activeCase?.tag) { projected in
+      if let box {
+        Self.copyBox(box.type, at: projected, payloadOffset: box.offset, updating: replaceStates)
+      } else {
+        replaceStates(at: projected)
       }
     }
   }
@@ -272,19 +283,40 @@ extension RemoteWriter {
     withUnsafeMutablePointer(to: &owner) { rc_swift_enum_tag($0, metadata(of: Owner.self)) }
   }
 
-  /// Runs `body` on `owner`'s bytes or, for its active case, on the payload: projected out of the
-  /// tag bits it may share and tagged again after, as Compute's `IAGTypeApplyMutableEnumData` does,
-  /// and read through its box when indirect. A box is shared by copies of the value, as in SwiftUI.
-  private static func withStateBytes<Owner, Result>(
-    of owner: inout Owner, activeCase: ActiveCase?, _ body: (UnsafeMutableRawPointer) -> Result
+  /// A single-case indirect enum lets the compiler allocate a box for the resolved payload type.
+  private indirect enum IndirectPayload<Payload> {
+    case value(Payload)
+  }
+
+  /// Updates a typed copy and transfers its compiler-owned box into the writer's enum.
+  private static func copyBox<Payload>(
+    _: Payload.Type, at projectedOwner: UnsafeMutableRawPointer, payloadOffset: Int,
+    updating update: (UnsafeMutableRawPointer) -> Void
+  ) {
+    let originalBox = projectedOwner.load(as: UnsafeRawPointer.self)
+    var payload = (originalBox + payloadOffset).assumingMemoryBound(to: Payload.self).pointee
+    withUnsafeMutablePointer(to: &payload) { update(UnsafeMutableRawPointer($0)) }
+    var replacement = IndirectPayload.value(payload)
+    withProjectedPayload(of: &replacement, tag: 0) { projectedReplacement in
+      // Both projected indirect cases own a box reference. Swapping transfers ownership and
+      // the temporary enum's destructor releases the original reference.
+      projectedOwner.storeBytes(
+        of: projectedReplacement.load(as: UnsafeRawPointer.self), as: UnsafeRawPointer.self)
+      projectedReplacement.storeBytes(of: originalBox, as: UnsafeRawPointer.self)
+    }
+  }
+
+  /// Runs `body` on a value or on an enum's payload with its tag removed until `body` returns.
+  private static func withProjectedPayload<Owner, Result>(
+    of owner: inout Owner, tag: UInt32?, _ body: (UnsafeMutableRawPointer) -> Result
   ) -> Result {
     withUnsafeMutablePointer(to: &owner) { pointer in
       let ownerBytes = UnsafeMutableRawPointer(pointer)
-      guard let activeCase else { return body(ownerBytes) }
-      rc_swift_enum_project_payload(ownerBytes, metadata(of: Owner.self))
-      defer { rc_swift_enum_inject_tag(ownerBytes, activeCase.tag, metadata(of: Owner.self)) }
-      guard let boxedPayloadOffset = activeCase.boxedPayloadOffset else { return body(ownerBytes) }
-      return body(ownerBytes.load(as: UnsafeMutableRawPointer.self) + boxedPayloadOffset)
+      guard let tag else { return body(ownerBytes) }
+      let metadata = metadata(of: Owner.self)
+      rc_swift_enum_project_payload(ownerBytes, metadata)
+      defer { rc_swift_enum_inject_tag(ownerBytes, tag, metadata) }
+      return body(ownerBytes)
     }
   }
 

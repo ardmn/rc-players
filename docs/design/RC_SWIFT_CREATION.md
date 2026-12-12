@@ -160,11 +160,11 @@ name.
   owner's slot. The value is what the player resolves (a `RemoteBool`, not a `Bool`): read it in
   `RemoteIf`, `visible(if:)` or an expression. Having no `NamedVariable`, a slot is invisible to
   the host; share a value with the host through `RemoteVariable`. A read outside the view's `body`
-  throws `RemoteEncodingError.stateOutsideView(declaredAt:)`, naming the declaration. As in
+  throws `RemoteEncodingError.unsupportedContent` and names the declaration. As in
   SwiftUI, the writer finds state from the type metadata, in a struct's stored fields or the
-  payload of an enum's current case (through the enum's value witnesses, in the small C module
-  `RcSwiftRuntime` because arm64e signs them; an `indirect` case's box is shared by copies, as in
-  SwiftUI), so each property is its own state and a custom mirror changes nothing. A class, a
+  payload of an enum's current case through the value witnesses in `RcSwiftRuntime`. An
+  `indirect` case receives its own box for each insertion, so encoding leaves the caller's
+  copy untouched. Each property is its own state, and a custom mirror changes nothing. A class, a
   struct's tuple or enum field, and a type built without field metadata hold none. Known
   limitation: SwiftUI resets a removed branch's state, but a slot under a `RemoteSwitch` state
   keeps its value when the player leaves that state and comes back. A `RemoteButtonStyle` cannot

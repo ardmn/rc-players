@@ -34,21 +34,26 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   case integerOutOfRange(Int)
   /// An image's pixel size is outside 1 to 65,535 on either axis.
   case invalidImageSize(width: Int, height: Int)
-  /// Stack content that is neither a view nor one of this package's own types.
+  /// A view or stack child the writer cannot encode. The message names the unsupported content.
   case unsupportedContent(String)
   /// A canvas's size was used outside that canvas's own drawing.
   case canvasSizeOutsideCanvas
-  /// A ``RemoteState``, declared at `file:line`, was read where no insertion of its view was being
-  /// written: outside the view's `body`, or held where the writer does not install state.
-  case stateOutsideView(declaredAt: String)
-  /// A ``RemoteState`` property, named `Type.property`, started from a value the player computes; a
-  /// slot starts from a constant.
-  case nonConstantInitialState(property: String)
-  /// The Swift runtime could not resolve the type of a view type's `field`, so whether it holds a
-  /// ``RemoteState`` is unknown.
-  case stateLayoutUnreadable(type: String, field: String)
   /// The bindings refused an operation.
   case wire(WireError)
+}
+
+extension RemoteEncodingError {
+  static func stateOutsideView(declaredAt: String) -> Self {
+    .unsupportedContent("RemoteState declared at \(declaredAt) was read outside its owner's body")
+  }
+
+  static func nonConstantInitialState(property: String) -> Self {
+    .unsupportedContent("RemoteState \(property) requires a constant initial value")
+  }
+
+  static func stateLayoutUnreadable(type: String, field: String) -> Self {
+    .unsupportedContent("Cannot resolve \(type).\(field) to install RemoteState")
+  }
 }
 
 /// A Remote Compose document, composed in Swift and encoded as the `.rc` bytes any player reads.

@@ -1,4 +1,6 @@
-#if canImport(Darwin)
+#if os(Windows)
+  import Foundation
+#elseif canImport(Darwin)
   import Darwin
 #elseif canImport(Glibc)
   import Glibc
@@ -11,13 +13,19 @@
 final class RemoteTypeLayoutCache: @unchecked Sendable {
   static let shared = RemoteTypeLayoutCache()
 
-  /// Guards `layoutsByType`; never destroyed, as `shared` lives for the process.
-  private let mutex = UnsafeMutablePointer<pthread_mutex_t>.allocate(capacity: 1)
+  #if os(Windows)
+    private let mutex = NSLock()
+  #else
+    /// Guards `layoutsByType`; the shared cache lives for the process.
+    private let mutex = UnsafeMutablePointer<pthread_mutex_t>.allocate(capacity: 1)
+  #endif
   private var layoutsByType: [ObjectIdentifier: RemoteTypeLayout] = [:]
 
   private init() {
-    mutex.initialize(to: pthread_mutex_t())
-    pthread_mutex_init(mutex, nil)
+    #if !os(Windows)
+      mutex.initialize(to: pthread_mutex_t())
+      pthread_mutex_init(mutex, nil)
+    #endif
   }
 
   func layout(of type: Any.Type) -> RemoteTypeLayout {
@@ -30,8 +38,14 @@ final class RemoteTypeLayoutCache: @unchecked Sendable {
   }
 
   private func locked<Result>(_ body: () -> Result) -> Result {
-    pthread_mutex_lock(mutex)
-    defer { pthread_mutex_unlock(mutex) }
-    return body()
+    #if os(Windows)
+      mutex.lock()
+      defer { mutex.unlock() }
+      return body()
+    #else
+      pthread_mutex_lock(mutex)
+      defer { pthread_mutex_unlock(mutex) }
+      return body()
+    #endif
   }
 }

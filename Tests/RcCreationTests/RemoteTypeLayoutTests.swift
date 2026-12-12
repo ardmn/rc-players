@@ -67,7 +67,8 @@ import Testing
 
     #expect(layout.enumCases?.map(\.name) == caseNames)
     #expect(layout.enumCases?.map(\.stateOffsets) == [[0], [mixedStateOffset ?? -1], [0]])
-    #expect(layout.enumCases?.map(\.boxedPayloadOffset) == [nil, nil, Self.heapObjectHeaderSize])
+    #expect(
+      layout.enumCases?.map { $0.boxedPayload?.offset } == [nil, nil, Self.heapObjectHeaderSize])
   }
 
   /// A heap object's header: its metadata and reference count words (swift/Runtime/HeapObject.h).

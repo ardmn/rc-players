@@ -77,11 +77,12 @@ import Testing
         .encode()
     }
 
-    guard case .stateOutsideView(let declaredAt) = error else {
-      Issue.record("expected stateOutsideView, got \(String(describing: error))")
+    guard case .unsupportedContent(let message) = error else {
+      Issue.record("expected unsupported RemoteState, got \(String(describing: error))")
       return
     }
-    #expect(declaredAt.hasPrefix("\(#fileID):"))
+    #expect(message.contains("RemoteState declared at \(#fileID):"))
+    #expect(message.hasSuffix("was read outside its owner's body"))
   }
 
   /// An integer slot is written from an expression over its own value.
@@ -207,7 +208,10 @@ import Testing
     let declaredAt = "\(#fileID):\(#line + 1)"
     let counter = RemoteState(wrappedValue: RemoteInt(0))
 
-    #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)) {
+    #expect(
+      throws: RemoteEncodingError.unsupportedContent(
+        "RemoteState declared at \(declaredAt) was read outside its owner's body")
+    ) {
       try RemoteDocument.stateTestScreen { CounterInATuple(pair: (counter, 1)) }.encode()
     }
   }
@@ -217,7 +221,10 @@ import Testing
     let declaredAt = "\(#fileID):\(#line + 1)"
     let counter = RemoteState(wrappedValue: RemoteInt(0))
 
-    #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)) {
+    #expect(
+      throws: RemoteEncodingError.unsupportedContent(
+        "RemoteState declared at \(declaredAt) was read outside its owner's body")
+    ) {
       try RemoteDocument.stateTestScreen { CounterInAnEnum(holder: .counter(counter)) }.encode()
     }
   }
@@ -249,7 +256,10 @@ import Testing
   @Test func classViewStateIsRefused() {
     let view = ClassCounter()
 
-    #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: ClassCounter.declaredAt)) {
+    #expect(
+      throws: RemoteEncodingError.unsupportedContent(
+        "RemoteState declared at \(ClassCounter.declaredAt) was read outside its owner's body")
+    ) {
       try RemoteDocument.stateTestScreen { view }.encode()
     }
   }
@@ -260,7 +270,10 @@ import Testing
     let counter = RemoteState(wrappedValue: RemoteInt(0))
     let declaredAt = "\(#fileID):\(#line - 1)"
 
-    #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)) {
+    #expect(
+      throws: RemoteEncodingError.unsupportedContent(
+        "RemoteState declared at \(declaredAt) was read outside its owner's body")
+    ) {
       try RemoteDocument.stateTestScreen { MaybeCounter(counter: counter) }.encode()
     }
   }
@@ -324,7 +337,10 @@ import Testing
 
   /// A slot starts from a constant; the error names the property that did not.
   @Test func computedInitialStateIsRefused() {
-    #expect(throws: RemoteEncodingError.nonConstantInitialState(property: "ComputedInitial.isOn")) {
+    #expect(
+      throws: RemoteEncodingError.unsupportedContent(
+        "RemoteState ComputedInitial.isOn requires a constant initial value")
+    ) {
       try RemoteDocument.stateTestScreen { ComputedInitial() }.encode()
     }
   }
