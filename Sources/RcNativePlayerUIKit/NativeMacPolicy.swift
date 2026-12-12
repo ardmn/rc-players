@@ -144,7 +144,7 @@ public enum NativeMacPolicy {
           + node.modifierChain.clips.map { Double($0.cornerRadius) },
         componentID: node.componentID, field: NativeFrameBudget.layoutField,
         limits: executionLimits)
-      try budget.recordDecorationLayers(
+      let childDepth = try budget.recordDecorationLayers(
         node.decorationPlacement, depth: depth, limits: executionLimits)
       for command in node.commands {
         try budget.recordCommand(
@@ -164,7 +164,7 @@ public enum NativeMacPolicy {
             limits: executionLimits)
         }
       }
-      pending.append(contentsOf: node.children.map { ($0, depth + 1) })
+      pending.append(contentsOf: node.children.map { ($0, childDepth) })
     }
     return budget
   }

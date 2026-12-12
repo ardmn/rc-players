@@ -20,6 +20,16 @@ extension ModifierChainDocument {
 
   /// Clip counts whose costs differ by one mask per extra clip.
   static let (fewerClips, moreClips) = (1, 3)
+
+  /// Boxes nested in one another, each holding the next in its content.
+  static let nestedBoxCount = 7
+
+  /// `nestedBoxCount` boxes clipped on their own bounds, and the same with each clip after a
+  /// background, which keeps each box's content in a masked container view.
+  static let (nestedBoxesClippedOnTheBox, nestedBoxesClippedInAContainer) = (
+    nestedBoxes([.clipRect], count: nestedBoxCount),
+    nestedBoxes([.background(.red), .clipRect], count: nestedBoxCount)
+  )
 }
 
 /// The smallest limit, from 1 up to `ceiling`, that `accepts`.
@@ -324,6 +334,17 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
       #expect(more.depth == fewerDepth + extraMasks)
     }
 
+    /// Each box's content container nests the next box one level deeper, and the innermost box's
+    /// mask hangs one level below its container.
+    @Test func eachContentContainerCostsOneLevel() throws {
+      let onTheBox = Self.smallestLimits(of: Document.nestedBoxesClippedOnTheBox)
+      let inAContainer = Self.smallestLimits(of: Document.nestedBoxesClippedInAContainer)
+      let innermostMask = 1
+
+      let onTheBoxDepth = try #require(onTheBox.depth)
+      #expect(inAContainer.depth == onTheBoxDepth + Document.nestedBoxCount + innermostMask)
+    }
+
     /// Every clip's corner radius is held to the coordinate limit, not only the last one's.
     @Test func aFirstClipRadiusBeyondTheCoordinateLimitIsRefused() throws {
       let smallRadius = Document.side / 2
@@ -484,6 +505,17 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
       let fewerDepth = try #require(fewer.depth)
       #expect(more.work == fewerWork + extraMasks)
       #expect(more.depth == fewerDepth + extraMasks)
+    }
+
+    /// Each box's content container nests the next box one level deeper, and the innermost box's
+    /// mask hangs one level below its container.
+    @Test func eachContentContainerCostsOneLevel() async throws {
+      let onTheBox = try await Self.smallestLimits(of: Document.nestedBoxesClippedOnTheBox)
+      let inAContainer = try await Self.smallestLimits(of: Document.nestedBoxesClippedInAContainer)
+      let innermostMask = 1
+
+      let onTheBoxDepth = try #require(onTheBox.depth)
+      #expect(inAContainer.depth == onTheBoxDepth + Document.nestedBoxCount + innermostMask)
     }
 
     /// Paddings that cancel out in the insets can still put a large padding outside the size, so

@@ -83,6 +83,8 @@ struct NativeModifierDecorations {
     /// The layers drawing adds beside the component's own: the decoration sublayers, the content
     /// container and every mask.
     let addedLayerCount: Int
+    /// How many views below the component's own its content sits: one in a content container.
+    let contentDepth: Int
 
     init(chain: NativeSwiftModifierChainGeometry, hasBackground: Bool, hasBorder: Bool) {
       let clips = chain.clips.indices
@@ -96,13 +98,15 @@ struct NativeModifierDecorations {
         ? clips.filter { !chain.clips[$0].backgroundPrecedes } : []
       borderClips =
         inContainer && borderOnSublayer ? clips.filter { !chain.clips[$0].borderPrecedes } : []
+      contentDepth = inContainer ? 1 : 0
       addedLayerCount =
-        [backgroundOnSublayer, borderOnSublayer, inContainer].filter { $0 }.count
+        [backgroundOnSublayer, borderOnSublayer].filter { $0 }.count + contentDepth
         + maskedClips.count + backgroundClips.count + borderClips.count
     }
 
-    /// The most masks nested in one another on one layer.
-    var maskDepth: Int { max(maskedClips.count, backgroundClips.count, borderClips.count) }
+    /// How many levels below the component's view its deepest mask hangs: the nested masks on its
+    /// layer or content container. A decoration sublayer's clips are among the container's.
+    var maskDepth: Int { contentDepth + maskedClips.count }
   }
 
   /// Whether a clip is drawn on a mask rather than on the layer's own bounds: an inset clip, or any

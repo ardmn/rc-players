@@ -235,18 +235,20 @@ struct NativeFrameBudget: Equatable, Sendable {
     try validateWork(limits)
   }
 
-  /// Charges the layers `placement` adds, one unit each, and holds its nested masks, below the
-  /// component at `depth`, to the nesting limit.
+  /// Charges the layers `placement` adds, one unit each, and holds its content container and
+  /// nested masks, below the component at `depth`, to the nesting limit.
+  /// - Returns: The depth of the component's children, below its content container if it has one.
   mutating func recordDecorationLayers(
     _ placement: NativeModifierDecorations.Placement, depth: Int,
     limits: RemoteComposeNativeExecutionLimits
-  ) throws {
+  ) throws -> Int {
     let maskedDepth = depth + placement.maskDepth
     guard maskedDepth <= limits.maximumNestingDepth else {
       throw RemoteComposeNativeLimitError.nestingTooDeep(
         actual: maskedDepth, maximum: limits.maximumNestingDepth)
     }
     try recordWork(placement.addedLayerCount, limits: limits)
+    return depth + 1 + placement.contentDepth
   }
 
   mutating func recordCommand(

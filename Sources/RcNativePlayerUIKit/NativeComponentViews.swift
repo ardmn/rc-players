@@ -115,7 +115,8 @@
           ]
           .map(Double.init) + node.modifierChain.edges.map(Double.init),
           componentID: node.componentID, field: NativeFrameBudget.layoutField, limits: limits)
-        try budget.recordDecorationLayers(node.decorationPlacement, depth: depth, limits: limits)
+        let childDepth = try budget.recordDecorationLayers(
+          node.decorationPlacement, depth: depth, limits: limits)
         if let text = node.text {
           try budget.recordCommand(pathElementCount: 0, strings: [text.value], limits: limits)
           try budget.validateFinite(
@@ -146,7 +147,7 @@
           try budget.recordStrings(
             [Optional(custom.config)] + custom.properties.map(\.textValue), limits: limits)
         }
-        pending.append(contentsOf: node.children.map { ($0, depth + 1) })
+        pending.append(contentsOf: node.children.map { ($0, childDepth) })
       }
       executionBudget = budget
       boundComponents = swiftSnapshot.boundComponents

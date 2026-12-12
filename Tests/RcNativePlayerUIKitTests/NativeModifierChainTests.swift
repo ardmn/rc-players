@@ -112,6 +112,22 @@ enum ModifierChainDocument {
   static let pastTheBox = CGPoint(
     x: CGFloat(clipInset * 2 + side + 2), y: CGFloat(clipInset + side / 2))
 
+  /// A `canvasSide`-square document of `count` `side`-square boxes, each laid out with `modifiers`
+  /// and holding the next in its content.
+  static func nestedBoxes(_ modifiers: [Modifier], count: Int) -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: canvasSide, height: canvasSide)
+    wire.beginRoot()
+    func box(_ level: Int) {
+      wire.box(paddedBoxID + level, modifiers + [.width(side), .height(side)]) {
+        if level + 1 < count { box(level + 1) }
+      }
+    }
+    box(0)
+    wire.end()
+    return wire.data
+  }
+
   /// A `canvasSide`-square document with the box `paddedBoxID` at its top left, laid out with
   /// `modifiers`; with `child`, the box's content starts with a square child of that side and
   /// color.
