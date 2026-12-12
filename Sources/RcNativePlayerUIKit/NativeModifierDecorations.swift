@@ -17,7 +17,7 @@ struct NativeModifierDecorations {
   /// Whether the host clips the content to the box whatever the modifiers say: a scroll or marquee.
   var clipsContentToBox = false
   /// The paddings written before each decoration, and the clips, from the modifier chain.
-  var insets: NativeSwiftModifierChainInsets
+  var chain: NativeSwiftModifierChainGeometry
   /// Points per document unit of padding and clip corner radius.
   var insetScale: CGFloat = 1
 
@@ -39,10 +39,10 @@ struct NativeModifierDecorations {
   /// decoration written before it at another inset stays on the box: a compromise that rounds
   /// that decoration's corners and lets content reach the padding, unlike AndroidX.
   private var drawnClips: [DrawnClip] {
-    insets.clips.map { clip in
+    chain.clips.map { clip in
       let backgroundOutsideClip =
-        background != nil && clip.backgroundPrecedes && insets.background != clip.inset
-      let borderOutsideClip = border != nil && clip.borderPrecedes && insets.border != clip.inset
+        background != nil && clip.backgroundPrecedes && chain.background != clip.inset
+      let borderOutsideClip = border != nil && clip.borderPrecedes && chain.border != clip.inset
       return DrawnClip(
         isOnBox: clip.inset.isZero || backgroundOutsideClip || borderOutsideClip,
         inset: clip.inset, cornerRadius: CGFloat(clip.cornerRadius) * insetScale)
@@ -56,7 +56,7 @@ struct NativeModifierDecorations {
   /// the box is the layer's own color, which the box clip's corner rounds. A border is always a
   /// sublayer: the layer's own border would take the clip's corner, not the border's shape
   /// (AndroidX `BorderModifierOperation`), and would draw above the children.
-  private var backgroundOnSublayer: Bool { background != nil && !insets.background.isZero }
+  private var backgroundOnSublayer: Bool { background != nil && !chain.background.isZero }
   private var borderOnSublayer: Bool { border != nil }
 
   func apply(to layer: CALayer) {
@@ -77,9 +77,9 @@ struct NativeModifierDecorations {
     CATransaction.setDisableActions(true)
     let backgroundLayer = updateSublayer(
       Self.backgroundLayerKey, in: layer, above: nil,
-      frame: frame(in: layer.bounds, insetBy: insets.background),
+      frame: frame(in: layer.bounds, insetBy: chain.background),
       color: backgroundOnSublayer ? background : nil, borderWidth: 0, cornerRadius: 0)
-    let borderFrame = frame(in: layer.bounds, insetBy: insets.border)
+    let borderFrame = frame(in: layer.bounds, insetBy: chain.border)
     updateSublayer(
       Self.borderLayerKey, in: layer, above: backgroundLayer, frame: borderFrame,
       color: borderOnSublayer ? border : nil, borderWidth: borderWidth,
@@ -186,7 +186,7 @@ extension NativeSwiftInsets {
   var isZero: Bool { left == 0 && top == 0 && right == 0 && bottom == 0 }
 }
 
-extension NativeSwiftModifierChainInsets {
+extension NativeSwiftModifierChainGeometry {
   /// Every inset's edges, for the coordinate limit: paddings that cancel out in the sum can still
   /// put a large one before a size or a decoration.
   var edges: [Float] {

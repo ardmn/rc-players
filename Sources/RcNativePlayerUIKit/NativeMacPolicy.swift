@@ -140,8 +140,8 @@ public enum NativeMacPolicy {
           node.widthValue, node.heightValue, node.padding.left, node.padding.top,
           node.padding.right, node.padding.bottom, node.minimumWidth, node.maximumWidth,
           node.minimumHeight, node.maximumHeight, node.spacing,
-        ].map(Double.init) + node.modifierInsets.edges.map(Double.init)
-          + node.modifierInsets.clips.map { Double($0.cornerRadius) },
+        ].map(Double.init) + node.modifierChain.edges.map(Double.init)
+          + node.modifierChain.clips.map { Double($0.cornerRadius) },
         componentID: node.componentID, field: NativeFrameBudget.layoutField,
         limits: executionLimits)
       for command in node.commands {

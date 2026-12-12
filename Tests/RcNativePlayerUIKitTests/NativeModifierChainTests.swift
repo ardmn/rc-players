@@ -647,7 +647,7 @@ extension NativeTestWire {
 
   private static func decorations(backgroundInset: NativeSwiftInsets) -> NativeModifierDecorations {
     NativeModifierDecorations(
-      background: red, insets: NativeSwiftModifierChainInsets(background: backgroundInset))
+      background: red, chain: NativeSwiftModifierChainGeometry(background: backgroundInset))
   }
 
   @Test func anInsetBackgroundMovesBackToTheLayerWhenItsPaddingGoesAway() {
@@ -682,14 +682,14 @@ extension NativeTestWire {
   @Test func anInsetClipMasksUntilItsPaddingGoesAway() {
     let layer = Self.layer()
     var decorations = NativeModifierDecorations(
-      insets: NativeSwiftModifierChainInsets(clips: [NativeSwiftModifierClip(inset: Self.inset)]))
+      chain: NativeSwiftModifierChainGeometry(clips: [NativeSwiftModifierClip(inset: Self.inset)]))
 
     decorations.apply(to: layer)
 
     #expect(layer.mask != nil)
     #expect(!layer.masksToBounds)
 
-    decorations.insets = NativeSwiftModifierChainInsets(clips: [NativeSwiftModifierClip()])
+    decorations.chain = NativeSwiftModifierChainGeometry(clips: [NativeSwiftModifierClip()])
     decorations.apply(to: layer)
 
     #expect(layer.mask == nil)
@@ -702,14 +702,14 @@ extension NativeTestWire {
     let layer = Self.layer()
     let outerClip = NativeSwiftModifierClip(inset: Self.inset)
     var decorations = NativeModifierDecorations(
-      insets: NativeSwiftModifierChainInsets(clips: [outerClip, outerClip]))
+      chain: NativeSwiftModifierChainGeometry(clips: [outerClip, outerClip]))
 
     decorations.apply(to: layer)
 
     #expect(layer.mask?.mask != nil)
     #expect(layer.mask?.mask?.mask == nil)
 
-    decorations.insets = NativeSwiftModifierChainInsets(clips: [outerClip])
+    decorations.chain = NativeSwiftModifierChainGeometry(clips: [outerClip])
     decorations.apply(to: layer)
 
     #expect(layer.mask != nil)

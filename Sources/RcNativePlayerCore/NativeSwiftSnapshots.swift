@@ -455,10 +455,11 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public let widthValue: Float
   public let heightType: Int
   public let heightValue: Float
-  /// Every padding modifier, summed: the component's insets.
+  /// Every padding modifier, summed: the component's insets. None for a state layout, which takes
+  /// its shown branch's size.
   public let padding: NativeSwiftInsets
-  /// Where the ordered modifier chain puts the size and the decorations inside the box.
-  public let modifierInsets: NativeSwiftModifierChainInsets
+  /// Where the ordered modifier chain puts the size, the decorations and the clips inside the box.
+  public let modifierChain: NativeSwiftModifierChainGeometry
   public let minimumWidth: Float
   public let maximumWidth: Float
   public let minimumHeight: Float
@@ -1155,12 +1156,12 @@ public struct NativeSwiftCustomPropertySnapshot: Sendable {
 
 extension NativeSwiftNodeSnapshot {
   /// The last rounded clip's largest corner radius, or 0. Kept for source compatibility: the
-  /// clips, in chain order, are `modifierInsets.clips`.
+  /// clips, in chain order, are `modifierChain.clips`.
   public var cornerRadius: Float {
-    modifierInsets.clips.last(where: { $0.cornerRadius > 0 })?.cornerRadius ?? 0
+    modifierChain.clips.last(where: { $0.cornerRadius > 0 })?.cornerRadius ?? 0
   }
 
   /// Whether the component has a clip with square corners. Kept for source compatibility: the
-  /// clips, in chain order, are `modifierInsets.clips`.
-  public var clipsToBounds: Bool { modifierInsets.clips.contains { $0.cornerRadius == 0 } }
+  /// clips, in chain order, are `modifierChain.clips`.
+  public var clipsToBounds: Bool { modifierChain.clips.contains { $0.cornerRadius == 0 } }
 }

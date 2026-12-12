@@ -49,7 +49,7 @@ struct NativeLayoutNode: Equatable {
   var minimumHeight: CGFloat = 0
   var maximumHeight: CGFloat? = nil
   var padding: NativeLayoutInsets = .zero
-  /// The part of `padding` outside an exact size: `NativeSwiftModifierChainInsets.outerPadding`.
+  /// The part of `padding` outside an exact size: `NativeSwiftModifierChainGeometry.outerPadding`.
   var outerPadding: NativeLayoutInsets = .zero
   var horizontalPositioning: Int = NativeSwiftPositioning.start
   var verticalPositioning: Int = NativeSwiftPositioning.top
@@ -105,7 +105,7 @@ extension NativeLayoutNode {
     padding = NativeLayoutInsets(
       top: CGFloat(snapshot.padding.top), left: CGFloat(snapshot.padding.left),
       bottom: CGFloat(snapshot.padding.bottom), right: CGFloat(snapshot.padding.right))
-    let outer = snapshot.modifierInsets.outerPadding
+    let outer = snapshot.modifierChain.outerPadding
     outerPadding = NativeLayoutInsets(
       top: CGFloat(outer.top), left: CGFloat(outer.left), bottom: CGFloat(outer.bottom),
       right: CGFloat(outer.right))

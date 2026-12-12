@@ -183,7 +183,7 @@ extension NativeSwiftDocumentSession {
       heightType: resolvedHeight.type,
       heightValue: resolvedHeight.value,
       padding: modifierChain.padding,
-      modifierInsets: modifierChain.insets,
+      modifierChain: modifierChain.geometry,
       minimumWidth: try resolvedFloat(
         node.minimumWidthWord, NativeSwiftWireField.minimumWidth, values: values),
       maximumWidth: maximumWidth > 1_000_000 ? -1 : maximumWidth,
@@ -427,7 +427,7 @@ extension NativeSwiftDocumentSession {
   /// `resolve` reads a padding or corner radius word for its wire field.
   private static func modifierChain(
     of node: ParsedNode, resolve: (UInt32, String) throws -> Float
-  ) rethrows -> (padding: NativeSwiftInsets, insets: NativeSwiftModifierChainInsets) {
+  ) rethrows -> (padding: NativeSwiftInsets, geometry: NativeSwiftModifierChainGeometry) {
     // A state layout takes its active child's size, so it drops its own padding: the reference
     // reports an 80x80 container for an 80x80 child behind a 20pt padding, not 120x120.
     let paddingCounts = node.stateIndexID == nil
@@ -439,7 +439,7 @@ extension NativeSwiftDocumentSession {
       }
     }
     guard hasPaddingOrClip else {
-      return (NativeSwiftInsets(), NativeSwiftModifierChainInsets.empty)
+      return (NativeSwiftInsets(), NativeSwiftModifierChainGeometry.empty)
     }
     var (sum, outer) = (NativeSwiftInsets(), NativeSwiftInsets())
     var (background, border) = (NativeSwiftInsets(), NativeSwiftInsets())
@@ -477,7 +477,7 @@ extension NativeSwiftDocumentSession {
     }
     return (
       sum,
-      NativeSwiftModifierChainInsets(
+      NativeSwiftModifierChainGeometry(
         outerPadding: outer, background: background, border: border,
         clips: clips.map { clip in
           NativeSwiftModifierClip(
@@ -583,7 +583,7 @@ extension NativeSwiftDocumentSession {
     let isWidth = type == NativeSwiftComponentValueType.width
     let padding =
       isWidth ? chain.padding.left + chain.padding.right : chain.padding.top + chain.padding.bottom
-    let outer = chain.insets.outerPadding
+    let outer = chain.geometry.outerPadding
     if dimensionType == NativeSwiftDimensionType.exact
       || dimensionType == NativeSwiftDimensionType.exactDp
     {

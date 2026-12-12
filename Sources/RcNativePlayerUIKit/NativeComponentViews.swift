@@ -113,7 +113,7 @@
             node.padding.left, node.padding.top, node.padding.right, node.padding.bottom,
             node.spacing,
           ]
-          .map(Double.init) + node.modifierInsets.edges.map(Double.init),
+          .map(Double.init) + node.modifierChain.edges.map(Double.init),
           componentID: node.componentID, field: NativeFrameBudget.layoutField, limits: limits)
         if let text = node.text {
           try budget.recordCommand(pathElementCount: 0, strings: [text.value], limits: limits)
@@ -272,7 +272,7 @@
     let padding: UIEdgeInsets
     let graphicsLayer: NativeSwiftGraphicsLayerSnapshot?
     let backgroundColor: UIColor?
-    let modifierInsets: NativeSwiftModifierChainInsets
+    let modifierChain: NativeSwiftModifierChainGeometry
     let horizontalPositioning: Int
     let verticalPositioning: Int
     let spacing: CGFloat
@@ -345,7 +345,7 @@
         bottom: CGFloat(snapshot.padding.bottom), right: CGFloat(snapshot.padding.right))
       graphicsLayer = snapshot.graphicsLayer
       backgroundColor = snapshot.backgroundARGB.map(UIColor.init(remoteComposeARGB:))
-      modifierInsets = snapshot.modifierInsets
+      modifierChain = snapshot.modifierChain
       horizontalPositioning = snapshot.horizontalPositioning
       verticalPositioning = snapshot.verticalPositioning
       spacing = CGFloat(snapshot.spacing)
@@ -1769,7 +1769,7 @@
       NativeModifierDecorations(
         background: node.backgroundColor?.cgColor,
         clipsContentToBox: node.scrollDirection != nil || node.layout.marquee,
-        insets: node.modifierInsets, insetScale: layoutUnitScale)
+        chain: node.modifierChain, insetScale: layoutUnitScale)
     }
 
     private var layoutUnitScale: CGFloat {

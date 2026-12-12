@@ -1,8 +1,9 @@
-/// The paddings a component's modifier chain writes before its size and each decoration, as
-/// AndroidX `LayoutComponent.computeModifierDefinedWidth` and `ComponentModifiers.paint` read them.
+/// Where a component's modifier chain puts its size, decorations and clips: the paddings written
+/// before each, and each clip's shape, as AndroidX `LayoutComponent.computeModifierDefinedWidth`
+/// and `ComponentModifiers.paint` read them.
 ///
 /// A class, to keep the snapshot small for the recursive resolve's stack.
-public final class NativeSwiftModifierChainInsets: Sendable {
+public final class NativeSwiftModifierChainGeometry: Sendable {
   /// The paddings before the first width modifier (left, right) and first height modifier (top,
   /// bottom).
   public let outerPadding: NativeSwiftInsets
@@ -15,7 +16,7 @@ public final class NativeSwiftModifierChainInsets: Sendable {
 
   /// Shared by every component with no padding and no clip, which most are, so they allocate
   /// nothing.
-  static let empty = NativeSwiftModifierChainInsets()
+  static let empty = NativeSwiftModifierChainGeometry()
 
   init(
     outerPadding: NativeSwiftInsets = NativeSwiftInsets(),

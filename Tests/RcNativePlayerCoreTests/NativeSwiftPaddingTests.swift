@@ -268,8 +268,8 @@ import Testing
     let state = try #require(
       try session.snapshot(timeSeconds: 0).root.node(withComponentID: Self.paddedBoxID))
 
-    #expect(state.modifierInsets.outerPadding.left == 0)
-    #expect(state.modifierInsets.outerPadding.top == 0)
+    #expect(state.modifierChain.outerPadding.left == 0)
+    #expect(state.modifierChain.outerPadding.top == 0)
   }
 
   /// A padding that reads a variable follows it: the host's write moves the size in the next
@@ -302,9 +302,9 @@ import Testing
 
   /// The box's modifier chain insets, its modifiers written by `modifiers`.
   private static func chainInsets(_ modifiers: (Writer) -> Void) throws
-    -> NativeSwiftModifierChainInsets
+    -> NativeSwiftModifierChainGeometry
   {
-    try paddedBox(modifiers).modifierInsets
+    try paddedBox(modifiers).modifierChain
   }
 
   /// The snapshot of a box laid out with `modifiers`, at time 0.

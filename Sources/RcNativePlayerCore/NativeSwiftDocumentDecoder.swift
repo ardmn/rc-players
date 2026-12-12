@@ -3470,7 +3470,7 @@ final class ParsedNode {
   fileprivate(set) var heightType = NativeSwiftDimensionType.wrap
   fileprivate(set) var heightWord: UInt32 = 0
   /// The paddings, sizes and decorations in wire order: where each sits relative to the paddings
-  /// decides where AndroidX lays it out or paints it (`NativeSwiftModifierChainInsets`).
+  /// decides where AndroidX lays it out or paints it (`NativeSwiftModifierChainGeometry`).
   fileprivate(set) var orderedModifiers: [ParsedChainModifier] = []
   fileprivate(set) var minimumWidthWord: UInt32 = 0
   fileprivate(set) var maximumWidthWord: UInt32 = nativeSwiftNegativeOneWord
