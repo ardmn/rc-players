@@ -26,6 +26,7 @@ DUMP_TEST = "NativeSwiftFrameFuzzAndroidXTests/writeDocumentsForTheGoldenGenerat
 
 def canvas_generator():
     """The canvas golden generator, whose probe build and constants this script reuses."""
+    sys.dont_write_bytecode = True  # no __pycache__ beside the canvas generator
     spec = importlib.util.spec_from_file_location("canvas_goldens", CANVAS_GENERATOR)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
