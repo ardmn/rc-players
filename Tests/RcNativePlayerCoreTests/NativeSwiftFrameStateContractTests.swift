@@ -371,21 +371,23 @@ import Testing
   /// The longest sequence, in multiples of the log's limit, so a sequence flushes it several times.
   static let logLimitsPerLongestSequence = 3
 
-  /// The log's limit is the distinct float slots a frame fills: seeded values, one per step,
-  /// component values and system variables, so a seeded component value's slot counts once.
+  /// The box's width, seeded and bound as a component value: one slot.
+  static let seededWidthSlots = 1
+  /// The canvas's one `drawRect`: one step.
+  static let drawRectSteps = 1
+  /// Kotlin's `RcSystemVariables.ALL` (17 ids) less the window width, height and frame delta,
+  /// which no host supplies.
+  static let loadedSystemVariableSlots = 17 - 3
+
+  /// The log's limit counts the slot of a value both seeded and bound to a component once: the
+  /// box's width, the canvas's `drawRect` and the loaded system variables.
   @Test func theLogLimitCountsASeededComponentValueSlotOnce() throws {
     typealias Spec = SizeAnimationPaintSpec
     let session = try NativeSwiftDocumentSession.open(
       data: Spec.document(values: { _ in }, canvas: { $0.drawRect(widthFrom: Spec.widthID) }))
-    let componentValueSlots = Set(session.document.componentValues.map(\.valueID))
-    let seededSlots = Set(session.constants.recordedFloats.keys)
-    #expect(seededSlots == componentValueSlots)
 
-    let distinctSlots =
-      seededSlots.union(componentValueSlots).count + session.document.resolutionSteps.count
-      + NativeSwiftSystemVariables.allIDs.count
-
-    #expect(session.hostWriteLogLimit == distinctSlots)
+    let expectedLimit = Self.seededWidthSlots + Self.drawRectSteps + Self.loadedSystemVariableSlots
+    #expect(session.hostWriteLogLimit == expectedLimit)
   }
 
   /// A random write of any `ValueWriteKind`, with a value from a few, so writes repeat, undo and

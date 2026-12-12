@@ -16,8 +16,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// The document's values as it opened, which a host write reads.
   let constants: DocumentConstants
   /// How many host writes the history logs between frames before applying them to a repeat start
-  /// of its own: the value slots a document fills, so the log never costs more than the copy of
-  /// the tables it defers.
+  /// of its own: `valueSlotCount`, an upper bound on the float slots a frame fills, so a flush
+  /// applies about as many writes as copying the tables it defers would.
   let hostWriteLogLimit: Int
   /// The frame the host shows, what a repeat of its instant starts from, and whether anything a
   /// frame reads changed since it.
@@ -75,8 +75,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return (floats, integers)
   }
 
-  /// How many distinct float slots a frame of `document` fills at most: `seededFloats`, one per
-  /// step, the component values not seeded and the system variables.
+  /// An upper bound on the distinct float slots a frame of `document` fills: `seededFloats`, one
+  /// per step, the component values not seeded and the system variables. A step writing a seeded
+  /// id, or two steps writing one id, count that slot more than once.
   private static func valueSlotCount(of document: ParsedDocument, seededFloats: [Int: Float])
     -> Int
   {
