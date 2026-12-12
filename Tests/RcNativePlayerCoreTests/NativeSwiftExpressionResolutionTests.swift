@@ -218,6 +218,33 @@ import Testing
     }
   }
 
+  /// A self-counting float beside a particle loop, which a particle query advances.
+  private static let (countingID, queriedSystemID, particleValueID) = (60, 61, 62)
+  private static let countingBesideParticlesDocument = ResolutionTestDocument.data { document in
+    document.floatExpression(countingID, [.variable(countingID), .literal(1), .add])
+    document.particles(queriedSystemID, variableID: particleValueID, initially: [.literal(0)])
+    document.particleLoop(queriedSystemID, restart: [.literal(0)], update: [.literal(1)])
+    document.root { $0.drawRect(widthFrom: particleValueID) }
+  }
+
+  /// A particle query, of one system or all, resolves its instant once: a second query at it
+  /// moves no count on.
+  @Test func aSecondParticleQueryAtTheResolvedInstantDoesNotMoveTheDocumentOn() throws {
+    let anyQuerySeconds: TimeInterval = 1
+    for query in [
+      { _ = try $0.particleSnapshot(id: Self.queriedSystemID, timeSeconds: anyQuerySeconds) },
+      { _ = try $0.particleSnapshots(timeSeconds: anyQuerySeconds) },
+    ] as [(NativeSwiftDocumentSession) throws -> Void] {
+      let session = try NativeSwiftDocumentSession.open(data: Self.countingBesideParticlesDocument)
+      try query(session)
+      let counted = session.currentValues().floats[Self.countingID]
+
+      try query(session)
+
+      #expect(session.currentValues().floats[Self.countingID] == counted)
+    }
+  }
+
   /// A probe after a host write at an already resolved instant resolves again and reads the write.
   @Test func aProbeAfterAHostWriteAtTheSameInstantReadsTheWrite() throws {
     let (inputID, doubledID, listID) = (60, 61, 14)
