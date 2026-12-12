@@ -9,7 +9,8 @@ enum FrameFuzzRule: String, CaseIterable, Sendable {
   case paintPassChangesNothingLater
   /// (b), (c): the result does not depend on how many paint passes ran between requests.
   case resultIndependentOfPaintPassCount
-  /// (b), (f) and Revision 4: every paint pass of one accepted frame at one size draws the same,
+  /// (b), (f) and Revision 4: every paint of one accepted frame at one size draws the same (its
+  /// commands, or the shown snapshot's when it returns none for the canvas),
   /// whatever the host wrote, tapped or probed since: host input is not in the frame's start.
   case paintDrawsOnlyTheAcceptedFrame
   /// (c): a refused frame leaves no trace: no value, effect or later observable changes.
@@ -67,6 +68,9 @@ final class FrameFuzzRun {
   private var paints: [Float: String] = [:]
   /// Host-written canvas rects the next request must show, by rect index.
   private var pendingRects: [Int: Float] = [:]
+  /// What the canvas draws in the snapshot the host shows: a paint that returns nothing for the
+  /// canvas draws it.
+  private var shownCanvas: [NativeSwiftDrawCommandSnapshot] = []
   private var step = 0
   private var callKind = ""
 
@@ -225,6 +229,7 @@ final class FrameFuzzRun {
       return output("threw \(error)")
     }
     let tree = String(describing: snapshot.root)
+    shownCanvas = FrameFuzzDigest.canvasCommands(snapshot)
     let effects = session.takeFrameEffects()
     let valuesAfter = values
     let result = FrameFuzzOutput(result: tree, effects: effects, values: valuesAfter)
@@ -287,7 +292,9 @@ final class FrameFuzzRun {
       flag(.unchangedRequestIsAPaintPass, "RUN_ACTION stepped the counter from \(counterBefore)")
     }
     if values.before != values.after {
-      flag(.unchangedRequestIsAPaintPass, "it changed the session's values")
+      flag(
+        .unchangedRequestIsAPaintPass,
+        "it changed the session's values: \(FrameFuzzCheck.firstDifference(values.before, values.after))")
     }
     guard boxWidth == accepted.boxWidth else { return }
     if tree != accepted.tree {
@@ -326,8 +333,10 @@ final class FrameFuzzRun {
     let valuesBefore = values
     let painted: String
     do {
-      painted = FrameFuzzDigest.of(
-        try session.paintCommands(shownComponents: recipe.measured(boxWidth: boxWidth)))
+      let commands = try session.paintCommands(
+        shownComponents: recipe.measured(boxWidth: boxWidth))
+      typealias Matrix = CanvasWireOrderMatrix
+      painted = "\(commands[Matrix.canvasID] ?? commands[Matrix.canvasContentID] ?? shownCanvas)"
     } catch {
       flag(.requestNeverThrows, "the paint threw \(error)")
       return output("threw \(error)")

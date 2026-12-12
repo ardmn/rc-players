@@ -154,15 +154,16 @@ enum FrameFuzzDigest {
       .joined(separator: "|")
   }
 
-  static func of(_ paint: [Int: [NativeSwiftDrawCommandSnapshot]]) -> String {
-    paint.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: ";")
+  /// The rect right edges the canvas and its content draw in `snapshot`, in draw order.
+  static func canvasRects(_ snapshot: NativeSwiftDocumentSnapshot) -> [Float] {
+    SizeAnimationPaintSpec.rectRightEdges(canvasCommands(snapshot))
   }
 
-  /// The rect right edges the canvas draws in `snapshot`, in draw order.
-  static func canvasRects(_ snapshot: NativeSwiftDocumentSnapshot) -> [Float] {
-    guard
-      let canvas = SizeAnimationPaintSpec.node(SizeAnimationPaintSpec.canvasID, in: snapshot.root)
-    else { return [] }
-    return SizeAnimationPaintSpec.rectRightEdges(canvas.commands)
+  /// What the canvas and its content draw in `snapshot`.
+  static func canvasCommands(
+    _ snapshot: NativeSwiftDocumentSnapshot
+  ) -> [NativeSwiftDrawCommandSnapshot] {
+    SizeAnimationPaintSpec.node(SizeAnimationPaintSpec.canvasID, in: snapshot.root).map(
+      NativeSwiftCanvasAndroidXDifferentialTests.subtreeCommands) ?? []
   }
 }

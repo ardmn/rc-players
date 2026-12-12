@@ -185,8 +185,7 @@ extension FrameFuzzRecipe {
             if counterSound { actions.playSound(IDs.counterSoundID) }
           }
         }
-        root.box(componentID: Spec.boxID)
-        root.canvas(componentID: Spec.canvasID, drawCanvas)
+        Self.boxAndCanvas(root, canvas: drawCanvas)
         if click {
           root.clickableBox {
             $0.setFloat(IDs.clickCounterID, toExpression: IDs.clickCounterPlusOneID)
@@ -206,13 +205,31 @@ extension FrameFuzzRecipe {
     }
   }
 
+  /// `CanvasWireOrderMatrix.layoutDocument`'s box and canvas, which AndroidX lays out at the
+  /// view's width: the box binds its width to `widthID`, the canvas draws in its content.
+  private static func boxAndCanvas(_ root: Writer, canvas: (Writer) -> Void) {
+    typealias Matrix = CanvasWireOrderMatrix
+    root.box(componentID: Spec.boxID) { box in
+      box.width(.literal(1), type: NativeSwiftDimensionType.fill)
+      box.height(.literal(Matrix.componentHeight))
+      box.content(componentID: Matrix.boxContentID, Matrix.bindBoxWidth)
+    }
+    root.container({ canvasContainer in
+      canvasContainer.width(.literal(1), type: NativeSwiftDimensionType.fill)
+      canvasContainer.height(.literal(Matrix.componentHeight))
+      canvasContainer.content(componentID: Matrix.canvasContentID, canvas)
+    }) {
+      $0.u8(NativeSwiftWireOpcode.layoutCanvas).int(Spec.canvasID)
+        .int(ResolutionTestDocument.noLayoutAnimation)
+    }
+  }
+
   private func write(_ step: Step, at valueID: Int, into writer: Writer) {
     writer.floatExpression(
       valueID, [step.left.word, step.right.word, .operation(step.operation)])
   }
 
   private func declareValues(_ document: Writer) {
-    document.componentWidth(of: Spec.boxID, into: Spec.widthID)
     document.floatExpression(Boundary.fontSizeID, Self.refusingFontSizeWords)
     document.text(id: Boundary.labelTextID, "label")
     declareHostRegisters(document)
