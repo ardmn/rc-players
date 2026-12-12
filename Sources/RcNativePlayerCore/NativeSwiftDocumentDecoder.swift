@@ -3263,6 +3263,17 @@ enum NativeSwiftDocumentDecoder {
         editableTextIDs.contains($0.outputID) && !scopedTextOutputs.contains($0.outputID)
       }
     let textInputWriters = Dictionary(grouping: editableWriters, by: \.outputID)
+    let editableLookupLists: Set<Int> = Set(
+      editableWriters.compactMap {
+        if case .lookup(let lookup) = $0 { return lookup.listID }
+        return nil
+      })
+    var editorLookupListsByEntry: [Int: Set<Int>] = [:]
+    for listID in editableLookupLists {
+      for textID in idLists[listID] ?? [] {
+        editorLookupListsByEntry[textID, default: []].insert(listID)
+      }
+    }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
       root: root, nodes: nodes, textInputTextIDs: textInputTextIDs, texts: texts,
@@ -3277,7 +3288,7 @@ enum NativeSwiftDocumentDecoder {
       frameEffects: frameEffects,
       textProducers: ParsedTextOperation.producers(
         of: textOperations, idLists: idLists, excluding: scopedTextOutputs),
-      textInputWriters: textInputWriters,
+      textInputWriters: textInputWriters, editorLookupListsByEntry: editorLookupListsByEntry,
       idLists: idLists, floatLists: floatLists,
       floatListUpdates: floatListUpdates, dynamicFloatLists: dynamicFloatLists,
       dataMaps: dataMaps, matrixConstants: matrixConstants, matrixExpressions: matrixExpressions,

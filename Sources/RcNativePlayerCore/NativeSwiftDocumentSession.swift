@@ -24,6 +24,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private(set) var textOverrides: [Int: String] = [:]
   /// By text ID and writer wire offset, each writer's last inputs since the user edited the text.
   var editedTextProducerInputs: [Int: [Int: NativeSwiftTextProducerInputs]] = [:]
+  private var editorLookupEntries: [Int: NativeSwiftTextLookupEntries] = [:]
   /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
   private var textIDsWrittenSinceFrameStart: Set<Int> = []
   /// Current float value by id (`RcPlayerState.floats`), written through `storeFloat`/`setInteger`
@@ -237,6 +238,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     texts = other.texts
     textOverrides = other.textOverrides
     editedTextProducerInputs = other.editedTextProducerInputs
+    editorLookupEntries = other.editorLookupEntries
     textIDsWrittenSinceFrameStart = other.textIDsWrittenSinceFrameStart
     floats = other.floats
     integers = other.integers
@@ -523,8 +525,24 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 extension NativeSwiftDocumentSession {
   /// Every write to `texts`: records `textID` so `beginFrame` restores it; nil removes the text.
   func writeText(textID: Int, text: String?) {
-    texts[textID] = text
+    updateCurrentText(textID: textID, text: text)
     textIDsWrittenSinceFrameStart.insert(textID)
+  }
+
+  private func updateCurrentText(textID: Int, text: String?) {
+    if !editorLookupEntries.isEmpty, let affected = document.editorLookupListsByEntry[textID],
+      !NativeSwiftKotlinEquality.sameCodeUnits(texts[textID], text)
+    {
+      for listID in affected { editorLookupEntries.removeValue(forKey: listID) }
+    }
+    texts[textID] = text
+  }
+
+  func textLookupEntriesForEditor(listID: Int) -> NativeSwiftTextLookupEntries {
+    if let entries = editorLookupEntries[listID] { return entries }
+    let entries = NativeSwiftTextLookupEntries((document.idLists[listID] ?? []).map { texts[$0] })
+    editorLookupEntries[listID] = entries
+    return entries
   }
 
   /// A host or action override replaces any remembered producer inputs; nil drops the
@@ -661,7 +679,8 @@ extension NativeSwiftDocumentSession {
   /// probe values or a snapshot's `NativeSwiftVisibilityFunction.texts` still shares it.
   func restoreTextsWrittenSinceFrameStart() {
     for writtenTextID in textIDsWrittenSinceFrameStart {
-      texts[writtenTextID] = textOverrides[writtenTextID] ?? document.texts[writtenTextID]
+      updateCurrentText(
+        textID: writtenTextID, text: textOverrides[writtenTextID] ?? document.texts[writtenTextID])
     }
     textIDsWrittenSinceFrameStart.removeAll(keepingCapacity: true)
   }
