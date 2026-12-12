@@ -12,6 +12,7 @@ import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
+import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
@@ -23,6 +24,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperationCodec
 import ee.schimke.composeai.rcplayer.protocol.RcOperationProfiles
 import ee.schimke.composeai.rcplayer.protocol.RcOperationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcWireReader
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
@@ -47,6 +50,9 @@ class RcEmbeddedTextInputAdmissionTest {
   private val rootId = 1
   private val contentId = 2
   private val embeddingId = 3
+  private val canvasId = 4
+  private val canvasFieldId = 5
+  private val canvasFieldTextId = 6
   private val noAnimation = -1
   private val placementCount = 100
 
@@ -130,23 +136,45 @@ class RcEmbeddedTextInputAdmissionTest {
     assertEquals(1, codec.decodes)
   }
 
-  private fun parent(vararg childBytes: ByteArray): RcDocument =
-    RcDocumentCodec.decode(
-      RcDocumentCodec.encode(
-        RcDocument(
-          reference.header,
-          childBytes.map { RcBinaryData(blobId, RcBinaryData.TYPE_RC_DOC, 0, it) } +
-            listOf(
-              RcRootLayout(rootId),
-              RcLayoutContent(contentId),
-              RcDocLayout(embeddingId, noAnimation, blobId),
-              end,
-              end,
-              end,
-            ),
+  @Test
+  fun canvasChildrenParticipateInStrictAdmission() {
+    val fieldInCanvas =
+      RcDocument(
+        reference.header,
+        listOf(
+          RcTextData(canvasFieldTextId, "initial"),
+          RcRootLayout(rootId),
+          RcLayoutContent(contentId),
+          RcCanvasLayout(canvasId, noAnimation),
+          RcTextInputLayout(canvasFieldId, noAnimation, canvasFieldTextId, emptyList()),
+          end,
+          end,
+          end,
+          end,
         ),
-      ),
-    )
+      )
+    val parentCanvas = parent(referenceBytes, insideCanvas = true)
+    val embeddedCanvas = parent(RcDocumentCodec.encode(fieldInCanvas))
+    for (document in listOf(fieldInCanvas, parentCanvas, embeddedCanvas)) {
+      val report = document.composeSupportReport(profile, embeddedDocuments = config)
+      assertEquals(
+        listOf("TextInputLayout"),
+        report.issues.map { it.operation },
+        report.issues.toString(),
+      )
+      assertFailsWith<IllegalArgumentException> { report.requireRenderable(lenient = false) }
+    }
+  }
+
+  private fun parent(vararg childBytes: ByteArray, insideCanvas: Boolean = false): RcDocument {
+    val embedded = listOf(RcDocLayout(embeddingId, noAnimation, blobId), end)
+    val children =
+      if (insideCanvas) listOf(RcCanvasLayout(canvasId, noAnimation)) + embedded + end else embedded
+    val blobs = childBytes.map { RcBinaryData(blobId, RcBinaryData.TYPE_RC_DOC, 0, it) }
+    val operations =
+      blobs + listOf(RcRootLayout(rootId), RcLayoutContent(contentId)) + children + listOf(end, end)
+    return RcDocumentCodec.decode(RcDocumentCodec.encode(RcDocument(reference.header, operations)))
+  }
 
   @OptIn(ExperimentalRcWireExtension::class)
   private object MarkerOperation : RcExtensionOperation {
