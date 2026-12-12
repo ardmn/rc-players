@@ -2005,7 +2005,7 @@ private fun RenderLayoutNodeContent(
               ),
             verticalArrangement =
               RcVerticalArrangement(
-                androidXVerticalPosition(node.operation.verticalPositioning),
+                verticalPositionOrTop(node.operation.verticalPositioning),
                 0.dp,
               ),
             itemVerticalAlignment = rowAlignment(node.operation.verticalPositioning),
@@ -2136,7 +2136,7 @@ private fun RenderLayoutNodeContent(
             orientation = RcCollapseOrientation.Horizontal,
             collapse = requireNotNull(collapse),
             mainPositioning = androidXRowMainPosition(node.operation.horizontalPositioning),
-            crossPositioning = androidXVerticalPosition(node.operation.verticalPositioning),
+            crossPositioning = verticalPositionOrTop(node.operation.verticalPositioning),
             spacing =
               state
                 .dpTypedPixels(state.resolve(node.operation.spacedBy), density)
@@ -2165,7 +2165,7 @@ private fun RenderLayoutNodeContent(
             orientation = RcCollapseOrientation.Vertical,
             collapse = requireNotNull(collapse),
             mainPositioning = androidXColumnMainPosition(node.operation.verticalPositioning),
-            crossPositioning = androidXHorizontalPosition(node.operation.horizontalPositioning),
+            crossPositioning = horizontalPositionOrStart(node.operation.horizontalPositioning),
             spacing =
               state
                 .dpTypedPixels(state.resolve(node.operation.spacedBy), density)
@@ -2883,7 +2883,7 @@ internal fun alignByCrossPositions(
 ): IntArray {
   val maximumAnchor = anchors.maxOrNull() ?: 0f
   val base =
-    when (androidXVerticalPosition(verticalPositioning)) {
+    when (verticalPositionOrTop(verticalPositioning)) {
       2 -> (totalSize - maximumChildSize) / 2f
       5 -> (totalSize - maximumChildSize).toFloat()
       else -> 0f
@@ -3231,7 +3231,7 @@ internal fun androidXVisibility(value: Int): Int =
  * producer writes — falls to the switch's default, which leaves the child at x = 0. The player
  * resolves those to START rather than refusing the document.
  */
-internal fun androidXHorizontalPosition(value: Int): Int =
+internal fun horizontalPositionOrStart(value: Int): Int =
   when (value) {
     RcBoxLayout.START,
     RcBoxLayout.CENTER,
@@ -3244,7 +3244,7 @@ internal fun androidXHorizontalPosition(value: Int): Int =
  * handle TOP, CENTER and BOTTOM; every other value — including 0 and the horizontal END — falls to
  * the default, y = 0. Resolved to TOP.
  */
-internal fun androidXVerticalPosition(value: Int): Int =
+internal fun verticalPositionOrTop(value: Int): Int =
   when (value) {
     RcBoxLayout.TOP,
     RcBoxLayout.CENTER,
@@ -3269,8 +3269,8 @@ internal fun androidXColumnMainPosition(value: Int): Int =
 internal fun boxAlignment(horizontal: Int, vertical: Int): Alignment =
   // Out-of-table values, 0 ("unset") included, resolve to the start/top that AndroidX's
   // `BoxLayout.internalLayoutMeasure` switch defaults leave a child at. See
-  // [androidXHorizontalPosition] and [androidXVerticalPosition].
-  when (androidXHorizontalPosition(horizontal) to androidXVerticalPosition(vertical)) {
+  // [horizontalPositionOrStart] and [verticalPositionOrTop].
+  when (horizontalPositionOrStart(horizontal) to verticalPositionOrTop(vertical)) {
     RcBoxLayout.START to RcBoxLayout.TOP -> Alignment.TopStart
     RcBoxLayout.CENTER to RcBoxLayout.TOP -> Alignment.TopCenter
     RcBoxLayout.END to RcBoxLayout.TOP -> Alignment.TopEnd
@@ -3283,14 +3283,14 @@ internal fun boxAlignment(horizontal: Int, vertical: Int): Alignment =
   }
 
 internal fun rowAlignment(vertical: Int): Alignment.Vertical =
-  when (androidXVerticalPosition(vertical)) {
+  when (verticalPositionOrTop(vertical)) {
     2 -> Alignment.CenterVertically
     5 -> Alignment.Bottom
     else -> Alignment.Top
   }
 
 internal fun columnAlignment(horizontal: Int): Alignment.Horizontal =
-  when (androidXHorizontalPosition(horizontal)) {
+  when (horizontalPositionOrStart(horizontal)) {
     2 -> Alignment.CenterHorizontally
     3 -> Alignment.End
     else -> Alignment.Start

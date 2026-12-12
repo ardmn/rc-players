@@ -848,7 +848,7 @@ public fun RcDocument.composeSupportReport(
     }
     // Box/FitBox/Row/Column/Flow/Collapsible positioning is not checked: every value renders.
     // AndroidX's layout switches send anything outside their table to a default that places the
-    // child at start/top, and the player mirrors that (see `androidXHorizontalPosition` and its
+    // child at start/top, and the player mirrors that (see `horizontalPositionOrStart` and its
     // siblings in RcComposePlayer.kt) instead of refusing the document.
     if (operation is RcFlowLayout) {
       if (operation.maxItemsInEachRow <= 0) {

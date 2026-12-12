@@ -127,13 +127,13 @@ HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->access$RcComposePl
 HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->access$RcComposePlayerResolved$lambda$8(Landroidx/compose/runtime/MutableIntState;I)V
 HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->access$withInfiniteFrameNanos(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->androidXColumnMainPosition(I)I
-HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->androidXHorizontalPosition(I)I
+HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->horizontalPositionOrStart(I)I
 HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->androidXMaxLines(II)I
 HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->androidXRowMainPosition(I)I
 HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->androidXSemanticsRole(I)Landroidx/compose/ui/semantics/Role;
 HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->androidXTextAlign(I)I
 HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->androidXTextOverflow(I)I
-HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->androidXVerticalPosition(I)I
+HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->verticalPositionOrTop(I)I
 HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->applyAccessibilitySemantics$lambda$0(Lee/schimke/composeai/rcplayer/protocol/RcAccessibilitySemantics;ZLee/schimke/composeai/rcplayer/runtime/RcPlayerState;Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;)Lkotlin/Unit;
 HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->applyAccessibilitySemantics(Landroidx/compose/ui/Modifier;Lee/schimke/composeai/rcplayer/protocol/RcAccessibilitySemantics;Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;Z)Landroidx/compose/ui/Modifier;
 HSPLee/schimke/composeai/rcplayer/compose/RcComposePlayerKt;->applyAndroidXClickAreas(Landroidx/compose/ui/Modifier;Ljava/util/List;Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;FFLee/schimke/composeai/rcplayer/protocol/RcRootContentBehavior;)Landroidx/compose/ui/Modifier;
