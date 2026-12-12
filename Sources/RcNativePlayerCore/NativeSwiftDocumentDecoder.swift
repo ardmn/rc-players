@@ -3255,7 +3255,7 @@ enum NativeSwiftDocumentDecoder {
       references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
         || readByParticlesOrImpulses(where: isTarget)
     }
-    let editableTextIDs = hasTextInputs ? Set(nodes.values.compactMap(\.textInputID)) : []
+    let editableTextIDs = Set(textInputTextIDs.values)
     let editableWriters =
       editableTextIDs.isEmpty
       ? []

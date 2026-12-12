@@ -168,8 +168,10 @@
     /// Whether a tap at `point` (in the root component's coordinates) lands on the open input,
     /// which keeps the editor and its caret.
     func keepsEditing(forTapAt point: CGPoint) -> Bool {
-      guard let target = edit?.target, let root = documentView?.componentView else { return false }
-      return target.bounds.contains(root.convert(point, to: target))
+      guard let target = edit?.target, let root = documentView?.componentView,
+        target.bounds.contains(root.convert(point, to: target))
+      else { return false }
+      return textInputTakingTap(at: point).map { $0 === target } ?? true
     }
 
     /// Opens an editor on the text input a tap at `point` (root coordinates) reaches.
@@ -390,7 +392,8 @@
         return
       }
       let anchor = label.convert(label.bounds, to: target)
-      field.frame = anchor.isEmpty ? target.bounds : anchor
+      // The open editor hides the label itself. Check whether the placement is still visible.
+      field.frame = anchor.isEmpty || !isVisibleInDocument(label.superview) ? target.bounds : anchor
       field.font = label.font
       field.textAlignment = label.textAlignment
       field.textColor = label.textColor
@@ -439,6 +442,7 @@
         if voiceOverStayedOnField, let target { self?.moveVoiceOver(toIdle: target) }
       }
       edit.label?.isHidden = false
+      documentView?.retryRefinementAfterEditorCloses()
       documentView?.publishAccessibilityElements()
     }
 

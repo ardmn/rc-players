@@ -81,7 +81,8 @@
       var refusedNames: [String] = []
       for entry in values {
         let restored = restoreNamedValue(
-          entry.namedValue, forDeclaredName: entry.name, overridesFloat: entry.overridesFloat)
+          entry.namedValue, forDeclaredName: entry.name, overridesFloat: entry.overridesFloat,
+          editedTextState: entry.editedTextState)
         if !restored { refusedNames.append(entry.name) }
       }
       return refusedNames
@@ -327,7 +328,9 @@
 
     func carriedNamedValues() -> [NativeStartingValue] {
       liveSession.carriedNamedValues().map {
-        NativeStartingValue(name: $0.name, namedValue: $0.value, overridesFloat: $0.overridesFloat)
+        NativeStartingValue(
+          name: $0.name, namedValue: $0.value, overridesFloat: $0.overridesFloat,
+          editedTextState: $0.editedTextState)
       }
     }
 

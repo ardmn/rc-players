@@ -10,11 +10,17 @@ struct NativeStartingValue: Equatable {
   let namedValue: NativeSwiftNamedValue
   /// Nil for an incoming host value. Carried float values keep their previous owner.
   let overridesFloat: Bool?
+  /// Nil for host writes. Carried editor text waits for a change to its producer's inputs.
+  let editedTextState: NativeSwiftEditedTextState?
 
-  init(name: String, namedValue: NativeSwiftNamedValue, overridesFloat: Bool? = nil) {
+  init(
+    name: String, namedValue: NativeSwiftNamedValue, overridesFloat: Bool? = nil,
+    editedTextState: NativeSwiftEditedTextState? = nil
+  ) {
     self.name = name
     self.namedValue = namedValue
     self.overridesFloat = overridesFloat
+    self.editedTextState = editedTextState
   }
 
   /// `values`, then `later`, without an earlier entry for a name `later` sets again; the last
@@ -74,7 +80,7 @@ struct NativeCarriedValues {
       values: values.map {
         NativeStartingValue(
           name: NativeHostNameKey.key($0.name, by: declarations), namedValue: $0.namedValue,
-          overridesFloat: $0.overridesFloat)
+          overridesFloat: $0.overridesFloat, editedTextState: $0.editedTextState)
       },
       takenHostWrites: keyedHostWrites)
   }

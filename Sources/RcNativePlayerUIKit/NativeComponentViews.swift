@@ -634,6 +634,8 @@
     /// Whether the current tree shows `appliedMeasurements`: false when their refinement was
     /// refused.
     private var appliedMeasurementsAreShown = true
+    /// A local frame the budget refused because an editor also draws the input's text.
+    private var editorRefusedMeasurements = false
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     let componentView: NativeComponentView
@@ -740,6 +742,7 @@
       self.document = document
       self.resources = resources
       appliedMeasurements = document.textEditMeasurements
+      editorRefusedMeasurements = false
       appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
       textEditor?.documentDidUpdate()
@@ -918,6 +921,13 @@
         })
     }
 
+    func retryRefinementAfterEditorCloses() {
+      guard editorRefusedMeasurements else { return }
+      editorRefusedMeasurements = false
+      appliedMeasurements = [:]
+      setNeedsLayout()
+    }
+
     /// Offers the scroll layout again on the next pass, asking for a frame: a layout or frame the
     /// player had queued may have been dropped with the session's pending work.
     func offerScrollLayoutAgain() {
@@ -943,9 +953,12 @@
       // Only a settled layout is handed over: an unrefined pass measures the estimate's extents,
       // and handing those over too would make the live session alternate between the two.
       guard measured != appliedMeasurements else {
-        scrollLayoutHandOver.offer(measured, isShown: appliedMeasurementsAreShown)
+        if !editorRefusedMeasurements {
+          scrollLayoutHandOver.offer(measured, isShown: appliedMeasurementsAreShown)
+        }
         return
       }
+      editorRefusedMeasurements = false
       // A frame laid out to the extents its session held is settled as it is: no refinement.
       guard !document.isResolved(from: measured) else {
         appliedMeasurements = measured
@@ -963,6 +976,17 @@
         appliedMeasurements = measured
         appliedMeasurementsAreShown = false
         scrollLayoutHandOver.offer(measured, isShown: false)
+        return
+      }
+      do {
+        try refined.validateExecution(events: [], editorComponentID: textEditor?.editingComponentID)
+      } catch {
+        // The refinement is local. Keep the admitted frame and do not send the refused geometry to
+        // the session as a scroll handoff. The same layout can refine once the editor closes.
+        appliedMeasurements = measured
+        appliedMeasurementsAreShown = false
+        editorRefusedMeasurements = true
+        textEditor?.reportRefusal?(error.localizedDescription)
         return
       }
       appliedMeasurements = measured
