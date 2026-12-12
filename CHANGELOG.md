@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.13.1](https://github.com/yschimke/rc-players/compare/v4.13.0...v4.13.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **compose:** draw sans-serif in the host's default family when it has none ([#1157](https://github.com/yschimke/rc-players/issues/1157)) ([ddb9e58](https://github.com/yschimke/rc-players/commit/ddb9e58dcd99eb7c19c465db987545fdeef08e18))
+
 ## [4.13.0](https://github.com/yschimke/rc-players/compare/v4.12.0...v4.13.0) (2026-12-12)
 
 
