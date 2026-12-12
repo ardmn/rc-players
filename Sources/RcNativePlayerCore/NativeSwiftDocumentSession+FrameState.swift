@@ -267,6 +267,12 @@ extension NativeSwiftDocumentSession {
       return RunActionWrites(of: actions, in: walk)
     }
 
+    /// Ends run `index` that threw part-way: `walk` gets back what its targets held when it
+    /// started, `firstRunStart` (`startRun`'s result) or what the first finished run found.
+    func abandonRun(_ index: Int, firstRunStart: RunActionWrites?, in walk: inout WalkState) {
+      (firstRunStart ?? writesBeforeFirstRun[index])?.restore(into: &walk)
+    }
+
     /// Ends run `index`: keeps `firstRunStart`, `startRun`'s result, for the runs after it, and
     /// `effects` after those of the runs before.
     mutating func finishRun(

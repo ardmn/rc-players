@@ -408,6 +408,45 @@ import Testing
 
     #expect(session.currentValues().floats[Self.canvasReaderID] == readBeforeTheEvent)
   }
+
+  /// A settle walk's `RUN_ACTION` that throws part-way keeps the values its targets held before
+  /// it, as the settle walk promises, so the frame's own run of it starts from them.
+  @Test func aRunActionThatThrowsPartWayInTheSettleWalkKeepsItsTargets() throws {
+    let (targetID, listID, pastTheListID, secondTargetID) = (20, 21, 22, 23)
+    let targetBefore: Float = 1
+    let writtenBeforeTheThrow: Float = 5
+    let pastTheOneEntry: Float = 1
+    let session = try ResolutionTestDocument.session { document in
+      document.floatConstant(targetID, targetBefore)
+      document.floatList(listID, [.literal(targetBefore)])
+      // A read past the list's one entry: its evaluation throws.
+      document.floatExpression(
+        pastTheListID,
+        [
+          .variable(listID), .literal(pastTheOneEntry),
+          .operation(NativeSwiftFloatOperator.arrayDeref),
+        ])
+      document.root { root in
+        root.runAction { actions in
+          actions.setFloat(targetID, to: writtenBeforeTheThrow)
+          actions.setFloat(secondTargetID, toExpression: pastTheListID)
+        }
+      }
+    }
+    let runAction = try #require(
+      session.document.resolutionSteps.first { step in
+        if case .runAction = step { true } else { false }
+      })
+    var frameActions = NativeSwiftDocumentSession.FrameActions(
+      runActionCount: session.document.runActions.count, walking: .frame)
+
+    #expect(throws: (any Error).self) {
+      try session.applyStep(runAction, in: .settle(.frame), frameActions: &frameActions)
+    }
+
+    #expect(session.currentValues().floats[targetID] == targetBefore)
+    #expect(session.currentValues().floats[secondTargetID] == nil)
+  }
 }
 
 extension Writer {

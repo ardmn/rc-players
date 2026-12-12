@@ -61,6 +61,22 @@ import Testing
     #expect(walk.tables.floats[Self.targetID] == Self.valueTheRunWrites)
   }
 
+  /// A run that throws after a finished one gives the walk back what the first run found.
+  @Test func anAbandonedRunAfterAFinishedOneGivesBackWhatTheFirstFound() throws {
+    var walk = try Self.walk()
+    var frameActions = try Self.frameActions()
+    let firstRunStart = frameActions.startRun(0, writing: Self.actions, in: &walk)
+    walk.overrideFloat(Self.targetID, Self.valueTheRunWrites)
+    frameActions.finishRun(0, firstRunStart: firstRunStart, effects: [])
+    let secondRunStart = frameActions.startRun(0, writing: Self.actions, in: &walk)
+    walk.overrideFloat(Self.targetID, Self.valueTheRunWrites)
+
+    frameActions.abandonRun(0, firstRunStart: secondRunStart, in: &walk)
+
+    #expect(walk.tables.floats[Self.targetID] == Self.valueBeforeTheRun)
+    #expect(!walk.overriddenFloats.contains(Self.targetID))
+  }
+
   /// The walk keeps each finished run's effects after those of the runs before it.
   @Test func finishedRunsKeepTheirEffectsInOrder() throws {
     var frameActions = try Self.frameActions()

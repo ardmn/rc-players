@@ -352,7 +352,7 @@ extension NativeSwiftDocumentSession {
 
   /// Runs `actions`, `document.runActions[index]`, from the values before its first run in the walk
   /// `frameActions` belongs to, so it acts once a frame; a float write that is not finite is
-  /// skipped, as `run` skips it.
+  /// skipped, as `run` skips it. A run that throws leaves its targets as it found them.
   private func runFrameAction(
     _ index: Int, _ actions: [ParsedAction], in mode: CallMode,
     frameActions: inout FrameActions?
@@ -362,8 +362,13 @@ extension NativeSwiftDocumentSession {
     defer { frameActions = walkActions }
 
     let firstRunStart = walkActions.startRun(index, writing: actions, in: &liveState.walk)
-    let effects = try run(actions, in: mode)
-    walkActions.finishRun(index, firstRunStart: firstRunStart, effects: effects)
+    do {
+      let effects = try run(actions, in: mode)
+      walkActions.finishRun(index, firstRunStart: firstRunStart, effects: effects)
+    } catch {
+      walkActions.abandonRun(index, firstRunStart: firstRunStart, in: &liveState.walk)
+      throw error
+    }
   }
 
   /// Kept out of `applyStep`: the wall clock's `TimeZone` has a run-time size, so inlining would
