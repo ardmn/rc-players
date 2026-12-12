@@ -50,3 +50,24 @@ and nothing else that moves, which is what the same test's idle check needs.
 every coordinate of the gauge from them. A player that draws the canvas content without publishing
 its geometry draws the ring and needle at zero radius and every label at the origin, which is what
 `RcCanvasContentGeometryRenderTest` catches.
+
+`SwiftToggleLabels-200x100.rc` is the output of this Swift authoring document at display scale 1.
+`RcSwiftToggleLabelsTest` uses the merged Compose tree to exercise both the simple label and the
+independent button inside a custom label.
+
+```swift
+import RcCreation
+import RcCreationAppleUI
+
+let plain = RemoteVariable("plain", default: false)
+let custom = RemoteVariable("custom", default: false)
+let document = RemoteDocument(width: 200, height: 100) {
+  RemoteVStack(spacing: 8) {
+    RemoteToggle("Plain", isOn: plain)
+    RemoteToggle(isOn: RemoteBinding(custom)) {
+      RemoteButton("Inner", action: .host(id: 87))
+    }
+  }
+}
+let bytes = try document.encode()
+```

@@ -137,8 +137,10 @@ public struct RemoteToggle: RemoteView {
   let label: AnyRemoteView
   let isOn: RemoteBinding<RemoteBool>
 
-  /// A switch whose label is `label`. The row is one tap target and one accessibility element,
-  /// as AndroidX's `RemoteSwitchButton`, so VoiceOver does not reach a control inside the label.
+  /// A switch with a custom label. The row asks the player to combine its accessibility semantics.
+  ///
+  /// Native Apple renderers and AndroidX's View player present the row as one element. Compose
+  /// players can expose controls inside the label as separate accessibility elements.
   public init(isOn: RemoteBinding<RemoteBool>, @RemoteViewBuilder label: () -> some RemoteView) {
     self.label = AnyRemoteView(label())
     self.isOn = isOn
