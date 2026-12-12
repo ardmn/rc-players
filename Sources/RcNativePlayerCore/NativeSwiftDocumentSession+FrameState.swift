@@ -102,12 +102,12 @@ extension NativeSwiftDocumentSession {
   struct AcceptedFrameHistory {
     /// The frame the host shows; only `publish` sets it.
     private(set) var frame: AcceptedFrame?
-    /// The host's writes since `frame` (or since `flushedStart`) in order, which a repeat of its
-    /// instant replays on its start.
-    private(set) var pendingWrites: [ValueWrite] = []
-    /// `frame`'s start with the writes logged before the log last grew past its limit; nil until
-    /// then.
-    private var flushedStart: FrameState?
+    /// What the host's writes since `frame` left at each id they changed, as the live state got
+    /// it: a repeat of its instant starts from its start with these, as the next frame would.
+    private(set) var hostWriteResults: [Int: IDState] = [:]
+    /// The host's document-wide settings as the live state got them; nil while no write since
+    /// `frame` changed one.
+    private var hostSettings: HostSettings?
     /// Whether `frame` and the last resolution are still current; `publish` makes `frame` current
     /// and only `changingOutsideAFrame` makes it stale.
     private(set) var freshness = FrameFreshness()
@@ -130,35 +130,29 @@ extension NativeSwiftDocumentSession {
       freshness.finishResolution(at: timeSeconds)
     }
 
-    /// Logs a host's write for a repeat of the accepted instant to replay: repeats are rare, writes
-    /// are not. Past `logLimit` writes, `apply` folds the log into a start of its own once.
-    mutating func hostWrite(
-      _ write: ValueWrite, logLimit: Int, applying apply: (ValueWrite, inout FrameState) -> Void
-    ) {
-      guard let frame else { return }
+    /// Records what a host's write left in `live` at `valueIDs` and, when it `setsHostSettings`,
+    /// in the settings; a later write to the same id replaces its entry.
+    mutating func recordHostWrite(at valueIDs: [Int], setsHostSettings: Bool, in live: FrameState)
+    {
+      guard frame != nil else { return }
 
-      pendingWrites.append(write)
-      guard pendingWrites.count > logLimit else { return }
-
-      var start = flushedStart.take() ?? frame.start
-      for pendingWrite in pendingWrites { apply(pendingWrite, &start) }
-      flushedStart = start
-      pendingWrites.removeAll(keepingCapacity: true)
+      for valueID in valueIDs { hostWriteResults[valueID] = IDState(valueID, in: live.walk) }
+      if setsHostSettings { hostSettings = HostSettings(of: live) }
     }
 
     /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted
-    /// frame's instant: the frame's start with the host's writes since, each through `apply`; nil
-    /// for a new frame.
-    func startForRepeat(
-      at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-      applying apply: (ValueWrite, inout FrameState) -> Void
-    ) -> FrameState? {
+    /// frame's instant: the frame's start with what the host's writes since left; nil for a new
+    /// frame.
+    func startForRepeat(at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?)
+      -> FrameState?
+    {
       guard let frame, frame.isAt(timeSeconds: timeSeconds, wallClock: wallClock) else {
         return nil
       }
 
-      var start = flushedStart ?? frame.start
-      for pendingWrite in pendingWrites { apply(pendingWrite, &start) }
+      var start = frame.start
+      for (valueID, state) in hostWriteResults { state.restore(at: valueID, into: &start.walk) }
+      hostSettings?.store(into: &start)
       return start
     }
 
@@ -168,8 +162,8 @@ extension NativeSwiftDocumentSession {
     /// Makes `frame` the accepted frame, which repeats start from, with nothing changed since.
     mutating func publish(_ frame: AcceptedFrame) {
       self.frame = frame
-      pendingWrites.removeAll(keepingCapacity: true)
-      flushedStart = nil
+      hostWriteResults.removeAll(keepingCapacity: true)
+      hostSettings = nil
       freshness.acceptFrame()
     }
   }
@@ -399,36 +393,68 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// What a `RUN_ACTION` run can write (`run`'s value actions through `ValueWrites`): its targets'
-  /// slices of the walk state, and the settle of each target, which a float write to it ends.
-  struct RunActionWrites {
-    /// One target's slice and settle as they were.
-    private struct Target {
-      let valueID: Int
-      let slice: WalkState.Slice
-      let scrollSettle: NativeSwiftScrollSettle?
+  /// What a write to one id can change in a walk state: the id's slice, and its settle, which a
+  /// float write to it ends.
+  struct IDState {
+    let slice: WalkState.Slice
+    let scrollSettle: NativeSwiftScrollSettle?
+
+    /// What `walk` holds at `valueID`.
+    init(_ valueID: Int, in walk: WalkState) {
+      (slice, scrollSettle) = (walk.slice(at: valueID), walk.scrollSettles[valueID])
     }
 
-    private let targets: [Target]
+    /// Gives `walk` back this state at `valueID`; another id's settle stays as it is.
+    func restore(at valueID: Int, into walk: inout WalkState) {
+      walk.store(slice, at: valueID)
+      if walk.scrollSettles[valueID] != scrollSettle { walk.scrollSettles[valueID] = scrollSettle }
+    }
+  }
+
+  /// What a host sets for the whole document rather than at an id.
+  struct HostSettings {
+    let requestedTheme: Int
+    let hostDensity: Float
+    let hostFontScale: Float
+    let firstPaintSeconds: TimeInterval?
+    let visibilityAnimationsEnabled: Bool
+
+    /// The settings `state` holds.
+    init(of state: FrameState) {
+      (requestedTheme, hostDensity, hostFontScale) = (
+        state.walk.requestedTheme, state.walk.hostDensity, state.walk.hostFontScale
+      )
+      firstPaintSeconds = state.firstPaintSeconds
+      visibilityAnimationsEnabled = state.visibilityTracker.animationsEnabled
+    }
+
+    /// Gives `state` these settings.
+    func store(into state: inout FrameState) {
+      (state.walk.requestedTheme, state.walk.hostDensity, state.walk.hostFontScale) = (
+        requestedTheme, hostDensity, hostFontScale
+      )
+      state.firstPaintSeconds = firstPaintSeconds
+      if state.visibilityTracker.animationsEnabled != visibilityAnimationsEnabled {
+        state.visibilityTracker.animationsEnabled = visibilityAnimationsEnabled
+      }
+    }
+  }
+
+  /// What a `RUN_ACTION` run can write (`run`'s value actions through `ValueWrites`): the state of
+  /// each of its targets.
+  struct RunActionWrites {
+    private let targets: [(valueID: Int, state: IDState)]
 
     /// What the targets of `actions` in `walk` hold now.
     init(of actions: [ParsedAction], in walk: WalkState) {
       targets = actions.compactMap(\.output).map { output in
-        Target(
-          valueID: output.valueID, slice: walk.slice(at: output.valueID),
-          scrollSettle: walk.scrollSettles[output.valueID])
+        (output.valueID, IDState(output.valueID, in: walk))
       }
     }
 
-    /// Gives `walk` back the captured slices and its targets' settles; another id's settle stays
-    /// as it is, as only another writer ended it.
+    /// Gives `walk` back the targets' captured states.
     func restore(into walk: inout WalkState) {
-      for target in targets {
-        walk.store(target.slice, at: target.valueID)
-        if walk.scrollSettles[target.valueID] != target.scrollSettle {
-          walk.scrollSettles[target.valueID] = target.scrollSettle
-        }
-      }
+      for target in targets { target.state.restore(at: target.valueID, into: &walk) }
     }
   }
 

@@ -366,29 +366,152 @@ import Testing
 
   // MARK: The host-write log
 
+  /// Named values the document recomputes every frame from the animation time, so the live value
+  /// after a frame differs from the value its walk started from, and a host array it never writes.
+  enum ComputedNamedValues {
+    static let floatID = 820
+    static let integerID = 821
+    static let textID = 822
+    static let arrayID = 823
+    static let floatName = "USER:computedFloat"
+    static let integerName = "USER:computedInteger"
+    static let textName = "USER:computedText"
+    static let arrayName = "USER:hostArray"
+    /// A float the host writes to the integer before the frame, so the integer carries a float.
+    static let carriedFloat: Float = 0.5
+    /// The instants of the frame before the accepted one and of the accepted one; the document's
+    /// values are the animation time, so 0 and 1.
+    static let firstSeconds = 0.0
+    static let acceptedSeconds = 1.0
+    /// What the document computes at `acceptedSeconds`: the time, as a float, an integer and text.
+    static let acceptedFloat: Float = 1
+    static let acceptedInteger = 1
+    static let acceptedText = "1"
+    static let array: [Float] = [1, 2]
+    /// An integer the host writes before writing the accepted one back.
+    static let otherInteger = 7
+
+    /// A session over the document, at its frame at `firstSeconds`.
+    static func session() throws -> NativeSwiftDocumentSession {
+      let time = FloatWord.variable(NativeSwiftSystemVariables.animationTime)
+      let session = try ResolutionTestDocument.sessionWithEmptyRoot { document in
+        document.floatConstant(floatID, 0)
+        document.namedVariable(id: floatID, type: NativeSwiftNamedVariableType.float, name: floatName)
+        document.floatExpression(floatID, [time, .literal(0), .add])
+        document.integerConstant(integerID, 0)
+        document.namedVariable(
+          id: integerID, type: NativeSwiftNamedVariableType.int, name: integerName)
+        document.integerExpression(
+          integerID, [.variable(NativeSwiftSystemVariables.animationTime), .literal(0), .add])
+        document.text(id: textID, "")
+        document.namedVariable(id: textID, type: NativeSwiftNamedVariableType.string, name: textName)
+        document.textFromFloat(textID, time)
+        document.namedVariable(
+          id: arrayID, type: NativeSwiftNamedVariableType.floatArray, name: arrayName)
+      }
+      _ = try session.snapshot(timeSeconds: firstSeconds)
+      return session
+    }
+
+    /// The named values `session` reports written now, and after a repeat of its accepted frame.
+    static func writtenValuesAroundARepeat(_ session: NativeSwiftDocumentSession) throws
+      -> (live: String, repeated: String)
+    {
+      let live = "\(session.writtenNamedValues())"
+      _ = try session.snapshot(timeSeconds: acceptedSeconds)
+      return (live, "\(session.writtenNamedValues())")
+    }
+  }
+
+  /// A host integer write of the value the frame computed changes no override, so its repeat keeps
+  /// the float the integer carries, as the live state does (AndroidX `overrideInteger` marks an
+  /// override only when the value changes, RemoteComposeState.java:366-377 at eea249910d72).
+  @Test func aRepeatKeepsTheCarriedFloatOfAnIntegerWrittenToItsLiveValue() throws {
+    typealias Values = ComputedNamedValues
+    let session = try Values.session()
+    #expect(session.setFloat(Values.carriedFloat, forID: Values.integerID))
+    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
+
+    #expect(session.setInteger(Values.acceptedInteger, for: Values.integerName))
+
+    let (live, repeated) = try Values.writtenValuesAroundARepeat(session)
+    #expect(repeated == live)
+  }
+
+  /// A host float write of the value the frame computed repeats as the live state shows it.
+  @Test func aRepeatShowsAFloatWrittenToItsLiveValueAsTheLiveStateDoes() throws {
+    typealias Values = ComputedNamedValues
+    let session = try Values.session()
+    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
+
+    #expect(session.setFloat(Values.acceptedFloat, for: Values.floatName))
+
+    let (live, repeated) = try Values.writtenValuesAroundARepeat(session)
+    #expect(repeated == live)
+  }
+
+  /// A host text write of the text the frame computed repeats as the live state shows it.
+  @Test func aRepeatShowsATextWrittenToItsLiveValueAsTheLiveStateDoes() throws {
+    typealias Values = ComputedNamedValues
+    let session = try Values.session()
+    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
+
+    #expect(session.setString(Values.acceptedText, for: Values.textName))
+
+    let (live, repeated) = try Values.writtenValuesAroundARepeat(session)
+    #expect(repeated == live)
+  }
+
+  /// A host array written again with the value it holds live repeats as the live state shows it.
+  @Test func aRepeatShowsAnArrayWrittenAgainAsTheLiveStateDoes() throws {
+    typealias Values = ComputedNamedValues
+    let session = try Values.session()
+    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
+
+    #expect(session.setFloatArray(Values.array, for: Values.arrayName))
+    #expect(session.setFloatArray(Values.array, for: Values.arrayName))
+
+    let (live, repeated) = try Values.writtenValuesAroundARepeat(session)
+    #expect(repeated == live)
+  }
+
+  /// Two host writes to one id repeat as the live state shows the second.
+  @Test func aRepeatShowsTheSecondOfTwoWritesToOneIDAsTheLiveStateDoes() throws {
+    typealias Values = ComputedNamedValues
+    let session = try Values.session()
+    #expect(session.setFloat(Values.carriedFloat, forID: Values.integerID))
+    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
+
+    #expect(session.setInteger(Values.otherInteger, for: Values.integerName))
+    #expect(session.setInteger(Values.acceptedInteger, for: Values.integerName))
+
+    let (live, repeated) = try Values.writtenValuesAroundARepeat(session)
+    #expect(repeated == live)
+  }
+
+  /// How many texts the memory test writes to one id between frames.
+  static let textWritesToOneID = 64
+
+  /// The log keeps one entry per written id, the last write's: superseded host strings are not
+  /// retained.
+  @Test func theLogHoldsOneEntryPerWrittenID() throws {
+    let session = try Self.acceptedSession(.counter)
+
+    for index in 0..<Self.textWritesToOneID {
+      #expect(session.setString("\(Self.hostText)\(index)", for: Matrix.hostTextName))
+    }
+
+    let lastText = "\(Self.hostText)\(Self.textWritesToOneID - 1)"
+    let repeatStart = try #require(
+      session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
+    #expect(session.history.hostWriteResults.count == 1)
+    #expect(repeatStart.walk.tables.texts[Matrix.hostTextID] == lastText)
+  }
+
   /// How many random write sequences the log's property test replays.
   static let logSequenceCount = 400
-  /// The longest sequence, in multiples of the log's limit, so a sequence flushes it several times.
-  static let logLimitsPerLongestSequence = 3
-
-  /// The box's width, seeded and bound as a component value: one slot.
-  static let seededWidthSlots = 1
-  /// The canvas's one `drawRect`: one step.
-  static let drawRectSteps = 1
-  /// Kotlin's `RcSystemVariables.ALL` (17 ids) less the window width, height and frame delta,
-  /// which no host supplies.
-  static let loadedSystemVariableSlots = 17 - 3
-
-  /// The log's limit counts the slot of a value both seeded and bound to a component once: the
-  /// box's width, the canvas's `drawRect` and the loaded system variables.
-  @Test func theLogLimitCountsASeededComponentValueSlotOnce() throws {
-    typealias Spec = SizeAnimationPaintSpec
-    let session = try NativeSwiftDocumentSession.open(
-      data: Spec.document(values: { _ in }, canvas: { $0.drawRect(widthFrom: Spec.widthID) }))
-
-    let expectedLimit = Self.seededWidthSlots + Self.drawRectSteps + Self.loadedSystemVariableSlots
-    #expect(session.hostWriteLogLimit == expectedLimit)
-  }
+  /// The longest sequence: several writes of each kind, so writes repeat, undo and alternate.
+  static let longestWriteSequence = 3 * ValueWriteKind.allCases.count
 
   /// A random write of any `ValueWriteKind`, with a value from a few, so writes repeat, undo and
   /// alternate values.
@@ -422,26 +545,42 @@ import Testing
     }
   }
 
-  /// Any sequence of host writes since the accepted frame, flushed or not, leaves the repeat
-  /// start the writes give when each is applied to it at once.
-  @Test func aRepeatStartsFromTheWritesSinceTheFrameAppliedInOrder() throws {
+  /// The ids the random writes reach: the host registers, the undeclared id, the density ids.
+  static let randomlyWrittenIDs = [
+    Matrix.hostFloatID, Matrix.hostIntegerID, Matrix.hostTextID, Matrix.hostColorID,
+    undeclaredValueID, NativeSwiftSystemVariables.density, NativeSwiftSystemVariables.fontSize,
+  ]
+
+  /// What a repeat start must hold as the live state does after host writes: each written id's
+  /// slice and settle, and the host's document-wide settings.
+  static func hostWrittenFields(of state: FrameState) -> [String] {
+    let walk = state.walk
+    return randomlyWrittenIDs.map { valueID in
+      stableDescription(of: (walk.slice(at: valueID), walk.scrollSettles[valueID]))
+    } + [
+      stableDescription(of: (walk.requestedTheme, walk.hostDensity, walk.hostFontScale)),
+      stableDescription(of: (state.firstPaintSeconds, state.visibilityTracker)),
+    ]
+  }
+
+  /// Any sequence of host writes since the accepted frame leaves the repeat start holding what the
+  /// live state holds at every id and setting the writes reach, as the design's rule asks: a
+  /// repeat equals the live state.
+  @Test func aRepeatStartHoldsWhatTheLiveStateHoldsAfterAnyWrites() throws {
     for seed in 1...Self.logSequenceCount {
       var generator = SplitMix64(seed: UInt64(seed))
       let session = try Self.acceptedSession(.counter)
-      var expected = try #require(
-        session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
-      let longestSequence = session.hostWriteLogLimit * Self.logLimitsPerLongestSequence
-      let writeCount = Int.random(in: 1...longestSequence, using: &generator)
+      let writeCount = Int.random(in: 1...Self.longestWriteSequence, using: &generator)
 
       for _ in 0..<writeCount {
-        let write = try Self.randomWrite(on: session, using: &generator)
-        session.writeAsHost(write)
-        session.apply(write, to: &expected)
+        session.writeAsHost(try Self.randomWrite(on: session, using: &generator))
       }
 
-      let repeated = try Self.repeatStartFields(session)
-      let changed = Self.changedFields(Self.fieldDescriptions(of: expected), repeated)
-      #expect(changed.isEmpty, "seed \(seed): \(changed)")
+      let repeatStart = try #require(
+        session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
+      #expect(
+        Self.hostWrittenFields(of: repeatStart) == Self.hostWrittenFields(of: session.liveState),
+        "seed \(seed)")
     }
   }
 

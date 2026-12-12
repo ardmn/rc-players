@@ -15,10 +15,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var liveState: FrameState
   /// The document's values as it opened, which a host write reads.
   let constants: DocumentConstants
-  /// How many host writes the history logs between frames before applying them to a repeat start
-  /// of its own: `valueSlotCount`, an upper bound on the float slots a frame fills, so a flush
-  /// applies about as many writes as copying the tables it defers would.
-  let hostWriteLogLimit: Int
   /// The frame the host shows, what a repeat of its instant starts from, and whether anything a
   /// frame reads changed since it.
   var history = AcceptedFrameHistory()
@@ -32,7 +28,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     namedVariableDeclarations = NativeSwiftNamedVariableDeclarations(
       variables: document.namedVariables)
     let (floats, integers) = Self.initialNumericViews(of: document)
-    hostWriteLogLimit = Self.valueSlotCount(of: document, seededFloats: floats)
     let claimed = Self.systemIDsClaimed(by: document)
     constants = DocumentConstants(
       claimedSystemIDs: claimed,
@@ -65,7 +60,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private static func initialNumericViews(of document: ParsedDocument) -> ([Int: Float], [Int: Int])
   {
     var (floats, integers) = seededNumericViews(of: document)
-    let capacity = valueSlotCount(of: document, seededFloats: floats)
+    let capacity =
+      floats.count + document.resolutionSteps.count + document.componentValues.count
+      + NativeSwiftSystemVariables.allIDs.count
     floats.reserveCapacity(capacity)
     integers.reserveCapacity(capacity)
     for binding in document.componentValues where floats[binding.valueID] == nil {
@@ -73,18 +70,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       integers[binding.valueID] = unmeasuredComponentValue
     }
     return (floats, integers)
-  }
-
-  /// An upper bound on the distinct float slots a frame of `document` fills: `seededFloats`, one
-  /// per step, the component values not seeded and the system variables. A step writing a seeded
-  /// id, or two steps writing one id, count that slot more than once.
-  private static func valueSlotCount(of document: ParsedDocument, seededFloats: [Int: Float])
-    -> Int
-  {
-    let unseededComponentValueIDs = Set(document.componentValues.map(\.valueID))
-      .subtracting(seededFloats.keys)
-    return seededFloats.count + document.resolutionSteps.count + unseededComponentValueIDs.count
-      + NativeSwiftSystemVariables.allIDs.count
   }
 
   /// System ids the document declares a value at, so the player never loads them
@@ -173,7 +158,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     document = other.document
     namedVariableDeclarations = other.namedVariableDeclarations
     constants = other.constants
-    hostWriteLogLimit = other.hostWriteLogLimit
     liveState = other.liveState
     history = other.history
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
