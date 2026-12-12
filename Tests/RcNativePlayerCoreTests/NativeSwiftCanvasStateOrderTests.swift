@@ -439,6 +439,74 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     #expect(zip(earlier, later).map { $1 - $0 } == [Self.cycleGrowthPerFrame])
   }
 
+  /// A tween the canvas draws, its target `H + 1` and `H`, which the host writes by id.
+  private static let tweenedID = 400
+  private static let tweenTargetID = 401
+  private static let tweenHostID = 402
+  /// `H` at open, the `+ 1` of the target, and what the host writes to `H` once the tween rests.
+  private static let tweenHostInitial: Float = 0
+  private static let tweenTargetOffset: Float = 1
+  private static let tweenHostWritten: Float = 50
+  private static let tweenSeconds: Float = 1
+  private static let linearTween = [
+    Writer.literal(tweenSeconds), Int(NativeSwiftFloatEasingType.cubicLinear.rawValue),
+  ]
+  /// Frames before the host write, then frames across the tween it starts and after it lands.
+  private static let tweenFramesBeforeWrite: [TimeInterval] = [0, 0.5]
+  private static let tweenFramesAfterWrite: [TimeInterval] = [1, 1.25, 1.5, 2, 2.5]
+
+  /// The canvas draws the tween of `H + 1`; the target is written before or after the tween.
+  private static func tweenDocument(targetFirst: Bool) -> Data {
+    Spec.document(
+      values: { values in
+        values.floatConstant(tweenHostID, tweenHostInitial)
+        let writers: [(Writer) -> Void] = [
+          {
+            $0.floatExpression(
+              tweenTargetID, [.variable(tweenHostID), .literal(tweenTargetOffset), .add])
+          },
+          { $0.animatedFloat(tweenedID, .variable(tweenTargetID), animation: linearTween) },
+        ]
+        for writer in targetFirst ? writers : writers.reversed() { writer(values) }
+      },
+      canvas: { $0.drawRect(widthFrom: tweenedID) })
+  }
+
+  /// The right edges the canvas draws at each frame, the host writing `H` after the frames before
+  /// the write.
+  private static func tweenFrameEdges(targetFirst: Bool) throws -> [[Float]] {
+    let session = try NativeSwiftDocumentSession.open(
+      data: tweenDocument(targetFirst: targetFirst))
+    func edges(at timeSeconds: TimeInterval) throws -> [Float] {
+      let frame = try session.snapshot(
+        timeSeconds: timeSeconds, measuredComponents: Spec.box(width: Spec.laidOutWidth))
+      return Spec.rectRightEdges(try #require(Spec.node(Spec.canvasID, in: frame.root)).commands)
+    }
+    let beforeWrite = try tweenFramesBeforeWrite.map(edges)
+    #expect(session.setFloat(tweenHostWritten, forID: tweenHostID))
+    return try beforeWrite + tweenFramesAfterWrite.map(edges)
+  }
+
+  /// A tween whose target is written later in wire order draws, frame by frame, what it draws with
+  /// its target written first: the chain settles with no lag (canvas wire-order design).
+  @Test func aTweenOfALaterTargetDrawsAsWithItsTargetFirst() throws {
+    let targetFirst = try Self.tweenFrameEdges(targetFirst: true)
+
+    let targetLater = try Self.tweenFrameEdges(targetFirst: false)
+
+    #expect(targetLater == targetFirst)
+  }
+
+  /// Opening the document starts no tween: before any write, every frame draws the target.
+  @Test func aTweenOfALaterTargetRestsAtItsTargetFromOpen() throws {
+    let frames = try Self.tweenFrameEdges(targetFirst: false)
+
+    let beforeWrite = frames.prefix(Self.tweenFramesBeforeWrite.count)
+
+    let target = Self.tweenHostInitial + Self.tweenTargetOffset
+    #expect(beforeWrite.allSatisfy { $0 == [target] }, "\(beforeWrite)")
+  }
+
   /// The two constants the probe writes to one id, and any document size.
   private static let legacyConstants: [Float] = [10, 20]
   private static let legacyDocumentSide = 100

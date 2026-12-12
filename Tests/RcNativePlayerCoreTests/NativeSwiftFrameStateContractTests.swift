@@ -371,6 +371,23 @@ import Testing
   /// The longest sequence, in multiples of the log's limit, so a sequence flushes it several times.
   static let logLimitsPerLongestSequence = 3
 
+  /// The log's limit is the distinct float slots a frame fills: seeded values, one per step,
+  /// component values and system variables, so a seeded component value's slot counts once.
+  @Test func theLogLimitCountsASeededComponentValueSlotOnce() throws {
+    typealias Spec = SizeAnimationPaintSpec
+    let session = try NativeSwiftDocumentSession.open(
+      data: Spec.document(values: { _ in }, canvas: { $0.drawRect(widthFrom: Spec.widthID) }))
+    let componentValueSlots = Set(session.document.componentValues.map(\.valueID))
+    let seededSlots = Set(session.constants.recordedFloats.keys)
+    #expect(seededSlots == componentValueSlots)
+
+    let distinctSlots =
+      seededSlots.union(componentValueSlots).count + session.document.resolutionSteps.count
+      + NativeSwiftSystemVariables.allIDs.count
+
+    #expect(session.hostWriteLogLimit == distinctSlots)
+  }
+
   /// A random write of any `ValueWriteKind`, with a value from a few, so writes repeat, undo and
   /// alternate values.
   static func randomWrite(

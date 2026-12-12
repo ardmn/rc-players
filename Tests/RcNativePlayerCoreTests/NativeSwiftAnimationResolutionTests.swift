@@ -94,8 +94,12 @@ import Testing
 
   // MARK: Reads at an instant no frame was taken at
 
-  /// A particle system and a float list fed by the animated F59, a list the conformance lane reads.
-  private static let (particleSystemID, particleValueID, animatedListID) = (9, 70, 14)
+  /// The particle system fed by the animated F59; any id the document leaves free.
+  private static let particleSystemID = 9
+  /// The float each particle carries, which the root draws; any free id.
+  private static let particleValueID = 70
+  /// The float list of the animated F59 the conformance lane reads; any free id.
+  private static let animatedListID = 14
   /// A 1 s linear tween to 100, started by a frame at 1 s: halfway at 1.5 s reads 50.
   private static let tweenDuration: Double = 1
   private static let tweenTarget: Float = 100
