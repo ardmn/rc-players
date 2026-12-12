@@ -198,6 +198,26 @@ import Testing
     #expect(values.floats[System.year] == Float(ReferenceEpochUTC.year))
   }
 
+  /// A host write no walk reads (the pinned first paint, visibility animations off) leaves the
+  /// resolution fresh: a conformance read at the resolved instant still does not move the cycle.
+  @Test func aWriteNoWalkReadsKeepsTheResolvedInstant() throws {
+    let anyProbedID = 1
+    let anyFirstPaintSeconds: TimeInterval = -1
+    for write in [
+      { $0.setFirstPaintTime(anyFirstPaintSeconds) },
+      { $0.setVisibilityAnimationsEnabled(false) },
+    ] as [(NativeSwiftDocumentSession) -> Void] {
+      let session = try NativeSwiftDocumentSession.open(
+        data: NativeSwiftValueOrderTests.cycleDocument(), toleratingRootlessData: true)
+      let resolved = try session.probeValues(timeSeconds: 0)
+
+      write(session)
+      _ = try session.probeMatrix(id: anyProbedID, timeSeconds: 0)
+
+      #expect(session.currentValues().integers == resolved.integers)
+    }
+  }
+
   /// A probe after a host write at an already resolved instant resolves again and reads the write.
   @Test func aProbeAfterAHostWriteAtTheSameInstantReadsTheWrite() throws {
     let (inputID, doubledID, listID) = (60, 61, 14)
