@@ -213,86 +213,83 @@ extension RemoteWriter {
   /// a view's state: each field gets storage of its own, found by its offset, so two fields holding
   /// copies of one wrapper stay two states.
   func installStates<Owner>(in owner: inout Owner) throws(RemoteEncodingError) {
-    let fields: [RemoteStateField]
-    let tag: UInt32?
-    switch try stateLocations(of: Owner.self) {
-    case .fields(let structFields): (fields, tag) = (structFields, nil)
-    case .payloads(let caseFields):
-      guard let activeTag = Self.enumTag(of: &owner), caseFields.indices.contains(Int(activeTag))
-      else { return }
-      (fields, tag) = (caseFields[Int(activeTag)], activeTag)
+    switch RemoteTypeLayoutCache.shared.layout(of: Owner.self) {
+    case .unsupported: return
+    case .unresolvedFieldType(let field):
+      throw RemoteEncodingError.stateLayoutUnreadable(type: "\(Owner.self)", field: field)
+    case .structFields(let fields):
+      // A wrapper's stored property is `_name`; errors name the declared `name`.
+      let states = fields.filter(\.isRemoteState).map {
+        StateLocation(property: String($0.name.dropFirst()), offset: $0.offset)
+      }
+      try install(states, in: &owner, activeCase: nil)
+    case .enumCases(let cases):
+      let tag = Self.enumTag(of: &owner)
+      // A tag past the payload cases is an empty case, which has no payload to hold state.
+      guard cases.indices.contains(Int(tag)) else { return }
+      let active = cases[Int(tag)]
+      try install(
+        active.stateOffsets.map { StateLocation(property: active.name, offset: $0) }, in: &owner,
+        activeCase: ActiveCase(tag: tag, boxedPayloadOffset: active.boxedPayloadOffset))
     }
-    if fields.isEmpty { return }
-    let storages =
-      Self.withStateBytes(of: &owner, tag: tag) { base in
-        fields.map { (base + $0.offset).load(as: RemoteStateStorage.self) }
-      } ?? []
+  }
+
+  /// A ``RemoteState`` at `offset` in its owner or payload, declared as `property`.
+  private struct StateLocation {
+    let property: String
+    let offset: Int
+  }
+
+  /// The case an enum owner holds, and where its payload is when boxed.
+  private struct ActiveCase {
+    let tag: UInt32
+    let boxedPayloadOffset: Int?
+  }
+
+  private func install<Owner>(
+    _ states: [StateLocation], in owner: inout Owner, activeCase: ActiveCase?
+  ) throws(RemoteEncodingError) {
+    if states.isEmpty { return }
+    let storages = Self.withStateBytes(of: &owner, activeCase: activeCase) { base in
+      states.map { (base + $0.offset).load(as: RemoteStateStorage.self) }
+    }
     // Every initial value is checked before any field is written, so a refusal changes nothing.
-    let installed = try zip(fields, storages).map {
-      (field, storage) throws(RemoteEncodingError) in
+    let installed = try zip(states, storages).map {
+      (state, storage) throws(RemoteEncodingError) in
       RemoteStateStorage(
         storage.initial, declaredAt: storage.declaredAt,
-        slot: try declareSlot(storage.initial, property: "\(Owner.self).\(field.property)"))
+        slot: try declareSlot(storage.initial, property: "\(Owner.self).\(state.property)"))
     }
-    Self.withStateBytes(of: &owner, tag: tag) { base in
-      for (field, storage) in zip(fields, installed) {
-        (base + field.offset).assumingMemoryBound(to: RemoteStateStorage.self).pointee = storage
+    Self.withStateBytes(of: &owner, activeCase: activeCase) { base in
+      for (state, storage) in zip(states, installed) {
+        (base + state.offset).assumingMemoryBound(to: RemoteStateStorage.self).pointee = storage
       }
     }
   }
 
   /// The case an enum `owner` holds, from its value witnesses.
-  private static func enumTag<Owner>(of owner: inout Owner) -> UInt32? {
-    withUnsafeBytes(of: &owner) { bytes in
-      bytes.baseAddress.map { rc_swift_enum_tag($0, metadata(of: Owner.self)) }
-    }
+  private static func enumTag<Owner>(of owner: inout Owner) -> UInt32 {
+    withUnsafeMutablePointer(to: &owner) { rc_swift_enum_tag($0, metadata(of: Owner.self)) }
   }
 
-  /// Runs `body` on `owner`'s bytes; for an enum's case `tag`, on its payload, projected out of the
-  /// tag bits it may share and tagged again after, as SwiftUI's `IAGTypeApplyMutableEnumData` does.
+  /// Runs `body` on `owner`'s bytes or, for its active case, on the payload: projected out of the
+  /// tag bits it may share and tagged again after, as Compute's `IAGTypeApplyMutableEnumData` does,
+  /// and read through its box when indirect. A box is shared by copies of the value, as in SwiftUI.
   private static func withStateBytes<Owner, Result>(
-    of owner: inout Owner, tag: UInt32?, _ body: (UnsafeMutableRawPointer) -> Result
-  ) -> Result? {
-    withUnsafeMutableBytes(of: &owner) { bytes in
-      guard let base = bytes.baseAddress else { return nil }
-      guard let tag else { return body(base) }
-      rc_swift_enum_project_payload(base, metadata(of: Owner.self))
-      defer { rc_swift_enum_inject_tag(base, tag, metadata(of: Owner.self)) }
-      return body(base)
+    of owner: inout Owner, activeCase: ActiveCase?, _ body: (UnsafeMutableRawPointer) -> Result
+  ) -> Result {
+    withUnsafeMutablePointer(to: &owner) { pointer in
+      let value = UnsafeMutableRawPointer(pointer)
+      guard let activeCase else { return body(value) }
+      rc_swift_enum_project_payload(value, metadata(of: Owner.self))
+      defer { rc_swift_enum_inject_tag(value, activeCase.tag, metadata(of: Owner.self)) }
+      guard let boxedPayloadOffset = activeCase.boxedPayloadOffset else { return body(value) }
+      return body(value.load(as: UnsafeMutableRawPointer.self) + boxedPayloadOffset)
     }
   }
 
   private static func metadata(of type: Any.Type) -> UnsafeRawPointer {
     unsafeBitCast(type, to: UnsafeRawPointer.self)
-  }
-
-  /// Where `type` keeps its ``RemoteState``s, read once per type from its metadata.
-  private func stateLocations(of type: Any.Type) throws(RemoteEncodingError)
-    -> RemoteStateLocations
-  {
-    let key = ObjectIdentifier(type)
-    if let cached = stateLocationsByType[key] { return cached }
-    let locations: RemoteStateLocations
-    switch RemoteTypeLayout(of: type) {
-    case .unsupported: locations = .fields([])
-    case .withoutFieldMetadata:
-      throw RemoteEncodingError.viewWithoutFieldMetadata(type: "\(type)")
-    case .structFields(let stored):
-      // A wrapper's stored property is `_name`; errors name the declared `name`.
-      locations = .fields(
-        stored.filter(\.isRemoteState).map {
-          RemoteStateField(property: String($0.name.dropFirst()), offset: $0.offset)
-        })
-    case .enumCases(let cases):
-      locations = .payloads(
-        cases.map { payloadCase in
-          payloadCase.stateOffsets.map {
-            RemoteStateField(property: payloadCase.name, offset: $0)
-          }
-        })
-    }
-    stateLocationsByType[key] = locations
-    return locations
   }
 
   /// A new slot holding `initial`; `property` names the declaration (`Type.name`) in an error.
@@ -312,20 +309,6 @@ extension RemoteWriter {
     }
     return slotID
   }
-}
-
-/// Where a view type keeps its ``RemoteState``s.
-enum RemoteStateLocations {
-  /// A struct's state fields.
-  case fields([RemoteStateField])
-  /// The state fields of each payload case's payload, by tag.
-  case payloads([[RemoteStateField]])
-}
-
-/// A ``RemoteState`` at `offset`, declared as `property`: a struct's field or an enum's case.
-struct RemoteStateField {
-  let property: String
-  let offset: Int
 }
 
 /// A view whose `body` also reads state owned by another value it holds: a modifier's.

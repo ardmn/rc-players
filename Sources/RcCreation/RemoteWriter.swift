@@ -540,9 +540,6 @@ package final class RemoteWriter {
     try write(try view.body(installingStatesWith: self))
   }
 
-  /// Where each view type written so far keeps its ``RemoteState``s.
-  var stateLocationsByType: [ObjectIdentifier: RemoteStateLocations] = [:]
-
   /// Runs `body` with `modifier` applied to the next built-in view it writes.
   func withModifier(
     _ modifier: RemoteModifierElement, _ body: () throws(RemoteEncodingError) -> Void

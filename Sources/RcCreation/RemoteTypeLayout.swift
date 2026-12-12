@@ -3,10 +3,11 @@ import RcSwiftRuntime
 /// A struct's stored fields or an enum's payload cases from its type metadata (swift/ABI/Metadata.h),
 /// as SwiftUI's `DynamicPropertyCache` finds them, so a custom mirror plays no part.
 enum RemoteTypeLayout {
-  /// A class or any other kind: SwiftUI installs no state in them either.
+  /// A class, another kind, or a type built without field records (`-disable-reflection-metadata`):
+  /// no state SwiftUI or the writer can find.
   case unsupported
-  /// A struct or enum with fields but no field records: built without reflection metadata.
-  case withoutFieldMetadata
+  /// A field or payload, named here, whose type the runtime could not resolve.
+  case unresolvedFieldType(field: String)
   case structFields([RemoteStoredField])
   /// The payload cases, in tag order.
   case enumCases([RemoteEnumCase])
@@ -26,14 +27,18 @@ enum RemoteTypeLayout {
     if fieldCount == 0 { return .structFields([]) }
     guard let records = fieldRecords(of: descriptor),
       let offsets = fieldOffsets(of: metadata, descriptor: descriptor)
-    else { return .withoutFieldMetadata }
-    return .structFields(
-      (0..<fieldCount).map { index in
-        let record = records.record(index)
-        return RemoteStoredField(
-          name: record.name, offset: Int(offsets[index]),
-          isRemoteState: record.type(in: metadata, descriptor).map(isRemoteState) ?? false)
-      })
+    else { return .unsupported }
+    var fields: [RemoteStoredField] = []
+    for index in 0..<fieldCount {
+      let record = records.record(index)
+      guard let type = record.type(in: metadata, descriptor) else {
+        return .unresolvedFieldType(field: record.name)
+      }
+      fields.append(
+        RemoteStoredField(
+          name: record.name, offset: Int(offsets[index]), isRemoteState: isRemoteState(type)))
+    }
+    return .structFields(fields)
   }
 
   private static func enumLayout(_ metadata: UnsafeRawPointer) -> Self {
@@ -42,14 +47,27 @@ enum RemoteTypeLayout {
       descriptor.load(fromByteOffset: payloadCaseCountOffset, as: UInt32.self)
         & payloadCaseCountMask)
     if payloadCaseCount == 0 { return .enumCases([]) }
-    guard let records = fieldRecords(of: descriptor) else { return .withoutFieldMetadata }
-    return .enumCases(
-      (0..<payloadCaseCount).map { tag in
-        let record = records.record(tag)
-        let payload = record.isIndirectCase ? nil : record.type(in: metadata, descriptor)
-        return RemoteEnumCase(
-          name: record.name, stateOffsets: payload.map { stateOffsets(inPayload: $0) } ?? [])
-      })
+    guard let records = fieldRecords(of: descriptor) else { return .unsupported }
+    var cases: [RemoteEnumCase] = []
+    for tag in 0..<payloadCaseCount {
+      let record = records.record(tag)
+      guard let payload = record.type(in: metadata, descriptor) else {
+        return .unresolvedFieldType(field: record.name)
+      }
+      cases.append(
+        RemoteEnumCase(
+          name: record.name, stateOffsets: stateOffsets(inPayload: payload),
+          boxedPayloadOffset: record.isIndirectCase ? boxedPayloadOffset(of: payload) : nil))
+    }
+    return .enumCases(cases)
+  }
+
+  /// Where an indirect case's heap box holds a payload of `type`: after the heap object header,
+  /// rounded up to the payload's alignment, as Compute's `IAGTypeApplyMutableEnumData` reads it.
+  private static func boxedPayloadOffset(of type: Any.Type) -> Int {
+    func alignment<Payload>(_: Payload.Type) -> Int { MemoryLayout<Payload>.alignment }
+    let alignMask = alignment(type) - 1
+    return (heapObjectHeaderSize + alignMask) & ~alignMask
   }
 
   /// Where a payload of `type` holds its `RemoteState`s: the payload itself, or tuple elements.
@@ -87,6 +105,8 @@ enum RemoteTypeLayout {
   /// `TargetTupleTypeMetadata`: kind, element count, labels, then (type, offset) per element.
   private static let tupleElementsOffset = 3 * wordSize
   private static let tupleElementSize = 2 * wordSize
+  /// swift/shims/HeapObject.h: a metadata pointer and the reference counts.
+  private static let heapObjectHeaderSize = 2 * wordSize
   /// A value type's generic arguments follow its kind and descriptor words.
   private static let genericArgumentsOffset = 2 * wordSize
 
@@ -193,4 +213,6 @@ struct RemoteStoredField {
 struct RemoteEnumCase {
   let name: String
   let stateOffsets: [Int]
+  /// For an `indirect` case, where its heap box holds the payload; `nil` for an inline payload.
+  let boxedPayloadOffset: Int?
 }
