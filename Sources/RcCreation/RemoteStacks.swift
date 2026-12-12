@@ -47,8 +47,23 @@ public struct RemoteAlignment: Hashable, Sendable {
   public static let bottomTrailing = RemoteAlignment(horizontal: .trailing, vertical: .bottom)
 }
 
+/// Where a stack places its children along its axis when they leave space over.
+protocol RemoteStackDistribution: Equatable {
+  static var spaceBetween: Self { get }
+  static var spaceAround: Self { get }
+  static var spaceEvenly: Self { get }
+}
+
+extension RemoteStackDistribution {
+  /// Whether the layout shares the room left over between its children: AndroidX adds
+  /// `spacedBy` on top of that share (`RowLayout.java:553-558`, `ColumnLayout.java:477-482`).
+  var sharesLeftoverRoom: Bool {
+    self == .spaceBetween || self == .spaceAround || self == .spaceEvenly
+  }
+}
+
 /// How a horizontal stack places its children along its width when they leave space over.
-public enum RemoteHorizontalDistribution: Hashable, Sendable {
+public enum RemoteHorizontalDistribution: Hashable, Sendable, RemoteStackDistribution {
   /// Packed at the leading edge (the default).
   case leading
   case center
@@ -70,16 +85,10 @@ public enum RemoteHorizontalDistribution: Hashable, Sendable {
     case .spaceEvenly: RowLayout.spaceEvenly
     }
   }
-
-  /// Whether the layout shares the room left over between its children: AndroidX adds
-  /// `spacedBy` on top of that share (`RowLayout.java:484,557`).
-  var sharesLeftoverRoom: Bool {
-    self == .spaceBetween || self == .spaceAround || self == .spaceEvenly
-  }
 }
 
 /// How a vertical stack places its children along its height when they leave space over.
-public enum RemoteVerticalDistribution: Hashable, Sendable {
+public enum RemoteVerticalDistribution: Hashable, Sendable, RemoteStackDistribution {
   /// Packed at the top (the default).
   case top
   case center
@@ -97,12 +106,6 @@ public enum RemoteVerticalDistribution: Hashable, Sendable {
     case .spaceAround: ColumnLayout.spaceAround
     case .spaceEvenly: ColumnLayout.spaceEvenly
     }
-  }
-
-  /// Whether the layout shares the room left over between its children: AndroidX adds
-  /// `spacedBy` on top of that share (`RowLayout.java:484,557`).
-  var sharesLeftoverRoom: Bool {
-    self == .spaceBetween || self == .spaceAround || self == .spaceEvenly
   }
 }
 
