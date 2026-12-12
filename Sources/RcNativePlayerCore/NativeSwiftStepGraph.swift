@@ -66,10 +66,8 @@ struct ParsedStepGraph {
     }
   }
 
-  /// The ids whose values at a walk's start can move what the walk leaves: those a step reads
-  /// before their last writer and `componentValueIDs` (the settle walk only recomputes the former).
-  /// Empty when no step reads a later write, as one walk then leaves what the next would.
-  /// O(steps + reads)
+  /// The ids whose values at a walk's start can move what the walk leaves: forward reads and
+  /// `componentValueIDs`; empty when no step reads a later write. O(steps + reads)
   func idsReadFromAWalksStart(componentValueIDs: Set<Int>) -> [Int] {
     var forwardReadIDs: Set<Int> = []
     for index in inputIDs.indices {

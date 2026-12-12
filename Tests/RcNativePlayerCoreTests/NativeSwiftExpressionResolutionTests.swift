@@ -219,7 +219,9 @@ import Testing
   }
 
   /// A self-counting float beside a particle loop, which a particle query advances.
-  private static let (countingID, queriedSystemID, particleValueID) = (60, 61, 62)
+  private static let countingID = 60
+  private static let queriedSystemID = 61
+  private static let particleValueID = 62
   private static let countingBesideParticlesDocument = ResolutionTestDocument.data { document in
     document.floatExpression(countingID, [.variable(countingID), .literal(1), .add])
     document.particles(queriedSystemID, variableID: particleValueID, initially: [.literal(0)])
@@ -246,9 +248,10 @@ import Testing
   }
 
   /// The accepted frame's instant, the instant a read between frames resolves, and the next frame.
-  private static let (acceptedSeconds, readSeconds, nextFrameSeconds): (
-    TimeInterval, TimeInterval, TimeInterval
-  ) = (1, 2, 3)
+  private static let (acceptedSeconds, readSeconds, nextFrameSeconds):
+    (
+      TimeInterval, TimeInterval, TimeInterval
+    ) = (1, 2, 3)
 
   /// The reads between frames that walk the document.
   private static var readsBetweenFrames: [(NativeSwiftDocumentSession) throws -> Void] {
