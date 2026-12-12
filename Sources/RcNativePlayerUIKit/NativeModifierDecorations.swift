@@ -1,7 +1,7 @@
 import QuartzCore
 
 #if canImport(RcNativePlayerCore)
-  import RcNativePlayerCore
+  @_spi(RemoteComposeController) import RcNativePlayerCore
 #endif
 
 /// A component's background, border and clips, each inset by the paddings written before it, as

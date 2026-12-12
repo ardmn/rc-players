@@ -36,8 +36,8 @@ public struct NativeSwiftModifierClip: Sendable, Equatable {
   /// The largest corner radius as written; 0 for a clip rect.
   public var cornerRadius: Float { cornerRadii.max() ?? 0 }
   /// Radii in wire order: top left, top right, bottom left, bottom right.
-  package let cornerRadii: [Float]
-  package var hasUniformCorners: Bool {
+  @_spi(RemoteComposeController) public let cornerRadii: [Float]
+  @_spi(RemoteComposeController) public var hasUniformCorners: Bool {
     guard let first = cornerRadii.first else { return true }
     return cornerRadii.dropFirst().allSatisfy { $0 == first }
   }

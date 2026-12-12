@@ -1,7 +1,7 @@
 #if canImport(UIKit)
   import CoreText
   #if canImport(RcNativePlayerCore)
-    import RcNativePlayerCore
+    @_spi(RemoteComposeController) import RcNativePlayerCore
   #endif
   #if canImport(RcPlayerAppleFonts)
     import RcPlayerAppleFonts

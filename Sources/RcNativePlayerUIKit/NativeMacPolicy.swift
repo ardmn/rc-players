@@ -1,7 +1,7 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
 import Foundation
 #if canImport(RcNativePlayerCore)
-  import RcNativePlayerCore
+  @_spi(RemoteComposeController) import RcNativePlayerCore
 #endif
 
 public enum NativeMacCompatibility: String, CaseIterable, Identifiable, Sendable {
