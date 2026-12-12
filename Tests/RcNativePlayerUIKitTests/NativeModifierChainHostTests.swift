@@ -31,6 +31,14 @@ extension ModifierChainDocument {
     nestedBoxes([.background(.red), .clipRect], count: nestedBoxCount)
   )
 
+  /// A box with no content clipped on its own bounds, and the same with the clip after a
+  /// background, which masks its content container.
+  static let (emptyBoxClippedOnTheBox, emptyBoxClippedInAContainer) = (
+    decorated([.clipRect, .width(side), .height(side)], childInContentWrapper: false),
+    decorated(
+      [.background(.red), .clipRect, .width(side), .height(side)], childInContentWrapper: false)
+  )
+
   /// A clickable box whose clip, a circle, is written before or after its background.
   static func clickableCircle(clipBeforeBackground: Bool) -> Data {
     let clip = Modifier.roundedClip(radius: side / 2)
@@ -359,15 +367,24 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
       #expect(more.depth == fewerDepth + extraMasks)
     }
 
-    /// Each box's content container nests the next box one level deeper, and the innermost box's
-    /// mask hangs one level below its container.
+    /// Each box's content container puts everything below the box one level deeper.
     @Test func eachContentContainerCostsOneLevel() throws {
       let onTheBox = Self.smallestLimits(of: Document.nestedBoxesClippedOnTheBox)
       let inAContainer = Self.smallestLimits(of: Document.nestedBoxesClippedInAContainer)
-      let innermostMask = 1
 
       let onTheBoxDepth = try #require(onTheBox.depth)
-      #expect(inAContainer.depth == onTheBoxDepth + Document.nestedBoxCount + innermostMask)
+      #expect(inAContainer.depth == onTheBoxDepth + Document.nestedBoxCount)
+    }
+
+    /// A clip on a content container is a mask one level below the container, itself one level
+    /// below the box.
+    @Test func aContentMaskHangsBelowItsContainer() throws {
+      let onTheBox = Self.smallestLimits(of: Document.emptyBoxClippedOnTheBox)
+      let inAContainer = Self.smallestLimits(of: Document.emptyBoxClippedInAContainer)
+      let (containerLevel, maskLevel) = (1, 1)
+
+      let onTheBoxDepth = try #require(onTheBox.depth)
+      #expect(inAContainer.depth == onTheBoxDepth + containerLevel + maskLevel)
     }
 
     /// Every clip's corner radius is held to the coordinate limit, not only the last one's.
@@ -543,15 +560,24 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
       #expect(more.depth == fewerDepth + extraMasks)
     }
 
-    /// Each box's content container nests the next box one level deeper, and the innermost box's
-    /// mask hangs one level below its container.
+    /// Each box's content container puts everything below the box one level deeper.
     @Test func eachContentContainerCostsOneLevel() async throws {
       let onTheBox = try await Self.smallestLimits(of: Document.nestedBoxesClippedOnTheBox)
       let inAContainer = try await Self.smallestLimits(of: Document.nestedBoxesClippedInAContainer)
-      let innermostMask = 1
 
       let onTheBoxDepth = try #require(onTheBox.depth)
-      #expect(inAContainer.depth == onTheBoxDepth + Document.nestedBoxCount + innermostMask)
+      #expect(inAContainer.depth == onTheBoxDepth + Document.nestedBoxCount)
+    }
+
+    /// A clip on a content container is a mask one level below the container, itself one level
+    /// below the box.
+    @Test func aContentMaskHangsBelowItsContainer() async throws {
+      let onTheBox = try await Self.smallestLimits(of: Document.emptyBoxClippedOnTheBox)
+      let inAContainer = try await Self.smallestLimits(of: Document.emptyBoxClippedInAContainer)
+      let (containerLevel, maskLevel) = (1, 1)
+
+      let onTheBoxDepth = try #require(onTheBox.depth)
+      #expect(inAContainer.depth == onTheBoxDepth + containerLevel + maskLevel)
     }
 
     /// Paddings that cancel out in the insets can still put a large padding outside the size, so
