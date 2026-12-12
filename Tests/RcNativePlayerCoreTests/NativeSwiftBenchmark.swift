@@ -87,8 +87,9 @@ import Testing
     let medianFrameMilliseconds: Double
   }
 
-  /// No unrelated value, then counts a factor of 10 apart, so a paint whose cost grows with the
-  /// document rather than with the canvas shows.
+  /// No unrelated value, then counts a factor of 10 apart. A paint replays the frame, so its cost
+  /// grows with the document as a frame's does; `paintCostOverFrame` gates only the paint against
+  /// a frame of the same document, and the report shows the growth.
   private static let paintCostUnrelatedValueCounts = [0, 100, 1000]
   /// Where the unrelated float expressions start, clear of `SizeAnimationPaintSpec`'s ids.
   private static let paintCostFirstUnrelatedID = 1000
