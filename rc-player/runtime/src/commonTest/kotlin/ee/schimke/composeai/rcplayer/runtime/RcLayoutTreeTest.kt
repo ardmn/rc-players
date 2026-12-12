@@ -84,11 +84,18 @@ class RcLayoutTreeTest {
     assertNull(box.content)
   }
 
+  /**
+   * AndroidX keeps a direct child without a wrapper (LayoutComponent.java:344-347 at eea249910d72).
+   */
   @Test
-  fun aBoxCannotSilentlyDiscardChildrenOutsideItsContent() {
-    assertFailsWith<RcLayoutException> {
-      treeOf(RcRootLayout(1), RcBoxLayout(2, 20, 1, 4), RcBoxLayout(3, 30, 1, 4), ends = 3)
-    }
+  fun aBoxLaysOutAChildOutsideAContentWrapper() {
+    val root =
+      requireNotNull(
+        treeOf(RcRootLayout(1), RcBoxLayout(2, 20, 1, 4), RcBoxLayout(3, 30, 1, 4), ends = 3),
+      )
+
+    val box = assertIs<RcLayoutNode.Box>(root.children.single())
+    assertEquals(listOf(3), requireNotNull(box.content).children.map { it.componentId })
   }
 
   @Test
@@ -714,19 +721,77 @@ class RcLayoutTreeTest {
     )
   }
 
-  /** AndroidX's TextInputLayout extends BoxLayout (TextInputLayout.java:70 at eea249910d72). */
+  /**
+   * AndroidX keeps a direct child without a wrapper (LayoutComponent.java:344-347 at eea249910d72).
+   */
   @Test
-  fun textInputRefusesChildLayoutsWithoutContentAsABoxDoes() {
-    val directChild = RcBoxLayout(componentId = 5, -1, RcBoxLayout.START, RcBoxLayout.TOP)
-
-    assertFailsWith<RcLayoutException> {
-      treeOf(
-        RcRootLayout(1),
-        RcTextInputLayout(componentId = 2, animationId = -1, textId = 42, emptyList()),
-        directChild,
-        ends = 3,
+  fun textInputLaysOutADirectChildWithoutAWrapper() {
+    val directChildId = 11
+    val root =
+      requireNotNull(
+        treeOf(
+          RcRootLayout(1),
+          RcTextInputLayout(componentId = 10, animationId = -1, textId = 42, emptyList()),
+          RcBoxLayout(directChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+          ends = 3,
+        ),
       )
-    }
+
+    val field = assertIs<RcLayoutNode.TextInput>(root.children.single())
+    assertEquals(
+      listOf(directChildId),
+      requireNotNull(field.content).children.map { it.componentId },
+    )
+  }
+
+  /** AndroidX inflate keeps both forms, in wire order (LayoutComponent.java:252-257,344-347). */
+  @Test
+  fun textInputLaysOutDirectAndWrappedChildrenInWireOrder() {
+    val directChildId = 11
+    val wrappedChildId = 12
+    val root =
+      requireNotNull(
+        treeOf(
+          RcRootLayout(1),
+          RcTextInputLayout(componentId = 10, animationId = -1, textId = 42, emptyList()),
+          RcBoxLayout(directChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+          RcNoArg(RcOpcodes.CONTAINER_END),
+          RcLayoutContent(13),
+          RcBoxLayout(wrappedChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+          ends = 4,
+        ),
+      )
+
+    val field = assertIs<RcLayoutNode.TextInput>(root.children.single())
+    assertEquals(
+      listOf(directChildId, wrappedChildId),
+      requireNotNull(field.content).children.map { it.componentId },
+    )
+  }
+
+  /** AndroidX inflate keeps both forms, in wire order (LayoutComponent.java:252-257,344-347). */
+  @Test
+  fun boxLaysOutDirectAndWrappedChildrenInWireOrder() {
+    val directChildId = 11
+    val wrappedChildId = 12
+    val root =
+      requireNotNull(
+        treeOf(
+          RcRootLayout(1),
+          RcBoxLayout(componentId = 10, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+          RcBoxLayout(directChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+          RcNoArg(RcOpcodes.CONTAINER_END),
+          RcLayoutContent(13),
+          RcBoxLayout(wrappedChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+          ends = 4,
+        ),
+      )
+
+    val box = assertIs<RcLayoutNode.Box>(root.children.single())
+    assertEquals(
+      listOf(directChildId, wrappedChildId),
+      requireNotNull(box.content).children.map { it.componentId },
+    )
   }
 
   private fun treeOf(

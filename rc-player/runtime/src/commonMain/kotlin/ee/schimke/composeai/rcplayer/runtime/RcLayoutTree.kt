@@ -439,14 +439,14 @@ public object RcLayoutTree {
           RcLayoutNode.Box(
             operation,
             modifiers,
-            boxContent(container, seenIds, styles),
+            boxContent(operation.componentId, container, seenIds, styles),
             canvasOperations(container),
           )
         is RcTextInputLayout ->
           RcLayoutNode.TextInput(
             operation,
             modifiers,
-            boxContent(container, seenIds, styles),
+            boxContent(operation.componentId, container, seenIds, styles),
             canvasOperations(container),
           )
         is RcRowLayout ->
@@ -540,21 +540,29 @@ public object RcLayoutTree {
   }
 
   /** AndroidX writer.box emits a leaf with modifiers but no LayoutComponentContent. */
+  /**
+   * The wrapper's components and the direct components, in wire order, as AndroidX
+   * `LayoutComponent.inflate` collects them (LayoutComponent.java:252-257,344-347 at eea249910d72).
+   */
   private fun boxContent(
+    componentId: Int,
     container: RcLinkedNode.Container,
     seenIds: MutableSet<Int>,
     styles: Map<Int, RcTextStyle>,
   ): RcLayoutNode.Content? {
-    val content = optionalContent(container, seenIds, styles)
-    if (
-      content == null &&
-        container.children.any { it is RcLinkedNode.Container && it.operation.isLayoutComponent() }
-    ) {
-      throw RcLayoutException(
-        "${container.operation::class.simpleName} has child layouts without LayoutComponentContent",
-      )
-    }
-    return content
+    val wrapper = optionalContent(container, seenIds, styles)
+    val children =
+      container.children.filterIsInstance<RcLinkedNode.Container>().flatMap { child ->
+        when {
+          child.operation is RcLayoutContent -> wrapper?.children.orEmpty()
+          child.operation.isLayoutComponent() -> listOf(parse(child, seenIds, styles))
+          else -> emptyList()
+        }
+      }
+    return wrapper?.copy(children = children)
+      ?: children
+        .takeIf { it.isNotEmpty() }
+        ?.let { RcLayoutNode.Content(componentId, RcLayoutModifiers(), it, emptyList()) }
   }
 
   /**
