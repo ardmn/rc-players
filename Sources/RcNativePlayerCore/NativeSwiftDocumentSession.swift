@@ -380,7 +380,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return AcceptedFrame(
       startWalk: frame.start, end: liveState, particleVariableIDs: particleVariableIDs,
       measuredComponents: measuredComponents, snapshot: snapshot,
-      isStill: canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: liveState.frameWallClock),
+      isStill: canReuseStaticSnapshot(
+        timeSeconds: timeSeconds, wallClock: liveState.frameWallClock),
       wallClockReading: wallClockReading(liveState.frameWallClock))
   }
 

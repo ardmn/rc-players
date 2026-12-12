@@ -127,7 +127,6 @@ import Testing
     #expect(session.liveState.publishedComponentValues == [Matrix.Spec.shownWidth])
   }
 
-
   // MARK: A walk state's slice
 
   /// The names of `value`'s fields whose type is `fieldType`.
@@ -187,7 +186,6 @@ import Testing
     #expect(!atALaterTime)
   }
 
-
   /// The accepted snapshot is reused at its instant until something a frame reads changes.
   @Test func aChangeStopsTheReuseOfTheAcceptedSnapshot() throws {
     let session = try Self.acceptedSession(.counter)
@@ -224,7 +222,6 @@ import Testing
     #expect(!session.history.changed)
     #expect(frame.start.frameTimeSeconds == Matrix.laterSeconds)
   }
-
 
   // MARK: Host writes
 
@@ -330,7 +327,6 @@ import Testing
     #expect(session.history.frame === frameBefore)
     #expect(session.history.changed == changedBefore)
   }
-
 
   // MARK: Table copies
 

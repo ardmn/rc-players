@@ -252,7 +252,8 @@ extension NativeSwiftDocumentSession {
     }
     let continuousSeconds = Self.wallClockValue(
       of: System.continuousSeconds, wallClock: wallClock, fields: fields)
-    liveState.walk.loadSystem(System.continuousSeconds, continuousSeconds.map(Float.init) ?? animationTime)
+    liveState.walk.loadSystem(
+      System.continuousSeconds, continuousSeconds.map(Float.init) ?? animationTime)
     liveState.walk.loadSystem(System.animationTime, animationTime)
     liveState.walk.loadHostDensity()
     // An integer the player owns, so both views; unset without a wall clock, like the calendar.
