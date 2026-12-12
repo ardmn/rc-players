@@ -177,6 +177,9 @@ enum RemoteTypeLayout {
     var isIndirectCase: Bool { address.load(as: UInt32.self) & Self.indirectCaseFlag != 0 }
 
     /// The field's type, resolved by the runtime in the generic context of its owner.
+    // Swift 6.4's LLVM verifier rejects an optimized call site where this lookup is inlined
+    // alongside the compiler's own concrete type-metadata lookup.
+    @inline(never)
     func type(in metadata: UnsafeRawPointer, _ descriptor: UnsafeRawPointer) -> Any.Type? {
       guard
         let mangledName = RemoteTypeLayout.relativeTarget(at: address + Self.typeOffset)?

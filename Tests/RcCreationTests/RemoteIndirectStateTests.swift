@@ -28,8 +28,11 @@ private indirect enum CounterProbe: RemoteView {
 }
 
 private final class ConcurrentGate: @unchecked Sendable {
+  private static let waitSeconds: Double = 10
+
   private let lock = NSLock()
   private var armed = false
+  private var wasReleased = false
   let firstBody = DispatchSemaphore(value: 0)
   let releaseFirst = DispatchSemaphore(value: 0)
 
@@ -40,7 +43,7 @@ private final class ConcurrentGate: @unchecked Sendable {
   }
 
   func waitForFirstCaller() -> Bool {
-    firstBody.wait(timeout: .now() + 10) == .success
+    firstBody.wait(timeout: .now() + Self.waitSeconds) == .success
   }
 
   func pauseFirstCaller() {
@@ -50,8 +53,17 @@ private final class ConcurrentGate: @unchecked Sendable {
     lock.unlock()
     if shouldPause {
       firstBody.signal()
-      _ = releaseFirst.wait(timeout: .now() + 10)
+      let released = releaseFirst.wait(timeout: .now() + Self.waitSeconds) == .success
+      lock.lock()
+      wasReleased = released
+      lock.unlock()
     }
+  }
+
+  var finishedWithoutTimingOut: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return wasReleased
   }
 }
 
@@ -88,7 +100,18 @@ private indirect enum ConcurrentCounterProbe: RemoteView {
   }
   let expectedA = try docA.encode()
   gate.arm()
-  let a = Task.detached { try docA.encode() }
+  // The two encodes block on worker threads. Start A outside the cooperative executor so a
+  // single-worker executor can still drive the overlap.
+  let a = AsyncStream<Result<[UInt8], RemoteEncodingError>> { continuation in
+    DispatchQueue.global().async {
+      defer { continuation.finish() }
+      do throws(RemoteEncodingError) {
+        continuation.yield(.success(try docA.encode()))
+      } catch {
+        continuation.yield(.failure(error))
+      }
+    }
+  }
   let bodyPaused = gate.waitForFirstCaller()
   if !bodyPaused { gate.releaseFirst.signal() }
   try #require(bodyPaused)
@@ -96,6 +119,8 @@ private indirect enum ConcurrentCounterProbe: RemoteView {
     defer { gate.releaseFirst.signal() }
     _ = try docB.encode()
   }
-  let actualA = try await a.value
+  var results = a.makeAsyncIterator()
+  let actualA = try #require(await results.next()).get()
+  #expect(gate.finishedWithoutTimingOut)
   #expect(actualA.elementsEqual(expectedA))
 }
