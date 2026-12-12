@@ -176,6 +176,31 @@ import Testing
     let output = outputIDs.map { values.floats[$0] ?? .nan }
     #expect(output == zip(input, translation).map { $0 + $1 }, "\(output)")
   }
+
+  /// A still document settles even when a value read before its write holds a NaN: the identity
+  /// times (inf), padded with zeros, gives 0 * inf = NaN in its second row (IEEE 754), and a NaN
+  /// that stays put has not moved, so the frame is reused.
+  @Test func aNaNReadBeforeItsWriteLetsAStillDocumentReuseItsFrame() throws {
+    let (matrixID, firstOutputID, secondOutputID, readerID) = (20, 30, 31, 40)
+    let identity: [Float] = [
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, 1, 0,
+      0, 0, 0, 1,
+    ]
+    let session = try ResolutionTestDocument.sessionWithEmptyRoot { document in
+      document.floatExpression(readerID, [.variable(secondOutputID)])
+      document.matrixConstant(matrixID, identity)
+      document.multiply(matrixID, by: [.infinity], into: [firstOutputID, secondOutputID])
+    }
+    let instants: [TimeInterval] = [0, 1, 2]
+
+    for seconds in instants { _ = try session.snapshot(timeSeconds: seconds) }
+
+    #expect(session.currentValues().floats[secondOutputID]?.isNaN == true)
+    let nextInstant = try #require(instants.last) + 1
+    #expect(session.canReuseStaticSnapshot(timeSeconds: nextInstant, wallClock: nil))
+  }
 }
 
 extension Writer {

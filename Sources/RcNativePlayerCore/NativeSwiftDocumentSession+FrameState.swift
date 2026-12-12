@@ -528,6 +528,14 @@ extension NativeSwiftDocumentSession {
       }
     }
 
+    /// Whether `lhs` and `rhs` hold what `store` leaves alone: a NaN that stays put has not moved.
+    static func == (lhs: Self, rhs: Self) -> Bool {
+      NativeSwiftKotlinEquality.sameBitsOrBothNaN(lhs.float, rhs.float)
+        && lhs.integer == rhs.integer && lhs.color == rhs.color
+        && NativeSwiftKotlinEquality.sameCodeUnits(lhs.text, rhs.text)
+        && sameMatrix(lhs.matrix, rhs.matrix)
+    }
+
     /// `sameBitsOrBothNaN` for matrices, with nil equal only to nil.
     private static func sameMatrix(_ lhs: [Float]?, _ rhs: [Float]?) -> Bool {
       guard let lhs, let rhs else { return lhs == nil && rhs == nil }
