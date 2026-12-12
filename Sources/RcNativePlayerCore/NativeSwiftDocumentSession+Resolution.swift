@@ -363,8 +363,13 @@ extension NativeSwiftDocumentSession {
     let numbers: [Int64]
     switch operation {
     case .fromFloat(let conversion): numbers = [bits(of: conversion.value)]
-    case .lookup(let lookup): numbers = [bits(of: lookup.index)]
-    case .lookupInt(let lookup): numbers = [Int64(integers[lookup.indexID] ?? 0)]
+    case .lookup(let lookup):
+      return NativeSwiftTextProducerInputs(
+        numbers: [bits(of: lookup.index)],
+        lookupEntries: textLookupEntriesForEditor(listID: lookup.listID))
+    case .lookupInt(let lookup):
+      // TextLookupInt listens to its index and the dataset ID, not to its individual entries.
+      return NativeSwiftTextProducerInputs(numbers: [Int64(integers[lookup.indexID] ?? 0)])
     case .transform(let transform), .subtext(let transform):
       numbers = [bits(of: transform.start), bits(of: transform.length)]
     case .merge: numbers = []
@@ -380,8 +385,11 @@ extension NativeSwiftDocumentSession {
     if let previousInputs {
       // AndroidX CoreDocument paints a producer only when one of its inputs made it dirty.
       let inputs = textProducerInputs(operation)
-      guard inputs != previousInputs else { return }
-      editedTextProducerInputs[outputID]?[operation.wireOffset] = inputs
+      let changed = inputs != previousInputs
+      if changed || inputs.lookupEntries !== previousInputs.lookupEntries {
+        editedTextProducerInputs[outputID]?[operation.wireOffset] = inputs
+      }
+      guard changed else { return }
     }
     defer {
       // A dirty writer publishes its result to later frames. An unchanged sibling does not

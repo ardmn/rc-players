@@ -108,6 +108,8 @@ struct ParsedDocument {
   /// Frame-wide writers of an editor's text. All writers contribute even when an action cannot
   /// replay that output safely on demand.
   let textInputWriters: [Int: [ParsedTextOperation]]
+  /// Lookup lists that must drop their shared snapshot if an entry changes.
+  let editorLookupListsByEntry: [Int: Set<Int>]
   let idLists: [Int: [Int]]
   let floatLists: [Int: [UInt32]]
   let floatListUpdates: [Int: [(index: UInt32, value: UInt32)]]

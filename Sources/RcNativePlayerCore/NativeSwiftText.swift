@@ -140,12 +140,41 @@ enum ParsedTextOperation {
 struct NativeSwiftTextProducerInputs: Equatable, Sendable {
   let numbers: [Int64]
   let strings: [String?]
+  let lookupEntries: NativeSwiftTextLookupEntries?
+
+  init(
+    numbers: [Int64], strings: [String?] = [], lookupEntries: NativeSwiftTextLookupEntries? = nil
+  ) {
+    self.numbers = numbers
+    self.strings = strings
+    self.lookupEntries = lookupEntries
+  }
 
   static func == (lhs: Self, rhs: Self) -> Bool {
-    lhs.numbers == rhs.numbers && lhs.strings.count == rhs.strings.count
+    lhs.numbers == rhs.numbers && lhs.lookupEntries == rhs.lookupEntries
+      && lhs.strings.count == rhs.strings.count
       && zip(lhs.strings, rhs.strings).allSatisfy {
         NativeSwiftKotlinEquality.sameCodeUnits($0.0, $0.1)
       }
+  }
+}
+
+/// An immutable snapshot shared by every editable producer reading this list.
+final class NativeSwiftTextLookupEntries: Sendable, Equatable {
+  private let texts: [String?]
+  private let hash: Int
+
+  init(_ texts: [String?]) {
+    self.texts = texts
+    var hasher = Hasher()
+    hasher.combine(texts)
+    hash = hasher.finalize()
+  }
+
+  static func == (lhs: NativeSwiftTextLookupEntries, rhs: NativeSwiftTextLookupEntries) -> Bool {
+    lhs === rhs
+      || (lhs.hash == rhs.hash && lhs.texts.count == rhs.texts.count
+        && zip(lhs.texts, rhs.texts).allSatisfy(NativeSwiftKotlinEquality.sameCodeUnits))
   }
 }
 
