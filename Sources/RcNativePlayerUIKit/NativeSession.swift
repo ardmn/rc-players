@@ -442,11 +442,10 @@
       }
     }
 
-    /// Puts back the text input an update edited; returns whether it edited one.
-    func restoreTextInput(after update: Update) -> Bool {
-      guard let previous = update.beforeTextInput else { return false }
+    /// Puts back the text input an update edited, if it edited one.
+    func restoreTextInput(after update: Update) {
+      guard let previous = update.beforeTextInput else { return }
       changingSession().restoreTextInput(previous)
-      return true
     }
 
     private func unchangedUpdate(timeSeconds: TimeInterval = 0) throws -> Update {

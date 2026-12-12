@@ -1439,7 +1439,7 @@
       // Checked after applying, so a draft in flight when editing was turned off is dropped too.
       if isDraftFromBeforeEditingWasTurnedOff(pending) {
         if case .success(let update) = result {
-          _ = await presentation.engine.restoreTextInput(after: update)
+          await presentation.engine.restoreTextInput(after: update)
         }
         pending.reply?(.refused)
         return
@@ -1452,7 +1452,7 @@
         var restoredFloat = false
         if outcome == .failed {
           restoredFloat = await presentation.engine.restoreNamedFloat(after: update)
-          _ = await presentation.engine.restoreTextInput(after: update)
+          await presentation.engine.restoreTextInput(after: update)
         }
         recordOutcome(outcome, of: pending, on: presentation, restoredFloat: restoredFloat)
         pending.reply?(outcome == .accepted ? .accepted : .refused)
