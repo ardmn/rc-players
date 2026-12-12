@@ -16,6 +16,10 @@
   @Suite struct StackSpacingParityTests {
     private static let edgeTolerance = SwiftUILayoutParityTests.edgeTolerancePoints
     private static let coverageTolerance = SwiftUILayoutParityTests.coverageTolerance
+    /// A gap beside text has two edges, and the renderers round a text line's height to pixels
+    /// differently (SwiftUI paints body text 20.5 points tall at 2x, the native players 20), so
+    /// each edge may be a pixel apart.
+    private static let textGapTolerance = 2 * edgeTolerance
 
     // MARK: Geometry matrix
 
@@ -122,7 +126,7 @@
       #expect(!expected.contains(nil))
       let differs = zip(expected, rendered).contains { expected, rendered in
         guard let expected, let rendered else { return true }
-        return abs(expected - rendered) > Self.edgeTolerance
+        return abs(expected - rendered) > Self.textGapTolerance
       }
       #if os(macOS)
         // Text gaps across a line follow iOS's fonts; side by side they are the standard spacing.
