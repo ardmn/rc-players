@@ -138,7 +138,7 @@ var targets: [Target] = [
   // The document core's suite is its own target so it also runs on Linux.
   .testTarget(
     name: "RcNativePlayerCoreTests",
-    dependencies: ["RcNativePlayerCore"],
+    dependencies: ["RcNativePlayerCore", "RcNativePlayerTestDocuments"],
     resources: [.copy("Fixtures")]
   ),
   // Documents the UIKit and overlay suites both build, written once. Test-only: no product
@@ -152,7 +152,9 @@ var targets: [Target] = [
   // bytes it writes, by the native player. Apple-only: its sources compile empty elsewhere.
   .testTarget(
     name: "RcCreationSwiftUIParityTests",
-    dependencies: ["RcCreation", "RcNativePlayerUIKit"]  // lint-ok: SwiftPM names targets by string
+    dependencies: [
+      "RcCreation", "RcNativePlayerUIKit", "RcNativePlayerTestDocuments",  // lint-ok: target names
+    ]
   ),
   .testTarget(
     name: "RcNativePlayerUIKitTests",
@@ -179,7 +181,8 @@ if nativeOnly {
 }
 if coreOnly {
   let coreTargets: Set<String> = [
-    "RcNativePlayerCore", "RcNativePlayerCoreTests", "RcCreation", "RcCreationTests",
+    "RcNativePlayerCore", "RcNativePlayerCoreTests", "RcNativePlayerTestDocuments", "RcCreation",
+    "RcCreationTests",
     "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",

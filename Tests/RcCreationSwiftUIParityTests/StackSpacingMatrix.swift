@@ -1,4 +1,5 @@
 #if canImport(SwiftUI) && (os(iOS) || os(macOS))
+  import RcNativePlayerTestDocuments
   import SwiftUI
 
   /// The kinds of member whose edges meet a neighbour in a stack: each is tested beside squares and
@@ -208,22 +209,6 @@
 
   // MARK: - Random trees
 
-  /// SplitMix64, constants as in Java's `SplittableRandom` (Steele, Lea, Flood, OOPSLA 2014): a
-  /// fixed seed gives the same trees on every run and platform.
-  struct SeededGenerator: RandomNumberGenerator {
-    private var state: UInt64
-
-    init(seed: UInt64) { state = seed }
-
-    mutating func next() -> UInt64 {
-      state &+= 0x9E37_79B9_7F4A_7C15  // lint-ok: SplitMix64
-      var mixed = state
-      mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9  // lint-ok: SplitMix64
-      mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB  // lint-ok: SplitMix64
-      return mixed ^ (mixed >> 31)  // lint-ok: SplitMix64
-    }
-  }
-
   /// Stacks of random members nested up to ``maximumDepth`` deep, each colour used once.
   enum RandomStackTrees {
     /// The seed of every run: change it only together with a reason in the commit.
@@ -235,7 +220,7 @@
     static let memberCounts = 2...3
 
     @MainActor static let stacks: [ParityStack] = {
-      var generator = SeededGenerator(seed: seed)
+      var generator = SplitMix64(seed: seed)
       var stacks: [ParityStack] = []
       while stacks.count < count {
         var colors = ParityColor.allCases
@@ -271,7 +256,7 @@
     }
 
     private static func randomStack(
-      depth: Int, colors: inout [ParityColor], generator: inout SeededGenerator
+      depth: Int, colors: inout [ParityColor], generator: inout SplitMix64
     ) -> ParityStack {
       let axis = ParityAxis.allCases.randomElement(using: &generator) ?? .vertical
       let spacing = StackSpacingMatrix.spacings.randomElement(using: &generator) ?? nil
@@ -285,7 +270,7 @@
     /// A nested stack, a member that paints the next unused colours, or, one time in
     /// ``gapKindOdds`` and once the colours run out, a spacer.
     private static func randomMember(
-      depth: Int, colors: inout [ParityColor], generator: inout SeededGenerator
+      depth: Int, colors: inout [ParityColor], generator: inout SplitMix64
     ) -> StackMember {
       if depth < maximumDepth && !colors.isEmpty && Bool.random(using: &generator) {
         return .stack(randomStack(depth: depth + 1, colors: &colors, generator: &generator))

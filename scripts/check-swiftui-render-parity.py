@@ -70,6 +70,8 @@ ID, WIDTH, HEIGHT, DENSITY = "id", "width", "height", "density"
 GRADLE_RERUN_TESTS = ["--rerun", "--tests"]
 # The action that runs the tests, for both `swift` and `xcodebuild`.
 TEST = "test"
+# The suite that writes the fixtures and renders them on Apple's platforms.
+PARITY_SUITE = "SwiftUILayoutParityTests"
 # The subcommands, and the arguments `compare` and `sheet` share.
 RUN, COMPARE, SHEET, SELFTEST = "run", "compare", "sheet", "selftest"
 DIRECTORY, LANES_ARGUMENT = "directory", "lanes"
@@ -323,7 +325,7 @@ def run(output: Path, simulator: str | None) -> int:
     native = {NATIVE_ONLY: "1", PARITY_OUTPUT: str(output)}
     ok = run_step(
         "macOS: author fixtures, SwiftUI and AppKit",
-        ["swift", TEST, "--filter", "SwiftUILayoutParityTests"],  # lint-ok: swift's own flag
+        ["swift", TEST, "--filter", PARITY_SUITE],
         native,
     )
     if simulator:
@@ -333,7 +335,7 @@ def run(output: Path, simulator: str | None) -> int:
                 "xcodebuild", TEST, "-quiet", "-scheme", "RcComposePlayer-Package",
                 "-destination", f"platform=iOS Simulator,id={simulator}",
                 "-derivedDataPath", str(REPO / "build" / "swiftui-parity-ios"),
-                "-only-testing:RcCreationSwiftUIParityTests/SwiftUILayoutParityTests",
+                f"-only-testing:RcCreationSwiftUIParityTests/{PARITY_SUITE}",
                 "CODE_SIGNING_ALLOWED=NO",
             ],
             {NATIVE_ONLY: "1", f"TEST_RUNNER_{PARITY_OUTPUT}": str(output)},
