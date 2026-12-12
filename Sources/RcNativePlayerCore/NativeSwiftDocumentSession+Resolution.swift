@@ -297,28 +297,31 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// What a frame at `wallClock` reads of it: the whole clock when a time attribute may read any of
-  /// it, else the value of each wall-clock variable the document reads.
-  func wallClockReading(_ wallClock: NativeSwiftWallClock?) -> WallClockReading {
-    guard document.timeAttributes.isEmpty else {
-      return WallClockReading(clock: wallClock, variables: [])
-    }
-
+  /// What a frame at `timeSeconds` and `wallClock` reads of the clock: each wall-clock variable
+  /// the document reads, and each time attribute's value.
+  func wallClockReading(
+    _ wallClock: NativeSwiftWallClock?, timeSeconds: TimeInterval
+  ) -> WallClockReading {
     let fields = document.wallClockIDsRead.isEmpty ? nil : wallClock?.fields
     return WallClockReading(
-      clock: nil,
       variables: document.wallClockIDsRead.map {
         Self.wallClockValue(of: $0, wallClock: wallClock, fields: fields)
-      })
+      },
+      timeAttributes: document.timeAttributes.map {
+        timeAttribute($0, timeSeconds: timeSeconds, wallClock: wallClock)?.bitPattern
+      },
+      // Without a clock an unread time attribute is unset rather than kept (`applyTimeAttribute`).
+      hasWallClockForTimeAttributes: !document.timeAttributes.isEmpty && wallClock != nil)
   }
 
   /// What a frame reads of its wall clock; two frames at one animation time and an equal reading
   /// are one instant.
   struct WallClockReading: Equatable {
-    /// The whole clock, for a document with a time attribute; nil otherwise.
-    let clock: NativeSwiftWallClock?
     /// Each of `document.wallClockIDsRead`'s values.
     let variables: [Double?]
+    /// Each of `document.timeAttributes`' value, as bits; nil where it has none.
+    let timeAttributes: [UInt32?]
+    let hasWallClockForTimeAttributes: Bool
   }
 
   /// `RcPlayerState.applyContentStateOperation`, except that a missing lookup target keeps the

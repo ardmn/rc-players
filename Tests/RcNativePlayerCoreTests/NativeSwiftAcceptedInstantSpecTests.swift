@@ -113,6 +113,21 @@ import Testing
     #expect(session.currentValues().floats[Self.counterID] == counterAfterTheFrame + 1)
   }
 
+  /// A display frame earlier in the same wall-clock second as `lastDisplayFrameOfASecond`.
+  static let earlierDisplayFrameOfTheSameSecond = NativeSwiftWallClock(epochMillis: 11_974)
+
+  @Test func aFreshWallClockInTheSameReadTimeAttributeFieldIsTheSameFrame() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.counterReadingWallSecondsDocument)
+    _ = try session.snapshot(
+      timeSeconds: Self.acceptedSeconds, wallClock: Self.earlierDisplayFrameOfTheSameSecond)
+    let counterAfterTheFrame = session.currentValues().floats[Self.counterID]
+
+    _ = try session.snapshot(
+      timeSeconds: Self.acceptedSeconds, wallClock: Self.lastDisplayFrameOfASecond)
+
+    #expect(session.currentValues().floats[Self.counterID] == counterAfterTheFrame)
+  }
+
   // MARK: A size refinement at the accepted instant
 
   /// The box's `ComponentValue` width drawn by the canvas, beside a root `RUN_ACTION` stepping

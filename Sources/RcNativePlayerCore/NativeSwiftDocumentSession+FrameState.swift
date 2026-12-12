@@ -26,7 +26,8 @@ extension NativeSwiftDocumentSession {
     measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) -> FrameInputs {
     FrameInputs(
-      timeSeconds: timeSeconds, wallClockReading: wallClockReading(wallClock),
+      timeSeconds: timeSeconds,
+      wallClockReading: wallClockReading(wallClock, timeSeconds: timeSeconds),
       componentSizes: document.componentValues.map {
         Self.measuredSize(of: $0, in: measuredComponents)?.bitPattern
       },
