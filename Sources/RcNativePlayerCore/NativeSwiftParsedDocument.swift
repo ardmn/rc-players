@@ -269,6 +269,9 @@ struct ParsedDocument {
   let hasMarquee: Bool
   /// See `NativeSwiftDocumentSnapshot.needsWallClockRefresh`.
   let needsWallClockRefresh: Bool
+  /// The wall-clock system variables the document reads, by id: with its time attributes, what
+  /// decides whether two wall clocks give the same frame.
+  let wallClockIDsRead: [Int]
   let linkedOperationCount: Int
   /// The opcodes of every operation on the wire, once each, header excluded.
   let operationCensus: [Int]

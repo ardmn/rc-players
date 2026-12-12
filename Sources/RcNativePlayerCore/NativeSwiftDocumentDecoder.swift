@@ -3272,6 +3272,14 @@ enum NativeSwiftDocumentDecoder {
     let needsWallClockRefresh =
       references(where: discreteWallClockIDs.contains)
       || timeAttributes.contains { longConstants[$0.timeID] == nil }
+    let wallClockIDs = discreteWallClockIDs.union([NativeSwiftSystemVariables.continuousSeconds])
+    var wallClockIDsRead: Set<Int> = []
+    // One scan that collects every id it meets, so it never stops at a match.
+    _ = references(
+      where: { valueID in
+        if wallClockIDs.contains(valueID) { wallClockIDsRead.insert(valueID) }
+        return false
+      }, includingReadsWhenRun: true)
     for case .draw(let draw) in resolutionSteps {
       draw.node.commands[draw.commandIndex].drawStepOrdinal = draw.ordinal
       draw.node.commands[draw.commandIndex].paintDataOrdinal = paintDataOrdinalByDraw[draw.ordinal]
@@ -3367,7 +3375,7 @@ enum NativeSwiftDocumentDecoder {
       eventHandlers: eventHandlers, runActions: runActions, functions: functions,
       needsContinuousFrames: needsContinuousFrames,
       hasMarquee: hasMarquee,
-      needsWallClockRefresh: needsWallClockRefresh,
+      needsWallClockRefresh: needsWallClockRefresh, wallClockIDsRead: wallClockIDsRead.sorted(),
       linkedOperationCount: 1 + linkedTopLevelOperationCount + (syntheticRootWasAdded ? 1 : 0),
       operationCensus: operationCensus,
       // A component offscreen buffer is not an image a host loads; it is drawn into.

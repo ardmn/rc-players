@@ -319,17 +319,19 @@ import Testing
     #expect(stable == mergedOnce, "\(stable as Any)")
   }
 
-  /// The same Kotlin test: a wider measurement republishes the width and F200 follows, 20.5.
+  /// The same Kotlin test: a wider measurement in the next frame republishes the width and F200
+  /// follows, 20.5.
   @Test func aWiderComponentRepublishesItsWidth() throws {
     let widerWidth: Float = 41
     let kotlinWiderHalfWidth: Float = 20.5
+    let nextFrameSeconds: TimeInterval = 1
     let session = try NativeSwiftDocumentSession.open(
       data: Geometry.document(kinds: Geometry.sizeKinds))
     _ = try session.snapshot(
       timeSeconds: 0, measuredComponents: Geometry.measured(width: Geometry.width))
 
     _ = try session.snapshot(
-      timeSeconds: 0, measuredComponents: Geometry.measured(width: widerWidth))
+      timeSeconds: nextFrameSeconds, measuredComponents: Geometry.measured(width: widerWidth))
     let wider = session.currentValues().floats
 
     #expect(wider[Geometry.firstValueID] == widerWidth, "\(wider)")

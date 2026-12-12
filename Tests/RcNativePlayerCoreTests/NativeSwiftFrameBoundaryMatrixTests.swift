@@ -38,14 +38,18 @@ import Testing
 
   /// What `cell` must observe: a paint shows only its accepted frame; a later frame shows a host
   /// write and nothing else of the call; a retry after a throw plays as if nothing threw; a new
-  /// frame at the accepted instant plays as a frame at a later instant with the same inputs.
+  /// frame at the accepted instant plays as a frame at a later instant with the same inputs; a
+  /// request at the accepted instant after a change is a frame, as the next one would be.
   static func expected(_ cell: Matrix.Cell, document: Data) throws -> Matrix.Observed {
     if cell.observation == .retryAfterAThrow {
       return try Matrix.play(cell.state, cell.call, .nextFrame, document: document)
     }
-    if cell.call.kind == .newFrameAtTheAcceptedInstant {
+    if cell.call.isANewFrame(in: cell.state) {
       return try Matrix.play(
         cell.state, nil, cell.observation, document: document, aLaterFrameInsteadOfTheCall: true)
+    }
+    if Self.isAFrameAfterAChange(cell) {
+      return try Matrix.play(cell.state, cell.call, .nextFrame, document: document)
     }
     var withoutTheCall = try Matrix.play(cell.state, nil, cell.observation, document: document)
     if cell.call.kind == .hostWrite && cell.observation != .paint {
@@ -55,10 +59,16 @@ import Testing
     return withoutTheCall
   }
 
-  /// Whether `cell` draws clocks that its stand-in frame at `standInSeconds` sets apart from the
-  /// new frame at the accepted instant, so only its effects compare.
-  static func readsTheInstantTheStandInFrameMoves(_ cell: Matrix.Cell) -> Bool {
-    cell.state == .clocks && cell.call.kind == .newFrameAtTheAcceptedInstant
+  /// Whether `cell` repeats the accepted instant after a call that changed what a frame reads.
+  static func isAFrameAfterAChange(_ cell: Matrix.Cell) -> Bool {
+    cell.observation == .repeatOfTheAcceptedInstant && cell.call.changesWhatAFrameReads
+  }
+
+  /// Whether `cell`'s frame at the accepted instant draws what its stand-in at another instant
+  /// sets apart, so only its effects compare.
+  static func drawsTheInstantItsStandInMoves(_ cell: Matrix.Cell) -> Bool {
+    let standsIn = cell.call.isANewFrame(in: cell.state) || isAFrameAfterAChange(cell)
+    return standsIn && cell.state.drawsItsInstant
   }
 
   /// A call between frames changes what a frame shows only as the accepted-frame rules say.
@@ -70,14 +80,15 @@ import Testing
 
     let observed = try Matrix.play(cell.state, cell.call, cell.observation, document: document)
 
-    if Self.readsTheInstantTheStandInFrameMoves(cell) {
+    if Self.drawsTheInstantItsStandInMoves(cell) {
       #expect(observed.effects == expected.effects)
     } else {
       #expect(observed == expected)
     }
     let paintsOrRepeats =
       cell.observation == .paint || cell.observation == .repeatOfTheAcceptedInstant
-    if paintsOrRepeats && cell.call.kind != .newFrameAtTheAcceptedInstant {
+    if paintsOrRepeats && !cell.call.isANewFrame(in: cell.state) && !Self.isAFrameAfterAChange(cell)
+    {
       #expect(observed.effects.isEmpty)
     }
     if cell.state == .effectsOrder && !observed.effects.isEmpty {
@@ -135,7 +146,6 @@ extension NativeSwiftFrameBoundaryMatrixTests {
   /// canvas, so the accepted frame, the second, draws 2.
   static let countAtTheAcceptedFrame: Float = 2
   static let countOneFrameLater = countAtTheAcceptedFrame + 1
-  static let countTwoFramesLater = countAtTheAcceptedFrame + 2
   /// The host rects a frame after `hostFloatWrite` draws: the written float, the integer and the
   /// composed caption as loaded.
   static let hostRectsAfterAFloatWrite: [Float] = [
@@ -144,16 +154,19 @@ extension NativeSwiftFrameBoundaryMatrixTests {
   ]
 
   /// One cell per call kind, by the design's rules: a repeat is no new frame; a probe runs no
-  /// `RUN_ACTION`; a host write shows from the next frame; a paint replays the accepted frame from
-  /// its start; a snapshot with a new wall clock at the accepted instant is a new frame.
+  /// `RUN_ACTION`, and the request at the accepted instant after it is a frame; a host write shows
+  /// from the next frame; a paint replays the accepted frame from its start; a new wall clock the
+  /// document does not read is the accepted instant.
   static let ruleCells = [
     RuleCell(.counter, .repeatSnapshot, .nextFrame, rightEdges: [countOneFrameLater]),
     RuleCell(.counter, .probeValues, .nextFrame, rightEdges: [countOneFrameLater]),
     RuleCell(
+      .counter, .probeValues, .repeatOfTheAcceptedInstant, rightEdges: [countOneFrameLater]),
+    RuleCell(
       .counter, .hostFloatWrite, .nextFrame,
       rightEdges: [countOneFrameLater] + hostRectsAfterAFloatWrite),
     RuleCell(.counter, .bindingRegisterWrite, .paint, rightEdges: [countAtTheAcceptedFrame]),
-    RuleCell(.counter, .newWallClockSnapshot, .nextFrame, rightEdges: [countTwoFramesLater]),
+    RuleCell(.counter, .newWallClockSnapshot, .nextFrame, rightEdges: [countOneFrameLater]),
   ]
 
   /// Each call kind has a cell whose rects come from the design's rules, not from a replay.

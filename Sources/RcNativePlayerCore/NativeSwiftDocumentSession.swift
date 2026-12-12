@@ -15,8 +15,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var liveState: FrameState
   /// The document's values as it opened, which a host write reads.
   let constants: DocumentConstants
-  /// The frame the host shows, what a repeat of its instant starts from, and whether anything a
-  /// frame reads changed since it.
+  /// The frame the host shows, and whether anything a frame reads changed since it.
   var history = AcceptedFrameHistory()
   /// The effects of the last accepted frame, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
@@ -293,20 +292,25 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     // A throw gives back what the session had before the frame's inputs.
     return try transaction(.onThrow) {
       loadFrameInputs(timeSeconds: timeSeconds, measuredComponents: measuredComponents)
+      let reading = wallClockReading(wallClock)
       if let reused = history.unchangedFrame?.reusableSnapshot(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-        bindings: document.componentValues,
+        timeSeconds: timeSeconds, wallClockReading: reading,
+        measuredComponents: measuredComponents, bindings: document.componentValues,
         stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })
       {
         return reused
       }
-      // A frame at the accepted frame's instant (AppKit refining its measurements) replays it from
-      // its start with the host's writes since.
-      let repeatStart = repeatStart(at: timeSeconds, wallClock: wallClock)
-      if let repeatStart { liveState = repeatStart }
+      // An unchanged request at the accepted frame's instant (a host refining its measurements) is
+      // no frame; after any change outside a frame, the next request is one even at that instant.
+      if let accepted = history.unchangedFrame,
+        accepted.isAt(timeSeconds: timeSeconds, wallClockReading: reading)
+      {
+        let painted = try painted(accepted, at: measuredComponents)
+        history.publish(painted)
+        return painted.snapshot
+      }
       let (frame, effects) = try acceptableFrame(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-        kind: repeatStart == nil ? .frame : .repeatedFrame)
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
       publish(frame, effects: effects)
       return frame.snapshot
     }
@@ -322,33 +326,58 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     advanceScrollSettles(to: timeSeconds)
   }
 
-  /// Makes `frame` the frame paints and repeats read, and `effects`, unless nil, the host's: the one
-  /// place a frame is accepted, once its snapshot succeeded.
-  private func publish(_ frame: AcceptedFrame, effects: [NativeSwiftEvent]?) {
+  /// Makes `frame` the frame paints read, and `effects` the host's: the one place a frame is
+  /// accepted, once its snapshot succeeded.
+  private func publish(_ frame: AcceptedFrame, effects: [NativeSwiftEvent]) {
     history.publish(frame)
-    if let effects { pendingFrameEffects = effects }
+    pendingFrameEffects = effects
   }
 
-  /// This session's frame at `timeSeconds`, resolved as `kind`, with its impulses and its snapshot,
-  /// and the frame's run action and frame effects (nil for a repeat).
+  /// This session's frame at `timeSeconds`, with its impulses and its snapshot, and the frame's run
+  /// action and frame effects.
   private func acceptableFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-    measuredComponents: [Int: NativeSwiftMeasuredSize], kind: WalkKind
-  ) throws -> (frame: AcceptedFrame, effects: [NativeSwiftEvent]?) {
+    measuredComponents: [Int: NativeSwiftMeasuredSize]
+  ) throws -> (frame: AcceptedFrame, effects: [NativeSwiftEvent]) {
     let frame = try resolveFrame(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-      kind: kind)
-    if kind.isANewFrame {
-      advanceImpulses(values: liveState.walk.tables.floats, timeSeconds: timeSeconds)
+      kind: .frame)
+    advanceImpulses(values: liveState.walk.tables.floats, timeSeconds: timeSeconds)
+    let effects = try frame.runActionEffects + frameEffects()
+    let accepted = try acceptedFrame(resolved: frame, measuredComponents: measuredComponents)
+    // Synthesised last, once nothing can refuse the frame: once per accepted frame.
+    return (accepted, synthesized(effects))
+  }
+
+  /// `accepted` painted at `measuredComponents`: its walk again from its start at its own clock
+  /// (Amendment b's paint pass), so `RUN_ACTION` runs once and nothing steps or plays again; the
+  /// live state stays as it was. The visibility animations are the live ones, which a host's
+  /// `setVisibilityAnimationsEnabled(false)` ends at once.
+  private func painted(
+    _ accepted: AcceptedFrame, at measuredComponents: [Int: NativeSwiftMeasuredSize]
+  ) throws -> AcceptedFrame {
+    let visibilityTracker = liveState.visibilityTracker
+    return try transaction(.always) {
+      liveState = accepted.start
+      liveState.visibilityTracker = visibilityTracker
+      let frame = try resolveFrame(
+        timeSeconds: accepted.start.frameTimeSeconds, wallClock: accepted.start.frameWallClock,
+        measuredComponents: measuredComponents, kind: .paint)
+      return try acceptedFrame(resolved: frame, measuredComponents: measuredComponents)
     }
-    let effects = kind.isANewFrame ? try frame.runActionEffects + frameEffects() : nil
+  }
+
+  /// The frame the live state holds after `frame`'s walk, with its snapshot.
+  private func acceptedFrame(
+    resolved frame: ResolvedFrame, measuredComponents: [Int: NativeSwiftMeasuredSize]
+  ) throws -> AcceptedFrame {
+    let timeSeconds = liveState.frameTimeSeconds
     let snapshot = try builtSnapshot(timeSeconds: timeSeconds)
-    let accepted = AcceptedFrame(
+    return AcceptedFrame(
       startWalk: frame.start, end: liveState, particleVariableIDs: particleVariableIDs,
       measuredComponents: measuredComponents, snapshot: snapshot,
-      isStill: canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock))
-    // Synthesised last, once nothing can refuse the frame: once per accepted frame.
-    return (accepted, effects.map(synthesized))
+      isStill: canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: liveState.frameWallClock),
+      wallClockReading: wallClockReading(liveState.frameWallClock))
   }
 
   /// The effects of the document's frame actions whose impulse allows them this frame. They are
@@ -460,7 +489,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// AndroidX `ImpulseOperation`: waiting before the window, initializing on the first frame inside
   /// it, processing on every later frame inside it, idle after it, which re-arms the first frame.
   /// Advanced once per new frame, as AndroidX does once per paint (ImpulseOperation.java:164-178
-  /// @eea249910d72); a repeat of the accepted instant replays its phases.
+  /// @eea249910d72); a paint of the accepted frame reads its phases.
   private func advanceImpulses(values: [Int: Float], timeSeconds: TimeInterval) {
     guard !document.impulses.isEmpty else { return }
 

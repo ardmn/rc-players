@@ -249,49 +249,6 @@ import Testing
     }
   }
 
-  /// The accepted frame's instant.
-  private static let acceptedSeconds: TimeInterval = 1
-  /// The instant a read between frames resolves.
-  private static let readSeconds: TimeInterval = 2
-  /// The next frame's instant.
-  private static let nextFrameSeconds: TimeInterval = 3
-
-  /// The reads between frames that walk the document.
-  private static var readsBetweenFrames: [(NativeSwiftDocumentSession) throws -> Void] {
-    [
-      { _ = try $0.probeValues(timeSeconds: readSeconds) },
-      { _ = try $0.probeMatrix(id: countingID, timeSeconds: readSeconds) },
-      { _ = try $0.particleSnapshot(id: queriedSystemID, timeSeconds: readSeconds) },
-      { _ = try $0.particleSnapshots(timeSeconds: readSeconds) },
-    ]
-  }
-
-  /// The count and the particle value after a frame, `read`, a repeat of the frame's instant and
-  /// the next frame.
-  private static func valuesAfterARepeat(
-    reading read: ((NativeSwiftDocumentSession) throws -> Void)?
-  ) throws -> [Float?] {
-    let session = try NativeSwiftDocumentSession.open(data: countingBesideParticlesDocument)
-    _ = try session.snapshot(timeSeconds: acceptedSeconds)
-    try read?(session)
-
-    _ = try session.snapshot(timeSeconds: acceptedSeconds)
-    _ = try session.snapshot(timeSeconds: nextFrameSeconds)
-
-    let floats = session.currentValues().floats
-    return [floats[countingID], floats[particleValueID]]
-  }
-
-  /// A read between frames walks the session, so a repeat of the accepted instant replays the
-  /// frame from its start: the next frame shows what it shows with no read.
-  @Test func aRepeatAfterAReadBetweenFramesReplaysTheFrame() throws {
-    let withoutARead = try Self.valuesAfterARepeat(reading: nil)
-
-    for read in Self.readsBetweenFrames {
-      #expect(try Self.valuesAfterARepeat(reading: read) == withoutARead)
-    }
-  }
-
   /// A probe after a host write at an already resolved instant resolves again and reads the write.
   @Test func aProbeAfterAHostWriteAtTheSameInstantReadsTheWrite() throws {
     let (inputID, doubledID, listID) = (60, 61, 14)

@@ -16,11 +16,7 @@ extension NativeSwiftDocumentSession {
   /// query, probe): runs `change` and marks stale what it returns. A throw marks nothing; only an
   /// event's walk and a gesture's actions keep what they wrote before it.
   @discardableResult
-  func changingOutsideAFrame(byAHostWrite: Bool = false, _ change: () throws -> Staleness) rethrows
-    -> Staleness
-  {
-    // Any other change may move an id a host write left, so the history takes those ids first.
-    if !byAHostWrite { history.takeHostWrites(from: liveState.walk) }
+  func changingOutsideAFrame(_ change: () throws -> Staleness) rethrows -> Staleness {
     let staleness = try change()
     history.invalidate(staleness)
     return staleness
@@ -30,7 +26,7 @@ extension NativeSwiftDocumentSession {
   /// Built from a frame that resolved and published once its snapshot succeeded. A class: a reused
   /// snapshot and every paint read it without copying its state.
   final class AcceptedFrame {
-    /// The state a replay of the frame (a paint, a repeat of its instant) starts from: the state
+    /// The state a paint of the frame starts from: the state
     /// the frame left, with the walk state its walk started from and the particles it left.
     let start: FrameState
     /// The host's measurements the frame resolved with, which probes and releases reuse.
@@ -39,6 +35,8 @@ extension NativeSwiftDocumentSession {
     /// Whether nothing in the frame moved with the clock at its own instant; a snapshot at another
     /// instant also needs nothing to move at that one (`reusableSnapshot`'s `stillAt`).
     let isStill: Bool
+    /// What the frame read of its wall clock.
+    let wallClockReading: WallClockReading
 
     /// - Parameters:
     ///   - startWalk: the walk state the frame's walk started from.
@@ -46,30 +44,30 @@ extension NativeSwiftDocumentSession {
     init(
       startWalk: WalkState, end: FrameState, particleVariableIDs: [Int],
       measuredComponents: [Int: NativeSwiftMeasuredSize], snapshot: NativeSwiftDocumentSnapshot,
-      isStill: Bool
+      isStill: Bool, wallClockReading: WallClockReading
     ) {
       var start = end
       start.walk = startWalk.withParticles(particleVariableIDs, from: end.walk.tables)
       (self.start, self.measuredComponents) = (start, measuredComponents)
-      (self.snapshot, self.isStill) = (snapshot, isStill)
+      (self.snapshot, self.isStill, self.wallClockReading) = (snapshot, isStill, wallClockReading)
     }
 
-    /// Whether a frame at `timeSeconds` and `wallClock` is at this frame's instant: the same time
-    /// and the same wall clock, as a new wall clock makes a new frame.
-    func isAt(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?) -> Bool {
-      start.frameTimeSeconds == timeSeconds && start.frameWallClock == wallClock
+    /// Whether a request at `timeSeconds`, reading `wallClockReading` of its wall clock, is at this
+    /// frame's instant: the same time and the same wall-clock fields the document reads.
+    func isAt(timeSeconds: TimeInterval, wallClockReading: WallClockReading) -> Bool {
+      start.frameTimeSeconds == timeSeconds && self.wallClockReading == wallClockReading
     }
 
     /// This frame's snapshot, for a session where nothing a frame reads changed since it: at its
     /// instant and clock with every one of `bindings` at its size, or, while `stillAt`, at its
     /// measurements.
     func reusableSnapshot(
-      timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+      timeSeconds: TimeInterval, wallClockReading: WallClockReading,
       measuredComponents: [Int: NativeSwiftMeasuredSize], bindings: [ParsedComponentValue],
       stillAt: () -> Bool
     ) -> NativeSwiftDocumentSnapshot? {
       let showsItAgain =
-        if isAt(timeSeconds: timeSeconds, wallClock: wallClock) {
+        if isAt(timeSeconds: timeSeconds, wallClockReading: wallClockReading) {
           bindings.allSatisfy { binding in
             NativeSwiftDocumentSession.measuredSize(of: binding, in: measuredComponents)?.bitPattern
               == NativeSwiftDocumentSession.measuredSize(of: binding, in: self.measuredComponents)?
@@ -101,20 +99,11 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// The accepted frame and what a repeat of its instant starts from. A value: a frame that throws
-  /// rolls the history back by assigning the copy saved before it.
+  /// The accepted frame and whether it is still current. A value: a frame that throws rolls the
+  /// history back by assigning the copy saved before it.
   struct AcceptedFrameHistory {
     /// The frame the host shows; only `publish` sets it.
     private(set) var frame: AcceptedFrame?
-    /// What the host's writes since `frame` left at ids another change has reached since: a repeat
-    /// of its instant starts from its start with these, as the next frame would.
-    private(set) var hostWriteResults: [Int: IDState] = [:]
-    /// Ids a host write changed since `frame` whose state the live state still holds as the writes
-    /// left it, until `takeHostWrites` copies it into `hostWriteResults`.
-    private(set) var idsHostWritesLeftLive: Set<Int> = []
-    /// The host's document-wide settings as the live state got them; nil while no write since
-    /// `frame` changed one.
-    private var hostSettings: HostSettings?
     /// Whether `frame` and the last resolution are still current; `publish` makes `frame` current
     /// and only `changingOutsideAFrame` makes it stale.
     private(set) var freshness = FrameFreshness()
@@ -137,55 +126,12 @@ extension NativeSwiftDocumentSession {
       freshness.finishResolution(at: timeSeconds)
     }
 
-    /// Records that a host's write changed `valueID`, which the live state now holds.
-    mutating func recordHostWrite(at valueID: Int) {
-      idsHostWritesLeftLive.insert(valueID)
-    }
-
-    /// Copies what `live` holds at each of `idsHostWritesLeftLive` into `hostWriteResults`, before
-    /// a change other than a host write moves it.
-    mutating func takeHostWrites(from live: WalkState) {
-      guard !idsHostWritesLeftLive.isEmpty else { return }
-
-      for valueID in idsHostWritesLeftLive {
-        hostWriteResults[valueID] = IDState(valueID, in: live)
-      }
-      idsHostWritesLeftLive.removeAll(keepingCapacity: true)
-    }
-
-    /// Records the host's settings as a write left them.
-    mutating func recordHostWrite(_ settings: HostSettings) {
-      hostSettings = settings
-    }
-
-    /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted
-    /// frame's instant: the frame's start with what the host's writes since left, `live` holding
-    /// those of `idsHostWritesLeftLive`; nil for a new frame.
-    func startForRepeat(
-      at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, live: WalkState
-    ) -> FrameState? {
-      guard let frame, frame.isAt(timeSeconds: timeSeconds, wallClock: wallClock) else {
-        return nil
-      }
-
-      var start = frame.start
-      for (valueID, state) in hostWriteResults { state.restore(at: valueID, into: &start.walk) }
-      for valueID in idsHostWritesLeftLive {
-        IDState(valueID, in: live).restore(at: valueID, into: &start.walk)
-      }
-      hostSettings?.store(into: &start)
-      return start
-    }
-
     /// `frame`, when nothing a frame reads changed since it: its snapshot may be shown again.
     var unchangedFrame: AcceptedFrame? { changed ? nil : frame }
 
-    /// Makes `frame` the accepted frame, which repeats start from, with nothing changed since.
+    /// Makes `frame` the accepted frame, with nothing changed since.
     mutating func publish(_ frame: AcceptedFrame) {
       self.frame = frame
-      hostWriteResults.removeAll(keepingCapacity: true)
-      idsHostWritesLeftLive.removeAll(keepingCapacity: true)
-      hostSettings = nil
       freshness.acceptFrame()
     }
   }
@@ -436,35 +382,6 @@ extension NativeSwiftDocumentSession {
     func restore(at valueID: Int, into walk: inout WalkState) {
       walk.store(slice, at: valueID)
       if walk.scrollSettles[valueID] != scrollSettle { walk.scrollSettles[valueID] = scrollSettle }
-    }
-  }
-
-  /// What a host sets for the whole document rather than at an id.
-  struct HostSettings {
-    let requestedTheme: Int
-    let hostDensity: Float
-    let hostFontScale: Float
-    let firstPaintSeconds: TimeInterval?
-    let visibilityAnimationsEnabled: Bool
-
-    /// The settings `state` holds.
-    init(of state: FrameState) {
-      (requestedTheme, hostDensity, hostFontScale) = (
-        state.walk.requestedTheme, state.walk.hostDensity, state.walk.hostFontScale
-      )
-      firstPaintSeconds = state.firstPaintSeconds
-      visibilityAnimationsEnabled = state.visibilityTracker.animationsEnabled
-    }
-
-    /// Gives `state` these settings.
-    func store(into state: inout FrameState) {
-      (state.walk.requestedTheme, state.walk.hostDensity, state.walk.hostFontScale) = (
-        requestedTheme, hostDensity, hostFontScale
-      )
-      state.firstPaintSeconds = firstPaintSeconds
-      if state.visibilityTracker.animationsEnabled != visibilityAnimationsEnabled {
-        state.visibilityTracker.animationsEnabled = visibilityAnimationsEnabled
-      }
     }
   }
 

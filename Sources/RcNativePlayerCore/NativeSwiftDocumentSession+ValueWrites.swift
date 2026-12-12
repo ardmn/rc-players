@@ -281,7 +281,7 @@ extension NativeSwiftDocumentSession {
   }
 }
 
-// Value writes as data; a host's apply alike to the live state and the repeat start.
+// Value writes as data, which a host's call applies to the live state.
 extension NativeSwiftDocumentSession {
   /// One write to the values a frame reads: a host's, or an action's, a `RUN_ACTION`'s included.
   enum ValueWrite {
@@ -304,32 +304,6 @@ extension NativeSwiftDocumentSession {
     case layoutFloats([Int: Float])
     /// The scroll settles, and the positions a settle, a catch or a layout moved.
     case scroll(settles: NativeSwiftSettlingScrolls, positions: [Int: Float])
-
-    /// Calls `body` with each id `apply` may change, `settlingBefore` the ids settling before it:
-    /// a density write's system ids, and a scroll write's positions and every settle it replaces.
-    func forEachValueID(settlingBefore: [Int], _ body: (Int) -> Void) {
-      switch self {
-      case .hostValue(_, let valueID), .actionFloat(_, let valueID),
-        .actionInteger(_, let valueID), .actionText(_, let valueID):
-        body(valueID)
-      case .clear(let variable): body(variable.id)
-      case .density:
-        body(NativeSwiftSystemVariables.density)
-        body(NativeSwiftSystemVariables.fontSize)
-      case .layoutFloats(let floatsByID): floatsByID.keys.forEach(body)
-      case .scroll(let settles, let positions):
-        Set(positions.keys).union(settles.positionIDs).union(settlingBefore).forEach(body)
-      case .theme, .firstPaint, .visibilityAnimations: break
-      }
-    }
-
-    /// Whether the write changes a setting `HostSettings` holds.
-    var setsHostSettings: Bool {
-      switch self {
-      case .theme, .density, .firstPaint, .visibilityAnimations: true
-      default: false
-      }
-    }
 
     /// Whether a walk reads what the write changes; the first paint and the visibility animations
     /// change only what a snapshot shows.
@@ -435,30 +409,17 @@ extension NativeSwiftDocumentSession {
     constants.apply(write, to: &target)
   }
 
-  /// Applies `write` to the live state, makes stale what it leaves stale, and, unless it changed
-  /// nothing a frame reads, records what it left for a repeat of the accepted instant, which
-  /// starts from it as the next frame would. Returns whether it changed anything a frame reads.
+  /// Applies `write` to the live state and makes stale what it leaves stale; the next frame shows
+  /// it. Returns whether it changed anything a frame reads.
   @discardableResult
   func writeAsHost(_ write: ValueWrite) -> Bool {
-    changingOutsideAFrame(byAHostWrite: true) {
-      let settlingBefore =
-        if case .scroll = write { Array(liveState.walk.scrollSettles.positionIDs) } else { [Int]() }
+    changingOutsideAFrame {
       let changedAFrameInput = apply(write, to: &liveState)
-      if changedAFrameInput {
-        write.forEachValueID(settlingBefore: settlingBefore) { history.recordHostWrite(at: $0) }
-        if write.setsHostSettings { history.recordHostWrite(HostSettings(of: liveState)) }
-      }
       return switch (changedAFrameInput, write.isReadByAWalk) {
       case (false, _): .nothing
       case (true, false): .acceptedFrame
       case (true, true): .acceptedFrameAndResolution
       }
     } != .nothing
-  }
-
-  /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted
-  /// frame's instant; nil for a new frame.
-  func repeatStart(at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?) -> FrameState? {
-    history.startForRepeat(at: timeSeconds, wallClock: wallClock, live: liveState.walk)
   }
 }

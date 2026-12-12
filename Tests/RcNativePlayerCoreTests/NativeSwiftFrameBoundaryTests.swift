@@ -54,8 +54,9 @@ import Testing
     .playSound(id: counterSoundID, data: counterSoundBytes)
   ]
 
-  /// A repeat of the accepted instant after a refused frame is a repeat: no step, no sound.
-  @Test func aRepeatOfTheAcceptedFrameAfterARefusedOneStepsNothing() throws {
+  /// A refused frame steps nothing: the request at the accepted instant after it, a new frame as
+  /// the host's font-size writes changed the session, steps the counter and plays its sound once.
+  @Test func aRefusedFrameStepsNothingBeforeTheNextRequest() throws {
     let session = try NativeSwiftDocumentSession.open(data: Self.refusableCounterDocument)
     _ = try session.snapshot(timeSeconds: Self.acceptedSeconds)
     _ = session.takeFrameEffects()
@@ -67,8 +68,9 @@ import Testing
 
     _ = try session.snapshot(timeSeconds: Self.acceptedSeconds)
 
-    #expect(session.currentValues().floats[Self.counterID] == Self.counterStart + Self.counterStep)
-    #expect(session.takeFrameEffects().isEmpty)
+    let twoFramesSteps = Self.counterStart + 2 * Self.counterStep
+    #expect(session.currentValues().floats[Self.counterID] == twoFramesSteps)
+    #expect(session.takeFrameEffects() == Self.counterSound)
   }
 
   /// A probe is no frame: a probe, then the snapshot of the same instant, step the counter once

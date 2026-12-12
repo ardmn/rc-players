@@ -77,6 +77,14 @@ enum FrameBoundaryMatrix {
 
     var testDescription: String { rawValue }
 
+    /// Whether a frame of this state reads its wall clock, so a new wall clock is a new instant.
+    var readsTheWallClock: Bool { self == .clocks }
+
+    /// Whether what a frame of this state draws moves with its instant.
+    var drawsItsInstant: Bool {
+      [.clocks, .particle, .impulsePhase, .impulseFirstFrameEffect].contains(self)
+    }
+
     func declare(_ document: Writer) {
       switch self {
       case .counter:
@@ -189,7 +197,8 @@ enum FrameBoundaryMatrix {
     case hostWrite
     /// A write to a register the document itself writes every frame.
     case documentOwnedRegisterWrite
-    /// A new frame at the accepted instant: a snapshot with a new wall clock.
+    /// A snapshot with a new wall clock: a new frame at the accepted instant when the document
+    /// reads the wall clock, else a repeat of it.
     case newFrameAtTheAcceptedInstant
   }
 
@@ -231,6 +240,22 @@ enum FrameBoundaryMatrix {
         .hostWrite
       case .particleRegisterWrite, .bindingRegisterWrite: .documentOwnedRegisterWrite
       case .newWallClockSnapshot: .newFrameAtTheAcceptedInstant
+      }
+    }
+
+    /// Whether the call is a new frame at the accepted instant in a document of `state`.
+    func isANewFrame(in state: State) -> Bool {
+      kind == .newFrameAtTheAcceptedInstant && state.readsTheWallClock
+    }
+
+    /// Whether the call changes what a frame reads, so the next request is a new frame even at
+    /// the accepted instant (Clarification of (f)): a write, or a query that keeps its values.
+    var changesWhatAFrameReads: Bool {
+      switch kind {
+      case .hostWrite, .documentOwnedRegisterWrite: true
+      case .frameAtTheSameState, .noFrame, .newFrameAtTheAcceptedInstant:
+        [.throwingSnapshot, .probeValues, .particleSnapshot, .particleSnapshots, .releaseScroll]
+          .contains(self)
       }
     }
 

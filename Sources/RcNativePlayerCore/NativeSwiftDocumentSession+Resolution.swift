@@ -7,11 +7,8 @@ extension NativeSwiftDocumentSession {
   enum WalkKind: Equatable {
     /// A frame: it draws and runs `RUN_ACTION` with its effects.
     case frame
-    /// A frame at the accepted frame's instant, replayed from that frame's start: no effects, and
-    /// the frame's particles.
-    case repeatedFrame
-    /// A paint of the accepted frame at other sizes, replayed from its start: no effects, and the
-    /// animations where the frame left them.
+    /// A paint of the accepted frame at other sizes or at its own instant, replayed from its start:
+    /// no effects, and the animations and particles where the frame left them.
     case paint
     /// A conformance probe: a pass that draws, from what the last pass left, but is no frame, so
     /// it runs no `RUN_ACTION`.
@@ -24,7 +21,7 @@ extension NativeSwiftDocumentSession {
       if case .values = self { false } else { true }
     }
     /// Whether `RUN_ACTION` runs, once a walk, from the values before its first run.
-    var runsActions: Bool { self == .frame || self == .repeatedFrame || self == .paint }
+    var runsActions: Bool { self == .frame || self == .paint }
     /// Whether it is a new frame's walk, which produces effects, advances the impulses and takes
     /// the particles' step for a frame.
     var isANewFrame: Bool { self == .frame }
@@ -33,15 +30,15 @@ extension NativeSwiftDocumentSession {
       switch self {
       case .paint: false
       case .values(let animated): animated
-      case .frame, .repeatedFrame, .probe: true
+      case .frame, .probe: true
       }
     }
   }
 
   /// How a step or an action list runs, which decides what it writes and produces.
   enum CallMode: Equatable {
-    /// A host's call between frames (a tap, an event): its writes are the host's, logged for a
-    /// repeat, and it produces effects.
+    /// A host's call between frames (a tap, an event): its writes are the host's, and it produces
+    /// effects.
     case hostCall
     /// The wire-order walk of a walk of this kind: its writes go to the walk's state.
     case wireOrder(WalkKind)
@@ -90,7 +87,7 @@ extension NativeSwiftDocumentSession {
   }
 
   /// `resolveFrame`'s walk from `start`, again when its component values or particles moved: a
-  /// counter steps once a frame, and a repeat keeps its particles.
+  /// counter steps once a frame.
   /// - Returns: the effects of the walk that counts.
   private func walkFrame(
     from start: WalkState, measuredComponents: [Int: NativeSwiftMeasuredSize], kind: WalkKind
@@ -249,32 +246,84 @@ extension NativeSwiftDocumentSession {
     typealias System = NativeSwiftSystemVariables
     let animationTime = Float(timeSeconds)
     let fields = wallClock?.fields
-    let secondsWithinHour = fields.map {
-      Float($0.secondOfHour) + Float($0.millisOfSecond) * Self.floatSecondsPerMillisecond
+    for variableID in Self.calendarVariableIDs {
+      let value = Self.wallClockValue(of: variableID, wallClock: wallClock, fields: fields)
+      liveState.walk.loadSystem(variableID, value.map(Float.init))
     }
-    liveState.walk.loadSystem(System.continuousSeconds, secondsWithinHour ?? animationTime)
-    liveState.walk.loadSystem(System.timeInSeconds, fields.map { Float($0.secondOfHour) })
-    liveState.walk.loadSystem(
-      System.timeInMinutes, fields.map { Float($0.hour * Self.minutesPerHour + $0.minute) })
-    liveState.walk.loadSystem(System.timeInHours, fields.map { Float($0.hour) })
-    liveState.walk.loadSystem(System.calendarMonth, fields.map { Float($0.month) })
-    liveState.walk.loadSystem(System.offsetToUTC, wallClock.map { Float($0.offsetSeconds) })
-    liveState.walk.loadSystem(System.weekDay, fields.map { Float($0.isoDayOfWeek) })
-    liveState.walk.loadSystem(System.dayOfMonth, fields.map { Float($0.dayOfMonth) })
-    liveState.walk.loadSystem(System.dayOfYear, fields.map { Float($0.dayOfYear) })
-    liveState.walk.loadSystem(System.year, fields.map { Float($0.year) })
+    let continuousSeconds = Self.wallClockValue(
+      of: System.continuousSeconds, wallClock: wallClock, fields: fields)
+    liveState.walk.loadSystem(System.continuousSeconds, continuousSeconds.map(Float.init) ?? animationTime)
     liveState.walk.loadSystem(System.animationTime, animationTime)
     liveState.walk.loadHostDensity()
     // An integer the player owns, so both views; unset without a wall clock, like the calendar.
-    if let wallClock {
+    if let epochSeconds = Self.wallClockValue(
+      of: System.epochSecond, wallClock: wallClock, fields: fields)
+    {
       if !liveState.walk.claimedSystemIDs.contains(System.epochSecond) {
-        let epochSeconds = NativeSwiftWallClock.floorDiv(
-          wallClock.epochMillis, Self.millisecondsPerSecond)
         liveState.walk.setInteger(System.epochSecond, Int(epochSeconds))
       }
     } else {
       liveState.walk.loadSystem(System.epochSecond, nil)
     }
+  }
+
+  /// The wall-clock system variables loaded as floats, unset without a wall clock.
+  private static let calendarVariableIDs = [
+    NativeSwiftSystemVariables.timeInSeconds, NativeSwiftSystemVariables.timeInMinutes,
+    NativeSwiftSystemVariables.timeInHours, NativeSwiftSystemVariables.calendarMonth,
+    NativeSwiftSystemVariables.offsetToUTC, NativeSwiftSystemVariables.weekDay,
+    NativeSwiftSystemVariables.dayOfMonth, NativeSwiftSystemVariables.dayOfYear,
+    NativeSwiftSystemVariables.year,
+  ]
+
+  /// What `wallClock` (with its `fields`) gives the wall-clock system variable `variableID`; nil
+  /// without a wall clock or for another id.
+  static func wallClockValue(
+    of variableID: Int, wallClock: NativeSwiftWallClock?, fields: NativeSwiftWallClock.Fields?
+  ) -> Double? {
+    typealias System = NativeSwiftSystemVariables
+    guard let wallClock, let fields else { return nil }
+
+    return switch variableID {
+    case System.continuousSeconds:
+      Double(Float(fields.secondOfHour) + Float(fields.millisOfSecond) * floatSecondsPerMillisecond)
+    case System.timeInSeconds: Double(fields.secondOfHour)
+    case System.timeInMinutes: Double(fields.hour * minutesPerHour + fields.minute)
+    case System.timeInHours: Double(fields.hour)
+    case System.calendarMonth: Double(fields.month)
+    case System.offsetToUTC: Double(wallClock.offsetSeconds)
+    case System.weekDay: Double(fields.isoDayOfWeek)
+    case System.dayOfMonth: Double(fields.dayOfMonth)
+    case System.dayOfYear: Double(fields.dayOfYear)
+    case System.year: Double(fields.year)
+    case System.epochSecond:
+      Double(NativeSwiftWallClock.floorDiv(wallClock.epochMillis, millisecondsPerSecond))
+    default: nil
+    }
+  }
+
+  /// What a frame at `wallClock` reads of it: the whole clock when a time attribute may read any of
+  /// it, else the value of each wall-clock variable the document reads.
+  func wallClockReading(_ wallClock: NativeSwiftWallClock?) -> WallClockReading {
+    guard document.timeAttributes.isEmpty else {
+      return WallClockReading(clock: wallClock, variables: [])
+    }
+
+    let fields = document.wallClockIDsRead.isEmpty ? nil : wallClock?.fields
+    return WallClockReading(
+      clock: nil,
+      variables: document.wallClockIDsRead.map {
+        Self.wallClockValue(of: $0, wallClock: wallClock, fields: fields)
+      })
+  }
+
+  /// What a frame reads of its wall clock; two frames at one animation time and an equal reading
+  /// are one instant.
+  struct WallClockReading: Equatable {
+    /// The whole clock, for a document with a time attribute; nil otherwise.
+    let clock: NativeSwiftWallClock?
+    /// Each of `document.wallClockIDsRead`'s values.
+    let variables: [Double?]
   }
 
   /// `RcPlayerState.applyContentStateOperation`, except that a missing lookup target keeps the

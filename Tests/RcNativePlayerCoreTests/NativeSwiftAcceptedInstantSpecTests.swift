@@ -191,22 +191,92 @@ import Testing
   static let initialHostValue: Float = 1
   static let hostWrite: Float = 5
 
-  /// A root drawing a rect as wide as a host-written value.
-  static let hostValueDocument = ResolutionTestDocument.data { document in
-    document.floatConstant(hostValueID, initialHostValue)
-    document.root { $0.drawRect(widthFrom: hostValueID) }
+  /// The box's `ComponentValue` width and a host-written value, each drawn by the canvas as a rect.
+  static let hostValueBesideTheWidthDocument = Spec.document(
+    values: { $0.floatConstant(hostValueID, initialHostValue) },
+    canvas: { canvas in
+      canvas.drawRect(widthFrom: Spec.widthID)
+      canvas.drawRect(widthFrom: hostValueID)
+    })
+
+  @Test func aHostWriteShowsInTheNextRequestAtTheAcceptedInstantNotInAPaintOfTheFrame() throws {
+    // The host's first layout is the accepted frame, at instant 0.
+    let frames = try Spec.HostFrames(
+      session: NativeSwiftDocumentSession.open(data: Self.hostValueBesideTheWidthDocument))
+    #expect(frames.session.setFloat(Self.hostWrite, forID: Self.hostValueID))
+
+    let paintOfTheAcceptedFrame = try frames.paint(boxWidth: Spec.shownWidth)
+    let nextRequestAtTheAcceptedInstant = try frames.layOut()
+
+    #expect(
+      Spec.rectRightEdges(paintOfTheAcceptedFrame) == [Spec.shownWidth, Self.initialHostValue])
+    #expect(
+      Spec.rectRightEdges(nextRequestAtTheAcceptedInstant) == [Spec.laidOutWidth, Self.hostWrite])
   }
 
-  @Test func aHostWriteAfterTheAcceptedFrameShowsFromTheNextFrame() throws {
-    let session = try NativeSwiftDocumentSession.open(data: Self.hostValueDocument)
-    _ = try session.snapshot(timeSeconds: Self.acceptedSeconds)
-    #expect(session.setFloat(Self.hostWrite, forID: Self.hostValueID))
+  // MARK: Input on a static document at the instant already shown
 
-    let atTheAcceptedInstant = try session.snapshot(timeSeconds: Self.acceptedSeconds)
-    let atTheNextFrame = try session.snapshot(timeSeconds: Self.nextFrameSeconds)
+  static let staticValueName = "USER:shown"
+  static let tappedValue: Float = 7
 
-    #expect(atTheAcceptedInstant.drawnWidths == [Self.initialHostValue])
-    #expect(atTheNextFrame.drawnWidths == [Self.hostWrite])
+  /// A static root drawing a rect as wide as a named value, which a tap on its box writes.
+  static let staticNamedValueDocument = ResolutionTestDocument.data { document in
+    document.floatConstant(hostValueID, initialHostValue)
+    document.namedVariable(
+      id: hostValueID, type: NativeSwiftNamedVariableType.float, name: staticValueName)
+    document.root { root in
+      root.drawRect(widthFrom: hostValueID)
+      root.clickableBox { $0.setFloat(hostValueID, to: tappedValue) }
+    }
+  }
+
+  /// The instant an AppKit host resolves every snapshot of a document at, before and after input.
+  static let appKitSeconds = 0.0
+
+  /// A static document's snapshot at `appKitSeconds` after `input`, which follows a first one.
+  static func staticSnapshot(
+    after input: (NativeSwiftDocumentSession) throws -> Void
+  ) throws -> NativeSwiftDocumentSnapshot {
+    let session = try NativeSwiftDocumentSession.open(data: Self.staticNamedValueDocument)
+    let first = try session.snapshot(timeSeconds: Self.appKitSeconds)
+    #expect(!first.needsContinuousFrames)
+    try input(session)
+    return try session.snapshot(timeSeconds: Self.appKitSeconds)
+  }
+
+  @Test func aStaticDocumentShowsANamedValueWriteAtTheSameInstant() throws {
+    let shown = try Self.staticSnapshot { session in
+      #expect(session.setFloat(Self.hostWrite, for: Self.staticValueName))
+    }
+
+    #expect(shown.drawnWidths == [Self.hostWrite])
+  }
+
+  @Test func aStaticDocumentShowsATapAtTheSameInstant() throws {
+    let shown = try Self.staticSnapshot { session in
+      _ = try session.click(
+        componentID: ResolutionTestDocument.clickBoxID, timeSeconds: Self.appKitSeconds)
+    }
+
+    #expect(shown.drawnWidths == [Self.tappedValue])
+  }
+
+  // MARK: An unchanged refinement at the accepted instant
+
+  @Test func anUnchangedRefinementAtTheAcceptedInstantRunsNoRunActionAndPlaysNoEffect() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.refinedCounterDocument)
+    _ = try session.snapshot(
+      timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock,
+      measuredComponents: Spec.box(width: Spec.laidOutWidth))
+    let counterAfterTheFrame = session.currentValues().floats[Self.counterID]
+    _ = session.takeFrameEffects()
+
+    _ = try session.snapshot(
+      timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock,
+      measuredComponents: Spec.box(width: Spec.shownWidth))
+
+    #expect(session.currentValues().floats[Self.counterID] == counterAfterTheFrame)
+    #expect(session.takeFrameEffects().isEmpty)
   }
 }
 

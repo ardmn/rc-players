@@ -3,12 +3,11 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// Every frame-state field, read by reflection: a refused snapshot leaves it as it was, and a
-/// repeat of the accepted instant leaves it as the accepted frame left it.
+/// Every frame-state field, read by reflection: a refused snapshot leaves it as it was, and an
+/// unchanged refinement of the accepted instant leaves it as the accepted frame left it.
 @Suite struct NativeSwiftFrameStateContractTests {
   typealias Matrix = FrameBoundaryMatrix
   typealias Boundary = NativeSwiftFrameBoundaryTests
-  typealias FrameState = NativeSwiftDocumentSession.FrameState
 
   /// The nested values whose fields are listed one by one rather than as a whole.
   static let expandedFieldTypes: [Any.Type] = [
@@ -104,20 +103,21 @@ import Testing
     #expect(changed.isEmpty, "\(Self.differences(changed, before, after))")
   }
 
-  /// A repeat of the accepted instant with nothing changed leaves every field of the frame state
-  /// as the accepted frame left it.
+  /// An unchanged request at the accepted instant at other measurements, a paint of the accepted
+  /// frame, leaves every field of the frame state as the accepted frame left it.
   @Test(arguments: Matrix.State.allCases)
-  func aRepeatLeavesEveryFieldAsTheAcceptedFrameDid(_ state: Matrix.State) throws {
+  func anUnchangedRefinementLeavesEveryFieldAsTheAcceptedFrameDid(_ state: Matrix.State) throws {
     let session = try Self.acceptedSession(state)
     let accepted = Self.frameFields(of: session)
 
-    Self.reportAChange(to: session)
-    _ = try Matrix.frame(session, Matrix.acceptedSeconds, Matrix.acceptedWallClock)
+    _ = try Matrix.frame(
+      session, Matrix.acceptedSeconds, Matrix.acceptedWallClock, boxWidth: Matrix.Spec.shownWidth)
 
-    let repeated = Self.frameFields(of: session)
-    let changed = Self.changedFields(accepted, repeated)
-    #expect(changed.isEmpty, "\(Self.differences(changed, accepted, repeated))")
+    let refined = Self.frameFields(of: session)
+    let changed = Self.changedFields(accepted, refined)
+    #expect(changed.isEmpty, "\(Self.differences(changed, accepted, refined))")
   }
+
 
   // MARK: A walk state's slice
 
@@ -155,26 +155,29 @@ import Testing
   static func reusedSnapshot(_ session: NativeSwiftDocumentSession) -> NativeSwiftDocumentSnapshot?
   {
     session.history.unchangedFrame?.reusableSnapshot(
-      timeSeconds: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock,
+      timeSeconds: Matrix.acceptedSeconds,
+      wallClockReading: session.wallClockReading(Matrix.acceptedWallClock),
       measuredComponents: session.history.frame?.measuredComponents ?? [:],
       bindings: session.document.componentValues, stillAt: { false })
   }
 
-  /// A repeat starts from the accepted frame's start only at its time with its wall clock.
-  @Test func aRepeatStartsOnlyAtTheAcceptedTimeAndWallClock() throws {
+  /// A request is at the accepted frame's instant only at its time with the wall-clock fields the
+  /// document reads.
+  @Test func aRequestIsAtTheAcceptedInstantOnlyAtItsTimeAndReadWallClock() throws {
     let session = try Self.acceptedSession(.counter)
+    let frame = try #require(session.history.frame)
 
-    let atTheInstant = session.repeatStart(
-      at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock)
-    let atANewWallClock = session.repeatStart(
-      at: Matrix.acceptedSeconds, wallClock: Matrix.laterWallClock)
-    let atALaterTime = session.repeatStart(
-      at: Matrix.laterSeconds, wallClock: Matrix.acceptedWallClock)
+    let atTheInstant = frame.isAt(
+      timeSeconds: Matrix.acceptedSeconds,
+      wallClockReading: session.wallClockReading(Matrix.acceptedWallClock))
+    let atALaterTime = frame.isAt(
+      timeSeconds: Matrix.laterSeconds,
+      wallClockReading: session.wallClockReading(Matrix.acceptedWallClock))
 
-    #expect(atTheInstant != nil)
-    #expect(atANewWallClock == nil)
-    #expect(atALaterTime == nil)
+    #expect(atTheInstant)
+    #expect(!atALaterTime)
   }
+
 
   /// The accepted snapshot is reused at its instant until something a frame reads changes.
   @Test func aChangeStopsTheReuseOfTheAcceptedSnapshot() throws {
@@ -186,36 +189,22 @@ import Testing
     #expect(Self.reusedSnapshot(session) == nil)
   }
 
-  /// A frame that throws leaves the history as it was: the accepted frame, the repeat start with
-  /// the host's writes since, and the changed flag.
+  /// A frame that throws leaves the history as it was: the accepted frame and the changed flag.
   @Test func aRefusedFrameLeavesTheHistoryAsItWas() throws {
     let session = try Self.acceptedSession(.counter)
     #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
     let frame = session.history.frame
-    let repeatStart = try #require(
-      session.repeatStart(
-        at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
     #expect(session.setFloat(Boundary.refusingFontSize, forID: Boundary.fontSizeID))
-    let repeatStartBeforeTheFrame = Self.fieldDescriptions(
-      of: try #require(
-        session.repeatStart(
-          at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock)))
 
     #expect(throws: (any Error).self) {
       try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
     }
 
-    let repeatStartAfterTheFrame = try #require(
-      session.repeatStart(
-        at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
     #expect(session.history.frame === frame)
     #expect(session.history.changed)
-    #expect(Self.fieldDescriptions(of: repeatStartAfterTheFrame) == repeatStartBeforeTheFrame)
-    #expect(Self.fieldDescriptions(of: repeatStart) != repeatStartBeforeTheFrame)
   }
 
-  /// Accepting a frame makes its start the repeat start, dropping host writes made before it,
-  /// and clears the changed flag.
+  /// Accepting a frame makes it the accepted frame and clears the changed flag.
   @Test func publishingAFrameStartsTheHistoryAfresh() throws {
     let session = try Self.acceptedSession(.counter)
     #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
@@ -223,67 +212,10 @@ import Testing
     _ = try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
 
     let frame = try #require(session.history.frame)
-    let repeatStart = try #require(
-      session.repeatStart(at: Matrix.laterSeconds, wallClock: Matrix.laterWallClock))
     #expect(!session.history.changed)
-    #expect(Self.fieldDescriptions(of: repeatStart) == Self.fieldDescriptions(of: frame.start))
+    #expect(frame.start.frameTimeSeconds == Matrix.laterSeconds)
   }
 
-  /// A host write made before the accepted frame is not replayed on its repeat: a particle
-  /// register the host wrote is where the frame's particle step left it.
-  @Test func aRepeatReplaysNoHostWriteFromBeforeTheAcceptedFrame() throws {
-    let session = try Self.acceptedSession(.particle)
-    #expect(session.setFloat(Boundary.hostParticleWrite, forID: Boundary.particlePositionID))
-    _ = try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
-    let frame = try #require(session.history.frame)
-
-    let repeatStart = try #require(
-      session.repeatStart(at: Matrix.laterSeconds, wallClock: Matrix.laterWallClock))
-
-    #expect(
-      repeatStart.walk.tables.floats[Boundary.particlePositionID]
-        == frame.start.walk.tables.floats[Boundary.particlePositionID])
-  }
-
-  /// A float the host's integer register carries before it is written back to its load value.
-  static let carriedFloat: Float = 3.5
-
-  /// A host text other than the action's `writtenText`.
-  static let hostText = "host"
-
-  /// A host text write after an action's write of the same text replays after it: the repeat
-  /// shows the host's text, as the live state does.
-  @Test func aHostTextWriteAfterAnActionTextWriteReplaysAfterIt() throws {
-    let session = try Self.acceptedSession(.counter)
-
-    #expect(session.setString(Self.hostText, for: Matrix.hostTextName))
-    #expect(session.writeAsHost(.actionText(Self.writtenText, at: Matrix.hostTextID)))
-    #expect(session.setString(Self.hostText, for: Matrix.hostTextName))
-
-    let repeatStart = try #require(
-      session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
-    #expect(session.liveState.walk.tables.texts[Matrix.hostTextID] == Self.hostText)
-    #expect(repeatStart.walk.tables.texts[Matrix.hostTextID] == Self.hostText)
-  }
-
-  /// An integer written away from its value and back drops the float it carried on a repeat as
-  /// on the live state, though its last write equals the value the repeat starts from.
-  @Test func anIntegerWrittenBackToItsValueDropsItsCarriedFloatOnARepeat() throws {
-    let session = try Self.acceptedSession(.counter)
-    #expect(
-      session.restoreNamedValue(
-        .integer(Matrix.hostIntegerAtLoad, float: Self.carriedFloat),
-        forDeclaredName: Matrix.hostIntegerName))
-    _ = try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
-
-    #expect(session.setInteger(Matrix.hostIntegerWritten, for: Matrix.hostIntegerName))
-    #expect(session.setInteger(Matrix.hostIntegerAtLoad, for: Matrix.hostIntegerName))
-
-    let repeatStart = try #require(
-      session.repeatStart(at: Matrix.laterSeconds, wallClock: Matrix.laterWallClock))
-    #expect(!session.liveState.walk.writtenFloatIDs.contains(Matrix.hostIntegerID))
-    #expect(!repeatStart.walk.writtenFloatIDs.contains(Matrix.hostIntegerID))
-  }
 
   // MARK: Host writes
 
@@ -336,315 +268,37 @@ import Testing
     }
   }
 
-  /// The repeat start of `session`'s accepted frame, described field by field.
-  static func repeatStartFields(_ session: NativeSwiftDocumentSession) throws -> [String: String] {
-    fieldDescriptions(
-      of: try #require(
-        session.repeatStart(
-          at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock)))
-  }
-
-  /// A host write changes the same fields of the repeat start as of the live state, so a repeat
-  /// of the accepted instant shows it as the next frame would.
+  /// Every host write that changes the live state marks the accepted frame changed, so the next
+  /// request at its instant is a new frame that shows the write.
   @Test(arguments: ValueWriteKind.allCases)
-  func aHostWriteChangesTheRepeatStartAsItChangesTheLiveState(_ kind: ValueWriteKind) throws {
+  func aHostWriteMarksTheAcceptedFrameChanged(_ kind: ValueWriteKind) throws {
     let session = try Self.acceptedSession(.counter)
     if kind == .clear {
       #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
+      _ = try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
     }
-    let liveBefore = Self.fieldDescriptions(of: session.liveState)
-    let repeatStartBefore = try Self.repeatStartFields(session)
 
     #expect(session.writeAsHost(try kind.write(on: session)))
 
-    let liveChanges = Self.changedFields(liveBefore, Self.fieldDescriptions(of: session.liveState))
-    let repeatStartChanges = Self.changedFields(
-      repeatStartBefore, try Self.repeatStartFields(session))
-    #expect(!liveChanges.isEmpty)
-    #expect(repeatStartChanges == liveChanges)
+    #expect(session.history.changed)
   }
 
-  // MARK: The host-write log
-
-  /// Named values the document recomputes every frame from the animation time, so the live value
-  /// after a frame differs from the value its walk started from, and a host array it never writes.
-  enum ComputedNamedValues {
-    static let floatID = 820
-    static let integerID = 821
-    static let textID = 822
-    static let arrayID = 823
-    static let floatName = "USER:computedFloat"
-    static let integerName = "USER:computedInteger"
-    static let textName = "USER:computedText"
-    static let arrayName = "USER:hostArray"
-    /// A float the host writes to the integer before the frame, so the integer carries a float.
-    static let carriedFloat: Float = 0.5
-    /// The instants of the frame before the accepted one and of the accepted one; the document's
-    /// values are the animation time, so 0 and 1.
-    static let firstSeconds = 0.0
-    static let acceptedSeconds = 1.0
-    /// What the document computes at `acceptedSeconds`: the time, as a float, an integer and text.
-    static let acceptedFloat: Float = 1
-    static let acceptedInteger = 1
-    static let acceptedText = "1"
-    static let hostArray: [Float] = [1, 2]
-    /// An integer the host writes before writing the accepted one back.
-    static let otherInteger = 7
-
-    /// A session over the document, at its frame at `firstSeconds`.
-    static func session() throws -> NativeSwiftDocumentSession {
-      let time = FloatWord.variable(NativeSwiftSystemVariables.animationTime)
-      let session = try ResolutionTestDocument.sessionWithEmptyRoot { document in
-        document.floatConstant(floatID, 0)
-        document.namedVariable(
-          id: floatID, type: NativeSwiftNamedVariableType.float, name: floatName)
-        document.floatExpression(floatID, [time, .literal(0), .add])
-        document.integerConstant(integerID, 0)
-        document.namedVariable(
-          id: integerID, type: NativeSwiftNamedVariableType.int, name: integerName)
-        document.integerExpression(
-          integerID, [.variable(NativeSwiftSystemVariables.animationTime), .literal(0), .add])
-        document.text(id: textID, "")
-        document.namedVariable(
-          id: textID, type: NativeSwiftNamedVariableType.string, name: textName)
-        document.textFromFloat(textID, time)
-        document.namedVariable(
-          id: arrayID, type: NativeSwiftNamedVariableType.floatArray, name: arrayName)
-      }
-      _ = try session.snapshot(timeSeconds: firstSeconds)
-      return session
-    }
-
-    /// The named values `session` reports written now, and after a repeat of its accepted frame.
-    static func writtenValuesAroundARepeat(_ session: NativeSwiftDocumentSession) throws
-      -> (live: String, repeated: String)
-    {
-      let live = "\(session.writtenNamedValues())"
-      _ = try session.snapshot(timeSeconds: acceptedSeconds)
-      return (live, "\(session.writtenNamedValues())")
-    }
-  }
-
-  /// A host integer write of the value the frame computed changes no override, so its repeat keeps
-  /// the float the integer carries, as the live state does (AndroidX `overrideInteger` marks an
-  /// override only when the value changes, RemoteComposeState.java:366-377 at eea249910d72).
-  @Test func aRepeatKeepsTheCarriedFloatOfAnIntegerWrittenToItsLiveValue() throws {
-    typealias Values = ComputedNamedValues
-    let session = try Values.session()
-    #expect(session.setFloat(Values.carriedFloat, forID: Values.integerID))
-    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
-
-    #expect(session.setInteger(Values.acceptedInteger, for: Values.integerName))
-
-    let (live, repeated) = try Values.writtenValuesAroundARepeat(session)
-    #expect(repeated == live)
-  }
-
-  /// A host float write of the value the frame computed repeats as the live state shows it.
-  @Test func aRepeatShowsAFloatWrittenToItsLiveValueAsTheLiveStateDoes() throws {
-    typealias Values = ComputedNamedValues
-    let session = try Values.session()
-    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
-
-    #expect(session.setFloat(Values.acceptedFloat, for: Values.floatName))
-
-    let (live, repeated) = try Values.writtenValuesAroundARepeat(session)
-    #expect(repeated == live)
-  }
-
-  /// A host text write of the text the frame computed repeats as the live state shows it.
-  @Test func aRepeatShowsATextWrittenToItsLiveValueAsTheLiveStateDoes() throws {
-    typealias Values = ComputedNamedValues
-    let session = try Values.session()
-    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
-
-    #expect(session.setString(Values.acceptedText, for: Values.textName))
-
-    let (live, repeated) = try Values.writtenValuesAroundARepeat(session)
-    #expect(repeated == live)
-  }
-
-  /// A host array written again with the value it holds live repeats as the live state shows it.
-  @Test func aRepeatShowsAnArrayWrittenAgainAsTheLiveStateDoes() throws {
-    typealias Values = ComputedNamedValues
-    let session = try Values.session()
-    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
-
-    #expect(session.setFloatArray(Values.hostArray, for: Values.arrayName))
-    #expect(session.setFloatArray(Values.hostArray, for: Values.arrayName))
-
-    let (live, repeated) = try Values.writtenValuesAroundARepeat(session)
-    #expect(repeated == live)
-  }
-
-  /// Two host writes to one id repeat as the live state shows the second.
-  @Test func aRepeatShowsTheSecondOfTwoWritesToOneIDAsTheLiveStateDoes() throws {
-    typealias Values = ComputedNamedValues
-    let session = try Values.session()
-    #expect(session.setFloat(Values.carriedFloat, forID: Values.integerID))
-    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
-
-    #expect(session.setInteger(Values.otherInteger, for: Values.integerName))
-    #expect(session.setInteger(Values.acceptedInteger, for: Values.integerName))
-
-    let (live, repeated) = try Values.writtenValuesAroundARepeat(session)
-    #expect(repeated == live)
-  }
-
-  /// A float the host writes over the one the document computes, which a probe's walk then
-  /// computes again.
-  static let hostWrittenFloat: Float = 5
-
-  /// A walk outside a frame after a host write leaves the repeat start holding what the write
-  /// left, not what the walk computed since.
-  @Test func aRepeatStartsFromWhatAHostWriteLeftThoughAWalkMovedItSince() throws {
-    typealias Values = ComputedNamedValues
-    let session = try Values.session()
-    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
-    #expect(session.setFloat(Self.hostWrittenFloat, for: Values.floatName))
-
-    _ = try session.probeValues(timeSeconds: Values.acceptedSeconds)
-
-    let repeatStart = try #require(
-      session.repeatStart(at: Values.acceptedSeconds, wallClock: nil))
-    #expect(session.liveState.walk.tables.floats[Values.floatID] == Values.acceptedFloat)
-    #expect(repeatStart.walk.tables.floats[Values.floatID] == Self.hostWrittenFloat)
-  }
-
-  /// A host write before the accepted frame is part of its start: a repeat starts from the value
-  /// the frame started with there, not the one the frame computed since.
-  @Test func aRepeatStartsFromTheFramesStartAtAnIDWrittenBeforeIt() throws {
-    typealias Values = ComputedNamedValues
-    let session = try Values.session()
-    #expect(session.setFloat(Self.hostWrittenFloat, for: Values.floatName))
-    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
-    let frame = try #require(session.history.frame)
-
-    let repeatStart = try #require(
-      session.repeatStart(at: Values.acceptedSeconds, wallClock: nil))
-
-    #expect(frame.start.walk.tables.floats[Values.floatID] == Self.hostWrittenFloat)
-    #expect(repeatStart.walk.tables.floats[Values.floatID] == Self.hostWrittenFloat)
-  }
-
-  /// A write that changes nothing a frame reads leaves the repeat start as the frame started: a
-  /// layout float equal to the value the frame computed.
-  @Test func aWriteThatChangesNothingLeavesTheRepeatStartAlone() throws {
-    typealias Values = ComputedNamedValues
-    let session = try Values.session()
-    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
-    let frame = try #require(session.history.frame)
-
-    #expect(!session.writeAsHost(.layoutFloats([Values.floatID: Values.acceptedFloat])))
-
-    let repeatStart = try #require(
-      session.repeatStart(at: Values.acceptedSeconds, wallClock: nil))
-    #expect(
-      repeatStart.walk.tables.floats[Values.floatID]
-        == frame.start.walk.tables.floats[Values.floatID])
-  }
-
-  /// How many texts the memory test writes to one id between frames.
-  static let textWritesToOneID = 64
-
-  /// The log keeps one entry per written id, the last write's: superseded host strings are not
-  /// retained.
-  @Test func theLogHoldsOneEntryPerWrittenID() throws {
+  /// A write that changes nothing a frame reads leaves the accepted frame unchanged: a layout
+  /// float equal to the value the live state holds.
+  @Test func aWriteThatChangesNothingLeavesTheAcceptedFrameUnchanged() throws {
     let session = try Self.acceptedSession(.counter)
+    let liveValue = try #require(session.liveState.walk.tables.floats[Matrix.hostFloatID])
 
-    for index in 0..<Self.textWritesToOneID {
-      #expect(session.setString("\(Self.hostText)\(index)", for: Matrix.hostTextName))
-    }
+    #expect(!session.writeAsHost(.layoutFloats([Matrix.hostFloatID: liveValue])))
 
-    let lastText = "\(Self.hostText)\(Self.textWritesToOneID - 1)"
-    let repeatStart = try #require(
-      session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
-    #expect(
-      session.history.hostWriteResults.count + session.history.idsHostWritesLeftLive.count == 1)
-    #expect(repeatStart.walk.tables.texts[Matrix.hostTextID] == lastText)
-  }
-
-  /// How many random write sequences the log's property test replays.
-  static let logSequenceCount = 400
-  /// The longest sequence: several writes of each kind, so writes repeat, undo and alternate.
-  static let longestWriteSequence = 3 * ValueWriteKind.allCases.count
-
-  /// A random write of any `ValueWriteKind`, with a value from a few, so writes repeat, undo and
-  /// alternate values.
-  static func randomWrite(
-    on session: NativeSwiftDocumentSession, using generator: inout SplitMix64
-  ) throws -> NativeSwiftDocumentSession.ValueWrite {
-    let kind = try #require(ValueWriteKind.allCases.randomElement(using: &generator))
-    let written = try #require(
-      [Matrix.hostFloatAtLoad, writtenValue].randomElement(using: &generator))
-    let integer = try #require(
-      [Matrix.hostIntegerAtLoad, Matrix.hostIntegerWritten].randomElement(using: &generator))
-    let text = try #require([writtenText, hostText].randomElement(using: &generator))
-    switch kind {
-    case .float: return .hostValue(.float(written), at: Matrix.hostFloatID)
-    case .integer: return .hostValue(.integer(integer), at: Matrix.hostIntegerID)
-    case .text: return .hostValue(.text(text), at: Matrix.hostTextID)
-    case .actionFloat: return .actionFloat(written, at: Matrix.hostFloatID)
-    case .actionInteger: return .actionInteger(integer, at: Matrix.hostIntegerID)
-    case .actionText: return .actionText(text, at: Matrix.hostTextID)
-    case .clear:
-      let name = try #require(
-        [Matrix.hostFloatName, Matrix.hostIntegerName, Matrix.hostTextName, Matrix.hostColorName]
-          .randomElement(using: &generator))
-      return .clear(try #require(session.namedVariable(for: name)))
-    case .layoutFloats: return .layoutFloats([Matrix.hostFloatID: written])
-    case .scroll:
-      return .scroll(
-        settles: NativeSwiftSettlingScrolls(), positions: [Matrix.hostFloatID: written])
-    case .color, .long, .floatArray, .theme, .density, .firstPaint, .visibilityAnimations:
-      return try kind.write(on: session)
-    }
-  }
-
-  /// The ids the random writes reach: the host registers, the undeclared id, the density ids.
-  static let randomlyWrittenIDs = [
-    Matrix.hostFloatID, Matrix.hostIntegerID, Matrix.hostTextID, Matrix.hostColorID,
-    undeclaredValueID, NativeSwiftSystemVariables.density, NativeSwiftSystemVariables.fontSize,
-  ]
-
-  /// What a repeat start must hold as the live state does after host writes: each written id's
-  /// slice and settle, and the host's document-wide settings.
-  static func hostWrittenFields(of state: FrameState) -> [String] {
-    let walk = state.walk
-    return randomlyWrittenIDs.map { valueID in
-      stableDescription(of: (walk.slice(at: valueID), walk.scrollSettles[valueID]))
-    } + [
-      stableDescription(of: (walk.requestedTheme, walk.hostDensity, walk.hostFontScale)),
-      stableDescription(of: (state.firstPaintSeconds, state.visibilityTracker)),
-    ]
-  }
-
-  /// Any sequence of host writes since the accepted frame leaves the repeat start holding what the
-  /// live state holds at every id and setting the writes reach, as the design's rule asks: a
-  /// repeat equals the live state.
-  @Test func aRepeatStartHoldsWhatTheLiveStateHoldsAfterAnyWrites() throws {
-    for seed in 1...Self.logSequenceCount {
-      var generator = SplitMix64(seed: UInt64(seed))
-      let session = try Self.acceptedSession(.counter)
-      let writeCount = Int.random(in: 1...Self.longestWriteSequence, using: &generator)
-
-      for _ in 0..<writeCount {
-        session.writeAsHost(try Self.randomWrite(on: session, using: &generator))
-      }
-
-      let repeatStart = try #require(
-        session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
-      #expect(
-        Self.hostWrittenFields(of: repeatStart) == Self.hostWrittenFields(of: session.liveState),
-        "seed \(seed)")
-    }
+    #expect(!session.history.changed)
   }
 
   /// An instant after the accepted one at which the flung scroll still settles.
   static let refusedMidSettleSeconds = 1.02
 
-  /// A frame refused while a scroll settles leaves the history as it was: the settle's move
-  /// before the walk is no host write for a repeat of the accepted instant to replay.
+  /// A frame refused while a scroll settles leaves the history as it was: the accepted frame and
+  /// the changed flag.
   @Test func aRefusedFrameDuringASettleLeavesTheHistoryAsItWas() throws {
     typealias Scroll = NativeSwiftFrameBoundaryTests
     let session = try NativeSwiftDocumentSession.open(
@@ -658,19 +312,16 @@ import Testing
       timeSeconds: Scroll.earlierAcceptedScrollSeconds)
     _ = try session.snapshot(timeSeconds: Scroll.acceptedSeconds, measuredComponents: box)
     #expect(session.setFloat(Scroll.refusingFontSize, forID: Scroll.fontSizeID))
-    let changedBefore = session.history.changed
-    let repeatStartBefore = Self.fieldDescriptions(
-      of: try #require(session.repeatStart(at: Scroll.acceptedSeconds, wallClock: nil)))
+    let (frameBefore, changedBefore) = (session.history.frame, session.history.changed)
 
     #expect(throws: (any Error).self) {
       try session.snapshot(timeSeconds: Self.refusedMidSettleSeconds, measuredComponents: box)
     }
 
-    let repeatStartAfter = Self.fieldDescriptions(
-      of: try #require(session.repeatStart(at: Scroll.acceptedSeconds, wallClock: nil)))
+    #expect(session.history.frame === frameBefore)
     #expect(session.history.changed == changedBefore)
-    #expect(repeatStartAfter == repeatStartBefore)
   }
+
 
   // MARK: Table copies
 

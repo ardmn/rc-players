@@ -409,14 +409,15 @@ import Testing
     #expect(session.currentValues().floats[Self.canvasReaderID] == readBeforeTheEvent)
   }
 
-  /// A tap whose actions write nothing leaves a repeat of the accepted instant as the frame left
-  /// it: a text the tap recomputed from a value written later in wire order is the frame's again.
-  @Test func aTapThatWritesNothingLeavesARepeatAsTheFrameLeftIt() throws {
+  /// A tap whose actions write nothing still walks the document, which recomputes a text from a
+  /// value written later in wire order, so the request at the accepted instant after it is a new
+  /// frame: it shows the text a frame after the accepted one shows.
+  @Test func aRequestAfterATapThatWritesNothingShowsTheNextFramesText() throws {
     let sentTextID = 60
     let secondsID = sentTextID + 1
     let actionNameID = sentTextID + 2
-    let acceptedSeconds: TimeInterval = 1
-    let session = try ResolutionTestDocument.session { document in
+    let (acceptedSeconds, nextFrameSeconds): (TimeInterval, TimeInterval) = (1, 2)
+    let document = ResolutionTestDocument.data { document in
       document.text(id: actionNameID, "sent")
       document.textFromFloat(sentTextID, .variable(secondsID))
       document.floatExpression(secondsID, [.variable(System.animationTime)])
@@ -424,14 +425,19 @@ import Testing
         root.clickableBox { $0.sendText(sentTextID, asActionNamed: actionNameID) }
       }
     }
-    _ = try session.snapshot(timeSeconds: 0)
-    _ = try session.snapshot(timeSeconds: acceptedSeconds)
-    let textsTheFrameLeft = session.currentValues().texts
+    let withoutATap = try NativeSwiftDocumentSession.open(data: document)
+    let session = try NativeSwiftDocumentSession.open(data: document)
+    for frameSeconds in [0, acceptedSeconds] {
+      _ = try withoutATap.snapshot(timeSeconds: frameSeconds)
+      _ = try session.snapshot(timeSeconds: frameSeconds)
+    }
+    _ = try withoutATap.snapshot(timeSeconds: nextFrameSeconds)
 
     _ = try session.click(componentID: Self.clickBoxID, timeSeconds: acceptedSeconds)
     _ = try session.snapshot(timeSeconds: acceptedSeconds)
 
-    #expect(session.currentValues().texts == textsTheFrameLeft)
+    let nextFramesText = withoutATap.currentValues().texts[sentTextID]
+    #expect(session.currentValues().texts[sentTextID] == nextFramesText)
   }
 
   /// A settle walk's `RUN_ACTION` that throws part-way keeps the values its targets held before
