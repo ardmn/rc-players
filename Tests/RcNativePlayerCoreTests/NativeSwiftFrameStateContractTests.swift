@@ -387,7 +387,7 @@ import Testing
     static let acceptedFloat: Float = 1
     static let acceptedInteger = 1
     static let acceptedText = "1"
-    static let array: [Float] = [1, 2]
+    static let hostArray: [Float] = [1, 2]
     /// An integer the host writes before writing the accepted one back.
     static let otherInteger = 7
 
@@ -396,7 +396,8 @@ import Testing
       let time = FloatWord.variable(NativeSwiftSystemVariables.animationTime)
       let session = try ResolutionTestDocument.sessionWithEmptyRoot { document in
         document.floatConstant(floatID, 0)
-        document.namedVariable(id: floatID, type: NativeSwiftNamedVariableType.float, name: floatName)
+        document.namedVariable(
+          id: floatID, type: NativeSwiftNamedVariableType.float, name: floatName)
         document.floatExpression(floatID, [time, .literal(0), .add])
         document.integerConstant(integerID, 0)
         document.namedVariable(
@@ -404,7 +405,8 @@ import Testing
         document.integerExpression(
           integerID, [.variable(NativeSwiftSystemVariables.animationTime), .literal(0), .add])
         document.text(id: textID, "")
-        document.namedVariable(id: textID, type: NativeSwiftNamedVariableType.string, name: textName)
+        document.namedVariable(
+          id: textID, type: NativeSwiftNamedVariableType.string, name: textName)
         document.textFromFloat(textID, time)
         document.namedVariable(
           id: arrayID, type: NativeSwiftNamedVariableType.floatArray, name: arrayName)
@@ -468,8 +470,8 @@ import Testing
     let session = try Values.session()
     _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
 
-    #expect(session.setFloatArray(Values.array, for: Values.arrayName))
-    #expect(session.setFloatArray(Values.array, for: Values.arrayName))
+    #expect(session.setFloatArray(Values.hostArray, for: Values.arrayName))
+    #expect(session.setFloatArray(Values.hostArray, for: Values.arrayName))
 
     let (live, repeated) = try Values.writtenValuesAroundARepeat(session)
     #expect(repeated == live)

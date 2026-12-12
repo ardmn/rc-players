@@ -132,8 +132,7 @@ extension NativeSwiftDocumentSession {
 
     /// Records what a host's write left in `live` at `valueIDs` and, when it `setsHostSettings`,
     /// in the settings; a later write to the same id replaces its entry.
-    mutating func recordHostWrite(at valueIDs: [Int], setsHostSettings: Bool, in live: FrameState)
-    {
+    mutating func recordHostWrite(at valueIDs: [Int], setsHostSettings: Bool, in live: FrameState) {
       guard frame != nil else { return }
 
       for valueID in valueIDs { hostWriteResults[valueID] = IDState(valueID, in: live.walk) }
