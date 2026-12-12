@@ -25,7 +25,7 @@ import Testing
   private func openTextInput(
     attributes: [(Attribute, Int)] = editableTextDefaults, initialText: String? = "initial",
     computed: Bool = false, nestedField: Bool = false, namedText: String? = nil,
-    copiesText: Bool = false, mergedHalf: String? = nil
+    copiesText: Bool = false, mergedHalf: String? = nil, haptic: Int? = nil
   ) throws -> NativeSwiftDocumentSession {
     try ResolutionTestDocument.session { document in
       if let initialText { document.text(id: textID, initialText) }
@@ -43,6 +43,7 @@ import Testing
       }
       if copiesText { document.text(id: copiedTextID, "") }
       document.root { root in
+        if let haptic { root.u8(NativeSwiftWireOpcode.hapticFeedback).int(haptic) }
         if copiesText { root.runAction { $0.setText(into: copiedTextID, fromTextAt: textID) } }
         root.textInput(componentID: textInputID, textID: textID, attributes: attributes) { field in
           if nestedField {
@@ -99,6 +100,52 @@ import Testing
     session.restoreTextInput(checkpoint)
 
     #expect(session.currentValues().texts[copiedTextID] == "initial")
+  }
+
+  @Test(arguments: [true, false])
+  func aRestoredEditRestoresPendingFrameEffects(keepPriorEffects: Bool) throws {
+    let haptic = 3
+    let session = try openTextInput(haptic: haptic)
+    _ = try session.snapshot(timeSeconds: 0)
+    if !keepPriorEffects { #expect(session.takeFrameEffects() == [.haptic(type: haptic)]) }
+
+    let checkpoint = try session.editTextInput("typed", componentID: textInputID)
+    _ = try session.snapshot(timeSeconds: 1)
+    if keepPriorEffects { #expect(session.takeFrameEffects() == [.haptic(type: haptic)]) }
+    session.restoreTextInput(checkpoint)
+
+    let priorEffects: [NativeSwiftEvent] = keepPriorEffects ? [.haptic(type: haptic)] : []
+    #expect(session.takeFrameEffects() == priorEffects)
+    #expect(session.textInputValue(componentID: textInputID) == "initial")
+  }
+
+  @Test func aComputedInputKeepsTheEditUntilTheProducerChanges() throws {
+    let numberID = 30
+    let numberName = "USER:seed"
+    let session = try ResolutionTestDocument.session { document in
+      document.floatConstant(numberID, 1)
+      document.namedVariable(
+        id: numberID, type: NativeSwiftNamedVariableType.float, name: numberName)
+      document.textFromFloat(
+        textID, .variable(numberID), flags: NativeSwiftTextFormatter.Flag.fullFormat)
+      document.root { root in
+        root.textInput(
+          componentID: textInputID, textID: textID, attributes: Self.editableTextDefaults
+        ) {
+          $0.coreText(textID, componentID: boundLabelID)
+        }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.textInputValue(componentID: textInputID) == "1.0")
+
+    _ = try session.editTextInput("typed", componentID: textInputID)
+    _ = try session.snapshot(timeSeconds: 1)
+    #expect(session.textInputValue(componentID: textInputID) == "typed")
+
+    #expect(session.setNamedValue(.float(2), for: numberName))
+    _ = try session.snapshot(timeSeconds: 2)
+    #expect(session.textInputValue(componentID: textInputID) == "2.0")
   }
 
   @Test func aRestoredEditLeavesTheNamedTextUnwritten() throws {

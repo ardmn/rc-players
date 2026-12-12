@@ -135,7 +135,7 @@ enum NativeSwiftDocumentDecoder {
     }
 
     var texts: [Int: String] = [:]
-    var textInputNodes: [(node: ParsedNode, offset: Int)] = []
+    var hasTextInputs = false
     var floats: [Int: Float] = [:]
     var colors: [Int: UInt32] = [:]
     var integers: [Int: Int] = [:]
@@ -2167,7 +2167,7 @@ enum NativeSwiftDocumentDecoder {
         node.textInputID = try input.int("text input data id")
         try readPlainSingleLineTextInputAttributes(&input, opcode: opcode, offset: opcodeOffset)
         try begin(node)
-        textInputNodes.append((node, opcodeOffset))
+        hasTextInputs = true
       case NativeSwiftWireOpcode.layoutRow:  // Row
         let node = ParsedNode(kind: .row, componentID: try input.int("row component id"))
         node.componentKind = "RowLayout"
@@ -3251,7 +3251,7 @@ enum NativeSwiftDocumentDecoder {
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      root: root, nodes: nodes, hasTextInputs: !textInputNodes.isEmpty, texts: texts,
+      root: root, nodes: nodes, hasTextInputs: hasTextInputs, texts: texts,
       floats: floats,
       colors: colors, integers: integers, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,

@@ -356,8 +356,30 @@ extension NativeSwiftDocumentSession {
   /// A `TextSubtext` length that takes the rest of the text (`TextSubtext.java:141`).
   private static let subtextToEnd = -1
 
+  func textProducerInputs(_ operation: ParsedTextOperation) -> NativeSwiftTextProducerInputs {
+    func bits(of operand: UInt32) -> Int64 {
+      Int64(NativeSwiftFloatExpression.resolve(operand, values: floats).bitPattern)
+    }
+    let numbers: [Int64]
+    switch operation {
+    case .fromFloat(let conversion): numbers = [bits(of: conversion.value)]
+    case .lookup(let lookup): numbers = [bits(of: lookup.index)]
+    case .lookupInt(let lookup): numbers = [Int64(integers[lookup.indexID] ?? 0)]
+    case .transform(let transform), .subtext(let transform):
+      numbers = [bits(of: transform.start), bits(of: transform.length)]
+    case .merge: numbers = []
+    }
+    return NativeSwiftTextProducerInputs(
+      numbers: numbers, strings: operation.textInputs(idLists: document.idLists).map { texts[$0] })
+  }
+
   /// `RcPlayerState.applyTextOperation`; a text not yet produced reads as empty.
   func applyTextOperation(_ operation: ParsedTextOperation) {
+    if let original = editedTextProducerInputs[operation.outputID] {
+      // AndroidX CoreDocument paints a producer only when one of its inputs made it dirty.
+      guard textProducerInputs(operation) != original else { return }
+      overrideText(textID: operation.outputID, text: nil)
+    }
     switch operation {
     case .fromFloat(let conversion):
       let number = NativeSwiftFloatExpression.resolve(conversion.value, values: floats)

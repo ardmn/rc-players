@@ -121,6 +121,18 @@ enum ParsedTextOperation {
   }
 }
 
+struct NativeSwiftTextProducerInputs: Equatable {
+  let numbers: [Int64]
+  let strings: [String?]
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.numbers == rhs.numbers && lhs.strings.count == rhs.strings.count
+      && zip(lhs.strings, rhs.strings).allSatisfy {
+        NativeSwiftKotlinEquality.sameCodeUnits($0.0, $0.1)
+      }
+  }
+}
+
 /// `ID_LOOKUP`: the id at a (computed) index of an id list, published as an integer.
 struct ParsedIdLookup {
   let outputID: Int
