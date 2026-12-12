@@ -201,18 +201,18 @@ fn a_child_of_the_other_theme_keeps_its_share() {
 
 #[test]
 fn a_zero_weight_preserves_natural_padding_in_rows_and_columns() {
-    const PACKED_WITH_PADDING: &[(usize, f32)] = &[(0, 65.0), (2, 135.0), (3, 185.0)];
-    const PACKED_WITH_PADDING_AND_GAPS: &[(usize, f32)] = &[(0, 59.0), (2, 137.0), (3, 191.0)];
-    const FILLED_WITH_PADDING: &[(usize, f32)] = &[(0, 0.0), (2, 70.0), (4, 250.0)];
-    const FILLED_WITH_PADDING_AND_GAPS: &[(usize, f32)] = &[(0, 0.0), (2, 78.0), (4, 250.0)];
+    const PACKED_WITH_PADDING: &[(usize, f32)] = &[(0, 65.0), (2, 135.0), (3, 185.0)]; // lint-ok: R13 values measured on AndroidX
+    const PACKED_WITH_PADDING_AND_GAPS: &[(usize, f32)] = &[(0, 59.0), (2, 137.0), (3, 191.0)]; // lint-ok: R13 values measured on AndroidX
+    const FILLED_WITH_PADDING: &[(usize, f32)] = &[(0, 0.0), (2, 70.0), (4, 250.0)]; // lint-ok: R13 values measured on AndroidX
+    const FILLED_WITH_PADDING_AND_GAPS: &[(usize, f32)] = &[(0, 0.0), (2, 78.0), (4, 250.0)]; // lint-ok: R13 values measured on AndroidX
     for axis in ["row", "column"] {
-        for (case, marks) in [
+        for (fixture_suffix, marks) in [
             ("only-0", PACKED_WITH_PADDING),
             ("only-4", PACKED_WITH_PADDING_AND_GAPS),
             ("mixed-0", FILLED_WITH_PADDING),
             ("mixed-4", FILLED_WITH_PADDING_AND_GAPS),
         ] {
-            assert_marks(&format!("{axis}-zero-padded-{case}"), marks);
+            assert_marks(&format!("{axis}-zero-padded-{fixture_suffix}"), marks);
         }
     }
 }

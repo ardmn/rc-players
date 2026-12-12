@@ -230,18 +230,18 @@ fn a_collapsible_row_stretches_its_weighted_child_over_its_share() {
 
 #[test]
 fn a_zero_weight_preserves_natural_padding_in_rows_and_columns() {
-    const PACKED_WITH_PADDING: &[([u8; 4], u32)] = &[(RED, 65), (BLUE, 135), (GREEN, 185)];
-    const PACKED_WITH_PADDING_AND_GAPS: &[([u8; 4], u32)] = &[(RED, 59), (BLUE, 137), (GREEN, 191)];
-    const FILLED_WITH_PADDING: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 70), (GREEN, 250)];
-    const FILLED_WITH_PADDING_AND_GAPS: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 78), (GREEN, 250)];
+    const PACKED_WITH_PADDING: &[([u8; 4], u32)] = &[(RED, 65), (BLUE, 135), (GREEN, 185)]; // lint-ok: R13 values measured on AndroidX
+    const PACKED_WITH_PADDING_AND_GAPS: &[([u8; 4], u32)] = &[(RED, 59), (BLUE, 137), (GREEN, 191)]; // lint-ok: R13 values measured on AndroidX
+    const FILLED_WITH_PADDING: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 70), (GREEN, 250)]; // lint-ok: R13 values measured on AndroidX
+    const FILLED_WITH_PADDING_AND_GAPS: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 78), (GREEN, 250)]; // lint-ok: R13 values measured on AndroidX
     for axis in ["row", "column"] {
-        for (case, marks) in [
+        for (fixture_suffix, marks) in [
             ("only-0", PACKED_WITH_PADDING),
             ("only-4", PACKED_WITH_PADDING_AND_GAPS),
             ("mixed-0", FILLED_WITH_PADDING),
             ("mixed-4", FILLED_WITH_PADDING_AND_GAPS),
         ] {
-            assert_marks(&format!("{axis}-zero-padded-{case}"), marks);
+            assert_marks(&format!("{axis}-zero-padded-{fixture_suffix}"), marks);
         }
     }
 }
@@ -275,9 +275,9 @@ fn space_arrangements_ignore_the_explicit_gap() {
 
 #[test]
 fn collapsible_space_arrangements_distribute_the_remaining_space() {
-    const BETWEEN: &[([u8; 4], u32)] = &[(RED, 40), (BLUE, 210)];
-    const EVENLY: &[([u8; 4], u32)] = &[(RED, 80), (BLUE, 170)];
-    const AROUND: &[([u8; 4], u32)] = &[(RED, 70), (BLUE, 180)];
+    const BETWEEN: &[([u8; 4], u32)] = &[(RED, 40), (BLUE, 210)]; // lint-ok: R13 values measured on AndroidX
+    const EVENLY: &[([u8; 4], u32)] = &[(RED, 80), (BLUE, 170)]; // lint-ok: R13 values measured on AndroidX
+    const AROUND: &[([u8; 4], u32)] = &[(RED, 70), (BLUE, 180)]; // lint-ok: R13 values measured on AndroidX
     for axis in ["row", "column"] {
         for (arrangement, marks) in [("between", BETWEEN), ("evenly", EVENLY), ("around", AROUND)] {
             assert_marks(&format!("{axis}-collapsible-space-{arrangement}"), marks);
@@ -288,10 +288,10 @@ fn collapsible_space_arrangements_distribute_the_remaining_space() {
 #[test]
 fn a_gone_child_does_not_cost_a_gap_in_a_collapsible_stack() {
     // A centered 104 px stack holds exactly two marks and one gap, whether exact or wrapped.
-    const MARKS: &[([u8; 4], u32)] = &[(RED, 98), (BLUE, 152)];
+    const MARKS: &[([u8; 4], u32)] = &[(RED, 98), (BLUE, 152)]; // lint-ok: R13 values measured on AndroidX
     for axis in ["row", "column"] {
-        for case in ["gone-4", "gone-wrap-4"] {
-            assert_marks(&format!("{axis}-collapsible-{case}"), MARKS);
+        for fixture_suffix in ["gone-4", "gone-wrap-4"] {
+            assert_marks(&format!("{axis}-collapsible-{fixture_suffix}"), MARKS);
         }
     }
 }
