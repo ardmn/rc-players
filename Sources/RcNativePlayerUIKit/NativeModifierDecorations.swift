@@ -55,8 +55,6 @@ struct NativeModifierDecorations {
     /// Whether the border is drawn, always on its own sublayer: the layer's own border takes the
     /// clip's corner, not its shape, and draws above the children.
     let borderOnSublayer: Bool
-    /// Whether the content has its own container view, which the clips mask.
-    let inContainer: Bool
     /// The clips drawn by the layer's own bounds and corner radius.
     let boxClips: [Int]
     /// The clips masking the layer, or the content container, one nested mask each.
@@ -65,6 +63,9 @@ struct NativeModifierDecorations {
     let backgroundClips: [Int]
     /// The clips masking the border sublayer: those written after the border.
     let borderClips: [Int]
+    /// The layers drawing adds beside the component's own: the decoration sublayers, the content
+    /// container and every mask.
+    let addedLayerCount: Int
 
     init(
       chain: NativeSwiftModifierChainGeometry, hasBackground: Bool, hasBorder: Bool,
@@ -73,7 +74,6 @@ struct NativeModifierDecorations {
       let clips = chain.clips.indices
       backgroundOnSublayer = hasBackground && (inContainer || !chain.background.isZero)
       borderOnSublayer = hasBorder
-      self.inContainer = inContainer
       boxClips = inContainer ? [] : clips.filter { chain.clips[$0].inset.isZero }
       maskedClips = inContainer ? Array(clips) : clips.filter { !chain.clips[$0].inset.isZero }
       backgroundClips =
@@ -81,12 +81,8 @@ struct NativeModifierDecorations {
         ? clips.filter { !chain.clips[$0].backgroundPrecedes } : []
       borderClips =
         inContainer && borderOnSublayer ? clips.filter { !chain.clips[$0].borderPrecedes } : []
-    }
-
-    /// The layers drawing adds beside the component's own: the decoration sublayers, the content
-    /// container and every mask.
-    var addedLayerCount: Int {
-      [backgroundOnSublayer, borderOnSublayer, inContainer].filter { $0 }.count
+      addedLayerCount =
+        [backgroundOnSublayer, borderOnSublayer, inContainer].filter { $0 }.count
         + maskedClips.count + backgroundClips.count + borderClips.count
     }
 

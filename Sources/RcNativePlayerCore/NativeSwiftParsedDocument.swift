@@ -647,7 +647,7 @@ struct ParsedImageDraw {
 let nativeSwiftNegativeOneWord = Float(-1).bitPattern
 
 /// Padding held as it arrived on the wire. `NativeSwiftInsets` stays the resolved, public shape.
-struct ParsedInsetWords: Equatable {
+struct ParsedInsetWords {
   var left: UInt32 = 0
   var top: UInt32 = 0
   var right: UInt32 = 0
@@ -655,7 +655,7 @@ struct ParsedInsetWords: Equatable {
 }
 
 /// A modifier whose position among a component's paddings matters; its values stay on the node.
-enum ParsedChainModifier: Equatable {
+enum ParsedChainModifier {
   case padding(ParsedInsetWords)
   case width, height, background, border
   case clipRect
