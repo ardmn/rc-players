@@ -85,8 +85,9 @@ class RcStandardTextInputRenderTest {
       onAllNodes(hasSetTextAction(), useUnmergedTree = true).assertCountEquals(0)
     }
 
+  /** A known limitation the report names: the read-only fallback never paints AndroidX's hint. */
   @Test
-  fun anEmptyHostValueDrawsNoHint() =
+  fun theCmpFallbackLeavesTheHintUndrawnForAnEmptyHostValue() =
     runSkikoComposeUiTest(size = referenceViewport, density = Density(1f)) {
       val namedValues = mutableStateMapOf<String, RcNamedValue>()
       setContent { RcComposePlayer(hintedHostBoundDocument(), namedValues = namedValues) }
