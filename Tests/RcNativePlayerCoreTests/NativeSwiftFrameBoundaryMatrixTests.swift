@@ -114,6 +114,66 @@ import Testing
 }
 
 extension NativeSwiftFrameBoundaryMatrixTests {
+  /// A cell with the rects the design rules give it, written out, so a bug that a session with
+  /// the call and one without it share still fails.
+  struct RuleCell: Sendable, CustomTestStringConvertible {
+    let cell: Matrix.Cell
+    let rightEdges: [Float]
+
+    init(
+      _ state: Matrix.State, _ call: Matrix.Call, _ observation: Matrix.Observation,
+      rightEdges: [Float]
+    ) {
+      cell = Matrix.Cell(state: state, call: call, observation: observation)
+      self.rightEdges = rightEdges
+    }
+
+    var testDescription: String { cell.testDescription }
+  }
+
+  /// The counter the `.counter` state draws: its run action steps it once a frame, before the
+  /// canvas, so the accepted frame, the second, draws 2.
+  static let countAtTheAcceptedFrame: Float = 2
+  static let countOneFrameLater = countAtTheAcceptedFrame + 1
+  static let countTwoFramesLater = countAtTheAcceptedFrame + 2
+  /// The host rects a frame after `hostFloatWrite` draws: the written float, the integer and the
+  /// composed caption as loaded.
+  static let hostRectsAfterAFloatWrite: [Float] = [
+    Matrix.hostFloatWritten, Float(Matrix.hostIntegerAtLoad),
+    Float(Boundary.composedEAcute.utf16.count),
+  ]
+
+  /// One cell per call kind, by the design's rules: a repeat is no new frame; a probe runs no
+  /// `RUN_ACTION`; a host write shows from the next frame; a paint replays the accepted frame from
+  /// its start; a snapshot with a new wall clock at the accepted instant is a new frame.
+  static let ruleCells = [
+    RuleCell(.counter, .repeatSnapshot, .nextFrame, rightEdges: [countOneFrameLater]),
+    RuleCell(.counter, .probeValues, .nextFrame, rightEdges: [countOneFrameLater]),
+    RuleCell(
+      .counter, .hostFloatWrite, .nextFrame,
+      rightEdges: [countOneFrameLater] + hostRectsAfterAFloatWrite),
+    RuleCell(.counter, .bindingRegisterWrite, .paint, rightEdges: [countAtTheAcceptedFrame]),
+    RuleCell(.counter, .newWallClockSnapshot, .nextFrame, rightEdges: [countTwoFramesLater]),
+  ]
+
+  /// Each call kind has a cell whose rects come from the design's rules, not from a replay.
+  @Test func everyCallKindHasACellWithRuleValues() {
+    let kinds = Set(Self.ruleCells.map(\.cell.call.kind))
+
+    #expect(kinds == Set(Matrix.Call.allCases.map(\.kind)))
+  }
+
+  /// A call between frames shows the counts and host values the design's rules give.
+  @Test(arguments: ruleCells)
+  func aCallShowsTheValuesTheDesignRulesGive(_ ruleCell: RuleCell) throws {
+    let cell = ruleCell.cell
+    let document = Matrix.document(cell.state, cell.call, refusable: false)
+
+    let observed = try Matrix.play(cell.state, cell.call, cell.observation, document: document)
+
+    #expect(observed == Matrix.Observed(rightEdges: ruleCell.rightEdges, effects: []))
+  }
+
   /// A call that retargets an animation in flight leaves the paint of the accepted frame alone and
   /// shows from the next frame, which the paint between them does not change.
   @Test(arguments: Matrix.retargetCells)
