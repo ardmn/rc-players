@@ -41,8 +41,15 @@ import Testing
   /// The floats a conditional member may add: its trailing edge's three distances and its gap.
   private static let floatsPerConditionalMember = 4
 
-  /// A different font size for each text in the long run, so no two texts share an edge.
-  private static func textSize(_ index: Int) -> Double { 14 + Double(index) / 100 }
+  /// The long run's first text size, in points: any size near the body text's.
+  private static let longRunTextSize = 14.0
+  /// How much each text in the long run grows over the one before, in points: small enough that
+  /// every size stays near the body text's, and no two texts share an edge.
+  private static let longRunTextSizeStep = 0.01
+
+  private static func textSize(_ index: Int) -> Double {
+    longRunTextSize + Double(index) * longRunTextSizeStep
+  }
 
   private var square: some RemoteView { RemoteColor.red.frame(width: Self.side, height: Self.side) }
 
@@ -658,11 +665,11 @@ import Testing
       }
     }
 
-    let data = try document(column).encodedData()
-    let operations = try WireDocument.load(from: [UInt8](data)).operations
+    let encoded = try document(column).encodedData()
+    let operations = try WireDocument.load(from: [UInt8](encoded)).operations
     let floats = operations.filter { $0.opCode == .floatExpression }.count
     #expect(floats <= Self.longRunLength * Self.floatsPerConditionalMember)
-    #expect(throws: Never.self) { try NativeSwiftDocumentSession.open(data: data) }
+    #expect(throws: Never.self) { try NativeSwiftDocumentSession.open(data: encoded) }
   }
 
   // MARK: Reading the documents

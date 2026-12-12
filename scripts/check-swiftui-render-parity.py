@@ -396,6 +396,8 @@ def selftest() -> int:
     side, point_width = 20, 10.0
     # The lane under test, the one case it must pass, and the case whose renderer fails.
     tested, matching, renderer_error = "lane", "matching", "error"
+    # A lane the comparison expects but that wrote no capture.
+    unplayed = "unplayed"
 
     def square(alpha: int = FULL, stray: bool = False) -> Image:
         pixels = bytearray(side * side * 4)
@@ -423,13 +425,13 @@ def selftest() -> int:
                 write_png(capture(root, tested, name), image)
         capture(root, tested, renderer_error, ERROR_SUFFIX).write_text("unknown operation")
         results = compare(root, REFERENCE_LANE, [tested])
-        unplayed_lane = problems(compare(root, REFERENCE_LANE, [tested, "unplayed"]), ["unplayed"])
+        unplayed_lane = problems(compare(root, REFERENCE_LANE, [tested, unplayed]), [unplayed])
         empty = Path(temporary) / "empty"
         (empty / INPUT).mkdir(parents=True)
         nothing_compared = problems(compare(empty, REFERENCE_LANE, [tested]), [tested])
     failures = [name for name, row in results.items() if (row[tested] == "ok") != (name == matching)]
     if set(results) != set(cases):
-        failures.append(f"compared {sorted(results)}, expected {sorted(cases)}")
+        failures.append(f"compared {list(results)}, expected {list(cases)}")
     if len(unplayed_lane) != len(cases):
         failures.append(f"a lane with no captures passed: {unplayed_lane}")
     if not nothing_compared:

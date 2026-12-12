@@ -228,8 +228,10 @@ struct RemoteTrailingDistances {
     declare: (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat
   ) throws(RemoteEncodingError) -> RemoteTrailingDistances {
     RemoteTrailingDistances(
-      toStandard: try Self.choose(toStandard, while: condition, else: other.toStandard, declare: declare),
-      hasStandard: try Self.choose(hasStandard, while: condition, else: other.hasStandard, declare: declare),
+      toStandard: try Self.choose(
+        toStandard, while: condition, else: other.toStandard, declare: declare),
+      hasStandard: try Self.choose(
+        hasStandard, while: condition, else: other.hasStandard, declare: declare),
       hasText: try Self.choose(hasText, while: condition, else: other.hasText, declare: declare))
   }
 

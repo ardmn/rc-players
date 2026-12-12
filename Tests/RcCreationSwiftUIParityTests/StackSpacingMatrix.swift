@@ -199,7 +199,8 @@
                 }
               let inner = ParityStack(axis: nestedAxis, spacing: nil, members: nested)
               return ParityStack(
-                axis: axis, spacing: spacing, members: [.square(.red), .stack(inner), .square(.blue)])
+                axis: axis, spacing: spacing,
+                members: [.square(.red), .stack(inner), .square(.blue)])
             }
           }
         }
