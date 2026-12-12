@@ -171,6 +171,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) rethrows -> (FrameState, Result) {
     let live = liveState
     liveState = state
+    defer { liveState = live }
     let result = try body()
     return (liveState, result)
   }
