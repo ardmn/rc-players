@@ -249,10 +249,13 @@ enum FrameBoundaryMatrix {
     }
 
     /// Whether the call changes what a frame reads, so the next request is a new frame even at
-    /// the accepted instant (Clarification of (f)): a write, or a query that keeps its values.
+    /// the accepted instant (Clarification of (f)): a write that leaves a register other than the
+    /// frame did, or a query that keeps its values. Clearing the never-written host float leaves
+    /// it as the frame did: no change (frame-model design, change = content over touched ids).
     var changesWhatAFrameReads: Bool {
       switch kind {
-      case .hostWrite, .documentOwnedRegisterWrite: true
+      case .hostWrite: self != .clearHostFloat
+      case .documentOwnedRegisterWrite: true
       case .frameAtTheSameState, .noFrame, .newFrameAtTheAcceptedInstant:
         [.throwingSnapshot, .probeValues, .particleSnapshot, .particleSnapshots, .releaseScroll]
           .contains(self)
@@ -488,7 +491,7 @@ enum FrameBoundaryMatrix {
 
 // MARK: - Host writes equal to a value the frame produced
 
-/// The input space of `aHostWriteEqualToAFrameValueCountsLikeAnyOtherWrite`: a frame moves a
+/// The input space of `aHostWriteCountsByTheStateItLeaves`: a frame moves a
 /// register from `frameStartValue` to `frameEndValue`, then the host writes a value the frame
 /// itself produced, then the frame is observed.
 extension FrameBoundaryMatrix {
@@ -635,6 +638,10 @@ extension FrameBoundaryMatrix {
       case .writeBackAfterADetour: [writeBackDetourValue, FrameBoundaryMatrix.frameEndValue]
       }
     }
+
+    /// Whether the writes leave the register at the frame's end value: a host call that leaves
+    /// the state unchanged is no change.
+    var endsOnTheFramesValue: Bool { values.last == FrameBoundaryMatrix.frameEndValue }
 
     /// A session that reaches the same last value through a value no frame produced.
     var viaADifferentValueFirst: [Int] { [referenceDetourValue] + values.suffix(1) }

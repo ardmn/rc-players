@@ -101,10 +101,10 @@ import Testing
     }
   }
 
-  /// A host write equal to a value the frame produced counts like any other write: a repeat of
-  /// the accepted instant, like the next frame, runs the frame's action on the write.
+  /// A host write counts by the state it leaves, not by the path to it: a write back to the
+  /// frame's end value leaves the accepted frame, and the next frame runs the action on it.
   @Test(arguments: Matrix.equalWriteCells)
-  func aHostWriteEqualToAFrameValueCountsLikeAnyOtherWrite(_ cell: Matrix.EqualWriteCell) throws {
+  func aHostWriteCountsByTheStateItLeaves(_ cell: Matrix.EqualWriteCell) throws {
     let document = Matrix.equalWriteDocument(cell.producer)
     let viaADifferentValueFirst = try Matrix.play(
       cell.producer, writes: cell.write.viaADifferentValueFirst, cell.observation,
@@ -118,7 +118,9 @@ import Testing
     if cell.observation != .paint,
       let afterTheAction = cell.producer.afterTheAction(from: lastWrite)
     {
-      #expect(observed.rightEdges.last == Float(afterTheAction))
+      let repeatsTheAcceptedFrame = cell.write.endsOnTheFramesValue && cell.observation != .nextFrame
+      let shown = repeatsTheAcceptedFrame ? Matrix.frameEndValue : afterTheAction
+      #expect(observed.rightEdges.last == Float(shown))
     }
   }
 }

@@ -302,7 +302,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       if accepted.inputs.isAtTheInstant(of: inputs) {
         return .painted(try painted(accepted, at: measuredComponents))
       }
-      if accepted.isStill, accepted.inputs.revision == inputs.revision,
+      if accepted.isStill, accepted.inputs.startsFromTheSameState(as: inputs),
         accepted.measuredComponents == measuredComponents,
         canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
       {
@@ -370,6 +370,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     resolved frame: ResolvedFrame, measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> AcceptedFrame {
     let (timeSeconds, wallClock) = (liveState.frameTimeSeconds, liveState.frameWallClock)
+    // The frame's end is what later host writes are compared with.
+    liveState.idStatesBeforeHostWrites = [:]
     let snapshot = try builtSnapshot(timeSeconds: timeSeconds)
     return AcceptedFrame(
       startWalk: frame.start, end: liveState, particleVariableIDs: particleVariableIDs,

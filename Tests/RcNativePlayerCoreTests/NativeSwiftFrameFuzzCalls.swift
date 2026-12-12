@@ -46,6 +46,29 @@ enum FrameFuzzCall: Hashable, Sendable, CustomStringConvertible {
   var isPaint: Bool { if case .paint = self { true } else { false } }
   var isRefused: Bool { self == .refused }
 
+  /// The host register the call writes a value of its own to; nil for a call that writes none or
+  /// writes back the register's value.
+  var registerWrittenWithAValue: String? {
+    switch self {
+    case .setFloat: "float"
+    case .setInteger: "integer"
+    case .setText: "text"
+    case .setShown: "shown"
+    default: nil
+    }
+  }
+
+  /// The host register the call writes; nil for a call that writes none.
+  var writtenRegister: String? {
+    switch self {
+    case .setFloat, .rewriteFloat: "float"
+    case .setInteger, .rewriteInteger: "integer"
+    case .setText, .rewriteText: "text"
+    case .setShown: "shown"
+    default: nil
+    }
+  }
+
   // MARK: Generation
 
   static let frameMillis = [16, 100, 500]
@@ -128,6 +151,15 @@ struct FrameFuzzHost {
   var hostText = IDs.hostTextAtLoad
   var shown = NativeSwiftVisibility.visible
   var visibilityAnimationsEnabled = true
+  /// The registers a write has taken from the document: written once, they are the host's.
+  var hostOwnedRegisters: Set<String> = []
+
+  /// What the host's writes left in the registers, with which of them it owns: two hosts with
+  /// equal registers show the same, whatever they wrote to get there.
+  var registers: String {
+    let text = hostText.utf16.map(String.init).joined(separator: ",")
+    return "\(hostFloat.bitPattern) \(hostInteger) \(text) \(shown) \(hostOwnedRegisters.sorted())"
+  }
 
   var seconds: TimeInterval { Double(clockMillis) / Self.millisPerSecond }
 

@@ -87,8 +87,8 @@ import Testing
 
   // MARK: A host write before a repeat of the accepted instant
 
-  /// Host writes to the counter: one no frame produced, and the accepted frame's end value.
-  static let counterWrites: [Float] = [5, counterStart + counterStep]
+  /// A host write to the counter of a value no frame produced.
+  static let counterWrite: Float = 5
   /// A value the host writes first in the comparison session.
   static let counterDetourWrite: Float = 3
 
@@ -104,14 +104,26 @@ import Testing
   }
 
   /// A repeat of the accepted instant replays the frame from its start with the host's write
-  /// applied, whatever the value, as after a write of another value first.
-  @Test(arguments: counterWrites)
-  func aRepeatReplaysTheFrameFromTheHostsWrite(_ hostWrite: Float) throws {
-    let direct = try Self.counterAfterARepeat(writing: [hostWrite])
-    let afterADetour = try Self.counterAfterARepeat(writing: [Self.counterDetourWrite, hostWrite])
+  /// applied, as after a write of another value first.
+  @Test
+  func aRepeatReplaysTheFrameFromTheHostsWrite() throws {
+    let direct = try Self.counterAfterARepeat(writing: [Self.counterWrite])
+    let afterADetour = try Self.counterAfterARepeat(writing: [Self.counterDetourWrite, Self.counterWrite])
 
-    #expect(direct == hostWrite + Self.counterStep)
-    #expect(afterADetour == hostWrite + Self.counterStep)
+    #expect(direct == Self.counterWrite + Self.counterStep)
+    #expect(afterADetour == Self.counterWrite + Self.counterStep)
+  }
+
+  /// A write back to the accepted frame's end value, directly or after another value, leaves
+  /// the state unchanged: a repeat of the accepted instant runs no action.
+  @Test
+  func aWriteBackToTheFramesEndValueLeavesTheRepeatAPaint() throws {
+    let frameEnd = Self.counterStart + Self.counterStep
+    let direct = try Self.counterAfterARepeat(writing: [frameEnd])
+    let afterADetour = try Self.counterAfterARepeat(writing: [Self.counterDetourWrite, frameEnd])
+
+    #expect(direct == frameEnd)
+    #expect(afterADetour == frameEnd)
   }
 
   // MARK: A scroll release before a repeat of the accepted instant

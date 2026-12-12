@@ -137,7 +137,7 @@ import Testing
 
     /// `call`, checked against invariants 5 and 7: no call moves the counter, a host write never
     /// shows in a paint of the accepted frame but in the next request, and a write repeated
-    /// changes no value (it may still count as a revision, as any write `apply` accepts does).
+    /// changes no field.
     mutating func make(_ call: Matrix.Call, _ context: String) throws {
       let counterBefore = counter
       let paintBefore = try paint()
@@ -151,7 +151,6 @@ import Testing
       let fields = Contract.frameFields(of: session)
       try call.make(on: session, into: &run)
       let rewriteFields = Contract.changedFields(fields, Contract.frameFields(of: session))
-        .filter { $0 != "revision" }
       #expect(rewriteFields.isEmpty, "rewrite \(rewriteFields): \(context)")
     }
 

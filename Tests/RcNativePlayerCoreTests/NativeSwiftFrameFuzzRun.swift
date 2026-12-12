@@ -25,6 +25,9 @@ enum FrameFuzzRule: String, CaseIterable, Sendable {
   case hostWriteShowsInTheNextRequest
   /// (d): a request at a good instant is never refused, and no call throws.
   case requestNeverThrows
+  /// Frame-model design, change = content over touched ids: what the host sees depends on the
+  /// state the writes leave, not on the writes; a write overwritten at once changes nothing.
+  case outcomeDependsOnlyOnTheResultingState
 }
 
 struct FrameFuzzViolation: Hashable, Sendable, CustomStringConvertible {
@@ -61,8 +64,12 @@ final class FrameFuzzRun {
   private var session: NativeSwiftDocumentSession?
   private var host = FrameFuzzHost()
   private var accepted: Accepted?
-  /// A host input changed something since the accepted frame: the next request is a frame.
+  /// A host input other than a register write changed something since the accepted frame: the
+  /// next request is a frame.
   private var changedSinceAccepted = false
+  /// The host's registers when the frame was accepted: registers that differ now make the next
+  /// request a frame, however the writes got there.
+  private var registersAtTheAcceptedFrame = FrameFuzzHost().registers
   /// A call no rule classifies (a probe, a release that starts no settle) ran since then.
   private var classificationUnknown = false
   /// The accepted frame's paint at each shown box width.
@@ -137,8 +144,7 @@ final class FrameFuzzRun {
     case .rewriteText: return writeText(session, host.hostText)
     case .setShown(let shown):
       let written = session.setInteger(shown, for: IDs.shownName)
-      if written && shown != host.shown { changedSinceAccepted = true }
-      if written { host.shown = shown }
+      if written { (host.shown, _) = (shown, host.hostOwnedRegisters.insert("shown")) }
       return output("\(written)")
     case .tap:
       let events = Result { try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: host.seconds) }
@@ -166,14 +172,14 @@ final class FrameFuzzRun {
   private func writeFloat(_ session: NativeSwiftDocumentSession, _ value: Float) -> FrameFuzzOutput {
     let written = session.setFloat(value, for: IDs.hostFloatName)
     noteHostWrite(written, changed: value != host.hostFloat, rect: 0, shows: value)
-    if written { host.hostFloat = value }
+    if written { (host.hostFloat, _) = (value, host.hostOwnedRegisters.insert("float")) }
     return output("\(written)")
   }
 
   private func writeInteger(_ session: NativeSwiftDocumentSession, _ value: Int) -> FrameFuzzOutput {
     let written = session.setInteger(value, for: IDs.hostIntegerName)
     noteHostWrite(written, changed: value != host.hostInteger, rect: 1, shows: Float(value))
-    if written { host.hostInteger = value }
+    if written { (host.hostInteger, _) = (value, host.hostOwnedRegisters.insert("integer")) }
     return output("\(written)")
   }
 
@@ -182,7 +188,7 @@ final class FrameFuzzRun {
     let written = session.setString(value, for: IDs.hostTextName)
     let changed = !value.utf16.elementsEqual(host.hostText.utf16)
     noteHostWrite(written, changed: changed, rect: 2, shows: Float(value.utf16.count))
-    if written { host.hostText = value }
+    if written { (host.hostText, _) = (value, host.hostOwnedRegisters.insert("text")) }
     return output("\(written)")
   }
 
@@ -190,7 +196,6 @@ final class FrameFuzzRun {
     if !written { flag(.requestNeverThrows, "the host write was refused") }
     guard written, changed else { return }
 
-    changedSinceAccepted = true
     pendingRects[rect] = value
   }
 
@@ -238,12 +243,13 @@ final class FrameFuzzRun {
     let readClockChanged = recipe.readsWallClock && accepted?.wallSecond != wallSecond
     let isNewFrame =
       accepted == nil || accepted?.millis != host.clockMillis || readClockChanged
-      || changedSinceAccepted
+      || changedSinceAccepted || host.registers != registersAtTheAcceptedFrame
     let acceptHere = {
       self.accepted = Accepted(
         millis: self.host.clockMillis, wallSecond: wallSecond, boxWidth: boxWidth, tree: tree,
         values: valuesAfter)
       (self.changedSinceAccepted, self.classificationUnknown) = (false, false)
+      self.registersAtTheAcceptedFrame = self.host.registers
       self.paints = [:]
     }
     if isNewFrame {
@@ -255,6 +261,12 @@ final class FrameFuzzRun {
       checkUnchanged(
         accepted, boxWidth: boxWidth, tree: tree, effects: effects,
         values: (valuesBefore, valuesAfter), counterBefore: counterBefore)
+      // A paint at new sizes becomes the accepted frame, with the measurements it loaded.
+      if boxWidth != accepted.boxWidth {
+        self.accepted = Accepted(
+          millis: accepted.millis, wallSecond: accepted.wallSecond, boxWidth: boxWidth, tree: tree,
+          values: valuesAfter)
+      }
     } else if counterBefore == nil || counter != counterBefore {
       // Unclassified: a counter that stepped says the core took a frame; without one, assume it.
       acceptHere()

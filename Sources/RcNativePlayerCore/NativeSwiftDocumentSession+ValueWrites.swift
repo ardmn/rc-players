@@ -305,6 +305,17 @@ extension NativeSwiftDocumentSession {
     /// The scroll settles, and the positions a settle, a catch or a layout moved.
     case scroll(settles: NativeSwiftSettlingScrolls, positions: [Int: Float])
 
+    /// The one id a value write changes; nil for the writes that change other state.
+    var writtenID: Int? {
+      switch self {
+      case .hostValue(_, let valueID), .actionFloat(_, let valueID), .actionInteger(_, let valueID),
+        .actionText(_, let valueID):
+        valueID
+      case .clear(let variable): variable.id
+      case .theme, .density, .firstPaint, .visibilityAnimations, .layoutFloats, .scroll: nil
+      }
+    }
+
     /// Whether a walk reads what the write changes; the first paint and the visibility animations
     /// change only what a snapshot shows.
     var isReadByAWalk: Bool {
@@ -409,13 +420,27 @@ extension NativeSwiftDocumentSession {
     constants.apply(write, to: &target)
   }
 
-  /// Applies `write` to the live state, a revision when it changed anything a frame reads; the
-  /// next frame shows it. Returns whether it changed anything.
+  /// Applies `write` to the live state; the next frame shows it. A write to one id is compared by
+  /// its result at the next request (`idStatesBeforeHostWrites`); any other is a revision.
+  /// Returns whether `apply` took it.
   @discardableResult
   func writeAsHost(_ write: ValueWrite) -> Bool {
+    guard let valueID = write.writtenID else {
+      guard apply(write, to: &liveState) else { return false }
+
+      liveState.markChanged(keepingTheResolution: !write.isReadByAWalk)
+      return true
+    }
+
+    let before = IDState(valueID, in: liveState.walk)
     guard apply(write, to: &liveState) else { return false }
 
-    liveState.markChanged(keepingTheResolution: !write.isReadByAWalk)
+    if liveState.idStatesBeforeHostWrites[valueID] == nil {
+      liveState.idStatesBeforeHostWrites[valueID] = before
+    }
+    if !IDState(valueID, in: liveState.walk).readsAsTheSame(as: before) {
+      liveState.resolvedAt = nil
+    }
     return true
   }
 }

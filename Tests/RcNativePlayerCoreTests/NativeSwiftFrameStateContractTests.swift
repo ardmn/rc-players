@@ -154,12 +154,14 @@ import Testing
 
   // MARK: The accepted frame's inputs
 
-  /// The inputs of a request at the accepted instant with the accepted frame's measurements.
+  /// The inputs of a request at the accepted frame's instant, or at `timeSeconds`, with its
+  /// wall clock and measurements.
   static func inputsAtTheAcceptedInstant(
-    _ session: NativeSwiftDocumentSession, timeSeconds: TimeInterval = Matrix.acceptedSeconds
+    _ session: NativeSwiftDocumentSession, timeSeconds: TimeInterval? = nil
   ) -> NativeSwiftDocumentSession.FrameInputs {
-    session.frameInputs(
-      timeSeconds: timeSeconds, wallClock: Matrix.acceptedWallClock,
+    let start = session.accepted?.start
+    return session.frameInputs(
+      timeSeconds: timeSeconds ?? start?.frameTimeSeconds ?? 0, wallClock: start?.frameWallClock,
       measuredComponents: session.accepted?.measuredComponents ?? [:])
   }
 
@@ -265,21 +267,46 @@ import Testing
     }
   }
 
-  /// Every host write that changes the live state is a revision, so the next request at the
-  /// accepted instant is a new frame that shows the write.
+  /// Every host write that changes the live state makes the next request at the accepted instant
+  /// a new frame, which shows the write.
   @Test(arguments: ValueWriteKind.allCases)
-  func aHostWriteIsARevision(_ kind: ValueWriteKind) throws {
+  func aHostWriteThatChangesTheStateMakesTheNextRequestANewFrame(_ kind: ValueWriteKind) throws {
     let session = try Self.acceptedSession(.counter)
     if kind == .clear {
       #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
       _ = try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
     }
 
-    let revision = session.liveState.revision
+    let frame = try #require(session.accepted)
 
     #expect(session.writeAsHost(try kind.write(on: session)))
 
-    #expect(session.liveState.revision == revision + 1)
+    #expect(frame.inputs != Self.inputsAtTheAcceptedInstant(session))
+  }
+
+  /// A host write of the value an id already holds, after a write of another value, leaves the
+  /// next request at the accepted instant the accepted frame: the result counts, not the writes.
+  @Test func aWriteBackToTheFramesValueLeavesTheAcceptedFrame() throws {
+    let session = try Self.acceptedSession(.counter)
+    #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
+    _ = try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
+    let frame = try #require(session.accepted)
+
+    #expect(session.setFloat(Self.writtenValue, for: Matrix.hostFloatName))
+    #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
+
+    #expect(frame.inputs == Self.inputsAtTheAcceptedInstant(session))
+  }
+
+  /// A host write of the text an id already holds still makes the text the host's (AndroidX
+  /// `RemoteComposeState.overrideData` marks the override for a new text object): a change.
+  @Test func aHostTextWriteOfTheTextItHoldsIsAChange() throws {
+    let session = try Self.acceptedSession(.counter)
+    let frame = try #require(session.accepted)
+
+    #expect(session.setString(Boundary.composedEAcute, for: Matrix.hostTextName))
+
+    #expect(frame.inputs != Self.inputsAtTheAcceptedInstant(session))
   }
 
   /// A write that changes nothing a frame reads is no revision: a layout float equal to the value

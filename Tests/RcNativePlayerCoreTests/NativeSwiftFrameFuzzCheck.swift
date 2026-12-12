@@ -23,6 +23,12 @@ enum FrameFuzzCheck {
     found += twinDifferences(
       original, calls, recipe, rule: .unchangedRequestIsAPaintPass,
       removing: { index, _ in original.unchangedRequestSteps.contains(index) })
+    found += twinDifferences(
+      original, calls, recipe, rule: .outcomeDependsOnlyOnTheResultingState,
+      removing: { index, call in
+        call.writtenRegister != nil && index + 1 < calls.count
+          && calls[index + 1].registerWrittenWithAValue == call.writtenRegister
+      })
     found += doubledPaintDifferences(original, calls, recipe)
     return found
   }

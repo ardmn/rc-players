@@ -11,12 +11,19 @@ extension NativeSwiftDocumentSession {
     let componentSizes: [UInt32?]
     /// The live state's `revision`.
     let revision: UInt64
+    /// Whether a host write since the accepted frame left an id other than that frame did.
+    let hostWritesChangedTheState: Bool
 
     /// Whether `other` is at this frame's instant with nothing changed since: only the sizes may
     /// differ.
     func isAtTheInstant(of other: Self) -> Bool {
       timeSeconds == other.timeSeconds && wallClockReading == other.wallClockReading
-        && revision == other.revision
+        && startsFromTheSameState(as: other)
+    }
+
+    /// Whether `other` comes after no change to the state outside a frame.
+    func startsFromTheSameState(as other: Self) -> Bool {
+      revision == other.revision && hostWritesChangedTheState == other.hostWritesChangedTheState
     }
   }
 
@@ -31,7 +38,8 @@ extension NativeSwiftDocumentSession {
       componentSizes: document.componentValues.map {
         Self.measuredSize(of: $0, in: measuredComponents)?.bitPattern
       },
-      revision: liveState.revision)
+      revision: liveState.revision,
+      hostWritesChangedTheState: liveState.hostWritesChangedTheState)
   }
 
   /// The frame a host shows: the state it started from, its instant and its snapshot.
@@ -196,6 +204,16 @@ extension NativeSwiftDocumentSession {
       resolvedAt.map { $0 == (timeSeconds, revision) } ?? false
     }
 
+    /// Each id a host write touched since the accepted frame, as it was before the first of them:
+    /// the frame's, unless another change outside a frame (a revision) came first.
+    var idStatesBeforeHostWrites: [Int: IDState] = [:]
+
+    /// Whether a host write left an id other than it found it before the first write since the
+    /// accepted frame: the result counts, not the writes (AndroidX RemoteComposeState.java:366-377).
+    var hostWritesChangedTheState: Bool {
+      idStatesBeforeHostWrites.contains { !IDState($0.key, in: walk).readsAsTheSame(as: $0.value) }
+    }
+
     /// A change outside a frame: a revision. A change no walk reads keeps a current resolution.
     mutating func markChanged(keepingTheResolution: Bool = false) {
       let wasResolved = resolvedAt?.revision == revision
@@ -299,6 +317,23 @@ extension NativeSwiftDocumentSession {
       let floatArrayOverride: [Float]?
       /// Whether the id is in each id set `forEachRecord` visits, in its order.
       let records: [Bool]
+
+      /// Whether a frame reads the same from both: values and texts as `ValuesAtID` compares them,
+      /// the long and float-array overrides, and every record but the first,
+      /// `textIDsWrittenSinceFrameStart`, which only says what `beginFrame` restores. A text
+      /// override is the text `setText` left, with its id in `writtenIntegerAndTextIDs`: those
+      /// cover it.
+      func readsAsTheSame(as other: Self) -> Bool {
+        typealias Same = NativeSwiftKotlinEquality
+        let sameFloatArray =
+          switch (floatArrayOverride, other.floatArrayOverride) {
+          case (.some(let lhs), .some(let rhs)): Same.sameBitsOrBothNaN(lhs, rhs)
+          case (.none, .none): true
+          default: false
+          }
+        return values == other.values && longOverride == other.longOverride && sameFloatArray
+          && records.dropFirst() == other.records.dropFirst()
+      }
     }
   }
 
@@ -311,6 +346,11 @@ extension NativeSwiftDocumentSession {
     /// What `walk` holds at `valueID`.
     init(_ valueID: Int, in walk: WalkState) {
       (slice, scrollSettle) = (walk.slice(at: valueID), walk.scrollSettles[valueID])
+    }
+
+    /// Whether a frame reads the same from `other` at this id.
+    func readsAsTheSame(as other: Self) -> Bool {
+      slice.readsAsTheSame(as: other.slice) && scrollSettle == other.scrollSettle
     }
 
     /// Gives `walk` back this state at `valueID`; another id's settle stays as it is.
