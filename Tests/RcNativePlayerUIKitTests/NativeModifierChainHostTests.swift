@@ -10,6 +10,23 @@ import Testing
   import UIKit
 #endif
 
+extension ModifierChainDocument {
+  /// The box with a background and then `clipCount` rounded clips, each of which masks the content.
+  static func clippedAfterTheBackground(clipCount: Int) -> Data {
+    decorated(
+      [.background(.red)] + Array(repeating: .roundedClip(radius: side / 4), count: clipCount)
+        + [.width(side), .height(side)])
+  }
+
+  /// Clip counts whose costs differ by one mask per extra clip.
+  static let (fewerClips, moreClips) = (1, 3)
+}
+
+/// The smallest limit, from 1 up to `ceiling`, that `accepts`.
+private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> Bool) -> Int? {
+  (1...ceiling).first(where: accepts)
+}
+
 /// A component's decorations move between its own layer and their sublayers or mask as a new
 /// frame changes the paddings before them.
 @MainActor @Suite struct NativeModifierDecorationsTransitionTests {
@@ -277,6 +294,33 @@ import Testing
       }
     }
 
+    /// The smallest frame work and nesting depth at which `document` renders.
+    private static func smallestLimits(of document: Data) -> (work: Int?, depth: Int?) {
+      func renders(_ limits: () throws -> RemoteComposeNativeExecutionLimits) -> Bool {
+        (try? NativeAppKitWindowController.renderFrame(data: document, executionLimits: limits()))
+          != nil
+      }
+      return (
+        smallestAcceptedLimit { work in renders { try .init(maximumFrameWork: work) } },
+        smallestAcceptedLimit { depth in renders { try .init(maximumNestingDepth: depth) } }
+      )
+    }
+
+    /// Each clip after a decoration nests one more mask layer: one more unit of frame work and one
+    /// more level of nesting, checked before the view is built.
+    @Test func eachMaskedClipCostsOneWorkUnitAndOneLevel() throws {
+      let fewer = Self.smallestLimits(
+        of: Document.clippedAfterTheBackground(clipCount: Document.fewerClips))
+      let more = Self.smallestLimits(
+        of: Document.clippedAfterTheBackground(clipCount: Document.moreClips))
+      let extraMasks = Document.moreClips - Document.fewerClips
+
+      let fewerWork = try #require(fewer.work)
+      let fewerDepth = try #require(fewer.depth)
+      #expect(more.work == fewerWork + extraMasks)
+      #expect(more.depth == fewerDepth + extraMasks)
+    }
+
     /// Every clip's corner radius is held to the coordinate limit, not only the last one's.
     @Test func aFirstClipRadiusBeyondTheCoordinateLimitIsRefused() throws {
       let smallRadius = Document.side / 2
@@ -387,6 +431,36 @@ import Testing
         !view.canUpdate(
           with: NativeNode(swiftSnapshot: next.root, densityBehavior: next.densityBehavior),
           images: [:], fontNames: [:]))
+    }
+
+    /// The smallest frame work and nesting depth at which `document`'s first frame is accepted.
+    private static func smallestLimits(of document: Data) async throws -> (work: Int?, depth: Int?)
+    {
+      let (engine, frame) = try await NativePlayerEngine.open(
+        data: document, maximumDocumentBytes: document.count)
+      defer { withExtendedLifetime(engine) {} }
+      func accepts(_ limits: () throws -> RemoteComposeNativeExecutionLimits) -> Bool {
+        (try? NativeDocument(frame: frame, timeSeconds: 0, limits: limits())) != nil
+      }
+      return (
+        smallestAcceptedLimit { work in accepts { try .init(maximumFrameWork: work) } },
+        smallestAcceptedLimit { depth in accepts { try .init(maximumNestingDepth: depth) } }
+      )
+    }
+
+    /// Each clip after the background nests one more mask layer: one more unit of frame work and
+    /// one more level of nesting, checked before the view is built.
+    @Test func eachMaskedClipCostsOneWorkUnitAndOneLevel() async throws {
+      let fewer = try await Self.smallestLimits(
+        of: Document.clippedAfterTheBackground(clipCount: Document.fewerClips))
+      let more = try await Self.smallestLimits(
+        of: Document.clippedAfterTheBackground(clipCount: Document.moreClips))
+      let extraMasks = Document.moreClips - Document.fewerClips
+
+      let fewerWork = try #require(fewer.work)
+      let fewerDepth = try #require(fewer.depth)
+      #expect(more.work == fewerWork + extraMasks)
+      #expect(more.depth == fewerDepth + extraMasks)
     }
 
     /// Paddings that cancel out in the insets can still put a large padding outside the size, so

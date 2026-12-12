@@ -10,7 +10,8 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
   public let maximumDocumentBytes: Int
   /// Total number of nodes visited while preparing a frame.
   public let maximumNodeCount: Int
-  /// Maximum node depth, with the document root at depth 1.
+  /// Maximum node depth, with the document root at depth 1; the masks a component nests for its
+  /// clips count below its own depth.
   public let maximumNestingDepth: Int
   /// Total number of drawing commands in a frame.
   public let maximumDrawCommandCount: Int
@@ -25,7 +26,8 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
   /// Largest allowed absolute value for checked coordinates and other geometry values.
   public let maximumCoordinateMagnitude: Double
   /// Work units per frame. Nodes, draw commands, path elements and events each add a base unit.
-  /// Operations may add more units, including for text at each placement.
+  /// Operations may add more units, including for text at each placement and for each layer a
+  /// component's decorations and clips add.
   public let maximumFrameWork: Int
 
   @usableFromInline
@@ -231,6 +233,20 @@ struct NativeFrameBudget: Equatable, Sendable {
         actual: depth, maximum: limits.maximumNestingDepth)
     }
     try validateWork(limits)
+  }
+
+  /// Charges the layers `placement` adds, one unit each, and holds its nested masks, below the
+  /// component at `depth`, to the nesting limit.
+  mutating func recordDecorationLayers(
+    _ placement: NativeModifierDecorations.Placement, depth: Int,
+    limits: RemoteComposeNativeExecutionLimits
+  ) throws {
+    let maskedDepth = depth + placement.maskDepth
+    guard maskedDepth <= limits.maximumNestingDepth else {
+      throw RemoteComposeNativeLimitError.nestingTooDeep(
+        actual: maskedDepth, maximum: limits.maximumNestingDepth)
+    }
+    try recordWork(placement.addedLayerCount, limits: limits)
   }
 
   mutating func recordCommand(

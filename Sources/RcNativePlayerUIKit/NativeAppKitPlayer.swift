@@ -2839,7 +2839,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       Self.makeImageView($0.image, draw: $0.draw, alpha: $0.alpha)
     }
     contentContainer =
-      node.modifierChain.clipFollowsADecoration(paintsBorder: true) ? NativeMacFlippedView() : nil
+      node.keepsContentInMaskedView ? NativeMacFlippedView() : nil
     super.init(frame: .zero)
     semanticElement = node.semanticBehavior.map {
       NativeMacSemanticElement(owner: self, kind: $0.descriptor.elementKind)
@@ -2882,7 +2882,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       semanticElement?.kind == next.semanticBehavior?.descriptor.elementKind,
       (canvas != nil) == !Self.canvasCommands(for: next).isEmpty,
       labels.count == Self.labelTexts(for: next).count,
-      (contentContainer != nil) == next.modifierChain.clipFollowsADecoration(paintsBorder: true)
+      (contentContainer != nil) == next.keepsContentInMaskedView
     else { return false }
     let currentImages = Self.imageItems(for: node, images: images)
     let nextImages = Self.imageItems(for: next, images: images)
@@ -3092,11 +3092,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   private func applyLayerStyle() {
     guard let layer else { return }
-    let border = node.borderWidth > 0 ? node.borderARGB : nil
     // A scroll's or marquee's content is larger than its box by design, so the box clips it.
     let decorations = NativeModifierDecorations(
       background: node.hasBackground ? Self.color(node.backgroundColor).cgColor : nil,
-      border: border.map { Self.color(Int32(bitPattern: $0)).cgColor },
+      border: node.paintedBorderARGB.map { Self.color(Int32(bitPattern: $0)).cgColor },
       borderWidth: CGFloat(node.borderWidth),
       borderCornerRadius: CGFloat(node.borderCornerRadius),
       clipsContentToBox: node.scrollDirection != nil || node.marquee != nil,

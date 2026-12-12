@@ -144,6 +144,8 @@ public enum NativeMacPolicy {
           + node.modifierChain.clips.map { Double($0.cornerRadius) },
         componentID: node.componentID, field: NativeFrameBudget.layoutField,
         limits: executionLimits)
+      try budget.recordDecorationLayers(
+        node.decorationPlacement, depth: depth, limits: executionLimits)
       for command in node.commands {
         try budget.recordCommand(
           pathElementCount: command.path.count, strings: command.typesetStrings,
@@ -165,6 +167,20 @@ public enum NativeMacPolicy {
       pending.append(contentsOf: node.children.map { ($0, depth + 1) })
     }
     return budget
+  }
+}
+extension NativeSwiftNodeSnapshot {
+  /// The border the AppKit view paints: one with a positive width.
+  var paintedBorderARGB: UInt32? { borderWidth > 0 ? borderARGB : nil }
+
+  /// Whether the AppKit view moves its content into a masked view: a clip follows a decoration.
+  var keepsContentInMaskedView: Bool { modifierChain.clipFollowsADecoration(paintsBorder: true) }
+
+  /// Where the AppKit view draws the decorations and clips.
+  var decorationPlacement: NativeModifierDecorations.Placement {
+    NativeModifierDecorations.Placement(
+      chain: modifierChain, hasBackground: backgroundARGB != nil,
+      hasBorder: paintedBorderARGB != nil, inContainer: keepsContentInMaskedView)
   }
 }
 #endif
