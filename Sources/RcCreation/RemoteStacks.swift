@@ -262,6 +262,10 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteStackMemberPlanni
 
   /// Flexible space, at least `minLength` points along the stack, or SwiftUI's default minimum
   /// (8 points) when `nil`.
+  ///
+  /// The native Apple player accounts for the minimum when distributing space. AndroidX View
+  /// applies it after calculating each weight's share, so the stack can overflow on that player
+  /// when the spacer's share is smaller than its minimum.
   public init(minLength: Double?) {
     length = nil
     self.minLength = minLength ?? RemoteLayoutMetrics.spacerMinLength

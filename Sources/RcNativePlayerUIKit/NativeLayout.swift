@@ -90,19 +90,37 @@ enum NativeLinearLayout {
   static func allocateWeighted(
     available: CGFloat,
     naturalSizes: [CGFloat],
-    weights: [CGFloat?]
+    weights: [CGFloat?],
+    minimumSizes: [CGFloat]? = nil
   ) -> [CGFloat] {
     precondition(naturalSizes.count == weights.count)
+    precondition(minimumSizes.map { $0.count == weights.count } ?? true)
     let fixed = zip(naturalSizes, weights).reduce(CGFloat.zero) { partial, item in
       partial + (item.1 == nil ? item.0 : 0)
     }
-    let totalWeight = weights.compactMap { $0 }.reduce(0, +)
+    var totalWeight = weights.compactMap { $0 }.reduce(0, +)
     guard totalWeight > 0 else { return naturalSizes }
     // AndroidX allocates weights from the remaining child space. `spacedBy` is additive and is
     // applied during placement, so it deliberately does not reduce weighted measurements.
-    let remaining = max(available - fixed, 0)
-    return zip(naturalSizes, weights).map { natural, weight in
-      weight.map { remaining * $0 / totalWeight } ?? natural
+    var remaining = max(available - fixed, 0)
+    if let minimumSizes {
+      // Fix the children whose weighted shares would fall below their minimums. After taking
+      // one out, the points available per weight can only decrease. Comparing the greatest
+      // minimum per weight first identifies every child that needs its minimum.
+      let constrained = zip(weights, minimumSizes).compactMap { weight, minimum in
+        weight.flatMap { minimum > 0 ? (weight: $0, minimum: minimum) : nil }
+      }.sorted { $0.minimum / $0.weight > $1.minimum / $1.weight }
+      for child in constrained {
+        guard child.minimum > remaining * child.weight / totalWeight else { break }
+        remaining = max(remaining - child.minimum, 0)
+        totalWeight -= child.weight
+        if totalWeight <= 0 { break }
+      }
+    }
+    return naturalSizes.indices.map { index in
+      guard let weight = weights[index] else { return naturalSizes[index] }
+      let share = totalWeight > 0 ? remaining * weight / totalWeight : 0
+      return max(minimumSizes?[index] ?? 0, share)
     }
   }
 

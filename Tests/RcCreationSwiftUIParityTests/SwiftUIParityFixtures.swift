@@ -141,11 +141,41 @@
       }
     }
 
+    private static var constrainedSpacer: ParityFixture {
+      ParityFixture("hstack-spacer-flex", width: 100, height: 20) {
+        HStack(spacing: 0) {
+          Spacer(minLength: 60)
+          green.swiftUI.frame(height: 10)
+          red.swiftUI.frame(width: 10, height: 10)
+        }
+      } remote: {
+        RemoteHStack(spacing: 0) {
+          RemoteSpacer(minLength: 60)
+          green.remote.frame(height: 10).flexWeight(1)
+          red.remote.frame(width: 10, height: 10)
+        }
+      }
+    }
+
     static let stacks: [ParityFixture] = [
       alignedSwitch(variable: false),
       alignedSwitch(variable: true),
       emptyAlignedSwitch(variable: false),
       emptyAlignedSwitch(variable: true),
+      constrainedSpacer,
+      ParityFixture("vstack-spacer-flex", width: 20, height: 100) {
+        VStack(spacing: 0) {
+          Spacer(minLength: 60)
+          green.swiftUI.frame(width: 10)
+          red.swiftUI.frame(width: 10, height: 10)
+        }
+      } remote: {
+        RemoteVStack(spacing: 0) {
+          RemoteSpacer(minLength: 60)
+          green.remote.frame(width: 10).flexWeight(1)
+          red.remote.frame(width: 10, height: 10)
+        }
+      },
       ParityFixture("vstack-automatic-spacing", width: 80, height: 100) {
         VStack {
           red.swiftUI.frame(width: 40, height: 20)

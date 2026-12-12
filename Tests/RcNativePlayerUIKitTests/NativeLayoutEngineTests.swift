@@ -36,6 +36,51 @@ import Testing
     expectFrame(tree, 4, CGRect(x: 0, y: 125, width: 100, height: 75))
   }
 
+  @Test(arguments: [false, true])
+  func linearWeightsRedistributeAfterEachMinimum(horizontal: Bool) {
+    func weighted(_ id: Int, _ weight: CGFloat, _ minimum: CGFloat, isGone: Bool = false) -> Item {
+      item(.box, id: id) {
+        $0.visibility = isGone ? NativeSwiftVisibility.gone : NativeSwiftVisibility.visible
+        if horizontal {
+          $0.widthType = NativeSwiftDimensionType.weight
+          $0.widthValue = weight
+          $0.minimumWidth = minimum
+          $0.heightType = NativeSwiftDimensionType.exact
+          $0.heightValue = 10
+        } else {
+          $0.heightType = NativeSwiftDimensionType.weight
+          $0.heightValue = weight
+          $0.minimumHeight = minimum
+          $0.widthType = NativeSwiftDimensionType.exact
+          $0.widthValue = 10
+        }
+      }
+    }
+    let fixedChild = horizontal ? fixed(2, width: 20, height: 10) : fixed(2, width: 10, height: 20)
+    let root = item(
+      horizontal ? .row : .column, id: 1,
+      children: [
+        fixedChild, weighted(3, 1, 50), weighted(4, 2, 45),
+        weighted(5, 1, 1000, isGone: true), weighted(6, 1, 0),
+      ])
+    let cases: [(CGFloat, CGFloat, CGFloat)] = [(120, 45, 5), (80, 45, 0), (220, 100, 50)]
+    for (extent, secondLength, lastLength) in cases {
+      let size = horizontal ? CGSize(width: extent, height: 10) : CGSize(width: 10, height: extent)
+      let tree = NativeLayoutEngine().frameTree(root: root, size: size)
+      let placements: [(Int, CGFloat, CGFloat)] = [
+        (3, 20, 50), (4, 70, secondLength), (6, 70 + secondLength, lastLength),
+      ]
+      for (id, offset, length) in placements {
+        let frame =
+          horizontal ? CGRect(x: offset, y: 0, width: length, height: 10)
+          : CGRect(x: 0, y: offset, width: 10, height: length)
+        expectFrame(tree, id, frame)
+      }
+      expectFrame(tree, 5, .zero)
+      #expect(tree.frame(ofComponent: 5)?.isHidden == true)
+    }
+  }
+
   @Test func rowWeightsIgnoreSpacingAndCentreVertically() {
     let root = item(.row, id: 1) {
       $0.spacing = 10
