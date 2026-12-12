@@ -6,6 +6,7 @@ import Foundation
 public struct NativeSwiftTextInputCheckpoint: Sendable {
   let session: ObjectIdentifier
   let state: NativeSwiftDocumentSession
+  let pendingEffects: [NativeSwiftEvent]
 }
 
 // Taps, gestures, events and the document actions they run.
@@ -97,9 +98,11 @@ extension NativeSwiftDocumentSession {
     }
 
     let checkpoint = NativeSwiftTextInputCheckpoint(
-      session: ObjectIdentifier(self), state: detachedCopy())
+      session: ObjectIdentifier(self), state: detachedCopy(), pendingEffects: pendingFrameEffects)
     if !editedText.utf8.elementsEqual((texts[textID] ?? "").utf8) {
+      let producerInputs = document.textProducers[textID].map(textProducerInputs)
       setText(textID, editedText)
+      editedTextProducerInputs[textID] = producerInputs
       hostTextIDs.remove(textID)
       invalidateResolution()
     }
@@ -114,6 +117,7 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     adoptState(of: previous.state)
+    pendingFrameEffects = previous.pendingEffects
   }
 
   /// Effects emitted while resolving the latest frame. Draining prevents layout refinements from
@@ -280,8 +284,8 @@ extension NativeSwiftDocumentSession {
     return events
   }
 
-  /// Text `id` now (`RcPlayerState.currentText`): one with a frame-wide producer (`textProducers`)
-  /// and no written override is recomputed first, as earlier actions may have changed its inputs.
+  /// Text `id` now (`RcPlayerState.currentText`): recomputes a frame-wide producer when earlier
+  /// actions may have changed its inputs. A write can take precedence over its producer.
   private func currentText(_ id: Int) -> String? {
     for operation in textOperationsInDependencyOrder(computing: id) {
       applyTextOperation(operation)
@@ -290,11 +294,12 @@ extension NativeSwiftDocumentSession {
   }
 
   /// The text operation that computes `textID`, preceded by the ones computing each text it reads,
-  /// so each runs after its inputs. A written text has none: the write replaces the computation.
+  /// so each runs after its inputs. An edit keeps its producer until the operands change.
   /// An iterative post-order walk, O(the texts `textID` depends on).
   private func textOperationsInDependencyOrder(computing textID: Int) -> [ParsedTextOperation] {
     func producer(of id: Int) -> ParsedTextOperation? {
-      textOverrides[id] == nil ? document.textProducers[id] : nil
+      if textOverrides[id] != nil, editedTextProducerInputs[id] == nil { return nil }
+      return document.textProducers[id]
     }
     var order: [ParsedTextOperation] = []
     var visited: Set<Int> = []

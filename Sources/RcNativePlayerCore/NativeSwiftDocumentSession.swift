@@ -22,6 +22,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
   /// Written only through `overrideText(textID:text:)`.
   private(set) var textOverrides: [Int: String] = [:]
+  /// Inputs of a text producer when the user last edited its output.
+  var editedTextProducerInputs: [Int: NativeSwiftTextProducerInputs] = [:]
   /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
   private var textIDsWrittenSinceFrameStart: Set<Int> = []
   /// Current float value by id (`RcPlayerState.floats`), written through `storeFloat`/`setInteger`
@@ -234,6 +236,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   func adoptState(of other: NativeSwiftDocumentSession) {
     texts = other.texts
     textOverrides = other.textOverrides
+    editedTextProducerInputs = other.editedTextProducerInputs
     textIDsWrittenSinceFrameStart = other.textIDsWrittenSinceFrameStart
     floats = other.floats
     integers = other.integers
@@ -528,6 +531,7 @@ extension NativeSwiftDocumentSession {
   /// override and gives back the document's text.
   func overrideText(textID: Int, text: String?) {
     textOverrides[textID] = text
+    editedTextProducerInputs.removeValue(forKey: textID)
     writeText(textID: textID, text: text ?? document.texts[textID])
   }
 

@@ -1834,7 +1834,8 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
         height: CGFloat(snapshot.height)))
     textInputs.host = self
     timeline.resume(at: Self.now)
-    try install(snapshot, report: report)
+    try textInputs.validate(events: [], against: report)
+    installValidated(snapshot, report: report, usesMeasurements: false)
     for event in session.takeFrameEffects() { deliver(event) }
     let click = NSClickGestureRecognizer(target: self, action: #selector(handleClickArea(_:)))
     addGestureRecognizer(click)
@@ -1892,7 +1893,8 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
   }
 
   func installEditedText() throws {
-    try resolveAndInstall(timeSeconds: sampleTime(), wallClock: nativeSystemWallClock())
+    try resolveAndInstall(
+      timeSeconds: sampleTime(), wallClock: nativeSystemWallClock(), refineEditGeometry: true)
   }
 
   func reportTextInputError(_ message: String) { onError(message) }
@@ -1949,21 +1951,36 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
   /// actually changes a bound component's size, instead of first installing an unmeasured frame
   /// and then correcting it on every tick and every click.
   private func resolveAndInstall(
-    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, events: [NativeSwiftEvent] = []
+    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, events: [NativeSwiftEvent] = [],
+    refineEditGeometry: Bool = false
   ) throws {
-    let next = try session.snapshot(
-      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: appliedMeasurements)
-    let effects = session.takeFrameEffects()
-    let shown = (timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock)
+    var measurements = appliedMeasurements
+    var usesMeasurements = !measurements.isEmpty
+    var next = try session.snapshot(
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measurements)
+    var effects = session.takeFrameEffects()
+    var report = try validateFrame(next, events: events + effects)
+    var refinement = NativeMacTextEditRefinement(maximumWork: executionLimits.maximumFrameWork)
+    while refineEditGeometry, !next.boundComponents.isEmpty {
+      // Measure away from the live tree until the candidate uses its own geometry.
+      try refinement.prepare(measurements, work: report.budget.work)
+      let measuring = makeComponentView(for: next.root)
+      measuring.frame = bounds
+      measuring.layoutSubtreeIfNeeded()
+      var measured: [Int: NativeSwiftMeasuredSize] = [:]
+      measuring.collectMeasuredSizes(of: next.boundComponents, into: &measured)
+      usesMeasurements = true
+      guard measured != measurements else { break }
+      measurements = measured
+      next = try session.snapshot(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measurements)
+      effects += session.takeFrameEffects()
+      report = try validateFrame(next, events: events + effects)
+    }
+    appliedMeasurements = measurements
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
-    do {
-      try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
-    } catch {
-      // A refinement re-resolves the shown frame's instant, never the refused one's.
-      (snapshotTimeSeconds, snapshotWallClock) = shown
-      throw error
-    }
+    installValidated(next, report: report, usesMeasurements: usesMeasurements)
     for event in effects { deliver(event) }
   }
 
@@ -1991,20 +2008,18 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
     component.scrollTarget(at: point)
   }
 
-  private func install(
-    _ next: NativeSwiftDocumentSnapshot,
-    events: [NativeSwiftEvent] = [],
-    report suppliedReport: NativeMacPolicyReport? = nil,
-    usesMeasurements: Bool = false
-  ) throws {
-    let report: NativeMacPolicyReport
-    if let suppliedReport {
-      report = suppliedReport
-    } else {
-      report = try NativeMacPolicy.evaluate(
-        next, compatibility: compatibility, executionLimits: executionLimits)
-    }
+  private func validateFrame(
+    _ next: NativeSwiftDocumentSnapshot, events: [NativeSwiftEvent]
+  ) throws -> NativeMacPolicyReport {
+    let report = try NativeMacPolicy.evaluate(
+      next, compatibility: compatibility, executionLimits: executionLimits)
     try textInputs.validate(events: events, against: report)
+    return report
+  }
+
+  private func installValidated(
+    _ next: NativeSwiftDocumentSnapshot, report: NativeMacPolicyReport, usesMeasurements: Bool
+  ) {
     let outgoing = component
     let changedStateLayoutIDs = changedStateLayouts(
       from: snapshot.root, to: next.root)
@@ -2031,13 +2046,7 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
     let presentationAlpha = refreshingTransition.flatMap { transition in
       outgoing?.component(withID: transition.stateLayoutID)?.layer?.presentation()?.opacity
     }
-    component = NativeMacComponentView(
-      node: snapshot.root, images: images, fontNames: fonts.namesByID,
-      conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets
-    ) {
-      [weak self] componentID, gesture, sample in
-      self?.gesture(gesture, componentID: componentID, sample: sample)
-    }
+    component = makeComponentView(for: snapshot.root)
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
     if let changedStateLayoutID = changedStateLayoutIDs.first, let outgoing {
@@ -2071,6 +2080,16 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
       outgoing?.removeFromSuperview()
     }
     finishInstall()
+  }
+
+  private func makeComponentView(for root: NativeMacNode) -> NativeMacComponentView {
+    NativeMacComponentView(
+      node: root, images: images, fontNames: fonts.namesByID,
+      conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets
+    ) {
+      [weak self] componentID, gesture, sample in
+      self?.gesture(gesture, componentID: componentID, sample: sample)
+    }
   }
 
   private func finishInstall() {
@@ -2158,7 +2177,7 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     if window == nil {
-      textInputs.end()
+      textInputs.close(.editorUnavailable)
       pauseTimeline()
       soundPlayer.stopAll()
     } else if NSApplication.shared.isActive {
@@ -2188,11 +2207,11 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
     isRefiningBoundGeometry = true
     defer { isRefiningBoundGeometry = false }
     do {
-      try install(
-        session.snapshot(
-          timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
-          measuredComponents: measured),
-        usesMeasurements: true)
+      let refined = try session.snapshot(
+        timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
+        measuredComponents: measured)
+      let report = try validateFrame(refined, events: [])
+      installValidated(refined, report: report, usesMeasurements: true)
     } catch {
       onError("Native geometry refinement failed: \(error.localizedDescription)")
     }

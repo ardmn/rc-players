@@ -135,7 +135,7 @@ enum NativeSwiftDocumentDecoder {
     }
 
     var texts: [Int: String] = [:]
-    var textInputNodes: [(node: ParsedNode, offset: Int)] = []
+    var textInputTextIDs: [Int: Int] = [:]
     var floats: [Int: Float] = [:]
     var colors: [Int: UInt32] = [:]
     var integers: [Int: Int] = [:]
@@ -2164,11 +2164,14 @@ enum NativeSwiftDocumentDecoder {
         let node = ParsedNode(kind: .box, componentID: try input.int("text input component id"))
         node.componentKind = NativeSwiftNodeSnapshot.textInputComponentKind
         node.animationID = try input.int("text input animation id")
-        node.textInputID = try input.int("text input data id")
+        let textID = try input.int("text input data id")
+        node.textInputID = textID
         node.textInputActionKeyIsDone = try readPlainSingleLineTextInputAttributes(
           &input, opcode: opcode, offset: opcodeOffset)
         try begin(node)
-        textInputNodes.append((node, opcodeOffset))
+        if textInputTextIDs[node.componentID] == nil {
+          textInputTextIDs[node.componentID] = textID
+        }
       case NativeSwiftWireOpcode.layoutRow:  // Row
         let node = ParsedNode(kind: .row, componentID: try input.int("row component id"))
         node.componentKind = "RowLayout"
@@ -3252,8 +3255,8 @@ enum NativeSwiftDocumentDecoder {
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      root: root, nodes: nodes, textInputTextIDs: textInputTextIDs(of: textInputNodes),
-      texts: texts, floats: floats,
+      root: root, nodes: nodes, textInputTextIDs: textInputTextIDs, texts: texts,
+      floats: floats,
       colors: colors, integers: integers, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,
       namedVariables: namedVariables, expressions: expressions,

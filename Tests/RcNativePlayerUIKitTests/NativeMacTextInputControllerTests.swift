@@ -63,7 +63,7 @@
       host.textInputs.begin(input)
       let label = try #require(input.component(withID: Document.fieldLabelID)?.textInputLabel)
 
-      host.textInputs.end()
+      host.textInputs.close(.editorUnavailable)
 
       #expect(!host.textInputs.isEditing)
       #expect(host.textInputs.field(of: input) == nil)
