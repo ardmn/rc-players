@@ -83,7 +83,12 @@ extension NativeSwiftDocumentSession {
         wroteData = true
       }
       // Re-derive dependent values so the condition reads them.
-      if wroteData { try reapplyResolutionSteps() }
+      if wroteData {
+        try changingOutsideAFrame {
+          try reapplyResolutionSteps()
+          return .acceptedFrame
+        }
+      }
       if let condition = handler.condition {
         let result = try NativeSwiftFloatExpression.evaluate(
           condition, values: liveState.walk.tables.floats,

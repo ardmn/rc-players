@@ -75,7 +75,7 @@ extension NativeSwiftDocumentSession {
     liveState.frameTimeSeconds = timeSeconds
     liveState.frameWallClock = wallClock
     // Only a resolution that finished counts for `resolveUnlessResolved`.
-    history.freshness.beginResolution()
+    history.beginResolution()
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     if !document.componentValuesRetargetAnAnimation {
       storeMeasuredSizes(measuredComponents)
@@ -84,7 +84,7 @@ extension NativeSwiftDocumentSession {
     let effects = try walkFrame(from: start, measuredComponents: measuredComponents, kind: kind)
     liveState.lastWalkMovedAValue = walkMovedAValue(from: start)
     if kind.resolvesAnimatedValues {
-      history.freshness.finishResolution(at: timeSeconds)
+      history.finishResolution(at: timeSeconds)
     }
     return ResolvedFrame(start: start, runActionEffects: effects)
   }

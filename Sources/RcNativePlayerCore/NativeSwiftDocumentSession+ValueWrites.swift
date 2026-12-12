@@ -423,30 +423,6 @@ extension NativeSwiftDocumentSession {
     } != .nothing
   }
 
-  /// What a change outside any frame leaves stale.
-  enum Staleness {
-    /// Nothing a frame reads changed.
-    case nothing
-    /// What a frame reads changed, so the accepted frame is stale.
-    case acceptedFrame
-    /// What a walk reads changed, so the last resolution is stale too.
-    case acceptedFrameAndResolution
-  }
-
-  /// The one way to change what frames read outside any frame (a host write, a particle query, a
-  /// probe or conformance walk): runs `change` and marks stale what its result says. A throw marks
-  /// nothing, as `change` rolls itself back.
-  @discardableResult
-  func changingOutsideAFrame(_ change: () throws -> Staleness) rethrows -> Staleness {
-    let staleness = try change()
-    switch staleness {
-    case .nothing: break
-    case .acceptedFrame: history.freshness.invalidate(includingTheResolution: false)
-    case .acceptedFrameAndResolution: history.freshness.invalidate(includingTheResolution: true)
-    }
-    return staleness
-  }
-
   /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted
   /// frame's instant; nil for a new frame.
   func repeatStart(at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?) -> FrameState? {

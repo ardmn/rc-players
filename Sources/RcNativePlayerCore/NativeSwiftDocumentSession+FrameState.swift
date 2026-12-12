@@ -2,6 +2,27 @@ import Foundation
 
 /// A frame's state: the frame a host shows, what a walk reads and writes, and its `RUN_ACTION` state.
 extension NativeSwiftDocumentSession {
+  /// What a change outside any frame leaves stale.
+  enum Staleness {
+    /// Nothing a frame reads changed.
+    case nothing
+    /// What a frame reads changed, so the accepted frame is stale.
+    case acceptedFrame
+    /// What a walk reads changed, so the last resolution is stale too.
+    case acceptedFrameAndResolution
+  }
+
+  /// The one way to change what frames read outside any frame (a host write, an event's walk, a
+  /// particle query, a probe or conformance walk): runs `change` and marks stale what its result
+  /// says. A throw marks nothing: every `change` but an event's walk rolls itself back, and that
+  /// walk keeps the values its steps wrote. Only this file can mark staleness.
+  @discardableResult
+  func changingOutsideAFrame(_ change: () throws -> Staleness) rethrows -> Staleness {
+    let staleness = try change()
+    history.invalidate(staleness)
+    return staleness
+  }
+
   /// The frame a host shows: the state it started from, its instant and its snapshot.
   /// Built from a frame that resolved and published once its snapshot succeeded. A class: a reused
   /// snapshot and every paint read it without copying its state.
@@ -88,11 +109,27 @@ extension NativeSwiftDocumentSession {
     /// `frame`'s start with the writes logged before the log last grew past its limit; nil until
     /// then.
     private var flushedStart: FrameState?
-    /// Whether `frame` and the last resolution are still current; `publish` makes `frame` current.
-    var freshness = FrameFreshness()
+    /// Whether `frame` and the last resolution are still current; `publish` makes `frame` current
+    /// and only `changingOutsideAFrame` makes it stale.
+    private(set) var freshness = FrameFreshness()
 
     /// Whether anything a frame reads changed since `frame`.
     var changed: Bool { freshness.changedSinceTheAcceptedFrame }
+
+    /// Marks stale what a change outside any frame left stale.
+    fileprivate mutating func invalidate(_ staleness: Staleness) {
+      freshness.invalidate(staleness)
+    }
+
+    /// Marks a resolution as running; only a finished one counts for `resolveUnlessResolved`.
+    mutating func beginResolution() {
+      freshness.beginResolution()
+    }
+
+    /// Marks the resolution at `timeSeconds` as finished.
+    mutating func finishResolution(at timeSeconds: TimeInterval) {
+      freshness.finishResolution(at: timeSeconds)
+    }
 
     /// Logs a host's write for a repeat of the accepted instant to replay: repeats are rare, writes
     /// are not. Past `logLimit` writes, `apply` folds the log into a start of its own once.
@@ -147,11 +184,13 @@ extension NativeSwiftDocumentSession {
     /// a change a walk reads makes it stale.
     private(set) var resolvedTime: TimeInterval?
 
-    /// Records a change outside any frame to what frames read; `includingTheResolution` when a
-    /// walk reads it too.
-    mutating func invalidate(includingTheResolution: Bool) {
-      changedSinceTheAcceptedFrame = true
-      if includingTheResolution { resolvedTime = nil }
+    /// Records what a change outside any frame left stale.
+    fileprivate mutating func invalidate(_ staleness: Staleness) {
+      switch staleness {
+      case .nothing: break
+      case .acceptedFrame: changedSinceTheAcceptedFrame = true
+      case .acceptedFrameAndResolution: (changedSinceTheAcceptedFrame, resolvedTime) = (true, nil)
+      }
     }
 
     mutating func beginResolution() {
@@ -162,7 +201,7 @@ extension NativeSwiftDocumentSession {
       resolvedTime = timeSeconds
     }
 
-    mutating func acceptFrame() {
+    fileprivate mutating func acceptFrame() {
       changedSinceTheAcceptedFrame = false
     }
   }
