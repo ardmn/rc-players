@@ -152,7 +152,7 @@ var targets: [Target] = [
   // bytes it writes, by the native player. Apple-only: its sources compile empty elsewhere.
   .testTarget(
     name: "RcCreationSwiftUIParityTests",
-    dependencies: ["RcCreation", "RcNativePlayerUIKit"]
+    dependencies: ["RcCreation", "RcNativePlayerUIKit"]  // lint-ok: SwiftPM names targets by string
   ),
   .testTarget(
     name: "RcNativePlayerUIKitTests",

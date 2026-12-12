@@ -54,16 +54,16 @@ COVERAGE_TOLERANCE = 0.05
 
 REFERENCE_LANE = "apple-swiftui-ios"
 MACOS_REFERENCE_LANE = "apple-swiftui-macos"
-VIEW_LANE, CMP_JVM_LANE = "view", "cmp-jvm"
+VIEW_LANE, CMP_JVM_LANE = "view", "cmp-jvm"  # lint-ok: this script's lane directory
 LANES = [MACOS_REFERENCE_LANE, "native-uikit", "native-appkit", VIEW_LANE, CMP_JVM_LANE]
 # Where the tests write each fixture's bytes and its manifest entry.
 INPUT = "input"
-MANIFEST = "manifest.json"
+MANIFEST = "manifest.json"  # lint-ok: the Kotlin harnesses read it; a drift fails the run
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 IHDR_LAYOUT = ">IIBBBBB"
 HEADER_CHUNK, DATA_CHUNK, END_CHUNK = b"IHDR", b"IDAT", b"IEND"
 # The variables the Swift parity tests read: native-only package mode and the capture directory.
-NATIVE_ONLY = "RC_COMPOSE_PLAYER_NATIVE_ONLY"
+NATIVE_ONLY = "RC_COMPOSE_PLAYER_NATIVE_ONLY"  # lint-ok: Package.swift reads it
 PARITY_OUTPUT = "RC_SWIFTUI_PARITY_OUTPUT"
 # The manifest entry fields the Swift parity tests write per fixture: pixel size and pixels per point.
 ID, WIDTH, HEIGHT, DENSITY = "id", "width", "height", "density"
@@ -232,7 +232,7 @@ def manifest(directory: Path) -> list[dict]:
     path = directory / INPUT / MANIFEST
     # Sorted so the manifest and every report list the fixtures in one stable order: n log n over
     # a dozen fixtures.
-    sidecars = sorted(p for p in (directory / INPUT).glob("*.json") if p.name != MANIFEST)
+    sidecars = sorted(p for p in (directory / INPUT).glob("*.json") if p.name != MANIFEST)  # lint-ok: see above
     entries = [json.loads(p.read_text()) for p in sidecars]
     path.write_text(json.dumps(entries, indent=1))
     return entries
@@ -323,7 +323,7 @@ def run(output: Path, simulator: str | None) -> int:
     native = {NATIVE_ONLY: "1", PARITY_OUTPUT: str(output)}
     ok = run_step(
         "macOS: author fixtures, SwiftUI and AppKit",
-        ["swift", TEST, "--filter", "SwiftUILayoutParityTests"],
+        ["swift", TEST, "--filter", "SwiftUILayoutParityTests"],  # lint-ok: swift's own flag
         native,
     )
     if simulator:
@@ -443,5 +443,5 @@ def main() -> int:
     return 0 if all(outcome == "ok" for row in results.values() for outcome in row.values()) else 1
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # lint-ok: Python's entry-point idiom
     sys.exit(main())

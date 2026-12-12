@@ -497,7 +497,7 @@
         stack.description, width: isHorizontal ? along : across,
         height: isHorizontal ? across : along
       ) {
-        if #available(iOS 16, macOS 13, *) {
+        if #available(iOS 16, macOS 13, *) {  // lint-ok: OS versions
           SwiftUIStackInLength(stack: stack, length: length)
         }
       } remote: {
