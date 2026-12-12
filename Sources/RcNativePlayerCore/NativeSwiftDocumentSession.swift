@@ -435,7 +435,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformanceConditionalTraces: document.conditionalTraces,
       hostStrings: hostTextIDs.compactMap { texts[$0] },
       // A missing text reads as empty, as AndroidX `TextInputSession.getText` reads it.
-      textInputTextStorage: document.textInputTextIDs.mapValues { texts[$0] ?? "" })
+      textInputTexts: document.textInputTextIDs.mapValues { texts[$0] ?? "" })
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
       staticSnapshotCache = StaticSnapshotCache(
         measuredComponents: measuredComponents, snapshot: snapshot)

@@ -362,8 +362,7 @@ public struct NativeSwiftDocumentSnapshot: Sendable {
   public let hostStrings: [String]
 
   /// Each text input's text in this frame, by input component: what a host's editor shows.
-  @_spi(RemoteComposeController) public var textInputTexts: [Int: String] { textInputTextStorage }
-  let textInputTextStorage: [Int: String]
+  @_spi(RemoteComposeController) public let textInputTexts: [Int: String]
 
   /// The wake a host should schedule: the document's own request, or the once-a-second refresh a
   /// document reading a discrete wall-clock field needs, whichever comes first.
