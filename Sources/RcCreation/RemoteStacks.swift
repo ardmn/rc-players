@@ -70,6 +70,7 @@ public enum RemoteHorizontalDistribution: Hashable, Sendable {
     case .spaceEvenly: RowLayout.spaceEvenly
     }
   }
+
 }
 
 /// How a vertical stack places its children along its height when they leave space over.
@@ -92,6 +93,7 @@ public enum RemoteVerticalDistribution: Hashable, Sendable {
     case .spaceEvenly: ColumnLayout.spaceEvenly
     }
   }
+
 }
 
 /// Children side by side, as SwiftUI's `HStack` (a Compose `Row`).
@@ -103,7 +105,7 @@ public enum RemoteVerticalDistribution: Hashable, Sendable {
 /// }
 /// ```
 public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimitive,
-  RemoteSpacingReporting
+  RemoteStackMemberPlanning
 {
   public typealias Body = Never
 
@@ -128,37 +130,30 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     self.content = content()
   }
 
-  func memberLayout(along axis: RemoteStackAxis, in environment: RemoteEnvironmentValues)
-    -> RemoteMemberLayout
+  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
+    -> [RemoteStackMember]
   {
-    stackLayout(
-      members: stackMembers(content, in: environment), stackAxis: .horizontal, along: axis,
-      in: environment)
+    let members = stackPlan(content, along: .horizontal, in: environment)
+    return [
+      RemoteStackMember(
+        content: planned(members), members: members, overlap: axis != .horizontal)
+    ]
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    let componentID = writer.newComponentID()
-    let environment = writer.environment
-    let members = stackMembers(content, in: environment)
-    let layouts = members.map { member in
-      RcCreation.memberLayout(of: member, along: .horizontal, in: environment)
-    }
-    let gaps = RemoteStackGapLayout(
-      gaps: try stackGaps(layouts: layouts, explicit: spacing, axis: .horizontal),
-      hasFlexibleMember: layouts.contains(where: \.isFlexible))
-    let layout = RowLayout(
-      componentId: componentID, animationId: IdEncoding.noId,
-      horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
-      spacedBy: try writer.pixels(gaps.spacedBy))
-    try writer.writeLayout(
-      .rowLayout(layout), kind: .horizontalStack,
-      content: gaps.children(members: members, axis: .horizontal))
+    try planned(stackPlan(content, along: .horizontal, in: writer.environment)).write(to: writer)
+  }
+
+  private func planned(_ members: [RemoteStackMember]) -> RemotePlannedStack {
+    RemotePlannedStack(
+      axis: .horizontal, positioning: (distribution.wire, alignment.wire), spacing: spacing,
+      members: members)
   }
 }
 
 /// Children one above another, as SwiftUI's `VStack` (a Compose `Column`).
 public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimitive,
-  RemoteSpacingReporting
+  RemoteStackMemberPlanning
 {
   public typealias Body = Never
 
@@ -184,37 +179,29 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     self.content = content()
   }
 
-  func memberLayout(along axis: RemoteStackAxis, in environment: RemoteEnvironmentValues)
-    -> RemoteMemberLayout
+  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
+    -> [RemoteStackMember]
   {
-    stackLayout(
-      members: stackMembers(content, in: environment), stackAxis: .vertical, along: axis,
-      in: environment)
+    let members = stackPlan(content, along: .vertical, in: environment)
+    return [
+      RemoteStackMember(content: planned(members), members: members, overlap: axis != .vertical)
+    ]
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    let componentID = writer.newComponentID()
-    let environment = writer.environment
-    let members = stackMembers(content, in: environment)
-    let layouts = members.map { member in
-      RcCreation.memberLayout(of: member, along: .vertical, in: environment)
-    }
-    let gaps = RemoteStackGapLayout(
-      gaps: try stackGaps(layouts: layouts, explicit: spacing, axis: .vertical),
-      hasFlexibleMember: layouts.contains(where: \.isFlexible))
-    let layout = ColumnLayout(
-      componentId: componentID, animationId: IdEncoding.noId,
-      horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
-      spacedBy: try writer.pixels(gaps.spacedBy))
-    try writer.writeLayout(
-      .columnLayout(layout), kind: .verticalStack,
-      content: gaps.children(members: members, axis: .vertical))
+    try planned(stackPlan(content, along: .vertical, in: writer.environment)).write(to: writer)
+  }
+
+  private func planned(_ members: [RemoteStackMember]) -> RemotePlannedStack {
+    RemotePlannedStack(
+      axis: .vertical, positioning: (alignment.wire, distribution.wire), spacing: spacing,
+      members: members)
   }
 }
 
 /// Children on top of each other, later ones in front, as SwiftUI's `ZStack` (a Compose `Box`).
 public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive,
-  RemoteSpacingReporting
+  RemoteStackMemberPlanning
 {
   public typealias Body = Never
 
@@ -229,25 +216,29 @@ public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive,
   }
 
   /// Its members overlap, so all of them face every neighbour.
-  func memberLayout(along axis: RemoteStackAxis, in environment: RemoteEnvironmentValues)
-    -> RemoteMemberLayout
+  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
+    -> [RemoteStackMember]
   {
-    overlappingLayout(members: stackMembers(content, in: environment), along: axis, in: environment)
+    let members = stackPlan(content, along: axis, in: environment)
+    return [RemoteStackMember(content: planned(members), members: members, overlap: true)]
   }
 
+  /// The axis only decides how nested stacks space as members along it, which an overlapping
+  /// layout does not use.
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    let componentID = writer.newComponentID()
-    let layout = BoxLayout(
-      componentId: componentID, animationId: IdEncoding.noId,
-      horizontalPositioning: alignment.horizontal.wire,
-      verticalPositioning: alignment.vertical.wire)
-    try writer.writeLayout(.boxLayout(layout), kind: .zStack, content: content)
+    try planned(stackPlan(content, along: .vertical, in: writer.environment)).write(to: writer)
+  }
+
+  private func planned(_ members: [RemoteStackMember]) -> RemotePlannedStack {
+    RemotePlannedStack(
+      axis: nil, positioning: (alignment.horizontal.wire, alignment.vertical.wire),
+      spacing: nil, members: members)
   }
 }
 
 /// Space, as SwiftUI's `Spacer`: in a stack it shares the leftover space, or with `length:` is a
 /// fixed gap; the stack's automatic spacing leaves no gap beside it.
-public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteSpacingReporting {
+public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteStackMemberPlanning {
   public typealias Body = Never
 
   let length: RemoteFloat?
@@ -270,10 +261,10 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteSpacingReporting 
   }
 
   /// A flexible spacer shares a stack's leftover space, as a flex-weighted child does.
-  func memberLayout(along axis: RemoteStackAxis, in environment: RemoteEnvironmentValues)
-    -> RemoteMemberLayout
+  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
+    -> [RemoteStackMember]
   {
-    RemoteMemberLayout(isFlexible: length == nil, spacing: .spacer)
+    [RemoteStackMember(content: self, isFlexible: length == nil, edge: .spacer)]
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {

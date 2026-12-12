@@ -233,7 +233,7 @@ enum RemoteModifierElement: Sendable {
 /// A concrete type rather than `some RemoteView`, so a modified view's type can be inferred
 /// inside a `for` loop in a builder.
 public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrimitive,
-  RemoteContentWrapping, RemoteSpacingReporting
+  RemoteContentWrapping, RemoteStackMemberWrapping
 {
   public typealias Body = Never
 
@@ -270,13 +270,12 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
 
   /// Padding gives the view SwiftUI's standard spacing, whatever its content asked for; any other
   /// modifier keeps the content's.
-  func memberLayout(along axis: RemoteStackAxis, in environment: RemoteEnvironmentValues)
-    -> RemoteMemberLayout
-  {
-    let layout = wrappedLayout(of: content, along: axis, in: environment)
-    guard case .padding = modifier else { return layout }
+  func stackMember(wrapping member: RemoteStackMember) -> RemoteStackMember {
+    guard case .padding = modifier else { return member }
 
-    return RemoteMemberLayout(isFlexible: layout.isFlexible, spacing: .standard)
+    return RemoteStackMember(
+      content: member.content, isFlexible: member.isFlexible, leading: .standard,
+      trailing: .standard, visibleIf: member.visibleIf)
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
@@ -307,9 +306,8 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
 /// A view a stack shares its leftover space with: what ``RemoteView/flexWeight(_:)`` makes. It is
 /// stack content, not a view, so only a stack's builder accepts it.
 public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent, RemotePrimitive,
-  RemoteFlexWeightReporting, RemoteContentWrapping
+  RemoteContentWrapping, RemoteStackMemberWrapping
 {
-  package var containsFlexWeight: Bool { true }
   package var wrappedContent: any RemoteStackContent { content }
 
   let content: Content
@@ -319,6 +317,12 @@ public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent
     views.map { view in
       RemoteFlexWeightedContent<AnyRemoteView>(content: AnyRemoteView(view), weight: weight)
     }
+  }
+
+  func stackMember(wrapping member: RemoteStackMember) -> RemoteStackMember {
+    RemoteStackMember(
+      content: member.content, isFlexible: true, leading: member.leading,
+      trailing: member.trailing, visibleIf: member.visibleIf)
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {

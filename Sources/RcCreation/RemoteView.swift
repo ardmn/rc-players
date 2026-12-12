@@ -52,12 +52,6 @@ package protocol RemotePrimitive: RemoteStackContent {
   func write(to writer: RemoteWriter) throws(RemoteEncodingError)
 }
 
-/// A stack member that can tell whether it shares the stack's leftover space: `flexWeight` is
-/// stack content, so it is only ever a stack's direct member.
-package protocol RemoteFlexWeightReporting {
-  var containsFlexWeight: Bool { get }
-}
-
 /// A wrapper that writes its content with something added (a modifier, an environment value):
 /// what the stacks look through to find a spacer.
 package protocol RemoteContentWrapping {

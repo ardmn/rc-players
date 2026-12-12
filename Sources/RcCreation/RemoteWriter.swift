@@ -597,7 +597,7 @@ package final class RemoteWriter {
     }
   }
 
-  private func writeBox() throws(RemoteEncodingError) {
+  func writeBox() throws(RemoteEncodingError) {
     let layout = BoxLayout(
       componentId: newComponentID(), animationId: IdEncoding.noId,
       horizontalPositioning: BoxLayout.start, verticalPositioning: BoxLayout.top)
