@@ -2,6 +2,7 @@
   import AppKit
   import Testing
 
+  @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
   @MainActor @Suite(.serialized) struct NativeAppKitTextInputAdmissionTests {
@@ -44,6 +45,36 @@
       #expect(mirror.stringValue == Self.composedText)
       try host.click(mirror)
       #expect(host.actionMetadata == [Self.composedText])
+    }
+
+    @Test(arguments: [false, true])
+    func aMergedAccessibilityPressOpensTheTopmostInputBeforeTheAncestorTap(
+      hasSecondField: Bool
+    ) throws {
+      let ancestorTap = 65
+      let document = EditableTextDocument.data(
+        .init(
+          hasSecondField: hasSecondField,
+          columnSemanticsMode: NativeSwiftAccessibilityMode.merge, columnClickAction: ancestorTap))
+      let host = try AppKitTextInputHost(document)
+      let elements = host.accessibilityElements.compactMap { $0 as? NSAccessibilityElement }
+      let merged = try #require(
+        elements.first {
+          $0.accessibilityLabel()?.contains(EditableTextDocument.fieldDescription) == true
+        })
+      #expect(!elements.contains { $0.accessibilityRole() == .textField })
+      try #require(merged.accessibilityPerformPress())
+      host.finishEvent()
+
+      let field = try #require(host.activeField)
+      let expected =
+        hasSecondField
+        ? EditableTextDocument.secondFieldInitialText : EditableTextDocument.initialText
+      #expect(field.stringValue == expected)
+      #expect(host.accessibilityElements.contains { $0 as AnyObject === field })
+      #expect(merged.accessibilityPerformPress())
+      #expect(host.activeField === field)
+      #expect(host.actions.isEmpty)
     }
 
     @Test func anEditOfAComputedSeedStaysInTheLiveField() throws {

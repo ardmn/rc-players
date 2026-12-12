@@ -440,6 +440,30 @@
       receivesTextInput && !node.supportedGestures.contains(.tap)
     }
 
+    /// The editor reached by activating a semantic ancestor at AndroidX's sentinel coordinates.
+    var mergedEditorTarget: NativeMacComponentView? {
+      guard textInputs?.acceptsTextInput == true, let target = firstUnconditionalClickTarget,
+        target.opensTextEditor
+      else { return nil }
+      return target
+    }
+
+    /// A merged press was refused or handled when its target is an input, else it can fall back to
+    /// the semantic element's tap.
+    func activateMergedEditor() -> Bool? {
+      guard let target = mergedEditorTarget else { return nil }
+      return target.textInputs?.field(of: target) != nil || target.openTextEditor()
+    }
+
+    /// AndroidX offers the click to visible children last to first before the component itself.
+    private var firstUnconditionalClickTarget: NativeMacComponentView? {
+      guard isShown else { return nil }
+      for child in componentChildren.reversed() {
+        if let target = child.firstUnconditionalClickTarget { return target }
+      }
+      return opensTextEditor || node.supportedGestures.contains(.tap) ? self : nil
+    }
+
     /// Whether this input can open an editor and has none open: AppKit's key-view loop and VoiceOver
     /// reach it as a text field, and focusing it opens the editor, as an NSTextField does.
     private var isIdleTextInput: Bool {

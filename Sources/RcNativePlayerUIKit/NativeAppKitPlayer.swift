@@ -1961,10 +1961,20 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
     var effects = session.takeFrameEffects()
     var report = try validateFrame(next, events: events + effects)
     var refinement = NativeTextEditRefinement(maximumWork: executionLimits.maximumFrameWork)
+    var preview: NativeMacComponentView?
     while refineEditGeometry, !next.boundComponents.isEmpty {
       // Measure away from the live tree until the candidate uses its own geometry.
       try refinement.prepare(measurements, work: report.budget.work)
-      let measuring = makeComponentView(for: next.root)
+      let measuring: NativeMacComponentView
+      if let preview, preview.canUpdate(with: next.root, images: images) {
+        preview.update(
+          node: next.root, images: images, fontNames: fonts.namesByID,
+          conformanceFontName: conformanceFontName)
+        measuring = preview
+      } else {
+        measuring = makeComponentView(for: next.root)
+        preview = measuring
+      }
       measuring.frame = bounds
       measuring.layoutSubtreeIfNeeded()
       var measured: [Int: NativeSwiftMeasuredSize] = [:]
@@ -2609,8 +2619,7 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
   let kind: NativeAccessibilityElementKind
   /// Dispatches the node's tap; nil when it has none or is disabled.
   var action: (() -> Void)?
-  /// Whether the document lists this element; mirrors `isAccessibilityElement()`.
-  var isPublished = false
+  var hidesDescendants = false
   private weak var owner: NativeMacComponentView?
 
   init(owner: NativeMacComponentView, kind: NativeAccessibilityElementKind) {
@@ -2629,7 +2638,19 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
     return MainActor.assumeIsolated { owner?.semanticScreenFrame ?? .zero }
   }
 
+  override func isAccessibilityElement() -> Bool {
+    if super.isAccessibilityElement() { return true }
+    guard hidesDescendants else { return false }
+    let owner = self.owner
+    return MainActor.assumeIsolated { owner?.mergedEditorTarget != nil }
+  }
+
   override func accessibilityPerformPress() -> Bool {
+    if hidesDescendants {
+      let owner = self.owner
+      let handled = MainActor.assumeIsolated { owner?.activateMergedEditor() }
+      if let handled { return handled }
+    }
     guard let action else { return false }
     action()
     return true
@@ -3212,15 +3233,13 @@ final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // than filtered out by the modifier the box deliberately ignored.
     guard !isHidden, alphaValue > nativeMinimumVisibleAlpha else { return [] }
     if let textInputOrder { return textInputOrder }
+    let owner: [Any] = semanticElement.flatMap { $0.isAccessibilityElement() ? [$0] : nil } ?? []
+    if semanticElement?.hidesDescendants == true { return owner }
     let descendants = componentChildren.flatMap { $0.accessibilityOrder }
     let local: [Any] =
       labels.filter { !$0.isHidden && $0.isAccessibilityElement() }.map { $0 as Any }
       + imageViews.filter { $0.isAccessibilityElement() }.map { $0 as Any }
-    guard let semanticElement, let behavior = semanticBehavior else {
-      return local + descendants
-    }
-    let owner: [Any] = semanticElement.isPublished ? [semanticElement] : []
-    return behavior.descriptor.hidesDescendants ? owner : owner + local + descendants
+    return owner + local + descendants
   }
 
   /// The area this component's semantic element announces, in screen coordinates: its bounds, or
@@ -3265,9 +3284,9 @@ final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     } else {
       semanticElement.action = nil
     }
-    semanticElement.isPublished = NativeAppKitAccessibility.publishes(
-      descriptor, label: label, activates: behavior.activatesTap)
-    semanticElement.setAccessibilityElement(semanticElement.isPublished)
+    semanticElement.hidesDescendants = descriptor.hidesDescendants
+    semanticElement.setAccessibilityElement(
+      NativeAppKitAccessibility.publishes(descriptor, label: label, activates: behavior.activatesTap))
     semanticElement.setAccessibilityRole(NativeAppKitAccessibility.role(for: descriptor))
     semanticElement.setAccessibilitySubrole(
       NativeAppKitAccessibility.subrole(for: descriptor.elementKind))
