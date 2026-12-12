@@ -248,10 +248,8 @@ enum FrameBoundaryMatrix {
       kind == .newFrameAtTheAcceptedInstant && state.readsTheWallClock
     }
 
-    /// Whether the call changes what a frame reads, so the next request is a new frame even at
-    /// the accepted instant (Clarification of (f)): a write that leaves a register other than the
-    /// frame did, or a query that keeps its values. Clearing the never-written host float leaves
-    /// it as the frame did: no change (frame-model design, change = content over touched ids).
+    /// Whether the next request is a new frame even at the accepted instant: the call leaves state
+    /// other than the frame did (frame-model design, change = content over touched ids).
     var changesWhatAFrameReads: Bool {
       switch kind {
       case .hostWrite: self != .clearHostFloat

@@ -21,7 +21,7 @@ struct FrameFuzzRecipe: Hashable, Sendable, CustomStringConvertible {
     case literal(Float)
     case value(Int)
 
-    var word: FloatWord {
+    var floatWord: FloatWord {
       switch self {
       case .literal(let number): .literal(number)
       case .value(let valueID): .variable(valueID)
@@ -144,11 +144,11 @@ extension FrameFuzzRecipe {
   /// The ids a step may read: the measured width, every step (earlier or later), and the
   /// registers the recipe declares.
   func readableIDs(stepCount: Int) -> [Int] {
-    var ids = [Spec.widthID, IDs.hostFloatID]
-    ids += (0..<stepCount).map { IDs.firstStepID + $0 }
-    if counter { ids.append(IDs.counterID) }
-    if timeAnimated { ids.append(IDs.timeAnimatedID) }
-    return ids
+    var readable = [Spec.widthID, IDs.hostFloatID]
+    readable += (0..<stepCount).map { IDs.firstStepID + $0 }
+    if counter { readable.append(IDs.counterID) }
+    if timeAnimated { readable.append(IDs.timeAnimatedID) }
+    return readable
   }
 
   /// The effects every new frame plays, in wire order: the counter's sound, then each sound of
@@ -172,7 +172,7 @@ extension FrameFuzzRecipe {
     return sizes
   }
 
-  var data: Data {
+  var documentData: Data {
     ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
       declareValues(document)
       for (index, step) in steps.enumerated() where !step.inCanvas {
@@ -226,7 +226,7 @@ extension FrameFuzzRecipe {
 
   private func write(_ step: Step, at valueID: Int, into writer: Writer) {
     writer.floatExpression(
-      valueID, [step.left.word, step.right.word, .operation(step.operation)])
+      valueID, [step.left.floatWord, step.right.floatWord, .operation(step.operation)])
   }
 
   private func declareValues(_ document: Writer) {

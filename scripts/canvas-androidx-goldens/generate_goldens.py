@@ -93,6 +93,25 @@ def build_probe(androidx, work):
     return os.pathsep.join([str(classes)] + jars)
 
 
+def add_androidx_argument(parser):
+    """The AndroidX checkout every golden generator builds the probe from."""
+    parser.add_argument("--androidx", type=Path, required=True, help="an AndroidX git checkout")
+
+
+def play(classpath, documents, work):
+    """Plays every document in `documents` through remote-core; returns the file of results."""
+    played = work / "played.jsonl"
+    run(["java", "-Djava.awt.headless=true", "-cp", classpath,
+         "androidx.compose.remote.core.testing.CanvasGoldenProbe", str(documents), str(played)])
+    return played
+
+
+def golden_header(generator):
+    """The header of a golden file `generator` writes: the revision and the generator's path."""
+    return json.dumps({"androidxRevision": ANDROIDX_REVISION,
+                       "generator": str(Path(generator).resolve().relative_to(REPOSITORY))})
+
+
 def write_goldens(documents, played):
     by_writer = {}
     for line in played.read_text().splitlines():
@@ -109,8 +128,7 @@ def write_goldens(documents, played):
     for writer, results in sorted(by_writer.items()):  # lint-ok: R15 one file per writer kind, 9
         # Compact, one document per line, so a regeneration diffs by document.
         lines = ",\n".join(json.dumps(result, separators=(",", ":")) for result in results)
-        header = json.dumps({"androidxRevision": ANDROIDX_REVISION,
-                             "generator": str(Path(__file__).resolve().relative_to(REPOSITORY))})
+        header = golden_header(__file__)
         (GOLDENS / f"{writer}.json").write_text(f'{header[:-1]}, "{DOCUMENTS_FIELD}": [\n{lines}\n]}}\n')
     refused = [result[NAME_FIELD] for results in by_writer.values() for result in results if result["error"]]
     print(f"{sum(len(results) for results in by_writer.values())} documents, "
@@ -119,7 +137,7 @@ def write_goldens(documents, played):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--androidx", type=Path, required=True, help="an AndroidX git checkout")
+    add_androidx_argument(parser)
     arguments = parser.parse_args()
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
@@ -127,10 +145,7 @@ def main():
         run(["swift", "test", "--filter", DUMP_TEST], cwd=REPOSITORY,  # lint-ok: R13 a swift CLI flag
             env={**os.environ, DOCUMENTS_VARIABLE: str(documents), NATIVE_ONLY_VARIABLE: "1"})
         classpath = build_probe(arguments.androidx.expanduser(), work)
-        played = work / "played.jsonl"
-        run(["java", "-Djava.awt.headless=true", "-cp", classpath,
-             "androidx.compose.remote.core.testing.CanvasGoldenProbe", str(documents), str(played)])
-        write_goldens(documents, played)
+        write_goldens(documents, play(classpath, documents, work))
 
 
 if __name__ == "__main__":  # lint-ok: R13 the Python entry-point idiom

@@ -179,8 +179,7 @@ struct FrameFuzzRepro: CustomStringConvertible {
       let starts = Array(stride(from: 0, to: current.count, by: chunk))
       var reduced = false
       for start in starts {
-        var complement = current
-        complement.removeSubrange(start..<min(start + chunk, current.count))
+        let complement = Array(current[..<start] + current[min(start + chunk, current.count)...])
         if fails(complement) {
           current = complement
           granularity = max(granularity - 1, 2)

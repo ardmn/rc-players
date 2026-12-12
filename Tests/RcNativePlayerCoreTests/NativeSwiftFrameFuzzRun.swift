@@ -85,7 +85,7 @@ final class FrameFuzzRun {
   init(recipe: FrameFuzzRecipe, calls: [FrameFuzzCall]) {
     self.recipe = recipe
     do {
-      session = try NativeSwiftDocumentSession.open(data: recipe.data)
+      session = try NativeSwiftDocumentSession.open(data: recipe.documentData)
     } catch {
       violations.append(
         FrameFuzzViolation(
@@ -136,11 +136,11 @@ final class FrameFuzzRun {
       return request(session, boxWidth: boxWidth, wallJumpMillis: jump)
     case .refused: return refuse(session)
     case .paint(let boxWidth): return paint(session, boxWidth: boxWidth)
-    case .setFloat(let value): return writeFloat(session, value)
+    case .setFloat(let writtenFloat): return writeFloat(session, writtenFloat)
     case .rewriteFloat: return writeFloat(session, host.hostFloat)
-    case .setInteger(let value): return writeInteger(session, value)
+    case .setInteger(let writtenInteger): return writeInteger(session, writtenInteger)
     case .rewriteInteger: return writeInteger(session, host.hostInteger)
-    case .setText(let value): return writeText(session, value)
+    case .setText(let writtenText): return writeText(session, writtenText)
     case .rewriteText: return writeText(session, host.hostText)
     case .setShown(let shown):
       let written = session.setInteger(shown, for: IDs.shownName)

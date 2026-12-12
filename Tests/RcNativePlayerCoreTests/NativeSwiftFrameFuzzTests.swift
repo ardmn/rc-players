@@ -3,13 +3,9 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
 
-/// Frame-semantics fuzzing: seeded documents (`FrameFuzzRecipe`) played through seeded host-call
-/// sequences (`FrameFuzzCall`), checked against the frame rules (`FrameFuzzRule`) call by call and
-/// against twins. Each failure class is shrunk to a minimal repro and written to
-/// `RC_FRAME_FUZZ_OUT` (default: a temporary directory, printed).
-///
-/// `RC_FRAME_FUZZ_SEEDS` and `RC_FRAME_FUZZ_FIRST_SEED` choose the seeds; a seed always draws the
-/// same recipe and sequence.
+/// Frame-semantics fuzzing: seeded documents and host-call sequences, checked against the frame rules
+/// and twins; each failure class is shrunk to a repro in `RC_FRAME_FUZZ_OUT`.
+/// `RC_FRAME_FUZZ_SEEDS` and `RC_FRAME_FUZZ_FIRST_SEED` choose the seeds.
 @Suite struct NativeSwiftFrameFuzzTests {
   static let defaultSeedCount = 100
   static let seedCountVariable = "RC_FRAME_FUZZ_SEEDS"
