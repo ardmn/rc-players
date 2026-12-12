@@ -614,6 +614,96 @@ import Testing
     }
   }
 
+  @Test(arguments: [RemoteAxis.horizontal, .vertical])
+  func aBranchWritesOneVisibilityForComposedModifiers(axis: RemoteAxis) throws {
+    let inner = RemoteVariable("inner", default: RemoteVisibility.visible)
+    let outer = RemoteVariable("outer", default: RemoteVisibility.gone)
+    let branch = RemoteVariable("branch", default: true)
+    let member = RemoteIf(RemoteBool(branch)) {
+      square.visibility(inner).background(.blue).visibility(outer)
+    }
+    let stack =
+      axis == .horizontal
+      ? AnyRemoteView(RemoteHStack { member }) : AnyRemoteView(RemoteVStack { member })
+    let data = try document(stack).encodedData()
+    let operations = try WireDocument.load(from: Array(data)).operations
+    #expect(operations.filter { $0.opCode == .componentVisibilityOperation }.count == 1)
+
+    let session = try NativeSwiftDocumentSession.open(data: data)
+    for (shown, visibility, expected) in [
+      (true, RemoteVisibility.visible, NativeSwiftVisibility.visible),
+      (true, .invisible, NativeSwiftVisibility.invisible),
+      (false, .visible, NativeSwiftVisibility.gone),
+      (true, .visible, NativeSwiftVisibility.visible),
+    ] {
+      #expect(session.setNamedValue(.integer(shown ? 1 : 0), for: branch.name))
+      #expect(session.setNamedValue(.integer(Int(visibility.wire)), for: inner.name))
+      let root = try #require(children(of: try session.snapshot().root).first)
+      let member = try #require(children(of: root).first)
+      #expect(member.visibility == expected)
+    }
+  }
+
+  @Test func aRoundedBackgroundRetainsItsOwnVisibility() throws {
+    let column = RemoteVStack {
+      square.visibility(.visible)
+        .background(.blue, in: .roundedRectangle(cornerRadius: Self.cornerRadius))
+        .visibility(.invisible)
+    }
+    let wrapper = try #require(stackChildren(column).first)
+    let background = try #require(children(of: wrapper).first)
+    let square = try #require(children(of: background).first)
+
+    #expect(wrapper.visibility == NativeSwiftVisibility.invisible)
+    #expect(square.visibility == NativeSwiftVisibility.visible)
+  }
+
+  @Test(arguments: [RemoteAxis.horizontal, .vertical], [false, true])
+  func aLiveInsetChangesOnlyItsFacingEdge(axis: RemoteAxis, isLeading: Bool) throws {
+    let padding = RemoteVariable("inset", default: 0.0)
+    var inset = RemoteFloat(padding)
+    // The author can use an expression as large as the wire allows for the inset itself.
+    for _ in 0..<((WireLimits.maxExpressionSize - 1) / 2) { inset = inset + 0 }
+    let leading: RemoteEdgeSet = axis == .horizontal ? .leading : .top
+    let trailing: RemoteEdgeSet = axis == .horizontal ? .trailing : .bottom
+    let spacer = RemoteSpacer(length: 0)
+    let stack: AnyRemoteView
+    switch axis {
+    case .horizontal:
+      stack = AnyRemoteView(
+        RemoteHStack {
+          if isLeading {
+            square
+            RemoteHStack { spacer.padding(leading, inset) }
+          } else {
+            RemoteHStack { spacer.padding(trailing, inset) }
+            square
+          }
+        })
+    case .vertical:
+      stack = AnyRemoteView(
+        RemoteVStack {
+          RemoteVStack { RemoteText("First").padding(isLeading ? [] : trailing, inset) }
+          RemoteVStack { RemoteText("Second").padding(isLeading ? leading : [], inset) }
+        })
+    }
+    let session = try NativeSwiftDocumentSession.open(data: document(stack).encodedData())
+    let plainGap: Float = axis == .horizontal ? 0 : Self.swiftUIBodyTextToBodyText
+    let paddedGap: Float =
+      axis == .horizontal
+      ? Self.swiftUIStandardSpacing
+      : isLeading ? Self.swiftUIBodyTextToSquare : Self.swiftUISquareToBodyText
+    for value: Float in [0, 0.25, 5, 0] {
+      #expect(session.setNamedValue(.float(value), for: padding.name))
+      let root = try #require(children(of: try session.snapshot().root).first)
+      let members = children(of: root)
+      let gap =
+        root.spacing + (axis == .horizontal ? members[1].padding.left : members[1].padding.top)
+      let expected = value == 0 ? plainGap : paddedGap
+      #expect(isMeasured([gap], [expected]), "inset \(value): expected \(expected), got \(gap)")
+    }
+  }
+
   @Test func aGoneMembersGapBoxAlsoLeavesAWeightedColumn() throws {
     let shown = RemoteBool(RemoteVariable("shown", default: false))
     let column = RemoteVStack {

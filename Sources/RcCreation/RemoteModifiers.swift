@@ -288,8 +288,8 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
     let trailingInset = isHorizontal ? insets.trailing : insets.bottom
     return RemoteStackMember(
       content: member.content, isFlexible: member.isFlexible,
-      leading: leadingInset.constant == 0 ? member.leading : .standard,
-      trailing: trailingInset.constant == 0 ? member.trailing : .standard,
+      leading: member.leading.padded(by: leadingInset),
+      trailing: member.trailing.padded(by: trailingInset),
       visibleIf: member.visibleIf, ownVisibility: member.ownVisibility)
   }
 

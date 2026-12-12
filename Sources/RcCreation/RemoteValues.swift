@@ -208,7 +208,7 @@ extension RemoteInt.Node {
   /// Whether the integer reads the size of the canvas being drawn, through a float it truncates.
   var readsCanvasSize: Bool {
     switch self {
-    case .constant, .variable: false
+    case .constant, .variable, .declared: false
     case .floatView(let float): float.readsCanvasSize
     case .unary(_, let operand): operand.readsCanvasSize
     case .binary(_, let lhs, let rhs): lhs.readsCanvasSize || rhs.readsCanvasSize

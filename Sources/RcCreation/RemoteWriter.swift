@@ -249,7 +249,7 @@ package final class RemoteWriter {
     -> RemoteInt.Node
   {
     switch node {
-    case .constant, .variable: return node
+    case .constant, .variable, .declared: return node
     case .floatView(let float): return .floatView(try resolvingCanvasSize(float))
     case .unary(let operation, let operand):
       return .unary(operation, try resolvingCanvasSize(operand))
@@ -323,6 +323,8 @@ package final class RemoteWriter {
     switch node {
     case .constant(let value):
       return intID(try Self.int32(value))
+    case .declared(let id):
+      return id
     case .variable(let name, let declaration):
       let (value, declared): (Int32, VariableDeclaration)
       switch declaration {
@@ -386,7 +388,7 @@ package final class RemoteWriter {
   ) throws(RemoteEncodingError) {
     switch node {
     case .constant(let value): words.append((try Self.int32(value), false))
-    case .variable, .floatView: words.append((try intID(node), true))
+    case .variable, .floatView, .declared: words.append((try intID(node), true))
     case .unary(let operation, let operand):
       try appendIntegerRPN(operand, to: &words)
       words.append((operation.code, true))
@@ -403,6 +405,12 @@ package final class RemoteWriter {
 
   func intID(_ variable: RemoteVariable<RemoteVisibility>) throws(RemoteEncodingError) -> Int32 {
     try intID(RemoteComponentVisibility.value(of: variable).node)
+  }
+
+  /// Gives all readers of a condition the same declaration instead of repeating its expression.
+  func declaredCondition(_ condition: RemoteBool) throws(RemoteEncodingError) -> RemoteBool {
+    if case .constant = condition.int.node { return condition }
+    return RemoteBool(int: RemoteInt(node: .declared(try intID(condition.int.node))))
   }
 
   /// An integer id's long form, as the integer actions take it (`IdEncoding.longIdOffset` + id).
@@ -960,16 +968,19 @@ package final class RemoteWriter {
       guard case .branchCondition(let condition) = modifier else { return branch }
       return branch.map { $0 && condition } ?? condition
     }
-    // The players keep one visibility per component: the branch's condition goes into each
-    // visibility the view gives itself, or is written once where the view gives none.
-    var writesBranch = !modifiers.contains { RemoteComponentVisibility.visibility(of: $0) != nil }
+    // The innermost visibility applies to this component. AndroidX also listens to every
+    // visibility operation on it, so writing an overridden one could change the component later.
+    let ownVisibility = modifiers.lastIndex { RemoteComponentVisibility.visibility(of: $0) != nil }
+    var writesBranch = ownVisibility == nil
     var semantics = Semantics()
-    for modifier in modifiers {
+    for (index, modifier) in modifiers.enumerated() {
       if semantics.absorb(modifier) { continue }
       if case .tap = modifier { semantics.isClickable = true }
       if let own = RemoteComponentVisibility.visibility(of: modifier) {
-        try writeVisibility(
-          branch.map { branch in RemoteComponentVisibility.shown(own, while: branch) } ?? own)
+        if index == ownVisibility {
+          try writeVisibility(
+            branch.map { branch in RemoteComponentVisibility.shown(own, while: branch) } ?? own)
+        }
       } else if let branch, case .branchCondition = modifier {
         if writesBranch { try writeVisibility(RemoteComponentVisibility.visibility(if: branch)) }
         writesBranch = false

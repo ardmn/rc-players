@@ -111,6 +111,53 @@
           from: expected, tolerance: Self.edgeTolerance, coverageTolerance: Self.coverageTolerance)
         #expect(mismatch == nil, "after \(taps) taps: \(mismatch ?? "")")
       }
+
+      @available(macOS 13, *)
+      @Test(arguments: ParityAxis.allCases, [0, 1, 2])
+      func aGoneWeightLeavesOnlyTheAuthoredMembersToShareSpace(axis: ParityAxis, taps: Int) throws {
+        let size = StackSpacingMetrics.stackLength
+        let side = RemoteFloat(StackSpacingMetrics.side)
+        let variable = RemoteVariable("weightShown", default: true)
+        let distributed: [(RemoteHorizontalDistribution, RemoteVerticalDistribution)] = [
+          (.spaceBetween, .spaceBetween), (.spaceAround, .spaceAround),
+          (.spaceEvenly, .spaceEvenly),
+        ]
+        for (horizontal, vertical) in distributed {
+          func document(live: Bool, shown: Bool) -> RemoteDocument {
+            @RemoteViewBuilder
+            func members() -> some RemoteStackContent {
+              ParityColor.red.remote.frame(width: side, height: side)
+              let middle = ParityColor.green.remote.frame(
+                width: axis == .vertical ? side : nil, height: axis == .horizontal ? side : nil)
+              if live {
+                middle.visible(if: RemoteBool(variable)).flexWeight(1)
+              } else if shown {
+                middle.flexWeight(1)
+              }
+              ParityColor.blue.remote.frame(width: side, height: side)
+            }
+
+            return RemoteDocument(width: size, height: size) {
+              let stack =
+                axis == .horizontal
+                ? AnyRemoteView(RemoteHStack(distribution: horizontal, content: members))
+                : AnyRemoteView(RemoteVStack(distribution: vertical, content: members))
+              stack.frame(width: RemoteFloat(size), height: RemoteFloat(size))
+                .onTapGesture(.toggle(variable))
+            }
+          }
+
+          let shown = taps.isMultiple(of: 2)
+          let reference = try TapReplay.render(document(live: false, shown: shown), taps: 0)
+          let capture = try TapReplay.render(document(live: true, shown: true), taps: taps)
+          let expected = ParityGeometry(reference, pointWidth: size)
+          let actual = ParityGeometry(capture, pointWidth: size)
+          try #require(
+            Set(expected.regions.keys) == (shown ? [.red, .green, .blue] : [.red, .blue]))
+          #expect(
+            actual == expected, "\(horizontal) after \(taps) taps: \(actual) versus \(expected)")
+        }
+      }
     #endif
 
     // MARK: Text
@@ -744,8 +791,12 @@
           .frame(width: RemoteFloat(size.width), height: RemoteFloat(size.height))
           .onTapGesture(.toggle(toggled))
         }
+        return try render(document, taps: taps)
+      }
+
+      @MainActor static func render(_ document: RemoteDocument, taps: Int) throws -> CGImage {
         // Anywhere in the document toggles: the centre is inside it at any scale.
-        let tapPoint = CGPoint(x: size.width / 2, y: size.height / 2)
+        let tapPoint = CGPoint(x: document.width / 2, y: document.height / 2)
         let steps: [[String: Any]] = (0..<taps).map { tap in
           ["kind": "click", "x": tapPoint.x, "y": tapPoint.y, "at": Double(tap + 1) * tapInterval]
         }

@@ -63,7 +63,11 @@ enum RemoteStackGaps {
           try own.shown(if: condition, else: lastShown, declare: declare)
         } ?? own
     }
-    self = .perMember(RemoteMemberGaps(lengths: gaps, asBoxes: isFlexible, axis: axis))
+    // Without a participating weight, a gap box would get its own share of the leftover room.
+    let boxesWhile =
+      sharesLeftoverRoom && isFlexible
+      ? (anyParticipating(members.filter(\.isFlexible)) ?? true) : RemoteBool(isFlexible)
+    self = .perMember(RemoteMemberGaps(lengths: gaps, boxesWhile: boxesWhile, axis: axis))
   }
 
   /// The common distance of every possible adjacent pair, or `nil` if distances differ. At
@@ -122,14 +126,14 @@ enum RemoteStackGaps {
 struct RemoteMemberGaps {
   /// The gap before each member, in points; the first member's is 0.
   let lengths: [RemoteFloat]
-  /// Whether each gap is a box before its member rather than its padding: weights share only the
-  /// room left after fixed children (`ColumnLayout.java:343-348`), and padding sits inside a share.
-  let asBoxes: Bool
+  /// When gaps sit in boxes before their members. A box reserves space before weights divide it
+  /// (`ColumnLayout.java:343-348`). Padding sits inside the member's share.
+  let boxesWhile: RemoteBool
   let axis: RemoteAxis
 
   /// The modifiers that give a member `length` along the axis, in front of it.
-  func modifier(for length: RemoteFloat) -> RemoteModifierElement {
-    if asBoxes {
+  func modifier(for length: RemoteFloat, asBox: Bool) -> RemoteModifierElement {
+    if asBox {
       return axis == .horizontal
         ? .frame(width: .exact(length), height: .exact(0))
         : .frame(width: .exact(0), height: .exact(length))

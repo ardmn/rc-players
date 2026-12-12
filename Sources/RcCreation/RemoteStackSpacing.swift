@@ -184,12 +184,12 @@ private func wrappedPlan(
         content: content, members: inner, overlap: true, hidesWithMembers: true),
       by: wrapper,
       along: axis)
-    return anyShown(inner).map { condition in member.shown(if: condition) } ?? member
+    return anyParticipating(inner).map { condition in member.shown(if: condition) } ?? member
   }
 }
 
-/// The condition under which any of `members` is shown, or `nil` when one is always shown.
-private func anyShown(_ members: [RemoteStackMember]) -> RemoteBool? {
+/// The condition under which any of `members` takes space, or `nil` when one always does.
+func anyParticipating(_ members: [RemoteStackMember]) -> RemoteBool? {
   var conditions: [RemoteBool] = []
   var seen: Set<RemoteBool> = []
   for member in members {
@@ -278,23 +278,32 @@ struct RemoteSpacedMembers: RemoteStackContent, RemotePrimitive {
   let gaps: RemoteMemberGaps?
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    let boxesWhile = try writer.declaredCondition(gaps?.boxesWhile ?? false)
     for (index, member) in members.enumerated() {
       let visibility =
         member.visibleIf.map { condition in [RemoteModifierElement.branchCondition(condition)] }
         ?? []
       var modifiers = visibility
-      if let gaps, gaps.lengths[index].constant != 0 {
-        let gap = gaps.modifier(for: gaps.lengths[index])
-        if gaps.asBoxes {
-          var gapModifiers = [gap]
-          if let condition = member.participates {
+      let gapLength = gaps?.lengths[index]
+      if let gaps, let length = gapLength, length.constant != 0 {
+        if boxesWhile != false {
+          var gapModifiers = [gaps.modifier(for: length, asBox: true)]
+          var condition = member.participates
+          if boxesWhile != true {
+            condition = condition.map { $0 && boxesWhile } ?? boxesWhile
+          }
+          if let condition {
             gapModifiers.append(.branchCondition(condition))
           }
           try writer.withModifiers(gapModifiers) { () throws(RemoteEncodingError) in
             try writer.writeBox()
           }
-        } else {
-          modifiers.append(gap)
+        }
+        if boxesWhile != true {
+          let padding =
+            boxesWhile == false
+            ? length : length * RemoteFloat(node: .integerView((!boxesWhile).int.node))
+          modifiers.append(gaps.modifier(for: padding, asBox: false))
         }
       }
       try writer.withModifiers(modifiers) { () throws(RemoteEncodingError) in

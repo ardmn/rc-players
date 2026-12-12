@@ -82,9 +82,30 @@ indirect enum RemoteMemberEdge: Sendable {
   /// The edges shown, together: a stack's edge across its axis. `canBeEmpty` is false for the
   /// edge of a member hidden whenever all of `edges` are.
   case union([RemoteShownEdge], canBeEmpty: Bool)
+  /// A standard edge while a live inset is nonzero, otherwise the enclosed edge.
+  case padded(RemoteFloat, edge: RemoteMemberEdge)
 
   static let standard = fixed(.standard)
   static let spacer = fixed(.spacer)
+
+  func padded(by inset: RemoteFloat) -> RemoteMemberEdge {
+    if let size = inset.constant { return size == 0 ? self : .standard }
+    if case .fixed(let edge) = self, edge == .standard { return self }
+    return .padded(inset, edge: self)
+  }
+
+  static func paddingChoice(
+    _ inset: RemoteFloat, edge: RemoteMemberEdge,
+    declare: (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat
+  ) throws(RemoteEncodingError) -> RemoteMemberEdge {
+    // The author's inset expression can already use the full float word budget.
+    let amount = try declare(inset)
+    let nonzero = RemoteBool(int: RemoteInt(truncating: amount.magnitude.sign()))
+    return .firstShown([
+      RemoteShownEdge(condition: nonzero, edge: .standard),
+      RemoteShownEdge(condition: nil, edge: edge),
+    ])
+  }
 
   /// The edge of the first of `edges` the player shows, fixed when no condition can change it.
   static func first(of edges: [RemoteShownEdge]) -> RemoteMemberEdge {
@@ -106,13 +127,24 @@ indirect enum RemoteMemberEdge: Sendable {
 
   /// Every edge the player can give this one: enough to tell whether its distances can differ.
   var possibleEdges: [RemoteEdgeSpacing] {
+    var result: [RemoteEdgeSpacing] = []
+    listPossibleEdges(in: &result)
+    return result
+  }
+
+  private func listPossibleEdges(in result: inout [RemoteEdgeSpacing]) {
     switch self {
-    case .fixed(let edge): [edge]
+    case .fixed(let edge):
+      result.append(edge)
     case .firstShown(let edges):
-      edges.flatMap(\.edge.possibleEdges) + (edges.last?.condition == nil ? [] : [.spacer])
+      for shown in edges { shown.edge.listPossibleEdges(in: &result) }
+      if edges.last?.condition != nil { result.append(.spacer) }
     case .union(let edges, let canBeEmpty):
-      edges.flatMap(\.edge.possibleEdges)
-        + (canBeEmpty && edges.allSatisfy { $0.condition != nil } ? [.spacer] : [])
+      for shown in edges { shown.edge.listPossibleEdges(in: &result) }
+      if canBeEmpty && edges.allSatisfy({ $0.condition != nil }) { result.append(.spacer) }
+    case .padded(_, let edge):
+      result.append(.standard)
+      edge.listPossibleEdges(in: &result)
     }
   }
 
@@ -143,6 +175,9 @@ indirect enum RemoteMemberEdge: Sendable {
         joined = try joined.joined(with: distances(shownEdge, else: .none), declare: declare)
       }
       return joined
+    case .padded(let inset, let edge):
+      let choice = try Self.paddingChoice(inset, edge: edge, declare: declare)
+      return try choice.trailingDistances(along: axis, displayScale: displayScale, declare: declare)
     }
   }
 }
@@ -233,6 +268,9 @@ struct RemoteTrailingDistances {
         most = try Self.maximum(most, shown, declare: declare)
       }
       return most
+    case .padded(let inset, let edge):
+      let choice = try RemoteMemberEdge.paddingChoice(inset, edge: edge, declare: declare)
+      return try distance(to: choice, along: axis, displayScale: displayScale, declare: declare)
     }
   }
 
