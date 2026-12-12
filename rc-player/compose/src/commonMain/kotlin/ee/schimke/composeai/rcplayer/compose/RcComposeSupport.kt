@@ -234,7 +234,7 @@ internal fun RcDocument.supportReport(
   // Where linking fails there is nothing to walk, and the document is already refused for the
   // failure itself (`ContainerStructure`, below). The raw stream is the fallback there, which is no
   // worse than what these checks would otherwise see.
-  val linkResult = runCatching { RcDocumentLinker.link(this) }
+  val linkResult = runCatching { RcDocumentLinker.link(distinguishTextInputOccurrences()) }
   val reachable = reachableOperations(this, linkResult.getOrNull())
   val fontIds = operations.filterIsInstance<RcFontData>().mapTo(mutableSetOf()) { it.fontId }
   val paintedShaderIds = referencedShaderIds(reachable, shaderIds, fontIds)
@@ -1125,8 +1125,8 @@ internal fun RcDocument.supportReport(
         issues += RcComposeSupportIssue(-1, "LayoutStructure", it.message ?: "invalid")
       }
       layoutResult.getOrNull()?.let { layout ->
-        issues += textInputIssues(layout, operations)
-        embeddedTextInputs?.let { issues += it.issues(layout, operations) }
+        issues += textInputIssues(layout, linked.source.operations)
+        embeddedTextInputs?.let { issues += it.issues(layout, linked.source.operations) }
         if (hasUndispatchedAccessibilityClick(layout)) {
           issues +=
             RcComposeSupportIssue(

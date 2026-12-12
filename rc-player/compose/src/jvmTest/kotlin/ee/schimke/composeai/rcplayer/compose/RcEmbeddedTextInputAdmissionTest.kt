@@ -23,6 +23,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperationCodec
 import ee.schimke.composeai.rcplayer.protocol.RcOperationProfiles
 import ee.schimke.composeai.rcplayer.protocol.RcOperationSpec
+import ee.schimke.composeai.rcplayer.protocol.RcReferencedOperations
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
@@ -55,6 +56,7 @@ class RcEmbeddedTextInputAdmissionTest {
   private val canvasFieldTextId = 6
   private val noAnimation = -1
   private val placementCount = 100
+  private val unusedReferenceId = 201
 
   @Test
   fun strictReportMatchesOptInPlayback() =
@@ -164,6 +166,24 @@ class RcEmbeddedTextInputAdmissionTest {
       )
       assertFailsWith<IllegalArgumentException> { report.requireRenderable(lenient = false) }
     }
+  }
+
+  @Test
+  fun aReusedEmbeddingReportsItsPlayedOccurrence() {
+    val original = parent(referenceBytes)
+    val embedding = original.operations.filterIsInstance<RcDocLayout>().single()
+    val unused = listOf(RcReferencedOperations(unusedReferenceId), embedding, end, end)
+    val operations = unused + original.operations
+
+    val report =
+      original
+        .copy(operations = operations)
+        .composeSupportReport(profile, embeddedDocuments = config)
+
+    assertEquals(
+      operations.indexOfLast { it is RcDocLayout },
+      report.issues.single().operationIndex,
+    )
   }
 
   private fun parent(vararg childBytes: ByteArray, insideCanvas: Boolean = false): RcDocument {

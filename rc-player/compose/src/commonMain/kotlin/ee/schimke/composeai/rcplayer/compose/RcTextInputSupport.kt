@@ -1,5 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -13,6 +15,22 @@ internal val RC_TEXT_INPUT_LAYOUT_NAME: String =
 /** What every player without a platform editor tells its host about a text input. */
 internal const val RC_TEXT_INPUT_READ_ONLY_DETAIL =
   "content renders read-only. Platform editing and IME are unavailable"
+
+/** Keeps a distinct operation at each wire position the text-input checks may report. */
+internal fun RcDocument.distinguishTextInputOccurrences(): RcDocument {
+  val seen = mutableSetOf<RcOperation>()
+  val copies = buildMap {
+    operations.forEachIndexed { index, operation ->
+      when (operation) {
+        is RcTextInputLayout -> if (!seen.add(operation)) put(index, operation.copy())
+        is RcDocLayout -> if (!seen.add(operation)) put(index, operation.copy())
+        else -> Unit
+      }
+    }
+  }
+  if (copies.isEmpty()) return this
+  return copy(operations = operations.mapIndexed { index, operation -> copies[index] ?: operation })
+}
 
 /** The issues of every field [layout] plays, at its wire index or -1 for one a macro expanded. */
 internal fun textInputIssues(

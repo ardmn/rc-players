@@ -83,24 +83,26 @@ class RcTextInputSupportTest {
   @Test
   fun aPlayedTextInputEqualToAnUnusedReferencedOneReportsItsOwnPosition() {
     val field = RcTextInputLayout(FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList())
-    val operations =
-      listOf(
-        RcTextData(BOUND_TEXT_ID, "field"),
-        RcReferencedOperations(REFERENCE_ID),
-        field.copy(),
-        end,
-        end,
-        RcRootLayout(ROOT_ID),
-        RcLayoutContent(CONTENT_ID),
-        field,
-        end,
-        end,
-        end,
-      )
+    for (unusedField in listOf(field.copy(), field)) {
+      val operations =
+        listOf(
+          RcTextData(BOUND_TEXT_ID, "field"),
+          RcReferencedOperations(REFERENCE_ID),
+          unusedField,
+          end,
+          end,
+          RcRootLayout(ROOT_ID),
+          RcLayoutContent(CONTENT_ID),
+          field,
+          end,
+          end,
+          end,
+        )
 
-    val indices = textInputIssueIndices(RcDocument(header, operations))
+      val indices = textInputIssueIndices(RcDocument(header, operations))
 
-    assertEquals(listOf(operations.indexOfLast { it is RcTextInputLayout }), indices)
+      assertEquals(listOf(operations.indexOfLast { it is RcTextInputLayout }), indices)
+    }
   }
 
   @Test
