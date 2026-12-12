@@ -470,4 +470,21 @@ import Testing
 
     #expect(try NativeSwiftDocumentDecoder.decode(documentBytes).layoutReadsComponentValues)
   }
+
+  /// The snapshot's older single-clip accessors read the clip list: the last rounded clip's radius,
+  /// and whether any clip has square corners.
+  @Test func theSingleClipAccessorsReadTheClipList() throws {
+    let (firstRadius, lastRadius): (Float, Float) = (12, 4)
+
+    let rounded = try Self.paddedBox { box in
+      box.roundedClip(radius: .literal(firstRadius))
+      box.roundedClip(radius: .literal(lastRadius))
+    }
+    let square = try Self.paddedBox { $0.clip() }
+
+    #expect(rounded.cornerRadius == lastRadius)
+    #expect(!rounded.clipsToBounds)
+    #expect(square.cornerRadius == 0)
+    #expect(square.clipsToBounds)
+  }
 }
