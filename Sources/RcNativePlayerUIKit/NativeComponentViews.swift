@@ -1284,13 +1284,9 @@
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
       guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else { return nil }
       let isInside = self.point(inside: point, with: event)
-      // A clip on a mask, not `clipsToBounds`, still keeps touches inside the box.
+      // A clip on a mask, not `clipsToBounds`, still keeps touches inside the box; AndroidX
+      // `Component.onTouchDown` tests only the box, never a rounded clip's corners.
       if clipsToBounds || decorations?.masksContent == true, !isInside { return nil }
-      if clipsToBounds, layer.cornerRadius > 0,
-        !UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).contains(point)
-      {
-        return nil
-      }
 
       // Core Animation zPosition controls painting, while UIView.hitTest normally only observes
       // subview insertion order. Follow the rendered ordering explicitly so overlapping Remote

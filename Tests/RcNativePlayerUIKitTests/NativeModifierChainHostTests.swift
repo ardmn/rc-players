@@ -30,6 +30,17 @@ extension ModifierChainDocument {
     nestedBoxes([.clipRect], count: nestedBoxCount),
     nestedBoxes([.background(.red), .clipRect], count: nestedBoxCount)
   )
+
+  /// A clickable box whose clip, a circle, is written before or after its background.
+  static func clickableCircle(clipBeforeBackground: Bool) -> Data {
+    let clip = Modifier.roundedClip(radius: side / 2)
+    return decorated(
+      (clipBeforeBackground ? [clip, .background(.red)] : [.background(.red), clip])
+        + [.click, .width(side), .height(side)])
+  }
+
+  /// A point in the box but outside its circle: one point in from the top-left corner.
+  static let cornerOutsideTheCircle = CGPoint(x: 1, y: 1)
 }
 
 /// The smallest limit, from 1 up to `ceiling`, that `accepts`.
@@ -163,11 +174,13 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
   @MainActor @Suite struct NativeAppKitModifierChainTests {
     private typealias Document = ModifierChainDocument
 
-    /// The value the child's click writes after one click at `point`, in document coordinates.
-    private static func tapCount(afterClickingAt point: CGPoint) throws -> Float? {
+    /// The value a click writes after one click at `point`, in document coordinates.
+    private static func tapCount(
+      afterClickingAt point: CGPoint, in document: Data = Document.childOverflowingAnInsetClip
+    ) throws -> Float? {
       let click: [String: Any] = ["kind": "click", "x": point.x, "y": point.y, "at": 0]
       let frame = try NativeAppKitWindowController.renderFrame(
-        data: Document.childOverflowingAnInsetClip, executionLimits: .init(),
+        data: document, executionLimits: .init(),
         values: NativeMacValueRequest(floats: [String(Document.tapCountID)]),
         steps: try JSONDecoder().decode(
           [NativeMacInputStep].self, from: JSONSerialization.data(withJSONObject: [click])))
@@ -179,6 +192,18 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
       #expect(try Self.tapCount(afterClickingAt: Document.insideInsetClip) == 1)
       #expect(try Self.tapCount(afterClickingAt: Document.pastInsetClip) == 1)
       #expect(try Self.tapCount(afterClickingAt: Document.pastTheBox) == 0)
+    }
+
+    /// AndroidX `Component.onTouchDown` tests only the box (`Component.java:1062` and `contains`
+    /// at `:881-890`, androidx eea249910d72), so a rounded clip's corner takes a click in either
+    /// order.
+    @Test(arguments: [false, true])
+    func aRoundedClipsCornerTakesAClick(clipBeforeBackground: Bool) throws {
+      let document = Document.clickableCircle(clipBeforeBackground: clipBeforeBackground)
+
+      let count = try Self.tapCount(afterClickingAt: Document.cornerOutsideTheCircle, in: document)
+
+      #expect(count == 1)
     }
 
     /// Each component's laid-out frame, by component id, as the conformance tree reports it.
@@ -392,6 +417,17 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
 
       #expect(view.hitTest(Document.insideInsetClip, with: nil) != nil)
       #expect(view.hitTest(Document.pastInsetClip, with: nil) != nil)
+    }
+
+    /// AndroidX `Component.onTouchDown` tests only the box (`Component.java:1062` and `contains`
+    /// at `:881-890`, androidx eea249910d72), so a rounded clip's corner takes a tap in either
+    /// order.
+    @Test(arguments: [false, true])
+    func aRoundedClipsCornerTakesATap(clipBeforeBackground: Bool) throws {
+      let view = try ModifierChainPixels.view(
+        Document.clickableCircle(clipBeforeBackground: clipBeforeBackground))
+
+      #expect(view.hitTest(Document.cornerOutsideTheCircle, with: nil) != nil)
     }
 
     /// An inset background follows a change of the document's scale.
