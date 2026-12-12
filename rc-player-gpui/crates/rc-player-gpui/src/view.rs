@@ -2347,7 +2347,7 @@ fn render_node(
             max_items_per_row,
             max_lines,
         } => {
-            let gap = px(snap.coord(*spaced_by).max(0.0));
+            let gap = px(effective_stack_gap(*h_pos, snap.coord(*spaced_by)));
             let mut style = Style::default();
             if needs_fill_w {
                 style.size.width = Length::Definite(relative(1.0));

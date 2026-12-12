@@ -77,6 +77,7 @@ The Row and Column use start alignment. Flow uses the experimental profile.
 | `flow-weight` | A single weighted yellow Box and three fixed marks inside a 300-unit line | yellow spans [50,200), blue starts at 200 |
 | `flow-weight-two-lines` | A 300-unit Flow with up to three children per line and 5-unit gaps | the first line's 1:2 weights take 80 and 160 units, the second line's only weight takes 190 |
 | `flow-weight-gone` | A GONE weighted child before the two shown weights | the same 80 and 160-unit shares as above, with no additional gap or line |
+| `flow-weight-space-{start,between,evenly,around}` | One weighted child and an authored gap of 8 | yellow spans [58,184) with Start and [50,200) with the distributed arrangements |
 | `flow-weight-min-within-line`, `flow-weight-max` | The first line's yellow child has minimum 100 or maximum 60 | yellow takes the 80-unit weighted share after the line is chosen |
 | `flow-weight-min-wrap`, `flow-weight-constraint-wrap` | The yellow child has minimum 250 in a 299-unit Flow, encoded as WidthIn or DimensionConstraints | red stays alone on the first line; on the second line yellow occupies [0,98) and cyan occupies [103,299) |
 

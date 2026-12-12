@@ -325,6 +325,29 @@ fn flow_gives_its_weighted_child_the_space_left_in_its_line() {
 }
 
 #[test]
+fn weighted_flow_uses_arrangement_spacing_for_its_lines() {
+    for arrangement in ["start", "between", "evenly", "around"] {
+        let fixture = format!("flow-weight-space-{arrangement}");
+        let pixels = render(&fixture, true);
+        let (yellow, blue) = if arrangement == "start" {
+            // The authored 8 px gap takes three slots from the weighted share.
+            (58..184, 192..242)
+        } else {
+            // Distributed arrangements ignore the authored gap, so the weight fills the remainder.
+            (50..200, 200..250)
+        };
+        for (color, span) in [
+            (RED, 0..50),
+            (YELLOW, yellow),
+            (BLUE, blue),
+            (GREEN, 250..300),
+        ] {
+            assert_flow_span(&pixels, MARK_SIZE / 2, color, span, &fixture);
+        }
+    }
+}
+
+#[test]
 fn flow_shares_each_lines_remaining_width_separately() {
     for fixture in [
         "flow-weight-two-lines",
