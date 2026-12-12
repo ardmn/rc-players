@@ -338,6 +338,63 @@ enum TextInputTestDocument {
     return wire.data
   }
 
+  /// An input whose text is drawn only by the platform editor.
+  static func inputWithoutTextPlacement(_ text: String = initialText) -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, text)
+    wire.beginRoot()
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.end(2)
+    return wire.data
+  }
+
+  static let boxBoundToLabelID = 55
+
+  /// A narrow label widens a sibling box: a short edit exceeds the coordinate limit only after
+  /// UIKit measures the label. A report button can still read the live edit state.
+  static func inputWithMeasuredLabelWidth() -> Data {
+    let measuredWidthID = 56
+    let computedWidthID = 57
+    let fontSizeID = 58
+    let totalWidth: Float = 250
+    let labelWidthFactor: Float = 2
+    let boxHeight: Float = 10
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.u8(NativeSwiftWireOpcode.dataFloat).int(fontSizeID).float(labelFontSize)
+    wire.u8(NativeSwiftWireOpcode.componentValue).int(NativeSwiftComponentValueType.width)
+      .int(labelComponentID).int(measuredWidthID)
+    let multiply = NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.mul)
+    let subtract = NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.sub)
+    let width = [
+      totalWidth.bitPattern, UInt32(truncatingIfNeeded: NativeTestWire.reference(measuredWidthID)),
+      labelWidthFactor.bitPattern, multiply, subtract,
+    ]
+    wire.u8(NativeSwiftWireOpcode.animatedFloat).int(computedWidthID).int(width.count)
+    for operand in width { wire.int(Int(Int32(bitPattern: operand))) }
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.coreText(id: labelComponentID, reading: inputTextID, fontSizeVariable: fontSizeID)
+    wire.end()
+    wire.text(id: mirrorComponentID, reading: inputTextID)
+    wire.beginBox(id: boxBoundToLabelID)
+    wire.u8(NativeSwiftWireOpcode.modifierWidth).int(NativeSwiftDimensionType.exact)
+      .int(NativeTestWire.reference(computedWidthID))
+    wire.u8(NativeSwiftWireOpcode.modifierHeight).int(NativeSwiftDimensionType.exact)
+      .float(boxHeight)
+    wire.end()
+    wire.beginBox(id: reportButtonID)
+    wire.exactSize(width: labelHeight, height: labelHeight)
+    wire.clickReporting(hostActionID: clickHostActionID, metadataTextID: inputTextID)
+    wire.end(3)
+    return wire.data
+  }
+
   /// The integer ``inputWithAGoneLabel()``'s label reads its visibility from.
   private static let labelVisibilityID = 38
 

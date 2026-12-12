@@ -1960,7 +1960,7 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measurements)
     var effects = session.takeFrameEffects()
     var report = try validateFrame(next, events: events + effects)
-    var refinement = NativeMacTextEditRefinement(maximumWork: executionLimits.maximumFrameWork)
+    var refinement = NativeTextEditRefinement(maximumWork: executionLimits.maximumFrameWork)
     while refineEditGeometry, !next.boundComponents.isEmpty {
       // Measure away from the live tree until the candidate uses its own geometry.
       try refinement.prepare(measurements, work: report.budget.work)

@@ -37,9 +37,10 @@ the input itself when none is bound or it is hidden, and keeps marked IME text i
 composition commits. After each admitted frame the open field shows the document's text, a host's
 write included, unless the user's draft is still unanswered. Each committed edit is written to
 the live session, as AndroidX `TextInputSession.setText`
-does, and admitted against its whole frame. A refused edit, such as one past the player's string
-limit, restores the last accepted value and reports the reason through `onError`, as does a tap on
-an input whose text the field cannot hold. Every committed change is queued in order with the
+does, and admitted against its whole frame, including any sizes bound to native layout. An editor
+that draws its own text counts against the text budget. A refused edit restores the last accepted
+value and reports the reason through `onError`, as does a tap on an input whose text the field
+cannot hold. Every committed change is queued in order with the
 player's other input; a newer draft replaces a queued draft of the same input. Drafts are the one
 input exempt from the queue's capacity (`set*` calls and gestures are deferred when it is full), so
 the queue holds at most one input beyond it. A field opens only after every earlier draft is

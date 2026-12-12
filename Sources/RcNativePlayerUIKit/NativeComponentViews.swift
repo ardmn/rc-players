@@ -44,6 +44,8 @@
     /// The scroll layout this document was resolved with: its frame's session's, or the one a
     /// refinement loaded.
     private(set) var heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:]
+    /// Measurements a text edit was admitted with, so the display does not refine them again.
+    private(set) var textEditMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
     /// The frame time this document was resolved at.
     ///
     /// A refinement re-resolves the session against real geometry, and it must do so at the same
@@ -68,6 +70,20 @@
       heldScrollLayout = frame.heldScrollLayout
       textInputLabelComponentIDs = frame.textInputLabelComponentIDs
       textInputRevision = frame.textInputRevision
+      textEditMeasurements = frame.textEditMeasurements
+    }
+
+    /// The bound CoreText already accounts for its text. An editor without that placement draws
+    /// the text itself and is charged as an additional string placement.
+    func recordTextEditor(_ text: String, componentID: Int, in budget: inout NativeFrameBudget)
+      throws
+    {
+      if let labelID = textInputLabelComponentIDs[componentID] ?? nil,
+        root.hasTextPlacement(componentID: labelID)
+      {
+        return
+      }
+      try budget.recordStrings([text], limits: limits)
     }
 
     /// Whether refining against `measuredComponents` would change nothing: no size binding, and the
@@ -248,6 +264,11 @@
   }
 
   struct NativeNode {
+    fileprivate func hasTextPlacement(componentID: Int) -> Bool {
+      if self.componentID == componentID { return kind == .text && !commands.isEmpty }
+      return children.contains { $0.hasTextPlacement(componentID: componentID) }
+    }
+
     enum Kind: Equatable {
       case root
       case content
@@ -684,6 +705,7 @@
       self.customComponents = customComponents
       self.contentSizing = contentSizing
       self.fontCompatibility = fontCompatibility
+      appliedMeasurements = document.textEditMeasurements
       self.onClickArea = onClickArea
       scrollLayoutHandOver = NativeScrollLayoutHandOver(deliver: onScrollLayout)
       customComponentsRevision = customComponents.revision
@@ -735,13 +757,24 @@
       else { return false }
       self.document = document
       self.resources = resources
-      appliedMeasurements = [:]
+      appliedMeasurements = document.textEditMeasurements
       appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
       textEditor?.documentDidUpdate()
       publishAccessibilityElements()
       setNeedsLayout()
       return true
+    }
+
+    /// Uses the shown sizes as a first estimate for the edit. A refused refinement did not
+    /// actually show the geometry it measured and is excluded.
+    var textEditMeasurements: [Int: NativeSwiftMeasuredSize] {
+      appliedMeasurementsAreShown ? appliedMeasurements : [:]
+    }
+
+    func validateTextEditor(_ text: String, componentID: Int) throws {
+      var budget = document.executionBudget
+      try document.recordTextEditor(text, componentID: componentID, in: &budget)
     }
 
     @objc private func handleClickArea(_ recognizer: UITapGestureRecognizer) {
@@ -860,42 +893,13 @@
 
     override func layoutSubviews() {
       super.layoutSubviews()
-      guard document.size.width > 0, document.size.height > 0 else {
-        componentView.transform = .identity
-        componentView.frame = bounds
-        return
-      }
-      if contentSizing == .wrapContent {
-        componentView.transform = .identity
-        componentView.layoutDensityScale = NativeDensityPolicy.layoutDensityScale(
-          androidCompatibility: document.androidCompatibility,
-          playbackDensityScale: 1)
-        componentView.documentScale = 1
-        componentView.layoutDirection =
-          effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
-        componentView.frame = bounds
-      } else {
-        let root = NativeRootTransform.resolve(
-          document: document.size,
-          viewport: bounds.size,
-          sizing: document.rootSizing,
-          mode: document.rootMode,
-          alignment: document.rootAlignment)
-        componentView.transform = .identity
-        componentView.layoutDensityScale = NativeDensityPolicy.layoutDensityScale(
-          androidCompatibility: document.androidCompatibility,
-          playbackDensityScale: root.scaleX > 0 ? 1 / root.scaleX : 1)
-        componentView.bounds = CGRect(origin: .zero, size: document.size)
-        componentView.center = CGPoint(
-          x: root.translateX + document.size.width * root.scaleX / 2,
-          y: root.translateY + document.size.height * root.scaleY / 2)
-        componentView.transform = CGAffineTransform(scaleX: root.scaleX, y: root.scaleY)
-        componentView.documentScale = 1
-        componentView.layoutDirection =
-          effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
-      }
+      Self.placeComponent(
+        componentView, showing: document, inside: bounds, contentSizing: contentSizing,
+        layoutDirection: effectiveUserInterfaceLayoutDirection)
       // A scroll's extents exist only once its children are arranged in this pass.
-      if document.measuresScrolls { componentView.layoutIfNeeded() }
+      if document.measuresScrolls || !document.textEditMeasurements.isEmpty {
+        componentView.layoutIfNeeded()
+      }
       refineBoundGeometry()
       textEditor?.layoutIfEditing()
       if var path = Self.dumpTreePath {
@@ -914,6 +918,64 @@
           try? text.write(toFile: path, atomically: true, encoding: .utf8)
         }
       }
+    }
+
+    /// Measures a candidate in a detached component tree, with the same layout as the live tree.
+    /// Custom views still contribute their fitting sizes, but cannot return changes to the session.
+    func measureTextEdit(_ candidate: NativeDocument) -> [Int: NativeSwiftMeasuredSize] {
+      let measuring = NativeComponentView(
+        node: candidate.root, images: resources.images, fontNames: resources.fontNames,
+        offscreenTargets: NativeOffscreenTargets(), customComponents: customComponents,
+        onGesture: { _, _, _ in },
+        onCustomReturn: { _, _, returnedValue in
+          if case .acknowledgedText(_, let completion) = returnedValue { completion(false) }
+        })
+      measuring.fontCompatibility = fontCompatibility
+      Self.placeComponent(
+        measuring, showing: candidate, inside: bounds, contentSizing: contentSizing,
+        layoutDirection: effectiveUserInterfaceLayoutDirection)
+      measuring.layoutIfNeeded()
+      var sizes: [Int: NativeSwiftMeasuredSize] = [:]
+      measuring.collectMeasuredSizes(of: candidate.boundComponents, into: &sizes)
+      return sizes
+    }
+
+    private static func placeComponent(
+      _ componentView: NativeComponentView, showing document: NativeDocument,
+      inside bounds: CGRect, contentSizing: RemoteComposeNativePlayerContentSizing,
+      layoutDirection: UIUserInterfaceLayoutDirection
+    ) {
+      guard document.size.width > 0, document.size.height > 0 else {
+        componentView.transform = .identity
+        componentView.frame = bounds
+        return
+      }
+      if contentSizing == .wrapContent {
+        componentView.transform = .identity
+        componentView.layoutDensityScale = NativeDensityPolicy.layoutDensityScale(
+          androidCompatibility: document.androidCompatibility,
+          playbackDensityScale: 1)
+        componentView.documentScale = 1
+        componentView.frame = bounds
+      } else {
+        let root = NativeRootTransform.resolve(
+          document: document.size,
+          viewport: bounds.size,
+          sizing: document.rootSizing,
+          mode: document.rootMode,
+          alignment: document.rootAlignment)
+        componentView.transform = .identity
+        componentView.layoutDensityScale = NativeDensityPolicy.layoutDensityScale(
+          androidCompatibility: document.androidCompatibility,
+          playbackDensityScale: root.scaleX > 0 ? 1 / root.scaleX : 1)
+        componentView.bounds = CGRect(origin: .zero, size: document.size)
+        componentView.center = CGPoint(
+          x: root.translateX + document.size.width * root.scaleX / 2,
+          y: root.translateY + document.size.height * root.scaleY / 2)
+        componentView.transform = CGAffineTransform(scaleX: root.scaleX, y: root.scaleY)
+        componentView.documentScale = 1
+      }
+      componentView.layoutDirection = layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
     }
 
     /// Offers the scroll layout again on the next pass, asking for a frame: a layout or frame the

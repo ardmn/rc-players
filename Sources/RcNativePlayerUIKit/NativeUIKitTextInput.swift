@@ -161,6 +161,7 @@
       if case .idle = state { false } else { true }
     }
     var activeField: UITextField? { edit?.field }
+    var editingComponentID: Int? { edit?.componentID }
 
     // MARK: Taps
 
@@ -260,6 +261,12 @@
       else { return false }
       if let refusal = NativeSwiftDocumentSession.textInputRefusal(text) {
         reportRefusal?(refusal)
+        return false
+      }
+      do {
+        try documentView.validateTextEditor(text, componentID: target.textInputComponentID)
+      } catch {
+        reportRefusal?(error.localizedDescription)
         return false
       }
       return true

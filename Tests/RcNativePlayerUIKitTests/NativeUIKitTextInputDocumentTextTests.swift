@@ -79,6 +79,95 @@
       #expect(try idleElement(in: document).accessibilityValue == Document.initialText)
     }
 
+    @Test func anEditorWithoutADrawnLabelCannotOpenPastTheFrameTextBudget() async throws {
+      let maximumTextBytes = Document.initialText.utf8.count
+      let limits = try RemoteComposeNativeExecutionLimits().copy(maximumTextBytes: maximumTextBytes)
+      let seed = "larger than the text budget"
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: Document.inputWithoutTextPlacement(seed), limits: limits,
+        onError: { errors.append($0) })
+      defer { window.isHidden = true }
+
+      #expect(try idleElement(in: document).accessibilityActivate())
+      try await waitUntil("the open request completes") {
+        !view.textEditor.isEditingOrOpening || view.textEditor.activeField?.isFirstResponder == true
+      }
+
+      #expect(errors.first?.localizedDescription.contains("UTF-8 bytes") == true)
+      #expect(view.textEditor.activeField == nil)
+      #expect(try idleElement(in: document).accessibilityValue == seed)
+    }
+
+    @Test func aDraftDrawnOnlyByTheEditorCountsAgainstTheFrameTextBudget() async throws {
+      let maximumTextBytes = Document.initialText.utf8.count
+      let limits = try RemoteComposeNativeExecutionLimits().copy(maximumTextBytes: maximumTextBytes)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: Document.inputWithoutTextPlacement(), limits: limits, onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      #expect(try idleElement(in: document).accessibilityActivate())
+      try await waitUntil("the editor opens") {
+        view.textEditor.activeField?.isFirstResponder == true
+      }
+      let editor = try #require(view.textEditor.activeField)
+
+      type("larger than the text budget", into: editor)
+      try await waitUntil("the draft is answered") { !view.hasOutstandingInput }
+      #expect(errors.first?.localizedDescription.contains("UTF-8 bytes") == true)
+      #expect(editor.text == Document.initialText)
+
+      let accepted = "edited"
+      type(accepted, into: editor)
+      try await waitUntil("the next draft is answered") { !view.hasOutstandingInput }
+      #expect(errors.count == 1)
+      #expect(editor.resignFirstResponder())
+      let idle = try idleElement(in: mountedDocument(in: view))
+      #expect(idle.accessibilityValue == accepted)
+    }
+
+    @Test func aDraftThatBreaksMeasuredGeometryLeavesTheAdmittedTextAndFrame() async throws {
+      let coordinateLimit: Double = 200
+      let limits = try RemoteComposeNativeExecutionLimits().copy(
+        maximumCoordinateMagnitude: coordinateLimit)
+      var errors: [RemoteComposeNativePlayerError] = []
+      var actionTexts: [String] = []
+      let (view, window, document) = try await openEditable(
+        data: Document.inputWithMeasuredLabelWidth(), limits: limits,
+        onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      view.onEvent = { event in
+        if case .actionWithMetadata(_, let text) = event { actionTexts.append(text) }
+      }
+      let editor = try await startEditing(document, on: label(in: document))
+      let mirror = try mirror(in: document)
+      let box = try #require(document.componentView.descendant(withID: Document.boxBoundToLabelID))
+      let shownWidth = box.node.widthValue
+      let shownFrames = view.installedFrameCount
+
+      type("i", into: editor)
+      try await waitUntil("the geometry-dependent draft is answered") { !view.hasOutstandingInput }
+      let refusal = "the magnitude limit is \(Int(coordinateLimit))"
+      #expect(errors.first?.localizedDescription.contains(refusal) == true)
+      #expect(editor.text == Document.initialText)
+      #expect(mirror.text == Document.initialText)
+      #expect(box.node.widthValue == shownWidth)
+      #expect(view.installedFrameCount == shownFrames)
+
+      let report = try #require(
+        accessibilityElement(in: document, forComponentID: Document.reportButtonID))
+      #expect(report.accessibilityActivate())
+      try await waitUntil("the action reads the admitted text") { !actionTexts.isEmpty }
+      #expect(actionTexts == [Document.initialText])
+
+      let accepted = "wider text"
+      type(accepted, into: editor)
+      try await waitUntil("the next draft places the measured frame") { !view.hasOutstandingInput }
+      #expect(errors.count == 1)
+      #expect(mirror.text == accepted)
+      #expect(box.node.widthValue < shownWidth)
+    }
+
     /// AndroidX starts editing from the input's own click (`TextInputLayout.onClick`) whatever its
     /// text component shows, so a GONE bound CoreText does not stop the visible input.
     @Test func anInputWhoseBoundLabelIsGoneStillEdits() async throws {

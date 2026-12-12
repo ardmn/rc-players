@@ -1396,7 +1396,8 @@
           frame: frame, timeSeconds: request.time, limits: executionLimits,
           androidCompatibility: androidCompatibility)
         try validate(model)
-        try Self.validateExecution(model, events: frame.effects)
+        try Self.validateExecution(
+          model, events: frame.effects, editorComponentID: textEditor.editingComponentID)
         guard generation == self.generation else { return }
         var installError: (any Error)?
         do {
@@ -1420,7 +1421,9 @@
     ) async {
       let result: Result<NativePlayerEngine.Update, any Error>
       do {
-        result = .success(try await presentation.engine.apply(pending.input))
+        let sizes = pending.input.isTextInput ? documentView?.textEditMeasurements ?? [:] : [:]
+        result = .success(
+          try await presentation.engine.apply(pending.input, textEditMeasurements: sizes))
       } catch {
         result = .failure(error)
       }
@@ -1445,10 +1448,11 @@
         return
       }
       switch result {
-      case .success(let update):
+      case .success(var update):
         onInputApplied?(pending.input)
         // Evaluated first: an optional-chained call skips its argument when a gesture has no reply.
-        let outcome = presentInput(update, of: pending, on: presentation, generation: generation)
+        let outcome = await presentInput(
+          &update, of: pending, on: presentation, generation: generation)
         var restoredFloat = false
         if outcome == .failed {
           restoredFloat = await presentation.engine.restoreNamedFloat(after: update)
@@ -1457,7 +1461,7 @@
         recordOutcome(outcome, of: pending, on: presentation, restoredFloat: restoredFloat)
         if outcome == .accepted {
           var state: NativePlayerEngine.TextInputState?
-          if case .textInput(_, let componentID) = pending.input, let frame = update.frame,
+          if let componentID = pending.input.textInputComponentID, let frame = update.frame,
             let text = frame.snapshot.textInputTexts[componentID]
           {
             state = .init(text: text, revision: frame.textInputRevision)
@@ -1479,7 +1483,7 @@
       }
       guard let reply = pending.reply else { return }
       var state: NativePlayerEngine.TextInputState?
-      if case .textInput(_, let componentID) = pending.input,
+      if let componentID = pending.input.textInputComponentID,
         generation == self.generation, !isDraftFromBeforeEditingWasTurnedOff(pending)
       {
         // The frame on screen may predate a successful write that this draft was queued behind.
@@ -1557,10 +1561,12 @@
     /// Install the frame an input produced and deliver its events, and say how the session took
     /// the input.
     private func presentInput(
-      _ update: NativePlayerEngine.Update, of pending: NativePendingInput,
+      _ update: inout NativePlayerEngine.Update, of pending: NativePendingInput,
       on presentation: NativePlayerPresentation, generation: UInt64
-    ) -> NativeInputOutcome {
+    ) async -> NativeInputOutcome {
       let input = pending.input
+      guard generation == self.generation else { return .declined }
+      if isDraftFromBeforeEditingWasTurnedOff(pending) { return .failed }
       let outcome: NativeInputOutcome = update.accepted ? .accepted : .declined
       do {
         let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
@@ -1577,10 +1583,33 @@
         // A named write's or a draft's frame is judged even with input queued behind it, so the
         // write whose value breaks a limit is the one refused (and kept out of the next session, or
         // restored), not the input after it, whatever happens to be queued.
-        let model = try NativeDocument(
+        var model = try NativeDocument(
           frame: frame, timeSeconds: update.timeSeconds, limits: executionLimits,
           androidCompatibility: androidCompatibility)
-        try Self.validateExecution(model, events: update.events)
+        let editorID = input.textInputComponentID ?? textEditor.editingComponentID
+        var work = try Self.validateExecution(
+          model, events: update.events, editorComponentID: editorID)
+        if input.isTextInput, let documentView, !model.boundComponents.isEmpty {
+          var refinement = NativeTextEditRefinement(maximumWork: executionLimits.maximumFrameWork)
+          while true {
+            try refinement.prepare(model.textEditMeasurements, work: work)
+            let measured = documentView.measureTextEdit(model)
+            guard generation == self.generation else { return .declined }
+            if isDraftFromBeforeEditingWasTurnedOff(pending) { return .failed }
+            guard measured != model.textEditMeasurements else { break }
+            let refined = try await presentation.engine.refineTextInput(
+              at: update.timeSeconds, measuredComponents: measured)
+            guard generation == self.generation else { return .declined }
+            if isDraftFromBeforeEditingWasTurnedOff(pending) { return .failed }
+            update.frame = refined
+            update.events += refined.effects
+            model = try NativeDocument(
+              frame: refined, timeSeconds: update.timeSeconds, limits: executionLimits,
+              androidCompatibility: androidCompatibility)
+            work = try Self.validateExecution(
+              model, events: update.events, editorComponentID: editorID)
+          }
+        }
         try validate(model)
         guard generation == self.generation else { return outcome }
         // `validate` calls the host's diagnostics handler, which may turn text editing off.
@@ -1638,11 +1667,17 @@
     }
 
     /// Account for effects using the same limits and budget as the frame.
+    @discardableResult
     private nonisolated static func validateExecution(
-      _ model: NativeDocument, events: [RemoteComposeNativePlayerEvent]
-    ) throws {
+      _ model: NativeDocument, events: [RemoteComposeNativePlayerEvent],
+      editorComponentID: Int? = nil
+    ) throws -> Int {
       var budget = model.executionBudget
+      if let editorComponentID, let text = model.textInputTexts[editorComponentID] {
+        try model.recordTextEditor(text, componentID: editorComponentID, in: &budget)
+      }
       try validateEvents(events, budget: &budget, limits: model.limits)
+      return budget.work
     }
 
     private func validateEvents(

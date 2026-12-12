@@ -72,8 +72,10 @@
         if case .scrollLayout = self { true } else { false }
       }
 
-      var isTextInput: Bool {
-        if case .textInput = self { true } else { false }
+      var isTextInput: Bool { textInputComponentID != nil }
+
+      var textInputComponentID: Int? {
+        if case .textInput(_, let componentID) = self { componentID } else { nil }
       }
 
       /// This input and `next` as one, when both are scroll layouts, so queued layouts cost one
@@ -121,6 +123,8 @@
       /// The scroll layout the session held when it resolved this frame: a layout that measures
       /// the same extents changes nothing a refinement would load.
       let heldScrollLayout: [Int: NativeSwiftScrollMeasurement]
+      /// Geometry a text edit already resolved against before its frame was admitted.
+      let textEditMeasurements: [Int: NativeSwiftMeasuredSize]
       /// The session revision of this frame's text. Refinement keeps its source frame's revision.
       let textInputRevision: UInt64
       /// The document's text inputs and the CoreText each binds, if any.
@@ -133,6 +137,7 @@
         session: NativeSwiftDocumentSession, snapshot: NativeSwiftDocumentSnapshot,
         wallClock: NativeSwiftWallClock?,
         heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:],
+        textEditMeasurements: [Int: NativeSwiftMeasuredSize] = [:],
         textInputRevision: UInt64 = 0, textInputLabelComponentIDs: [Int: Int?] = [:],
         workCount: NativeSessionWorkCount = NativeSessionWorkCount(),
         engineInvalidatesCopy: Bool = false
@@ -143,6 +148,7 @@
         effects = session.takeFrameEffects().map(remoteComposeNativeEvent)
         self.wallClock = wallClock
         self.heldScrollLayout = heldScrollLayout
+        self.textEditMeasurements = textEditMeasurements
         let copiesNow = !engineInvalidatesCopy || !snapshot.sizeBoundComponents.isEmpty
         sessionCopy =
           snapshot.boundComponents.isEmpty
@@ -154,8 +160,8 @@
     struct Update: Sendable {
       let accepted: Bool
       /// Nil only for a scroll layout that loaded nothing new into a frame the view shows.
-      let frame: Frame?
-      let events: [RemoteComposeNativePlayerEvent]
+      var frame: Frame?
+      var events: [RemoteComposeNativePlayerEvent]
       /// The document time `frame` was resolved at.
       let timeSeconds: TimeInterval
       var beforeNamedFloat: NativeSwiftNamedFloatCheckpoint?
@@ -319,7 +325,9 @@
     }
 
     /// Apply one host input at the presented frame time and resolve the resulting frame.
-    func apply(_ input: Input) throws -> Update {
+    func apply(
+      _ input: Input, textEditMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
+    ) throws -> Update {
       let time = frameTime
       switch input {
       case .setNamed(let name, let namedValue):
@@ -344,7 +352,8 @@
         return try returnCustomText(
           value, componentID: componentID, propertyID: propertyID, at: time)
       case .textInput(let editedText, let componentID):
-        return try editTextInput(editedText, componentID: componentID, at: time)
+        return try editTextInput(
+          editedText, componentID: componentID, at: time, measuredComponents: textEditMeasurements)
       case .scrollLayout(let handOff):
         return try applyScrollLayout(handOff, at: time)
       }
@@ -453,7 +462,8 @@
     /// and resolves the frame; the pump restores it with `restoreTextInput(after:)` when it refuses
     /// that frame.
     private func editTextInput(
-      _ value: String, componentID: Int, at timeSeconds: TimeInterval
+      _ value: String, componentID: Int, at timeSeconds: TimeInterval,
+      measuredComponents: [Int: NativeSwiftMeasuredSize]
     ) throws -> Update {
       let session = changingSession()
       let previous: NativeSwiftTextInputCheckpoint
@@ -464,13 +474,21 @@
         throw NativeTextInputRefusal(reason: reason)
       }
       do {
-        var result = try update(accepted: true, timeSeconds: timeSeconds)
+        var result = try update(
+          accepted: true, timeSeconds: timeSeconds, textEditMeasurements: measuredComponents)
         result.beforeTextInput = previous
         return result
       } catch {
         changingSession().restoreTextInput(previous)
         throw error
       }
+    }
+
+    /// Resolves the still unpublished edit in the pump at the edit's original time.
+    func refineTextInput(
+      at timeSeconds: TimeInterval, measuredComponents: [Int: NativeSwiftMeasuredSize]
+    ) throws -> Frame {
+      try resolvedFrame(at: timeSeconds, textEditMeasurements: measuredComponents)
     }
 
     /// Puts back the text input an update edited, if it edited one.
@@ -516,24 +534,32 @@
     }
 
     /// The live session resolved at `timeSeconds`, as a frame.
-    private func resolvedFrame(at timeSeconds: TimeInterval) throws -> Frame {
+    private func resolvedFrame(
+      at timeSeconds: TimeInterval, textEditMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
+    ) throws -> Frame {
       let session = changingSession()
       // A write since (a host's, an action's) may have replaced an extent the layout loads; AndroidX's
       // next layout pass loads it again. Changes nothing when the extents still hold.
-      session.publishScrollLayout(heldScrollLayout)
-      let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+      if textEditMeasurements.isEmpty { session.publishScrollLayout(heldScrollLayout) }
+      let snapshot = try session.snapshot(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: textEditMeasurements)
       workCount.recordResolve()
       let frame = Frame(
         session: liveSession, snapshot: snapshot, wallClock: wallClock,
-        heldScrollLayout: heldScrollLayout, textInputRevision: textInputRevision,
+        heldScrollLayout: textEditMeasurements.isEmpty
+          ? heldScrollLayout : textEditMeasurements.compactMapValues(\.scroll),
+        textEditMeasurements: textEditMeasurements, textInputRevision: textInputRevision,
         textInputLabelComponentIDs: textInputLabelComponentIDs, workCount: workCount,
         engineInvalidatesCopy: true)
       latestFrameCopy = frame.sessionCopy
       return frame
     }
 
-    private func update(accepted: Bool, timeSeconds: TimeInterval) throws -> Update {
-      let frame = try resolvedFrame(at: timeSeconds)
+    private func update(
+      accepted: Bool, timeSeconds: TimeInterval,
+      textEditMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
+    ) throws -> Update {
+      let frame = try resolvedFrame(at: timeSeconds, textEditMeasurements: textEditMeasurements)
       return Update(
         accepted: accepted,
         frame: frame,

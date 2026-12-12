@@ -388,6 +388,49 @@ struct NativeFrameBudget: Equatable, Sendable {
   }
 }
 
+/// The work and measurements of a single speculative text edit frame.
+struct NativeTextEditRefinement {
+  private struct Geometry: Hashable {
+    let sizes: [Int: NativeSwiftMeasuredSize]
+
+    func hash(into hasher: inout Hasher) {
+      // Dictionary iteration order can differ for equal measurements.
+      var combined = 0
+      for (componentID, size) in sizes {
+        var entry = Hasher()
+        entry.combine(componentID)
+        entry.combine(size.width)
+        entry.combine(size.height)
+        entry.combine(size.scroll?.hostDimension)
+        entry.combine(size.scroll?.contentDimension)
+        entry.combine(size.scroll?.maxScrollPosition)
+        combined ^= entry.finalize()
+      }
+      hasher.combine(sizes.count)
+      hasher.combine(combined)
+    }
+  }
+
+  let maximumWork: Int
+  private var seen: Set<Geometry> = []
+  private var work = 0
+
+  init(maximumWork: Int) { self.maximumWork = maximumWork }
+
+  mutating func prepare(_ sizes: [Int: NativeSwiftMeasuredSize], work: Int) throws {
+    guard seen.insert(Geometry(sizes: sizes)).inserted else {
+      throw NativeSwiftCoreError.malformed(
+        offset: 0, reason: "Text edit geometry does not settle")
+    }
+    let (total, overflow) = self.work.addingReportingOverflow(work)
+    guard !overflow, total <= maximumWork else {
+      throw RemoteComposeNativeLimitError.frameWorkExceeded(
+        actual: overflow ? Int.max : total, maximum: maximumWork)
+    }
+    self.work = total
+  }
+}
+
 /// Strings a frame charges once, found without hashing: `==` (O(1) for copies of one string) on
 /// equal UTF-8 lengths only, so `é` and `e` + U+0301 never match and separate copies read in full.
 struct NativeOnceChargedStrings: Equatable, Sendable {
