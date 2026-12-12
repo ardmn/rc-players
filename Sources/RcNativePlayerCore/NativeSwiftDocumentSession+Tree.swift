@@ -445,7 +445,7 @@ extension NativeSwiftDocumentSession {
     var (background, border) = (NativeSwiftInsets(), NativeSwiftInsets())
     var (widthSeen, heightSeen) = (false, false)
     // Chain positions: the last background and border are the ones painted.
-    var (backgroundPosition, borderPosition) = (-1, -1)
+    var (backgroundPosition, borderPosition): (Int?, Int?) = (nil, nil)
     var clips: [(position: Int, inset: NativeSwiftInsets, cornerRadius: Float, isRounded: Bool)] =
       []
     for (position, modifier) in node.orderedModifiers.enumerated() {
@@ -483,8 +483,8 @@ extension NativeSwiftDocumentSession {
         clips: clips.map { clip in
           NativeSwiftModifierClip(
             inset: clip.inset, cornerRadius: clip.cornerRadius, isRounded: clip.isRounded,
-            backgroundPrecedes: backgroundPosition >= 0 && backgroundPosition < clip.position,
-            borderPrecedes: borderPosition >= 0 && borderPosition < clip.position)
+            backgroundPrecedes: backgroundPosition.map { $0 < clip.position } ?? false,
+            borderPrecedes: borderPosition.map { $0 < clip.position } ?? false)
         })
     )
   }
