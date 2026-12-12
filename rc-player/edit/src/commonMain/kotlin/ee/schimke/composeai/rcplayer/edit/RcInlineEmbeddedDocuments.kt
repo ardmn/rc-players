@@ -38,8 +38,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextLookup
+import ee.schimke.composeai.rcplayer.protocol.RcTextLookupInt
+import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
@@ -63,7 +67,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
  * An embedded document is inlined when:
  * - its `urlId` statically refers to an inline [RcBinaryData] (`TYPE_RC_DOC`, directly or via a
  *   constant `"rc:embedded/<id>"` text) or a constant URL resolved by [resolver], and `urlId` is
- *   not bound as a named variable or written by an action or a text input;
+ *   not bound as a named variable or written by an action, a text input or a text operation;
  * - all [RcMapRcDocVariables] targeting it use `MAP_FORWARD` (reverse, bidirectional and
  *   host-action mappings require runtime cross-document synchronization and are left un-inlined);
  * - the child decodes to a balanced layout document (`RootLayout` -> `LayoutContent`) with no
@@ -221,7 +225,16 @@ private fun embeddedBlobsByUrl(
     when {
       urlId in changingIds -> null
       urlId in blobIds -> setOf(urlId)
-      else -> texts[urlId]?.let { url -> setOfNotNull(embeddedBlobId(url)) }
+      else ->
+        texts[urlId]?.let { url ->
+          val blobId = embeddedBlobId(url)
+          when {
+            blobId == null -> emptySet()
+            blobId in blobIds -> setOf(blobId)
+            // A hoisted URL must not start resolving a blob in a different document's namespace.
+            else -> null
+          }
+        }
     }
   }
 }
@@ -368,19 +381,31 @@ private fun inlineChild(
   // - forward-mapped variables are owned by the parent (their id is aliased to parentLocalId);
   // - unmapped child named variables must not enter the parent's variableNames namespace (their
   //   default constant declarations remain with fresh ids, matching isolated runtime execution).
+  val childBlobIds = child.operations.inlineDocBlobs().keys
+  val childTexts = child.operations.filterIsInstance<RcTextData>().associate { it.id to it.text }
   val filteredChildOps =
-    child.operations.filterNot { op ->
-      when (op) {
-        is RcNamedVariable -> true
-        is RcTextData -> op.id in mappedChildVarIds
-        is RcFloatConstant -> op.id in mappedChildVarIds
-        is RcIntegerConstant -> op.id in mappedChildVarIds
-        is RcColorConstant -> op.id in mappedChildVarIds
-        is RcBooleanConstant -> op.id in mappedChildVarIds
-        is RcLongConstant -> op.id in mappedChildVarIds
-        else -> false
+    child.operations
+      .filterNot { op ->
+        when (op) {
+          is RcNamedVariable -> true
+          is RcTextData -> op.id in mappedChildVarIds
+          is RcFloatConstant -> op.id in mappedChildVarIds
+          is RcIntegerConstant -> op.id in mappedChildVarIds
+          is RcColorConstant -> op.id in mappedChildVarIds
+          is RcBooleanConstant -> op.id in mappedChildVarIds
+          is RcLongConstant -> op.id in mappedChildVarIds
+          else -> false
+        }
       }
-    }
+      .map { op ->
+        // Retarget only embeddings. The string can also be read as ordinary text elsewhere.
+        if (op is RcDocLayout && op.urlId !in childBlobIds) {
+          val blobId = childTexts[op.urlId]?.let(::embeddedBlobId)
+          if (blobId != null && blobId in childBlobIds) op.copy(urlId = blobId) else op
+        } else {
+          op
+        }
+      }
 
   val remappedChildOps =
     remapComponentIds(
@@ -490,8 +515,8 @@ private fun inlineChild(
 }
 
 /**
- * Ids an action, text editor or nested mapping in [document] can write, macro expansions included.
- * A document the linker refuses cannot play, so its raw operations are enough.
+ * Ids an action, text editor, text producer or nested mapping in [document] can write, macro
+ * expansions included. A document the linker refuses cannot play, so its raw operations are enough.
  */
 private fun writtenVariableIds(document: RcDocument): Set<Int> {
   val written = mutableSetOf<Int>()
@@ -500,6 +525,10 @@ private fun writtenVariableIds(document: RcDocument): Set<Int> {
       is RcValueIntegerChangeAction -> written += (op.targetValueId and INLINE_ID_MASK)
       is RcValueStringChangeAction -> written += (op.targetValueId and INLINE_ID_MASK)
       is RcTextInputLayout -> written += (op.textId and INLINE_ID_MASK)
+      is RcTextFromFloat -> written += (op.outId and INLINE_ID_MASK)
+      is RcTextLookup -> written += (op.outId and INLINE_ID_MASK)
+      is RcTextLookupInt -> written += (op.outId and INLINE_ID_MASK)
+      is RcTextMerge -> written += (op.outId and INLINE_ID_MASK)
       is RcValueFloatChangeAction -> written += (op.targetValueId and INLINE_ID_MASK)
       is RcValueFloatExpressionChangeAction -> written += (op.targetValueId and INLINE_ID_MASK)
       is RcValueIntegerExpressionChangeAction ->
@@ -601,24 +630,9 @@ private fun remapChildOperations(
   val writer = RcWireWriter()
   operations.forEach { RcDocumentCodec.encodeOperation(writer, it) }
   val bytes = writer.toByteArray()
-  val decoded =
-    RcDocumentCodec.decodeOperations(
-      bytes,
-      RcWireLimits(maxBlobBytes = maxOf(bytes.size, RcWireLimits().maxBlobBytes)),
-      RcIdRemapper.expanding(mapping, reserved),
-    )
-  // Rewrite nested `"rc:embedded/<id>"` text references so they track remapped BinaryData ids.
-  return decoded.map { op ->
-    if (op is RcTextData && op.text.startsWith(RcDocLayout.EMBEDDED_URL_PREFIX)) {
-      val oldId = embeddedBlobId(op.text)
-      val newId = if (oldId != null) mapping[oldId] else null
-      if (newId != null && newId != oldId) {
-        op.copy(text = "${RcDocLayout.EMBEDDED_URL_PREFIX}$newId")
-      } else {
-        op
-      }
-    } else {
-      op
-    }
-  }
+  return RcDocumentCodec.decodeOperations(
+    bytes,
+    RcWireLimits(maxBlobBytes = maxOf(bytes.size, RcWireLimits().maxBlobBytes)),
+    RcIdRemapper.expanding(mapping, reserved),
+  )
 }

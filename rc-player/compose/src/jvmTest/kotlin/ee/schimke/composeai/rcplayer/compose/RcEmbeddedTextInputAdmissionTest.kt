@@ -29,6 +29,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootContentBehavior
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcWireReader
@@ -193,17 +194,7 @@ class RcEmbeddedTextInputAdmissionTest {
   @Test
   fun inliningKeepsTheLastBinaryDeclarationEvenWhenItsTypeDiffers() =
     runSkikoComposeUiTest(size = viewport, density = Density(1f)) {
-      val childOps = reference.operations.filterNot { it is RcRootContentBehavior || it is RcTheme }
-      val afterRoot = childOps.indexOfFirst { it is RcRootLayout } + 1
-      val child =
-        reference.copy(
-          operations =
-            childOps.take(afterRoot) +
-              RcLayoutContent(childRootContentId) +
-              childOps.drop(afterRoot) +
-              end,
-        )
-      val original = parent(RcDocumentCodec.encode(child))
+      val original = parent(RcDocumentCodec.encode(inlinableChild()))
       check(original.inlineEmbeddedDocuments().operations.any { it is RcTextInputLayout })
       val overwritten = RcBinaryData(blobId, RcBinaryData.TYPE_RAW, 0, byteArrayOf())
       val source =
@@ -225,6 +216,88 @@ class RcEmbeddedTextInputAdmissionTest {
 
       onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(0)
     }
+
+  @Test
+  fun inlinerKeepsAUrlComputedOverItsInitialValue() =
+    runSkikoComposeUiTest(size = viewport, density = Density(1f)) {
+      val playable = inlinableChild()
+      val stale = inlinableChild("stale")
+      val staleId = 201
+      val urlId = 202
+      val prefixId = 203
+      val selectedId = 204
+      val source =
+        RcDocument(
+          reference.header,
+          listOf(
+            RcBinaryData(blobId, RcBinaryData.TYPE_RC_DOC, 0, RcDocumentCodec.encode(playable)),
+            RcBinaryData(staleId, RcBinaryData.TYPE_RC_DOC, 0, RcDocumentCodec.encode(stale)),
+            RcTextData(urlId, "rc:embedded/$staleId"),
+            RcTextData(prefixId, "rc:embedded/"),
+            RcTextData(selectedId, "$blobId"),
+            RcTextMerge(urlId, prefixId, selectedId),
+            RcRootLayout(rootId),
+            RcLayoutContent(contentId),
+            RcDocLayout(embeddingId, noAnimation, urlId),
+            end,
+            end,
+            end,
+          ),
+        )
+      val shown = mutableStateOf(source)
+      setContent {
+        CompositionLocalProvider(LocalRcEmbeddedDocuments provides config) {
+          RcComposePlayer(RcDocumentCodec.encode(shown.value))
+        }
+      }
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(2)
+      onAllNodesWithText("stale", useUnmergedTree = true).assertCountEquals(0)
+      runOnIdle {
+        shown.value = source.inlineEmbeddedDocuments()
+      }
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(2)
+      onAllNodesWithText("stale", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+  @Test
+  fun inlinedInputPreservesTextThatLooksLikeAnEmbeddedUrl() =
+    runSkikoComposeUiTest(size = viewport, density = Density(1f)) {
+      val matchingResourceId = 301
+      val originalText = "rc:embedded/$matchingResourceId"
+      val input = inlinableChild(originalText)
+      val unrelatedBlob = RcBinaryData(matchingResourceId, RcBinaryData.TYPE_RAW, 0, byteArrayOf())
+      val child = input.copy(operations = listOf(unrelatedBlob) + input.operations)
+      val original = parent(RcDocumentCodec.encode(child))
+      val shown = mutableStateOf(original)
+      setContent {
+        CompositionLocalProvider(LocalRcEmbeddedDocuments provides config) {
+          RcComposePlayer(RcDocumentCodec.encode(shown.value))
+        }
+      }
+      onAllNodesWithText(originalText, useUnmergedTree = true).assertCountEquals(2)
+      runOnIdle {
+        shown.value = original.inlineEmbeddedDocuments()
+        check(shown.value.operations.any { it is RcTextInputLayout })
+      }
+      onAllNodesWithText(originalText, useUnmergedTree = true).assertCountEquals(2)
+    }
+
+  private fun inlinableChild(fieldText: String = "initial"): RcDocument {
+    val childOps =
+      reference.operations
+        .filterNot { it is RcRootContentBehavior || it is RcTheme }
+        .map { op ->
+          if (op is RcTextData && op.text == "initial") op.copy(text = fieldText) else op
+        }
+    val afterRoot = childOps.indexOfFirst { it is RcRootLayout } + 1
+    return reference.copy(
+      operations =
+        childOps.take(afterRoot) +
+          RcLayoutContent(childRootContentId) +
+          childOps.drop(afterRoot) +
+          end,
+    )
+  }
 
   private fun parent(vararg childBytes: ByteArray, insideCanvas: Boolean = false): RcDocument {
     val embedded = listOf(RcDocLayout(embeddingId, noAnimation, blobId), end)

@@ -183,7 +183,7 @@ class RcInlineEmbeddedDocumentsTest {
   }
 
   @Test
-  fun preservesNestedEmbeddedDocTextReferenceAndBlobAtMaxDepth1() {
+  fun retargetsNestedEmbeddingWithoutChangingItsOriginalText() {
     val grandchildBytes = RcDocumentCodec.encode(childDoc("leaf"))
     val midDoc =
       RcDocument(
@@ -224,19 +224,13 @@ class RcInlineEmbeddedDocumentsTest {
     val inlined = parent.inlineEmbeddedDocuments(maxDepth = 1)
     val nestedDoc = inlined.operations.filterIsInstance<RcDocLayout>().singleOrNull()
     assertNotNull(nestedDoc, "Expected depth-2 RcDocLayout to remain at maxDepth = 1")
-    val urlText =
-      inlined.operations.filterIsInstance<RcTextData>().firstOrNull { it.id == nestedDoc.urlId }
-    assertNotNull(urlText, "Expected hoisted nested url text")
-    assertTrue(urlText.text.startsWith(RcDocLayout.EMBEDDED_URL_PREFIX))
-    val referencedBlobId =
-      urlText.text.substring(RcDocLayout.EMBEDDED_URL_PREFIX.length).toIntOrNull()
-    assertNotNull(referencedBlobId)
-    val retainedBlob =
-      inlined.operations.filterIsInstance<RcBinaryData>().firstOrNull { it.id == referencedBlobId }
-    assertNotNull(
-      retainedBlob,
-      "Expected nested BinaryData blob id $referencedBlobId to be retained and remapped",
+    assertTrue(
+      inlined.operations.filterIsInstance<RcTextData>().any { it.text == "rc:embedded/50" },
+      "The original URL text must remain intact for other consumers.",
     )
+    val retainedBlob =
+      inlined.operations.filterIsInstance<RcBinaryData>().singleOrNull { it.id == nestedDoc.urlId }
+    assertNotNull(retainedBlob, "Expected the nested layout to refer to its remapped blob directly")
     assertTrue(retainedBlob.data.contentEquals(grandchildBytes))
   }
 
@@ -570,6 +564,23 @@ class RcInlineEmbeddedDocumentsTest {
       parent.inlineEmbeddedDocuments().operations.filterIsInstance<RcBinaryData>().map { it.id }
 
     assertEquals(listOf(CHILD_BLOB_ID, OTHER_CHILD_BLOB_ID), blobIds)
+  }
+
+  @Test
+  fun aMissingNestedEmbeddedBlobDoesNotResolveAgainstTheParent() {
+    val nested = childRewritingItsNestedUrl()
+    val child = nested.copy(operations = nested.operations.filterNot { it is RcBinaryData })
+    val parent = parentEmbedding(child)
+    val unrelated =
+      RcBinaryData(
+        NESTED_BLOB_ID,
+        RcBinaryData.TYPE_RC_DOC,
+        0,
+        RcDocumentCodec.encode(childDoc("unrelated")),
+      )
+    val source = parent.copy(operations = listOf(unrelated) + parent.operations)
+
+    assertEquals(source.operations, source.inlineEmbeddedDocuments().operations)
   }
 
   /**
