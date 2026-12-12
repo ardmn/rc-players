@@ -11,6 +11,13 @@ import Testing
 #endif
 
 extension ModifierChainDocument {
+  /// Clips before any decoration are folded into the box rather than allocated as masks.
+  static func clippedOnTheBox(clipCount: Int) -> Data {
+    decorated(
+      Array(repeating: .roundedClip(radius: side / 4), count: clipCount)
+        + [.background(.red), .width(side), .height(side)])
+  }
+
   /// The box with a background and then `clipCount` rounded clips, each of which masks the content.
   static func clippedAfterTheBackground(clipCount: Int) -> Data {
     decorated(
@@ -367,6 +374,16 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
       #expect(more.depth == fewerDepth + extraMasks)
     }
 
+    @Test func aBoxClipCostsWorkWithoutAddingANestingLevel() throws {
+      let fewer = Self.smallestLimits(of: Document.clippedOnTheBox(clipCount: Document.fewerClips))
+      let more = Self.smallestLimits(of: Document.clippedOnTheBox(clipCount: Document.moreClips))
+
+      let fewerWork = try #require(fewer.work)
+      let depth = try #require(fewer.depth)
+      #expect(more.work == fewerWork + Document.moreClips - Document.fewerClips)
+      #expect(more.depth == depth)
+    }
+
     /// Each box's content container puts everything below the box one level deeper.
     @Test func eachContentContainerCostsOneLevel() throws {
       let onTheBox = Self.smallestLimits(of: Document.nestedBoxesClippedOnTheBox)
@@ -560,6 +577,18 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
       #expect(more.depth == fewerDepth + extraMasks)
     }
 
+    @Test func aBoxClipCostsWorkWithoutAddingANestingLevel() async throws {
+      let fewer = try await Self.smallestLimits(
+        of: Document.clippedOnTheBox(clipCount: Document.fewerClips))
+      let more = try await Self.smallestLimits(
+        of: Document.clippedOnTheBox(clipCount: Document.moreClips))
+
+      let fewerWork = try #require(fewer.work)
+      let depth = try #require(fewer.depth)
+      #expect(more.work == fewerWork + Document.moreClips - Document.fewerClips)
+      #expect(more.depth == depth)
+    }
+
     /// Each box's content container puts everything below the box one level deeper.
     @Test func eachContentContainerCostsOneLevel() async throws {
       let onTheBox = try await Self.smallestLimits(of: Document.nestedBoxesClippedOnTheBox)
@@ -598,6 +627,27 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
         try NativeDocument(frame: frame, timeSeconds: 0, limits: limits)
       }
       withExtendedLifetime(engine) {}
+    }
+
+    @Test func aFirstClipRadiusBeyondTheCoordinateLimitIsRefused() async throws {
+      let smallRadius = Document.side / 2
+      let limit = Double(Document.canvasSide)
+      let hugeRadius = Float(limit) * 2
+      let document = Document.decorated([
+        .roundedClip(radius: hugeRadius), .roundedClip(radius: smallRadius),
+        .width(Document.side), .height(Document.side),
+      ])
+      let limits = try RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: limit)
+      let (_, frame) = try await NativePlayerEngine.open(
+        data: document, maximumDocumentBytes: document.count)
+
+      #expect(
+        throws: RemoteComposeNativeLimitError.coordinateTooLarge(
+          componentID: Document.paddedBoxID, field: NativeFrameBudget.layoutField,
+          actual: Double(hugeRadius), maximum: limit)
+      ) {
+        try NativeDocument(frame: frame, timeSeconds: 0, limits: limits)
+      }
     }
   }
 #endif
