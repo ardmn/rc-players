@@ -42,10 +42,14 @@ internal fun textInputIssues(
 private fun RcLayoutNode.playedTextInputs(): List<RcTextInputLayout> = buildList {
   fun visit(node: RcLayoutNode) {
     if (node is RcLayoutNode.TextInput) add(node.operation)
-    (if (node is RcLayoutNode.Custom) node.children else node.layoutChildren()).forEach(::visit)
+    node.textInputSupportChildren().forEach(::visit)
   }
   visit(this@playedTextInputs)
 }
+
+/** Layout branches the player can draw, including children of a custom component. */
+internal fun RcLayoutNode.textInputSupportChildren(): List<RcLayoutNode> =
+  if (this is RcLayoutNode.Custom) children else layoutChildren()
 
 private fun fieldIssues(field: RcTextInputLayout, index: Int): List<RcComposeSupportIssue> =
   buildList {

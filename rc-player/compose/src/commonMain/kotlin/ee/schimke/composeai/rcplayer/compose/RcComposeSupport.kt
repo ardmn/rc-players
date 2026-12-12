@@ -166,7 +166,7 @@ public data class RcComposeSupportReport(val issues: List<RcComposeSupportIssue>
  * that an unreachable URL image was decoded.
  *
  * The report covers this document only, as a player with the default [RcEmbeddedDocuments.Disabled]
- * plays it. A host that enables embedded documents checks each child it plays itself.
+ * plays it. For an opt-in host, pass its [RcEmbeddedDocuments] to check inline text inputs.
  */
 public fun RcDocument.composeSupportReport(
   profile: RcOperationProfile? = null,
@@ -201,6 +201,23 @@ public fun RcDocument.composeSupportReport(
   allowExternalImagePlaceholders: Boolean = false,
   availableCustomComponents: Set<String> = emptySet(),
   availableImageIds: Set<Int>,
+): RcComposeSupportReport =
+  supportReport(
+    profile,
+    availableFontFamilies,
+    allowExternalImagePlaceholders,
+    availableCustomComponents,
+    availableImageIds,
+    embeddedTextInputs = null,
+  )
+
+internal fun RcDocument.supportReport(
+  profile: RcOperationProfile?,
+  availableFontFamilies: Set<String>,
+  allowExternalImagePlaceholders: Boolean,
+  availableCustomComponents: Set<String>,
+  availableImageIds: Set<Int>,
+  embeddedTextInputs: RcEmbeddedTextInputScan?,
 ): RcComposeSupportReport {
   val issues = mutableListOf<RcComposeSupportIssue>()
   val bitmapIds = operations.filterIsInstance<RcBitmapData>().mapTo(mutableSetOf()) { it.imageId }
@@ -1109,6 +1126,7 @@ public fun RcDocument.composeSupportReport(
       }
       layoutResult.getOrNull()?.let { layout ->
         issues += textInputIssues(layout, operations)
+        embeddedTextInputs?.let { issues += it.issues(layout, operations) }
         if (hasUndispatchedAccessibilityClick(layout)) {
           issues +=
             RcComposeSupportIssue(

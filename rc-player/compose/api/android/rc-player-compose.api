@@ -236,6 +236,13 @@ public final class ee/schimke/composeai/rcplayer/compose/RcEmbeddedDocumentsKt {
 	public static final fun getLocalRcEmbeddedDocuments ()Landroidx/compose/runtime/ProvidableCompositionLocal;
 }
 
+public final class ee/schimke/composeai/rcplayer/compose/RcEmbeddedTextInputSupportKt {
+	public static final fun composeSupportReport (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;Ljava/util/Set;Lee/schimke/composeai/rcplayer/compose/RcEmbeddedDocuments;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
+	public static final fun composeSupportReport (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;Ljava/util/Set;Lee/schimke/composeai/rcplayer/compose/RcEmbeddedDocuments;Lee/schimke/composeai/rcplayer/compose/RcPlayerExtensions;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
+	public static synthetic fun composeSupportReport$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;Ljava/util/Set;Lee/schimke/composeai/rcplayer/compose/RcEmbeddedDocuments;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
+	public static synthetic fun composeSupportReport$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;Ljava/util/Set;Lee/schimke/composeai/rcplayer/compose/RcEmbeddedDocuments;Lee/schimke/composeai/rcplayer/compose/RcPlayerExtensions;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
+}
+
 public abstract interface class ee/schimke/composeai/rcplayer/compose/RcExtensionDrawScope {
 	public abstract fun bitmap (I)Landroidx/compose/ui/graphics/ImageBitmap;
 	public abstract fun getComponentId ()I

@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.graphics.ImageBitmap
+import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDrawToBitmap
@@ -137,12 +138,9 @@ public class RcPreparedDocument(public val document: RcDocument) {
   public fun prepareEmbeddedDocuments(maxDepth: Int = 1) {
     require(maxDepth >= 0) { "maxDepth must be >= 0, was $maxDepth" }
     if (maxDepth == 0) return
-    document.operations.forEach { op ->
-      if (
-        op is ee.schimke.composeai.rcplayer.protocol.RcBinaryData &&
-          op.type == ee.schimke.composeai.rcplayer.protocol.RcBinaryData.TYPE_RC_DOC
-      ) {
-        val child = inlineEmbeddedDocument(op.id, op.data, RcPlayerExtensions.None)
+    document.operations.binaryDataById().values.forEach { blob ->
+      if (blob.type == RcBinaryData.TYPE_RC_DOC) {
+        val child = inlineEmbeddedDocument(blob.id, blob.data, RcPlayerExtensions.None)
         if (maxDepth > 1) child?.prepareEmbeddedDocuments(maxDepth - 1)
       }
     }
