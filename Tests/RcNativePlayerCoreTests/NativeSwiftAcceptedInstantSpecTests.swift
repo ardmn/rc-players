@@ -3,10 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
 
-/// A request at the accepted frame's instant is no new frame but a paint of that frame: its
-/// `RUN_ACTION`, effects and particles run once, it draws at the requested sizes, and a host write
-/// after the frame shows from the next frame. A frame's instant is its animation time plus the
-/// wall-clock fields the document reads.
+/// A request at the accepted frame's instant (animation time plus the wall-clock fields the
+/// document reads) is a paint of that frame, not a new frame.
 @Suite struct NativeSwiftAcceptedInstantSpecTests {
   typealias Spec = SizeAnimationPaintSpec
   typealias Boundary = NativeSwiftFrameBoundaryTests
