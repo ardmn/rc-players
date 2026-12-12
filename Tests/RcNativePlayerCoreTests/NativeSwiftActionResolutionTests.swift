@@ -412,7 +412,9 @@ import Testing
   /// A tap whose actions write nothing leaves a repeat of the accepted instant as the frame left
   /// it: a text the tap recomputed from a value written later in wire order is the frame's again.
   @Test func aTapThatWritesNothingLeavesARepeatAsTheFrameLeftIt() throws {
-    let (sentTextID, secondsID, actionNameID) = (60, 61, 62)
+    let sentTextID = 60
+    let secondsID = sentTextID + 1
+    let actionNameID = sentTextID + 2
     let acceptedSeconds: TimeInterval = 1
     let session = try ResolutionTestDocument.session { document in
       document.text(id: actionNameID, "sent")
@@ -435,7 +437,10 @@ import Testing
   /// A settle walk's `RUN_ACTION` that throws part-way keeps the values its targets held before
   /// it, as the settle walk promises, so the frame's own run of it starts from them.
   @Test func aRunActionThatThrowsPartWayInTheSettleWalkKeepsItsTargets() throws {
-    let (targetID, listID, pastTheListID, secondTargetID) = (20, 21, 22, 23)
+    let targetID = 20
+    let listID = targetID + 1
+    let pastTheListID = targetID + 2
+    let secondTargetID = pastTheListID + 1
     let targetBefore: Float = 1
     let writtenBeforeTheThrow: Float = 5
     let pastTheOneEntry: Float = 1

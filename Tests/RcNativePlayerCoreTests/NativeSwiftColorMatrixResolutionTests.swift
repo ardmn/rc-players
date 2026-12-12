@@ -181,7 +181,10 @@ import Testing
   /// times (inf), padded with zeros, gives 0 * inf = NaN in its second row (IEEE 754), and a NaN
   /// that stays put has not moved, so the frame is reused.
   @Test func aNaNReadBeforeItsWriteLetsAStillDocumentReuseItsFrame() throws {
-    let (matrixID, firstOutputID, secondOutputID, readerID) = (20, 30, 31, 40)
+    let matrixID = 20
+    let firstOutputID = matrixID + 1
+    let secondOutputID = matrixID + 2
+    let readerID = secondOutputID + 1
     let identity: [Float] = [
       1, 0, 0, 0,
       0, 1, 0, 0,
