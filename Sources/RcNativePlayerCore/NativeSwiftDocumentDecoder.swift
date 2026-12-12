@@ -3170,7 +3170,8 @@ enum NativeSwiftDocumentDecoder {
     }
     func actionReads(_ action: ParsedAction, where isTarget: (Int) -> Bool) -> Bool {
       action.readsNumber(
-        where: isTarget, floatExpressions: floatExpressions, integerExpressions: integerExpressions)
+        where: isTarget, floatExpressions: floatExpressions,
+        integerExpressions: integerExpressions, sounds: sounds)
     }
     // Actions, handler conditions and functions read when a tap or an event runs them, so they
     // count for a value read on demand (a scroll's extents), not for a clock that needs frames.
@@ -3278,7 +3279,7 @@ enum NativeSwiftDocumentDecoder {
     let componentValueIDs = Set(componentValues.map(\.valueID))
     let stepGraph = ParsedStepGraph(
       steps: resolutionSteps, idLists: idLists, dataMaps: dataMaps,
-      floatExpressions: floatExpressions, integerExpressions: integerExpressions)
+      floatExpressions: floatExpressions, integerExpressions: integerExpressions, sounds: sounds)
     let settleWalk = stepGraph.settleWalk()
     let paintReachedIDs = stepGraph.idsReached(from: componentValueIDs)
     var paintCandidates: [ParsedNode] = []

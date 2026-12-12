@@ -70,11 +70,12 @@ enum ParsedResolutionStep {
   }
 
   /// A visitor over the value ids the step reads when it runs; a `RUN_ACTION` reads its
-  /// expressions in `floatExpressions` and `integerExpressions`.
+  /// expressions in `floatExpressions` and `integerExpressions` and its tones in `sounds`.
   func forEachInputID(
     idLists: [Int: [Int]], dataMaps: [Int: [String: (type: Int, valueID: Int)]],
     floatExpressions: [Int: ParsedFloatExpression],
-    integerExpressions: [Int: ParsedIntegerExpression], _ body: (Int) -> Void
+    integerExpressions: [Int: ParsedIntegerExpression], sounds: [Int: ParsedSound],
+    _ body: (Int) -> Void
   ) {
     func words(_ floatWords: [UInt32]) {
       for floatWord in floatWords {
@@ -129,7 +130,9 @@ enum ParsedResolutionStep {
     case .runAction(_, let actions):
       for action in actions {
         action.forEachInputID(
-          floatExpressions: floatExpressions, integerExpressions: integerExpressions, body)
+          floatExpressions: floatExpressions, integerExpressions: integerExpressions,
+          sounds: sounds
+        ) { inputID, _ in body(inputID) }
       }
     // A time attribute reads longs and the clock, which no step writes.
     case .colorTheme, .imageSize, .timeAttribute, .constant: break

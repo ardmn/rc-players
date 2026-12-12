@@ -108,9 +108,16 @@ import Testing
     .variable(NativeSwiftSystemVariables.continuousSeconds), .multiply, .add,
   ]
 
+  /// A width the tone's `RUN_ACTION` writes for the canvas to draw, so the canvas reads it.
+  static let actionWrittenWidthID = 789
+  static let actionWrittenWidth: Float = 10
+
   /// A canvas whose `RUN_ACTION` plays a tone whose frequency the canvas declares before or after
-  /// the action; the sounds each later frame delivers.
-  static func risingToneSounds(frequencyAfterTheAction: Bool) throws -> [[NativeSwiftEvent]] {
+  /// the action, and, when `feedingTheCanvas`, writes a width the canvas draws; the sounds each
+  /// later frame delivers.
+  static func risingToneSounds(frequencyAfterTheAction: Bool, feedingTheCanvas: Bool = false)
+    throws -> [[NativeSwiftEvent]]
+  {
     let frames = try Spec.laidOutSession(
       values: {
         $0.tone(
@@ -118,9 +125,12 @@ import Testing
       },
       canvas: { canvas in
         if !frequencyAfterTheAction { canvas.floatExpression(risingFrequencyID, risingFrequency) }
-        canvas.runAction { $0.playSound(risingToneID) }
+        canvas.runAction { actions in
+          if feedingTheCanvas { actions.setFloat(actionWrittenWidthID, to: actionWrittenWidth) }
+          actions.playSound(risingToneID)
+        }
         if frequencyAfterTheAction { canvas.floatExpression(risingFrequencyID, risingFrequency) }
-        canvas.drawRect(widthFrom: Spec.widthID)
+        canvas.drawRect(widthFrom: feedingTheCanvas ? actionWrittenWidthID : Spec.widthID)
       })
     _ = frames.session.takeFrameEffects()
     return try laterFramesSeconds.map { frameSeconds in
@@ -141,6 +151,19 @@ import Testing
     ) {
       #expect(declaredAfter == declaredBefore)
     }
+  }
+
+  /// A tone of a `RUN_ACTION` whose write the canvas draws plays the frame's frequency whether
+  /// its parameter is declared before or after the action: the action's forward reads settle,
+  /// its tone's parameters among them.
+  @Test func aToneOfAnActionFeedingTheCanvasReadsItsFramesParameterWhereverItIsDeclared() throws {
+    let declaredBefore = try Self.risingToneSounds(
+      frequencyAfterTheAction: false, feedingTheCanvas: true)
+
+    let declaredAfter = try Self.risingToneSounds(
+      frequencyAfterTheAction: true, feedingTheCanvas: true)
+
+    #expect(declaredAfter == declaredBefore)
   }
 
   // MARK: A new wall clock at the accepted frame's time

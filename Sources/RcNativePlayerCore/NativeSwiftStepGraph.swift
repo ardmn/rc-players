@@ -17,18 +17,18 @@ struct ParsedStepGraph {
   private let steps: [ParsedResolutionStep]
 
   /// The graph of `steps`, whose `RUN_ACTION` float and integer writes evaluate
-  /// `floatExpressions` and `integerExpressions`. O(steps + reads).
+  /// `floatExpressions` and `integerExpressions` and whose tones read `sounds`. O(steps + reads).
   init(
     steps: [ParsedResolutionStep], idLists: [Int: [Int]],
     dataMaps: [Int: [String: (type: Int, valueID: Int)]],
     floatExpressions: [Int: ParsedFloatExpression],
-    integerExpressions: [Int: ParsedIntegerExpression]
+    integerExpressions: [Int: ParsedIntegerExpression], sounds: [Int: ParsedSound]
   ) {
     inputIDs = steps.map { step in
       var inputIDs: [Int] = []
       step.forEachInputID(
         idLists: idLists, dataMaps: dataMaps, floatExpressions: floatExpressions,
-        integerExpressions: integerExpressions
+        integerExpressions: integerExpressions, sounds: sounds
       ) { inputIDs.append($0) }
       return inputIDs
     }
@@ -339,31 +339,48 @@ extension ParsedAction {
     }
   }
 
-  /// A visitor over the value ids running this action reads. An expression action evaluates the
-  /// operands of its expression in `floatExpressions` or `integerExpressions` where it runs; an
-  /// integer action naming an integer constant instead reads the value at that id.
+  /// A visitor over the value ids running this action reads, each with whether it reads a number
+  /// there rather than a text. An expression action evaluates the operands of its expression in
+  /// `floatExpressions` or `integerExpressions` where it runs; an integer action naming an integer
+  /// constant instead reads the value at that id; a tone reads its parameters in `sounds`.
   func forEachInputID(
     floatExpressions: [Int: ParsedFloatExpression],
-    integerExpressions: [Int: ParsedIntegerExpression], _ body: (Int) -> Void
+    integerExpressions: [Int: ParsedIntegerExpression], sounds: [Int: ParsedSound],
+    _ body: (_ inputID: Int, _ isNumber: Bool) -> Void
   ) {
+    func words(_ floatWords: some Sequence<UInt32>) {
+      for floatWord in floatWords {
+        if let inputID = NativeSwiftFloatExpression.referenceID(floatWord) { body(inputID, true) }
+      }
+    }
     switch self {
-    case .floatValue(_, let valueWord):
-      if let inputID = NativeSwiftFloatExpression.referenceID(valueWord) { body(inputID) }
-    case .named(let action): body(action.valueID)
-    case .textValue(_, let textID): body(textID)
+    case .floatValue(_, let valueWord): words([valueWord])
+    case .named(let action):
+      body(action.nameTextID, false)
+      switch action.valueType {
+      case NativeSwiftHostActionValueType.float, NativeSwiftHostActionValueType.integer:
+        body(action.valueID, true)
+      case NativeSwiftHostActionValueType.string: body(action.valueID, false)
+      default: break
+      }
+    case .textValue(_, let textID), .hostMetadataAction(_, let textID): body(textID, false)
+    case .playSound(let soundID):
+      // The first parameter is the tone's tag, not a value (`NativeSwiftToneSynthesizer.tone`).
+      if case .expression(let parameters) = sounds[soundID] { words(parameters.dropFirst()) }
     case .floatExpression(_, let expressionID):
       // The decoder refuses a float action whose expression is not declared.
-      let words = floatExpressions[expressionID]?.words
-      words?.lazy.compactMap(NativeSwiftFloatExpression.referenceID).forEach(body)
+      words(floatExpressions[expressionID]?.words ?? [])
     case .integerExpression(_, let expressionID):
-      guard let expression = integerExpressions[expressionID] else { return body(expressionID) }
+      guard let expression = integerExpressions[expressionID] else {
+        return body(expressionID, true)
+      }
 
       _ = NativeSwiftIntegerExpression.references(
         where: {
-          body($0)
+          body($0, true)
           return false
         }, mask: expression.mask, tokens: expression.tokens)
-    case .integerValue, .hostAction, .hostMetadataAction, .haptic, .playSound: break
+    case .integerValue, .hostAction, .haptic: break
     }
   }
 
@@ -377,16 +394,16 @@ extension ParsedAction {
   }
 
   /// Whether running this action reads a number `isTarget` accepts: an expression's operands, not
-  /// the expression's own id. A copied text is read from the texts, which hold no number.
+  /// the expression's own id; a text holds no number.
   func readsNumber(
     where isTarget: (Int) -> Bool, floatExpressions: [Int: ParsedFloatExpression],
-    integerExpressions: [Int: ParsedIntegerExpression]
+    integerExpressions: [Int: ParsedIntegerExpression], sounds: [Int: ParsedSound]
   ) -> Bool {
-    if case .textValue = self { return false }
-
     var readsATarget = false
-    forEachInputID(floatExpressions: floatExpressions, integerExpressions: integerExpressions) {
-      readsATarget = readsATarget || isTarget($0)
+    forEachInputID(
+      floatExpressions: floatExpressions, integerExpressions: integerExpressions, sounds: sounds
+    ) { inputID, isNumber in
+      readsATarget = readsATarget || (isNumber && isTarget(inputID))
     }
     return readsATarget
   }
