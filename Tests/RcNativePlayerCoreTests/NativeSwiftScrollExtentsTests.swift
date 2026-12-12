@@ -175,6 +175,19 @@ extension Writer {
     #expect(readAtTheSameInstant == Self.loadedDoubledMaximum)
   }
 
+  /// A published layout changes what a frame reads, so the host's next request at the instant
+  /// already shown is a new frame, which recomputes the expression over the new maximum.
+  @Test func aRequestAtTheShownInstantAfterAPublishedLayoutIsANewFrame() throws {
+    let session = try Self.sessionReadingDoubledMaximum()
+    _ = try session.snapshot(timeSeconds: Self.firstInstant)
+    #expect(session.publishScrollLayout([Self.onlyRow.componentID: Self.overflowingLayout]))
+
+    _ = try session.snapshot(timeSeconds: Self.firstInstant)
+
+    let doubledInTheFrame = session.currentValues().floats[Self.doubledMaximumID]
+    #expect(doubledInTheFrame == Self.loadedDoubledMaximum)
+  }
+
   /// A loaded maximum is the variable's value, as a layout's are in AndroidX, so a later frame
   /// that measures nothing keeps it.
   @Test func aLoadedMaximumOutlivesASnapshotWithoutMeasurements() throws {
