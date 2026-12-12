@@ -33,8 +33,10 @@ public final class NativeSwiftModifierChainGeometry: Sendable {
 public struct NativeSwiftModifierClip: Sendable, Equatable {
   /// The paddings written before the clip.
   public let inset: NativeSwiftInsets
-  /// The largest corner radius; 0 for a clip rect.
+  /// The largest corner radius as written; 0 for a clip rect.
   public let cornerRadius: Float
+  /// Whether this is a rounded clip, whatever its corners; false for a clip rect.
+  public let isRounded: Bool
   /// Whether the background is written before the clip, which AndroidX then paints unclipped.
   public let backgroundPrecedes: Bool
   /// Whether the border is written before the clip, which AndroidX then paints unclipped.
@@ -42,10 +44,11 @@ public struct NativeSwiftModifierClip: Sendable, Equatable {
 
   init(
     inset: NativeSwiftInsets = NativeSwiftInsets(), cornerRadius: Float = 0,
-    backgroundPrecedes: Bool = false, borderPrecedes: Bool = false
+    isRounded: Bool = false, backgroundPrecedes: Bool = false, borderPrecedes: Bool = false
   ) {
     self.inset = inset
     self.cornerRadius = cornerRadius
+    self.isRounded = isRounded
     self.backgroundPrecedes = backgroundPrecedes
     self.borderPrecedes = borderPrecedes
   }

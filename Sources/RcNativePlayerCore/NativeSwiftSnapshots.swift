@@ -1155,13 +1155,13 @@ public struct NativeSwiftCustomPropertySnapshot: Sendable {
 }
 
 extension NativeSwiftNodeSnapshot {
-  /// The last rounded clip's largest corner radius, or 0. Kept for source compatibility: the
-  /// clips, in chain order, are `modifierChain.clips`.
+  /// The last rounded clip's largest corner radius as written, or 0 without one. Kept for source
+  /// compatibility: the clips, in chain order, are `modifierChain.clips`.
   public var cornerRadius: Float {
-    modifierChain.clips.last(where: { $0.cornerRadius > 0 })?.cornerRadius ?? 0
+    modifierChain.clips.last(where: \.isRounded)?.cornerRadius ?? 0
   }
 
-  /// Whether the component has a clip with square corners. Kept for source compatibility: the
-  /// clips, in chain order, are `modifierChain.clips`.
-  public var clipsToBounds: Bool { modifierChain.clips.contains { $0.cornerRadius == 0 } }
+  /// Whether the component has a clip rect. Kept for source compatibility: the clips, in chain
+  /// order, are `modifierChain.clips`.
+  public var clipsToBounds: Bool { modifierChain.clips.contains { !$0.isRounded } }
 }

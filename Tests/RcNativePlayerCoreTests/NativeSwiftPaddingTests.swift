@@ -424,9 +424,9 @@ import Testing
 
     #expect(
       insets.clips == [
-        NativeSwiftModifierClip(cornerRadius: radius),
+        NativeSwiftModifierClip(cornerRadius: radius, isRounded: true),
         NativeSwiftModifierClip(inset: inset),
-        NativeSwiftModifierClip(inset: inset, cornerRadius: radius),
+        NativeSwiftModifierClip(inset: inset, cornerRadius: radius, isRounded: true),
       ])
   }
 
@@ -471,20 +471,46 @@ import Testing
     #expect(try NativeSwiftDocumentDecoder.decode(documentBytes).layoutReadsComponentValues)
   }
 
-  /// The snapshot's older single-clip accessors read the clip list: the last rounded clip's radius,
-  /// and whether any clip has square corners.
-  @Test func theSingleClipAccessorsReadTheClipList() throws {
+  /// `cornerRadius` keeps its published value: the last rounded clip's largest corner radius as
+  /// written, zero or negative included, whatever clip rects follow it.
+  @Test func theCornerRadiusIsTheLastRoundedClipsLargestRadius() throws {
     let (firstRadius, lastRadius) = (Self.side, Self.side / 2)
+    let radiusBelowZero: Float = -1
 
     let rounded = try Self.paddedBox { box in
       box.roundedClip(radius: .literal(firstRadius))
       box.roundedClip(radius: .literal(lastRadius))
     }
+    let roundedThenZero = try Self.paddedBox { box in
+      box.roundedClip(radius: .literal(firstRadius))
+      box.roundedClip(radius: .literal(0))
+    }
+    let negative = try Self.paddedBox { $0.roundedClip(radius: .literal(radiusBelowZero)) }
+    let roundedThenRect = try Self.paddedBox { box in
+      box.roundedClip(radius: .literal(firstRadius))
+      box.clip()
+    }
     let square = try Self.paddedBox { $0.clip() }
 
     #expect(rounded.cornerRadius == lastRadius)
-    #expect(!rounded.clipsToBounds)
+    #expect(roundedThenZero.cornerRadius == 0)
+    #expect(negative.cornerRadius == radiusBelowZero)
+    #expect(roundedThenRect.cornerRadius == firstRadius)
     #expect(square.cornerRadius == 0)
+  }
+
+  /// `clipsToBounds` keeps its published value: whether the chain has a clip rect. A rounded clip
+  /// with zero corners is not one.
+  @Test func clipsToBoundsSaysTheChainHasAClipRect() throws {
+    let roundedThenZero = try Self.paddedBox { box in
+      box.roundedClip(radius: .literal(Self.side))
+      box.roundedClip(radius: .literal(0))
+    }
+    let rounded = try Self.paddedBox { $0.roundedClip(radius: .literal(Self.side)) }
+    let square = try Self.paddedBox { $0.clip() }
+
+    #expect(!roundedThenZero.clipsToBounds)
+    #expect(!rounded.clipsToBounds)
     #expect(square.clipsToBounds)
   }
 }
