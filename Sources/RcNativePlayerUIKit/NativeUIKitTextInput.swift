@@ -534,7 +534,93 @@
 
   // MARK: - Document view
 
+  extension NativeDocument {
+    /// The bound CoreText already accounts for its text. An editor without that placement draws
+    /// the text itself and is charged as an additional string placement.
+    func recordTextEditor(_ text: String, componentID: Int, in budget: inout NativeFrameBudget)
+      throws
+    {
+      if let labelID = textInputLabelComponentIDs[componentID] ?? nil,
+        root.hasTextPlacement(componentID: labelID)
+      {
+        return
+      }
+      try budget.recordStrings([text], limits: limits)
+    }
+  }
+
+  extension NativeNode {
+    fileprivate func hasTextPlacement(componentID: Int) -> Bool {
+      if self.componentID == componentID { return kind == .text && !commands.isEmpty }
+      return children.contains { $0.hasTextPlacement(componentID: componentID) }
+    }
+  }
+
   extension NativeDocumentView {
+    /// Admits the frame only after UIKit has laid out a candidate with its own measurements.
+    func refineTextEdit(
+      _ update: inout NativePlayerEngine.Update, startingWith initial: NativeDocument,
+      on engine: NativePlayerEngine,
+      validate: (NativeDocument, [RemoteComposeNativePlayerEvent]) throws -> Int,
+      isCurrent: () -> Bool
+    ) async throws -> NativeDocument {
+      var model = initial
+      var refinement = NativeTextEditRefinement(maximumWork: initial.limits.maximumFrameWork)
+      while true {
+        let work = try validate(model, update.events)
+        try refinement.prepare(model.textEditMeasurements, work: work)
+        let measured = measureTextEdit(model)
+        guard isCurrent() else { throw CancellationError() }
+        guard measured != model.textEditMeasurements else { return model }
+        let frame = try await engine.refineTextInput(
+          at: update.timeSeconds, measuredComponents: measured)
+        guard isCurrent() else { throw CancellationError() }
+        update.frame = frame
+        update.events += frame.effects
+        model = try NativeDocument(
+          frame: frame, timeSeconds: update.timeSeconds, limits: initial.limits,
+          androidCompatibility: initial.androidCompatibility)
+      }
+    }
+
+    static func placeComponent(
+      _ componentView: NativeComponentView, showing document: NativeDocument,
+      inside bounds: CGRect, contentSizing: RemoteComposeNativePlayerContentSizing,
+      layoutDirection: UIUserInterfaceLayoutDirection
+    ) {
+      guard document.size.width > 0, document.size.height > 0 else {
+        componentView.transform = .identity
+        componentView.frame = bounds
+        return
+      }
+      if contentSizing == .wrapContent {
+        componentView.transform = .identity
+        componentView.layoutDensityScale = NativeDensityPolicy.layoutDensityScale(
+          androidCompatibility: document.androidCompatibility,
+          playbackDensityScale: 1)
+        componentView.documentScale = 1
+        componentView.frame = bounds
+      } else {
+        let root = NativeRootTransform.resolve(
+          document: document.size,
+          viewport: bounds.size,
+          sizing: document.rootSizing,
+          mode: document.rootMode,
+          alignment: document.rootAlignment)
+        componentView.transform = .identity
+        componentView.layoutDensityScale = NativeDensityPolicy.layoutDensityScale(
+          androidCompatibility: document.androidCompatibility,
+          playbackDensityScale: root.scaleX > 0 ? 1 / root.scaleX : 1)
+        componentView.bounds = CGRect(origin: .zero, size: document.size)
+        componentView.center = CGPoint(
+          x: root.translateX + document.size.width * root.scaleX / 2,
+          y: root.translateY + document.size.height * root.scaleY / 2)
+        componentView.transform = CGAffineTransform(scaleX: root.scaleX, y: root.scaleY)
+        componentView.documentScale = 1
+      }
+      componentView.layoutDirection = layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
+    }
+
     /// Drops the open editor and its draft before a document from a new session is applied, even
     /// when this tree cannot take it and the player replaces the tree: a draft belongs to its
     /// session and is not replayed into another one.

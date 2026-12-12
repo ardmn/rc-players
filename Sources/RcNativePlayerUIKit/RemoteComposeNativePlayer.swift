@@ -1587,28 +1587,15 @@
           frame: frame, timeSeconds: update.timeSeconds, limits: executionLimits,
           androidCompatibility: androidCompatibility)
         let editorID = input.textInputComponentID ?? textEditor.editingComponentID
-        var work = try Self.validateExecution(
-          model, events: update.events, editorComponentID: editorID)
         if input.isTextInput, let documentView, !model.boundComponents.isEmpty {
-          var refinement = NativeTextEditRefinement(maximumWork: executionLimits.maximumFrameWork)
-          while true {
-            try refinement.prepare(model.textEditMeasurements, work: work)
-            let measured = documentView.measureTextEdit(model)
-            guard generation == self.generation else { return .declined }
-            if isDraftFromBeforeEditingWasTurnedOff(pending) { return .failed }
-            guard measured != model.textEditMeasurements else { break }
-            let refined = try await presentation.engine.refineTextInput(
-              at: update.timeSeconds, measuredComponents: measured)
-            guard generation == self.generation else { return .declined }
-            if isDraftFromBeforeEditingWasTurnedOff(pending) { return .failed }
-            update.frame = refined
-            update.events += refined.effects
-            model = try NativeDocument(
-              frame: refined, timeSeconds: update.timeSeconds, limits: executionLimits,
-              androidCompatibility: androidCompatibility)
-            work = try Self.validateExecution(
-              model, events: update.events, editorComponentID: editorID)
-          }
+          model = try await documentView.refineTextEdit(
+            &update, startingWith: model, on: presentation.engine,
+            validate: { try Self.validateExecution($0, events: $1, editorComponentID: editorID) },
+            isCurrent: {
+              generation == self.generation && !self.isDraftFromBeforeEditingWasTurnedOff(pending)
+            })
+        } else {
+          try Self.validateExecution(model, events: update.events, editorComponentID: editorID)
         }
         try validate(model)
         guard generation == self.generation else { return outcome }
@@ -1618,6 +1605,8 @@
         if !presentation.queuesInputThatInstallsAFrame { try install(model, for: presentation) }
         dispatch(update.events, generation: generation)
         return outcome
+      } catch is CancellationError {
+        return generation == self.generation ? .failed : .declined
       } catch {
         guard generation == self.generation else { return .declined }
         if case .textInput = input {

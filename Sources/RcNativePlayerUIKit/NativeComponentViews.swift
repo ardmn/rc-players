@@ -73,19 +73,6 @@
       textEditMeasurements = frame.textEditMeasurements
     }
 
-    /// The bound CoreText already accounts for its text. An editor without that placement draws
-    /// the text itself and is charged as an additional string placement.
-    func recordTextEditor(_ text: String, componentID: Int, in budget: inout NativeFrameBudget)
-      throws
-    {
-      if let labelID = textInputLabelComponentIDs[componentID] ?? nil,
-        root.hasTextPlacement(componentID: labelID)
-      {
-        return
-      }
-      try budget.recordStrings([text], limits: limits)
-    }
-
     /// Whether refining against `measuredComponents` would change nothing: no size binding, and the
     /// same scroll layout this was resolved with (never the empty one an unarranged pass measures).
     func isResolved(from measuredComponents: [Int: NativeSwiftMeasuredSize]) -> Bool {
@@ -264,11 +251,6 @@
   }
 
   struct NativeNode {
-    fileprivate func hasTextPlacement(componentID: Int) -> Bool {
-      if self.componentID == componentID { return kind == .text && !commands.isEmpty }
-      return children.contains { $0.hasTextPlacement(componentID: componentID) }
-    }
-
     enum Kind: Equatable {
       case root
       case content
@@ -938,44 +920,6 @@
       var sizes: [Int: NativeSwiftMeasuredSize] = [:]
       measuring.collectMeasuredSizes(of: candidate.boundComponents, into: &sizes)
       return sizes
-    }
-
-    private static func placeComponent(
-      _ componentView: NativeComponentView, showing document: NativeDocument,
-      inside bounds: CGRect, contentSizing: RemoteComposeNativePlayerContentSizing,
-      layoutDirection: UIUserInterfaceLayoutDirection
-    ) {
-      guard document.size.width > 0, document.size.height > 0 else {
-        componentView.transform = .identity
-        componentView.frame = bounds
-        return
-      }
-      if contentSizing == .wrapContent {
-        componentView.transform = .identity
-        componentView.layoutDensityScale = NativeDensityPolicy.layoutDensityScale(
-          androidCompatibility: document.androidCompatibility,
-          playbackDensityScale: 1)
-        componentView.documentScale = 1
-        componentView.frame = bounds
-      } else {
-        let root = NativeRootTransform.resolve(
-          document: document.size,
-          viewport: bounds.size,
-          sizing: document.rootSizing,
-          mode: document.rootMode,
-          alignment: document.rootAlignment)
-        componentView.transform = .identity
-        componentView.layoutDensityScale = NativeDensityPolicy.layoutDensityScale(
-          androidCompatibility: document.androidCompatibility,
-          playbackDensityScale: root.scaleX > 0 ? 1 / root.scaleX : 1)
-        componentView.bounds = CGRect(origin: .zero, size: document.size)
-        componentView.center = CGPoint(
-          x: root.translateX + document.size.width * root.scaleX / 2,
-          y: root.translateY + document.size.height * root.scaleY / 2)
-        componentView.transform = CGAffineTransform(scaleX: root.scaleX, y: root.scaleY)
-        componentView.documentScale = 1
-      }
-      componentView.layoutDirection = layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
     }
 
     /// Offers the scroll layout again on the next pass, asking for a frame: a layout or frame the
