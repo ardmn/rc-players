@@ -2165,7 +2165,8 @@ enum NativeSwiftDocumentDecoder {
         node.componentKind = NativeSwiftNodeSnapshot.textInputComponentKind
         node.animationID = try input.int("text input animation id")
         node.textInputID = try input.int("text input data id")
-        try readPlainSingleLineTextInputAttributes(&input, opcode: opcode, offset: opcodeOffset)
+        node.textInputActionKeyIsDone = try readPlainSingleLineTextInputAttributes(
+          &input, opcode: opcode, offset: opcodeOffset)
         try begin(node)
         textInputNodes.append((node, opcodeOffset))
       case NativeSwiftWireOpcode.layoutRow:  // Row
@@ -3545,6 +3546,8 @@ final class ParsedNode {
   fileprivate(set) var collapsiblePriorityOrientation: Int?
   fileprivate(set) var text: ParsedText?
   fileprivate(set) var textInputID: Int?
+  /// Whether a text input's editor shows Done as its action key.
+  fileprivate(set) var textInputActionKeyIsDone = false
   fileprivate(set) var custom: ParsedCustom?
   /// The component's `LayoutComputeOperation` modifiers, in wire order.
   fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []

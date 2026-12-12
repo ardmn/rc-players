@@ -59,6 +59,17 @@ import Testing
     }
   }
 
+  @Test(arguments: [(Attribute.IMEAction.default, true), (Attribute.IMEAction.none, false)])
+  func aSingleLineInputsActionKeyIsDoneForTheDefaultIMEAction(imeAction: Int, isDone: Bool)
+    throws
+  {
+    let session = try openTextInput(attributes: [
+      (.inputFlags, Attribute.Flag.singleLine), (.imeAction, imeAction),
+    ])
+
+    #expect(session.textInputActionKeyIsDone(componentID: textInputID) == isDone)
+  }
+
   @Test func textInputKeepsItsWireIdentityAndUpdatesDependentText() throws {
     let session = try openTextInput()
     let decomposed = "e\u{301}"

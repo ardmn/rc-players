@@ -277,6 +277,7 @@
       field.delegate = self
       field.autocorrectionType = .no
       field.autocapitalizationType = .none
+      field.returnKeyType = loaded.actionKeyIsDone ? .done : .default
       field.accessibilityIdentifier =
         NativeTextInputField.identifierPrefix + String(target.textInputComponentID)
       field.addTarget(self, action: #selector(fieldTextDidChange), for: .editingChanged)

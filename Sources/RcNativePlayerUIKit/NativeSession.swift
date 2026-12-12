@@ -420,17 +420,21 @@
       return try update(accepted: accepted, timeSeconds: timeSeconds)
     }
 
-    /// The text an editor opens on: what the live session holds for a text input, and the number
-    /// of drafts that text includes.
+    /// What an editor opens on: the text the live session holds for a text input, the number of
+    /// drafts that text includes, and the input's action key.
     struct TextInputText: Sendable {
       let text: String
       let editNumber: UInt64
+      /// Whether the editor shows Done as its action key.
+      let actionKeyIsDone: Bool
     }
 
     /// The current text of the text input `componentID`, for an editor to open on.
     func textInputText(componentID: Int) -> TextInputText? {
       liveSession.textInputValue(componentID: componentID).map {
-        TextInputText(text: $0, editNumber: textEditCount)
+        TextInputText(
+          text: $0, editNumber: textEditCount,
+          actionKeyIsDone: liveSession.textInputActionKeyIsDone(componentID: componentID))
       }
     }
 

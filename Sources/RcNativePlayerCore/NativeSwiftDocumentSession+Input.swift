@@ -36,6 +36,12 @@ extension NativeSwiftDocumentSession {
     return (texts[textID] ?? "", Self.boundLabelComponentID(of: node, textID: textID))
   }
 
+  /// Whether the editor of the text input `componentID` shows Done as its action key.
+  @_spi(RemoteComposeController)
+  public func textInputActionKeyIsDone(componentID: Int) -> Bool {
+    document.nodes[componentID]?.textInputActionKeyIsDone == true
+  }
+
   /// The component ids of the document's text inputs, in no particular order.
   @_spi(RemoteComposeController)
   public var textInputComponentIDs: [Int] {
