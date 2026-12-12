@@ -1,4 +1,4 @@
-#include "RcSwiftEnumWitnesses.h"
+#include "RcSwiftRuntime.h"
 
 #include <stddef.h>
 
@@ -55,4 +55,13 @@ void rc_swift_enum_project_payload(void *value, const void *metadata) {
 
 void rc_swift_enum_inject_tag(void *value, unsigned tag, const void *metadata) {
   witnesses(metadata)->destructiveInjectEnumTag(value, tag, metadata);
+}
+
+const void *rc_swift_strip_pointer_auth(const void *pointer) {
+#if defined(__arm64e__) && __has_include(<ptrauth.h>)
+  // swift/Runtime/Config.h `__ptrauth_swift_type_descriptor`: a process-independent data key.
+  return ptrauth_strip(pointer, ptrauth_key_process_independent_data);
+#else
+  return pointer;
+#endif
 }

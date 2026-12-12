@@ -310,7 +310,7 @@ jobs:
               Sources/RcNativePlayerCore \
               Tests/RcNativePlayerCoreTests \
               Sources/RcCreation \
-              Sources/RcSwiftEnumWitnesses \
+              Sources/RcSwiftRuntime \
               Tests/RcCreationTests \
               Tests/RcCreationReflectionFreeViews \
               Sources/RcCreationFoundation \

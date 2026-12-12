@@ -1,9 +1,9 @@
-#ifndef RC_SWIFT_ENUM_WITNESSES_H
-#define RC_SWIFT_ENUM_WITNESSES_H
+#ifndef RC_SWIFT_RUNTIME_H
+#define RC_SWIFT_RUNTIME_H
 
-/// The three enum value witnesses of a Swift enum type, called as Swift's own C++ interop header
-/// calls them (swift/lib/PrintAsClang/PrintSwiftToClangCoreScaffold.cpp), so that Swift code can
-/// reach a case's payload without knowing the enum's layout. `metadata` is the enum's type metadata.
+/// Swift runtime calls that need clang's pointer authentication on arm64e. The enum value
+/// witnesses are called as Swift's own C++ interop header calls them
+/// (swift/lib/PrintAsClang/PrintSwiftToClangCoreScaffold.cpp); `metadata` is the enum's metadata.
 
 /// The case of `value`: payload cases first, in declaration order, then the empty ones.
 unsigned rc_swift_enum_tag(const void *_Nonnull value, const void *_Nonnull metadata);
@@ -13,5 +13,8 @@ void rc_swift_enum_project_payload(void *_Nonnull value, const void *_Nonnull me
 
 /// Stores `tag` back into a projected `value`.
 void rc_swift_enum_inject_tag(void *_Nonnull value, unsigned tag, const void *_Nonnull metadata);
+
+/// `pointer` without its pointer-authentication code, as metadata stores a type descriptor.
+const void *_Nonnull rc_swift_strip_pointer_auth(const void *_Nonnull pointer);
 
 #endif

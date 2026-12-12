@@ -102,10 +102,10 @@ var targets: [Target] = [
   // Writes through the generated bindings: every operation it emits is a `WireOperation`.
   .target(
     name: "RcCreation",  // lint-ok: target names
-    dependencies: ["RcWireOperations", "RcSwiftEnumWitnesses"]),  // lint-ok: target names
-  // The three enum value-witness calls RcCreation makes to reach a view's case payload, in C
-  // because only clang signs and authenticates them on arm64e.
-  .target(name: "RcSwiftEnumWitnesses"),  // lint-ok: target names
+    dependencies: ["RcWireOperations", "RcSwiftRuntime"]),  // lint-ok: target names
+  // The Swift runtime calls RcCreation makes to find a view's state (enum value witnesses,
+  // pointer-auth stripping), in C because only clang authenticates them on arm64e.
+  .target(name: "RcSwiftRuntime"),  // lint-ok: target names
   .target(name: "RcCreationFoundation", dependencies: ["RcCreation"]),
   .target(name: "RcCreationAppleUI", dependencies: ["RcCreation", "RcCreationFoundation"]),
   .target(name: "RcCreationHost", dependencies: creationHostDependencies),
@@ -192,7 +192,7 @@ if coreOnly {
     "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",
-    "RcSwiftEnumWitnesses", "RcCreationReflectionFreeViews",  // lint-ok: target names
+    "RcSwiftRuntime", "RcCreationReflectionFreeViews",  // lint-ok: target names
   ]
   products = products.filter {
     [

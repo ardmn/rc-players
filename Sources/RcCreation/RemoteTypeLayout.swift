@@ -1,3 +1,5 @@
+import RcSwiftRuntime
+
 /// A struct's stored fields or an enum's payload cases from its type metadata (swift/ABI/Metadata.h),
 /// as SwiftUI's `DynamicPropertyCache` finds them, so a custom mirror plays no part.
 enum RemoteTypeLayout {
@@ -97,20 +99,8 @@ enum RemoteTypeLayout {
   }
 
   private static func typeDescriptor(ofMetadata metadata: UnsafeRawPointer) -> UnsafeRawPointer {
-    unsigned(metadata.load(fromByteOffset: wordSize, as: UnsafeRawPointer.self))
-  }
-
-  /// `pointer` without its pointer-authentication code: arm64e signs the descriptor pointer in
-  /// metadata (`__ptrauth_swift_type_descriptor`, swift/Runtime/Config.h).
-  private static func unsigned(_ pointer: UnsafeRawPointer) -> UnsafeRawPointer {
-    #if _ptrauth(_arm64e)
-      // An Apple user-space address fits in 47 bits (MACH_VM_MAX_ADDRESS 0x7FFFFE000000); the code
-      // is in the bits above.
-      let addressBits: UInt = (1 << 47) - 1
-      return UnsafeRawPointer(bitPattern: UInt(bitPattern: pointer) & addressBits) ?? pointer
-    #else
-      return pointer
-    #endif
+    // arm64e signs the descriptor pointer in metadata (`__ptrauth_swift_type_descriptor`).
+    rc_swift_strip_pointer_auth(metadata.load(fromByteOffset: wordSize, as: UnsafeRawPointer.self))
   }
 
   private static func fieldRecords(of descriptor: UnsafeRawPointer) -> FieldRecords? {

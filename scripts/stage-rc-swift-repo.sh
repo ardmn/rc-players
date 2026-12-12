@@ -32,7 +32,7 @@ targets=(
   RcNativePlayerUIKit
   RcPlayerAppleFonts
   RcWireOperations
-  RcSwiftEnumWitnesses
+  RcSwiftRuntime
   RcCreation
   RcCreationFoundation
   RcCreationAppleUI
