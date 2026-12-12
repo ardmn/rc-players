@@ -3151,10 +3151,15 @@ internal fun selectCollapsibleChildren(
 
 private fun RcTextLayout.composeTextAlign(): TextAlign = androidXTextAlign(textAlign)
 
+/**
+ * A TextLayout alignment or overflow left at zero: AndroidX draws it left-aligned and clipped, its
+ * switches' default branches (TextLayout.java:341-353 and 357 at eea249910d72).
+ */
+internal const val UNSET_TEXT_ALIGN_OR_OVERFLOW: Int = 0
+
 internal fun androidXTextAlign(alignmentAndFlags: Int): TextAlign =
   when (val alignment = RcTextLayout.alignmentOf(alignmentAndFlags)) {
-    // An unset alignment reaches the default left-origin branch in AndroidX.
-    0,
+    UNSET_TEXT_ALIGN_OR_OVERFLOW,
     RcTextLayout.ALIGN_LEFT -> TextAlign.Left
     RcTextLayout.ALIGN_RIGHT -> TextAlign.Right
     RcTextLayout.ALIGN_CENTER -> TextAlign.Center
@@ -3170,7 +3175,7 @@ private fun RcTextLayout.composeTextOverflow(): TextOverflow = androidXTextOverf
 
 internal fun androidXTextOverflow(value: Int): TextOverflow =
   when (value) {
-    0,
+    UNSET_TEXT_ALIGN_OR_OVERFLOW,
     RcTextLayout.OVERFLOW_CLIP -> TextOverflow.Clip
     RcTextLayout.OVERFLOW_VISIBLE -> TextOverflow.Visible
     RcTextLayout.OVERFLOW_ELLIPSIS -> TextOverflow.Ellipsis
@@ -3180,7 +3185,7 @@ internal fun androidXTextOverflow(value: Int): TextOverflow =
   }
 
 internal fun androidXMaxLines(overflow: Int, maxLines: Int): Int =
-  if (maxLines > 1 && overflow in 0..RcTextLayout.OVERFLOW_VISIBLE) {
+  if (maxLines > 1 && overflow in UNSET_TEXT_ALIGN_OR_OVERFLOW..RcTextLayout.OVERFLOW_VISIBLE) {
     Int.MAX_VALUE
   } else {
     maxLines

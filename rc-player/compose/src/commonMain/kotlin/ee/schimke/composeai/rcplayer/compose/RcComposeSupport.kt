@@ -610,7 +610,7 @@ public fun RcDocument.composeSupportReport(
                 fontFamilyIssue(operation.fontFamilyId, texts, fontIds, availableFontFamilies),
               ),
             )
-        operation.textAlign !in 0..RcTextLayout.ALIGN_END ->
+        operation.textAlign !in UNSET_TEXT_ALIGN_OR_OVERFLOW..RcTextLayout.ALIGN_END ->
           issues +=
             RcComposeSupportIssue(
               index,
@@ -631,7 +631,8 @@ public fun RcDocument.composeSupportReport(
               "TextLayout",
               "dynamic color id ${operation.color} is not declared",
             )
-        operation.overflow !in 0..RcTextLayout.OVERFLOW_MIDDLE_ELLIPSIS ->
+        operation.overflow !in
+          UNSET_TEXT_ALIGN_OR_OVERFLOW..RcTextLayout.OVERFLOW_MIDDLE_ELLIPSIS ->
           issues +=
             RcComposeSupportIssue(
               index,
@@ -1465,11 +1466,11 @@ private fun textStyleIssue(
     return it
   }
   val alignment = RcTextLayout.alignmentOf(int(9, RcTextLayout.ALIGN_LEFT))
-  if (alignment !in 0..RcTextLayout.ALIGN_END) {
+  if (alignment !in UNSET_TEXT_ALIGN_OR_OVERFLOW..RcTextLayout.ALIGN_END) {
     return "text alignment $alignment is not implemented"
   }
   val overflow = int(10, RcTextLayout.OVERFLOW_CLIP)
-  if (overflow !in 0..RcTextLayout.OVERFLOW_MIDDLE_ELLIPSIS) {
+  if (overflow !in UNSET_TEXT_ALIGN_OR_OVERFLOW..RcTextLayout.OVERFLOW_MIDDLE_ELLIPSIS) {
     return "overflow $overflow is not implemented"
   }
   val maxLines = int(11, Int.MAX_VALUE)
