@@ -1,11 +1,12 @@
 #if canImport(Foundation)
   import Foundation
 
-  /// Receives the document's answer to an input and, for an accepted editor draft, the number of
-  /// drafts the session has taken with it (`NativePlayerEngine.Frame.textEditNumber`).
-  typealias NativeInputReply = (
-    _ admission: RemoteComposeNativeInputAdmission, _ textEditNumber: UInt64?
-  ) -> Void
+  /// Receives the document's answer and, for an editor draft, the resulting text and revision.
+  typealias NativeInputReply =
+    @MainActor (
+      _ admission: RemoteComposeNativeInputAdmission,
+      _ textInput: NativePlayerEngine.TextInputState?
+    ) -> Void
 
   struct NativePendingInput {
     let input: NativePlayerEngine.Input

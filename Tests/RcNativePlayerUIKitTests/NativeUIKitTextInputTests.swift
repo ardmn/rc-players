@@ -871,8 +871,8 @@
       let submitDraft = try #require(view.textEditor.submitDraft)
       let held = HeldReplies()
       view.textEditor.submitDraft = { draft, componentID, reply in
-        submitDraft(draft, componentID) { admission, editNumber in
-          held.replies.append { reply(admission, editNumber) }
+        submitDraft(draft, componentID) { admission, textInput in
+          held.replies.append { reply(admission, textInput) }
         }
       }
       return held

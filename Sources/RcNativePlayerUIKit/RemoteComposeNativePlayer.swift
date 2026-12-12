@@ -1456,9 +1456,14 @@
         }
         recordOutcome(outcome, of: pending, on: presentation, restoredFloat: restoredFloat)
         if outcome == .accepted {
-          pending.reply?(.accepted, update.frame?.textEditNumber)
-        } else {
-          pending.reply?(.refused, nil)
+          var state: NativePlayerEngine.TextInputState?
+          if case .textInput(_, let componentID) = pending.input, let frame = update.frame,
+            let text = frame.snapshot.textInputTexts[componentID]
+          {
+            state = .init(text: text, revision: frame.textInputRevision)
+          }
+          pending.reply?(.accepted, state)
+          return
         }
       case .failure(let error):
         if !(error is CancellationError) {
@@ -1471,8 +1476,16 @@
               restoredFloat: Self.isNamedFloatWrite(pending.input, on: presentation))
           }
         }
-        pending.reply?(.refused, nil)
       }
+      guard let reply = pending.reply else { return }
+      var state: NativePlayerEngine.TextInputState?
+      if case .textInput(_, let componentID) = pending.input,
+        generation == self.generation, !isDraftFromBeforeEditingWasTurnedOff(pending)
+      {
+        // The frame on screen may predate a successful write that this draft was queued behind.
+        state = await presentation.engine.textInputState(componentID: componentID)
+      }
+      reply(.refused, state)
     }
 
     /// Whether `pending` is an editor draft queued before text editing was last turned off.

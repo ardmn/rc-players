@@ -311,6 +311,25 @@
       #expect(voiceOver.layoutChangeTargets.first === idle)
     }
 
+    @Test func closingAMergedFieldReturnsVoiceOverToItsPublishedParent() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.inputInBox(.mergingACaption))
+      defer { window.isHidden = true }
+      let merged = try mergedBoxElement(in: document)
+      #expect(merged.accessibilityActivate())
+      let editor = try await openField(in: document)
+      let voiceOver = RecordedVoiceOver(focusedElement: editor)
+      view.textEditor.voiceOver = voiceOver.access
+
+      _ = editor.delegate?.textFieldShouldReturn?(editor)
+      try await waitUntilRemoved(editor)
+
+      let cursorTarget = try #require(voiceOver.layoutChangeTargets.first)
+      #expect(readingOrder(of: document).contains { $0 === merged })
+      #expect(readingOrder(of: document).contains { $0 === cursorTarget })
+      #expect(cursorTarget === merged)
+    }
+
     @Test func editingEndedWithoutReturnMovesVoiceOverStillOnTheFieldToTheIdleInput() async throws {
       let (view, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }

@@ -199,8 +199,8 @@
       let submitDraft = try #require(view.textEditor.submitDraft)
       var heldReplies: [(admission: RemoteComposeNativeInputAdmission, release: () -> Void)] = []
       view.textEditor.submitDraft = { draft, componentID, reply in
-        submitDraft(draft, componentID) { admission, editNumber in
-          heldReplies.append((admission, { reply(admission, editNumber) }))
+        submitDraft(draft, componentID) { admission, textInput in
+          heldReplies.append((admission, { reply(admission, textInput) }))
         }
       }
       view.onInputApplied = { input in
@@ -372,7 +372,7 @@
       var mirrorAtReopen: String?
       view.textEditor.loadEditorText = { componentID in
         let loaded = await loadEditorText(componentID)
-        textAtReopen = loaded?.text
+        textAtReopen = loaded?.state.text
         mirrorAtReopen = mirror.text
         return loaded
       }
@@ -477,6 +477,43 @@
       }
       #expect(fieldTextAfterTheRefusal == "abc")
       #expect(editor.text == "abc")
+    }
+
+    @Test func aRefusedDraftRestoresAHostWriteBeforeItsFrameIsShown() async throws {
+      let actionComponentID = 10
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: textLimitBytes)
+      let draftOverTheLimit = String(repeating: "x", count: 2 * textLimitBytes)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: Document.named(actionComponentID: actionComponentID), limits: limits,
+        onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let action = try #require(
+        accessibilityElement(in: document, forComponentID: actionComponentID))
+      var textAfterRefusal: String?
+      let continuedText = Self.hostText + "!"
+      view.onInputApplied = { input in
+        switch input {
+        case .setNamed(Document.messageName, _):
+          self.type(draftOverTheLimit, into: editor)
+          #expect(action.accessibilityActivate())
+        case .gesture:
+          guard textAfterRefusal == nil else { return }
+          textAfterRefusal = editor.text
+          self.type((editor.text ?? "") + "!", into: editor)
+        default:
+          break
+        }
+      }
+
+      #expect(await view.setString(Self.hostText, for: Document.messageName))
+      try await waitUntil("the refusal is reported and the new draft is accepted") {
+        !errors.isEmpty && !view.hasOutstandingInput
+      }
+      #expect(textAfterRefusal == Self.hostText)
+      #expect(editor.text == continuedText)
+      #expect(try mirror(in: mountedDocument(in: view)).text == continuedText)
     }
 
     // MARK: - Test utilities

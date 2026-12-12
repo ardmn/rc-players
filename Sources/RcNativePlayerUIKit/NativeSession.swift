@@ -98,6 +98,12 @@
       case scrollLayout(NativeScrollLayoutHandOff)
     }
 
+    /// The text of one input at a revision of the live session.
+    struct TextInputState: Sendable {
+      let text: String
+      let revision: UInt64
+    }
+
     struct Frame: Sendable {
       let snapshot: NativeSwiftDocumentSnapshot
       let effects: [RemoteComposeNativePlayerEvent]
@@ -115,9 +121,8 @@
       /// The scroll layout the session held when it resolved this frame: a layout that measures
       /// the same extents changes nothing a refinement would load.
       let heldScrollLayout: [Int: NativeSwiftScrollMeasurement]
-      /// How many editor drafts the session had taken when it resolved this frame, so an editor
-      /// can tell a frame older than a draft it had accepted.
-      let textEditNumber: UInt64
+      /// The session revision of this frame's text. Refinement keeps its source frame's revision.
+      let textInputRevision: UInt64
       /// The document's text inputs and the CoreText each binds, if any.
       let textInputLabelComponentIDs: [Int: Int?]
 
@@ -128,12 +133,12 @@
         session: NativeSwiftDocumentSession, snapshot: NativeSwiftDocumentSnapshot,
         wallClock: NativeSwiftWallClock?,
         heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:],
-        textEditNumber: UInt64 = 0, textInputLabelComponentIDs: [Int: Int?] = [:],
+        textInputRevision: UInt64 = 0, textInputLabelComponentIDs: [Int: Int?] = [:],
         workCount: NativeSessionWorkCount = NativeSessionWorkCount(),
         engineInvalidatesCopy: Bool = false
       ) {
         self.snapshot = snapshot
-        self.textEditNumber = textEditNumber
+        self.textInputRevision = textInputRevision
         self.textInputLabelComponentIDs = textInputLabelComponentIDs
         effects = session.takeFrameEffects().map(remoteComposeNativeEvent)
         self.wallClock = wallClock
@@ -165,8 +170,9 @@
     nonisolated let declarations: NativeSwiftNamedVariableDeclarations
     /// The document's text inputs and the CoreText each binds, which its frames carry.
     private let textInputLabelComponentIDs: [Int: Int?]
-    /// How many editor drafts the live session has taken; a refused one that is restored counts.
-    private var textEditCount: UInt64 = 0
+    /// Advances before any session change, since writes, actions, layout and rollback can all
+    /// change the text an input reads.
+    private var textInputRevision: UInt64 = 0
     /// The latest frame's copy of the session, until the session next changes.
     private var latestFrameCopy: NativeFrameSessionCopy?
     /// The scroll layout the live session last loaded, which its frames carry.
@@ -420,21 +426,26 @@
       return try update(accepted: accepted, timeSeconds: timeSeconds)
     }
 
-    /// What an editor opens on: the text the live session holds for a text input, the number of
-    /// drafts that text includes, and the input's action key.
+    /// The current text and action key an editor opens on.
     struct TextInputText: Sendable {
-      let text: String
-      let editNumber: UInt64
+      let state: TextInputState
       /// Whether the editor shows Done as its action key.
       let actionKeyIsDone: Bool
     }
 
     /// The current text of the text input `componentID`, for an editor to open on.
     func textInputText(componentID: Int) -> TextInputText? {
-      liveSession.textInputValue(componentID: componentID).map {
+      textInputState(componentID: componentID).map {
         TextInputText(
-          text: $0, editNumber: textEditCount,
-          actionKeyIsDone: liveSession.textInputActionKeyIsDone(componentID: componentID))
+          state: $0, actionKeyIsDone: liveSession.textInputActionKeyIsDone(componentID: componentID)
+        )
+      }
+    }
+
+    /// Reads the live text after a refused draft has been rolled back.
+    func textInputState(componentID: Int) -> TextInputState? {
+      liveSession.textInputValue(componentID: componentID).map {
+        TextInputState(text: $0, revision: textInputRevision)
       }
     }
 
@@ -452,13 +463,12 @@
         // Reported through `onError` with the same words as a refused open.
         throw NativeTextInputRefusal(reason: reason)
       }
-      textEditCount += 1
       do {
         var result = try update(accepted: true, timeSeconds: timeSeconds)
         result.beforeTextInput = previous
         return result
       } catch {
-        session.restoreTextInput(previous)
+        changingSession().restoreTextInput(previous)
         throw error
       }
     }
@@ -499,6 +509,7 @@
     /// The live session, for a call that may change it. The latest frame's copy is taken first, so
     /// a resize before the next frame is shown can still refine the shown one.
     private func changingSession() -> NativeSwiftDocumentSession {
+      textInputRevision += 1
       latestFrameCopy?.liveSessionWillChange()
       latestFrameCopy = nil
       return liveSession
@@ -514,7 +525,7 @@
       workCount.recordResolve()
       let frame = Frame(
         session: liveSession, snapshot: snapshot, wallClock: wallClock,
-        heldScrollLayout: heldScrollLayout, textEditNumber: textEditCount,
+        heldScrollLayout: heldScrollLayout, textInputRevision: textInputRevision,
         textInputLabelComponentIDs: textInputLabelComponentIDs, workCount: workCount,
         engineInvalidatesCopy: true)
       latestFrameCopy = frame.sessionCopy

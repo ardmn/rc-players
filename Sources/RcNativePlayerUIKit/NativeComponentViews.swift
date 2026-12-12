@@ -37,9 +37,8 @@
     let textInputTexts: [Int: String]
     /// Each text input and the CoreText it binds, if any; `.some(nil)` when it has none.
     private(set) var textInputLabelComponentIDs: [Int: Int?] = [:]
-    /// How many editor drafts the session had taken when it resolved this frame; a refinement
-    /// keeps its frame's number.
-    private(set) var textEditNumber: UInt64 = 0
+    /// The session revision of this frame's text; a refinement retains it.
+    private(set) var textInputRevision: UInt64 = 0
     /// Set only when `boundComponents` is not empty. See `refined(measuredComponents:)`.
     private(set) var sessionCopy: NativeFrameSessionCopy?
     /// The scroll layout this document was resolved with: its frame's session's, or the one a
@@ -68,7 +67,7 @@
       sessionCopy = frame.sessionCopy
       heldScrollLayout = frame.heldScrollLayout
       textInputLabelComponentIDs = frame.textInputLabelComponentIDs
-      textEditNumber = frame.textEditNumber
+      textInputRevision = frame.textInputRevision
     }
 
     /// Whether refining against `measuredComponents` would change nothing: no size binding, and the
@@ -95,7 +94,7 @@
       document.sessionCopy = sessionCopy
       document.heldScrollLayout = measuredComponents.compactMapValues(\.scroll)
       document.textInputLabelComponentIDs = textInputLabelComponentIDs
-      document.textEditNumber = textEditNumber
+      document.textInputRevision = textInputRevision
       return document
     }
 
@@ -645,13 +644,15 @@
     weak var textEditor: NativeDocumentTextEditor?
 
     /// The text of the text input `componentID` in the frame this view shows.
-    func textInputText(componentID: Int) -> String? { document.textInputTexts[componentID] }
+    func textInputState(componentID: Int) -> NativePlayerEngine.TextInputState? {
+      document.textInputTexts[componentID].map {
+        NativePlayerEngine.TextInputState(text: $0, revision: document.textInputRevision)
+      }
+    }
     /// The CoreText the text input `componentID` binds, if any.
     func boundLabelComponentID(ofTextInput componentID: Int) -> Int? {
       document.textInputLabelComponentIDs[componentID] ?? nil
     }
-    /// How many editor drafts the frame this view shows includes.
-    var shownTextEditNumber: UInt64 { document.textEditNumber }
 
     var contentSizing: RemoteComposeNativePlayerContentSizing {
       didSet {
@@ -1341,11 +1342,32 @@
         textLabels.filter { $0.isAccessibilityElement && !$0.isHidden }.map { $0 as Any }
         + imageViews.filter(\.isAccessibilityElement).map { $0 as Any }
         + (customView.map { [$0 as Any] } ?? [])
-      guard let semanticElement, let descriptor = semanticBehavior?.descriptor else {
-        return local + descendants
-      }
+      guard let semanticElement else { return local + descendants }
       let owner = semanticElement.isAccessibilityElement ? [semanticElement] : []
-      return descriptor.hidesDescendants ? owner + openFieldInSubtree : owner + local + descendants
+      if hidesAccessibilityDescendants { return owner + openFieldInSubtree }
+      return owner + local + descendants
+    }
+
+    private var hidesAccessibilityDescendants: Bool {
+      semanticBehavior?.descriptor.hidesDescendants == true
+    }
+
+    /// The idle input or the ancestor that represents it in the document's published order.
+    func publishedTextInputElement(in elements: [Any]) -> UIAccessibilityElement? {
+      if elements.contains(where: { $0 as AnyObject === textInputElement }) {
+        return textInputElement
+      }
+      var ancestor = superview
+      while let current = ancestor {
+        if let component = current as? NativeComponentView, component.hidesAccessibilityDescendants,
+          let merged = component.semanticElement,
+          elements.contains(where: { $0 as AnyObject === merged })
+        {
+          return merged
+        }
+        ancestor = current.superview
+      }
+      return nil
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {

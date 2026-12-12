@@ -112,13 +112,9 @@
     /// Reads a TextInputLayout's current text.
     typealias LoadEditorText =
       @MainActor (_ componentID: Int) async -> NativePlayerEngine.TextInputText?
-    /// Receives the document's answer to a draft and, for an accepted one, the session's draft
-    /// count with it.
-    typealias DraftReply =
-      @MainActor (_ admission: RemoteComposeNativeInputAdmission, _ textEditNumber: UInt64?) -> Void
     /// Queues a draft for the document; `reply` is called exactly once.
     typealias SubmitDraft =
-      @MainActor (_ draft: String, _ componentID: Int, _ reply: @escaping DraftReply) -> Void
+      @MainActor (_ draft: String, _ componentID: Int, _ reply: @escaping NativeInputReply) -> Void
 
     /// The mounted document view the editor serves; the view's `textEditor` points back here.
     weak var documentView: NativeDocumentView? {
@@ -249,7 +245,7 @@
         self.state = .idle
         guard let loaded,
           let target = self.documentView?.componentView.textInputTarget(withID: componentID),
-          self.canPresent(on: target, text: loaded.text)
+          self.canPresent(on: target, text: loaded.state.text)
         else { return }
         self.present(on: target, showing: loaded)
       }
@@ -273,7 +269,7 @@
       on target: NativeComponentView, showing loaded: NativePlayerEngine.TextInputText
     ) {
       let field = NativeTextInputField()
-      field.text = loaded.text
+      field.text = loaded.state.text
       field.delegate = self
       field.autocorrectionType = .no
       field.autocapitalizationType = .none
@@ -283,7 +279,7 @@
       field.addTarget(self, action: #selector(fieldTextDidChange), for: .editingChanged)
       let label = target.boundLabel
       let edit = NativeTextInputEdit(field: field, target: target, label: label)
-      drafts.fieldOpens(documentText: loaded.text, editNumber: loaded.editNumber)
+      drafts.fieldShows(loaded.state)
       self.state = .editing(edit)
       target.addSubview(field)
       field.joinFocusGroup(of: target)
@@ -328,30 +324,32 @@
     /// user has a draft the document has not answered yet or the shown frame predates its answer.
     func documentDidUpdate() {
       guard let edit, !drafts.holdsUnacceptedText(edit.committedFieldText),
-        let admittedText = currentShownText(of: edit),
-        !NativeRedrawEquality.same(edit.field.text, admittedText)
+        let shownText = currentShownText(of: edit)
       else { return }
-      replaceFieldText(of: edit, with: admittedText)
+      show(shownText, in: edit)
     }
 
-    /// The input's text in the shown frame, unless that frame predates the accepted text: a
-    /// refinement or a reply can run while a later frame is still to be installed.
-    private func currentShownText(of edit: NativeTextInputEdit) -> String? {
-      guard let documentView, drafts.isCurrent(frameEditNumber: documentView.shownTextEditNumber)
+    /// The input's text in the shown frame, if it includes at least the state the field knows.
+    private func currentShownText(
+      of edit: NativeTextInputEdit
+    ) -> NativePlayerEngine.TextInputState? {
+      guard let state = documentView?.textInputState(componentID: edit.componentID),
+        drafts.isCurrent(revision: state.revision)
       else { return nil }
-      return documentView.textInputText(componentID: edit.componentID)
+      return state
     }
 
-    /// Replaces the field's text and keeps the caret or selection at the same offsets.
-    private func replaceFieldText(of edit: NativeTextInputEdit, with text: String) {
-      guard NativeSwiftDocumentSession.textInputRefusal(text) == nil else {
+    /// Shows the document's text and keeps the caret or selection at the same offsets.
+    private func show(_ state: NativePlayerEngine.TextInputState, in edit: NativeTextInputEdit) {
+      drafts.fieldShows(state)
+      let field = edit.field
+      guard !NativeRedrawEquality.same(field.text, state.text) else { return }
+      guard NativeSwiftDocumentSession.textInputRefusal(state.text) == nil else {
         end(discardingDraft: true)
         return
       }
-      let field = edit.field
       let selection = field.selectedTextRange.map { field.offsets(of: $0) }
-      drafts.fieldShows(documentText: text)
-      field.text = text
+      field.text = state.text
       if let selection { field.select(offsets: selection) }
     }
 
@@ -437,13 +435,14 @@
       documentView?.publishAccessibilityElements()
     }
 
-    /// Moves VoiceOver to `target`'s idle element if editing is on, no field is opening or open
-    /// (one takes VoiceOver itself), and the document still shows the input.
+    /// Moves VoiceOver to the published representative of a shown input, while no field is
+    /// opening or open to take VoiceOver itself.
     private func moveVoiceOver(toIdle target: NativeComponentView) {
-      guard isEnabled, case .idle = state, target.isTextInput,
-        isVisibleInDocument(target)
+      guard isEnabled, case .idle = state, target.isTextInput, isVisibleInDocument(target),
+        let elements = documentView?.accessibilityElements,
+        let representative = target.publishedTextInputElement(in: elements)
       else { return }
-      voiceOver.post(.layoutChanged, target.textInputElement)
+      voiceOver.post(.layoutChanged, representative)
     }
 
     @objc func fieldTextDidChange() {
@@ -455,22 +454,21 @@
       guard let submitDraft, let draft = edit.committedFieldText, drafts.queue(draft) else {
         return
       }
-      submitDraft(draft, edit.componentID) { [weak self] admission, editNumber in
-        self?.recordReply(admission, editNumber: editNumber, to: draft, of: edit)
+      submitDraft(draft, edit.componentID) { [weak self] admission, textInput in
+        self?.recordReply(admission, textInput: textInput, to: draft, of: edit)
       }
     }
 
-    /// Records the reply to `draft`. A refused last draft that the field still shows gives way to
-    /// the document's text; a deferred one was replaced by a newer draft or dropped with its
-    /// session.
+    /// Reconciles the field with the reply to its last draft. A frame shown since that reply
+    /// may already contain newer text.
     private func recordReply(
-      _ admission: RemoteComposeNativeInputAdmission, editNumber: UInt64?, to draft: String,
-      of edit: NativeTextInputEdit
+      _ admission: RemoteComposeNativeInputAdmission, textInput: NativePlayerEngine.TextInputState?,
+      to draft: String, of edit: NativeTextInputEdit
     ) {
-      guard drafts.record(admission, to: draft, editNumber: editNumber), self.edit === edit,
+      guard drafts.record(admission, textInput: textInput), self.edit === edit,
         let fieldText = edit.committedFieldText, NativeRedrawEquality.same(fieldText, draft)
       else { return }
-      replaceFieldText(of: edit, with: currentShownText(of: edit) ?? drafts.acceptedText)
+      show(currentShownText(of: edit) ?? drafts.confirmed, in: edit)
     }
 
     // MARK: UITextFieldDelegate
@@ -562,7 +560,7 @@
 
     /// The input's text in the frame the document view shows.
     var textInputText: String? {
-      enclosingDocumentView?.textInputText(componentID: textInputComponentID)
+      enclosingDocumentView?.textInputState(componentID: textInputComponentID)?.text
     }
 
     /// The semantics this input's idle element and open field announce, from the same resolution

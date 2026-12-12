@@ -6,32 +6,22 @@ import Foundation
 final class NativeTextDraftLedger {
   /// Drafts queued and not answered yet.
   private(set) var unansweredCount = 0
-  /// The newest text the document accepted from the field or showed in it.
-  private(set) var acceptedText = ""
-  /// The newest text queued or accepted, so an unchanged field is not queued twice.
+  /// The newest text received from the session or a displayed frame, and its revision.
+  private(set) var confirmed = NativePlayerEngine.TextInputState(text: "", revision: 0)
+  /// The newest text queued or confirmed, so an unchanged field is not queued twice.
   private(set) var newestDraft = ""
-  /// How many drafts the session had taken when it accepted `acceptedText` or the field opened on
-  /// it; a frame resolved before that holds older text.
-  private(set) var acceptedEditNumber: UInt64 = 0
   /// Signalled whenever a draft is answered, for `waitUntilAnswered()`.
   private let answered = RemoteComposeNativeInputAvailability()
 
-  /// The field now shows `documentText`, the document's own text: an open, or a host write.
-  func fieldShows(documentText: String) {
-    acceptedText = documentText
-    newestDraft = documentText
+  /// The field now shows the document's text or has just opened on it.
+  func fieldShows(_ state: NativePlayerEngine.TextInputState) {
+    confirmed = state
+    newestDraft = state.text
   }
 
-  /// The field opens on `documentText`, which includes `editNumber` drafts.
-  func fieldOpens(documentText: String, editNumber: UInt64) {
-    fieldShows(documentText: documentText)
-    acceptedEditNumber = editNumber
-  }
-
-  /// Whether a frame resolved after `frameEditNumber` drafts holds text at least as new as the
-  /// accepted text, so the field may show it.
-  func isCurrent(frameEditNumber: UInt64) -> Bool {
-    frameEditNumber >= acceptedEditNumber
+  /// Whether the document's text at this revision is current enough for the field to show.
+  func isCurrent(revision: UInt64) -> Bool {
+    revision >= confirmed.revision
   }
 
   /// Records `draft` as queued.
@@ -44,23 +34,17 @@ final class NativeTextDraftLedger {
     return true
   }
 
-  /// Records the document's answer to `draft`; `editNumber` is the session's draft count with an
-  /// accepted one.
-  ///
-  /// - Returns: Whether the field should show the document's text again: the document refused
-  ///   the draft and nothing newer is queued. The draft is then no longer the newest, so the same
-  ///   text typed again is queued again.
+  /// Records the session's answer. After its last accepted or refused draft the field can show
+  /// the current document text again. A deferred draft was replaced or dropped with the session.
   func record(
-    _ admission: RemoteComposeNativeInputAdmission, to draft: String, editNumber: UInt64?
+    _ admission: RemoteComposeNativeInputAdmission, textInput: NativePlayerEngine.TextInputState?
   ) -> Bool {
     unansweredCount -= 1
     answered.signal()
-    if admission == .accepted {
-      acceptedText = draft
-      if let editNumber { acceptedEditNumber = editNumber }
-    }
-    guard admission == .refused, unansweredCount == 0 else { return false }
-    newestDraft = acceptedText
+    guard admission != .deferred else { return false }
+    if let textInput, isCurrent(revision: textInput.revision) { confirmed = textInput }
+    guard unansweredCount == 0 else { return false }
+    newestDraft = confirmed.text
     return true
   }
 
@@ -68,7 +52,7 @@ final class NativeTextDraftLedger {
   /// unanswered, a composition (`fieldText` nil), or a draft the document did not take.
   func holdsUnacceptedText(_ fieldText: String?) -> Bool {
     guard unansweredCount == 0, let fieldText else { return true }
-    return !NativeRedrawEquality.same(fieldText, acceptedText)
+    return !NativeRedrawEquality.same(fieldText, confirmed.text)
   }
 
   /// Returns once every queued draft is answered, or the calling task is cancelled.
