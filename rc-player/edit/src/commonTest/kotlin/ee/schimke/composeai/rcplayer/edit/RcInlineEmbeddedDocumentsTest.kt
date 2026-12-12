@@ -462,6 +462,26 @@ class RcInlineEmbeddedDocumentsTest {
   }
 
   @Test
+  fun inlinesBesideAMacroCallTheLinkerRefuses() {
+    val macroBody =
+      RcWireWriter()
+        .apply { RcDocumentCodec.encodeOperation(this, RcTextData(MACRO_TEXT_ID, "macro")) }
+        .toByteArray()
+    val unresolvedCall =
+      listOf(
+        RcMacroDefine(FIELD_MACRO_ID, emptyList(), macroBody),
+        RcMacroCall(MISSING_MACRO_ID, emptyList()),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+      )
+    val embedding = parentDoc(RcDocumentCodec.encode(childDoc()))
+    val parent = embedding.copy(operations = unresolvedCall + embedding.operations)
+
+    val inlined = parent.inlineEmbeddedDocuments()
+
+    assertTrue(inlined.operations.none { it is RcDocLayout })
+  }
+
+  @Test
   fun preservesChildRootModifiersWhenInlining() {
     val childWithRootPadding =
       RcDocument(
@@ -717,6 +737,8 @@ class RcInlineEmbeddedDocumentsTest {
   private companion object {
     const val CHILD_FIELD_ID = 3
     const val FIELD_MACRO_ID = 9
+    const val MISSING_MACRO_ID = 99
+    const val MACRO_TEXT_ID = 101
     const val FORWARDED_TEXT_ID = 42
     const val MACRO_FIELD_ID = 51
     const val FIELD_PARAMETER_ID = 100

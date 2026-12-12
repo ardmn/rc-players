@@ -52,6 +52,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
+import ee.schimke.composeai.rcplayer.runtime.RcLinkException
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
 
 /**
@@ -122,7 +123,7 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
     op.mentionedValues()?.forEach { raw -> if (raw != -1) usedIds += (raw and INLINE_ID_MASK) }
   }
 
-  mutatedIds += writtenVariableIds(this) ?: return this
+  mutatedIds += writtenVariableIds(this)
 
   var nextFreshId = INLINE_FIRST_DOC_ID
   fun allocateId(): Int? {
@@ -286,7 +287,7 @@ private fun inlineChild(
   // A child action, text editor, or nested mapping can change a forward-mapped value in the
   // child. Keep that write isolated instead of aliasing its slot to the parent's variable.
   if (mappedChildVarIds.isNotEmpty()) {
-    val writtenChildIds = writtenVariableIds(child) ?: return null
+    val writtenChildIds = writtenVariableIds(child)
     if (mappedChildVarIds.keys.any { (it and INLINE_ID_MASK) in writtenChildIds }) {
       return null
     }
@@ -476,9 +477,10 @@ private fun inlineChild(
 }
 
 /**
- * Ids an action, text editor or nested mapping in [document] can write; null if it fails to link.
+ * Ids an action, text editor or nested mapping in [document] can write, macro expansions included.
+ * A document the linker refuses cannot play, so its raw operations are enough.
  */
-private fun writtenVariableIds(document: RcDocument): Set<Int>? {
+private fun writtenVariableIds(document: RcDocument): Set<Int> {
   val written = mutableSetOf<Int>()
   fun record(op: RcOperation) {
     when (op) {
@@ -500,7 +502,12 @@ private fun writtenVariableIds(document: RcDocument): Set<Int>? {
   document.operations.forEach(::record)
   if (document.operations.any { it is RcMacroDefine }) {
     // A macro can use a mapped ID through a parameter, which the raw body cannot reveal.
-    val linked = runCatching { RcDocumentLinker.link(document) }.getOrNull() ?: return null
+    val linked =
+      try {
+        RcDocumentLinker.link(document)
+      } catch (_: RcLinkException) {
+        return written
+      }
     fun visit(node: RcLinkedNode) {
       when (node) {
         is RcLinkedNode.Operation -> record(node.operation)
