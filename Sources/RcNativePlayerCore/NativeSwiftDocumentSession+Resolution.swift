@@ -25,9 +25,8 @@ extension NativeSwiftDocumentSession {
     }
     /// Whether `RUN_ACTION` runs, once a walk, from the values before its first run.
     var runsActions: Bool { self == .frame || self == .repeatedFrame || self == .paint }
-    var producesEffects: Bool { self == .frame }
-    /// Whether it is a new frame's walk, which advances the impulses and takes the particles' step
-    /// for a frame.
+    /// Whether it is a new frame's walk, which produces effects, advances the impulses and takes
+    /// the particles' step for a frame.
     var isANewFrame: Bool { self == .frame }
     var advancesParticles: Bool { self == .frame || self == .probe }
     var resolvesAnimatedValues: Bool {
@@ -58,7 +57,7 @@ extension NativeSwiftDocumentSession {
     var producesEffects: Bool {
       switch self {
       case .hostCall: true
-      case .wireOrder(let kind): kind.producesEffects
+      case .wireOrder(let kind): kind.isANewFrame
       case .settle: false
       }
     }
@@ -90,26 +89,13 @@ extension NativeSwiftDocumentSession {
     return ResolvedFrame(start: start, runActionEffects: effects)
   }
 
-  /// `body`'s result, run with `frameActions` a fresh walk of `kind`'s and nil again after: the one
-  /// owner of its lifetime.
-  private func withFrameActions<Result>(
-    _ kind: WalkKind, _ body: () throws -> Result
-  ) rethrows -> Result {
-    frameActions = FrameActions(runActionCount: document.runActions.count, walking: kind)
-    defer { frameActions = nil }
-    return try body()
-  }
-
   /// `resolveFrame`'s walk from `start`, again when its component values or particles moved: a
   /// counter steps once a frame, and a repeat keeps its particles.
   /// - Returns: the effects of the walk that counts.
   private func walkFrame(
     from start: WalkState, measuredComponents: [Int: NativeSwiftMeasuredSize], kind: WalkKind
   ) throws -> [FrameEffect] {
-    let firstWalkEffects = try withFrameActions(kind) {
-      try walkSettledThenInWireOrder(kind)
-      return frameActions?.effects ?? []
-    }
+    let firstWalkEffects = try walkSettledThenInWireOrder(kind)
     let componentValueMoved =
       !document.componentValues.isEmpty && publishComponentValues(measuredComponents)
     let particlesMoved =
@@ -131,10 +117,7 @@ extension NativeSwiftDocumentSession {
   private func rewalk(from start: WalkState, kind: WalkKind) throws -> [FrameEffect] {
     liveState.walk = start.withParticles(particleVariableIDs, from: liveState.walk.tables)
     storePublishedComponentValues()
-    return try withFrameActions(kind) {
-      try walkSettledThenInWireOrder(kind)
-      return frameActions?.effects ?? []
-    }
+    return try walkSettledThenInWireOrder(kind)
   }
 
   /// The variables the particle systems publish to.
@@ -150,17 +133,22 @@ extension NativeSwiftDocumentSession {
   /// The settle walk when `kind` settles forward reads, then every step in wire order (canvas reads
   /// when `kind` or the root draws). A settle step that throws keeps its values; a wire-order one
   /// throws.
-  private func walkSettledThenInWireOrder(_ kind: WalkKind) throws {
+  /// - Returns: the effects of its `RUN_ACTION` runs, which run only in a walk whose `kind` runs
+  ///   them, with the walk's own `FrameActions`.
+  @discardableResult
+  private func walkSettledThenInWireOrder(_ kind: WalkKind) throws -> [FrameEffect] {
+    var frameActions = FrameActions(runActionCount: document.runActions.count, walking: kind)
     // Indices into a local array: a `for in` copies each step, 10% of a 1000-step walk.
     let steps = document.resolutionSteps
     let readsCanvases = kind.draws || document.drawsAtRoot
     if settlesForwardReads(in: kind) {
-      applySettleWalk(before: kind)
+      applySettleWalk(before: kind, frameActions: &frameActions)
     }
     for index in steps.indices {
       guard readsCanvases || !steps[index].isCanvasRead else { continue }
-      try applyStep(steps[index], in: .wireOrder(kind))
+      try applyStep(steps[index], in: .wireOrder(kind), frameActions: &frameActions)
     }
+    return frameActions?.effects ?? []
   }
 
   /// Stores what the frame's `publishComponentValues` gave each binding.
@@ -174,17 +162,21 @@ extension NativeSwiftDocumentSession {
   /// wire order except paint operations, which do nothing outside PAINT mode
   /// (PaintOperation.java:33). A step that fails keeps its value, as the first frame reruns it.
   func applyDataPass() {
+    // Nil: `RUN_ACTION` is a paint operation, which the DATA pass skips.
+    var noFrameActions: FrameActions?
     for step in document.resolutionSteps {
       switch step {
       case .draw, .paintData, .imageSize, .colorAttribute, .timeAttribute, .runAction: continue
-      default: try? applyStep(step, in: .wireOrder(.values(animated: false)))
+      default:
+        try? applyStep(
+          step, in: .wireOrder(.values(animated: false)), frameActions: &noFrameActions)
       }
     }
   }
 
   /// An event's walk: a walk of values again at the same instant, without `beginFrame`, so no
   /// settle walk and canvas reads only in a document that draws at its root. It runs no
-  /// `RUN_ACTION`, as no `frameActions` exists outside a frame.
+  /// `RUN_ACTION`, as a walk of values has no `FrameActions`.
   func reapplyResolutionSteps() throws {
     try walkSettledThenInWireOrder(.values(animated: true))
   }
@@ -199,17 +191,15 @@ extension NativeSwiftDocumentSession {
     try transaction(.always) {
       liveState = accepted.start
       for (valueID, size, _) in shownValues { storeComponentValue(valueID, size) }
-      return try withFrameActions(.paint) {
-        try walkSettledThenInWireOrder(.paint)
-        return try paint()
-      }
+      try walkSettledThenInWireOrder(.paint)
+      return try paint()
     }
   }
 
   /// The document's settle walk before a walk of `kind`, each step reading the writes it sees in
   /// wire order: what runs in wire order leave once nothing moves. A step that throws keeps its
   /// values; a walk that settles draws, so it reads every canvas step.
-  private func applySettleWalk(before kind: WalkKind) {
+  private func applySettleWalk(before kind: WalkKind, frameActions: inout FrameActions?) {
     let settleWalk = document.settleWalk
     let resolutionSteps = document.resolutionSteps
     guard !settleWalk.steps.isEmpty else { return }
@@ -218,7 +208,7 @@ extension NativeSwiftDocumentSession {
       for (valueID, slot) in step.restoredReads {
         keptWrites[slot]?.store(at: valueID, in: &liveState.walk.tables)
       }
-      try? applyStep(resolutionSteps[step.index], in: .settle(kind))
+      try? applyStep(resolutionSteps[step.index], in: .settle(kind), frameActions: &frameActions)
       for (valueID, slot) in step.keptWrites {
         keptWrites[slot] = ValuesAtID(valueID, in: liveState.walk.tables)
       }
@@ -285,9 +275,11 @@ extension NativeSwiftDocumentSession {
 
   /// `RcPlayerState.applyContentStateOperation`, except that a missing lookup target keeps the
   /// output and a text index clamps (Kotlin refuses both), and `THEME` markers scope nothing.
-  /// PaintData and draw steps write `framePaints` and `frameDraws`. The settle walk runs a
-  /// `RUN_ACTION` for its values only.
-  func applyStep(_ step: ParsedResolutionStep, in mode: CallMode) throws {
+  /// PaintData and draw steps write `framePaints` and `frameDraws`. A `RUN_ACTION` runs with the
+  /// walk's `frameActions`, not at all without one; the settle walk runs it for its values only.
+  func applyStep(
+    _ step: ParsedResolutionStep, in mode: CallMode, frameActions: inout FrameActions?
+  ) throws {
     let resolveAnimatedValues = mode.resolvesAnimatedValues
     switch step {
     case .floatExpression(let expression):
@@ -352,17 +344,23 @@ extension NativeSwiftDocumentSession {
           colors: liveState.walk.tables.colors)
       }
     case .runAction(let index, let actions):
-      try runFrameAction(index, actions, in: mode)
+      try runFrameAction(index, actions, in: mode, frameActions: &frameActions)
     }
   }
 
-  /// Runs `actions`, `document.runActions[index]`, from the values before its first run, so it acts
-  /// once a frame; a float write that is not finite is skipped, as `run` skips it.
-  private func runFrameAction(_ index: Int, _ actions: [ParsedAction], in mode: CallMode) throws {
-    guard let frameActions else { return }
-    let firstRunStart = frameActions.startRun(index, writing: actions, in: &liveState.walk)
+  /// Runs `actions`, `document.runActions[index]`, from the values before its first run in the walk
+  /// `frameActions` belongs to, so it acts once a frame; a float write that is not finite is
+  /// skipped, as `run` skips it.
+  private func runFrameAction(
+    _ index: Int, _ actions: [ParsedAction], in mode: CallMode,
+    frameActions: inout FrameActions?
+  ) throws {
+    // Nil `frameActions`: a walk that runs no `RUN_ACTION`.
+    guard frameActions != nil else { return }
+
+    let firstRunStart = frameActions?.startRun(index, writing: actions, in: &liveState.walk)
     let effects = try run(actions, in: mode)
-    self.frameActions?.finishRun(index, firstRunStart: firstRunStart, effects: effects)
+    frameActions?.finishRun(index, firstRunStart: firstRunStart, effects: effects)
   }
 
   /// Kept out of `applyStep`: the wall clock's `TimeZone` has a run-time size, so inlining would

@@ -22,9 +22,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// The frame the host shows, what a repeat of its instant starts from, and whether anything a
   /// frame reads changed since it.
   var history = AcceptedFrameHistory()
-  /// The `RUN_ACTION` state of the frame walk or paint pass running now; nil outside one, where
-  /// `RUN_ACTION` does not run.
-  var frameActions: FrameActions?
   /// The effects of the last accepted frame, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
   /// How many snapshots this session built while it had `componentSizePaintIDs`.
@@ -181,8 +178,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
   }
 
-  /// Everything a rollback gives back: the frame state and the history. `frameActions` ends with
-  /// its walk, and no transaction's body sets `pendingFrameEffects` but by publishing, its last
+  /// Everything a rollback gives back: the frame state and the history. A walk's `FrameActions`
+  /// ends with it, and no transaction's body sets `pendingFrameEffects` but by publishing, its last
   /// step.
   private struct Checkpoint {
     let liveState: FrameState
@@ -358,7 +355,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     if kind.isANewFrame {
       advanceImpulses(values: liveState.walk.tables.floats, timeSeconds: timeSeconds)
     }
-    let effects = kind.producesEffects ? try frame.runActionEffects + frameEffects() : nil
+    let effects = kind.isANewFrame ? try frame.runActionEffects + frameEffects() : nil
     let snapshot = try builtSnapshot(timeSeconds: timeSeconds)
     let accepted = AcceptedFrame(
       startWalk: frame.start, end: liveState, particleVariableIDs: particleVariableIDs,
