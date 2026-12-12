@@ -19,6 +19,49 @@
     func reportTextInputError(_ message: String)
   }
 
+  /// The work and measurements of a single speculative text edit frame.
+  struct NativeMacTextEditRefinement {
+    private struct Geometry: Hashable {
+      let sizes: [Int: NativeSwiftMeasuredSize]
+
+      func hash(into hasher: inout Hasher) {
+        // Dictionary iteration order can differ for equal measurements.
+        var combined = 0
+        for (componentID, size) in sizes {
+          var entry = Hasher()
+          entry.combine(componentID)
+          entry.combine(size.width)
+          entry.combine(size.height)
+          entry.combine(size.scroll?.hostDimension)
+          entry.combine(size.scroll?.contentDimension)
+          entry.combine(size.scroll?.maxScrollPosition)
+          combined ^= entry.finalize()
+        }
+        hasher.combine(sizes.count)
+        hasher.combine(combined)
+      }
+    }
+
+    let maximumWork: Int
+    private var seen: Set<Geometry> = []
+    private var work = 0
+
+    init(maximumWork: Int) { self.maximumWork = maximumWork }
+
+    mutating func prepare(_ sizes: [Int: NativeSwiftMeasuredSize], work: Int) throws {
+      guard seen.insert(Geometry(sizes: sizes)).inserted else {
+        throw NativeSwiftCoreError.malformed(
+          offset: 0, reason: "Text edit geometry does not settle")
+      }
+      let (total, overflow) = self.work.addingReportingOverflow(work)
+      guard !overflow, total <= maximumWork else {
+        throw RemoteComposeNativeLimitError.frameWorkExceeded(
+          actual: overflow ? Int.max : total, maximum: maximumWork)
+      }
+      self.work = total
+    }
+  }
+
   /// Text input editing in a document view: the field AppKit overlays on a `TextInputLayout`, its
   /// focus, IME, undo, key-view links and accessibility order, as AndroidX `AndroidTextInputSupport`
   /// does for the Android host.
@@ -33,6 +76,11 @@
       weak var target: NativeMacComponentView?
       /// The label hidden under the field while editing.
       weak var label: NSTextField?
+    }
+
+    enum CloseReason {
+      case leavingField
+      case editorUnavailable
     }
 
     /// The view showing the document; set once it exists.
@@ -92,14 +140,18 @@
     }
 
     /// Opens the editor on `target`, from a click, the key-view loop or an accessibility action.
-    func begin(_ target: NativeMacComponentView) {
+    @discardableResult func begin(_ target: NativeMacComponentView) -> Bool {
       let componentID = target.node.componentID
-      guard let host, let window = host.window, editor?.componentID != componentID,
+      guard let host, editor?.componentID != componentID else { return false }
+      close(.leavingField)
+      // Committing the previous editor can rebuild the component tree and change this input's text.
+      guard editor == nil, let window = host.window,
+        let target = host.textInputRoot?.component(withID: componentID), target.opensTextEditor,
         let input = session.textInput(componentID: componentID)
-      else { return }
+      else { return false }
       if let refusal = NativeSwiftDocumentSession.textInputRefusal(input.value) {
         host.reportTextInputError("Native text input failed: \(refusal)")
-        return
+        return false
       }
       let anchor = input.labelComponentID.flatMap { target.component(withID: $0) } ?? target
       let label = anchor.textInputLabel
@@ -109,10 +161,9 @@
             events: [], against: host.textInputPolicyReport(), editing: (componentID, label))
         } catch {
           host.reportTextInputError("Native text input failed: \(error.localizedDescription)")
-          return
+          return false
         }
       }
-      end()
       let field = makeField(text: input.value)
       editor = Editor(
         field: field, componentID: componentID, labelComponentID: input.labelComponentID,
@@ -130,9 +181,10 @@
           MainActor.assumeIsolated { self?.didPressPointer(event) }
           return event
         }
-      } else {
-        end()
+        return true
       }
+      close(.editorUnavailable)
+      return false
     }
 
     /// A borderless single-line field that draws only its text over the hidden label.
@@ -155,7 +207,7 @@
       // The frame view's coordinates are the window's, so it hit-tests the event location as is.
       let pressed = window.contentView?.superview?.hitTest(event.locationInWindow)
       let landsOnInput = editor.target.map { pressed?.isDescendant(of: $0) == true } ?? false
-      if !landsOnInput { finish() }
+      if !landsOnInput { close(.leavingField) }
     }
 
     /// What the field editor's undo manager posts after an undo or a redo.
@@ -193,7 +245,7 @@
       guard let target = root.component(withID: editor.componentID), target.opensTextEditor,
         !target.isHiddenOrHasHiddenAncestor
       else {
-        end()
+        close(.editorUnavailable)
         return
       }
       let anchor = editor.labelComponentID.flatMap { target.component(withID: $0) } ?? target
@@ -212,7 +264,7 @@
       guard let target = editor.target, let root = host?.textInputRoot,
         target.isDescendant(of: root), target.isShown
       else {
-        end()
+        close(.editorUnavailable)
         return
       }
       let field = editor.field
@@ -271,9 +323,17 @@
       return editor.field.hitTest(point)
     }
 
-    /// Closes the editor, keeping the document's text, and shows the label again.
-    func end() {
-      guard let editor else { return }
+    /// Shows the label again. AndroidX `AndroidTextInputSupport.dismiss(true)` commits the
+    /// composition when the user leaves an editor; unmarking admits it through the delegate.
+    func close(_ reason: CloseReason) {
+      guard let closing = editor else { return }
+      if reason == .leavingField, let fieldEditor = closing.field.currentEditor() as? NSTextView,
+        fieldEditor.hasMarkedText()
+      {
+        fieldEditor.unmarkText()
+      }
+      // Admission can move the field into a new tree, or close it if its input has gone away.
+      guard let editor, editor.field === closing.field else { return }
       self.editor = nil
       removePointerMonitor()
       stopObservingUndo()
@@ -285,17 +345,7 @@
 
     func controlTextDidEndEditing(_ notification: Notification) {
       guard let field = editor?.field, notification.object as? NSTextField === field else { return }
-      finish()
-    }
-
-    /// Ends the edit the user leaves, committing an input method's composition first, which admits
-    /// it through `controlTextDidChange`: AndroidX `AndroidTextInputSupport.dismiss(true)` commits.
-    private func finish() {
-      if let fieldEditor = editor?.field.currentEditor() as? NSTextView, fieldEditor.hasMarkedText()
-      {
-        fieldEditor.unmarkText()
-      }
-      end()
+      close(.leavingField)
     }
 
     /// Tab and Shift-Tab move along the key-view loop from the input the field covers: the overlay
@@ -311,18 +361,20 @@
       case #selector(NSResponder.insertBacktab(_:)): movesForward = false
       default: return false
       }
-      // Read while editing, when the input itself is not a valid key view.
-      let neighbour = movesForward ? target.nextValidKeyView : target.previousValidKeyView
-      end()
-      guard neighbour != nil else {
-        // An input added after the window built its loop has no neighbours; it keeps the focus.
-        begin(target)
-        return true
-      }
-      if movesForward {
-        window.selectKeyView(following: target)
-      } else {
-        window.selectKeyView(preceding: target)
+      // With no neighbour, leave the field, its selection and undo history intact.
+      guard let neighbour = movesForward ? target.nextValidKeyView : target.previousValidKeyView
+      else { return true }
+      close(.leavingField)
+      if let current = host?.textInputRoot?.component(withID: editor.componentID) {
+        if movesForward {
+          window.selectKeyView(following: current)
+        } else {
+          window.selectKeyView(preceding: current)
+        }
+      } else if let input = neighbour as? NativeMacComponentView, input.isTextInput {
+        begin(input)
+      } else if neighbour.window === window {
+        window.makeFirstResponder(neighbour)
       }
       return true
     }
@@ -470,8 +522,7 @@
     /// Opens the editor for an accessibility press or focus; returns whether one is open.
     func openTextEditor() -> Bool {
       guard isIdleTextInput, let textInputs else { return false }
-      textInputs.begin(self)
-      return textInputs.field(of: self) != nil
+      return textInputs.begin(self)
     }
   }
 

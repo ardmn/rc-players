@@ -733,14 +733,22 @@
 
     @Test func tabFromAnInputOutsideTheKeyViewLoopKeepsEditingIt() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
+      let editor = try host.beginEditing()
+      editor.replaceAllText(with: "typed")
+      host.finishEvent()
+      let field = try #require(host.activeField)
+      let caret = NSRange(location: 2, length: 0)
+      editor.setSelectedRange(caret)
+      try #require(editor.undoManager?.canUndo == true)
       host.removeKeyViewLoop()
-      _ = try host.beginEditing()
 
       try host.pressTab()
+      host.finishEvent()
 
-      let field = try #require(host.activeField)
-      #expect(field.stringValue == EditableTextDocument.initialText)
-      #expect(host.window.firstResponder === field.currentEditor())
+      #expect(host.activeField === field)
+      #expect(host.window.firstResponder === editor)
+      #expect(editor.selectedRange() == caret)
+      #expect(editor.undoManager?.canUndo == true)
     }
 
     @Test func anEditPastTheStringLimitIsReportedAndKeepsTheAdmittedText() throws {

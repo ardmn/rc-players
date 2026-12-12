@@ -26,10 +26,20 @@
     static let outerFieldID = 70
     static let outerText = "outer"
 
+    enum BoundGeometry {
+      case labelWidth, chain, cycle
+    }
+
     /// The optional parts of the document.
     struct Options {
       /// The first input's DATA_TEXT when the document opens.
       var fieldText = initialText
+      /// Seed the input with `TextFromFloat(1)` instead of `fieldText`.
+      var hasComputedSeed = false
+      /// Widths that depend on the geometry measured by AppKit.
+      var boundGeometry: BoundGeometry?
+      /// A haptic the frame emits while resolving.
+      var frameHaptic: Int?
       /// Labels with an exact height, so an edit cannot change any enclosing geometry.
       var labelsHaveFixedSize = false
       /// Whether the CoreText bound to the first input's text is GONE while the input shows.
@@ -83,6 +93,12 @@
     private static let fieldCaptionTextID = 41
     private static let copyTextID = 61
     private static let rootWidthID = 62
+    private static let fieldLabelWidthID = 64
+    private static let siblingWidthID = 65
+    private static let measuredSiblingWidthID = 66
+    private static let trailingBoxWidthID = 67
+    private static let geometryTextLengthID = 68
+    private static let trailingBoxID = 92
     private static let fieldLabelVisibilityID = 63
     private static let outerTextID = 71
     /// How far the outer input reaches past the inner one, so a click can land beside it.
@@ -123,7 +139,13 @@
       let wire = NativeTestWire()
       wire.u8(Op.header).int(documentVersion).int(0).int(0)
         .int(documentSize.width).int(documentSize.height).int(0).int(0)
-      wire.u8(Op.dataText).int(textID).utf8(options.fieldText)
+      if options.hasComputedSeed {
+        wire.u8(Op.textFromFloat).int(textID).float(1).int(0)
+          .int(NativeSwiftTextFormatter.Flag.fullFormat)
+      } else {
+        wire.u8(Op.dataText).int(textID).utf8(options.fieldText)
+      }
+      if let geometry = options.boundGeometry { writeGeometry(geometry, to: wire) }
       if options.fieldLabelIsGone {
         wire.u8(Op.dataInt).int(fieldLabelVisibilityID).int(NativeSwiftVisibility.gone)
       }
@@ -160,6 +182,7 @@
         wire.u8(Op.textLength).int(textLengthID).int(textID)
       }
       wire.beginRoot()
+      if let haptic = options.frameHaptic { wire.u8(Op.hapticFeedback).int(haptic) }
       wire.u8(Op.layoutColumn).int(columnID).int(NativeTestWire.noAnimationID).int(1).int(1)
         .float(columnSpacing)
       if let action = options.columnClickAction {
@@ -188,8 +211,9 @@
           role: options.fieldSemanticsRole, isEnabled: !options.fieldIsDisabled)
       }
       if options.fieldHasLabel {
-        wire.fixedLabel(
-          id: fieldLabelID, textID: textID, fontSize: labelFontSize, width: labelWidth,
+        wire.label(
+          id: fieldLabelID, textID: textID, fontSize: labelFontSize,
+          width: options.boundGeometry == nil ? labelWidth : nil,
           height: options.labelsHaveFixedSize ? labelHeight : nil)
         if options.fieldLabelIsGone { wire.u8(Op.modifierVisibility).int(fieldLabelVisibilityID) }
         if options.fieldLabelIsDescribed {
@@ -199,7 +223,7 @@
         wire.end()
       }
       if options.hasFieldCaption {
-        wire.fixedLabel(
+        wire.label(
           id: fieldCaptionLabelID, textID: fieldCaptionTextID, fontSize: labelFontSize,
           width: labelWidth, height: nil)
         wire.end()
@@ -218,7 +242,7 @@
         wire.editableTextInput(
           id: secondFieldID, textID: secondFieldTextID,
           size: (width: fieldWidth, height: fieldHeight))
-        wire.fixedLabel(
+        wire.label(
           id: secondFieldLabelID, textID: secondFieldTextID, fontSize: labelFontSize,
           width: labelWidth, height: nil)
         wire.end(2)
@@ -234,7 +258,7 @@
         wire.u8(Op.containerEnd)
       }
       if options.labelsHaveFixedSize {
-        wire.fixedLabel(
+        wire.label(
           id: mirrorLabelID, textID: textID, fontSize: labelFontSize, width: labelWidth,
           height: labelHeight)
         wire.end()
@@ -252,18 +276,88 @@
       if options.copiesTextEachFrameAndBindsGeometry {
         wire.u8(Op.runAction).u8(Op.valueStringChangeAction).int(copyTextID).int(textID)
           .u8(Op.containerEnd)
-        wire.fixedLabel(
+        wire.label(
           id: copyLabelID, textID: copyTextID, fontSize: labelFontSize, width: labelWidth,
           height: labelHeight)
         wire.end()
       }
-      wire.box(id: siblingBoxID, size: siblingBoxSize)
+      if let geometry = options.boundGeometry {
+        wire.boundBox(siblingBoxID, widthID: siblingWidthID, height: siblingBoxSize)
+        if geometry == .chain {
+          wire.boundBox(trailingBoxID, widthID: trailingBoxWidthID, height: siblingBoxSize)
+        }
+      } else {
+        wire.box(id: siblingBoxID, size: siblingBoxSize)
+      }
       wire.end(2)
       return wire.data
+    }
+
+    private static func writeGeometry(_ geometry: BoundGeometry, to wire: NativeTestWire) {
+      typealias Op = NativeSwiftWireOpcode
+      typealias Math = NativeSwiftFloatOperator
+      let reference = NativeTestWire.reference
+      let operatorBase = 0x0031_0000
+      func math(_ opcode: Int) -> Int { reference(operatorBase + opcode) }
+      func literal(_ number: Float) -> Int { Int(Int32(bitPattern: number.bitPattern)) }
+      func expression(_ result: Int, _ words: [Int]) {
+        wire.u8(Op.animatedFloat).int(result).int(words.count)
+        for operand in words { wire.int(operand) }
+      }
+      if geometry != .cycle {
+        wire.u8(Op.componentValue).int(NativeSwiftComponentValueType.width)
+          .int(fieldLabelID).int(fieldLabelWidthID)
+      }
+      if geometry != .labelWidth {
+        wire.u8(Op.textLength).int(geometryTextLengthID).int(textID)
+        wire.u8(Op.componentValue).int(NativeSwiftComponentValueType.width)
+          .int(siblingBoxID).int(measuredSiblingWidthID)
+      }
+      let label = reference(fieldLabelWidthID)
+      let sibling = reference(measuredSiblingWidthID)
+      let lengthDelta = [
+        reference(geometryTextLengthID), literal(Float(initialText.utf16.count)), math(Math.sub),
+      ]
+      switch geometry {
+      case .labelWidth:
+        // A narrower label makes its sibling wider, approaching the coordinate budget.
+        let unmeasuredWidth: Float = 250
+        expression(
+          siblingWidthID,
+          [literal(unmeasuredWidth), label, literal(2), math(Math.mul), math(Math.sub)])
+      case .chain:
+        // B = 110 + delta × A / 10. C = B + delta × 10.
+        let initialSiblingWidth: Float = 110
+        let widthScale: Float = 10
+        expression(
+          siblingWidthID,
+          [literal(initialSiblingWidth)] + lengthDelta + [
+            label, literal(widthScale), math(Math.div), math(Math.mul), math(Math.add),
+          ])
+        expression(
+          trailingBoxWidthID,
+          [sibling] + lengthDelta + [literal(widthScale), math(Math.mul), math(Math.add)])
+      case .cycle:
+        // For delta = 1, width oscillates between the initial 80 and 140.
+        let initialWidth: Float = 80
+        let alternateWidth: Float = 140
+        expression(
+          siblingWidthID,
+          [literal(initialWidth)] + lengthDelta + [
+            literal(alternateWidth), sibling, math(Math.sub), math(Math.mul), math(Math.add),
+          ])
+      }
     }
   }
 
   extension NativeTestWire {
+    fileprivate func boundBox(_ componentID: Int, widthID: Int, height: Float) {
+      u8(Op.layoutBox).int(componentID).int(Self.noAnimationID).int(1).int(1)
+        .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).int(Self.reference(widthID))
+        .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(height)
+      end()
+    }
+
     /// Opens a `TextInputLayout` of `size` with AndroidX `EditableText`'s defaults: a text
     /// keyboard, the default IME action and a single line.
     fileprivate func editableTextInput(
@@ -294,10 +388,8 @@
         .int(noText).int(noText).u8(mode).u8(isEnabled ? 1 : 0).u8(0)
     }
 
-    /// Opens a one-line CoreText `id` reading `textID`, `width` wide and, when given, `height`
-    /// high; closed by `end()`.
-    fileprivate func fixedLabel(id: Int, textID: Int, fontSize: Float, width: Float, height: Float?)
-    {
+    /// Opens a one-line CoreText `id` reading `textID` with optional exact dimensions.
+    fileprivate func label(id: Int, textID: Int, fontSize: Float, width: Float?, height: Float?) {
       let properties: [(Int, (NativeTestWire) -> Void)] = [
         (NativeSwiftTextProperty.componentID, { $0.int(id) }),
         (NativeSwiftTextProperty.fontSize, { $0.float(fontSize) }),
@@ -305,7 +397,7 @@
       ]
       u8(Op.coreText).int(textID).u16(properties.count)
       for (property, write) in properties { write(u8(property)) }
-      u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(width)
+      if let width { u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(width) }
       if let height { u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(height) }
     }
   }
@@ -329,6 +421,7 @@
     var actions: [Int] { events.actions }
     /// The metadata of the host actions that carry one, in order.
     var actionMetadata: [String] { events.actionMetadata }
+    var haptics: [Int] { events.haptics }
     private let events: EventLog
     private let placement: Placement
     private let offscreenOrigin = NSPoint(x: -10_000, y: -10_000)
@@ -337,6 +430,7 @@
       var errors: [String] = []
       var actions: [Int] = []
       var actionMetadata: [String] = []
+      var haptics: [Int] = []
     }
 
     init(
@@ -350,6 +444,7 @@
       self.placement = placement
       document = try NativeAppKitWindowController.makeView(
         data: data, executionLimits: executionLimits,
+        hapticHandler: { events.haptics.append($0) },
         inputs: editable ? .init(editable: true) : nil,
         onEvent: { event in
           switch event {
