@@ -5,6 +5,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcAlignByModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcClickModifier
+import ee.schimke.composeai.rcplayer.protocol.RcCollapsibleColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCollapsiblePriorityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcCollapsibleRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
@@ -15,6 +16,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcCustomProperty
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDynamicFloatList
+import ee.schimke.composeai.rcplayer.protocol.RcFitBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcFlowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
@@ -27,9 +29,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcMultiClickModifier
 import ee.schimke.composeai.rcplayer.protocol.RcMultiClickType
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRippleModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
+import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
@@ -750,58 +754,79 @@ class RcLayoutTreeTest {
     )
   }
 
-  /** AndroidX inflate keeps both forms, in wire order (LayoutComponent.java:252-257,344-347). */
+  /**
+   * Every AndroidX container inflates its direct children and its wrapper's children, in wire order
+   * (LayoutComponent.java:252-257,344-347 at eea249910d72).
+   */
   @Test
-  fun textInputLaysOutDirectAndWrappedChildrenInWireOrder() {
+  fun everyContainerLaysOutDirectAndWrappedChildrenInWireOrder() {
+    val containerId = 10
     val directChildId = 11
     val wrappedChildId = 12
-    val root =
-      requireNotNull(
-        treeOf(
-          RcRootLayout(1),
-          RcTextInputLayout(componentId = 10, animationId = -1, textId = 42, emptyList()),
-          RcBoxLayout(directChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcLayoutContent(componentId = 13),
-          RcBoxLayout(wrappedChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
-          ends = 4,
-        ),
-      )
 
-    val field = assertIs<RcLayoutNode.TextInput>(root.children.single())
+    val childIdsByContainer =
+      containersWithId(containerId).associate { container ->
+        val root =
+          requireNotNull(
+            treeOf(
+              RcRootLayout(1),
+              container,
+              RcBoxLayout(directChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+              RcNoArg(RcOpcodes.CONTAINER_END),
+              RcLayoutContent(componentId = 13),
+              RcBoxLayout(wrappedChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+              ends = 4,
+            ),
+          )
+        container::class.simpleName to root.children.single().childComponentIds()
+      }
+
     assertEquals(
-      listOf(directChildId, wrappedChildId),
-      requireNotNull(field.content).children.map { it.componentId },
+      containersWithId(containerId).associate {
+        it::class.simpleName to listOf(directChildId, wrappedChildId)
+      },
+      childIdsByContainer,
     )
   }
 
-  /** AndroidX inflate keeps both forms, in wire order (LayoutComponent.java:252-257,344-347). */
-  @Test
-  fun boxLaysOutDirectAndWrappedChildrenInWireOrder() {
-    val directChildId = 11
-    val wrappedChildId = 12
-    val root =
-      requireNotNull(
-        treeOf(
-          RcRootLayout(1),
-          RcBoxLayout(componentId = 10, -1, RcBoxLayout.START, RcBoxLayout.TOP),
-          RcBoxLayout(directChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcLayoutContent(componentId = 13),
-          RcBoxLayout(wrappedChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
-          ends = 4,
-        ),
-      )
-
-    val box = assertIs<RcLayoutNode.Box>(root.children.single())
-    assertEquals(
-      listOf(directChildId, wrappedChildId),
-      requireNotNull(box.content).children.map { it.componentId },
+  /** One of each AndroidX container component, all with [componentId]. */
+  private fun containersWithId(componentId: Int): List<RcOperation> {
+    val gap = RcFloatWord.literal(0f)
+    val start = RcBoxLayout.START
+    val top = RcBoxLayout.TOP
+    return listOf(
+      RcBoxLayout(componentId, -1, start, top),
+      RcTextInputLayout(componentId, -1, textId = 42, emptyList()),
+      RcRowLayout(componentId, -1, start, top, gap),
+      RcColumnLayout(componentId, -1, start, top, gap),
+      RcFlowLayout(componentId, -1, start, top, gap, maxItemsInEachRow = 0, maxLines = 0),
+      RcStateLayout(componentId, -1, start, top, indexId = 0),
+      RcCollapsibleRowLayout(componentId, -1, start, top, gap),
+      RcCollapsibleColumnLayout(componentId, -1, start, top, gap),
+      RcFitBoxLayout(componentId, -1, start, top),
+      RcCanvasLayout(componentId, -1),
+      RcCustomLayout(componentId, -1, configId = 0, properties = emptyList()),
     )
   }
+
+  /** The component ids a container lays out as its children. */
+  private fun RcLayoutNode.childComponentIds(): List<Int> =
+    when (this) {
+      is RcLayoutNode.BoxContainer -> content?.children.orEmpty()
+      is RcLayoutNode.Row -> content.children
+      is RcLayoutNode.Column -> content.children
+      is RcLayoutNode.Flow -> content.children
+      is RcLayoutNode.State -> content.children
+      is RcLayoutNode.CollapsibleRow -> content.children
+      is RcLayoutNode.CollapsibleColumn -> content.children
+      is RcLayoutNode.FitBox -> content.children
+      is RcLayoutNode.Canvas -> content?.children.orEmpty()
+      is RcLayoutNode.Custom -> children
+      else -> emptyList()
+    }.map { it.componentId }
 
   private fun treeOf(
-    vararg operations: ee.schimke.composeai.rcplayer.protocol.RcOperation,
+    vararg operations: RcOperation,
     ends: Int,
   ) =
     RcLayoutTree.build(

@@ -424,7 +424,7 @@ public object RcLayoutTree {
             operation.animationId,
             modifiers,
             canvasOperations(container),
-            optionalContent(container, seenIds, styles),
+            containerContent(operation.componentId, container, seenIds, styles),
           )
         }
         is RcCanvasContent -> RcLayoutNode.CanvasContent(operation.componentId, container.children)
@@ -432,65 +432,68 @@ public object RcLayoutTree {
           RcLayoutNode.Custom(
             operation,
             modifiers,
-            optionalContent(container, seenIds, styles)?.children
-              ?: childComponents(container, seenIds, styles),
+            containerContent(operation.componentId, container, seenIds, styles)?.children.orEmpty(),
           )
         is RcBoxLayout ->
           RcLayoutNode.Box(
             operation,
             modifiers,
-            boxContent(operation.componentId, container, seenIds, styles),
+            containerContent(operation.componentId, container, seenIds, styles),
             canvasOperations(container),
           )
         is RcTextInputLayout ->
           RcLayoutNode.TextInput(
             operation,
             modifiers,
-            boxContent(operation.componentId, container, seenIds, styles),
+            containerContent(operation.componentId, container, seenIds, styles),
             canvasOperations(container),
           )
         is RcRowLayout ->
           RcLayoutNode.Row(
             operation,
             modifiers,
-            requiredContent(container, seenIds, styles),
+            requiredContent(operation.componentId, container, seenIds, styles),
             canvasOperations(container),
           )
         is RcColumnLayout ->
           RcLayoutNode.Column(
             operation,
             modifiers,
-            requiredContent(container, seenIds, styles),
+            requiredContent(operation.componentId, container, seenIds, styles),
             canvasOperations(container),
           )
         is RcFlowLayout ->
           RcLayoutNode.Flow(
             operation,
             modifiers,
-            requiredContent(container, seenIds, styles),
+            requiredContent(operation.componentId, container, seenIds, styles),
             canvasOperations(container),
           )
         is RcStateLayout ->
-          RcLayoutNode.State(operation, modifiers, requiredContent(container, seenIds, styles))
+          RcLayoutNode.State(
+            operation,
+            modifiers,
+            requiredContent(operation.componentId, container, seenIds, styles),
+          )
         is RcCollapsibleRowLayout ->
           RcLayoutNode.CollapsibleRow(
             operation,
             modifiers,
-            requiredContent(container, seenIds, styles),
+            requiredContent(operation.componentId, container, seenIds, styles),
             canvasOperations(container),
           )
         is RcCollapsibleColumnLayout ->
           RcLayoutNode.CollapsibleColumn(
             operation,
             modifiers,
-            requiredContent(container, seenIds, styles),
+            requiredContent(operation.componentId, container, seenIds, styles),
             canvasOperations(container),
           )
         is RcFitBoxLayout ->
           RcLayoutNode.FitBox(
             operation,
             modifiers,
-            requiredContent(container, seenIds, styles),
+            requiredContent(operation.componentId, container, seenIds, styles),
             canvasOperations(container),
           )
         is RcImageLayout ->
@@ -539,12 +542,12 @@ public object RcLayoutTree {
     return contents.singleOrNull()?.let { parse(it, seenIds, styles) as RcLayoutNode.Content }
   }
 
-  /** AndroidX writer.box emits a leaf with modifiers but no LayoutComponentContent. */
   /**
-   * The wrapper's components and the direct components, in wire order, as AndroidX
-   * `LayoutComponent.inflate` collects them (LayoutComponent.java:252-257,344-347 at eea249910d72).
+   * The wrapper's components and the direct components, in wire order, as every AndroidX container
+   * collects them (LayoutComponent.java:252-257,344-347 at eea249910d72). Content without a wrapper
+   * carries the container's own [componentId] and maps to no AndroidX component.
    */
-  private fun boxContent(
+  private fun containerContent(
     componentId: Int,
     container: RcLinkedNode.Container,
     seenIds: MutableSet<Int>,
@@ -565,52 +568,16 @@ public object RcLayoutTree {
         ?.let { RcLayoutNode.Content(componentId, RcLayoutModifiers(), it, emptyList()) }
   }
 
-  /**
-   * A container's content wrapper is optional on the wire. `image_layout_sizing_options` is a
-   * column whose children are `ImageLayout` components directly, and AndroidX lays them out as the
-   * column's content — the gold's tree has the images at the column's child depth, with no
-   * `LayoutComponentContent` between them.
-   *
-   * The synthetic wrapper carries the container's own component id and publishes no component of
-   * its own: `RcLayoutNode.Content` maps to no AndroidX kind, so `inspectComponent` skips it and
-   * the reported tree is unchanged.
-   */
   private fun requiredContent(
+    componentId: Int,
     container: RcLinkedNode.Container,
     seenIds: MutableSet<Int>,
     styles: Map<Int, RcTextStyle>,
   ): RcLayoutNode.Content =
-    optionalContent(container, seenIds, styles)
-      ?: directContent(container, seenIds, styles)
+    containerContent(componentId, container, seenIds, styles)
       ?: throw RcLayoutException(
         "${container.operation::class.simpleName} requires LayoutComponentContent",
       )
-
-  private fun directContent(
-    container: RcLinkedNode.Container,
-    seenIds: MutableSet<Int>,
-    styles: Map<Int, RcTextStyle>,
-  ): RcLayoutNode.Content? {
-    val componentId =
-      when (val operation = container.operation) {
-        is RcRowLayout -> operation.componentId
-        is RcColumnLayout -> operation.componentId
-        is RcFlowLayout -> operation.componentId
-        is RcStateLayout -> operation.componentId
-        is RcCollapsibleRowLayout -> operation.componentId
-        is RcCollapsibleColumnLayout -> operation.componentId
-        is RcFitBoxLayout -> operation.componentId
-        else -> return null
-      }
-    val children = childComponents(container, seenIds, styles)
-    if (children.isEmpty()) return null
-    return RcLayoutNode.Content(
-      componentId = componentId,
-      modifiers = RcLayoutModifiers(),
-      children = children,
-      operations = emptyList(),
-    )
-  }
 
   /** Leaf components own an optional LayoutContent child whose bounds equal the leaf bounds. */
   private fun leafContentComponentId(
