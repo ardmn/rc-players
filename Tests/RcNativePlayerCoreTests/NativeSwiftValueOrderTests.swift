@@ -480,8 +480,7 @@ import Testing
   }
 
   /// `quotient = dividend / divisor; divisor = 1 + 1`, a root box `quotient` wide, and, when
-  /// `besideACanvas`, a canvas drawing an unrelated rect: the load's DATA pass writes the divisor
-  /// before the first frame reads it.
+  /// `besideACanvas`, a canvas drawing an unrelated rect.
   static func divisionByALaterWrite(besideACanvas: Bool) throws -> NativeSwiftDocumentSession {
     try ResolutionTestDocument.session { document in
       document.floatExpression(
@@ -496,17 +495,19 @@ import Testing
     }
   }
 
-  /// A division by a later write reads the divisor from the first frame on: the DATA pass at load
-  /// runs for every document (CoreDocument.java:1595-1621@eea249910d72, applyOperations).
+  /// A division by a later write draws the divisor's quotient from the second frame: AndroidX lays
+  /// out the first frame from its load pass, where the quotient is not finite (FirstFrameProbe at
+  /// eea249910d72: the box takes the whole width, then 50), which Swift shows as the kept 0.
   @Test(arguments: [false, true])
-  func aDivisionByALaterWriteReadsTheDivisorFromTheFirstFrame(besideACanvas: Bool) throws {
+  func aDivisionByALaterWriteDrawsTheDivisorFromTheSecondFrame(besideACanvas: Bool) throws {
     let session = try Self.divisionByALaterWrite(besideACanvas: besideACanvas)
 
     let quotients = try Self.floatPerFrame(
       Self.quotientID, of: session, at: Self.frameTimesSeconds)
 
     let quotientOfTheDivisor = Self.dividend / 2
-    #expect(quotients == Self.frameTimesSeconds.map { _ in quotientOfTheDivisor })
+    let laterFrames = Self.frameTimesSeconds.dropFirst().map { _ in quotientOfTheDivisor }
+    #expect(quotients == [Self.unwrittenFloat] + laterFrames)
   }
 
   static let laterCounterID = 52

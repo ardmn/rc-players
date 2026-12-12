@@ -48,6 +48,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       frameDraws: Array(repeating: nil, count: document.drawStepCount))
     // As `RcPlayerState`'s init: input before the first frame must see the clock and density.
     beginFrame(timeSeconds: 0, wallClock: nil)
+    // A layout document's first frame is laid out from one wire-order pass, which its first walk is.
     if document.drawsAtRoot { applyDataPass() }
   }
 
