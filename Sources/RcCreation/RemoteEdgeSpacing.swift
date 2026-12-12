@@ -45,6 +45,87 @@ struct RemoteEdgeSpacing: Hashable {
   }
 }
 
+/// One edge of a stack member: fixed, or set at play time by which members of a stack nested in
+/// it the player shows, as SwiftUI spaces a stack from its shown subviews.
+indirect enum RemoteMemberEdge: Sendable {
+  case fixed(RemoteEdgeSpacing)
+  /// The edge of the first of `edges` shown, or a spacer's when none is: a stack's edge along its
+  /// axis.
+  case firstShown([RemoteShownEdge])
+  /// The edges shown, together: a stack's edge across its axis. `canBeEmpty` is false for the
+  /// edge of a member hidden whenever all of `edges` are.
+  case union([RemoteShownEdge], canBeEmpty: Bool)
+
+  static let standard = fixed(.standard)
+  static let spacer = fixed(.spacer)
+
+  /// The edge of the first of `edges` the player shows, fixed when no condition can change it.
+  static func first(of edges: [RemoteShownEdge]) -> RemoteMemberEdge {
+    let alwaysShown = edges.firstIndex { $0.condition == nil }
+    let candidates = alwaysShown.map { Array(edges[...$0]) } ?? edges
+    if candidates.count == 1, alwaysShown != nil { return candidates[0].edge }
+    return candidates.isEmpty ? .spacer : .firstShown(candidates)
+  }
+
+  /// The edges of `edges` the player shows, together; fixed when no condition can change them.
+  static func joined(_ edges: [RemoteShownEdge], canBeEmpty: Bool = true) -> RemoteMemberEdge {
+    let fixedEdges = edges.compactMap { shownEdge -> RemoteEdgeSpacing? in
+      guard shownEdge.condition == nil, case .fixed(let edge) = shownEdge.edge else { return nil }
+      return edge
+    }
+    return fixedEdges.count == edges.count
+      ? .fixed(.union(fixedEdges)) : .union(edges, canBeEmpty: canBeEmpty)
+  }
+
+  /// Every edge the player can give this one: enough to tell whether its distances can differ.
+  var possibleEdges: [RemoteEdgeSpacing] {
+    switch self {
+    case .fixed(let edge): [edge]
+    case .firstShown(let edges):
+      edges.flatMap(\.edge.possibleEdges) + (edges.last?.condition == nil ? [] : [.spacer])
+    case .union(let edges, let canBeEmpty):
+      edges.flatMap(\.edge.possibleEdges)
+        + (canBeEmpty && edges.allSatisfy { $0.condition != nil } ? [.spacer] : [])
+    }
+  }
+
+  /// What this edge asks of the member after it along `axis`, each play-time choice declared.
+  func trailingDistances(
+    along axis: RemoteAxis, displayScale: Double,
+    declare: (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat
+  ) throws(RemoteEncodingError) -> RemoteTrailingDistances {
+    func distances(_ shownEdge: RemoteShownEdge, else hidden: RemoteTrailingDistances)
+      throws(RemoteEncodingError) -> RemoteTrailingDistances
+    {
+      let own = try shownEdge.edge.trailingDistances(
+        along: axis, displayScale: displayScale, declare: declare)
+      guard let condition = shownEdge.condition else { return own }
+
+      return try own.shown(if: condition, else: hidden, declare: declare)
+    }
+    switch self {
+    case .fixed(let edge):
+      return RemoteTrailingDistances(edge, along: axis, displayScale: displayScale)
+    case .firstShown(let edges):
+      var last = RemoteTrailingDistances.none
+      for shownEdge in edges.reversed() { last = try distances(shownEdge, else: last) }
+      return last
+    case .union(let edges, _):
+      var joined = RemoteTrailingDistances.none
+      for shownEdge in edges {
+        joined = joined.joined(with: try distances(shownEdge, else: .none))
+      }
+      return joined
+    }
+  }
+}
+
+/// A member's edge and the play-time condition it is shown under, `nil` when always.
+struct RemoteShownEdge: Sendable {
+  let condition: RemoteBool?
+  let edge: RemoteMemberEdge
+}
+
 /// What a trailing edge asks of the member after it: enough to space any leading edge from it,
 /// so the last of several members the player may hide is carried as three floats.
 struct RemoteTrailingDistances {
@@ -97,24 +178,70 @@ struct RemoteTrailingDistances {
     }
   }
 
+  /// The distance from this edge to `leading`, which may change at play time, each choice
+  /// declared.
+  func distance(
+    to leading: RemoteMemberEdge, along axis: RemoteAxis, displayScale: Double,
+    declare: (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat
+  ) throws(RemoteEncodingError) -> RemoteFloat {
+    func distanceIfShown(_ shownEdge: RemoteShownEdge) throws(RemoteEncodingError) -> RemoteFloat {
+      try distance(to: shownEdge.edge, along: axis, displayScale: displayScale, declare: declare)
+    }
+    switch leading {
+    case .fixed(let edge):
+      return distance(to: edge, along: axis, displayScale: displayScale)
+    case .firstShown(let edges):
+      var first = RemoteFloat(0)
+      for shownEdge in edges.reversed() {
+        let own = try distanceIfShown(shownEdge)
+        first =
+          try shownEdge.condition.map { condition throws(RemoteEncodingError) in
+            try Self.choose(own, while: condition, else: first, declare: declare)
+          } ?? own
+      }
+      return first
+    case .union(let edges, _):
+      var most = RemoteFloat(0)
+      for shownEdge in edges {
+        let own = try distanceIfShown(shownEdge)
+        let shown =
+          try shownEdge.condition.map { condition throws(RemoteEncodingError) in
+            try Self.choose(own, while: condition, else: 0, declare: declare)
+          } ?? own
+        most = .max(most, shown)
+      }
+      return most
+    }
+  }
+
+  /// This edge beside `other`, as one edge: the most each distance asks for.
+  func joined(with other: RemoteTrailingDistances) -> RemoteTrailingDistances {
+    RemoteTrailingDistances(
+      toStandard: .max(toStandard, other.toStandard),
+      hasStandard: .max(hasStandard, other.hasStandard), hasText: .max(hasText, other.hasText))
+  }
+
   /// This edge while `condition` holds and `other` while it does not, each changed distance
   /// declared once.
   func shown(
     if condition: RemoteBool, else other: RemoteTrailingDistances,
     declare: (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat
   ) throws(RemoteEncodingError) -> RemoteTrailingDistances {
-    let shown = RemoteFloat(node: .integerView(condition.int.node))
-    func choose(_ own: RemoteFloat, _ hidden: RemoteFloat) throws(RemoteEncodingError)
-      -> RemoteFloat
-    {
-      guard own.constant == nil || own.constant != hidden.constant else { return own }
+    RemoteTrailingDistances(
+      toStandard: try Self.choose(toStandard, while: condition, else: other.toStandard, declare: declare),
+      hasStandard: try Self.choose(hasStandard, while: condition, else: other.hasStandard, declare: declare),
+      hasText: try Self.choose(hasText, while: condition, else: other.hasText, declare: declare))
+  }
 
-      return try declare(hidden + shown * (own - hidden))
-    }
-    return RemoteTrailingDistances(
-      toStandard: try choose(toStandard, other.toStandard),
-      hasStandard: try choose(hasStandard, other.hasStandard),
-      hasText: try choose(hasText, other.hasText))
+  /// `shown` while `condition` holds and `hidden` while it does not, declared when it can change.
+  private static func choose(
+    _ shown: RemoteFloat, while condition: RemoteBool, else hidden: RemoteFloat,
+    declare: (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat
+  ) throws(RemoteEncodingError) -> RemoteFloat {
+    guard shown.constant == nil || shown.constant != hidden.constant else { return shown }
+
+    let holds = RemoteFloat(node: .integerView(condition.int.node))
+    return try declare(hidden + holds * (shown - hidden))
   }
 }
 

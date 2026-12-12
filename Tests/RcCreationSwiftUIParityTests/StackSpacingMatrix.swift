@@ -169,6 +169,44 @@
     }
   }
 
+  /// Play-time members at the edges of a stack nested in another: the outer stack spaces it from
+  /// the edge member SwiftUI shows, and touches it where none is shown.
+  enum NestedConditionalMatrix {
+    /// Where the nested stack's play-time members sit.
+    enum Position: String, CaseIterable, Sendable {
+      /// A fixed spacer before a square, or after it.
+      case first, last
+      /// A single square, so the nested stack is empty while it is hidden.
+      case all
+    }
+
+    static let spacings: [Double?] = [nil, 6]
+
+    static let stacks: [ParityStack] = ParityAxis.allCases.flatMap { axis in
+      ParityAxis.allCases.flatMap { nestedAxis in
+        spacings.flatMap { spacing in
+          Position.allCases.flatMap { position in
+            [true, false].map { shown in
+              let condition = ParityCondition(
+                variableName: "shown", isTrue: shown, isPlayTime: true)
+              let nested: [StackMember] =
+                switch position {
+                case .first:
+                  [.conditional(condition, then: .fixedSpacer, otherwise: nil), .square(.green)]
+                case .last:
+                  [.square(.green), .conditional(condition, then: .fixedSpacer, otherwise: nil)]
+                case .all: [.conditional(condition, then: .square(.green), otherwise: nil)]
+                }
+              let inner = ParityStack(axis: nestedAxis, spacing: nil, members: nested)
+              return ParityStack(
+                axis: axis, spacing: spacing, members: [.square(.red), .stack(inner), .square(.blue)])
+            }
+          }
+        }
+      }
+    }
+  }
+
   // MARK: - Text
 
   /// Text cells: the gap between a text and its neighbour, which SwiftUI sets from the text's

@@ -60,6 +60,14 @@
       try await expectNativeMatchesSwiftUI(stack)
     }
 
+    /// A gap written as padding shows the native one-edge padding difference only when it is not
+    /// zero in the state rendered.
+    @available(iOS 16, macOS 13, *)
+    @Test(arguments: NestedConditionalMatrix.stacks)
+    func aNestedStacksPlayTimeEdgeSpacesAsSwiftUIsIf(_ stack: ParityStack) async throws {
+      try await expectNativeMatchesSwiftUI(stack, knownDifferenceMayNotShow: true)
+    }
+
     /// The probe fixture of the redesign: SwiftUI leaves one standard gap where an `if false`
     /// sits between two squares.
     @available(iOS 16, macOS 13, *)
@@ -548,7 +556,9 @@
       let pairsBesideSpacers = zip(members, members.dropFirst()).map { earlier, later in
         earlier.isSpacer || later.isSpacer
       }
-      let gapsDiffer = spacing == nil && Set(pairsBesideSpacers).count > 1
+      let gapsDiffer =
+        spacing == nil
+        && (Set(pairsBesideSpacers).count > 1 || members.contains(where: \.hasPlayTimeEdgeMember))
       let writesPadding =
         !members.contains(where: \.isFlexibleSpacerOrWeight)
         && (gapsDiffer || (distribution == .spaceBetween && spacing != 0))
@@ -572,6 +582,17 @@
       switch self {
       case .spacer, .spacerWithoutMinimum, .flexible: true
       default: false
+      }
+    }
+
+    /// Whether the member is a stack whose first or last member is shown at play time, so the
+    /// gaps beside it change with that member.
+    var hasPlayTimeEdgeMember: Bool {
+      guard case .stack(let stack) = self else { return false }
+
+      return [stack.members.first, stack.members.last].contains { member in
+        guard case .conditional(let condition, _, _)? = member else { return false }
+        return condition.isPlayTime
       }
     }
 

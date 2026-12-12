@@ -146,7 +146,7 @@ public struct RemoteText: RemoteView, RemotePrimitive, RemoteStackMemberPlanning
         .text(points: points, lineLeading: RemoteTextSpacing.styleLeading[points] ?? 0)
       case .fixed(let points): .text(points: points, lineLeading: 0)
       }
-    return [RemoteStackMember(content: self, edge: RemoteEdgeSpacing(kinds: [kind]))]
+    return [RemoteStackMember(content: self, edge: .fixed(RemoteEdgeSpacing(kinds: [kind])))]
   }
 
   let text: RemoteString

@@ -585,6 +585,64 @@ import Testing
     #expect(operations.filter { $0.opCode == .componentVisibilityOperation }.count == 1)
   }
 
+  /// A nested column's edge is that of its first or last member the player shows, as SwiftUI
+  /// spaces a stack from its shown subviews: a hidden spacer leaves its neighbour's edge.
+  @Test(arguments: [(false, false), (true, false), (false, true), (true, true)])
+  func aNestedColumnSpacesFromItsShownEdgeMember(spacerShown: Bool, spacerIsLast: Bool) throws {
+    let spacer = RemoteIf(RemoteBool(RemoteVariable("spacer", default: spacerShown))) {
+      RemoteSpacer(length: 0)
+    }
+    let column = RemoteVStack {
+      if spacerIsLast {
+        RemoteVStack {
+          square
+          spacer
+        }
+        square
+      } else {
+        square
+        RemoteVStack {
+          spacer
+          square
+        }
+      }
+    }
+
+    let expected = spacerShown ? 0 : Self.swiftUIStandardSpacing
+    #expect(try spaceBefore(column, along: .vertical) == [0, expected])
+  }
+
+  /// Across its axis a row's edge joins only the edges of the members the player shows: a hidden
+  /// square leaves the gap between two text lines.
+  @Test(arguments: [false, true])
+  func aRowSpacesAcrossFromItsShownMembers(squareShown: Bool) throws {
+    let column = RemoteVStack {
+      RemoteText("Above")
+      RemoteHStack {
+        RemoteIf(RemoteBool(RemoteVariable("square", default: squareShown))) { square }
+        RemoteText("Beside")
+      }
+    }
+
+    let expected = squareShown ? Self.swiftUIBodyTextToSquare : Self.swiftUIBodyTextToBodyText
+    let spaces = try spaceBefore(column, along: .vertical)
+    #expect(isMeasured(spaces, [0, expected]), "spaces \(spaces)")
+  }
+
+  /// A nested column whose members are all hidden keeps its place with no spacing of its own, as
+  /// SwiftUI's empty stack does: its neighbours touch it.
+  @Test func aNestedColumnWithEveryMemberHiddenTouchesItsNeighbours() throws {
+    let column = RemoteVStack {
+      square
+      RemoteVStack {
+        RemoteIf(RemoteBool(RemoteVariable("hidden", default: false))) { square }
+      }
+      square
+    }
+
+    #expect(try spaceBefore(column, along: .vertical) == [0, 0, 0])
+  }
+
   /// Hundreds of conditional members whose edges all differ still open in the native player:
   /// each member adds a few floats to the document, not one per member before it.
   @Test func manyConditionalMembersWithDifferentEdgesOpenInTheNativePlayer() throws {

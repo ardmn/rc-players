@@ -18,20 +18,28 @@ enum RemoteStackGaps {
     if let spacing, !spacing.isFinite { throw .nonFiniteValue }
 
     // An explicit spacing separates every pair alike, spacers included.
-    let leading = { (member: RemoteStackMember) in spacing == nil ? member.leading : .standard }
-    let trailing = { (member: RemoteStackMember) in
-      spacing.map { spacing in
-        RemoteTrailingDistances(toStandard: RemoteFloat(spacing), hasStandard: 1, hasText: 0)
+    let leading = { (member: RemoteStackMember) in
+      spacing == nil ? member.leading : RemoteMemberEdge.standard
+    }
+    func trailing(_ member: RemoteStackMember) throws(RemoteEncodingError)
+      -> RemoteTrailingDistances
+    {
+      guard let spacing else {
+        return try member.trailing.trailingDistances(
+          along: axis, displayScale: displayScale, declare: declare)
       }
-        ?? RemoteTrailingDistances(member.trailing, along: axis, displayScale: displayScale)
+      return RemoteTrailingDistances(toStandard: RemoteFloat(spacing), hasStandard: 1, hasText: 0)
     }
     let isFlexible = members.contains(where: \.isFlexible)
     let distances = Set(
       members.indices.flatMap { later in
-        Self.possiblyAdjacent(to: later, in: members).map { earlier in
-          spacing
-            ?? members[earlier].trailing.distance(
-              to: members[later].leading, along: axis, displayScale: displayScale)
+        Self.possiblyAdjacent(to: later, in: members).flatMap { earlier in
+          let pairs = members[earlier].trailing.possibleEdges.flatMap { trailing in
+            members[later].leading.possibleEdges.map { leading in (trailing, leading) }
+          }
+          return pairs.map { trailing, leading in
+            spacing ?? trailing.distance(to: leading, along: axis, displayScale: displayScale)
+          }
         }
       })
     // A negative spacing stays one overlap in `spacedBy`: a gap box cannot be negative, and the
@@ -48,8 +56,9 @@ enum RemoteStackGaps {
     var gaps: [RemoteFloat] = []
     for member in members {
       gaps.append(
-        lastShown.distance(to: leading(member), along: axis, displayScale: displayScale))
-      let own = trailing(member)
+        try lastShown.distance(
+          to: leading(member), along: axis, displayScale: displayScale, declare: declare))
+      let own = try trailing(member)
       lastShown =
         try member.visibleIf.map { condition throws(RemoteEncodingError) in
           try own.shown(if: condition, else: lastShown, declare: declare)

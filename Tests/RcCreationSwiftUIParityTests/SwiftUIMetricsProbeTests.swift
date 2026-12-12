@@ -121,9 +121,7 @@
           lower.swiftUI
         }
 
-        let written = upper.remote(along: .vertical).trailing.distance(
-          to: lower.remote(along: .vertical).leading, along: .vertical,
-          displayScale: displayScale)
+        let written = Self.writtenDistance(upper, over: lower, displayScale: displayScale)
         let isText = upper != .square || lower != .square
         expectText(isText) {
           #expect(measured.count == 1)
@@ -133,6 +131,19 @@
           )
         }
       }
+    }
+
+    /// The gap RcCreation writes between the two edges in a column, in points.
+    private static func writtenDistance(
+      _ upper: ProbeEdge, over lower: ProbeEdge, displayScale: Double
+    ) -> Double {
+      let noDeclarations = { (length: RemoteFloat) in length }
+      let distance = try? upper.remote(along: .vertical).trailing
+        .trailingDistances(along: .vertical, displayScale: displayScale, declare: noDeclarations)
+        .distance(
+          to: lower.remote(along: .vertical).leading, along: .vertical,
+          displayScale: displayScale, declare: noDeclarations)
+      return distance?.constant.map(Double.init) ?? .nan
     }
 
     /// The display scales Apple's devices use, in pixels per point.

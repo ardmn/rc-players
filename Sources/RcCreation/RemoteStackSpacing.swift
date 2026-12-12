@@ -59,9 +59,9 @@ struct RemoteStackMember {
   /// Whether the member shares the stack's leftover space: a flexible spacer or a flex weight.
   let isFlexible: Bool
   /// The spacing the edge facing the previous member asks for.
-  let leading: RemoteEdgeSpacing
+  let leading: RemoteMemberEdge
   /// The spacing the edge facing the next member asks for.
-  let trailing: RemoteEdgeSpacing
+  let trailing: RemoteMemberEdge
   /// The play-time condition the member is shown under; `nil` when it is always shown.
   let visibleIf: RemoteBool?
 
@@ -82,16 +82,27 @@ extension RemoteStackMember {
   }
 
   /// A member spaced as `edge` on both sides.
-  init(content: any RemoteStackContent, isFlexible: Bool = false, edge: RemoteEdgeSpacing) {
+  init(content: any RemoteStackContent, isFlexible: Bool = false, edge: RemoteMemberEdge) {
     self.init(
       content: content, isFlexible: isFlexible, leading: edge, trailing: edge, visibleIf: nil)
   }
 
   /// The members of a stack as one member of another, as SwiftUI's `Layout.spacing` derives a
-  /// stack's spacing: along the stack's own axis its edge members decide, across it all do.
-  init(content: any RemoteStackContent, members: [RemoteStackMember], overlap: Bool) {
-    let leading = overlap ? .union(members.map(\.leading)) : members.first?.leading ?? .spacer
-    let trailing = overlap ? .union(members.map(\.trailing)) : members.last?.trailing ?? .spacer
+  /// stack's spacing from the members it shows: along the stack's own axis its first and last
+  /// shown members decide, across it all shown members do.
+  /// - Parameter hidesWithMembers: Whether the member is hidden whenever all of `members` are.
+  init(
+    content: any RemoteStackContent, members: [RemoteStackMember], overlap: Bool,
+    hidesWithMembers: Bool = false
+  ) {
+    let leadingEdges = members.map { RemoteShownEdge(condition: $0.visibleIf, edge: $0.leading) }
+    let trailingEdges = members.reversed().map { member in
+      RemoteShownEdge(condition: member.visibleIf, edge: member.trailing)
+    }
+    let leading: RemoteMemberEdge =
+      overlap ? .joined(leadingEdges, canBeEmpty: !hidesWithMembers) : .first(of: leadingEdges)
+    let trailing: RemoteMemberEdge =
+      overlap ? .joined(trailingEdges, canBeEmpty: !hidesWithMembers) : .first(of: trailingEdges)
     self.init(
       content: content, isFlexible: false, leading: leading, trailing: trailing, visibleIf: nil)
   }
@@ -148,7 +159,9 @@ private func wrappedPlan(
   }
   return wrapper.wrapping(shown).map { content in
     let member = wrappedMember(
-      RemoteStackMember(content: content, members: inner, overlap: true), by: wrapper,
+      RemoteStackMember(
+        content: content, members: inner, overlap: true, hidesWithMembers: true),
+      by: wrapper,
       along: axis)
     return anyShown(inner).map { condition in member.shown(if: condition) } ?? member
   }

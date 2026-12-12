@@ -387,6 +387,26 @@
           blue.remote.frame(width: 10, height: 10)
         }
       },
+      // A hidden spacer at the top of a nested column: the outer gap is the square's.
+      ParityFixture("vstack-nested-hidden-edge-spacer", width: 40, height: 80) {
+        VStack {
+          red.swiftUI.frame(width: 10, height: 10)
+          VStack {
+            if Self.isConditionalShown { Spacer(minLength: 0).frame(height: 0) }
+            blue.swiftUI.frame(width: 10, height: 10)
+          }
+        }
+      } remote: {
+        RemoteVStack {
+          red.remote.frame(width: 10, height: 10)
+          RemoteVStack {
+            RemoteIf(RemoteBool(RemoteVariable("shown", default: Self.isConditionalShown))) {
+              RemoteSpacer(length: 0)
+            }
+            blue.remote.frame(width: 10, height: 10)
+          }
+        }
+      },
     ]
 
     /// The state `vstack-switch-empty-state` selects while authoring.
