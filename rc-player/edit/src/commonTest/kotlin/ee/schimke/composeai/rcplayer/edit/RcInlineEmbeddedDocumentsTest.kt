@@ -506,6 +506,42 @@ class RcInlineEmbeddedDocumentsTest {
   }
 
   @Test
+  fun keepsThePrefixedBlobWhenARawDeclarationShadowsTheDirectBlob() {
+    val child = RcDocumentCodec.encode(childDoc())
+    val original = parentDoc(child, mode = RcMapRcDocVariables.MAP_REVERSE)
+    val contentStart = original.operations.indexOfFirst { it is RcLayoutContent } + 1
+    val declarations =
+      listOf(
+        RcBinaryData(CHILD_BLOB_ID, RcBinaryData.TYPE_RAW, 0, byteArrayOf()),
+        RcTextData(CHILD_BLOB_ID, RcDocLayout.EMBEDDED_URL_PREFIX + OTHER_CHILD_BLOB_ID),
+        RcBinaryData(OTHER_CHILD_BLOB_ID, RcBinaryData.TYPE_RC_DOC, 0, child),
+        RcBinaryData(SIBLING_BLOB_ID, RcBinaryData.TYPE_RC_DOC, 0, child),
+      )
+    val sibling =
+      listOf(
+        RcDocLayout(SIBLING_DOC_ID, -1, SIBLING_BLOB_ID),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+      )
+    val operations =
+      original.operations.take(1) +
+        declarations +
+        original.operations.subList(1, contentStart) +
+        sibling +
+        original.operations.drop(contentStart)
+
+    val inlined = original.copy(operations = operations).inlineEmbeddedDocuments()
+
+    assertEquals(
+      listOf(CHILD_BLOB_ID),
+      inlined.operations.filterIsInstance<RcDocLayout>().map { it.urlId },
+    )
+    assertEquals(
+      listOf(CHILD_BLOB_ID, OTHER_CHILD_BLOB_ID),
+      inlined.operations.filterIsInstance<RcBinaryData>().map { it.id },
+    )
+  }
+
+  @Test
   fun keepsEveryInlineBlobADerivedUrlCanReach() {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val leaf = RcDocumentCodec.encode(childDoc())
@@ -848,6 +884,8 @@ class RcInlineEmbeddedDocumentsTest {
     const val FIELD_PARAMETER_ID = 100
     const val CHILD_BLOB_ID = 50
     const val OTHER_CHILD_BLOB_ID = 82
+    const val SIBLING_BLOB_ID = 83
+    const val SIBLING_DOC_ID = 11
     const val URL_TEXT_ID = 61
     const val PARENT_FIELD_ID = 12
     const val URL_PREFIX_TEXT_ID = 62

@@ -96,7 +96,7 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
   if (operations.none { it is RcDocLayout }) return this
   val tree = operationTree(operations) ?: return this
 
-  val binaryDocs = mutableMapOf<Int, RcBinaryData>()
+  val binaryDocs = operations.inlineDocBlobs()
   val texts = mutableMapOf<Int, String>()
   val mutatedIds = mutableSetOf<Int>()
   val mappingsByDoc = mutableMapOf<Int, MutableList<RcMapRcDocVariables>>()
@@ -104,10 +104,7 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
 
   for (op in operations) {
     when (op) {
-      is RcBinaryData -> {
-        usedIds += op.id
-        if (op.type == RcBinaryData.TYPE_RC_DOC) binaryDocs[op.id] = op
-      }
+      is RcBinaryData -> usedIds += op.id
       is RcTextData -> {
         usedIds += op.id
         texts[op.id] = op.text
@@ -217,11 +214,7 @@ private fun embeddedBlobsByUrl(
   operations: List<RcOperation>,
   changingIds: Set<Int>,
 ): List<Set<Int>?> {
-  val blobIds =
-    operations
-      .filterIsInstance<RcBinaryData>()
-      .filter { it.type == RcBinaryData.TYPE_RC_DOC }
-      .mapTo(HashSet()) { it.id }
+  val blobIds = operations.inlineDocBlobs().keys
   val texts = operations.filterIsInstance<RcTextData>().associate { it.id to it.text }
   return operations.filterIsInstance<RcDocLayout>().map { embedding ->
     val urlId = embedding.urlId
@@ -232,6 +225,12 @@ private fun embeddedBlobsByUrl(
     }
   }
 }
+
+/** Resolve the last binary declaration before checking its type, as playback does. */
+private fun List<RcOperation>.inlineDocBlobs(): Map<Int, RcBinaryData> =
+  filterIsInstance<RcBinaryData>()
+    .associateBy { it.id }
+    .filterValues { it.type == RcBinaryData.TYPE_RC_DOC }
 
 /** The blob id an `"rc:embedded/<id>"` URL names, or null for any other URL. */
 private fun embeddedBlobId(url: String): Int? =

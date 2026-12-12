@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import ee.schimke.composeai.rcplayer.edit.inlineEmbeddedDocuments
 import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
@@ -24,9 +25,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperationCodec
 import ee.schimke.composeai.rcplayer.protocol.RcOperationProfiles
 import ee.schimke.composeai.rcplayer.protocol.RcOperationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcReferencedOperations
+import ee.schimke.composeai.rcplayer.protocol.RcRootContentBehavior
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcWireReader
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
@@ -57,6 +60,7 @@ class RcEmbeddedTextInputAdmissionTest {
   private val noAnimation = -1
   private val placementCount = 100
   private val unusedReferenceId = 201
+  private val childRootContentId = 202
 
   @Test
   fun strictReportMatchesOptInPlayback() =
@@ -185,6 +189,42 @@ class RcEmbeddedTextInputAdmissionTest {
       report.issues.single().operationIndex,
     )
   }
+
+  @Test
+  fun inliningKeepsTheLastBinaryDeclarationEvenWhenItsTypeDiffers() =
+    runSkikoComposeUiTest(size = viewport, density = Density(1f)) {
+      val childOps = reference.operations.filterNot { it is RcRootContentBehavior || it is RcTheme }
+      val afterRoot = childOps.indexOfFirst { it is RcRootLayout } + 1
+      val child =
+        reference.copy(
+          operations =
+            childOps.take(afterRoot) +
+              RcLayoutContent(childRootContentId) +
+              childOps.drop(afterRoot) +
+              end,
+        )
+      val original = parent(RcDocumentCodec.encode(child))
+      check(original.inlineEmbeddedDocuments().operations.any { it is RcTextInputLayout })
+      val overwritten = RcBinaryData(blobId, RcBinaryData.TYPE_RAW, 0, byteArrayOf())
+      val source =
+        original.copy(
+          operations = original.operations.take(1) + overwritten + original.operations.drop(1),
+        )
+      source
+        .composeSupportReport(profile, embeddedDocuments = config)
+        .requireRenderable(lenient = false)
+      val shown = mutableStateOf(source)
+      setContent {
+        CompositionLocalProvider(LocalRcEmbeddedDocuments provides config) {
+          RcComposePlayer(RcDocumentCodec.encode(shown.value))
+        }
+      }
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(0)
+
+      runOnIdle { shown.value = source.inlineEmbeddedDocuments() }
+
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(0)
+    }
 
   private fun parent(vararg childBytes: ByteArray, insideCanvas: Boolean = false): RcDocument {
     val embedded = listOf(RcDocLayout(embeddingId, noAnimation, blobId), end)
