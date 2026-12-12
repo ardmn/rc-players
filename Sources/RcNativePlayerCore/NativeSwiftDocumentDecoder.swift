@@ -3375,6 +3375,7 @@ enum NativeSwiftDocumentDecoder {
       eventHandlers: eventHandlers, runActions: runActions, functions: functions,
       needsContinuousFrames: needsContinuousFrames,
       hasMarquee: hasMarquee,
+      // Sorted once per load (a few ids): two frames' readings compare in one order.
       needsWallClockRefresh: needsWallClockRefresh, wallClockIDsRead: wallClockIDsRead.sorted(),
       linkedOperationCount: 1 + linkedTopLevelOperationCount + (syntheticRootWasAdded ? 1 : 0),
       operationCensus: operationCensus,

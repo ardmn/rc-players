@@ -155,11 +155,9 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// AndroidX's load-time DATA pass (eea249910d72 CoreDocument.java:1596-1621): every step once in
-  /// wire order except paint operations, which do nothing outside PAINT mode
-  /// (PaintOperation.java:33). A step that fails keeps its value, as the first frame reruns it.
-  /// Only a document without a root layout needs it: AndroidX measures a layout document's first
-  /// frame from this pass alone (RemoteComposeView.java:326, :1249), as Swift's first walk does.
+  /// AndroidX's load-time DATA pass (CoreDocument.java:1596-1621@eea249910d72): every step but
+  /// paint operations once in wire order. Only a document without a root layout runs it: AndroidX
+  /// lays out a layout document's first frame from it alone, as Swift's first walk is.
   func applyDataPass() {
     // Nil: `RUN_ACTION` is a paint operation, which the DATA pass skips.
     var noFrameActions: FrameActions?
@@ -249,8 +247,8 @@ extension NativeSwiftDocumentSession {
     let animationTime = Float(timeSeconds)
     let fields = wallClock?.fields
     for variableID in Self.calendarVariableIDs {
-      let value = Self.wallClockValue(of: variableID, wallClock: wallClock, fields: fields)
-      liveState.walk.loadSystem(variableID, value.map(Float.init))
+      let calendarValue = Self.wallClockValue(of: variableID, wallClock: wallClock, fields: fields)
+      liveState.walk.loadSystem(variableID, calendarValue.map(Float.init))
     }
     let continuousSeconds = Self.wallClockValue(
       of: System.continuousSeconds, wallClock: wallClock, fields: fields)

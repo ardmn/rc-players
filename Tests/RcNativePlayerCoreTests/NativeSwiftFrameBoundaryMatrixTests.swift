@@ -37,9 +37,8 @@ import Testing
   }
 
   /// What `cell` must observe: a paint shows only its accepted frame; a later frame shows a host
-  /// write and nothing else of the call; a retry after a throw plays as if nothing threw; a new
-  /// frame at the accepted instant plays as a frame at a later instant with the same inputs; a
-  /// request at the accepted instant after a change is a frame, as the next one would be.
+  /// write only; a retry after a throw plays as if nothing threw; a new frame at the accepted
+  /// instant, or a request there after a change, plays as a frame at another instant.
   static func expected(_ cell: Matrix.Cell, document: Data) throws -> Matrix.Observed {
     if cell.observation == .retryAfterAThrow {
       return try Matrix.play(cell.state, cell.call, .nextFrame, document: document)
@@ -153,10 +152,9 @@ extension NativeSwiftFrameBoundaryMatrixTests {
     Float(Boundary.composedEAcute.utf16.count),
   ]
 
-  /// One cell per call kind, by the design's rules: a repeat is no new frame; a probe runs no
-  /// `RUN_ACTION`, and the request at the accepted instant after it is a frame; a host write shows
-  /// from the next frame; a paint replays the accepted frame from its start; a new wall clock the
-  /// document does not read is the accepted instant.
+  /// One cell per call kind, by the design's rules: a repeat is no frame; a probe runs no
+  /// `RUN_ACTION` but makes the next request a frame; a host write shows from the next frame; a
+  /// paint replays the accepted frame; a new wall clock the document does not read is no frame.
   static let ruleCells = [
     RuleCell(.counter, .repeatSnapshot, .nextFrame, rightEdges: [countOneFrameLater]),
     RuleCell(.counter, .probeValues, .nextFrame, rightEdges: [countOneFrameLater]),
