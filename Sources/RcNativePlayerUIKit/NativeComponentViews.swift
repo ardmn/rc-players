@@ -935,6 +935,11 @@
     private var imageViews: [NativeImageView]
     private var customView: NativeCustomComponentView?
     private var componentChildren: [NativeComponentView]
+    /// The view holding the content when a clip follows the background, so the clip masks the
+    /// content without cutting the background; nil otherwise, adding no view.
+    private let contentContainer: UIView?
+    /// Where the canvas, labels, images, custom view and children are added.
+    private var contentHost: UIView { contentContainer ?? self }
     private var semanticElement: NativeSemanticElement?
     /// The document's offscreen targets and resources, for the canvases this view adds while a
     /// child plays a custom visibility animation.
@@ -1054,19 +1059,26 @@
           customComponents: customComponents, onGesture: onGesture,
           onCustomReturn: onCustomReturn)
       }
+      contentContainer =
+        node.modifierChain.clipFollowsADecoration(paintsBorder: false) ? UIView() : nil
       super.init(frame: .zero)
       semanticElement = makeSemanticElement()
       isOpaque = false
       isHidden = node.visibility == NativeSwiftVisibility.gone
       alpha = node.visibility == NativeSwiftVisibility.invisible ? 0 : 1
-      decorations.apply(to: layer)
+      decorations.apply(to: layer, content: contentContainer?.layer)
       accessibilityIdentifier = "rc-native-component-\(node.componentID)"
       canvasView?.owner = self
-      if let canvasView { addSubview(canvasView) }
-      textLabels.forEach(addSubview)
-      imageViews.forEach(addSubview)
-      if let customView { addSubview(customView) }
-      componentChildren.forEach(addSubview)
+      let host = contentHost
+      if let contentContainer {
+        contentContainer.isOpaque = false
+        addSubview(contentContainer)
+      }
+      if let canvasView { host.addSubview(canvasView) }
+      textLabels.forEach(host.addSubview)
+      imageViews.forEach(host.addSubview)
+      if let customView { host.addSubview(customView) }
+      componentChildren.forEach(host.addSubview)
       componentChildren.forEach { $0.layer.zPosition = $0.node.zIndex }
       installGestureRecognizers()
     }
@@ -1172,6 +1184,7 @@
         // Whether the node has an element depends only on its own semantics; the element's kind
         // and label are re-resolved from the displayed views on every update.
         (semanticElement != nil) == (next.semanticDescriptor != nil),
+        (contentContainer != nil) == next.modifierChain.clipFollowsADecoration(paintsBorder: false),
         componentChildren.count == next.children.count
       else { return false }
       return zip(componentChildren, next.children).allSatisfy { child, childNode in
@@ -1221,7 +1234,7 @@
       configureSemanticElement()
       isHidden = next.visibility == NativeSwiftVisibility.gone
       alpha = next.visibility == NativeSwiftVisibility.invisible ? 0 : 1
-      decorations.apply(to: layer)
+      decorations.apply(to: layer, content: contentContainer?.layer)
       setNeedsLayout()
     }
 
@@ -1271,8 +1284,9 @@
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
       guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else { return nil }
       let isInside = self.point(inside: point, with: event)
-      // An inset clip is a mask, not `clipsToBounds`, and still keeps touches inside the box.
-      if clipsToBounds || decorations.hasInsetClip, !isInside { return nil }
+      // A clip on a mask, not `clipsToBounds`, still keeps touches inside the box.
+      let masksContent = decorations.masksContent(inContainer: contentContainer != nil)
+      if clipsToBounds || masksContent, !isInside { return nil }
       if clipsToBounds, layer.cornerRadius > 0,
         !UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).contains(point)
       {
@@ -1432,7 +1446,8 @@
     override func layoutSubviews() {
       super.layoutSubviews()
       applyGraphicsLayer()
-      decorations.layout(layer)
+      contentContainer?.frame = bounds
+      decorations.layout(layer, content: contentContainer?.layer)
       canvasView?.frame = bounds
       prepareStructuralChildren()
       if isStructural {
@@ -1499,7 +1514,7 @@
             commands: [], images: images, fontNames: fontNames, offscreenTargets: offscreenTargets)
           overlay.accessibilityIdentifier = "rc-native-visibility-\(child.node.componentID)"
           visibilityOverlays[key] = overlay
-          insertSubview(overlay, aboveSubview: child)
+          contentHost.insertSubview(overlay, aboveSubview: child)
         }
         overlay.frame = bounds
         overlay.documentScale = documentScale
@@ -1542,10 +1557,17 @@
       }
     }
 
+    /// The component view this one is laid out in, past its content container.
+    private var parentComponent: NativeComponentView? {
+      if let parent = superview as? NativeComponentView { return parent }
+      let holder = superview?.superview as? NativeComponentView
+      return holder?.contentContainer === superview ? holder : nil
+    }
+
     /// The topmost component view of this document.
     var rootComponentView: NativeComponentView {
       var root = self
-      while let parent = root.superview as? NativeComponentView { root = parent }
+      while let parent = root.parentComponent { root = parent }
       return root
     }
 

@@ -2748,6 +2748,12 @@ final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDele
   }
 }
 
+/// A plain view with the component view's top-left origin, so content placed in it keeps the
+/// component's coordinates.
+private final class NativeMacFlippedView: NSView {
+  override var isFlipped: Bool { true }
+}
+
 private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   @preconcurrency NativeLayoutItem
 {
@@ -2778,6 +2784,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private let canvas: NativeMacCanvasView?
   private let labels: [NSTextField]
   private let imageViews: [NSImageView]
+  /// The view holding the content when a clip follows the background or border, so the clip masks
+  /// the content without cutting them; nil otherwise, adding no view.
+  private let contentContainer: NSView?
+  /// Where the input, canvas, labels, images and children are added.
+  private var contentHost: NSView { contentContainer ?? self }
   /// This component's VoiceOver identity, when the node has semantics of its own. It is not a
   /// view: the document view publishes it, and this view only supplies its frame and activation.
   private var semanticElement: NativeMacSemanticElement?
@@ -2827,23 +2838,30 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     imageViews = Self.imageItems(for: node, images: images).map {
       Self.makeImageView($0.image, draw: $0.draw, alpha: $0.alpha)
     }
+    contentContainer =
+      node.modifierChain.clipFollowsADecoration(paintsBorder: true) ? NativeMacFlippedView() : nil
     super.init(frame: .zero)
     semanticElement = node.semanticBehavior.map {
       NativeMacSemanticElement(owner: self, kind: $0.descriptor.elementKind)
     }
     configureSemanticElement()
     wantsLayer = true
+    if let contentContainer {
+      contentContainer.wantsLayer = true
+      addSubview(contentContainer)
+    }
     applyLayerStyle()
     applyVisibility()
     setAccessibilityIdentifier("rc-native-component-\(node.componentId)")
+    let host = contentHost
     if let custom = node.custom, NativeSwiftInput.configs.contains(custom.config) {
       let input = NativeMacInputView(componentID: Int(node.componentId), snapshot: custom)
-      inputView = input; addSubview(input)
+      inputView = input; host.addSubview(input)
     }
-    if let canvas { addSubview(canvas) }
-    labels.forEach(addSubview)
-    imageViews.forEach(addSubview)
-    componentChildren.forEach(addSubview)
+    if let canvas { host.addSubview(canvas) }
+    labels.forEach(host.addSubview)
+    imageViews.forEach(host.addSubview)
+    componentChildren.forEach(host.addSubview)
     installGestureRecognizers()
   }
 
@@ -2863,7 +2881,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       node.supportedGestures == next.supportedGestures,
       semanticElement?.kind == next.semanticBehavior?.descriptor.elementKind,
       (canvas != nil) == !Self.canvasCommands(for: next).isEmpty,
-      labels.count == Self.labelTexts(for: next).count
+      labels.count == Self.labelTexts(for: next).count,
+      (contentContainer != nil) == next.modifierChain.clipFollowsADecoration(paintsBorder: true)
     else { return false }
     let currentImages = Self.imageItems(for: node, images: images)
     let nextImages = Self.imageItems(for: next, images: images)
@@ -2961,7 +2980,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       }
     if positional {
       for (incoming, outgoing) in zip(next, previous) where incoming !== outgoing {
-        replaceSubview(outgoing, with: incoming)
+        contentHost.replaceSubview(outgoing, with: incoming)
       }
       return
     }
@@ -2970,7 +2989,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
     // Children paint above the canvas, labels and images; re-adding an existing subview only
     // moves it, so this restores document order.
-    for child in next { addSubview(child) }
+    for child in next { contentHost.addSubview(child) }
   }
 
   /// The document view this component is installed in, for the document-wide clock.
@@ -3083,7 +3102,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       clipsContentToBox: node.scrollDirection != nil || node.marquee != nil,
       chain: node.modifierChain)
     self.decorations = decorations
-    decorations.apply(to: layer)
+    decorations.apply(to: layer, content: contentContainer?.layer)
   }
 
   /// The document's own visibility; containers (collapsible, flow, FitBox) override it during their
@@ -3378,7 +3397,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override func layout() {
     super.layout()
-    if let layer { decorations?.layout(layer) }
+    contentContainer?.frame = bounds
+    if let layer { decorations?.layout(layer, content: contentContainer?.layer) }
     inputView?.frame = contentRect
     inputView?.refresh()
     canvas?.frame = bounds

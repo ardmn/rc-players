@@ -300,13 +300,6 @@ extension NativeTestWire {
   /// A point inside the padded box's size, and one in its outer padding.
   private static let insideSize = (x: Int(outer + side / 2), y: Int(outer + side / 2))
   private static let inOuterPadding = (x: Int(outer / 2), y: Int(outer + side / 2))
-  /// Why a decoration written before an inset clip loses its corners, tracked separately.
-  private static let boxClipFallback: Comment =
-    "the clip falls back to the box and rounds the decoration's corners"
-  /// Why a decoration written before a clip at its own inset loses its corners: the clip is a mask
-  /// or bounds clip on the layer that also holds the decoration. Tracked separately.
-  private static let maskCutsTheLayersDecorations: Comment =
-    "the clip masks the layer, which holds the decoration too"
   /// How far inside a square's corner a point still lies outside the circle the square holds, for
   /// any radius above `cornerMargin / (1 - 1/√2)`, about 7.
   private static let cornerMargin: Float = 2
@@ -492,6 +485,36 @@ extension NativeTestWire {
     #expect(!pixels.isPainted(.blue, x: inRightPadding, y: Self.insideSize.y))
   }
 
+  /// A background between two clips is cut by the one before it only.
+  @Test func aBackgroundBetweenTwoClipsTakesTheEarlierClipsCorner() throws {
+    let pixels = try ModifierChainPixels(
+      Document.decorated([
+        .padding(Self.outer), .roundedClip(radius: Self.side / 2), .background(.red), .clipRect,
+        .width(Self.side), .height(Self.side),
+      ]))
+    let inTheCorner = Int(Self.outer) + 1
+
+    #expect(pixels.isPainted(.red, x: Self.insideSize.x, y: Self.insideSize.y))
+    #expect(!pixels.isPainted(.red, x: inTheCorner, y: inTheCorner))
+  }
+
+  /// A clip after the background still clips the content.
+  @Test func aClipAfterTheBackgroundStillClipsTheContent() throws {
+    let smallRadius: Float = 2
+    let pixels = try ModifierChainPixels(
+      Document.decorated(
+        [
+          .padding(Self.outer), .background(.red), .roundedClip(radius: smallRadius),
+          .width(Self.side), .height(Self.side),
+        ],
+        child: (side: Self.side, color: .blue), childModifiers: [.offset(x: Self.side / 2)]))
+    let insideClip = Int(Self.outer + Self.side) - 2
+    let inRightPadding = Int(Self.outer + Self.side) + 2
+
+    #expect(pixels.isPainted(.blue, x: insideClip, y: Self.insideSize.y))
+    #expect(!pixels.isPainted(.blue, x: inRightPadding, y: Self.insideSize.y))
+  }
+
   /// AndroidX paints a background before a clip at its own inset, so the clip leaves its corner.
   @Test func aBackgroundBeforeARoundedClipAtItsInsetKeepsItsCorner() throws {
     let pixels = try ModifierChainPixels(
@@ -502,9 +525,7 @@ extension NativeTestWire {
     let inTheCorner = Int(Self.outer) + 1
 
     #expect(pixels.isPainted(.red, x: Self.insideSize.x, y: Self.insideSize.y))
-    withKnownIssue(Self.maskCutsTheLayersDecorations) {
-      #expect(pixels.isPainted(.red, x: inTheCorner, y: inTheCorner))
-    }
+    #expect(pixels.isPainted(.red, x: inTheCorner, y: inTheCorner))
   }
 
   /// A background written before an inset clip is painted before it, so the clip leaves it whole.
@@ -516,9 +537,7 @@ extension NativeTestWire {
       ]))
 
     #expect(pixels.isPainted(.red, x: Self.inOuterPadding.x, y: Self.inOuterPadding.y))
-    withKnownIssue(Self.boxClipFallback) {
-      #expect(pixels.isPainted(.red, x: 0, y: 0))
-    }
+    #expect(pixels.isPainted(.red, x: 0, y: 0))
   }
 
   #if !canImport(UIKit)
@@ -546,9 +565,7 @@ extension NativeTestWire {
         ]))
 
       #expect(pixels.isPainted(.red, x: Int(borderWidth / 2), y: Self.insideSize.y))
-      withKnownIssue(Self.boxClipFallback) {
-        #expect(pixels.isPainted(.red, x: 0, y: 0))
-      }
+      #expect(pixels.isPainted(.red, x: 0, y: 0))
     }
 
     /// AndroidX paints a border before a clip at its own inset, so the clip leaves its corner.
@@ -562,9 +579,7 @@ extension NativeTestWire {
       let onTheStroke = Int(Self.outer)
 
       #expect(pixels.isPainted(.red, x: onTheStroke, y: Self.insideSize.y))
-      withKnownIssue(Self.maskCutsTheLayersDecorations) {
-        #expect(pixels.isPainted(.red, x: onTheStroke, y: onTheStroke))
-      }
+      #expect(pixels.isPainted(.red, x: onTheStroke, y: onTheStroke))
     }
 
     @Test func aBorderPaintsOverABackgroundAtTheSameInset() throws {
@@ -714,6 +729,38 @@ extension NativeTestWire {
 
     #expect(layer.mask != nil)
     #expect(layer.mask?.mask == nil)
+  }
+
+  /// A clip after the background masks only the content, so the background keeps its corners,
+  /// until the clip goes away and takes the content's mask with it.
+  @Test func aClipAfterTheBackgroundMasksOnlyTheContentUntilItGoesAway() throws {
+    let (layer, content) = (Self.layer(), Self.layer())
+    let clip = NativeSwiftModifierClip(
+      inset: Self.inset, cornerRadius: Float(Self.inset.left), backgroundPrecedes: true)
+    var decorations = NativeModifierDecorations(
+      background: Self.red,
+      chain: NativeSwiftModifierChainGeometry(background: Self.inset, clips: [clip]))
+
+    decorations.apply(to: layer, content: content)
+
+    let backgroundKey = NativeModifierDecorations.backgroundLayerKey
+    let background = try #require(layer.value(forKey: backgroundKey) as? CALayer)
+    #expect(background.mask == nil)
+    #expect(layer.mask == nil)
+    #expect(!layer.masksToBounds)
+    #expect(content.mask != nil)
+    #expect(!content.masksToBounds)
+
+    decorations.clipsContentToBox = true
+    decorations.apply(to: layer, content: content)
+
+    #expect(content.masksToBounds)
+    #expect(!layer.masksToBounds)
+
+    decorations.chain = NativeSwiftModifierChainGeometry(background: Self.inset)
+    decorations.apply(to: layer, content: content)
+
+    #expect(content.mask == nil)
   }
 }
 
@@ -944,6 +991,39 @@ extension NativeTestWire {
       #expect(siblings.contains { $0.zPosition < 0 && $0 !== background })
       #expect(siblings.paintOrder.first === background)
       withExtendedLifetime(root) {}
+    }
+
+    /// A clip on the box after the background is a mask on the content, and still refuses a tap
+    /// past the box.
+    @Test func aChildPastABoxClipAfterTheBackgroundTakesNoTap() throws {
+      let view = try ModifierChainPixels.view(
+        Document.decorated(
+          [
+            .background(.red), .roundedClip(radius: 2), .width(Document.side),
+            .height(Document.side),
+          ],
+          child: (side: Document.side, color: .blue),
+          childModifiers: [.offset(x: Document.side / 2), .click]))
+      let pastTheBox = CGPoint(x: CGFloat(Document.side + 2), y: CGFloat(Document.side / 2))
+
+      #expect(view.hitTest(pastTheBox, with: nil) == nil)
+    }
+
+    /// Whether the content sits in its own masked view depends on the chain's order, so a node
+    /// that changes it is rebuilt rather than updated in place.
+    @Test func aClipMovedAfterTheBackgroundRebuildsTheView() throws {
+      let size: [Document.Modifier] = [.width(Document.side), .height(Document.side)]
+      let clipFirst = Document.decorated(
+        [.padding(Document.clipInset), .roundedClip(radius: 2), .background(.red)] + size)
+      let backgroundFirst = Document.decorated(
+        [.padding(Document.clipInset), .background(.red), .roundedClip(radius: 2)] + size)
+      let view = try ModifierChainPixels.view(clipFirst)
+      let next = try NativeSwiftDocumentSession.open(data: backgroundFirst).snapshot()
+
+      #expect(
+        !view.canUpdate(
+          with: NativeNode(swiftSnapshot: next.root, densityBehavior: next.densityBehavior),
+          images: [:], fontNames: [:]))
     }
 
     /// Paddings that cancel out in the insets can still put a large padding outside the size, so

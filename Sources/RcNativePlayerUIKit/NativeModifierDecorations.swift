@@ -27,47 +27,51 @@ struct NativeModifierDecorations {
   static let backgroundLayerKey = "rc.modifier.background"
   private static let borderLayerKey = "rc.modifier.border"
 
-  /// A clip as the host draws it: on the box, or inset by the paddings before it on a mask, with
-  /// its corner radius in points.
+  /// A clip as the host draws it, with its corner radius in points.
   private struct DrawnClip {
-    let isOnBox: Bool
     let inset: NativeSwiftInsets
     let cornerRadius: CGFloat
   }
 
-  /// Every clip, in chain order. A mask also cuts the layer's own decorations, so a clip with a
-  /// decoration written before it at another inset stays on the box: a compromise that rounds
-  /// that decoration's corners and lets content reach the padding, unlike AndroidX.
+  /// Every clip, in chain order.
   private var drawnClips: [DrawnClip] {
-    chain.clips.map { clip in
-      let backgroundOutsideClip =
-        background != nil && clip.backgroundPrecedes && chain.background != clip.inset
-      let borderOutsideClip = border != nil && clip.borderPrecedes && chain.border != clip.inset
-      return DrawnClip(
-        isOnBox: clip.inset.isZero || backgroundOutsideClip || borderOutsideClip,
-        inset: clip.inset, cornerRadius: CGFloat(clip.cornerRadius) * insetScale)
+    chain.clips.map {
+      DrawnClip(inset: $0.inset, cornerRadius: CGFloat($0.cornerRadius) * insetScale)
     }
   }
 
-  /// Whether a clip is inset from the box, on a mask rather than the layer's own bounds.
-  var hasInsetClip: Bool { drawnClips.contains { !$0.isOnBox } }
+  /// Whether a clip is drawn on a mask rather than on the layer's own bounds: an inset clip, or any
+  /// clip once the content has its own container.
+  func masksContent(inContainer: Bool) -> Bool {
+    !chain.clips.isEmpty && (inContainer || chain.clips.contains { !$0.inset.isZero })
+  }
 
   /// Where each decoration is drawn, decided only here. A border is always a sublayer: the layer's
   /// own border takes the clip's corner, not its shape, and draws above the children.
-  private var backgroundOnSublayer: Bool { background != nil && !chain.background.isZero }
+  private func backgroundOnSublayer(inContainer: Bool) -> Bool {
+    background != nil && (inContainer || !chain.background.isZero)
+  }
   private var borderOnSublayer: Bool { border != nil }
 
-  func apply(to layer: CALayer) {
+  /// Applies the decorations and clips to `layer`. With `content`, the layer of the view holding
+  /// the component's content, every clip masks `content` and each decoration only by the clips
+  /// written before it; without, every clip cuts the whole layer, decorations included.
+  func apply(to layer: CALayer, content: CALayer? = nil) {
     let clips = drawnClips
-    let insetClips = clips.filter { !$0.isOnBox }
+    let inContainer = content != nil
+    let backgroundOnSublayer = backgroundOnSublayer(inContainer: inContainer)
+    let boxClips = inContainer ? [] : clips.filter(\.inset.isZero)
+    let maskedClips = inContainer ? clips : clips.filter { !$0.inset.isZero }
     layer.backgroundColor = backgroundOnSublayer ? nil : background
-    layer.cornerRadius = boxCornerRadius(of: clips, in: layer.bounds)
-    layer.masksToBounds = clipsContentToBox || clips.count > insetClips.count
-    let hasInsetLayers =
-      layer.mask != nil || layer.value(forKey: Self.backgroundLayerKey) != nil
+    layer.cornerRadius = boxCornerRadius(of: boxClips, in: layer.bounds)
+    layer.masksToBounds = (clipsContentToBox && !inContainer) || !boxClips.isEmpty
+    content?.masksToBounds = clipsContentToBox
+    let hasMaskedLayers =
+      layer.mask != nil || content?.mask != nil
+      || layer.value(forKey: Self.backgroundLayerKey) != nil
       || layer.value(forKey: Self.borderLayerKey) != nil
     // Most components have no border or inset decoration: their layer's own properties suffice.
-    guard backgroundOnSublayer || borderOnSublayer || !insetClips.isEmpty || hasInsetLayers else {
+    guard backgroundOnSublayer || borderOnSublayer || !maskedClips.isEmpty || hasMaskedLayers else {
       return
     }
     // Sublayers and masks are not a view's own layer, so they would animate every change.
@@ -76,13 +80,20 @@ struct NativeModifierDecorations {
     let backgroundLayer = updateSublayer(
       Self.backgroundLayerKey, in: layer, above: nil,
       frame: frame(in: layer.bounds, insetBy: chain.background),
-      color: backgroundOnSublayer ? background : nil, borderWidth: 0, cornerRadius: 0)
+      color: backgroundOnSublayer ? background : nil, borderWidth: 0, cornerRadius: 0,
+      clips: inContainer ? zip(clips, chain.clips).filter { !$1.backgroundPrecedes }.map(\.0) : [])
     let borderFrame = frame(in: layer.bounds, insetBy: chain.border)
     updateSublayer(
       Self.borderLayerKey, in: layer, above: backgroundLayer, frame: borderFrame,
       color: borderOnSublayer ? border : nil, borderWidth: borderWidth,
-      cornerRadius: Self.radius(borderCornerRadius, fittingIn: borderFrame))
-    layer.mask = mask(cuttingTo: insetClips, in: layer.bounds, reusing: layer.mask)
+      cornerRadius: Self.radius(borderCornerRadius, fittingIn: borderFrame),
+      clips: inContainer ? zip(clips, chain.clips).filter { !$1.borderPrecedes }.map(\.0) : [])
+    if let content {
+      layer.mask = nil
+      content.mask = mask(cuttingTo: clips, in: content.bounds, reusing: content.mask)
+    } else {
+      layer.mask = mask(cuttingTo: maskedClips, in: layer.bounds, reusing: layer.mask)
+    }
     CATransaction.commit()
   }
 
@@ -111,20 +122,22 @@ struct NativeModifierDecorations {
     return first
   }
 
-  /// Refits `layer` after its bounds change. With no sublayer or mask only the corner radius
-  /// depends on the bounds, so a layout pass skips the rest of `apply(to:)`.
-  func layout(_ layer: CALayer) {
-    guard !backgroundOnSublayer, !borderOnSublayer, !hasInsetClip else {
-      return apply(to: layer)
+  /// Refits `layer` and `content` after their bounds change. With no sublayer or mask only the
+  /// corner radius depends on the bounds, so a layout pass skips the rest of `apply(to:content:)`.
+  func layout(_ layer: CALayer, content: CALayer? = nil) {
+    guard content == nil, !backgroundOnSublayer(inContainer: false), !borderOnSublayer,
+      !masksContent(inContainer: false)
+    else {
+      return apply(to: layer, content: content)
     }
 
     layer.cornerRadius = boxCornerRadius(of: drawnClips, in: layer.bounds)
   }
 
-  /// The corner radius of the clips on the box, fitted to `bounds`: the largest, as rounded
+  /// The corner radius of `clips`, all on the box, fitted to `bounds`: the largest, as rounded
   /// rectangles at one bounds intersect to the most rounded.
   private func boxCornerRadius(of clips: [DrawnClip], in bounds: CGRect) -> CGFloat {
-    let radius = clips.filter(\.isOnBox).map(\.cornerRadius).max() ?? 0
+    let radius = clips.map(\.cornerRadius).max() ?? 0
     return Self.radius(radius, fittingIn: bounds)
   }
 
@@ -143,14 +156,14 @@ struct NativeModifierDecorations {
       height: max(bounds.height - top - CGFloat(insets.bottom) * insetScale, 0))
   }
 
-  /// Shows `color` in `frame`, with `cornerRadius` corners, on the sublayer held under `key`, as a
-  /// fill, or as a border when `borderWidth` is positive, above `lowerLayer` or at the back; removes
-  /// it when there is no color.
+  /// Shows `color` in `frame`, with `cornerRadius` corners and cut to `clips`, on the sublayer held
+  /// under `key`, as a fill, or as a border when `borderWidth` is positive, above `lowerLayer` or at
+  /// the back; removes it when there is no color.
   /// - Returns: The sublayer, if there is a color.
   @discardableResult
   private func updateSublayer(
     _ key: String, in layer: CALayer, above lowerLayer: CALayer?, frame: CGRect, color: CGColor?,
-    borderWidth: CGFloat, cornerRadius: CGFloat
+    borderWidth: CGFloat, cornerRadius: CGFloat, clips: [DrawnClip]
   ) -> CALayer? {
     let existing = layer.value(forKey: key) as? CALayer
     guard let color else {
@@ -176,6 +189,10 @@ struct NativeModifierDecorations {
     sublayer.borderColor = borderWidth > 0 ? color : nil
     sublayer.borderWidth = borderWidth
     sublayer.cornerRadius = cornerRadius
+    // The clips are drawn in the layer's coordinates, which start at minus the sublayer's origin.
+    sublayer.mask = mask(
+      cuttingTo: clips, in: layer.bounds.offsetBy(dx: -frame.minX, dy: -frame.minY),
+      reusing: sublayer.mask)
     return sublayer
   }
 }
@@ -185,6 +202,12 @@ extension NativeSwiftInsets {
 }
 
 extension NativeSwiftModifierChainGeometry {
+  /// Whether a clip follows the background, or the border when `paintsBorder`: a clip cuts only
+  /// what AndroidX paints after it, so the content then needs its own masked container.
+  func clipFollowsADecoration(paintsBorder: Bool) -> Bool {
+    clips.contains { $0.backgroundPrecedes || (paintsBorder && $0.borderPrecedes) }
+  }
+
   /// Every inset's edges, for the coordinate limit: paddings that cancel out in the sum can still
   /// put a large one before a size or a decoration.
   var edges: [Float] {
