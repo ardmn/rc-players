@@ -63,6 +63,32 @@ class RcTextInputSupportTest {
   }
 
   @Test
+  fun oneFieldInstanceAtTwoWirePositionsReportsBothPositions() {
+    val field = RcTextInputLayout(FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList())
+    val operations =
+      listOf(
+        RcTextData(BOUND_TEXT_ID, "field"),
+        RcRootLayout(ROOT_ID),
+        RcLayoutContent(CONTENT_ID),
+        field,
+        end,
+        field,
+        end,
+        end,
+        end,
+      )
+
+    val indices =
+      RcDocument(header, operations)
+        .composeSupportReport()
+        .issues
+        .filter { it.operation == "TextInputLayout" }
+        .map { it.operationIndex }
+
+    assertEquals(operations.indices.filter { operations[it] is RcTextInputLayout }, indices)
+  }
+
+  @Test
   fun unusedReferencedTextInputDoesNotAffectStrictPlayback() {
     val document =
       RcDocument(
@@ -81,6 +107,33 @@ class RcTextInputSupportTest {
       )
 
     document.composeSupportReport().requireRenderable(lenient = false)
+  }
+
+  @Test
+  fun anUnusedReferencedTextInputBesideAPlayedOneIsNotReported() {
+    val operations =
+      listOf(
+        RcTextData(BOUND_TEXT_ID, "field"),
+        RcReferencedOperations(REFERENCE_ID),
+        RcTextInputLayout(REFERENCED_FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList()),
+        end,
+        end,
+        RcRootLayout(ROOT_ID),
+        RcLayoutContent(CONTENT_ID),
+        RcTextInputLayout(FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList()),
+        end,
+        end,
+        end,
+      )
+
+    val indices =
+      RcDocument(header, operations)
+        .composeSupportReport()
+        .issues
+        .filter { it.operation == "TextInputLayout" }
+        .map { it.operationIndex }
+
+    assertEquals(listOf(operations.indexOfLast { it is RcTextInputLayout }), indices)
   }
 
   private fun macroDocument(callsMacro: Boolean): RcDocument {
@@ -112,6 +165,7 @@ class RcTextInputSupportTest {
     const val REFERENCE_ID = 9
     const val BOUND_TEXT_ID = 42
     const val MACRO_FIELD_ID = 50
+    const val REFERENCED_FIELD_ID = 51
     const val NO_ANIMATION_ID = -1
   }
 }

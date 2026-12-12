@@ -18,31 +18,20 @@ internal fun textInputIssues(
   wireOperations: List<RcOperation>,
 ): List<RcComposeSupportIssue> {
   // Only linked fields enter playback. Uncalled macro and reference definitions do not.
-  val playedFields = linkedOperations.filterIsInstance<RcTextInputLayout>()
-  if (playedFields.isEmpty()) return emptyList()
-  return playedFields.zip(wireIndices(playedFields, wireOperations)).flatMap { (field, index) ->
-    fieldIssues(field, index)
-  }
-}
-
-/**
- * The wire index of each of [playedOperations], or -1 for one a macro expanded. The decoder makes
- * one instance per wire position, so identity tells equal operations apart.
- */
-private fun wireIndices(
-  playedOperations: List<RcOperation>,
-  wireOperations: List<RcOperation>,
-): List<Int> {
-  val candidates = playedOperations.toSet()
-  val indicesByOperation =
-    buildMap<RcOperation, MutableList<Int>> {
-      wireOperations.forEachIndexed { index, operation ->
-        if (operation in candidates) getOrPut(operation) { mutableListOf() } += index
-      }
+  val linkedFields = linkedOperations.filterIsInstance<RcTextInputLayout>()
+  if (linkedFields.isEmpty()) return emptyList()
+  val playedFields = linkedFields.toSet()
+  val wireFields =
+    wireOperations.withIndex().mapNotNull { (index, operation) ->
+      (operation as? RcTextInputLayout)?.let { IndexedValue(index, it) }
     }
-  return playedOperations.map { operation ->
-    indicesByOperation[operation].orEmpty().firstOrNull { wireOperations[it] === operation } ?: -1
-  }
+  val wireFieldValues = wireFields.mapTo(mutableSetOf()) { it.value }
+  // A field a macro expanded has no wire position of its own.
+  val macroFields = linkedFields.filter { it !in wireFieldValues }
+  return wireFields
+    .filter { it.value in playedFields }
+    .flatMap { (index, field) -> fieldIssues(field, index) } +
+    macroFields.flatMap { fieldIssues(it, index = -1) }
 }
 
 private fun fieldIssues(field: RcTextInputLayout, index: Int): List<RcComposeSupportIssue> =
