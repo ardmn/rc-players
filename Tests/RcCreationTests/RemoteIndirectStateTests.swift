@@ -17,14 +17,28 @@ private indirect enum CounterProbe: RemoteView {
 
 @Test func encodingIndirectStateLeavesTheCallersStateUninstalled() throws {
   let source = CounterProbe.counter(RemoteState<RemoteInt>(wrappedValue: 42))
-  let inspectOutsideOwner = {
-    try RemoteDocument(width: 100, height: 100) {
-      RemoteText("Outside: \(source.state.wrappedValue)")
-    }.encode()
+  func refusesStateOutsideOwner() -> Bool {
+    do {
+      _ = try RemoteDocument(width: 100, height: 100) {
+        RemoteText("Outside: \(source.state.wrappedValue)")
+      }.encode()
+      return false
+    } catch {
+      // An external client can still switch exhaustively over the released error cases.
+      switch error {
+      case .unsupportedContent:
+        return true
+      case .conflictingVariable, .expressionTooLong, .invalidDisplayScale, .invalidDocumentSize,
+        .invalidFontWeight, .invalidFlexWeight, .invalidScrollOffset, .invalidPageCount,
+        .scrollPositionReused, .invalidNumberFormat, .nonFiniteValue, .integerOutOfRange,
+        .invalidImageSize, .canvasSizeOutsideCanvas, .wire:
+        return false
+      }
+    }
   }
-  #expect(throws: RemoteEncodingError.self) { try inspectOutsideOwner() }
+  #expect(refusesStateOutsideOwner())
   _ = try RemoteDocument(width: 100, height: 100) { source }.encode()
-  #expect(throws: RemoteEncodingError.self) { try inspectOutsideOwner() }
+  #expect(refusesStateOutsideOwner())
 }
 
 private final class ConcurrentGate: @unchecked Sendable {
