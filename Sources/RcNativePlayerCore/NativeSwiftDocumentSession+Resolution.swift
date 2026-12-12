@@ -77,9 +77,9 @@ extension NativeSwiftDocumentSession {
     }
     let start = liveState.walk
     let effects = try walkFrame(from: start, measuredComponents: measuredComponents, kind: kind)
-    liveState.lastWalkMovedAValue = walkMovedAValue(from: start)
     if kind.resolvesAnimatedValues { liveState.resolvedAt = (timeSeconds, liveState.revision) }
-    return ResolvedFrame(start: start, runActionEffects: effects)
+    return ResolvedFrame(
+      start: start, runActionEffects: effects, walkMovedAValue: walkMovedAValue(from: start))
   }
 
   /// `resolveFrame`'s walk from `start`, again when its component values or particles moved: a

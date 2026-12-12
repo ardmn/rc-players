@@ -302,7 +302,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       if accepted.inputs.isAtTheInstant(of: inputs) {
         return .painted(try painted(accepted, at: measuredComponents))
       }
-      if accepted.isStill, accepted.inputs.startsFromTheSameState(as: inputs),
+      if !accepted.dependsOnTime, accepted.inputs.startsFromTheSameState(as: inputs),
         accepted.measuredComponents == measuredComponents,
         canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
       {
@@ -378,7 +378,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       inputs: frameInputs(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents),
       measuredComponents: measuredComponents, snapshot: snapshot,
-      isStill: canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock))
+      dependsOnTime: frame.walkMovedAValue
+        || !canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock))
   }
 
   /// The effects of the document's frame actions whose impulse allows them this frame. They are

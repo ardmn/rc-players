@@ -53,9 +53,9 @@ extension NativeSwiftDocumentSession {
     /// The host's measurements the frame resolved with, which probes and releases reuse.
     let measuredComponents: [Int: NativeSwiftMeasuredSize]
     let snapshot: NativeSwiftDocumentSnapshot
-    /// Whether nothing in the frame moved with the clock at its own instant; a snapshot at another
-    /// instant also needs nothing to move at that one.
-    let isStill: Bool
+    /// Whether the frame moves with the clock: at another instant it is a new frame. When false,
+    /// a request at another instant reuses it if nothing moves at that one either.
+    let dependsOnTime: Bool
 
     /// - Parameters:
     ///   - startWalk: the walk state the frame's walk started from.
@@ -63,12 +63,12 @@ extension NativeSwiftDocumentSession {
     init(
       startWalk: WalkState, end: FrameState, particleVariableIDs: [Int], inputs: FrameInputs,
       measuredComponents: [Int: NativeSwiftMeasuredSize], snapshot: NativeSwiftDocumentSnapshot,
-      isStill: Bool
+      dependsOnTime: Bool
     ) {
       var start = end
       start.walk = startWalk.withParticles(particleVariableIDs, from: end.walk.tables)
       (self.start, self.inputs, self.measuredComponents) = (start, inputs, measuredComponents)
-      (self.snapshot, self.isStill) = (snapshot, isStill)
+      (self.snapshot, self.dependsOnTime) = (snapshot, dependsOnTime)
     }
   }
 
@@ -97,6 +97,9 @@ extension NativeSwiftDocumentSession {
     let start: WalkState
     /// The effects of its run actions; none unless the walk produces effects.
     let runActionEffects: [FrameEffect]
+    /// Whether the walk left a value it reads from its start other than it found it: the next
+    /// walk reads another start.
+    let walkMovedAValue: Bool
   }
 
   /// An effect an action produced: an event, or a tone whose synthesis waits until the frame that
@@ -188,9 +191,6 @@ extension NativeSwiftDocumentSession {
     /// against; what a marquee times itself from. Latched by the first snapshot unless a host
     /// pinned it.
     var firstPaintSeconds: TimeInterval?
-    /// Whether the last frame's walk left one of `idsReadFromAWalksStart` other than it found it:
-    /// the next walk may then move a value, so the snapshot is reused only once it did not.
-    var lastWalkMovedAValue = false
     /// How many changes the session made to this state outside frames (host writes, events,
     /// gestures, probes, particle queries); part of a frame's inputs.
     var revision: UInt64 = 0

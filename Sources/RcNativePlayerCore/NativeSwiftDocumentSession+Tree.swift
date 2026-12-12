@@ -8,7 +8,6 @@ extension NativeSwiftDocumentSession {
     (!document.needsWallClockRefresh || wallClock == nil)
       && (wallClock == nil || document.timeAttributes.isEmpty)
       && !document.needsContinuousFrames
-      && !liveState.lastWalkMovedAValue
       && !document.hasMarquee
       && document.impulses.isEmpty
       && document.particleOperations.isEmpty

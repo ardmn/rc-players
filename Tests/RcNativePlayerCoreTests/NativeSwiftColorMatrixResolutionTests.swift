@@ -201,8 +201,7 @@ import Testing
     for seconds in instants { _ = try session.snapshot(timeSeconds: seconds) }
 
     #expect(session.currentValues().floats[secondOutputID]?.isNaN == true)
-    let nextInstant = try #require(instants.last) + 1
-    #expect(session.canReuseStaticSnapshot(timeSeconds: nextInstant, wallClock: nil))
+    #expect(session.accepted?.dependsOnTime == false)
   }
 }
 
