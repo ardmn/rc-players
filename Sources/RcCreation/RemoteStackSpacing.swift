@@ -88,15 +88,11 @@ extension RemoteStackMember {
 
   /// The members of a stack as one member of another, as SwiftUI's `Layout.spacing` derives a
   /// stack's spacing: along the stack's own axis its edge members decide, across it all do.
-  init(
-    content: any RemoteStackContent, members: [RemoteStackMember], overlap: Bool,
-    visibleIf: RemoteBool? = nil
-  ) {
+  init(content: any RemoteStackContent, members: [RemoteStackMember], overlap: Bool) {
     let leading = overlap ? .union(members.map(\.leading)) : members.first?.leading ?? .spacer
     let trailing = overlap ? .union(members.map(\.trailing)) : members.last?.trailing ?? .spacer
     self.init(
-      content: content, isFlexible: false, leading: leading, trailing: trailing,
-      visibleIf: visibleIf)
+      content: content, isFlexible: false, leading: leading, trailing: trailing, visibleIf: nil)
   }
 }
 
