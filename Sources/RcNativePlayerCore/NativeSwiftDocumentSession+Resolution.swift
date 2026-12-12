@@ -375,10 +375,18 @@ extension NativeSwiftDocumentSession {
 
   /// `RcPlayerState.applyTextOperation`; a text not yet produced reads as empty.
   func applyTextOperation(_ operation: ParsedTextOperation) {
-    if let original = editedTextProducerInputs[operation.outputID] {
+    let outputID = operation.outputID
+    let previousInputs = editedTextProducerInputs[outputID]?[operation]
+    if let previousInputs {
       // AndroidX CoreDocument paints a producer only when one of its inputs made it dirty.
-      guard textProducerInputs(operation) != original else { return }
-      overrideText(textID: operation.outputID, text: nil)
+      let inputs = textProducerInputs(operation)
+      guard inputs != previousInputs else { return }
+      editedTextProducerInputs[outputID]?[operation] = inputs
+    }
+    defer {
+      // A dirty writer publishes its result to later frames. An unchanged sibling does not
+      // replace it on the next resolution just because it is later in wire order.
+      if previousInputs != nil { textOverrides[outputID] = texts[outputID] }
     }
     switch operation {
     case .fromFloat(let conversion):

@@ -3249,6 +3249,14 @@ enum NativeSwiftDocumentDecoder {
       references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
         || readByParticlesOrImpulses(where: isTarget)
     }
+    let editableTextIDs = hasTextInputs ? Set(nodes.values.compactMap(\.textInputID)) : []
+    let editableWriters =
+      editableTextIDs.isEmpty
+      ? []
+      : textOperations.filter {
+        editableTextIDs.contains($0.outputID) && !scopedTextOutputs.contains($0.outputID)
+      }
+    let textInputWriters = Dictionary(grouping: editableWriters, by: \.outputID)
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
       root: root, nodes: nodes, hasTextInputs: hasTextInputs, texts: texts,
@@ -3263,6 +3271,7 @@ enum NativeSwiftDocumentDecoder {
       frameEffects: frameEffects,
       textProducers: ParsedTextOperation.producers(
         of: textOperations, idLists: idLists, excluding: scopedTextOutputs),
+      textInputWriters: textInputWriters,
       idLists: idLists, floatLists: floatLists,
       floatListUpdates: floatListUpdates, dynamicFloatLists: dynamicFloatLists,
       dataMaps: dataMaps, matrixConstants: matrixConstants, matrixExpressions: matrixExpressions,

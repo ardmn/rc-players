@@ -1,6 +1,6 @@
 import Foundation
 
-struct ParsedTextFromFloat {
+struct ParsedTextFromFloat: Hashable, Sendable {
   let outputID: Int
   let value: UInt32
   let digitsBefore: Int
@@ -8,25 +8,25 @@ struct ParsedTextFromFloat {
   let flags: Int
 }
 
-struct ParsedTextMerge {
+struct ParsedTextMerge: Hashable, Sendable {
   let outputID: Int
   let leftID: Int
   let rightID: Int
 }
 
-struct ParsedTextLookupInt {
+struct ParsedTextLookupInt: Hashable, Sendable {
   let outputID: Int
   let listID: Int
   let indexID: Int
 }
 
-struct ParsedTextLookup {
+struct ParsedTextLookup: Hashable, Sendable {
   let outputID: Int
   let listID: Int
   let index: UInt32
 }
 
-struct ParsedTextTransform {
+struct ParsedTextTransform: Hashable, Sendable {
   let outputID: Int
   let textID: Int
   let start: UInt32
@@ -34,7 +34,7 @@ struct ParsedTextTransform {
   let operation: Int
 }
 
-enum ParsedTextOperation {
+enum ParsedTextOperation: Hashable, Sendable {
   case fromFloat(ParsedTextFromFloat)
   case merge(ParsedTextMerge)
   case lookupInt(ParsedTextLookupInt)
@@ -121,7 +121,7 @@ enum ParsedTextOperation {
   }
 }
 
-struct NativeSwiftTextProducerInputs: Equatable {
+struct NativeSwiftTextProducerInputs: Equatable, Sendable {
   let numbers: [Int64]
   let strings: [String?]
 

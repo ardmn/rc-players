@@ -22,12 +22,18 @@
     static let fieldDescription = "Name"
     static let fieldLabelDescription = "Email"
     static let overlayBoxID = 50
+    static let fieldPaddingButtonID = 52
+    static let otherFieldBranchID = 53
     static let copyLabelID = 60
     static let outerFieldID = 70
     static let outerText = "outer"
 
     enum BoundGeometry {
       case labelWidth, chain, cycle
+    }
+
+    enum FieldPaddingAction {
+      case hideLabel, switchBranch
     }
 
     /// The optional parts of the document.
@@ -44,6 +50,8 @@
       var labelsHaveFixedSize = false
       /// Whether the CoreText bound to the first input's text is GONE while the input shows.
       var fieldLabelIsGone = false
+      /// The action of a button in the first input's padding.
+      var fieldPaddingAction: FieldPaddingAction?
       /// The host action a click on the mirror sends; `nil` leaves the mirror unclickable.
       var mirrorClickAction: Int?
       /// A sibling StateLayout that switches branch when the edited text becomes empty.
@@ -100,6 +108,7 @@
     private static let geometryTextLengthID = 68
     private static let trailingBoxID = 92
     private static let fieldLabelVisibilityID = 63
+    private static let fieldBranchID = 69
     private static let outerTextID = 71
     /// How far the outer input reaches past the inner one, so a click can land beside it.
     private static let outerInputMargin: Float = 16
@@ -146,8 +155,13 @@
         wire.u8(Op.dataText).int(textID).utf8(options.fieldText)
       }
       if let geometry = options.boundGeometry { writeGeometry(geometry, to: wire) }
-      if options.fieldLabelIsGone {
-        wire.u8(Op.dataInt).int(fieldLabelVisibilityID).int(NativeSwiftVisibility.gone)
+      if options.fieldLabelIsGone || options.fieldPaddingAction == .hideLabel {
+        wire.u8(Op.dataInt).int(fieldLabelVisibilityID)
+          .int(
+            options.fieldLabelIsGone ? NativeSwiftVisibility.gone : NativeSwiftVisibility.visible)
+      }
+      if options.fieldPaddingAction == .switchBranch {
+        wire.u8(Op.dataInt).int(fieldBranchID).int(0)
       }
       if options.hasSecondField {
         wire.u8(Op.dataText).int(secondFieldTextID).utf8(secondFieldInitialText)
@@ -197,6 +211,10 @@
       if options.nestsFieldInOuterInput {
         wire.editableTextInput(id: outerFieldID, textID: outerTextID, size: outerFieldSize)
       }
+      if options.fieldPaddingAction == .switchBranch {
+        wire.u8(Op.layoutState).int(stateLayoutID).int(NativeTestWire.noAnimationID).int(1).int(1)
+          .int(fieldBranchID)
+      }
       wire.editableTextInput(
         id: fieldID, textID: textID, size: (width: fieldWidth, height: fieldHeight))
       if let action = options.fieldClickAction {
@@ -215,7 +233,9 @@
           id: fieldLabelID, textID: textID, fontSize: labelFontSize,
           width: options.boundGeometry == nil ? labelWidth : nil,
           height: options.labelsHaveFixedSize ? labelHeight : nil)
-        if options.fieldLabelIsGone { wire.u8(Op.modifierVisibility).int(fieldLabelVisibilityID) }
+        if options.fieldLabelIsGone || options.fieldPaddingAction == .hideLabel {
+          wire.u8(Op.modifierVisibility).int(fieldLabelVisibilityID)
+        }
         if options.fieldLabelIsDescribed {
           wire.semantics(
             describedBy: fieldLabelDescriptionTextID, mode: NativeSwiftAccessibilityMode.set)
@@ -228,7 +248,24 @@
           width: labelWidth, height: nil)
         wire.end()
       }
+      if let action = options.fieldPaddingAction {
+        wire.u8(Op.layoutBox).int(fieldPaddingButtonID).int(NativeTestWire.noAnimationID).int(1)
+          .int(1)
+          .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(10)
+          .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(10)
+          .u8(Op.modifierOffset).float(labelWidth + 6).float(labelHeight + 1)
+          .u8(Op.modifierClick).u8(Op.valueIntegerChangeAction)
+        switch action {
+        case .hideLabel: wire.int(fieldLabelVisibilityID).int(NativeSwiftVisibility.gone)
+        case .switchBranch: wire.int(fieldBranchID).int(1)
+        }
+        wire.end(2)
+      }
       wire.end()
+      if options.fieldPaddingAction == .switchBranch {
+        wire.box(id: otherFieldBranchID, size: 20)
+        wire.end()
+      }
       if options.nestsFieldInOuterInput { wire.end() }
       if let action = options.overlayClickAction {
         wire.u8(Op.layoutBox).int(overlayBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)

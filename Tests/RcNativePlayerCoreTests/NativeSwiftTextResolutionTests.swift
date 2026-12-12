@@ -9,6 +9,37 @@ import Testing
   private static let actionNameID = 1
   private static let actionName = "ha"
 
+  @Test func anEditedTextWaitsForEitherOfItsProducersToChange() throws {
+    let (textID, inputID, numberID) = (20, 10, 21)
+    let name = "source"
+    let session = try ResolutionTestDocument.session { document in
+      document.floatConstant(numberID, 1)
+      document.namedVariable(id: numberID, type: NativeSwiftNamedVariableType.float, name: name)
+      document.textFromFloat(
+        textID, .variable(numberID), flags: NativeSwiftTextFormatter.Flag.fullFormat)
+      document.textFromFloat(textID, .literal(2), flags: NativeSwiftTextFormatter.Flag.fullFormat)
+      document.root { root in
+        root.container({ _ in }) { field in
+          field.u8(NativeSwiftWireOpcode.layoutTextInput).int(inputID).int(-1).int(textID)
+            .u16(1).u8(NativeSwiftTextInputAttribute.inputFlags.rawValue)
+            .int(NativeSwiftTextInputAttribute.Flag.singleLine)
+        }
+      }
+    }
+
+    _ = try session.snapshot()
+    #expect(session.textInputValue(componentID: inputID) == "2.0")
+    _ = try session.editTextInput("typed", componentID: inputID)
+    _ = try session.snapshot(timeSeconds: 1)
+    #expect(session.textInputValue(componentID: inputID) == "typed")
+
+    #expect(session.setFloat(3, for: name))
+    _ = try session.snapshot(timeSeconds: 2)
+    #expect(session.textInputValue(componentID: inputID) == "3.0")
+    _ = try session.snapshot(timeSeconds: 3)
+    #expect(session.textInputValue(componentID: inputID) == "3.0")
+  }
+
   /// `RcPlayerStateTest.anActionSendsTheTextItsOpsComputeFromCurrentValues`: a click after a host
   /// write, with no frame between, sends the text computed from the write: "ticks=50".
   @Test func anActionSendsTheTextComputedFromTheCurrentValues() throws {

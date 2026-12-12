@@ -57,6 +57,40 @@
       #expect(host.window.firstResponder === editor)
     }
 
+    @Test func hidingTheBoundLabelExpandsTheOpenEditor() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(labelsHaveFixedSize: true, fieldPaddingAction: .hideLabel)))
+      let editor = try host.beginEditing()
+      let field = try #require(host.activeField)
+      let input = try host.component(EditableTextDocument.fieldID)
+      #expect(field.frame != input.bounds)
+
+      try host.click(host.component(EditableTextDocument.fieldPaddingButtonID))
+
+      #expect(try host.component(EditableTextDocument.fieldLabelID).isHidden)
+      #expect(host.activeField === field)
+      #expect(host.window.firstResponder === editor)
+      #expect(field.frame == input.bounds)
+    }
+
+    @Test func clickingAButtonInTheInputCommitsCompositionBeforeSwitchingBranches() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(labelsHaveFixedSize: true, fieldPaddingAction: .switchBranch)))
+      let editor = try host.beginEditing()
+      editor.composeOverAllText(Self.composedText)
+      #expect(editor.hasMarkedText())
+      #expect(
+        try host.label(EditableTextDocument.mirrorLabelID).stringValue
+          == EditableTextDocument.initialText)
+
+      try host.click(host.component(EditableTextDocument.fieldPaddingButtonID))
+
+      #expect(try host.component(EditableTextDocument.fieldID).isHidden)
+      #expect(host.activeField == nil)
+      #expect(try host.label(EditableTextDocument.mirrorLabelID).stringValue == Self.composedText)
+    }
+
     @Test func undoAndRedoUpdateTheFieldLabelAndItsMirror() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
       let fieldLabel = try host.label(EditableTextDocument.fieldLabelID)
@@ -147,7 +181,8 @@
     @Test func aDisabledInputInAClickableParentStillOpensItsEditorAndTakesTheClick() throws {
       let columnClickAction = 82
       let host = try AppKitTextInputHost(
-        EditableTextDocument.data(.init(columnClickAction: columnClickAction, fieldIsDisabled: true)))
+        EditableTextDocument.data(
+          .init(columnClickAction: columnClickAction, fieldIsDisabled: true)))
 
       try host.click(host.label(EditableTextDocument.fieldLabelID))
 
