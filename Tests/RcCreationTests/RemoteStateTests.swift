@@ -427,7 +427,8 @@ import Testing
   }
 
   /// A row's spacing leaves no gap beside a gone child, as `spacedBy` does; a row with flexible
-  /// children writes its gaps as padding instead, which the reference players need.
+  /// children writes each gap as a box before its child, as weights share only the room left after
+  /// fixed children (`RowLayout.java:395`).
   @Test func rowGapsFollowVisibilityWhenNothingIsWeighted() throws {
     let showFirst = RemoteVariable("showFirst", default: false)
     let plain = RemoteDocument(width: 200, height: 50) {
@@ -444,14 +445,21 @@ import Testing
     }
     #expect(spacings == [12])
 
+    let gapLength: Float = 12
     let weighted = RemoteDocument(width: 200, height: 50) {
-      RemoteHStack(spacing: 12) {
+      RemoteHStack(spacing: Double(gapLength)) {
         RemoteColor.red.frame(height: 20).flexWeight(1)
         RemoteColor.blue.frame(height: 20).flexWeight(1)
       }
     }
     let weightedRow = try #require(components(try open(weighted).snapshot().root).first)
-    #expect(components(weightedRow).map(\.padding.left) == [0, 12])
+    #expect(components(weightedRow).map(\.padding.left) == [0, 0, 0])
+    #expect(
+      components(weightedRow).map(\.widthType) == [
+        NativeSwiftDimensionType.weight, NativeSwiftDimensionType.exact,
+        NativeSwiftDimensionType.weight,
+      ])
+    #expect(components(weightedRow)[1].widthValue == gapLength)
   }
 
   /// `S` reflects a control point only after `C` or `S`, and `T` only after `Q` or `T`.

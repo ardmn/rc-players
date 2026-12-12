@@ -6,10 +6,17 @@ import Testing
 @testable import RcCreation
 
 /// A stack without a spacing spaces its children as SwiftUI does, and a spacer keeps SwiftUI's
-/// minimum length. The two lengths are SwiftUI's, as `SwiftUIMetricsProbeTests` measures them.
+/// minimum length. Every length is SwiftUI's, as `SwiftUIMetricsProbeTests` measures it.
 @Suite struct RemoteStackSpacingTests {
-  /// SwiftUI's automatic spacing between two adjacent views that are not both text lines.
+  /// SwiftUI's automatic spacing between two adjacent views that are not text one above another.
   private static let swiftUIStandardSpacing: Float = 8
+  /// SwiftUI's automatic gaps beside a body text line in a column on iOS 27.2 at the default text
+  /// size, as `LayoutSubview.spacing.distance(to:along:)` reports them.
+  private static let swiftUISquareToBodyText: Float = 7.1006
+  private static let swiftUIBodyTextToSquare: Float = 11.3091
+  private static let swiftUIBodyTextToBodyText: Float = 2
+  /// The precision the measured gaps are recorded to, in points.
+  private static let measurementPrecision: Float = 0.0001
   /// SwiftUI's `Spacer()` minimum length when `minLength` is `nil`.
   private static let swiftUISpacerMinLength: Float = 8
   /// An explicit spacing or minimum length unlike any SwiftUI default.
@@ -28,7 +35,7 @@ import Testing
     }
 
     #expect(try stackSpacing(stack) == Self.swiftUIStandardSpacing)
-    #expect(try memberGaps(stack, along: .vertical) == [0, 0])
+    #expect(try spaceBefore(stack, along: .vertical) == [0, Self.swiftUIStandardSpacing])
   }
 
   @Test func aSpacerHasNoAutomaticGapOnEitherSide() throws {
@@ -39,7 +46,7 @@ import Testing
       square
     }
 
-    #expect(try memberGaps(stack, along: .horizontal) == [0, 0, 0, Self.swiftUIStandardSpacing])
+    #expect(try spaceBefore(stack, along: .horizontal) == [0, 0, 0, Self.swiftUIStandardSpacing])
   }
 
   @Test func aSpacerInACustomViewOrLoopIsStillASpacer() throws {
@@ -52,17 +59,21 @@ import Testing
       RemoteForEach(0..<2) { _ in square }
     }
 
-    #expect(try memberGaps(stack, along: .vertical) == [0, 0, 0, Self.swiftUIStandardSpacing])
+    #expect(try spaceBefore(stack, along: .vertical) == [0, 0, 0, Self.swiftUIStandardSpacing])
   }
 
-  @Test func twoTextLinesInAColumnHaveNoAutomaticGap() throws {
+  @Test func textLinesInAColumnSitAtSwiftUIsTextGaps() throws {
     let stack = RemoteVStack {
+      square
       RemoteText("Title")
       RemoteText("Subtitle")
       square
     }
 
-    #expect(try memberGaps(stack, along: .vertical) == [0, 0, Self.swiftUIStandardSpacing])
+    let expected = [
+      0, Self.swiftUISquareToBodyText, Self.swiftUIBodyTextToBodyText, Self.swiftUIBodyTextToSquare,
+    ]
+    #expect(isMeasured(try spaceBefore(stack, along: .vertical), expected))
   }
 
   @Test func textSideBySideTakesTheStandardSpacing() throws {
@@ -83,7 +94,7 @@ import Testing
       RemoteText("Caption")
     }
 
-    #expect(try stackSpacing(stack) == 0)
+    #expect(isMeasured([try stackSpacing(stack)], [Self.swiftUIBodyTextToBodyText]))
   }
 
   @Test func aRowsSpacersAddNothingToItsSpacingAcrossIt() throws {
@@ -95,7 +106,7 @@ import Testing
       RemoteText("Caption")
     }
 
-    #expect(try stackSpacing(stack) == 0)
+    #expect(isMeasured([try stackSpacing(stack)], [Self.swiftUIBodyTextToBodyText]))
   }
 
   @Test func aZStackSpacesAsTheViewsItOverlaps() throws {
@@ -104,7 +115,24 @@ import Testing
       RemoteText("Caption")
     }
 
-    #expect(try stackSpacing(stack) == 0)
+    #expect(isMeasured([try stackSpacing(stack)], [Self.swiftUIBodyTextToBodyText]))
+  }
+
+  @Test func aZStackSpacesAsTheMostAnyOfItsViewsAsksFor() throws {
+    let column = RemoteVStack {
+      RemoteZStack {
+        RemoteText("Name")
+        square
+      }
+      RemoteText("Caption")
+      RemoteZStack {
+        RemoteText("Name")
+        square
+      }
+    }
+
+    let expected = [0, Self.swiftUISquareToBodyText, Self.swiftUIBodyTextToSquare]
+    #expect(isMeasured(try spaceBefore(column, along: .vertical), expected))
   }
 
   @Test func aColumnSpacesFromItsNeighbourByItsMemberOnThatSide() throws {
@@ -123,17 +151,17 @@ import Testing
       RemoteText("Next line")
     }
 
-    #expect(try stackSpacing(textBelow) == 0)
-    #expect(try stackSpacing(squareBelow) == Self.swiftUIStandardSpacing)
+    #expect(isMeasured([try stackSpacing(textBelow)], [Self.swiftUIBodyTextToBodyText]))
+    #expect(isMeasured([try stackSpacing(squareBelow)], [Self.swiftUISquareToBodyText]))
   }
 
-  @Test func paddedTextTakesTheStandardSpacing() throws {
+  @Test func paddedTextSpacesAsAViewAboveText() throws {
     let stack = RemoteVStack {
       RemoteText("Padded").padding(4)
       RemoteText("Plain")
     }
 
-    #expect(try stackSpacing(stack) == Self.swiftUIStandardSpacing)
+    #expect(isMeasured([try stackSpacing(stack)], [Self.swiftUISquareToBodyText]))
   }
 
   @Test func explicitSpacingAlsoSeparatesSpacers() throws {
@@ -144,7 +172,7 @@ import Testing
     }
 
     #expect(
-      try memberGaps(stack, along: .horizontal) == [0, Self.explicitLength, Self.explicitLength])
+      try spaceBefore(stack, along: .horizontal) == [0, Self.explicitLength, Self.explicitLength])
   }
 
   @Test func explicitSpacingSeparatesTheViewsAnEnvironmentReaderWrites() throws {
@@ -176,7 +204,7 @@ import Testing
     }
 
     #expect(
-      try memberGaps(row, along: .horizontal)
+      try spaceBefore(row, along: .horizontal)
         == [0, Self.explicitLength, Self.explicitLength, Self.explicitLength])
   }
 
@@ -190,7 +218,7 @@ import Testing
       square
     }
 
-    #expect(try memberGaps(row, along: .horizontal) == [0, Self.swiftUIStandardSpacing, 0, 0])
+    #expect(try spaceBefore(row, along: .horizontal) == [0, Self.swiftUIStandardSpacing, 0, 0])
   }
 
   @Test(arguments: [true, false])
@@ -236,7 +264,7 @@ import Testing
     #expect(try spacerMinimum(spacer) == (Self.swiftUISpacerMinLength, Self.swiftUISpacerMinLength))
   }
 
-  @Test func aColumnWithAFlexibleMemberWritesEachGapOnItsMember() throws {
+  @Test func aColumnWithAFlexibleMemberWritesEachGapAsABoxBeforeItsMember() throws {
     let column = RemoteVStack {
       square
       square.flexWeight(1)
@@ -244,8 +272,9 @@ import Testing
     }
 
     #expect(try stackSpacing(column) == 0)
+    #expect(try memberPaddings(column, along: .vertical) == [0, 0, 0])
     #expect(
-      try memberGaps(column, along: .vertical)
+      try spaceBefore(column, along: .vertical)
         == [0, Self.swiftUIStandardSpacing, Self.swiftUIStandardSpacing])
   }
 
@@ -258,14 +287,15 @@ import Testing
     #expect(try stackSpacing(stack) == -Self.explicitLength)
   }
 
-  @Test func aRowWithAFlexibleMemberDropsANegativeSpacing() throws {
+  @Test func aRowWithAFlexibleMemberKeepsANegativeSpacingInItsLayout() throws {
     let row = RemoteHStack(spacing: -Double(Self.explicitLength)) {
       square
       RemoteSpacer()
       square
     }
 
-    #expect(try memberGaps(row, along: .horizontal) == [0, 0, 0])
+    #expect(try stackSpacing(row) == -Self.explicitLength)
+    #expect(try memberPaddings(row, along: .horizontal) == [0, 0, 0])
   }
 
   @Test func aNonFiniteSpacingOrMinimumIsRejected() {
@@ -282,7 +312,7 @@ import Testing
       RemoteText("Second")
     }
 
-    #expect(try stackSpacing(column) == 0)
+    #expect(isMeasured([try stackSpacing(column)], [Self.swiftUIBodyTextToBodyText]))
   }
 
   @Test(arguments: [true, false])
@@ -339,7 +369,8 @@ import Testing
       TwoTextLines().foregroundStyle(.red)
     }
 
-    #expect(try memberGaps(column, along: .vertical) == [0, Self.swiftUIStandardSpacing, 0])
+    let expected = [0, Self.swiftUISquareToBodyText, Self.swiftUIBodyTextToBodyText]
+    #expect(isMeasured(try spaceBefore(column, along: .vertical), expected))
   }
 
   @Test func aRoundedBackgroundOnSeveralViewsIsOneMember() throws {
@@ -348,8 +379,8 @@ import Testing
       TwoTextLines().background(.red, in: .roundedRectangle(cornerRadius: Self.cornerRadius))
     }
 
-    #expect(try stackSpacing(column) == Self.swiftUIStandardSpacing)
-    #expect(try memberGaps(column, along: .vertical) == [0, 0])
+    #expect(isMeasured([try stackSpacing(column)], [Self.swiftUISquareToBodyText]))
+    #expect(try memberPaddings(column, along: .vertical) == [0, 0])
   }
 
   // MARK: Reading the documents
@@ -372,23 +403,58 @@ import Testing
     return try #require(spacings.first)
   }
 
-  /// The gap in front of each child of the document's only stack, in points: the stack's spacing
-  /// written as each child's padding on the side facing the previous child.
-  private func memberGaps(_ stack: some RemoteView, along axis: RemoteStackAxis) throws -> [Float] {
-    let session = try NativeSwiftDocumentSession.open(data: document(stack).encodedData())
-    let root = try #require(children(of: try session.snapshot().root).first)
-    return children(of: root).map { axis == .horizontal ? $0.padding.left : $0.padding.top }
+  /// The padding of each member of the document's only stack on the side facing the previous
+  /// member, in points.
+  private func memberPaddings(_ stack: some RemoteView, along axis: RemoteAxis) throws -> [Float] {
+    try stackChildren(stack).filter { gapBoxLength($0, along: axis) == nil }.map { member in
+      axis == .horizontal ? member.padding.left : member.padding.top
+    }
   }
 
-  /// The space in front of each child of the document's only stack, in points, however written:
-  /// the stack's spacing plus the child's padding facing the previous child.
-  private func spaceBefore(_ stack: some RemoteView, along axis: RemoteStackAxis) throws
-    -> [Float]
-  {
+  /// The space in front of each member of the document's only stack, in points, however written:
+  /// the stack's spacing, the gap boxes before the member, and its padding facing the previous one.
+  private func spaceBefore(_ stack: some RemoteView, along axis: RemoteAxis) throws -> [Float] {
     let spacing = try stackSpacing(stack)
-    return try memberGaps(stack, along: axis).enumerated().map { index, padding in
-      index == 0 ? padding : padding + spacing
+    var spaces: [Float] = []
+    var boxLengths: Float = 0
+    for child in try stackChildren(stack) {
+      if let boxLength = gapBoxLength(child, along: axis) {
+        boxLengths += boxLength
+        continue
+      }
+      let padding = axis == .horizontal ? child.padding.left : child.padding.top
+      spaces.append((spaces.isEmpty ? 0 : spacing) + boxLengths + padding)
+      boxLengths = 0
     }
+    return spaces
+  }
+
+  /// The length of `node` along `axis` when it is a gap box: an empty box of no depth across it.
+  private func gapBoxLength(_ node: NativeSwiftNodeSnapshot, along axis: RemoteAxis) -> Float? {
+    let isHorizontal = axis == .horizontal
+    let alongType = isHorizontal ? node.widthType : node.heightType
+    let acrossType = isHorizontal ? node.heightType : node.widthType
+    let acrossValue = isHorizontal ? node.heightValue : node.widthValue
+    let isEmpty = children(of: node).isEmpty && node.commands.isEmpty && node.backgroundARGB == nil
+    let isGapBox =
+      isEmpty && alongType == NativeSwiftDimensionType.exact
+      && acrossType == NativeSwiftDimensionType.exact && acrossValue == 0
+    return isGapBox ? (isHorizontal ? node.widthValue : node.heightValue) : nil
+  }
+
+  /// Whether `lengths` are `measured` within the precision the measurements are recorded to.
+  private func isMeasured(_ lengths: [Float], _ measured: [Float]) -> Bool {
+    lengths.count == measured.count
+      && zip(lengths, measured).allSatisfy { length, measured in
+        abs(length - measured) <= Self.measurementPrecision
+      }
+  }
+
+  /// The children of the document's only stack.
+  private func stackChildren(_ stack: some RemoteView) throws -> [NativeSwiftNodeSnapshot] {
+    let session = try NativeSwiftDocumentSession.open(data: document(stack).encodedData())
+    let root = try #require(children(of: try session.snapshot().root).first)
+    return children(of: root)
   }
 
   /// The least width and height the spacer in the document's only container may take, in points.

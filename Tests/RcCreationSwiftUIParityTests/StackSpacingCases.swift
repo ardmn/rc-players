@@ -334,7 +334,7 @@
     }
   }
 
-  struct RemoteStackMember: RemoteView {
+  struct RemoteParityMember: RemoteView {
     let member: StackMember
     /// The axis of the stack the member sits in.
     let axis: ParityAxis
@@ -347,7 +347,8 @@
       case .square(let color):
         color.remote.frame(width: Self.side, height: Self.side)
       case .paddedSquare(let color):
-        color.remote.frame(width: Self.side, height: Self.side).padding(RemoteFloat(Metrics.padding))
+        color.remote.frame(width: Self.side, height: Self.side).padding(
+          RemoteFloat(Metrics.padding))
       case .spacer:
         RemoteSpacer()
       case .spacerWithoutMinimum:
@@ -392,9 +393,9 @@
         }
       case .conditional(let condition, let then, let otherwise):
         RemoteIf(Self.shown(under: condition)) {
-          RemoteStackMember(member: then, axis: axis)
+          RemoteParityMember(member: then, axis: axis)
         } else: {
-          if let otherwise { RemoteStackMember(member: otherwise, axis: axis) }
+          if let otherwise { RemoteParityMember(member: otherwise, axis: axis) }
         }
       }
     }
@@ -466,7 +467,7 @@
       if let weight = member.flexWeight {
         flexible(member, weight: weight)
       } else {
-        RemoteStackMember(member: member, axis: stack.axis)
+        RemoteParityMember(member: member, axis: stack.axis)
       }
     }
 

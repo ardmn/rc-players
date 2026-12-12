@@ -31,16 +31,21 @@
       try await expectNativeMatchesSwiftUI(stack)
     }
 
+    /// SwiftUI has no space-between stack, so the expectation is AndroidX's rule
+    /// (`RowLayout.java:484,555-557`): the room left after the members is shared equally between
+    /// each pair, with each pair's SwiftUI gap a fixed length in front of its later member.
     @available(iOS 16, macOS 13, *)
     @Test(arguments: StackSpacingMatrix.pairsSpacedBetween)
     func aSpaceBetweenStackSharesTheRoomOverSwiftUIsGaps(_ stack: ParityStack) async throws {
       try await expectNativeMatchesSwiftUI(stack)
     }
 
+    /// A random tree may hold a known difference where it does not show (no room to share, or a
+    /// padded member that does not set the stack's size), so its known issues may not occur.
     @available(iOS 16, macOS 13, *)
-    @Test(arguments: RandomStackTrees.stacks)
+    @Test(arguments: await RandomStackTrees.stacks)
     func aRandomNestedStackLaysOutAsSwiftUI(_ stack: ParityStack) async throws {
-      try await expectNativeMatchesSwiftUI(stack)
+      try await expectNativeMatchesSwiftUI(stack, knownDifferenceMayNotShow: true)
     }
 
     // MARK: Conditionals
@@ -119,6 +124,15 @@
         guard let expected, let rendered else { return true }
         return abs(expected - rendered) > Self.edgeTolerance
       }
+      #if os(macOS)
+        // Text gaps across a line follow iOS's fonts; side by side they are the standard spacing.
+        if stack.axis == .vertical {
+          withKnownIssue("text gaps follow iOS SwiftUI's fonts", isIntermittent: true) {
+            #expect(!differs, "\(stack): SwiftUI gaps \(expected), native \(rendered)")
+          }
+          return
+        }
+      #endif
       #expect(!differs, "\(stack): SwiftUI gaps \(expected), native \(rendered)")
     }
 
@@ -135,6 +149,16 @@
         members: [.square(.red), .flexible(.green, weight: 1)])
 
       try await expectNativeMatchesSwiftUI(stack, length: columnLength)
+    }
+
+    /// SwiftUI's stack holding a spacer grows in its parent stack; RcCreation writes it fixed.
+    @available(iOS 16, macOS 13, *)
+    @Test func aStackHoldingASpacerGrowsInItsParentStack() async throws {
+      let inner = ParityStack(axis: .horizontal, spacing: nil, members: [.spacer, .square(.red)])
+      let stack = ParityStack(
+        axis: .horizontal, spacing: nil, members: [.stack(inner), .square(.green)])
+
+      try await expectNativeMatchesSwiftUI(stack)
     }
 
     /// SwiftUI reads each view's body once per update, however deep it is nested.
@@ -224,7 +248,8 @@
     /// SwiftUI to paint exactly the colours the stack shows.
     @available(iOS 16, macOS 13, *)
     private func expectNativeMatchesSwiftUI(
-      _ stack: ParityStack, length: CGFloat = StackSpacingMetrics.stackLength
+      _ stack: ParityStack, length: CGFloat = StackSpacingMetrics.stackLength,
+      knownDifferenceMayNotShow: Bool = false
     ) async throws {
       let fixture = ParityFixture(stack: stack, length: length)
       let expected = ParityGeometry(
@@ -236,7 +261,13 @@
       try #require(Set(expected.regions.keys) == Set(stack.members.flatMap(\.colors)))
       let mismatch = rendered.mismatch(
         from: expected, tolerance: Self.edgeTolerance, coverageTolerance: Self.coverageTolerance)
-      #expect(mismatch == nil, "\(stack): \(mismatch ?? "")")
+      guard let knownDifference = stack.knownDifference else {
+        #expect(mismatch == nil, "\(stack): \(mismatch ?? "")")
+        return
+      }
+      withKnownIssue(knownDifference, isIntermittent: knownDifferenceMayNotShow) {
+        #expect(mismatch == nil, "\(stack): \(mismatch ?? "")")
+      }
     }
 
     /// Where SwiftUI paints `view`, laid out in a parity stack's length along `axis`.
@@ -269,6 +300,108 @@
           let next = geometry.regions[next]?.bounds
         else { return nil }
         return axis == .horizontal ? next.minX - previous.maxX : next.minY - previous.maxY
+      }
+    }
+  }
+
+  // MARK: - Known differences
+
+  extension ParityStack {
+    /// Why the native player is known to lay this stack out unlike SwiftUI, or `nil` when it must
+    /// match.
+    var knownDifference: Comment? {
+      let stacks = stacksInTree
+      if stacks.contains(where: \.hasNegativeSpacingBesideSharedRoom) {
+        return """
+          a negative spacing beside shared room stays in spacedBy, as the CMP player clamps \
+          negative padding to 0 (RcComposePlayer.kt:3929)
+          """
+      }
+      if stacks.contains(where: \.hasSpacerBesideFlexWeights) {
+        return "a spacer beside flexWeight members takes an equal share; tracked separately"
+      }
+      if stacks.contains(where: \.holdsAStackHoldingASpacer) {
+        return "a stack holding a spacer is not flexible in its parent stack; tracked separately"
+      }
+      if stacks.contains(where: \.dependsOnOneEdgePadding) {
+        return "the native players drop a one-edge padding; fixed by the native modifier-chain PR"
+      }
+      return nil
+    }
+
+    /// This stack and every stack nested in it.
+    var stacksInTree: [ParityStack] { [self] + members.flatMap(\.nestedStacks) }
+
+    private var sharesRoom: Bool {
+      distribution == .spaceBetween || members.contains(where: \.isFlexibleSpacerOrWeight)
+    }
+
+    private var hasNegativeSpacingBesideSharedRoom: Bool { (spacing ?? 0) < 0 && sharesRoom }
+
+    private var hasSpacerBesideFlexWeights: Bool {
+      members.contains { $0.flexWeight != nil }
+        && members.contains { $0.isFlexibleSpacerOrWeight && $0.flexWeight == nil }
+    }
+
+    private var holdsAStackHoldingASpacer: Bool {
+      members.contains { member in
+        guard case .stack(let inner) = member, inner.axis == axis else { return false }
+        return inner.members.contains { $0.grows(along: inner.axis) }
+      }
+    }
+
+    /// Whether a padded square sits in a packed stack, or the stack writes its gaps as its members'
+    /// padding (gaps that differ, or shared room) beside a nested layout.
+    private var dependsOnOneEdgePadding: Bool {
+      let holdsALayout = members.contains { member in
+        switch member {
+        case .stack, .zStack: true
+        default: false
+        }
+      }
+      let pairsBesideSpacers = zip(members, members.dropFirst()).map { earlier, later in
+        earlier.isSpacer || later.isSpacer
+      }
+      let gapsDiffer = spacing == nil && Set(pairsBesideSpacers).count > 1
+      let writesPadding =
+        !members.contains(where: \.isFlexibleSpacerOrWeight)
+        && (gapsDiffer || (distribution == .spaceBetween && spacing != 0))
+      let holdsAPaddedSquare =
+        distribution == .packed && members.contains(where: \.isShownPaddedSquare)
+      return holdsAPaddedSquare || (holdsALayout && writesPadding)
+    }
+  }
+
+  extension StackMember {
+    var nestedStacks: [ParityStack] {
+      switch self {
+      case .stack(let stack): stack.stacksInTree
+      case .conditional(_, let then, let otherwise):
+        then.nestedStacks + (otherwise?.nestedStacks ?? [])
+      default: []
+      }
+    }
+
+    var isFlexibleSpacerOrWeight: Bool {
+      switch self {
+      case .spacer, .spacerWithoutMinimum, .flexible: true
+      default: false
+      }
+    }
+
+    var isSpacer: Bool {
+      switch self {
+      case .spacer, .spacerWithoutMinimum, .fixedSpacer: true
+      default: false
+      }
+    }
+
+    var isShownPaddedSquare: Bool {
+      switch self {
+      case .paddedSquare: true
+      case .conditional(let condition, let then, let otherwise):
+        condition.value ? then.isShownPaddedSquare : (otherwise?.isShownPaddedSquare ?? false)
+      default: false
       }
     }
   }

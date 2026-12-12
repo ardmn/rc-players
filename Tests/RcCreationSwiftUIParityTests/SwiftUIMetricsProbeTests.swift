@@ -76,6 +76,28 @@
     }
 
     @available(iOS 16, macOS 13, *)
+    @Test func aZStackSpacesAsTheMostAnyOfItsViewsAsksFor() {
+      let zStacksAroundText = SpacingProbe.distances(axis: .vertical) {
+        ZStack {
+          Text("Name")
+          square
+        }
+        Text("Caption")
+        ZStack {
+          Text("Name")
+          square
+        }
+      }
+      let squaresAroundText = SpacingProbe.distances(axis: .vertical) {
+        square
+        Text("Caption")
+        square
+      }
+
+      #expect(zStacksAroundText == squaresAroundText)
+    }
+
+    @available(iOS 16, macOS 13, *)
     @Test func aSpacerKeepsItsDefaultMinimumLength() throws {
       let stack = HStack(spacing: 0) {
         square
@@ -88,12 +110,117 @@
       #expect(Double(width - 2 * Self.side) == RemoteLayoutMetrics.spacerMinLength)
     }
 
+    /// SwiftUI's gap between every pair of edges in a column, a square's or a text line's in each
+    /// text style and some fixed sizes, is the one RcCreation writes. RcCreation follows iOS's
+    /// fonts, so on macOS, whose fonts differ, the text cells are known to differ.
+    @available(iOS 16, macOS 13, *)
+    @Test(arguments: ProbeEdge.all, ProbeEdge.all)
+    func automaticSpacingInAColumnIsRcCreationsTextRule(_ upper: ProbeEdge, _ lower: ProbeEdge) {
+      let measured = SpacingProbe.distances(axis: .vertical) {
+        upper.swiftUI
+        lower.swiftUI
+      }
+
+      let written = upper.remote(along: .vertical).trailing.distance(
+        to: lower.remote(along: .vertical).leading, along: .vertical)
+      let isText = upper != .square || lower != .square
+      expectText(isText) {
+        #expect(measured.count == 1)
+        #expect(
+          abs(Double(measured.first ?? .nan) - written) <= Self.textGapTolerance,
+          "\(upper) over \(lower): SwiftUI \(measured), RcCreation \(written)")
+      }
+    }
+
+    /// Side by side, SwiftUI keeps the standard spacing beside text of any size.
+    @available(iOS 16, macOS 13, *)
+    @Test(arguments: ProbeEdge.all)
+    func automaticSpacingInARowIsTheStandardSpacing(_ edge: ProbeEdge) {
+      let measured = SpacingProbe.distances(axis: .horizontal) {
+        square
+        edge.swiftUI
+        edge.swiftUI
+      }
+
+      let standard = RemoteLayoutMetrics.standardSpacing
+      #expect(measured.map(Double.init) == [standard, standard])
+    }
+
+    /// The largest difference between SwiftUI's text gaps on iOS and RcCreation's rule over every
+    /// measured cell, in points.
+    private static let textGapTolerance = 0.01
+
+    /// Runs `body`, known to fail on macOS when the cell involves text.
+    private func expectText(_ isText: Bool, _ body: () -> Void) {
+      #if os(macOS)
+        if isText {
+          withKnownIssue("text gaps follow iOS SwiftUI's fonts", isIntermittent: true) { body() }
+          return
+        }
+      #endif
+      body()
+    }
+
     @available(iOS 16, macOS 13, *)
     private func renderedSize(_ view: some View) throws -> CGSize {
       let renderer = ImageRenderer(content: view)
       renderer.scale = 1
       let image = try #require(renderer.cgImage)
       return CGSize(width: image.width, height: image.height)
+    }
+  }
+
+  /// One edge of a probed pair: a 10-pt square, or a text line in a text style or a fixed size.
+  enum ProbeEdge: Hashable, Sendable, CustomTestStringConvertible {
+    case square
+    case text(String, Font, RemoteFont)
+
+    static let squareSide: CGFloat = 10
+
+    static let all: [ProbeEdge] =
+      [.square]
+      + [
+        ("largeTitle", Font.largeTitle, RemoteFont.largeTitle), ("title", .title, .title),
+        ("title2", .title2, .title2), ("title3", .title3, .title3),
+        ("headline", .headline, .headline), ("body", .body, .body), ("callout", .callout, .callout),
+        ("subheadline", .subheadline, .subheadline), ("footnote", .footnote, .footnote),
+        ("caption", .caption, .caption), ("caption2", .caption2, .caption2),
+        ("system8", .system(size: 8), .system(size: 8)),
+        ("system12", .system(size: 12), .system(size: 12)),
+        ("system20", .system(size: 20), .system(size: 20)),
+        ("system48", .system(size: 48), .system(size: 48)),
+      ].map { name, swiftUI, remote in ProbeEdge.text(name, swiftUI, remote) }
+
+    var testDescription: String {
+      switch self {
+      case .square: "square"
+      case .text(let name, _, _): name
+      }
+    }
+
+    static func == (lhs: ProbeEdge, rhs: ProbeEdge) -> Bool {
+      lhs.testDescription == rhs.testDescription
+    }
+
+    func hash(into hasher: inout Hasher) { hasher.combine(testDescription) }
+
+    @MainActor @ViewBuilder var swiftUI: some View {
+      switch self {
+      case .square: Color.red.frame(width: Self.squareSide, height: Self.squareSide)
+      case .text(_, let font, _): Text("Ag").font(font)
+      }
+    }
+
+    /// The member RcCreation plans for this edge in a stack along `axis`.
+    func remote(along axis: RemoteAxis) -> RemoteStackMember {
+      switch self {
+      case .square:
+        return RemoteStackMember(content: RemoteColor.red, edge: .standard)
+      case .text(_, _, let font):
+        var environment = RemoteEnvironmentValues()
+        environment.font = font
+        return RemoteText("Ag").stackMembers(along: axis, in: environment)[0]
+      }
     }
   }
 

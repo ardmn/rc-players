@@ -119,12 +119,15 @@ import Testing
     #expect(stack.componentKind == "RowLayout")
     #expect(stack.horizontalPositioning == NativeSwiftPositioning.spaceBetween)
     #expect(stack.verticalPositioning == NativeSwiftPositioning.center)
+    // SwiftUI's standard spacing sits between the two as a fixed box the weights leave out.
+    let standardSpacing: Float = 8
     let children = components(stack)
     #expect(
       children.map(\.widthType) == [
-        NativeSwiftDimensionType.weight, NativeSwiftDimensionType.weight,
+        NativeSwiftDimensionType.weight, NativeSwiftDimensionType.exact,
+        NativeSwiftDimensionType.weight,
       ])
-    #expect(children.map(\.widthValue) == [1, 2])
+    #expect(children.map(\.widthValue) == [1, standardSpacing, 2])
   }
 
   @Test func aSpacerTakesTheStacksLeftoverSpace() throws {

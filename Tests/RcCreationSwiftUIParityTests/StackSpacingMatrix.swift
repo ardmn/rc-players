@@ -18,9 +18,11 @@
       case .fixedSpacer: .fixedSpacer
       case .flexWeightView: .flexible(first, weight: 1)
       case .nestedHStack:
-        .stack(ParityStack(axis: .horizontal, spacing: nil, members: [.square(first), .square(second)]))
+        .stack(
+          ParityStack(axis: .horizontal, spacing: nil, members: [.square(first), .square(second)]))
       case .nestedVStack:
-        .stack(ParityStack(axis: .vertical, spacing: nil, members: [.square(first), .square(second)]))
+        .stack(
+          ParityStack(axis: .vertical, spacing: nil, members: [.square(first), .square(second)]))
       case .nestedZStack: .zStack(under: first, over: second)
       case .customBodyOfTwo: .customBody(first, second)
       case .forEachOfTwo: .forEach(first, second)
@@ -137,7 +139,8 @@
         case .squareElseSpacer:
           return .conditional(playTime(index), then: .square(.green), otherwise: .spacer)
         case .squareElsePadded:
-          return .conditional(playTime(index), then: .square(.green), otherwise: .paddedSquare(.yellow))
+          return .conditional(
+            playTime(index), then: .square(.green), otherwise: .paddedSquare(.yellow))
         case .constantMiddle:
           return .conditional(
             ParityCondition(variableName: "", value: value, isPlayTime: false),
@@ -230,17 +233,33 @@
     /// The fewest and most members a generated stack has.
     static let memberCounts = 2...3
 
-    static let stacks: [ParityStack] = {
+    @MainActor static let stacks: [ParityStack] = {
       var generator = SeededGenerator(seed: seed)
       var stacks: [ParityStack] = []
       while stacks.count < count {
         var colors = ParityColor.allCases
         let stack = randomStack(depth: 1, colors: &colors, generator: &generator)
         // A tree that paints nothing has no geometry to compare.
-        if colors.count < ParityColor.allCases.count { stacks.append(stack) }
+        if colors.count < ParityColor.allCases.count && fitsTheFixture(stack) {
+          stacks.append(stack)
+        }
       }
       return stacks
     }()
+
+    /// Whether SwiftUI's ideal size of `stack` fits the fixture. An overflowing tree compares
+    /// overflow (SwiftUI centres it, Compose constrains it), not spacing, so it is skipped.
+    @MainActor private static func fitsTheFixture(_ stack: ParityStack) -> Bool {
+      guard #available(iOS 16, macOS 13, *) else { return true }
+
+      let renderer = ImageRenderer(content: SwiftUIStack(stack: stack).fixedSize())
+      renderer.scale = 1
+      guard let image = renderer.cgImage else { return false }
+      let isHorizontal = stack.axis == .horizontal
+      let along = CGFloat(isHorizontal ? image.width : image.height)
+      let across = CGFloat(isHorizontal ? image.height : image.width)
+      return along <= StackSpacingMetrics.stackLength && across <= StackSpacingMetrics.fixtureDepth
+    }
 
     /// The kinds that paint nothing, picked for one member in ``gapKindOdds``.
     private static let gapKinds: [StackPairKind] = [.spacer, .spacerWithoutMinimum, .fixedSpacer]
