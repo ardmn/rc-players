@@ -217,6 +217,8 @@ struct RemotePlannedStack: RemoteView, RemotePrimitive {
   let positioning: (horizontal: Int32, vertical: Int32)
   /// The explicit spacing, or `nil` for SwiftUI's automatic spacing.
   let spacing: Double?
+  /// Whether the distribution shares the room left over between the members.
+  let sharesLeftoverRoom: Bool
   let members: [RemoteStackMember]
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
@@ -230,7 +232,7 @@ struct RemotePlannedStack: RemoteView, RemotePrimitive {
     }
 
     let gaps = try RemoteStackGaps(
-      members: members, spacing: spacing, axis: axis)
+      members: members, spacing: spacing, sharesLeftoverRoom: sharesLeftoverRoom, axis: axis)
     let spacedBy: Float
     let children: RemoteSpacedMembers
     switch gaps {
@@ -263,11 +265,11 @@ enum RemoteStackGaps {
   /// One gap the layout's `spacedBy` puts between every pair of members shown: AndroidX skips a
   /// gone member before its gap (`ColumnLayout.java:473-474`), as SwiftUI drops an `if`'s gaps.
   case spacedBy(Double)
-  /// Gaps that differ by pair or sit beside a flexible member.
+  /// Gaps that differ by pair, sit beside a flexible member, or beside shared leftover room.
   case perMember(RemoteMemberGaps)
 
   init(
-    members: [RemoteStackMember], spacing: Double?, axis: RemoteAxis
+    members: [RemoteStackMember], spacing: Double?, sharesLeftoverRoom: Bool, axis: RemoteAxis
   ) throws(RemoteEncodingError) {
     if let spacing, !spacing.isFinite { throw .nonFiniteValue }
 
@@ -281,7 +283,8 @@ enum RemoteStackGaps {
       })
     // A negative spacing stays one overlap in `spacedBy`: a gap box cannot be negative, and the
     // CMP player clamps negative padding to 0 (`RcComposePlayer.kt:3929`).
-    let spacedByMisplacesGaps = distances.count > 1
+    // A distribution that shares the leftover room adds `spacedBy` on top of each share.
+    let spacedByMisplacesGaps = distances.count > 1 || (sharesLeftoverRoom && distances != [0])
     guard isFlexible || spacedByMisplacesGaps, (spacing ?? 0) >= 0 else {
       self = .spacedBy(distances.first ?? 0)
       return

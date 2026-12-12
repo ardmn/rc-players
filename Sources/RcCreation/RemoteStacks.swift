@@ -71,6 +71,11 @@ public enum RemoteHorizontalDistribution: Hashable, Sendable {
     }
   }
 
+  /// Whether the layout shares the room left over between its children: AndroidX adds
+  /// `spacedBy` on top of that share (`RowLayout.java:484,557`).
+  var sharesLeftoverRoom: Bool {
+    self == .spaceBetween || self == .spaceAround || self == .spaceEvenly
+  }
 }
 
 /// How a vertical stack places its children along its height when they leave space over.
@@ -94,6 +99,11 @@ public enum RemoteVerticalDistribution: Hashable, Sendable {
     }
   }
 
+  /// Whether the layout shares the room left over between its children: AndroidX adds
+  /// `spacedBy` on top of that share (`RowLayout.java:484,557`).
+  var sharesLeftoverRoom: Bool {
+    self == .spaceBetween || self == .spaceAround || self == .spaceEvenly
+  }
 }
 
 /// Children side by side, as SwiftUI's `HStack` (a Compose `Row`).
@@ -147,7 +157,7 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
   private func planned(_ members: [RemoteStackMember]) -> RemotePlannedStack {
     RemotePlannedStack(
       axis: .horizontal, positioning: (distribution.wire, alignment.wire), spacing: spacing,
-      members: members)
+      sharesLeftoverRoom: distribution.sharesLeftoverRoom, members: members)
   }
 }
 
@@ -195,7 +205,7 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
   private func planned(_ members: [RemoteStackMember]) -> RemotePlannedStack {
     RemotePlannedStack(
       axis: .vertical, positioning: (alignment.wire, distribution.wire), spacing: spacing,
-      members: members)
+      sharesLeftoverRoom: distribution.sharesLeftoverRoom, members: members)
   }
 }
 
@@ -232,7 +242,7 @@ public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive,
   private func planned(_ members: [RemoteStackMember]) -> RemotePlannedStack {
     RemotePlannedStack(
       axis: nil, positioning: (alignment.horizontal.wire, alignment.vertical.wire),
-      spacing: nil, members: members)
+      spacing: nil, sharesLeftoverRoom: false, members: members)
   }
 }
 
