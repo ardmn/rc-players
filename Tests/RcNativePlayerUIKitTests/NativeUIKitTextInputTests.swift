@@ -57,6 +57,25 @@
       #expect(!descendants(of: view).contains { $0 is UITextField })
     }
 
+    /// AndroidX `AndroidTextInputSupport.imeOptions` gives a single-line input's
+    /// IME_ACTION_DEFAULT the Done action, and IME_ACTION_NONE none.
+    @Test(arguments: [(true, UIReturnKeyType.done), (false, .default)])
+    func aSingleLineFieldShowsTheActionKeyAndroidXGivesIt(
+      androidXDefaultAction: Bool, key: UIReturnKeyType
+    ) async throws {
+      let (data, labelComponentID) =
+        androidXDefaultAction
+        ? (try AndroidXTextInputDocument.bytes, AndroidXTextInputDocument.labelComponentID)
+        : (Document.named(), Document.labelComponentID)
+      let (_, window, document) = try await openEditable(data: data)
+      defer { window.isHidden = true }
+      let label = try #require(textLabel(in: document, componentID: labelComponentID))
+
+      let editor = try await startEditing(document, on: label)
+
+      #expect(editor.returnKeyType == key)
+    }
+
     @Test func textInputUsesUIKitFieldAndPublishesConfirmedText() async throws {
       let (_, window, document) = try await openEditable(data: AndroidXTextInputDocument.bytes)
       defer { window.isHidden = true }

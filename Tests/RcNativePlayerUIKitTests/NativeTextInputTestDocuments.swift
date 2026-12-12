@@ -10,7 +10,7 @@ enum AndroidXTextInputDocument {
   /// The document size; the modern header is version 1.1.0 with profiles 0x201.
   static let width = 160
   static let height = 100
-  /// The TextInputLayout inside Column 2: exactly 120×32, text keyboard, default IME action,
+  /// The TextInputLayout inside Column 2: exactly 120×32, text keyboard, IME_ACTION_DEFAULT,
   /// single line.
   static let inputComponentID = 3
   /// The input's CoreText (16 sp, one line, 100 wide) reading string 42.
