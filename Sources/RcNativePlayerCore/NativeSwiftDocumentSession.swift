@@ -11,11 +11,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   let document: ParsedDocument
   /// What a host may write by name. Immutable, like `document`, so it needs no lock.
   public let namedVariableDeclarations: NativeSwiftNamedVariableDeclarations
-  /// Everything a frame reads and writes and the session keeps between frames.
+  /// The state the next frame starts from: the accepted frame's end with every change made since,
+  /// counted by its `revision`. Everything a frame reads and writes lives here.
   var liveState: FrameState
   /// The document's values as it opened, which a host write reads.
   let constants: DocumentConstants
-  /// The frame the host shows; only a request sets it.
+  /// The frame the host shows; only a request sets it. A request at its instant with nothing
+  /// changed is a paint pass of it, a frame that does not depend on time is reused at another
+  /// instant, and any other request makes a new frame from `liveState`.
   var accepted: AcceptedFrame?
   /// The effects of the last accepted frame, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []

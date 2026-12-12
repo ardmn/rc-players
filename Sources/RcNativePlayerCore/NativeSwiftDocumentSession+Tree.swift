@@ -2,6 +2,8 @@ import Foundation
 
 // Resolving the component tree into a snapshot, and estimating component sizes.
 extension NativeSwiftDocumentSession {
+  /// Whether nothing the document draws moves with the clock at `timeSeconds`: a frame that does
+  /// not depend on time shows the same there.
   func canReuseStaticSnapshot(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?
   ) -> Bool {

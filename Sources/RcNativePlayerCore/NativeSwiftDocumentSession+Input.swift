@@ -102,7 +102,7 @@ extension NativeSwiftDocumentSession {
 
   /// Runs actions in order, each seeing earlier writes; a value write overrides the document's
   /// expression at that id (`executeActionsUnchecked`). What the run recomputes besides its
-  /// writes (a text it reads, an animation it eases) makes the accepted frame stale.
+  /// writes (a text it reads, an animation it eases) is a change outside a frame.
   func execute(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
     liveState.markChanged()
     return synthesized(try run(actions, in: .hostCall))

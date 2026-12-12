@@ -94,7 +94,7 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Moves every settling scroll to where its curve is at `timeSeconds` (`TouchExpression.apply`);
-  /// the frame is stale when a position or a settle moved.
+  /// a position or a settle that moved is a change outside a frame.
   func advanceScrollSettles(to timeSeconds: TimeInterval) {
     guard liveState.walk.scrollSettles.isSettling, timeSeconds.isFinite else { return }
 
