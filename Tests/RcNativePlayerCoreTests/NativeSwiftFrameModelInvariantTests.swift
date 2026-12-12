@@ -125,19 +125,19 @@ import Testing
     /// Invariant 6: a refused frame leaves the frame state and the accepted frame as they were.
     func refuse(_ context: String) throws {
       #expect(session.setFloat(Boundary.refusingFontSize, forID: Boundary.fontSizeID))
-      let (fields, accepted) = (Contract.frameFields(of: session), session.history.frame)
+      let (fields, accepted) = (Contract.frameFields(of: session), session.accepted)
       #expect(throws: (any Error).self) {
         try Matrix.frame(session, timeSeconds + Invariants.frameStepSeconds, Matrix.laterWallClock)
       }
       let refusedFields = Contract.changedFields(fields, Contract.frameFields(of: session))
       #expect(refusedFields.isEmpty, "refusal \(refusedFields): \(context)")
-      #expect(session.history.frame === accepted, "refusal accepted: \(context)")
+      #expect(session.accepted === accepted, "refusal accepted: \(context)")
       #expect(session.setFloat(Boundary.goodFontSize, forID: Boundary.fontSizeID))
     }
 
     /// `call`, checked against invariants 5 and 7: no call moves the counter, a host write never
     /// shows in a paint of the accepted frame but in the next request, and a write repeated
-    /// changes nothing.
+    /// changes no value (it may still count as a revision, as any write `apply` accepts does).
     mutating func make(_ call: Matrix.Call, _ context: String) throws {
       let counterBefore = counter
       let paintBefore = try paint()
@@ -151,6 +151,7 @@ import Testing
       let fields = Contract.frameFields(of: session)
       try call.make(on: session, into: &run)
       let rewriteFields = Contract.changedFields(fields, Contract.frameFields(of: session))
+        .filter { $0 != "revision" }
       #expect(rewriteFields.isEmpty, "rewrite \(rewriteFields): \(context)")
     }
 
@@ -178,7 +179,7 @@ import Testing
   static func replayedCanvas(
     of session: NativeSwiftDocumentSession
   ) throws -> [NativeSwiftDrawCommandSnapshot] {
-    let accepted = try #require(session.history.frame)
+    let accepted = try #require(session.accepted)
     let canvas = try #require(session.document.nodes[Spec.canvasID])
     let shownValues = session.shownComponentValues(accepted.measuredComponents, of: accepted)
     return try session.withPaintPass(of: accepted, showing: shownValues) {

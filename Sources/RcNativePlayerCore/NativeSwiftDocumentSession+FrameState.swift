@@ -2,24 +2,35 @@ import Foundation
 
 /// A frame's state: the frame a host shows, what a walk reads and writes, and its `RUN_ACTION` state.
 extension NativeSwiftDocumentSession {
-  /// What a change outside any frame leaves stale.
-  enum Staleness {
-    /// Nothing a frame reads changed.
-    case nothing
-    /// What a frame reads changed, so the accepted frame is stale.
-    case acceptedFrame
-    /// What a walk reads changed, so the last resolution is stale too.
-    case acceptedFrameAndResolution
+  /// What a frame is computed from besides the state it starts from; two requests with equal
+  /// inputs are one frame.
+  struct FrameInputs: Equatable {
+    let timeSeconds: TimeInterval
+    let wallClockReading: WallClockReading
+    /// Each of `document.componentValues`' measured size, as bits; nil where unmeasured.
+    let componentSizes: [UInt32?]
+    /// The live state's `revision`.
+    let revision: UInt64
+
+    /// Whether `other` is at this frame's instant with nothing changed since: only the sizes may
+    /// differ.
+    func isAtTheInstant(of other: Self) -> Bool {
+      timeSeconds == other.timeSeconds && wallClockReading == other.wallClockReading
+        && revision == other.revision
+    }
   }
 
-  /// The one way to change what frames read outside a frame (host write, event, gesture, particle
-  /// query, probe): runs `change` and marks stale what it returns. A throw marks nothing; only an
-  /// event's walk and a gesture's actions keep what they wrote before it.
-  @discardableResult
-  func changingOutsideAFrame(_ change: () throws -> Staleness) rethrows -> Staleness {
-    let staleness = try change()
-    history.invalidate(staleness)
-    return staleness
+  /// The inputs of a request at `timeSeconds` with `wallClock` and `measuredComponents`.
+  func frameInputs(
+    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+    measuredComponents: [Int: NativeSwiftMeasuredSize]
+  ) -> FrameInputs {
+    FrameInputs(
+      timeSeconds: timeSeconds, wallClockReading: wallClockReading(wallClock),
+      componentSizes: document.componentValues.map {
+        Self.measuredSize(of: $0, in: measuredComponents)?.bitPattern
+      },
+      revision: liveState.revision)
   }
 
   /// The frame a host shows: the state it started from, its instant and its snapshot.
@@ -29,54 +40,26 @@ extension NativeSwiftDocumentSession {
     /// The state a paint of the frame starts from: the state
     /// the frame left, with the walk state its walk started from and the particles it left.
     let start: FrameState
+    let inputs: FrameInputs
     /// The host's measurements the frame resolved with, which probes and releases reuse.
     let measuredComponents: [Int: NativeSwiftMeasuredSize]
     let snapshot: NativeSwiftDocumentSnapshot
     /// Whether nothing in the frame moved with the clock at its own instant; a snapshot at another
-    /// instant also needs nothing to move at that one (`reusableSnapshot`'s `stillAt`).
+    /// instant also needs nothing to move at that one.
     let isStill: Bool
-    /// What the frame read of its wall clock.
-    let wallClockReading: WallClockReading
 
     /// - Parameters:
     ///   - startWalk: the walk state the frame's walk started from.
     ///   - end: the state the frame left.
     init(
-      startWalk: WalkState, end: FrameState, particleVariableIDs: [Int],
+      startWalk: WalkState, end: FrameState, particleVariableIDs: [Int], inputs: FrameInputs,
       measuredComponents: [Int: NativeSwiftMeasuredSize], snapshot: NativeSwiftDocumentSnapshot,
-      isStill: Bool, wallClockReading: WallClockReading
+      isStill: Bool
     ) {
       var start = end
       start.walk = startWalk.withParticles(particleVariableIDs, from: end.walk.tables)
-      (self.start, self.measuredComponents) = (start, measuredComponents)
-      (self.snapshot, self.isStill, self.wallClockReading) = (snapshot, isStill, wallClockReading)
-    }
-
-    /// Whether a request at `timeSeconds`, reading `wallClockReading` of its wall clock, is at this
-    /// frame's instant: the same time and the same wall-clock fields the document reads.
-    func isAt(timeSeconds: TimeInterval, wallClockReading: WallClockReading) -> Bool {
-      start.frameTimeSeconds == timeSeconds && self.wallClockReading == wallClockReading
-    }
-
-    /// This frame's snapshot, for a session where nothing a frame reads changed since it: at its
-    /// instant and clock with every one of `bindings` at its size, or, while `stillAt`, at its
-    /// measurements.
-    func reusableSnapshot(
-      timeSeconds: TimeInterval, wallClockReading: WallClockReading,
-      measuredComponents: [Int: NativeSwiftMeasuredSize], bindings: [ParsedComponentValue],
-      stillAt: () -> Bool
-    ) -> NativeSwiftDocumentSnapshot? {
-      let showsItAgain =
-        if isAt(timeSeconds: timeSeconds, wallClockReading: wallClockReading) {
-          bindings.allSatisfy { binding in
-            NativeSwiftDocumentSession.measuredSize(of: binding, in: measuredComponents)?.bitPattern
-              == NativeSwiftDocumentSession.measuredSize(of: binding, in: self.measuredComponents)?
-              .bitPattern
-          }
-        } else {
-          isStill && measuredComponents == self.measuredComponents && stillAt()
-        }
-      return showsItAgain ? snapshot : nil
+      (self.start, self.inputs, self.measuredComponents) = (start, inputs, measuredComponents)
+      (self.snapshot, self.isStill) = (snapshot, isStill)
     }
   }
 
@@ -96,65 +79,6 @@ extension NativeSwiftDocumentSession {
 
       if byAFrame { self.lastStep = (timeSeconds, true) }
       return false
-    }
-  }
-
-  /// The accepted frame and whether it is still current. A value: a frame that throws rolls the
-  /// history back by assigning the copy saved before it.
-  struct AcceptedFrameHistory {
-    /// The frame the host shows; only `publish` sets it.
-    private(set) var frame: AcceptedFrame?
-    /// Whether `frame` and the last resolution are still current; `publish` makes `frame` current
-    /// and only `changingOutsideAFrame` makes it stale.
-    private(set) var freshness = FrameFreshness()
-
-    /// Whether anything a frame reads changed since `frame`.
-    var changed: Bool { freshness.changedSinceTheAcceptedFrame }
-
-    /// Marks stale what a change outside any frame left stale.
-    fileprivate mutating func invalidate(_ staleness: Staleness) {
-      freshness.invalidate(staleness)
-    }
-
-    /// Marks the resolution at `timeSeconds` as finished.
-    mutating func finishResolution(at timeSeconds: TimeInterval) {
-      freshness.finishResolution(at: timeSeconds)
-    }
-
-    /// `frame`, when nothing a frame reads changed since it: its snapshot may be shown again.
-    var unchangedFrame: AcceptedFrame? { changed ? nil : frame }
-
-    /// Makes `frame` the accepted frame, with nothing changed since.
-    mutating func publish(_ frame: AcceptedFrame) {
-      self.frame = frame
-      freshness.acceptFrame()
-    }
-  }
-
-  /// Whether the accepted frame and the last resolution are still current: a change outside any
-  /// frame makes the frame stale, and the resolution too when a walk reads what it changed.
-  struct FrameFreshness {
-    /// Whether anything a frame reads changed since the accepted frame.
-    private(set) var changedSinceTheAcceptedFrame = false
-    /// The instant of the last finished resolution; nil before the first, while one runs and once
-    /// a change a walk reads makes it stale.
-    private(set) var resolvedTime: TimeInterval?
-
-    /// Records what a change outside any frame left stale.
-    fileprivate mutating func invalidate(_ staleness: Staleness) {
-      switch staleness {
-      case .nothing: break
-      case .acceptedFrame: changedSinceTheAcceptedFrame = true
-      case .acceptedFrameAndResolution: (changedSinceTheAcceptedFrame, resolvedTime) = (true, nil)
-      }
-    }
-
-    mutating func finishResolution(at timeSeconds: TimeInterval) {
-      resolvedTime = timeSeconds
-    }
-
-    fileprivate mutating func acceptFrame() {
-      changedSinceTheAcceptedFrame = false
     }
   }
 
@@ -258,6 +182,12 @@ extension NativeSwiftDocumentSession {
     /// Whether the last frame's walk left one of `idsReadFromAWalksStart` other than it found it:
     /// the next walk may then move a value, so the snapshot is reused only once it did not.
     var lastWalkMovedAValue = false
+    /// How many changes the session made to this state outside frames (host writes, events,
+    /// gestures, probes, particle queries); part of a frame's inputs.
+    var revision: UInt64 = 0
+    /// The instant of the last resolution that eased the animations, nil once a write a walk
+    /// reads followed it.
+    var resolvedTime: TimeInterval?
     /// The custom visibility animations playing, by component.
     var visibilityTracker = NativeSwiftVisibilityTracker()
   }

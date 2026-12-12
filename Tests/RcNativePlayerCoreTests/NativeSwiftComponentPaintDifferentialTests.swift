@@ -105,7 +105,8 @@ import Testing
     }
     let laidOutCanvases = canvasCommands(laidOutSnapshot)
     let again = session.detachedCopy()
-    again.changingOutsideAFrame { .acceptedFrame }
+    // A revision that changes nothing: the next request at the same instant is a new frame.
+    again.liveState.revision += 1
     guard let againSnapshot = try? again.snapshot(measuredComponents: laidOutSizes),
       canvasCommands(againSnapshot) == laidOutCanvases
     else { return .notIdempotent }

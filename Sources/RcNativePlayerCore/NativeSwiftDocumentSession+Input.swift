@@ -84,10 +84,8 @@ extension NativeSwiftDocumentSession {
       }
       // Re-derive dependent values so the condition reads them.
       if wroteData {
-        try changingOutsideAFrame {
-          try reapplyResolutionSteps()
-          return .acceptedFrame
-        }
+        liveState.revision += 1
+        try reapplyResolutionSteps()
       }
       if let condition = handler.condition {
         let result = try NativeSwiftFloatExpression.evaluate(
@@ -106,12 +104,8 @@ extension NativeSwiftDocumentSession {
   /// expression at that id (`executeActionsUnchecked`). What the run recomputes besides its
   /// writes (a text it reads, an animation it eases) makes the accepted frame stale.
   func execute(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
-    var effects: [FrameEffect] = []
-    try changingOutsideAFrame {
-      effects = try run(actions, in: .hostCall)
-      return .acceptedFrame
-    }
-    return synthesized(effects)
+    liveState.revision += 1
+    return synthesized(try run(actions, in: .hostCall))
   }
 
   /// `effects` as events, each tone synthesised now; a tone too long for a payload is dropped.

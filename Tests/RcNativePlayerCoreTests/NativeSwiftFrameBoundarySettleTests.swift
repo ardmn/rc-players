@@ -94,25 +94,26 @@ extension NativeSwiftFrameBoundaryTests {
 
   // MARK: A release that starts a settle at the accepted instant
 
-  /// A release that starts a settle and moves no position makes the accepted frame stale, and the
-  /// next snapshot at the same instant asks for frames: a settle under way needs the host's frames.
+  /// A release that starts a settle and moves no position is a revision, and the next snapshot at
+  /// the same instant asks for frames: a settle under way needs the host's frames.
   @Test func aReleaseThatStartsASettleAsksForFramesAtTheSameInstant() throws {
     let session = try NativeSwiftDocumentSession.open(data: Self.settlingScrollDocument)
     let box = Self.scrollBox(height: Self.firstScrollBoxHeight)
     let before = try session.snapshot(
       timeSeconds: Self.firstScrollFrameSeconds, measuredComponents: box)
+    let revisionBefore = session.liveState.revision
     let startsASettle = try session.releaseScroll(
       componentID: Self.settlingScrollBoxID,
       sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: Self.flingVelocity),
       measurement: nil, timeSeconds: Self.firstScrollFrameSeconds)
 
-    let staleAfterTheRelease = session.history.changed
+    let aRevisionAfterTheRelease = session.liveState.revision != revisionBefore
     let after = try session.snapshot(
       timeSeconds: Self.firstScrollFrameSeconds, measuredComponents: box)
 
     #expect(!before.needsContinuousFrames)
     #expect(startsASettle)
-    #expect(staleAfterTheRelease)
+    #expect(aRevisionAfterTheRelease)
     #expect(after.needsContinuousFrames)
   }
 }

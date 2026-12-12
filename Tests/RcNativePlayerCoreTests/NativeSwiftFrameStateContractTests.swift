@@ -12,10 +12,9 @@ import Testing
   /// The nested values whose fields are listed one by one rather than as a whole.
   static let expandedFieldTypes: [Any.Type] = [
     NativeSwiftDocumentSession.WalkState.self, NativeSwiftDocumentSession.ValueTables.self,
-    NativeSwiftDocumentSession.FrameFreshness.self,
   ]
 
-  /// Each field of `state`, a frame state or a freshness, by its path (`walk.tables.floats`),
+  /// Each field of `state`, a frame state, by its path (`walk.tables.floats`),
   /// described with every dictionary and set in a stable order.
   static func fieldDescriptions(of state: Any) -> [String: String] {
     var fields: [String: String] = [:]
@@ -34,12 +33,9 @@ import Testing
     return fields
   }
 
-  /// Each field of `session`'s frame state and of its history's freshness (`history.freshness.…`),
-  /// which holds whether the resolution is stale.
+  /// Each field of `session`'s live frame state.
   static func frameFields(of session: NativeSwiftDocumentSession) -> [String: String] {
-    let freshness = fieldDescriptions(of: session.history.freshness)
-    return fieldDescriptions(of: session.liveState).merging(
-      freshness.map { ("history.freshness.\($0.key)", $0.value) }, uniquingKeysWith: { $1 })
+    fieldDescriptions(of: session.liveState)
   }
 
   /// `value` described through its reflection, a dictionary's entries and a set's members sorted.
@@ -77,7 +73,7 @@ import Testing
     _ = try Matrix.frame(session, Matrix.firstSeconds, Matrix.firstWallClock)
     reportAChange(to: session)
     _ = try Matrix.frame(session, Matrix.acceptedSeconds, Matrix.acceptedWallClock)
-    #expect(session.history.frame?.start.frameTimeSeconds == Matrix.acceptedSeconds)
+    #expect(session.accepted?.start.frameTimeSeconds == Matrix.acceptedSeconds)
     return session
   }
 
@@ -156,70 +152,65 @@ import Testing
     #expect(sliceOverrides.count == overrides.count, "\(overrides) vs \(sliceOverrides)")
   }
 
-  // MARK: The accepted-frame history
+  // MARK: The accepted frame's inputs
 
-  /// The accepted frame's snapshot, if `session`'s history would reuse it for a frame at the
-  /// accepted instant with the frame's own measurements.
-  static func reusedSnapshot(_ session: NativeSwiftDocumentSession) -> NativeSwiftDocumentSnapshot?
-  {
-    session.history.unchangedFrame?.reusableSnapshot(
-      timeSeconds: Matrix.acceptedSeconds,
-      wallClockReading: session.wallClockReading(Matrix.acceptedWallClock),
-      measuredComponents: session.history.frame?.measuredComponents ?? [:],
-      bindings: session.document.componentValues, stillAt: { false })
+  /// The inputs of a request at the accepted instant with the accepted frame's measurements.
+  static func inputsAtTheAcceptedInstant(
+    _ session: NativeSwiftDocumentSession, timeSeconds: TimeInterval = Matrix.acceptedSeconds
+  ) -> NativeSwiftDocumentSession.FrameInputs {
+    session.frameInputs(
+      timeSeconds: timeSeconds, wallClock: Matrix.acceptedWallClock,
+      measuredComponents: session.accepted?.measuredComponents ?? [:])
   }
 
-  /// A request is at the accepted frame's instant only at its time with the wall-clock fields the
-  /// document reads.
-  @Test func aRequestIsAtTheAcceptedInstantOnlyAtItsTimeAndReadWallClock() throws {
+  /// A request is the accepted frame only at its time with the wall-clock fields the document
+  /// reads.
+  @Test func aRequestIsTheAcceptedFrameOnlyAtItsTimeAndReadWallClock() throws {
     let session = try Self.acceptedSession(.counter)
-    let frame = try #require(session.history.frame)
+    let frame = try #require(session.accepted)
 
-    let atTheInstant = frame.isAt(
-      timeSeconds: Matrix.acceptedSeconds,
-      wallClockReading: session.wallClockReading(Matrix.acceptedWallClock))
-    let atALaterTime = frame.isAt(
-      timeSeconds: Matrix.laterSeconds,
-      wallClockReading: session.wallClockReading(Matrix.acceptedWallClock))
+    let atTheInstant = Self.inputsAtTheAcceptedInstant(session)
+    let atALaterTime = Self.inputsAtTheAcceptedInstant(session, timeSeconds: Matrix.laterSeconds)
 
-    #expect(atTheInstant)
-    #expect(!atALaterTime)
+    #expect(frame.inputs == atTheInstant)
+    #expect(frame.inputs != atALaterTime)
   }
 
-  /// The accepted snapshot is reused at its instant until something a frame reads changes.
-  @Test func aChangeStopsTheReuseOfTheAcceptedSnapshot() throws {
+  /// A request at the accepted instant is the accepted frame until something a frame reads
+  /// changes.
+  @Test func aChangeMakesTheNextRequestANewFrame() throws {
     let session = try Self.acceptedSession(.counter)
-    #expect(Self.reusedSnapshot(session) != nil)
+    let frame = try #require(session.accepted)
 
     #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
 
-    #expect(Self.reusedSnapshot(session) == nil)
+    #expect(frame.inputs != Self.inputsAtTheAcceptedInstant(session))
   }
 
-  /// A frame that throws leaves the history as it was: the accepted frame and the changed flag.
-  @Test func aRefusedFrameLeavesTheHistoryAsItWas() throws {
+  /// A frame that throws leaves the accepted frame and the live state's revision as they were.
+  @Test func aRefusedFrameLeavesTheAcceptedFrameAndTheRevision() throws {
     let session = try Self.acceptedSession(.counter)
     #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
-    let frame = session.history.frame
     #expect(session.setFloat(Boundary.refusingFontSize, forID: Boundary.fontSizeID))
+    let (frame, revision) = (session.accepted, session.liveState.revision)
 
     #expect(throws: (any Error).self) {
       try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
     }
 
-    #expect(session.history.frame === frame)
-    #expect(session.history.changed)
+    #expect(session.accepted === frame)
+    #expect(session.liveState.revision == revision)
   }
 
-  /// Accepting a frame makes it the accepted frame and clears the changed flag.
-  @Test func publishingAFrameStartsTheHistoryAfresh() throws {
+  /// An accepted frame's inputs hold the revision it was computed at.
+  @Test func anAcceptedFrameHoldsTheRevisionItWasComputedAt() throws {
     let session = try Self.acceptedSession(.counter)
     #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
 
     _ = try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
 
-    let frame = try #require(session.history.frame)
-    #expect(!session.history.changed)
+    let frame = try #require(session.accepted)
+    #expect(frame.inputs.revision == session.liveState.revision)
     #expect(frame.start.frameTimeSeconds == Matrix.laterSeconds)
   }
 
@@ -274,38 +265,41 @@ import Testing
     }
   }
 
-  /// Every host write that changes the live state marks the accepted frame changed, so the next
-  /// request at its instant is a new frame that shows the write.
+  /// Every host write that changes the live state is a revision, so the next request at the
+  /// accepted instant is a new frame that shows the write.
   @Test(arguments: ValueWriteKind.allCases)
-  func aHostWriteMarksTheAcceptedFrameChanged(_ kind: ValueWriteKind) throws {
+  func aHostWriteIsARevision(_ kind: ValueWriteKind) throws {
     let session = try Self.acceptedSession(.counter)
     if kind == .clear {
       #expect(session.setFloat(Matrix.hostFloatWritten, for: Matrix.hostFloatName))
       _ = try Matrix.frame(session, Matrix.laterSeconds, Matrix.laterWallClock)
     }
 
+    let revision = session.liveState.revision
+
     #expect(session.writeAsHost(try kind.write(on: session)))
 
-    #expect(session.history.changed)
+    #expect(session.liveState.revision == revision + 1)
   }
 
-  /// A write that changes nothing a frame reads leaves the accepted frame unchanged: a layout
-  /// float equal to the value the live state holds.
-  @Test func aWriteThatChangesNothingLeavesTheAcceptedFrameUnchanged() throws {
+  /// A write that changes nothing a frame reads is no revision: a layout float equal to the value
+  /// the live state holds.
+  @Test func aWriteThatChangesNothingIsNoRevision() throws {
     let session = try Self.acceptedSession(.counter)
     let liveValue = try #require(session.liveState.walk.tables.floats[Matrix.hostFloatID])
+    let revision = session.liveState.revision
 
     #expect(!session.writeAsHost(.layoutFloats([Matrix.hostFloatID: liveValue])))
 
-    #expect(!session.history.changed)
+    #expect(session.liveState.revision == revision)
   }
 
   /// An instant after the accepted one at which the flung scroll still settles.
   static let refusedMidSettleSeconds = 1.02
 
-  /// A frame refused while a scroll settles leaves the history as it was: the accepted frame and
-  /// the changed flag.
-  @Test func aRefusedFrameDuringASettleLeavesTheHistoryAsItWas() throws {
+  /// A frame refused while a scroll settles leaves the accepted frame and the revision as they
+  /// were.
+  @Test func aRefusedFrameDuringASettleLeavesTheAcceptedFrameAndTheRevision() throws {
     typealias Scroll = NativeSwiftFrameBoundaryTests
     let session = try NativeSwiftDocumentSession.open(
       data: Scroll.refusableSettlingScrollDocument)
@@ -318,14 +312,14 @@ import Testing
       timeSeconds: Scroll.earlierAcceptedScrollSeconds)
     _ = try session.snapshot(timeSeconds: Scroll.acceptedSeconds, measuredComponents: box)
     #expect(session.setFloat(Scroll.refusingFontSize, forID: Scroll.fontSizeID))
-    let (frameBefore, changedBefore) = (session.history.frame, session.history.changed)
+    let (frameBefore, revisionBefore) = (session.accepted, session.liveState.revision)
 
     #expect(throws: (any Error).self) {
       try session.snapshot(timeSeconds: Self.refusedMidSettleSeconds, measuredComponents: box)
     }
 
-    #expect(session.history.frame === frameBefore)
-    #expect(session.history.changed == changedBefore)
+    #expect(session.accepted === frameBefore)
+    #expect(session.liveState.revision == revisionBefore)
   }
 
   // MARK: Table copies
@@ -354,7 +348,7 @@ import Testing
   /// Storing the particle values a walk state already holds writes no table, so it copies none.
   @Test func storingUnchangedParticleValuesCopiesNoTable() throws {
     let session = try Self.acceptedSession(.particle)
-    let start = try #require(session.history.frame).start.walk
+    let start = try #require(session.accepted).start.walk
 
     let withParticles = start.withParticles([Boundary.particlePositionID], from: start.tables)
 
@@ -364,7 +358,7 @@ import Testing
   /// Storing a moved particle value writes, and so copies, the float table alone.
   @Test func storingAMovedParticleValueCopiesOnlyTheFloatTable() throws {
     let session = try Self.acceptedSession(.particle)
-    let start = try #require(session.history.frame).start.walk
+    let start = try #require(session.accepted).start.walk
     var moved = start.tables
     moved.floats[Boundary.particlePositionID] = Boundary.hostParticleWrite
 

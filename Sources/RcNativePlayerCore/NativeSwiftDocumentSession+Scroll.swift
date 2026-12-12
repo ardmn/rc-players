@@ -79,7 +79,7 @@ extension NativeSwiftDocumentSession {
     let (_, releasedValues) = try computing(from: liveState) {
       try resolveFrame(
         timeSeconds: timeSeconds, wallClock: wallClock,
-        measuredComponents: history.frame?.measuredComponents ?? [:],
+        measuredComponents: accepted?.measuredComponents ?? [:],
         kind: .values(animated: false))
       return liveState.walk.tables.floats
     }

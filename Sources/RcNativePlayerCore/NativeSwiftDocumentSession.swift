@@ -15,8 +15,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var liveState: FrameState
   /// The document's values as it opened, which a host write reads.
   let constants: DocumentConstants
-  /// The frame the host shows, and whether anything a frame reads changed since it.
-  var history = AcceptedFrameHistory()
+  /// The frame the host shows; only a request sets it.
+  var accepted: AcceptedFrame?
   /// The effects of the last accepted frame, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
   /// How many snapshots this session built while it had `componentSizePaintIDs`.
@@ -159,7 +159,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     namedVariableDeclarations = other.namedVariableDeclarations
     constants = other.constants
     liveState = other.liveState
-    history = other.history
+    accepted = other.accepted
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
   }
 
@@ -263,27 +263,19 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> NativeSwiftDocumentSnapshot {
     stateLock.lock()
     defer { stateLock.unlock() }
-    // A throw gives back the history as it was before the frame's inputs.
-    let historyBefore = history
-    do {
-      let (end, request) = try computing(from: liveState) {
-        try resolvedRequest(
-          timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
-      }
-      liveState = end
-      switch request {
-      case .reused(let snapshot): return snapshot
-      case .painted(let painted):
-        history.publish(painted)
-        return painted.snapshot
-      case .newFrame(let frame, let effects):
-        publish(frame, effects: effects)
-        history.finishResolution(at: timeSeconds)
-        return frame.snapshot
-      }
-    } catch {
-      history = historyBefore
-      throw error
+    let (end, request) = try computing(from: liveState) {
+      try resolvedRequest(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
+    }
+    liveState = end
+    switch request {
+    case .reused(let snapshot): return snapshot
+    case .painted(let painted):
+      accepted = painted
+      return painted.snapshot
+    case .newFrame(let frame, let effects):
+      publish(frame, effects: effects)
+      return frame.snapshot
     }
   }
 
@@ -301,20 +293,21 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> ResolvedRequest {
     loadFrameInputs(timeSeconds: timeSeconds, measuredComponents: measuredComponents)
-    let reading = wallClockReading(wallClock)
-    if let reused = history.unchangedFrame?.reusableSnapshot(
-      timeSeconds: timeSeconds, wallClockReading: reading,
-      measuredComponents: measuredComponents, bindings: document.componentValues,
-      stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })
-    {
-      return .reused(reused)
-    }
-    // An unchanged request at the accepted frame's instant (a host refining its measurements) is
-    // no frame; after any change outside a frame, the next request is one even at that instant.
-    if let accepted = history.unchangedFrame,
-      accepted.isAt(timeSeconds: timeSeconds, wallClockReading: reading)
-    {
-      return .painted(try painted(accepted, at: measuredComponents))
+    let inputs = frameInputs(
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
+    if let accepted {
+      if accepted.inputs == inputs { return .reused(accepted.snapshot) }
+      // At the accepted frame's instant with nothing changed, a host refining its measurements: a
+      // paint of the frame; after any change outside a frame, a frame even at that instant.
+      if accepted.inputs.isAtTheInstant(of: inputs) {
+        return .painted(try painted(accepted, at: measuredComponents))
+      }
+      if accepted.isStill, accepted.inputs.revision == inputs.revision,
+        accepted.measuredComponents == measuredComponents,
+        canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+      {
+        return .reused(accepted.snapshot)
+      }
     }
     let (frame, effects) = try acceptableFrame(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
@@ -334,7 +327,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Makes `frame` the frame paints read, and `effects` the host's: the one place a frame is
   /// accepted, once its snapshot succeeded.
   private func publish(_ frame: AcceptedFrame, effects: [NativeSwiftEvent]) {
-    history.publish(frame)
+    accepted = frame
     pendingFrameEffects = effects
   }
 
@@ -376,14 +369,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private func acceptedFrame(
     resolved frame: ResolvedFrame, measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> AcceptedFrame {
-    let timeSeconds = liveState.frameTimeSeconds
+    let (timeSeconds, wallClock) = (liveState.frameTimeSeconds, liveState.frameWallClock)
     let snapshot = try builtSnapshot(timeSeconds: timeSeconds)
     return AcceptedFrame(
       startWalk: frame.start, end: liveState, particleVariableIDs: particleVariableIDs,
+      inputs: frameInputs(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents),
       measuredComponents: measuredComponents, snapshot: snapshot,
-      isStill: canReuseStaticSnapshot(
-        timeSeconds: timeSeconds, wallClock: liveState.frameWallClock),
-      wallClockReading: wallClockReading(liveState.frameWallClock))
+      isStill: canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock))
   }
 
   /// The effects of the document's frame actions whose impulse allows them this frame. They are
@@ -475,7 +468,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
 
-    guard let accepted = history.frame else { return [:] }
+    guard let accepted else { return [:] }
 
     let shownValues = shownComponentValues(shownComponents, of: accepted)
     guard shownValues.contains(where: \.moves) else { return [:] }
@@ -550,9 +543,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     try resolveUnlessResolved(at: timeSeconds)
-    changingOutsideAFrame {
-      advanceParticles(timeSeconds: timeSeconds, byAFrame: false) ? .acceptedFrame : .nothing
-    }
+    if advanceParticles(timeSeconds: timeSeconds, byAFrame: false) { liveState.revision += 1 }
     return liveState.particleSystems[id]?.snapshot
   }
 
@@ -565,9 +556,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     try resolveUnlessResolved(at: timeSeconds)
-    changingOutsideAFrame {
-      advanceParticles(timeSeconds: timeSeconds, byAFrame: false) ? .acceptedFrame : .nothing
-    }
+    if advanceParticles(timeSeconds: timeSeconds, byAFrame: false) { liveState.revision += 1 }
     return document.particleDefinitions.compactMap { liveState.particleSystems[$0.id]?.snapshot }
   }
 }

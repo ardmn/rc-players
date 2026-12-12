@@ -409,17 +409,14 @@ extension NativeSwiftDocumentSession {
     constants.apply(write, to: &target)
   }
 
-  /// Applies `write` to the live state and makes stale what it leaves stale; the next frame shows
-  /// it. Returns whether it changed anything a frame reads.
+  /// Applies `write` to the live state, a revision when it changed anything a frame reads; the
+  /// next frame shows it. Returns whether it changed anything.
   @discardableResult
   func writeAsHost(_ write: ValueWrite) -> Bool {
-    changingOutsideAFrame {
-      let changedAFrameInput = apply(write, to: &liveState)
-      return switch (changedAFrameInput, write.isReadByAWalk) {
-      case (false, _): .nothing
-      case (true, false): .acceptedFrame
-      case (true, true): .acceptedFrameAndResolution
-      }
-    } != .nothing
+    guard apply(write, to: &liveState) else { return false }
+
+    liveState.revision += 1
+    if write.isReadByAWalk { liveState.resolvedTime = nil }
+    return true
   }
 }
