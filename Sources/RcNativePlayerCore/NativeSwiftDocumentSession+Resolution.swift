@@ -357,12 +357,13 @@ extension NativeSwiftDocumentSession {
     _ index: Int, _ actions: [ParsedAction], in mode: CallMode,
     frameActions: inout FrameActions?
   ) throws {
-    // Nil `frameActions`: a walk that runs no `RUN_ACTION`.
-    guard frameActions != nil else { return }
+    // Nil `frameActions`: a walk that runs no `RUN_ACTION`. Taken, so the run mutates it in place.
+    guard var walkActions = frameActions.take() else { return }
+    defer { frameActions = walkActions }
 
-    let firstRunStart = frameActions?.startRun(index, writing: actions, in: &liveState.walk)
+    let firstRunStart = walkActions.startRun(index, writing: actions, in: &liveState.walk)
     let effects = try run(actions, in: mode)
-    frameActions?.finishRun(index, firstRunStart: firstRunStart, effects: effects)
+    walkActions.finishRun(index, firstRunStart: firstRunStart, effects: effects)
   }
 
   /// Kept out of `applyStep`: the wall clock's `TimeZone` has a run-time size, so inlining would

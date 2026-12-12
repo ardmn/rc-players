@@ -336,10 +336,15 @@ import Testing
 
   // MARK: A tween of a later target outside canvases
 
+  /// The tween, declared before its target.
   static let laterTweenID = 778
+  /// The tween's target, written after it.
   static let laterTargetID = 779
+  /// The constant the target holds, where the tween lands.
   static let laterTarget: Float = 50
+  /// The tween's duration.
   static let laterTweenSeconds: Float = 1
+  /// A linear tween over `laterTweenSeconds`.
   static let laterTweenLinear = [
     Writer.literal(laterTweenSeconds), Int(NativeSwiftFloatEasingType.cubicLinear.rawValue),
   ]
