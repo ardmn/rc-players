@@ -784,12 +784,11 @@ package final class RemoteWriter {
     guard minLength.isFinite else { throw .nonFiniteValue }
 
     if length == nil, minLength > 0 {
-      let bound = RemoteModifierElement.SizeBounds(min: minLength, max: nil)
       // Outside a stack (`nil`) the minimum holds on both axes.
       let boundsWidth = axisIsWidth ?? true
       let boundsHeight = !(axisIsWidth ?? false)
       modifiers.append(
-        .sizeBounds(width: boundsWidth ? bound : nil, height: boundsHeight ? bound : nil))
+        .minimumSize(width: boundsWidth ? minLength : nil, height: boundsHeight ? minLength : nil))
     }
     try withModifiers(modifiers) { () throws(RemoteEncodingError) in try writeBox() }
   }
@@ -1048,9 +1047,20 @@ package final class RemoteWriter {
           .widthModifierOperation(
             WidthModifierOperation(type: WidthModifierOperation.weight, value: Float(weight))))
       }
-    case .sizeBounds(let width, let height):
-      if let width { emit(.widthInModifierOperation(try width.widthIn(pixels))) }
-      if let height { emit(.heightInModifierOperation(try height.heightIn(pixels))) }
+    case .minimumSize(let width, let height):
+      // AndroidX's `widthIn` writes an open maximum as the largest float (`WidthInModifier.kt`):
+      // its measure policy clamps the offer to that word as is, so the schema's -1 collapses.
+      let openMaximum = Float.greatestFiniteMagnitude
+      if let width {
+        emit(
+          .widthInModifierOperation(
+            WidthInModifierOperation(min: try pixels(width), max: openMaximum)))
+      }
+      if let height {
+        emit(
+          .heightInModifierOperation(
+            HeightInModifierOperation(min: try pixels(height), max: openMaximum)))
+      }
     case .padding(let insets):
       emit(
         .paddingModifierOperation(
