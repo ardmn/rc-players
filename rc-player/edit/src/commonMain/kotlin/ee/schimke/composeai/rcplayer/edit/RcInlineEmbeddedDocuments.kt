@@ -197,6 +197,9 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
     index++
   }
 
+  // A URL that can change at play time may reach any inline blob, so every blob stays.
+  if (rebuilt.any { it is RcDocLayout && it.urlId in mutatedIds }) return copy(operations = rebuilt)
+
   // Drop BinaryData(TYPE_RC_DOC) blobs no longer referenced by any remaining RcDocLayout.
   val rebuiltTexts = buildMap {
     for (op in rebuilt) {
