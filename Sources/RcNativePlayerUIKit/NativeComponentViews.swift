@@ -35,6 +35,8 @@
     let bindsComponentSizes: Bool
     /// Each text input's text in this frame, by input component.
     let textInputTexts: [Int: String]
+    /// Each text input and the CoreText it binds, if any; `.some(nil)` when it has none.
+    private(set) var textInputLabelComponentIDs: [Int: Int?] = [:]
     /// How many editor drafts the session had taken when it resolved this frame; a refinement
     /// keeps its frame's number.
     private(set) var textEditNumber: UInt64 = 0
@@ -65,6 +67,7 @@
         limits: limits, androidCompatibility: androidCompatibility)
       sessionCopy = frame.sessionCopy
       heldScrollLayout = frame.heldScrollLayout
+      textInputLabelComponentIDs = frame.textInputLabelComponentIDs
       textEditNumber = frame.textEditNumber
     }
 
@@ -91,6 +94,7 @@
       else { return nil }
       document.sessionCopy = sessionCopy
       document.heldScrollLayout = measuredComponents.compactMapValues(\.scroll)
+      document.textInputLabelComponentIDs = textInputLabelComponentIDs
       document.textEditNumber = textEditNumber
       return document
     }
@@ -639,11 +643,13 @@
     private static let dumpTreePath = ProcessInfo.processInfo.environment["RC_NATIVE_DUMP_TREE"]
     /// The player's text editor while it serves this view; nil once a remount moved it on.
     weak var textEditor: NativeDocumentTextEditor?
-    /// Each text input's bound CoreText, by input; `.some(nil)` when it has none.
-    var textInputLabelComponentIDs: [Int: Int?] = [:]
 
     /// The text of the text input `componentID` in the frame this view shows.
     func textInputText(componentID: Int) -> String? { document.textInputTexts[componentID] }
+    /// The CoreText the text input `componentID` binds, if any.
+    func boundLabelComponentID(ofTextInput componentID: Int) -> Int? {
+      document.textInputLabelComponentIDs[componentID] ?? nil
+    }
     /// How many editor drafts the frame this view shows includes.
     var shownTextEditNumber: UInt64 { document.textEditNumber }
 

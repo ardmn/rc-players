@@ -1678,7 +1678,6 @@
       state = .presenting(presentation)
       // The session renders again with every value it holds, so none of them still fails it.
       presentation.failedWrites = [:]
-      documentView?.textInputLabelComponentIDs = presentation.engine.textInputLabelComponentIDs
       if documentView?.update(
         document: model, resources: presentation.resources, customComponents: customComponents,
         sessionChanged: sessionChanged) != true
@@ -1706,7 +1705,6 @@
           onScrollLayout: { [weak self] handOff in
             self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
           })
-        nextView.textInputLabelComponentIDs = presentation.engine.textInputLabelComponentIDs
         replaceDocumentView(with: nextView)
       }
       invalidateIntrinsicContentSize()

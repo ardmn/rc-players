@@ -551,7 +551,7 @@
 
     /// The CoreText bound to this input's text, if any.
     var boundLabelComponentID: Int? {
-      enclosingDocumentView?.textInputLabelComponentIDs[textInputComponentID] ?? nil
+      enclosingDocumentView?.boundLabelComponentID(ofTextInput: textInputComponentID)
     }
 
     /// The label bound to this input's text, if it is mounted.

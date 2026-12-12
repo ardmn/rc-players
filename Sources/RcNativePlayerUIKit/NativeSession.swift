@@ -118,6 +118,8 @@
       /// How many editor drafts the session had taken when it resolved this frame, so an editor
       /// can tell a frame older than a draft it had accepted.
       let textEditNumber: UInt64
+      /// The document's text inputs and the CoreText each binds, if any.
+      let textInputLabelComponentIDs: [Int: Int?]
 
       /// - Parameter engineInvalidatesCopy: whether the caller tells the copy before it changes
       ///   `session` (`liveSessionWillChange`), so it can be made lazily. Otherwise, and for a
@@ -126,12 +128,13 @@
         session: NativeSwiftDocumentSession, snapshot: NativeSwiftDocumentSnapshot,
         wallClock: NativeSwiftWallClock?,
         heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:],
-        textEditNumber: UInt64 = 0,
+        textEditNumber: UInt64 = 0, textInputLabelComponentIDs: [Int: Int?] = [:],
         workCount: NativeSessionWorkCount = NativeSessionWorkCount(),
         engineInvalidatesCopy: Bool = false
       ) {
         self.snapshot = snapshot
         self.textEditNumber = textEditNumber
+        self.textInputLabelComponentIDs = textInputLabelComponentIDs
         effects = session.takeFrameEffects().map(remoteComposeNativeEvent)
         self.wallClock = wallClock
         self.heldScrollLayout = heldScrollLayout
@@ -160,9 +163,8 @@
     private let liveSession: NativeSwiftDocumentSession
     /// What a host may write by name; immutable, so it is read without the actor.
     nonisolated let declarations: NativeSwiftNamedVariableDeclarations
-    /// The document's text inputs and the CoreText each binds, if any; the document never
-    /// changes, so it is read without the actor.
-    nonisolated let textInputLabelComponentIDs: [Int: Int?]
+    /// The document's text inputs and the CoreText each binds, which its frames carry.
+    private let textInputLabelComponentIDs: [Int: Int?]
     /// How many editor drafts the live session has taken; a refused one that is restored counts.
     private var textEditCount: UInt64 = 0
     /// The latest frame's copy of the session, until the session next changes.
@@ -185,10 +187,7 @@
     ) {
       liveSession = session
       declarations = session.namedVariableDeclarations
-      textInputLabelComponentIDs = Dictionary(
-        uniqueKeysWithValues: session.textInputComponentIDs.map {
-          ($0, session.textInput(componentID: $0)?.labelComponentID)
-        })
+      textInputLabelComponentIDs = Self.textInputLabelComponentIDs(of: session)
       self.wallClock = wallClock
       self.workCount = workCount
       latestFrameCopy = firstFrameCopy
@@ -257,8 +256,9 @@
         let snapshot = try session.snapshot(wallClock: wallClock)
         workCount.recordResolve()
         let frame = Frame(
-          session: session, snapshot: snapshot, wallClock: wallClock, workCount: workCount,
-          engineInvalidatesCopy: true)
+          session: session, snapshot: snapshot, wallClock: wallClock,
+          textInputLabelComponentIDs: textInputLabelComponentIDs(of: session),
+          workCount: workCount, engineInvalidatesCopy: true)
         try Task.checkCancellation()
         return (
           NativePlayerEngine(
@@ -465,6 +465,16 @@
       changingSession().restoreTextInput(previous)
     }
 
+    /// Each text input of `session`'s document and the CoreText it binds, if any.
+    private static func textInputLabelComponentIDs(of session: NativeSwiftDocumentSession)
+      -> [Int: Int?]
+    {
+      Dictionary(
+        uniqueKeysWithValues: session.textInputComponentIDs.map {
+          ($0, session.textInput(componentID: $0)?.labelComponentID)
+        })
+    }
+
     private func unchangedUpdate(timeSeconds: TimeInterval = 0) throws -> Update {
       try update(accepted: false, timeSeconds: timeSeconds)
     }
@@ -500,7 +510,8 @@
       workCount.recordResolve()
       let frame = Frame(
         session: liveSession, snapshot: snapshot, wallClock: wallClock,
-        heldScrollLayout: heldScrollLayout, textEditNumber: textEditCount, workCount: workCount,
+        heldScrollLayout: heldScrollLayout, textEditNumber: textEditCount,
+        textInputLabelComponentIDs: textInputLabelComponentIDs, workCount: workCount,
         engineInvalidatesCopy: true)
       latestFrameCopy = frame.sessionCopy
       return frame
