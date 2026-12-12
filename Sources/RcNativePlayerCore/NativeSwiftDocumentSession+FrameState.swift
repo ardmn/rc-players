@@ -12,10 +12,9 @@ extension NativeSwiftDocumentSession {
     case acceptedFrameAndResolution
   }
 
-  /// The one way to change what frames read outside any frame (a host write, an event's walk, a
-  /// particle query, a probe or conformance walk): runs `change` and marks stale what its result
-  /// says. A throw marks nothing: every `change` but an event's walk rolls itself back, and that
-  /// walk keeps the values its steps wrote. Only this file can mark staleness.
+  /// The one way to change what frames read outside a frame (host write, event walk, particle query,
+  /// probe): runs `change` and marks stale what it returns. A throw marks nothing; every `change`
+  /// rolls itself back but an event's walk, which keeps what its steps wrote.
   @discardableResult
   func changingOutsideAFrame(_ change: () throws -> Staleness) rethrows -> Staleness {
     let staleness = try change()
