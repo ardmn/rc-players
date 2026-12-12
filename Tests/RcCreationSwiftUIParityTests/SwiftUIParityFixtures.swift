@@ -90,10 +90,9 @@
     private static let green = ParityColor.green
     private static let blue = ParityColor.blue
 
-    /// The stack layouts: automatic and explicit spacing, spacers and their minimum lengths.
     private static func alignedSwitch(variable: Bool) -> ParityFixture {
-      let selection: RemoteBool = variable
-        ? RemoteBool(RemoteVariable("Selected", default: true)) : true
+      let selection: RemoteBool =
+        variable ? RemoteBool(RemoteVariable("Selected", default: true)) : true
       return ParityFixture(
         variable ? "zstack-aligned-variable-switch" : "zstack-aligned-constant-switch",
         width: 40, height: 30
@@ -157,6 +156,7 @@
       }
     }
 
+    /// The stack layouts: automatic and explicit spacing, spacers and their minimum lengths.
     static let stacks: [ParityFixture] = [
       alignedSwitch(variable: false),
       alignedSwitch(variable: true),

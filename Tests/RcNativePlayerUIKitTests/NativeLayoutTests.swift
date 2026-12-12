@@ -5,6 +5,15 @@ import Testing
 @testable import RcNativePlayerUIKit
 
 @Suite struct NativeLayoutTests {
+  @Test func fixedChildrenCanExhaustAllSpaceBeforeTheWeightedMinimums() {
+    let slots = NativeLinearLayout.allocateWeighted(
+      available: 8,
+      naturalSizes: [5, 5, 0, 0],
+      weights: [nil, nil, 1, 1],
+      minimumSizes: [0, 0, 4, 0])
+    assertEqual(slots, [5, 5, 4, 0])
+  }
+
   @Test func layout() {
     assertClose(
       NativeLayoutDimension(type: 0, value: 80, minimum: 20, maximum: 60)

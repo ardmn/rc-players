@@ -72,7 +72,8 @@ import Testing
       ]
       for (id, offset, length) in placements {
         let frame =
-          horizontal ? CGRect(x: offset, y: 0, width: length, height: 10)
+          horizontal
+          ? CGRect(x: offset, y: 0, width: length, height: 10)
           : CGRect(x: 0, y: offset, width: 10, height: length)
         expectFrame(tree, id, frame)
       }
