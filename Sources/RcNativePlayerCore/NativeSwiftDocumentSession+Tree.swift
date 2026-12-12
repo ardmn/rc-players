@@ -422,36 +422,32 @@ extension NativeSwiftDocumentSession {
     return settings
   }
 
-  /// Every padding summed, and the paddings each size and decoration modifier follows, in one
-  /// walk of the chain: the one owner of that rule for the snapshot, the estimate and flattening.
-  /// `resolve` reads a padding or corner radius word for its wire field.
-  private static func modifierChain(
-    of node: ParsedNode, resolve: (UInt32, String) throws -> Float
-  ) rethrows -> (padding: NativeSwiftInsets, geometry: NativeSwiftModifierChainGeometry) {
-    // A state layout takes its active child's size, so it drops its own padding: the reference
-    // reports an 80x80 container for an 80x80 child behind a 20pt padding, not 120x120.
-    let paddingCounts = node.stateIndexID == nil
-    let hasPaddingOrClip = node.orderedModifiers.contains { modifier in
-      switch modifier {
-      case .padding: return paddingCounts
-      case .clipRect, .roundedClip: return true
-      case .width, .height, .background, .border: return false
-      }
+  /// The paddings of a modifier chain, added in chain order: the one owner of the padding rule
+  /// for the snapshot, the estimate and flattening.
+  private struct ChainPaddings {
+    /// Whether the paddings count: a state layout takes its active child's size, so it drops its
+    /// own padding; the reference reports an 80x80 container for an 80x80 child behind a 20pt
+    /// padding, not 120x120.
+    let countsPaddings: Bool
+    /// Every padding added so far.
+    private(set) var sum = NativeSwiftInsets()
+    /// The paddings before the first width modifier (left, right) and height modifier (top,
+    /// bottom).
+    private(set) var outer = NativeSwiftInsets()
+    /// Whether a width or a height modifier has been added.
+    private var (widthSeen, heightSeen) = (false, false)
+
+    init(of node: ParsedNode) {
+      countsPaddings = node.stateIndexID == nil
     }
-    guard hasPaddingOrClip else {
-      return (NativeSwiftInsets(), NativeSwiftModifierChainGeometry.empty)
-    }
-    var (sum, outer) = (NativeSwiftInsets(), NativeSwiftInsets())
-    var (background, border) = (NativeSwiftInsets(), NativeSwiftInsets())
-    var (widthSeen, heightSeen) = (false, false)
-    // Chain positions: the last background and border are the ones painted.
-    var (backgroundPosition, borderPosition): (Int?, Int?) = (nil, nil)
-    var clips: [(position: Int, inset: NativeSwiftInsets, cornerRadius: Float, isRounded: Bool)] =
-      []
-    for (position, modifier) in node.orderedModifiers.enumerated() {
+
+    /// Adds `modifier` if it is a padding, or notes the paddings before the first width or height.
+    /// `resolve` reads a padding word for its wire field.
+    mutating func add(
+      _ modifier: ParsedChainModifier, resolve: (UInt32, String) throws -> Float
+    ) rethrows {
       switch modifier {
-      case .padding where !paddingCounts: break
-      case .padding(let words):
+      case .padding(let words) where countsPaddings:
         sum.left += try resolve(words.left, NativeSwiftWireField.paddingLeft)
         sum.top += try resolve(words.top, NativeSwiftWireField.paddingTop)
         sum.right += try resolve(words.right, NativeSwiftWireField.paddingRight)
@@ -462,24 +458,62 @@ extension NativeSwiftDocumentSession {
       case .height where !heightSeen:
         heightSeen = true
         (outer.top, outer.bottom) = (sum.top, sum.bottom)
-      case .width, .height: break
+      case .padding, .width, .height, .background, .border, .clipRect, .roundedClip: break
+      }
+    }
+  }
+
+  /// `node`'s paddings alone, for measurement, which needs no decoration or clip.
+  private static func paddings(
+    of node: ParsedNode, resolve: (UInt32, String) throws -> Float
+  ) rethrows -> ChainPaddings {
+    var paddings = ChainPaddings(of: node)
+    for modifier in node.orderedModifiers { try paddings.add(modifier, resolve: resolve) }
+    return paddings
+  }
+
+  /// Every padding summed, and the paddings each size and decoration modifier follows, in one
+  /// walk of the chain. `resolve` reads a padding or corner radius word for its wire field.
+  private static func modifierChain(
+    of node: ParsedNode, resolve: (UInt32, String) throws -> Float
+  ) rethrows -> (padding: NativeSwiftInsets, geometry: NativeSwiftModifierChainGeometry) {
+    var paddings = ChainPaddings(of: node)
+    let hasPaddingOrClip = node.orderedModifiers.contains { modifier in
+      switch modifier {
+      case .padding: return paddings.countsPaddings
+      case .clipRect, .roundedClip: return true
+      case .width, .height, .background, .border: return false
+      }
+    }
+    guard hasPaddingOrClip else {
+      return (NativeSwiftInsets(), NativeSwiftModifierChainGeometry.empty)
+    }
+    var (background, border) = (NativeSwiftInsets(), NativeSwiftInsets())
+    // Chain positions: the last background and border are the ones painted.
+    var (backgroundPosition, borderPosition): (Int?, Int?) = (nil, nil)
+    var clips: [(position: Int, inset: NativeSwiftInsets, cornerRadius: Float, isRounded: Bool)] =
+      []
+    for (position, modifier) in node.orderedModifiers.enumerated() {
+      try paddings.add(modifier, resolve: resolve)
+      switch modifier {
+      case .padding, .width, .height: break
       case .background:
-        background = sum
+        background = paddings.sum
         backgroundPosition = position
       case .border:
-        border = sum
+        border = paddings.sum
         borderPosition = position
       case .clipRect:
-        clips.append((position, sum, 0, false))
+        clips.append((position, paddings.sum, 0, false))
       case .roundedClip(let words):
         let radii = try words.map { try resolve($0, NativeSwiftWireField.cornerRadius) }
-        clips.append((position, sum, radii.max() ?? 0, true))
+        clips.append((position, paddings.sum, radii.max() ?? 0, true))
       }
     }
     return (
-      sum,
+      paddings.sum,
       NativeSwiftModifierChainGeometry(
-        outerPadding: outer, background: background, border: border,
+        outerPadding: paddings.outer, background: background, border: border,
         clips: clips.map { clip in
           NativeSwiftModifierClip(
             inset: clip.inset, cornerRadius: clip.cornerRadius, isRounded: clip.isRounded,
@@ -580,11 +614,10 @@ extension NativeSwiftDocumentSession {
     let dimensionWord =
       type == NativeSwiftComponentValueType.width ? node.widthWord : node.heightWord
     let dimensionValue = float(dimensionWord)
-    let chain = Self.modifierChain(of: node) { word, _ in float(word) }
+    let paddings = Self.paddings(of: node) { word, _ in float(word) }
     let isWidth = type == NativeSwiftComponentValueType.width
-    let padding =
-      isWidth ? chain.padding.left + chain.padding.right : chain.padding.top + chain.padding.bottom
-    let outer = chain.geometry.outerPadding
+    let (sum, outer) = (paddings.sum, paddings.outer)
+    let padding = isWidth ? sum.left + sum.right : sum.top + sum.bottom
     if dimensionType == NativeSwiftDimensionType.exact
       || dimensionType == NativeSwiftDimensionType.exactDp
     {
@@ -683,12 +716,12 @@ extension NativeSwiftDocumentSession {
     return node.children.flatMap { child in
       if child.kind == .content, child.widthType == NativeSwiftDimensionType.wrap,
         child.heightType == NativeSwiftDimensionType.wrap,
-        Self.modifierChain(
+        Self.paddings(
           of: child,
           resolve: { word, _ in
             NativeSwiftFloatExpression.resolve(word, values: values)
           }
-        ).padding == NativeSwiftInsets()
+        ).sum == NativeSwiftInsets()
       {
         return flattenedChildren(of: child, values: values)
       }
