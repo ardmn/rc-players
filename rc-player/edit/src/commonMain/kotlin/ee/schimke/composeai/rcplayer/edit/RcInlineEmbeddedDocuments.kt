@@ -62,7 +62,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
  * An embedded document is inlined when:
  * - its `urlId` statically refers to an inline [RcBinaryData] (`TYPE_RC_DOC`, directly or via a
  *   constant `"rc:embedded/<id>"` text) or a constant URL resolved by [resolver], and `urlId` is
- *   not bound as a named variable or mutated by a string-change action;
+ *   not bound as a named variable or written by an action or a text input;
  * - all [RcMapRcDocVariables] targeting it use `MAP_FORWARD` (reverse, bidirectional and
  *   host-action mappings require runtime cross-document synchronization and are left un-inlined);
  * - the child decodes to a balanced layout document (`RootLayout` -> `LayoutContent`) with no
@@ -115,14 +115,14 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
         usedIds += op.id
         mutatedIds += op.id
       }
-      is RcValueStringChangeAction -> mutatedIds += op.targetValueId
-      is RcTextInputLayout -> mutatedIds += op.textId
       is RcMapRcDocVariables -> mappingsByDoc.getOrPut(op.docId) { mutableListOf() } += op
       else -> Unit
     }
     op.declaredComponentId()?.let { if (it != -1) usedIds += it }
     op.mentionedValues()?.forEach { raw -> if (raw != -1) usedIds += (raw and INLINE_ID_MASK) }
   }
+
+  mutatedIds += writtenVariableIds(this) ?: return this
 
   var nextFreshId = INLINE_FIRST_DOC_ID
   fun allocateId(): Int? {
@@ -283,7 +283,7 @@ private fun inlineChild(
   // A child action, text editor, or nested mapping can change a forward-mapped value in the
   // child. Keep that write isolated instead of aliasing its slot to the parent's variable.
   if (mappedChildVarIds.isNotEmpty()) {
-    val writtenChildIds = childWrittenVariableIds(child) ?: return null
+    val writtenChildIds = writtenVariableIds(child) ?: return null
     if (mappedChildVarIds.keys.any { (it and INLINE_ID_MASK) in writtenChildIds }) {
       return null
     }
@@ -472,7 +472,10 @@ private fun inlineChild(
   return InlinedChild(hoistedDefs = hoistedDefs, replacementOps = replacementOps)
 }
 
-private fun childWrittenVariableIds(child: RcDocument): Set<Int>? {
+/**
+ * Ids an action, text editor or nested mapping in [document] can write; null if it fails to link.
+ */
+private fun writtenVariableIds(document: RcDocument): Set<Int>? {
   val written = mutableSetOf<Int>()
   fun record(op: RcOperation) {
     when (op) {
@@ -491,10 +494,10 @@ private fun childWrittenVariableIds(child: RcDocument): Set<Int>? {
       else -> Unit
     }
   }
-  child.operations.forEach(::record)
-  if (child.operations.any { it is RcMacroDefine }) {
+  document.operations.forEach(::record)
+  if (document.operations.any { it is RcMacroDefine }) {
     // A macro can use a mapped ID through a parameter, which the raw body cannot reveal.
-    val linked = runCatching { RcDocumentLinker.link(child) }.getOrNull() ?: return null
+    val linked = runCatching { RcDocumentLinker.link(document) }.getOrNull() ?: return null
     fun visit(node: RcLinkedNode) {
       when (node) {
         is RcLinkedNode.Operation -> record(node.operation)
