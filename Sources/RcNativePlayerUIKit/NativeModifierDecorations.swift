@@ -52,10 +52,8 @@ struct NativeModifierDecorations {
   /// Whether a clip is inset from the box, on a mask rather than the layer's own bounds.
   var hasInsetClip: Bool { drawnClips.contains { !$0.isOnBox } }
 
-  /// Where each decoration is drawn, decided here only. An inset background is a sublayer; one on
-  /// the box is the layer's own color, which the box clip's corner rounds. A border is always a
-  /// sublayer: the layer's own border would take the clip's corner, not the border's shape
-  /// (AndroidX `BorderModifierOperation`), and would draw above the children.
+  /// Where each decoration is drawn, decided only here. A border is always a sublayer: the layer's
+  /// own border takes the clip's corner, not its shape, and draws above the children.
   private var backgroundOnSublayer: Bool { background != nil && !chain.background.isZero }
   private var borderOnSublayer: Bool { border != nil }
 

@@ -1,8 +1,6 @@
-/// Where a component's modifier chain puts its size, decorations and clips: the paddings written
-/// before each, and each clip's shape, as AndroidX `LayoutComponent.computeModifierDefinedWidth`
-/// and `ComponentModifiers.paint` read them.
-///
-/// A class, to keep the snapshot small for the recursive resolve's stack.
+/// Where a component's modifier chain puts its size, decorations and clips, as AndroidX
+/// `LayoutComponent.computeModifierDefinedWidth` and `ComponentModifiers.paint` read them. A
+/// class, to keep the snapshot small for the recursive resolve's stack.
 public final class NativeSwiftModifierChainGeometry: Sendable {
   /// The paddings before the first width modifier (left, right) and first height modifier (top,
   /// bottom).

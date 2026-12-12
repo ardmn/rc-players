@@ -474,7 +474,7 @@ import Testing
   /// The snapshot's older single-clip accessors read the clip list: the last rounded clip's radius,
   /// and whether any clip has square corners.
   @Test func theSingleClipAccessorsReadTheClipList() throws {
-    let (firstRadius, lastRadius): (Float, Float) = (12, 4)
+    let (firstRadius, lastRadius) = (Self.side, Self.side / 2)
 
     let rounded = try Self.paddedBox { box in
       box.roundedClip(radius: .literal(firstRadius))

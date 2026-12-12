@@ -869,8 +869,9 @@ extension NativeTestWire {
 
     /// Every clip's corner radius is held to the coordinate limit, not only the last one's.
     @Test func aFirstClipRadiusBeyondTheCoordinateLimitIsRefused() throws {
-      let (hugeRadius, smallRadius): (Float, Float) = (1_000, 2)
-      let limit = Double(hugeRadius) / 2
+      let smallRadius = Document.side / 2
+      let limit = Double(Document.canvasSide)
+      let hugeRadius = Float(limit) * 2
       let document = Document.decorated([
         .roundedClip(radius: hugeRadius), .roundedClip(radius: smallRadius),
         .width(Document.side), .height(Document.side),
