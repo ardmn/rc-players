@@ -1,6 +1,5 @@
 package ee.schimke.composeai.rcplayer.compose
 
-import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -17,31 +16,12 @@ internal const val RC_TEXT_INPUT_READ_ONLY_DETAIL =
 internal fun textInputIssues(
   linkedOperations: List<RcOperation>,
   wireOperations: List<RcOperation>,
-  embeddedTextInputs: RcEmbeddedTextInputScan,
 ): List<RcComposeSupportIssue> {
   // Only linked fields enter playback. Uncalled macro and reference definitions do not.
-  val playedOperations = linkedOperations.filter { it is RcTextInputLayout || it is RcDocLayout }
-  if (playedOperations.isEmpty()) return emptyList()
-  val wireIndices = wireIndices(playedOperations, wireOperations)
-  val inlineData by lazy { RcInlineData(wireOperations) }
-  return playedOperations.zip(wireIndices).flatMap { (operation, index) ->
-    when (operation) {
-      is RcTextInputLayout -> fieldIssues(operation, index)
-      is RcDocLayout ->
-        if (embeddedTextInputs.childPlaysTextInput(operation, depth = 0, inlineData)) {
-          listOf(
-            RcComposeSupportIssue(
-              index,
-              RC_TEXT_INPUT_LAYOUT_NAME,
-              "the embedded document's $RC_TEXT_INPUT_READ_ONLY_DETAIL",
-              RcComposeSupportSeverity.SKIPPABLE,
-            ),
-          )
-        } else {
-          emptyList()
-        }
-      else -> emptyList()
-    }
+  val playedFields = linkedOperations.filterIsInstance<RcTextInputLayout>()
+  if (playedFields.isEmpty()) return emptyList()
+  return playedFields.zip(wireIndices(playedFields, wireOperations)).flatMap { (field, index) ->
+    fieldIssues(field, index)
   }
 }
 
