@@ -107,6 +107,17 @@
       document.layoutIfNeeded()
       #expect(raisedErrors.count == 1)
 
+      for time in [1.0, 2.0] {
+        let frameCount = view.installedFrameCount
+        view.renderFrame(at: time)
+        try await waitUntil("the next estimated frame finished installing") {
+          view.installedFrameCount > frameCount && !view.isBusy
+        }
+        document.layoutIfNeeded()
+        #expect(field.text == before)
+        #expect(raisedErrors.count == 1)
+      }
+
       view.textEditor.end()
       document.layoutIfNeeded()
       #expect(document.textInputState(componentID: 3)?.text == "1000.0")

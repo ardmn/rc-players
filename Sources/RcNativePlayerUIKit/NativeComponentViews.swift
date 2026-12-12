@@ -636,6 +636,13 @@
     private var appliedMeasurementsAreShown = true
     /// A local frame the budget refused because an editor also draws the input's text.
     private var editorRefusedMeasurements = false
+    private struct ReportedEditorRefusal: Equatable {
+      let componentID: Int
+      let measurements: [Int: NativeSwiftMeasuredSize]
+      let reason: String
+    }
+    /// A new estimated frame can fail the same local refinement as the last one.
+    private var reportedEditorRefusal: ReportedEditorRefusal?
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     let componentView: NativeComponentView
@@ -744,7 +751,10 @@
       appliedMeasurements = document.textEditMeasurements
       editorRefusedMeasurements = false
       appliedMeasurementsAreShown = true
-      if sessionChanged { scrollLayoutHandOver.forget() }
+      if sessionChanged {
+        scrollLayoutHandOver.forget()
+        reportedEditorRefusal = nil
+      }
       textEditor?.documentDidUpdate()
       publishAccessibilityElements()
       setNeedsLayout()
@@ -934,6 +944,7 @@
     }
 
     func retryRefinementAfterEditorCloses() {
+      reportedEditorRefusal = nil
       guard editorRefusedMeasurements else { return }
       editorRefusedMeasurements = false
       appliedMeasurements = [:]
@@ -973,6 +984,7 @@
       editorRefusedMeasurements = false
       // A frame laid out to the extents its session held is settled as it is: no refinement.
       guard !document.isResolved(from: measured) else {
+        reportedEditorRefusal = nil
         appliedMeasurements = measured
         appliedMeasurementsAreShown = true
         scrollLayoutHandOver.offer(measured, isShown: true)
@@ -990,17 +1002,24 @@
         scrollLayoutHandOver.offer(measured, isShown: false)
         return
       }
-      do {
-        try refined.validateExecution(events: [], editorComponentID: textEditor?.editingComponentID)
-      } catch {
-        // The refinement is local. Keep the admitted frame and do not send the refused geometry to
-        // the session as a scroll handoff. The same layout can refine once the editor closes.
-        appliedMeasurements = measured
-        appliedMeasurementsAreShown = false
-        editorRefusedMeasurements = true
-        textEditor?.reportRefusal?(error.localizedDescription)
-        return
+      if let textEditor, let componentID = textEditor.editingComponentID {
+        do {
+          try refined.validateExecution(events: [], editorComponentID: componentID)
+        } catch {
+          // The refinement is local; keep the admitted frame and its scroll geometry.
+          appliedMeasurements = measured
+          appliedMeasurementsAreShown = false
+          editorRefusedMeasurements = true
+          let refusal = ReportedEditorRefusal(
+            componentID: componentID, measurements: measured, reason: error.localizedDescription)
+          if refusal != reportedEditorRefusal {
+            reportedEditorRefusal = refusal
+            textEditor.reportRefusal?(refusal.reason)
+          }
+          return
+        }
       }
+      reportedEditorRefusal = nil
       appliedMeasurements = measured
       appliedMeasurementsAreShown = true
       document = refined
