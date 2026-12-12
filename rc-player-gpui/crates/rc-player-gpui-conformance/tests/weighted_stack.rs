@@ -220,6 +220,38 @@ fn a_child_of_the_other_theme_keeps_its_share() {
 }
 
 #[test]
+fn a_nested_theme_does_not_hide_a_stack_child_or_override_its_visibility() {
+    // AndroidX paints the 50 px cyan child when visible. Each laid-out child adds a 4 px gap
+    // before the next one. GONE removes the cyan child and its gap.
+    let after_red = MARK_SIZE + 4;
+    let after_cyan = after_red + MARK_SIZE + 4;
+    let weight_end = STACK_LENGTH - 2 * (MARK_SIZE + 4);
+    for axis in ["row", "column"] {
+        for stack in ["", "-collapsible"] {
+            let horizontal = axis == "row";
+            let visible = render(&format!("{axis}-dark-visible{stack}"), horizontal);
+            assert_eq!(
+                covered(&visible, CYAN, horizontal),
+                (after_red..after_red + MARK_SIZE).collect::<Vec<_>>(),
+                "{axis}{stack} visible cyan"
+            );
+            assert_eq!(
+                covered(&visible, YELLOW, horizontal),
+                (after_cyan..weight_end).collect::<Vec<_>>(),
+                "{axis}{stack} visible share"
+            );
+            let gone = render(&format!("{axis}-dark-gone{stack}"), horizontal);
+            assert!(covered(&gone, CYAN, horizontal).is_empty());
+            assert_eq!(
+                covered(&gone, YELLOW, horizontal),
+                (after_red..weight_end).collect::<Vec<_>>(),
+                "{axis}{stack} gone share"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_collapsible_row_stretches_its_weighted_child_over_its_share() {
     // AndroidX draws the yellow weighted child from 50 to 200 (`collapsible-row-weight.png`).
     let pixels = render("collapsible-row-weight", true);

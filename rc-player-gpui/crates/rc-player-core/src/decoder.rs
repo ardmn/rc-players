@@ -3393,7 +3393,11 @@ impl DocBuilder {
         match &wop.payload {
             RawOp::ContainerEnd | RawOp::Skip | RawOp::NoOp => {}
             RawOp::Theme(t) => {
-                *theme_filter = *t;
+                // CoreDocument filters its own operations by theme. A Theme inside a layout
+                // is applied by the component without filtering its children.
+                if parent_layout.is_none() {
+                    *theme_filter = *t;
+                }
                 eval_out.push(RcEvalOp::Theme(*t));
             }
             RawOp::RootContentBehavior(b) => self.root_content_behavior = Some(b.clone()),

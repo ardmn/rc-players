@@ -200,6 +200,45 @@ fn a_child_of_the_other_theme_keeps_its_share() {
 }
 
 #[test]
+fn a_nested_theme_does_not_hide_a_stack_child_or_override_its_visibility() {
+    // The AndroidX main-axis geometry of these fixtures is derived from two 50-point marks
+    // and their 4-point gaps on either side of the weighted child.
+    let after_red = MARK_SIZE + 4.0;
+    let after_cyan = after_red + MARK_SIZE + 4.0;
+    let weight_end = STACK_LENGTH - 2.0 * (MARK_SIZE + 4.0);
+    for axis in ["row", "column"] {
+        for stack in ["", "-collapsible"] {
+            let horizontal = axis == "row";
+            let along = |rect: [f32; 4]| {
+                if horizontal {
+                    (rect[0], rect[2])
+                } else {
+                    (rect[1], rect[3])
+                }
+            };
+            let visible = lay_out(&format!("{axis}-dark-visible{stack}"), horizontal);
+            assert_eq!(
+                child_rect(&visible, 1).map(along),
+                Some((after_red, MARK_SIZE)),
+                "{axis}{stack} visible cyan"
+            );
+            assert_eq!(
+                child_rect(&visible, 2).map(along),
+                Some((after_cyan, weight_end - after_cyan)),
+                "{axis}{stack} visible share"
+            );
+            let gone = lay_out(&format!("{axis}-dark-gone{stack}"), horizontal);
+            assert!(child_rect(&gone, 1).is_none(), "{axis}{stack} gone cyan");
+            assert_eq!(
+                child_rect(&gone, 2).map(along),
+                Some((after_red, weight_end - after_red)),
+                "{axis}{stack} gone share"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_zero_weight_preserves_natural_padding_in_rows_and_columns() {
     const PACKED_WITH_PADDING: &[(usize, f32)] = &[(0, 65.0), (2, 135.0), (3, 185.0)]; // lint-ok: R13 values measured on AndroidX
     const PACKED_WITH_PADDING_AND_GAPS: &[(usize, f32)] = &[(0, 59.0), (2, 137.0), (3, 191.0)]; // lint-ok: R13 values measured on AndroidX
