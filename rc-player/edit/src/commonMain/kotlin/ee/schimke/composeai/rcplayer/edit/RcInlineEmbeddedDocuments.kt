@@ -13,6 +13,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcCustomLayout
+import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -45,6 +46,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextLookup
 import ee.schimke.composeai.rcplayer.protocol.RcTextLookupInt
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
+import ee.schimke.composeai.rcplayer.protocol.RcTextSubtext
+import ee.schimke.composeai.rcplayer.protocol.RcTextTransform
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatChangeAction
@@ -529,6 +532,10 @@ private fun writtenVariableIds(document: RcDocument): Set<Int> {
       is RcTextLookup -> written += (op.outId and INLINE_ID_MASK)
       is RcTextLookupInt -> written += (op.outId and INLINE_ID_MASK)
       is RcTextMerge -> written += (op.outId and INLINE_ID_MASK)
+      is RcTextSubtext -> written += (op.outId and INLINE_ID_MASK)
+      is RcTextTransform -> written += (op.outId and INLINE_ID_MASK)
+      // The selected entry can be a string. Its type is only known when the key resolves.
+      is RcDataMapLookup -> written += (op.outId and INLINE_ID_MASK)
       is RcValueFloatChangeAction -> written += (op.targetValueId and INLINE_ID_MASK)
       is RcValueFloatExpressionChangeAction -> written += (op.targetValueId and INLINE_ID_MASK)
       is RcValueIntegerExpressionChangeAction ->

@@ -14,13 +14,18 @@ import ee.schimke.composeai.rcplayer.edit.inlineEmbeddedDocuments
 import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
+import ee.schimke.composeai.rcplayer.protocol.RcDataMapEntry
+import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
+import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcIdMap
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcOperationCodec
 import ee.schimke.composeai.rcplayer.protocol.RcOperationProfiles
 import ee.schimke.composeai.rcplayer.protocol.RcOperationSpec
@@ -30,6 +35,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
+import ee.schimke.composeai.rcplayer.protocol.RcTextSubtext
+import ee.schimke.composeai.rcplayer.protocol.RcTextTransform
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcWireReader
@@ -218,14 +225,54 @@ class RcEmbeddedTextInputAdmissionTest {
     }
 
   @Test
-  fun inlinerKeepsAUrlComputedOverItsInitialValue() =
+  fun inlinerKeepsAMergedUrl() = assertComputedUrlRemainsLive { output, first, second ->
+    listOf(
+      RcTextData(first, RcDocLayout.EMBEDDED_URL_PREFIX),
+      RcTextData(second, "$blobId"),
+      RcTextMerge(output, first, second),
+    )
+  }
+
+  @Test
+  fun inlinerKeepsASlicedUrl() = assertComputedUrlRemainsLive { output, source, _ ->
+    val start = RcFloatWord.literal(1f)
+    val toEnd = RcFloatWord.literal(-1f)
+    listOf(
+      RcTextData(source, "@" + RcDocLayout.EMBEDDED_URL_PREFIX + blobId),
+      RcTextSubtext(output, source, start, toEnd),
+    )
+  }
+
+  @Test
+  fun inlinerKeepsATransformedUrl() = assertComputedUrlRemainsLive { output, source, _ ->
+    val start = RcFloatWord.literal(0f)
+    val toEnd = RcFloatWord.literal(-1f)
+    val trim = 3
+    listOf(
+      RcTextData(source, " " + RcDocLayout.EMBEDDED_URL_PREFIX + blobId + " "),
+      RcTextTransform(output, source, start, toEnd, trim),
+    )
+  }
+
+  @Test
+  fun inlinerKeepsAUrlFromAStringMap() = assertComputedUrlRemainsLive { output, source, key ->
+    val map = key + 1
+    listOf(
+      RcTextData(source, RcDocLayout.EMBEDDED_URL_PREFIX + blobId),
+      RcTextData(key, "url"),
+      RcIdMap(map, listOf(RcDataMapEntry("url", RcIdMap.TYPE_STRING, source))),
+      RcDataMapLookup(output, map, key),
+    )
+  }
+
+  private fun assertComputedUrlRemainsLive(producer: (Int, Int, Int) -> List<RcOperation>) =
     runSkikoComposeUiTest(size = viewport, density = Density(1f)) {
       val playable = inlinableChild()
       val stale = inlinableChild("stale")
       val staleId = 201
       val urlId = 202
-      val prefixId = 203
-      val selectedId = 204
+      val sourceId = 203
+      val argumentId = 204
       val source =
         RcDocument(
           reference.header,
@@ -233,16 +280,16 @@ class RcEmbeddedTextInputAdmissionTest {
             RcBinaryData(blobId, RcBinaryData.TYPE_RC_DOC, 0, RcDocumentCodec.encode(playable)),
             RcBinaryData(staleId, RcBinaryData.TYPE_RC_DOC, 0, RcDocumentCodec.encode(stale)),
             RcTextData(urlId, "rc:embedded/$staleId"),
-            RcTextData(prefixId, "rc:embedded/"),
-            RcTextData(selectedId, "$blobId"),
-            RcTextMerge(urlId, prefixId, selectedId),
-            RcRootLayout(rootId),
-            RcLayoutContent(contentId),
-            RcDocLayout(embeddingId, noAnimation, urlId),
-            end,
-            end,
-            end,
-          ),
+          ) +
+            producer(urlId, sourceId, argumentId) +
+            listOf(
+              RcRootLayout(rootId),
+              RcLayoutContent(contentId),
+              RcDocLayout(embeddingId, noAnimation, urlId),
+              end,
+              end,
+              end,
+            ),
         )
       val shown = mutableStateOf(source)
       setContent {
