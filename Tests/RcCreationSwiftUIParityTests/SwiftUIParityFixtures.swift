@@ -91,7 +91,61 @@
     private static let blue = ParityColor.blue
 
     /// The stack layouts: automatic and explicit spacing, spacers and their minimum lengths.
+    private static func alignedSwitch(variable: Bool) -> ParityFixture {
+      let selection: RemoteBool = variable
+        ? RemoteBool(RemoteVariable("Selected", default: true)) : true
+      return ParityFixture(
+        variable ? "zstack-aligned-variable-switch" : "zstack-aligned-constant-switch",
+        width: 40, height: 30
+      ) {
+        ZStack(alignment: .topLeading) {
+          ZStack(alignment: .bottomTrailing) {
+            red.swiftUI.frame(width: 20, height: 10)
+            green.swiftUI.frame(width: 6, height: 6)
+          }
+        }
+      } remote: {
+        RemoteZStack(alignment: .topLeading) {
+          RemoteSwitch(selection, alignment: .bottomTrailing) { selected in
+            red.remote.frame(width: 20, height: 10)
+            if selected { green.remote.frame(width: 6, height: 6) }
+          }
+        }
+      }
+    }
+
+    private static func emptyAlignedSwitch(variable: Bool) -> ParityFixture {
+      let selection = RemoteVariable("Selected", default: false)
+      return ParityFixture(
+        variable ? "hstack-empty-variable-switch" : "hstack-empty-constant-range",
+        width: 40, height: 30
+      ) {
+        HStack(spacing: 8) {
+          red.swiftUI.frame(width: 10, height: 10)
+          green.swiftUI.frame(width: 10, height: 10)
+        }
+      } remote: {
+        RemoteHStack(spacing: 8) {
+          red.remote.frame(width: 10, height: 10)
+          if variable {
+            RemoteSwitch(selection, alignment: .bottomTrailing) { selected in
+              if selected { blue.remote.frame(width: 10, height: 10) }
+            }
+          } else {
+            RemoteSwitch(RemoteInt(0), in: 0..<0, alignment: .bottomTrailing) { _ in
+              blue.remote.frame(width: 10, height: 10)
+            }
+          }
+          green.remote.frame(width: 10, height: 10)
+        }
+      }
+    }
+
     static let stacks: [ParityFixture] = [
+      alignedSwitch(variable: false),
+      alignedSwitch(variable: true),
+      emptyAlignedSwitch(variable: false),
+      emptyAlignedSwitch(variable: true),
       ParityFixture("vstack-automatic-spacing", width: 80, height: 100) {
         VStack {
           red.swiftUI.frame(width: 40, height: 20)
