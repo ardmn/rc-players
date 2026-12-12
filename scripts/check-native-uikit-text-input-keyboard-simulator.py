@@ -64,6 +64,8 @@ FOCUSED_ITEM_AT = {STOP_A: FIELD_A, STOP_1: f"{EDITOR_PREFIX}{FIRST_INPUT}",
                    STOP_2: f"{EDITOR_PREFIX}{SECOND_INPUT}", STOP_B: FIELD_B}
 
 SIMCTL = ["xcrun", "simctl"]
+# idb's per-simulator companion process, which the check needs installed.
+IDB_COMPANION = "idb_companion"
 
 # Deadlines. Each step's measured time is printed as it passes, to size these from CI logs.
 LAUNCH_SECONDS = 180
@@ -201,7 +203,7 @@ class Simulator:
                 except CheckFailed as failure:
                     problems.append(str(failure))
             # idb starts a companion per simulator; it would outlive the deleted device.
-            subprocess.run(["pkill", "-f", f"idb_companion.*{udid}"], capture_output=True)
+            subprocess.run(["pkill", "-f", f"{IDB_COMPANION}.*{udid}"], capture_output=True)
         return problems
 
 
@@ -433,7 +435,7 @@ def main() -> int:
               "run scripts/package-apple-player.sh first", file=sys.stderr)
         return 2
     for tool, install in (("idb", "pip install fb-idb==1.5.7"),
-                          ("idb_companion", "brew install facebook/fb/idb-companion")):
+                          (IDB_COMPANION, "brew install facebook/fb/idb-companion")):
         if shutil.which(tool) is None:
             print(f"{tool} is not installed: {install}", file=sys.stderr)
             return 2
