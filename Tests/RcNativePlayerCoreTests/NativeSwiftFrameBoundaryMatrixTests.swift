@@ -15,11 +15,25 @@ import Testing
     .playSound(id: Boundary.secondSoundID, data: Boundary.secondSoundBytes),
   ]
 
+  /// Every cell of states x calls x observations is tested but those listed here by hand: a later
+  /// frame after a host write to a register the document rewrites, which no rule decides.
   @Test func everyCellIsTestedOrNamesWhyNot() {
-    let untested = Matrix.allCells.filter { Matrix.untestedReason($0) != nil }
+    let cellCount =
+      Matrix.State.allCases.count * Matrix.Call.allCases.count * Matrix.Observation.allCases.count
+    let documentOwnedWrites: [Matrix.Call] = [.particleRegisterWrite, .bindingRegisterWrite]
+    let observationsWithoutARule: [Matrix.Observation] = [
+      .nextFrame, .repeatOfTheAcceptedInstant, .retryAfterAThrow,
+    ]
+    let untested = Set(
+      Matrix.State.allCases.flatMap { state in
+        documentOwnedWrites.flatMap { call in
+          observationsWithoutARule.map { Matrix.Cell(state: state, call: call, observation: $0) }
+        }
+      })
 
-    #expect(Matrix.testedCells.count + untested.count == Matrix.allCells.count)
-    #expect(untested.allSatisfy { $0.call.kind == .documentOwnedRegisterWrite })
+    #expect(Set(Matrix.allCells).count == cellCount)
+    #expect(Set(Matrix.testedCells) == Set(Matrix.allCells).subtracting(untested))
+    #expect(untested.allSatisfy { Matrix.untestedReason($0) != nil })
   }
 
   /// What `cell` must observe: a paint shows only its accepted frame; a later frame shows a host
