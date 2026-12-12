@@ -65,8 +65,8 @@ protocol RemoteStackMemberWrapping {
 struct RemoteEdgeSpacing: Equatable {
   enum Kind: Hashable {
     case standard
-    /// Text whose font is `points` at the default text size, with its style's rounded line
-    /// leading, which sets the gap above it under another text line.
+    /// Text whose font is `points` at the default text size, with its style's line leading,
+    /// which sets the gap above it under another text line.
     case text(points: Double, lineLeading: Double)
   }
 
@@ -82,11 +82,16 @@ struct RemoteEdgeSpacing: Equatable {
     return RemoteEdgeSpacing(kinds: kinds)
   }
 
-  /// SwiftUI's `ViewSpacing.distance(to:along:)` from this trailing edge to `next`'s leading edge:
-  /// the most any pair of their kinds asks for, and 0 beside a spacer.
-  func distance(to next: RemoteEdgeSpacing, along axis: RemoteAxis) -> Double {
+  /// SwiftUI's `ViewSpacing.distance(to:along:)` from this trailing edge to `next`'s leading edge
+  /// on a display of `displayScale` pixels per point: the most any pair of their kinds asks for,
+  /// and 0 beside a spacer.
+  func distance(to next: RemoteEdgeSpacing, along axis: RemoteAxis, displayScale: Double)
+    -> Double
+  {
     let distances = kinds.flatMap { kind in
-      next.kinds.map { nextKind in RemoteTextSpacing.distance(from: kind, to: nextKind, along: axis)
+      next.kinds.map { nextKind in
+        RemoteTextSpacing.distance(
+          from: kind, to: nextKind, along: axis, displayScale: displayScale)
       }
     }
     return distances.max() ?? 0
@@ -230,7 +235,8 @@ struct RemotePlannedStack: RemoteView, RemotePrimitive {
     }
 
     let gaps = try RemoteStackGaps(
-      members: members, spacing: spacing, sharesLeftoverRoom: sharesLeftoverRoom, axis: axis)
+      members: members, spacing: spacing, sharesLeftoverRoom: sharesLeftoverRoom, axis: axis,
+      displayScale: Double(writer.displayScale))
     let spacedBy: Float
     let children: RemoteSpacedMembers
     switch gaps {
@@ -267,12 +273,15 @@ enum RemoteStackGaps {
   case perMember(RemoteMemberGaps)
 
   init(
-    members: [RemoteStackMember], spacing: Double?, sharesLeftoverRoom: Bool, axis: RemoteAxis
+    members: [RemoteStackMember], spacing: Double?, sharesLeftoverRoom: Bool, axis: RemoteAxis,
+    displayScale: Double
   ) throws(RemoteEncodingError) {
     if let spacing, !spacing.isFinite { throw .nonFiniteValue }
 
     func distance(_ earlier: Int, _ later: Int) -> Double {
-      spacing ?? members[earlier].trailing.distance(to: members[later].leading, along: axis)
+      spacing
+        ?? members[earlier].trailing.distance(
+          to: members[later].leading, along: axis, displayScale: displayScale)
     }
     let isFlexible = members.contains(where: \.isFlexible)
     let distances = Set(
@@ -383,7 +392,8 @@ struct RemoteSpacedMembers: RemoteStackContent, RemotePrimitive {
 
 /// SwiftUI's automatic distance between two kinds of stack-member edge on iOS, at the default
 /// text size: `LayoutSubview.spacing.distance(to:along:)` on iOS 27.2 for every text style and
-/// fixed sizes 8 to 48 points (`SwiftUIMetricsProbeTests` holds it to the running SwiftUI).
+/// fixed sizes 8 to 48 points, and a `VStack`'s frames at display scales 1 to 3
+/// (`SwiftUIMetricsProbeTests` holds it to the running SwiftUI).
 enum RemoteTextSpacing {
   /// San Francisco's font units per em.
   private static let unitsPerEm = 2048.0
@@ -392,29 +402,32 @@ enum RemoteTextSpacing {
   static let descender = 494 / unitsPerEm
   static let capHeight = 1443 / unitsPerEm
 
-  /// Each text style's line leading, by its size in points at the default text size, rounded up:
+  /// Each text style's line leading, by its size in points at the default text size:
   /// `UIFont.preferredFont(forTextStyle:).leading` on iOS 27.2. A fixed size has none.
   static let styleLeading: [Double: Double] = [
-    11: 0, 12: 2, 13: 3, 15: 3, 16: 2, 17: 2, 20: 2, 22: 2, 28: 1, 34: 1,
+    11: -0.127, 12: 1.6797, 13: 2.4863, 15: 2.0996, 16: 1.9062, 17: 1.7129, 20: 1.1328,
+    22: 1.7461, 28: 0.5859, 34: 0.4258,
   ]
 
   static func distance(
     from trailing: RemoteEdgeSpacing.Kind, to leading: RemoteEdgeSpacing.Kind,
-    along axis: RemoteAxis
+    along axis: RemoteAxis, displayScale: Double
   ) -> Double {
     guard axis == .vertical else { return RemoteLayoutMetrics.standardSpacing }
 
+    func roundedUpToPixels(_ length: Double) -> Double {
+      (length * displayScale).rounded(.up) / displayScale
+    }
+    // The room SwiftUI adds beside a text line: a tenth of its line height, in whole pixels.
+    func margin(_ points: Double) -> Double {
+      roundedUpToPixels((ascender + descender) * points / 10)
+    }
     switch (trailing, leading) {
     case (.standard, .standard): return RemoteLayoutMetrics.standardSpacing
     case (.standard, .text(let points, _)): return descender * points + margin(points)
     case (.text(let points, _), .standard):
       return (ascender + descender - capHeight) * points + margin(points)
-    case (.text, .text(_, let lineLeading)): return lineLeading
+    case (.text, .text(_, let lineLeading)): return max(roundedUpToPixels(lineLeading), 0)
     }
-  }
-
-  /// The extra SwiftUI adds beside a text line: a point per started 10 points of line height.
-  private static func margin(_ points: Double) -> Double {
-    ((ascender + descender) * points / 10).rounded(.up)
   }
 }

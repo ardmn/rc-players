@@ -15,6 +15,13 @@ import Testing
   private static let swiftUISquareToBodyText: Float = 7.1006
   private static let swiftUIBodyTextToSquare: Float = 11.3091
   private static let swiftUIBodyTextToBodyText: Float = 2
+  /// The same gaps on a 2x display, from a `VStack`'s frames at `ImageRenderer.scale` 2 on iOS
+  /// 27.2: SwiftUI rounds the room beside a text line and a style's leading up to whole pixels.
+  private static let swiftUISquareToBodyTextAt2x: Float = 6.6006
+  private static let swiftUIBodyTextToSquareAt2x: Float = 10.8091
+  private static let swiftUIFootnoteToFootnoteAt2x: Float = 2.5
+  /// The display scale those gaps were measured at.
+  private static let measuredDisplayScale = 2.0
   /// The precision the measured gaps are recorded to, in points.
   private static let measurementPrecision: Float = 0.0001
   /// SwiftUI's `Spacer()` minimum length when `minLength` is `nil`.
@@ -74,6 +81,34 @@ import Testing
       0, Self.swiftUISquareToBodyText, Self.swiftUIBodyTextToBodyText, Self.swiftUIBodyTextToSquare,
     ]
     #expect(isMeasured(try spaceBefore(stack, along: .vertical), expected))
+  }
+
+  @Test func textGapsRoundUpToTheDisplaysPixels() throws {
+    let stack = RemoteVStack {
+      square
+      RemoteText("Title")
+      RemoteText("Subtitle")
+      square
+    }
+    let footnotes = RemoteVStack {
+      RemoteText("Name")
+      RemoteText("Value")
+    }
+    .font(.footnote)
+
+    let scale = Self.measuredDisplayScale
+    let expected = [
+      0, Self.swiftUISquareToBodyTextAt2x, Self.swiftUIBodyTextToBodyText,
+      Self.swiftUIBodyTextToSquareAt2x,
+    ]
+    let points = try spaceBefore(stack, along: .vertical, displayScale: scale).map {
+      $0 / Float(scale)
+    }
+    #expect(isMeasured(points, expected))
+    #expect(
+      isMeasured(
+        [try stackSpacing(footnotes, displayScale: scale) / Float(scale)],
+        [Self.swiftUIFootnoteToFootnoteAt2x]))
   }
 
   @Test func textSideBySideTakesTheStandardSpacing() throws {
@@ -386,13 +421,14 @@ import Testing
   // MARK: Reading the documents
 
   /// `stack` as a document's only view.
-  private func document(_ stack: some RemoteView) -> RemoteDocument {
-    RemoteDocument(width: 200, height: 200) { stack }
+  private func document(_ stack: some RemoteView, displayScale: Double = 1) -> RemoteDocument {
+    RemoteDocument(width: 200, height: 200, displayScale: displayScale) { stack }
   }
 
   /// The points the document's only row or column puts between every pair of its children.
-  private func stackSpacing(_ stack: some RemoteView) throws -> Float {
-    let spacings = try WireDocument.load(from: document(stack).encode()).operations.compactMap {
+  private func stackSpacing(_ stack: some RemoteView, displayScale: Double = 1) throws -> Float {
+    let encoded = try document(stack, displayScale: displayScale).encode()
+    let spacings = try WireDocument.load(from: encoded).operations.compactMap {
       operation -> Float? in
       switch operation {
       case .rowLayout(let row): row.spacedBy
@@ -413,11 +449,13 @@ import Testing
 
   /// The space in front of each member of the document's only stack, in points, however written:
   /// the stack's spacing, the gap boxes before the member, and its padding facing the previous one.
-  private func spaceBefore(_ stack: some RemoteView, along axis: RemoteAxis) throws -> [Float] {
-    let spacing = try stackSpacing(stack)
+  private func spaceBefore(
+    _ stack: some RemoteView, along axis: RemoteAxis, displayScale: Double = 1
+  ) throws -> [Float] {
+    let spacing = try stackSpacing(stack, displayScale: displayScale)
     var spaces: [Float] = []
     var boxLengths: Float = 0
-    for child in try stackChildren(stack) {
+    for child in try stackChildren(stack, displayScale: displayScale) {
       if let boxLength = gapBoxLength(child, along: axis) {
         boxLengths += boxLength
         continue
@@ -451,8 +489,11 @@ import Testing
   }
 
   /// The children of the document's only stack.
-  private func stackChildren(_ stack: some RemoteView) throws -> [NativeSwiftNodeSnapshot] {
-    let session = try NativeSwiftDocumentSession.open(data: document(stack).encodedData())
+  private func stackChildren(_ stack: some RemoteView, displayScale: Double = 1) throws
+    -> [NativeSwiftNodeSnapshot]
+  {
+    let session = try NativeSwiftDocumentSession.open(
+      data: document(stack, displayScale: displayScale).encodedData())
     let root = try #require(children(of: try session.snapshot().root).first)
     return children(of: root)
   }

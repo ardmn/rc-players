@@ -111,26 +111,34 @@
     }
 
     /// SwiftUI's gap between every pair of edges in a column, a square's or a text line's in each
-    /// text style and some fixed sizes, is the one RcCreation writes. RcCreation follows iOS's
-    /// fonts, so on macOS, whose fonts differ, the text cells are known to differ.
+    /// text style and some fixed sizes, is the one RcCreation writes, on displays of every scale.
+    /// RcCreation follows iOS's fonts, so on macOS, whose fonts differ, the text cells are known
+    /// to differ.
     @available(iOS 16, macOS 13, *)
     @Test(arguments: ProbeEdge.all, ProbeEdge.all)
     func automaticSpacingInAColumnIsRcCreationsTextRule(_ upper: ProbeEdge, _ lower: ProbeEdge) {
-      let measured = SpacingProbe.distances(axis: .vertical) {
-        upper.swiftUI
-        lower.swiftUI
-      }
+      for displayScale in Self.displayScales {
+        let measured = SpacingProbe.distances(axis: .vertical, displayScale: displayScale) {
+          upper.swiftUI
+          lower.swiftUI
+        }
 
-      let written = upper.remote(along: .vertical).trailing.distance(
-        to: lower.remote(along: .vertical).leading, along: .vertical)
-      let isText = upper != .square || lower != .square
-      expectText(isText) {
-        #expect(measured.count == 1)
-        #expect(
-          abs(Double(measured.first ?? .nan) - written) <= Self.textGapTolerance,
-          "\(upper) over \(lower): SwiftUI \(measured), RcCreation \(written)")
+        let written = upper.remote(along: .vertical).trailing.distance(
+          to: lower.remote(along: .vertical).leading, along: .vertical,
+          displayScale: displayScale)
+        let isText = upper != .square || lower != .square
+        expectText(isText) {
+          #expect(measured.count == 1)
+          #expect(
+            abs(Double(measured.first ?? .nan) - written) <= Self.textGapTolerance,
+            "\(upper) over \(lower) at \(displayScale)x: SwiftUI \(measured), RcCreation \(written)"
+          )
+        }
       }
     }
+
+    /// The display scales Apple's devices use, in pixels per point.
+    private static let displayScales = [1.0, 2.0, 3.0]
 
     /// Side by side, SwiftUI keeps the standard spacing beside text of any size.
     @available(iOS 16, macOS 13, *)
@@ -237,11 +245,14 @@
     let axis: Axis
     let recording: Recording
 
-    @MainActor static func distances(axis: Axis, @ViewBuilder content: () -> some View) -> [CGFloat]
-    {
+    @MainActor static func distances(
+      axis: Axis, displayScale: CGFloat = 1, @ViewBuilder content: () -> some View
+    ) -> [CGFloat] {
       let recording = Recording()
       let probe = SpacingProbe(axis: axis, recording: recording)
-      _ = ImageRenderer(content: probe.callAsFunction(content)).cgImage
+      let renderer = ImageRenderer(content: probe.callAsFunction(content))
+      renderer.scale = displayScale
+      _ = renderer.cgImage
       return recording.distances
     }
 
