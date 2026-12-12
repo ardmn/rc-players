@@ -80,8 +80,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private static func valueSlotCount(of document: ParsedDocument, seededFloats: [Int: Float])
     -> Int
   {
-    let unseededComponentValueIDs = Set(
-      document.componentValues.lazy.map(\.valueID).filter { seededFloats[$0] == nil })
+    let unseededComponentValueIDs = Set(document.componentValues.map(\.valueID))
+      .subtracting(seededFloats.keys)
     return seededFloats.count + document.resolutionSteps.count + unseededComponentValueIDs.count
       + NativeSwiftSystemVariables.allIDs.count
   }
