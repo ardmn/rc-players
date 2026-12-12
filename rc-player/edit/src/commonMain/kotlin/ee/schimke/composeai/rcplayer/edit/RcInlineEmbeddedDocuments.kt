@@ -116,6 +116,7 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
         mutatedIds += op.id
       }
       is RcValueStringChangeAction -> mutatedIds += op.targetValueId
+      is RcTextInputLayout -> mutatedIds += op.textId
       is RcMapRcDocVariables -> mappingsByDoc.getOrPut(op.docId) { mutableListOf() } += op
       else -> Unit
     }

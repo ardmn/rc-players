@@ -349,6 +349,35 @@ class RcInlineEmbeddedDocumentsTest {
   }
 
   @Test
+  fun leavesChildUninlinedWhenAParentTextInputEditsItsUrl() {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val parent =
+      RcDocument(
+        header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 300, legacyHeight = 100),
+        operations =
+          listOf(
+            RcBinaryData(
+              id = CHILD_BLOB_ID,
+              type = RcBinaryData.TYPE_RC_DOC,
+              flags = 0,
+              data = RcDocumentCodec.encode(childDoc()),
+            ),
+            RcTextData(URL_TEXT_ID, RcDocLayout.EMBEDDED_URL_PREFIX + CHILD_BLOB_ID),
+            RcRootLayout(componentId = 1),
+            RcLayoutContent(componentId = 2),
+            RcTextInputLayout(PARENT_FIELD_ID, -1, URL_TEXT_ID, emptyList()),
+            end,
+            RcDocLayout(componentId = 10, animationId = -1, urlId = URL_TEXT_ID),
+            end,
+            end,
+            end,
+          ),
+      )
+
+    assertEquals(parent.operations, parent.inlineEmbeddedDocuments().operations)
+  }
+
+  @Test
   fun preservesChildRootModifiersWhenInlining() {
     val childWithRootPadding =
       RcDocument(
@@ -607,5 +636,8 @@ class RcInlineEmbeddedDocumentsTest {
     const val FORWARDED_TEXT_ID = 42
     const val MACRO_FIELD_ID = 51
     const val FIELD_PARAMETER_ID = 100
+    const val CHILD_BLOB_ID = 50
+    const val URL_TEXT_ID = 61
+    const val PARENT_FIELD_ID = 12
   }
 }
