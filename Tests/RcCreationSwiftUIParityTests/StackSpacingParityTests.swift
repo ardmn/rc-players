@@ -243,6 +243,42 @@
       try await expectNativeMatchesSwiftUI(fixture)
     }
 
+    /// A hidden `if` of two views under a rounded background leaves one gap and no background.
+    @available(iOS 16, macOS 13, *)
+    @Test func aHiddenConditionUnderARoundedBackgroundLeavesOneGap() async throws {
+      let side = StackSpacingMetrics.side
+      let isShown = false
+      let fixture = ParityFixture(
+        "hiddenIfInRoundedBackground", width: StackSpacingMetrics.fixtureDepth,
+        height: StackSpacingMetrics.fixtureLength,
+        swiftUI: {
+          VStack {
+            ParityColor.red.swiftUI.frame(width: side, height: side)
+            Group {
+              if isShown {
+                ParityColor.green.swiftUI.frame(width: side, height: side)
+                ParityColor.green.swiftUI.frame(width: side, height: side)
+              }
+            }
+            .background(ParityColor.yellow.swiftUI, in: RoundedRectangle(cornerRadius: 2))
+            ParityColor.blue.swiftUI.frame(width: side, height: side)
+          }
+        },
+        remote: {
+          RemoteVStack {
+            ParityColor.red.remote.frame(width: RemoteFloat(side), height: RemoteFloat(side))
+            RemoteIf(RemoteBool(RemoteVariable("shown", default: isShown))) {
+              ParityColor.green.remote.frame(width: RemoteFloat(side), height: RemoteFloat(side))
+              ParityColor.green.remote.frame(width: RemoteFloat(side), height: RemoteFloat(side))
+            }
+            .background(ParityColor.yellow.remote, in: .roundedRectangle(cornerRadius: 2))
+            ParityColor.blue.remote.frame(width: RemoteFloat(side), height: RemoteFloat(side))
+          }
+        })
+
+      try await expectNativeMatchesSwiftUI(fixture)
+    }
+
     /// SwiftUI reads each view's body once per update, however deep it is nested.
     @Test func everyBodyInStacksNestedAHundredDeepIsReadOnce() throws {
       let depth = 100

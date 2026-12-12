@@ -470,7 +470,7 @@ import Testing
         case (false, false): Self.swiftUIStandardSpacing
         }
       }
-    let gaps = try shownMemberPaddings(column)
+    let gaps = try shownMemberGaps(column)
     #expect(isMeasured(gaps, expected), "gaps \(gaps), SwiftUI \(expected)")
   }
 
@@ -496,8 +496,26 @@ import Testing
       case .square: [0, Self.swiftUIBodyTextToSquare, Self.swiftUISquareToBodyText]
       case .nothing: [0, Self.swiftUIBodyTextToBodyText]
       }
-    let gaps = try shownMemberPaddings(column)
+    let gaps = try shownMemberGaps(column)
     #expect(isMeasured(gaps, expected), "gaps \(gaps), SwiftUI \(expected)")
+  }
+
+  /// SwiftUI draws no background around a hidden `if`'s views, and leaves one gap where it sits.
+  @Test(arguments: [false, true])
+  func aRoundedBackgroundAroundAHiddenConditionShowsNothing(isShown: Bool) throws {
+    let column = RemoteVStack {
+      square
+      RemoteIf(RemoteBool(RemoteVariable("shown", default: isShown))) {
+        square
+        square
+      }
+      .background(.red, in: .roundedRectangle(cornerRadius: Self.cornerRadius))
+      square
+    }
+
+    let gaps = try shownMemberGaps(column)
+    let expected: [Float] = Array(repeating: Self.swiftUIStandardSpacing, count: isShown ? 2 : 1)
+    #expect(gaps == [0] + expected, "gaps \(gaps)")
   }
 
   // MARK: Reading the documents
@@ -570,11 +588,16 @@ import Testing
       }
   }
 
-  /// The padding facing the previous member of each member of the document's only column that
-  /// the player shows, in points.
-  private func shownMemberPaddings(_ column: some RemoteView) throws -> [Float] {
-    try stackChildren(column).filter { member in member.visibility == NativeSwiftVisibility.visible
-    }.map(\.padding.top)
+  /// The space in front of each member of the document's only column that the player shows, in
+  /// points: its padding facing the previous member and, after the first, the column's spacing.
+  private func shownMemberGaps(_ column: some RemoteView) throws -> [Float] {
+    let spacing = try stackSpacing(column)
+    let shown = try stackChildren(column).filter { member in
+      member.visibility == NativeSwiftVisibility.visible
+    }
+    return shown.indices.map { index in
+      (index == 0 ? 0 : spacing) + shown[index].padding.top
+    }
   }
 
   /// The children of the document's only stack.

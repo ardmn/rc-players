@@ -140,16 +140,28 @@ private func wrappedPlan(
       wrappedMember(member.with(content: content), by: wrapper, along: axis)
     }
   }
-  // One wrapper around all of the views: each keeps its own condition inside it.
+  // One wrapper around all of the views: each keeps its own condition inside it, and the wrapper
+  // is shown while any of them is, as SwiftUI draws nothing around a hidden `if`.
   let shown = zip(views, inner).map { view, member -> any RemoteView in
     member.visibleIf.map { condition in AnyRemoteView(view).visible(if: condition) }
       ?? view
   }
   return wrapper.wrapping(shown).map { content in
-    wrappedMember(
+    let member = wrappedMember(
       RemoteStackMember(content: content, members: inner, overlap: true), by: wrapper,
       along: axis)
+    return anyShown(inner).map { condition in member.shown(if: condition) } ?? member
   }
+}
+
+/// The condition under which any of `members` is shown, or `nil` when one is always shown.
+private func anyShown(_ members: [RemoteStackMember]) -> RemoteBool? {
+  var conditions: [RemoteBool] = []
+  for member in members {
+    guard let condition = member.visibleIf else { return nil }
+    if !conditions.contains(condition) { conditions.append(condition) }
+  }
+  return conditions.reduce(nil) { any, condition in any.map { $0 || condition } ?? condition }
 }
 
 private func wrappedMember(
