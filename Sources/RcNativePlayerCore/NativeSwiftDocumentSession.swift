@@ -262,6 +262,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard liveState.visibilityTracker.animationsEnabled != enabled else { return }
+
     writeAsHost(.visibilityAnimations(enabled: enabled))
   }
 
@@ -435,10 +436,12 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> [Int: [NativeSwiftDrawCommandSnapshot]] {
     let nodes = document.componentPaintNodes
     guard !shownComponents.isEmpty, !nodes.isEmpty else { return [:] }
+
     stateLock.lock()
     defer { stateLock.unlock() }
 
     guard let accepted = history.frame else { return [:] }
+
     let shownValues = shownComponentValues(shownComponents, of: accepted)
     guard shownValues.contains(where: \.moves) else { return [:] }
 
@@ -460,6 +463,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// @eea249910d72); a repeat of the accepted instant replays its phases.
   private func advanceImpulses(values: [Int: Float], timeSeconds: TimeInterval) {
     guard !document.impulses.isEmpty else { return }
+
     let time = Float(timeSeconds)
     for (index, impulse) in document.impulses.enumerated() {
       let startAt = NativeSwiftFloatExpression.resolve(impulse.startAtWord, values: values)

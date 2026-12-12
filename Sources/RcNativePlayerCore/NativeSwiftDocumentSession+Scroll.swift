@@ -7,6 +7,7 @@ extension NativeSwiftDocumentSession {
     _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
   ) -> [Int: Float] {
     guard !document.scrollsWithExtents.isEmpty else { return [:] }
+
     // A host or action write holds over the layout's value, as AndroidX `overrideFloat` does.
     return NativeSwiftScrollExtents.writes(
       of: document.scrollsWithExtents, measurement: measurement,

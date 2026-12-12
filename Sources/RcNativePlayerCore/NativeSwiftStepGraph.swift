@@ -98,6 +98,7 @@ struct ParsedStepGraph {
     func include(_ step: Int) {
       let isCounter = steps[step].isRunAction && !reads.sharesACycle[step]
       guard !reads.isCyclic[step] || isCounter, !isMember[step] else { return }
+
       isMember[step] = true
       pendingSteps.append(step)
     }

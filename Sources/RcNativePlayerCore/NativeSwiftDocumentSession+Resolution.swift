@@ -203,6 +203,7 @@ extension NativeSwiftDocumentSession {
     let settleWalk = document.settleWalk
     let resolutionSteps = document.resolutionSteps
     guard !settleWalk.steps.isEmpty else { return }
+
     var keptWrites = [ValuesAtID?](repeating: nil, count: settleWalk.slotCount)
     for step in settleWalk.steps {
       for (valueID, slot) in step.restoredReads {
@@ -222,6 +223,7 @@ extension NativeSwiftDocumentSession {
   /// disturb the document; a throw leaves the session as it was.
   func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {
     guard history.freshness.resolvedTime != timeSeconds else { return }
+
     let measuredComponents = history.frame?.measuredComponents ?? [:]
     // The walk changes retained state, so the accepted frame is stale.
     try changingOutsideAFrame {
@@ -359,6 +361,7 @@ extension NativeSwiftDocumentSession {
   ) throws {
     // Nil `frameActions`: a walk that runs no `RUN_ACTION`. Taken, so the run mutates it in place.
     guard var walkActions = frameActions.take() else { return }
+
     defer { frameActions = walkActions }
 
     let firstRunStart = walkActions.startRun(index, writing: actions, in: &liveState.walk)
@@ -392,6 +395,7 @@ extension NativeSwiftDocumentSession {
     _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool
   ) throws {
     guard !liveState.walk.overriddenFloats.contains(expression.id) else { return }
+
     let result = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
     if result.isFinite {
       liveState.walk.setFloat(expression.id, result)

@@ -42,6 +42,7 @@ extension NativeSwiftDocumentSession.WalkState {
   @discardableResult
   mutating func setInteger(_ id: Int, _ value: Int) -> Bool {
     guard tables.integers[id] != value else { return false }
+
     tables.integers[id] = value
     tables.floats[id] = Float(value)
     return true
@@ -104,6 +105,7 @@ extension NativeSwiftDocumentSession.WalkState {
   /// `RcPlayerState.loadSystem`: a float only; a claimed id is left alone.
   mutating func loadSystem(_ id: Int, _ value: Float?) {
     guard !claimedSystemIDs.contains(id) else { return }
+
     tables.floats[id] = value
     tables.integers.removeValue(forKey: id)
   }
