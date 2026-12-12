@@ -368,15 +368,13 @@ extension NativeSwiftDocumentSession {
 
     /// What this state holds at `valueID`.
     func slice(at valueID: Int) -> Slice {
-      Slice(
+      var state = self
+      var records: [Bool] = []
+      state.forEachRecord { records.append($0.contains(valueID)) }
+      return Slice(
         values: ValuesAtID(valueID, in: tables), textOverride: textOverrides[valueID],
         longOverride: longOverrides[valueID], floatArrayOverride: floatArrayOverrides[valueID],
-        records: [
-          textIDsWrittenSinceFrameStart.contains(valueID), overriddenFloats.contains(valueID),
-          overriddenIntegers.contains(valueID), claimedSystemIDs.contains(valueID),
-          writtenFloatIDs.contains(valueID), writtenIntegerAndTextIDs.contains(valueID),
-          hostTextIDs.contains(valueID), hostSetColors.contains(valueID),
-        ])
+        records: records)
     }
 
     /// Puts `slice` back at `valueID`, unset where it was unset.
@@ -393,8 +391,8 @@ extension NativeSwiftDocumentSession {
       }
     }
 
-    /// Each id set a `Slice` records membership of, in `slice(at:)`'s order; a contract test fails
-    /// when a `Set<Int>` field of `WalkState` is missing here or the two orders differ.
+    /// Each id set a `Slice` records membership of, in one order; a contract test fails when a
+    /// `Set<Int>` field of `WalkState` is missing here.
     private mutating func forEachRecord(_ body: (inout Set<Int>) -> Void) {
       body(&textIDsWrittenSinceFrameStart)
       body(&overriddenFloats)
