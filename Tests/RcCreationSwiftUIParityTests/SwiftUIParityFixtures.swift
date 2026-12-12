@@ -264,7 +264,125 @@
           }
         }
       },
+      // Uneven gaps: each is written as the later member's padding on its leading side alone.
+      ParityFixture("vstack-gap-as-one-edge-padding", width: 40, height: 80) {
+        VStack {
+          red.swiftUI.frame(width: 10, height: 10)
+          Spacer().frame(height: Self.fixedSpacerLength)
+          green.swiftUI.frame(width: 10, height: 10)
+          blue.swiftUI.frame(width: 10, height: 10)
+        }
+      } remote: {
+        RemoteVStack {
+          red.remote.frame(width: 10, height: 10)
+          RemoteSpacer(length: RemoteFloat(Self.fixedSpacerLength))
+          green.remote.frame(width: 10, height: 10)
+          blue.remote.frame(width: 10, height: 10)
+        }
+      },
+      ParityFixture("vstack-switch-empty-state", width: 40, height: 80) {
+        VStack {
+          red.swiftUI.frame(width: 10, height: 10)
+          switch Self.selectedState {
+          case .empty: EmptyView()
+          case .square: green.swiftUI.frame(width: 10, height: 10)
+          }
+          blue.swiftUI.frame(width: 10, height: 10)
+        }
+      } remote: {
+        RemoteVStack {
+          red.remote.frame(width: 10, height: 10)
+          RemoteSwitch(RemoteVariable("state", default: Self.selectedState)) { state in
+            switch state {
+            case .empty: AnyRemoteView(EmptyRemoteView())
+            case .square: AnyRemoteView(green.remote.frame(width: 10, height: 10))
+            }
+          }
+          blue.remote.frame(width: 10, height: 10)
+        }
+      },
+      // The gap before the last square depends on whether the hidden one is shown: a padding
+      // expression on a member after a gone one.
+      ParityFixture("vstack-hidden-member-after-fixed-spacer", width: 40, height: 80) {
+        VStack {
+          red.swiftUI.frame(width: 10, height: 10)
+          Spacer().frame(height: Self.fixedSpacerLength)
+          if Self.isConditionalShown { green.swiftUI.frame(width: 10, height: 10) }
+          blue.swiftUI.frame(width: 10, height: 10)
+        }
+      } remote: {
+        RemoteVStack {
+          red.remote.frame(width: 10, height: 10)
+          RemoteSpacer(length: RemoteFloat(Self.fixedSpacerLength))
+          RemoteIf(RemoteBool(RemoteVariable("shown", default: Self.isConditionalShown))) {
+            green.remote.frame(width: 10, height: 10)
+          }
+          blue.remote.frame(width: 10, height: 10)
+        }
+      },
+      // Five play-time members of two edge kinds: each gap is a chain of declared floats.
+      ParityFixture("vstack-five-conditional-members", width: 40, height: 120) {
+        VStack {
+          ForEach(0..<Self.conditionalRun.count, id: \.self) { index in
+            if Self.conditionalRun[index] {
+              if let color = Self.conditionalColors[index] {
+                color.swiftUI.frame(width: 10, height: 10)
+              } else {
+                Spacer().frame(height: Self.fixedSpacerLength)
+              }
+            }
+          }
+        }
+      } remote: {
+        RemoteVStack {
+          RemoteForEach(0..<Self.conditionalRun.count) { index in
+            RemoteIf(RemoteBool(RemoteVariable("run\(index)", default: Self.conditionalRun[index])))
+            {
+              if let color = Self.conditionalColors[index] {
+                AnyRemoteView(color.remote.frame(width: 10, height: 10))
+              } else {
+                AnyRemoteView(RemoteSpacer(length: RemoteFloat(Self.fixedSpacerLength)))
+              }
+            }
+          }
+        }
+      },
+      ParityFixture("vstack-hidden-if-in-rounded-background", width: 40, height: 80) {
+        VStack {
+          red.swiftUI.frame(width: 10, height: 10)
+          Group {
+            if Self.isConditionalShown {
+              green.swiftUI.frame(width: 10, height: 10)
+              green.swiftUI.frame(width: 10, height: 10)
+            }
+          }
+          .background(ParityColor.yellow.swiftUI, in: RoundedRectangle(cornerRadius: 2))
+          blue.swiftUI.frame(width: 10, height: 10)
+        }
+      } remote: {
+        RemoteVStack {
+          red.remote.frame(width: 10, height: 10)
+          RemoteIf(RemoteBool(RemoteVariable("shown", default: Self.isConditionalShown))) {
+            green.remote.frame(width: 10, height: 10)
+            green.remote.frame(width: 10, height: 10)
+          }
+          .background(ParityColor.yellow.remote, in: .roundedRectangle(cornerRadius: 2))
+          blue.remote.frame(width: 10, height: 10)
+        }
+      },
     ]
+
+    /// The state `vstack-switch-empty-state` selects while authoring.
+    private static let selectedState = SwitchedState.empty
+    /// The length of a fixed spacer in the conditional fixtures, in points.
+    private static let fixedSpacerLength: CGFloat = 4
+    /// Whether the conditional fixtures show their play-time member while authoring: hidden, so
+    /// the players lay it out GONE.
+    private static let isConditionalShown = false
+    /// Which members of `vstack-five-conditional-members` are shown, and the colour of each square;
+    /// `nil` is a fixed spacer.
+    private static let conditionalRun = [true, true, false, true, true]
+    private static let conditionalColors: [ParityColor?] = [.red, nil, .green, nil, .blue]
 
     /// The branch `builder-foreach-and-if` takes while authoring.
     private static let showsTrailingSquare = true

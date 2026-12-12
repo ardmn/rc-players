@@ -19,6 +19,9 @@
     static let edgeTolerancePoints: CGFloat = 0.5
     /// How much less of a colour's bounds a renderer may paint than SwiftUI: a pixel's border.
     static let coverageTolerance = 0.05
+    /// Fixtures that write a gap as a member's padding on one edge, which the native players drop
+    /// from the box's size (AndroidX View and CMP keep it); fixed by the native modifier-chain PR (#67).
+    static let oneEdgePaddingFixtures: Set = ["vstack-gap-as-one-edge-padding"]
 
     @available(iOS 16, macOS 13, *)
     @Test(arguments: ParityFixture.stacks)
@@ -34,7 +37,15 @@
       let mismatch = ParityGeometry(rendered, pointWidth: fixture.width).mismatch(
         from: expected, tolerance: Self.edgeTolerancePoints,
         coverageTolerance: Self.coverageTolerance)
-      #expect(mismatch == nil, "\(fixture.name): \(mismatch ?? "")")
+      guard Self.oneEdgePaddingFixtures.contains(fixture.name) else {
+        #expect(mismatch == nil, "\(fixture.name): \(mismatch ?? "")")
+        return
+      }
+      withKnownIssue(
+        "the native players drop a one-edge padding; fixed by the native modifier-chain PR (#67)"
+      ) {
+        #expect(mismatch == nil, "\(fixture.name): \(mismatch ?? "")")
+      }
     }
   }
 
