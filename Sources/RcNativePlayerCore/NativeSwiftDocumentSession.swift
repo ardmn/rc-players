@@ -533,6 +533,11 @@ extension NativeSwiftDocumentSession {
     writeText(textID: textID, text: text ?? document.texts[textID])
   }
 
+  /// A dirty writer supersedes the edit's value while clean writers remain suspended.
+  func retainEditedTextOutput(textID: Int) {
+    textOverrides[textID] = texts[textID]
+  }
+
   /// The variables a layout's scroll measurements change: `NativeSwiftScrollExtents.writes`.
   private func scrollExtentWrites(
     _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
