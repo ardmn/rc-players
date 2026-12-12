@@ -4,14 +4,15 @@
 The fixtures live in Tests/RcCreationSwiftUIParityTests/SwiftUIParityFixtures.swift. Each is authored
 once with RcCreation and once with SwiftUI; its bytes are played unchanged on every lane:
 
-  run        author and capture: macOS `swift test` (bytes, macOS SwiftUI, AppKit), the iOS
-             simulator tests (iOS SwiftUI reference, UIKit), then the AndroidX View and CMP JVM
-             harnesses; then `compare` and `sheet`.
+  run        author and capture into an empty directory: macOS `swift test` (bytes, macOS
+             SwiftUI, AppKit), the iOS simulator tests (iOS SwiftUI reference, UIKit), then the
+             AndroidX View and CMP JVM harnesses; then `compare` and `sheet`.
   compare    measure where each palette colour is painted in every lane and compare it with the
-             reference capture, within the tolerances below. Exit 1 on any mismatch.
+             reference capture, within the tolerances below. Exit 1 on any mismatch, a lane
+             without a capture, or no fixture at all.
   sheet      a contact sheet PNG: one row per fixture, one column per lane.
-  selftest   checks the comparator rejects a missing capture, a translucent copy, stray paint and
-             a renderer error.
+  selftest   checks the comparator rejects a missing capture, a translucent copy, stray paint,
+             a renderer error, a lane with no captures and an input with no fixtures.
 
 Usage:
   scripts/check-swiftui-render-parity.py run [--output DIR] [--simulator UDID]
@@ -55,7 +56,8 @@ COVERAGE_TOLERANCE = 0.05
 REFERENCE_LANE = "apple-swiftui-ios"
 MACOS_REFERENCE_LANE = "apple-swiftui-macos"
 VIEW_LANE, CMP_JVM_LANE = "view", "cmp-jvm"  # lint-ok: this script's lane directory
-LANES = [MACOS_REFERENCE_LANE, "native-uikit", "native-appkit", VIEW_LANE, CMP_JVM_LANE]
+UIKIT_LANE, APPKIT_LANE = "native-uikit", "native-appkit"
+LANES = [MACOS_REFERENCE_LANE, UIKIT_LANE, APPKIT_LANE, VIEW_LANE, CMP_JVM_LANE]
 # Where the tests write each fixture's bytes and its manifest entry.
 INPUT = "input"
 MANIFEST = "manifest.json"  # lint-ok: the Kotlin harnesses read it; a drift fails the run
@@ -266,6 +268,20 @@ def compare(directory: Path, reference_lane: str, lanes: list[str]) -> dict:
     return results
 
 
+def problems(results: dict, lanes: list[str]) -> list[str]:
+    """Why `results` do not pass: no fixture compared, a lane missing from a fixture's row, or a
+    lane that differs. Empty when every fixture matched on every lane."""
+    if not results:
+        return ["no fixture was compared"]
+    found = []
+    for fixture, row in results.items():
+        for lane in lanes:
+            outcome = row.get(lane, ["not compared"])
+            if outcome != "ok":
+                found.append(f"{fixture} [{lane}]: {'; '.join(outcome)}")
+    return found
+
+
 def report(results: dict, lanes: list[str]) -> str:
     lines = ["| fixture | " + " | ".join(lanes) + " |", "|---" * (len(lanes) + 1) + "|"]
     for fixture, row in results.items():
@@ -321,6 +337,9 @@ def run_step(name: str, command: list[str], env: dict | None = None) -> bool:
 def run(output: Path, simulator: str | None) -> int:
     # Gradle resolves a relative property against the module, not this directory.
     output = output.resolve()
+    if output.exists() and any(output.iterdir()):
+        print(f"{output} holds an earlier run's captures; give an empty directory", file=sys.stderr)
+        return 1
     output.mkdir(parents=True, exist_ok=True)
     native = {NATIVE_ONLY: "1", PARITY_OUTPUT: str(output)}
     ok = run_step(
@@ -354,15 +373,19 @@ def run(output: Path, simulator: str | None) -> int:
         [gradle, ":rc-player-compose:jvmTest", *GRADLE_RERUN_TESTS, "*RcCmpRenderHarness*",
          f"-Prc.cmp.input={inputs}", f"-Prc.cmp.output={output / CMP_JVM_LANE}"],
     )
-    lanes = [lane for lane in LANES if (output / lane).is_dir()]
-    reference = REFERENCE_LANE if (output / REFERENCE_LANE).is_dir() else MACOS_REFERENCE_LANE
-    lanes = [lane for lane in lanes if lane != reference]
+    # Every lane a step ran is expected, so a lane that wrote nothing fails rather than drops out.
+    reference = REFERENCE_LANE if simulator else MACOS_REFERENCE_LANE
+    lanes = [MACOS_REFERENCE_LANE, APPKIT_LANE] if simulator else [APPKIT_LANE]
+    lanes += [UIKIT_LANE] if simulator else []
+    lanes += [VIEW_LANE, CMP_JVM_LANE]
     results = compare(output, reference, lanes)
     (output / "swiftui-parity-results.json").write_text(json.dumps(results, indent=1))
     print(report(results, lanes))
     sheet(output, output / "swiftui-parity-sheet.png", [reference, *lanes])
-    differs = any(outcome != "ok" for row in results.values() for outcome in row.values())
-    return 0 if ok and not differs else 1
+    found = problems(results, lanes)
+    for problem in found:
+        print(problem)
+    return 0 if ok and not found else 1
 
 
 # Self-test ---------------------------------------------------------------------------------------
@@ -388,9 +411,10 @@ def selftest() -> int:
         (root / INPUT).mkdir()
         cases = {matching: square(), "translucent": square(alpha=128), "stray": square(stray=True),
                  "missing": None, renderer_error: None}
-        entries = [{ID: name, WIDTH: side, HEIGHT: side, DENSITY: side / point_width}
-                   for name in cases]
-        (root / INPUT / MANIFEST).write_text(json.dumps(entries))
+        # Each case's sidecar, as the Swift parity tests write it; `compare` builds the manifest.
+        for name in cases:
+            entry = {ID: name, WIDTH: side, HEIGHT: side, DENSITY: side / point_width}
+            (root / INPUT / f"{name}.json").write_text(json.dumps(entry))
         for lane in (REFERENCE_LANE, tested):
             (root / lane).mkdir()
         for name, image in cases.items():
@@ -399,13 +423,23 @@ def selftest() -> int:
                 write_png(capture(root, tested, name), image)
         capture(root, tested, renderer_error, ERROR_SUFFIX).write_text("unknown operation")
         results = compare(root, REFERENCE_LANE, [tested])
+        unplayed_lane = problems(compare(root, REFERENCE_LANE, [tested, "unplayed"]), ["unplayed"])
+        empty = Path(temporary) / "empty"
+        (empty / INPUT).mkdir(parents=True)
+        nothing_compared = problems(compare(empty, REFERENCE_LANE, [tested]), [tested])
     failures = [name for name, row in results.items() if (row[tested] == "ok") != (name == matching)]
+    if set(results) != set(cases):
+        failures.append(f"compared {sorted(results)}, expected {sorted(cases)}")
+    if len(unplayed_lane) != len(cases):
+        failures.append(f"a lane with no captures passed: {unplayed_lane}")
+    if not nothing_compared:
+        failures.append("a run that compared no fixture passed")
     for name, row in results.items():
         print(f"{name}: {row[tested]}")
     if failures:
         print(f"selftest failed: {failures}", file=sys.stderr)
         return 1
-    print("selftest: ok")
+    print(f"selftest: ok ({len(results)} cases)")
     return 0
 
 
@@ -438,11 +472,10 @@ def main() -> int:
     lanes = arguments.lanes or [lane for lane in LANES if (arguments.directory / lane).is_dir()]
     results = compare(arguments.directory, arguments.reference, lanes)
     print(report(results, lanes))
-    for fixture, row in results.items():
-        for lane, outcome in row.items():
-            if outcome != "ok":
-                print(f"{fixture} [{lane}]: {'; '.join(outcome)}")
-    return 0 if all(outcome == "ok" for row in results.values() for outcome in row.values()) else 1
+    found = problems(results, lanes)
+    for problem in found:
+        print(problem)
+    return 1 if found else 0
 
 
 if __name__ == "__main__":  # lint-ok: Python's entry-point idiom
