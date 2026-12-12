@@ -227,9 +227,9 @@ def rounded(bounds: tuple[float, ...]) -> tuple[float, ...]:
 
 
 def manifest(directory: Path) -> list[dict]:
+    # Rebuilt on every call from this run's sidecars, so a fixture removed or renamed since an
+    # earlier run in the same directory is not compared against a stale capture.
     path = directory / INPUT / MANIFEST
-    if path.exists():
-        return json.loads(path.read_text())
     # Sorted so the manifest and every report list the fixtures in one stable order: n log n over
     # a dozen fixtures.
     sidecars = sorted(p for p in (directory / INPUT).glob("*.json") if p.name != MANIFEST)
