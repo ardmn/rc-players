@@ -185,6 +185,25 @@ public struct RemoteIf<Then: RemoteView, Else: RemoteView>: RemoteView {
   }
 }
 
+/// In a stack, each branch's views are members of the stack, shown while their branch is taken,
+/// as SwiftUI's `if` adds or removes them with their gaps; a constant condition keeps one branch.
+extension RemoteIf: RemoteStackMemberPlanning {
+  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
+    -> [RemoteStackMember]
+  {
+    if case .constant(let holds) = condition.int.node {
+      return stackPlan(holds != 0 ? then : otherwise, along: axis, in: environment)
+    }
+    let taken = stackPlan(then, along: axis, in: environment).map { member in
+      member.shown(if: condition)
+    }
+    let otherwise = stackPlan(otherwise, along: axis, in: environment).map { member in
+      member.shown(if: !condition)
+    }
+    return taken + otherwise
+  }
+}
+
 extension RemoteIf where Else == EmptyRemoteView {
   /// A view shown only while `condition` holds.
   public init(_ condition: RemoteBool, @RemoteViewBuilder then: () -> Then) {
