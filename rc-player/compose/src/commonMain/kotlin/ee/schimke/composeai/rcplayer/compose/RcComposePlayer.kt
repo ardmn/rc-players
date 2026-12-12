@@ -223,6 +223,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapTextMeasure
 import ee.schimke.composeai.rcplayer.protocol.RcBorderModifier
+import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcClickArea
 import ee.schimke.composeai.rcplayer.protocol.RcClipRectModifier
 import ee.schimke.composeai.rcplayer.protocol.RcCollapsiblePriorityModifier
@@ -3226,19 +3227,30 @@ internal fun androidXVisibility(value: Int): Int =
 
 /**
  * AndroidX's horizontal cross-axis switch: `BoxLayout`, `FitBoxLayout` and `ColumnLayout` handle
- * START (1), CENTER (2) and END (3), and every other value — 0 for "unset", or anything a newer or
- * odder producer writes — falls to the switch's default, which leaves the child at x = 0. The
- * player resolves those to START rather than refusing the document.
+ * START, CENTER and END, and every other value — 0 for "unset", or anything a newer or odder
+ * producer writes — falls to the switch's default, which leaves the child at x = 0. The player
+ * resolves those to START rather than refusing the document.
  */
-internal fun androidXHorizontalPosition(value: Int): Int = if (value in 1..3) value else 1
+internal fun androidXHorizontalPosition(value: Int): Int =
+  when (value) {
+    RcBoxLayout.START,
+    RcBoxLayout.CENTER,
+    RcBoxLayout.END -> value
+    else -> RcBoxLayout.START
+  }
 
 /**
  * AndroidX's vertical cross-axis switch: `BoxLayout`, `FitBoxLayout`, `RowLayout` and `FlowLayout`
- * handle TOP (4), CENTER (2) and BOTTOM (5); every other value — including 0 and END (3), which is
- * a horizontal constant — falls to the default, y = 0. Resolved to TOP.
+ * handle TOP, CENTER and BOTTOM; every other value — including 0 and the horizontal END — falls to
+ * the default, y = 0. Resolved to TOP.
  */
 internal fun androidXVerticalPosition(value: Int): Int =
-  if (value == 2 || value == 4 || value == 5) value else 4
+  when (value) {
+    RcBoxLayout.TOP,
+    RcBoxLayout.CENTER,
+    RcBoxLayout.BOTTOM -> value
+    else -> RcBoxLayout.TOP
+  }
 
 /**
  * `RowLayout`'s main-axis switch handles START, CENTER, END and the three SPACE_ values; TOP (4),
@@ -3259,14 +3271,14 @@ internal fun boxAlignment(horizontal: Int, vertical: Int): Alignment =
   // `BoxLayout.internalLayoutMeasure` switch defaults leave a child at. See
   // [androidXHorizontalPosition] and [androidXVerticalPosition].
   when (androidXHorizontalPosition(horizontal) to androidXVerticalPosition(vertical)) {
-    1 to 4 -> Alignment.TopStart
-    2 to 4 -> Alignment.TopCenter
-    3 to 4 -> Alignment.TopEnd
-    1 to 2 -> Alignment.CenterStart
-    2 to 2 -> Alignment.Center
-    3 to 2 -> Alignment.CenterEnd
-    1 to 5 -> Alignment.BottomStart
-    2 to 5 -> Alignment.BottomCenter
+    RcBoxLayout.START to RcBoxLayout.TOP -> Alignment.TopStart
+    RcBoxLayout.CENTER to RcBoxLayout.TOP -> Alignment.TopCenter
+    RcBoxLayout.END to RcBoxLayout.TOP -> Alignment.TopEnd
+    RcBoxLayout.START to RcBoxLayout.CENTER -> Alignment.CenterStart
+    RcBoxLayout.CENTER to RcBoxLayout.CENTER -> Alignment.Center
+    RcBoxLayout.END to RcBoxLayout.CENTER -> Alignment.CenterEnd
+    RcBoxLayout.START to RcBoxLayout.BOTTOM -> Alignment.BottomStart
+    RcBoxLayout.CENTER to RcBoxLayout.BOTTOM -> Alignment.BottomCenter
     else -> Alignment.BottomEnd
   }
 
