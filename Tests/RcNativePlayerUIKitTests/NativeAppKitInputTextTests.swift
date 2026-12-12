@@ -181,8 +181,7 @@
     @Test func aDisabledInputInAClickableParentStillOpensItsEditorAndTakesTheClick() throws {
       let columnClickAction = 82
       let host = try AppKitTextInputHost(
-        EditableTextDocument.data(
-          .init(columnClickAction: columnClickAction, fieldIsDisabled: true)))
+        EditableTextDocument.data(.init(columnClickAction: columnClickAction, fieldIsDisabled: true)))
 
       try host.click(host.label(EditableTextDocument.fieldLabelID))
 
