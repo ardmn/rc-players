@@ -625,11 +625,11 @@ import Testing
     let stack =
       axis == .horizontal
       ? AnyRemoteView(RemoteHStack { member }) : AnyRemoteView(RemoteVStack { member })
-    let data = try document(stack).encodedData()
-    let operations = try WireDocument.load(from: Array(data)).operations
+    let encodedStack = try document(stack).encodedData()
+    let operations = try WireDocument.load(from: Array(encodedStack)).operations
     #expect(operations.filter { $0.opCode == .componentVisibilityOperation }.count == 1)
 
-    let session = try NativeSwiftDocumentSession.open(data: data)
+    let session = try NativeSwiftDocumentSession.open(data: encodedStack)
     for (shown, visibility, expected) in [
       (true, RemoteVisibility.visible, NativeSwiftVisibility.visible),
       (true, .invisible, NativeSwiftVisibility.invisible),
@@ -693,14 +693,17 @@ import Testing
       axis == .horizontal
       ? Self.swiftUIStandardSpacing
       : isLeading ? Self.swiftUIBodyTextToSquare : Self.swiftUISquareToBodyText
-    for value: Float in [0, 0.25, 5, 0] {
-      #expect(session.setNamedValue(.float(value), for: padding.name))
+    let subpointInset: Float = 0.25
+    let wholePointInset: Float = 5
+    for insetValue in [0, subpointInset, wholePointInset, -wholePointInset, 0] {
+      #expect(session.setNamedValue(.float(insetValue), for: padding.name))
       let root = try #require(children(of: try session.snapshot().root).first)
       let members = children(of: root)
       let gap =
         root.spacing + (axis == .horizontal ? members[1].padding.left : members[1].padding.top)
-      let expected = value == 0 ? plainGap : paddedGap
-      #expect(isMeasured([gap], [expected]), "inset \(value): expected \(expected), got \(gap)")
+      let expected = insetValue == 0 ? plainGap : paddedGap
+      #expect(
+        isMeasured([gap], [expected]), "inset \(insetValue): expected \(expected), got \(gap)")
     }
   }
 

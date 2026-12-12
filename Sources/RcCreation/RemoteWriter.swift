@@ -323,8 +323,8 @@ package final class RemoteWriter {
     switch node {
     case .constant(let value):
       return intID(try Self.int32(value))
-    case .declared(let id):
-      return id
+    case .declared(let declarationID):
+      return declarationID
     case .variable(let name, let declaration):
       let (value, declared): (Int32, VariableDeclaration)
       switch declaration {
