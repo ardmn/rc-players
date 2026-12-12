@@ -278,6 +278,39 @@ import Testing
     #expect(session.currentValues().floats[Self.counterID] == counterAfterTheFrame)
     #expect(session.takeFrameEffects().isEmpty)
   }
+
+  // MARK: A conformance query at the accepted instant
+
+  /// A conformance query that computes values and keeps them (Amendment (c) refinement); asked at
+  /// a later time, it moves the particles too.
+  enum ValueKeepingQuery: CaseIterable {
+    case probeValues, particleSnapshots
+
+    func run(on session: NativeSwiftDocumentSession, at timeSeconds: TimeInterval) throws {
+      switch self {
+      case .probeValues:
+        _ = try session.probeValues(timeSeconds: timeSeconds, wallClock: acceptedWallClock)
+      case .particleSnapshots: _ = try session.particleSnapshots(timeSeconds: timeSeconds)
+      }
+    }
+  }
+
+  @Test(arguments: ValueKeepingQuery.allCases)
+  func aRequestAfterAQueryThatKeepsValuesIsANewFrameAtTheAcceptedInstant(
+    query: ValueKeepingQuery
+  ) throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: Self.counterSoundHapticAndParticleDocument)
+    _ = try session.snapshot(timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock)
+    let afterTheFrame = AfterARequest(session)
+    try query.run(on: session, at: Self.nextFrameSeconds)
+
+    _ = try session.snapshot(timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock)
+    let afterTheRequest = AfterARequest(session)
+
+    #expect(afterTheRequest.counter == afterTheFrame.counter.map { $0 + 1 })
+    #expect(afterTheRequest.effects == Self.oneFramesEffects)
+  }
 }
 
 extension Writer {
