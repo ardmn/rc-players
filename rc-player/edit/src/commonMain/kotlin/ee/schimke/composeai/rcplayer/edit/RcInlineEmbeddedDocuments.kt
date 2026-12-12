@@ -67,7 +67,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
  * - all [RcMapRcDocVariables] targeting it use `MAP_FORWARD` (reverse, bidirectional and
  *   host-action mappings require runtime cross-document synchronization and are left un-inlined);
  * - the child decodes to a balanced layout document (`RootLayout` -> `LayoutContent`) with no
- *   `RootContentBehavior` or `Theme` sections.
+ *   `RootContentBehavior` or `Theme` sections, and embeds no document through a URL it can change.
  *
  * Any `RcDocLayout` that does not meet these conditions is left untouched.
  */
@@ -198,32 +198,48 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
     index++
   }
 
-  // A URL that can change at play time may reach any inline blob, so every blob stays.
-  if (rebuilt.any { it is RcDocLayout && it.urlId in mutatedIds }) return copy(operations = rebuilt)
-
-  // Drop BinaryData(TYPE_RC_DOC) blobs no longer referenced by any remaining RcDocLayout.
-  val rebuiltTexts = buildMap {
-    for (op in rebuilt) {
-      if (op is RcTextData) put(op.id, op.text)
-    }
-  }
-  val referencedBlobIds = mutableSetOf<Int>()
-  for (op in rebuilt) {
-    if (op is RcDocLayout) {
-      referencedBlobIds += op.urlId
-      val url = rebuiltTexts[op.urlId]
-      if (url != null && url.startsWith(RcDocLayout.EMBEDDED_URL_PREFIX)) {
-        url.substring(RcDocLayout.EMBEDDED_URL_PREFIX.length).trim().toIntOrNull()?.let {
-          referencedBlobIds += it
-        }
-      }
-    }
-  }
+  // Inlined children embed only static URLs, so the parent's changing ids cover every URL left.
+  val reachableBlobIds = embeddedBlobsByUrl(rebuilt, mutatedIds)
+  if (null in reachableBlobIds) return copy(operations = rebuilt)
+  val keptBlobIds = reachableBlobIds.filterNotNull().flatten().toSet()
   val finalOps = rebuilt.filterNot {
-    it is RcBinaryData && it.type == RcBinaryData.TYPE_RC_DOC && it.id !in referencedBlobIds
+    it is RcBinaryData && it.type == RcBinaryData.TYPE_RC_DOC && it.id !in keptBlobIds
   }
   return copy(operations = finalOps)
 }
+
+/**
+ * For each `RcDocLayout` in [operations], the inline blob ids its URL can load, or null when the
+ * URL can change at play time: written ([changingIds]) or derived. AndroidX reloads the child
+ * whenever the URL text changes (RcDocLayout.java:174-175,239 at eea249910d72).
+ */
+private fun embeddedBlobsByUrl(
+  operations: List<RcOperation>,
+  changingIds: Set<Int>,
+): List<Set<Int>?> {
+  val blobIds =
+    operations
+      .filterIsInstance<RcBinaryData>()
+      .filter { it.type == RcBinaryData.TYPE_RC_DOC }
+      .mapTo(HashSet()) { it.id }
+  val texts = operations.filterIsInstance<RcTextData>().associate { it.id to it.text }
+  return operations.filterIsInstance<RcDocLayout>().map { embedding ->
+    val urlId = embedding.urlId
+    when {
+      urlId in changingIds -> null
+      urlId in blobIds -> setOf(urlId)
+      else -> texts[urlId]?.let { url -> setOfNotNull(embeddedBlobId(url)) }
+    }
+  }
+}
+
+/** The blob id an `"rc:embedded/<id>"` URL names, or null for any other URL. */
+private fun embeddedBlobId(url: String): Int? =
+  if (url.startsWith(RcDocLayout.EMBEDDED_URL_PREFIX)) {
+    url.substring(RcDocLayout.EMBEDDED_URL_PREFIX.length).trim().toIntOrNull()
+  } else {
+    null
+  }
 
 private fun resolveStaticChildBytes(
   urlId: Int,
@@ -235,11 +251,8 @@ private fun resolveStaticChildBytes(
     return it.data
   }
   val url = texts[urlId] ?: return null
-  if (url.startsWith(RcDocLayout.EMBEDDED_URL_PREFIX)) {
-    val id = url.substring(RcDocLayout.EMBEDDED_URL_PREFIX.length).trim().toIntOrNull()
-    if (id != null) return binaryDocs[id]?.data
-  }
-  return resolver?.invoke(url)
+  val blobId = embeddedBlobId(url)
+  return if (blobId != null) binaryDocs[blobId]?.data else resolver?.invoke(url)
 }
 
 private fun isInlinableLayoutChild(child: RcDocument): Boolean {
@@ -286,12 +299,13 @@ private fun inlineChild(
 
   // A child action, text editor, or nested mapping can change a forward-mapped value in the
   // child. Keep that write isolated instead of aliasing its slot to the parent's variable.
-  if (mappedChildVarIds.isNotEmpty()) {
-    val writtenChildIds = writtenVariableIds(child)
-    if (mappedChildVarIds.keys.any { (it and INLINE_ID_MASK) in writtenChildIds }) {
-      return null
-    }
-  }
+  val writtenChildIds = writtenVariableIds(child)
+  if (mappedChildVarIds.keys.any { (it and INLINE_ID_MASK) in writtenChildIds }) return null
+
+  // A nested URL the child can change may load any of its blobs, so the child stays embedded.
+  val childChangingIds =
+    writtenChildIds + child.operations.filterIsInstance<RcNamedVariable>().map { it.id }
+  if (null in embeddedBlobsByUrl(child.operations, childChangingIds)) return null
 
   val origTree = operationTree(child.operations) ?: return null
   val origRootNode = origTree.singleOrNull { it.operation is RcRootLayout } ?: return null
@@ -597,7 +611,7 @@ private fun remapChildOperations(
   // Rewrite nested `"rc:embedded/<id>"` text references so they track remapped BinaryData ids.
   return decoded.map { op ->
     if (op is RcTextData && op.text.startsWith(RcDocLayout.EMBEDDED_URL_PREFIX)) {
-      val oldId = op.text.substring(RcDocLayout.EMBEDDED_URL_PREFIX.length).trim().toIntOrNull()
+      val oldId = embeddedBlobId(op.text)
       val newId = if (oldId != null) mapping[oldId] else null
       if (newId != null && newId != oldId) {
         op.copy(text = "${RcDocLayout.EMBEDDED_URL_PREFIX}$newId")

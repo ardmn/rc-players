@@ -22,12 +22,15 @@ import ee.schimke.composeai.rcplayer.protocol.RcMapRcDocVariables
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerChangeAction
+import ee.schimke.composeai.rcplayer.protocol.RcValueStringChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
@@ -482,6 +485,107 @@ class RcInlineEmbeddedDocumentsTest {
   }
 
   @Test
+  fun leavesAChildUninlinedWhenItsActionRewritesItsNestedUrl() {
+    val parent =
+      parentEmbedding(
+        childRewritingItsNestedUrl(
+          RcValueStringChangeAction(NESTED_URL_TEXT_ID, OTHER_NESTED_URL_TEXT_ID),
+        ),
+      )
+
+    assertEquals(parent.operations, parent.inlineEmbeddedDocuments().operations)
+  }
+
+  @Test
+  fun leavesAChildUninlinedWhenItsTextInputEditsItsNestedUrl() {
+    val field = RcTextInputLayout(CHILD_FIELD_ID, -1, NESTED_URL_TEXT_ID, emptyList())
+    val parent =
+      parentEmbedding(childRewritingItsNestedUrl(field, RcNoArg(RcOpcodes.CONTAINER_END)))
+
+    assertEquals(parent.operations, parent.inlineEmbeddedDocuments().operations)
+  }
+
+  @Test
+  fun keepsEveryInlineBlobADerivedUrlCanReach() {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val leaf = RcDocumentCodec.encode(childDoc())
+    val parent =
+      RcDocument(
+        header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 300, legacyHeight = 100),
+        operations =
+          listOf(
+            RcBinaryData(CHILD_BLOB_ID, RcBinaryData.TYPE_RC_DOC, 0, leaf),
+            RcBinaryData(OTHER_CHILD_BLOB_ID, RcBinaryData.TYPE_RC_DOC, 0, leaf),
+            RcTextData(URL_PREFIX_TEXT_ID, RcDocLayout.EMBEDDED_URL_PREFIX),
+            RcTextData(URL_TEXT_ID, "$CHILD_BLOB_ID"),
+            RcTextMerge(MERGED_URL_TEXT_ID, URL_PREFIX_TEXT_ID, URL_TEXT_ID),
+            RcRootLayout(componentId = 1),
+            RcLayoutContent(componentId = 2),
+            RcDocLayout(componentId = 10, animationId = -1, urlId = MERGED_URL_TEXT_ID),
+            end,
+            RcDocLayout(componentId = 11, animationId = -1, urlId = OTHER_CHILD_BLOB_ID),
+            end,
+            end,
+            end,
+          ),
+      )
+
+    val blobIds =
+      parent.inlineEmbeddedDocuments().operations.filterIsInstance<RcBinaryData>().map { it.id }
+
+    assertEquals(listOf(CHILD_BLOB_ID, OTHER_CHILD_BLOB_ID), blobIds)
+  }
+
+  /**
+   * A child embedding its own blob through the URL text [NESTED_URL_TEXT_ID], beside a second blob
+   * that [writer] can switch that URL to.
+   */
+  private fun childRewritingItsNestedUrl(vararg writer: RcOperation): RcDocument {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val leaf = RcDocumentCodec.encode(childDoc())
+    return RcDocument(
+      header = childDoc().header,
+      operations =
+        listOf(
+          RcBinaryData(NESTED_BLOB_ID, RcBinaryData.TYPE_RC_DOC, 0, leaf),
+          RcBinaryData(OTHER_NESTED_BLOB_ID, RcBinaryData.TYPE_RC_DOC, 0, leaf),
+          RcTextData(NESTED_URL_TEXT_ID, RcDocLayout.EMBEDDED_URL_PREFIX + NESTED_BLOB_ID),
+          RcTextData(
+            OTHER_NESTED_URL_TEXT_ID,
+            RcDocLayout.EMBEDDED_URL_PREFIX + OTHER_NESTED_BLOB_ID,
+          ),
+          RcRootLayout(componentId = 1),
+          RcLayoutContent(componentId = 2),
+        ) +
+          writer +
+          listOf(
+            RcDocLayout(componentId = NESTED_DOC_ID, animationId = -1, urlId = NESTED_URL_TEXT_ID),
+            end,
+            end,
+            end,
+          ),
+    )
+  }
+
+  /** A parent embedding [child] from its inline blob [CHILD_BLOB_ID]. */
+  private fun parentEmbedding(child: RcDocument): RcDocument {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    return RcDocument(
+      header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 300, legacyHeight = 100),
+      operations =
+        listOf(
+          RcBinaryData(CHILD_BLOB_ID, RcBinaryData.TYPE_RC_DOC, 0, RcDocumentCodec.encode(child)),
+          RcRootLayout(componentId = 1),
+          RcLayoutContent(componentId = 2),
+          RcDocLayout(componentId = 10, animationId = -1, urlId = CHILD_BLOB_ID),
+          end,
+          end,
+          end,
+        ),
+    )
+  }
+
+  @Test
   fun preservesChildRootModifiersWhenInlining() {
     val childWithRootPadding =
       RcDocument(
@@ -746,5 +850,12 @@ class RcInlineEmbeddedDocumentsTest {
     const val OTHER_CHILD_BLOB_ID = 82
     const val URL_TEXT_ID = 61
     const val PARENT_FIELD_ID = 12
+    const val URL_PREFIX_TEXT_ID = 62
+    const val MERGED_URL_TEXT_ID = 63
+    const val NESTED_DOC_ID = 20
+    const val NESTED_BLOB_ID = 60
+    const val OTHER_NESTED_BLOB_ID = 64
+    const val NESTED_URL_TEXT_ID = 70
+    const val OTHER_NESTED_URL_TEXT_ID = 71
   }
 }
