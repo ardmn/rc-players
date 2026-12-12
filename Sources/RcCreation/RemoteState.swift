@@ -279,12 +279,12 @@ extension RemoteWriter {
     of owner: inout Owner, activeCase: ActiveCase?, _ body: (UnsafeMutableRawPointer) -> Result
   ) -> Result {
     withUnsafeMutablePointer(to: &owner) { pointer in
-      let value = UnsafeMutableRawPointer(pointer)
-      guard let activeCase else { return body(value) }
-      rc_swift_enum_project_payload(value, metadata(of: Owner.self))
-      defer { rc_swift_enum_inject_tag(value, activeCase.tag, metadata(of: Owner.self)) }
-      guard let boxedPayloadOffset = activeCase.boxedPayloadOffset else { return body(value) }
-      return body(value.load(as: UnsafeMutableRawPointer.self) + boxedPayloadOffset)
+      let ownerBytes = UnsafeMutableRawPointer(pointer)
+      guard let activeCase else { return body(ownerBytes) }
+      rc_swift_enum_project_payload(ownerBytes, metadata(of: Owner.self))
+      defer { rc_swift_enum_inject_tag(ownerBytes, activeCase.tag, metadata(of: Owner.self)) }
+      guard let boxedPayloadOffset = activeCase.boxedPayloadOffset else { return body(ownerBytes) }
+      return body(ownerBytes.load(as: UnsafeMutableRawPointer.self) + boxedPayloadOffset)
     }
   }
 

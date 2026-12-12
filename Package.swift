@@ -183,7 +183,7 @@ if nativeOnly {
       dependencies: ["RcCreation"],  // lint-ok: target names
       path: "Tests/RcCreationReflectionFreeViews",
       swiftSettings: [.unsafeFlags(["-Xfrontend", "-disable-reflection-metadata"])]))
-  targets.first { $0.name == "RcCreationTests" }?.dependencies.append(
+  targets.first { $0.name == "RcCreationTests" }?.dependencies.append(  // lint-ok: target names
     "RcCreationReflectionFreeViews")  // lint-ok: target names
 }
 if coreOnly {
