@@ -390,10 +390,8 @@ struct RemoteSpacedMembers: RemoteStackContent, RemotePrimitive {
   }
 }
 
-/// SwiftUI's automatic distance between two kinds of stack-member edge on iOS, at the default
-/// text size: `LayoutSubview.spacing.distance(to:along:)` on iOS 27.2 for every text style and
-/// fixed sizes 8 to 48 points, and a `VStack`'s frames at display scales 1 to 3
-/// (`SwiftUIMetricsProbeTests` holds it to the running SwiftUI).
+/// SwiftUI's automatic distance between two kinds of stack-member edge on iOS 27.2 at the default
+/// text size and display scales 1 to 3, as `SwiftUIMetricsProbeTests` measures it.
 enum RemoteTextSpacing {
   /// San Francisco's font units per em.
   private static let unitsPerEm = 2048.0

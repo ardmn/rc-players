@@ -110,10 +110,8 @@
       #expect(Double(width - 2 * Self.side) == RemoteLayoutMetrics.spacerMinLength)
     }
 
-    /// SwiftUI's gap between every pair of edges in a column, a square's or a text line's in each
-    /// text style and some fixed sizes, is the one RcCreation writes, on displays of every scale.
-    /// RcCreation follows iOS's fonts, so on macOS, whose fonts differ, the text cells are known
-    /// to differ.
+    /// SwiftUI's column gap between every pair of square and text edges, at every display scale,
+    /// is RcCreation's; macOS's fonts differ from iOS's, so its text cells are known issues.
     @available(iOS 16, macOS 13, *)
     @Test(arguments: ProbeEdge.all, ProbeEdge.all)
     func automaticSpacingInAColumnIsRcCreationsTextRule(_ upper: ProbeEdge, _ lower: ProbeEdge) {
