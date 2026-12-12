@@ -52,7 +52,9 @@
   /// The spacings every axis of the matrix takes: SwiftUI's default, none, a positive one unlike
   /// SwiftUI's, and a negative one.
   enum StackSpacingMatrix {
-    static let spacings: [Double?] = [nil, 0, 6, -4]
+    static let spacings: [Double?] = [nil, 0, 6, negativeSpacing]
+    /// A spacing that overlaps neighbours by less than a square's side.
+    static let negativeSpacing: Double = -4
 
     /// Each pair kind between two squares, on each axis, at each spacing.
     static let pairsBetweenSquares: [ParityStack] = ParityAxis.allCases.flatMap { axis in

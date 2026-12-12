@@ -161,6 +161,47 @@
       try await expectNativeMatchesSwiftUI(stack)
     }
 
+    /// A spacer asks for no spacing along its own stack's axis and the standard spacing across
+    /// it, so a column of only a spacer is spaced beside a square and a row starting with a spacer
+    /// is not.
+    @available(iOS 16, macOS 13, *)
+    @Test(arguments: [
+      ParityStack(
+        axis: .horizontal, spacing: nil,
+        members: [
+          .square(.blue),
+          .stack(ParityStack(axis: .vertical, spacing: nil, members: [.fixedSpacer])),
+        ]),
+      ParityStack(
+        axis: .horizontal, spacing: nil,
+        members: [
+          .square(.blue),
+          .stack(
+            ParityStack(
+              axis: .vertical, spacing: nil,
+              members: [
+                .stack(
+                  ParityStack(
+                    axis: .horizontal, spacing: nil, members: [.fixedSpacer, .square(.red)]))
+              ])),
+        ]),
+    ])
+    func aSpacerIsSpacedAcrossItsStacksAxis(_ stack: ParityStack) async throws {
+      try await expectNativeMatchesSwiftUI(stack)
+    }
+
+    /// A negative spacing beside a member with no length leaves the stack shorter than the next
+    /// member, which keeps its own length.
+    @available(iOS 16, macOS 13, *)
+    @Test func aMemberLongerThanItsNegativelySpacedStackKeepsItsLength() async throws {
+      let noWidth = ParityStack(axis: .vertical, spacing: nil, members: [.fixedSpacer])
+      let stack = ParityStack(
+        axis: .horizontal, spacing: StackSpacingMatrix.negativeSpacing,
+        members: [.stack(noWidth), .square(.yellow)])
+
+      try await expectNativeMatchesSwiftUI(stack)
+    }
+
     /// SwiftUI reads each view's body once per update, however deep it is nested.
     @Test func everyBodyInStacksNestedAHundredDeepIsReadOnce() throws {
       let depth = 100
@@ -323,6 +364,19 @@
       if stacks.contains(where: \.holdsAStackHoldingASpacer) {
         return "a stack holding a spacer is not flexible in its parent stack; tracked separately"
       }
+      if stacks.contains(where: \.spacesASpacerAcrossItsAxisAsNone) {
+        return """
+          a spacer asks for no spacing only along its own stack's axis, but RcCreation gives it \
+          none across that axis too (RemoteStacks.swift:277); tracked separately
+          """
+      }
+      if stacks.contains(where: \.isShorterThanAMember) {
+        return """
+          a negative spacing makes the stack shorter than a member, and the native players \
+          measure each member within the stack's length (NativeLayoutEngine.swift:898-900) where \
+          AndroidX keeps its measured length (RowLayout.java:221-226,435-441); tracked separately
+          """
+      }
       if stacks.contains(where: \.dependsOnOneEdgePadding) {
         return "the native players drop a one-edge padding; fixed by the native modifier-chain PR"
       }
@@ -348,6 +402,46 @@
         guard case .stack(let inner) = member, inner.axis == axis else { return false }
         return inner.members.contains { $0.grows(along: inner.axis) }
       }
+    }
+
+    /// Whether a pair of shown members has a gap under automatic spacing in SwiftUI and not in
+    /// RcCreation, or the reverse, because a spacer's edge decides it across the spacer's axis.
+    private var spacesASpacerAcrossItsAxisAsNone: Bool {
+      guard spacing == nil else { return false }
+
+      let shown = members.compactMap(\.shown)
+      return zip(shown, shown.dropFirst()).contains { earlier, later in
+        let swiftUIGap =
+          !earlier.swiftUIEdgeIsEmpty(along: axis, inStackAlong: axis, last: true)
+          && !later.swiftUIEdgeIsEmpty(along: axis, inStackAlong: axis, last: false)
+        let rcCreationGap =
+          !earlier.rcCreationEdgeIsEmpty(plannedAlong: axis, last: true)
+          && !later.rcCreationEdgeIsEmpty(plannedAlong: axis, last: false)
+        return swiftUIGap != rcCreationGap
+      }
+    }
+
+    /// Whether a negative spacing makes the stack shorter than one of its shown members; `false`
+    /// when a length depends on text or shared room.
+    private var isShorterThanAMember: Bool {
+      guard (spacing ?? 0) < 0, let lengths = memberLengths(along: axis) else { return false }
+
+      return lengths.contains {
+        $0 > lengths.reduce(0, +) + (spacing ?? 0) * Double(lengths.count - 1)
+      }
+    }
+
+    /// The lengths along `axis` of the members this stack lays out, bodies opened; `nil` when one
+    /// depends on text or shared room.
+    func memberLengths(along axis: ParityAxis) -> [Double]? {
+      var lengths: [Double] = []
+      for member in members.compactMap(\.shown) {
+        guard let memberLengths = member.lengths(along: axis, inStackAlong: self.axis) else {
+          return nil
+        }
+        lengths += memberLengths
+      }
+      return lengths
     }
 
     /// Whether a padded square sits in a packed stack, or the stack writes its gaps as its members'
@@ -393,6 +487,73 @@
       switch self {
       case .spacer, .spacerWithoutMinimum, .fixedSpacer: true
       default: false
+      }
+    }
+
+    /// The member as laid out: a condition's shown branch, `nil` when nothing is shown.
+    var shown: StackMember? {
+      guard case .conditional(let condition, let then, let otherwise) = self else { return self }
+
+      return condition.isTrue ? then.shown : otherwise?.shown
+    }
+
+    /// Whether SwiftUI's spacing on the member's first or `last` edge along `axis` is empty, in a
+    /// stack along `stackAxis`: a spacer's only along its own stack's axis.
+    func swiftUIEdgeIsEmpty(along axis: ParityAxis, inStackAlong stackAxis: ParityAxis, last: Bool)
+      -> Bool
+    {
+      switch self {
+      case .spacer, .spacerWithoutMinimum, .fixedSpacer: return stackAxis == axis
+      case .stack(let inner):
+        let shown = inner.members.compactMap(\.shown)
+        let facing =
+          inner.axis == axis ? (last ? shown.last : shown.first).map { [$0] } ?? [] : shown
+        return facing.allSatisfy { member in
+          member.swiftUIEdgeIsEmpty(along: axis, inStackAlong: inner.axis, last: last)
+        }
+      case .conditional:
+        return shown?.swiftUIEdgeIsEmpty(along: axis, inStackAlong: stackAxis, last: last) ?? true
+      default: return false
+      }
+    }
+
+    /// Whether RcCreation's spacing on the member's first or `last` edge is empty when planned
+    /// along `axis`: a spacer's on every axis, and a nested stack's planned along its own axis.
+    func rcCreationEdgeIsEmpty(plannedAlong axis: ParityAxis, last: Bool) -> Bool {
+      switch self {
+      case .spacer, .spacerWithoutMinimum, .fixedSpacer: return true
+      case .stack(let inner):
+        let shown = inner.members.compactMap(\.shown)
+        let facing =
+          inner.axis == axis ? (last ? shown.last : shown.first).map { [$0] } ?? [] : shown
+        return facing.allSatisfy { member in
+          member.rcCreationEdgeIsEmpty(plannedAlong: inner.axis, last: last)
+        }
+      case .conditional: return shown?.rcCreationEdgeIsEmpty(plannedAlong: axis, last: last) ?? true
+      default: return false
+      }
+    }
+
+    /// The lengths along `axis` of what the member lays out in a stack along `stackAxis`, a body's
+    /// two squares apart along the stack; `nil` when one depends on text or shared room.
+    func lengths(along axis: ParityAxis, inStackAlong stackAxis: ParityAxis) -> [Double]? {
+      let side = Double(StackSpacingMetrics.side)
+      switch shown {
+      case nil: return []
+      case .square: return [side]
+      case .paddedSquare: return [side + 2 * Double(StackSpacingMetrics.padding)]
+      case .fixedSpacer:
+        return [stackAxis == axis ? Double(StackSpacingMetrics.fixedSpacerLength) : 0]
+      case .spacer, .spacerWithoutMinimum: return stackAxis == axis ? nil : [0]
+      case .zStack: return [Double(StackSpacingMetrics.zStackUnderSide)]
+      case .customBody, .forEach, .environmentReader:
+        return stackAxis == axis ? [side, side] : [side]
+      case .stack(let inner):
+        guard let lengths = inner.memberLengths(along: axis) else { return nil }
+        guard inner.axis == axis else { return [lengths.max() ?? 0] }
+        guard let spacing = inner.spacing, !inner.growsAlongItsAxis else { return nil }
+        return [lengths.reduce(0, +) + spacing * Double(max(lengths.count - 1, 0))]
+      case .flexible, .text, .conditional: return nil
       }
     }
 
