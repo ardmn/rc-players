@@ -474,6 +474,32 @@ import Testing
     #expect(isMeasured(gaps, expected), "gaps \(gaps), SwiftUI \(expected)")
   }
 
+  /// A play-time switch's states are members of the column, as a SwiftUI `switch` is: text in the
+  /// selected state takes the text gap, and an unselected state leaves none.
+  @Test(arguments: [StackTab.text, .square, .nothing])
+  func aSwitchsSelectedStateIsTheMember(selected: StackTab) throws {
+    let column = RemoteVStack {
+      RemoteText("Above")
+      RemoteSwitch(RemoteVariable("tab", default: selected)) { tab in
+        switch tab {
+        case .text: AnyRemoteView(RemoteText("Below"))
+        case .square: AnyRemoteView(square)
+        case .nothing: AnyRemoteView(EmptyRemoteView())
+        }
+      }
+      RemoteText("Last")
+    }
+
+    let expected: [Float] =
+      switch selected {
+      case .text: [0, Self.swiftUIBodyTextToBodyText, Self.swiftUIBodyTextToBodyText]
+      case .square: [0, Self.swiftUIBodyTextToSquare, Self.swiftUISquareToBodyText]
+      case .nothing: [0, Self.swiftUIBodyTextToBodyText]
+      }
+    let gaps = try shownMemberPaddings(column)
+    #expect(isMeasured(gaps, expected), "gaps \(gaps), SwiftUI \(expected)")
+  }
+
   // MARK: Reading the documents
 
   /// `stack` as a document's only view.
@@ -594,6 +620,9 @@ private struct TwoTextLines: RemoteView {
     RemoteText("Second")
   }
 }
+
+/// The states of a switch in a column test.
+enum StackTab: RemoteStateValue { case text, square, nothing }
 
 /// Whether a reader in a test writes a spacer rather than a square.
 private struct ReadsSpacerKey: RemoteEnvironmentKey {

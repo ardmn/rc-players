@@ -206,6 +206,43 @@
       try await expectNativeMatchesSwiftUI(stack)
     }
 
+    /// A play-time switch whose selected state is empty leaves one gap, as SwiftUI's `switch`.
+    @available(iOS 16, macOS 13, *)
+    @Test(arguments: [SwitchedState.empty, .square])
+    func aSwitchInAStackSpacesAsSwiftUIsSwitch(selected: SwitchedState) async throws {
+      let side = StackSpacingMetrics.side
+      let fixture = ParityFixture(
+        "switch.\(selected)", width: StackSpacingMetrics.fixtureDepth,
+        height: StackSpacingMetrics.fixtureLength,
+        swiftUI: {
+          VStack {
+            ParityColor.red.swiftUI.frame(width: side, height: side)
+            switch selected {
+            case .empty: EmptyView()
+            case .square: ParityColor.green.swiftUI.frame(width: side, height: side)
+            }
+            ParityColor.blue.swiftUI.frame(width: side, height: side)
+          }
+        },
+        remote: {
+          RemoteVStack {
+            ParityColor.red.remote.frame(width: RemoteFloat(side), height: RemoteFloat(side))
+            RemoteSwitch(RemoteVariable("switched", default: selected)) { state in
+              switch state {
+              case .empty: AnyRemoteView(EmptyRemoteView())
+              case .square:
+                AnyRemoteView(
+                  ParityColor.green.remote.frame(
+                    width: RemoteFloat(side), height: RemoteFloat(side)))
+              }
+            }
+            ParityColor.blue.remote.frame(width: RemoteFloat(side), height: RemoteFloat(side))
+          }
+        })
+
+      try await expectNativeMatchesSwiftUI(fixture)
+    }
+
     /// SwiftUI reads each view's body once per update, however deep it is nested.
     @Test func everyBodyInStacksNestedAHundredDeepIsReadOnce() throws {
       let depth = 100
@@ -313,6 +350,20 @@
       withKnownIssue(knownDifference, isIntermittent: knownDifferenceMayNotShow) {
         #expect(mismatch == nil, "\(stack): \(mismatch ?? "")")
       }
+    }
+
+    /// Expects the native player to paint every colour of `fixture` where SwiftUI paints it.
+    @available(iOS 16, macOS 13, *)
+    private func expectNativeMatchesSwiftUI(_ fixture: ParityFixture) async throws {
+      let expected = ParityGeometry(
+        try ParityRendering.swiftUI(fixture), pointWidth: fixture.width)
+      let rendered = ParityGeometry(
+        try await ParityRendering.native(fixture.remote().encodedData(), fixture: fixture),
+        pointWidth: fixture.width)
+
+      let mismatch = rendered.mismatch(
+        from: expected, tolerance: Self.edgeTolerance, coverageTolerance: Self.coverageTolerance)
+      #expect(mismatch == nil, "\(fixture.name): \(mismatch ?? "")")
     }
 
     /// Where SwiftUI paints `view`, laid out in a parity stack's length along `axis`.

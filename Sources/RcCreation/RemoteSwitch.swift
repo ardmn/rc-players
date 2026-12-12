@@ -77,13 +77,16 @@ extension RemoteAction {
 /// so a state may have several views.
 ///
 /// On the wire this is a `StateLayout` whose index is the state's integer: a `Bool`'s 0 or 1, an
-/// enum case's position, or an `Int` itself.
+/// enum case's position, or an `Int` itself. Directly in a stack, each state's views are instead
+/// members of the stack, shown while their state is selected, as SwiftUI's `switch` lays them out.
 public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
   public typealias Body = Never
 
   let index: RemoteInt
   let alignment: RemoteAlignment
   let states: [Content]
+  /// The condition a `false`/`true` switch selects by, `nil` for any other switch.
+  let condition: RemoteBool?
 
   /// One view for `false` and one for `true`: `if`/`else` over a condition the player evaluates.
   public init(
@@ -93,6 +96,7 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
     index = condition.int
     self.alignment = alignment
     states = [content(false), content(true)]
+    self.condition = condition
   }
 
   public init(
@@ -110,6 +114,7 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
     index = RemoteInt(variable)
     self.alignment = alignment
     states = State.allCases.map(content)
+    condition = nil
   }
 
   /// One view for each integer in `range`: the integer, less the range's start, is the index.
@@ -122,6 +127,7 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
     index = range.lowerBound == 0 ? selection : selection - RemoteInt(range.lowerBound)
     self.alignment = alignment
     states = range.map(content)
+    condition = nil
   }
 
   /// The modifiers go on a box around the `StateLayout`: the CMP player lays a `StateLayout` out
@@ -129,6 +135,31 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.writeInOuterBox(
       alignment: alignment, content: StateLayoutContent(switch: self))
+  }
+}
+
+/// In a stack, each state's views are members of the stack, shown while their state is selected,
+/// as SwiftUI's `if` and `switch` add or remove them with their gaps; a constant index keeps one
+/// state.
+extension RemoteSwitch: RemoteStackMemberPlanning {
+  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
+    -> [RemoteStackMember]
+  {
+    if case .constant(let selected) = index.node {
+      let state = states.indices.contains(Int(selected)) ? Int(selected) : 0
+      return stackPlan(states[state], along: axis, in: environment)
+    }
+    return states.indices.flatMap { state in
+      stackPlan(states[state], along: axis, in: environment).map { member in
+        member.shown(if: isSelected(state))
+      }
+    }
+  }
+
+  /// Whether the player shows `state`: an index outside the states shows the first.
+  private func isSelected(_ state: Int) -> RemoteBool {
+    if let condition { return state == 0 ? !condition : condition }
+    return state == 0 ? index < 1 || index >= RemoteInt(states.count) : index == RemoteInt(state)
   }
 }
 
@@ -182,25 +213,6 @@ public struct RemoteIf<Then: RemoteView, Else: RemoteView>: RemoteView {
     return RemoteSwitch(condition) { holds in
       if holds { view.then } else { view.otherwise }
     }
-  }
-}
-
-/// In a stack, each branch's views are members of the stack, shown while their branch is taken,
-/// as SwiftUI's `if` adds or removes them with their gaps; a constant condition keeps one branch.
-extension RemoteIf: RemoteStackMemberPlanning {
-  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
-    -> [RemoteStackMember]
-  {
-    if case .constant(let holds) = condition.int.node {
-      return stackPlan(holds != 0 ? then : otherwise, along: axis, in: environment)
-    }
-    let taken = stackPlan(then, along: axis, in: environment).map { member in
-      member.shown(if: condition)
-    }
-    let otherwise = stackPlan(otherwise, along: axis, in: environment).map { member in
-      member.shown(if: !condition)
-    }
-    return taken + otherwise
   }
 }
 

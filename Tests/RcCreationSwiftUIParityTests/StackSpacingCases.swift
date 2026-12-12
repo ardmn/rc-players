@@ -65,6 +65,13 @@
     }
   }
 
+  /// The states of a switch in a parity stack.
+  enum SwitchedState: String, RemoteStateValue, CustomStringConvertible {
+    case empty, square
+
+    var description: String { rawValue }
+  }
+
   /// What sits between a text and the coloured background that shows where it is laid out.
   enum ParityTextDecoration: String, Sendable {
     /// The background straight on the text: it keeps the text's spacing.

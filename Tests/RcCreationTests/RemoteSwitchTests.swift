@@ -47,7 +47,6 @@ import Testing
       }
     }
     let session = try open(document)
-    #expect(try stateNode(session).stateIndex == Tab.week.ordinal)
     #expect(try shownTexts(session) == ["Week"])
     #expect(session.setInteger(Tab.day.ordinal, for: tab.name))
     #expect(try shownTexts(session) == ["Day"])
