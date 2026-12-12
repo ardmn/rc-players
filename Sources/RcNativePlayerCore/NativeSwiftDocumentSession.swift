@@ -35,7 +35,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     namedVariableDeclarations = NativeSwiftNamedVariableDeclarations(
       variables: document.namedVariables)
     let (floats, integers) = Self.initialNumericViews(of: document)
-    hostWriteLogLimit = Self.valueSlotCount(of: document, seededFloats: floats.count)
+    hostWriteLogLimit = Self.valueSlotCount(of: document, seededFloats: floats)
     let claimed = Self.systemIDsClaimed(by: document)
     constants = DocumentConstants(
       claimedSystemIDs: claimed,
@@ -68,7 +68,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private static func initialNumericViews(of document: ParsedDocument) -> ([Int: Float], [Int: Int])
   {
     var (floats, integers) = seededNumericViews(of: document)
-    let capacity = valueSlotCount(of: document, seededFloats: floats.count)
+    let capacity = valueSlotCount(of: document, seededFloats: floats)
     floats.reserveCapacity(capacity)
     integers.reserveCapacity(capacity)
     for binding in document.componentValues where floats[binding.valueID] == nil {
@@ -78,10 +78,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return (floats, integers)
   }
 
-  /// How many float slots a frame of `document` fills at most: its seeded values, one per step,
-  /// its component values and the system variables.
-  private static func valueSlotCount(of document: ParsedDocument, seededFloats: Int) -> Int {
-    seededFloats + document.resolutionSteps.count + document.componentValues.count
+  /// How many distinct float slots a frame of `document` fills at most: `seededFloats`, one per
+  /// step, the component values not seeded and the system variables.
+  private static func valueSlotCount(of document: ParsedDocument, seededFloats: [Int: Float])
+    -> Int
+  {
+    let unseededComponentValueIDs = Set(
+      document.componentValues.lazy.map(\.valueID).filter { seededFloats[$0] == nil })
+    return seededFloats.count + document.resolutionSteps.count + unseededComponentValueIDs.count
       + NativeSwiftSystemVariables.allIDs.count
   }
 
