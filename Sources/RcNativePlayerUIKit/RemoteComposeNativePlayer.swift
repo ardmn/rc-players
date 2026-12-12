@@ -1434,7 +1434,11 @@
         // callbacks; a named value it set is carried into a session reopened over the same bytes,
         // which then holds the host's value too.
         if case .success(let update) = result, update.accepted {
-          recordOutcome(.accepted, of: pending, on: presentation)
+          if pending.input.isTextInput {
+            await presentation.engine.restoreTextInput(after: update)
+          } else {
+            recordOutcome(.accepted, of: pending, on: presentation)
+          }
         }
         pending.reply?(.deferred, nil)
         return
@@ -1456,7 +1460,14 @@
         var restoredFloat = false
         if outcome == .failed {
           restoredFloat = await presentation.engine.restoreNamedFloat(after: update)
+        }
+        if outcome != .accepted, pending.input.isTextInput {
+          // A reopen carries named values after the pump finishes, so undo unadmitted edits here.
           await presentation.engine.restoreTextInput(after: update)
+          if generation != self.generation {
+            pending.reply?(.deferred, nil)
+            return
+          }
         }
         recordOutcome(outcome, of: pending, on: presentation, restoredFloat: restoredFloat)
         if outcome == .accepted {
@@ -1598,7 +1609,7 @@
           try model.validateExecution(events: update.events, editorComponentID: editorID)
         }
         try validate(model)
-        guard generation == self.generation else { return outcome }
+        guard generation == self.generation else { return input.isTextInput ? .declined : outcome }
         // `validate` calls the host's diagnostics handler, which may turn text editing off.
         if isDraftFromBeforeEditingWasTurnedOff(pending) { return .failed }
         // Checked again: the diagnostics handler may also queue input.

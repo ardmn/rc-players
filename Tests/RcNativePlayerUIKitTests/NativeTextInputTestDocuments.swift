@@ -351,14 +351,23 @@ enum TextInputTestDocument {
   }
 
   static let boxBoundToLabelID = 55
+  static let measuredCustomConfig = "test:MeasuredTextInputSibling"
+
+  enum MeasuredCustomSizing {
+    case window
+    case readsDraft
+  }
 
   /// A narrow label widens a sibling box: a short edit exceeds the coordinate limit only after
   /// UIKit measures the label. A report button can still read the live edit state.
-  static func inputWithMeasuredLabelWidth() -> Data {
+  static func inputWithMeasuredLabelWidth(customSizing: MeasuredCustomSizing? = nil) -> Data {
     let measuredWidthID = 56
     let computedWidthID = 57
     let fontSizeID = 58
-    let totalWidth: Float = 250
+    let customComponentID = 59
+    let customConfigID = 60
+    let measuredCustomWidthID = 61
+    let totalWidth: Float = customSizing == nil ? 250 : 310
     let labelWidthFactor: Float = 2
     let boxHeight: Float = 10
     let wire = NativeTestWire()
@@ -369,10 +378,21 @@ enum TextInputTestDocument {
       .int(labelComponentID).int(measuredWidthID)
     let multiply = NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.mul)
     let subtract = NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.sub)
-    let width = [
+    var width = [
       totalWidth.bitPattern, UInt32(truncatingIfNeeded: NativeTestWire.reference(measuredWidthID)),
       labelWidthFactor.bitPattern, multiply, subtract,
     ]
+    if customSizing != nil {
+      wire.named(inputTextID, NativeTestWire.NamedType.string, messageName)
+      wire.string(id: customConfigID, measuredCustomConfig)
+      wire.u8(NativeSwiftWireOpcode.componentValue).int(NativeSwiftComponentValueType.width)
+        .int(customComponentID).int(measuredCustomWidthID)
+      let maximum = NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.max)
+      width += [
+        UInt32(truncatingIfNeeded: NativeTestWire.reference(measuredCustomWidthID)), subtract,
+        Float.zero.bitPattern, maximum,
+      ]
+    }
     wire.u8(NativeSwiftWireOpcode.animatedFloat).int(computedWidthID).int(width.count)
     for operand in width { wire.int(Int(Int32(bitPattern: operand))) }
     wire.beginRoot()
@@ -382,6 +402,18 @@ enum TextInputTestDocument {
     wire.coreText(id: labelComponentID, reading: inputTextID, fontSizeVariable: fontSizeID)
     wire.end()
     wire.text(id: mirrorComponentID, reading: inputTextID)
+    if let customSizing {
+      let propertyCount = customSizing == .readsDraft ? 1 : 0
+      wire.u8(NativeSwiftWireOpcode.layoutCustom).int(customComponentID).int(0)
+        .int(customConfigID).int(propertyCount)
+      if propertyCount == 1 {
+        wire.u16(1).u16(NativeSwiftCustomPropertyType.stringProperty).int(inputTextID)
+      }
+      wire.u8(NativeSwiftWireOpcode.modifierWidth).int(NativeSwiftDimensionType.wrap).float(0)
+      wire.u8(NativeSwiftWireOpcode.modifierHeight).int(NativeSwiftDimensionType.exact)
+        .float(boxHeight)
+      wire.end()
+    }
     wire.beginBox(id: boxBoundToLabelID)
     wire.u8(NativeSwiftWireOpcode.modifierWidth).int(NativeSwiftDimensionType.exact)
       .int(NativeTestWire.reference(computedWidthID))

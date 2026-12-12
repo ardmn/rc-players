@@ -759,10 +759,12 @@
     /// done) and the mounted document view.
     func openEditable(
       data: Data, limits: RemoteComposeNativeExecutionLimits = .init(),
+      customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
       onError: @escaping (RemoteComposeNativePlayerError) -> Void = { _ in }
     ) async throws -> (RemoteComposeNativePlayerView, UIWindow, NativeDocumentView) {
       let view = RemoteComposeNativePlayerView(
-        data: data, executionLimits: limits, resourceResolver: nil, onError: onError)
+        data: data, executionLimits: limits, customComponents: customComponents,
+        resourceResolver: nil, onError: onError)
       view.allowsDocumentTextEditing = true
       let window = UIWindow(frame: documentBounds)
       let controller = UIViewController()

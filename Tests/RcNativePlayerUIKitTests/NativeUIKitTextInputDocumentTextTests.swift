@@ -168,6 +168,40 @@
       #expect(box.node.widthValue < shownWidth)
     }
 
+    @Test func aReopenFromCustomMeasurementDoesNotCarryTheUnadmittedDraft() async throws {
+      var onMakePreview: (() -> Void)?
+      let registry = RemoteComposeNativeCustomComponentRegistry()
+      registry.register(Document.measuredCustomConfig) { _ in
+        let reopen = onMakePreview
+        onMakePreview = nil
+        reopen?()
+        return UIView()
+      }
+      let (view, window, document) = try await openEditable(
+        data: Document.inputWithMeasuredLabelWidth(customSizing: .readsDraft),
+        customComponents: registry)
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let acceptedText = "admitted text"
+      type(acceptedText, into: editor)
+      try await waitUntil("the earlier draft is admitted") { !view.hasOutstandingInput }
+      #expect(try mirror(in: mountedDocument(in: view)).text == acceptedText)
+
+      let reopenedTextBudget = 1_024
+      let reopenedLimits = try RemoteComposeNativeExecutionLimits().copy(
+        maximumTextBytes: reopenedTextBudget)
+      let framesBeforeEdit = view.installedFrameCount
+      onMakePreview = { view.configureExecutionLimits(reopenedLimits) }
+
+      type("speculative draft", into: editor)
+      try await waitUntil("the same bytes reopen during the draft's measurement") {
+        view.executionLimits == reopenedLimits && view.installedFrameCount > framesBeforeEdit
+          && !view.isBusy
+      }
+      let reopenedText = try mirror(in: mountedDocument(in: view)).text
+      #expect(reopenedText == acceptedText)
+    }
+
     /// AndroidX starts editing from the input's own click (`TextInputLayout.onClick`) whatever its
     /// text component shows, so a GONE bound CoreText does not stop the visible input.
     @Test func anInputWhoseBoundLabelIsGoneStillEdits() async throws {
