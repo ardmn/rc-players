@@ -115,11 +115,7 @@
           ]
           .map(Double.init) + node.modifierChain.edges.map(Double.init),
           componentID: node.componentID, field: NativeFrameBudget.layoutField, limits: limits)
-        try budget.recordDecorationLayers(
-          NativeModifierDecorations.Placement(
-            chain: node.modifierChain, hasBackground: node.backgroundARGB != nil, hasBorder: false,
-            inContainer: NativeComponentView.keepsContentInMaskedView(node.modifierChain)),
-          depth: depth, limits: limits)
+        try budget.recordDecorationLayers(node.decorationPlacement, depth: depth, limits: limits)
         if let text = node.text {
           try budget.recordCommand(pathElementCount: 0, strings: [text.value], limits: limits)
           try budget.validateFinite(
@@ -1062,7 +1058,7 @@
           customComponents: customComponents, onGesture: onGesture,
           onCustomReturn: onCustomReturn)
       }
-      contentContainer = Self.keepsContentInMaskedView(node.modifierChain) ? UIView() : nil
+      contentContainer = node.modifierChain.keepsContentInMaskedView ? UIView() : nil
       super.init(frame: .zero)
       semanticElement = makeSemanticElement()
       isOpaque = false
@@ -1183,7 +1179,7 @@
         // Whether the node has an element depends only on its own semantics; the element's kind
         // and label are re-resolved from the displayed views on every update.
         (semanticElement != nil) == (next.semanticDescriptor != nil),
-        (contentContainer != nil) == Self.keepsContentInMaskedView(next.modifierChain),
+        (contentContainer != nil) == next.modifierChain.keepsContentInMaskedView,
         componentChildren.count == next.children.count
       else { return false }
       return zip(componentChildren, next.children).allSatisfy { child, childNode in
@@ -1781,12 +1777,6 @@
 
     private var flattenedLayoutItems: [NativeComponentView] {
       NativeLayoutEngine.flattenedLayoutItems(of: self)
-    }
-
-    /// Whether the content moves into a masked view: a clip follows the background, the one
-    /// decoration this view paints.
-    static func keepsContentInMaskedView(_ chain: NativeSwiftModifierChainGeometry) -> Bool {
-      chain.clipFollowsADecoration(paintsBorder: false)
     }
 
     /// The node's background and clips; a scroll's or marquee's content is larger than its box by

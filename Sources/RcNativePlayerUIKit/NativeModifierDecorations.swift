@@ -21,6 +21,12 @@ struct NativeModifierDecorations {
   /// Points per document unit of padding and clip corner radius.
   var insetScale: CGFloat = 1
 
+  /// Whether this platform's view paints a border: the AppKit one does, the UIKit one not yet.
+  #if canImport(UIKit)
+    static let viewPaintsBorders = false
+  #else
+    static let viewPaintsBorders = true
+  #endif
   /// A zPosition no child's zIndex is below; a tie keeps the decorations first in sublayer order.
   private static let belowEveryChild = -CGFloat.infinity
   /// Keys under which the layer holds its inset decoration sublayers (CALayer stores any key).
@@ -252,11 +258,27 @@ extension NativeSwiftInsets {
   var isZero: Bool { left == 0 && top == 0 && right == 0 && bottom == 0 }
 }
 
+extension NativeSwiftNodeSnapshot {
+  /// The border the view paints: one with a positive width, where the view paints borders.
+  var paintedBorderARGB: UInt32? {
+    NativeModifierDecorations.viewPaintsBorders && borderWidth > 0 ? borderARGB : nil
+  }
+
+  /// Where the view draws this node's decorations and clips, for the frame budget.
+  var decorationPlacement: NativeModifierDecorations.Placement {
+    NativeModifierDecorations.Placement(
+      chain: modifierChain, hasBackground: backgroundARGB != nil,
+      hasBorder: paintedBorderARGB != nil, inContainer: modifierChain.keepsContentInMaskedView)
+  }
+}
+
 extension NativeSwiftModifierChainGeometry {
-  /// Whether a clip follows the background, or the border when `paintsBorder`: a clip cuts only
-  /// what AndroidX paints after it, so the content then needs its own masked container.
-  func clipFollowsADecoration(paintsBorder: Bool) -> Bool {
-    clips.contains { $0.backgroundPrecedes || (paintsBorder && $0.borderPrecedes) }
+  /// Whether the view moves its content into a masked view: a clip follows the background, or a
+  /// border where the view paints one. A clip cuts only what AndroidX paints after it.
+  var keepsContentInMaskedView: Bool {
+    clips.contains {
+      $0.backgroundPrecedes || (NativeModifierDecorations.viewPaintsBorders && $0.borderPrecedes)
+    }
   }
 
   /// Every inset's edges, for the coordinate limit: paddings that cancel out in the sum can still

@@ -2839,7 +2839,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       Self.makeImageView($0.image, draw: $0.draw, alpha: $0.alpha)
     }
     contentContainer =
-      node.keepsContentInMaskedView ? NativeMacFlippedView() : nil
+      node.modifierChain.keepsContentInMaskedView ? NativeMacFlippedView() : nil
     super.init(frame: .zero)
     semanticElement = node.semanticBehavior.map {
       NativeMacSemanticElement(owner: self, kind: $0.descriptor.elementKind)
@@ -2882,7 +2882,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       semanticElement?.kind == next.semanticBehavior?.descriptor.elementKind,
       (canvas != nil) == !Self.canvasCommands(for: next).isEmpty,
       labels.count == Self.labelTexts(for: next).count,
-      (contentContainer != nil) == next.keepsContentInMaskedView
+      (contentContainer != nil) == next.modifierChain.keepsContentInMaskedView
     else { return false }
     let currentImages = Self.imageItems(for: node, images: images)
     let nextImages = Self.imageItems(for: next, images: images)
