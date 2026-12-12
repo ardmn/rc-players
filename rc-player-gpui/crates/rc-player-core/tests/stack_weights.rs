@@ -207,3 +207,22 @@ fn the_stack_children_look_through_one_bare_content_only() {
     assert_eq!(children.len(), 1);
     assert!(!children[0].is_laid_out_in_stack());
 }
+
+#[test]
+fn a_guarded_wrapper_is_opaque_only_to_stack_layout() {
+    let mut guarded = RcNode::new(3, RcNodeKind::Content);
+    guarded.conditional_guard = Some((0, 0, FloatWord::literal(0.0), FloatWord::literal(0.0)));
+    guarded
+        .children
+        .push(box_with(vec![width(dim_type::WEIGHT)]));
+
+    // Rune also uses this traversal when collecting the content of a non-stack container.
+    let mut container = box_with(vec![]);
+    container.children.push(guarded.clone());
+    assert_eq!(container.stack_children().next().unwrap().component_id, 2);
+
+    let mut row = row_holding(box_with(vec![]));
+    row.children = vec![guarded];
+    assert_eq!(row.stack_children().next().unwrap().component_id, 3);
+    assert_eq!(fill_of(&row), FILLS_NOTHING);
+}

@@ -25,7 +25,7 @@ pub(super) fn stack_children(stack: &RcNode) -> Vec<&RcNode> {
         .collect()
 }
 
-fn is_gone(node: &RcNode, snap: &RcFrameSnapshot) -> bool {
+pub(super) fn is_gone(node: &RcNode, snap: &RcFrameSnapshot) -> bool {
     resolve_visibility(node, snap) == visibility::GONE
 }
 
@@ -41,14 +41,6 @@ pub(super) fn weights_sum(stack: &RcNode, horizontal: bool, snap: &RcFrameSnapsh
         |child| is_gone(child, snap),
         |weight| snap.float(weight),
     )
-}
-
-/// A child's positive weight in a Flow. Flow normalizes weights only within the child's line.
-pub(super) fn flow_weight(child: &RcNode, snap: &RcFrameSnapshot) -> Option<f32> {
-    child
-        .weight(true)
-        .map(|weight| snap.float(weight))
-        .filter(|weight| *weight > 0.0 && !is_gone(child, snap))
 }
 
 /// Flow uses the last horizontal minimum to form lines before assigning actual weighted widths.

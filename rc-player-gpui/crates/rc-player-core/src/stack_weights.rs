@@ -69,13 +69,18 @@ impl RcNode {
     }
 
     /// The children of a Row, Column or Flow, in wire order, as the decoder nests them: the bare
-    /// structural `Content` is looked through. A conditional wrapper remains a child so the
-    /// `is_laid_out_in_stack` check can exclude its entire subtree.
+    /// structural `Content` is looked through. In a stack, a conditional wrapper remains a child
+    /// so the `is_laid_out_in_stack` check can exclude its entire subtree. Other containers can
+    /// use this iterator for their regular Content traversal.
     pub fn stack_children(&self) -> impl Iterator<Item = &RcNode> {
-        self.children.iter().flat_map(|child| {
+        let is_stack = matches!(
+            self.kind,
+            RcNodeKind::Row { .. } | RcNodeKind::Column { .. } | RcNodeKind::Flow { .. }
+        );
+        self.children.iter().flat_map(move |child| {
             if matches!(child.kind, RcNodeKind::Content)
                 && child.modifiers.is_empty()
-                && child.conditional_guard.is_none()
+                && (!is_stack || child.conditional_guard.is_none())
             {
                 child.children.iter()
             } else {

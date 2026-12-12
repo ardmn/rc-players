@@ -38,8 +38,8 @@ use rc_player_core::stack_weights::{WeightsFill, effective_stack_gap};
 mod stack_slots;
 
 use stack_slots::{
-    WeightedSlotAxis, fill_weighted_slot, flow_min_width, flow_weight, horizontal_minimum,
-    in_weighted_slot, stack_children, weight_share, weights_fill, weights_sum,
+    WeightedSlotAxis, fill_weighted_slot, flow_min_width, horizontal_minimum, in_weighted_slot,
+    is_gone, stack_children, weight_share, weights_fill, weights_sum,
 };
 
 #[derive(Debug, Default)]
@@ -1228,6 +1228,7 @@ struct RcFlowChild {
     element: AnyElement,
     weight: f32,
     min_width: Pixels,
+    gone: bool,
 }
 
 struct RcFlowElement {
@@ -1268,7 +1269,12 @@ impl Element for RcFlowElement {
                 width: AvailableSpace::MaxContent,
                 height: AvailableSpace::MaxContent,
             };
-            for (k, child) in self.children.iter_mut().enumerate() {
+            for (k, child) in self
+                .children
+                .iter_mut()
+                .filter(|child| !child.gone)
+                .enumerate()
+            {
                 let s = child.element.layout_as_root(avail, window, cx);
                 if k > 0 {
                     total_w += self.gap;
@@ -1323,6 +1329,9 @@ impl Element for RcFlowElement {
         let mut cur_row: Vec<usize> = Vec::new();
         let mut cur_w = px(0.0);
         for (idx, s) in sizes.iter().enumerate() {
+            if list[idx].gone {
+                continue;
+            }
             let width = s.width.max(list[idx].min_width);
             let needed = if cur_row.is_empty() {
                 width
@@ -1403,6 +1412,10 @@ impl Element for RcFlowElement {
             let rh = row_heights[r_idx];
             let mut x_cursor = align_offset(bounds.size.width, rw, self.h_pos);
             for &idx in row {
+                // The skipped GONE markers still publish visibility in wire order.
+                for child in &mut list[placed..idx] {
+                    child.element.prepaint_at(bounds.origin, window, cx);
+                }
                 let s = sizes[idx];
                 let dy = align_offset(rh, s.height, self.v_pos);
                 list[idx].element.prepaint_at(
@@ -1411,9 +1424,12 @@ impl Element for RcFlowElement {
                     cx,
                 );
                 x_cursor += s.width + self.gap;
-                placed += 1;
+                placed = idx + 1;
             }
             y_cursor += rh;
+        }
+        for child in list[placed..].iter_mut().filter(|child| child.gone) {
+            child.element.prepaint_at(bounds.origin, window, cx);
         }
         placed
     }
@@ -2350,7 +2366,11 @@ fn render_node(
             let rendered_children = stack_children(node)
                 .into_iter()
                 .map(|child| {
-                    let weight = flow_weight(child, snap);
+                    let gone = is_gone(child, snap);
+                    let weight = child
+                        .weight(true)
+                        .map(|word| snap.float(word))
+                        .filter(|weight| !gone && *weight > 0.0);
                     let element = render_node(
                         child,
                         snap,
@@ -2368,6 +2388,7 @@ fn render_node(
                         min_width: weight
                             .map(|_| flow_min_width(child, snap))
                             .unwrap_or(px(0.0)),
+                        gone,
                     }
                 })
                 .collect();

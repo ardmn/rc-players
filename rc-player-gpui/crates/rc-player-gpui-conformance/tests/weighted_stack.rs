@@ -330,6 +330,7 @@ fn flow_shares_each_lines_remaining_width_separately() {
         "flow-weight-two-lines",
         "flow-weight-min-within-line",
         "flow-weight-max",
+        "flow-weight-gone",
     ] {
         let pixels = render_at_size(fixture, STACK_LENGTH, 2 * MARK_SIZE);
         for (y, color, span) in [
