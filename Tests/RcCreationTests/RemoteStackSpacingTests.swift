@@ -537,6 +537,20 @@ import Testing
     #expect(!operations.contains { $0.opCode == .animationSpec || $0.opCode == .stateLayout })
   }
 
+  /// A switch over no states adds no member, as a SwiftUI `ForEach` over an empty range, whether
+  /// its index is a constant or read at play time.
+  @Test(arguments: [true, false])
+  func aSwitchWithNoStatesAddsNoMember(constantIndex: Bool) throws {
+    let index = constantIndex ? RemoteInt(0) : RemoteInt(RemoteVariable("index", default: 0))
+    let column = RemoteVStack {
+      square
+      RemoteSwitch(index, in: 0..<0) { _ in square }
+      square
+    }
+
+    #expect(try shownMemberGaps(column) == [0, Self.swiftUIStandardSpacing])
+  }
+
   // MARK: Reading the documents
 
   /// `stack` as a document's only view.

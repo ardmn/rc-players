@@ -146,6 +146,8 @@ extension RemoteSwitch: RemoteStackMemberPlanning {
     -> [RemoteStackMember]
   {
     if case .constant(let selected) = index.node {
+      guard !states.isEmpty else { return [] }
+
       let state = states.indices.contains(Int(selected)) ? Int(selected) : 0
       return stackPlan(states[state], along: axis, in: environment)
     }
