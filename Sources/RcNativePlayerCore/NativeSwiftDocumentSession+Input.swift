@@ -103,9 +103,15 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Runs actions in order, each seeing earlier writes; a value write overrides the document's
-  /// expression at that id (`executeActionsUnchecked`).
+  /// expression at that id (`executeActionsUnchecked`). What the run recomputes besides its
+  /// writes (a text it reads, an animation it eases) makes the accepted frame stale.
   func execute(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
-    synthesized(try run(actions, in: .hostCall))
+    var effects: [FrameEffect] = []
+    try changingOutsideAFrame {
+      effects = try run(actions, in: .hostCall)
+      return .acceptedFrame
+    }
+    return synthesized(effects)
   }
 
   /// `effects` as events, each tone synthesised now; a tone too long for a payload is dropped.

@@ -12,9 +12,10 @@ extension NativeSwiftDocumentSession {
     case acceptedFrameAndResolution
   }
 
-  /// The one way to change what frames read outside a frame (host write, event walk, particle query,
-  /// probe): runs `change` and marks stale what it returns. A throw marks nothing; every `change`
-  /// rolls itself back but an event's walk, which keeps what its steps wrote.
+  /// The one way to change what frames read outside a frame (host write, event walk, gesture,
+  /// particle query, probe): runs `change` and marks stale what it returns. A throw marks nothing;
+  /// every `change` rolls itself back but an event's walk and a gesture's actions, which keep
+  /// what they wrote.
   @discardableResult
   func changingOutsideAFrame(byAHostWrite: Bool = false, _ change: () throws -> Staleness) rethrows
     -> Staleness

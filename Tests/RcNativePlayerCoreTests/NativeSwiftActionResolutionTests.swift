@@ -409,6 +409,29 @@ import Testing
     #expect(session.currentValues().floats[Self.canvasReaderID] == readBeforeTheEvent)
   }
 
+  /// A tap whose actions write nothing leaves a repeat of the accepted instant as the frame left
+  /// it: a text the tap recomputed from a value written later in wire order is the frame's again.
+  @Test func aTapThatWritesNothingLeavesARepeatAsTheFrameLeftIt() throws {
+    let (sentTextID, secondsID, actionNameID) = (60, 61, 62)
+    let acceptedSeconds: TimeInterval = 1
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: actionNameID, "sent")
+      document.textFromFloat(sentTextID, .variable(secondsID))
+      document.floatExpression(secondsID, [.variable(System.animationTime)])
+      document.root { root in
+        root.clickableBox { $0.sendText(sentTextID, asActionNamed: actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    _ = try session.snapshot(timeSeconds: acceptedSeconds)
+    let textsTheFrameLeft = session.currentValues().texts
+
+    _ = try session.click(componentID: Self.clickBoxID, timeSeconds: acceptedSeconds)
+    _ = try session.snapshot(timeSeconds: acceptedSeconds)
+
+    #expect(session.currentValues().texts == textsTheFrameLeft)
+  }
+
   /// A settle walk's `RUN_ACTION` that throws part-way keeps the values its targets held before
   /// it, as the settle walk promises, so the frame's own run of it starts from them.
   @Test func aRunActionThatThrowsPartWayInTheSettleWalkKeepsItsTargets() throws {
