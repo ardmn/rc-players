@@ -54,6 +54,11 @@ struct ParsedStepGraph {
     }
   }
 
+  /// The ids the step at `index` reads: its `inputIDs` and its animation's target ids.
+  func reads(ofStep index: Int) -> [Int] {
+    inputIDs[index] + animationTargetIDs[index, default: []]
+  }
+
   /// `seeds` and the outputs of every step reading an id in the result. O(ids + reads).
   func idsReached(from seeds: Set<Int>) -> Set<Int> {
     Self.closure(of: seeds) { valueID in
@@ -69,21 +74,21 @@ struct ParsedStepGraph {
   {
     var forwardReadIDs: Set<Int> = []
     for index in inputIDs.indices {
-      for valueID in inputIDs[index] + animationTargetIDs[index, default: []]
+      for valueID in reads(ofStep: index)
       where writers[valueID]?.last.map({ $0 >= index }) ?? false {
         forwardReadIDs.insert(valueID)
       }
     }
     guard !forwardReadIDs.isEmpty else { return [] }
 
-    let settleReadIDs = settleWalk.steps.flatMap { inputIDs[$0.index] }
+    let settleReadIDs = settleWalk.steps.flatMap { reads(ofStep: $0.index) }
     return Array(forwardReadIDs.union(settleReadIDs).union(componentValueIDs))
   }
 
   /// The walk settling each forward read a draw or `PaintData` reaches (cycles aside, but a lone
   /// `RUN_ACTION` counter, as in AndroidX); other forward reads keep their lag. O(steps + reads)
   func settleWalk() -> ParsedDependencyOrderWalk {
-    let reads = PassReads(inputIDs: inputIDs, outputIDs: outputIDs)
+    let reads = PassReads(inputIDs: inputIDs.indices.map(reads(ofStep:)), outputIDs: outputIDs)
     var feedsACanvas = steps.map(\.isCanvasRead)
     var pendingFeeders = steps.indices.filter { steps[$0].isCanvasRead }
     while let step = pendingFeeders.popLast() {
