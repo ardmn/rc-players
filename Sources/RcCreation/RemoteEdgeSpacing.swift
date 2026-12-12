@@ -45,6 +45,79 @@ struct RemoteEdgeSpacing: Hashable {
   }
 }
 
+/// What a trailing edge asks of the member after it: enough to space any leading edge from it,
+/// so the last of several members the player may hide is carried as three floats.
+struct RemoteTrailingDistances {
+  /// The distance to a standard leading edge.
+  let toStandard: RemoteFloat
+  /// 1 while the edge holds a standard view, 0 otherwise.
+  let hasStandard: RemoteFloat
+  /// 1 while the edge holds text, 0 otherwise.
+  let hasText: RemoteFloat
+
+  /// No edge: no member shown yet, or a spacer, which asks for no spacing.
+  static let none = RemoteTrailingDistances(toStandard: 0, hasStandard: 0, hasText: 0)
+
+  init(toStandard: RemoteFloat, hasStandard: RemoteFloat, hasText: RemoteFloat) {
+    self.toStandard = toStandard
+    self.hasStandard = hasStandard
+    self.hasText = hasText
+  }
+
+  /// What `edge` asks of the member after it along `axis`.
+  init(_ edge: RemoteEdgeSpacing, along axis: RemoteAxis, displayScale: Double) {
+    let isText = { (kind: RemoteEdgeSpacing.Kind) in
+      if case .text = kind { return true }
+      return false
+    }
+    toStandard = RemoteFloat(
+      edge.distance(to: .standard, along: axis, displayScale: displayScale))
+    hasStandard = edge.kinds.contains(.standard) ? 1 : 0
+    hasText = edge.kinds.contains(where: isText) ? 1 : 0
+  }
+
+  /// The distance from this edge to `leading` along `axis`: the most any of `leading`'s kinds
+  /// asks for, as ``RemoteEdgeSpacing/distance(to:along:displayScale:)``.
+  func distance(to leading: RemoteEdgeSpacing, along axis: RemoteAxis, displayScale: Double)
+    -> RemoteFloat
+  {
+    leading.kinds.reduce(RemoteFloat(0)) { distance, kind in
+      func from(_ trailing: RemoteEdgeSpacing.Kind) -> RemoteFloat {
+        RemoteFloat(
+          RemoteTextSpacing.distance(
+            from: trailing, to: kind, along: axis, displayScale: displayScale))
+      }
+      // The gap above text depends only on whether the view above is text, not on its size.
+      let toKind: RemoteFloat =
+        switch kind {
+        case .standard: toStandard
+        case .text: .max(hasStandard * from(.standard), hasText * from(kind))
+        }
+      return RemoteFloat.max(distance, toKind)
+    }
+  }
+
+  /// This edge while `condition` holds and `other` while it does not, each changed distance
+  /// declared once.
+  func shown(
+    if condition: RemoteBool, else other: RemoteTrailingDistances,
+    declare: (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat
+  ) throws(RemoteEncodingError) -> RemoteTrailingDistances {
+    let shown = RemoteFloat(node: .integerView(condition.int.node))
+    func choose(_ own: RemoteFloat, _ hidden: RemoteFloat) throws(RemoteEncodingError)
+      -> RemoteFloat
+    {
+      guard own.constant == nil || own.constant != hidden.constant else { return own }
+
+      return try declare(hidden + shown * (own - hidden))
+    }
+    return RemoteTrailingDistances(
+      toStandard: try choose(toStandard, other.toStandard),
+      hasStandard: try choose(hasStandard, other.hasStandard),
+      hasText: try choose(hasText, other.hasText))
+  }
+}
+
 /// SwiftUI's automatic distance between two kinds of stack-member edge on iOS 27.2 at the default
 /// text size and display scales 1 to 3, as `SwiftUIMetricsProbeTests` measures it.
 enum RemoteTextSpacing {
@@ -80,6 +153,7 @@ enum RemoteTextSpacing {
     case (.standard, .text(let points, _)): return descender * points + margin(points)
     case (.text(let points, _), .standard):
       return (ascender + descender - capHeight) * points + margin(points)
+    // The line below sets the gap, whatever the size of the text above.
     case (.text, .text(_, let lineLeading)): return max(roundedUpToPixels(lineLeading), 0)
     }
   }

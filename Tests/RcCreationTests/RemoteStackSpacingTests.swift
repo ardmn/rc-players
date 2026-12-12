@@ -35,6 +35,15 @@ import Testing
   /// Any inset that is not zero: SwiftUI's edge rule depends only on whether it is.
   private static let paddingInset: RemoteFloat = 10
 
+  /// A run of conditional members as long as a long feed, past where gaps that each name every
+  /// earlier member outgrow the native player's expression budget.
+  private static let longRunLength = 400
+  /// The floats a conditional member may add: its trailing edge's three distances and its gap.
+  private static let floatsPerConditionalMember = 4
+
+  /// A different font size for each text in the long run, so no two texts share an edge.
+  private static func textSize(_ index: Int) -> Double { 14 + Double(index) / 100 }
+
   private var square: some RemoteView { RemoteColor.red.frame(width: Self.side, height: Self.side) }
 
   @Test func twoViewsTakeTheStandardSpacing() throws {
@@ -574,6 +583,28 @@ import Testing
     let operations = try WireDocument.load(from: document(column).encode()).operations
     #expect(branchMember.visibility == expected)
     #expect(operations.filter { $0.opCode == .componentVisibilityOperation }.count == 1)
+  }
+
+  /// Hundreds of conditional members whose edges all differ still open in the native player:
+  /// each member adds a few floats to the document, not one per member before it.
+  @Test func manyConditionalMembersWithDifferentEdgesOpenInTheNativePlayer() throws {
+    let column = RemoteVStack {
+      RemoteForEach(0..<Self.longRunLength) { index in
+        RemoteIf(RemoteBool(RemoteVariable("shown\(index)", default: true))) {
+          if index.isMultiple(of: 2) {
+            AnyRemoteView(square)
+          } else {
+            AnyRemoteView(RemoteText("Line").font(.system(size: Self.textSize(index))))
+          }
+        }
+      }
+    }
+
+    let data = try document(column).encodedData()
+    let operations = try WireDocument.load(from: [UInt8](data)).operations
+    let floats = operations.filter { $0.opCode == .floatExpression }.count
+    #expect(floats <= Self.longRunLength * Self.floatsPerConditionalMember)
+    #expect(throws: Never.self) { try NativeSwiftDocumentSession.open(data: data) }
   }
 
   // MARK: Reading the documents

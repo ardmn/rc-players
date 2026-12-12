@@ -8,25 +8,30 @@ enum RemoteStackGaps {
   /// Gaps that differ by pair, sit beside a flexible member, or beside shared leftover room.
   case perMember(RemoteMemberGaps)
 
-  /// - Parameter declare: Writes a gap's length as its own float and returns a reference to it,
-  ///   so a gap after a run of conditional members stays a few terms long.
+  /// - Parameter declare: Writes a length as its own float and returns a reference to it, so
+  ///   each gap after members the player may hide stays a few terms long.
   init(
     members: [RemoteStackMember], spacing: Double?, sharesLeftoverRoom: Bool, axis: RemoteAxis,
     displayScale: Double,
-    declare: @escaping (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat
+    declare: (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat
   ) throws(RemoteEncodingError) {
     if let spacing, !spacing.isFinite { throw .nonFiniteValue }
 
-    let isFlexible = members.contains(where: \.isFlexible)
-    var lengths = RemoteGapsFromLastShown(members: members, declare: declare) { earlier, leading in
-      spacing
-        ?? members[earlier].trailing.distance(
-          to: leading, along: axis, displayScale: displayScale)
+    // An explicit spacing separates every pair alike, spacers included.
+    let leading = { (member: RemoteStackMember) in spacing == nil ? member.leading : .standard }
+    let trailing = { (member: RemoteStackMember) in
+      spacing.map { spacing in
+        RemoteTrailingDistances(toStandard: RemoteFloat(spacing), hasStandard: 1, hasText: 0)
+      }
+        ?? RemoteTrailingDistances(member.trailing, along: axis, displayScale: displayScale)
     }
+    let isFlexible = members.contains(where: \.isFlexible)
     let distances = Set(
       members.indices.flatMap { later in
-        lengths.possiblyAdjacent(to: later).map { earlier in
-          lengths.distance(earlier, members[later].leading)
+        Self.possiblyAdjacent(to: later, in: members).map { earlier in
+          spacing
+            ?? members[earlier].trailing.distance(
+              to: members[later].leading, along: axis, displayScale: displayScale)
         }
       })
     // A negative spacing stays one overlap in `spacedBy`: a gap box cannot be negative, and the
@@ -38,74 +43,30 @@ enum RemoteStackGaps {
       return
     }
 
+    // Each gap is the distance from the last member shown before it; none before the first.
+    var lastShown = RemoteTrailingDistances.none
     var gaps: [RemoteFloat] = []
-    for later in members.indices {
-      gaps.append(try lengths.length(after: later - 1, to: members[later].leading))
+    for member in members {
+      gaps.append(
+        lastShown.distance(to: leading(member), along: axis, displayScale: displayScale))
+      let own = trailing(member)
+      lastShown =
+        try member.visibleIf.map { condition throws(RemoteEncodingError) in
+          try own.shown(if: condition, else: lastShown, declare: declare)
+        } ?? own
     }
     self = .perMember(RemoteMemberGaps(lengths: gaps, asBoxes: isFlexible, axis: axis))
-  }
-}
-
-/// The distance from the last member shown up to some point of a stack to a member with a given
-/// leading edge, or 0 when none is shown: `shown ? distance : the same after the member before`.
-/// Each conditional member's length is one float of a few terms that refers to the one before.
-struct RemoteGapsFromLastShown {
-  private struct Key: Hashable {
-    let earlier: Int
-    let leading: RemoteEdgeSpacing
-  }
-
-  let members: [RemoteStackMember]
-  let declare: (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat
-  /// The distance from member `earlier`'s trailing edge to `leading`.
-  let distance: (_ earlier: Int, _ leading: RemoteEdgeSpacing) -> Double
-  private var lengths: [Key: RemoteFloat] = [:]
-
-  init(
-    members: [RemoteStackMember],
-    declare: @escaping (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat,
-    distance: @escaping (_ earlier: Int, _ leading: RemoteEdgeSpacing) -> Double
-  ) {
-    self.members = members
-    self.declare = declare
-    self.distance = distance
   }
 
   /// The members before `later` that can be the last one shown before it: the one before it,
   /// and further back past every member the player may hide.
-  func possiblyAdjacent(to later: Int) -> [Int] {
+  private static func possiblyAdjacent(to later: Int, in members: [RemoteStackMember]) -> [Int] {
     var earlier: [Int] = []
     for index in stride(from: later - 1, through: 0, by: -1) {
       earlier.append(index)
       if members[index].visibleIf == nil { break }
     }
     return earlier
-  }
-
-  /// The distance to `leading` from the last member shown among the members up to `earlier`.
-  mutating func length(after earlier: Int, to leading: RemoteEdgeSpacing)
-    throws(RemoteEncodingError) -> RemoteFloat
-  {
-    guard earlier >= 0 else { return 0 }
-
-    let key = Key(earlier: earlier, leading: leading)
-    if let known = lengths[key] { return known }
-    let lengthIfShown = RemoteFloat(distance(earlier, leading))
-    var length = lengthIfShown
-    if let condition = members[earlier].visibleIf {
-      let lengthIfHidden = try self.length(after: earlier - 1, to: leading)
-      length =
-        lengthIfHidden.constant == lengthIfShown.constant && lengthIfShown.constant != nil
-        ? lengthIfShown
-        : try declare(lengthIfHidden + Self.shown(condition) * (lengthIfShown - lengthIfHidden))
-    }
-    lengths[key] = length
-    return length
-  }
-
-  /// 1 while `condition` holds and 0 while it does not.
-  private static func shown(_ condition: RemoteBool) -> RemoteFloat {
-    RemoteFloat(node: .integerView(condition.int.node))
   }
 }
 
