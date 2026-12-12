@@ -480,8 +480,8 @@ import Testing
   }
 
   /// `quotient = dividend / divisor; divisor = 1 + 1`, a root box `quotient` wide, and, when
-  /// `besideACanvas`, a canvas drawing an unrelated rect: the first wire-order read divides by an
-  /// unwritten 0.
+  /// `besideACanvas`, a canvas drawing an unrelated rect: the load's DATA pass writes the divisor
+  /// before the first frame reads it.
   static func divisionByALaterWrite(besideACanvas: Bool) throws -> NativeSwiftDocumentSession {
     try ResolutionTestDocument.session { document in
       document.floatExpression(
@@ -496,20 +496,17 @@ import Testing
     }
   }
 
-  /// A division by a later write keeps 0 on the first frame and reads the lagged divisor after.
+  /// A division by a later write reads the divisor from the first frame on: the DATA pass at load
+  /// runs for every document (CoreDocument.java:1595-1621@eea249910d72, applyOperations).
   @Test(arguments: [false, true])
-  func aDivisionByALaterWriteKeepsZeroOnTheFirstFrameThenReadsTheLaggedDivisor(
-    besideACanvas: Bool
-  ) throws {
+  func aDivisionByALaterWriteReadsTheDivisorFromTheFirstFrame(besideACanvas: Bool) throws {
     let session = try Self.divisionByALaterWrite(besideACanvas: besideACanvas)
 
     let quotients = try Self.floatPerFrame(
       Self.quotientID, of: session, at: Self.frameTimesSeconds)
 
-    let quotientKeptOnTheFirstFrame = Self.unwrittenFloat
-    let quotientOfTheLaggedDivisor = Self.dividend / 2
-    let laterFrames = Self.frameTimesSeconds.dropFirst().map { _ in quotientOfTheLaggedDivisor }
-    #expect(quotients == [quotientKeptOnTheFirstFrame] + laterFrames)
+    let quotientOfTheDivisor = Self.dividend / 2
+    #expect(quotients == Self.frameTimesSeconds.map { _ in quotientOfTheDivisor })
   }
 
   static let laterCounterID = 52
