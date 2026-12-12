@@ -12,6 +12,14 @@ public data class RcTextInputLayout(
 ) : RcOperation {
   override val opcode: Int = RcOpcodes.LAYOUT_TEXT_INPUT
 
+  /** Where content sits across: AndroidX builds its box with START (TextInputLayout.java:191). */
+  public val horizontalPositioning: Int
+    get() = RcBoxLayout.START
+
+  /** Where content sits down: AndroidX builds its box with TOP (TextInputLayout.java:191). */
+  public val verticalPositioning: Int
+    get() = RcBoxLayout.TOP
+
   /**
    * The last value wins when an attribute occurs more than once. Missing values default to zero.
    */

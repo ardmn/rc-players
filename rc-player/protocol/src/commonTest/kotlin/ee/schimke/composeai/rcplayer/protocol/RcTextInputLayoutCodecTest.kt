@@ -35,6 +35,15 @@ class RcTextInputLayoutCodecTest {
     assertFalse(RcOperationProfiles.ANDROIDX_EMBEDDED_EXPERIMENTAL_ALPHA18.supports(field.opcode))
   }
 
+  /** AndroidX builds the field's box with START and TOP (TextInputLayout.java:191). */
+  @Test
+  fun contentSitsAtTheTopStart() {
+    val field = RcTextInputLayout(FIELD_ID, ANIMATION_ID, BOUND_TEXT_ID, emptyList())
+
+    assertEquals(RcBoxLayout.START, field.horizontalPositioning)
+    assertEquals(RcBoxLayout.TOP, field.verticalPositioning)
+  }
+
   @Test
   fun rejectsUnknownAttributeAtItsTag() {
     val wire =

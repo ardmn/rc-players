@@ -3607,8 +3607,10 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcTextInputLayout : ee
 	public final fun getAnimationId ()I
 	public final fun getAttributes ()Ljava/util/List;
 	public final fun getComponentId ()I
+	public final fun getHorizontalPositioning ()I
 	public fun getOpcode ()I
 	public final fun getTextId ()I
+	public final fun getVerticalPositioning ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
