@@ -47,9 +47,14 @@ protocol RemoteStackMemberPlanning {
 
 /// A wrapper that changes how the view it wraps is spaced in a stack.
 protocol RemoteStackMemberWrapping {
+  var wrapsMembersTogether: Bool { get }
   /// `member`, its content already wrapped, as this wrapper spaces it in a stack along `axis`.
   func stackMember(wrapping member: RemoteStackMember, along axis: RemoteAxis)
     -> RemoteStackMember
+}
+
+extension RemoteStackMemberWrapping {
+  var wrapsMembersTogether: Bool { false }
 }
 
 /// One member of a stack as SwiftUI's stacks see it, read once.
@@ -64,12 +69,23 @@ struct RemoteStackMember {
   let trailing: RemoteMemberEdge
   /// The play-time condition the member is shown under; `nil` when it is always shown.
   let visibleIf: RemoteBool?
+  /// The innermost visibility modifier written on this component, if it sets one.
+  var ownVisibility: RemoteInt? = nil
+
+  /// Whether the player lays out the member. Invisible views still take space.
+  var participates: RemoteBool? {
+    guard let ownVisibility else { return visibleIf }
+    let present = RemoteComponentVisibility.participates(ownVisibility)
+    if present == true { return visibleIf }
+    if present == false { return false }
+    return visibleIf.map { $0 && present } ?? present
+  }
 
   /// `content` with the same spacing and condition as this member.
   func with(content: any RemoteStackContent) -> RemoteStackMember {
     RemoteStackMember(
       content: content, isFlexible: isFlexible, leading: leading, trailing: trailing,
-      visibleIf: visibleIf)
+      visibleIf: visibleIf, ownVisibility: ownVisibility)
   }
 }
 
@@ -78,7 +94,8 @@ extension RemoteStackMember {
   func shown(if condition: RemoteBool) -> RemoteStackMember {
     RemoteStackMember(
       content: content, isFlexible: isFlexible, leading: leading, trailing: trailing,
-      visibleIf: visibleIf.map { shown in shown && condition } ?? condition)
+      visibleIf: visibleIf.map { shown in shown && condition } ?? condition,
+      ownVisibility: ownVisibility)
   }
 
   /// A member spaced as `edge` on both sides.
@@ -95,9 +112,12 @@ extension RemoteStackMember {
     content: any RemoteStackContent, members: [RemoteStackMember], overlap: Bool,
     hidesWithMembers: Bool = false
   ) {
-    let leadingEdges = members.map { RemoteShownEdge(condition: $0.visibleIf, edge: $0.leading) }
-    let trailingEdges = members.reversed().map { member in
-      RemoteShownEdge(condition: member.visibleIf, edge: member.trailing)
+    let participating = members.filter { $0.participates != false }
+    let leadingEdges = participating.map {
+      RemoteShownEdge(condition: $0.participates, edge: $0.leading)
+    }
+    let trailingEdges = participating.reversed().map { member in
+      RemoteShownEdge(condition: member.participates, edge: member.trailing)
     }
     let leading: RemoteMemberEdge =
       overlap ? .joined(leadingEdges, canBeEmpty: !hidesWithMembers) : .first(of: leadingEdges)
@@ -146,7 +166,8 @@ private func wrappedPlan(
   guard views.count == inner.count else { return nil }
 
   let wrapped = wrapper.wrapping(views)
-  guard wrapped.count != inner.count else {
+  let groupsMembers = (wrapper as? any RemoteStackMemberWrapping)?.wrapsMembersTogether ?? false
+  guard groupsMembers || wrapped.count != inner.count else {
     return zip(wrapped, inner).map { content, member in
       wrappedMember(member.with(content: content), by: wrapper, along: axis)
     }
@@ -170,11 +191,18 @@ private func wrappedPlan(
 /// The condition under which any of `members` is shown, or `nil` when one is always shown.
 private func anyShown(_ members: [RemoteStackMember]) -> RemoteBool? {
   var conditions: [RemoteBool] = []
+  var seen: Set<RemoteBool> = []
   for member in members {
-    guard let condition = member.visibleIf else { return nil }
-    if !conditions.contains(condition) { conditions.append(condition) }
+    guard let condition = member.participates else { return nil }
+    if condition != false, seen.insert(condition).inserted { conditions.append(condition) }
   }
-  return conditions.reduce(nil) { any, condition in any.map { $0 || condition } ?? condition }
+  // A balanced disjunction keeps the writer's recursive expression walks shallow.
+  func disjunction(_ terms: ArraySlice<RemoteBool>) -> RemoteBool {
+    if terms.count == 1 { return terms[terms.startIndex] }
+    let middle = terms.startIndex + terms.count / 2
+    return disjunction(terms[..<middle]) || disjunction(terms[middle...])
+  }
+  return conditions.isEmpty ? false : disjunction(conditions[...])
 }
 
 private func wrappedMember(
@@ -258,7 +286,11 @@ struct RemoteSpacedMembers: RemoteStackContent, RemotePrimitive {
       if let gaps, gaps.lengths[index].constant != 0 {
         let gap = gaps.modifier(for: gaps.lengths[index])
         if gaps.asBoxes {
-          try writer.withModifiers(visibility + [gap]) { () throws(RemoteEncodingError) in
+          var gapModifiers = [gap]
+          if let condition = member.participates {
+            gapModifiers.append(.branchCondition(condition))
+          }
+          try writer.withModifiers(gapModifiers) { () throws(RemoteEncodingError) in
             try writer.writeBox()
           }
         } else {

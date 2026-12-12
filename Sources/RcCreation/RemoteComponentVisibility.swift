@@ -29,6 +29,11 @@ enum RemoteComponentVisibility {
     return gone + branch.int * (visibility - gone)
   }
 
+  /// Whether the player lays out a component with this visibility, including an invisible one.
+  static func participates(_ visibility: RemoteInt) -> RemoteBool {
+    visibility != RemoteInt(Int(ComponentVisibility.gone))
+  }
+
   /// The visibility `modifier` gives its component, or `nil` when it gives none.
   static func visibility(of modifier: RemoteModifierElement) -> RemoteInt? {
     switch modifier {

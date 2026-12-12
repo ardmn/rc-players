@@ -25,7 +25,10 @@ struct RemoteEdgeSpacing: Hashable {
   /// SwiftUI's `ViewSpacing.formUnion`: the edge of several views facing the same neighbour.
   static func union(_ edges: [RemoteEdgeSpacing]) -> RemoteEdgeSpacing {
     var kinds: [Kind] = []
-    for kind in edges.flatMap(\.kinds) where !kinds.contains(kind) { kinds.append(kind) }
+    var seen: Set<Kind> = []
+    for edge in edges {
+      for kind in edge.kinds where seen.insert(kind).inserted { kinds.append(kind) }
+    }
     return RemoteEdgeSpacing(kinds: kinds)
   }
 
@@ -42,6 +45,30 @@ struct RemoteEdgeSpacing: Hashable {
       }
     }
     return distances.max() ?? 0
+  }
+}
+
+/// The requests of a fixed leading edge. The gap above any text on the edge is set by the text
+/// below it and whether the trailing edge includes text, a standard view or both.
+struct RemoteLeadingDistances {
+  var hasStandard = false
+  var fromStandardToText = 0.0
+  var fromTextToText = 0.0
+
+  init(_ edge: RemoteEdgeSpacing, along axis: RemoteAxis, displayScale: Double) {
+    for kind in edge.kinds {
+      if kind == .standard {
+        hasStandard = true
+      } else {
+        fromStandardToText = max(
+          fromStandardToText,
+          RemoteTextSpacing.distance(
+            from: .standard, to: kind, along: axis, displayScale: displayScale))
+        fromTextToText = max(
+          fromTextToText,
+          RemoteTextSpacing.distance(from: kind, to: kind, along: axis, displayScale: displayScale))
+      }
+    }
   }
 }
 
@@ -113,7 +140,7 @@ indirect enum RemoteMemberEdge: Sendable {
     case .union(let edges, _):
       var joined = RemoteTrailingDistances.none
       for shownEdge in edges {
-        joined = joined.joined(with: try distances(shownEdge, else: .none))
+        joined = try joined.joined(with: distances(shownEdge, else: .none), declare: declare)
       }
       return joined
     }
@@ -162,20 +189,15 @@ struct RemoteTrailingDistances {
   func distance(to leading: RemoteEdgeSpacing, along axis: RemoteAxis, displayScale: Double)
     -> RemoteFloat
   {
-    leading.kinds.reduce(RemoteFloat(0)) { distance, kind in
-      func from(_ trailing: RemoteEdgeSpacing.Kind) -> RemoteFloat {
-        RemoteFloat(
-          RemoteTextSpacing.distance(
-            from: trailing, to: kind, along: axis, displayScale: displayScale))
-      }
-      // The gap above text depends only on whether the view above is text, not on its size.
-      let toKind: RemoteFloat =
-        switch kind {
-        case .standard: toStandard
-        case .text: .max(hasStandard * from(.standard), hasText * from(kind))
-        }
-      return RemoteFloat.max(distance, toKind)
+    let requests = RemoteLeadingDistances(leading, along: axis, displayScale: displayScale)
+    var distance = requests.hasStandard ? toStandard : 0
+    if requests.fromStandardToText != 0 {
+      distance = .max(distance, hasStandard * RemoteFloat(requests.fromStandardToText))
     }
+    if requests.fromTextToText != 0 {
+      distance = .max(distance, hasText * RemoteFloat(requests.fromTextToText))
+    }
+    return distance
   }
 
   /// The distance from this edge to `leading`, which may change at play time, each choice
@@ -208,17 +230,32 @@ struct RemoteTrailingDistances {
           try shownEdge.condition.map { condition throws(RemoteEncodingError) in
             try Self.choose(own, while: condition, else: 0, declare: declare)
           } ?? own
-        most = .max(most, shown)
+        most = try Self.maximum(most, shown, declare: declare)
       }
       return most
     }
   }
 
   /// This edge beside `other`, as one edge: the most each distance asks for.
-  func joined(with other: RemoteTrailingDistances) -> RemoteTrailingDistances {
+  func joined(
+    with other: RemoteTrailingDistances,
+    declare: (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat
+  ) throws(RemoteEncodingError) -> RemoteTrailingDistances {
     RemoteTrailingDistances(
-      toStandard: .max(toStandard, other.toStandard),
-      hasStandard: .max(hasStandard, other.hasStandard), hasText: .max(hasText, other.hasText))
+      toStandard: try Self.maximum(toStandard, other.toStandard, declare: declare),
+      hasStandard: try Self.maximum(hasStandard, other.hasStandard, declare: declare),
+      hasText: try Self.maximum(hasText, other.hasText, declare: declare))
+  }
+
+  /// Combines nonnegative distances without growing one expression across a whole union.
+  private static func maximum(
+    _ lhs: RemoteFloat, _ rhs: RemoteFloat,
+    declare: (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat
+  ) throws(RemoteEncodingError) -> RemoteFloat {
+    if lhs.constant == 0 { return rhs }
+    if rhs.constant == 0 || lhs == rhs { return lhs }
+    let result = RemoteFloat.max(lhs, rhs)
+    return result.constant == nil ? try declare(result) : result
   }
 
   /// This edge while `condition` holds and `other` while it does not, each changed distance
@@ -240,10 +277,16 @@ struct RemoteTrailingDistances {
     _ shown: RemoteFloat, while condition: RemoteBool, else hidden: RemoteFloat,
     declare: (RemoteFloat) throws(RemoteEncodingError) -> RemoteFloat
   ) throws(RemoteEncodingError) -> RemoteFloat {
-    guard shown.constant == nil || shown.constant != hidden.constant else { return shown }
+    if shown == hidden || condition == true { return shown }
+    if condition == false { return hidden }
 
     let holds = RemoteFloat(node: .integerView(condition.int.node))
-    return try declare(hidden + holds * (shown - hidden))
+    let fallback: RemoteFloat
+    switch hidden.node {
+    case .unary, .binary: fallback = try declare(hidden)
+    default: fallback = hidden
+    }
+    return try declare(fallback + holds * (shown - fallback))
   }
 }
 

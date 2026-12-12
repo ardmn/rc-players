@@ -30,24 +30,18 @@ enum RemoteStackGaps {
       }
       return RemoteTrailingDistances(toStandard: RemoteFloat(spacing), hasStandard: 1, hasText: 0)
     }
-    let isFlexible = members.contains(where: \.isFlexible)
-    let distances = Set(
-      members.indices.flatMap { later in
-        Self.possiblyAdjacent(to: later, in: members).flatMap { earlier in
-          let pairs = members[earlier].trailing.possibleEdges.flatMap { trailing in
-            members[later].leading.possibleEdges.map { leading in (trailing, leading) }
-          }
-          return pairs.map { trailing, leading in
-            spacing ?? trailing.distance(to: leading, along: axis, displayScale: displayScale)
-          }
-        }
-      })
+    let isFlexible = members.contains { $0.isFlexible && $0.participates != false }
+    let common =
+      spacing
+      ?? (isFlexible
+        ? nil
+        : Self.commonGap(
+          in: members, along: axis, displayScale: displayScale))
     // A negative spacing stays one overlap in `spacedBy`: a gap box cannot be negative, and the
     // CMP player clamps negative padding to 0 (`RcComposePlayer.kt:3929`).
     // A distribution that shares the leftover room adds `spacedBy` on top of each share.
-    let spacedByMisplacesGaps = distances.count > 1 || (sharesLeftoverRoom && distances != [0])
-    guard isFlexible || spacedByMisplacesGaps, (spacing ?? 0) >= 0 else {
-      self = .spacedBy(distances.first ?? 0)
+    if let common, common < 0 || (!isFlexible && (!sharesLeftoverRoom || common == 0)) {
+      self = .spacedBy(common)
       return
     }
 
@@ -55,27 +49,72 @@ enum RemoteStackGaps {
     var lastShown = RemoteTrailingDistances.none
     var gaps: [RemoteFloat] = []
     for member in members {
+      let condition = member.participates
+      if condition == false {
+        gaps.append(0)
+        continue
+      }
       gaps.append(
         try lastShown.distance(
           to: leading(member), along: axis, displayScale: displayScale, declare: declare))
       let own = try trailing(member)
       lastShown =
-        try member.visibleIf.map { condition throws(RemoteEncodingError) in
+        try condition.map { condition throws(RemoteEncodingError) in
           try own.shown(if: condition, else: lastShown, declare: declare)
         } ?? own
     }
     self = .perMember(RemoteMemberGaps(lengths: gaps, asBoxes: isFlexible, axis: axis))
   }
 
-  /// The members before `later` that can be the last one shown before it: the one before it,
-  /// and further back past every member the player may hide.
-  private static func possiblyAdjacent(to later: Int, in members: [RemoteStackMember]) -> [Int] {
-    var earlier: [Int] = []
-    for index in stride(from: later - 1, through: 0, by: -1) {
-      earlier.append(index)
-      if members[index].visibleIf == nil { break }
+  /// The common distance of every possible adjacent pair, or `nil` if distances differ. At
+  /// each step the previous member could be any one since the last unconditional member.
+  private static func commonGap(
+    in members: [RemoteStackMember], along axis: RemoteAxis, displayScale: Double
+  ) -> Double? {
+    var previous: [TrailingKinds: (minimum: Double, maximum: Double)] = [:]
+    var common: Double?
+    for member in members {
+      let condition = member.participates
+      if condition == false { continue }
+      if !previous.isEmpty {
+        for edge in member.leading.possibleEdges {
+          let leading = RemoteLeadingDistances(edge, along: axis, displayScale: displayScale)
+          for (kinds, toStandard) in previous {
+            let toText = kinds.distance(toTextIn: leading)
+            let minimalDistance = max(toText, leading.hasStandard ? toStandard.minimum : 0)
+            let maximalDistance = max(toText, leading.hasStandard ? toStandard.maximum : 0)
+            guard minimalDistance == maximalDistance,
+              common == nil || common == minimalDistance
+            else { return nil }
+            common = minimalDistance
+          }
+        }
+      }
+      if condition == nil { previous.removeAll(keepingCapacity: true) }
+      for edge in member.trailing.possibleEdges {
+        let kinds = TrailingKinds(edge)
+        let distance = edge.distance(to: .standard, along: axis, displayScale: displayScale)
+        let range = previous[kinds] ?? (distance, distance)
+        previous[kinds] = (min(distance, range.minimum), max(distance, range.maximum))
+      }
     }
-    return earlier
+    return common ?? 0
+  }
+
+  /// Four possible trailing-edge kinds suffice for a common gap. Within each kind, distances to
+  /// leading text are equal, so only the smallest and largest distances to a standard view matter.
+  private struct TrailingKinds: Hashable {
+    let hasStandard: Bool
+    let hasText: Bool
+
+    init(_ edge: RemoteEdgeSpacing) {
+      hasStandard = edge.kinds.contains(.standard)
+      hasText = edge.kinds.contains { $0 != .standard }
+    }
+
+    func distance(toTextIn leading: RemoteLeadingDistances) -> Double {
+      max(hasStandard ? leading.fromStandardToText : 0, hasText ? leading.fromTextToText : 0)
+    }
   }
 }
 

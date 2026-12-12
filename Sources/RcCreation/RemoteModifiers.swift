@@ -277,6 +277,10 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
   func stackMember(wrapping member: RemoteStackMember, along axis: RemoteAxis)
     -> RemoteStackMember
   {
+    var member = member
+    if member.ownVisibility == nil {
+      member.ownVisibility = RemoteComponentVisibility.visibility(of: modifier)
+    }
     guard case .padding(let insets) = modifier else { return member }
 
     let isHorizontal = axis == .horizontal
@@ -286,8 +290,10 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
       content: member.content, isFlexible: member.isFlexible,
       leading: leadingInset.constant == 0 ? member.leading : .standard,
       trailing: trailingInset.constant == 0 ? member.trailing : .standard,
-      visibleIf: member.visibleIf)
+      visibleIf: member.visibleIf, ownVisibility: member.ownVisibility)
   }
+
+  var wrapsMembersTogether: Bool { roundedBackground != nil }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     // A rounded background is drawn behind its content, which is a child of the background, so
@@ -335,7 +341,7 @@ public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent
   {
     RemoteStackMember(
       content: member.content, isFlexible: true, leading: member.leading,
-      trailing: member.trailing, visibleIf: member.visibleIf)
+      trailing: member.trailing, visibleIf: member.visibleIf, ownVisibility: member.ownVisibility)
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {

@@ -38,6 +38,8 @@ import Testing
   /// A run of conditional members as long as a long feed, past where gaps that each name every
   /// earlier member outgrow the native player's expression budget.
   private static let longRunLength = 400
+  /// Enough conditional edges to exceed one float expression when combined in a nested row.
+  private static let nestedRunLength = 24
   /// The floats a conditional member may add: its trailing edge's three distances and its gap.
   private static let floatsPerConditionalMember = 4
 
@@ -592,6 +594,39 @@ import Testing
     #expect(operations.filter { $0.opCode == .componentVisibilityOperation }.count == 1)
   }
 
+  @Test func aVisibilityVariableChangesSpacingOnlyWhileTheMemberIsGone() throws {
+    let visibility = RemoteVariable("middle", default: RemoteVisibility.visible)
+    let column = RemoteVStack {
+      square
+      RemoteIf(RemoteBool(RemoteVariable("branch", default: true))) {
+        RemoteText("Middle").visibility(visibility)
+      }
+      square
+    }
+    let session = try NativeSwiftDocumentSession.open(data: document(column).encodedData())
+    for state in [RemoteVisibility.visible, .gone, .invisible, .visible] {
+      #expect(session.setNamedValue(.integer(Int(state.wire)), for: visibility.name))
+      let root = try #require(children(of: try session.snapshot().root).first)
+      let members = children(of: root)
+      let expected = state == .gone ? Self.swiftUIStandardSpacing : Self.swiftUIBodyTextToSquare
+      #expect(members[1].visibility == Int(state.wire))
+      #expect(isMeasured([root.spacing + members[2].padding.top], [expected]))
+    }
+  }
+
+  @Test func aGoneMembersGapBoxAlsoLeavesAWeightedColumn() throws {
+    let shown = RemoteBool(RemoteVariable("shown", default: false))
+    let column = RemoteVStack {
+      square.flexWeight(1)
+      RemoteText("Middle").visible(if: shown)
+      square.flexWeight(1)
+    }
+
+    let lengths = try stackChildren(column).filter { $0.visibility != NativeSwiftVisibility.gone }
+      .compactMap { gapBoxLength($0, along: .vertical) }
+    #expect(lengths == [Self.swiftUIStandardSpacing])
+  }
+
   /// A nested column's edge is that of its first or last member the player shows, as SwiftUI
   /// spaces a stack from its shown subviews: a hidden spacer leaves its neighbour's edge.
   @Test(arguments: [(false, false), (true, false), (false, true), (true, true)])
@@ -636,6 +671,31 @@ import Testing
     #expect(isMeasured(spaces, [0, expected]), "spaces \(spaces)")
   }
 
+  @Test(arguments: [(false, false), (false, true), (true, false), (true, true)])
+  func aNestedRowCombinesManyConditionalEdges(squareShown: Bool, rowBelow: Bool) throws {
+    let row = RemoteHStack {
+      RemoteText("Beside")
+      RemoteForEach(0..<Self.nestedRunLength) { index in
+        RemoteIf(RemoteBool(RemoteVariable("square\(index)", default: squareShown && index == 0))) {
+          square
+        }
+      }
+    }
+    let column = RemoteVStack {
+      if rowBelow {
+        RemoteText("Above")
+        row
+      } else {
+        row
+        RemoteText("Below")
+      }
+    }
+
+    let shown = rowBelow ? Self.swiftUIBodyTextToSquare : Self.swiftUISquareToBodyText
+    let expected = squareShown ? shown : Self.swiftUIBodyTextToBodyText
+    #expect(isMeasured(try spaceBefore(column, along: .vertical), [0, expected]))
+  }
+
   /// A nested column whose members are all hidden keeps its place with no spacing of its own, as
   /// SwiftUI's empty stack does: its neighbours touch it.
   @Test func aNestedColumnWithEveryMemberHiddenTouchesItsNeighbours() throws {
@@ -670,6 +730,23 @@ import Testing
     let floats = operations.filter { $0.opCode == .floatExpression }.count
     #expect(floats <= Self.longRunLength * Self.floatsPerConditionalMember)
     #expect(throws: Never.self) { try NativeSwiftDocumentSession.open(data: encoded) }
+  }
+
+  @Test(arguments: [RemoteAxis.horizontal, .vertical])
+  func aLongRunOfConditionalTextKeepsOneCommonGap(axis: RemoteAxis) throws {
+    let text = RemoteForEach(0..<Self.longRunLength) { index in
+      RemoteIf(RemoteBool(RemoteVariable("line\(index)", default: true))) {
+        RemoteText("Line").font(.system(size: Self.textSize(index)))
+      }
+    }
+    let stack =
+      axis == .horizontal
+      ? AnyRemoteView(RemoteHStack { text }) : AnyRemoteView(RemoteVStack { text })
+    let operations = try WireDocument.load(from: document(stack).encode()).operations
+    let expected = axis == .horizontal ? Self.swiftUIStandardSpacing : 0
+
+    #expect(try stackSpacing(stack) == expected)
+    #expect(!operations.contains { $0.opCode == .floatExpression })
   }
 
   // MARK: Reading the documents
