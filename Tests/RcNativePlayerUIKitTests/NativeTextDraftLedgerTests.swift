@@ -45,6 +45,7 @@ import Testing
   @Test func aFrameIsCurrentFromTheOpenUntilADraftIsAcceptedPastIt() {
     let ledger = ledgerShowingDocumentText()
 
+    #expect(!ledger.isCurrent(frameEditNumber: editNumberAtOpen - 1))
     #expect(ledger.isCurrent(frameEditNumber: editNumberAtOpen))
     _ = ledger.queue("draft")
     _ = ledger.record(.accepted, to: "draft", editNumber: editNumberOfTheNextDraft)
