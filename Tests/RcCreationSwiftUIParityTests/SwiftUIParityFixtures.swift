@@ -370,6 +370,23 @@
           blue.remote.frame(width: 10, height: 10)
         }
       },
+      // A view that shows itself inside a hidden branch: the branch's condition holds over it.
+      ParityFixture("vstack-hidden-branch-over-own-visibility", width: 40, height: 80) {
+        VStack {
+          red.swiftUI.frame(width: 10, height: 10)
+          if Self.isConditionalShown { green.swiftUI.frame(width: 10, height: 10) }
+          blue.swiftUI.frame(width: 10, height: 10)
+        }
+      } remote: {
+        RemoteVStack {
+          red.remote.frame(width: 10, height: 10)
+          RemoteIf(RemoteBool(RemoteVariable("shown", default: Self.isConditionalShown))) {
+            green.remote.frame(width: 10, height: 10)
+              .visible(if: RemoteBool(RemoteVariable("ownShown", default: true)))
+          }
+          blue.remote.frame(width: 10, height: 10)
+        }
+      },
     ]
 
     /// The state `vstack-switch-empty-state` selects while authoring.

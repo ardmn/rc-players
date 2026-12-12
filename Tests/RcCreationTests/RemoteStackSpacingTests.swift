@@ -551,6 +551,31 @@ import Testing
     #expect(try shownMemberGaps(column) == [0, Self.swiftUIStandardSpacing])
   }
 
+  /// SwiftUI's `if` removes a hidden branch's view whatever visibility the view gives itself, and
+  /// a shown branch keeps the view's own visibility, in the one visibility the players keep.
+  @Test(arguments: [
+    (false, RemoteVisibility.visible, NativeSwiftVisibility.gone),
+    (false, .invisible, NativeSwiftVisibility.gone),
+    (true, .visible, NativeSwiftVisibility.visible),
+    (true, .invisible, NativeSwiftVisibility.invisible),
+  ])
+  func aBranchsConditionHoldsOverItsViewsOwnVisibility(
+    branchShown: Bool, ownVisibility: RemoteVisibility, expected: Int
+  ) throws {
+    let column = RemoteVStack {
+      square
+      RemoteIf(RemoteBool(RemoteVariable("branch", default: branchShown))) {
+        square.visibility(RemoteVariable("own", default: ownVisibility))
+      }
+      square
+    }
+
+    let branchMember = try stackChildren(column)[1]
+    let operations = try WireDocument.load(from: document(column).encode()).operations
+    #expect(branchMember.visibility == expected)
+    #expect(operations.filter { $0.opCode == .componentVisibilityOperation }.count == 1)
+  }
+
   // MARK: Reading the documents
 
   /// `stack` as a document's only view.

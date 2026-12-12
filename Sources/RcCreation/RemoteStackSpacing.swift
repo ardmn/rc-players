@@ -143,7 +143,7 @@ private func wrappedPlan(
   // One wrapper around all of the views: each keeps its own condition inside it, and the wrapper
   // is shown while any of them is, as SwiftUI draws nothing around a hidden `if`.
   let shown = zip(views, inner).map { view, member -> any RemoteView in
-    member.visibleIf.map { condition in AnyRemoteView(view).visible(if: condition) }
+    member.visibleIf.map { condition in AnyRemoteView(view).inBranch(shownIf: condition) }
       ?? view
   }
   return wrapper.wrapping(shown).map { content in
@@ -239,7 +239,8 @@ struct RemoteSpacedMembers: RemoteStackContent, RemotePrimitive {
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     for (index, member) in members.enumerated() {
       let visibility =
-        member.visibleIf.map { condition in [RemoteModifierElement.visibleIf(condition)] } ?? []
+        member.visibleIf.map { condition in [RemoteModifierElement.branchCondition(condition)] }
+        ?? []
       var modifiers = visibility
       if let gaps, gaps.lengths[index].constant != 0 {
         let gap = gaps.modifier(for: gaps.lengths[index])

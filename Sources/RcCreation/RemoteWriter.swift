@@ -402,14 +402,19 @@ package final class RemoteWriter {
   }
 
   func intID(_ variable: RemoteVariable<RemoteVisibility>) throws(RemoteEncodingError) -> Int32 {
-    try intID(.variable(name: variable.name, declaration: .visibility(variable.defaultValue)))
+    try intID(Self.value(of: variable).node)
+  }
+
+  /// The variable's live visibility.
+  private static func value(of variable: RemoteVariable<RemoteVisibility>) -> RemoteInt {
+    RemoteInt(node: .variable(name: variable.name, declaration: .visibility(variable.defaultValue)))
   }
 
   /// An integer id's long form, as the integer actions take it (`IdEncoding.longIdOffset` + id).
   private static func longID(_ id: Int32) -> Int64 { IdEncoding.longIdOffset + Int64(id) }
 
   /// The visibility a condition gives: `visible` while it holds, `gone` while it does not.
-  private func visibilityID(_ condition: RemoteBool) throws(RemoteEncodingError) -> Int32 {
+  private static func visibility(if condition: RemoteBool) -> RemoteInt {
     let visible = ComponentVisibility.visible
     let gone = ComponentVisibility.gone
     // The condition is 1 or 0; scaled onto the two visibility values. With today's values (1 and
@@ -420,7 +425,29 @@ package final class RemoteWriter {
       for _ in 0..<(visible - gone) { scaled = scaled + condition.int }
       visibility = scaled
     }
-    return try intID((visibility + RemoteInt(Int(gone))).node)
+    return visibility + RemoteInt(Int(gone))
+  }
+
+  /// `visibility` while `branch` holds, `gone` while it does not.
+  private static func shown(_ visibility: RemoteInt, while branch: RemoteBool) -> RemoteInt {
+    let gone = RemoteInt(Int(ComponentVisibility.gone))
+    return gone + branch.int * (visibility - gone)
+  }
+
+  /// The visibility `modifier` gives its component, or `nil` when it gives none.
+  private static func visibility(of modifier: RemoteModifierElement) -> RemoteInt? {
+    switch modifier {
+    case .visibility(let visibility): RemoteInt(Int(visibility.wire))
+    case .visibilityVariable(let variable): value(of: variable)
+    case .visibleIf(let condition): Self.visibility(if: condition)
+    default: nil
+    }
+  }
+
+  private func writeVisibility(_ visibility: RemoteInt) throws(RemoteEncodingError) {
+    emit(
+      .componentVisibilityOperation(
+        ComponentVisibilityOperation(visibilityId: try intID(visibility.node))))
   }
 
   enum ResolvedColor {
@@ -965,11 +992,25 @@ package final class RemoteWriter {
   // MARK: - Modifiers
 
   private func writeModifiers(_ modifiers: [RemoteModifierElement]) throws(RemoteEncodingError) {
+    let branch = modifiers.reduce(nil) { (branch: RemoteBool?, modifier) in
+      guard case .branchCondition(let condition) = modifier else { return branch }
+      return branch.map { $0 && condition } ?? condition
+    }
+    // The players keep one visibility per component: the branch's condition goes into each
+    // visibility the view gives itself, or is written once where the view gives none.
+    var writesBranch = !modifiers.contains { Self.visibility(of: $0) != nil }
     var semantics = Semantics()
     for modifier in modifiers {
       if semantics.absorb(modifier) { continue }
       if case .tap = modifier { semantics.isClickable = true }
-      try write(modifier)
+      if let own = Self.visibility(of: modifier) {
+        try writeVisibility(branch.map { branch in Self.shown(own, while: branch) } ?? own)
+      } else if let branch, case .branchCondition = modifier {
+        if writesBranch { try writeVisibility(Self.visibility(if: branch)) }
+        writesBranch = false
+      } else {
+        try write(modifier)
+      }
     }
     if let operation = try semantics.operation(self) { emit(operation) }
   }
@@ -1109,18 +1150,8 @@ package final class RemoteWriter {
           OffsetModifierOperation(x: try pixelWord(x), y: try pixelWord(y))))
     case .zIndex(let value):
       emit(.zIndexModifierOperation(ZIndexModifierOperation(value: try Self.finite(Float(value)))))
-    case .visibility(let visibility):
-      emit(
-        .componentVisibilityOperation(
-          ComponentVisibilityOperation(visibilityId: intID(visibility.wire))))
-    case .visibilityVariable(let variable):
-      emit(
-        .componentVisibilityOperation(
-          ComponentVisibilityOperation(visibilityId: try intID(variable))))
-    case .visibleIf(let condition):
-      emit(
-        .componentVisibilityOperation(
-          ComponentVisibilityOperation(visibilityId: try visibilityID(condition))))
+    case .visibility, .visibilityVariable, .visibleIf, .branchCondition:
+      break  // `writeModifiers` writes the component's one visibility.
     case .tap(let actions):
       // Resolve every id first: a declaration never lands inside the click container, but the
       // ids it needs must exist before the actions are emitted.

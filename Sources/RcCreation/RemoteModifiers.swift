@@ -217,6 +217,9 @@ enum RemoteModifierElement: Sendable {
   case visibility(RemoteVisibility)
   case visibilityVariable(RemoteVariable<RemoteVisibility>)
   case visibleIf(RemoteBool)
+  /// The condition of the branch a stack member comes from: gone while it does not hold, the
+  /// visibility the view gives itself while it does.
+  case branchCondition(RemoteBool)
   case tap([RemoteAction])
   case accessibilityLabel(RemoteString)
   case accessibilityValue(RemoteString)
@@ -345,6 +348,11 @@ public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent
 extension RemoteView {
   private func modifier(_ element: RemoteModifierElement) -> RemoteModifiedContent<Self> {
     RemoteModifiedContent(content: self, modifier: element)
+  }
+
+  /// The view as a member of a branch shown while `condition` holds.
+  func inBranch(shownIf condition: RemoteBool) -> RemoteModifiedContent<Self> {
+    modifier(.branchCondition(condition))
   }
 
   // MARK: Size
