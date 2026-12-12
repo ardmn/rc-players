@@ -373,8 +373,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     resolved frame: ResolvedFrame, measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> AcceptedFrame {
     let (timeSeconds, wallClock) = (liveState.frameTimeSeconds, liveState.frameWallClock)
-    // The frame's end is what later host writes are compared with.
-    liveState.idStatesBeforeHostWrites = [:]
+    liveState.idsTheHostWrote = []
     let snapshot = try builtSnapshot(timeSeconds: timeSeconds)
     return AcceptedFrame(
       startWalk: frame.start, end: liveState, particleVariableIDs: particleVariableIDs,

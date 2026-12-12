@@ -420,26 +420,18 @@ extension NativeSwiftDocumentSession {
     constants.apply(write, to: &target)
   }
 
-  /// Applies `write` to the live state; the next frame shows it. A write to one id is compared by
-  /// its result at the next request (`idStatesBeforeHostWrites`); any other is a revision.
+  /// Applies `write` to the live state; the next frame shows it. A write to one id counts by its
+  /// result at the next request (`idsTheHostWrote`); any other is a revision.
   /// Returns whether `apply` took it.
   @discardableResult
   func writeAsHost(_ write: ValueWrite) -> Bool {
-    guard let valueID = write.writtenID else {
-      guard apply(write, to: &liveState) else { return false }
-
-      liveState.markChanged(keepingTheResolution: !write.isReadByAWalk)
-      return true
-    }
-
-    let before = IDState(valueID, in: liveState.walk)
     guard apply(write, to: &liveState) else { return false }
 
-    if liveState.idStatesBeforeHostWrites[valueID] == nil {
-      liveState.idStatesBeforeHostWrites[valueID] = before
-    }
-    if !IDState(valueID, in: liveState.walk).readsAsTheSame(as: before) {
+    if let valueID = write.writtenID {
+      liveState.idsTheHostWrote.insert(valueID)
       liveState.resolvedAt = nil
+    } else {
+      liveState.markChanged(keepingTheResolution: !write.isReadByAWalk)
     }
     return true
   }

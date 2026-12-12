@@ -39,7 +39,17 @@ extension NativeSwiftDocumentSession {
         Self.measuredSize(of: $0, in: measuredComponents)?.bitPattern
       },
       revision: liveState.revision,
-      hostWritesChangedTheState: liveState.hostWritesChangedTheState)
+      hostWritesChangedTheState: hostWritesChangedTheState())
+  }
+
+  /// Whether a host write since the accepted frame left an id other than the frame did: the
+  /// result counts, not the writes (AndroidX RemoteComposeState.java:366-377).
+  func hostWritesChangedTheState() -> Bool {
+    guard let accepted else { return false }
+
+    return liveState.idsTheHostWrote.contains {
+      !IDState($0, in: liveState.walk).readsAsTheSame(as: IDState($0, in: accepted.endWalk))
+    }
   }
 
   /// The frame a host shows: the state it started from, its instant and its snapshot.
@@ -53,6 +63,8 @@ extension NativeSwiftDocumentSession {
     /// The host's measurements the frame resolved with, which probes and releases reuse.
     let measuredComponents: [Int: NativeSwiftMeasuredSize]
     let snapshot: NativeSwiftDocumentSnapshot
+    /// The walk state the frame left, which later host writes are compared with.
+    let endWalk: WalkState
     /// Whether the frame moves with the clock: at another instant it is a new frame. When false,
     /// a request at another instant reuses it if nothing moves at that one either.
     let dependsOnTime: Bool
@@ -68,7 +80,7 @@ extension NativeSwiftDocumentSession {
       var start = end
       start.walk = startWalk.withParticles(particleVariableIDs, from: end.walk.tables)
       (self.start, self.inputs, self.measuredComponents) = (start, inputs, measuredComponents)
-      (self.snapshot, self.dependsOnTime) = (snapshot, dependsOnTime)
+      (self.snapshot, self.endWalk, self.dependsOnTime) = (snapshot, end.walk, dependsOnTime)
     }
   }
 
@@ -204,15 +216,8 @@ extension NativeSwiftDocumentSession {
       resolvedAt.map { $0 == (timeSeconds, revision) } ?? false
     }
 
-    /// Each id a host write touched since the accepted frame, as it was before the first of them:
-    /// the frame's, unless another change outside a frame (a revision) came first.
-    var idStatesBeforeHostWrites: [Int: IDState] = [:]
-
-    /// Whether a host write left an id other than it found it before the first write since the
-    /// accepted frame: the result counts, not the writes (AndroidX RemoteComposeState.java:366-377).
-    var hostWritesChangedTheState: Bool {
-      idStatesBeforeHostWrites.contains { !IDState($0.key, in: walk).readsAsTheSame(as: $0.value) }
-    }
+    /// The ids a host write touched since the accepted frame, which a request compares with it.
+    var idsTheHostWrote: Set<Int> = []
 
     /// A change outside a frame: a revision. A change no walk reads keeps a current resolution.
     mutating func markChanged(keepingTheResolution: Bool = false) {
