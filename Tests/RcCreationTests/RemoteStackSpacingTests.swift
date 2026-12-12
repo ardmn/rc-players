@@ -199,6 +199,30 @@ import Testing
     #expect(isMeasured([try stackSpacing(stack)], [Self.swiftUISquareToBodyText]))
   }
 
+  /// SwiftUI turns only the padded sides standard (macOS `ImageRenderer` of the same column, 2026-12-13):
+  /// padding facing away from the next line, or zero padding, keeps the text gap.
+  @Test(arguments: [
+    (RemoteEdgeSet.bottom, true), (.top, false), (.horizontal, false), (.all, true),
+  ])
+  func paddingMakesOnlyItsInsetSidesStandard(padded: RemoteEdgeSet, facesNextLine: Bool) throws {
+    let stack = RemoteVStack {
+      RemoteText("Padded").padding(padded, 10)
+      RemoteText("Plain")
+    }
+
+    let expected = facesNextLine ? Self.swiftUISquareToBodyText : Self.swiftUIBodyTextToBodyText
+    #expect(isMeasured([try stackSpacing(stack)], [expected]))
+  }
+
+  @Test func zeroPaddingKeepsTheTextGap() throws {
+    let stack = RemoteVStack {
+      RemoteText("Padded").padding(0)
+      RemoteText("Plain")
+    }
+
+    #expect(isMeasured([try stackSpacing(stack)], [Self.swiftUIBodyTextToBodyText]))
+  }
+
   @Test func explicitSpacingAlsoSeparatesSpacers() throws {
     let stack = RemoteHStack(spacing: Double(Self.explicitLength)) {
       square

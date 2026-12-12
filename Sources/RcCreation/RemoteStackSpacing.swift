@@ -47,8 +47,9 @@ protocol RemoteStackMemberPlanning {
 
 /// A wrapper that changes how the view it wraps is spaced in a stack.
 protocol RemoteStackMemberWrapping {
-  /// `member`, its content already wrapped, as this wrapper spaces it.
-  func stackMember(wrapping member: RemoteStackMember) -> RemoteStackMember
+  /// `member`, its content already wrapped, as this wrapper spaces it in a stack along `axis`.
+  func stackMember(wrapping member: RemoteStackMember, along axis: RemoteAxis)
+    -> RemoteStackMember
 }
 
 /// One member of a stack as SwiftUI's stacks see it, read once.
@@ -136,7 +137,7 @@ private func wrappedPlan(
   let wrapped = wrapper.wrapping(views)
   guard wrapped.count != inner.count else {
     return zip(wrapped, inner).map { content, member in
-      wrappedMember(member.with(content: content), by: wrapper)
+      wrappedMember(member.with(content: content), by: wrapper, along: axis)
     }
   }
   // One wrapper around all of the views: each keeps its own condition inside it.
@@ -146,14 +147,15 @@ private func wrappedPlan(
   }
   return wrapper.wrapping(shown).map { content in
     wrappedMember(
-      RemoteStackMember(content: content, members: inner, overlap: true), by: wrapper)
+      RemoteStackMember(content: content, members: inner, overlap: true), by: wrapper,
+      along: axis)
   }
 }
 
 private func wrappedMember(
-  _ member: RemoteStackMember, by wrapper: any RemoteContentWrapping
+  _ member: RemoteStackMember, by wrapper: any RemoteContentWrapping, along axis: RemoteAxis
 ) -> RemoteStackMember {
-  (wrapper as? any RemoteStackMemberWrapping)?.stackMember(wrapping: member) ?? member
+  (wrapper as? any RemoteStackMemberWrapping)?.stackMember(wrapping: member, along: axis) ?? member
 }
 
 private func body(of view: some RemoteView) -> any RemoteStackContent { view.body }

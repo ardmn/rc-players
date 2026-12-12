@@ -269,14 +269,21 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
     return (color, a)
   }
 
-  /// Padding gives the view SwiftUI's standard spacing, whatever its content asked for; any other
-  /// modifier keeps the content's.
-  func stackMember(wrapping member: RemoteStackMember) -> RemoteStackMember {
-    guard case .padding = modifier else { return member }
+  /// Padding makes each edge along `axis` whose inset is not zero standard, as SwiftUI's padding
+  /// does; any other modifier keeps the content's edges.
+  func stackMember(wrapping member: RemoteStackMember, along axis: RemoteAxis)
+    -> RemoteStackMember
+  {
+    guard case .padding(let insets) = modifier else { return member }
 
+    let isHorizontal = axis == .horizontal
+    let leadingInset = isHorizontal ? insets.leading : insets.top
+    let trailingInset = isHorizontal ? insets.trailing : insets.bottom
     return RemoteStackMember(
-      content: member.content, isFlexible: member.isFlexible, leading: .standard,
-      trailing: .standard, visibleIf: member.visibleIf)
+      content: member.content, isFlexible: member.isFlexible,
+      leading: leadingInset.constant == 0 ? member.leading : .standard,
+      trailing: trailingInset.constant == 0 ? member.trailing : .standard,
+      visibleIf: member.visibleIf)
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
@@ -320,7 +327,9 @@ public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent
     }
   }
 
-  func stackMember(wrapping member: RemoteStackMember) -> RemoteStackMember {
+  func stackMember(wrapping member: RemoteStackMember, along axis: RemoteAxis)
+    -> RemoteStackMember
+  {
     RemoteStackMember(
       content: member.content, isFlexible: true, leading: member.leading,
       trailing: member.trailing, visibleIf: member.visibleIf)
