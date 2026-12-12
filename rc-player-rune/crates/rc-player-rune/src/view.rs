@@ -165,10 +165,9 @@ fn grow_by_weight(
     let share = match weights_sum {
         Some(sum) => child.weight_share(horizontal, sum, resolve),
         // Flow keeps raw weights: it would have to measure each line to normalize them.
-        None if child.conditional_guard.is_none() => child
+        None => child
             .weight(horizontal)
             .map(|weight| resolve(weight).max(0.0)),
-        None => None,
     };
     let Some(share) = share else {
         return item;

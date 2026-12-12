@@ -54,6 +54,20 @@ The following pairs of Row and Column documents use the same wire format and And
 | `collapsible-space-{between,evenly,around}` | a GONE weight and two marks in an exact 220 units | blue starts at 210, 170 or 180 respectively |
 | `collapsible-gone-4`, `collapsible-gone-wrap-4` | a GONE weight and two marks with one gap | red and blue start at 98 and 152 in either sizing mode |
 
+The conditional fixtures wrap the cyan box of each `{row,column}-dark-visible[-collapsible]`
+document in `ConditionalOperations`. The condition compares the literals `1 == 1` or `1 == 0`
+(`-false`). The `conditional-visible` cases use the same true condition without the two theme
+markers. AndroidX paints no cyan in any of these cases. The yellow share spans 54..192, the same
+as when the cyan box is GONE. `flow-dark-conditional` uses the experimental AndroidX profile, a
+Flow with up to five items in one line and a fixed 50 px yellow mark. AndroidX paints red at 44
+and yellow at 98, with no cyan.
+
+The `row-*-action` cases set the yellow mark's visibility from an integer initially set to VISIBLE.
+A RunAction changes it to GONE when it runs. AndroidX keeps the mark visible when the action is
+inside the conditional box, whether the Row's children are direct or wrapped in Content.
+AndroidX removes the yellow mark when the action is inside a direct box or in the structural
+Content itself.
+
 `compare/<case>.png` shows, left to right: AndroidX View, Rune and GPUI at the earlier PR head
 (`9b100006`), Rune and GPUI on `main`, and Rune and GPUI with this change.
 

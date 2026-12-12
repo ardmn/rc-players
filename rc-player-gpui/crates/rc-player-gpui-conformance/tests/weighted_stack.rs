@@ -252,6 +252,43 @@ fn a_nested_theme_does_not_hide_a_stack_child_or_override_its_visibility() {
 }
 
 #[test]
+fn conditional_components_take_no_space_in_a_stack() {
+    // AndroidX omits the cyan box inside ConditionalOperations, including its gap.
+    let gap = 4;
+    let yellow = (MARK_SIZE + gap..STACK_LENGTH - 2 * (MARK_SIZE + gap)).collect::<Vec<_>>();
+    for axis in ["row", "column"] {
+        let horizontal = axis == "row";
+        for stack in ["", "-collapsible"] {
+            for condition_variant in [
+                "dark-conditional",
+                "dark-conditional-false",
+                "conditional-visible",
+            ] {
+                let fixture = format!("{axis}-{condition_variant}{stack}");
+                let pixels = render(&fixture, horizontal);
+                assert!(covered(&pixels, CYAN, horizontal).is_empty(), "{fixture}");
+                assert_eq!(covered(&pixels, YELLOW, horizontal), yellow, "{fixture}");
+            }
+        }
+    }
+}
+
+#[test]
+fn conditional_components_take_no_space_in_flow() {
+    // The AndroidX Flow fits four 50 px marks with three 4 px gaps.
+    let gap = 4;
+    let left = (STACK_LENGTH - (4 * MARK_SIZE + 3 * gap)) / 2;
+    let pixels = render("flow-dark-conditional", true);
+    assert!(covered(&pixels, CYAN, true).is_empty());
+    for (color, start) in [(RED, left), (YELLOW, left + MARK_SIZE + gap)] {
+        assert_eq!(
+            covered(&pixels, color, true),
+            (start..start + MARK_SIZE).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
 fn a_collapsible_row_stretches_its_weighted_child_over_its_share() {
     // AndroidX draws the yellow weighted child from 50 to 200 (`collapsible-row-weight.png`).
     let pixels = render("collapsible-row-weight", true);

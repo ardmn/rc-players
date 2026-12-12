@@ -46,7 +46,7 @@ impl RcNode {
         resolve: impl Fn(FloatWord) -> f32,
     ) -> f32 {
         self.stack_children()
-            .filter(|child| child.shares_free_space() && !is_gone(child))
+            .filter(|child| child.is_laid_out_in_stack() && !is_gone(child))
             .filter_map(|child| child.weight(horizontal))
             .map(|weight| resolve(weight).max(0.0))
             .sum()
@@ -60,7 +60,7 @@ impl RcNode {
         weights_sum: f32,
         resolve: impl Fn(FloatWord) -> f32,
     ) -> Option<f32> {
-        if !self.shares_free_space() {
+        if !self.is_laid_out_in_stack() {
             return None;
         }
 
@@ -80,19 +80,15 @@ impl RcNode {
         })
     }
 
-    /// Whether a stack child is a layout component AndroidX measures and draws; a `Content`
-    /// wrapper, with or without modifiers, is not (LayoutComponent.java:465).
+    /// Whether a stack child is a layout component AndroidX measures and draws. AndroidX
+    /// extracts direct components from the content, leaving out nested `Content` wrappers
+    /// and the body of `ConditionalOperations` (LayoutComponent.inflate, Component.getComponents).
     pub fn is_laid_out_in_stack(&self) -> bool {
-        !matches!(
-            self.kind,
-            RcNodeKind::Root | RcNodeKind::Content | RcNodeKind::CanvasContent
-        )
-    }
-
-    /// Whether a stack child shares its stack's free space: a laid-out child outside
-    /// `ConditionalOperations`, which AndroidX does not make a stack component.
-    fn shares_free_space(&self) -> bool {
-        self.is_laid_out_in_stack() && self.conditional_guard.is_none()
+        self.conditional_guard.is_none()
+            && !matches!(
+                self.kind,
+                RcNodeKind::Root | RcNodeKind::Content | RcNodeKind::CanvasContent
+            )
     }
 
     /// The node's first width (or height) modifier; AndroidX keeps only that one

@@ -16,7 +16,7 @@ pub use rc_player_core::state::{
     logical_doc_size, logical_unit_scale, rgba_to_3d_texture,
 };
 
-use rc_player_core::model::{RcAction, RcBitmap, RcDocument, RcNamedVar, RcNode};
+use rc_player_core::model::{RcAction, RcBitmap, RcDocument, RcNamedVar, RcNode, RcNodeKind};
 use rc_player_core::three_d::{Rc3DOrbit, Rc3DTexture};
 use rc_player_core::wire::WireError;
 use rune::{Color, Pixels};
@@ -201,10 +201,16 @@ impl RcPlayerState {
         self.store.refresh_frame(&doc, params);
 
         // Also evaluate node-local eval_ops recursively.
-        self.eval_node_ops(&doc.root, &doc, self.theme);
+        self.eval_node_ops(&doc.root, &doc, self.theme, false);
     }
 
-    fn eval_node_ops(&mut self, node: &RcNode, doc: &RcDocument, theme: RcThemeMode) {
+    fn eval_node_ops(
+        &mut self,
+        node: &RcNode,
+        doc: &RcDocument,
+        theme: RcThemeMode,
+        contains_stack_children: bool,
+    ) {
         if !theme.matches_filter(node.theme_filter) {
             return;
         }
@@ -218,8 +224,21 @@ impl RcPlayerState {
             self.store
                 .execute_eval_op(op, doc, theme, &mut filter, true, 0);
         }
+        let is_stack = matches!(
+            node.kind,
+            RcNodeKind::Row { .. } | RcNodeKind::Column { .. } | RcNodeKind::Flow { .. }
+        );
         for child in &node.children {
-            self.eval_node_ops(child, doc, theme);
+            // Match the stack's one level of structural Content. Its own operations still run.
+            let is_stack_content =
+                is_stack && matches!(child.kind, RcNodeKind::Content) && child.modifiers.is_empty();
+            if !is_stack_content
+                && (is_stack || contains_stack_children)
+                && child.conditional_guard.is_some()
+            {
+                continue;
+            }
+            self.eval_node_ops(child, doc, theme, is_stack_content);
         }
     }
 

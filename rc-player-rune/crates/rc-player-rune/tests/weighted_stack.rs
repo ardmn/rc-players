@@ -2,6 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rc_player_rune::rune::{Env, Runtime};
+use rc_player_rune::wire::visibility;
 use rc_player_rune::{RcPlayerState, decode_document, rc_player_view};
 
 /// Long side of every fixture viewport: 300 points along the stack.
@@ -235,6 +236,94 @@ fn a_nested_theme_does_not_hide_a_stack_child_or_override_its_visibility() {
                 "{axis}{stack} gone share"
             );
         }
+    }
+}
+
+#[test]
+fn conditional_components_take_no_space_in_a_stack() {
+    // AndroidX omits the cyan box inside ConditionalOperations, including its gap.
+    let gap = 4.0;
+    let start = MARK_SIZE + gap;
+    let length = STACK_LENGTH - 2.0 * (MARK_SIZE + gap) - start;
+    for axis in ["row", "column"] {
+        let horizontal = axis == "row";
+        for stack in ["", "-collapsible"] {
+            for condition_variant in [
+                "dark-conditional",
+                "dark-conditional-false",
+                "conditional-visible",
+            ] {
+                let fixture = format!("{axis}-{condition_variant}{stack}");
+                let runtime = lay_out(&fixture, horizontal);
+                assert!(child_rect(&runtime, 1).is_none(), "{fixture} cyan");
+                let yellow =
+                    child_rect(&runtime, 2).map(
+                        |[x, y, width, height]| {
+                            if horizontal { (x, width) } else { (y, height) }
+                        },
+                    );
+                assert_eq!(yellow, Some((start, length)), "{fixture} yellow");
+            }
+        }
+    }
+}
+
+#[test]
+fn conditional_components_take_no_space_in_flow() {
+    // The AndroidX Flow fits four 50 px marks with three 4 px gaps.
+    let gap = 4.0;
+    let left = (STACK_LENGTH - (4.0 * MARK_SIZE + 3.0 * gap)) / 2.0;
+    let runtime = lay_out("flow-dark-conditional", true);
+    assert!(child_rect(&runtime, 1).is_none());
+    for (index, start) in [(0, left), (2, left + MARK_SIZE + gap)] {
+        let along = child_rect(&runtime, index).map(|[x, _, width, _]| (x, width));
+        assert_eq!(along, Some((start, MARK_SIZE)));
+    }
+}
+
+#[test]
+fn only_included_stack_operations_change_sibling_visibility() {
+    // Each action sets the visibility of the yellow mark to GONE. In AndroidX the action
+    // in the conditional Box never runs, whether the Row has a Content wrapper or uses
+    // direct children. The same action in a direct Box or in the structural Content runs.
+    let visibility_id = 314;
+    let shown_blue_start = 196.0;
+    let packed_blue_start = 125.0;
+    let packed_blue_after_cyan = 152.0;
+    for (fixture, expected_visibility, blue_start) in [
+        (
+            "row-dark-conditional-action",
+            visibility::VISIBLE,
+            shown_blue_start,
+        ),
+        (
+            "row-dark-conditional-action-unwrapped",
+            visibility::VISIBLE,
+            shown_blue_start,
+        ),
+        ("row-content-action", visibility::GONE, packed_blue_start),
+        (
+            "row-direct-action",
+            visibility::GONE,
+            packed_blue_after_cyan,
+        ),
+    ] {
+        let runtime = lay_out(fixture, true);
+        assert_eq!(
+            runtime.state.store.integers.get(&visibility_id),
+            Some(&expected_visibility),
+            "{fixture}"
+        );
+        assert_eq!(
+            child_rect(&runtime, 2).is_some(),
+            expected_visibility == visibility::VISIBLE,
+            "{fixture} yellow"
+        );
+        assert_eq!(
+            child_rect(&runtime, 3).map(|rect| rect[0]),
+            Some(blue_start),
+            "{fixture} blue"
+        );
     }
 }
 
