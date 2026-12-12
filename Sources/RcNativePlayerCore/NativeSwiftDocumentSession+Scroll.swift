@@ -76,7 +76,7 @@ extension NativeSwiftDocumentSession {
     writeAsHost(.scroll(settles: endedSettles, positions: layoutWrites))
     // The release reads variables, not animations: advancing those here would run them twice. Its
     // walk is undone, so a counter steps only in frames.
-    let releasedValues = try transaction(.always) {
+    let (_, releasedValues) = try computing(from: liveState) {
       try resolveFrame(
         timeSeconds: timeSeconds, wallClock: wallClock,
         measuredComponents: history.frame?.measuredComponents ?? [:],

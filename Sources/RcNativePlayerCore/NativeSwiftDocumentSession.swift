@@ -163,44 +163,16 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
   }
 
-  /// Everything a rollback gives back: the frame state and the history. A walk's `FrameActions`
-  /// ends with it, and no transaction's body sets `pendingFrameEffects` but by publishing, its last
-  /// step.
-  private struct Checkpoint {
-    let liveState: FrameState
-    let history: AcceptedFrameHistory
-  }
-
-  /// When a `transaction` gives the session back its checkpoint.
-  enum Rollback {
-    /// After the body, thrown or not: the body works on scratch state.
-    case always
-    /// Only when the body throws.
-    case onThrow
-  }
-
-  /// What the session holds now, for `transaction` to give back.
-  private func checkpoint() -> Checkpoint {
-    Checkpoint(liveState: liveState, history: history)
-  }
-
-  private func rollBack(to saved: Checkpoint) {
-    (liveState, history) = (saved.liveState, saved.history)
-  }
-
-  /// `body`'s result, with the session given back what it holds now as `rollback` says.
-  func transaction<Result>(
-    _ rollback: Rollback, _ body: () throws -> Result
-  ) rethrows -> Result {
-    let saved = checkpoint()
-    do {
-      let result = try body()
-      if rollback == .always { rollBack(to: saved) }
-      return result
-    } catch {
-      rollBack(to: saved)
-      throw error
-    }
+  /// `body` run with `state` as the live state: the state it leaves and its result. The live
+  /// state is given back either way, so a caller commits by assigning the result and a throw
+  /// commits nothing.
+  func computing<Result>(
+    from state: FrameState, _ body: () throws -> Result
+  ) rethrows -> (FrameState, Result) {
+    let live = liveState
+    liveState = state
+    let result = try body()
+    return (liveState, result)
   }
 
   /// A session with this one's state, sharing nothing mutable.
@@ -290,31 +262,62 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> NativeSwiftDocumentSnapshot {
     stateLock.lock()
     defer { stateLock.unlock() }
-    // A throw gives back what the session had before the frame's inputs.
-    return try transaction(.onThrow) {
-      loadFrameInputs(timeSeconds: timeSeconds, measuredComponents: measuredComponents)
-      let reading = wallClockReading(wallClock)
-      if let reused = history.unchangedFrame?.reusableSnapshot(
-        timeSeconds: timeSeconds, wallClockReading: reading,
-        measuredComponents: measuredComponents, bindings: document.componentValues,
-        stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })
-      {
-        return reused
+    // A throw gives back the history as it was before the frame's inputs.
+    let historyBefore = history
+    do {
+      let (end, request) = try computing(from: liveState) {
+        try resolvedRequest(
+          timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
       }
-      // An unchanged request at the accepted frame's instant (a host refining its measurements) is
-      // no frame; after any change outside a frame, the next request is one even at that instant.
-      if let accepted = history.unchangedFrame,
-        accepted.isAt(timeSeconds: timeSeconds, wallClockReading: reading)
-      {
-        let painted = try painted(accepted, at: measuredComponents)
+      liveState = end
+      switch request {
+      case .reused(let snapshot): return snapshot
+      case .painted(let painted):
         history.publish(painted)
         return painted.snapshot
+      case .newFrame(let frame, let effects):
+        publish(frame, effects: effects)
+        history.finishResolution(at: timeSeconds)
+        return frame.snapshot
       }
-      let (frame, effects) = try acceptableFrame(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
-      publish(frame, effects: effects)
-      return frame.snapshot
+    } catch {
+      history = historyBefore
+      throw error
     }
+  }
+
+  /// What a request resolved to, for `snapshot` to commit.
+  private enum ResolvedRequest {
+    case reused(NativeSwiftDocumentSnapshot)
+    /// A paint of the accepted frame at new measurements.
+    case painted(AcceptedFrame)
+    case newFrame(AcceptedFrame, effects: [NativeSwiftEvent])
+  }
+
+  /// A request's frame inputs loaded into the live state, then what it shows.
+  private func resolvedRequest(
+    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+    measuredComponents: [Int: NativeSwiftMeasuredSize]
+  ) throws -> ResolvedRequest {
+    loadFrameInputs(timeSeconds: timeSeconds, measuredComponents: measuredComponents)
+    let reading = wallClockReading(wallClock)
+    if let reused = history.unchangedFrame?.reusableSnapshot(
+      timeSeconds: timeSeconds, wallClockReading: reading,
+      measuredComponents: measuredComponents, bindings: document.componentValues,
+      stillAt: { canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) })
+    {
+      return .reused(reused)
+    }
+    // An unchanged request at the accepted frame's instant (a host refining its measurements) is
+    // no frame; after any change outside a frame, the next request is one even at that instant.
+    if let accepted = history.unchangedFrame,
+      accepted.isAt(timeSeconds: timeSeconds, wallClockReading: reading)
+    {
+      return .painted(try painted(accepted, at: measuredComponents))
+    }
+    let (frame, effects) = try acceptableFrame(
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
+    return .newFrame(frame, effects: effects)
   }
 
   /// Writes the frame's inputs that come before its walk: the scroll extents `measuredComponents`
@@ -356,18 +359,15 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private func painted(
     _ accepted: AcceptedFrame, at measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> AcceptedFrame {
-    let visibilityTracker = liveState.visibilityTracker
-    var paintedState: FrameState?
-    let painted = try transaction(.always) {
-      liveState = accepted.start
-      liveState.visibilityTracker = visibilityTracker
+    var start = accepted.start
+    start.visibilityTracker = liveState.visibilityTracker
+    let (paintedState, painted) = try computing(from: start) {
       let frame = try resolveFrame(
-        timeSeconds: accepted.start.frameTimeSeconds, wallClock: accepted.start.frameWallClock,
+        timeSeconds: start.frameTimeSeconds, wallClock: start.frameWallClock,
         measuredComponents: measuredComponents, kind: .paint)
-      paintedState = liveState
       return try acceptedFrame(resolved: frame, measuredComponents: measuredComponents)
     }
-    if let paintedState { liveState = paintedState }
+    liveState = paintedState
     return painted
   }
 

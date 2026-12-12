@@ -62,8 +62,8 @@ extension NativeSwiftDocumentSession {
   }
 
   /// AndroidX `CoreDocument.paint` (eea249910d72 :2403-2489): the settle walk, then every step in
-  /// wire order, drawing as it goes. It walks this session: a caller that must survive a throw
-  /// saves its state.
+  /// wire order, drawing as it goes. It walks the live state: a caller that must survive a throw
+  /// runs it in `computing`.
   @discardableResult
   func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
@@ -71,8 +71,6 @@ extension NativeSwiftDocumentSession {
   ) throws -> ResolvedFrame {
     liveState.frameTimeSeconds = timeSeconds
     liveState.frameWallClock = wallClock
-    // Only a resolution that finished counts for `resolveUnlessResolved`.
-    history.beginResolution()
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
     if !document.componentValuesRetargetAnAnimation {
       storeMeasuredSizes(measuredComponents)
@@ -80,9 +78,6 @@ extension NativeSwiftDocumentSession {
     let start = liveState.walk
     let effects = try walkFrame(from: start, measuredComponents: measuredComponents, kind: kind)
     liveState.lastWalkMovedAValue = walkMovedAValue(from: start)
-    if kind.resolvesAnimatedValues {
-      history.finishResolution(at: timeSeconds)
-    }
     return ResolvedFrame(start: start, runActionEffects: effects)
   }
 
@@ -185,12 +180,11 @@ extension NativeSwiftDocumentSession {
     of accepted: AcceptedFrame, showing shownValues: [(valueID: Int, size: Float, moves: Bool)],
     _ paint: () throws -> Painted
   ) throws -> Painted {
-    try transaction(.always) {
-      liveState = accepted.start
+    try computing(from: accepted.start) {
       for (valueID, size, _) in shownValues { storeComponentValue(valueID, size) }
       try walkSettledThenInWireOrder(.paint)
       return try paint()
-    }
+    }.1
   }
 
   /// The document's settle walk before a walk of `kind`, each step reading the writes it sees in
@@ -222,15 +216,17 @@ extension NativeSwiftDocumentSession {
     guard history.freshness.resolvedTime != timeSeconds else { return }
 
     let measuredComponents = history.frame?.measuredComponents ?? [:]
+    let (resolved, _) = try computing(from: liveState) {
+      try resolveFrame(
+        timeSeconds: timeSeconds, wallClock: liveState.frameWallClock,
+        measuredComponents: measuredComponents, kind: .values(animated: true))
+    }
     // The walk changes retained state, so the accepted frame is stale.
-    try changingOutsideAFrame {
-      try transaction(.onThrow) {
-        try resolveFrame(
-          timeSeconds: timeSeconds, wallClock: liveState.frameWallClock,
-          measuredComponents: measuredComponents, kind: .values(animated: true))
-      }
+    changingOutsideAFrame {
+      liveState = resolved
       return .acceptedFrame
     }
+    history.finishResolution(at: timeSeconds)
   }
 
   /// `RcPlayerState.beginFrame`: `texts` becomes the document's with `textOverrides` applied, by

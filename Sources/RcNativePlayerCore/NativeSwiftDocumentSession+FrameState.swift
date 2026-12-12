@@ -116,11 +116,6 @@ extension NativeSwiftDocumentSession {
       freshness.invalidate(staleness)
     }
 
-    /// Marks a resolution as running; only a finished one counts for `resolveUnlessResolved`.
-    mutating func beginResolution() {
-      freshness.beginResolution()
-    }
-
     /// Marks the resolution at `timeSeconds` as finished.
     mutating func finishResolution(at timeSeconds: TimeInterval) {
       freshness.finishResolution(at: timeSeconds)
@@ -152,10 +147,6 @@ extension NativeSwiftDocumentSession {
       case .acceptedFrame: changedSinceTheAcceptedFrame = true
       case .acceptedFrameAndResolution: (changedSinceTheAcceptedFrame, resolvedTime) = (true, nil)
       }
-    }
-
-    mutating func beginResolution() {
-      resolvedTime = nil
     }
 
     mutating func finishResolution(at timeSeconds: TimeInterval) {
