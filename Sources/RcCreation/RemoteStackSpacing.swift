@@ -143,9 +143,7 @@ extension RemoteStackMember {
 }
 
 /// The members of a stack along `axis` written in `environment`, as SwiftUI's stacks see them:
-/// builder blocks, loops, environment readers and your own views' bodies opened up, a wrapper
-/// around several views made one member per view, and a condition the player evaluates made
-/// one member per view of each branch, shown while its branch is taken.
+/// builders, readers and bodies opened, and a play-time condition's views shown with their branch.
 func stackPlan(
   _ content: any RemoteStackContent, along axis: RemoteAxis, in environment: RemoteEnvironmentValues
 ) -> [RemoteStackMember] {
@@ -338,10 +336,8 @@ enum RemoteStackGaps {
 struct RemoteMemberGaps {
   /// The gap before each member, in points; the first member's is 0.
   let lengths: [RemoteFloat]
-  /// Whether each gap is a box in front of its member, shown with it, rather than the member's
-  /// padding on the side facing the previous member: weights share out the space left after
-  /// fixed children (`ColumnLayout.java:343-348`), and padding on a weighted member is inside its
-  /// share, so only boxes keep SwiftUI's shares.
+  /// Whether each gap is a box before its member rather than its padding: weights share only the
+  /// room left after fixed children (`ColumnLayout.java:343-348`), and padding sits inside a share.
   let asBoxes: Bool
   let axis: RemoteAxis
 
@@ -389,10 +385,12 @@ struct RemoteSpacedMembers: RemoteStackContent, RemotePrimitive {
 /// text size: `LayoutSubview.spacing.distance(to:along:)` on iOS 27.2 for every text style and
 /// fixed sizes 8 to 48 points (`SwiftUIMetricsProbeTests` holds it to the running SwiftUI).
 enum RemoteTextSpacing {
-  /// San Francisco's ascender, descender and cap height per point of font size (2048 units an em).
-  static let ascender = 1950.0 / 2048
-  static let descender = 494.0 / 2048
-  static let capHeight = 1443.0 / 2048
+  /// San Francisco's font units per em.
+  private static let unitsPerEm = 2048.0
+  /// San Francisco's ascender, descender and cap height per point of font size.
+  static let ascender = 1950 / unitsPerEm
+  static let descender = 494 / unitsPerEm
+  static let capHeight = 1443 / unitsPerEm
 
   /// Each text style's line leading, by its size in points at the default text size, rounded up:
   /// `UIFont.preferredFont(forTextStyle:).leading` on iOS 27.2. A fixed size has none.

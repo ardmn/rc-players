@@ -65,10 +65,8 @@
       }
     }
 
-    /// Each pair kind beside one or two flexible members on each axis. The spacing turns with the
-    /// kind and the flexible members, so every spacing meets every flexible count (pairwise).
-    /// Spacers with 1:3 weights are left out: SwiftUI has no weights, so a spacer's share beside
-    /// weighted members has no SwiftUI meaning.
+    /// Each pair kind beside one or two flexible members, pairwise over the spacings. Spacers with
+    /// 1:3 weights are left out: SwiftUI has no weights to share beside a spacer.
     static let pairsBesideFlexibleMembers: [ParityStack] = ParityAxis.allCases.flatMap { axis in
       StackPairKind.allCases.enumerated().flatMap { kindIndex, kind in
         StackFlexibleMembers.allCases.enumerated().compactMap { flexibleIndex, flexible in
@@ -117,7 +115,7 @@
     func members(shown value: Bool) -> [StackMember] {
       let squares: [ParityColor] = [.red, .green, .blue]
       func playTime(_ index: Int) -> ParityCondition {
-        ParityCondition(variableName: "shown\(index)", value: value, isPlayTime: true)
+        ParityCondition(variableName: "shown\(index)", isTrue: value, isPlayTime: true)
       }
       func conditional(_ index: Int) -> StackMember {
         .conditional(playTime(index), then: .square(squares[index]), otherwise: nil)
@@ -143,7 +141,7 @@
             playTime(index), then: .square(.green), otherwise: .paddedSquare(.yellow))
         case .constantMiddle:
           return .conditional(
-            ParityCondition(variableName: "", value: value, isPlayTime: false),
+            ParityCondition(variableName: "", isTrue: value, isPlayTime: false),
             then: .square(.green), otherwise: nil)
         default:
           return .square(squares[index])
@@ -208,7 +206,8 @@
 
   // MARK: - Random trees
 
-  /// SplitMix64: a fixed seed gives the same trees on every run and platform.
+  /// SplitMix64, constants as in Java's `SplittableRandom` (Steele, Lea, Flood, OOPSLA 2014): a
+  /// fixed seed gives the same trees on every run and platform.
   struct SeededGenerator: RandomNumberGenerator {
     private var state: UInt64
 

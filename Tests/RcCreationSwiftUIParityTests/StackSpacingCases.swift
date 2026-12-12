@@ -18,11 +18,11 @@
     case spaceBetween
   }
 
-  /// A condition a member is shown under: `value` while authoring for a constant, or the default of
+  /// A condition a member is shown under: `isTrue` while authoring for a constant, or the default of
   /// a play-time Bool variable named `variableName`.
   struct ParityCondition: Sendable {
     let variableName: String
-    let value: Bool
+    let isTrue: Bool
     let isPlayTime: Bool
   }
 
@@ -116,7 +116,7 @@
       case .text(let style, let color, let decoration):
         "text.\(style)\(decoration == .none ? "" : ".\(decoration.rawValue)")(\(color.rawValue))"
       case .conditional(let condition, let then, let otherwise):
-        "if\(condition.isPlayTime ? "Var" : "Const")(\(condition.value))[\(then)"
+        "if\(condition.isPlayTime ? "Var" : "Const")(\(condition.isTrue))[\(then)"
           + (otherwise.map { " else \($0)" } ?? "") + "]"
       }
     }
@@ -134,7 +134,7 @@
         .environmentReader(let first, let second):
         [first, second]
       case .conditional(let condition, let then, let otherwise):
-        condition.value ? then.colors : (otherwise?.colors ?? [])
+        condition.isTrue ? then.colors : (otherwise?.colors ?? [])
       }
     }
 
@@ -277,7 +277,7 @@
             .background(color.swiftUI)
         }
       case .conditional(let condition, let then, let otherwise):
-        if condition.value {
+        if condition.isTrue {
           SwiftUIStackMember(member: then, axis: axis)
         } else if let otherwise {
           SwiftUIStackMember(member: otherwise, axis: axis)
@@ -403,8 +403,8 @@
     /// A play-time Bool variable for a play-time condition, a constant otherwise.
     private static func shown(under condition: ParityCondition) -> RemoteBool {
       condition.isPlayTime
-        ? RemoteBool(RemoteVariable(condition.variableName, default: condition.value))
-        : RemoteBool(condition.value)
+        ? RemoteBool(RemoteVariable(condition.variableName, default: condition.isTrue))
+        : RemoteBool(condition.isTrue)
     }
   }
 
@@ -507,10 +507,8 @@
   }
 
   extension ParityStack {
-    /// Whether the stack takes all the length it is offered along its axis: a member grows, or
-    /// the stack spaces its members over the length. Only such a stack is given a length, as a
-    /// frame around a stack places it differently in SwiftUI (centred) and RcCreation (at the
-    /// start), which is not spacing.
+    /// Whether the stack takes all the length it is offered. Only such a stack gets a length: a
+    /// frame places a stack differently in SwiftUI (centred) and RcCreation (at the start).
     var growsAlongItsAxis: Bool {
       distribution == .spaceBetween || members.contains { $0.grows(along: axis) }
     }
@@ -523,7 +521,7 @@
       case .spacer, .spacerWithoutMinimum, .flexible: true
       case .stack(let stack): stack.axis == axis && stack.growsAlongItsAxis
       case .conditional(let condition, let then, let otherwise):
-        condition.value ? then.grows(along: axis) : (otherwise?.grows(along: axis) ?? false)
+        condition.isTrue ? then.grows(along: axis) : (otherwise?.grows(along: axis) ?? false)
       default: false
       }
     }

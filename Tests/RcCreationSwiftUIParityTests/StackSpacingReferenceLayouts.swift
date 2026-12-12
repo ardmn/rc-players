@@ -44,10 +44,8 @@
     }
   }
 
-  /// The SwiftUI layout of a stack whose flexible members take unequal shares, which SwiftUI's own
-  /// stacks cannot express: each fixed member gets its ideal length, each pair SwiftUI's gap, and
-  /// the room left goes to the members with a ``FlexWeightKey`` in proportion to it, as
-  /// `flexWeight` shares it. `WeightedReferenceStack` with equal weights is held to `HStack`.
+  /// A stack whose flexible members share the room left after fixed members and SwiftUI's gaps in
+  /// proportion to their ``FlexWeightKey``, as `flexWeight` does; SwiftUI's stacks cannot.
   @available(iOS 16, macOS 13, *)
   struct WeightedReferenceStack: Layout {
     let axis: Axis

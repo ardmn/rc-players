@@ -224,7 +224,7 @@
         members: [
           .square(.red), .customBody(.green, .blue),
           .conditional(
-            ParityCondition(variableName: "", value: false, isPlayTime: false),
+            ParityCondition(variableName: "", isTrue: false, isPlayTime: false),
             then: .square(.blue), otherwise: nil),
           .spacer, .square(.yellow),
         ])
@@ -400,7 +400,7 @@
       switch self {
       case .paddedSquare: true
       case .conditional(let condition, let then, let otherwise):
-        condition.value ? then.isShownPaddedSquare : (otherwise?.isShownPaddedSquare ?? false)
+        condition.isTrue ? then.isShownPaddedSquare : (otherwise?.isShownPaddedSquare ?? false)
       default: false
       }
     }
