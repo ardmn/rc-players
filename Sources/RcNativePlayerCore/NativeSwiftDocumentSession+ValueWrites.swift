@@ -303,19 +303,21 @@ extension NativeSwiftDocumentSession {
     /// The scroll settles, and the positions a settle, a catch or a layout moved.
     case scroll(settles: NativeSwiftSettlingScrolls, positions: [Int: Float])
 
-    /// The ids `apply` may change while `settles` are the settling scrolls: a density write's
-    /// system ids, and a scroll write's positions and every settle it may start or end.
-    func valueIDs(settling settles: NativeSwiftSettlingScrolls) -> [Int] {
+    /// Calls `body` with each id `apply` may change, `settlingBefore` the ids settling before it:
+    /// a density write's system ids, and a scroll write's positions and every settle it replaces.
+    func forEachValueID(settlingBefore: [Int], _ body: (Int) -> Void) {
       switch self {
       case .hostValue(_, let valueID), .actionFloat(_, let valueID),
         .actionInteger(_, let valueID), .actionText(_, let valueID):
-        [valueID]
-      case .clear(let variable): [variable.id]
-      case .density: [NativeSwiftSystemVariables.density, NativeSwiftSystemVariables.fontSize]
-      case .layoutFloats(let floatsByID): Array(floatsByID.keys)
-      case .scroll(let newSettles, let positions):
-        Array(Set(positions.keys).union(newSettles.positionIDs).union(settles.positionIDs))
-      case .theme, .firstPaint, .visibilityAnimations: []
+        body(valueID)
+      case .clear(let variable): body(variable.id)
+      case .density:
+        body(NativeSwiftSystemVariables.density)
+        body(NativeSwiftSystemVariables.fontSize)
+      case .layoutFloats(let floatsByID): floatsByID.keys.forEach(body)
+      case .scroll(let settles, let positions):
+        Set(positions.keys).union(settles.positionIDs).union(settlingBefore).forEach(body)
+      case .theme, .firstPaint, .visibilityAnimations: break
       }
     }
 
@@ -436,12 +438,13 @@ extension NativeSwiftDocumentSession {
   /// starts from it as the next frame would. Returns whether it changed anything a frame reads.
   @discardableResult
   func writeAsHost(_ write: ValueWrite) -> Bool {
-    changingOutsideAFrame {
-      let valueIDs = write.valueIDs(settling: liveState.walk.scrollSettles)
+    changingOutsideAFrame(byAHostWrite: true) {
+      let settlingBefore =
+        if case .scroll = write { Array(liveState.walk.scrollSettles.positionIDs) } else { [Int]() }
       let changedAFrameInput = apply(write, to: &liveState)
       if changedAFrameInput {
-        history.recordHostWrite(
-          at: valueIDs, setsHostSettings: write.setsHostSettings, in: liveState)
+        write.forEachValueID(settlingBefore: settlingBefore) { history.recordHostWrite(at: $0) }
+        if write.setsHostSettings { history.recordHostWrite(HostSettings(of: liveState)) }
       }
       return switch (changedAFrameInput, write.isReadByAWalk) {
       case (false, _): .nothing
@@ -454,6 +457,6 @@ extension NativeSwiftDocumentSession {
   /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted
   /// frame's instant; nil for a new frame.
   func repeatStart(at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?) -> FrameState? {
-    history.startForRepeat(at: timeSeconds, wallClock: wallClock)
+    history.startForRepeat(at: timeSeconds, wallClock: wallClock, live: liveState.walk)
   }
 }

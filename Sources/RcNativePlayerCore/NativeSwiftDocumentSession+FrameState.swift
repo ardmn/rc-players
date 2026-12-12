@@ -16,7 +16,11 @@ extension NativeSwiftDocumentSession {
   /// probe): runs `change` and marks stale what it returns. A throw marks nothing; every `change`
   /// rolls itself back but an event's walk, which keeps what its steps wrote.
   @discardableResult
-  func changingOutsideAFrame(_ change: () throws -> Staleness) rethrows -> Staleness {
+  func changingOutsideAFrame(byAHostWrite: Bool = false, _ change: () throws -> Staleness) rethrows
+    -> Staleness
+  {
+    // Any other change may move an id a host write left, so the history takes those ids first.
+    if !byAHostWrite { history.takeHostWrites(from: liveState.walk) }
     let staleness = try change()
     history.invalidate(staleness)
     return staleness
@@ -102,9 +106,12 @@ extension NativeSwiftDocumentSession {
   struct AcceptedFrameHistory {
     /// The frame the host shows; only `publish` sets it.
     private(set) var frame: AcceptedFrame?
-    /// What the host's writes since `frame` left at each id they changed, as the live state got
-    /// it: a repeat of its instant starts from its start with these, as the next frame would.
+    /// What the host's writes since `frame` left at ids another change has reached since: a repeat
+    /// of its instant starts from its start with these, as the next frame would.
     private(set) var hostWriteResults: [Int: IDState] = [:]
+    /// Ids a host write changed since `frame` whose state the live state still holds as the writes
+    /// left it, until `takeHostWrites` copies it into `hostWriteResults`.
+    private(set) var idsHostWritesLeftLive: Set<Int> = []
     /// The host's document-wide settings as the live state got them; nil while no write since
     /// `frame` changed one.
     private var hostSettings: HostSettings?
@@ -130,27 +137,42 @@ extension NativeSwiftDocumentSession {
       freshness.finishResolution(at: timeSeconds)
     }
 
-    /// Records what a host's write left in `live` at `valueIDs` and, when it `setsHostSettings`,
-    /// in the settings; a later write to the same id replaces its entry.
-    mutating func recordHostWrite(at valueIDs: [Int], setsHostSettings: Bool, in live: FrameState) {
-      guard frame != nil else { return }
+    /// Records that a host's write changed `valueID`, which the live state now holds.
+    mutating func recordHostWrite(at valueID: Int) {
+      idsHostWritesLeftLive.insert(valueID)
+    }
 
-      for valueID in valueIDs { hostWriteResults[valueID] = IDState(valueID, in: live.walk) }
-      if setsHostSettings { hostSettings = HostSettings(of: live) }
+    /// Copies what `live` holds at each of `idsHostWritesLeftLive` into `hostWriteResults`, before
+    /// a change other than a host write moves it.
+    mutating func takeHostWrites(from live: WalkState) {
+      guard !idsHostWritesLeftLive.isEmpty else { return }
+
+      for valueID in idsHostWritesLeftLive {
+        hostWriteResults[valueID] = IDState(valueID, in: live)
+      }
+      idsHostWritesLeftLive.removeAll(keepingCapacity: true)
+    }
+
+    /// Records the host's settings as a write left them.
+    mutating func recordHostWrite(_ settings: HostSettings) {
+      hostSettings = settings
     }
 
     /// The state a frame at `timeSeconds` and `wallClock` starts from when it repeats the accepted
-    /// frame's instant: the frame's start with what the host's writes since left; nil for a new
-    /// frame.
-    func startForRepeat(at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?)
-      -> FrameState?
-    {
+    /// frame's instant: the frame's start with what the host's writes since left, `live` holding
+    /// those of `idsHostWritesLeftLive`; nil for a new frame.
+    func startForRepeat(
+      at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, live: WalkState
+    ) -> FrameState? {
       guard let frame, frame.isAt(timeSeconds: timeSeconds, wallClock: wallClock) else {
         return nil
       }
 
       var start = frame.start
       for (valueID, state) in hostWriteResults { state.restore(at: valueID, into: &start.walk) }
+      for valueID in idsHostWritesLeftLive {
+        IDState(valueID, in: live).restore(at: valueID, into: &start.walk)
+      }
       hostSettings?.store(into: &start)
       return start
     }
@@ -162,6 +184,7 @@ extension NativeSwiftDocumentSession {
     mutating func publish(_ frame: AcceptedFrame) {
       self.frame = frame
       hostWriteResults.removeAll(keepingCapacity: true)
+      idsHostWritesLeftLive.removeAll(keepingCapacity: true)
       hostSettings = nil
       freshness.acceptFrame()
     }
@@ -345,13 +368,15 @@ extension NativeSwiftDocumentSession {
 
     /// What this state holds at `valueID`.
     func slice(at valueID: Int) -> Slice {
-      var state = self
-      var records: [Bool] = []
-      state.forEachRecord { records.append($0.contains(valueID)) }
-      return Slice(
+      Slice(
         values: ValuesAtID(valueID, in: tables), textOverride: textOverrides[valueID],
         longOverride: longOverrides[valueID], floatArrayOverride: floatArrayOverrides[valueID],
-        records: records)
+        records: [
+          textIDsWrittenSinceFrameStart.contains(valueID), overriddenFloats.contains(valueID),
+          overriddenIntegers.contains(valueID), claimedSystemIDs.contains(valueID),
+          writtenFloatIDs.contains(valueID), writtenIntegerAndTextIDs.contains(valueID),
+          hostTextIDs.contains(valueID), hostSetColors.contains(valueID),
+        ])
     }
 
     /// Puts `slice` back at `valueID`, unset where it was unset.
@@ -368,8 +393,8 @@ extension NativeSwiftDocumentSession {
       }
     }
 
-    /// Each id set a `Slice` records membership of, in one order; a contract test fails when a
-    /// `Set<Int>` field of `WalkState` is missing here.
+    /// Each id set a `Slice` records membership of, in `slice(at:)`'s order; a contract test fails
+    /// when a `Set<Int>` field of `WalkState` is missing here or the two orders differ.
     private mutating func forEachRecord(_ body: (inout Set<Int>) -> Void) {
       body(&textIDsWrittenSinceFrameStart)
       body(&overriddenFloats)

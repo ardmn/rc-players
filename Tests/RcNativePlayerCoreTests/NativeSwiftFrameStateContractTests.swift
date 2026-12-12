@@ -491,6 +491,59 @@ import Testing
     #expect(repeated == live)
   }
 
+  /// A float the host writes over the one the document computes, which a probe's walk then
+  /// computes again.
+  static let hostWrittenFloat: Float = 5
+
+  /// A walk outside a frame after a host write leaves the repeat start holding what the write
+  /// left, not what the walk computed since.
+  @Test func aRepeatStartsFromWhatAHostWriteLeftThoughAWalkMovedItSince() throws {
+    typealias Values = ComputedNamedValues
+    let session = try Values.session()
+    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
+    #expect(session.setFloat(Self.hostWrittenFloat, for: Values.floatName))
+
+    _ = try session.probeValues(timeSeconds: Values.acceptedSeconds)
+
+    let repeatStart = try #require(
+      session.repeatStart(at: Values.acceptedSeconds, wallClock: nil))
+    #expect(session.liveState.walk.tables.floats[Values.floatID] == Values.acceptedFloat)
+    #expect(repeatStart.walk.tables.floats[Values.floatID] == Self.hostWrittenFloat)
+  }
+
+  /// A host write before the accepted frame is part of its start: a repeat starts from the value
+  /// the frame started with there, not the one the frame computed since.
+  @Test func aRepeatStartsFromTheFramesStartAtAnIDWrittenBeforeIt() throws {
+    typealias Values = ComputedNamedValues
+    let session = try Values.session()
+    #expect(session.setFloat(Self.hostWrittenFloat, for: Values.floatName))
+    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
+    let frame = try #require(session.history.frame)
+
+    let repeatStart = try #require(
+      session.repeatStart(at: Values.acceptedSeconds, wallClock: nil))
+
+    #expect(frame.start.walk.tables.floats[Values.floatID] == Self.hostWrittenFloat)
+    #expect(repeatStart.walk.tables.floats[Values.floatID] == Self.hostWrittenFloat)
+  }
+
+  /// A write that changes nothing a frame reads leaves the repeat start as the frame started: a
+  /// layout float equal to the value the frame computed.
+  @Test func aWriteThatChangesNothingLeavesTheRepeatStartAlone() throws {
+    typealias Values = ComputedNamedValues
+    let session = try Values.session()
+    _ = try session.snapshot(timeSeconds: Values.acceptedSeconds)
+    let frame = try #require(session.history.frame)
+
+    #expect(!session.writeAsHost(.layoutFloats([Values.floatID: Values.acceptedFloat])))
+
+    let repeatStart = try #require(
+      session.repeatStart(at: Values.acceptedSeconds, wallClock: nil))
+    #expect(
+      repeatStart.walk.tables.floats[Values.floatID]
+        == frame.start.walk.tables.floats[Values.floatID])
+  }
+
   /// How many texts the memory test writes to one id between frames.
   static let textWritesToOneID = 64
 
@@ -506,7 +559,8 @@ import Testing
     let lastText = "\(Self.hostText)\(Self.textWritesToOneID - 1)"
     let repeatStart = try #require(
       session.repeatStart(at: Matrix.acceptedSeconds, wallClock: Matrix.acceptedWallClock))
-    #expect(session.history.hostWriteResults.count == 1)
+    #expect(
+      session.history.hostWriteResults.count + session.history.idsHostWritesLeftLive.count == 1)
     #expect(repeatStart.walk.tables.texts[Matrix.hostTextID] == lastText)
   }
 
