@@ -339,10 +339,9 @@ extension ParsedAction {
     }
   }
 
-  /// A visitor over the value ids running this action reads, each with whether it reads a number
-  /// there rather than a text. An expression action evaluates the operands of its expression in
-  /// `floatExpressions` or `integerExpressions` where it runs; an integer action naming an integer
-  /// constant instead reads the value at that id; a tone reads its parameters in `sounds`.
+  /// A visitor over the value ids running this action reads, each with whether it reads a number,
+  /// not a text: an expression action's operands in `floatExpressions` or `integerExpressions` (or
+  /// the integer constant it names), a tone's parameters in `sounds`.
   func forEachInputID(
     floatExpressions: [Int: ParsedFloatExpression],
     integerExpressions: [Int: ParsedIntegerExpression], sounds: [Int: ParsedSound],
