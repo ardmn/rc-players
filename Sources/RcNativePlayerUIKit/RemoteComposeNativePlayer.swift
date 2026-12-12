@@ -975,7 +975,7 @@
               RemoteComposeNativeCompatibilityDecision.shouldRender(
                 policy: compatibilityPolicy, diagnostics: opened.diagnostics)
             else { throw RemoteComposeNativePlayerError.incompatible(opened.diagnostics) }
-            try Self.validateExecution(opened.model, events: opened.frame.effects)
+            try opened.model.validateExecution(events: opened.frame.effects)
           }
           /// Why `opened` will not be presented, or nil when it will.
           func renderingError(_ opened: NativeOpenedFirstFrame) -> (any Error)? {
@@ -1396,8 +1396,8 @@
           frame: frame, timeSeconds: request.time, limits: executionLimits,
           androidCompatibility: androidCompatibility)
         try validate(model)
-        try Self.validateExecution(
-          model, events: frame.effects, editorComponentID: textEditor.editingComponentID)
+        try model.validateExecution(
+          events: frame.effects, editorComponentID: textEditor.editingComponentID)
         guard generation == self.generation else { return }
         var installError: (any Error)?
         do {
@@ -1576,7 +1576,7 @@
           // No frame (a scroll layout the screen already shows), or a queued input will install
           // its own: deliver the events without building this frame.
           var budget = NativeFrameBudget(hostStrings: update.frame?.snapshot.hostStrings ?? [])
-          try validateEvents(update.events, budget: &budget)
+          try budget.recordPlayerEvents(update.events, limits: executionLimits)
           dispatch(update.events, generation: generation)
           return outcome
         }
@@ -1590,12 +1590,12 @@
         if input.isTextInput, let documentView, !model.boundComponents.isEmpty {
           model = try await documentView.refineTextEdit(
             &update, startingWith: model, on: presentation.engine,
-            validate: { try Self.validateExecution($0, events: $1, editorComponentID: editorID) },
+            editorComponentID: editorID,
             isCurrent: {
               generation == self.generation && !self.isDraftFromBeforeEditingWasTurnedOff(pending)
             })
         } else {
-          try Self.validateExecution(model, events: update.events, editorComponentID: editorID)
+          try model.validateExecution(events: update.events, editorComponentID: editorID)
         }
         try validate(model)
         guard generation == self.generation else { return outcome }
@@ -1652,56 +1652,6 @@
         policy: compatibilityPolicy, diagnostics: diagnostics)
       {
         throw RemoteComposeNativePlayerError.incompatible(diagnostics)
-      }
-    }
-
-    /// Account for effects using the same limits and budget as the frame.
-    @discardableResult
-    private nonisolated static func validateExecution(
-      _ model: NativeDocument, events: [RemoteComposeNativePlayerEvent],
-      editorComponentID: Int? = nil
-    ) throws -> Int {
-      var budget = model.executionBudget
-      if let editorComponentID, let text = model.textInputTexts[editorComponentID] {
-        try model.recordTextEditor(text, componentID: editorComponentID, in: &budget)
-      }
-      try validateEvents(events, budget: &budget, limits: model.limits)
-      return budget.work
-    }
-
-    private func validateEvents(
-      _ events: [RemoteComposeNativePlayerEvent], budget: inout NativeFrameBudget
-    ) throws {
-      try Self.validateEvents(events, budget: &budget, limits: executionLimits)
-    }
-
-    private nonisolated static func validateEvents(
-      _ events: [RemoteComposeNativePlayerEvent], budget: inout NativeFrameBudget,
-      limits executionLimits: RemoteComposeNativeExecutionLimits
-    ) throws {
-      for event in events {
-        switch event {
-        case .action:
-          try budget.recordEvent(limits: executionLimits)
-        case .actionWithMetadata(_, let metadata):
-          try budget.recordEvent(strings: [metadata], limits: executionLimits)
-        case .namedAction(let name, let value):
-          switch value {
-          case .none, .float, .integer:
-            try budget.recordEvent(strings: [name], limits: executionLimits)
-          case .text(let text):
-            try budget.recordEvent(strings: [name, text], limits: executionLimits)
-          case .floatList(let values):
-            try budget.recordEvent(
-              additionalWork: values.count, strings: [name], limits: executionLimits)
-          }
-        case .debug(let message, _, _):
-          try budget.recordEvent(strings: [message], limits: executionLimits)
-        case .haptic:
-          try budget.recordEvent(limits: executionLimits)
-        case .playSound:
-          try budget.recordEvent(limits: executionLimits)
-        }
       }
     }
 

@@ -535,6 +535,19 @@
   // MARK: - Document view
 
   extension NativeDocument {
+    /// Account for effects and an open editor using the frame's existing budget.
+    @discardableResult
+    func validateExecution(
+      events: [RemoteComposeNativePlayerEvent], editorComponentID: Int? = nil
+    ) throws -> Int {
+      var budget = executionBudget
+      if let editorComponentID, let text = textInputTexts[editorComponentID] {
+        try recordTextEditor(text, componentID: editorComponentID, in: &budget)
+      }
+      try budget.recordPlayerEvents(events, limits: limits)
+      return budget.work
+    }
+
     /// The bound CoreText already accounts for its text. An editor without that placement draws
     /// the text itself and is charged as an additional string placement.
     func recordTextEditor(_ text: String, componentID: Int, in budget: inout NativeFrameBudget)
@@ -561,13 +574,14 @@
     func refineTextEdit(
       _ update: inout NativePlayerEngine.Update, startingWith initial: NativeDocument,
       on engine: NativePlayerEngine,
-      validate: (NativeDocument, [RemoteComposeNativePlayerEvent]) throws -> Int,
+      editorComponentID: Int?,
       isCurrent: () -> Bool
     ) async throws -> NativeDocument {
       var model = initial
       var refinement = NativeTextEditRefinement(maximumWork: initial.limits.maximumFrameWork)
       while true {
-        let work = try validate(model, update.events)
+        let work = try model.validateExecution(
+          events: update.events, editorComponentID: editorComponentID)
         try refinement.prepare(model.textEditMeasurements, work: work)
         let measured = measureTextEdit(model)
         guard isCurrent() else { throw CancellationError() }

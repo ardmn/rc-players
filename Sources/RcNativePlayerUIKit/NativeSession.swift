@@ -21,6 +21,38 @@
     case debug(message: String, value: Float, flags: Int)
   }
 
+  extension NativeFrameBudget {
+    mutating func recordPlayerEvents(
+      _ events: [RemoteComposeNativePlayerEvent],
+      limits executionLimits: RemoteComposeNativeExecutionLimits
+    ) throws {
+      for event in events {
+        switch event {
+        case .action:
+          try recordEvent(limits: executionLimits)
+        case .actionWithMetadata(_, let metadata):
+          try recordEvent(strings: [metadata], limits: executionLimits)
+        case .namedAction(let name, let actionValue):
+          switch actionValue {
+          case .none, .float, .integer:
+            try recordEvent(strings: [name], limits: executionLimits)
+          case .text(let text):
+            try recordEvent(strings: [name, text], limits: executionLimits)
+          case .floatList(let values):
+            try recordEvent(
+              additionalWork: values.count, strings: [name], limits: executionLimits)
+          }
+        case .debug(let message, _, _):
+          try recordEvent(strings: [message], limits: executionLimits)
+        case .haptic:
+          try recordEvent(limits: executionLimits)
+        case .playSound:
+          try recordEvent(limits: executionLimits)
+        }
+      }
+    }
+  }
+
   /// Why the document refused an editor draft, in the core's words (`textInputRefusal`).
   struct NativeTextInputRefusal: LocalizedError {
     let reason: String
