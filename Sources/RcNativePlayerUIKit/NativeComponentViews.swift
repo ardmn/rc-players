@@ -938,8 +938,6 @@
     /// The view holding the content when a clip follows the background, so the clip masks the
     /// content without cutting the background; nil otherwise, adding no view.
     private let contentContainer: UIView?
-    /// Where the canvas, labels, images, custom view and children are added.
-    private var contentHost: UIView { contentContainer ?? self }
     private var semanticElement: NativeSemanticElement?
     /// The document's offscreen targets and resources, for the canvases this view adds while a
     /// child plays a custom visibility animation.
@@ -1069,11 +1067,8 @@
       decorations.apply(to: layer, content: contentContainer?.layer)
       accessibilityIdentifier = "rc-native-component-\(node.componentID)"
       canvasView?.owner = self
-      let host = contentHost
-      if let contentContainer {
-        contentContainer.isOpaque = false
-        addSubview(contentContainer)
-      }
+      let host = contentContainer ?? self
+      if let contentContainer { addSubview(contentContainer) }
       if let canvasView { host.addSubview(canvasView) }
       textLabels.forEach(host.addSubview)
       imageViews.forEach(host.addSubview)
@@ -1514,7 +1509,7 @@
             commands: [], images: images, fontNames: fontNames, offscreenTargets: offscreenTargets)
           overlay.accessibilityIdentifier = "rc-native-visibility-\(child.node.componentID)"
           visibilityOverlays[key] = overlay
-          contentHost.insertSubview(overlay, aboveSubview: child)
+          (contentContainer ?? self).insertSubview(overlay, aboveSubview: child)
         }
         overlay.frame = bounds
         overlay.documentScale = documentScale
@@ -1559,9 +1554,8 @@
 
     /// The component view this one is laid out in, past its content container.
     private var parentComponent: NativeComponentView? {
-      if let parent = superview as? NativeComponentView { return parent }
-      let holder = superview?.superview as? NativeComponentView
-      return holder?.contentContainer === superview ? holder : nil
+      let holder = superview as? NativeComponentView ?? superview?.superview as? NativeComponentView
+      return holder === superview || holder?.contentContainer === superview ? holder : nil
     }
 
     /// The topmost component view of this document.

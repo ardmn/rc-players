@@ -1,0 +1,412 @@
+import CoreGraphics
+import Foundation
+import QuartzCore
+import Testing
+
+@testable import RcNativePlayerCore
+@testable import RcNativePlayerUIKit
+
+#if canImport(UIKit)
+  import UIKit
+#endif
+
+/// A component's decorations move between its own layer and their sublayers or mask as a new
+/// frame changes the paddings before them.
+@MainActor @Suite struct NativeModifierDecorationsTransitionTests {
+  private static let bounds = CGRect(x: 0, y: 0, width: 40, height: 40)
+  private static let inset = NativeSwiftInsets(left: 8, top: 8, right: 8, bottom: 8)
+  private static let red = CGColor(red: 1, green: 0, blue: 0, alpha: 1)
+
+  private static func layer() -> CALayer {
+    let layer = CALayer()
+    layer.bounds = bounds
+    return layer
+  }
+
+  private static func decorations(backgroundInset: NativeSwiftInsets) -> NativeModifierDecorations {
+    NativeModifierDecorations(
+      background: red, chain: NativeSwiftModifierChainGeometry(background: backgroundInset))
+  }
+
+  @Test func anInsetBackgroundMovesBackToTheLayerWhenItsPaddingGoesAway() {
+    let layer = Self.layer()
+
+    Self.decorations(backgroundInset: Self.inset).apply(to: layer)
+
+    #expect(layer.backgroundColor == nil)
+    let inset = CGFloat(Self.inset.left)
+    #expect(layer.sublayers?.map(\.frame) == [Self.bounds.insetBy(dx: inset, dy: inset)])
+
+    Self.decorations(backgroundInset: NativeSwiftInsets()).apply(to: layer)
+
+    #expect(layer.backgroundColor == Self.red)
+    #expect(layer.sublayers == nil || layer.sublayers?.isEmpty == true)
+  }
+
+  /// Paddings are document units; the host's scale turns them into points.
+  @Test func anInsetFollowsTheInsetScale() {
+    let layer = Self.layer()
+    let scale: CGFloat = 2
+    var decorations = Self.decorations(backgroundInset: Self.inset)
+    decorations.insetScale = scale
+
+    decorations.apply(to: layer)
+
+    let scaledInset = CGFloat(Self.inset.left) * scale
+    #expect(
+      layer.sublayers?.map(\.frame) == [Self.bounds.insetBy(dx: scaledInset, dy: scaledInset)])
+  }
+
+  @Test func anInsetClipMasksUntilItsPaddingGoesAway() {
+    let layer = Self.layer()
+    var decorations = NativeModifierDecorations(
+      chain: NativeSwiftModifierChainGeometry(clips: [NativeSwiftModifierClip(inset: Self.inset)]))
+
+    decorations.apply(to: layer)
+
+    #expect(layer.mask != nil)
+    #expect(!layer.masksToBounds)
+
+    decorations.chain = NativeSwiftModifierChainGeometry(clips: [NativeSwiftModifierClip()])
+    decorations.apply(to: layer)
+
+    #expect(layer.mask == nil)
+    #expect(layer.masksToBounds)
+  }
+
+  /// Each inset clip nests its mask in the one before, and a clip that goes away takes its mask
+  /// with it.
+  @Test func eachInsetClipNestsAMaskUntilItGoesAway() {
+    let layer = Self.layer()
+    let outerClip = NativeSwiftModifierClip(inset: Self.inset)
+    var decorations = NativeModifierDecorations(
+      chain: NativeSwiftModifierChainGeometry(clips: [outerClip, outerClip]))
+
+    decorations.apply(to: layer)
+
+    #expect(layer.mask?.mask != nil)
+    #expect(layer.mask?.mask?.mask == nil)
+
+    decorations.chain = NativeSwiftModifierChainGeometry(clips: [outerClip])
+    decorations.apply(to: layer)
+
+    #expect(layer.mask != nil)
+    #expect(layer.mask?.mask == nil)
+  }
+
+  /// A clip after the background masks only the content, so the background keeps its corners,
+  /// until the clip goes away and takes the content's mask with it.
+  @Test func aClipAfterTheBackgroundMasksOnlyTheContentUntilItGoesAway() throws {
+    let (layer, content) = (Self.layer(), Self.layer())
+    let clip = NativeSwiftModifierClip(
+      inset: Self.inset, cornerRadius: Float(Self.inset.left), backgroundPrecedes: true)
+    var decorations = NativeModifierDecorations(
+      background: Self.red,
+      chain: NativeSwiftModifierChainGeometry(background: Self.inset, clips: [clip]))
+
+    decorations.apply(to: layer, content: content)
+
+    let backgroundKey = NativeModifierDecorations.backgroundLayerKey
+    let background = try #require(layer.value(forKey: backgroundKey) as? CALayer)
+    #expect(background.mask == nil)
+    #expect(layer.mask == nil)
+    #expect(!layer.masksToBounds)
+    #expect(content.mask != nil)
+    #expect(!content.masksToBounds)
+
+    decorations.clipsContentToBox = true
+    decorations.apply(to: layer, content: content)
+
+    #expect(content.masksToBounds)
+    #expect(!layer.masksToBounds)
+
+    decorations.chain = NativeSwiftModifierChainGeometry(background: Self.inset)
+    decorations.apply(to: layer, content: content)
+
+    #expect(content.mask == nil)
+  }
+}
+
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+
+  @MainActor @Suite struct NativeAppKitModifierChainTests {
+    private typealias Document = ModifierChainDocument
+
+    /// The value the child's click writes after one click at `point`, in document coordinates.
+    private static func tapCount(afterClickingAt point: CGPoint) throws -> Float? {
+      let click: [String: Any] = ["kind": "click", "x": point.x, "y": point.y, "at": 0]
+      let frame = try NativeAppKitWindowController.renderFrame(
+        data: Document.childOverflowingAnInsetClip, executionLimits: .init(),
+        values: NativeMacValueRequest(floats: [String(Document.tapCountID)]),
+        steps: try JSONDecoder().decode(
+          [NativeMacInputStep].self, from: JSONSerialization.data(withJSONObject: [click])))
+      let floats = frame.values?["floats"] as? [String: Any]
+      return (floats?[String(Document.tapCountID)] as? NSNumber)?.floatValue
+    }
+
+    @Test func aChildOutsideAnInsetClipStillTakesAClick() throws {
+      #expect(try Self.tapCount(afterClickingAt: Document.insideInsetClip) == 1)
+      #expect(try Self.tapCount(afterClickingAt: Document.pastInsetClip) == 1)
+      #expect(try Self.tapCount(afterClickingAt: Document.pastTheBox) == 0)
+    }
+
+    /// Each component's laid-out frame, by component id, as the conformance tree reports it.
+    private static func frames(of document: Data) throws -> [Int: CGRect] {
+      let tree = try NativeAppKitWindowController.renderFrame(
+        data: document, executionLimits: .init()
+      ).tree
+      return Dictionary(
+        uniqueKeysWithValues: tree.compactMap { entry -> (Int, CGRect)? in
+          guard let componentID = entry["id"] as? Int, let x = entry["x"] as? Double,
+            let y = entry["y"] as? Double, let width = entry["width"] as? Double,
+            let height = entry["height"] as? Double
+          else { return nil }
+          return (componentID, CGRect(x: x, y: y, width: width, height: height))
+        })
+    }
+
+    @Test func aLeadingPaddingBeforeTheWidthWidensTheBoxAndMovesItsNeighbour() throws {
+      let leading: Float = 8
+      let document = Document.row(
+        positioning: NativeSwiftPositioning.center,
+        padded: [.padding(left: leading), .width(Document.side), .height(Document.side)])
+
+      let frames = try Self.frames(of: document)
+
+      let paddedWidth = leading + Document.side
+      let start = (Document.rowWidth - paddedWidth - Document.side) / 2
+      #expect(frames[Document.paddedBoxID]?.minX == CGFloat(start))
+      #expect(frames[Document.paddedBoxID]?.width == CGFloat(paddedWidth))
+      #expect(frames[Document.neighbourID]?.minX == CGFloat(start + paddedWidth))
+      #expect(frames[Document.paddedChildID]?.width == CGFloat(Document.side))
+    }
+
+    @Test func aPaddingAfterTheWidthStaysInsideIt() throws {
+      let leading: Float = 8
+      let document = Document.row(
+        positioning: NativeSwiftPositioning.start,
+        padded: [.width(Document.side), .height(Document.side), .padding(left: leading)])
+
+      let frames = try Self.frames(of: document)
+
+      #expect(frames[Document.paddedBoxID]?.width == CGFloat(Document.side))
+      #expect(frames[Document.neighbourID]?.minX == CGFloat(Document.side))
+      #expect(frames[Document.paddedChildID]?.width == CGFloat(Document.side - leading))
+    }
+
+    /// SwiftUI's `.padding(.trailing, 4).frame(width: 20).padding(.leading, 8)`: the leading
+    /// padding is written first and is outside, the trailing one inside, and the content is what
+    /// both leave of the exact width.
+    @Test func onlyThePaddingBeforeTheWidthIsOutsideIt() throws {
+      let (leading, trailing): (Float, Float) = (8, 4)
+      let document = Document.row(
+        positioning: NativeSwiftPositioning.start,
+        padded: [
+          .padding(left: leading), .width(Document.side), .height(Document.side),
+          .padding(right: trailing),
+        ])
+
+      let frames = try Self.frames(of: document)
+
+      #expect(frames[Document.paddedBoxID]?.width == CGFloat(leading + Document.side))
+      #expect(frames[Document.neighbourID]?.minX == CGFloat(leading + Document.side))
+      #expect(frames[Document.paddedChildID]?.width == CGFloat(Document.side - trailing))
+    }
+
+    @Test func aTopPaddingBeforeTheHeightMakesTheBoxTaller() throws {
+      let (top, bottom): (Float, Float) = (6, 2)
+      let document = Document.row(
+        positioning: NativeSwiftPositioning.start,
+        padded: [.width(Document.side), .padding(top: top, bottom: bottom), .height(Document.side)])
+
+      let frames = try Self.frames(of: document)
+
+      #expect(frames[Document.paddedBoxID]?.width == CGFloat(Document.side))
+      #expect(frames[Document.paddedBoxID]?.height == CGFloat(top + Document.side + bottom))
+      #expect(frames[Document.paddedChildID]?.height == CGFloat(Document.side))
+    }
+
+    /// `computeModifierDefinedWidth` raises the size to the `widthIn` minimum inside the outer
+    /// padding: `s + max(w, min) + e`.
+    @Test func aMinimumWidthRaisesTheSizeInsideTheOuterPadding() throws {
+      // A minimum above the declared width, so it decides the size.
+      let (leading, minimum): (Float, Float) = (8, Document.side * 2)
+      let document = Document.row(
+        positioning: NativeSwiftPositioning.start,
+        padded: [
+          .padding(left: leading), .minimumWidth(minimum), .width(Document.side),
+          .height(Document.side),
+        ])
+
+      let frames = try Self.frames(of: document)
+
+      #expect(frames[Document.paddedBoxID]?.width == CGFloat(leading + minimum))
+      #expect(frames[Document.paddedChildID]?.width == CGFloat(minimum))
+    }
+
+    /// AndroidX `RowLayout` gives the weights what the measured children leave, and a padded
+    /// child's measured width carries its outside padding.
+    @Test func aWeightedNeighbourTakesWhatThePaddedBoxLeaves() throws {
+      let leading: Float = 8
+      let document = Document.row(
+        positioning: NativeSwiftPositioning.start, weightedNeighbour: true,
+        padded: [.padding(left: leading), .width(Document.side), .height(Document.side)])
+
+      let frames = try Self.frames(of: document)
+
+      let paddedWidth = leading + Document.side
+      #expect(frames[Document.neighbourID]?.minX == CGFloat(paddedWidth))
+      #expect(frames[Document.neighbourID]?.width == CGFloat(Document.rowWidth - paddedWidth))
+    }
+
+    /// Paddings that cancel out in the insets can still put a large padding outside the size, so
+    /// the outer padding is held to the coordinate limit as the insets are.
+    @Test func anOuterPaddingBeyondTheCoordinateLimitIsRefused() throws {
+      let outsideLeft: Float = 1_000
+      let limit = Double(outsideLeft) / 2
+      let document = Document.cancellingPaddings(outsideLeft: outsideLeft)
+      let limits = try RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: limit)
+
+      #expect(
+        throws: RemoteComposeNativeLimitError.coordinateTooLarge(
+          componentID: Document.paddedBoxID, field: NativeFrameBudget.layoutField,
+          actual: Double(outsideLeft), maximum: limit)
+      ) {
+        try NativeAppKitWindowController.renderFrame(data: document, executionLimits: limits)
+      }
+    }
+
+    /// Every clip's corner radius is held to the coordinate limit, not only the last one's.
+    @Test func aFirstClipRadiusBeyondTheCoordinateLimitIsRefused() throws {
+      let smallRadius = Document.side / 2
+      let limit = Double(Document.canvasSide)
+      let hugeRadius = Float(limit) * 2
+      let document = Document.decorated([
+        .roundedClip(radius: hugeRadius), .roundedClip(radius: smallRadius),
+        .width(Document.side), .height(Document.side),
+      ])
+      let limits = try RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: limit)
+
+      #expect(
+        throws: RemoteComposeNativeLimitError.coordinateTooLarge(
+          componentID: Document.paddedBoxID, field: NativeFrameBudget.layoutField,
+          actual: Double(hugeRadius), maximum: limit)
+      ) {
+        try NativeAppKitWindowController.renderFrame(data: document, executionLimits: limits)
+      }
+    }
+  }
+#endif
+
+#if canImport(UIKit)
+  extension UIView {
+    /// The first layer in this view's tree, this view's included, holding a value for `key`.
+    fileprivate func firstLayer(holding key: String) -> CALayer? {
+      layer.value(forKey: key) != nil
+        ? layer : subviews.lazy.compactMap { $0.firstLayer(holding: key) }.first
+    }
+  }
+
+  extension [CALayer] {
+    /// These sibling layers in the order Core Animation paints them: by zPosition, then by index.
+    fileprivate var paintOrder: [CALayer] {
+      enumerated().sorted { ($0.element.zPosition, $0.offset) < ($1.element.zPosition, $1.offset) }
+        .map(\.element)
+    }
+  }
+
+  @MainActor @Suite struct NativeUIKitModifierChainTests {
+    private typealias Document = ModifierChainDocument
+
+    @Test func aChildOutsideAnInsetClipStillTakesATap() throws {
+      let view = try ModifierChainPixels.view(Document.childOverflowingAnInsetClip)
+
+      #expect(view.hitTest(Document.insideInsetClip, with: nil) != nil)
+      #expect(view.hitTest(Document.pastInsetClip, with: nil) != nil)
+    }
+
+    /// AndroidX `Component.onTouchDown` refuses a point outside the component's box, clip or not.
+    @Test func aChildPastAnInsetClippedBoxTakesNoTap() throws {
+      let view = try ModifierChainPixels.view(Document.childOverflowingAnInsetClip)
+
+      #expect(view.hitTest(Document.pastTheBox, with: nil) == nil)
+    }
+
+    /// AndroidX `ComponentModifiers.paint` paints the modifiers before every child; Core Animation
+    /// paints sibling layers by zPosition, then in sublayer order.
+    @Test(arguments: [-1, -Float.infinity])
+    func anInsetBackgroundPaintsBelowADirectChildWithANegativeZIndex(zIndex: Float) throws {
+      let document = Document.decorated(
+        [
+          .padding(Document.side / 2), .width(Document.side), .height(Document.side),
+          .background(.red),
+        ],
+        child: (side: Document.side, color: .blue), childModifiers: [.zIndex(zIndex)],
+        childInContentWrapper: false)
+      let backgroundKey = NativeModifierDecorations.backgroundLayerKey
+      // The root view keeps the box's child views, whose layers are the siblings under test.
+      let root = try ModifierChainPixels.view(document)
+      let box = try #require(root.firstLayer(holding: backgroundKey))
+      let background = try #require(box.value(forKey: backgroundKey) as? CALayer)
+      let siblings = try #require(box.sublayers)
+
+      #expect(siblings.contains { $0.zPosition < 0 && $0 !== background })
+      #expect(siblings.paintOrder.first === background)
+      withExtendedLifetime(root) {}
+    }
+
+    /// A clip on the box after the background is a mask on the content, and still refuses a tap
+    /// past the box.
+    @Test func aChildPastABoxClipAfterTheBackgroundTakesNoTap() throws {
+      let view = try ModifierChainPixels.view(
+        Document.decorated(
+          [
+            .background(.red), .roundedClip(radius: 2), .width(Document.side),
+            .height(Document.side),
+          ],
+          child: (side: Document.side, color: .blue),
+          childModifiers: [.offset(x: Document.side / 2), .click]))
+      let pastTheBox = CGPoint(x: CGFloat(Document.side + 2), y: CGFloat(Document.side / 2))
+
+      #expect(view.hitTest(pastTheBox, with: nil) == nil)
+    }
+
+    /// Whether the content sits in its own masked view depends on the chain's order, so a node
+    /// that changes it is rebuilt rather than updated in place.
+    @Test func aClipMovedAfterTheBackgroundRebuildsTheView() throws {
+      let size: [Document.Modifier] = [.width(Document.side), .height(Document.side)]
+      let clipFirst = Document.decorated(
+        [.padding(Document.clipInset), .roundedClip(radius: 2), .background(.red)] + size)
+      let backgroundFirst = Document.decorated(
+        [.padding(Document.clipInset), .background(.red), .roundedClip(radius: 2)] + size)
+      let view = try ModifierChainPixels.view(clipFirst)
+      let next = try NativeSwiftDocumentSession.open(data: backgroundFirst).snapshot()
+
+      #expect(
+        !view.canUpdate(
+          with: NativeNode(swiftSnapshot: next.root, densityBehavior: next.densityBehavior),
+          images: [:], fontNames: [:]))
+    }
+
+    /// Paddings that cancel out in the insets can still put a large padding outside the size, so
+    /// the outer padding is held to the coordinate limit as the insets are.
+    @Test func anOuterPaddingBeyondTheCoordinateLimitIsRefused() async throws {
+      let outsideLeft: Float = 1_000
+      let limit = Double(outsideLeft) / 2
+      let document = Document.cancellingPaddings(outsideLeft: outsideLeft)
+      let limits = try RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: limit)
+      let (engine, frame) = try await NativePlayerEngine.open(
+        data: document, maximumDocumentBytes: document.count)
+
+      #expect(
+        throws: RemoteComposeNativeLimitError.coordinateTooLarge(
+          componentID: Document.paddedBoxID, field: NativeFrameBudget.layoutField,
+          actual: Double(outsideLeft), maximum: limit)
+      ) {
+        try NativeDocument(frame: frame, timeSeconds: 0, limits: limits)
+      }
+      withExtendedLifetime(engine) {}
+    }
+  }
+#endif
