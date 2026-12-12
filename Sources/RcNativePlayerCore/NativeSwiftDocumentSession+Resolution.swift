@@ -386,7 +386,7 @@ extension NativeSwiftDocumentSession {
     defer {
       // A dirty writer publishes its result to later frames. An unchanged sibling does not
       // replace it on the next resolution just because it is later in wire order.
-      if previousInputs != nil { textOverrides[outputID] = texts[outputID] }
+      if previousInputs != nil { retainEditedTextOutput(textID: outputID) }
     }
     switch operation {
     case .fromFloat(let conversion):
