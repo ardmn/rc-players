@@ -64,8 +64,9 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
   @Test func anInsetFollowsTheInsetScale() {
     let layer = Self.layer()
     let scale: CGFloat = 2
-    var decorations = Self.decorations(backgroundInset: Self.inset)
-    decorations.insetScale = scale
+    let decorations = NativeModifierDecorations(
+      background: Self.red, chain: NativeSwiftModifierChainGeometry(background: Self.inset),
+      insetScale: scale)
 
     decorations.apply(to: layer)
 
@@ -76,7 +77,7 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
 
   @Test func anInsetClipMasksUntilItsPaddingGoesAway() {
     let layer = Self.layer()
-    var decorations = NativeModifierDecorations(
+    let decorations = NativeModifierDecorations(
       chain: NativeSwiftModifierChainGeometry(clips: [NativeSwiftModifierClip(inset: Self.inset)]))
 
     decorations.apply(to: layer)
@@ -84,8 +85,9 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
     #expect(layer.mask != nil)
     #expect(!layer.masksToBounds)
 
-    decorations.chain = NativeSwiftModifierChainGeometry(clips: [NativeSwiftModifierClip()])
-    decorations.apply(to: layer)
+    NativeModifierDecorations(
+      chain: NativeSwiftModifierChainGeometry(clips: [NativeSwiftModifierClip()])
+    ).apply(to: layer)
 
     #expect(layer.mask == nil)
     #expect(layer.masksToBounds)
@@ -96,7 +98,7 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
   @Test func eachInsetClipNestsAMaskUntilItGoesAway() {
     let layer = Self.layer()
     let outerClip = NativeSwiftModifierClip(inset: Self.inset)
-    var decorations = NativeModifierDecorations(
+    let decorations = NativeModifierDecorations(
       chain: NativeSwiftModifierChainGeometry(clips: [outerClip, outerClip]))
 
     decorations.apply(to: layer)
@@ -104,8 +106,8 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
     #expect(layer.mask?.mask != nil)
     #expect(layer.mask?.mask?.mask == nil)
 
-    decorations.chain = NativeSwiftModifierChainGeometry(clips: [outerClip])
-    decorations.apply(to: layer)
+    NativeModifierDecorations(chain: NativeSwiftModifierChainGeometry(clips: [outerClip]))
+      .apply(to: layer)
 
     #expect(layer.mask != nil)
     #expect(layer.mask?.mask == nil)
@@ -117,11 +119,10 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
     let (layer, content) = (Self.layer(), Self.layer())
     let clip = NativeSwiftModifierClip(
       inset: Self.inset, cornerRadius: Float(Self.inset.left), backgroundPrecedes: true)
-    var decorations = NativeModifierDecorations(
-      background: Self.red,
-      chain: NativeSwiftModifierChainGeometry(background: Self.inset, clips: [clip]))
+    let chain = NativeSwiftModifierChainGeometry(background: Self.inset, clips: [clip])
 
-    decorations.apply(to: layer, content: content)
+    NativeModifierDecorations(background: Self.red, chain: chain)
+      .apply(to: layer, content: content)
 
     let backgroundKey = NativeModifierDecorations.backgroundLayerKey
     let background = try #require(layer.value(forKey: backgroundKey) as? CALayer)
@@ -131,14 +132,16 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
     #expect(content.mask != nil)
     #expect(!content.masksToBounds)
 
-    decorations.clipsContentToBox = true
-    decorations.apply(to: layer, content: content)
+    NativeModifierDecorations(background: Self.red, clipsContentToBox: true, chain: chain)
+      .apply(to: layer, content: content)
 
     #expect(content.masksToBounds)
     #expect(!layer.masksToBounds)
 
-    decorations.chain = NativeSwiftModifierChainGeometry(background: Self.inset)
-    decorations.apply(to: layer, content: content)
+    NativeModifierDecorations(
+      background: Self.red, clipsContentToBox: true,
+      chain: NativeSwiftModifierChainGeometry(background: Self.inset)
+    ).apply(to: layer, content: content)
 
     #expect(content.mask == nil)
   }
@@ -368,6 +371,26 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
 
       #expect(view.hitTest(Document.insideInsetClip, with: nil) != nil)
       #expect(view.hitTest(Document.pastInsetClip, with: nil) != nil)
+    }
+
+    /// An inset background follows a change of the document's scale.
+    @Test func anInsetBackgroundFollowsTheDocumentScale() throws {
+      let root = try ModifierChainPixels.view(
+        Document.decorated(
+          [
+            .padding(Document.clipInset), .background(.red), .width(Document.side),
+            .height(Document.side),
+          ]))
+      let scale: CGFloat = 2
+      let backgroundKey = NativeModifierDecorations.backgroundLayerKey
+
+      root.documentScale = scale
+      root.layoutDensityScale = scale
+      root.layoutIfNeeded()
+
+      let box = try #require(root.firstLayer(holding: backgroundKey))
+      let background = try #require(box.value(forKey: backgroundKey) as? CALayer)
+      #expect(background.frame.minX == CGFloat(Document.clipInset) * scale)
     }
 
     /// AndroidX `Component.onTouchDown` refuses a point outside the component's box, clip or not.

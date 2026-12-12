@@ -968,6 +968,7 @@
       didSet {
         guard documentScale != oldValue else { return }
         invalidatePreferredSizes()
+        rebuildDecorations()
         canvasView?.documentScale = documentScale
         componentChildren.forEach { $0.documentScale = documentScale }
         setNeedsLayout()
@@ -977,6 +978,7 @@
       didSet {
         guard layoutDensityScale != oldValue else { return }
         invalidatePreferredSizes()
+        rebuildDecorations()
         componentChildren.forEach { $0.layoutDensityScale = layoutDensityScale }
         setNeedsLayout()
       }
@@ -1064,7 +1066,8 @@
       isOpaque = false
       isHidden = node.visibility == NativeSwiftVisibility.gone
       alpha = node.visibility == NativeSwiftVisibility.invisible ? 0 : 1
-      decorations.apply(to: layer, content: contentContainer?.layer)
+      rebuildDecorations()
+      decorations?.apply(to: layer, content: contentContainer?.layer)
       accessibilityIdentifier = "rc-native-component-\(node.componentID)"
       canvasView?.owner = self
       let host = contentContainer ?? self
@@ -1229,7 +1232,8 @@
       configureSemanticElement()
       isHidden = next.visibility == NativeSwiftVisibility.gone
       alpha = next.visibility == NativeSwiftVisibility.invisible ? 0 : 1
-      decorations.apply(to: layer, content: contentContainer?.layer)
+      rebuildDecorations()
+      decorations?.apply(to: layer, content: contentContainer?.layer)
       setNeedsLayout()
     }
 
@@ -1280,8 +1284,7 @@
       guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else { return nil }
       let isInside = self.point(inside: point, with: event)
       // A clip on a mask, not `clipsToBounds`, still keeps touches inside the box.
-      let masksContent = decorations.masksContent(inContainer: contentContainer != nil)
-      if clipsToBounds || masksContent, !isInside { return nil }
+      if clipsToBounds || decorations?.masksContent == true, !isInside { return nil }
       if clipsToBounds, layer.cornerRadius > 0,
         !UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).contains(point)
       {
@@ -1442,7 +1445,7 @@
       super.layoutSubviews()
       applyGraphicsLayer()
       contentContainer?.frame = bounds
-      decorations.layout(layer, content: contentContainer?.layer)
+      decorations?.layout(layer, content: contentContainer?.layer)
       canvasView?.frame = bounds
       prepareStructuralChildren()
       if isStructural {
@@ -1779,10 +1782,13 @@
       NativeLayoutEngine.flattenedLayoutItems(of: self)
     }
 
-    /// The node's background and clips; a scroll's or marquee's content is larger than its box by
-    /// design, so the box clips it.
-    private var decorations: NativeModifierDecorations {
-      NativeModifierDecorations(
+    /// The node's background and clips at the layout scale, rebuilt with the node or the scale.
+    private var decorations: NativeModifierDecorations?
+
+    /// Rebuilds `decorations`; a scroll's or marquee's content is larger than its box by design,
+    /// so the box clips it.
+    private func rebuildDecorations() {
+      decorations = NativeModifierDecorations(
         background: node.backgroundColor?.cgColor,
         clipsContentToBox: node.scrollDirection != nil || node.layout.marquee,
         chain: node.modifierChain, insetScale: layoutUnitScale)

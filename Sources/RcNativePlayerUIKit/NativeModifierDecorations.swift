@@ -7,19 +7,36 @@ import QuartzCore
 /// A component's background, border and clips, each inset by the paddings written before it, as
 /// AndroidX `ComponentModifiers.paint` paints them; shared by the UIKit and AppKit views.
 struct NativeModifierDecorations {
-  var background: CGColor?
-  var border: CGColor?
+  let background: CGColor?
+  let border: CGColor?
   /// The border's width in points.
-  var borderWidth: CGFloat = 0
+  let borderWidth: CGFloat
   /// The border's own corner radius in points, infinite for a circle; drawn at most half its
   /// shorter side.
-  var borderCornerRadius: CGFloat = 0
+  let borderCornerRadius: CGFloat
   /// Whether the host clips the content to the box whatever the modifiers say: a scroll or marquee.
-  var clipsContentToBox = false
+  let clipsContentToBox: Bool
   /// The paddings written before each decoration, and the clips, from the modifier chain.
-  var chain: NativeSwiftModifierChainGeometry
+  let chain: NativeSwiftModifierChainGeometry
   /// Points per document unit of padding and clip corner radius.
-  var insetScale: CGFloat = 1
+  let insetScale: CGFloat
+  /// Which layer draws each decoration and clip.
+  let placement: Placement
+
+  init(
+    background: CGColor? = nil, border: CGColor? = nil, borderWidth: CGFloat = 0,
+    borderCornerRadius: CGFloat = 0, clipsContentToBox: Bool = false,
+    chain: NativeSwiftModifierChainGeometry, insetScale: CGFloat = 1
+  ) {
+    self.background = background
+    self.border = border
+    self.borderWidth = borderWidth
+    self.borderCornerRadius = borderCornerRadius
+    self.clipsContentToBox = clipsContentToBox
+    self.chain = chain
+    self.insetScale = insetScale
+    placement = Placement(chain: chain, hasBackground: background != nil, hasBorder: border != nil)
+  }
 
   /// Whether this platform's view paints a border: the AppKit one does, the UIKit one not yet.
   #if canImport(UIKit)
@@ -47,8 +64,8 @@ struct NativeModifierDecorations {
   }
 
   /// Which layer draws each decoration and clip, decided only here: `apply(to:content:)` draws it
-  /// and the frame validators charge its layers before any view exists. Clips are indices into
-  /// the chain's clips.
+  /// and the frame validators charge its layers before any view exists. The content has its own
+  /// container view when `keepsContentInMaskedView`. Clips are indices into the chain's clips.
   struct Placement {
     /// Whether the background is drawn on its own sublayer rather than on the layer.
     let backgroundOnSublayer: Bool
@@ -67,11 +84,9 @@ struct NativeModifierDecorations {
     /// container and every mask.
     let addedLayerCount: Int
 
-    init(
-      chain: NativeSwiftModifierChainGeometry, hasBackground: Bool, hasBorder: Bool,
-      inContainer: Bool
-    ) {
+    init(chain: NativeSwiftModifierChainGeometry, hasBackground: Bool, hasBorder: Bool) {
       let clips = chain.clips.indices
+      let inContainer = chain.keepsContentInMaskedView
       backgroundOnSublayer = hasBackground && (inContainer || !chain.background.isZero)
       borderOnSublayer = hasBorder
       boxClips = inContainer ? [] : clips.filter { chain.clips[$0].inset.isZero }
@@ -90,25 +105,15 @@ struct NativeModifierDecorations {
     var maskDepth: Int { max(maskedClips.count, backgroundClips.count, borderClips.count) }
   }
 
-  /// Where these decorations are drawn; `inContainer` as `apply(to:content:)` takes it.
-  func placement(inContainer: Bool) -> Placement {
-    Placement(
-      chain: chain, hasBackground: background != nil, hasBorder: border != nil,
-      inContainer: inContainer)
-  }
-
   /// Whether a clip is drawn on a mask rather than on the layer's own bounds: an inset clip, or any
   /// clip once the content has its own container.
-  func masksContent(inContainer: Bool) -> Bool {
-    !placement(inContainer: inContainer).maskedClips.isEmpty
-  }
+  var masksContent: Bool { !placement.maskedClips.isEmpty }
 
-  /// Applies the decorations and clips to `layer`. With `content`, the layer of the view holding
-  /// the component's content, every clip masks `content` and each decoration only by the clips
+  /// Applies the decorations and clips to `layer`. With `content`, the layer of the content
+  /// container the chain keeps, every clip masks `content` and each decoration only by the clips
   /// written before it; without, every clip cuts the whole layer, decorations included.
   func apply(to layer: CALayer, content: CALayer? = nil) {
     let clips = drawnClips
-    let placement = placement(inContainer: content != nil)
     let boxClips = placement.boxClips.map { clips[$0] }
     let maskedClips = placement.maskedClips.map { clips[$0] }
     layer.backgroundColor = placement.backgroundOnSublayer ? nil : background
@@ -177,7 +182,6 @@ struct NativeModifierDecorations {
   /// Refits `layer` and `content` after their bounds change. With no sublayer or mask only the
   /// corner radius depends on the bounds, so a layout pass skips the rest of `apply(to:content:)`.
   func layout(_ layer: CALayer, content: CALayer? = nil) {
-    let placement = placement(inContainer: content != nil)
     guard content == nil, !placement.backgroundOnSublayer, !placement.borderOnSublayer,
       placement.maskedClips.isEmpty
     else {
@@ -264,7 +268,7 @@ extension NativeSwiftNodeSnapshot {
   var decorationPlacement: NativeModifierDecorations.Placement {
     NativeModifierDecorations.Placement(
       chain: modifierChain, hasBackground: backgroundARGB != nil,
-      hasBorder: paintedBorderARGB != nil, inContainer: modifierChain.keepsContentInMaskedView)
+      hasBorder: paintedBorderARGB != nil)
   }
 }
 
