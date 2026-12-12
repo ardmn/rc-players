@@ -692,19 +692,15 @@ class RcLayoutTreeTest {
     assertEquals(core.properties, text.resolvedStyle)
   }
 
-  /** AndroidX LayoutComponent.inflate (LayoutComponent.java:252-347) keeps both, in wire order. */
+  /** AndroidX's TextInputLayout extends BoxLayout (TextInputLayout.java:70 at eea249910d72). */
   @Test
-  fun textInputLaysOutDirectChildrenAndContentChildrenInWireOrder() {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    val directChildId = 5
+  fun textInputLaysOutItsContentChildrenAsABox() {
     val contentChildId = 4
     val root =
       requireNotNull(
         treeOf(
           RcRootLayout(1),
           RcTextInputLayout(componentId = 2, animationId = -1, textId = 42, emptyList()),
-          RcBoxLayout(directChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
-          end,
           RcLayoutContent(3),
           RcBoxLayout(contentChildId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
           ends = 4,
@@ -713,9 +709,24 @@ class RcLayoutTreeTest {
 
     val field = assertIs<RcLayoutNode.TextInput>(root.children.single())
     assertEquals(
-      listOf(directChildId, contentChildId),
+      listOf(contentChildId),
       requireNotNull(field.content).children.map { it.componentId },
     )
+  }
+
+  /** AndroidX's TextInputLayout extends BoxLayout (TextInputLayout.java:70 at eea249910d72). */
+  @Test
+  fun textInputRefusesChildLayoutsWithoutContentAsABoxDoes() {
+    val directChild = RcBoxLayout(componentId = 5, -1, RcBoxLayout.START, RcBoxLayout.TOP)
+
+    assertFailsWith<RcLayoutException> {
+      treeOf(
+        RcRootLayout(1),
+        RcTextInputLayout(componentId = 2, animationId = -1, textId = 42, emptyList()),
+        directChild,
+        ends = 3,
+      )
+    }
   }
 
   private fun treeOf(
