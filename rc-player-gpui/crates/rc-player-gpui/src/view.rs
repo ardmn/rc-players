@@ -2443,7 +2443,7 @@ fn render_node(
     };
     let visible_el = if effective_vis == RcVisibility::Invisible {
         // An invisible weighted item keeps its share of the stack (AndroidX skips only gone ones).
-        let hidden = fill_collapsible_slot(div().opacity(0.0), collapsible_axis);
+        let hidden = fill_collapsible_slot(div().opacity(0.0), node, collapsible_axis);
         hidden.child(wrapped).into_any_element()
     } else {
         wrapped
@@ -2686,11 +2686,11 @@ fn render_collapsible_container(
     } else {
         None
     };
-    let axis = if is_row {
+    let axis = Some(if is_row {
         CollapsibleAxis::Row
     } else {
         CollapsibleAxis::Column
-    };
+    });
     let weights_sum = weights_sum(node, is_row, snap);
     let children: Vec<(AnyElement, f32, f32, RcNode)> = stack_children(node)
         .into_iter()
@@ -2710,7 +2710,7 @@ fn render_collapsible_container(
                 state,
                 handles,
                 counter,
-                (weight > 0.0).then_some(axis),
+                axis,
                 effective_vis,
                 false,
                 false,
@@ -3083,7 +3083,7 @@ fn apply_modifier_chain(
 
         let mut layer_div = div().flex().flex_col().items_start();
         if is_outermost {
-            layer_div = fill_collapsible_slot(layer_div, collapsible_axis);
+            layer_div = fill_collapsible_slot(layer_div, node, collapsible_axis);
         }
         if !is_outermost {
             layer_div = layer_div.size_full();
