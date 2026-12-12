@@ -520,6 +520,21 @@ import Testing
     #expect(gaps == [0] + expected, "gaps \(gaps)")
   }
 
+  /// A conditional member is one component with a visibility operation and no animation spec, so
+  /// AndroidX's players fade it in and out with the default spec (`AnimationSpec.java:40-52`,
+  /// `Component.java:776-810`, embedded `RcPlayerVisibility.kt:211`) as the CMP player does.
+  @Test func aConditionalMemberFadesWithThePlayersDefaultVisibilityTransition() throws {
+    let column = RemoteVStack {
+      square
+      RemoteIf(RemoteBool(RemoteVariable("shown", default: true))) { square }
+      square
+    }
+
+    let operations = try WireDocument.load(from: document(column).encode()).operations
+    #expect(operations.filter { $0.opCode == .componentVisibilityOperation }.count == 1)
+    #expect(!operations.contains { $0.opCode == .animationSpec || $0.opCode == .stateLayout })
+  }
+
   // MARK: Reading the documents
 
   /// `stack` as a document's only view.
