@@ -362,8 +362,7 @@ extension NativeSwiftDocumentSession {
     guard let frameActions else { return }
     let firstRunStart = frameActions.startRun(index, writing: actions, in: &liveState.walk)
     let effects = try run(actions, in: mode)
-    self.frameActions?.finishRun(
-      index, firstRunStart: firstRunStart, effects: mode.producesEffects ? effects : [])
+    self.frameActions?.finishRun(index, firstRunStart: firstRunStart, effects: effects)
   }
 
   /// Kept out of `applyStep`: the wall clock's `TimeZone` has a run-time size, so inlining would
