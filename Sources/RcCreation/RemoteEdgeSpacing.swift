@@ -9,7 +9,7 @@ enum RemoteLayoutMetrics {
 
 /// The spacing one edge of a stack member asks for, as SwiftUI's `ViewSpacing`: the kinds of view
 /// on that edge, all of them when several views share it, and none for a spacer.
-struct RemoteEdgeSpacing: Equatable {
+struct RemoteEdgeSpacing: Hashable {
   enum Kind: Hashable {
     case standard
     /// Text whose font is `points` at the default text size, with its style's line leading,

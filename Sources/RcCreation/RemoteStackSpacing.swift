@@ -189,7 +189,10 @@ struct RemotePlannedStack: RemoteView, RemotePrimitive {
 
     let gaps = try RemoteStackGaps(
       members: members, spacing: spacing, sharesLeftoverRoom: sharesLeftoverRoom, axis: axis,
-      displayScale: Double(writer.displayScale))
+      displayScale: Double(writer.displayScale)
+    ) { length throws(RemoteEncodingError) in
+      RemoteFloat(node: .declared(try writer.floatID(length.node)))
+    }
     let spacedBy: Float
     let children: RemoteSpacedMembers
     switch gaps {

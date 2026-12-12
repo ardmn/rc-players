@@ -418,6 +418,38 @@ import Testing
     #expect(try memberPaddings(column, along: .vertical) == [0, 0])
   }
 
+  /// A run of play-time members of alternating kinds: each gap is the distance from the last
+  /// member shown, whatever the run's length, as SwiftUI's `if` leaves it.
+  @Test(arguments: [5, 20])
+  func aLongRunOfConditionalMembersSpacesFromTheLastOneShown(runLength: Int) throws {
+    let isShown = (0..<runLength).map { index in index % 3 != 1 }
+    let column = RemoteVStack {
+      RemoteForEach(0..<runLength) { index in
+        RemoteIf(RemoteBool(RemoteVariable("shown\(index)", default: isShown[index]))) {
+          if index.isMultiple(of: 2) {
+            AnyRemoteView(RemoteText("Line"))
+          } else {
+            AnyRemoteView(square)
+          }
+        }
+      }
+    }
+
+    let shownIsText = isShown.indices.filter { isShown[$0] }.map { $0.isMultiple(of: 2) }
+    let expected: [Float] =
+      [0]
+      + zip(shownIsText, shownIsText.dropFirst()).map { earlier, later -> Float in
+        switch (earlier, later) {
+        case (true, true): Self.swiftUIBodyTextToBodyText
+        case (true, false): Self.swiftUIBodyTextToSquare
+        case (false, true): Self.swiftUISquareToBodyText
+        case (false, false): Self.swiftUIStandardSpacing
+        }
+      }
+    let gaps = try shownMemberPaddings(column)
+    #expect(isMeasured(gaps, expected), "gaps \(gaps), SwiftUI \(expected)")
+  }
+
   // MARK: Reading the documents
 
   /// `stack` as a document's only view.
@@ -486,6 +518,13 @@ import Testing
       && zip(lengths, measured).allSatisfy { length, measured in
         abs(length - measured) <= Self.measurementPrecision
       }
+  }
+
+  /// The padding facing the previous member of each member of the document's only column that
+  /// the player shows, in points.
+  private func shownMemberPaddings(_ column: some RemoteView) throws -> [Float] {
+    try stackChildren(column).filter { member in member.visibility == NativeSwiftVisibility.visible
+    }.map(\.padding.top)
   }
 
   /// The children of the document's only stack.
