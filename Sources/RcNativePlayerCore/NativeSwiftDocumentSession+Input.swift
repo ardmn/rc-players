@@ -85,8 +85,8 @@ extension NativeSwiftDocumentSession {
       session: ObjectIdentifier(self), state: detachedCopy(), pendingEffects: pendingFrameEffects)
     if !editedText.utf8.elementsEqual((texts[textID] ?? "").utf8) {
       let writers = document.textInputWriters[textID]
-      var inputs: [ParsedTextOperation: NativeSwiftTextProducerInputs] = [:]
-      for writer in writers ?? [] { inputs[writer] = textProducerInputs(writer) }
+      var inputs: [Int: NativeSwiftTextProducerInputs] = [:]
+      for writer in writers ?? [] { inputs[writer.wireOffset] = textProducerInputs(writer) }
       setText(textID, editedText)
       if !inputs.isEmpty { editedTextProducerInputs[textID] = inputs }
       hostTextIDs.remove(textID)

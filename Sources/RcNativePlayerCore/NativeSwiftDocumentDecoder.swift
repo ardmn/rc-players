@@ -1874,31 +1874,33 @@ enum NativeSwiftDocumentDecoder {
         let digits = UInt32(bitPattern: Int32(try input.int("text from float digits")))
         let flags = try input.int("text from float flags")
         let conversion = ParsedTextFromFloat(
-          outputID: outputID, value: value,
+          wireOffset: opcodeOffset, outputID: outputID, value: value,
           digitsBefore: Int(Int16(bitPattern: UInt16(digits >> 16))),
           digitsAfter: Int(Int16(bitPattern: UInt16(digits & 0xffff))), flags: flags)
         appendTextOperation(.fromFloat(conversion))
       case NativeSwiftWireOpcode.textMerge:
         let merge = ParsedTextMerge(
-          outputID: try input.int("text merge output id"),
+          wireOffset: opcodeOffset, outputID: try input.int("text merge output id"),
           leftID: try input.int("text merge left id"),
           rightID: try input.int("text merge right id"))
         appendTextOperation(.merge(merge))
       case NativeSwiftWireOpcode.textLookupInt:
         let lookup = ParsedTextLookupInt(
+          wireOffset: opcodeOffset,
           outputID: try input.int(NativeSwiftWireField.textLookupOutputID),
           listID: try input.int(NativeSwiftWireField.textLookupListID),
           indexID: try input.int("text lookup index id"))
         appendTextOperation(.lookupInt(lookup))
       case NativeSwiftWireOpcode.textLookup:
         let lookup = ParsedTextLookup(
+          wireOffset: opcodeOffset,
           outputID: try input.int(NativeSwiftWireField.textLookupOutputID),
           listID: try input.int(NativeSwiftWireField.textLookupListID),
           index: try input.word("text lookup index"))
         appendTextOperation(.lookup(lookup))
       case NativeSwiftWireOpcode.textTransform:
         let transform = ParsedTextTransform(
-          outputID: try input.int("text transform output id"),
+          wireOffset: opcodeOffset, outputID: try input.int("text transform output id"),
           textID: try input.int("text transform source id"),
           start: try input.word("text transform start"),
           length: try input.word("text transform length"),
@@ -2992,7 +2994,7 @@ enum NativeSwiftDocumentDecoder {
         resolutionSteps.append(.textLength(length))
       case NativeSwiftWireOpcode.textSubtext:
         let subtext = ParsedTextTransform(
-          outputID: try input.int("text subtext output id"),
+          wireOffset: opcodeOffset, outputID: try input.int("text subtext output id"),
           textID: try input.int("text subtext source id"),
           start: try input.word("text subtext start"),
           length: try input.word("text subtext length"),
