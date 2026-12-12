@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import ee.schimke.composeai.rcplayer.protocol.RcCustomLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
@@ -34,58 +35,6 @@ class RcTextInputSupportTest {
   @Test
   fun aTextInputInAnUncalledMacroDoesNotAffectStrictPlayback() {
     macroDocument(callsMacro = false).composeSupportReport().requireRenderable(lenient = false)
-  }
-
-  @Test
-  fun equalTextInputsReportTheirOwnWireIndices() {
-    val field = RcTextInputLayout(FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList())
-    val operations =
-      listOf(
-        RcTextData(BOUND_TEXT_ID, "field"),
-        RcRootLayout(ROOT_ID),
-        RcLayoutContent(CONTENT_ID),
-        field,
-        end,
-        field.copy(),
-        end,
-        end,
-        end,
-      )
-
-    val indices =
-      RcDocument(header, operations)
-        .composeSupportReport()
-        .issues
-        .filter { it.operation == "TextInputLayout" }
-        .map { it.operationIndex }
-
-    assertEquals(operations.indices.filter { operations[it] is RcTextInputLayout }, indices)
-  }
-
-  @Test
-  fun oneFieldInstanceAtTwoWirePositionsReportsBothPositions() {
-    val field = RcTextInputLayout(FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList())
-    val operations =
-      listOf(
-        RcTextData(BOUND_TEXT_ID, "field"),
-        RcRootLayout(ROOT_ID),
-        RcLayoutContent(CONTENT_ID),
-        field,
-        end,
-        field,
-        end,
-        end,
-        end,
-      )
-
-    val indices =
-      RcDocument(header, operations)
-        .composeSupportReport()
-        .issues
-        .filter { it.operation == "TextInputLayout" }
-        .map { it.operationIndex }
-
-    assertEquals(operations.indices.filter { operations[it] is RcTextInputLayout }, indices)
   }
 
   @Test
@@ -126,15 +75,72 @@ class RcTextInputSupportTest {
         end,
       )
 
-    val indices =
-      RcDocument(header, operations)
-        .composeSupportReport()
-        .issues
-        .filter { it.operation == "TextInputLayout" }
-        .map { it.operationIndex }
+    val indices = textInputIssueIndices(RcDocument(header, operations))
 
     assertEquals(listOf(operations.indexOfLast { it is RcTextInputLayout }), indices)
   }
+
+  @Test
+  fun aPlayedTextInputEqualToAnUnusedReferencedOneReportsItsOwnPosition() {
+    val field = RcTextInputLayout(FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList())
+    val operations =
+      listOf(
+        RcTextData(BOUND_TEXT_ID, "field"),
+        RcReferencedOperations(REFERENCE_ID),
+        field.copy(),
+        end,
+        end,
+        RcRootLayout(ROOT_ID),
+        RcLayoutContent(CONTENT_ID),
+        field,
+        end,
+        end,
+        end,
+      )
+
+    val indices = textInputIssueIndices(RcDocument(header, operations))
+
+    assertEquals(listOf(operations.indexOfLast { it is RcTextInputLayout }), indices)
+  }
+
+  @Test
+  fun aTextInputOnlyAMacroCallHoldsHasNoWirePosition() {
+    val indices = textInputIssueIndices(macroDocument(callsMacro = true))
+
+    assertEquals(listOf(NO_WIRE_POSITION), indices)
+  }
+
+  @Test
+  fun aTextInputInsideACustomComponentIsReported() {
+    val operations =
+      listOf(
+        RcTextData(BOUND_TEXT_ID, "field"),
+        RcTextData(CUSTOM_CONFIG_ID, "custom"),
+        RcRootLayout(ROOT_ID),
+        RcLayoutContent(CONTENT_ID),
+        RcCustomLayout(CUSTOM_ID, NO_ANIMATION_ID, CUSTOM_CONFIG_ID, emptyList()),
+        RcLayoutContent(CUSTOM_CONTENT_ID),
+        RcTextInputLayout(FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList()),
+        end,
+        end,
+        end,
+        end,
+        end,
+      )
+
+    val indices = textInputIssueIndices(RcDocument(header, operations))
+
+    assertEquals(listOf(operations.indexOfFirst { it is RcTextInputLayout }), indices)
+  }
+
+  private fun textInputIssueIndices(document: RcDocument): List<Int> =
+    document
+      .composeSupportReport()
+      .issues
+      .filter { it.operation == "TextInputLayout" }
+      .map {
+        it.operationIndex
+      }
 
   private fun macroDocument(callsMacro: Boolean): RcDocument {
     val field = RcTextInputLayout(MACRO_FIELD_ID, NO_ANIMATION_ID, BOUND_TEXT_ID, emptyList())
@@ -167,5 +173,11 @@ class RcTextInputSupportTest {
     const val MACRO_FIELD_ID = 50
     const val REFERENCED_FIELD_ID = 51
     const val NO_ANIMATION_ID = -1
+    const val CUSTOM_ID = 20
+    const val CUSTOM_CONTENT_ID = 21
+    const val CUSTOM_CONFIG_ID = 22
+
+    /** The index the report gives an issue whose operation has no wire position. */
+    const val NO_WIRE_POSITION = -1
   }
 }

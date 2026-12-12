@@ -4,6 +4,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
+import ee.schimke.composeai.rcplayer.runtime.RcLayoutNode
 
 /** The protocol codec's name for the operation. */
 internal val RC_TEXT_INPUT_LAYOUT_NAME: String =
@@ -13,25 +14,37 @@ internal val RC_TEXT_INPUT_LAYOUT_NAME: String =
 internal const val RC_TEXT_INPUT_READ_ONLY_DETAIL =
   "content renders read-only. Platform editing and IME are unavailable"
 
+/** The issues of every field [layout] plays, at its wire index or -1 for one a macro expanded. */
 internal fun textInputIssues(
-  linkedOperations: List<RcOperation>,
+  layout: RcLayoutNode,
   wireOperations: List<RcOperation>,
 ): List<RcComposeSupportIssue> {
-  // Only linked fields enter playback. Uncalled macro and reference definitions do not.
-  val linkedFields = linkedOperations.filterIsInstance<RcTextInputLayout>()
-  if (linkedFields.isEmpty()) return emptyList()
-  val playedFields = linkedFields.toSet()
-  val wireFields =
-    wireOperations.withIndex().mapNotNull { (index, operation) ->
-      (operation as? RcTextInputLayout)?.let { IndexedValue(index, it) }
+  val playedFields = layout.playedTextInputs()
+  if (playedFields.isEmpty()) return emptyList()
+  // A built tree has unique component ids, so each wire copy is compared with one played field.
+  val wireIndicesByComponentId =
+    buildMap<Int, MutableList<Int>> {
+      wireOperations.forEachIndexed { index, operation ->
+        if (operation is RcTextInputLayout)
+          getOrPut(operation.componentId) { mutableListOf() } += index
+      }
     }
-  val wireFieldValues = wireFields.mapTo(mutableSetOf()) { it.value }
-  // A field a macro expanded has no wire position of its own.
-  val macroFields = linkedFields.filter { it !in wireFieldValues }
-  return wireFields
-    .filter { it.value in playedFields }
-    .flatMap { (index, field) -> fieldIssues(field, index) } +
-    macroFields.flatMap { fieldIssues(it, index = -1) }
+  return playedFields.flatMap { field ->
+    val wireIndex =
+      wireIndicesByComponentId[field.componentId].orEmpty().firstOrNull {
+        wireOperations[it] === field
+      }
+    fieldIssues(field, index = wireIndex ?: -1)
+  }
+}
+
+/** The text inputs in this subtree, in tree order. */
+private fun RcLayoutNode.playedTextInputs(): List<RcTextInputLayout> = buildList {
+  fun visit(node: RcLayoutNode) {
+    if (node is RcLayoutNode.TextInput) add(node.operation)
+    (if (node is RcLayoutNode.Custom) node.children else node.layoutChildren()).forEach(::visit)
+  }
+  visit(this@playedTextInputs)
 }
 
 private fun fieldIssues(field: RcTextInputLayout, index: Int): List<RcComposeSupportIssue> =

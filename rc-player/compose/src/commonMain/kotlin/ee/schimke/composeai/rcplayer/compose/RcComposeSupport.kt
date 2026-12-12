@@ -164,6 +164,9 @@ public data class RcComposeSupportReport(val issues: List<RcComposeSupportIssue>
  * [allowExternalImagePlaceholders] treats host-backed bitmap encodings as intentionally blank. It
  * is useful for offline renderers that need to exercise the rest of a document without claiming
  * that an unreachable URL image was decoded.
+ *
+ * The report covers this document only, as a player with the default [RcEmbeddedDocuments.Disabled]
+ * plays it. A host that enables embedded documents checks each child it plays itself.
  */
 public fun RcDocument.composeSupportReport(
   profile: RcOperationProfile? = null,
@@ -215,8 +218,7 @@ public fun RcDocument.composeSupportReport(
   // failure itself (`ContainerStructure`, below). The raw stream is the fallback there, which is no
   // worse than what these checks would otherwise see.
   val linkResult = runCatching { RcDocumentLinker.link(this) }
-  val linkedOperations = linkResult.getOrNull()?.let(::flattenLinkedOperations)
-  val reachable = reachableOperations(this, linkedOperations)
+  val reachable = reachableOperations(this, linkResult.getOrNull())
   val fontIds = operations.filterIsInstance<RcFontData>().mapTo(mutableSetOf()) { it.fontId }
   val paintedShaderIds = referencedShaderIds(reachable, shaderIds, fontIds)
   val particleDefinitionGroups = operations.filterIsInstance<RcParticleDefine>().groupBy { it.id }
@@ -1106,6 +1108,7 @@ public fun RcDocument.composeSupportReport(
         issues += RcComposeSupportIssue(-1, "LayoutStructure", it.message ?: "invalid")
       }
       layoutResult.getOrNull()?.let { layout ->
+        issues += textInputIssues(layout, operations)
         if (hasUndispatchedAccessibilityClick(layout)) {
           issues +=
             RcComposeSupportIssue(
@@ -1128,20 +1131,17 @@ public fun RcDocument.composeSupportReport(
       issues += RcComposeSupportIssue(-1, "ContainerStructure", it.message ?: "invalid")
     },
   )
-  issues += textInputIssues(linkedOperations.orEmpty(), operations)
   issues += offscreenAllocationIssues(reachable, operations)
   return RcComposeSupportReport(issues)
 }
 
-/** Flattens the linked tree in pre-order so checks can inspect expanded operations. */
-internal fun flattenLinkedOperations(linked: RcLinkedDocument): List<RcOperation> = buildList {
-  fun visit(node: RcLinkedNode) {
-    add(node.operation())
-    if (node is RcLinkedNode.Container) node.children.forEach(::visit)
-  }
-  linked.operations.forEach(::visit)
-}
-
+/**
+ * Flattens the linked tree back to the order the renderer executes it in: a container's own
+ * operation, then its children.
+ *
+ * The order is what the shader walk needs — which declaration is live at a paint is a fact about
+ * position, not about the document as a set.
+ */
 /**
  * Every operation the renderer COULD reach, over-approximated on purpose.
  *
@@ -1170,9 +1170,17 @@ internal fun flattenLinkedOperations(linked: RcLinkedDocument): List<RcOperation
  */
 private fun reachableOperations(
   document: RcDocument,
-  linkedOperations: List<RcOperation>?,
-): List<RcOperation> =
-  if (linkedOperations == null) document.operations else document.operations + linkedOperations
+  linked: RcLinkedDocument?,
+): List<RcOperation> {
+  if (linked == null) return document.operations
+  val flat = mutableListOf<RcOperation>()
+  fun visit(node: RcLinkedNode) {
+    flat += node.operation()
+    if (node is RcLinkedNode.Container) node.children.forEach(::visit)
+  }
+  linked.operations.forEach(::visit)
+  return document.operations + flat
+}
 
 /**
  * Which declared shaders any reachable paint names.
