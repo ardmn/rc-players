@@ -415,8 +415,7 @@ extension NativeSwiftDocumentSession {
   func writeAsHost(_ write: ValueWrite) -> Bool {
     guard apply(write, to: &liveState) else { return false }
 
-    liveState.revision += 1
-    if write.isReadByAWalk { liveState.resolvedTime = nil }
+    liveState.markChanged(keepingTheResolution: !write.isReadByAWalk)
     return true
   }
 }

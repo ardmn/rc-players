@@ -84,7 +84,7 @@ extension NativeSwiftDocumentSession {
       }
       // Re-derive dependent values so the condition reads them.
       if wroteData {
-        liveState.revision += 1
+        liveState.markChanged()
         try reapplyResolutionSteps()
       }
       if let condition = handler.condition {
@@ -104,7 +104,7 @@ extension NativeSwiftDocumentSession {
   /// expression at that id (`executeActionsUnchecked`). What the run recomputes besides its
   /// writes (a text it reads, an animation it eases) makes the accepted frame stale.
   func execute(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
-    liveState.revision += 1
+    liveState.markChanged()
     return synthesized(try run(actions, in: .hostCall))
   }
 

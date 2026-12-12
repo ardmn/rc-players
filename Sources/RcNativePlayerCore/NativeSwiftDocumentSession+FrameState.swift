@@ -185,9 +185,22 @@ extension NativeSwiftDocumentSession {
     /// How many changes the session made to this state outside frames (host writes, events,
     /// gestures, probes, particle queries); part of a frame's inputs.
     var revision: UInt64 = 0
-    /// The instant of the last resolution that eased the animations, nil once a write a walk
-    /// reads followed it.
-    var resolvedTime: TimeInterval?
+    /// The time and revision of the last resolution that eased the animations; a conformance read
+    /// at that time and revision resolves nothing.
+    var resolvedAt: (timeSeconds: TimeInterval, revision: UInt64)?
+
+    /// Whether the last resolution that eased the animations was at `timeSeconds` and this
+    /// revision.
+    func isResolved(at timeSeconds: TimeInterval) -> Bool {
+      resolvedAt.map { $0 == (timeSeconds, revision) } ?? false
+    }
+
+    /// A change outside a frame: a revision. A change no walk reads keeps a current resolution.
+    mutating func markChanged(keepingTheResolution: Bool = false) {
+      let wasResolved = resolvedAt?.revision == revision
+      revision += 1
+      if wasResolved, keepingTheResolution { resolvedAt?.revision = revision }
+    }
     /// The custom visibility animations playing, by component.
     var visibilityTracker = NativeSwiftVisibilityTracker()
   }

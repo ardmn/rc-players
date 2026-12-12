@@ -18,6 +18,7 @@ extension NativeSwiftDocumentSession {
     }
     liveState = probed
     liveState.revision += 1
+    liveState.resolvedAt = (timeSeconds, liveState.revision)
     return NativeSwiftProbeValues(
       floats: liveState.walk.tables.floats, integers: liveState.walk.tables.integers,
       texts: liveState.walk.tables.texts.allTexts, colors: liveState.walk.tables.colors)

@@ -78,7 +78,7 @@ extension NativeSwiftDocumentSession {
     let start = liveState.walk
     let effects = try walkFrame(from: start, measuredComponents: measuredComponents, kind: kind)
     liveState.lastWalkMovedAValue = walkMovedAValue(from: start)
-    if kind.resolvesAnimatedValues { liveState.resolvedTime = timeSeconds }
+    if kind.resolvesAnimatedValues { liveState.resolvedAt = (timeSeconds, liveState.revision) }
     return ResolvedFrame(start: start, runActionEffects: effects)
   }
 
@@ -214,7 +214,7 @@ extension NativeSwiftDocumentSession {
   /// For a conformance read: reuses the last wall clock and measurements so the read does not
   /// disturb the document; a throw leaves the session as it was.
   func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {
-    guard liveState.resolvedTime != timeSeconds else { return }
+    guard !liveState.isResolved(at: timeSeconds) else { return }
 
     let measuredComponents = accepted?.measuredComponents ?? [:]
     let (resolved, _) = try computing(from: liveState) {
@@ -224,6 +224,7 @@ extension NativeSwiftDocumentSession {
     }
     liveState = resolved
     liveState.revision += 1
+    liveState.resolvedAt = (timeSeconds, liveState.revision)
   }
 
   /// `RcPlayerState.beginFrame`: `texts` becomes the document's with `textOverrides` applied, by
