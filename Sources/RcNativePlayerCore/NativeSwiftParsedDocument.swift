@@ -107,6 +107,9 @@ struct ParsedDocument {
   let frameEffects: [ParsedFrameEffect]
   /// For each text an action can recompute, the one operation that produces it (`producers`).
   let textProducers: [Int: ParsedTextOperation]
+  /// Frame-wide writers of an editor's text. All writers contribute even when an action cannot
+  /// replay that output safely on demand.
+  let textInputWriters: [Int: [ParsedTextOperation]]
   let idLists: [Int: [Int]]
   let floatLists: [Int: [UInt32]]
   let floatListUpdates: [Int: [(index: UInt32, value: UInt32)]]
@@ -245,7 +248,8 @@ struct ParsedColorExpression {
   var floatWords: [UInt32] {
     func word(_ value: Int) -> UInt32 { UInt32(bitPattern: Int32(truncatingIfNeeded: value)) }
     switch modeAndAlpha & 0xff {
-    case NativeSwiftColorExpressionMode.colorColorInterpolate...NativeSwiftColorExpressionMode.idIDInterpolate:
+    case NativeSwiftColorExpressionMode
+      .colorColorInterpolate...NativeSwiftColorExpressionMode.idIDInterpolate:
       return [word(third)]
     case NativeSwiftColorExpressionMode.hsv, NativeSwiftColorExpressionMode.argb:
       return [word(first), word(second), word(third)]
@@ -468,7 +472,8 @@ struct ParsedDrawCommand {
     self.nanSentinelIndices = nanSentinelIndices.filter {
       words.indices.contains($0) && NativeSwiftFloatExpression.referenceID(words[$0]) == 0
     }
-    staticValues = words.contains { NativeSwiftFloatExpression.referenceID($0) != nil }
+    staticValues =
+      words.contains { NativeSwiftFloatExpression.referenceID($0) != nil }
       ? nil : words.map(Float.init(bitPattern:))
     self.paint = paint
     self.path = path

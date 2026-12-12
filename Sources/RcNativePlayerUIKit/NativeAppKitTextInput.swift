@@ -164,7 +164,15 @@
       // The frame view's coordinates are the window's, so it hit-tests the event location as is.
       let pressed = window.contentView?.superview?.hitTest(event.locationInWindow)
       let landsOnInput = editor.target.map { pressed?.isDescendant(of: $0) == true } ?? false
-      if !landsOnInput { close(.leavingField) }
+      if !landsOnInput {
+        close(.leavingField)
+      } else if !editor.field.bounds.contains(
+        editor.field.convert(event.locationInWindow, from: nil))
+      {
+        // A control in the input's padding can rebuild the tree. Admit marked text before
+        // dispatching that click, even when plain padding keeps the editor open.
+        commitComposition(in: editor.field)
+      }
     }
 
     /// What the field editor's undo manager posts after an undo or a redo.
@@ -230,8 +238,13 @@
         field.font = label.font
         field.textColor = label.textColor
         field.alignment = label.alignment
-        let textFrame = target.convert(label.frame, from: parent)
-        if !textFrame.isEmpty { frame = textFrame }
+        // Editing hides the label itself; the placement's ancestors indicate document visibility.
+        if !parent.isHiddenOrHasHiddenAncestor,
+          parent.selfAndSuperviews.allSatisfy({ $0.alphaValue > nativeMinimumVisibleAlpha })
+        {
+          let textFrame = target.convert(label.frame, from: parent)
+          if !textFrame.isEmpty { frame = textFrame }
+        }
       }
       if field.frame != frame { field.frame = frame }
       if let active = field.currentEditor() as? NSTextView, !active.hasMarkedText(),
@@ -284,11 +297,7 @@
     /// composition when the user leaves an editor; unmarking admits it through the delegate.
     func close(_ reason: CloseReason) {
       guard let closing = editor else { return }
-      if reason == .leavingField, let fieldEditor = closing.field.currentEditor() as? NSTextView,
-        fieldEditor.hasMarkedText()
-      {
-        fieldEditor.unmarkText()
-      }
+      if reason == .leavingField { commitComposition(in: closing.field) }
       // Admission can move the field into a new tree, or close it if its input has gone away.
       guard let editor, editor.field === closing.field else { return }
       self.editor = nil
@@ -298,6 +307,12 @@
       if editor.field.currentEditor() != nil { host?.window?.makeFirstResponder(nil) }
       editor.field.removeFromSuperview()
       editor.label?.isHidden = false
+    }
+
+    private func commitComposition(in field: NSTextField) {
+      guard let fieldEditor = field.currentEditor() as? NSTextView, fieldEditor.hasMarkedText()
+      else { return }
+      fieldEditor.unmarkText()
     }
 
     func controlTextDidEndEditing(_ notification: Notification) {

@@ -100,9 +100,11 @@ extension NativeSwiftDocumentSession {
     let checkpoint = NativeSwiftTextInputCheckpoint(
       session: ObjectIdentifier(self), state: detachedCopy(), pendingEffects: pendingFrameEffects)
     if !editedText.utf8.elementsEqual((texts[textID] ?? "").utf8) {
-      let producerInputs = document.textProducers[textID].map(textProducerInputs)
+      let writers = document.textInputWriters[textID]
+      var inputs: [ParsedTextOperation: NativeSwiftTextProducerInputs] = [:]
+      for writer in writers ?? [] { inputs[writer] = textProducerInputs(writer) }
       setText(textID, editedText)
-      editedTextProducerInputs[textID] = producerInputs
+      if !inputs.isEmpty { editedTextProducerInputs[textID] = inputs }
       hostTextIDs.remove(textID)
       invalidateResolution()
     }
