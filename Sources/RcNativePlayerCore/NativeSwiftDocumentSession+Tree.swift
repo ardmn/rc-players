@@ -454,10 +454,12 @@ extension NativeSwiftDocumentSession {
         sum.bottom += try resolve(words.bottom, NativeSwiftWireField.paddingBottom)
       case .width where !widthSeen:
         widthSeen = true
-        (outer.left, outer.right) = (sum.left, sum.right)
+        outer.left = sum.left
+        outer.right = sum.right
       case .height where !heightSeen:
         heightSeen = true
-        (outer.top, outer.bottom) = (sum.top, sum.bottom)
+        outer.top = sum.top
+        outer.bottom = sum.bottom
       case .padding, .width, .height, .background, .border, .clipRect, .roundedClip: break
       }
     }
