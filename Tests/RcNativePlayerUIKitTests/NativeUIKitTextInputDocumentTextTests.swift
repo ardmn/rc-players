@@ -168,6 +168,50 @@
       #expect(box.node.widthValue < shownWidth)
     }
 
+    @Test func aDraftUsesTheMountedCustomViewsFittingSize() async throws {
+      let coordinateLimit: Double = 200
+      let limits = try RemoteComposeNativeExecutionLimits().copy(
+        maximumCoordinateMagnitude: coordinateLimit)
+      var errors: [RemoteComposeNativePlayerError] = []
+      var viewsMade = 0
+      let registry = RemoteComposeNativeCustomComponentRegistry()
+      registry.register(Document.measuredCustomConfig) { _ in
+        viewsMade += 1
+        return CustomViewWithWindowDependentWidth()
+      }
+      let (view, window, document) = try await openEditable(
+        data: Document.inputWithMeasuredLabelWidth(customSizing: .window), limits: limits,
+        customComponents: registry, onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let box = try #require(document.componentView.descendant(withID: Document.boxBoundToLabelID))
+      let widthBeforeEdit = box.node.widthValue
+      let framesBeforeEdit = view.installedFrameCount
+      let viewsBeforeEdit = viewsMade
+
+      type("i", into: editor)
+      try await waitUntil("the draft with a mounted custom sibling is answered") {
+        !view.hasOutstandingInput
+      }
+      #expect(errors.first?.localizedDescription.contains("magnitude limit") == true)
+      #expect(view.installedFrameCount == framesBeforeEdit)
+      #expect(viewsMade == viewsBeforeEdit)
+      #expect(box.node.widthValue == widthBeforeEdit)
+      #expect(editor.text == Document.initialText)
+      let shownText = try mirror(in: mountedDocument(in: view)).text
+      #expect(shownText == Document.initialText)
+
+      let acceptedText = "wider text"
+      type(acceptedText, into: editor)
+      try await waitUntil("the next draft reaches the mounted custom sibling's frame") {
+        !view.hasOutstandingInput
+      }
+      #expect(errors.count == 1)
+      #expect(box.node.widthValue < widthBeforeEdit)
+      #expect(viewsMade == viewsBeforeEdit)
+      #expect(try mirror(in: mountedDocument(in: view)).text == acceptedText)
+    }
+
     @Test func aReopenFromCustomMeasurementDoesNotCarryTheUnadmittedDraft() async throws {
       var onMakePreview: (() -> Void)?
       let registry = RemoteComposeNativeCustomComponentRegistry()
@@ -282,6 +326,14 @@
       try await waitUntil("the composition is committed as the closing draft") {
         mirror.text == compositionText
       }
+    }
+  }
+
+  private final class CustomViewWithWindowDependentWidth: UIView {
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+      let mountedWidth: CGFloat = 80
+      let detachedWidth: CGFloat = 120
+      return CGSize(width: window == nil ? detachedWidth : mountedWidth, height: size.height)
     }
   }
 #endif

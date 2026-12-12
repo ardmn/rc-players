@@ -570,6 +570,19 @@
   }
 
   extension NativeDocumentView {
+    /// Measures the candidate offscreen using the same layout as the displayed document.
+    private func measureTextEdit(_ candidate: NativeDocument) -> [Int: NativeSwiftMeasuredSize] {
+      let measuring = makeTextEditMeasurementTree(candidate)
+      measuring.fontCompatibility = fontCompatibility
+      Self.placeComponent(
+        measuring, showing: candidate, inside: bounds, contentSizing: contentSizing,
+        layoutDirection: effectiveUserInterfaceLayoutDirection)
+      measuring.layoutIfNeeded()
+      var sizes: [Int: NativeSwiftMeasuredSize] = [:]
+      measuring.collectMeasuredSizes(of: candidate.boundComponents, into: &sizes)
+      return sizes
+    }
+
     /// Admits the frame only after UIKit has laid out a candidate with its own measurements.
     func refineTextEdit(
       _ update: inout NativePlayerEngine.Update, startingWith initial: NativeDocument,

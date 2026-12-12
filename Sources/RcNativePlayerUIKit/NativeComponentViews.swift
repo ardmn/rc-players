@@ -902,24 +902,20 @@
       }
     }
 
-    /// Measures a candidate in a detached component tree, with the same layout as the live tree.
-    /// Custom views still contribute their fitting sizes, but cannot return changes to the session.
-    func measureTextEdit(_ candidate: NativeDocument) -> [Int: NativeSwiftMeasuredSize] {
-      let measuring = NativeComponentView(
+    /// Builds a measurement tree using the live fitting sizes of custom views that will stay.
+    func makeTextEditMeasurementTree(_ candidate: NativeDocument) -> NativeComponentView {
+      let keepsMountedViews =
+        customComponentsRevision > 0 && customComponentsRevision == customComponents.revision
+        && componentView.canUpdate(
+          with: candidate.root, images: resources.images, fontNames: resources.fontNames)
+      return NativeComponentView(
         node: candidate.root, images: resources.images, fontNames: resources.fontNames,
         offscreenTargets: NativeOffscreenTargets(), customComponents: customComponents,
+        measurementPeer: keepsMountedViews ? componentView : nil,
         onGesture: { _, _, _ in },
         onCustomReturn: { _, _, returnedValue in
           if case .acknowledgedText(_, let completion) = returnedValue { completion(false) }
         })
-      measuring.fontCompatibility = fontCompatibility
-      Self.placeComponent(
-        measuring, showing: candidate, inside: bounds, contentSizing: contentSizing,
-        layoutDirection: effectiveUserInterfaceLayoutDirection)
-      measuring.layoutIfNeeded()
-      var sizes: [Int: NativeSwiftMeasuredSize] = [:]
-      measuring.collectMeasuredSizes(of: candidate.boundComponents, into: &sizes)
-      return sizes
     }
 
     /// Offers the scroll layout again on the next pass, asking for a frame: a layout or frame the
@@ -990,6 +986,8 @@
     private var textLabels: [NativeTextLabel]
     private var imageViews: [NativeImageView]
     private var customView: NativeCustomComponentView?
+    /// A preview can measure the live custom view without moving or updating it.
+    private let mountedCustomViewForMeasurement: NativeCustomComponentView?
     private(set) var componentChildren: [NativeComponentView]
     private var semanticElement: NativeSemanticElement?
     /// The VoiceOver element of an idle text input that opens an editor.
@@ -1060,6 +1058,7 @@
       fontNames: [Int: String],
       offscreenTargets: NativeOffscreenTargets,
       customComponents: RemoteComposeNativeCustomComponentRegistry,
+      measurementPeer: NativeComponentView? = nil,
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void
     ) {
@@ -1100,16 +1099,25 @@
             image: image, draw: draw, alpha: command.alpha,
             filterQuality: command.filterQuality)
         } : []
-      customView = node.custom.flatMap {
-        NativeCustomComponentView(
-          snapshot: $0, componentID: node.componentID, registry: customComponents,
-          onReturn: onCustomReturn)
-      }
-      componentChildren = node.children.map {
+      let mountedCustomView =
+        measurementPeer?.node.custom == node.custom ? measurementPeer?.customView : nil
+      mountedCustomViewForMeasurement = mountedCustomView
+      customView =
+        if let custom = node.custom, mountedCustomView == nil {
+          NativeCustomComponentView(
+            snapshot: custom, componentID: node.componentID, registry: customComponents,
+            onReturn: onCustomReturn)
+        } else {
+          nil
+        }
+      // A peer is passed only when the candidate can update its entire tree in place.
+      componentChildren = node.children.enumerated().map { index, child in
         NativeComponentView(
-          node: $0, images: images, fontNames: fontNames,
+          node: child, images: images, fontNames: fontNames,
           offscreenTargets: offscreenTargets,
-          customComponents: customComponents, onGesture: onGesture,
+          customComponents: customComponents,
+          measurementPeer: measurementPeer?.componentChildren[index],
+          onGesture: onGesture,
           onCustomReturn: onCustomReturn)
       }
       super.init(frame: .zero)
@@ -1750,7 +1758,7 @@
         // A registered custom view can change its fitting size independently of the decoded node
         // (asynchronous content and internal state are both normal), which is why the engine never
         // caches a measurement of it or of any ancestor.
-        return customView?.sizeThatFits(available) ?? .zero
+        return (mountedCustomViewForMeasurement ?? customView)?.sizeThatFits(available) ?? .zero
       default:
         return .zero
       }
