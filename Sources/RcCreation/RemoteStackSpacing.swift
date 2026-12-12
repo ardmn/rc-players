@@ -41,8 +41,9 @@ package protocol RemoteEnvironmentReading {
 /// A view that is not one member spaced as the standard: text, spacers, stacks and conditions.
 protocol RemoteStackMemberPlanning {
   /// The view as the members of a stack along `axis`, its content read once.
-  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
-    -> [RemoteStackMember]
+  func stackMembers(
+    along axis: RemoteAxis, in environment: RemoteEnvironmentValues, overlapping: Bool
+  ) -> [RemoteStackMember]
 }
 
 /// A wrapper that changes how the view it wraps is spaced in a stack.
@@ -131,25 +132,27 @@ extension RemoteStackMember {
 /// The members of a stack along `axis` written in `environment`, as SwiftUI's stacks see them:
 /// builders, readers and bodies opened, and a play-time condition's views shown with their branch.
 func stackPlan(
-  _ content: any RemoteStackContent, along axis: RemoteAxis, in environment: RemoteEnvironmentValues
+  _ content: any RemoteStackContent, along axis: RemoteAxis,
+  in environment: RemoteEnvironmentValues, overlapping: Bool = false
 ) -> [RemoteStackMember] {
   if let builder = content as? any RemoteBuilderContent {
     return builder.builderMembers.flatMap { member in
-      stackPlan(member, along: axis, in: environment)
+      stackPlan(member, along: axis, in: environment, overlapping: overlapping)
     }
   }
   if let reader = content as? any RemoteEnvironmentReading {
-    return stackPlan(reader.content(in: environment), along: axis, in: environment)
+    return stackPlan(
+      reader.content(in: environment), along: axis, in: environment, overlapping: overlapping)
   }
   if let planning = content as? any RemoteStackMemberPlanning {
-    return planning.stackMembers(along: axis, in: environment)
+    return planning.stackMembers(along: axis, in: environment, overlapping: overlapping)
   }
   if let wrapper = content as? any RemoteContentWrapping {
-    return wrappedPlan(of: wrapper, along: axis, in: environment)
+    return wrappedPlan(of: wrapper, along: axis, in: environment, overlapping: overlapping)
       ?? [RemoteStackMember(content: content, edge: .standard)]
   }
   if !(content is any RemotePrimitive), let view = content as? any RemoteView {
-    return stackPlan(body(of: view), along: axis, in: environment)
+    return stackPlan(body(of: view), along: axis, in: environment, overlapping: overlapping)
   }
   return [RemoteStackMember(content: content, edge: .standard)]
 }
@@ -158,10 +161,11 @@ func stackPlan(
 /// a view.
 private func wrappedPlan(
   of wrapper: any RemoteContentWrapping, along axis: RemoteAxis,
-  in environment: RemoteEnvironmentValues
+  in environment: RemoteEnvironmentValues, overlapping: Bool
 ) -> [RemoteStackMember]? {
   let inner = stackPlan(
-    wrapper.wrappedContent, along: axis, in: wrapper.environment(inside: environment))
+    wrapper.wrappedContent, along: axis, in: wrapper.environment(inside: environment),
+    overlapping: overlapping)
   let views = inner.compactMap { member in member.content as? any RemoteView }
   guard views.count == inner.count else { return nil }
 

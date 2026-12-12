@@ -162,6 +162,36 @@
       alignedSwitch(variable: true),
       emptyAlignedSwitch(variable: false),
       emptyAlignedSwitch(variable: true),
+      ParityFixture("zstack-switch-keeps-default-alignment", width: 40, height: 30) {
+        ZStack(alignment: .bottomTrailing) {
+          ZStack(alignment: .topLeading) {
+            red.swiftUI.frame(width: 20, height: 10)
+            green.swiftUI.frame(width: 6, height: 6)
+          }
+        }
+      } remote: {
+        RemoteZStack(alignment: .bottomTrailing) {
+          RemoteSwitch(RemoteBool(true)) { _ in
+            red.remote.frame(width: 20, height: 10)
+            green.remote.frame(width: 6, height: 6)
+          }
+        }
+      },
+      ParityFixture("zstack-if-follows-its-parent-alignment", width: 40, height: 30) {
+        ZStack(alignment: .bottomTrailing) {
+          if true {
+            red.swiftUI.frame(width: 20, height: 10)
+            green.swiftUI.frame(width: 6, height: 6)
+          }
+        }
+      } remote: {
+        RemoteZStack(alignment: .bottomTrailing) {
+          RemoteIf(RemoteBool(RemoteVariable("Shown", default: true))) {
+            red.remote.frame(width: 20, height: 10)
+            green.remote.frame(width: 6, height: 6)
+          }
+        }
+      },
       constrainedSpacer,
       ParityFixture("vstack-spacer-flex", width: 20, height: 100) {
         VStack(spacing: 0) {

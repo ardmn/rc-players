@@ -78,8 +78,8 @@ extension RemoteAction {
 ///
 /// On the wire this is a `StateLayout` whose index is the state's integer: a `Bool`'s 0 or 1, an
 /// enum case's position, or an `Int` itself. Directly in a stack, each state's views are instead
-/// members of the stack with the default alignment, shown while their state is selected. An
-/// explicit non-default alignment keeps the views in each state together.
+/// members of a linear stack with the default alignment, shown while their state is selected.
+/// In a Z-stack or with a non-default alignment, the views in each state stay together.
 public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
   public typealias Body = Never
 
@@ -139,27 +139,14 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
   }
 }
 
-/// In a stack, each state's views are members of the stack, shown while their state is selected,
-/// as SwiftUI's `if` and `switch` add or remove them with their gaps; a constant index keeps one
-/// state.
+/// Plans each state's views with their selected visibility and the parent stack's layout.
 extension RemoteSwitch: RemoteStackMemberPlanning {
-  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
-    -> [RemoteStackMember]
-  {
-    let members: [RemoteStackMember]
-    if case .constant(let selected) = index.node {
-      guard !states.isEmpty else { return [] }
-
-      let state = states.indices.contains(Int(selected)) ? Int(selected) : 0
-      members = stackPlan(states[state], along: axis, in: environment)
-    } else {
-      members = states.indices.flatMap { state in
-        stackPlan(states[state], along: axis, in: environment).map { member in
-          member.shown(if: isSelected(state))
-        }
-      }
-    }
-    guard alignment != .topLeading else { return members }
+  func stackMembers(
+    along axis: RemoteAxis, in environment: RemoteEnvironmentValues, overlapping: Bool
+  ) -> [RemoteStackMember] {
+    let keepsGroup = overlapping || alignment != .topLeading
+    let members = branchMembers(along: axis, in: environment, overlapping: keepsGroup)
+    guard keepsGroup else { return members }
 
     // The state positions its views relative to one another inside a box. Plan them only
     // once, and remove that box from its parent stack when none of the views take space.
@@ -171,6 +158,22 @@ extension RemoteSwitch: RemoteStackMemberPlanning {
     let group = RemoteStackMember(
       content: stack, members: members, overlap: true, hidesWithMembers: true)
     return [participates.map { group.shown(if: $0) } ?? group]
+  }
+
+  fileprivate func branchMembers(
+    along axis: RemoteAxis, in environment: RemoteEnvironmentValues, overlapping: Bool
+  ) -> [RemoteStackMember] {
+    if case .constant(let selected) = index.node {
+      guard !states.isEmpty else { return [] }
+
+      let state = states.indices.contains(Int(selected)) ? Int(selected) : 0
+      return stackPlan(states[state], along: axis, in: environment, overlapping: overlapping)
+    }
+    return states.indices.flatMap { state in
+      stackPlan(states[state], along: axis, in: environment, overlapping: overlapping).map {
+        $0.shown(if: isSelected(state))
+      }
+    }
   }
 
   /// Whether the player shows `state`: an index outside the states shows the first.
@@ -225,11 +228,22 @@ public struct RemoteIf<Then: RemoteView, Else: RemoteView>: RemoteView {
     self.otherwise = otherwise()
   }
 
-  public var body: some RemoteView {
+  public var body: some RemoteView { conditionalSwitch }
+
+  private var conditionalSwitch: RemoteSwitch<RemoteConditionalContent<Then, Else>> {
     let view = self
     return RemoteSwitch(condition) { holds in
       if holds { view.then } else { view.otherwise }
     }
+  }
+}
+
+extension RemoteIf: RemoteStackMemberPlanning {
+  // SwiftUI's conditional content places the selected views directly into the surrounding stack.
+  func stackMembers(
+    along axis: RemoteAxis, in environment: RemoteEnvironmentValues, overlapping: Bool
+  ) -> [RemoteStackMember] {
+    conditionalSwitch.branchMembers(along: axis, in: environment, overlapping: overlapping)
   }
 }
 

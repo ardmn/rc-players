@@ -143,9 +143,9 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     self.content = content()
   }
 
-  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
-    -> [RemoteStackMember]
-  {
+  func stackMembers(
+    along axis: RemoteAxis, in environment: RemoteEnvironmentValues, overlapping _: Bool
+  ) -> [RemoteStackMember] {
     let members = stackPlan(content, along: .horizontal, in: environment)
     return [
       RemoteStackMember(
@@ -192,9 +192,9 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     self.content = content()
   }
 
-  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
-    -> [RemoteStackMember]
-  {
+  func stackMembers(
+    along axis: RemoteAxis, in environment: RemoteEnvironmentValues, overlapping _: Bool
+  ) -> [RemoteStackMember] {
     let members = stackPlan(content, along: .vertical, in: environment)
     return [
       RemoteStackMember(content: planned(members), members: members, overlap: axis != .vertical)
@@ -229,17 +229,18 @@ public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive,
   }
 
   /// Its members overlap, so all of them face every neighbour.
-  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
-    -> [RemoteStackMember]
-  {
-    let members = stackPlan(content, along: axis, in: environment)
+  func stackMembers(
+    along axis: RemoteAxis, in environment: RemoteEnvironmentValues, overlapping _: Bool
+  ) -> [RemoteStackMember] {
+    let members = stackPlan(content, along: axis, in: environment, overlapping: true)
     return [RemoteStackMember(content: planned(members), members: members, overlap: true)]
   }
 
   /// The axis only decides how nested stacks space as members along it, which an overlapping
   /// layout does not use.
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    try planned(stackPlan(content, along: .vertical, in: writer.environment)).write(to: writer)
+    try planned(stackPlan(content, along: .vertical, in: writer.environment, overlapping: true))
+      .write(to: writer)
   }
 
   private func planned(_ members: [RemoteStackMember]) -> RemotePlannedStack {
@@ -278,9 +279,9 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteStackMemberPlanni
   }
 
   /// A flexible spacer shares a stack's leftover space, as a flex-weighted child does.
-  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
-    -> [RemoteStackMember]
-  {
+  func stackMembers(
+    along axis: RemoteAxis, in environment: RemoteEnvironmentValues, overlapping _: Bool
+  ) -> [RemoteStackMember] {
     [RemoteStackMember(content: self, isFlexible: length == nil, edge: .spacer)]
   }
 

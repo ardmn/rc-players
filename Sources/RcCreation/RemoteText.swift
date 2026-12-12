@@ -137,9 +137,9 @@ public enum RemoteTruncationMode: Hashable, Sendable {
 public struct RemoteText: RemoteView, RemotePrimitive, RemoteStackMemberPlanning {
   public typealias Body = Never
 
-  func stackMembers(along axis: RemoteAxis, in environment: RemoteEnvironmentValues)
-    -> [RemoteStackMember]
-  {
+  func stackMembers(
+    along axis: RemoteAxis, in environment: RemoteEnvironmentValues, overlapping _: Bool
+  ) -> [RemoteStackMember] {
     let kind: RemoteEdgeSpacing.Kind =
       switch environment.font.metric {
       case .style(let points):

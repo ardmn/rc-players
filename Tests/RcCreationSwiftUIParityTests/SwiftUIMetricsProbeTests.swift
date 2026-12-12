@@ -236,7 +236,7 @@
       case .text(_, _, let font):
         var environment = RemoteEnvironmentValues()
         environment.font = font
-        return RemoteText("Ag").stackMembers(along: axis, in: environment)[0]
+        return stackPlan(RemoteText("Ag"), along: axis, in: environment)[0]
       }
     }
   }
