@@ -367,14 +367,15 @@
       if stacks.contains(where: \.spacesASpacerAcrossItsAxisAsNone) {
         return """
           a spacer asks for no spacing only along its own stack's axis, but RcCreation gives it \
-          none across that axis too (RemoteStacks.swift:277); tracked separately
+          none across that axis too (RemoteSpacer.stackMembers); tracked separately
           """
       }
       if stacks.contains(where: \.isShorterThanAMember) {
         return """
           a negative spacing makes the stack shorter than a member, and the native players \
-          measure each member within the stack's length (NativeLayoutEngine.swift:898-900) where \
-          AndroidX keeps its measured length (RowLayout.java:221-226,435-441); tracked separately
+          measure each member within the stack's length (NativeLayoutEngine.arrangeRow) where \
+          AndroidX keeps the length it measured against its parent (RowLayout.computeWrapSize); \
+          tracked separately
           """
       }
       if stacks.contains(where: \.dependsOnOneEdgePadding) {
