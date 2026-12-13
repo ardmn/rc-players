@@ -500,8 +500,8 @@
       let stacks = stacksInTree
       if stacks.contains(where: \.hasNegativeSpacingBesideSharedRoom) {
         return """
-          a negative spacing beside shared room stays in spacedBy, as the CMP player clamps \
-          negative padding to 0 (RcComposePlayer.kt:3929)
+          AndroidX RowLayout and ColumnLayout add negative spacedBy after sharing the \
+          available space. SwiftUI includes the negative gaps in the spacer's share
           """
       }
       if stacks.contains(where: \.hasSpacerBesideFlexWeights) {
