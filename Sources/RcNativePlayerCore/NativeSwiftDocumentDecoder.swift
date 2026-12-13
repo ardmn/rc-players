@@ -3251,7 +3251,8 @@ enum NativeSwiftDocumentDecoder {
       references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
         || readByParticlesOrImpulses(where: isTarget)
     }
-    let editableTextIDs = hasTextInputs ? Set(nodes.values.compactMap(\.textInputID)) : []
+    let textInputTextIDs = hasTextInputs ? nodes.compactMapValues(\.textInputID) : [:]
+    let editableTextIDs = Set(textInputTextIDs.values)
     let mapTextWriters: [ParsedTextOperation] =
       editableTextIDs.isEmpty
       ? []
@@ -3279,7 +3280,8 @@ enum NativeSwiftDocumentDecoder {
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      root: root, nodes: nodes, hasTextInputs: hasTextInputs, texts: texts,
+      root: root, nodes: nodes, hasTextInputs: hasTextInputs, textInputTextIDs: textInputTextIDs,
+      texts: texts,
       floats: floats,
       colors: colors, integers: integers, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,

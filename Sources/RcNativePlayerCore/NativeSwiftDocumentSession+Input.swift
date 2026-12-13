@@ -86,7 +86,10 @@ extension NativeSwiftDocumentSession {
     if !editedText.utf8.elementsEqual((texts[textID] ?? "").utf8) {
       let writers = document.textInputWriters[textID]
       var inputs: [Int: NativeSwiftTextProducerInputs] = [:]
-      for writer in writers ?? [] { inputs[writer.wireOffset] = textProducerInputs(writer) }
+      for writer in writers ?? [] {
+        inputs[writer.wireOffset] =
+          latestTextProducerInputs[textID]?[writer.wireOffset] ?? textProducerInputs(writer)
+      }
       setText(textID, editedText)
       if !inputs.isEmpty { editedTextProducerInputs[textID] = inputs }
       hostTextIDs.remove(textID)

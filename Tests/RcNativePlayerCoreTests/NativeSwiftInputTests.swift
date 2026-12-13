@@ -148,6 +148,40 @@ import Testing
     #expect(session.textInputValue(componentID: textInputID) == "2.0")
   }
 
+  @Test func aMapWriterUsesItsOperandsAtItsWireOffset() throws {
+    let (mapID, keyID, stringEntryID, nextKeyID, emptyID, laterEntryID) = (30, 31, 32, 33, 34, 35)
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: keyID, "first")
+      document.text(id: stringEntryID, "initial")
+      document.text(id: nextKeyID, "second")
+      document.text(id: emptyID, "")
+      document.text(id: laterEntryID, "never selected")
+      document.dataMap(
+        into: mapID,
+        entries: [
+          ("first", NativeSwiftDataMapType.string, stringEntryID),
+          ("second", NativeSwiftDataMapType.string, laterEntryID),
+        ])
+      document.dataMapLookup(into: textID, map: mapID, keyTextID: keyID)
+      document.textMerge(into: keyID, nextKeyID, emptyID)
+      document.root { root in
+        root.textInput(
+          componentID: textInputID, textID: textID, attributes: Self.editableTextDefaults
+        ) {
+          $0.coreText(textID, componentID: boundLabelID)
+        }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    _ = try session.snapshot(timeSeconds: 1)
+    try #require(session.textInputValue(componentID: textInputID) == "initial")
+    try #require(session.currentValues().texts[keyID] == "second")
+    _ = try session.editTextInput("edited", componentID: textInputID)
+    let snapshot = try session.snapshot(timeSeconds: 2)
+    #expect(session.textInputValue(componentID: textInputID) == "edited")
+    #expect(snapshot.root.children.first?.children.first?.text?.value == "edited")
+  }
+
   @Test func aDataMapInputKeepsTheEditUntilTheLookupValueChanges() throws {
     let (mapID, keyID, stringEntryID, numericEntryID) = (30, 31, 32, 33)
     let stringKey = "name"
