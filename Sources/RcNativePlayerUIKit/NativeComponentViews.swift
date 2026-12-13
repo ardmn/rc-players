@@ -35,6 +35,9 @@
     let bindsComponentSizes: Bool
     /// Each text input's text in this frame, by input component.
     let textInputTexts: [Int: String]
+    /// The frame's own text before this view refines it. A refused refinement only advances
+    /// the editor if the admitted estimate itself changed.
+    private(set) var estimatedTextInputTexts: [Int: String]
     /// Each text input and the CoreText it binds, if any; `.some(nil)` when it has none.
     private(set) var textInputLabelComponentIDs: [Int: Int?] = [:]
     /// The session revision of this frame's text; a refinement retains it.
@@ -98,6 +101,7 @@
       document.heldScrollLayout = measuredComponents.compactMapValues(\.scroll)
       document.textInputLabelComponentIDs = textInputLabelComponentIDs
       document.textInputRevision = textInputRevision
+      document.estimatedTextInputTexts = estimatedTextInputTexts
       return document
     }
 
@@ -109,6 +113,7 @@
       self.timeSeconds = timeSeconds
       self.wallClock = wallClock
       textInputTexts = swiftSnapshot.textInputTexts
+      estimatedTextInputTexts = swiftSnapshot.textInputTexts
       var budget = NativeFrameBudget(hostStrings: swiftSnapshot.hostStrings)
       var downloadableByID: [Int: NativeDownloadableFont] = [:]
       try budget.validateDocumentDimensions(
@@ -661,6 +666,10 @@
         NativePlayerEngine.TextInputState(text: $0, revision: document.textInputRevision)
       }
     }
+    func estimatedText(ofInput componentID: Int) -> String? {
+      document.estimatedTextInputTexts[componentID]
+    }
+
     /// The CoreText the text input `componentID` binds, if any.
     func boundLabelComponentID(ofTextInput componentID: Int) -> Int? {
       document.textInputLabelComponentIDs[componentID] ?? nil
@@ -755,10 +764,17 @@
         scrollLayoutHandOver.forget()
         reportedEditorRefusal = nil
       }
-      textEditor?.documentDidUpdate()
+      updateEditorFromFinalEstimate()
       publishAccessibilityElements()
       setNeedsLayout()
       return true
+    }
+
+    /// An estimate with bound geometry may be replaced or refused by the next layout.
+    func updateEditorFromFinalEstimate() {
+      if document.boundComponents.isEmpty || !document.textEditMeasurements.isEmpty {
+        textEditor?.documentDidUpdate()
+      }
     }
 
     /// Uses the shown sizes as a first estimate for the edit. A refused refinement did not
@@ -908,6 +924,9 @@
         componentView.layoutIfNeeded()
       }
       refineBoundGeometry()
+      if !document.boundComponents.isEmpty {
+        textEditor?.documentDidUpdate(refinementRefused: editorRefusedMeasurements)
+      }
       textEditor?.layoutIfEditing()
       if var path = Self.dumpTreePath {
         if !path.hasPrefix("/") {
@@ -1025,7 +1044,6 @@
       document = refined
       componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
-      textEditor?.documentDidUpdate()
       setNeedsLayout()
     }
   }
@@ -1449,11 +1467,12 @@
         return nil
       }
 
-      if isInside, let hit = activeTextFieldHit(at: point, with: event) { return hit }
       // Core Animation zPosition controls painting, while UIView.hitTest normally only observes
       // subview insertion order. Follow the rendered ordering explicitly so overlapping Remote
       // Compose components activate the same top-most component that the user sees.
-      let frontToBack = componentChildren.enumerated().sorted { left, right in
+      var inputViews: [UIView] = componentChildren
+      if isInside, let field = activeTextField { inputViews.append(field) }
+      let frontToBack = inputViews.enumerated().sorted { left, right in
         if left.element.layer.zPosition == right.element.layer.zPosition {
           return left.offset > right.offset
         }

@@ -11,6 +11,167 @@
     /// A string a host writes while the field is open.
     static let hostText = "from host"
 
+    @Test func aRefusedHostWriteCannotBecomeTheEditorOpeningText() async throws {
+      let textBudget = 2 * Document.initialText.utf8.count
+      let limits = try RemoteComposeNativeExecutionLimits().copy(maximumTextBytes: textBudget)
+      let (view, window, document) = try await openEditable(data: Document.named(), limits: limits)
+      defer { window.isHidden = true }
+      let refusedText = String(repeating: "x", count: textBudget + 1)
+      let label = try label(in: document)
+      #expect(label.text == Document.initialText)
+      #expect(!(await view.setString(refusedText, for: Document.messageName)))
+      #expect(label.text == Document.initialText)
+      #expect(try mirror(in: document).text == Document.initialText)
+      #expect(try idleElement(in: document).accessibilityValue == Document.initialText)
+
+      let editor = try await startEditing(document, on: label)
+      #expect(editor.text == Document.initialText)
+    }
+
+    @Test func anOpenEditorDoesNotStealTouchesFromAHigherZIndexClearButton() async throws {
+      let wire = NativeTestWire()
+      wire.header(width: Document.documentWidth, height: Document.documentHeight)
+      wire.string(id: Document.inputTextID, Document.initialText)
+      wire.beginRoot()
+      wire.beginSingleLineTextInput(
+        id: Document.inputComponentID, editing: Document.inputTextID,
+        width: Document.inputWidth, height: Document.inputHeight)
+      wire.singleLineCoreText(
+        id: Document.labelComponentID, reading: Document.inputTextID,
+        fontSize: Document.labelFontSize, width: Document.labelWidth,
+        height: Document.labelHeight)
+      wire.beginClickableBox(id: Document.clickableBoxID, hostActionID: Document.clickHostActionID)
+      wire.exactSize(width: Document.labelHeight, height: Document.labelHeight)
+      wire.u8(NativeSwiftWireOpcode.modifierZindex).float(1)
+      wire.u8(NativeSwiftWireOpcode.modifierBackground)
+      for _ in 0..<4 { wire.int(0) }
+      for channel: Float in [0, 1, 0, 1] { wire.float(channel) }
+      wire.int(0)
+      wire.end(3)
+      let (view, window, document) = try await openEditable(data: wire.data)
+      defer { window.isHidden = true }
+      let clearButton = try #require(
+        document.componentView.descendant(withID: Document.clickableBoxID))
+      let clearPoint = try pointInRoot(center(of: clearButton), of: clearButton, in: document)
+      #expect(document.componentView.hitTest(clearPoint, with: nil) === clearButton)
+
+      let editor = try await startEditing(document, on: label(in: document))
+      #expect(clearButton.layer.superlayer === editor.layer.superlayer)
+      #expect(clearButton.layer.zPosition > editor.layer.zPosition)
+      #expect(editor.bounds.contains(editor.convert(center(of: clearButton), from: clearButton)))
+      #expect(document.componentView.hitTest(clearPoint, with: nil) === clearButton)
+
+      var actions: [Int] = []
+      view.onEvent = { event in
+        if case .action(let id) = event { actions.append(id) }
+      }
+      let editorPoint = center(of: editor)
+      let editorPointInRoot = try pointInRoot(editorPoint, of: editor, in: document)
+      #expect(!clearButton.bounds.contains(clearButton.convert(editorPoint, from: editor)))
+      let editorHit = try #require(document.componentView.hitTest(editorPointInRoot, with: nil))
+      try #require(editorHit.isDescendant(of: editor))
+      let initial = Document.initialText
+      let caretOffset = initial.count / 2
+      let caret = try #require(
+        editor.position(from: editor.beginningOfDocument, offset: caretOffset))
+      editor.selectedTextRange = editor.textRange(from: caret, to: caret)
+      editor.insertText("!")
+      deliverEditingChanged(of: editor)
+
+      try await waitUntil("the field's edit is answered") { !view.hasOutstandingInput }
+      let expected = "\(initial.prefix(caretOffset))!\(initial.dropFirst(caretOffset))"
+      #expect(editor.isFirstResponder)
+      #expect(editor.text == expected)
+      let mounted = try mountedDocument(in: view)
+      #expect(mounted.textInputState(componentID: Document.inputComponentID)?.text == expected)
+      #expect(actions.isEmpty)
+
+      let mountedButton = try #require(
+        mounted.componentView.descendant(withID: Document.clickableBoxID))
+      let buttonPoint = try pointInRoot(center(of: mountedButton), of: mountedButton, in: mounted)
+      let hit = try #require(
+        mounted.componentView.hitTest(buttonPoint, with: nil) as? NativeComponentView)
+      try #require(hit === mountedButton)
+      hit.performTap(at: hit.convert(buttonPoint, from: mounted.componentView))
+
+      try await waitUntil("the selected button delivers its action") {
+        !actions.isEmpty && !view.hasOutstandingInput
+      }
+      #expect(actions == [Document.clickHostActionID])
+    }
+
+    @Test func anInputOpensOnTheTextItsRefinedFrameDisplays() async throws {
+      let wire = NativeTestWire()
+      wire.header(width: Document.documentWidth, height: Document.documentHeight)
+      wire.u8(NativeSwiftWireOpcode.componentValue).int(NativeSwiftComponentValueType.width)
+        .int(NativeTestWire.rootComponentID).int(Document.rootWidthFloatID)
+      wire.u8(NativeSwiftWireOpcode.textFromFloat).int(Document.inputTextID)
+        .int(NativeTestWire.reference(Document.rootWidthFloatID)).int(3 << 16).int(0)
+      wire.beginRoot()
+      wire.beginColumn(id: Document.columnID, spacing: Document.columnSpacing)
+      wire.beginSingleLineTextInput(
+        id: Document.inputComponentID, editing: Document.inputTextID,
+        width: Document.inputWidth, height: Document.inputHeight)
+      wire.singleLineCoreText(
+        id: Document.labelComponentID, reading: Document.inputTextID,
+        fontSize: Document.labelFontSize, width: Document.labelWidth)
+      wire.end()
+      wire.text(id: Document.mirrorComponentID, reading: Document.inputTextID)
+      wire.end(2)
+      let (view, window, document) = try await openEditable(data: wire.data)
+      defer { window.isHidden = true }
+      view.contentSizing = .wrapContent
+      window.frame.size.width = 140
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+      document.layoutIfNeeded()
+      let label = try label(in: document)
+      #expect(label.text == "140")
+      #expect(try mirror(in: document).text == "140")
+
+      let editor = try await startEditing(document, on: label)
+
+      #expect(editor.text == "140")
+    }
+
+    @Test func aHostWriteWhileOpeningIsTheTextTheEditorOpensOn() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let loadEditorText = try #require(view.textEditor.loadEditorText)
+      let resumeOpening = RemoteComposeNativeInputAvailability()
+      defer { resumeOpening.close() }
+      var loaded: NativePlayerEngine.TextInputText?
+      view.textEditor.loadEditorText = { componentID in
+        let mark = resumeOpening.mark
+        let result = await loadEditorText(componentID)
+        loaded = result
+        await resumeOpening.wait(after: mark)
+        return result
+      }
+
+      #expect(try idleElement(in: document).accessibilityActivate())
+      try await waitUntil("the opening field read the old session text") { loaded != nil }
+      #expect(loaded?.state.text == Document.initialText)
+      #expect(await view.setString(Self.hostText, for: Document.messageName))
+      #expect(try mirror(in: mountedDocument(in: view)).text == Self.hostText)
+      #expect(view.textEditor.activeField == nil)
+
+      resumeOpening.signal()
+      try await waitUntil("the editor opens") {
+        view.textEditor.activeField?.isFirstResponder == true
+      }
+      let editor = try #require(view.textEditor.activeField)
+      #expect(editor.text == Self.hostText)
+
+      let end = editor.endOfDocument
+      editor.selectedTextRange = editor.textRange(from: end, to: end)
+      editor.insertText("!")
+      deliverEditingChanged(of: editor)
+      try await waitUntil("the keystroke is answered") { !view.hasOutstandingInput }
+      let shown = try mirror(in: mountedDocument(in: view)).text
+      #expect(shown == Self.hostText + "!")
+    }
+
     @Test func aHostWriteReachesTheOpenFieldOfAnInputWithoutALabel() async throws {
       let (view, window, document) = try await openEditable(data: Document.inputWithoutLabel())
       defer { window.isHidden = true }

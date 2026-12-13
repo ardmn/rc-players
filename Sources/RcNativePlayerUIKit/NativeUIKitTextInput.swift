@@ -14,6 +14,8 @@
     weak var target: NativeComponentView?
     /// The bound label the field covers while it is open; nil for an input without one.
     weak var label: NativeTextLabel?
+    /// The admitted estimate underlying the last text shown by the field.
+    var lastEstimate: String?
 
     init(field: NativeTextInputField, target: NativeComponentView, label: NativeTextLabel?) {
       self.field = field
@@ -236,9 +238,8 @@
       return root.hitTest(location, with: nil)?.isDescendant(of: field) == true
     }
 
-    /// Waits until every draft is answered, then reads the text of `componentID` and presents the
-    /// field on whichever view shows that input by then, since a frame may rebuild the tree
-    /// meanwhile. Callers end the editor first, which cancels an earlier request.
+    /// Waits for earlier drafts and the current session, then opens on the text the mounted frame
+    /// shows. The view may have refined its geometry or accepted another frame during the wait.
     private func open(componentID: Int) {
       guard let loadEditorText else { return }
       let task = Task { [weak self] in
@@ -246,11 +247,12 @@
         let loaded = await loadEditorText(componentID)
         guard !Task.isCancelled, let self else { return }
         self.state = .idle
-        guard let loaded,
-          let target = self.documentView?.componentView.textInputTarget(withID: componentID),
-          self.canPresent(on: target, text: loaded.state.text)
+        guard let loaded, let documentView = self.documentView,
+          let target = documentView.componentView.textInputTarget(withID: componentID),
+          let shown = documentView.textInputState(componentID: componentID),
+          self.canPresent(on: target, text: shown.text)
         else { return }
-        self.present(on: target, showing: loaded)
+        self.present(on: target, showing: shown, actionKeyIsDone: loaded.actionKeyIsDone)
       }
       state = .opening(componentID: componentID, task: task)
     }
@@ -275,20 +277,22 @@
     }
 
     private func present(
-      on target: NativeComponentView, showing loaded: NativePlayerEngine.TextInputText
+      on target: NativeComponentView, showing shown: NativePlayerEngine.TextInputState,
+      actionKeyIsDone: Bool
     ) {
       let field = NativeTextInputField()
-      field.text = loaded.state.text
+      field.text = shown.text
       field.delegate = self
       field.autocorrectionType = .no
       field.autocapitalizationType = .none
-      field.returnKeyType = loaded.actionKeyIsDone ? .done : .default
+      field.returnKeyType = actionKeyIsDone ? .done : .default
       field.accessibilityIdentifier =
         NativeTextInputField.identifierPrefix + String(target.textInputComponentID)
       field.addTarget(self, action: #selector(fieldTextDidChange), for: .editingChanged)
       let label = target.boundLabel
       let edit = NativeTextInputEdit(field: field, target: target, label: label)
-      drafts.fieldShows(loaded.state)
+      edit.lastEstimate = documentView?.estimatedText(ofInput: edit.componentID)
+      drafts.fieldShows(shown)
       self.state = .editing(edit)
       target.addSubview(field)
       field.joinFocusGroup(of: target)
@@ -325,16 +329,19 @@
       field.joinFocusGroup(of: target)
       edit.label?.isHidden = true
       layoutField()
-      documentDidUpdate()
+      next.updateEditorFromFinalEstimate()
       next.publishAccessibilityElements()
     }
 
     /// Shows text the document now holds (a host write, for example) in the field, unless the
     /// user has a draft the document has not answered yet or the shown frame predates its answer.
-    func documentDidUpdate() {
+    func documentDidUpdate(refinementRefused: Bool = false) {
       guard let edit, !drafts.holdsUnacceptedText(edit.committedFieldText),
         let shownText = currentShownText(of: edit)
       else { return }
+      let estimate = documentView?.estimatedText(ofInput: edit.componentID)
+      if refinementRefused && NativeRedrawEquality.same(estimate, edit.lastEstimate) { return }
+      edit.lastEstimate = estimate
       show(shownText, in: edit)
     }
 
@@ -713,12 +720,6 @@
       guard isTextInput, let field = documentTextEditor?.activeField, field.superview === self
       else { return nil }
       return field
-    }
-
-    /// The open text field's hit for `point`, so a tap inside it reaches UIKit's caret handling.
-    func activeTextFieldHit(at point: CGPoint, with event: UIEvent?) -> UIView? {
-      guard let field = activeTextField else { return nil }
-      return field.hitTest(convert(point, to: field), with: event)
     }
 
     /// Whether a tap on this view should reach the document's editor.

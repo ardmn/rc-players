@@ -175,6 +175,95 @@
       #expect(replacement.textInputState(componentID: inputID)?.text == "1000.0")
     }
 
+    @Test func aRefusedRefinementKeepsTheNewlyAdmittedEstimateEditable() async throws {
+      let initialWidth = 90
+      let widthWithOverBudgetText: CGFloat = 1_000
+      let offsetName = "width_offset"
+      let widthID = 21
+      let offsetID = 22
+      let sumID = 23
+      let estimate = "91.0"
+      let typed = estimate + "!"
+      let wire = NativeTestWire()
+      wire.header(width: initialWidth, height: Document.documentHeight)
+      wire.named(offsetID, NativeTestWire.NamedType.float, offsetName)
+      wire.u8(NativeSwiftWireOpcode.dataFloat).int(offsetID).float(0)
+      wire.u8(NativeSwiftWireOpcode.componentValue).int(NativeSwiftComponentValueType.width)
+        .int(NativeTestWire.rootComponentID).int(widthID)
+      let add = NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.add)
+      let operands = [
+        NativeTestWire.reference(widthID), NativeTestWire.reference(offsetID),
+        Int(Int32(bitPattern: add)),
+      ]
+      wire.u8(NativeSwiftWireOpcode.animatedFloat).int(sumID).int(operands.count)
+      for operand in operands { wire.int(operand) }
+      wire.u8(NativeSwiftWireOpcode.textFromFloat).int(Document.inputTextID)
+        .int(NativeTestWire.reference(sumID)).int(0).int(NativeSwiftTextFormatter.Flag.fullFormat)
+      wire.beginRoot()
+      wire.beginSingleLineTextInput(
+        id: Document.inputComponentID, editing: Document.inputTextID,
+        width: Float(initialWidth), height: Document.inputHeight)
+      wire.end(2)
+
+      // There is room for one character after "91.0", but the wider layout produces "1001.0".
+      let limits = try RemoteComposeNativeExecutionLimits().copy(maximumTextBytes: typed.utf8.count)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: wire.data, limits: limits, onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      view.contentSizing = .wrapContent
+      view.bounds.size.width = CGFloat(initialWidth)
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+      document.layoutIfNeeded()
+      #expect(try idleElement(in: document).accessibilityActivate())
+      try await waitUntil("the editor is focused") {
+        view.textEditor.activeField?.isFirstResponder == true
+      }
+      let field = try #require(view.textEditor.activeField)
+      #expect(field.text == "90.0")
+      #expect(errors.isEmpty)
+
+      // Widen only after the named write resolves its frame at the original width.
+      var resized = false
+      view.onDiagnostics = { _ in
+        resized = true
+        view.bounds.size.width = widthWithOverBudgetText
+      }
+      #expect(await view.setFloat(1, for: offsetName))
+      view.onDiagnostics = { _ in }
+      try #require(resized)
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+      let mounted = try mountedDocument(in: view)
+      mounted.setNeedsLayout()
+      mounted.layoutIfNeeded()
+      #expect(errors.count == 1)
+      #expect(errors.first?.localizedDescription.contains("UTF-8 bytes") == true)
+      #expect(field.isFirstResponder)
+      try #require(field.text == estimate)
+
+      // A draft is checked at the actual viewport. Return to the viewport where the host
+      // write was admitted before checking that the next keystroke starts from that estimate.
+      window.frame.size.width = CGFloat(initialWidth)
+      view.bounds.size.width = CGFloat(initialWidth)
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+      mounted.setNeedsLayout()
+      mounted.layoutIfNeeded()
+      try #require(field.text == estimate)
+
+      let end = field.endOfDocument
+      field.selectedTextRange = field.textRange(from: end, to: end)
+      field.insertText("!")
+      deliverEditingChanged(of: field)
+
+      try await waitUntil("the first typed character is admitted") { !view.hasOutstandingInput }
+      #expect(field.text == typed)
+      let edited = try mountedDocument(in: view)
+      #expect(edited.textInputState(componentID: Document.inputComponentID)?.text == typed)
+    }
+
     @Test func reopeningKeepsAnAdmittedNamedComputedInput() async throws {
       let wire = NativeTestWire()
       wire.header(width: 160, height: 100)
