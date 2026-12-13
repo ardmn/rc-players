@@ -42,6 +42,7 @@
       var fieldText = initialText
       /// Seed the input with `TextFromFloat(1)` instead of `fieldText`.
       var hasComputedSeed = false
+      var readsMeasuredRootWidth = false
       /// Widths that depend on the geometry measured by AppKit.
       var boundGeometry: BoundGeometry?
       /// A haptic the frame emits while resolving.
@@ -159,7 +160,12 @@
         options.fieldPaddingAction == .switchBranch || options.resizeSwitchesFieldBranch
       wire.u8(Op.header).int(documentVersion).int(0).int(0)
         .int(documentSize.width).int(documentSize.height).int(0).int(0)
-      if options.hasComputedSeed {
+      if options.readsMeasuredRootWidth {
+        wire.u8(Op.componentValue).int(NativeSwiftComponentValueType.width)
+          .int(NativeTestWire.rootComponentID).int(rootWidthID)
+        wire.u8(Op.textFromFloat).int(textID).int(NativeTestWire.reference(rootWidthID)).int(0)
+          .int(NativeSwiftTextFormatter.Flag.fullFormat)
+      } else if options.hasComputedSeed {
         wire.u8(Op.textFromFloat).int(textID).float(1).int(0)
           .int(NativeSwiftTextFormatter.Flag.fullFormat)
       } else {

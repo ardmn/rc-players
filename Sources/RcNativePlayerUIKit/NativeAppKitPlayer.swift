@@ -1834,7 +1834,7 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
         height: CGFloat(snapshot.height)))
     textInputs.host = self
     timeline.resume(at: Self.now)
-    try textInputs.validate(events: [], against: report)
+    try textInputs.validate(events: [], against: report, textInputTexts: snapshot.textInputTexts)
     installValidated(snapshot, report: report, usesMeasurements: false)
     for event in session.takeFrameEffects() { deliver(event) }
     let click = NSClickGestureRecognizer(target: self, action: #selector(handleClickArea(_:)))
@@ -1886,6 +1886,10 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
   }
 
   var textInputRoot: NativeMacComponentView? { component }
+
+  func displayedText(ofInput componentID: Int) -> String? {
+    snapshot.textInputTexts[componentID]
+  }
 
   func textInputPolicyReport() throws -> NativeMacPolicyReport {
     try NativeMacPolicy.evaluate(
@@ -2026,7 +2030,7 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
   ) throws -> NativeMacPolicyReport {
     let report = try NativeMacPolicy.evaluate(
       next, compatibility: compatibility, executionLimits: executionLimits)
-    try textInputs.validate(events: events, against: report)
+    try textInputs.validate(events: events, against: report, textInputTexts: next.textInputTexts)
     return report
   }
 

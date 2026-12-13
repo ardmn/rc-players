@@ -105,6 +105,7 @@
   @MainActor private final class ControllerHost: NSView, NativeMacTextInputHost {
     let textInputs: NativeMacTextInputController
     private(set) var textInputRoot: NativeMacComponentView?
+    private var installedText: [Int: String] = [:]
     let session: NativeSwiftDocumentSession
     /// The borderless, off-screen window the host is the content of.
     let hostWindow: NSWindow
@@ -143,6 +144,7 @@
     /// Replaces the component tree with one built from `data`'s first frame, laid out.
     func installTree(of data: Data) throws {
       let snapshot = try NativeSwiftDocumentSession.open(data: data).snapshot()
+      installedText = snapshot.textInputTexts
       let root = NativeMacComponentView(
         node: snapshot.root, images: [:], fontNames: [:], conformanceFontName: nil,
         offscreenTargets: NativeOffscreenTargets(), onGesture: { _, _, _ in })
@@ -170,6 +172,8 @@
       return try #require(field.currentEditor() as? NSTextView, sourceLocation: sourceLocation)
     }
 
+    func displayedText(ofInput componentID: Int) -> String? { installedText[componentID] }
+
     func textInputPolicyReport() throws -> NativeMacPolicyReport {
       try NativeMacPolicy.evaluate(
         session.snapshot(), compatibility: .compatible, executionLimits: executionLimits)
@@ -178,6 +182,7 @@
     func installEditedText() throws {
       installedEdits += 1
       if refusesEdits { throw RefusedFrame() }
+      installedText = try session.snapshot().textInputTexts
     }
 
     func reportTextInputError(_ message: String) { errors.append(message) }
