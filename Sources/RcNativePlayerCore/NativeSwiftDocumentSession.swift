@@ -351,13 +351,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   }
 
   /// `accepted` painted at `measuredComponents` from its start (Amendment b): nothing steps or plays
-  /// again, and the live state takes the new measurements, as AndroidX's measure loads them. The
-  /// visibility animations stay the live ones, so turning them off ends them at once.
+  /// again, and the live state takes the new measurements, as AndroidX's measure loads them.
   private func painted(
     _ accepted: AcceptedFrame, at measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> AcceptedFrame {
-    var start = accepted.start
-    start.visibilityTracker = liveState.visibilityTracker
+    let start = accepted.start
     let (paintedState, painted) = try computing(from: start) {
       let frame = try resolveFrame(
         timeSeconds: start.frameTimeSeconds, wallClock: start.frameWallClock,

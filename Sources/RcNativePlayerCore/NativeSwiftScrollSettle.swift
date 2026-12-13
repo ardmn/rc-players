@@ -162,9 +162,6 @@ struct NativeSwiftSettlingScrolls: Sendable, Equatable {
 
   var isSettling: Bool { !settlesByPositionID.isEmpty }
 
-  /// The positions settling.
-  var positionIDs: Dictionary<Int, NativeSwiftScrollSettle>.Keys { settlesByPositionID.keys }
-
   mutating func start(settle: NativeSwiftScrollSettle, of positionID: Int) {
     settlesByPositionID[positionID] = settle
   }
