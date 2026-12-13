@@ -524,6 +524,13 @@ fn bottom_aligned_flow_measures_nested_rows_at_its_content_width() {
     for (fixture, width, left) in [
         ("flow-nested-width-wrap-auto-height-bottom", 100, 0),
         ("flow-nested-width-wrap-auto-height-bottom-padded", 140, 20),
+        ("flow-nested-fill-width-auto-height-bottom", 140, 0),
+        ("flow-nested-root-fill-width-auto-height-bottom", 100, 0),
+        (
+            "flow-nested-intermediate-fill-width-auto-height-bottom",
+            100,
+            0,
+        ),
     ] {
         let pixels = render_at_size(fixture, width, VIEWPORT_HEIGHT);
         for (index, color, mark_width) in [

@@ -134,6 +134,11 @@ impl Render for RcPlayerView {
             });
         }
 
+        let (w, h) = if self.conformance_mode {
+            (snap.viewport_width.max(1.0), snap.viewport_height.max(1.0))
+        } else {
+            self.state.read(cx).logical_size()
+        };
         let mut id_counter = 0usize;
         let root_el = render_node(
             &snap.doc.root,
@@ -141,17 +146,12 @@ impl Render for RcPlayerView {
             &self.state,
             &mut self.handles,
             &mut id_counter,
-            None,
+            LayoutOffer::unweighted(Some(px(w))),
             RcVisibility::Visible,
             true,
             false,
         );
 
-        let (w, h) = if self.conformance_mode {
-            (snap.viewport_width.max(1.0), snap.viewport_height.max(1.0))
-        } else {
-            self.state.read(cx).logical_size()
-        };
         let use_3d_controls = self.interactive_3d && snap.doc.has_3d;
         let mut viewport = div()
             .id("rc-player-viewport")
@@ -1244,7 +1244,7 @@ struct RcFlowChild {
 
 struct RcFlowElement {
     style: Style,
-    exact_content_width: Option<Pixels>,
+    content_width: Option<Pixels>,
     h_pos: i32,
     v_pos: i32,
     wrap: FlowWrap,
@@ -1343,7 +1343,7 @@ impl Element for RcFlowElement {
         }
         let intrinsic_space = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
         let unweighted_space = size(
-            self.exact_content_width
+            self.content_width
                 .map_or(AvailableSpace::MaxContent, AvailableSpace::Definite),
             AvailableSpace::MaxContent,
         );
@@ -2001,20 +2001,51 @@ fn align_offset(container: Pixels, child: Pixels, pos: i32) -> Pixels {
     }
 }
 
-fn flow_exact_content_width(node: &RcNode, snap: &RcFrameSnapshot) -> Option<Pixels> {
+#[derive(Clone, Copy, Default)]
+struct LayoutOffer {
+    width: Option<Pixels>,
+    slot: Option<WeightedSlotAxis>,
+}
+
+impl LayoutOffer {
+    fn unweighted(width: Option<Pixels>) -> Self {
+        Self { width, slot: None }
+    }
+}
+
+fn definite_content_width(
+    node: &RcNode,
+    snap: &RcFrameSnapshot,
+    offer: LayoutOffer,
+) -> Option<Pixels> {
+    let in_flow = matches!(offer.slot, Some(WeightedSlotAxis::Flow { .. }));
     let mut width = None;
+    let mut outer_padding = 0.0;
     for modifier in &node.modifiers {
         match modifier {
             RcModifier::Width { dim_type, value } if width.is_none() => {
-                width = Some(match *dim_type {
+                let authored = match *dim_type {
                     dim_type::EXACT => snap.coord(*value),
                     dim_type::EXACT_DP => snap.float(*value),
+                    // A visual modifier can put leading padding in a different layer
+                    // from the percentage width.
+                    dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH if outer_padding == 0.0 => {
+                        f32::from(offer.width?) * fill_fraction(snap.float(*value))
+                    }
                     _ => return None,
+                };
+                width = Some(if in_flow {
+                    authored.min(f32::from(offer.width?) - outer_padding)
+                } else {
+                    authored
                 });
             }
             RcModifier::Padding { left, right, .. } => {
+                let padding = snap.coord(*left).max(0.0) + snap.coord(*right).max(0.0);
                 if let Some(width) = &mut width {
-                    *width -= snap.coord(*left).max(0.0) + snap.coord(*right).max(0.0);
+                    *width -= padding;
+                } else {
+                    outer_padding += padding;
                 }
             }
             RcModifier::Width { .. } | RcModifier::Scroll { .. } => return None,
@@ -2023,6 +2054,14 @@ fn flow_exact_content_width(node: &RcNode, snap: &RcFrameSnapshot) -> Option<Pix
         }
     }
     width.map(|width| px(width.max(0.0)))
+}
+
+fn fill_fraction(value: f32) -> f32 {
+    if value > 0.0 && value <= 1.0 {
+        value
+    } else {
+        1.0
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2036,7 +2075,7 @@ fn render_node(
     state: &Entity<RcDocumentState>,
     handles: &mut ViewHandles,
     counter: &mut usize,
-    weighted_slot_axis: Option<WeightedSlotAxis>,
+    offer: LayoutOffer,
     inherited_vis: RcVisibility,
     is_root: bool,
     ignore_own_visibility: bool,
@@ -2111,7 +2150,7 @@ fn render_node(
             state,
             handles,
             counter,
-            weighted_slot_axis,
+            offer,
             effective_vis,
             false,
             ignore_own_visibility,
@@ -2161,7 +2200,7 @@ fn render_node(
                     state,
                     handles,
                     counter,
-                    None,
+                    offer,
                     effective_vis,
                     false,
                     false,
@@ -2172,6 +2211,7 @@ fn render_node(
 
         RcNodeKind::Content => {
             let mut el = div().relative().flex().flex_col();
+            let child_offer = LayoutOffer::unweighted(definite_content_width(node, snap, offer));
             if needs_fill_w {
                 el = el.w_full();
             }
@@ -2194,7 +2234,7 @@ fn render_node(
                     state,
                     handles,
                     counter,
-                    None,
+                    child_offer,
                     effective_vis,
                     false,
                     false,
@@ -2216,6 +2256,7 @@ fn render_node(
             handles,
             counter,
             effective_vis,
+            LayoutOffer::unweighted(definite_content_width(node, snap, offer)),
         ),
 
         RcNodeKind::FitBox { h_pos, v_pos } => {
@@ -2244,7 +2285,7 @@ fn render_node(
                         state,
                         handles,
                         counter,
-                        None,
+                        LayoutOffer::default(),
                         effective_vis,
                         false,
                         true,
@@ -2367,7 +2408,7 @@ fn render_node(
                         state,
                         handles,
                         counter,
-                        None,
+                        LayoutOffer::default(),
                         effective_vis,
                         false,
                         false,
@@ -2442,7 +2483,7 @@ fn render_node(
                         state,
                         handles,
                         counter,
-                        None,
+                        LayoutOffer::default(),
                         effective_vis,
                         false,
                         false,
@@ -2468,6 +2509,7 @@ fn render_node(
             max_lines,
         } => {
             let gap = px(effective_stack_gap(*h_pos, snap.coord(*spaced_by)));
+            let content_width = definite_content_width(node, snap, offer);
             let mut style = Style::default();
             if needs_fill_w {
                 style.size.width = Length::Definite(relative(1.0));
@@ -2497,9 +2539,16 @@ fn render_node(
                         state,
                         handles,
                         counter,
-                        Some(WeightedSlotAxis::Flow {
-                            weighted: weight.is_some(),
-                        }),
+                        LayoutOffer {
+                            width: if weight.is_none() {
+                                content_width
+                            } else {
+                                None
+                            },
+                            slot: Some(WeightedSlotAxis::Flow {
+                                weighted: weight.is_some(),
+                            }),
+                        },
                         effective_vis,
                         false,
                         false,
@@ -2516,15 +2565,7 @@ fn render_node(
                 .collect();
             RcFlowElement {
                 style,
-                // A parent Flow may cap this item's width at layout time.
-                exact_content_width: if matches!(
-                    weighted_slot_axis,
-                    Some(WeightedSlotAxis::Flow { .. })
-                ) {
-                    None
-                } else {
-                    flow_exact_content_width(node, snap)
-                },
+                content_width,
                 h_pos: *h_pos,
                 v_pos: *v_pos,
                 wrap: FlowWrap {
@@ -2559,7 +2600,7 @@ fn render_node(
                         state,
                         handles,
                         counter,
-                        None,
+                        LayoutOffer::default(),
                         effective_vis,
                         false,
                         true,
@@ -2619,6 +2660,7 @@ fn render_node(
     let skip_mod_wrapper = matches!(node.kind, RcNodeKind::Text(_))
         && !node.modifiers.is_empty()
         && is_inline_text_modifiers_only(&node.modifiers);
+    let weighted_slot_axis = offer.slot;
     let (wrapped, meta_summary) = if skip_mod_wrapper {
         (inner, ModifierSummary::default())
     } else {
@@ -2704,7 +2746,7 @@ fn render_embedded_rc_doc(
             state,
             handles,
             counter,
-            None,
+            LayoutOffer::default(),
             RcVisibility::Visible,
             false,
             false,
@@ -2769,6 +2811,7 @@ fn render_box_container(
     handles: &mut ViewHandles,
     counter: &mut usize,
     effective_vis: RcVisibility,
+    child_offer: LayoutOffer,
 ) -> AnyElement {
     let children = flattened_children(node);
     let has_autosize_child = children
@@ -2800,7 +2843,7 @@ fn render_box_container(
                 state,
                 handles,
                 counter,
-                None,
+                child_offer,
                 effective_vis,
                 false,
                 false,
@@ -2835,7 +2878,7 @@ fn render_box_container(
                 state,
                 handles,
                 counter,
-                None,
+                child_offer,
                 effective_vis,
                 false,
                 false,
@@ -2909,7 +2952,10 @@ fn render_collapsible_container(
                 state,
                 handles,
                 counter,
-                axis,
+                LayoutOffer {
+                    width: None,
+                    slot: axis,
+                },
                 effective_vis,
                 false,
                 false,
@@ -2987,7 +3033,7 @@ fn render_canvas_node(
                     state,
                     handles,
                     counter,
-                    None,
+                    LayoutOffer::default(),
                     effective_vis,
                     false,
                     false,
@@ -3339,8 +3385,7 @@ fn apply_modifier_chain(
                                 .flex_shrink_0();
                         }
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => {
-                            let frac = if v > 0.0 && v <= 1.0 { v } else { 1.0 };
-                            layer_div = layer_div.w(relative(frac));
+                            layer_div = layer_div.w(relative(fill_fraction(v)));
                         }
                         _ => {}
                     }
@@ -3359,8 +3404,7 @@ fn apply_modifier_chain(
                                 .flex_shrink_0();
                         }
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => {
-                            let frac = if v > 0.0 && v <= 1.0 { v } else { 1.0 };
-                            layer_div = layer_div.h(relative(frac));
+                            layer_div = layer_div.h(relative(fill_fraction(v)));
                         }
                         _ => {}
                     }
