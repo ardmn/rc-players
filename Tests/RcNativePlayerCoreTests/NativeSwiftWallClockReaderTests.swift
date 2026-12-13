@@ -25,7 +25,11 @@ import Testing
 
     var document: Data {
       let clock = FloatWord.variable(NativeSwiftSystemVariables.timeInSeconds)
-      let (systemID, particleValueID, toneID, canvasID) = (9, 70, 6, 16)
+      // Any free ids.
+      let systemID = 9
+      let particleValueID = 70
+      let toneID = 6
+      let canvasID = 16
       let toneSeconds: Float = 1
       return ResolutionTestDocument.data { document in
         switch self {

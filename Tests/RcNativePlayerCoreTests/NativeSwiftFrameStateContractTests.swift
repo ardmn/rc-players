@@ -165,7 +165,7 @@ import Testing
     let slice = walk.slice(at: Self.undeclaredValueID)
     var walkWithAValue = walk
     walkWithAValue.tables.floats[Self.undeclaredValueID] = anyFloat
-    var movedRecords = slice.records
+    var movedRecords = slice.records  // lint-ok: R22 mutated through its subscript
     movedRecords[1].toggle()
     let differingIn: [String: Slice] = [
       "values": walkWithAValue.slice(at: Self.undeclaredValueID),
@@ -380,13 +380,24 @@ import Testing
   /// A host-named text that a text-from-float step rewrites each frame, and a merge that reads it
   /// before the rewrite: the merge shows the host's override.
   enum OverriddenText {
-    static let (boxID, widthID, canvasID) = (5, 90, 16)
-    static let (captionID, emptyID, mergedID, numberID) = (300, 301, 302, 303)
+    static let boxID = 5
+    static let widthID = 90
+    static let canvasID = 16
+    static let captionID = 300
+    static let emptyID = 301
+    static let mergedID = 302
+    static let numberID = 303
     static let captionName = "caption"
-    static let (hostCaption, documentNumber): (String, Float) = ("A", 12)
-    static let (firstBoxWidth, refinedBoxWidth, boxHeight): (Float, Float, Float) = (40, 60, 40)
-    static let (firstSeconds, nextSeconds): (TimeInterval, TimeInterval) = (0, 1)
-    static let data = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
+    /// The host's first caption, and the number the document converts into the caption.
+    static let hostCaption = "A"
+    static let documentNumber: Float = 12
+    /// Any two box widths: the refinement only has to differ from the first frame.
+    static let firstBoxWidth: Float = 40
+    static let refinedBoxWidth: Float = 60
+    static let boxHeight: Float = 40
+    static let firstSeconds: TimeInterval = 0
+    static let nextSeconds: TimeInterval = 1
+    static let documentData = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
       document in
       document.text(id: captionID, "seed")
       document.namedVariable(
@@ -410,7 +421,7 @@ import Testing
   /// override, through a refinement of the accepted frame (Kotlin RcPlayerState.kt:2263, :758).
   @Test func aHostTextWriteThatOnlyMovesTheOverrideSurvivesARefinement() throws {
     typealias Text = OverriddenText
-    let session = try NativeSwiftDocumentSession.open(data: Text.data)
+    let session = try NativeSwiftDocumentSession.open(data: Text.documentData)
     #expect(session.setString(Text.hostCaption, for: Text.captionName))
     _ = try session.snapshot(
       timeSeconds: Text.firstSeconds, measuredComponents: Text.box(width: Text.firstBoxWidth))
@@ -426,8 +437,10 @@ import Testing
 
   /// A RUN_ACTION counter drawn by a canvas, in a document that reads no first-paint time.
   enum CounterWithoutAMarquee {
-    static let (counterID, plusOneID, canvasID) = (400, 401, 16)
-    static let data = ResolutionTestDocument.data { document in
+    static let counterID = 400
+    static let plusOneID = 401
+    static let canvasID = 16
+    static let documentData = ResolutionTestDocument.data { document in
       document.floatConstant(counterID, 0)
       document.floatExpression(plusOneID, [.variable(counterID), .literal(1), .add])
       document.root { root in
@@ -443,7 +456,7 @@ import Testing
   /// so the counter does not step again at the accepted instant.
   @Test func aFirstPaintWriteInADocumentWithoutAMarqueeIsNoChange() throws {
     let anyMovedFirstPaintSeconds: TimeInterval = -5
-    let session = try NativeSwiftDocumentSession.open(data: CounterWithoutAMarquee.data)
+    let session = try NativeSwiftDocumentSession.open(data: CounterWithoutAMarquee.documentData)
     let shown = try session.snapshot(timeSeconds: 0).drawnWidths
 
     session.setFirstPaintTime(anyMovedFirstPaintSeconds)
