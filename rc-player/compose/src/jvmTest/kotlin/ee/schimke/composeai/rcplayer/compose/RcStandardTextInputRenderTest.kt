@@ -138,6 +138,10 @@ class RcStandardTextInputRenderTest {
     val width = 100
     val height = 30
     val leftPadding = 13
+    val topPadding = 3
+    val rightPadding = 41
+    val childWidth = 20
+    val childHeight = 10
     fun background(red: Float, blue: Float) =
       RcBackgroundModifier(
         flags = 0,
@@ -164,13 +168,13 @@ class RcStandardTextInputRenderTest {
           background(red = 0f, blue = 1f),
           RcPaddingModifier(
             RcFloatWord.literal(leftPadding.toFloat()),
-            RcFloatWord.literal(3f),
-            RcFloatWord.literal(41f),
+            RcFloatWord.literal(topPadding.toFloat()),
+            RcFloatWord.literal(rightPadding.toFloat()),
             RcFloatWord.literal(0f),
           ),
           RcBoxLayout(childId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
-          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(10f)),
+          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(childWidth.toFloat())),
+          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(childHeight.toFloat())),
           background(red = 1f, blue = 0f),
           end,
           end,
@@ -194,9 +198,14 @@ class RcStandardTextInputRenderTest {
       try {
         val bitmap = Bitmap().apply { allocN32Pixels(width, height) }
         assertTrue(scene.render(0L).readPixels(bitmap))
-        assertEquals(0xff0000ff.toInt(), bitmap.getColor(leftPadding - 1, 5), direction.name)
-        assertEquals(0xffff0000.toInt(), bitmap.getColor(leftPadding, 5), direction.name)
-        assertEquals(0xff0000ff.toInt(), bitmap.getColor(leftPadding + 20, 5), direction.name)
+        val sampleY = topPadding + childHeight / 2
+        assertEquals(0xff0000ff.toInt(), bitmap.getColor(leftPadding - 1, sampleY), direction.name)
+        assertEquals(0xffff0000.toInt(), bitmap.getColor(leftPadding, sampleY), direction.name)
+        assertEquals(
+          0xff0000ff.toInt(),
+          bitmap.getColor(leftPadding + childWidth, sampleY),
+          direction.name,
+        )
       } finally {
         scene.close()
       }
