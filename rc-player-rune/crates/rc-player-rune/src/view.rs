@@ -498,9 +498,13 @@ fn render_node<S: HasRcPlayer>(
     }
 
     if matches!(offer.placement, WeightPlacement::Flow) {
-        layout
-            .flow
-            .probe_weighted_fill_height(player, node, &node_key, &content, offer.available);
+        layout.flow.measure_weighted_fill_height(
+            player,
+            node,
+            &node_key,
+            &content,
+            offer.available,
+        );
     }
     // Apply ordered modifier chain from innermost to outermost.
     let wrapped = apply_modifiers::<S>(layout, node, content, &node_key, unit_scale, offer);

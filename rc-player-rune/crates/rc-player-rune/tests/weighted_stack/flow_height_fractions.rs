@@ -61,6 +61,29 @@ fn flow_counts_the_height_of_intrinsic_and_unweighted_children() {
 }
 
 #[test]
+fn weighted_fill_uses_the_intrinsic_height_of_nested_layouts() {
+    let half_height = FLOW_HEIGHT / 2.0;
+    for (fixture, red_height, blue) in [
+        ("flow-weight-fill-column-gap", FLOW_HEIGHT, true),
+        ("flow-weight-fill-column-no-gap", half_height, true),
+        ("flow-weight-fill-column-tall", half_height, false),
+        ("flow-weight-fill-nested-flow", half_height, true),
+    ] {
+        let runtime = lay_out_at_size(fixture, FLOW_OFFER_VIEWPORT);
+        assert_eq!(
+            drawn_rect(&runtime, RED),
+            Some([0.0, 0.0, FLOW_WIDTH, red_height]),
+            "{fixture}"
+        );
+        assert_eq!(
+            drawn_rect(&runtime, BLUE),
+            blue.then_some([0.0, red_height, BLUE_WIDTH, BLUE_HEIGHT]),
+            "{fixture}"
+        );
+    }
+}
+
+#[test]
 fn only_padding_before_weighted_height_fill_affects_line_breaks() {
     const TOP_PADDING: f32 = 50.0;
 
