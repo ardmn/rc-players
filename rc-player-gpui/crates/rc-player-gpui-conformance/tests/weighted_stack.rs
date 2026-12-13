@@ -514,6 +514,36 @@ fn bottom_aligned_flow_wraps_its_height_around_width_wrapped_lines() {
 }
 
 #[test]
+fn bottom_aligned_flow_measures_nested_rows_at_its_content_width() {
+    const VIEWPORT_HEIGHT: u32 = 120;
+    const ROW_HEIGHT: u32 = 18;
+    const NESTED_MARK_WIDTH: u32 = 60;
+    const TRAILING_MARK_WIDTH: u32 = 50;
+    const FIRST_ROW_CENTER: u32 = ROW_HEIGHT / 2;
+    // AndroidX remote-core 1d133428c1c7 retains two rows of the inner Flow.
+    for (fixture, width, left) in [
+        ("flow-nested-width-wrap-auto-height-bottom", 100, 0),
+        ("flow-nested-width-wrap-auto-height-bottom-padded", 140, 20),
+    ] {
+        let pixels = render_at_size(fixture, width, VIEWPORT_HEIGHT);
+        for (index, color, mark_width) in [
+            (0, RED, NESTED_MARK_WIDTH),
+            (1, YELLOW, NESTED_MARK_WIDTH),
+            (2, GREEN, TRAILING_MARK_WIDTH),
+        ] {
+            assert_flow_span(
+                &pixels,
+                FIRST_ROW_CENTER + index * ROW_HEIGHT,
+                color,
+                left..left + mark_width,
+                fixture,
+            );
+        }
+        assert!(pixels.pixels().all(|pixel| pixel.0 != BLUE), "{fixture}");
+    }
+}
+
+#[test]
 fn flow_hides_its_children_when_a_limit_is_nonpositive() {
     const WIDTH: u32 = 100;
     const HEIGHT: u32 = 120;

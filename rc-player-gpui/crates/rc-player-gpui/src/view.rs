@@ -1244,6 +1244,7 @@ struct RcFlowChild {
 
 struct RcFlowElement {
     style: Style,
+    exact_content_width: Option<Pixels>,
     h_pos: i32,
     v_pos: i32,
     wrap: FlowWrap,
@@ -1341,6 +1342,11 @@ impl Element for RcFlowElement {
             return (window.request_layout(style, [], cx), ());
         }
         let intrinsic_space = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+        let unweighted_space = size(
+            self.exact_content_width
+                .map_or(AvailableSpace::MaxContent, AvailableSpace::Definite),
+            AvailableSpace::MaxContent,
+        );
         let candidates = self.candidate_count();
         // GPUI measures leaf nodes while its layout engine is borrowed. Measure the
         // children first, then let the leaf use the available width to form its lines.
@@ -1351,9 +1357,15 @@ impl Element for RcFlowElement {
             .enumerate()
             .filter(|(_, child)| !child.gone)
             .map(|(index, child)| {
-                let mut child_size = child.element.layout_as_root(intrinsic_space, window, cx);
+                let weighted = child.weight > 0.0;
+                let available = if weighted {
+                    intrinsic_space
+                } else {
+                    unweighted_space
+                };
+                let mut child_size = child.element.layout_as_root(available, window, cx);
                 child_size.width = child_size.width.max(child.min_width);
-                (index, child_size, child.weight > 0.0)
+                (index, child_size, weighted)
             })
             .collect();
         let wrap = self.wrap;
@@ -1989,6 +2001,30 @@ fn align_offset(container: Pixels, child: Pixels, pos: i32) -> Pixels {
     }
 }
 
+fn flow_exact_content_width(node: &RcNode, snap: &RcFrameSnapshot) -> Option<Pixels> {
+    let mut width = None;
+    for modifier in &node.modifiers {
+        match modifier {
+            RcModifier::Width { dim_type, value } if width.is_none() => {
+                width = Some(match *dim_type {
+                    dim_type::EXACT => snap.coord(*value),
+                    dim_type::EXACT_DP => snap.float(*value),
+                    _ => return None,
+                });
+            }
+            RcModifier::Padding { left, right, .. } => {
+                if let Some(width) = &mut width {
+                    *width -= snap.coord(*left).max(0.0) + snap.coord(*right).max(0.0);
+                }
+            }
+            RcModifier::Width { .. } | RcModifier::Scroll { .. } => return None,
+            _ if horizontal_minimum(modifier).is_some() => return None,
+            _ => {}
+        }
+    }
+    width.map(|width| px(width.max(0.0)))
+}
+
 // ---------------------------------------------------------------------------
 // Node rendering
 // ---------------------------------------------------------------------------
@@ -2480,6 +2516,15 @@ fn render_node(
                 .collect();
             RcFlowElement {
                 style,
+                // A parent Flow may cap this item's width at layout time.
+                exact_content_width: if matches!(
+                    weighted_slot_axis,
+                    Some(WeightedSlotAxis::Flow { .. })
+                ) {
+                    None
+                } else {
+                    flow_exact_content_width(node, snap)
+                },
                 h_pos: *h_pos,
                 v_pos: *v_pos,
                 wrap: FlowWrap {

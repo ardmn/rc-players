@@ -91,6 +91,7 @@ The Row and Column use start alignment. Flow uses the experimental profile.
 | `flow-height-cap` | Two 18-unit lines, 25 units of height and an authored limit of five lines | only red and yellow on line one are visible |
 | `flow-fixed-child-taller-than-height` | The first box requests 35 units in a 25-unit Flow | red measures 25 units, yellow measures 18, and line two is hidden |
 | `flow-width-wrap-auto-height-bottom` | A 100-unit Flow wraps its height, aligns children at the bottom, and wraps by width before reaching its item limit | the Flow is 36 units tall, with red and yellow at y=0 and blue and green at y=18 |
+| `flow-nested-width-wrap-auto-height-bottom[-padded]` | A bottom-aligned Flow wraps its height around a nested Flow with 100 units of usable width, either directly or inside 20 units of padding on each side | red starts at y=0, yellow at y=18 and green at y=36 |
 | `flow-top-padding-before-height`, `flow-top-padding-after-height` | A 36-unit Flow with two 18-unit lines and 7 units of padding before or after its height | with outer padding blue starts at y=25, with inner padding the second line is gone |
 | `flow-intrinsic-line-cap` | Three wrapping boxes, at most two items per row and a one-line limit | red and yellow occupy the first line, blue is hidden |
 | `flow-intrinsic-overflow-width` | A 100-unit fill-width Flow with wrapping 60- and 50-unit boxes and a one-line limit | only the first box fits |
