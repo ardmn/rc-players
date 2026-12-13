@@ -1,9 +1,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use rc_player_rune::rune::{Env, Runtime};
+use rc_player_rune::rune::{Env, Runtime, text::TextSystem};
 use rc_player_rune::wire::visibility;
-use rc_player_rune::{RcPlayerState, decode_document, rc_player_view};
+use rc_player_rune::{RcPlayerState, argb_to_color, decode_document, rc_player_view};
 
 /// Long side of every fixture viewport: 300 points along the stack.
 const STACK_LENGTH: f32 = 300.0;
@@ -125,6 +125,19 @@ fn a_weighted_childs_padding_sits_inside_its_share() {
     ] {
         assert_marks(fixture, TWO_EQUAL_SHARES);
     }
+}
+
+#[test]
+fn padding_after_a_weight_stays_inside_its_share_when_a_later_width_is_present() {
+    const YELLOW: u32 = 0xffff_ff00;
+    let runtime = lay_out("row-weight-padding-later-exact", true);
+    let painted = runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.fill == argb_to_color(YELLOW))
+        .expect("weighted child paints yellow");
+    // The child gets 150 points from x=50; the modifier chain leaves 10 unpainted on each side.
+    assert_eq!(painted.rect, [60.0, 0.0, 130.0, MARK_SIZE]);
 }
 
 #[test]
@@ -309,6 +322,40 @@ fn weighted_flow_space_between_uses_the_distributed_gap() {
 }
 
 #[test]
+fn a_weighted_minimum_affects_the_flow_break_but_not_the_share() {
+    for fixture in [
+        "flow-weight-min-wrap",
+        "flow-weight-constraint-wrap",
+        "flow-weight-min-unlimited-wrap-height",
+    ] {
+        // AndroidX uses the yellow child's 250-point minimum to move it off the first row,
+        // then gives yellow and cyan 1/3 and 2/3 of the 294 points left after the gap.
+        let runtime = lay_out_at_size(fixture, (299.0, 2.0 * MARK_SIZE));
+        assert_eq!(
+            child_rect(&runtime, 0),
+            Some([0.0, 0.0, MARK_SIZE, MARK_SIZE])
+        );
+        assert_eq!(
+            child_rect(&runtime, 1),
+            Some([0.0, MARK_SIZE, 98.0, MARK_SIZE])
+        );
+        assert_eq!(
+            child_rect(&runtime, 2),
+            Some([103.0, MARK_SIZE, 196.0, MARK_SIZE])
+        );
+    }
+}
+
+#[test]
+fn a_weighted_flow_child_wraps_using_its_intrinsic_content_width() {
+    let runtime = lay_out_at_size("flow-weight-intrinsic-child", (100.0, 120.0));
+    // The weighted child needs 20 points to join the row and receives the 30 left after the
+    // red 50-point and blue 20-point siblings have been placed.
+    assert_eq!(child_rect(&runtime, 1), Some([50.0, 0.0, 30.0, 18.0]));
+    assert_eq!(child_rect(&runtime, 2), Some([80.0, 0.0, 20.0, 18.0]));
+}
+
+#[test]
 fn flow_wraps_by_width_before_applying_the_line_limit() {
     // AndroidX remote-core 1d133428c1c7 wraps the second child by width, then excludes the
     // fourth child at the two-line limit even though a third row would fit vertically.
@@ -389,6 +436,15 @@ fn flow_omits_a_line_that_cannot_fit_its_height() {
 }
 
 #[test]
+fn flow_measures_a_fixed_child_within_the_available_height() {
+    let runtime = lay_out_at_size("flow-fixed-child-taller-than-height", (100.0, 120.0));
+    // AndroidX constrains the 35-point red box to 25; red and yellow still share the first line.
+    assert_eq!(child_rect(&runtime, 0), Some([0.0, 0.0, 50.0, 25.0]));
+    assert_eq!(child_rect(&runtime, 1), Some([50.0, 0.0, 50.0, 18.0]));
+    assert_eq!(child_rect(&runtime, 2), None);
+}
+
+#[test]
 fn flow_counts_only_inner_padding_against_the_height_limit() {
     let outer = lay_out_at_size("flow-top-padding-before-height", (100.0, 120.0));
     let inner = lay_out_at_size("flow-top-padding-after-height", (100.0, 120.0));
@@ -463,6 +519,52 @@ fn an_intrinsic_flow_measures_the_visible_rows_of_a_nested_flow() {
     let runtime = lay_out_at_size("flow-intrinsic-nested", viewport);
     assert_eq!(child_rect(&runtime, 0), Some([0.0, 0.0, 50.0, 18.0]));
     assert_eq!(child_rect(&runtime, 1), Some([50.0, 0.0, 50.0, 18.0]));
+}
+
+#[test]
+fn deep_intrinsic_flows_use_the_current_retained_width_on_the_first_frame() {
+    let viewport = (100.0, 120.0);
+    let fits = lay_out_at_size("flow-intrinsic-deep-fit", viewport);
+    assert_eq!(child_rect(&fits, 1), Some([60.0, 0.0, 40.0, 18.0]));
+
+    let overflows = lay_out_at_size("flow-intrinsic-deep-overflow", viewport);
+    assert_eq!(child_rect(&overflows, 0), Some([0.0, 0.0, 60.0, 18.0]));
+    assert_eq!(child_rect(&overflows, 1), None);
+}
+
+#[test]
+fn an_intrinsic_flow_respects_its_parents_inner_padding() {
+    // A 100-point parent with 10-point padding on both sides offers 80 to the Flow.
+    // The first 50-point child fits, but adding the next 40-point child would wrap.
+    let runtime = lay_out_at_size("flow-intrinsic-parent-padding", (100.0, 120.0));
+    assert_eq!(child_rect(&runtime, 0), Some([10.0, 0.0, 50.0, 18.0]));
+    assert_eq!(child_rect(&runtime, 1), None);
+}
+
+#[test]
+fn an_intrinsic_flow_uses_the_host_text_metrics() {
+    const FIXTURE: &str = "flow-intrinsic-host-font";
+    const VIEWPORT: (f32, f32) = (100.0, 120.0);
+    // Only six points are left beside a 94-point marker. The default font's "I" fits there,
+    // but the monospace "I" is wider and pushes the marker beyond the one-line limit.
+    let defaults = lay_out_at_size(FIXTURE, VIEWPORT);
+    assert!(child_rect(&defaults, 1).is_some());
+
+    let font =
+        include_bytes!("../../../../rc-player/wasm/dist-assets/fonts/NotoSansMono-Variable.ttf");
+    let text = TextSystem::new(&[font], ("Noto Sans Mono", "Noto Sans Mono"));
+    let mut runtime = Runtime::with_text(
+        fixture_state(FIXTURE),
+        rc_player_view,
+        VIEWPORT,
+        Env::new(false, 1.0),
+        text,
+    );
+    runtime.frame(0.0);
+    let [_, _, label_width, _] = child_rect(&runtime, 0).expect("label remains on the first row");
+    let marker_width = 94.0;
+    assert!(label_width + marker_width > VIEWPORT.0);
+    assert_eq!(child_rect(&runtime, 1), None);
 }
 
 #[test]
@@ -652,24 +754,23 @@ fn lay_out(fixture: &str, horizontal: bool) -> Runtime<RcPlayerState> {
 }
 
 fn lay_out_at_size(fixture: &str, viewport: (f32, f32)) -> Runtime<RcPlayerState> {
+    let mut runtime = Runtime::new(
+        fixture_state(fixture),
+        rc_player_view,
+        viewport,
+        Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    runtime
+}
+
+fn fixture_state(fixture: &str) -> RcPlayerState {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../renders/rust-weighted-spacer-layout/androidx")
         .join(format!("{fixture}.rc"));
     let bytes = std::fs::read(&path).expect("read the AndroidX fixture");
     let document = decode_document(&bytes).expect("decode the AndroidX fixture");
-    let env = Env {
-        system_dark: false,
-        scale: 1.0,
-    };
-    let mut runtime = Runtime::new(
-        RcPlayerState::new(Arc::new(document)),
-        rc_player_view,
-        viewport,
-        env,
-    );
-    runtime.frame(0.0);
-
-    runtime
+    RcPlayerState::new(Arc::new(document))
 }
 
 /// The layout key of the stack's child `index`, the one Rune gives `rc-<id>-r0.0.0.<index>`.

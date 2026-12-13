@@ -1,8 +1,9 @@
 use rc_player_core::model::{RcModifier, RcNode, RcNodeKind};
 use rc_player_core::wire::{FloatWord, dim_type, positioning};
-use rune::{El, Env, Runtime, col, el, row};
+use rune::{El, col, el, memo, row};
+use std::collections::HashMap;
 
-use super::{ViewLayout, apply_col_alignment, apply_row_alignment, grow_by_weight, weighted_slot};
+use super::{ViewLayout, apply_col_alignment, apply_row_alignment, weighted_slot};
 use crate::state::RcPlayerState;
 
 pub(super) fn flow_limit(wire_limit: i32) -> usize {
@@ -17,6 +18,17 @@ pub(super) fn flow_limit(wire_limit: i32) -> usize {
 struct FlowDimension {
     outer: f32,
     inner: f32,
+}
+
+pub(super) fn content_space(
+    player: &RcPlayerState,
+    node: &RcNode,
+    (width, height): (f32, f32),
+) -> (f32, f32) {
+    (
+        flow_dimension(player, node, true, Some(width)).map_or(width, |size| size.inner),
+        flow_dimension(player, node, false, Some(height)).map_or(height, |size| size.inner),
+    )
 }
 
 fn flow_dimension(
@@ -88,6 +100,21 @@ fn flow_dimension(
     })
 }
 
+fn wraps_width(node: &RcNode) -> bool {
+    node.modifiers
+        .iter()
+        .find_map(|modifier| match modifier {
+            RcModifier::Width { dim_type, .. } => Some(*dim_type),
+            _ => None,
+        })
+        .is_none_or(|kind| {
+            matches!(
+                kind,
+                dim_type::WRAP | dim_type::INTRINSIC_MIN | dim_type::INTRINSIC_MAX
+            )
+        })
+}
+
 fn flow_constraints(modifier: &RcModifier, horizontal: bool) -> Option<(FloatWord, FloatWord)> {
     match modifier {
         RcModifier::WidthIn { min, max }
@@ -108,95 +135,109 @@ fn flow_constraints(modifier: &RcModifier, horizontal: bool) -> Option<(FloatWor
 
 /// Empty weighted boxes contribute their minimum until the line gets its free space.
 fn flow_item_width(player: &RcPlayerState, node: &RcNode) -> Option<f32> {
-    if node.weight(true).is_some() {
+    if flow_weight(player, node) > 0.0 {
         if !matches!(node.kind, RcNodeKind::Box { .. })
             || node.stack_children().next().is_some()
             || !node.draw_commands.is_empty()
         {
             return None;
         }
-        let min = node
-            .modifiers
-            .iter()
-            .rev()
-            .find_map(|modifier| flow_constraints(modifier, true));
-        return Some(min.map_or(0.0, |(min, _)| {
-            (player.store.resolve_word_finite(min) * player.unit_scale()).max(0.0)
-        }));
+        return Some(flow_minimum_width(player, node));
     }
     flow_dimension(player, node, true, None).map(|size| size.outer)
 }
 
-/// Uses Rune's own layout for the children with dimensions that the wire does not settle.
-/// The detached tree never mounts in the live player and cannot take input.
+pub(super) fn flow_weight(player: &RcPlayerState, node: &RcNode) -> f64 {
+    node.weight(true).map_or(0.0, |weight| {
+        f64::from(player.store.resolve_word_finite(weight).max(0.0))
+    })
+}
+
+fn flow_minimum_width(player: &RcPlayerState, node: &RcNode) -> f32 {
+    node.modifiers
+        .iter()
+        .filter_map(|modifier| flow_constraints(modifier, true))
+        .map(|(min, _)| player.store.resolve_word_finite(min) * player.unit_scale())
+        .fold(0.0, f32::max)
+}
+
+/// Probes lay out beside the document content so Rune supplies the host's text and scale.
+/// Keeping them together also keeps cloned descendants free of nested probes.
 #[derive(Default)]
 pub(super) struct FlowMeasurement {
-    runtime: Option<Box<Runtime<El>>>,
+    pub(super) probes: Vec<El>,
+    widths: HashMap<*const RcNode, f32>,
 }
 
 impl FlowMeasurement {
+    pub(super) fn width(&self, node: &RcNode) -> Option<f32> {
+        self.widths.get(&std::ptr::from_ref(node)).copied()
+    }
+
+    // Retained rows give their parent an intrinsic width in this build, without
+    // requiring one Rune layout retry for each nested Flow.
+    pub(super) fn record_width(&mut self, player: &RcPlayerState, node: &RcNode, width: f32) {
+        if !wraps_width(node) {
+            return;
+        }
+        let padding: f32 = node
+            .modifiers
+            .iter()
+            .filter_map(|modifier| match modifier {
+                RcModifier::Padding { left, right, .. } => Some(
+                    player.store.resolve_word_finite(*left).max(0.0)
+                        + player.store.resolve_word_finite(*right).max(0.0),
+                ),
+                _ => None,
+            })
+            .sum();
+        let intrinsic_width = width + padding * player.unit_scale();
+        if let Some(size) = flow_dimension(player, node, true, Some(intrinsic_width)) {
+            self.widths.insert(std::ptr::from_ref(node), size.outer);
+        }
+    }
+
     fn resolve(
         &mut self,
+        player: &RcPlayerState,
+        scope: &str,
         children: &[(&RcNode, El)],
         available: (f32, f32),
         sizes: &mut [[Option<f32>; 2]],
     ) {
-        let mut root = el()
+        let mut probe = el()
+            .absolute(0.0, 0.0)
             .size(available.0, available.1)
             .inert()
             .opacity(0.0)
-            .instant_changes();
+            .instant_changes()
+            .a11y_hidden();
         let mut needs_measurement = false;
-        for (index, ((_, view), size)) in children.iter().zip(sizes.iter()).enumerate() {
+        for (index, ((node, view), size)) in children.iter().zip(sizes.iter_mut()).enumerate() {
             if size.iter().all(Option::is_some) {
                 continue;
             }
             needs_measurement = true;
-            let child = view
-                .clone()
-                .key(format!("rc-flow-measure-{index}"))
-                .shrink();
-            root = root.child(
+            let key = format!("{scope}-{index}");
+            if let Some([width, height]) = memo::layout_size(&key) {
+                size[0].get_or_insert(width);
+                size[1].get_or_insert(height);
+            }
+            let mut view = view.clone().key(key).shrink();
+            if flow_weight(player, node) > 0.0 {
+                // The probe measures what the child needs before it is given a share.
+                view = view.w_fit();
+            }
+            probe = probe.child(
                 row()
                     .absolute(0.0, 0.0)
                     .size(available.0, available.1)
                     .items_start()
-                    .child(child),
+                    .child(view),
             );
         }
-        if !needs_measurement {
-            return;
-        }
-
-        let viewport = (available.0.max(1.0), available.1.max(1.0));
-        let runtime = self.runtime.get_or_insert_with(|| {
-            Box::new(Runtime::new(
-                el(),
-                |root, _| root.clone(),
-                viewport,
-                Env::new(false, 1.0),
-            ))
-        });
-        runtime.state = root;
-        runtime.set_viewport(viewport, 1.0);
-        runtime.invalidate();
-        runtime.frame(0.0);
-        for element in runtime
-            .elements()
-            .into_iter()
-            .filter(|element| !element.exiting)
-        {
-            if let Some(size) = element
-                .key
-                .as_deref()
-                .and_then(|key| key.strip_prefix("rc-flow-measure-"))
-                .and_then(|index| index.parse::<usize>().ok())
-                .and_then(|index| sizes.get_mut(index))
-            {
-                let [_, _, width, height] = element.target;
-                size[0].get_or_insert(width);
-                size[1].get_or_insert(height);
-            }
+        if needs_measurement {
+            self.probes.push(probe.key(scope));
         }
     }
 }
@@ -209,33 +250,47 @@ pub(super) struct FlowLayout {
     pub(super) vertical: i32,
 }
 
+struct FlowItem {
+    weight: f64,
+    width: f32,
+    height: f32,
+    clamp_width: bool,
+    clamp_height: bool,
+}
+
 impl FlowLayout {
     pub(super) fn render(
         self,
         layout: &mut ViewLayout<'_>,
         node: &RcNode,
+        node_key: &str,
         children: Vec<(&RcNode, El)>,
-        (parent_width, parent_height): (f32, f32),
+        (max_width, offered_height): (f32, f32),
     ) -> El {
         let player = layout.player;
         if self.max_items == 0 || self.max_lines == 0 {
+            layout.flow.record_width(player, node, 0.0);
             return col();
         }
         let exact_height = flow_dimension(player, node, false, None);
-        if self.max_items == usize::MAX && self.max_lines == usize::MAX && exact_height.is_none() {
+        if self.max_items == usize::MAX
+            && self.max_lines == usize::MAX
+            && exact_height.is_none()
+            && children
+                .iter()
+                .all(|(child, _)| flow_weight(player, child) == 0.0)
+        {
             return render_flex_flow(player, children, self.gap, self.horizontal, self.vertical);
         }
 
-        let max_width = flow_dimension(player, node, true, Some(parent_width))
-            .map_or(parent_width, |size| size.inner);
         let max_height = exact_height.map_or(f32::INFINITY, |size| size.inner);
         let mut sizes: Vec<_> = children
             .iter()
             .map(|(child, _)| {
-                let width = if self.max_items == 1 {
+                let width = if self.max_items == 1 && !wraps_width(node) {
                     Some(0.0)
                 } else {
-                    flow_item_width(player, child)
+                    flow_item_width(player, child).or_else(|| layout.flow.width(child))
                 };
                 let height = if max_height.is_finite() {
                     flow_dimension(player, child, false, None).map(|size| size.outer)
@@ -246,17 +301,46 @@ impl FlowLayout {
             })
             .collect();
         layout.flow.resolve(
+            player,
+            &format!("rc-flow-measure-{player:p}-{node_key}"),
             &children,
-            (max_width, max_height.min(parent_height)),
+            (max_width, offered_height),
             &mut sizes,
         );
         let dimensions = sizes
             .into_iter()
-            .map(|[width, height]| Some([width?, height?]))
+            .zip(&children)
+            .map(|([width, height], (child, _))| {
+                let width = width?;
+                let height = height?;
+                let weight = flow_weight(player, child);
+                if weight > 0.0 {
+                    Some(FlowItem {
+                        weight,
+                        width: width.max(flow_minimum_width(player, child)),
+                        height,
+                        clamp_width: false,
+                        clamp_height: false,
+                    })
+                } else {
+                    Some(FlowItem {
+                        weight,
+                        width: width.min(max_width),
+                        height: height.min(max_height),
+                        clamp_width: width > max_width,
+                        clamp_height: height > max_height,
+                    })
+                }
+            })
             .collect::<Option<Vec<_>>>();
         match dimensions {
             Some(dimensions) => {
-                self.render_lines(player, children, (max_width, max_height), &dimensions)
+                let (view, actual_width) =
+                    self.render_lines(children, (max_width, max_height), &dimensions);
+                if dimensions.iter().all(|item| item.weight == 0.0) {
+                    layout.flow.record_width(player, node, actual_width);
+                }
+                view
             }
             None => render_flex_flow(player, children, self.gap, self.horizontal, self.vertical),
         }
@@ -264,11 +348,10 @@ impl FlowLayout {
 
     fn render_lines(
         self,
-        player: &RcPlayerState,
         children: Vec<(&RcNode, El)>,
         (max_width, max_height): (f32, f32),
-        sizes: &[[f32; 2]],
-    ) -> El {
+        items: &[FlowItem],
+    ) -> (El, f32) {
         let Self {
             max_items,
             max_lines,
@@ -281,40 +364,50 @@ impl FlowLayout {
             apply_col_alignment(col().instant_changes(), positioning::START, vertical);
         let mut children = children.into_iter();
         let mut previous_height = 0.0;
+        let mut actual_width = 0.0f32;
         let mut first = 0;
         for _ in 0..max_lines {
-            let Some(&[first_width, mut row_height]) = sizes.get(first) else {
+            let Some(first_item) = items.get(first) else {
                 break;
             };
+            let mut row_height = first_item.height;
             if previous_height + row_height > max_height {
                 break;
             }
-            let mut used = first_width;
+            let mut used = first_item.width;
             let mut end = first + 1;
-            while let Some(&[width, height]) = sizes.get(end) {
-                if end - first == max_items || used + gap + width > max_width {
+            while let Some(item) = items.get(end) {
+                if end - first == max_items || used + gap + item.width > max_width {
                     break;
                 }
-                used += gap + width;
-                row_height = row_height.max(height);
+                used += gap + item.width;
+                row_height = row_height.max(item.height);
                 end += 1;
             }
-            let line: Vec<_> = children.by_ref().take(end - first).collect();
-            let weight_sum = line
-                .iter()
-                .filter_map(|(child, _)| child.weight(true))
-                .map(|weight| player.store.resolve_word_finite(weight).max(0.0))
-                .sum();
+            actual_width = actual_width.max(used);
+            let line = &items[first..end];
+            let weight_sum: f64 = line.iter().map(|item| item.weight).sum();
             let row = apply_row_alignment(row().w_full().gap(gap), horizontal, vertical);
-            container = container.child(line.into_iter().fold(row, |row, (child, view)| {
-                row.child(grow_by_weight(
-                    player, child, view, true, vertical, weight_sum,
-                ))
-            }));
+            container = container.child(children.by_ref().zip(line).fold(
+                row,
+                |row, ((_, mut view), item)| {
+                    if item.clamp_width {
+                        view = view.max_w(item.width);
+                    }
+                    if item.clamp_height {
+                        view = view.max_h(item.height);
+                    }
+                    if item.weight > 0.0 {
+                        view =
+                            weighted_slot(view, true, vertical, (item.weight / weight_sum) as f32);
+                    }
+                    row.child(view)
+                },
+            ));
             first = end;
             previous_height += row_height;
         }
-        container
+        (container, actual_width)
     }
 }
 
@@ -326,11 +419,7 @@ pub(super) fn render_flex_flow(
     horizontal: i32,
     vertical: i32,
 ) -> El {
-    let weight = |child: &RcNode| {
-        child.weight(true).map_or(0.0, |word| {
-            f64::from(player.store.resolve_word_finite(word).max(0.0))
-        })
-    };
+    let weight = |child: &RcNode| flow_weight(player, child);
     let (smallest, total) = children
         .iter()
         .map(|(child, _)| weight(child))

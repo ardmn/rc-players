@@ -11,7 +11,7 @@ use rune::{Align, Color, Cx, El, ScrollSpec, SurfaceFit, col, el, row, text};
 
 mod flow;
 
-use flow::{FlowLayout, FlowMeasurement, flow_limit};
+use flow::{FlowLayout, FlowMeasurement, content_space, flow_limit, flow_weight};
 
 use crate::canvas::render_canvas_commands;
 use crate::state::{RcPlayerState, RcVisibility, argb_to_color, rgba_floats_to_color};
@@ -56,9 +56,15 @@ pub fn render_rc_player<S: HasRcPlayer>(state: &S) -> El {
         player,
         flow: FlowMeasurement::default(),
     };
-    if let Some(child) = render_node::<S>(&mut layout, &player.doc.root, doc_w, doc_h, "r0") {
+    let viewport = LayoutOffer {
+        estimated: (doc_w, doc_h),
+        available: (doc_w, doc_h),
+        placement: WeightPlacement::Natural,
+    };
+    if let Some(child) = render_node::<S>(&mut layout, &player.doc.root, viewport, "r0") {
         root = root.child(child);
     }
+    root.extend_children(layout.flow.probes);
 
     // Legacy click areas (pre-modifier click regions).
     for (idx, area) in player.doc.click_areas.iter().enumerate() {
@@ -197,11 +203,25 @@ struct ViewLayout<'a> {
     flow: FlowMeasurement,
 }
 
+#[derive(Clone, Copy)]
+struct LayoutOffer {
+    estimated: (f32, f32),
+    available: (f32, f32),
+    placement: WeightPlacement,
+}
+
+#[derive(Clone, Copy)]
+enum WeightPlacement {
+    Natural,
+    Row,
+    Column,
+    Flow,
+}
+
 fn render_node<S: HasRcPlayer>(
     layout: &mut ViewLayout<'_>,
     node: &RcNode,
-    parent_w: f32,
-    parent_h: f32,
+    offer: LayoutOffer,
     path_key: &str,
 ) -> Option<El> {
     let player = layout.player;
@@ -223,7 +243,13 @@ fn render_node<S: HasRcPlayer>(
     }
 
     let unit_scale = player.unit_scale();
+    let (parent_w, parent_h) = offer.estimated;
     let (est_w, est_h) = estimate_node_size(player, node, parent_w, parent_h, unit_scale);
+    let child_offer = LayoutOffer {
+        estimated: (est_w, est_h),
+        available: content_space(player, node, offer.available),
+        placement: WeightPlacement::Natural,
+    };
     let node_key = format!("rc-{}-{}", node.component_id, path_key);
     let (flat_children, flat_draws, comp_ids) = unwrap_content_children(node);
     let owned_draws: Vec<RcDrawCommand> = flat_draws.into_iter().cloned().collect();
@@ -233,7 +259,7 @@ fn render_node<S: HasRcPlayer>(
             let mut container = el().w_full().h_full();
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
-                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.{i}"))
+                    render_node::<S>(layout, child, child_offer, &format!("{path_key}.{i}"))
                 {
                     container = container.child(c);
                 }
@@ -244,8 +270,7 @@ fn render_node<S: HasRcPlayer>(
             layout,
             &flat_children,
             (*h_pos, *v_pos),
-            est_w,
-            est_h,
+            child_offer,
             path_key,
         ),
         RcNodeKind::Row {
@@ -259,12 +284,16 @@ fn render_node<S: HasRcPlayer>(
             let mut container = row().gap(gap);
             container = apply_row_alignment(container, *h_pos, *v_pos);
             let weights_sum = weights_sum(player, node, true);
+            let child_offer = LayoutOffer {
+                placement: WeightPlacement::Row,
+                ..child_offer
+            };
             for (i, child) in node.stack_children().enumerate() {
                 if !child.is_laid_out_in_stack() {
                     continue;
                 }
                 if let Some(c) =
-                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.{i}"))
+                    render_node::<S>(layout, child, child_offer, &format!("{path_key}.{i}"))
                 {
                     container = container.child(grow_by_weight(
                         player,
@@ -289,12 +318,16 @@ fn render_node<S: HasRcPlayer>(
             let mut container = col().gap(gap);
             container = apply_col_alignment(container, *h_pos, *v_pos);
             let weights_sum = weights_sum(player, node, false);
+            let child_offer = LayoutOffer {
+                placement: WeightPlacement::Column,
+                ..child_offer
+            };
             for (i, child) in node.stack_children().enumerate() {
                 if !child.is_laid_out_in_stack() {
                     continue;
                 }
                 if let Some(c) =
-                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.{i}"))
+                    render_node::<S>(layout, child, child_offer, &format!("{path_key}.{i}"))
                 {
                     container = container.child(grow_by_weight(
                         player,
@@ -322,7 +355,11 @@ fn render_node<S: HasRcPlayer>(
                 .enumerate()
                 .filter(|(_, child)| child.is_laid_out_in_stack())
                 .filter_map(|(i, child)| {
-                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.{i}"))
+                    let child_offer = LayoutOffer {
+                        placement: WeightPlacement::Flow,
+                        ..child_offer
+                    };
+                    render_node::<S>(layout, child, child_offer, &format!("{path_key}.{i}"))
                         .map(|view| (child, view))
                 })
                 .collect();
@@ -333,7 +370,7 @@ fn render_node<S: HasRcPlayer>(
                 horizontal: *h_pos,
                 vertical: *v_pos,
             }
-            .render(layout, node, children, (parent_w, parent_h))
+            .render(layout, node, &node_key, children, child_offer.available)
         }
         RcNodeKind::State {
             h_pos,
@@ -351,7 +388,7 @@ fn render_node<S: HasRcPlayer>(
             container = apply_box_alignment(container, *h_pos, *v_pos);
             if let Some(child) = flat_children.get(idx).or_else(|| flat_children.first())
                 && let Some(c) =
-                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.s{idx}"))
+                    render_node::<S>(layout, child, child_offer, &format!("{path_key}.s{idx}"))
             {
                 container = container.child(c);
             }
@@ -362,7 +399,7 @@ fn render_node<S: HasRcPlayer>(
             container = apply_box_alignment(container, *h_pos, *v_pos);
             if let Some(child) = flat_children.first()
                 && let Some(c) =
-                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.f0"))
+                    render_node::<S>(layout, child, child_offer, &format!("{path_key}.f0"))
             {
                 container = container.child(c);
             }
@@ -372,7 +409,7 @@ fn render_node<S: HasRcPlayer>(
             let mut child_els = Vec::new();
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
-                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.{i}"))
+                    render_node::<S>(layout, child, child_offer, &format!("{path_key}.{i}"))
                 {
                     child_els.push(c);
                 }
@@ -387,6 +424,14 @@ fn render_node<S: HasRcPlayer>(
         } => render_image(player, *bitmap_id, *scale_type, *alpha),
         RcNodeKind::Custom { .. } | RcNodeKind::RcDoc { .. } => el(),
     };
+
+    if owned_draws.is_empty()
+        && matches!(node.kind, RcNodeKind::Box { .. })
+        && let [child] = flat_children.as_slice()
+        && let Some(width) = layout.flow.width(child)
+    {
+        layout.flow.record_width(player, node, width);
+    }
 
     // If a non-Canvas container also carries draw commands (e.g. Box with Content draw ops),
     // layer them behind/with its content.
@@ -431,7 +476,14 @@ fn render_node<S: HasRcPlayer>(
     }
 
     // Apply ordered modifier chain from innermost to outermost.
-    let wrapped = apply_modifiers::<S>(player, node, content, &node_key, unit_scale);
+    let wrapped = apply_modifiers::<S>(
+        player,
+        node,
+        content,
+        &node_key,
+        unit_scale,
+        offer.placement,
+    );
     Some(wrapped)
 }
 
@@ -439,13 +491,12 @@ fn render_box<S: HasRcPlayer>(
     layout: &mut ViewLayout<'_>,
     children: &[&RcNode],
     (h_pos, v_pos): (i32, i32),
-    est_w: f32,
-    est_h: f32,
+    offer: LayoutOffer,
     path_key: &str,
 ) -> El {
     let mut rendered = Vec::new();
     for (i, child) in children.iter().enumerate() {
-        if let Some(c) = render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.{i}")) {
+        if let Some(c) = render_node::<S>(layout, child, offer, &format!("{path_key}.{i}")) {
             rendered.push(c);
         }
     }
@@ -577,26 +628,37 @@ fn apply_modifiers<S: HasRcPlayer>(
     mut current: El,
     node_key: &str,
     unit_scale: f32,
+    placement: WeightPlacement,
 ) -> El {
     // A stack filled by weights fills through every wrapper its padding or scroll adds.
     let weights_fill = node.weights_fill(
         |child| node_visibility(player, child).is_gone(),
         |weight| player.store.resolve_word_finite(weight),
     );
-    let fill = |element: El| {
-        if weights_fill.width {
-            element.w_full()
-        } else if weights_fill.height {
-            element.h_full()
-        } else {
-            element
+    let weighted_width = node.weight(true).is_some();
+    let weighted_height = node.weight(false).is_some();
+    let fill_width = matches!(placement, WeightPlacement::Row | WeightPlacement::Flow)
+        && flow_weight(player, node) > 0.0;
+    let fill_height = matches!(placement, WeightPlacement::Column)
+        && node
+            .weight(false)
+            .is_some_and(|word| player.store.resolve_word_finite(word) > 0.0);
+    let flow_weighted = fill_width && matches!(placement, WeightPlacement::Flow);
+    let fill = |mut element: El| {
+        if weights_fill.width || fill_width {
+            element = element.w_full();
         }
+        if weights_fill.height || fill_height {
+            element = element.h_full();
+        }
+        element
     };
     current = fill(current);
     // Process modifiers in reverse order so earlier (outer) modifiers wrap later (inner) ones,
     // matching Compose's Modifier chain semantics.
     for (idx, modifier) in node.modifiers.iter().enumerate().rev() {
         match modifier {
+            RcModifier::Width { .. } if weighted_width => {}
             RcModifier::Width {
                 dim_type: dt,
                 value,
@@ -614,6 +676,7 @@ fn apply_modifiers<S: HasRcPlayer>(
                     _ => current,
                 };
             }
+            RcModifier::Height { .. } if weighted_height => {}
             RcModifier::Height {
                 dim_type: dt,
                 value,
@@ -630,6 +693,7 @@ fn apply_modifiers<S: HasRcPlayer>(
                     _ => current,
                 };
             }
+            RcModifier::WidthIn { .. } if flow_weighted => {}
             RcModifier::WidthIn { min, max } => {
                 let min_v = player.store.resolve_word(*min) * unit_scale;
                 let max_v = player.store.resolve_word(*max) * unit_scale;
@@ -650,6 +714,10 @@ fn apply_modifiers<S: HasRcPlayer>(
                     current = current.max_h(max_v);
                 }
             }
+            RcModifier::DimensionConstraints {
+                constraint_type: 0 | 2,
+                ..
+            } if flow_weighted => {}
             RcModifier::DimensionConstraints {
                 constraint_type,
                 min,

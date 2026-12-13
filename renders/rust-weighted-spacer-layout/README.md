@@ -80,6 +80,8 @@ The Row and Column use start alignment. Flow uses the experimental profile.
 | `flow-weight-space-{start,between,evenly,around}` | One weighted child and an authored gap of 8 | yellow spans [58,184) with Start and [50,200) with the distributed arrangements |
 | `flow-weight-min-within-line`, `flow-weight-max` | The first line's yellow child has minimum 100 or maximum 60 | yellow takes the 80-unit weighted share after the line is chosen |
 | `flow-weight-min-wrap`, `flow-weight-constraint-wrap` | The yellow child has minimum 250 in a 299-unit Flow, encoded as WidthIn or DimensionConstraints | red stays alone on the first line; on the second line yellow occupies [0,98) and cyan occupies [103,299) |
+| `flow-weight-min-unlimited-wrap-height` | The same weighted minimum with wrapping height and both count limits unbounded | the weighted minimum still forces the line break |
+| `flow-weight-intrinsic-child` | A weighted Box with a 20-unit inner child sits between 50- and 20-unit marks | its natural width fits the row, and its final share is 30 |
 | `flow-weight-unlimited-lines`, `flow-weight-fill-width` | A 10-unit box and two quarter-weight boxes, unlimited line and item counts, exact or fill width of 100 units | yellow occupies [10,55) and blue [55,100) on the first line |
 | `flow-weight-fill-width-two-lines` | Fill width of 100 units and 5-unit horizontal gaps; line one has two weights (1:2), line two has one | weights occupy [65,75) and [80,100) at y=0, then [65,100) at y=18 |
 | `flow-child-leading-padding` | First 50-unit box has 13 units of padding before its width | red occupies [13,63) on line one, yellow [0,50) on line two |
@@ -93,7 +95,11 @@ The Row and Column use start alignment. Flow uses the experimental profile.
 | `flow-intrinsic-overflow-height` | Wrapping 18-unit boxes in a Flow of height 25 with at most two items per row | only the first two boxes are visible |
 | `flow-intrinsic-nested` | A wrapping Flow with two retained 25-unit boxes followed by a 50-unit green box in the outer Flow | the green box fits at x=50, and the inner Flow's third box is hidden |
 | `flow-intrinsic-text` | A short, wrapping label followed by a 60-unit blue box in a single 100-unit line | the box fits. Replacing the label with a wider one moves the box beyond the line limit |
+| `flow-intrinsic-host-font` | The label has six units left beside a 94-unit mark | Rune shows the mark with the default font and hides it with the wider Noto Sans Mono label |
+| `flow-intrinsic-parent-padding` | A 100-unit parent pads each side by 10 units before offering space | the first box fits at x=10 and the second box is hidden |
+| `flow-intrinsic-deep-fit`, `flow-intrinsic-deep-overflow` | Six nested limited Flows leave 40 units for a green box | the 40-unit box fits at x=60 and the 41-unit box is hidden |
 | `flow-zero-items`, `flow-zero-lines`, `flow-negative-line-limit` | An author sets a nonpositive line or item limit | only the Flow's own green background remains |
+| `flow-zero-lines-with-gone` | A zero-line Flow contains an authored GONE child alongside visible children | the player draws an empty Flow |
 
 `compare/<case>.png` shows, left to right: AndroidX View, Rune and GPUI at the earlier PR head
 (`9b100006`), Rune and GPUI on `main`, and Rune and GPUI with this change.
@@ -103,6 +109,7 @@ The Row and Column use start alignment. Flow uses the experimental profile.
 | `row-weight`, `column-weight`, `collapsible-row-weight` | fills |
 | `row-state-layout-weight` (a weighted StateLayout) | fills; the StateLayout takes the space |
 | `row-padding-before-weight`, `row-weight-before-padding`, `row-padding-clip-before-weight`, `row-scroll-before-weight` | fills; the item takes the space |
+| `row-weight-padding-later-exact` (a weight followed by 10 units of horizontal padding on each side, then an exact width) | the yellow box paints [60,190) inside its 150-unit share |
 | `row-background-weight`, `row-padded-weight`, `column-padded-weight`, `row-double-padding-weight` (a background or padding on the stack) | fills, padding inside |
 | `row-exact-width-weight` (a 250 wide Row) | keeps its width; the weighted child takes the rest |
 | `row-min-width-before-weight`, `row-weight-before-min-width` (`widthIn(min = 200)`) | fills; the weighted child gets its 150 share, not its minimum |
