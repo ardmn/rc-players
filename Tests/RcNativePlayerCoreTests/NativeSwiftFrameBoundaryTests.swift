@@ -108,7 +108,9 @@ import Testing
   @Test
   func aRepeatReplaysTheFrameFromTheHostsWrite() throws {
     let direct = try Self.counterAfterARepeat(writing: [Self.counterWrite])
-    let afterADetour = try Self.counterAfterARepeat(writing: [Self.counterDetourWrite, Self.counterWrite])
+    let afterADetour = try Self.counterAfterARepeat(writing: [
+      Self.counterDetourWrite, Self.counterWrite,
+    ])
 
     #expect(direct == Self.counterWrite + Self.counterStep)
     #expect(afterADetour == Self.counterWrite + Self.counterStep)

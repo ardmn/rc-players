@@ -147,7 +147,9 @@ final class FrameFuzzRun {
       if written { (host.shown, _) = (shown, host.hostOwnedRegisters.insert("shown")) }
       return output("\(written)")
     case .tap:
-      let events = Result { try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: host.seconds) }
+      let events = Result {
+        try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: host.seconds)
+      }
       changedSinceAccepted = true
       return output("\(events)")
     case .releaseScroll(let velocityY): return releaseScroll(session, velocityY: velocityY)
@@ -169,14 +171,16 @@ final class FrameFuzzRun {
     }
   }
 
-  private func writeFloat(_ session: NativeSwiftDocumentSession, _ value: Float) -> FrameFuzzOutput {
+  private func writeFloat(_ session: NativeSwiftDocumentSession, _ value: Float) -> FrameFuzzOutput
+  {
     let written = session.setFloat(value, for: IDs.hostFloatName)
     noteHostWrite(written, changed: value != host.hostFloat, rect: 0, shows: value)
     if written { (host.hostFloat, _) = (value, host.hostOwnedRegisters.insert("float")) }
     return output("\(written)")
   }
 
-  private func writeInteger(_ session: NativeSwiftDocumentSession, _ value: Int) -> FrameFuzzOutput {
+  private func writeInteger(_ session: NativeSwiftDocumentSession, _ value: Int) -> FrameFuzzOutput
+  {
     let written = session.setInteger(value, for: IDs.hostIntegerName)
     noteHostWrite(written, changed: value != host.hostInteger, rect: 1, shows: Float(value))
     if written { (host.hostInteger, _) = (value, host.hostOwnedRegisters.insert("integer")) }
@@ -184,7 +188,8 @@ final class FrameFuzzRun {
   }
 
   /// Texts compare by code units: a decomposed `é` is another text than the composed one.
-  private func writeText(_ session: NativeSwiftDocumentSession, _ value: String) -> FrameFuzzOutput {
+  private func writeText(_ session: NativeSwiftDocumentSession, _ value: String) -> FrameFuzzOutput
+  {
     let written = session.setString(value, for: IDs.hostTextName)
     let changed = !value.utf16.elementsEqual(host.hostText.utf16)
     noteHostWrite(written, changed: changed, rect: 2, shows: Float(value.utf16.count))
@@ -285,7 +290,8 @@ final class FrameFuzzRun {
     if let counterBefore, counter != counterBefore + 1 {
       flag(
         .runActionAndEffectsOncePerNewFrame,
-        "the counter went \(counterBefore) -> \(counter.map(String.init(describing:)) ?? "nil") in one new frame")
+        "the counter went \(counterBefore) -> \(counter.map(String.init(describing:)) ?? "nil") in one new frame"
+      )
     }
     let rects = FrameFuzzDigest.canvasRects(snapshot)
     for (index, value) in pendingRects.sorted(by: { $0.key < $1.key })
@@ -309,7 +315,8 @@ final class FrameFuzzRun {
     if values.before != values.after {
       flag(
         .unchangedRequestIsAPaintPass,
-        "it changed the session's values: \(FrameFuzzCheck.firstDifference(values.before, values.after))")
+        "it changed the session's values: \(FrameFuzzCheck.firstDifference(values.before, values.after))"
+      )
     }
     if tree != accepted.tree {
       flag(

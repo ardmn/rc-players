@@ -105,8 +105,10 @@ enum FrameFuzzCall: Hashable, Sendable, CustomStringConvertible {
     var choices: [FrameFuzzCall] = [
       .frame(millis: pick(frameMillis, &random), boxWidth: pick(frameBoxWidths, &random)),
       .frame(millis: pick(frameMillis, &random), boxWidth: pick(frameBoxWidths, &random)),
-      .sameInstant(wallJumpMillis: pick(wallJumps, &random), boxWidth: pick(frameBoxWidths, &random)),
-      .sameInstant(wallJumpMillis: pick(wallJumps, &random), boxWidth: pick(frameBoxWidths, &random)),
+      .sameInstant(
+        wallJumpMillis: pick(wallJumps, &random), boxWidth: pick(frameBoxWidths, &random)),
+      .sameInstant(
+        wallJumpMillis: pick(wallJumps, &random), boxWidth: pick(frameBoxWidths, &random)),
       .refused,
       .paint(boxWidth: pick(paintBoxWidths, &random)),
       .paint(boxWidth: pick(paintBoxWidths, &random)),

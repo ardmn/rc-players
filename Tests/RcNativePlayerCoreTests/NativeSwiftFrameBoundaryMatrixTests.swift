@@ -118,7 +118,8 @@ import Testing
     if cell.observation != .paint,
       let afterTheAction = cell.producer.afterTheAction(from: lastWrite)
     {
-      let repeatsTheAcceptedFrame = cell.write.endsOnTheFramesValue && cell.observation != .nextFrame
+      let repeatsTheAcceptedFrame =
+        cell.write.endsOnTheFramesValue && cell.observation != .nextFrame
       let shown = repeatsTheAcceptedFrame ? Matrix.frameEndValue : afterTheAction
       #expect(observed.rightEdges.last == Float(shown))
     }

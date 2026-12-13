@@ -56,7 +56,8 @@ import Testing
       let matches =
         drawn.count == paint.rects.count && zip(drawn, paint.rects).allSatisfy(Canvas.matches)
       if !matches {
-        return "frame \(paint.frame) (t \(paint.timeMs) ms, box \(paint.layoutWidth.map(String.init(describing:)) ?? "-")/"
+        return
+          "frame \(paint.frame) (t \(paint.timeMs) ms, box \(paint.layoutWidth.map(String.init(describing:)) ?? "-")/"
           + "\(paint.shownWidth.map(String.init(describing:)) ?? "-")): Swift \(drawn) AndroidX \(paint.rects)"
       }
     }
@@ -66,7 +67,8 @@ import Testing
   @Test(arguments: corpusSeeds)
   func aFuzzDocumentPaintsTheRectsAndroidXPaints(seed: Int) throws {
     guard let recipe = Self.recipe(seed: seed) else { return }
-    let golden = try #require(try Self.goldens.get()[Self.name(seed: seed)], "no golden: regenerate")
+    let golden = try #require(
+      try Self.goldens.get()[Self.name(seed: seed)], "no golden: regenerate")
     try #require(
       golden.document == recipe.documentData.base64EncodedString(),
       "the document changed since the goldens were recorded: regenerate")
@@ -86,7 +88,8 @@ import Testing
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     for seed in Self.corpusSeeds {
       guard let recipe = Self.recipe(seed: seed) else { continue }
-      try recipe.documentData.write(to: directory.appendingPathComponent("\(Self.name(seed: seed)).rc"))
+      try recipe.documentData.write(
+        to: directory.appendingPathComponent("\(Self.name(seed: seed)).rc"))
     }
   }
 }
@@ -94,7 +97,8 @@ import Testing
 extension FrameFuzzRecipe {
   /// Each step's place in wire order: the steps before the root first, then the canvas's.
   private var wireOrder: [Int: Int] {
-    let order = steps.indices.filter { !steps[$0].inCanvas } + steps.indices.filter { steps[$0].inCanvas }
+    let order =
+      steps.indices.filter { !steps[$0].inCanvas } + steps.indices.filter { steps[$0].inCanvas }
     return Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, $0.offset) })
   }
 
@@ -111,7 +115,8 @@ extension FrameFuzzRecipe {
   var hasStepCycle: Bool {
     func reaches(_ start: Int, from index: Int, seen: Set<Int>) -> Bool {
       readSteps(of: index).contains { read in
-        read == start || (!seen.contains(read) && reaches(start, from: read, seen: seen.union([read])))
+        read == start
+          || (!seen.contains(read) && reaches(start, from: read, seen: seen.union([read])))
       }
     }
     return steps.indices.contains { reaches($0, from: $0, seen: []) }
@@ -122,7 +127,8 @@ extension FrameFuzzRecipe {
     let order = wireOrder
     return steps.indices.contains { reader in
       readSteps(of: reader).contains { read in
-        (order[read] ?? 0) > (order[reader] ?? 0) && (steps[read].inCanvas || steps[reader].inCanvas)
+        (order[read] ?? 0) > (order[reader] ?? 0)
+          && (steps[read].inCanvas || steps[reader].inCanvas)
       }
     }
   }

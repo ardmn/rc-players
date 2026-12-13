@@ -214,14 +214,16 @@ extension FrameFuzzRecipe {
       box.height(.literal(Matrix.componentHeight))
       box.content(componentID: Matrix.boxContentID, Matrix.bindBoxWidth)
     }
-    root.container({ canvasContainer in
-      canvasContainer.width(.literal(1), type: NativeSwiftDimensionType.fill)
-      canvasContainer.height(.literal(Matrix.componentHeight))
-      canvasContainer.content(componentID: Matrix.canvasContentID, canvas)
-    }) {
-      $0.u8(NativeSwiftWireOpcode.layoutCanvas).int(Spec.canvasID)
-        .int(ResolutionTestDocument.noLayoutAnimation)
-    }
+    root.container(
+      { canvasContainer in
+        canvasContainer.width(.literal(1), type: NativeSwiftDimensionType.fill)
+        canvasContainer.height(.literal(Matrix.componentHeight))
+        canvasContainer.content(componentID: Matrix.canvasContentID, canvas)
+      },
+      opening: {
+        $0.u8(NativeSwiftWireOpcode.layoutCanvas).int(Spec.canvasID)
+          .int(ResolutionTestDocument.noLayoutAnimation)
+      })
   }
 
   private func write(_ step: Step, at valueID: Int, into writer: Writer) {
@@ -313,7 +315,9 @@ extension FrameFuzzRecipe {
     let actionTargets = [IDs.actionFloatID, IDs.actionIntegerID, IDs.actionTextLengthID]
     for actions in canvasActions {
       for target in actionTargets { canvas.drawRect(widthFrom: target) }
-      canvas.runAction { run in actions.forEach { Self.write($0, into: run) } }
+      canvas.runAction { run in
+        for action in actions { Self.write(action, into: run) }
+      }
       for target in actionTargets { canvas.drawRect(widthFrom: target) }
     }
     let featureIDs: [(Bool, Int)] = [
@@ -403,7 +407,10 @@ extension FrameFuzzRecipe {
       change(&smaller)
       if smaller != self { simpler.append(smaller) }
     }
-    without { $0.counter = false; $0.counterSound = false }
+    without {
+      $0.counter = false
+      $0.counterSound = false
+    }
     without { $0.counterSound = false }
     for index in canvasActions.indices {
       without { $0.canvasActions.remove(at: index) }

@@ -87,7 +87,8 @@ enum FrameFuzzCheck {
       return [
         FrameFuzzViolation(
           rule: rule, step: originalIndex,
-          callKind: FrameFuzzRun.kind(of: calls[culprits.last { $0 <= originalIndex } ?? originalIndex]),
+          callKind: FrameFuzzRun.kind(
+            of: calls[culprits.last { $0 <= originalIndex } ?? originalIndex]),
           detail: "differs from the twin (\(rule.twinDescription)) at \(field)")
       ]
     }
