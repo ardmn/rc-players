@@ -209,8 +209,8 @@ extension NativeSwiftDocumentSession {
     /// against; what a marquee times itself from. Latched by the first snapshot unless a host
     /// pinned it.
     var firstPaintSeconds: TimeInterval?
-    /// How many changes the session made to this state outside frames (host writes, events,
-    /// gestures, probes, particle queries); part of a frame's inputs.
+    /// How many changes the session made to this state outside frames that no comparison with the
+    /// accepted frame covers (events, gestures, probes, scroll, visibility animations).
     var revision: UInt64 = 0
     /// The time and revision of the last resolution that eased the animations; a conformance read
     /// at that time and revision resolves nothing.

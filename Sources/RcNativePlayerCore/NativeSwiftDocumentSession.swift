@@ -11,8 +11,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   let document: ParsedDocument
   /// What a host may write by name. Immutable, like `document`, so it needs no lock.
   public let namedVariableDeclarations: NativeSwiftNamedVariableDeclarations
-  /// The state the next frame starts from: the accepted frame's end with every change made since,
-  /// counted by its `revision`. Everything a frame reads and writes lives here.
+  /// The state the next frame starts from: the accepted frame's end with every change made since.
+  /// One-id writes and host settings count by the state they leave, any other change by `revision`.
   var liveState: FrameState
   /// The document's values as it opened, which a host write reads.
   let constants: DocumentConstants
@@ -256,7 +256,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ///   A component named here resolves its width and height bindings from the measurement; one that
   ///   is absent falls back to this core's own estimate, which is what every caller got before this
   ///   parameter existed. Pass nothing on the first pass -- there is nothing to measure yet. A
-  ///   measurement's `scroll` is loaded into the session and stays, as a layout's values do.
+  ///   measurement's `scroll` is loaded into the session and stays once the frame is accepted.
   /// - Parameter wallClock: the host's absolute time, for a document that reads a calendar or
   ///   time-of-day variable. Omitted, those variables are left unset and the elapsed clock is the
   ///   only one a document can animate off.
