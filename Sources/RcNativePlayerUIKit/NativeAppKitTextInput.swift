@@ -254,9 +254,7 @@
     /// Moves the open editor into `root`, a rebuilt tree, or ends it when its input is gone.
     func reanchor(in root: NativeMacComponentView) {
       guard var editor else { return }
-      guard let target = root.component(withID: editor.componentID), target.opensTextEditor,
-        !target.isHiddenOrHasHiddenAncestor
-      else {
+      guard let target = root.component(withID: editor.componentID), target.opensTextEditor else {
         close(.leavingField)
         return
       }
@@ -494,7 +492,7 @@
     /// its own runs the tap instead; like AndroidX `TextInputLayout.onClick`, semantics' enabled flag
     /// plays no part.
     var opensTextEditor: Bool {
-      receivesTextInput && !node.supportedGestures.contains(.tap)
+      receivesTextInput && isShown && !node.supportedGestures.contains(.tap)
     }
 
     /// The editor reached by activating a semantic ancestor at AndroidX's sentinel coordinates.
@@ -656,7 +654,14 @@
       sequence(first: self, next: \.superview)
     }
 
-    /// Whether the view shows: neither it nor an ancestor is hidden, and it is not faded out.
-    var isShown: Bool { !isHiddenOrHasHiddenAncestor && alphaValue > nativeMinimumVisibleAlpha }
+    /// An invisible ancestor can retain layout while its descendants stop receiving input.
+    var isShown: Bool {
+      guard !isHiddenOrHasHiddenAncestor, alphaValue > nativeMinimumVisibleAlpha else {
+        return false
+      }
+      return selfAndSuperviews.allSatisfy {
+        ($0 as? NativeMacComponentView)?.node.visibility != NativeSwiftVisibility.invisible
+      }
+    }
   }
 #endif
