@@ -75,11 +75,10 @@ import Testing
     return directory
   }
 
+  /// The seed where theme A->B->A between two particle queries walked the document again.
+  static let themeWriteBackBetweenParticleQueriesSeed: UInt64 = 4838
   /// Seeds that once found a failure class, kept so the default run checks them.
-  static let seedsThatFoundAClass: [UInt64] = [
-    // Theme A->B->A between two particle queries walked the document again.
-    4838
-  ]
+  static let seedsThatFoundAClass = [themeWriteBackBetweenParticleQueriesSeed]
 
   @Test(arguments: seedsThatFoundAClass)
   func aSeedThatFoundAClassKeepsTheFrameRules(seed: UInt64) {

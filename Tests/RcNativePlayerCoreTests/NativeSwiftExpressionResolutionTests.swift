@@ -249,8 +249,8 @@ import Testing
     }
   }
 
-  /// The host-named float beside the count and the particles.
-  private static let (namedInputID, namedInputName): (Int, String) = (63, "USER:x")
+  /// The host-named float beside the count and the particles, at the next free id.
+  private static let (namedInputID, namedInputName) = (particleValueID + 1, "USER:x")
   private static let (namedInputAtLoad, namedInputMoved): (Float, Float) = (1, 2)
   private static let countingWithANamedInputDocument = ResolutionTestDocument.data { document in
     document.floatConstant(namedInputID, namedInputAtLoad)
