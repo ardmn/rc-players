@@ -25,13 +25,23 @@ class RcSwiftSpacerLayoutTest {
   fun aWeightedRowCapsAnInfiniteWeightLikeComposeRow() =
     checkSpacer(horizontal = true, infiniteWeights = true)
 
-  private fun checkSpacer(horizontal: Boolean, infiniteWeights: Boolean = false) {
+  @Test
+  fun aSpacerMinimumIsAppliedOnceAtDensityTwo() {
+    checkSpacer(horizontal = true, density = 2)
+    checkSpacer(horizontal = false, density = 2)
+  }
+
+  private fun checkSpacer(horizontal: Boolean, infiniteWeights: Boolean = false, density: Int = 1) {
     val width = if (horizontal) 100 else 20
     val height = if (horizontal) 20 else 100
-    val name = "SwiftSpacer-${width}x${height}.rc"
+    val scaleSuffix = if (density == 1) "" else "@2x"
+    val name = "SwiftSpacer-${width}x${height}$scaleSuffix.rc"
     val bytes =
       checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$name")).use { it.readBytes() }
-    runSkikoComposeUiTest(size = Size(width.toFloat(), height.toFloat()), density = Density(1f)) {
+    runSkikoComposeUiTest(
+      size = Size((width * density).toFloat(), (height * density).toFloat()),
+      density = Density(density.toFloat()),
+    ) {
       val document = RcDocumentCodec.decode(bytes)
       val source =
         if (!infiniteWeights) document
@@ -48,17 +58,18 @@ class RcSwiftSpacerLayoutTest {
 
       val pixels = onRoot().captureToImage().toPixelMap()
       fun positions(match: (Color) -> Boolean): List<Int> =
-        (0 until 100).filter { main ->
-          match(if (horizontal) pixels[main, 10] else pixels[10, main])
+        (0 until 100 * density).filter { main ->
+          val cross = 10 * density
+          match(if (horizontal) pixels[main, cross] else pixels[cross, main])
         }
 
       assertEquals(
-        (60 until 90).toList(),
+        (60 * density until 90 * density).toList(),
         positions { it.green > 0.8f && it.red < 0.2f },
         "The weighted sibling starts after the spacer and ends at the fixed sibling",
       )
       assertEquals(
-        (90 until 100).toList(),
+        (90 * density until 100 * density).toList(),
         positions { it.red > 0.8f && it.green < 0.2f },
         "The fixed sibling's full extent remains visible",
       )

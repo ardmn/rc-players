@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+
 #if canImport(RcNativePlayerCore)
   import RcNativePlayerCore
 #endif
@@ -102,21 +103,8 @@ enum NativeDensityPolicy {
     androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility,
     componentID: Int
   ) -> [RemoteComposeNativePlayerDiagnostic] {
-    guard usesDensityTypedGeometry(densityBehavior: densityBehavior) else { return [] }
+    guard densityBehavior == dpBehavior, androidCompatibility == .disabled else { return [] }
     let declared = density.isFinite ? "density \(density)" : "an invalid density"
-    if densityBehavior == pixelBehavior {
-      return [
-        RemoteComposeNativePlayerDiagnostic(
-          severity: .warning,
-          opcode: NativeSwiftWireOpcode.header,
-          operationName: "Header",
-          componentID: componentID,
-          reason:
-            "Document declares pixel density behavior (generated at \(declared)); the native "
-            + "player does not convert pixel-typed constraints to the playback density")
-      ]
-    }
-    guard androidCompatibility == .disabled else { return [] }
     return [
       RemoteComposeNativePlayerDiagnostic(
         severity: .warning,

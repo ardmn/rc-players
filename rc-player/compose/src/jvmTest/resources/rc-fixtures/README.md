@@ -68,3 +68,7 @@ RemoteHStack(spacing: 0) {
 The 60-point spacer leaves 30 points for the green weighted sibling and
 10 for the red fixed sibling. The rendered color spans on each axis match the
 corresponding SwiftUI stack.
+
+The corresponding `SwiftSpacer-100x20@2x.rc` and `SwiftSpacer-20x100@2x.rc` use
+`displayScale: 2`. Both versions declare pixel density behavior so each minimum
+is applied once at its baked pixel size.

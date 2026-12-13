@@ -51,15 +51,14 @@ import Testing
         density: 1, densityBehavior: 0, androidCompatibility: .enabled, componentID: 1
       ).isEmpty)
 
-    // Pixel behavior is not converted by either mode, so it stays visible in both.
+    // The player scales pixel constraints in document units in both compatibility modes.
     for compatibility in [
       RemoteComposeNativePlayerAndroidCompatibility.disabled, .enabled,
     ] {
       let pixels = NativeDensityPolicy.diagnostics(
         density: 2, densityBehavior: NativeDensityPolicy.pixelBehavior,
         androidCompatibility: compatibility, componentID: 7)
-      try #require(pixels.count == 1, "pixel-typed constraints are unimplemented in both modes")
-      #expect(pixels[0].componentID == 7 && pixels[0].severity == .warning)
+      #expect(pixels.isEmpty)
     }
 
     // A non-finite declared density is still reportable rather than interpolated into the message.

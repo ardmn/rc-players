@@ -331,6 +331,21 @@ import Testing
     #expect(try spacerMinimum(none) == (0, 0))
   }
 
+  @Test(arguments: [Float(1), 2])
+  func spacerMinimumKeepsItsPixelSizeAtDifferentPlaybackDensities(_ density: Float) throws {
+    let minimum = Double(Self.explicitLength)
+    let document = document(RemoteZStack { RemoteSpacer(minLength: minimum) }, displayScale: 2)
+    let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
+    session.setHostDensity(density)
+    let stack = try #require(children(of: try session.snapshot().root).first)
+    let spacer = try #require(children(of: stack).first)
+    let pixels = Self.explicitLength * Float(document.displayScale)
+    #expect(spacer.minimumWidth == pixels)
+    #expect(spacer.minimumHeight == pixels)
+    #expect(
+      try session.snapshot().densityBehavior == Int(HeaderConstants.densityBehaviorPixels))
+  }
+
   @Test func aSpacerInitializerReferenceTakesNoArguments() throws {
     let makeSpacer: () -> RemoteSpacer = RemoteSpacer.init
 

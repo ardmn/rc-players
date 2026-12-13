@@ -106,6 +106,19 @@ public struct RemoteDocument: Sendable {
       WireHeaderProperty(
         key: HeaderProperty.docDensityAtGeneration, value: .float(Float(displayScale))),
     ]
+    // Swift writes sizes in generation pixels. DimensionIn is the only size operation we emit
+    // that treats a legacy payload as playback dp; declare pixels when the document uses it.
+    if writer.body.contains(where: {
+      switch $0 {
+      case .widthInModifierOperation, .heightInModifierOperation: true
+      default: false
+      }
+    }) {
+      properties.append(
+        WireHeaderProperty(
+          key: HeaderProperty.docDensityBehavior, value: .int(HeaderConstants.densityBehaviorPixels)
+        ))
+    }
     if let accessibilityLabel {
       properties.append(
         WireHeaderProperty(
