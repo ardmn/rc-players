@@ -1107,6 +1107,15 @@ pub mod dim_type {
     pub const EXACT_DP: i32 = 6;
     pub const FILL_PARENT_MAX_WIDTH: i32 = 7;
     pub const FILL_PARENT_MAX_HEIGHT: i32 = 8;
+
+    /// An unspecified or out-of-range fill value uses the entire available extent.
+    pub fn fill_fraction(value: f32) -> f32 {
+        if value > 0.0 && value <= 1.0 {
+            value
+        } else {
+            1.0
+        }
+    }
 }
 
 pub mod positioning {

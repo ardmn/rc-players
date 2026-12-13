@@ -542,6 +542,28 @@ fn an_intrinsic_flow_respects_its_parents_inner_padding() {
 }
 
 #[test]
+fn fractional_flow_fill_wraps_after_its_leading_padding() {
+    const BLUE: u32 = 0xff00_00ff;
+    const GREEN: u32 = 0xff00_ff00;
+    for fixture in [
+        "flow-fractional-fill-padding-single-tight",
+        "flow-fractional-fill-padding-split-tight",
+    ] {
+        // AndroidX offers (160 - 20) * .75 = 105 points, enough for two 44-point boxes.
+        let runtime = lay_out_at_size(fixture, (160.0, 120.0));
+        let elements = runtime.elements();
+        let mark = |color| {
+            elements
+                .iter()
+                .find(|element| element.opacity > 0.0 && element.fill == argb_to_color(color))
+                .map(|element| element.rect)
+        };
+        assert_eq!(mark(BLUE), Some([10.0, 18.0, 44.0, 18.0]), "{fixture}");
+        assert_eq!(mark(GREEN), Some([10.0, 36.0, 50.0, 18.0]), "{fixture}");
+    }
+}
+
+#[test]
 fn an_intrinsic_flow_uses_the_host_text_metrics() {
     const FIXTURE: &str = "flow-intrinsic-host-font";
     const VIEWPORT: (f32, f32) = (100.0, 120.0);

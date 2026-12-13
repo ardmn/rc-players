@@ -11,7 +11,9 @@ use rune::{Align, Color, Cx, El, ScrollSpec, SurfaceFit, col, el, row, text};
 
 mod flow;
 
-use flow::{FlowLayout, FlowMeasurement, content_space, flow_limit, flow_weight};
+use flow::{
+    FlowLayout, FlowMeasurement, content_space, flow_limit, flow_weight, fractional_flow_width,
+};
 
 use crate::canvas::render_canvas_commands;
 use crate::state::{RcPlayerState, RcVisibility, argb_to_color, rgba_floats_to_color};
@@ -483,14 +485,7 @@ fn render_node<S: HasRcPlayer>(
     }
 
     // Apply ordered modifier chain from innermost to outermost.
-    let wrapped = apply_modifiers::<S>(
-        player,
-        node,
-        content,
-        &node_key,
-        unit_scale,
-        offer.placement,
-    );
+    let wrapped = apply_modifiers::<S>(player, node, content, &node_key, unit_scale, offer);
     Some(wrapped)
 }
 
@@ -635,7 +630,7 @@ fn apply_modifiers<S: HasRcPlayer>(
     mut current: El,
     node_key: &str,
     unit_scale: f32,
-    placement: WeightPlacement,
+    offer: LayoutOffer,
 ) -> El {
     // A stack filled by weights fills through every wrapper its padding or scroll adds.
     let weights_fill = node.weights_fill(
@@ -644,13 +639,15 @@ fn apply_modifiers<S: HasRcPlayer>(
     );
     let weighted_width = node.weight(true).is_some();
     let weighted_height = node.weight(false).is_some();
-    let fill_width = matches!(placement, WeightPlacement::Row | WeightPlacement::Flow)
-        && flow_weight(player, node) > 0.0;
-    let fill_height = matches!(placement, WeightPlacement::Column)
+    let fill_width = matches!(
+        offer.placement,
+        WeightPlacement::Row | WeightPlacement::Flow
+    ) && flow_weight(player, node) > 0.0;
+    let fill_height = matches!(offer.placement, WeightPlacement::Column)
         && node
             .weight(false)
             .is_some_and(|word| player.store.resolve_word_finite(word) > 0.0);
-    let flow_weighted = fill_width && matches!(placement, WeightPlacement::Flow);
+    let flow_weighted = fill_width && matches!(offer.placement, WeightPlacement::Flow);
     let fill = |mut element: El| {
         if weights_fill.width || fill_width {
             element = element.w_full();
@@ -674,7 +671,17 @@ fn apply_modifiers<S: HasRcPlayer>(
                 current = match *dt {
                     dim_type::EXACT => current.w((v * unit_scale).max(0.0)),
                     dim_type::EXACT_DP => current.w(v.max(0.0)),
-                    dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => current.w_full(),
+                    dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => {
+                        if matches!(node.kind, RcNodeKind::Flow { .. })
+                            && dim_type::fill_fraction(v) < 1.0
+                            && let Some(width) =
+                                fractional_flow_width(player, node, offer.available.0)
+                        {
+                            current.w(width)
+                        } else {
+                            current.w_full()
+                        }
+                    }
                     // The stack gives the whole item its share (`grow_by_weight`).
                     dim_type::WEIGHT => current,
                     dim_type::WRAP | dim_type::INTRINSIC_MIN | dim_type::INTRINSIC_MAX => {

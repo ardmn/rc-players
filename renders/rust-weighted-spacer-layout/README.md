@@ -101,6 +101,7 @@ The Row and Column use start alignment. Flow uses the experimental profile.
 | `flow-intrinsic-text` | A short, wrapping label followed by a 60-unit blue box in a single 100-unit line | the box fits. Replacing the label with a wider one moves the box beyond the line limit |
 | `flow-intrinsic-host-font` | The label has six units left beside a 94-unit mark | Rune shows the mark with the default font and hides it with the wider Noto Sans Mono label |
 | `flow-intrinsic-parent-padding` | A 100-unit parent pads each side by 10 units before offering space | the first box fits at x=10 and the second box is hidden |
+| `flow-fractional-fill-padding-{single,split}-tight` | A 160-unit parent and 20 units of leading padding leave 140 units, and the Flow takes 75% | two 44-unit boxes fit on line one and the third starts line two |
 | `flow-intrinsic-deep-fit`, `flow-intrinsic-deep-overflow` | Six nested limited Flows leave 40 units for a green box | the 40-unit box fits at x=60 and the 41-unit box is hidden |
 | `flow-zero-items`, `flow-zero-lines`, `flow-negative-line-limit` | An author sets a nonpositive line or item limit | only the Flow's own green background remains |
 | `flow-zero-lines-with-gone` | A zero-line Flow contains an authored GONE child alongside visible children | the player draws an empty Flow |

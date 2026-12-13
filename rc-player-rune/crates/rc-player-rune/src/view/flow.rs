@@ -17,7 +17,16 @@ pub(super) fn flow_limit(wire_limit: i32) -> usize {
 /// The outer measured size and the space its contents receive, when the wire gives an exact size.
 struct FlowDimension {
     outer: f32,
+    body: f32,
     inner: f32,
+}
+
+pub(super) fn fractional_flow_width(
+    player: &RcPlayerState,
+    node: &RcNode,
+    available: f32,
+) -> Option<f32> {
+    flow_dimension(player, node, true, Some(available)).map(|size| size.body)
 }
 
 pub(super) fn content_space(
@@ -40,6 +49,7 @@ fn flow_dimension(
     let scale = player.unit_scale();
     let mut exact_size = None;
     let mut has_dimension = false;
+    let mut fraction = 1.0;
     let (mut outer_padding, mut inner_padding) = (0.0, 0.0);
     let mut min = 0.0f32;
     let mut max = f32::INFINITY;
@@ -55,6 +65,12 @@ fn flow_dimension(
                     dim_type::EXACT_DP => Some(authored_size.max(0.0)),
                     _ => None,
                 };
+                if horizontal
+                    && matches!(node.kind, RcNodeKind::Flow { .. })
+                    && matches!(*dim_type, dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH)
+                {
+                    fraction = dim_type::fill_fraction(authored_size);
+                }
             }
             RcModifier::Padding {
                 left,
@@ -91,11 +107,12 @@ fn flow_dimension(
         }
     }
     let size = exact_size
-        .or_else(|| available.map(|limit| limit - outer_padding))?
+        .or_else(|| available.map(|limit| (limit - outer_padding).max(0.0) * fraction))?
         .max(min)
         .min(max);
     Some(FlowDimension {
         outer: size + outer_padding,
+        body: size,
         inner: (size - inner_padding).max(0.0),
     })
 }
