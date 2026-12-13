@@ -13,8 +13,8 @@ mod column;
 mod flow;
 
 use flow::{
-    FlowLayout, FlowMeasurement, content_space, filled_height, flow_limit, flow_weight,
-    fractional_flow_width,
+    FlowLayout, FlowMeasurement, authored_height, content_space, filled_height, flow_limit,
+    flow_weight, fractional_flow_width,
 };
 
 use crate::canvas::render_canvas_commands;
@@ -40,12 +40,16 @@ impl HasRcPlayer for RcPlayerState {
 }
 
 /// Top-level Rune view function for a standalone [`RcPlayerState`] application.
-pub fn rc_player_view(state: &RcPlayerState, _cx: &mut Cx<RcPlayerState>) -> El {
-    render_rc_player(state)
+pub fn rc_player_view(state: &RcPlayerState, cx: &mut Cx<RcPlayerState>) -> El {
+    render_rc_player_with_height(state, cx.window_size().1)
 }
 
 /// Renders the Remote Compose document owned by `state` as a Rune [`El`] subtree.
 pub fn render_rc_player<S: HasRcPlayer>(state: &S) -> El {
+    render_rc_player_with_height(state, state.rc_player().viewport.1)
+}
+
+fn render_rc_player_with_height<S: HasRcPlayer>(state: &S, viewport_height: f32) -> El {
     let player = state.rc_player();
     let (doc_w, doc_h) = player.logical_size();
     let unit_scale = player.unit_scale();
@@ -58,6 +62,7 @@ pub fn render_rc_player<S: HasRcPlayer>(state: &S) -> El {
     // Component layout tree root (also hosts top-level draw_commands).
     let mut layout = ViewLayout {
         player,
+        viewport_height,
         flow: FlowMeasurement::default(),
     };
     let viewport = LayoutOffer {
@@ -211,6 +216,7 @@ fn weighted_slot(item: El, horizontal: bool, cross_pos: i32, share: f32) -> El {
 
 struct ViewLayout<'a> {
     player: &'a RcPlayerState,
+    viewport_height: f32,
     flow: FlowMeasurement,
 }
 
@@ -279,7 +285,7 @@ fn render_node<S: HasRcPlayer>(
     }
     let child_offer = LayoutOffer {
         estimated: (est_w, est_h),
-        available: content_space(player, node, available),
+        available: content_space(player, node, available, layout.viewport_height),
         placement: WeightPlacement::Natural,
     };
     let (flat_children, flat_draws, comp_ids) = unwrap_content_children(node);
@@ -369,15 +375,23 @@ fn render_node<S: HasRcPlayer>(
         } => {
             let gap = effective_stack_gap(*h_pos, player.store.resolve_word_finite(*spaced_by))
                 * unit_scale;
+            let available_height = if player.doc.header.uses_fractional_fill()
+                && authored_height(player, node).is_none()
+            {
+                child_offer.available.1.min(layout.viewport_height)
+            } else {
+                child_offer.available.1
+            };
+            let child_offer = LayoutOffer {
+                available: (child_offer.available.0, available_height),
+                placement: WeightPlacement::Flow,
+                ..child_offer
+            };
             let children: Vec<_> = node
                 .stack_children()
                 .enumerate()
                 .filter(|(_, child)| child.is_laid_out_in_stack())
                 .filter_map(|(i, child)| {
-                    let child_offer = LayoutOffer {
-                        placement: WeightPlacement::Flow,
-                        ..child_offer
-                    };
                     render_node::<S>(layout, child, child_offer, &child_path(path_key, i))
                         .map(|view| (child, view))
                 })
@@ -495,7 +509,7 @@ fn render_node<S: HasRcPlayer>(
     }
 
     // Apply ordered modifier chain from innermost to outermost.
-    let wrapped = apply_modifiers::<S>(player, node, content, &node_key, unit_scale, offer);
+    let wrapped = apply_modifiers::<S>(layout, node, content, &node_key, unit_scale, offer);
     Some(wrapped)
 }
 
@@ -635,13 +649,14 @@ fn render_image(
 }
 
 fn apply_modifiers<S: HasRcPlayer>(
-    player: &RcPlayerState,
+    layout: &ViewLayout<'_>,
     node: &RcNode,
     mut current: El,
     node_key: &str,
     unit_scale: f32,
     offer: LayoutOffer,
 ) -> El {
+    let player = layout.player;
     // A stack filled by weights fills through every wrapper its padding or scroll adds.
     let weights_fill = node.weights_fill(
         |child| node_visibility(player, child).is_gone(),
@@ -711,7 +726,12 @@ fn apply_modifiers<S: HasRcPlayer>(
                     dim_type::EXACT_DP => current.h(v.max(0.0)),
                     dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => {
                         if matches!(offer.placement, WeightPlacement::Flow)
-                            && let Some(height) = filled_height(player, node, offer.available.1)
+                            && let Some(height) = filled_height(
+                                player,
+                                node,
+                                offer.available.1,
+                                layout.viewport_height,
+                            )
                         {
                             current.h(height)
                         } else {

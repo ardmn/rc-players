@@ -54,6 +54,11 @@ Default compositional measurement leaves the red box empty while the blue siblin
 `flow-weight-half-viewport-height-fill` applies half the viewport height, capped by the
 60-unit Flow. AndroidX paints the red mark to y=60 in a 200-unit viewport and y=50 in a
 100-unit viewport.
+The wrapping cases `flow-wrap-legacy-fractional-viewport-height` and
+`flow-wrap-fractional-constrained-height` run in a 100-unit viewport with a 200-unit
+parent. The height fraction is 0.2. AndroidX draws the red box to y=20 with the
+viewport-relative height modifier under measurement version 4 and with the regular
+height-fill modifier under version 5.
 
 The following pairs of Row and Column documents use the same wire format and AndroidX
 `remote-core` pin. Coordinates run along the stack's main axis.

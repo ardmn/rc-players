@@ -23,6 +23,10 @@ impl RcHeader {
     pub fn uses_compositional_measure(&self) -> bool {
         self.measure_version >= Self::COMPOSITIONAL_MEASURE_VERSION
     }
+
+    pub fn uses_fractional_fill(&self) -> bool {
+        self.measure_version > 0
+    }
 }
 
 #[derive(Debug, Clone)]

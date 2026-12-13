@@ -26,11 +26,11 @@ pub(super) fn fractional_flow_width(
     node: &RcNode,
     available: f32,
 ) -> Option<f32> {
-    flow_dimension(player, node, true, Some(available)).map(|size| size.body)
+    flow_dimension(player, node, true, Some(available), None).map(|size| size.body)
 }
 
 pub(super) fn authored_height(player: &RcPlayerState, node: &RcNode) -> Option<f32> {
-    flow_dimension(player, node, false, None).map(|size| size.outer)
+    flow_dimension(player, node, false, None, None).map(|size| size.outer)
 }
 
 pub(super) fn flow_child_fills_height(node: &RcNode) -> bool {
@@ -40,11 +40,17 @@ pub(super) fn flow_child_fills_height(node: &RcNode) -> bool {
             .any(|child| child.is_laid_out_in_stack() && fills_height(child))
 }
 
-pub(super) fn filled_height(player: &RcPlayerState, node: &RcNode, available: f32) -> Option<f32> {
+pub(super) fn filled_height(
+    player: &RcPlayerState,
+    node: &RcNode,
+    available: f32,
+    viewport_height: f32,
+) -> Option<f32> {
     if !fills_height(node) {
         return None;
     }
-    flow_dimension(player, node, false, Some(available)).map(|size| size.body)
+    flow_dimension(player, node, false, Some(available), Some(viewport_height))
+        .map(|size| size.body)
 }
 
 fn fills_height(node: &RcNode) -> bool {
@@ -61,10 +67,12 @@ pub(super) fn content_space(
     player: &RcPlayerState,
     node: &RcNode,
     (width, height): (f32, f32),
+    viewport_height: f32,
 ) -> (f32, f32) {
     (
-        flow_dimension(player, node, true, Some(width)).map_or(width, |size| size.inner),
-        flow_dimension(player, node, false, Some(height)).map_or(height, |size| size.inner),
+        flow_dimension(player, node, true, Some(width), None).map_or(width, |size| size.inner),
+        flow_dimension(player, node, false, Some(height), Some(viewport_height))
+            .map_or(height, |size| size.inner),
     )
 }
 
@@ -73,6 +81,7 @@ fn flow_dimension(
     node: &RcNode,
     horizontal: bool,
     available: Option<f32>,
+    viewport_height: Option<f32>,
 ) -> Option<FlowDimension> {
     let scale = player.unit_scale();
     let mut exact_size = None;
@@ -102,7 +111,7 @@ fn flow_dimension(
                 }
                 if !horizontal
                     && matches!(*dim_type, dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT)
-                    && player.doc.header.uses_compositional_measure()
+                    && player.doc.header.uses_fractional_fill()
                 {
                     fraction =
                         dim_type::flow_fill_fraction(*value, player.store.resolve_word(*value));
@@ -147,7 +156,7 @@ fn flow_dimension(
         available.map(|available| {
             let limit = (available - outer_padding).max(0.0);
             let basis = if fill_viewport_height {
-                (player.viewport.1 - outer_padding).max(0.0)
+                viewport_height.map_or(limit, |height| (height - outer_padding).max(0.0))
             } else {
                 limit
             };
@@ -206,7 +215,7 @@ fn flow_item_width(player: &RcPlayerState, node: &RcNode) -> Option<f32> {
         }
         return Some(flow_minimum_width(player, node));
     }
-    flow_dimension(player, node, true, None).map(|size| size.outer)
+    flow_dimension(player, node, true, None, None).map(|size| size.outer)
 }
 
 pub(super) fn flow_weight(player: &RcPlayerState, node: &RcNode) -> f64 {
@@ -254,7 +263,7 @@ impl FlowMeasurement {
             })
             .sum();
         let intrinsic_width = width + padding * player.unit_scale();
-        if let Some(size) = flow_dimension(player, node, true, Some(intrinsic_width)) {
+        if let Some(size) = flow_dimension(player, node, true, Some(intrinsic_width), None) {
             self.widths.insert(std::ptr::from_ref(node), size.outer);
         }
     }
@@ -334,7 +343,7 @@ impl FlowLayout {
             layout.flow.record_width(player, node, 0.0);
             return col();
         }
-        let exact_height = flow_dimension(player, node, false, None);
+        let exact_height = flow_dimension(player, node, false, None, None);
         let filled_child = children.iter().any(|(child, _)| fills_height(child));
         if self.max_items == usize::MAX
             && self.max_lines == usize::MAX
@@ -362,7 +371,8 @@ impl FlowLayout {
                 };
                 let height = if max_height.is_finite() {
                     let fill = fills_height(child).then_some(max_height);
-                    flow_dimension(player, child, false, fill).map(|size| size.outer)
+                    flow_dimension(player, child, false, fill, Some(layout.viewport_height))
+                        .map(|size| size.outer)
                 } else {
                     Some(0.0)
                 };

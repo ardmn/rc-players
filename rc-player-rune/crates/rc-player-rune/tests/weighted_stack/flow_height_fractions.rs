@@ -38,12 +38,18 @@ fn a_flow_child_uses_the_viewport_for_parent_max_height() {
     const BLUE_START: f32 = 70.0;
     const FIXTURE: &str = "flow-weight-half-viewport-height-fill";
 
-    for viewport_height in [SHORT_VIEWPORT, FLOW_OFFER_VIEWPORT.1] {
-        let viewport = (FLOW_OFFER_VIEWPORT.0, viewport_height);
-        let mut player = fixture_state(FIXTURE);
-        player.set_viewport(viewport.0, viewport.1, 1.0);
-        let mut runtime = Runtime::new(player, rc_player_view, viewport, Env::new(false, 1.0));
-        runtime.frame(0.0);
+    let mut runtime = Runtime::new(
+        fixture_state(FIXTURE),
+        rc_player_view,
+        FLOW_OFFER_VIEWPORT,
+        Env::new(false, 1.0),
+    );
+    for (frame, viewport_height) in [FLOW_OFFER_VIEWPORT.1, SHORT_VIEWPORT, FLOW_OFFER_VIEWPORT.1]
+        .into_iter()
+        .enumerate()
+    {
+        runtime.set_viewport((FLOW_OFFER_VIEWPORT.0, viewport_height), 1.0);
+        runtime.frame(frame as f64 / 60.0);
 
         let expected_height = (viewport_height / 2.0).min(FLOW_HEIGHT);
         assert_eq!(
@@ -55,6 +61,31 @@ fn a_flow_child_uses_the_viewport_for_parent_max_height() {
             drawn_rect(&runtime, BLUE),
             Some([BLUE_START, 0.0, BLUE_WIDTH, BLUE_HEIGHT]),
             "viewport height {viewport_height}"
+        );
+    }
+}
+
+#[test]
+fn a_wrapping_flow_uses_the_measured_viewport_height() {
+    const VIEWPORT_HEIGHT: f32 = 100.0;
+    const RED_WIDTH: f32 = 40.0;
+    const EXPECTED_HEIGHT: f32 = 20.0;
+    const GAP: f32 = 7.0;
+
+    for fixture in [
+        "flow-wrap-legacy-fractional-viewport-height",
+        "flow-wrap-fractional-constrained-height",
+    ] {
+        let runtime = lay_out_at_size(fixture, (FLOW_OFFER_VIEWPORT.0, VIEWPORT_HEIGHT));
+        assert_eq!(
+            drawn_rect(&runtime, RED),
+            Some([0.0, 0.0, RED_WIDTH, EXPECTED_HEIGHT]),
+            "{fixture}"
+        );
+        assert_eq!(
+            drawn_rect(&runtime, BLUE),
+            Some([RED_WIDTH + GAP, 0.0, BLUE_WIDTH, BLUE_HEIGHT]),
+            "{fixture}"
         );
     }
 }
