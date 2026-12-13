@@ -78,6 +78,28 @@
       #expect(try mirror(in: mountedDocument(in: view)).text == Document.initialText)
     }
 
+    @Test func anAcceptedDraftStaysVisibleWhenTheNextWriteFails() async throws {
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: textLimitBytes)
+      let rejectedWrite = String(repeating: "x", count: 2 * textLimitBytes)
+      let acceptedDraft = "saved"
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: Document.named(), limits: limits, onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+
+      type(acceptedDraft, into: editor)
+      #expect(view.enqueueForTesting(.setNamed(Document.messageName, value: .text(rejectedWrite))))
+      try await waitUntil("the rejected write is reported and the queue drains") {
+        !errors.isEmpty && !view.hasOutstandingInput
+      }
+
+      #expect(errors.count == 1)
+      #expect(editor.text == acceptedDraft)
+      let shownText = try mirror(in: mountedDocument(in: view)).text
+      #expect(shownText == acceptedDraft)
+    }
+
     @Test func anEditIntoAFullQueueIsQueuedOneBeyondItsCapacity() async throws {
       let (view, window, document) = try await openEditable(
         data: Document.named(branches: .besideInput))

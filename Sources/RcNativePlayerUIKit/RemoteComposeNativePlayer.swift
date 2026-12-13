@@ -1612,8 +1612,10 @@
         guard generation == self.generation else { return input.isTextInput ? .declined : outcome }
         // `validate` calls the host's diagnostics handler, which may turn text editing off.
         if isDraftFromBeforeEditingWasTurnedOff(pending) { return .failed }
-        // Checked again: the diagnostics handler may also queue input.
-        if !presentation.queuesInputThatInstallsAFrame { try install(model, for: presentation) }
+        // A draft's reply describes this frame. A queued successor can fail before showing it.
+        if input.isTextInput || !presentation.queuesInputThatInstallsAFrame {
+          try install(model, for: presentation)
+        }
         dispatch(update.events, generation: generation)
         return outcome
       } catch is CancellationError {
