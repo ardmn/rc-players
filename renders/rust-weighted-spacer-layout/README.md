@@ -42,6 +42,13 @@ Row of 50-unit marks) and played the same way on `remote-core`; the marks below 
 | `row-weighted-long-word`, `row-weighted-sentence` | a weighted Text | fills: blue at 200, green at 250 |
 | `row-dark-theme-weight` | a weight inside a dark-theme section, two weights | laid out in light theme: blue at 125 |
 
+In the compositional Flow fixtures, the red child has width weight 1 and a height-fill
+modifier. The blue sibling is fixed at 30 × 20 and starts at x=70 in the 100-unit row.
+`flow-weight-zero-height-fill` and `flow-wrap-weight-zero-height-fill` have zero red pixels.
+`flow-weight-half-height-fill` paints red to y=30 in an exact 60-unit Flow.
+`flow-weight-default-height-fill` uses the plain NaN default and paints red to y=60.
+The expected pixels were measured with AndroidX remote-core at the same revision.
+
 The following pairs of Row and Column documents use the same wire format and AndroidX
 `remote-core` pin. Coordinates run along the stack's main axis.
 

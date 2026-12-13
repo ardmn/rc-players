@@ -1116,6 +1116,15 @@ pub mod dim_type {
             1.0
         }
     }
+
+    /// Flow's compositional measurement clamps a numeric fraction. A plain NaN means full fill.
+    pub fn flow_fill_fraction(word: super::FloatWord, value: f32) -> f32 {
+        if word.reference_id() == Some(0) || value.is_nan() {
+            1.0
+        } else {
+            value.clamp(0.0, 1.0)
+        }
+    }
 }
 
 pub mod positioning {

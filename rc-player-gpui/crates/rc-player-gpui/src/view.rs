@@ -25,14 +25,14 @@ use gpui::{
 
 use crate::canvas::RcCanvasElement;
 use crate::decoder::decode_document;
-use crate::expr::pack_argb;
+use crate::expr::{pack_argb, resolve_float};
 use crate::model::*;
 use crate::runtime::wrap_ahem_text;
 use crate::state::{
     RcDocumentState, RcFrameSnapshot, RcLaidOutComponent, RcVisibility, argb_to_hsla,
     argb_with_alpha,
 };
-use crate::wire::{click_type, dim_type, positioning, visibility};
+use crate::wire::{FloatWord, click_type, dim_type, positioning, visibility};
 use rc_player_core::stack_weights::{WeightsFill, effective_stack_gap};
 
 mod stack_slots;
@@ -2178,7 +2178,8 @@ fn render_node(
     });
     let weights_fill = weights_fill(node, snap);
     let needs_fill_w = has_explicit_w || weights_fill.width || children_request_fill_width(node);
-    let needs_fill_h = has_explicit_h || weights_fill.height || children_request_fill_height(node);
+    let needs_fill_h =
+        has_explicit_h || weights_fill.height || children_request_fill_height(node, snap);
     let definite_width = match node.kind {
         RcNodeKind::Box { .. } | RcNodeKind::Content | RcNodeKind::Flow { .. } => {
             definite_content_width(node, snap, offer)
@@ -3425,7 +3426,19 @@ fn apply_modifier_chain(
                                 .flex_shrink_0();
                         }
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => {
-                            layer_div = layer_div.h(relative(dim_type::fill_fraction(v)));
+                            let fraction = if matches!(
+                                weighted_slot_axis,
+                                Some(WeightedSlotAxis::Flow { .. })
+                            ) {
+                                flow_height_fraction(*value, snap)
+                            } else {
+                                dim_type::fill_fraction(v)
+                            };
+                            layer_div = if fraction == 0.0 {
+                                layer_div.h(px(0.0))
+                            } else {
+                                layer_div.h(relative(fraction))
+                            };
                         }
                         _ => {}
                     }
@@ -3841,22 +3854,27 @@ fn children_request_fill_width(node: &RcNode) -> bool {
     })
 }
 
-fn children_request_fill_height(node: &RcNode) -> bool {
+fn children_request_fill_height(node: &RcNode, snap: &RcFrameSnapshot) -> bool {
     flattened_children(node).iter().any(|child| {
-        child.modifiers.iter().any(|m| {
+        child.modifiers.iter().any(|modifier| {
             matches!(
-                m,
+                modifier,
                 RcModifier::Height {
                     dim_type: dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT,
-                    ..
-                }
+                    value,
+                } if !matches!(node.kind, RcNodeKind::Flow { .. })
+                    || flow_height_fraction(*value, snap) > 0.0
             )
         }) || (!child
             .modifiers
             .iter()
             .any(|m| matches!(m, RcModifier::Height { .. }))
-            && children_request_fill_height(child))
+            && children_request_fill_height(child, snap))
     })
+}
+
+fn flow_height_fraction(word: FloatWord, snap: &RcFrameSnapshot) -> f32 {
+    dim_type::flow_fill_fraction(word, resolve_float(word, &snap.floats))
 }
 
 fn flattened_children(node: &RcNode) -> Vec<&RcNode> {

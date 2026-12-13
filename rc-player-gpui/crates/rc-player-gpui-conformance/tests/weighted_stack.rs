@@ -488,6 +488,53 @@ fn flow_omits_a_line_that_cannot_fit_its_height() {
 }
 
 #[test]
+fn flow_respects_the_height_fraction_of_a_weighted_child() {
+    const FLOW_WIDTH: u32 = 100;
+    const FLOW_HEIGHT: u32 = 60;
+    const FIXED_CHILD_WIDTH: u32 = 30;
+    const FIXED_CHILD_HEIGHT: u32 = 20;
+    const GAP: u32 = 7;
+
+    for (fixture, exact_height) in [
+        ("flow-weight-zero-height-fill", true),
+        ("flow-wrap-weight-zero-height-fill", false),
+    ] {
+        let pixels = render_at_size(fixture, STACK_LENGTH, MARK_SIZE * 4);
+        let sibling_start = FLOW_WIDTH - FIXED_CHILD_WIDTH;
+        assert_flow_span(
+            &pixels,
+            FIXED_CHILD_HEIGHT / 2,
+            BLUE,
+            sibling_start..FLOW_WIDTH,
+            fixture,
+        );
+        assert_flow_span(
+            &pixels,
+            FIXED_CHILD_HEIGHT / 2,
+            CYAN,
+            0..sibling_start,
+            fixture,
+        );
+        let lower_cyan = if exact_height { 0..FLOW_WIDTH } else { 0..0 };
+        assert_flow_span(&pixels, FLOW_HEIGHT / 2, CYAN, lower_cyan, fixture);
+        assert!(
+            pixels.pixels().all(|pixel| pixel.0 != RED),
+            "{fixture} a zero height fraction must not paint"
+        );
+    }
+
+    for (fixture, filled_rows) in [
+        ("flow-weight-half-height-fill", FLOW_HEIGHT / 2),
+        ("flow-weight-default-height-fill", FLOW_HEIGHT),
+    ] {
+        let pixels = render_at_size(fixture, STACK_LENGTH, MARK_SIZE * 4);
+        let allocated_share = FLOW_WIDTH - FIXED_CHILD_WIDTH - GAP;
+        assert_flow_span(&pixels, filled_rows - 1, RED, 0..allocated_share, fixture);
+        assert_flow_span(&pixels, filled_rows, RED, 0..0, fixture);
+    }
+}
+
+#[test]
 fn flow_constrains_fixed_children_to_the_available_height() {
     // AndroidX remote-core 1d133428c1c7 clamps the first child from 35 to 25.
     let fixture = "flow-fixed-child-taller-than-height";

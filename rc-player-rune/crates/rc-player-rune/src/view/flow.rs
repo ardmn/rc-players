@@ -99,6 +99,12 @@ fn flow_dimension(
                 {
                     fraction = dim_type::fill_fraction(authored_size);
                 }
+                if !horizontal
+                    && matches!(*dim_type, dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT)
+                {
+                    fraction =
+                        dim_type::flow_fill_fraction(*value, player.store.resolve_word(*value));
+                }
             }
             RcModifier::Padding {
                 left,

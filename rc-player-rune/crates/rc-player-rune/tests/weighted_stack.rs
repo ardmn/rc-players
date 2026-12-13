@@ -5,6 +5,9 @@ use rc_player_rune::rune::{Env, Runtime, text::TextSystem};
 use rc_player_rune::wire::visibility;
 use rc_player_rune::{RcPlayerState, argb_to_color, decode_document, rc_player_view};
 
+#[path = "weighted_stack/flow_height_fractions.rs"]
+mod flow_height_fractions;
+
 /// Long side of every fixture viewport: 300 points along the stack.
 const STACK_LENGTH: f32 = 300.0;
 /// Side of each square mark, and the fixture's cross-axis size.
