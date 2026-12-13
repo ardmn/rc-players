@@ -250,39 +250,41 @@ fn empty_box(node: &RcNode) -> bool {
         && node.draw_commands.is_empty()
 }
 
-fn wire_intrinsic_height(player: &RcPlayerState, node: &RcNode) -> Option<f32> {
-    let column = match node.kind {
+fn intrinsic_column(node: &RcNode) -> Option<bool> {
+    match node.kind {
         RcNodeKind::Column {
             collapsible: false, ..
-        } => true,
+        } => Some(true),
         RcNodeKind::Box { .. }
         | RcNodeKind::Row {
             collapsible: false, ..
         }
-        | RcNodeKind::Flow { .. } => false,
-        _ => return None,
-    };
-    let height = flow_dimension(player, node, false, Some(0.0), None)?;
-    if height.exact && player.doc.header.uses_compositional_measure() {
-        return Some(height.intrinsic);
+        | RcNodeKind::Flow { .. } => Some(false),
+        _ => None,
     }
-    // AndroidX excludes Column gaps and uses the tallest child for Row and Flow,
-    // even when the Flow places its children on multiple lines.
-    let content_height = node
-        .stack_children()
-        .filter(|child| child.is_laid_out_in_stack())
-        .try_fold(0.0f32, |total, child| {
-            let height = wire_intrinsic_height(player, child)?;
-            Some(if column {
-                total + height
-            } else {
-                total.max(height)
-            })
-        })?;
-    Some(height.intrinsic.max(content_height))
 }
 
-fn weighted_fill_height_key(player: &RcPlayerState, node_key: &str) -> String {
+fn has_exact_intrinsic_height(player: &RcPlayerState, height: &FlowDimension) -> bool {
+    height.exact && player.doc.header.uses_compositional_measure()
+}
+
+pub(super) fn intrinsic_height_uses_children(player: &RcPlayerState, node: &RcNode) -> bool {
+    intrinsic_column(node).is_some()
+        && flow_dimension(player, node, false, Some(0.0), None)
+            .is_some_and(|height| !has_exact_intrinsic_height(player, &height))
+}
+
+pub(super) fn needs_weighted_fill_height(
+    player: &RcPlayerState,
+    node: &RcNode,
+    placement: WeightPlacement,
+) -> bool {
+    matches!(placement, WeightPlacement::Flow)
+        && fills_height(node)
+        && flow_weight(player, node) > 0.0
+}
+
+fn intrinsic_height_key(player: &RcPlayerState, node_key: &str) -> String {
     format!("rc-flow-height-{player:p}-{node_key}")
 }
 
@@ -306,7 +308,7 @@ fn flow_minimum_width(player: &RcPlayerState, node: &RcNode) -> f32 {
 pub(super) struct FlowMeasurement {
     pub(super) probes: Vec<El>,
     widths: HashMap<*const RcNode, f32>,
-    intrinsic_heights: HashMap<*const RcNode, f32>,
+    measured_heights: HashMap<*const RcNode, Option<f32>>,
 }
 
 impl FlowMeasurement {
@@ -314,7 +316,7 @@ impl FlowMeasurement {
         self.widths.get(&std::ptr::from_ref(node)).copied()
     }
 
-    pub(super) fn measure_weighted_fill_height(
+    pub(super) fn probe_intrinsic_height(
         &mut self,
         player: &RcPlayerState,
         node: &RcNode,
@@ -322,38 +324,53 @@ impl FlowMeasurement {
         content: &El,
         available: (f32, f32),
     ) {
-        if !fills_height(node) || flow_weight(player, node) == 0.0 {
+        if intrinsic_column(node).is_some() {
             return;
         }
-        if let Some(height) = wire_intrinsic_height(player, node) {
-            self.intrinsic_heights
-                .insert(std::ptr::from_ref(node), height);
-            return;
-        }
+        let key = intrinsic_height_key(player, node_key);
+        self.measured_heights.insert(
+            std::ptr::from_ref(node),
+            memo::layout_size(&key).map(|[_, height]| height),
+        );
         self.probes.push(
-            flow_probe(available).items_start().child(
-                content
-                    .clone()
-                    .key(weighted_fill_height_key(player, node_key))
-                    .w_fit()
-                    .h_fit(),
-            ),
+            flow_probe(available)
+                .items_start()
+                .child(content.clone().key(key).w_fit().h_fit()),
         );
     }
 
-    fn weighted_fill_height(
-        &self,
-        player: &RcPlayerState,
-        node: &RcNode,
-        view: &El,
-    ) -> Option<f32> {
-        if let Some(height) = self.intrinsic_heights.get(&std::ptr::from_ref(node)) {
-            return Some(*height);
+    fn intrinsic_height(&self, player: &RcPlayerState, node: &RcNode) -> Option<f32> {
+        let height = flow_dimension(player, node, false, Some(0.0), None)?;
+        let Some(column) = intrinsic_column(node) else {
+            // A hidden child had no host measurement. A pending probe requests another layout.
+            let measured = self
+                .measured_heights
+                .get(&std::ptr::from_ref(node))
+                .copied()
+                .unwrap_or(Some(0.0))?;
+            // TextLayout exposes its measured text height regardless of its modifiers.
+            return Some(if matches!(node.kind, RcNodeKind::Text(_)) {
+                measured
+            } else {
+                measured.max(height.intrinsic)
+            });
+        };
+        if has_exact_intrinsic_height(player, &height) {
+            return Some(height.intrinsic);
         }
-        let key = weighted_fill_height_key(player, view.key_ref()?);
-        let [_, height] = memo::layout_size(&key)?;
-        let modifier_height = flow_dimension(player, node, false, Some(0.0), None)?.intrinsic;
-        Some(height.max(modifier_height))
+        // A Column sums intrinsic child heights without gaps. Row and Flow use the tallest child.
+        let content = node
+            .stack_children()
+            .filter(|child| child.is_laid_out_in_stack())
+            .try_fold(0.0f32, |total, child| {
+                let height = self.intrinsic_height(player, child)?;
+                Some(if column {
+                    total + height
+                } else {
+                    total.max(height)
+                })
+            })?;
+        Some(height.intrinsic.max(content))
     }
 
     // Retained rows give their parent an intrinsic width in this build, without
@@ -503,14 +520,14 @@ impl FlowLayout {
         let dimensions = sizes
             .into_iter()
             .zip(&children)
-            .map(|([width, height], (child, view))| {
+            .map(|([width, height], (child, _))| {
                 let width = width?;
                 let height = height?;
                 let weight = flow_weight(player, child);
                 if weight > 0.0 {
                     // Break lines at the intrinsic height before measuring the weighted fill.
                     let height = if fills_height(child) {
-                        layout.flow.weighted_fill_height(player, child, view)?
+                        layout.flow.intrinsic_height(player, child)?
                     } else {
                         height
                     };

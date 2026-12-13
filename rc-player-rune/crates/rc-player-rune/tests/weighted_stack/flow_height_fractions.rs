@@ -67,6 +67,9 @@ fn weighted_fill_uses_the_intrinsic_height_of_nested_layouts() {
         ("flow-weight-fill-column-gap", FLOW_HEIGHT, true),
         ("flow-weight-fill-column-no-gap", half_height, true),
         ("flow-weight-fill-column-tall", half_height, false),
+        ("flow-weight-fill-column-text-gap", half_height, true),
+        ("flow-weight-fill-column-exact-text", half_height, true),
+        ("flow-weight-fill-column-text-tall", half_height, false),
         ("flow-weight-fill-nested-flow", half_height, true),
     ] {
         let runtime = lay_out_at_size(fixture, FLOW_OFFER_VIEWPORT);

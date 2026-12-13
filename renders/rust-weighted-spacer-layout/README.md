@@ -68,8 +68,10 @@ unweighted full-height red content, AndroidX leaves blue out. Trailing padding
 retains blue at y=60.
 
 A weighted Column counts the sum of its children's intrinsic heights without
-the gap. A weighted nested Flow counts its tallest child across all rows. Both
-use their allocated fill height when placing the blue box on the next line.
+the gap. Text contributes its measured text height, including when its layout
+has an exact height modifier. A weighted nested Flow counts its tallest child
+across all rows. Both containers use their allocated fill height when placing
+the blue box on the next line.
 
 The following pairs of Row and Column documents use the same wire format and AndroidX
 `remote-core` pin. Coordinates run along the stack's main axis.

@@ -14,7 +14,7 @@ mod flow;
 
 use flow::{
     FlowLayout, FlowMeasurement, child_offer_for_flow, content_space, filled_height, flow_limit,
-    flow_weight, fractional_flow_width,
+    flow_weight, fractional_flow_width, intrinsic_height_uses_children, needs_weighted_fill_height,
 };
 
 use crate::canvas::render_canvas_commands;
@@ -68,6 +68,7 @@ fn render_rc_player_with_height<S: HasRcPlayer>(state: &S, viewport_height: f32)
     let viewport = LayoutOffer {
         estimated: (doc_w, doc_h),
         available: (doc_w, doc_h),
+        measure_intrinsic_height: false,
         placement: WeightPlacement::Natural,
     };
     if let Some(child) = render_node::<S>(&mut layout, &player.doc.root, viewport, "r0") {
@@ -224,6 +225,7 @@ struct ViewLayout<'a> {
 struct LayoutOffer {
     estimated: (f32, f32),
     available: (f32, f32),
+    measure_intrinsic_height: bool,
     placement: WeightPlacement,
 }
 
@@ -283,8 +285,12 @@ fn render_node<S: HasRcPlayer>(
         // The resolved slot width determines which Flow lines fit beside its siblings.
         available.0 = width;
     }
+    let measure_intrinsic_height =
+        offer.measure_intrinsic_height || needs_weighted_fill_height(player, node, offer.placement);
     let child_offer = LayoutOffer {
         estimated: (est_w, est_h),
+        measure_intrinsic_height: measure_intrinsic_height
+            && intrinsic_height_uses_children(player, node),
         available: content_space(player, node, available, layout.viewport_height),
         placement: WeightPlacement::Natural,
     };
@@ -497,14 +503,10 @@ fn render_node<S: HasRcPlayer>(
         content = content.opacity(0.0);
     }
 
-    if matches!(offer.placement, WeightPlacement::Flow) {
-        layout.flow.measure_weighted_fill_height(
-            player,
-            node,
-            &node_key,
-            &content,
-            offer.available,
-        );
+    if measure_intrinsic_height {
+        layout
+            .flow
+            .probe_intrinsic_height(player, node, &node_key, &content, offer.available);
     }
     // Apply ordered modifier chain from innermost to outermost.
     let wrapped = apply_modifiers::<S>(layout, node, content, &node_key, unit_scale, offer);
