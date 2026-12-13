@@ -29,6 +29,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcLongConstant
 import ee.schimke.composeai.rcplayer.protocol.RcMacroDefine
+import ee.schimke.composeai.rcplayer.protocol.RcMacroForEach
 import ee.schimke.composeai.rcplayer.protocol.RcMapRcDocVariables
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
@@ -577,7 +578,7 @@ private fun writtenVariableIds(
 
 /** The played operations, with macro arguments substituted by the player's linker. */
 private fun RcDocument.linkedMacroOperations(): List<RcOperation>? {
-  if (operations.none { it is RcMacroDefine }) return operations
+  if (operations.none { it is RcMacroDefine || it is RcMacroForEach }) return operations
   val linked =
     try {
       RcDocumentLinker.link(this)

@@ -1,19 +1,24 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.edit.inlineEmbeddedDocuments
 import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
+import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
+import ee.schimke.composeai.rcplayer.protocol.RcClickModifier
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapEntry
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
@@ -21,10 +26,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcIdList
 import ee.schimke.composeai.rcplayer.protocol.RcIdMap
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcMacroCall
 import ee.schimke.composeai.rcplayer.protocol.RcMacroDefine
+import ee.schimke.composeai.rcplayer.protocol.RcMacroForEach
 import ee.schimke.composeai.rcplayer.protocol.RcMapRcDocVariables
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
@@ -42,6 +49,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcTextSubtext
 import ee.schimke.composeai.rcplayer.protocol.RcTextTransform
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
+import ee.schimke.composeai.rcplayer.protocol.RcValueStringChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcWireReader
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
@@ -463,6 +471,71 @@ class RcEmbeddedTextInputAdmissionTest {
       runOnIdle { shown.value = source.inlineEmbeddedDocuments() }
       onAllNodesWithText(forwarded, useUnmergedTree = true).assertCountEquals(2)
       onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+  @Test
+  fun inlinerKeepsTheUrlWrittenByAStandaloneMacroLoop() =
+    runSkikoComposeUiTest(size = viewport, density = Density(1f)) {
+      val alternateBlobId = 301
+      val urlId = 302
+      val alternateUrlId = 303
+      val targetsId = 304
+      val itemId = 305
+      val switcherId = 306
+      val prefix = RcDocLayout.EMBEDDED_URL_PREFIX
+      val alternate = "alternate document"
+      val source =
+        RcDocument(
+          reference.header,
+          listOf(
+            RcBinaryData(
+              blobId,
+              RcBinaryData.TYPE_RC_DOC,
+              0,
+              RcDocumentCodec.encode(inlinableChild()),
+            ),
+            RcBinaryData(
+              alternateBlobId,
+              RcBinaryData.TYPE_RC_DOC,
+              0,
+              RcDocumentCodec.encode(inlinableChild(alternate)),
+            ),
+            RcTextData(urlId, "$prefix$blobId"),
+            RcTextData(alternateUrlId, "$prefix$alternateBlobId"),
+            RcIdList(targetsId, listOf(urlId)),
+            RcRootLayout(rootId),
+            RcLayoutContent(contentId),
+            RcBoxLayout(switcherId, noAnimation, RcBoxLayout.START, RcBoxLayout.TOP),
+            RcClickModifier,
+            RcMacroForEach(targetsId, itemId),
+            RcValueStringChangeAction(itemId, alternateUrlId),
+            end,
+            end,
+            RcDocLayout(embeddingId, noAnimation, urlId),
+            end,
+            end,
+            end,
+            end,
+          ),
+        )
+      val optimize = mutableStateOf(false)
+      setContent {
+        key(optimize.value) {
+          CompositionLocalProvider(LocalRcEmbeddedDocuments provides config) {
+            val document = if (optimize.value) source.inlineEmbeddedDocuments() else source
+            RcComposePlayer(RcDocumentCodec.encode(document))
+          }
+        }
+      }
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(2)
+      onNode(hasClickAction()).performClick()
+      onAllNodesWithText(alternate, useUnmergedTree = true).assertCountEquals(2)
+
+      runOnIdle { optimize.value = true }
+
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(2)
+      onNode(hasClickAction()).performClick()
+      onAllNodesWithText(alternate, useUnmergedTree = true).assertCountEquals(2)
     }
 
   private fun inlinableChild(fieldText: String = "initial"): RcDocument {
