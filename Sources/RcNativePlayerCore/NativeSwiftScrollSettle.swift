@@ -162,6 +162,11 @@ struct NativeSwiftSettlingScrolls: Sendable, Equatable {
 
   var isSettling: Bool { !settlesByPositionID.isEmpty }
 
+  /// Equal when the same settles run; the positions cache is storage, not state.
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.settlesByPositionID == rhs.settlesByPositionID
+  }
+
   mutating func start(settle: NativeSwiftScrollSettle, of positionID: Int) {
     settlesByPositionID[positionID] = settle
   }

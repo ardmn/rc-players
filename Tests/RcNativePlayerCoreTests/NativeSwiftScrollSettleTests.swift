@@ -258,6 +258,22 @@ import Testing
         == maximum)
   }
 
+  /// Settling scrolls are equal when the same settles run: the positions a frame advanced to are
+  /// storage, so an advanced copy still equals the one it came from.
+  @Test func settlingScrollsAdvancedWithoutEndingASettleStayEqual() throws {
+    let anyPositionID = 7
+    let overshoot = try referenceRelease(named: ReferenceCaseName.overshootPastTheMaximum)
+    let maximum = try #require(overshoot.samples.map(\.position).max())
+    var settling = NativeSwiftSettlingScrolls()
+    settling.start(
+      settle: Self.settle(along: overshoot.easing, maximum: maximum), of: anyPositionID)
+    var advanced = settling
+
+    _ = advanced.advance(to: 0, resolveRangeBound: { _ in nil })
+
+    #expect(advanced == settling)
+  }
+
   /// A range word the session keeps is read each frame; one only a frame computes (an
   /// expression's output) holds the value it had at the release rather than clamping to zero.
   @Test func theRangeHoldsTheReleasesValueForAWordTheSessionDoesNotKeep() throws {
