@@ -32,6 +32,56 @@ fn a_weighted_flow_child_uses_its_height_fraction() {
 }
 
 #[test]
+fn a_weighted_fill_height_does_not_leave_less_room_for_breaking_lines() {
+    let runtime = lay_out_at_size("flow-weight-full-height-wrap", FLOW_OFFER_VIEWPORT);
+    assert_eq!(
+        drawn_rect(&runtime, RED),
+        Some([0.0, 0.0, 100.0, FLOW_HEIGHT])
+    );
+    assert_eq!(
+        drawn_rect(&runtime, BLUE),
+        Some([0.0, FLOW_HEIGHT, BLUE_WIDTH, BLUE_HEIGHT])
+    );
+}
+
+#[test]
+fn flow_counts_the_height_of_intrinsic_and_unweighted_children() {
+    for (fixture, red_height) in [
+        ("flow-weight-half-height-intrinsic-wrap", FLOW_HEIGHT / 2.0),
+        ("flow-fixed-full-height-wrap", FLOW_HEIGHT),
+    ] {
+        let runtime = lay_out_at_size(fixture, FLOW_OFFER_VIEWPORT);
+        assert_eq!(
+            drawn_rect(&runtime, RED),
+            Some([0.0, 0.0, 100.0, red_height])
+        );
+        assert_eq!(drawn_rect(&runtime, BLUE), None, "{fixture}");
+    }
+}
+
+#[test]
+fn only_padding_before_weighted_height_fill_affects_line_breaks() {
+    const TOP_PADDING: f32 = 50.0;
+
+    for (fixture, top, blue) in [
+        ("flow-weight-leading-height-padding-wrap", TOP_PADDING, None),
+        (
+            "flow-weight-trailing-height-padding-wrap",
+            0.0,
+            Some([0.0, FLOW_HEIGHT, BLUE_WIDTH, BLUE_HEIGHT]),
+        ),
+    ] {
+        let runtime = lay_out_at_size(fixture, FLOW_OFFER_VIEWPORT);
+        assert_eq!(
+            drawn_rect(&runtime, RED),
+            Some([0.0, top, 100.0, FLOW_HEIGHT - top]),
+            "{fixture}"
+        );
+        assert_eq!(drawn_rect(&runtime, BLUE), blue, "{fixture}");
+    }
+}
+
+#[test]
 fn a_flow_child_uses_the_viewport_for_parent_max_height() {
     const WIDTH_SHARE: f32 = 63.0;
     const SHORT_VIEWPORT: f32 = 100.0;

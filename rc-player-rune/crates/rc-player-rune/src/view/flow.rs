@@ -229,15 +229,19 @@ fn flow_constraints(modifier: &RcModifier, horizontal: bool) -> Option<(FloatWor
 /// Empty weighted boxes contribute their minimum until the line gets its free space.
 fn flow_item_width(player: &RcPlayerState, node: &RcNode) -> Option<f32> {
     if flow_weight(player, node) > 0.0 {
-        if !matches!(node.kind, RcNodeKind::Box { .. })
-            || node.stack_children().next().is_some()
-            || !node.draw_commands.is_empty()
-        {
-            return None;
-        }
-        return Some(flow_minimum_width(player, node));
+        return empty_box(node).then(|| flow_minimum_width(player, node));
     }
     flow_dimension(player, node, true, None, None).map(|size| size.outer)
+}
+
+fn empty_box(node: &RcNode) -> bool {
+    matches!(node.kind, RcNodeKind::Box { .. })
+        && node.stack_children().next().is_none()
+        && node.draw_commands.is_empty()
+}
+
+fn weighted_fill_height_key(player: &RcPlayerState, node_key: &str) -> String {
+    format!("rc-flow-height-{player:p}-{node_key}")
 }
 
 pub(super) fn flow_weight(player: &RcPlayerState, node: &RcNode) -> f64 {
@@ -265,6 +269,28 @@ pub(super) struct FlowMeasurement {
 impl FlowMeasurement {
     pub(super) fn width(&self, node: &RcNode) -> Option<f32> {
         self.widths.get(&std::ptr::from_ref(node)).copied()
+    }
+
+    pub(super) fn probe_weighted_fill_height(
+        &mut self,
+        player: &RcPlayerState,
+        node: &RcNode,
+        node_key: &str,
+        content: &El,
+        available: (f32, f32),
+    ) {
+        if !fills_height(node) || flow_weight(player, node) == 0.0 || empty_box(node) {
+            return;
+        }
+        self.probes.push(
+            flow_probe(available).items_start().child(
+                content
+                    .clone()
+                    .key(weighted_fill_height_key(player, node_key))
+                    .w_fit()
+                    .h_fit(),
+            ),
+        );
     }
 
     // Retained rows give their parent an intrinsic width in this build, without
@@ -298,13 +324,7 @@ impl FlowMeasurement {
         available: (f32, f32),
         sizes: &mut [[Option<f32>; 2]],
     ) {
-        let mut probe = el()
-            .absolute(0.0, 0.0)
-            .size(available.0, available.1)
-            .inert()
-            .opacity(0.0)
-            .instant_changes()
-            .a11y_hidden();
+        let mut probe = flow_probe(available);
         let mut needs_measurement = false;
         for (index, ((node, view), size)) in children.iter().zip(sizes.iter_mut()).enumerate() {
             if size.iter().all(Option::is_some) {
@@ -333,6 +353,15 @@ impl FlowMeasurement {
             self.probes.push(probe.key(scope));
         }
     }
+}
+
+fn flow_probe((width, height): (f32, f32)) -> El {
+    el().absolute(0.0, 0.0)
+        .size(width, height)
+        .inert()
+        .opacity(0.0)
+        .instant_changes()
+        .a11y_hidden()
 }
 
 pub(super) struct FlowLayout {
@@ -411,11 +440,25 @@ impl FlowLayout {
         let dimensions = sizes
             .into_iter()
             .zip(&children)
-            .map(|([width, height], (child, _))| {
+            .map(|([width, height], (child, view))| {
                 let width = width?;
                 let height = height?;
                 let weight = flow_weight(player, child);
                 if weight > 0.0 {
+                    // Break lines at the intrinsic height before measuring the weighted fill.
+                    let height = if fills_height(child) {
+                        let size = flow_dimension(player, child, false, Some(0.0), None)?;
+                        let leading_padding = size.outer - size.body;
+                        if empty_box(child) {
+                            leading_padding
+                        } else {
+                            let key = weighted_fill_height_key(player, view.key_ref()?);
+                            let [_, intrinsic_height] = memo::layout_size(&key)?;
+                            intrinsic_height.max(leading_padding)
+                        }
+                    } else {
+                        height
+                    };
                     Some(FlowItem {
                         weight,
                         width: width.max(flow_minimum_width(player, child)),

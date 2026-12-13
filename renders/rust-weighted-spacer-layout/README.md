@@ -60,6 +60,13 @@ parent. The height fraction is 0.2. AndroidX draws the red box to y=20 with the
 viewport-relative height modifier under measurement version 4 and with the regular
 height-fill modifier under version 5.
 
+The line-admission fixtures use a 100 × 60 Flow and a blue 30 × 20 Box. A red weighted
+Box with a 100-unit minimum width breaks the line. AndroidX measures its intrinsic
+height before assigning its final fill height. With empty red content and full fill,
+blue starts at y=60. With a 50-unit intrinsic child, leading 50-unit padding, or
+unweighted full-height red content, AndroidX leaves blue out. Trailing padding
+retains blue at y=60.
+
 The following pairs of Row and Column documents use the same wire format and AndroidX
 `remote-core` pin. Coordinates run along the stack's main axis.
 
