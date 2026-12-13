@@ -43,6 +43,7 @@
       /// Seed the input with `TextFromFloat(1)` instead of `fieldText`.
       var hasComputedSeed = false
       var readsMeasuredRootWidth = false
+      var ancestorVisibilityFollowsWidth = false
       /// Widths that depend on the geometry measured by AppKit.
       var boundGeometry: BoundGeometry?
       /// A haptic the frame emits while resolving.
@@ -116,6 +117,7 @@
     private static let geometryTextLengthID = 68
     private static let trailingBoxID = 92
     private static let fieldLabelVisibilityID = 63
+    private static let columnVisibilityID = 73
     private static let fieldBranchID = 69
     private static let outerTextID = 71
     /// How far the outer input reaches past the inner one, so a click can land beside it.
@@ -137,6 +139,7 @@
     private static let textLengthBranchID = 113
     private static let documentVersion = 7
     private static let documentSize = (width: 160, height: 160)
+    static let invisibleAncestorWidth = 180
     /// Any exact field size that holds the label below with room around it.
     private static let fieldWidth: Float = 120
     private static let fieldHeight: Float = 32
@@ -176,6 +179,13 @@
         wire.u8(Op.dataInt).int(fieldLabelVisibilityID)
           .int(
             options.fieldLabelIsGone ? NativeSwiftVisibility.gone : NativeSwiftVisibility.visible)
+      }
+      if options.ancestorVisibilityFollowsWidth {
+        wire.u8(Op.componentValue).int(NativeSwiftComponentValueType.width)
+          .int(NativeTestWire.rootComponentID).int(rootWidthID)
+        // The normal width selects Visible (1); the wider window selects Invisible (2).
+        wire.integerQuotient(
+          columnVisibilityID, dividendID: rootWidthID, divisor: invisibleAncestorWidth / 2)
       }
       if options.resizeSwitchesFieldBranch {
         if !options.copiesTextEachFrameAndBindsGeometry {
@@ -239,6 +249,9 @@
       if let haptic = options.frameHaptic { wire.u8(Op.hapticFeedback).int(haptic) }
       wire.u8(Op.layoutColumn).int(columnID).int(NativeTestWire.noAnimationID).int(1).int(1)
         .float(columnSpacing)
+      if options.ancestorVisibilityFollowsWidth {
+        wire.u8(Op.modifierVisibility).int(columnVisibilityID)
+      }
       if let action = options.columnClickAction {
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
       }
