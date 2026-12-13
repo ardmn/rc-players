@@ -10,7 +10,8 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
   public let maximumDocumentBytes: Int
   /// Total number of nodes visited while preparing a frame.
   public let maximumNodeCount: Int
-  /// Maximum node depth, with the document root at depth 1.
+  /// Maximum node depth, with the document root at depth 1; the masks a component nests for its
+  /// clips count below its own depth.
   public let maximumNestingDepth: Int
   /// Total number of drawing commands in a frame.
   public let maximumDrawCommandCount: Int
@@ -20,12 +21,13 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
   /// Host strings are charged once per distinct value, up to `longestDocumentTextBytes` each.
   /// The same accounting applies to strings longer than `longestDocumentTextBytes`.
   public let maximumTextBytes: Int
-  /// Largest allowed document canvas width or height. UIKit also checks explicit layout sizes.
+  /// Largest canvas or clip mask dimension. UIKit also checks explicit layout sizes.
   public let maximumCanvasDimension: Double
   /// Largest allowed absolute value for checked coordinates and other geometry values.
   public let maximumCoordinateMagnitude: Double
   /// Work units per frame. Nodes, draw commands, path elements and events each add a base unit.
-  /// Operations may add more units, including for text at each placement.
+  /// Operations may add more units, including for text at each placement and for each layer a
+  /// component's decorations and clips add.
   public let maximumFrameWork: Int
 
   @usableFromInline
@@ -199,6 +201,9 @@ public enum RemoteComposeNativeLimitError: Error, Equatable, LocalizedError, Sen
 }
 
 struct NativeFrameBudget: Equatable, Sendable {
+  /// The field a limit error names for a component's paddings, spacing and modifier insets.
+  static let layoutField = "layout"
+
   private(set) var nodes = 0
   private(set) var drawCommands = 0
   private(set) var pathElements = 0
@@ -228,6 +233,38 @@ struct NativeFrameBudget: Equatable, Sendable {
         actual: depth, maximum: limits.maximumNestingDepth)
     }
     try validateWork(limits)
+  }
+
+  /// Charges each added layer and each clip resolved on the box, keeping the nested masks and
+  /// content container below the component at `depth` within the nesting limit.
+  /// - Returns: The depth of the component's children, below its content container if it has one.
+  mutating func recordDecorationLayers(
+    _ placement: NativeModifierDecorations.Placement, depth: Int,
+    limits: RemoteComposeNativeExecutionLimits
+  ) throws -> Int {
+    let maskedDepth = depth + placement.maskDepth
+    guard maskedDepth <= limits.maximumNestingDepth else {
+      throw RemoteComposeNativeLimitError.nestingTooDeep(
+        actual: maskedDepth, maximum: limits.maximumNestingDepth)
+    }
+    try recordWork(placement.addedLayerCount + placement.boxClips.count, limits: limits)
+    return depth + 1 + placement.contentDepth
+  }
+
+  /// Even an empty component cannot fit these outsets in a backing surface.
+  func validateBackingOutsets(
+    of node: NativeSwiftNodeSnapshot, limits: RemoteComposeNativeExecutionLimits
+  ) throws {
+    func validate(_ insets: NativeSwiftInsets) throws {
+      let width = max(-Double(insets.left), 0) + max(-Double(insets.right), 0)
+      let height = max(-Double(insets.top), 0) + max(-Double(insets.bottom), 0)
+      try validateCanvasDimensions([max(width, height)], limits: limits)
+    }
+
+    if node.kind == .canvas, NativeLayoutEngine.canvasDrawingUsesPadding(of: node) {
+      try validate(node.padding)
+    }
+    for clip in node.modifierChain.clips { try validate(clip.inset) }
   }
 
   mutating func recordCommand(

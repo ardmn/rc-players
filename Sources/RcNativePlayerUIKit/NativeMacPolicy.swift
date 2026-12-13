@@ -1,7 +1,7 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
 import Foundation
 #if canImport(RcNativePlayerCore)
-  import RcNativePlayerCore
+  @_spi(RemoteComposeController) import RcNativePlayerCore
 #endif
 
 public enum NativeMacCompatibility: String, CaseIterable, Identifiable, Sendable {
@@ -139,10 +139,14 @@ public enum NativeMacPolicy {
         [
           node.widthValue, node.heightValue, node.padding.left, node.padding.top,
           node.padding.right, node.padding.bottom, node.minimumWidth, node.maximumWidth,
-          node.minimumHeight, node.maximumHeight, node.cornerRadius,
-          node.spacing,
-        ].map(Double.init), componentID: node.componentID, field: "layout",
+          node.minimumHeight, node.maximumHeight, node.spacing,
+        ].map(Double.init) + node.modifierChain.edges.map(Double.init)
+          + node.modifierChain.clips.flatMap { $0.cornerRadii.map(Double.init) },
+        componentID: node.componentID, field: NativeFrameBudget.layoutField,
         limits: executionLimits)
+      try budget.validateBackingOutsets(of: node, limits: executionLimits)
+      let childDepth = try budget.recordDecorationLayers(
+        node.decorationPlacement, depth: depth, limits: executionLimits)
       for command in node.commands {
         try budget.recordCommand(
           pathElementCount: command.path.count, strings: command.typesetStrings,
@@ -161,7 +165,7 @@ public enum NativeMacPolicy {
             limits: executionLimits)
         }
       }
-      pending.append(contentsOf: node.children.map { ($0, depth + 1) })
+      pending.append(contentsOf: node.children.map { ($0, childDepth) })
     }
     return budget
   }

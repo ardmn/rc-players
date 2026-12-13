@@ -18,6 +18,55 @@ trap 'rm -rf "$work"' EXIT
 "$binary" --input "$fixture" --output "$work/one-shot.png" --width 640 --height 480 \
   --density 2 --theme dark
 
+# The headless executable must render the same inset canvas as the pinned AndroidX player.
+check_canvas() {
+  local name="$1"
+  local document="$repo_root/Tests/RcNativePlayerUIKitTests/Fixtures/$name.rc"
+  local png="$work/$name.png"
+  "$binary" --input "$document" --output "$png" --width 80 --height 80
+
+  xcrun swift - "$png" "$2" "$3" <<'SWIFT'
+import CoreGraphics
+import Foundation
+import ImageIO
+
+let url = URL(fileURLWithPath: CommandLine.arguments[1])
+guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+  let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+else { fatalError("Could not read the headless canvas frame") }
+
+let stride = image.width * 4
+var pixels = [UInt8](repeating: 0, count: stride * image.height)
+pixels.withUnsafeMutableBytes { storage in
+  guard let context = CGContext(
+    data: storage.baseAddress, width: image.width, height: image.height,
+    bitsPerComponent: 8, bytesPerRow: stride, space: CGColorSpaceCreateDeviceRGB(),
+    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+  else { fatalError("Could not sample the headless canvas frame") }
+  context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+}
+
+guard let x = Int(CommandLine.arguments[2]), let y = Int(CommandLine.arguments[3])
+else { fatalError("Could not read the reference rectangle origin") }
+let reference = CGRect(x: x, y: y, width: 10, height: 10)
+for y in 0..<image.height {
+  for x in 0..<image.width {
+    let offset = y * stride + x * 4
+    let isBlue = pixels[offset] < 64 && pixels[offset + 1] < 64 && pixels[offset + 2] > 192
+    if isBlue != reference.contains(CGPoint(x: x, y: y)) {
+      FileHandle.standardError.write(
+        Data("Unexpected \(url.lastPathComponent) color at (\(x), \(y))\n".utf8))
+      exit(1)
+    }
+  }
+}
+SWIFT
+}
+
+check_canvas negative-clip-after-canvas-content 8 4
+check_canvas leading-padding-crosses-edge-canvas-content 58 38
+check_canvas leading-padding-exhausts-canvas-content 70 50
+
 python3 - "$binary" "$fixture" "$work/one-shot.png" <<'PY'
 import struct, subprocess, sys
 

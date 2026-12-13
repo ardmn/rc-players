@@ -1453,9 +1453,9 @@ enum NativeSwiftDocumentDecoder {
           ParsedDrawCommand(kind: NativeSwiftDrawKind.oval, words: words, paint: paint))
       case NativeSwiftWireOpcode.modifierClipRect:  // Clip to the component's bounds
         // No payload. The reference clips to the component's laid-out width and height at paint
-        // time, taking them from layout rather than the wire, so all this has to record is that the
-        // component clips at all.
-        try currentNode(stack, input: input).clipsToBounds = true
+        // time, taking them from layout rather than the wire, so all this has to record is where
+        // in the chain the component clips.
+        try currentNode(stack, input: input).orderedModifiers.append(.clipRect)
       case NativeSwiftWireOpcode.modifierGraphicsLayer:  // Graphics layer
         // INT length, then that many [INT tag, value] pairs. The tag's low 10 bits are the
         // attribute id and bits 10-11 its data type: 1 is a float, anything else an int.
@@ -1473,10 +1473,10 @@ enum NativeSwiftDocumentDecoder {
         }
       case NativeSwiftWireOpcode.modifierRoundedClipRect:  // Rounded clip rectangle
         let node = try currentNode(stack, input: input)
-        node.cornerRadiusWords = try (0..<4).map { _ in
-          try input.word(
-            NativeSwiftWireField.cornerRadius)
+        let radiusWords = try (0..<4).map { _ in
+          try input.word(NativeSwiftWireField.cornerRadius)
         }
+        node.orderedModifiers.append(.roundedClip(radiusWords))
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try currentNode(stack, input: input)
         node.isClickable = true
@@ -1553,6 +1553,7 @@ enum NativeSwiftDocumentDecoder {
         let node = try currentNode(stack, input: input)
         let widthType = try input.dimensionType("width type")
         let widthWord = try input.word(NativeSwiftWireField.width)
+        node.orderedModifiers.append(.width)
         // First one wins, because these are a Compose modifier *chain*, not a property. AndroidX
         // emits `width(172.dp)` followed by `fillMaxWidth()` on every title card: the outer
         // modifier fixes the constraint at 172dp and the inner fill then fills exactly that, so the
@@ -1580,24 +1581,28 @@ enum NativeSwiftDocumentDecoder {
         let alpha = try input.floatWord(
           "background alpha", requireLiteral: !usesColorID, opcode: opcode)
         let shape = try input.int("background shape")
-        guard shape == NativeSwiftBackgroundShape.rectangle else {
+        guard shape == NativeSwiftShapeType.rectangle else {
           throw NativeSwiftCoreError.unsupported(
             opcode: opcode, offset: opcodeOffset, reason: "non-rectangular backgrounds")
         }
         node.backgroundARGB =
           !usesColorID ? argb(red: red, green: green, blue: blue, alpha: alpha) : nil
         node.backgroundColorID = usesColorID ? colorID : nil
+        node.orderedModifiers.append(.background)
       case NativeSwiftWireOpcode.modifierPadding:  // Padding
         let node = try currentNode(stack, input: input)
-        node.paddingWords = ParsedInsetWords(
-          left: try input.word(NativeSwiftWireField.paddingLeft),
-          top: try input.word(NativeSwiftWireField.paddingTop),
-          right: try input.word(NativeSwiftWireField.paddingRight),
-          bottom: try input.word(NativeSwiftWireField.paddingBottom))
+        node.orderedModifiers.append(
+          .padding(
+            ParsedInsetWords(
+              left: try input.word(NativeSwiftWireField.paddingLeft),
+              top: try input.word(NativeSwiftWireField.paddingTop),
+              right: try input.word(NativeSwiftWireField.paddingRight),
+              bottom: try input.word(NativeSwiftWireField.paddingBottom))))
       case NativeSwiftWireOpcode.modifierHeight:  // Height
         let node = try currentNode(stack, input: input)
         let heightType = try input.dimensionType("height type")
         let heightWord = try input.word(NativeSwiftWireField.height)
+        node.orderedModifiers.append(.height)
         // See `modifierWidth`: the outer modifier of a chain decides, and `WRAP` is not a modifier.
         if node.heightType == NativeSwiftDimensionType.wrap {
           node.heightType = heightType
@@ -2489,7 +2494,7 @@ enum NativeSwiftDocumentDecoder {
         _ = try input.int("border reserved 1")
         _ = try input.int("border reserved 2")
         let width = try input.word(NativeSwiftWireField.borderWidth)
-        _ = try input.word("border corner")
+        let corner = try input.word(NativeSwiftWireField.borderCorner)
         let usesColorID = flags & NativeSwiftModifierColorFlag.colorID != 0
         let red = try input.floatWord(
           "border red", requireLiteral: !usesColorID, opcode: opcode)
@@ -2499,11 +2504,13 @@ enum NativeSwiftDocumentDecoder {
           "border blue", requireLiteral: !usesColorID, opcode: opcode)
         let alpha = try input.floatWord(
           "border alpha", requireLiteral: !usesColorID, opcode: opcode)
-        _ = try input.int("border shape type")
+        node.borderShape = try input.int("border shape type")
+        node.borderCornerWord = corner
         node.borderARGB =
           !usesColorID ? argb(red: red, green: green, blue: blue, alpha: alpha) : nil
         node.borderColorID = usesColorID ? colorID : nil
         node.borderWidthWord = width
+        node.orderedModifiers.append(.border)
       case NativeSwiftWireOpcode.layoutCollapsibleRow:  // Collapsible row
         // The row half of the same family as 233, and the same wire shape as the row at 203.
         let node = ParsedNode(
@@ -3462,18 +3469,13 @@ final class ParsedNode {
   fileprivate(set) var widthWord: UInt32 = 0
   fileprivate(set) var heightType = NativeSwiftDimensionType.wrap
   fileprivate(set) var heightWord: UInt32 = 0
-  fileprivate(set) var paddingWords = ParsedInsetWords()
+  /// The paddings, sizes and decorations in wire order: where each sits relative to the paddings
+  /// decides where AndroidX lays it out or paints it (`NativeSwiftModifierChainGeometry`).
+  fileprivate(set) var orderedModifiers: [ParsedChainModifier] = []
   fileprivate(set) var minimumWidthWord: UInt32 = 0
   fileprivate(set) var maximumWidthWord: UInt32 = nativeSwiftNegativeOneWord
   fileprivate(set) var minimumHeightWord: UInt32 = 0
   fileprivate(set) var maximumHeightWord: UInt32 = nativeSwiftNegativeOneWord
-  // Four words rather than one: a rounded clip states a radius per corner, and the maximum of four
-  // references is not itself a word, so the reduction has to wait until they resolve.
-  fileprivate(set) var cornerRadiusWords: [UInt32] = []
-  /// Set by MODIFIER_CLIP_RECT, which clips a component to its own laid-out bounds and carries no
-  /// payload to say so. Separate from `cornerRadiusWords` because a square clip is not a zero-radius
-  /// rounded clip: the rounded modifier states radii, this one states nothing at all.
-  fileprivate(set) var clipsToBounds = false
   fileprivate(set) var graphicsLayer: [Int: Float] = [:]
   fileprivate(set) var offsetXWord: UInt32?
   fileprivate(set) var offsetYWord: UInt32?
@@ -3484,6 +3486,8 @@ final class ParsedNode {
   fileprivate(set) var borderARGB: UInt32?
   fileprivate(set) var borderColorID: Int?
   fileprivate(set) var borderWidthWord: UInt32 = 0
+  fileprivate(set) var borderCornerWord: UInt32 = 0
+  fileprivate(set) var borderShape = NativeSwiftShapeType.rectangle
   fileprivate(set) var horizontalPositioning = NativeSwiftPositioning.start
   fileprivate(set) var verticalPositioning = NativeSwiftPositioning.top
   fileprivate(set) var animationID: Int?

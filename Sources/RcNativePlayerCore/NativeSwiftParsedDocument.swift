@@ -654,6 +654,16 @@ struct ParsedInsetWords {
   var bottom: UInt32 = 0
 }
 
+/// A modifier whose position among a component's paddings matters; its values stay on the node.
+enum ParsedChainModifier {
+  case padding(ParsedInsetWords)
+  case width, height, background, border
+  case clipRect
+  /// A rounded clip with its four corner radius words: the maximum of four references is not
+  /// itself a word, so the reduction waits until they resolve.
+  case roundedClip([UInt32])
+}
+
 // `ParsedNode` itself is declared in NativeSwiftDocumentDecoder.swift, beside the only code that
 // may build it; see the ownership note there. What reads a node lives here.
 extension ParsedNode {
@@ -673,13 +683,19 @@ extension ParsedNode {
       NativeSwiftFloatExpression.referenceID(word).map(isTarget) ?? false
     }
     if matches(widthWord) || matches(heightWord) || matches(spacingWord)
-      || matches(borderWidthWord)
+      || matches(borderWidthWord) || matches(borderCornerWord)
     {
       return true
     }
-    if matches(paddingWords.left) || matches(paddingWords.top) || matches(paddingWords.right)
-      || matches(paddingWords.bottom)
-    {
+    if orderedModifiers.contains(where: { modifier in
+      switch modifier {
+      case .padding(let words):
+        return matches(words.left) || matches(words.top) || matches(words.right)
+          || matches(words.bottom)
+      case .roundedClip(let radiusWords): return radiusWords.contains(where: matches)
+      case .width, .height, .background, .border, .clipRect: return false
+      }
+    }) {
       return true
     }
     if matches(minimumWidthWord) || matches(maximumWidthWord) || matches(minimumHeightWord)
@@ -687,7 +703,6 @@ extension ParsedNode {
     {
       return true
     }
-    if cornerRadiusWords.contains(where: matches) { return true }
     if let offsetXWord, matches(offsetXWord) { return true }
     if let offsetYWord, matches(offsetYWord) { return true }
     if let zIndexWord, matches(zIndexWord) { return true }

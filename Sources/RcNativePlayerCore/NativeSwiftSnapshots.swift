@@ -455,13 +455,15 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public let widthValue: Float
   public let heightType: Int
   public let heightValue: Float
+  /// Every padding modifier, summed: the component's insets. None for a state layout, which takes
+  /// its shown branch's size.
   public let padding: NativeSwiftInsets
+  /// Where the ordered modifier chain puts the size, the decorations and the clips inside the box.
+  public let modifierChain: NativeSwiftModifierChainGeometry
   public let minimumWidth: Float
   public let maximumWidth: Float
   public let minimumHeight: Float
   public let maximumHeight: Float
-  public let cornerRadius: Float
-  public let clipsToBounds: Bool
   public let graphicsLayer: NativeSwiftGraphicsLayerSnapshot?
   public let offsetX: Float
   public let offsetY: Float
@@ -472,6 +474,9 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public let backgroundARGB: UInt32?
   public let borderARGB: UInt32?
   public let borderWidth: Float
+  /// The border's corner radius as AndroidX `BorderModifierOperation` draws it: 0 for a rectangle,
+  /// infinite for a circle, whose radius the host clamps to half the shorter side.
+  public let borderCornerRadius: Float
   public let horizontalPositioning: Int
   public let verticalPositioning: Int
   /// The animation specification this component names, if it has one.
@@ -1035,7 +1040,7 @@ public enum NativeSwiftActionValue: Equatable, Sendable {
   case text(String)
 }
 
-public struct NativeSwiftInsets: Sendable {
+public struct NativeSwiftInsets: Sendable, Equatable {
   public var left: Float = 0
   public var top: Float = 0
   public var right: Float = 0
@@ -1147,4 +1152,16 @@ public struct NativeSwiftCustomPropertySnapshot: Sendable {
   public let floatValue: Float
   public let integerValue: Int
   public let textValue: String?
+}
+
+extension NativeSwiftNodeSnapshot {
+  /// The last rounded clip's largest corner radius as written, or 0 without one. Kept for source
+  /// compatibility: the clips, in chain order, are `modifierChain.clips`.
+  public var cornerRadius: Float {
+    modifierChain.clips.last(where: \.isRounded)?.cornerRadius ?? 0
+  }
+
+  /// Whether the component has a clip rect. Kept for source compatibility: the clips, in chain
+  /// order, are `modifierChain.clips`.
+  public var clipsToBounds: Bool { modifierChain.clips.contains { !$0.isRounded } }
 }

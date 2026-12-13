@@ -49,6 +49,8 @@ struct NativeLayoutNode: Equatable {
   var minimumHeight: CGFloat = 0
   var maximumHeight: CGFloat? = nil
   var padding: NativeLayoutInsets = .zero
+  /// The part of `padding` outside an exact size: `NativeSwiftModifierChainGeometry.outerPadding`.
+  var outerPadding: NativeLayoutInsets = .zero
   var horizontalPositioning: Int = NativeSwiftPositioning.start
   var verticalPositioning: Int = NativeSwiftPositioning.top
   var spacing: CGFloat = 0
@@ -103,6 +105,10 @@ extension NativeLayoutNode {
     padding = NativeLayoutInsets(
       top: CGFloat(snapshot.padding.top), left: CGFloat(snapshot.padding.left),
       bottom: CGFloat(snapshot.padding.bottom), right: CGFloat(snapshot.padding.right))
+    let outer = snapshot.modifierChain.outerPadding
+    outerPadding = NativeLayoutInsets(
+      top: CGFloat(outer.top), left: CGFloat(outer.left), bottom: CGFloat(outer.bottom),
+      right: CGFloat(outer.right))
     horizontalPositioning = snapshot.horizontalPositioning
     verticalPositioning = snapshot.verticalPositioning
     spacing = CGFloat(snapshot.spacing)
@@ -251,6 +257,15 @@ struct NativeLayoutEngine {
       && node.layoutComputes.isEmpty
   }
 
+  /// The canvas's commands and those in structural content wrappers use its padding.
+  static func canvasDrawingUsesPadding(of node: NativeSwiftNodeSnapshot) -> Bool {
+    !node.commands.isEmpty
+      || node.children.contains { child in
+        child.kind == .content && isStructural(NativeLayoutNode(snapshot: child))
+          && canvasDrawingUsesPadding(of: child)
+      }
+  }
+
   /// Whether a container runs its children's `LayoutComputeOperation`s. The reference's
   /// `BoxLayout` does, from its measure and layout passes, and `CanvasLayout` inherits it only
   /// when it delegates to `BoxLayout`: a canvas holding a `CanvasContent` sizes every child to its
@@ -314,6 +329,39 @@ struct NativeLayoutEngine {
       height: bounds.size.height - (insets.top + insets.bottom))
   }
 
+  /// Caps a drawing surface around its component. Its placement follows the component when an
+  /// ancestor moves, without needing another layout pass.
+  static func boundedBackingFrame(
+    _ requested: CGRect, around bounds: CGRect, maximumDimension: CGFloat
+  ) -> CGRect {
+    guard requested.width > maximumDimension || requested.height > maximumDimension else {
+      return requested
+    }
+    let width = min(requested.width, maximumDimension)
+    let height = min(requested.height, maximumDimension)
+    return CGRect(
+      x: min(max(requested.minX, bounds.maxX - width), bounds.minX),
+      y: min(max(requested.minY, bounds.maxY - height), bounds.minY),
+      width: width, height: height)
+  }
+
+  /// The canvas keeps its drawing viewport at the padded origin, within the backing surface limit.
+  static func canvasDrawingGeometry(
+    in bounds: CGRect, content: CGRect, maximumDimension: CGFloat
+  ) -> (frame: CGRect, drawingBounds: CGRect) {
+    // AndroidX translates canvas draws by the leading padding. The available layout space can
+    // shrink to zero while drawing continues at that origin.
+    let drawingExtent = CGRect(
+      origin: content.origin,
+      size: CGSize(
+        width: max(bounds.width, content.size.width),
+        height: max(bounds.height, content.size.height)))
+    let frame = boundedBackingFrame(
+      bounds.union(drawingExtent), around: bounds, maximumDimension: maximumDimension)
+    let origin = CGPoint(x: frame.minX - content.origin.x, y: frame.minY - content.origin.y)
+    return (frame, CGRect(origin: origin, size: frame.size))
+  }
+
   private func widthDimension(_ node: NativeLayoutNode) -> NativeLayoutDimension {
     NativeLayoutDimension(
       type: node.widthType,
@@ -321,7 +369,8 @@ struct NativeLayoutEngine {
         * (node.widthType == NativeSwiftDimensionType.exactDp
           ? context.layoutDensityScale : context.documentScale),
       minimum: node.minimumWidth * context.dimensionConstraintScale,
-      maximum: node.maximumWidth.map { $0 * context.dimensionConstraintScale })
+      maximum: node.maximumWidth.map { $0 * context.dimensionConstraintScale },
+      outerPadding: (node.outerPadding.left + node.outerPadding.right) * context.layoutUnitScale)
   }
 
   private func heightDimension(_ node: NativeLayoutNode) -> NativeLayoutDimension {
@@ -331,7 +380,8 @@ struct NativeLayoutEngine {
         * (node.heightType == NativeSwiftDimensionType.exactDp
           ? context.layoutDensityScale : context.documentScale),
       minimum: node.minimumHeight * context.dimensionConstraintScale,
-      maximum: node.maximumHeight.map { $0 * context.dimensionConstraintScale })
+      maximum: node.maximumHeight.map { $0 * context.dimensionConstraintScale },
+      outerPadding: (node.outerPadding.top + node.outerPadding.bottom) * context.layoutUnitScale)
   }
 
   func applyDimensions(_ node: NativeLayoutNode, to intrinsic: CGSize, available: CGSize) -> CGSize

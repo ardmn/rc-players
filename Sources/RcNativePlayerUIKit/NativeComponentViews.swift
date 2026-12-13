@@ -1,7 +1,7 @@
 #if canImport(UIKit)
   import CoreText
   #if canImport(RcNativePlayerCore)
-    import RcNativePlayerCore
+    @_spi(RemoteComposeController) import RcNativePlayerCore
   #endif
   #if canImport(RcPlayerAppleFonts)
     import RcPlayerAppleFonts
@@ -113,7 +113,12 @@
             node.padding.left, node.padding.top, node.padding.right, node.padding.bottom,
             node.spacing,
           ]
-          .map(Double.init), componentID: node.componentID, field: "layout", limits: limits)
+          .map(Double.init) + node.modifierChain.edges.map(Double.init)
+            + node.modifierChain.clips.flatMap { $0.cornerRadii.map(Double.init) },
+          componentID: node.componentID, field: NativeFrameBudget.layoutField, limits: limits)
+        try budget.validateBackingOutsets(of: node, limits: limits)
+        let childDepth = try budget.recordDecorationLayers(
+          node.decorationPlacement, depth: depth, limits: limits)
         if let text = node.text {
           try budget.recordCommand(pathElementCount: 0, strings: [text.value], limits: limits)
           try budget.validateFinite(
@@ -144,7 +149,7 @@
           try budget.recordStrings(
             [Optional(custom.config)] + custom.properties.map(\.textValue), limits: limits)
         }
-        pending.append(contentsOf: node.children.map { ($0, depth + 1) })
+        pending.append(contentsOf: node.children.map { ($0, childDepth) })
       }
       executionBudget = budget
       boundComponents = swiftSnapshot.boundComponents
@@ -269,10 +274,9 @@
     let maximumWidth: CGFloat?
     let maximumHeight: CGFloat?
     let padding: UIEdgeInsets
-    let cornerRadius: CGFloat
-    let clipsToBounds: Bool
     let graphicsLayer: NativeSwiftGraphicsLayerSnapshot?
     let backgroundColor: UIColor?
+    let modifierChain: NativeSwiftModifierChainGeometry
     let horizontalPositioning: Int
     let verticalPositioning: Int
     let spacing: CGFloat
@@ -343,10 +347,9 @@
       padding = UIEdgeInsets(
         top: CGFloat(snapshot.padding.top), left: CGFloat(snapshot.padding.left),
         bottom: CGFloat(snapshot.padding.bottom), right: CGFloat(snapshot.padding.right))
-      cornerRadius = CGFloat(snapshot.cornerRadius)
-      clipsToBounds = snapshot.clipsToBounds
       graphicsLayer = snapshot.graphicsLayer
       backgroundColor = snapshot.backgroundARGB.map(UIColor.init(remoteComposeARGB:))
+      modifierChain = snapshot.modifierChain
       horizontalPositioning = snapshot.horizontalPositioning
       verticalPositioning = snapshot.verticalPositioning
       spacing = CGFloat(snapshot.spacing)
@@ -670,6 +673,7 @@
         fontNames: resources.fontNames,
         offscreenTargets: offscreenTargets,
         customComponents: customComponents,
+        maximumCanvasDimension: CGFloat(document.limits.maximumCanvasDimension),
         onGesture: onGesture,
         onCustomReturn: onCustomReturn)
       componentView.fontCompatibility = fontCompatibility
@@ -699,7 +703,8 @@
     ) -> Bool {
       guard
         self.customComponents === customComponents,
-        customComponentsRevision == customComponents.revision
+        customComponentsRevision == customComponents.revision,
+        self.document.limits.maximumCanvasDimension == document.limits.maximumCanvasDimension
       else { return false }
       guard
         componentView.canUpdate(
@@ -932,10 +937,14 @@
   {
     private var node: NativeNode
     private var canvasView: NativeCanvasView?
+    private let maximumCanvasDimension: CGFloat
     private var textLabels: [NativeTextLabel]
     private var imageViews: [NativeImageView]
     private var customView: NativeCustomComponentView?
     private var componentChildren: [NativeComponentView]
+    /// The view holding the content when a clip follows the background, so the clip masks the
+    /// content without cutting the background; nil otherwise, adding no view.
+    private let contentContainer: UIView?
     private var semanticElement: NativeSemanticElement?
     /// The document's offscreen targets and resources, for the canvases this view adds while a
     /// child plays a custom visibility animation.
@@ -965,6 +974,7 @@
       didSet {
         guard documentScale != oldValue else { return }
         invalidatePreferredSizes()
+        rebuildDecorations()
         canvasView?.documentScale = documentScale
         componentChildren.forEach { $0.documentScale = documentScale }
         setNeedsLayout()
@@ -974,6 +984,7 @@
       didSet {
         guard layoutDensityScale != oldValue else { return }
         invalidatePreferredSizes()
+        rebuildDecorations()
         componentChildren.forEach { $0.layoutDensityScale = layoutDensityScale }
         setNeedsLayout()
       }
@@ -1003,10 +1014,13 @@
       fontNames: [Int: String],
       offscreenTargets: NativeOffscreenTargets,
       customComponents: RemoteComposeNativeCustomComponentRegistry,
+      maximumCanvasDimension: CGFloat = CGFloat(
+        RemoteComposeNativeExecutionLimits.Defaults.maximumCanvasDimension),
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void
     ) {
       self.node = node
+      self.maximumCanvasDimension = maximumCanvasDimension
       self.onGesture = onGesture
       self.offscreenTargets = offscreenTargets
       self.images = images
@@ -1052,28 +1066,27 @@
         NativeComponentView(
           node: $0, images: images, fontNames: fontNames,
           offscreenTargets: offscreenTargets,
-          customComponents: customComponents, onGesture: onGesture,
+          customComponents: customComponents, maximumCanvasDimension: maximumCanvasDimension,
+          onGesture: onGesture,
           onCustomReturn: onCustomReturn)
       }
+      contentContainer = node.modifierChain.keepsContentInMaskedView ? UIView() : nil
       super.init(frame: .zero)
       semanticElement = makeSemanticElement()
       isOpaque = false
-      backgroundColor = node.backgroundColor ?? .clear
       isHidden = node.visibility == NativeSwiftVisibility.gone
       alpha = node.visibility == NativeSwiftVisibility.invisible ? 0 : 1
-      // A scrolled container's children are laid out against their content, which is larger than the
-      // viewport by design, so the viewport has to clip them or the overflow paints outside it.
-      // A marquee's content is laid out wider than its box, as a scroll's is, so both clip.
-      clipsToBounds =
-        node.cornerRadius > 0 || node.clipsToBounds || node.scrollDirection != nil
-        || node.layout.marquee
+      rebuildDecorations()
+      decorations?.apply(to: layer, content: contentContainer?.layer)
       accessibilityIdentifier = "rc-native-component-\(node.componentID)"
       canvasView?.owner = self
-      if let canvasView { addSubview(canvasView) }
-      textLabels.forEach(addSubview)
-      imageViews.forEach(addSubview)
-      if let customView { addSubview(customView) }
-      componentChildren.forEach(addSubview)
+      let host = contentContainer ?? self
+      if let contentContainer { addSubview(contentContainer) }
+      if let canvasView { host.addSubview(canvasView) }
+      textLabels.forEach(host.addSubview)
+      imageViews.forEach(host.addSubview)
+      if let customView { host.addSubview(customView) }
+      componentChildren.forEach(host.addSubview)
       componentChildren.forEach { $0.layer.zPosition = $0.node.zIndex }
       installGestureRecognizers()
     }
@@ -1179,6 +1192,7 @@
         // Whether the node has an element depends only on its own semantics; the element's kind
         // and label are re-resolved from the displayed views on every update.
         (semanticElement != nil) == (next.semanticDescriptor != nil),
+        (contentContainer != nil) == next.modifierChain.keepsContentInMaskedView,
         componentChildren.count == next.children.count
       else { return false }
       return zip(componentChildren, next.children).allSatisfy { child, childNode in
@@ -1226,12 +1240,10 @@
       // After the children: a merging or unlabeled node resolves its label, role and action from
       // its descendants' views, which now hold the new node.
       configureSemanticElement()
-      backgroundColor = next.backgroundColor ?? .clear
       isHidden = next.visibility == NativeSwiftVisibility.gone
       alpha = next.visibility == NativeSwiftVisibility.invisible ? 0 : 1
-      clipsToBounds =
-        next.cornerRadius > 0 || next.clipsToBounds || next.scrollDirection != nil
-        || next.layout.marquee
+      rebuildDecorations()
+      decorations?.apply(to: layer, content: contentContainer?.layer)
       setNeedsLayout()
     }
 
@@ -1281,12 +1293,9 @@
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
       guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else { return nil }
       let isInside = self.point(inside: point, with: event)
-      if clipsToBounds, !isInside { return nil }
-      if clipsToBounds, layer.cornerRadius > 0,
-        !UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).contains(point)
-      {
-        return nil
-      }
+      // A clip on a mask, not `clipsToBounds`, still keeps touches inside the box; AndroidX
+      // `Component.onTouchDown` tests only the box, never a rounded clip's corners.
+      if clipsToBounds || decorations?.masksContent == true, !isInside { return nil }
 
       // Core Animation zPosition controls painting, while UIView.hitTest normally only observes
       // subview insertion order. Follow the rendered ordering explicitly so overlapping Remote
@@ -1441,10 +1450,17 @@
     override func layoutSubviews() {
       super.layoutSubviews()
       applyGraphicsLayer()
-      layer.cornerRadius = min(
-        node.cornerRadius * layoutUnitScale,
-        max(min(bounds.width, bounds.height) / 2, 0))
-      canvasView?.frame = bounds
+      contentContainer?.frame = bounds
+      decorations?.layout(layer, content: contentContainer?.layer)
+      if let canvasView {
+        let (frame, drawingBounds) = NativeLayoutEngine.canvasDrawingGeometry(
+          in: bounds, content: canvasDrawingContent, maximumDimension: maximumCanvasDimension)
+        canvasView.frame = frame
+        if canvasView.bounds != drawingBounds {
+          canvasView.bounds = drawingBounds
+          canvasView.setNeedsDisplay()
+        }
+      }
       prepareStructuralChildren()
       if isStructural {
         updateStructuralSemanticFrames()
@@ -1510,7 +1526,7 @@
             commands: [], images: images, fontNames: fontNames, offscreenTargets: offscreenTargets)
           overlay.accessibilityIdentifier = "rc-native-visibility-\(child.node.componentID)"
           visibilityOverlays[key] = overlay
-          insertSubview(overlay, aboveSubview: child)
+          (contentContainer ?? self).insertSubview(overlay, aboveSubview: child)
         }
         overlay.frame = bounds
         overlay.documentScale = documentScale
@@ -1553,10 +1569,26 @@
       }
     }
 
+    /// The component view this one is laid out in, past its content container.
+    private var parentComponent: NativeComponentView? {
+      let holder = superview as? NativeComponentView ?? superview?.superview as? NativeComponentView
+      return holder === superview || holder?.contentContainer === superview ? holder : nil
+    }
+
+    /// Canvas commands follow the padding translation, with the surrounding modifier's clip.
+    private var canvasDrawingContent: CGRect {
+      var view = self
+      while view.node.kind != .canvas {
+        guard view.isStructural, let parent = view.parentComponent else { return bounds }
+        view = parent
+      }
+      return view.layoutEngine.contentRect(of: view.layoutNode, in: view.bounds)
+    }
+
     /// The topmost component view of this document.
     var rootComponentView: NativeComponentView {
       var root = self
-      while let parent = root.superview as? NativeComponentView { root = parent }
+      while let parent = root.parentComponent { root = parent }
       return root
     }
 
@@ -1772,6 +1804,19 @@
 
     private var flattenedLayoutItems: [NativeComponentView] {
       NativeLayoutEngine.flattenedLayoutItems(of: self)
+    }
+
+    /// The node's background and clips at the layout scale, rebuilt with the node or the scale.
+    private var decorations: NativeModifierDecorations?
+
+    /// Rebuilds `decorations`; a scroll's or marquee's content is larger than its box by design,
+    /// so the box clips it.
+    private func rebuildDecorations() {
+      decorations = NativeModifierDecorations(
+        background: node.backgroundColor?.cgColor,
+        clipsContentToBox: node.scrollDirection != nil || node.layout.marquee,
+        chain: node.modifierChain, insetScale: layoutUnitScale,
+        maximumCanvasDimension: maximumCanvasDimension)
     }
 
     private var layoutUnitScale: CGFloat {

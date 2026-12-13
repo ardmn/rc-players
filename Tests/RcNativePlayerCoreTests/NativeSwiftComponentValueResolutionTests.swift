@@ -206,24 +206,3 @@ import Testing
     #expect(state.stateIndex == 1, "\(String(describing: state.stateIndex))")
   }
 }
-
-extension Writer {
-  /// A row with no layout animation at the top start, no spacing between its children.
-  fileprivate func row(componentID: Int, _ body: (Writer) -> Void) {
-    let spacing: Float = 0
-    container(body) {
-      $0.u8(NativeSwiftWireOpcode.layoutRow).int(componentID)
-        .int(ResolutionTestDocument.noLayoutAnimation)
-        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(spacing)
-    }
-  }
-
-  /// A state layout at the top start showing the child that `[indexID]` names.
-  fileprivate func stateLayout(componentID: Int, indexID: Int, _ body: (Writer) -> Void) {
-    container(body) {
-      $0.u8(NativeSwiftWireOpcode.layoutState).int(componentID)
-        .int(ResolutionTestDocument.noLayoutAnimation)
-        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).int(indexID)
-    }
-  }
-}

@@ -153,6 +153,23 @@ import Testing
     expectFrame(tree, 3, CGRect(x: 10, y: 28, width: 10, height: 10))
   }
 
+  /// AndroidX `computeModifierDefinedWidth`: a padding before the size adds outside it, at the
+  /// padding's own scale.
+  @Test func anOuterPaddingWidensAnExactSizeAtTheLayoutUnitScale() {
+    let outer = NativeLayoutInsets(top: 3, left: 5, bottom: 1, right: 2)
+    let padded = fixed(2, width: 10, height: 10) {
+      $0.padding = outer
+      $0.outerPadding = outer
+    }
+    let root = item(.row, id: 1, children: [padded, fixed(3, width: 10, height: 10)])
+    let engine = NativeLayoutEngine(context: NativeLayoutContext(layoutUnitScale: 2))
+
+    let tree = engine.frameTree(root: root, size: CGSize(width: 100, height: 100))
+
+    expectFrame(tree, 2, CGRect(x: 0, y: 0, width: 10 + 2 * (5 + 2), height: 10 + 2 * (3 + 1)))
+    expectFrame(tree, 3, CGRect(x: 24, y: 0, width: 10, height: 10))
+  }
+
   // MARK: - Scroll measurement
 
   /// The default scrolled column: two short rows, then a tall last row, in a shorter viewport.
