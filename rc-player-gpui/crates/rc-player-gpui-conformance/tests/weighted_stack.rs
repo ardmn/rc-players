@@ -467,6 +467,28 @@ fn flow_omits_a_line_that_cannot_fit_its_height() {
 }
 
 #[test]
+fn flow_hides_its_children_when_a_limit_is_nonpositive() {
+    const WIDTH: u32 = 100;
+    const HEIGHT: u32 = 120;
+    const FIRST_ROW: u32 = 9;
+    for fixture in [
+        "flow-zero-items",
+        "flow-zero-lines",
+        "flow-negative-line-limit",
+    ] {
+        let pixels = render_at_size(fixture, WIDTH, HEIGHT);
+        // AndroidX keeps the Flow's own green background in the absence of layout children.
+        assert_flow_span(&pixels, FIRST_ROW, GREEN, 0..WIDTH, fixture);
+        assert!(
+            pixels
+                .pixels()
+                .all(|pixel| ![RED, YELLOW, BLUE].contains(&pixel.0)),
+            "{fixture} drew an overflow child"
+        );
+    }
+}
+
+#[test]
 fn flow_counts_only_inner_padding_against_the_height_limit() {
     for (fixture, blue) in [
         ("flow-top-padding-before-height", 0..50),

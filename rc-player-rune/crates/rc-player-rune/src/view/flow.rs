@@ -6,10 +6,10 @@ use super::{ViewLayout, apply_col_alignment, apply_row_alignment, grow_by_weight
 use crate::state::RcPlayerState;
 
 pub(super) fn flow_limit(wire_limit: i32) -> usize {
-    if (1..i32::MAX).contains(&wire_limit) {
-        wire_limit as usize
-    } else {
+    if wire_limit == i32::MAX {
         usize::MAX
+    } else {
+        wire_limit.max(0) as usize
     }
 }
 
@@ -218,6 +218,9 @@ impl FlowLayout {
         (parent_width, parent_height): (f32, f32),
     ) -> El {
         let player = layout.player;
+        if self.max_items == 0 || self.max_lines == 0 {
+            return col();
+        }
         let exact_height = flow_dimension(player, node, false, None);
         if self.max_items == usize::MAX && self.max_lines == usize::MAX && exact_height.is_none() {
             return render_flex_flow(player, children, self.gap, self.horizontal, self.vertical);

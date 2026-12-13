@@ -1253,6 +1253,16 @@ struct RcFlowElement {
     children: Vec<RcFlowChild>,
 }
 
+impl RcFlowElement {
+    fn candidate_count(&self) -> usize {
+        if self.max_items == 0 || self.max_lines == 0 {
+            0
+        } else {
+            self.children.len()
+        }
+    }
+}
+
 impl Element for RcFlowElement {
     type RequestLayoutState = ();
     type PrepaintState = usize;
@@ -1279,9 +1289,11 @@ impl Element for RcFlowElement {
             let mut row_w = px(0.0);
             let mut row_h = px(0.0);
             let avail = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+            let candidates = self.candidate_count();
             for (index, child) in self
                 .children
                 .iter_mut()
+                .take(candidates)
                 .filter(|child| !child.gone)
                 .enumerate()
             {
@@ -1329,9 +1341,10 @@ impl Element for RcFlowElement {
             bg.layout_as_root(box_avail, window, cx);
             bg.prepaint_at(bounds.origin, window, cx);
         }
+        let candidates = self.candidate_count();
         let list = &mut self.children;
-        let mut sizes = Vec::with_capacity(list.len());
-        for child in list.iter_mut() {
+        let mut sizes = Vec::with_capacity(candidates);
+        for child in list.iter_mut().take(candidates) {
             let s = child.element.layout_as_root(
                 Size {
                     width: AvailableSpace::MaxContent,
@@ -2428,16 +2441,8 @@ fn render_node(
                 h_pos: *h_pos,
                 v_pos: *v_pos,
                 gap,
-                max_items: if *max_items_per_row > 0 {
-                    *max_items_per_row as usize
-                } else {
-                    usize::MAX
-                },
-                max_lines: if *max_lines > 0 {
-                    *max_lines as usize
-                } else {
-                    usize::MAX
-                },
+                max_items: (*max_items_per_row).max(0) as usize,
+                max_lines: (*max_lines).max(0) as usize,
                 bg_overlay,
                 children: rendered_children,
             }

@@ -466,6 +466,22 @@ fn an_intrinsic_flow_measures_the_visible_rows_of_a_nested_flow() {
 }
 
 #[test]
+fn flow_hides_its_children_when_a_limit_is_nonpositive() {
+    let viewport = (100.0, 120.0);
+    for fixture in [
+        "flow-zero-items",
+        "flow-zero-lines",
+        "flow-negative-line-limit",
+    ] {
+        let runtime = lay_out_at_size(fixture, viewport);
+        assert!(runtime.find("rc-3-r0.0.0").is_some(), "{fixture} Flow");
+        for child in 0..3 {
+            assert_eq!(child_rect(&runtime, child), None, "{fixture} child {child}");
+        }
+    }
+}
+
+#[test]
 fn weighted_flow_start_keeps_the_authored_gap() {
     assert_weighted_flow_spacing("flow-weight-space-start", 58.0, 126.0, 192.0);
 }

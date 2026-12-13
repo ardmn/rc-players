@@ -91,6 +91,7 @@ The Row and Column use start alignment. Flow uses the experimental profile.
 | `flow-intrinsic-overflow-height` | Wrapping 18-unit boxes in a Flow of height 25 with at most two items per row | only the first two boxes are visible |
 | `flow-intrinsic-nested` | A wrapping Flow with two retained 25-unit boxes followed by a 50-unit green box in the outer Flow | the green box fits at x=50, and the inner Flow's third box is hidden |
 | `flow-intrinsic-text` | A short, wrapping label followed by a 60-unit blue box in a single 100-unit line | the box fits. Replacing the label with a wider one moves the box beyond the line limit |
+| `flow-zero-items`, `flow-zero-lines`, `flow-negative-line-limit` | An author sets a nonpositive line or item limit | only the Flow's own green background remains |
 
 `compare/<case>.png` shows, left to right: AndroidX View, Rune and GPUI at the earlier PR head
 (`9b100006`), Rune and GPUI on `main`, and Rune and GPUI with this change.
