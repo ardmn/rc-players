@@ -1,8 +1,8 @@
 use rc_player_core::model::{RcModifier, RcNode, RcNodeKind};
 use rc_player_core::wire::{FloatWord, dim_type, positioning};
-use rune::{El, col, row};
+use rune::{El, Env, Runtime, col, el, row};
 
-use super::{apply_col_alignment, apply_row_alignment, grow_by_weight, weighted_slot};
+use super::{ViewLayout, apply_col_alignment, apply_row_alignment, grow_by_weight, weighted_slot};
 use crate::state::RcPlayerState;
 
 pub(super) fn flow_limit(wire_limit: i32) -> usize {
@@ -14,32 +14,35 @@ pub(super) fn flow_limit(wire_limit: i32) -> usize {
 }
 
 /// The outer measured size and the space its contents receive, when the wire gives an exact size.
-pub(super) struct FlowDimension {
-    pub(super) outer: f32,
-    pub(super) inner: f32,
+struct FlowDimension {
+    outer: f32,
+    inner: f32,
 }
 
-pub(super) fn exact_flow_dimension(
+fn flow_dimension(
     player: &RcPlayerState,
     node: &RcNode,
     horizontal: bool,
+    available: Option<f32>,
 ) -> Option<FlowDimension> {
     let scale = player.unit_scale();
-    let mut size = None;
+    let mut exact_size = None;
+    let mut has_dimension = false;
     let (mut outer_padding, mut inner_padding) = (0.0, 0.0);
     let mut min = 0.0f32;
     let mut max = f32::INFINITY;
     for modifier in &node.modifiers {
         match modifier {
             RcModifier::Width { dim_type, value } | RcModifier::Height { dim_type, value }
-                if size.is_none() && matches!(modifier, RcModifier::Width { .. }) == horizontal =>
+                if !has_dimension && matches!(modifier, RcModifier::Width { .. }) == horizontal =>
             {
                 let authored_size = player.store.resolve_word_finite(*value);
-                size = Some(match *dim_type {
-                    dim_type::EXACT => (authored_size * scale).max(0.0),
-                    dim_type::EXACT_DP => authored_size.max(0.0),
-                    _ => return None,
-                });
+                has_dimension = true;
+                exact_size = match *dim_type {
+                    dim_type::EXACT => Some((authored_size * scale).max(0.0)),
+                    dim_type::EXACT_DP => Some(authored_size.max(0.0)),
+                    _ => None,
+                };
             }
             RcModifier::Padding {
                 left,
@@ -55,7 +58,7 @@ pub(super) fn exact_flow_dimension(
                 let padding = (player.store.resolve_word_finite(*first).max(0.0)
                     + player.store.resolve_word_finite(*last).max(0.0))
                     * scale;
-                if size.is_some() {
+                if has_dimension {
                     inner_padding += padding;
                 } else {
                     outer_padding += padding;
@@ -75,7 +78,10 @@ pub(super) fn exact_flow_dimension(
             }
         }
     }
-    let size = size?.max(min).min(max);
+    let size = exact_size
+        .or_else(|| available.map(|limit| limit - outer_padding))?
+        .max(min)
+        .min(max);
     Some(FlowDimension {
         outer: size + outer_padding,
         inner: (size - inner_padding).max(0.0),
@@ -101,7 +107,7 @@ fn flow_constraints(modifier: &RcModifier, horizontal: bool) -> Option<(FloatWor
 }
 
 /// Empty weighted boxes contribute their minimum until the line gets its free space.
-pub(super) fn flow_item_width(player: &RcPlayerState, node: &RcNode) -> Option<f32> {
+fn flow_item_width(player: &RcPlayerState, node: &RcNode) -> Option<f32> {
     if node.weight(true).is_some() {
         if !matches!(node.kind, RcNodeKind::Box { .. })
             || node.stack_children().next().is_some()
@@ -118,12 +124,84 @@ pub(super) fn flow_item_width(player: &RcPlayerState, node: &RcNode) -> Option<f
             (player.store.resolve_word_finite(min) * player.unit_scale()).max(0.0)
         }));
     }
-    exact_flow_dimension(player, node, true).map(|size| size.outer)
+    flow_dimension(player, node, true, None).map(|size| size.outer)
 }
 
-pub(super) struct FlowLines {
-    pub(super) max_width: f32,
-    pub(super) height_limit: Option<(f32, Vec<f32>)>,
+/// Uses Rune's own layout for the children with dimensions that the wire does not settle.
+/// The detached tree never mounts in the live player and cannot take input.
+#[derive(Default)]
+pub(super) struct FlowMeasurement {
+    runtime: Option<Box<Runtime<El>>>,
+}
+
+impl FlowMeasurement {
+    fn resolve(
+        &mut self,
+        children: &[(&RcNode, El)],
+        available: (f32, f32),
+        sizes: &mut [[Option<f32>; 2]],
+    ) {
+        let mut root = el()
+            .size(available.0, available.1)
+            .inert()
+            .opacity(0.0)
+            .instant_changes();
+        let mut needs_measurement = false;
+        for (index, ((_, view), size)) in children.iter().zip(sizes.iter()).enumerate() {
+            if size.iter().all(Option::is_some) {
+                continue;
+            }
+            needs_measurement = true;
+            let child = view
+                .clone()
+                .key(format!("rc-flow-measure-{index}"))
+                .shrink();
+            root = root.child(
+                row()
+                    .absolute(0.0, 0.0)
+                    .size(available.0, available.1)
+                    .items_start()
+                    .child(child),
+            );
+        }
+        if !needs_measurement {
+            return;
+        }
+
+        let viewport = (available.0.max(1.0), available.1.max(1.0));
+        let runtime = self.runtime.get_or_insert_with(|| {
+            Box::new(Runtime::new(
+                el(),
+                |root, _| root.clone(),
+                viewport,
+                Env::new(false, 1.0),
+            ))
+        });
+        runtime.state = root;
+        runtime.set_viewport(viewport, 1.0);
+        runtime.invalidate();
+        runtime.frame(0.0);
+        for element in runtime
+            .elements()
+            .into_iter()
+            .filter(|element| !element.exiting)
+        {
+            if let Some(size) = element
+                .key
+                .as_deref()
+                .and_then(|key| key.strip_prefix("rc-flow-measure-"))
+                .and_then(|index| index.parse::<usize>().ok())
+                .and_then(|index| sizes.get_mut(index))
+            {
+                let [_, _, width, height] = element.target;
+                size[0].get_or_insert(width);
+                size[1].get_or_insert(height);
+            }
+        }
+    }
+}
+
+pub(super) struct FlowLayout {
     pub(super) max_items: usize,
     pub(super) max_lines: usize,
     pub(super) gap: f32,
@@ -131,44 +209,91 @@ pub(super) struct FlowLines {
     pub(super) vertical: i32,
 }
 
-impl FlowLines {
+impl FlowLayout {
     pub(super) fn render(
+        self,
+        layout: &mut ViewLayout<'_>,
+        node: &RcNode,
+        children: Vec<(&RcNode, El)>,
+        (parent_width, parent_height): (f32, f32),
+    ) -> El {
+        let player = layout.player;
+        let exact_height = flow_dimension(player, node, false, None);
+        if self.max_items == usize::MAX && self.max_lines == usize::MAX && exact_height.is_none() {
+            return render_flex_flow(player, children, self.gap, self.horizontal, self.vertical);
+        }
+
+        let max_width = flow_dimension(player, node, true, Some(parent_width))
+            .map_or(parent_width, |size| size.inner);
+        let max_height = exact_height.map_or(f32::INFINITY, |size| size.inner);
+        let mut sizes: Vec<_> = children
+            .iter()
+            .map(|(child, _)| {
+                let width = if self.max_items == 1 {
+                    Some(0.0)
+                } else {
+                    flow_item_width(player, child)
+                };
+                let height = if max_height.is_finite() {
+                    flow_dimension(player, child, false, None).map(|size| size.outer)
+                } else {
+                    Some(0.0)
+                };
+                [width, height]
+            })
+            .collect();
+        layout.flow.resolve(
+            &children,
+            (max_width, max_height.min(parent_height)),
+            &mut sizes,
+        );
+        let dimensions = sizes
+            .into_iter()
+            .map(|[width, height]| Some([width?, height?]))
+            .collect::<Option<Vec<_>>>();
+        match dimensions {
+            Some(dimensions) => {
+                self.render_lines(player, children, (max_width, max_height), &dimensions)
+            }
+            None => render_flex_flow(player, children, self.gap, self.horizontal, self.vertical),
+        }
+    }
+
+    fn render_lines(
         self,
         player: &RcPlayerState,
         children: Vec<(&RcNode, El)>,
-        widths: &[f32],
+        (max_width, max_height): (f32, f32),
+        sizes: &[[f32; 2]],
     ) -> El {
         let Self {
-            max_width,
-            height_limit,
             max_items,
             max_lines,
             gap,
             horizontal,
             vertical,
         } = self;
-        let mut container = apply_col_alignment(col(), positioning::START, vertical);
+        // A line limit hides overflow in the frame that changed the measure.
+        let mut container =
+            apply_col_alignment(col().instant_changes(), positioning::START, vertical);
         let mut children = children.into_iter();
-        let (max_height, heights) = height_limit.unwrap_or((f32::INFINITY, Vec::new()));
-        let height_at = |index| heights.get(index).copied().unwrap_or(0.0);
         let mut previous_height = 0.0;
         let mut first = 0;
         for _ in 0..max_lines {
-            let Some(&first_width) = widths.get(first) else {
+            let Some(&[first_width, mut row_height]) = sizes.get(first) else {
                 break;
             };
-            let mut row_height = height_at(first);
             if previous_height + row_height > max_height {
                 break;
             }
             let mut used = first_width;
             let mut end = first + 1;
-            while let Some(&width) = widths.get(end) {
+            while let Some(&[width, height]) = sizes.get(end) {
                 if end - first == max_items || used + gap + width > max_width {
                     break;
                 }
                 used += gap + width;
-                row_height = row_height.max(height_at(end));
+                row_height = row_height.max(height);
                 end += 1;
             }
             let line: Vec<_> = children.by_ref().take(end - first).collect();

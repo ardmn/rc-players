@@ -86,7 +86,11 @@ The Row and Column use start alignment. Flow uses the experimental profile.
 | `flow-leading-padding`, `flow-trailing-padding` | The 100-unit Flow puts 13 units of padding before or after its width | yellow starts at (63,0) with outer padding and at (13,18) with inner padding |
 | `flow-height-cap` | Two 18-unit lines, 25 units of height and an authored limit of five lines | only red and yellow on line one are visible |
 | `flow-top-padding-before-height`, `flow-top-padding-after-height` | A 36-unit Flow with two 18-unit lines and 7 units of padding before or after its height | with outer padding blue starts at y=25, with inner padding the second line is gone |
-| `flow-intrinsic-line-cap` | Three wrapping boxes, at most two items per row and a one-line limit | red and yellow occupy the first line, blue is hidden. GPUI agrees. Rune's intrinsic layout still draws all three, tracked by the ignored `an_intrinsic_flow_respects_the_item_and_line_limits` test |
+| `flow-intrinsic-line-cap` | Three wrapping boxes, at most two items per row and a one-line limit | red and yellow occupy the first line, blue is hidden |
+| `flow-intrinsic-overflow-width` | A 100-unit fill-width Flow with wrapping 60- and 50-unit boxes and a one-line limit | only the first box fits |
+| `flow-intrinsic-overflow-height` | Wrapping 18-unit boxes in a Flow of height 25 with at most two items per row | only the first two boxes are visible |
+| `flow-intrinsic-nested` | A wrapping Flow with two retained 25-unit boxes followed by a 50-unit green box in the outer Flow | the green box fits at x=50, and the inner Flow's third box is hidden |
+| `flow-intrinsic-text` | A short, wrapping label followed by a 60-unit blue box in a single 100-unit line | the box fits. Replacing the label with a wider one moves the box beyond the line limit |
 
 `compare/<case>.png` shows, left to right: AndroidX View, Rune and GPUI at the earlier PR head
 (`9b100006`), Rune and GPUI on `main`, and Rune and GPUI with this change.

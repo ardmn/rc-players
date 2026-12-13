@@ -399,7 +399,6 @@ fn flow_counts_only_inner_padding_against_the_height_limit() {
 }
 
 #[test]
-#[ignore = "Rune's intrinsic Flow layout does not enforce the authored item and line limits"]
 fn an_intrinsic_flow_respects_the_item_and_line_limits() {
     // AndroidX 1d133428c1c7 sizes the three wrapping boxes to their 20-point children.
     // With at most two boxes per row and one row, only the first two are laid out.
@@ -407,6 +406,63 @@ fn an_intrinsic_flow_respects_the_item_and_line_limits() {
     assert_eq!(child_rect(&runtime, 0), Some([0.0, 0.0, 20.0, 18.0]));
     assert_eq!(child_rect(&runtime, 1), Some([20.0, 0.0, 20.0, 18.0]));
     assert_eq!(child_rect(&runtime, 2), None);
+}
+
+#[test]
+fn an_intrinsic_flow_wraps_by_width_before_the_item_limit() {
+    // The 60- and 50-point boxes do not fit together in the 100-point fill-width Flow.
+    let viewport = (100.0, 120.0);
+    let runtime = lay_out_at_size("flow-intrinsic-overflow-width", viewport);
+    assert_eq!(child_rect(&runtime, 0), Some([0.0, 0.0, 60.0, 18.0]));
+    assert_eq!(child_rect(&runtime, 1), None);
+    assert_eq!(child_rect(&runtime, 2), None);
+}
+
+#[test]
+fn an_intrinsic_flow_omits_a_row_that_would_overflow_the_height() {
+    // The 25-point Flow fits just one 18-point row, even though it allows five rows.
+    let viewport = (100.0, 120.0);
+    let runtime = lay_out_at_size("flow-intrinsic-overflow-height", viewport);
+    assert_eq!(child_rect(&runtime, 0), Some([0.0, 0.0, 50.0, 18.0]));
+    assert_eq!(child_rect(&runtime, 1), Some([50.0, 0.0, 50.0, 18.0]));
+    assert_eq!(child_rect(&runtime, 2), None);
+}
+
+#[test]
+fn an_intrinsic_flow_remeasures_text_when_its_value_changes() {
+    const TEXT_ID: i32 = 401;
+    let viewport = (100.0, 120.0);
+    let mut runtime = lay_out_at_size("flow-intrinsic-text", viewport);
+    let short_text_marker = child_rect(&runtime, 1).expect("marker fits after the short text");
+
+    runtime.update(|state, _| state.set_text_override(TEXT_ID, "WWWWWWWW"));
+    runtime.frame(0.0);
+    assert!(
+        runtime
+            .elements()
+            .iter()
+            .any(|element| element.text.as_deref() == Some("WWWWWWWW")),
+        "the document rendered the override"
+    );
+    assert_eq!(
+        child_rect(&runtime, 1),
+        None,
+        "marker would need a second row"
+    );
+
+    runtime.update(|state, _| state.set_text_override(TEXT_ID, "I"));
+    runtime.frame(0.0);
+    assert_eq!(child_rect(&runtime, 1), Some(short_text_marker));
+}
+
+#[test]
+fn an_intrinsic_flow_measures_the_visible_rows_of_a_nested_flow() {
+    // Only two of the 25-point boxes fit the inner Flow's limit. Its measured width is 50,
+    // so the following 50-point green marker still fits the outer Flow's single row.
+    let viewport = (100.0, 120.0);
+    let runtime = lay_out_at_size("flow-intrinsic-nested", viewport);
+    assert_eq!(child_rect(&runtime, 0), Some([0.0, 0.0, 50.0, 18.0]));
+    assert_eq!(child_rect(&runtime, 1), Some([50.0, 0.0, 50.0, 18.0]));
 }
 
 #[test]

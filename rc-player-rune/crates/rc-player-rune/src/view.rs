@@ -11,7 +11,7 @@ use rune::{Align, Color, Cx, El, ScrollSpec, SurfaceFit, col, el, row, text};
 
 mod flow;
 
-use flow::{FlowLines, exact_flow_dimension, flow_item_width, flow_limit, render_flex_flow};
+use flow::{FlowLayout, FlowMeasurement, flow_limit};
 
 use crate::canvas::render_canvas_commands;
 use crate::state::{RcPlayerState, RcVisibility, argb_to_color, rgba_floats_to_color};
@@ -52,7 +52,11 @@ pub fn render_rc_player<S: HasRcPlayer>(state: &S) -> El {
         .clip_rounded(0.0);
 
     // Component layout tree root (also hosts top-level draw_commands).
-    if let Some(child) = render_node::<S>(player, &player.doc.root, doc_w, doc_h, "r0") {
+    let mut layout = ViewLayout {
+        player,
+        flow: FlowMeasurement::default(),
+    };
+    if let Some(child) = render_node::<S>(&mut layout, &player.doc.root, doc_w, doc_h, "r0") {
         root = root.child(child);
     }
 
@@ -188,13 +192,19 @@ fn weighted_slot(item: El, horizontal: bool, cross_pos: i32, share: f32) -> El {
     slot.grow(share).self_stretch()
 }
 
+struct ViewLayout<'a> {
+    player: &'a RcPlayerState,
+    flow: FlowMeasurement,
+}
+
 fn render_node<S: HasRcPlayer>(
-    player: &RcPlayerState,
+    layout: &mut ViewLayout<'_>,
     node: &RcNode,
     parent_w: f32,
     parent_h: f32,
     path_key: &str,
 ) -> Option<El> {
+    let player = layout.player;
     if !player.theme.matches_filter(node.theme_filter) {
         return None;
     }
@@ -223,7 +233,7 @@ fn render_node<S: HasRcPlayer>(
             let mut container = el().w_full().h_full();
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
-                    render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
+                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
                     container = container.child(c);
                 }
@@ -231,10 +241,9 @@ fn render_node<S: HasRcPlayer>(
             container
         }
         RcNodeKind::Box { h_pos, v_pos } => render_box::<S>(
-            player,
+            layout,
             &flat_children,
-            *h_pos,
-            *v_pos,
+            (*h_pos, *v_pos),
             est_w,
             est_h,
             path_key,
@@ -255,7 +264,7 @@ fn render_node<S: HasRcPlayer>(
                     continue;
                 }
                 if let Some(c) =
-                    render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
+                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
                     container = container.child(grow_by_weight(
                         player,
@@ -285,7 +294,7 @@ fn render_node<S: HasRcPlayer>(
                     continue;
                 }
                 if let Some(c) =
-                    render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
+                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
                     container = container.child(grow_by_weight(
                         player,
@@ -313,49 +322,18 @@ fn render_node<S: HasRcPlayer>(
                 .enumerate()
                 .filter(|(_, child)| child.is_laid_out_in_stack())
                 .filter_map(|(i, child)| {
-                    render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
+                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.{i}"))
                         .map(|view| (child, view))
                 })
                 .collect();
-            let max_items = flow_limit(*max_items_per_row);
-            let max_lines = flow_limit(*max_lines);
-            let exact_height = exact_flow_dimension(player, node, false);
-            let known_layout = if max_items == 1 {
-                Some((est_w, vec![0.0; children.len()]))
-            } else if max_items < usize::MAX || max_lines < usize::MAX || exact_height.is_some() {
-                exact_flow_dimension(player, node, true).and_then(|width| {
-                    children
-                        .iter()
-                        .map(|(child, _)| flow_item_width(player, child))
-                        .collect::<Option<Vec<_>>>()
-                        .map(|widths| (width.inner, widths))
-                })
-            } else {
-                None
-            };
-            if let Some((max_width, widths)) = known_layout {
-                let height_limit = exact_height.and_then(|height| {
-                    children
-                        .iter()
-                        .map(|(child, _)| {
-                            exact_flow_dimension(player, child, false).map(|size| size.outer)
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .map(|heights| (height.inner, heights))
-                });
-                FlowLines {
-                    max_width,
-                    height_limit,
-                    max_items,
-                    max_lines,
-                    gap,
-                    horizontal: *h_pos,
-                    vertical: *v_pos,
-                }
-                .render(player, children, &widths)
-            } else {
-                render_flex_flow(player, children, gap, *h_pos, *v_pos)
+            FlowLayout {
+                max_items: flow_limit(*max_items_per_row),
+                max_lines: flow_limit(*max_lines),
+                gap,
+                horizontal: *h_pos,
+                vertical: *v_pos,
             }
+            .render(layout, node, children, (parent_w, parent_h))
         }
         RcNodeKind::State {
             h_pos,
@@ -373,7 +351,7 @@ fn render_node<S: HasRcPlayer>(
             container = apply_box_alignment(container, *h_pos, *v_pos);
             if let Some(child) = flat_children.get(idx).or_else(|| flat_children.first())
                 && let Some(c) =
-                    render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.s{idx}"))
+                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.s{idx}"))
             {
                 container = container.child(c);
             }
@@ -384,7 +362,7 @@ fn render_node<S: HasRcPlayer>(
             container = apply_box_alignment(container, *h_pos, *v_pos);
             if let Some(child) = flat_children.first()
                 && let Some(c) =
-                    render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.f0"))
+                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.f0"))
             {
                 container = container.child(c);
             }
@@ -394,7 +372,7 @@ fn render_node<S: HasRcPlayer>(
             let mut child_els = Vec::new();
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
-                    render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
+                    render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
                     child_els.push(c);
                 }
@@ -458,17 +436,16 @@ fn render_node<S: HasRcPlayer>(
 }
 
 fn render_box<S: HasRcPlayer>(
-    player: &RcPlayerState,
+    layout: &mut ViewLayout<'_>,
     children: &[&RcNode],
-    h_pos: i32,
-    v_pos: i32,
+    (h_pos, v_pos): (i32, i32),
     est_w: f32,
     est_h: f32,
     path_key: &str,
 ) -> El {
     let mut rendered = Vec::new();
     for (i, child) in children.iter().enumerate() {
-        if let Some(c) = render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}")) {
+        if let Some(c) = render_node::<S>(layout, child, est_w, est_h, &format!("{path_key}.{i}")) {
             rendered.push(c);
         }
     }
