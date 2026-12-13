@@ -329,10 +329,16 @@ extension Writer {
 
   /// A data map of one float entry, `key` to `[valueID]`.
   func floatMap(into mapID: Int, key: String, valueID: Int) {
-    let keyBytes = Array(key.utf8)
-    let entryCount = 1
-    u8(NativeSwiftWireOpcode.idMap).int(mapID).int(entryCount).int(keyBytes.count)
-      .raw(Data(keyBytes)).u8(NativeSwiftDataMapType.float).int(valueID)
+    dataMap(into: mapID, entries: [(key, NativeSwiftDataMapType.float, valueID)])
+  }
+
+  /// A data map from each string key to the variable of the given wire type.
+  func dataMap(into mapID: Int, entries: [(key: String, type: Int, valueID: Int)]) {
+    u8(NativeSwiftWireOpcode.idMap).int(mapID).int(entries.count)
+    for entry in entries {
+      let keyBytes = Data(entry.key.utf8)
+      int(keyBytes.count).raw(keyBytes).u8(entry.type).int(entry.valueID)
+    }
   }
 
   /// `DataMapLookup`: the map's entry under the text at `keyTextID`.

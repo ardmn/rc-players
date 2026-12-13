@@ -148,6 +148,67 @@ import Testing
     #expect(session.textInputValue(componentID: textInputID) == "2.0")
   }
 
+  @Test func aDataMapInputKeepsTheEditUntilTheLookupValueChanges() throws {
+    let (mapID, keyID, stringEntryID, numericEntryID) = (30, 31, 32, 33)
+    let stringKey = "name"
+    let numericKey = "price"
+    let keyName = "USER:key"
+    let entryName = "USER:entry"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: keyID, stringKey)
+      document.namedVariable(
+        id: keyID, type: NativeSwiftNamedVariableType.string, name: keyName)
+      document.text(id: stringEntryID, "initial")
+      document.namedVariable(
+        id: stringEntryID, type: NativeSwiftNamedVariableType.string, name: entryName)
+      document.floatConstant(numericEntryID, 2.75)
+      document.dataMap(
+        into: mapID,
+        entries: [
+          (stringKey, NativeSwiftDataMapType.string, stringEntryID),
+          (numericKey, NativeSwiftDataMapType.float, numericEntryID),
+        ])
+      document.dataMapLookup(into: textID, map: mapID, keyTextID: keyID)
+      document.root { root in
+        root.textInput(
+          componentID: textInputID, textID: textID, attributes: Self.editableTextDefaults
+        ) {
+          $0.coreText(textID, componentID: boundLabelID)
+        }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    try #require(session.textInputValue(componentID: textInputID) == "initial")
+
+    _ = try session.editTextInput("edited", componentID: textInputID)
+    try #require(session.textInputValue(componentID: textInputID) == "edited")
+
+    let next = try session.snapshot(timeSeconds: 1)
+
+    #expect(session.textInputValue(componentID: textInputID) == "edited")
+    #expect(next.root.children.first?.children.first?.text?.value == "edited")
+
+    try #require(session.setNamedValue(.text("updated"), for: entryName))
+    let updated = try session.snapshot(timeSeconds: 2)
+
+    #expect(session.textInputValue(componentID: textInputID) == "updated")
+    #expect(updated.root.children.first?.children.first?.text?.value == "updated")
+
+    _ = try session.editTextInput("edited again", componentID: textInputID)
+    try #require(session.setNamedValue(.text(numericKey), for: keyName))
+    let numeric = try session.snapshot(timeSeconds: 3)
+
+    // AndroidX DataMapLookup.apply writes numeric entries to numeric storage.
+    #expect(session.textInputValue(componentID: textInputID) == "edited again")
+    #expect(numeric.root.children.first?.children.first?.text?.value == "edited again")
+
+    try #require(session.setNamedValue(.text(stringKey), for: keyName))
+    let returned = try session.snapshot(timeSeconds: 4)
+
+    #expect(session.textInputValue(componentID: textInputID) == "updated")
+    #expect(returned.root.children.first?.children.first?.text?.value == "updated")
+  }
+
   @Test func aRestoredEditLeavesTheNamedTextUnwritten() throws {
     let session = try openTextInput(namedText: "USER:name")
 
