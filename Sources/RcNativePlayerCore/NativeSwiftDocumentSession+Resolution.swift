@@ -647,8 +647,8 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Returns whether the systems advanced, when `liveState.particleClock` steps them. A caller outside
-  /// a frame marks a change when they did.
+  /// Returns whether the systems advanced, when `liveState.particleClock` steps them. A query steps
+  /// them only at an instant it has just resolved, a change `resolveUnlessResolved` counted.
   @discardableResult
   func advanceParticles(timeSeconds: TimeInterval, byAFrame: Bool) -> Bool {
     guard !document.particleOperations.isEmpty,
