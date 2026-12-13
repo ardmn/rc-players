@@ -1444,7 +1444,16 @@
       applyGraphicsLayer()
       contentContainer?.frame = bounds
       decorations?.layout(layer, content: contentContainer?.layer)
-      canvasView?.frame = bounds
+      if let canvasView {
+        canvasView.frame = bounds
+        let origin = canvasDrawingOrigin
+        let drawingBounds = CGRect(
+          origin: CGPoint(x: -origin.x, y: -origin.y), size: bounds.size)
+        if canvasView.bounds != drawingBounds {
+          canvasView.bounds = drawingBounds
+          canvasView.setNeedsDisplay()
+        }
+      }
       prepareStructuralChildren()
       if isStructural {
         updateStructuralSemanticFrames()
@@ -1557,6 +1566,16 @@
     private var parentComponent: NativeComponentView? {
       let holder = superview as? NativeComponentView ?? superview?.superview as? NativeComponentView
       return holder === superview || holder?.contentContainer === superview ? holder : nil
+    }
+
+    /// Canvas commands follow the padding translation, with the surrounding modifier's clip.
+    private var canvasDrawingOrigin: CGPoint {
+      var view = self
+      while view.node.kind != .canvas {
+        guard view.isStructural, let parent = view.parentComponent else { return .zero }
+        view = parent
+      }
+      return view.layoutEngine.contentRect(of: view.layoutNode, in: view.bounds).origin
     }
 
     /// The topmost component view of this document.

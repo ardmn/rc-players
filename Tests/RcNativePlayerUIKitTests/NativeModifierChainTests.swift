@@ -150,6 +150,32 @@ enum ModifierChainDocument {
     wire.end()
     return wire.data
   }
+
+  /// The AndroidX differential canvas fixture, with its blue rectangle at the local origin.
+  static func clippedCanvas(
+    paddings: [Modifier], wrapsDrawing: Bool, clipFirst: Bool = false
+  ) -> Data {
+    let canvasID = paddedBoxID
+    let canvasSize: Float = 40
+    let rectangleSize: Float = 10
+    let blueARGB = 0xff00_00ff
+    let wire = NativeTestWire()
+    wire.header(width: canvasSide, height: canvasSide)
+    wire.beginRoot()
+    wire.u8(Op.layoutCanvas).int(canvasID).int(NativeTestWire.noAnimationID)
+    let modifiers = clipFirst ? [.clipRect] + paddings : paddings + [.clipRect]
+    for modifier in modifiers + [.width(canvasSize), .height(canvasSize)] {
+      wire.modifier(modifier)
+    }
+    let contentID = canvasID + contentIDOffset
+    wire.u8(Op.layoutContent).int(contentID)
+    if wrapsDrawing { wire.u8(Op.layoutCanvasContent).int(contentID + 1) }
+    wire.u8(Op.paintValues).int(2).int(NativeSwiftPaintCommand.color).int(blueARGB)
+    let left: Float = clipFirst ? -4 : 0
+    wire.u8(Op.drawRect).float(left).float(0).float(left + rectangleSize).float(rectangleSize)
+    wire.end(wrapsDrawing ? 4 : 3)
+    return wire.data
+  }
 }
 
 extension NativeTestWire {
@@ -184,7 +210,7 @@ extension NativeTestWire {
   /// No `widthIn` maximum: the decoder's "none", `nativeSwiftNegativeOneWord`.
   private static let noMaximumWidth = Float(bitPattern: nativeSwiftNegativeOneWord)
 
-  private func modifier(_ modifier: ModifierChainDocument.Modifier) {
+  fileprivate func modifier(_ modifier: ModifierChainDocument.Modifier) {
     switch modifier {
     case .padding(let left, let top, let right, let bottom):
       u8(Op.modifierPadding).float(left).float(top).float(right).float(bottom)
@@ -268,6 +294,19 @@ extension NativeTestWire {
     return zip(channels, color.channels).allSatisfy { channel, wanted in
       wanted == 1 ? channel >= Self.presentChannel : channel <= Self.absentChannel
     }
+  }
+
+  /// Counts every colored pixel and finds its bounds in the document's top-left coordinates.
+  func paintedArea(_ color: ModifierChainDocument.Color) -> (count: Int, bounds: CGRect) {
+    var count = 0
+    var bounds = CGRect.null
+    for y in 0..<side {
+      for x in 0..<side where isPainted(color, x: x, y: y) {
+        count += 1
+        bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
+      }
+    }
+    return (count, bounds)
   }
 
   #if canImport(UIKit)
@@ -418,6 +457,34 @@ extension NativeTestWire {
       ]))
 
     #expect(pixels.isPainted(.red, x: Self.avatarCorner.x, y: Self.avatarCorner.y))
+  }
+
+  /// AndroidX eea249910d72 paints the entire rectangle at the accumulated padding origin.
+  @Test(arguments: [false, true])
+  func aCanvasClipRectKeepsItsOwnDrawingAfterPadding(wrapsDrawing: Bool) throws {
+    let first: Document.Modifier = .padding(left: 5, top: 4)
+    let second: Document.Modifier = .padding(left: 7, top: 8)
+    let cases: [(paddings: [Document.Modifier], origin: CGPoint)] = [
+      ([], .zero), ([first], CGPoint(x: 5, y: 4)), ([first, second], CGPoint(x: 12, y: 12)),
+    ]
+    let rectangleSize = CGSize(width: 10, height: 10)
+    for (paddings, origin) in cases {
+      let pixels = try ModifierChainPixels(
+        Document.clippedCanvas(paddings: paddings, wrapsDrawing: wrapsDrawing))
+      let blue = pixels.paintedArea(.blue)
+      #expect(blue.count == 100, "Padding modifiers: \(paddings.count)")
+      #expect(blue.bounds == CGRect(origin: origin, size: rectangleSize))
+    }
+  }
+
+  @Test(arguments: [false, true])
+  func aClipBeforePaddingKeepsDrawingOutsideTheContentBox(wrapsDrawing: Bool) throws {
+    let pixels = try ModifierChainPixels(
+      Document.clippedCanvas(
+        paddings: [.padding(left: 5, top: 4)], wrapsDrawing: wrapsDrawing, clipFirst: true))
+    let blue = pixels.paintedArea(.blue)
+    #expect(blue.count == 100)
+    #expect(blue.bounds == CGRect(x: 1, y: 4, width: 10, height: 10))
   }
 
   /// AndroidX applies every clip in the chain, so a clip rect inside a rounded clip leaves the

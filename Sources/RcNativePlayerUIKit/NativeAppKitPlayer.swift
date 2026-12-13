@@ -3400,7 +3400,16 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if let layer { decorations?.layout(layer, content: contentContainer?.layer) }
     inputView?.frame = contentRect
     inputView?.refresh()
-    canvas?.frame = bounds
+    if let canvas {
+      canvas.frame = bounds
+      let origin = canvasDrawingOrigin
+      let drawingBounds = CGRect(
+        origin: CGPoint(x: -origin.x, y: -origin.y), size: bounds.size)
+      if canvas.bounds != drawingBounds {
+        canvas.bounds = drawingBounds
+        canvas.needsDisplay = true
+      }
+    }
     imageViews.forEach { $0.frame = bounds }
     prepareStructuralChildren()
     if isStructural { return }
@@ -3583,6 +3592,21 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       top: CGFloat(node.paddingTop), left: CGFloat(node.paddingLeft),
       bottom: CGFloat(node.paddingBottom), right: CGFloat(node.paddingRight))
   }
+  /// Canvas commands follow the padding translation, with the surrounding modifier's clip.
+  private var canvasDrawingOrigin: CGPoint {
+    if node.kind == .canvas { return contentRect.origin }
+    guard isStructural else { return .zero }
+    var parent = superview
+    while let view = parent {
+      if let ancestor = view as? NativeMacComponentView {
+        if ancestor.node.kind == .canvas { return ancestor.contentRect.origin }
+        if !ancestor.isStructural { break }
+      }
+      parent = view.superview
+    }
+    return .zero
+  }
+
   private var contentRect: CGRect {
     CGRect(
       x: insets.left, y: insets.top, width: max(bounds.width - insets.left - insets.right, 0),
