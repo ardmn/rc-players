@@ -37,6 +37,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcCollapsiblePriorityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcCollapsibleRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcColorExpression
+import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionConstraintsModifier
@@ -50,6 +51,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFlowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHeightInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
@@ -88,6 +90,86 @@ import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
 class RcLayoutRenderTest {
+  @Test fun roundingKeepsTheWeightedMinimumInRows() = checkRoundedWeightedMinimum(horizontal = true)
+
+  @Test
+  fun roundingKeepsTheWeightedMinimumInColumns() = checkRoundedWeightedMinimum(horizontal = false)
+
+  private fun checkRoundedWeightedMinimum(horizontal: Boolean) {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val rowWidth = if (horizontal) 10 else 20
+    val rowHeight = if (horizontal) 20 else 10
+    val red = 0xffff0000.toInt()
+    val green = 0xff00ff00.toInt()
+    val blue = 0xff0000ff.toInt()
+    fun weight(value: Float): RcOperation =
+      if (horizontal) RcWidthModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(value))
+      else RcHeightModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(value))
+    val minimum: RcOperation =
+      if (horizontal) RcWidthInModifier(RcFloatWord.literal(5f), RcFloatWord.literal(-1f))
+      else RcHeightInModifier(RcFloatWord.literal(5f), RcFloatWord.literal(-1f))
+    val crossSize = if (horizontal) height(20f) else width(20f)
+    val layout =
+      if (horizontal) RcRowLayout(3, -1, 1, 4, RcFloatWord.literal(0f))
+      else RcColumnLayout(3, -1, 1, 4, RcFloatWord.literal(0f))
+    val document =
+      RcDocument(
+        RcHeader(
+          RcVersion(1, 0, 0),
+          legacyWidth = rowWidth,
+          legacyHeight = rowHeight,
+          modern = false,
+        ),
+        listOf(
+          RcRootLayout(1),
+          RcLayoutContent(2),
+          layout,
+          width(rowWidth.toFloat()),
+          height(rowHeight.toFloat()),
+          RcLayoutContent(4),
+          RcBoxLayout(5, -1, 1, 4),
+          weight(2f),
+          minimum,
+          crossSize,
+          solidBackground(1f, 0f, 0f),
+          end,
+          RcBoxLayout(6, -1, 1, 4),
+          weight(1f),
+          crossSize,
+          solidBackground(0f, 1f, 0f),
+          end,
+          RcBoxLayout(7, -1, 1, 4),
+          weight(1f),
+          crossSize,
+          solidBackground(0f, 0f, 1f),
+          end,
+          end,
+          end,
+          end,
+          end,
+        ),
+      )
+    val scene =
+      ImageComposeScene(width = rowWidth, height = rowHeight, density = Density(1f)) {
+        RcComposePlayer(document)
+      }
+    try {
+      val bitmap = Bitmap().apply { allocN32Pixels(rowWidth, rowHeight) }
+      check(scene.render().readPixels(bitmap))
+      val colors =
+        (0 until 10).map { main ->
+          if (horizontal) bitmap.getColor(main, 10) else bitmap.getColor(10, main)
+        }
+      assertEquals(5, colors.count { it == red })
+      assertEquals(
+        listOf(2, 3),
+        listOf(colors.count { it == green }, colors.count { it == blue }).sorted(),
+      )
+    } finally {
+      scene.close()
+    }
+  }
+
   @Test
   fun rowKeepsItsFixedSpacingWhenTheConstrainedWeightIsGone() {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)

@@ -3151,7 +3151,7 @@ private fun RcMeasuredLinearLayout(
           allocations[index]
             ?: run {
               val adjustment = remainder.coerceIn(-1, 1)
-              val rounded = (shares[position] + adjustment).coerceAtLeast(0)
+              val rounded = (shares[position] + adjustment).coerceAtLeast(minima[index] ?: 0)
               remainder -= rounded - shares[position]
               rounded
             }
