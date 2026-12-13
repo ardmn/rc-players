@@ -37,6 +37,9 @@ extension NativeSwiftDocumentSession {
       case .frame, .probe, .refinement: true
       }
     }
+    /// Whether the live state counts as resolved at the walk's time after it: a refinement, a
+    /// paint of the accepted frame, leaves it as the frame's start had it.
+    var recordsTheResolution: Bool { resolvesAnimatedValues && self != .refinement }
     /// Whether the measured sizes are stored before the walk: a frame of a document whose
     /// animations follow a size walks at the sizes before the layout's first, as AndroidX paints
     /// before it measures; a refinement measures first.
@@ -85,7 +88,7 @@ extension NativeSwiftDocumentSession {
     if kind.storesTheMeasuredSizesFirst(in: document) { storeMeasuredSizes(measuredComponents) }
     let start = liveState.walk
     let effects = try walkFrame(from: start, measuredComponents: measuredComponents, kind: kind)
-    if kind.resolvesAnimatedValues { liveState.recordResolution(at: timeSeconds) }
+    if kind.recordsTheResolution { liveState.recordResolution(at: timeSeconds) }
     return ResolvedFrame(
       start: start, runActionEffects: effects, walkMovedAValue: walkMovedAValue(from: start))
   }
