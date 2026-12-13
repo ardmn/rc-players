@@ -95,14 +95,12 @@ extension NativeSwiftDocumentSession {
 
     /// Records an advance to `timeSeconds`, by a frame or not; returns whether the systems step.
     mutating func recordStep(to timeSeconds: TimeInterval, byAFrame: Bool) -> Bool {
-      guard let lastStep, lastStep.timeSeconds == timeSeconds, !(byAFrame && lastStep.byAFrame)
-      else {
-        lastStep = (timeSeconds, byAFrame)
-        return true
-      }
-
-      if byAFrame { self.lastStep = (timeSeconds, true) }
-      return false
+      // A new instant steps, and so does a second frame at the same one.
+      let isANewInstant = lastStep?.timeSeconds != timeSeconds
+      let isASecondFrame = byAFrame && lastStep?.byAFrame == true
+      let steps = isANewInstant || isASecondFrame
+      if steps || byAFrame { lastStep = (timeSeconds, byAFrame) }
+      return steps
     }
   }
 
