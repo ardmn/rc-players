@@ -51,6 +51,9 @@ The expected pixels were measured with AndroidX remote-core at the same revision
 The unweighted pair `flow-zero-height-fill-{legacy,default}-measure` differs only in its measure
 version header property. AndroidX legacy measurement fills the red box to the 60-unit height.
 Default compositional measurement leaves the red box empty while the blue sibling stays at x=47.
+`flow-weight-half-viewport-height-fill` applies half the viewport height, capped by the
+60-unit Flow. AndroidX paints the red mark to y=60 in a 200-unit viewport and y=50 in a
+100-unit viewport.
 
 The following pairs of Row and Column documents use the same wire format and AndroidX
 `remote-core` pin. Coordinates run along the stack's main axis.

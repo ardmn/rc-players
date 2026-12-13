@@ -1,4 +1,7 @@
-use super::{FLOW_OFFER_VIEWPORT, RcPlayerState, Runtime, argb_to_color, lay_out_at_size};
+use super::{
+    Env, FLOW_OFFER_VIEWPORT, RcPlayerState, Runtime, argb_to_color, fixture_state,
+    lay_out_at_size, rc_player_view,
+};
 
 const RED: u32 = 0xffff_0000;
 const BLUE: u32 = 0xff00_00ff;
@@ -24,6 +27,34 @@ fn a_weighted_flow_child_uses_its_height_fraction() {
             drawn_rect(&runtime, RED),
             (height > 0.0).then_some([0.0, 0.0, RED_SHARE, height]),
             "{fixture}",
+        );
+    }
+}
+
+#[test]
+fn a_flow_child_uses_the_viewport_for_parent_max_height() {
+    const WIDTH_SHARE: f32 = 63.0;
+    const SHORT_VIEWPORT: f32 = 100.0;
+    const BLUE_START: f32 = 70.0;
+    const FIXTURE: &str = "flow-weight-half-viewport-height-fill";
+
+    for viewport_height in [SHORT_VIEWPORT, FLOW_OFFER_VIEWPORT.1] {
+        let viewport = (FLOW_OFFER_VIEWPORT.0, viewport_height);
+        let mut player = fixture_state(FIXTURE);
+        player.set_viewport(viewport.0, viewport.1, 1.0);
+        let mut runtime = Runtime::new(player, rc_player_view, viewport, Env::new(false, 1.0));
+        runtime.frame(0.0);
+
+        let expected_height = (viewport_height / 2.0).min(FLOW_HEIGHT);
+        assert_eq!(
+            drawn_rect(&runtime, RED),
+            Some([0.0, 0.0, WIDTH_SHARE, expected_height]),
+            "viewport height {viewport_height}"
+        );
+        assert_eq!(
+            drawn_rect(&runtime, BLUE),
+            Some([BLUE_START, 0.0, BLUE_WIDTH, BLUE_HEIGHT]),
+            "viewport height {viewport_height}"
         );
     }
 }

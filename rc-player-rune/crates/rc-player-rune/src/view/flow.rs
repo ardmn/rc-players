@@ -78,6 +78,7 @@ fn flow_dimension(
     let mut exact_size = None;
     let mut has_dimension = false;
     let mut fraction = 1.0;
+    let mut fill_viewport_height = false;
     let (mut outer_padding, mut inner_padding) = (0.0, 0.0);
     let mut min = 0.0f32;
     let mut max = f32::INFINITY;
@@ -105,6 +106,7 @@ fn flow_dimension(
                 {
                     fraction =
                         dim_type::flow_fill_fraction(*value, player.store.resolve_word(*value));
+                    fill_viewport_height = *dim_type == dim_type::FILL_PARENT_MAX_HEIGHT;
                 }
             }
             RcModifier::Padding {
@@ -141,10 +143,18 @@ fn flow_dimension(
             }
         }
     }
-    let size = exact_size
-        .or_else(|| available.map(|limit| (limit - outer_padding).max(0.0) * fraction))?
-        .max(min)
-        .min(max);
+    let size = exact_size.or_else(|| {
+        available.map(|available| {
+            let limit = (available - outer_padding).max(0.0);
+            let basis = if fill_viewport_height {
+                (player.viewport.1 - outer_padding).max(0.0)
+            } else {
+                limit
+            };
+            (basis * fraction).min(limit)
+        })
+    })?;
+    let size = size.max(min).min(max);
     Some(FlowDimension {
         outer: size + outer_padding,
         body: size,
