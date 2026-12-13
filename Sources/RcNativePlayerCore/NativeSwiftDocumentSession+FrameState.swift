@@ -354,7 +354,8 @@ extension NativeSwiftDocumentSession {
           case (.none, .none): true
           default: false
           }
-        return values == other.values && longOverride == other.longOverride && sameFloatArray
+        return values == other.values && Same.sameCodeUnits(textOverride, other.textOverride)
+          && longOverride == other.longOverride && sameFloatArray
           && records.dropFirst() == other.records.dropFirst()
       }
     }

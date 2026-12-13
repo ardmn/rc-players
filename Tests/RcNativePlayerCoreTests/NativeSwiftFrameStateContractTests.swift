@@ -155,6 +155,45 @@ import Testing
     #expect(sliceOverrides.count == overrides.count, "\(overrides) vs \(sliceOverrides)")
   }
 
+  /// A slice that differs from another in any one field a frame reads does not read as the same,
+  /// so a field added to `Slice` without its comparison fails here. The first record only says
+  /// what `beginFrame` restores, so it is not compared.
+  @Test func aSliceThatDiffersInAnyFieldDoesNotReadAsTheSame() throws {
+    typealias Slice = NativeSwiftDocumentSession.WalkState.Slice
+    let anyText = "moved"
+    let anyLong: Int64 = 7
+    let anyFloats: [Float] = [1]
+    let anyFloat: Float = 3
+    let walk = try Self.acceptedSession(.counter).liveState.walk
+    let slice = walk.slice(at: Self.undeclaredValueID)
+    var walkWithAValue = walk
+    walkWithAValue.tables.floats[Self.undeclaredValueID] = anyFloat
+    var movedRecords = slice.records
+    movedRecords[1].toggle()
+    let differingIn: [String: Slice] = [
+      "values": walkWithAValue.slice(at: Self.undeclaredValueID),
+      "textOverride": Slice(
+        values: slice.values, textOverride: anyText, longOverride: slice.longOverride,
+        floatArrayOverride: slice.floatArrayOverride, records: slice.records),
+      "longOverride": Slice(
+        values: slice.values, textOverride: slice.textOverride, longOverride: anyLong,
+        floatArrayOverride: slice.floatArrayOverride, records: slice.records),
+      "floatArrayOverride": Slice(
+        values: slice.values, textOverride: slice.textOverride, longOverride: slice.longOverride,
+        floatArrayOverride: anyFloats, records: slice.records),
+      "records": Slice(
+        values: slice.values, textOverride: slice.textOverride, longOverride: slice.longOverride,
+        floatArrayOverride: slice.floatArrayOverride, records: movedRecords),
+    ]
+
+    let fields = Set(Mirror(reflecting: slice).children.compactMap(\.label))
+    #expect(Set(differingIn.keys) == fields)
+    for (field, differing) in differingIn {
+      #expect(!differing.readsAsTheSame(as: slice), "\(field)")
+      #expect(!slice.readsAsTheSame(as: differing), "\(field)")
+    }
+  }
+
   // MARK: The accepted frame's inputs
 
   /// The inputs of a request at the accepted frame's instant, or at `timeSeconds`, with its
@@ -338,6 +377,53 @@ import Testing
     #expect(session.setString(Boundary.composedEAcute, for: Matrix.hostTextName))
 
     #expect(frame.inputs != Self.inputsAtTheAcceptedInstant(session))
+  }
+
+  /// A host-named text that a text-from-float step rewrites each frame, and a merge that reads it
+  /// before the rewrite: the merge shows the host's override.
+  enum OverriddenText {
+    static let (boxID, widthID, canvasID) = (5, 90, 16)
+    static let (captionID, emptyID, mergedID, numberID) = (300, 301, 302, 303)
+    static let captionName = "caption"
+    static let (hostCaption, documentNumber): (String, Float) = ("A", 12)
+    static let (firstBoxWidth, refinedBoxWidth, boxHeight): (Float, Float, Float) = (40, 60, 40)
+    static let (firstSeconds, nextSeconds): (TimeInterval, TimeInterval) = (0, 1)
+    static let data = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
+      document in
+      document.text(id: captionID, "seed")
+      document.namedVariable(
+        id: captionID, type: NativeSwiftNamedVariableType.string, name: captionName)
+      document.text(id: emptyID, "")
+      document.componentWidth(of: boxID, into: widthID)
+      document.textMerge(into: mergedID, captionID, emptyID)
+      document.floatConstant(numberID, documentNumber)
+      document.textFromFloat(captionID, .variable(numberID))
+      document.root { root in
+        root.box(componentID: boxID)
+        root.canvas(componentID: canvasID) { $0.drawRect(widthFrom: widthID) }
+      }
+    }
+    static func box(width: Float) -> [Int: NativeSwiftMeasuredSize] {
+      [boxID: NativeSwiftMeasuredSize(width: width, height: boxHeight)]
+    }
+  }
+
+  /// A host text write equal to the text the document wrote still replaces the host's earlier
+  /// override, through a refinement of the accepted frame (Kotlin RcPlayerState.kt:2263, :758).
+  @Test func aHostTextWriteThatOnlyMovesTheOverrideSurvivesARefinement() throws {
+    typealias Text = OverriddenText
+    let session = try NativeSwiftDocumentSession.open(data: Text.data)
+    #expect(session.setString(Text.hostCaption, for: Text.captionName))
+    _ = try session.snapshot(
+      timeSeconds: Text.firstSeconds, measuredComponents: Text.box(width: Text.firstBoxWidth))
+    let shownCaption = try #require(session.currentValues().texts[Text.captionID])
+
+    #expect(session.setString(shownCaption, for: Text.captionName))
+    let refined = Text.box(width: Text.refinedBoxWidth)
+    _ = try session.snapshot(timeSeconds: Text.firstSeconds, measuredComponents: refined)
+    _ = try session.snapshot(timeSeconds: Text.nextSeconds, measuredComponents: refined)
+
+    #expect(session.currentValues().texts[Text.mergedID] == shownCaption)
   }
 
   /// A write that changes nothing a frame reads is no revision: a layout float equal to the value
