@@ -52,10 +52,15 @@
       var fieldLabelIsGone = false
       /// The action of a button in the first input's padding.
       var fieldPaddingAction: FieldPaddingAction?
+      /// Whether the padding button can be pressed through accessibility.
+      var paddingButtonIsAccessible = false
+      /// Whether widening the window switches the StateLayout away from the first input.
+      var resizeSwitchesFieldBranch = false
       /// The host action a click on the mirror sends; `nil` leaves the mirror unclickable.
       var mirrorClickAction: Int?
-      /// A sibling StateLayout that switches branch when the edited text becomes empty.
+      /// A sibling StateLayout that switches branch at the text length threshold.
       var hasStateLayoutOnTextLength = false
+      var textLengthBranchThreshold = 1
       /// A second input, below the first, editing its own DATA_TEXT.
       var hasSecondField = false
       /// The host action a click on the first input itself sends; `nil` leaves it unclickable.
@@ -90,8 +95,10 @@
       var fieldLabelIsDescribed = false
       /// Whether the first input sits inside a larger, label-less input that edits its own text.
       var nestsFieldInOuterInput = false
-      /// The host action of a document click area over the whole document; `nil` writes none.
+      /// The host action of a document click area; `nil` writes none.
       var documentClickAreaAction: Int?
+      /// Whether the click area tracks the field's text length and sends its text as metadata.
+      var clickAreaReportsFieldText = false
     }
 
     private static let textID = 20
@@ -120,12 +127,13 @@
     private static let overlayStackID = 51
     /// Smaller than the label, so the overlay covers only part of the editor's field.
     private static let overlaySize: Float = 10
-    /// The StateLayout labels read these while the edited text is empty or not.
-    private static let emptyStateText = "Empty"
-    private static let nonemptyStateText = "Nonempty"
+    /// The StateLayout labels read these on either side of the text length threshold.
+    private static let shortStateText = "Short"
+    private static let longStateText = "Long"
     private static let textLengthID = 110
-    private static let emptyStateTextID = 111
-    private static let nonemptyStateTextID = 112
+    private static let shortStateTextID = 111
+    private static let longStateTextID = 112
+    private static let textLengthBranchID = 113
     private static let documentVersion = 7
     private static let documentSize = (width: 160, height: 160)
     /// Any exact field size that holds the label below with room around it.
@@ -138,14 +146,17 @@
     private static let columnSpacing: Float = 8
     private static let columnID = 2
     private static let mirrorClickBoxID = 9
-    private static let stateLayoutID = 6
-    private static let emptyStateLabelID = 7
-    private static let nonemptyStateLabelID = 8
+    private static let fieldStateLayoutID = 6
+    static let shortTextBranchID = 7
+    static let longTextBranchID = 8
+    private static let textStateLayoutID = 54
     private static let siblingBoxSize: Float = 10
 
     static func data(_ options: Options = Options()) -> Data {
       typealias Op = NativeSwiftWireOpcode
       let wire = NativeTestWire()
+      let hasFieldBranch =
+        options.fieldPaddingAction == .switchBranch || options.resizeSwitchesFieldBranch
       wire.u8(Op.header).int(documentVersion).int(0).int(0)
         .int(documentSize.width).int(documentSize.height).int(0).int(0)
       if options.hasComputedSeed {
@@ -160,7 +171,14 @@
           .int(
             options.fieldLabelIsGone ? NativeSwiftVisibility.gone : NativeSwiftVisibility.visible)
       }
-      if options.fieldPaddingAction == .switchBranch {
+      if options.resizeSwitchesFieldBranch {
+        if !options.copiesTextEachFrameAndBindsGeometry {
+          wire.u8(Op.componentValue).int(NativeSwiftComponentValueType.width)
+            .int(NativeTestWire.rootComponentID).int(rootWidthID)
+        }
+        let branchSwitchWidth = documentSize.width + 10
+        wire.integerQuotient(fieldBranchID, dividendID: rootWidthID, divisor: branchSwitchWidth)
+      } else if hasFieldBranch {
         wire.u8(Op.dataInt).int(fieldBranchID).int(0)
       }
       if options.hasSecondField {
@@ -182,8 +200,14 @@
       }
       if let action = options.documentClickAreaAction {
         let noMetadata = -1
+        let metadataID = options.clickAreaReportsFieldText ? textID : noMetadata
         wire.u8(Op.clickArea).int(action).int(fieldDescriptionTextID).float(0).float(0)
-          .float(Float(documentSize.width)).float(Float(documentSize.height)).int(noMetadata)
+        if options.clickAreaReportsFieldText {
+          wire.int(NativeTestWire.reference(textLengthID))
+        } else {
+          wire.float(Float(documentSize.width))
+        }
+        wire.float(Float(documentSize.height)).int(metadataID)
       }
       if options.copiesTextEachFrameAndBindsGeometry {
         wire.u8(Op.dataText).int(copyTextID).utf8("")
@@ -191,9 +215,19 @@
           .int(NativeTestWire.rootComponentID).int(rootWidthID)
       }
       if options.hasStateLayoutOnTextLength {
-        wire.u8(Op.dataText).int(emptyStateTextID).utf8(emptyStateText)
-        wire.u8(Op.dataText).int(nonemptyStateTextID).utf8(nonemptyStateText)
+        wire.u8(Op.dataText).int(shortStateTextID).utf8(shortStateText)
+        wire.u8(Op.dataText).int(longStateTextID).utf8(longStateText)
+      }
+      if options.hasStateLayoutOnTextLength || options.clickAreaReportsFieldText {
         wire.u8(Op.textLength).int(textLengthID).int(textID)
+      }
+      let textStateIndexID: Int
+      if !options.hasStateLayoutOnTextLength || options.textLengthBranchThreshold == 1 {
+        textStateIndexID = textLengthID
+      } else {
+        textStateIndexID = textLengthBranchID
+        wire.integerQuotient(
+          textStateIndexID, dividendID: textLengthID, divisor: options.textLengthBranchThreshold)
       }
       wire.beginRoot()
       if let haptic = options.frameHaptic { wire.u8(Op.hapticFeedback).int(haptic) }
@@ -211,9 +245,8 @@
       if options.nestsFieldInOuterInput {
         wire.editableTextInput(id: outerFieldID, textID: outerTextID, size: outerFieldSize)
       }
-      if options.fieldPaddingAction == .switchBranch {
-        wire.u8(Op.layoutState).int(stateLayoutID).int(NativeTestWire.noAnimationID).int(1).int(1)
-          .int(fieldBranchID)
+      if hasFieldBranch {
+        wire.beginStateLayout(id: fieldStateLayoutID, indexID: fieldBranchID)
       }
       wire.editableTextInput(
         id: fieldID, textID: textID, size: (width: fieldWidth, height: fieldHeight))
@@ -254,7 +287,12 @@
           .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(10)
           .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(10)
           .u8(Op.modifierOffset).float(labelWidth + 6).float(labelHeight + 1)
-          .u8(Op.modifierClick).u8(Op.valueIntegerChangeAction)
+        if options.paddingButtonIsAccessible {
+          wire.semantics(
+            describedBy: nil, mode: NativeSwiftAccessibilityMode.set,
+            role: NativeSwiftAccessibilityRole.button)
+        }
+        wire.u8(Op.modifierClick).u8(Op.valueIntegerChangeAction)
         switch action {
         case .hideLabel: wire.int(fieldLabelVisibilityID).int(NativeSwiftVisibility.gone)
         case .switchBranch: wire.int(fieldBranchID).int(1)
@@ -262,7 +300,7 @@
         wire.end(2)
       }
       wire.end()
-      if options.fieldPaddingAction == .switchBranch {
+      if hasFieldBranch {
         wire.box(id: otherFieldBranchID, size: 20)
         wire.end()
       }
@@ -304,10 +342,9 @@
       }
       if options.mirrorClickAction != nil { wire.end() }
       if options.hasStateLayoutOnTextLength {
-        wire.u8(Op.layoutState).int(stateLayoutID).int(NativeTestWire.noAnimationID).int(1).int(1)
-          .int(textLengthID)
-        wire.text(id: emptyStateLabelID, reading: emptyStateTextID)
-        wire.text(id: nonemptyStateLabelID, reading: nonemptyStateTextID)
+        wire.beginStateLayout(id: textStateLayoutID, indexID: textStateIndexID)
+        wire.text(id: shortTextBranchID, reading: shortStateTextID)
+        wire.text(id: longTextBranchID, reading: longStateTextID)
         wire.end()
       }
       if options.copiesTextEachFrameAndBindsGeometry {
@@ -388,6 +425,16 @@
   }
 
   extension NativeTestWire {
+    fileprivate func beginStateLayout(id: Int, indexID: Int) {
+      u8(Op.layoutState).int(id).int(Self.noAnimationID).int(1).int(1).int(indexID)
+    }
+
+    fileprivate func integerQuotient(_ outputID: Int, dividendID: Int, divisor: Int) {
+      let divide = NativeSwiftIntegerOperator.offset + NativeSwiftIntegerOperator.div
+      // The first (variable) and third (operator) words carry the expression mask.
+      u8(Op.integerExpression).int(outputID).int(0b101).int(3).int(dividendID).int(divisor).int(divide)
+    }
+
     fileprivate func boundBox(_ componentID: Int, widthID: Int, height: Float) {
       u8(Op.layoutBox).int(componentID).int(Self.noAnimationID).int(1).int(1)
         .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).int(Self.reference(widthID))

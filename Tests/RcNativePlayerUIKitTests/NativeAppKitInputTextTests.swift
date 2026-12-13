@@ -92,6 +92,101 @@
       #expect(try host.label(EditableTextDocument.mirrorLabelID).stringValue == Self.composedText)
     }
 
+    @Test func anAccessibilityPressCommitsCompositionBeforeSwitchingBranches() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(
+            labelsHaveFixedSize: true, fieldPaddingAction: .switchBranch,
+            paddingButtonIsAccessible: true)))
+      let editor = try host.beginEditing()
+      editor.composeOverAllText(Self.composedText)
+      try #require(editor.hasMarkedText())
+
+      let button = try host.semanticElement(ofComponent: EditableTextDocument.fieldPaddingButtonID)
+      try #require(button.accessibilityPerformPress())
+      host.document.layoutSubtreeIfNeeded()
+
+      #expect(try host.component(EditableTextDocument.fieldID).isHidden)
+      #expect(host.activeField == nil)
+      #expect(try host.label(EditableTextDocument.mirrorLabelID).stringValue == Self.composedText)
+      #expect(host.errors.isEmpty)
+    }
+
+    @Test func anAccessibilityPressReportsComposedTextInClickAreaMetadata() throws {
+      let clickAreaAction = 223
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(documentClickAreaAction: clickAreaAction, clickAreaReportsFieldText: true)))
+      let area = try #require(
+        host.accessibilityElements.compactMap { $0 as? NSAccessibilityElement }
+          .first { $0.accessibilityLabel() == EditableTextDocument.fieldDescription })
+      try #require(area.accessibilityPerformPress())
+      try #require(host.actions == [clickAreaAction])
+      try #require(host.actionMetadata == [EditableTextDocument.initialText])
+      try #require(host.activeField == nil)
+
+      // The field's label is tapped outside the area, which is only one text length wide.
+      let editor = try host.beginEditing()
+      try #require(host.actions == [clickAreaAction])
+      editor.composeOverAllText(Self.composedText)
+      try #require(editor.hasMarkedText())
+
+      try #require(area.accessibilityPerformPress())
+
+      #expect(host.actions == [clickAreaAction, clickAreaAction])
+      #expect(host.actionMetadata == [EditableTextDocument.initialText, Self.composedText])
+      #expect(host.errors.isEmpty)
+    }
+
+    @Test func resizingTheWindowKeepsCompositionWhenTheInputDisappears() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(labelsHaveFixedSize: true, resizeSwitchesFieldBranch: true)))
+      let editor = try host.beginEditing()
+      editor.composeOverAllText(Self.composedText)
+      try #require(editor.hasMarkedText())
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      try #require(mirror.stringValue == EditableTextDocument.initialText)
+
+      host.widenWindow()
+
+      #expect(try host.component(EditableTextDocument.fieldID).isHidden)
+      #expect(!(try host.component(EditableTextDocument.otherFieldBranchID)).isHidden)
+      #expect(host.activeField == nil)
+      #expect(try host.label(EditableTextDocument.mirrorLabelID).stringValue == Self.composedText)
+      #expect(host.errors.isEmpty)
+    }
+
+    @Test func resizingAcrossTwoStateLayoutsMountsOneOutgoingTree() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(
+            labelsHaveFixedSize: true, resizeSwitchesFieldBranch: true,
+            hasStateLayoutOnTextLength: true, textLengthBranchThreshold: 4)))
+      let editor = try host.beginEditing()
+      editor.composeOverAllText(Self.composedText)
+      try #require(editor.hasMarkedText())
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      try #require(mirror.stringValue == EditableTextDocument.initialText)
+      try #require(!(try host.component(EditableTextDocument.longTextBranchID)).isHidden)
+      try #require(try host.component(EditableTextDocument.shortTextBranchID).isHidden)
+      let field = try host.component(EditableTextDocument.fieldID)
+      let originalSubviews = host.document.subviews
+      let originalTree = try #require(originalSubviews.first { field.isDescendant(of: $0) })
+
+      host.widenWindow()
+
+      #expect(try host.component(EditableTextDocument.fieldID).isHidden)
+      #expect(!(try host.component(EditableTextDocument.otherFieldBranchID)).isHidden)
+      #expect(!(try host.component(EditableTextDocument.shortTextBranchID)).isHidden)
+      #expect(try host.component(EditableTextDocument.longTextBranchID).isHidden)
+      #expect(host.activeField == nil)
+      #expect(try host.label(EditableTextDocument.mirrorLabelID).stringValue == Self.composedText)
+      #expect(host.document.subviews.count <= originalSubviews.count + 1)
+      #expect(!originalTree.isDescendant(of: host.document))
+      #expect(host.errors.isEmpty)
+    }
+
     @Test func undoAndRedoUpdateTheFieldLabelAndItsMirror() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
       let fieldLabel = try host.label(EditableTextDocument.fieldLabelID)
