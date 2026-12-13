@@ -320,6 +320,15 @@ struct NativeLayoutEngine {
       height: bounds.size.height - (insets.top + insets.bottom))
   }
 
+  /// The canvas keeps its outer surface and covers content moved outside it by negative padding.
+  static func canvasDrawingGeometry(in bounds: CGRect, content: CGRect)
+    -> (frame: CGRect, drawingBounds: CGRect)
+  {
+    let frame = bounds.union(content)
+    let origin = CGPoint(x: frame.minX - content.minX, y: frame.minY - content.minY)
+    return (frame, CGRect(origin: origin, size: frame.size))
+  }
+
   private func widthDimension(_ node: NativeLayoutNode) -> NativeLayoutDimension {
     NativeLayoutDimension(
       type: node.widthType,

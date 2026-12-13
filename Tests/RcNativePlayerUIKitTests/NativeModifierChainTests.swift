@@ -487,6 +487,20 @@ extension NativeTestWire {
     #expect(blue.bounds == CGRect(x: 1, y: 4, width: 10, height: 10))
   }
 
+  @Test(
+    arguments: [
+      "negative-clip-after-canvas-content.rc", "negative-clip-after-layout-content.rc",
+      "negative-no-clip-canvas-content.rc", "negative-no-clip-layout-content.rc",
+    ])
+  func negativeCanvasPaddingCanPaintOutsideTheBox(_ fixture: String) throws {
+    let pixels = try ModifierChainPixels(NativeTestFixtures.data(fixture))
+    // AndroidX eea249910d72 paints at x=20-12 in this centered Canvas.
+    let referenceRectangle = CGRect(x: 8, y: 4, width: 10, height: 10)
+    let blue = pixels.paintedArea(.blue)
+    #expect(blue.bounds == referenceRectangle)
+    #expect(blue.count == Int(referenceRectangle.width * referenceRectangle.height))
+  }
+
   /// AndroidX applies every clip in the chain, so a clip rect inside a rounded clip leaves the
   /// rounded corner cut where it reaches inside the clip rect.
   @Test func aRoundedClipStillCutsItsCornerInsideALaterClipRect() throws {

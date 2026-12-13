@@ -1445,10 +1445,9 @@
       contentContainer?.frame = bounds
       decorations?.layout(layer, content: contentContainer?.layer)
       if let canvasView {
-        canvasView.frame = bounds
-        let origin = canvasDrawingOrigin
-        let drawingBounds = CGRect(
-          origin: CGPoint(x: -origin.x, y: -origin.y), size: bounds.size)
+        let (frame, drawingBounds) = NativeLayoutEngine.canvasDrawingGeometry(
+          in: bounds, content: canvasDrawingContent)
+        canvasView.frame = frame
         if canvasView.bounds != drawingBounds {
           canvasView.bounds = drawingBounds
           canvasView.setNeedsDisplay()
@@ -1569,13 +1568,13 @@
     }
 
     /// Canvas commands follow the padding translation, with the surrounding modifier's clip.
-    private var canvasDrawingOrigin: CGPoint {
+    private var canvasDrawingContent: CGRect {
       var view = self
       while view.node.kind != .canvas {
-        guard view.isStructural, let parent = view.parentComponent else { return .zero }
+        guard view.isStructural, let parent = view.parentComponent else { return bounds }
         view = parent
       }
-      return view.layoutEngine.contentRect(of: view.layoutNode, in: view.bounds).origin
+      return view.layoutEngine.contentRect(of: view.layoutNode, in: view.bounds)
     }
 
     /// The topmost component view of this document.

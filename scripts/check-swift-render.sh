@@ -18,6 +18,44 @@ trap 'rm -rf "$work"' EXIT
 "$binary" --input "$fixture" --output "$work/one-shot.png" --width 640 --height 480 \
   --density 2 --theme dark
 
+# The headless executable must render the same negative inset as the pinned AndroidX player.
+negative_canvas="$repo_root/Tests/RcNativePlayerUIKitTests/Fixtures/negative-clip-after-canvas-content.rc"
+"$binary" --input "$negative_canvas" --output "$work/negative-canvas.png" --width 80 --height 80
+
+xcrun swift - "$work/negative-canvas.png" <<'SWIFT'
+import CoreGraphics
+import Foundation
+import ImageIO
+
+let url = URL(fileURLWithPath: CommandLine.arguments[1])
+guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+  let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+else { fatalError("Could not read the headless canvas frame") }
+
+let stride = image.width * 4
+var pixels = [UInt8](repeating: 0, count: stride * image.height)
+pixels.withUnsafeMutableBytes { storage in
+  guard let context = CGContext(
+    data: storage.baseAddress, width: image.width, height: image.height,
+    bitsPerComponent: 8, bytesPerRow: stride, space: CGColorSpaceCreateDeviceRGB(),
+    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+  else { fatalError("Could not sample the headless canvas frame") }
+  context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+}
+
+let reference = CGRect(x: 8, y: 4, width: 10, height: 10)
+for y in 0..<image.height {
+  for x in 0..<image.width {
+    let offset = y * stride + x * 4
+    let isBlue = pixels[offset] < 64 && pixels[offset + 1] < 64 && pixels[offset + 2] > 192
+    if isBlue != reference.contains(CGPoint(x: x, y: y)) {
+      FileHandle.standardError.write(Data("Unexpected canvas color at (\(x), \(y))\n".utf8))
+      exit(1)
+    }
+  }
+}
+SWIFT
+
 python3 - "$binary" "$fixture" "$work/one-shot.png" <<'PY'
 import struct, subprocess, sys
 

@@ -154,16 +154,21 @@ struct NativeModifierDecorations {
   private func mask(
     cuttingTo clips: [NativeSwiftModifierClip], in bounds: CGRect, reusing existing: CALayer?
   ) -> CALayer? {
+    guard !clips.isEmpty else { return nil }
     let local = CGRect(origin: .zero, size: bounds.size)
+    let clipFrames = clips.map { frame(in: local, insetBy: $0.inset) }
+    let surface = clipFrames.reduce(local) { $0.union($1) }
+    let maskFrame = surface.offsetBy(dx: bounds.minX, dy: bounds.minY)
+    let localMask = CGRect(origin: .zero, size: surface.size)
     var reusable = existing as? CAShapeLayer
     var (first, previous): (CAShapeLayer?, CAShapeLayer?) = (nil, nil)
-    for clip in clips {
+    for (clip, clipFrame) in zip(clips, clipFrames) {
       let shape = reusable ?? CAShapeLayer()
       reusable = shape.mask as? CAShapeLayer
       // The first mask sits in the layer's coordinates, each nested one in its parent mask's.
-      shape.frame = previous == nil ? bounds : local
-      let clipFrame = frame(in: local, insetBy: clip.inset)
-      shape.path = clipPath(for: clip, in: clipFrame)
+      shape.frame = previous == nil ? maskFrame : localMask
+      let pathFrame = clipFrame.offsetBy(dx: -surface.minX, dy: -surface.minY)
+      shape.path = clipPath(for: clip, in: pathFrame)
       previous?.mask = shape
       previous = shape
       first = first ?? shape

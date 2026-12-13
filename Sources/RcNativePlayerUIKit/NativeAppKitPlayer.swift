@@ -3401,10 +3401,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     inputView?.frame = contentRect
     inputView?.refresh()
     if let canvas {
-      canvas.frame = bounds
-      let origin = canvasDrawingOrigin
-      let drawingBounds = CGRect(
-        origin: CGPoint(x: -origin.x, y: -origin.y), size: bounds.size)
+      let (frame, drawingBounds) = NativeLayoutEngine.canvasDrawingGeometry(
+        in: bounds, content: canvasDrawingContent)
+      canvas.frame = frame
       if canvas.bounds != drawingBounds {
         canvas.bounds = drawingBounds
         canvas.needsDisplay = true
@@ -3593,18 +3592,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       bottom: CGFloat(node.paddingBottom), right: CGFloat(node.paddingRight))
   }
   /// Canvas commands follow the padding translation, with the surrounding modifier's clip.
-  private var canvasDrawingOrigin: CGPoint {
-    if node.kind == .canvas { return contentRect.origin }
-    guard isStructural else { return .zero }
+  private var canvasDrawingContent: CGRect {
+    if node.kind == .canvas { return contentRect }
+    guard isStructural else { return bounds }
     var parent = superview
     while let view = parent {
       if let ancestor = view as? NativeMacComponentView {
-        if ancestor.node.kind == .canvas { return ancestor.contentRect.origin }
+        if ancestor.node.kind == .canvas { return ancestor.contentRect }
         if !ancestor.isStructural { break }
       }
       parent = view.superview
     }
-    return .zero
+    return bounds
   }
 
   private var contentRect: CGRect {
