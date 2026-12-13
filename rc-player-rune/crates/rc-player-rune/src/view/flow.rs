@@ -29,6 +29,34 @@ pub(super) fn fractional_flow_width(
     flow_dimension(player, node, true, Some(available)).map(|size| size.body)
 }
 
+pub(super) fn authored_height(player: &RcPlayerState, node: &RcNode) -> Option<f32> {
+    flow_dimension(player, node, false, None).map(|size| size.outer)
+}
+
+pub(super) fn flow_child_fills_height(node: &RcNode) -> bool {
+    matches!(node.kind, RcNodeKind::Flow { .. })
+        && node
+            .stack_children()
+            .any(|child| child.is_laid_out_in_stack() && fills_height(child))
+}
+
+pub(super) fn filled_height(player: &RcPlayerState, node: &RcNode, available: f32) -> Option<f32> {
+    if !fills_height(node) {
+        return None;
+    }
+    flow_dimension(player, node, false, Some(available)).map(|size| size.body)
+}
+
+fn fills_height(node: &RcNode) -> bool {
+    node.modifiers
+        .iter()
+        .find_map(|modifier| match modifier {
+            RcModifier::Height { dim_type, .. } => Some(*dim_type),
+            _ => None,
+        })
+        .is_some_and(|height| matches!(height, dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT))
+}
+
 pub(super) fn content_space(
     player: &RcPlayerState,
     node: &RcNode,
@@ -290,9 +318,11 @@ impl FlowLayout {
             return col();
         }
         let exact_height = flow_dimension(player, node, false, None);
+        let filled_child = children.iter().any(|(child, _)| fills_height(child));
         if self.max_items == usize::MAX
             && self.max_lines == usize::MAX
             && exact_height.is_none()
+            && !filled_child
             && children
                 .iter()
                 .all(|(child, _)| flow_weight(player, child) == 0.0)
@@ -300,7 +330,11 @@ impl FlowLayout {
             return render_flex_flow(player, children, self.gap, self.horizontal, self.vertical);
         }
 
-        let max_height = exact_height.map_or(f32::INFINITY, |size| size.inner);
+        let max_height = if exact_height.is_some() || filled_child {
+            offered_height
+        } else {
+            f32::INFINITY
+        };
         let mut sizes: Vec<_> = children
             .iter()
             .map(|(child, _)| {
@@ -310,7 +344,8 @@ impl FlowLayout {
                     flow_item_width(player, child).or_else(|| layout.flow.width(child))
                 };
                 let height = if max_height.is_finite() {
-                    flow_dimension(player, child, false, None).map(|size| size.outer)
+                    let fill = fills_height(child).then_some(max_height);
+                    flow_dimension(player, child, false, fill).map(|size| size.outer)
                 } else {
                     Some(0.0)
                 };

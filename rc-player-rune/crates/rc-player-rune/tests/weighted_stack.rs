@@ -444,6 +444,132 @@ fn flow_measures_a_fixed_child_within_the_available_height() {
     assert_eq!(child_rect(&runtime, 2), None);
 }
 
+const FLOW_OFFER_VIEWPORT_HEIGHT: f32 = 200.0;
+const FLOW_OFFER_VIEWPORT: (f32, f32) = (STACK_LENGTH, FLOW_OFFER_VIEWPORT_HEIGHT);
+
+#[test]
+fn a_flow_child_fills_the_height_offered_to_its_line() {
+    const RED: u32 = 0xffff_0000;
+    const BLUE: u32 = 0xff00_00ff;
+    const EXACT_MARK_WIDTH: f32 = 70.0;
+    const MARK_WIDTH: f32 = 60.0;
+    const EXACT_FLOW_HEIGHT: f32 = 45.0;
+    const HEIGHT_CAP: f32 = 50.0;
+    const PARENT_HEIGHT: f32 = 80.0;
+    const COLUMN_SIBLING_HEIGHT: f32 = 40.0;
+    const REMAINING_HEIGHT: f32 = PARENT_HEIGHT - COLUMN_SIBLING_HEIGHT;
+    for (fixture, y, width, height) in [
+        (
+            "flow-child-fill-exact-height",
+            0.0,
+            EXACT_MARK_WIDTH,
+            EXACT_FLOW_HEIGHT,
+        ),
+        ("flow-child-fill-capped-height", 0.0, MARK_WIDTH, HEIGHT_CAP),
+        (
+            "flow-child-fill-parent-height",
+            0.0,
+            MARK_WIDTH,
+            PARENT_HEIGHT,
+        ),
+        (
+            "flow-child-fill-remaining-height",
+            COLUMN_SIBLING_HEIGHT,
+            MARK_WIDTH,
+            REMAINING_HEIGHT,
+        ),
+        (
+            "flow-child-fill-remaining-intrinsic-height",
+            COLUMN_SIBLING_HEIGHT,
+            MARK_WIDTH,
+            REMAINING_HEIGHT,
+        ),
+    ] {
+        let runtime = lay_out_at_size(fixture, FLOW_OFFER_VIEWPORT);
+        let elements = runtime.elements();
+        let red = elements
+            .iter()
+            .find(|element| element.opacity > 0.0 && element.fill == argb_to_color(RED));
+        assert_eq!(
+            red.map(|element| element.rect),
+            Some([0.0, y, width, height]),
+            "{fixture}"
+        );
+        assert!(
+            elements
+                .iter()
+                .all(|element| { element.opacity == 0.0 || element.fill != argb_to_color(BLUE) }),
+            "{fixture}: the second line cannot fit"
+        );
+    }
+}
+
+#[test]
+fn a_weighted_flow_forms_lines_at_its_slot_width() {
+    const ROW_WIDTH_ID: i32 = 401;
+    const RED: u32 = 0xffff_0000;
+    const BLUE: u32 = 0xff00_00ff;
+    const GREEN: u32 = 0xff00_ff00;
+    const NARROW_ROW: f32 = 100.0;
+    const WIDE_ROW: f32 = 160.0;
+    const ROW_HEIGHT: f32 = 100.0;
+    const SIBLING_WIDTH: f32 = 60.0;
+    const MARK_WIDTH: f32 = 40.0;
+    const GREEN_WIDTH: f32 = 20.0;
+    const MARK_HEIGHT: f32 = 15.0;
+    const LAST_LINE: f32 = ROW_HEIGHT - MARK_HEIGHT;
+    const PREVIOUS_LINE: f32 = LAST_LINE - MARK_HEIGHT;
+
+    let mark = |runtime: &Runtime<RcPlayerState>, color| {
+        runtime.elements().into_iter().find_map(|element| {
+            (element.opacity > 0.0 && element.fill == argb_to_color(color)).then_some(element.rect)
+        })
+    };
+    let mut runtime = lay_out_at_size("flow-row-weight-one-line", FLOW_OFFER_VIEWPORT);
+    // AndroidX retains the first line at 40 points, all three markers at 100 points, then
+    // only the first line when the Row shrinks again.
+    for (row_width, blue, green) in [
+        (NARROW_ROW, None, None),
+        (
+            WIDE_ROW,
+            Some([
+                SIBLING_WIDTH + MARK_WIDTH,
+                LAST_LINE,
+                MARK_WIDTH,
+                MARK_HEIGHT,
+            ]),
+            Some([
+                SIBLING_WIDTH + MARK_WIDTH + MARK_WIDTH,
+                LAST_LINE,
+                GREEN_WIDTH,
+                MARK_HEIGHT,
+            ]),
+        ),
+        (NARROW_ROW, None, None),
+    ] {
+        runtime.update(|state, _| state.set_float_override(ROW_WIDTH_ID, row_width));
+        runtime.frame(0.0);
+        assert_eq!(
+            mark(&runtime, RED),
+            Some([SIBLING_WIDTH, LAST_LINE, MARK_WIDTH, MARK_HEIGHT]),
+            "Row width: {row_width}"
+        );
+        assert_eq!(mark(&runtime, BLUE), blue, "Row width: {row_width}");
+        assert_eq!(mark(&runtime, GREEN), green, "Row width: {row_width}");
+    }
+
+    let runtime = lay_out_at_size("flow-row-weight-two-lines", FLOW_OFFER_VIEWPORT);
+    assert_eq!(
+        mark(&runtime, RED),
+        Some([SIBLING_WIDTH, PREVIOUS_LINE, MARK_WIDTH, MARK_HEIGHT])
+    );
+    assert_eq!(
+        mark(&runtime, BLUE),
+        Some([SIBLING_WIDTH, LAST_LINE, MARK_WIDTH, MARK_HEIGHT])
+    );
+    assert_eq!(mark(&runtime, GREEN), None);
+}
+
 #[test]
 fn flow_counts_only_inner_padding_against_the_height_limit() {
     let outer = lay_out_at_size("flow-top-padding-before-height", (100.0, 120.0));
