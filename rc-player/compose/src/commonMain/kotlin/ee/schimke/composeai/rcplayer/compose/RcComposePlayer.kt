@@ -1,5 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -74,6 +76,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -1615,7 +1618,7 @@ private fun RenderLayoutNodeContent(
   // Settled, its modifier measures as if absent and the node's own bounds animation is back.
   val versionShared =
     if (node is RcLayoutNode.Content || switcherShared != null) null
-    else rcVersionSharedModifier(node.componentId)
+    else rcVersionSharedModifier(node.componentId, node.sharedResizeMode())
   val versionSettled = versionShared != null && !rcVersionTransitionRunning()
   val sharedElementModifier = switcherShared ?: versionShared
   val branchEnterExit =
@@ -3300,6 +3303,33 @@ internal fun androidXMaxLines(overflow: Int, maxLines: Int): Int =
 private inline fun <reified T : RcTextStyleProperty> List<RcTextStyleProperty>.lastProperty(
   id: Int,
 ): T? = lastOrNull { it is T && it.id == id } as T?
+
+/**
+ * How a shared element's copies fit its moving bounds while a version transition morphs it. A
+ * container is laid out again at each size in between, so what it holds reflows. A text keeps its
+ * own size, anchored as it is aligned: laid out again in between, a text whose words differ in the
+ * two versions (a slide's title, a counter) wraps or clips at each width it passes and reads as
+ * neither.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+internal fun RcLayoutNode.sharedResizeMode(): SharedTransitionScope.ResizeMode {
+  val align =
+    when (this) {
+      is RcLayoutNode.Text -> androidXTextAlign(operation.textAlign)
+      is RcLayoutNode.CoreText ->
+        androidXTextAlign(resolvedStyle.intProperty(9, RcTextLayout.ALIGN_LEFT))
+      else -> return SharedTransitionScope.ResizeMode.RemeasureToBounds
+    }
+  val alignment =
+    when (align) {
+      TextAlign.Center -> Alignment.Center
+      TextAlign.Right -> AbsoluteAlignment.CenterRight
+      TextAlign.Left -> AbsoluteAlignment.CenterLeft
+      TextAlign.End -> Alignment.CenterEnd
+      else -> Alignment.CenterStart
+    }
+  return SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.None, alignment)
+}
 
 private fun List<RcTextStyleProperty>.intProperty(id: Int, default: Int): Int =
   lastProperty<RcTextStyleProperty.IntValue>(id)?.value ?: default

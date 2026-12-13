@@ -230,7 +230,10 @@ internal fun rcVersionTransitionRunning(): Boolean {
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-internal fun rcVersionSharedModifier(componentId: Int): Modifier? {
+internal fun rcVersionSharedModifier(
+  componentId: Int,
+  resizeMode: ResizeMode = ResizeMode.RemeasureToBounds,
+): Modifier? {
   val scope = LocalRcVersionScope.current ?: return null
   val key = scope.keys[componentId] ?: return null
   val duration = scope.durationMillis
@@ -249,7 +252,7 @@ internal fun rcVersionSharedModifier(componentId: Int): Modifier? {
       enter = fadeIn(fadeInFirst(duration)),
       exit = fadeOut(fadeOutAfter(duration)),
       boundsTransform = boundsTransform,
-      resizeMode = ResizeMode.RemeasureToBounds,
+      resizeMode = resizeMode,
     )
   }
 }
