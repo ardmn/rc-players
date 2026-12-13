@@ -652,7 +652,7 @@ extension NativeSwiftDocumentSession {
   @discardableResult
   func advanceParticles(timeSeconds: TimeInterval, byAFrame: Bool) -> Bool {
     guard !document.particleOperations.isEmpty,
-      liveState.particleClock.steps(to: timeSeconds, byAFrame: byAFrame)
+      liveState.particleClock.recordStep(to: timeSeconds, byAFrame: byAFrame)
     else { return false }
 
     for definition in document.particleDefinitions

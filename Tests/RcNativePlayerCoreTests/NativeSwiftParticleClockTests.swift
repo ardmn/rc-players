@@ -14,7 +14,7 @@ import Testing
   /// Whether the systems step for each advance of `advances` in turn, from a new clock.
   static func steps(_ advances: [(timeSeconds: TimeInterval, byAFrame: Bool)]) -> [Bool] {
     var clock = Clock()
-    return advances.map { clock.steps(to: $0.timeSeconds, byAFrame: $0.byAFrame) }
+    return advances.map { clock.recordStep(to: $0.timeSeconds, byAFrame: $0.byAFrame) }
   }
 
   @Test func eachFrameStepsTheSystemsEvenAtTheSameInstant() {

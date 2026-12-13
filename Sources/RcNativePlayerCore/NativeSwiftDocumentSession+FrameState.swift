@@ -85,6 +85,8 @@ extension NativeSwiftDocumentSession {
     ) {
       var start = end
       start.walk = startWalk.withParticles(particleVariableIDs, from: end.walk.tables)
+      // The frame is the reference of later host writes: none came since it.
+      start.idsTheHostWrote = []
       (self.start, self.inputs, self.measuredComponents) = (start, inputs, measuredComponents)
       (self.snapshot, self.endWalk, self.dependsOnTime) = (snapshot, end.walk, dependsOnTime)
     }
@@ -96,8 +98,8 @@ extension NativeSwiftDocumentSession {
     /// The instant the systems last stepped to, and whether a frame took that step.
     private var lastStep: (timeSeconds: TimeInterval, byAFrame: Bool)?
 
-    /// Whether the systems step for an advance to `timeSeconds`, by a frame or not; records it.
-    mutating func steps(to timeSeconds: TimeInterval, byAFrame: Bool) -> Bool {
+    /// Records an advance to `timeSeconds`, by a frame or not; returns whether the systems step.
+    mutating func recordStep(to timeSeconds: TimeInterval, byAFrame: Bool) -> Bool {
       guard let lastStep, lastStep.timeSeconds == timeSeconds, !(byAFrame && lastStep.byAFrame)
       else {
         lastStep = (timeSeconds, byAFrame)

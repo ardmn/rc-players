@@ -274,7 +274,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     switch request {
     case .reused(let snapshot): return snapshot
     case .painted(let painted):
-      accepted = painted
+      accept(painted)
       return painted.snapshot
     case .newFrame(let frame, let effects):
       publish(frame, effects: effects)
@@ -330,8 +330,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Makes `frame` the frame paints read, and `effects` the host's: the one place a frame is
   /// accepted, once its snapshot succeeded.
   private func publish(_ frame: AcceptedFrame, effects: [NativeSwiftEvent]) {
-    accepted = frame
+    accept(frame)
     pendingFrameEffects = effects
+  }
+
+  /// Makes `frame` the accepted frame, which later host writes are compared with.
+  private func accept(_ frame: AcceptedFrame) {
+    accepted = frame
+    liveState.idsTheHostWrote = []
   }
 
   /// This session's frame at `timeSeconds`, with its impulses and its snapshot, and the frame's run
@@ -371,7 +377,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     resolved frame: ResolvedFrame, measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> AcceptedFrame {
     let (timeSeconds, wallClock) = (liveState.frameTimeSeconds, liveState.frameWallClock)
-    liveState.idsTheHostWrote = []
     let snapshot = try builtSnapshot(timeSeconds: timeSeconds)
     return AcceptedFrame(
       startWalk: frame.start, end: liveState, particleVariableIDs: particleVariableIDs,
