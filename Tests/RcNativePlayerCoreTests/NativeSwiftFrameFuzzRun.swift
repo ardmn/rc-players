@@ -154,10 +154,42 @@ final class FrameFuzzRun {
       return output("\(events)")
     case .releaseScroll(let velocityY): return releaseScroll(session, velocityY: velocityY)
     case .visibilityAnimations(let enabled):
+      // Turning them off ends the running transitions: a change even when turned on again.
       if enabled != host.visibilityAnimationsEnabled { changedSinceAccepted = true }
       host.visibilityAnimationsEnabled = enabled
       session.setVisibilityAnimationsEnabled(enabled)
       return output("")
+    case .theme(let theme):
+      host.theme = theme
+      session.setRequestedTheme(theme)
+      return output("")
+    case .density(let density):
+      if density > 0 { host.density = density }
+      session.setHostDensity(density, fontScale: density > 0 ? 1 : 0)
+      return output("")
+    case .firstPaint(let millis):
+      host.firstPaintMillis = millis
+      session.setFirstPaintTime(Double(millis) / FrameFuzzHost.millisPerSecond)
+      return output("")
+    case .clearFloat:
+      let cleared = session.clearNamedValue(IDs.hostFloatName)
+      if host.hostOwnedRegisters.remove("float") != nil, host.hostFloat != IDs.hostFloatAtLoad {
+        pendingRects[0] = IDs.hostFloatAtLoad
+      }
+      host.hostFloat = IDs.hostFloatAtLoad
+      return output("\(cleared)")
+    case .event(let data):
+      let dispatch = Result {
+        try session.dispatchEvent(
+          type: IDs.eventType, metadata: IDs.eventFilter, data: [data], timeSeconds: host.seconds)
+      }
+      // The handler walks the document again with the data written: a change outside a frame.
+      if recipe.event { changedSinceAccepted = true }
+      return output("\(dispatch.map(\.handledFlags))")
+    case .particleQuery:
+      classificationUnknown = true
+      let systems = Result { try session.particleSnapshots(timeSeconds: host.seconds) }
+      return output("\(systems.map(\.count))")
     case .probe:
       classificationUnknown = true
       do {

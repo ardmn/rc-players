@@ -22,6 +22,16 @@ enum FrameFuzzCall: Hashable, Sendable, CustomStringConvertible {
   case releaseScroll(velocityY: Float)
   case visibilityAnimations(Bool)
   case probe
+  case theme(Int)
+  /// The host density, with font scale 1; a density that is not positive goes with font scale 0,
+  /// and the session ignores both.
+  case density(Float)
+  case firstPaint(millis: Int)
+  /// The host clears its float, which takes the document's value again.
+  case clearFloat
+  /// An event of the type `FrameFuzzRecipe.event`'s handler takes, with `data`.
+  case event(data: Float)
+  case particleQuery
 
   var description: String {
     switch self {
@@ -40,6 +50,12 @@ enum FrameFuzzCall: Hashable, Sendable, CustomStringConvertible {
     case .releaseScroll(let velocity): "releaseScroll(vy \(velocity))"
     case .visibilityAnimations(let enabled): "visibilityAnimations(\(enabled))"
     case .probe: "probe"
+    case .theme(let theme): "theme(\(theme))"
+    case .density(let density): "density(\(density))"
+    case .firstPaint(let millis): "firstPaint(\(millis)ms)"
+    case .clearFloat: "clearFloat"
+    case .event(let data): "event(\(data))"
+    case .particleQuery: "particleQuery"
     }
   }
 
@@ -54,6 +70,9 @@ enum FrameFuzzCall: Hashable, Sendable, CustomStringConvertible {
     case .setInteger: "integer"
     case .setText: "text"
     case .setShown: "shown"
+    case .theme: "theme"
+    case .density(let density): density > 0 ? "density" : nil
+    case .firstPaint: "firstPaint"
     default: nil
     }
   }
@@ -61,6 +80,10 @@ enum FrameFuzzCall: Hashable, Sendable, CustomStringConvertible {
   /// The host register the call writes; nil for a call that writes none.
   var writtenRegister: String? {
     switch self {
+    case .clearFloat: "float"
+    case .theme: "theme"
+    case .density: "density"
+    case .firstPaint: "firstPaint"
     case .setFloat, .rewriteFloat: "float"
     case .setInteger, .rewriteInteger: "integer"
     case .setText, .rewriteText: "text"
@@ -81,6 +104,12 @@ enum FrameFuzzCall: Hashable, Sendable, CustomStringConvertible {
   static let hostIntegers = [3, 7]
   static let hostTexts = ["ab", "abc", "e\u{301}"]
   static let flingVelocities: [Float] = [2000, -2000]
+  static let themes = [NativeSwiftTheme.unspecified, NativeSwiftTheme.dark, NativeSwiftTheme.light]
+  /// Densities: the one a session opens with, another, and one the session refuses.
+  static let densities: [Float] = [1, 2, 0]
+  /// First-paint times: the first frame's instant, and a later one.
+  static let firstPaintMillis = [0, 500]
+  static let eventData: [Float] = [0, 5]
   static let longestSequence = 30
 
   /// A sequence for `recipe` drawn from `random`: it opens with a frame, as every host does.
@@ -116,6 +145,9 @@ enum FrameFuzzCall: Hashable, Sendable, CustomStringConvertible {
       .setText(pick(hostTexts, &random)),
       pick([FrameFuzzCall.rewriteFloat, .rewriteInteger, .rewriteText], &random),
       .probe, .visibilityAnimations(Bool.random(using: &random)),
+      .theme(pick(themes, &random)), .density(pick(densities, &random)),
+      .firstPaint(millis: pick(firstPaintMillis, &random)), .clearFloat,
+      .event(data: pick(eventData, &random)), .particleQuery,
     ]
     if recipe.click { choices.append(.tap) }
     if recipe.visibility {
@@ -153,6 +185,10 @@ struct FrameFuzzHost {
   var hostText = IDs.hostTextAtLoad
   var shown = NativeSwiftVisibility.visible
   var visibilityAnimationsEnabled = true
+  var theme = NativeSwiftTheme.unspecified
+  var density: Float = 1
+  /// The first-paint time; the first frame, at instant 0, latches it.
+  var firstPaintMillis = 0
   /// The registers a write has taken from the document: written once, they are the host's.
   var hostOwnedRegisters: Set<String> = []
 
@@ -160,7 +196,9 @@ struct FrameFuzzHost {
   /// equal registers show the same, whatever they wrote to get there.
   var registers: String {
     let text = hostText.utf16.map(String.init).joined(separator: ",")
-    return "\(hostFloat.bitPattern) \(hostInteger) \(text) \(shown) \(hostOwnedRegisters.sorted())"
+    let settings = "\(theme) \(density) \(firstPaintMillis)"
+    return
+      "\(hostFloat.bitPattern) \(hostInteger) \(text) \(shown) \(hostOwnedRegisters.sorted()) \(settings)"
   }
 
   var seconds: TimeInterval { Double(clockMillis) / Self.millisPerSecond }

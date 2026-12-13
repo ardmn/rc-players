@@ -54,6 +54,8 @@ struct FrameFuzzRecipe: Hashable, Sendable, CustomStringConvertible {
   var click = false
   /// A scroll that settles on even notches.
   var scroll = false
+  /// An event handler that writes the event's data to `eventDataID`.
+  var event = false
 
   var description: String {
     var parts: [String] = []
@@ -67,7 +69,7 @@ struct FrameFuzzRecipe: Hashable, Sendable, CustomStringConvertible {
     for actions in canvasActions { parts.append("runAction\(actions.map(\.rawValue))") }
     let flags: [(Bool, String)] = [
       (timeAnimated, "timeAnimated"), (tween, "tween"), (readsWallClock, "readsWallClock"),
-      (visibility, "visibility"), (click, "click"), (scroll, "scroll"),
+      (visibility, "visibility"), (click, "click"), (scroll, "scroll"), (event, "event"),
     ]
     parts += flags.filter(\.0).map(\.1)
     return parts.joined(separator: " ")
@@ -97,6 +99,9 @@ enum FrameFuzzIDs {
   static let shownID = 660
   static let clickCounterID = 670
   static let clickCounterPlusOneID = 671
+  static let eventDataID = 680
+  /// The event type and filter the handler takes.
+  static let (eventType, eventFilter) = (5, 7)
   static let counterSoundID = 690
   static let actionSoundID = 691
   static let counterSoundBytes = Data([1])
@@ -266,6 +271,13 @@ extension FrameFuzzRecipe {
       document.floatExpression(
         IDs.clickCounterPlusOneID, [.variable(IDs.clickCounterID), .literal(1), .add])
     }
+    if event {
+      document.floatConstant(IDs.eventDataID, 0)
+      document.eventHandler(
+        type: IDs.eventType, filter: IDs.eventFilter, flags: 0, dataIDs: [IDs.eventDataID],
+        condition: [.literal(1)]
+      ) { _ in }
+    }
   }
 
   private func declareHostRegisters(_ document: Writer) {
@@ -390,6 +402,8 @@ extension FrameFuzzRecipe {
       recipe.scroll = Int.random(in: 0..<4, using: &random) == 0
     }
     recipe.tween = Bool.random(using: &random)
+    // Drawn last, so the differential corpus keeps its documents.
+    recipe.event = !differentialOnly && Bool.random(using: &random)
     return recipe
   }
 
@@ -428,6 +442,7 @@ extension FrameFuzzRecipe {
     without { $0.visibility = false }
     without { $0.click = false }
     without { $0.scroll = false }
+    without { $0.event = false }
     return simpler
   }
 }
