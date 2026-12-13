@@ -249,6 +249,68 @@ import Testing
     }
   }
 
+  /// The host-named float beside the count and the particles.
+  private static let (namedInputID, namedInputName): (Int, String) = (63, "USER:x")
+  private static let (namedInputAtLoad, namedInputMoved): (Float, Float) = (1, 2)
+  private static let countingWithANamedInputDocument = ResolutionTestDocument.data { document in
+    document.floatConstant(namedInputID, namedInputAtLoad)
+    document.namedVariable(
+      id: namedInputID, type: NativeSwiftNamedVariableType.float, name: namedInputName)
+    document.floatExpression(countingID, [.variable(countingID), .literal(1), .add])
+    document.particles(queriedSystemID, variableID: particleValueID, initially: [.literal(0)])
+    document.particleLoop(queriedSystemID, restart: [.literal(0)], update: [.literal(1)])
+    document.root { $0.drawRect(widthFrom: particleValueID) }
+  }
+
+  /// Host writes that end where they began change nothing (decision D): a particle query at the
+  /// resolved instant after them moves no count on. The named value starts host-written, since a
+  /// host value and the document's equal constant are different states.
+  @Test func writesThatEndWhereTheyBeganKeepTheResolvedInstant() throws {
+    let anyQuerySeconds: TimeInterval = 1
+    let hostWritesTheInput: (NativeSwiftDocumentSession) -> Void = {
+      _ = $0.setFloat(Self.namedInputAtLoad, for: Self.namedInputName)
+    }
+    for (setUp, writeAndWriteBack) in [
+      (
+        { _ in },
+        {
+          $0.setRequestedTheme(NativeSwiftTheme.dark)
+          $0.setRequestedTheme(NativeSwiftTheme.unspecified)
+        }
+      ),
+      (
+        hostWritesTheInput,
+        {
+          _ = $0.setFloat(Self.namedInputMoved, for: Self.namedInputName)
+          _ = $0.setFloat(Self.namedInputAtLoad, for: Self.namedInputName)
+        }
+      ),
+    ] as [((NativeSwiftDocumentSession) -> Void, (NativeSwiftDocumentSession) -> Void)] {
+      let session = try NativeSwiftDocumentSession.open(data: Self.countingWithANamedInputDocument)
+      setUp(session)
+      _ = try session.particleSnapshots(timeSeconds: anyQuerySeconds)
+      let counted = session.currentValues().floats[Self.countingID]
+
+      writeAndWriteBack(session)
+      _ = try session.particleSnapshots(timeSeconds: anyQuerySeconds)
+
+      #expect(session.currentValues().floats[Self.countingID] == counted)
+    }
+  }
+
+  /// A host write that leaves another value at the resolved instant resolves again.
+  @Test func aWriteThatMovesAValueResolvesTheInstantAgain() throws {
+    let anyQuerySeconds: TimeInterval = 1
+    let session = try NativeSwiftDocumentSession.open(data: Self.countingWithANamedInputDocument)
+    _ = try session.particleSnapshots(timeSeconds: anyQuerySeconds)
+    let counted = try #require(session.currentValues().floats[Self.countingID])
+
+    _ = session.setFloat(Self.namedInputMoved, for: Self.namedInputName)
+    _ = try session.particleSnapshots(timeSeconds: anyQuerySeconds)
+
+    #expect(session.currentValues().floats[Self.countingID] == counted + 1)
+  }
+
   /// A probe after a host write at an already resolved instant resolves again and reads the write.
   @Test func aProbeAfterAHostWriteAtTheSameInstantReadsTheWrite() throws {
     let (inputID, doubledID, listID) = (60, 61, 14)

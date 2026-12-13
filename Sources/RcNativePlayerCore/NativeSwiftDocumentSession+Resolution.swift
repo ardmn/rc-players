@@ -77,7 +77,7 @@ extension NativeSwiftDocumentSession {
     }
     let start = liveState.walk
     let effects = try walkFrame(from: start, measuredComponents: measuredComponents, kind: kind)
-    if kind.resolvesAnimatedValues { liveState.resolvedAt = (timeSeconds, liveState.revision) }
+    if kind.resolvesAnimatedValues { liveState.recordResolution(at: timeSeconds) }
     return ResolvedFrame(
       start: start, runActionEffects: effects, walkMovedAValue: walkMovedAValue(from: start))
   }
@@ -230,7 +230,7 @@ extension NativeSwiftDocumentSession {
   func commitWalkOutsideAFrame(_ walked: FrameState, at timeSeconds: TimeInterval) {
     liveState = walked
     liveState.revision += 1
-    liveState.resolvedAt = (timeSeconds, liveState.revision)
+    liveState.recordResolution(at: timeSeconds)
   }
 
   /// `RcPlayerState.beginFrame`: `texts` becomes the document's with `textOverrides` applied, by

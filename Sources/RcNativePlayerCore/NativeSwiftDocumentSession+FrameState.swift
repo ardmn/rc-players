@@ -44,18 +44,12 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Whether a host write since the accepted frame left an id or a host setting other than the
-  /// frame did: the result counts, not the writes (AndroidX RemoteComposeState.java:366-377).
+  /// frame did: the result counts, not the writes.
   func hostWritesChangedTheState() -> Bool {
     guard let accepted else { return false }
 
-    let (live, end) = (liveState.walk, accepted.endWalk)
-    let settingsChanged =
-      live.requestedTheme != end.requestedTheme || live.publishesTheDensity(differentlyFrom: end)
+    return liveState.hostWritesMovedTheWalk(from: accepted.endWalk)
       || liveState.firstPaintSeconds != accepted.start.firstPaintSeconds
-    return settingsChanged
-      || liveState.idsTheHostWrote.contains {
-        !IDState($0, in: live).readsAsTheSame(as: IDState($0, in: end))
-      }
   }
 
   /// The frame a host shows: the state it started from, its instant and its snapshot.
@@ -214,18 +208,38 @@ extension NativeSwiftDocumentSession {
     /// How many changes the session made to this state outside frames that no comparison with the
     /// accepted frame covers (events, gestures, probes, scroll, visibility animations).
     var revision: UInt64 = 0
-    /// The time and revision of the last resolution that eased the animations; a conformance read
-    /// at that time and revision resolves nothing.
-    var resolvedAt: (timeSeconds: TimeInterval, revision: UInt64)?
+    /// The time, revision and walk of the last resolution that eased the animations; a
+    /// conformance read at that time and revision, with no host write that moved the walk,
+    /// resolves nothing.
+    var resolvedAt: (timeSeconds: TimeInterval, revision: UInt64, walk: WalkState)?
     /// The ids a host write touched since the accepted frame, which a request compares with it.
     var idsTheHostWrote: Set<Int> = []
     /// The custom visibility animations playing, by component.
     var visibilityTracker = NativeSwiftVisibilityTracker()
 
-    /// Whether the last resolution that eased the animations was at `timeSeconds` and this
-    /// revision.
+    /// Whether the last resolution that eased the animations was at `timeSeconds`, at this
+    /// revision, and no host write moved its walk since.
     func isResolved(at timeSeconds: TimeInterval) -> Bool {
-      resolvedAt.map { $0 == (timeSeconds, revision) } ?? false
+      guard let resolvedAt, resolvedAt.timeSeconds == timeSeconds, resolvedAt.revision == revision
+      else { return false }
+
+      return !hostWritesMovedTheWalk(from: resolvedAt.walk)
+    }
+
+    /// Whether a host write since the accepted frame left a host setting a walk reads, or an id,
+    /// other than `reference` has it: the result counts, not the writes (decision D; AndroidX
+    /// RemoteComposeState.java:366-377).
+    func hostWritesMovedTheWalk(from reference: WalkState) -> Bool {
+      walk.requestedTheme != reference.requestedTheme
+        || walk.publishesTheDensity(differentlyFrom: reference)
+        || idsTheHostWrote.contains {
+          !IDState($0, in: walk).readsAsTheSame(as: IDState($0, in: reference))
+        }
+    }
+
+    /// Records that the walk now in this state resolved the instant `timeSeconds`.
+    mutating func recordResolution(at timeSeconds: TimeInterval) {
+      resolvedAt = (timeSeconds, revision, walk)
     }
 
     /// A change outside a frame: a revision. A change no walk reads keeps a current resolution.

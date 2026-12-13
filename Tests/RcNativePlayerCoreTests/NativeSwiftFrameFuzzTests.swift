@@ -75,6 +75,21 @@ import Testing
     return directory
   }
 
+  /// Seeds that once found a failure class, kept so the default run checks them.
+  static let seedsThatFoundAClass: [UInt64] = [
+    // Theme A->B->A between two particle queries walked the document again.
+    4838
+  ]
+
+  @Test(arguments: seedsThatFoundAClass)
+  func aSeedThatFoundAClassKeepsTheFrameRules(seed: UInt64) {
+    let (recipe, calls) = Self.generated(seed: seed)
+
+    let violations = FrameFuzzCheck.violations(recipe, calls)
+
+    #expect(violations.isEmpty, "\(violations.map(\.classKey))")
+  }
+
   // MARK: The harness itself
 
   /// A sequence of new-time frames on a plain document breaks no rule: the harness's model

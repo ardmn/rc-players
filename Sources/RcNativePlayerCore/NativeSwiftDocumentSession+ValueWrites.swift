@@ -449,10 +449,7 @@ extension NativeSwiftDocumentSession {
 
     if let valueID = write.writtenID {
       liveState.idsTheHostWrote.insert(valueID)
-      liveState.resolvedAt = nil
-    } else if write.isHostSetting {
-      if write.isReadByAWalk { liveState.resolvedAt = nil }
-    } else {
+    } else if !write.isHostSetting {
       liveState.markChanged(keepingTheResolution: !write.isReadByAWalk)
     }
     return true
