@@ -24,6 +24,29 @@ import Testing
     try WireDocument.load(from: document.encode()).operations
   }
 
+  @Test func storedStateNamesItsPropertyWhenItRejectsItsInitialValue() {
+    struct DirectState: RemoteView {
+      let counter = RemoteState(wrappedValue: RemoteInt(RemoteVariable("initialCount", default: 1)))
+      var body: some RemoteView { RemoteText("\(counter.wrappedValue)") }
+    }
+    let document = RemoteDocument(width: 50, height: 50) { DirectState() }
+    let expected = RemoteEncodingError.unsupportedContent(
+      "RemoteState DirectState.counter requires a constant initial value")
+    #expect(throws: expected) { try document.encode() }
+  }
+
+  @Test func aDirectConstantRetainsItsDeclaredLeadingUnderscore() {
+    struct DirectState: RemoteView {
+      let _counter = RemoteState(
+        wrappedValue: RemoteInt(RemoteVariable("initialCount", default: 1)))
+      var body: some RemoteView { RemoteText("\(_counter.wrappedValue)") }
+    }
+    let document = RemoteDocument(width: 50, height: 50) { DirectState() }
+    let expected = RemoteEncodingError.unsupportedContent(
+      "RemoteState DirectState._counter requires a constant initial value")
+    #expect(throws: expected) { try document.encode() }
+  }
+
   /// A tap writes the visibility its action names.
   @Test func setVisibilityShowsAGoneView() throws {
     let shown = RemoteVariable("shown", default: RemoteVisibility.gone)

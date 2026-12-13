@@ -218,9 +218,12 @@ extension RemoteWriter {
     case .unresolvedFieldType(let field):
       throw RemoteEncodingError.stateLayoutUnreadable(type: "\(Owner.self)", field: field)
     case .structFields(let fields):
-      // A wrapper's stored property is `_name`; errors name the declared `name`.
-      let states = fields.filter(\.isRemoteState).map {
-        StateLocation(property: String($0.name.dropFirst()), offset: $0.offset)
+      let states = fields.filter(\.isRemoteState).map { field in
+        // Backing storage for a wrapper is reflected as `_name`.
+        let property =
+          field.isVariable && field.name.hasPrefix("_")
+          ? String(field.name.dropFirst()) : field.name
+        return StateLocation(property: property, offset: field.offset)
       }
       try install(states, in: &owner, activeCase: nil)
     case .enumCases(let cases):

@@ -36,7 +36,8 @@ enum RemoteTypeLayout {
       }
       fields.append(
         RemoteStoredField(
-          name: record.name, offset: Int(offsets[index]), isRemoteState: isRemoteState(type)))
+          name: record.name, offset: Int(offsets[index]), isRemoteState: isRemoteState(type),
+          isVariable: record.isVariable))
     }
     return .structFields(fields)
   }
@@ -174,6 +175,8 @@ enum RemoteTypeLayout {
         .map { String(cString: $0.assumingMemoryBound(to: CChar.self)) } ?? ""
     }
 
+    var isVariable: Bool { address.load(as: UInt32.self) & Self.isVariableFlag != 0 }
+
     var isIndirectCase: Bool { address.load(as: UInt32.self) & Self.indirectCaseFlag != 0 }
 
     /// The field's type, resolved by the runtime in the generic context of its owner.
@@ -211,6 +214,7 @@ enum RemoteTypeLayout {
     private static let typeOffset = 4
     private static let nameOffset = 8
     private static let indirectCaseFlag: UInt32 = 0x1
+    private static let isVariableFlag: UInt32 = 0x2
   }
 }
 
@@ -219,6 +223,7 @@ struct RemoteStoredField {
   let name: String
   let offset: Int
   let isRemoteState: Bool
+  let isVariable: Bool
 }
 
 /// One payload case of an enum: its name and where its payload holds ``RemoteState``s.
