@@ -551,6 +551,53 @@ fn bottom_aligned_flow_measures_nested_rows_at_its_content_width() {
 }
 
 #[test]
+fn flow_resolves_fractional_width_after_leading_padding() {
+    const VIEWPORT_WIDTH: u32 = 160;
+    const VIEWPORT_HEIGHT: u32 = 120;
+    const INSET: u32 = 10;
+    const NESTED_MARK_WIDTH: u32 = 52;
+    const TRAILING_MARK_WIDTH: u32 = 50;
+    const FIRST_ROW_CENTER: u32 = 9;
+    const SECOND_ROW_CENTER: u32 = 27;
+    const THIRD_ROW_CENTER: u32 = 45;
+    for fixture in [
+        "flow-nested-fraction-after-leading-padding",
+        "flow-nested-fraction-after-leading-padding-and-background",
+    ] {
+        let pixels = render_at_size(fixture, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+        let first_mark_end = INSET + NESTED_MARK_WIDTH;
+        assert_flow_span(
+            &pixels,
+            FIRST_ROW_CENTER,
+            RED,
+            INSET..first_mark_end,
+            fixture,
+        );
+        assert_flow_span(
+            &pixels,
+            FIRST_ROW_CENTER,
+            YELLOW,
+            first_mark_end..first_mark_end + NESTED_MARK_WIDTH,
+            fixture,
+        );
+        assert_flow_span(
+            &pixels,
+            SECOND_ROW_CENTER,
+            BLUE,
+            INSET..first_mark_end,
+            fixture,
+        );
+        assert_flow_span(
+            &pixels,
+            THIRD_ROW_CENTER,
+            GREEN,
+            INSET..INSET + TRAILING_MARK_WIDTH,
+            fixture,
+        );
+    }
+}
+
+#[test]
 fn flow_hides_its_children_when_a_limit_is_nonpositive() {
     const WIDTH: u32 = 100;
     const HEIGHT: u32 = 120;

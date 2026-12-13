@@ -2013,13 +2013,19 @@ impl LayoutOffer {
     }
 }
 
+struct DefiniteWidth {
+    content: Pixels,
+    fill_after_padding: Option<Pixels>,
+}
+
 fn definite_content_width(
     node: &RcNode,
     snap: &RcFrameSnapshot,
     offer: LayoutOffer,
-) -> Option<Pixels> {
+) -> Option<DefiniteWidth> {
     let in_flow = matches!(offer.slot, Some(WeightedSlotAxis::Flow { .. }));
     let mut width = None;
+    let mut fill_after_padding = None;
     let mut outer_padding = 0.0;
     for modifier in &node.modifiers {
         match modifier {
@@ -2027,10 +2033,16 @@ fn definite_content_width(
                 let authored = match *dim_type {
                     dim_type::EXACT => snap.coord(*value),
                     dim_type::EXACT_DP => snap.float(*value),
-                    // A visual modifier can put leading padding in a different layer
-                    // from the percentage width.
+                    dim_type::FILL if matches!(node.kind, RcNodeKind::Flow { .. }) => {
+                        let available = (f32::from(offer.width?) - outer_padding).max(0.0);
+                        let filled = available * dim_type::fill_fraction(snap.float(*value));
+                        if outer_padding > 0.0 {
+                            fill_after_padding = Some(px(filled));
+                        }
+                        filled
+                    }
                     dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH if outer_padding == 0.0 => {
-                        f32::from(offer.width?) * fill_fraction(snap.float(*value))
+                        f32::from(offer.width?) * dim_type::fill_fraction(snap.float(*value))
                     }
                     _ => return None,
                 };
@@ -2053,15 +2065,10 @@ fn definite_content_width(
             _ => {}
         }
     }
-    width.map(|width| px(width.max(0.0)))
-}
-
-fn fill_fraction(value: f32) -> f32 {
-    if value > 0.0 && value <= 1.0 {
-        value
-    } else {
-        1.0
-    }
+    Some(DefiniteWidth {
+        content: px(width?.max(0.0)),
+        fill_after_padding,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -2172,6 +2179,13 @@ fn render_node(
     let weights_fill = weights_fill(node, snap);
     let needs_fill_w = has_explicit_w || weights_fill.width || children_request_fill_width(node);
     let needs_fill_h = has_explicit_h || weights_fill.height || children_request_fill_height(node);
+    let definite_width = match node.kind {
+        RcNodeKind::Box { .. } | RcNodeKind::Content | RcNodeKind::Flow { .. } => {
+            definite_content_width(node, snap, offer)
+        }
+        _ => None,
+    };
+    let content_width = definite_width.as_ref().map(|width| width.content);
 
     let (bg_draws, owner_ids) = collect_container_draws(node);
 
@@ -2211,7 +2225,7 @@ fn render_node(
 
         RcNodeKind::Content => {
             let mut el = div().relative().flex().flex_col();
-            let child_offer = LayoutOffer::unweighted(definite_content_width(node, snap, offer));
+            let child_offer = LayoutOffer::unweighted(content_width);
             if needs_fill_w {
                 el = el.w_full();
             }
@@ -2256,7 +2270,7 @@ fn render_node(
             handles,
             counter,
             effective_vis,
-            LayoutOffer::unweighted(definite_content_width(node, snap, offer)),
+            LayoutOffer::unweighted(content_width),
         ),
 
         RcNodeKind::FitBox { h_pos, v_pos } => {
@@ -2509,7 +2523,6 @@ fn render_node(
             max_lines,
         } => {
             let gap = px(effective_stack_gap(*h_pos, snap.coord(*spaced_by)));
-            let content_width = definite_content_width(node, snap, offer);
             let mut style = Style::default();
             if needs_fill_w {
                 style.size.width = Length::Definite(relative(1.0));
@@ -2673,6 +2686,7 @@ fn render_node(
             counter,
             weighted_slot_axis,
             weights_fill,
+            definite_width.and_then(|width| width.fill_after_padding),
         )
     };
     let visible_el = if effective_vis == RcVisibility::Invisible {
@@ -3256,6 +3270,7 @@ fn apply_modifier_chain(
     counter: &mut usize,
     weighted_slot_axis: Option<WeightedSlotAxis>,
     weights_fill: WeightsFill,
+    fill_after_padding: Option<Pixels>,
 ) -> (AnyElement, ModifierSummary) {
     let mut summary = ModifierSummary::default();
     if node.modifiers.is_empty() {
@@ -3385,7 +3400,13 @@ fn apply_modifier_chain(
                                 .flex_shrink_0();
                         }
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => {
-                            layer_div = layer_div.w(relative(fill_fraction(v)));
+                            // The authored fraction excludes all preceding padding,
+                            // while this layer's size includes its own padding.
+                            layer_div = if let Some(width) = fill_after_padding {
+                                layer_div.w(width + px(pad_l + pad_r))
+                            } else {
+                                layer_div.w(relative(dim_type::fill_fraction(v)))
+                            };
                         }
                         _ => {}
                     }
@@ -3404,7 +3425,7 @@ fn apply_modifier_chain(
                                 .flex_shrink_0();
                         }
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => {
-                            layer_div = layer_div.h(relative(fill_fraction(v)));
+                            layer_div = layer_div.h(relative(dim_type::fill_fraction(v)));
                         }
                         _ => {}
                     }
