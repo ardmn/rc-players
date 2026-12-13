@@ -80,6 +80,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     /// An integer read through its float view: the players keep each integer as a float as well.
     case integerView(RemoteInt.Node)
     /// A ``RemoteState`` read where no insertion of its view is being written.
+    case stateSlot(RemoteStateSlot)
     case stateOutsideView(declaredAt: String)
     case unary(Operator, Node)
     case binary(Operator, Node, Node)
@@ -198,7 +199,7 @@ extension RemoteFloat.Node {
   var readsCanvasSize: Bool {
     switch self {
     case .canvasSize, .canvasPixels: true
-    case .constant, .variable, .system, .declared, .scroll, .stateOutsideView: false
+    case .constant, .variable, .system, .declared, .scroll, .stateSlot, .stateOutsideView: false
     case .integerView(let integer): integer.readsCanvasSize
     case .unary(_, let operand): operand.readsCanvasSize
     case .binary(_, let lhs, let rhs): lhs.readsCanvasSize || rhs.readsCanvasSize
@@ -210,7 +211,7 @@ extension RemoteInt.Node {
   /// Whether the integer reads the size of the canvas being drawn, through a float it truncates.
   var readsCanvasSize: Bool {
     switch self {
-    case .constant, .variable, .declared, .stateOutsideView: false
+    case .constant, .variable, .stateSlot, .stateOutsideView: false
     case .floatView(let float): float.readsCanvasSize
     case .unary(_, let operand): operand.readsCanvasSize
     case .binary(_, let lhs, let rhs): lhs.readsCanvasSize || rhs.readsCanvasSize
@@ -264,9 +265,8 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     /// The text at the index's value, counting from 0: ``RemoteBool/select(ifTrue:ifFalse:)`` is
     /// `[ifFalse, ifTrue]` indexed by the condition.
     case lookup(RemoteInt.Node, in: [Node])
-    /// Text already declared under this id: a ``RemoteState`` slot.
-    case declared(Int32)
     /// A ``RemoteState`` read where no insertion of its view is being written.
+    case stateSlot(RemoteStateSlot)
     case stateOutsideView(declaredAt: String)
   }
 

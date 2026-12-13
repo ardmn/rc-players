@@ -47,6 +47,67 @@ import Testing
     #expect(throws: expected) { try document.encode() }
   }
 
+  @Test func aDirectVariableRetainsItsDeclaredLeadingUnderscore() throws {
+    struct DirectState: RemoteView {
+      var _counter = RemoteState(
+        wrappedValue: RemoteInt(RemoteVariable("initialCount", default: 1)))
+      var body: some RemoteView { RemoteText("\(_counter.wrappedValue)") }
+    }
+    let document = RemoteDocument(width: 50, height: 50) { DirectState() }
+
+    let error = try #require(throws: RemoteEncodingError.self) { try document.encode() }
+    guard case .unsupportedContent(let message) = error else {
+      Issue.record("Expected a nonconstant RemoteState initializer error, got \(error)")
+      return
+    }
+    #expect(message.contains("DirectState"))
+    #expect(message.contains("_counter"))
+    #expect(message.contains("requires a constant initial value"))
+  }
+
+  @Test func capturedStateBindingWorksInDescendantsAndIsRefusedByAnotherDocument() throws {
+    let capture = BindingCapture()
+    let ownerDocument = RemoteDocument(width: 50, height: 50) { BindingOwner(capture: capture) }
+    let session = try open(ownerDocument)
+    #expect(try components(session.snapshot().root).first?.text?.value == "3")
+
+    let binding = try #require(capture.binding)
+    let otherDocument = RemoteDocument(width: 50, height: 50) { BindingReadout(binding: binding) }
+    let expected = RemoteEncodingError.unsupportedContent(
+      "RemoteState declared at \(BindingOwner.declaredAt) was read outside its owner's body")
+    #expect(throws: expected) { try otherDocument.encode() }
+  }
+
+  private final class BindingCapture: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedBinding: RemoteBinding<RemoteInt>?
+
+    var binding: RemoteBinding<RemoteInt>? {
+      lock.withLock { storedBinding }
+    }
+
+    func record(_ binding: RemoteBinding<RemoteInt>) {
+      lock.withLock { storedBinding = binding }
+    }
+  }
+
+  private struct BindingOwner: RemoteView {
+    static let declaredAt = "\(#fileID):\(#line + 1)"
+    @RemoteState private var count = 3
+    let capture: BindingCapture
+
+    var body: some RemoteView {
+      let binding = $count
+      let _ = capture.record(binding)
+      BindingReadout(binding: binding)
+    }
+  }
+
+  private struct BindingReadout: RemoteView {
+    let binding: RemoteBinding<RemoteInt>
+    var body: some RemoteView { RemoteText("\(binding.wrappedValue)") }
+  }
+
   /// A tap writes the visibility its action names.
   @Test func setVisibilityShowsAGoneView() throws {
     let shown = RemoteVariable("shown", default: RemoteVisibility.gone)

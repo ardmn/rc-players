@@ -177,6 +177,19 @@ extension RemoteInt: RemoteSlotValue {}
 extension RemoteFloat: RemoteSlotValue {}
 extension RemoteString: RemoteSlotValue {}
 
+/// The writer's retained identity, so an escaped slot cannot match a later writer.
+final class RemoteStateOwner: Hashable, Sendable {
+  static func == (lhs: RemoteStateOwner, rhs: RemoteStateOwner) -> Bool { lhs === rhs }
+
+  func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}
+
+struct RemoteStateSlot: Hashable, Sendable {
+  let wireID: Int32
+  let owner: RemoteStateOwner
+  let declaredAt: String
+}
+
 /// One ``RemoteState`` property's initial value and, in the copy of a view being written, the slot
 /// of that insertion. It is ``RemoteState``'s first stored property, which the writer replaces.
 final class RemoteStateStorage: Sendable {
@@ -199,9 +212,9 @@ final class RemoteStateStorage: Sendable {
   let declaredAt: String
   /// The slot's wire id, or `nil` where no insertion of the view is being written: a read outside
   /// `body`, or while a stack looks ahead for flexible children.
-  let slot: Int32?
+  let slot: RemoteStateSlot?
 
-  init(_ initial: Initial, declaredAt: String, slot: Int32? = nil) {
+  init(_ initial: Initial, declaredAt: String, slot: RemoteStateSlot? = nil) {
     self.initial = initial
     self.declaredAt = declaredAt
     self.slot = slot
@@ -219,10 +232,10 @@ extension RemoteWriter {
       throw RemoteEncodingError.stateLayoutUnreadable(type: "\(Owner.self)", field: field)
     case .structFields(let fields):
       let states = fields.filter(\.isRemoteState).map { field in
-        // Backing storage for a wrapper is reflected as `_name`.
-        let property =
-          field.isVariable && field.name.hasPrefix("_")
-          ? String(field.name.dropFirst()) : field.name
+        // Reflection represents a wrapped property and a direct leading-underscore var alike.
+        // Preserve the stored name alongside the conventional wrapper spelling.
+        let property = field.isVariable && field.name.hasPrefix("_")
+          ? "\(field.name.dropFirst()) (stored as \(field.name))" : field.name
         return StateLocation(property: property, offset: field.offset)
       }
       try install(states, in: &owner, activeCase: nil)
@@ -265,7 +278,9 @@ extension RemoteWriter {
       (state, storage) throws(RemoteEncodingError) in
       RemoteStateStorage(
         storage.initial, declaredAt: storage.declaredAt,
-        slot: try declareSlot(storage.initial, property: "\(Owner.self).\(state.property)"))
+        slot: RemoteStateSlot(
+          wireID: try declareSlot(storage.initial, property: "\(Owner.self).\(state.property)"),
+          owner: stateOwner, declaredAt: storage.declaredAt))
     }
     func replaceStates(at base: UnsafeMutableRawPointer) {
       for (state, storage) in zip(states, installed) {
@@ -355,20 +370,20 @@ protocol RemoteStateForwarding: RemoteView {
 extension RemoteInt.Node {
   /// A read of `storage`: its slot, or a refusal naming the declaration.
   init(_ storage: RemoteStateStorage) {
-    self = storage.slot.map { .declared($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
+    self = storage.slot.map { .stateSlot($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
   }
 }
 
 extension RemoteFloat.Node {
   /// A read of `storage`: its slot, or a refusal naming the declaration.
   init(_ storage: RemoteStateStorage) {
-    self = storage.slot.map { .declared($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
+    self = storage.slot.map { .stateSlot($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
   }
 }
 
 extension RemoteString.Node {
   /// A read of `storage`: its slot, or a refusal naming the declaration.
   init(_ storage: RemoteStateStorage) {
-    self = storage.slot.map { .declared($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
+    self = storage.slot.map { .stateSlot($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
   }
 }

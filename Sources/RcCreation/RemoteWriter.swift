@@ -9,6 +9,7 @@ import RcWireOperations
 package final class RemoteWriter {
   /// Pixels per point.
   let displayScale: Float
+  let stateOwner = RemoteStateOwner()
 
   private(set) var declarations: [WireOperation] = []
   private(set) var body: [WireOperation] = []
@@ -74,6 +75,13 @@ package final class RemoteWriter {
   func newDataID() -> Int32 {
     defer { nextDataID += 1 }
     return nextDataID
+  }
+
+  private func stateSlotID(_ slot: RemoteStateSlot) throws(RemoteEncodingError) -> Int32 {
+    guard slot.owner === stateOwner else {
+      throw RemoteEncodingError.stateOutsideView(declaredAt: slot.declaredAt)
+    }
+    return slot.wireID
   }
 
   func declare(_ operation: WireOperation) { declarations.append(operation) }
@@ -171,6 +179,8 @@ package final class RemoteWriter {
       return declared
     case .canvasSize, .canvasPixels:
       throw RemoteEncodingError.canvasSizeOutsideCanvas
+    case .stateSlot(let slot):
+      return try stateSlotID(slot)
     case .stateOutsideView(let declaredAt):
       throw RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)
     case .scroll(let position, let value):
@@ -214,7 +224,7 @@ package final class RemoteWriter {
     switch node {
     case .constant(let literal): words.append(try Self.finite(literal))
     case .variable, .declared, .system, .canvasSize, .canvasPixels, .scroll, .integerView,
-      .stateOutsideView:
+      .stateSlot, .stateOutsideView:
       words.append(Self.reference(try floatID(node)))
     case .unary(let operation, let operand):
       try appendRPN(operand, to: &words)
@@ -239,7 +249,7 @@ package final class RemoteWriter {
     case .canvasPixels(let axis): return .declared(try axisID(axis))
     case .canvasSize(let axis):
       return .binary(.divide, .declared(try axisID(axis)), .constant(displayScale))
-    case .constant, .variable, .system, .declared, .scroll, .stateOutsideView: return node
+    case .constant, .variable, .system, .declared, .scroll, .stateSlot, .stateOutsideView: return node
     case .integerView(let integer): return .integerView(try resolvingCanvasSize(integer))
     case .unary(let operation, let operand):
       return .unary(operation, try resolvingCanvasSize(operand))
@@ -252,7 +262,7 @@ package final class RemoteWriter {
     -> RemoteInt.Node
   {
     switch node {
-    case .constant, .variable, .declared, .stateOutsideView: return node
+    case .constant, .variable, .stateSlot, .stateOutsideView: return node
     case .floatView(let float): return .floatView(try resolvingCanvasSize(float))
     case .unary(let operation, let operand):
       return .unary(operation, try resolvingCanvasSize(operand))
@@ -273,8 +283,8 @@ package final class RemoteWriter {
     switch value.node {
     case .constant(let literal):
       return textID(literal)
-    case .declared(let declared):
-      return declared
+    case .stateSlot(let slot):
+      return try stateSlotID(slot)
     case .stateOutsideView(let declaredAt):
       throw RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)
     case .variable(let name, let defaultValue):
@@ -353,8 +363,8 @@ package final class RemoteWriter {
       id = try variableID(name, declared, type: NamedVariable.int) { id in
         declare(.integerConstant(IntegerConstant(id: id, value: value)))
       }
-    case .declared(let declared):
-      return declared
+    case .stateSlot(let slot):
+      return try stateSlotID(slot)
     case .stateOutsideView(let declaredAt):
       throw RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)
     case .floatView(let float):
@@ -407,7 +417,7 @@ package final class RemoteWriter {
   ) throws(RemoteEncodingError) {
     switch node {
     case .constant(let value): words.append((try Self.int32(value), false))
-    case .variable, .floatView, .declared, .stateOutsideView:
+    case .variable, .floatView, .stateSlot, .stateOutsideView:
       words.append((try intID(node), true))
     case .unary(let operation, let operand):
       try appendIntegerRPN(operand, to: &words)

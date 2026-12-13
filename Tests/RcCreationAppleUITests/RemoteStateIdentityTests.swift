@@ -339,7 +339,7 @@ import Testing
   @Test func computedInitialStateIsRefused() {
     #expect(
       throws: RemoteEncodingError.unsupportedContent(
-        "RemoteState ComputedInitial.isOn requires a constant initial value")
+        "RemoteState ComputedInitial.isOn (stored as _isOn) requires a constant initial value")
     ) {
       try RemoteDocument.stateTestScreen { ComputedInitial() }.encode()
     }
