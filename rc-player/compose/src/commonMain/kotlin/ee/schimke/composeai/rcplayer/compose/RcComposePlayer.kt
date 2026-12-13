@@ -1612,6 +1612,7 @@ private fun RenderLayoutNodeContent(
         node.componentId,
         node.sharedAnimationId,
         node.modifiers.animationSpec,
+        node.sharedResizeMode(),
       )
   // Outside a switcher, a live document's version transition shares the component instead (see
   // [RcVersionTransition]); the same rule holds while one runs: it then drives the node's bounds.

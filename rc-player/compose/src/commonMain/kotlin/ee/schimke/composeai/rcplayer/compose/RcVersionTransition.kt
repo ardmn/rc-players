@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SharedTransitionScope.ResizeMode
@@ -246,6 +248,24 @@ internal fun rcVersionSharedModifier(
     // Always both copies, faded through, even for a component whose layout node is equal in both
     // versions: a node names its text and images by id, and a changeset can change what an id
     // holds without changing the node. Faded through, an identical pair never dims.
+    if (resizeMode != ResizeMode.RemeasureToBounds) {
+      // A text at its own size fades itself, uncut by the bounds it overhangs ([rcSharedFade]).
+      return Modifier.sharedBounds(
+          sharedContentState = state,
+          animatedVisibilityScope = scope.animatedVisibilityScope,
+          enter = EnterTransition.None,
+          exit = ExitTransition.None,
+          boundsTransform = boundsTransform,
+          resizeMode = resizeMode,
+        )
+        .then(
+          scope.animatedVisibilityScope.rcSharedFade(
+            state,
+            fadeInFirst(duration),
+            fadeOutAfter(duration),
+          ),
+        )
+    }
     return Modifier.sharedBounds(
       sharedContentState = state,
       animatedVisibilityScope = scope.animatedVisibilityScope,

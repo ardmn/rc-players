@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -11,6 +12,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SharedTransitionScope.ResizeMode
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -24,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
@@ -180,9 +183,12 @@ internal fun RcAnimatedAlternatives(
  * apply `animateRcBounds`. Two approach-layout animations racing for the same node is exactly the
  * jitter this is meant to remove.
  *
- * `ResizeMode.RemeasureToBounds` matches upstream: a morphing component is re-measured at each
- * intermediate size rather than drawn scaled, so text inside it stays crisp and re-wraps the way it
- * would at the destination size.
+ * [resizeMode] is `ResizeMode.RemeasureToBounds` for a container, as upstream: a morphing container
+ * is re-measured at each intermediate size rather than drawn scaled, so the text inside it stays
+ * crisp and re-wraps the way it would at the destination size. A shared text itself is not: other
+ * words on each side, re-measured at every width in between, were wrapped and cut at each and read
+ * as neither, so it keeps its own layout and is placed in the moving bounds
+ * ([RcLayoutNode.sharedResizeMode]).
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -190,6 +196,7 @@ internal fun rcSharedElementModifier(
   componentId: Int,
   animationId: Int?,
   spec: RcAnimationSpec?,
+  resizeMode: ResizeMode = ResizeMode.RemeasureToBounds,
 ): Modifier? {
   val sharedTransitionScope = LocalRcSharedTransitionScope.current ?: return null
   val animatedVisibilityScope = LocalRcAnimatedVisibilityScope.current ?: return null
@@ -213,15 +220,59 @@ internal fun rcSharedElementModifier(
       if (duration <= 0) snap() else tween(durationMillis = duration, easing = easing)
     }
   with(sharedTransitionScope) {
+    val state = rememberSharedContentState(key = animationId)
+    if (resizeMode != ResizeMode.RemeasureToBounds) {
+      return Modifier.sharedBounds(
+          sharedContentState = state,
+          animatedVisibilityScope = animatedVisibilityScope,
+          enter = EnterTransition.None,
+          exit = ExitTransition.None,
+          boundsTransform = boundsTransform,
+          resizeMode = resizeMode,
+        )
+        .then(animatedVisibilityScope.rcSharedFade(state, fadeSpec, fadeSpec))
+    }
     return Modifier.sharedBounds(
-      sharedContentState = rememberSharedContentState(key = animationId),
+      sharedContentState = state,
       animatedVisibilityScope = animatedVisibilityScope,
       enter = fadeIn(animationSpec = fadeSpec),
       exit = fadeOut(animationSpec = fadeSpec),
       boundsTransform = boundsTransform,
-      resizeMode = ResizeMode.RemeasureToBounds,
+      resizeMode = resizeMode,
     )
   }
+}
+
+/**
+ * The fade of a shared element that keeps its own size ([RcLayoutNode.sharedResizeMode]), played
+ * over this side's enter or exit: [enter] coming in, [exit] going out. It goes inside
+ * `sharedBounds`, after it in the chain.
+ *
+ * Not `sharedBounds`' own `fadeIn`/`fadeOut`. Those fade a graphics layer outside the element's
+ * content, the size of the moving bounds, and a layer below full alpha draws into an offscreen
+ * buffer its own size: a text drawn at its own size past the bounds was cut to them for as long as
+ * it faded, the outgoing words of a switch cut at every width the box passed. Inside `sharedBounds`
+ * the content is measured at its own size, and so is this layer's buffer.
+ *
+ * Only while [state] has found its match. A text the other side does not have never moves, so
+ * `sharedBounds` leaves it to the fade of everything around it (the switcher's branch, the
+ * version), and fading it here as well would multiply its alpha twice.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+internal fun AnimatedVisibilityScope.rcSharedFade(
+  state: SharedTransitionScope.SharedContentState,
+  enter: FiniteAnimationSpec<Float>,
+  exit: FiniteAnimationSpec<Float>,
+): Modifier {
+  val alpha =
+    transition.animateFloat(
+      transitionSpec = { if (targetState == EnterExitState.Visible) enter else exit },
+      label = "rcSharedFade",
+    ) {
+      if (it == EnterExitState.Visible) 1f else 0f
+    }
+  return Modifier.graphicsLayer { this.alpha = if (state.isMatchFound) alpha.value else 1f }
 }
 
 /**
