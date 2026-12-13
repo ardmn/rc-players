@@ -459,9 +459,9 @@ import Testing
         canvas: { $0.drawRect(widthFrom: Spec.widthID) })
       let laidOutBox = Spec.box(width: Spec.laidOutWidth)
       let frameMilliseconds = try (1...Self.frames).map { frame in
-        // A first-paint time new each frame, untimed, so each frame resolves instead of reusing
-        // the still document's snapshot.
-        frames.session.setFirstPaintTime(-TimeInterval(frame))
+        // Visibility animations turned the other way each frame, untimed, so each frame resolves
+        // instead of reusing the still document's snapshot; the document plays none.
+        frames.session.setVisibilityAnimationsEnabled(frame.isMultiple(of: 2))
         let started = ProcessInfo.processInfo.systemUptime
         _ = try frames.session.snapshot(
           timeSeconds: TimeInterval(frame) / Self.framesPerSecond, measuredComponents: laidOutBox)

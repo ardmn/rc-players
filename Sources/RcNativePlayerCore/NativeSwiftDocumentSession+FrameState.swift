@@ -44,12 +44,13 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Whether a host write since the accepted frame left an id or a host setting other than the
-  /// frame did: the result counts, not the writes.
+  /// frame did: the result counts, not the writes. Only a marquee reads the first-paint time.
   func hostWritesChangedTheState() -> Bool {
     guard let accepted else { return false }
 
-    return liveState.hostWritesMovedTheWalk(from: accepted.endWalk)
-      || liveState.firstPaintSeconds != accepted.start.firstPaintSeconds
+    let firstPaintMoved =
+      document.hasMarquee && liveState.firstPaintSeconds != accepted.start.firstPaintSeconds
+    return liveState.hostWritesMovedTheWalk(from: accepted.endWalk) || firstPaintMoved
   }
 
   /// The frame a host shows: the state it started from, its instant and its snapshot.

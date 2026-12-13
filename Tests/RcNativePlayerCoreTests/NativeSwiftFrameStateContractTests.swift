@@ -77,13 +77,10 @@ import Testing
     return session
   }
 
-  /// A first-paint time other than the one the first frame latched, which no matrix document reads.
-  static let movedFirstPaintSeconds = Matrix.firstSeconds - 1
-
-  /// A host call that changes nothing a frame reads but makes the next snapshot walk: it moves the
-  /// first paint.
+  /// A host call that changes nothing a frame reads but makes the next snapshot walk: it turns
+  /// the visibility animations, which no matrix document plays, the other way.
   static func reportAChange(to session: NativeSwiftDocumentSession) {
-    session.setFirstPaintTime(movedFirstPaintSeconds)
+    session.setVisibilityAnimationsEnabled(!session.liveState.visibilityTracker.animationsEnabled)
   }
 
   /// A snapshot that throws leaves every field of the frame state as it was before it.
@@ -268,7 +265,7 @@ import Testing
   static let writtenFloatArray: [Float] = [1, 2]
   static let writtenDensity: Float = 2
   static let writtenFontScale: Float = 1.5
-  /// A first paint other than `reportAChange`'s.
+  /// A first paint other than the one the first frame latched.
   static let writtenFirstPaintSeconds = 0.25
 
   /// One of each kind of `ValueWrite`.
@@ -310,8 +307,9 @@ import Testing
   }
 
   /// Every host write that changes the live state makes the next request at the accepted instant
-  /// a new frame, which shows the write.
-  @Test(arguments: ValueWriteKind.allCases)
+  /// a new frame, which shows the write. The first paint counts only where a marquee reads it:
+  /// `NativeSwiftFrameBoundaryTests` pins it under a marquee.
+  @Test(arguments: ValueWriteKind.allCases.filter { $0 != .firstPaint })
   func aHostWriteThatChangesTheStateMakesTheNextRequestANewFrame(_ kind: ValueWriteKind) throws {
     let session = try Self.acceptedSession(.counter)
     if kind == .clear {
@@ -424,6 +422,33 @@ import Testing
     _ = try session.snapshot(timeSeconds: Text.nextSeconds, measuredComponents: refined)
 
     #expect(session.currentValues().texts[Text.mergedID] == shownCaption)
+  }
+
+  /// A RUN_ACTION counter drawn by a canvas, in a document that reads no first-paint time.
+  enum CounterWithoutAMarquee {
+    static let (counterID, plusOneID, canvasID) = (400, 401, 16)
+    static let data = ResolutionTestDocument.data { document in
+      document.floatConstant(counterID, 0)
+      document.floatExpression(plusOneID, [.variable(counterID), .literal(1), .add])
+      document.root { root in
+        root.canvas(componentID: canvasID) { canvas in
+          canvas.runAction { $0.setFloat(counterID, toExpression: plusOneID) }
+          canvas.drawRect(widthFrom: counterID)
+        }
+      }
+    }
+  }
+
+  /// A first-paint time only a marquee reads: moving it in a document without one is no change,
+  /// so the counter does not step again at the accepted instant.
+  @Test func aFirstPaintWriteInADocumentWithoutAMarqueeIsNoChange() throws {
+    let anyMovedFirstPaintSeconds: TimeInterval = -5
+    let session = try NativeSwiftDocumentSession.open(data: CounterWithoutAMarquee.data)
+    let shown = try session.snapshot(timeSeconds: 0).drawnWidths
+
+    session.setFirstPaintTime(anyMovedFirstPaintSeconds)
+
+    #expect(try session.snapshot(timeSeconds: 0).drawnWidths == shown)
   }
 
   /// A write that changes nothing a frame reads is no revision: a layout float equal to the value
