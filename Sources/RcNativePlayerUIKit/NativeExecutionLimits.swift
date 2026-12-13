@@ -21,7 +21,7 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
   /// Host strings are charged once per distinct value, up to `longestDocumentTextBytes` each.
   /// The same accounting applies to strings longer than `longestDocumentTextBytes`.
   public let maximumTextBytes: Int
-  /// Largest allowed document canvas width or height. UIKit also checks explicit layout sizes.
+  /// Largest canvas or clip mask dimension. UIKit also checks explicit layout sizes.
   public let maximumCanvasDimension: Double
   /// Largest allowed absolute value for checked coordinates and other geometry values.
   public let maximumCoordinateMagnitude: Double
@@ -249,6 +249,20 @@ struct NativeFrameBudget: Equatable, Sendable {
     }
     try recordWork(placement.addedLayerCount + placement.boxClips.count, limits: limits)
     return depth + 1 + placement.contentDepth
+  }
+
+  /// Even an empty component cannot fit these outsets in a backing surface.
+  func validateBackingOutsets(
+    of node: NativeSwiftNodeSnapshot, limits: RemoteComposeNativeExecutionLimits
+  ) throws {
+    func validate(_ insets: NativeSwiftInsets) throws {
+      let width = max(-Double(insets.left), 0) + max(-Double(insets.right), 0)
+      let height = max(-Double(insets.top), 0) + max(-Double(insets.bottom), 0)
+      try validateCanvasDimensions([max(width, height)], limits: limits)
+    }
+
+    if node.kind == .canvas { try validate(node.padding) }
+    for clip in node.modifierChain.clips { try validate(clip.inset) }
   }
 
   mutating func recordCommand(

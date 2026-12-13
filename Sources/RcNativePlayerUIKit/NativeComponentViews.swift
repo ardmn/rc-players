@@ -116,6 +116,7 @@
           .map(Double.init) + node.modifierChain.edges.map(Double.init)
             + node.modifierChain.clips.flatMap { $0.cornerRadii.map(Double.init) },
           componentID: node.componentID, field: NativeFrameBudget.layoutField, limits: limits)
+        try budget.validateBackingOutsets(of: node, limits: limits)
         let childDepth = try budget.recordDecorationLayers(
           node.decorationPlacement, depth: depth, limits: limits)
         if let text = node.text {
@@ -672,6 +673,7 @@
         fontNames: resources.fontNames,
         offscreenTargets: offscreenTargets,
         customComponents: customComponents,
+        maximumCanvasDimension: CGFloat(document.limits.maximumCanvasDimension),
         onGesture: onGesture,
         onCustomReturn: onCustomReturn)
       componentView.fontCompatibility = fontCompatibility
@@ -701,7 +703,8 @@
     ) -> Bool {
       guard
         self.customComponents === customComponents,
-        customComponentsRevision == customComponents.revision
+        customComponentsRevision == customComponents.revision,
+        self.document.limits.maximumCanvasDimension == document.limits.maximumCanvasDimension
       else { return false }
       guard
         componentView.canUpdate(
@@ -934,6 +937,7 @@
   {
     private var node: NativeNode
     private var canvasView: NativeCanvasView?
+    private let maximumCanvasDimension: CGFloat
     private var textLabels: [NativeTextLabel]
     private var imageViews: [NativeImageView]
     private var customView: NativeCustomComponentView?
@@ -1010,10 +1014,13 @@
       fontNames: [Int: String],
       offscreenTargets: NativeOffscreenTargets,
       customComponents: RemoteComposeNativeCustomComponentRegistry,
+      maximumCanvasDimension: CGFloat = CGFloat(
+        RemoteComposeNativeExecutionLimits.Defaults.maximumCanvasDimension),
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void
     ) {
       self.node = node
+      self.maximumCanvasDimension = maximumCanvasDimension
       self.onGesture = onGesture
       self.offscreenTargets = offscreenTargets
       self.images = images
@@ -1059,7 +1066,8 @@
         NativeComponentView(
           node: $0, images: images, fontNames: fontNames,
           offscreenTargets: offscreenTargets,
-          customComponents: customComponents, onGesture: onGesture,
+          customComponents: customComponents, maximumCanvasDimension: maximumCanvasDimension,
+          onGesture: onGesture,
           onCustomReturn: onCustomReturn)
       }
       contentContainer = node.modifierChain.keepsContentInMaskedView ? UIView() : nil
@@ -1446,7 +1454,7 @@
       decorations?.layout(layer, content: contentContainer?.layer)
       if let canvasView {
         let (frame, drawingBounds) = NativeLayoutEngine.canvasDrawingGeometry(
-          in: bounds, content: canvasDrawingContent)
+          in: bounds, content: canvasDrawingContent, maximumDimension: maximumCanvasDimension)
         canvasView.frame = frame
         if canvasView.bounds != drawingBounds {
           canvasView.bounds = drawingBounds
@@ -1807,7 +1815,8 @@
       decorations = NativeModifierDecorations(
         background: node.backgroundColor?.cgColor,
         clipsContentToBox: node.scrollDirection != nil || node.layout.marquee,
-        chain: node.modifierChain, insetScale: layoutUnitScale)
+        chain: node.modifierChain, insetScale: layoutUnitScale,
+        maximumCanvasDimension: maximumCanvasDimension)
     }
 
     private var layoutUnitScale: CGFloat {

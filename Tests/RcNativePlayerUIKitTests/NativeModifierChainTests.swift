@@ -151,27 +151,55 @@ enum ModifierChainDocument {
     return wire.data
   }
 
+  static let backingDimensionLimit: Double = 128
+  static let excessiveCanvasOutset: Float = 70
+  static let canvasOutsetThatFitsWithoutTheBox: Float = 60
+  static let oversizedBackingOutsets = [
+    canvasWithHorizontalOutsets(excessiveCanvasOutset, clip: false),
+    canvasWithHorizontalOutsets(excessiveCanvasOutset, clip: true),
+    maskWithOversizedOutsets(),
+  ]
+
+  /// The box and its padding grow the canvas backing, with an optional mask at the same inset.
+  static func canvasWithHorizontalOutsets(_ outset: Float, clip: Bool) -> Data {
+    let padding = Modifier.padding(left: -outset, right: -outset)
+    var modifiers: [Modifier] = [.width(side), .height(side), padding]
+    if clip { modifiers.append(.clipRect) }
+    return blueCanvas(modifiers: modifiers, wrapsDrawing: true)
+  }
+
+  /// A regular component can also grow a clip mask without owning drawing commands.
+  static func maskWithOversizedOutsets() -> Data {
+    let padding = Modifier.padding(top: -excessiveCanvasOutset, bottom: -excessiveCanvasOutset)
+    return decorated([.width(side), .height(side), padding, .clipRect], child: (side, .blue))
+  }
+
   /// The AndroidX differential canvas fixture, with its blue rectangle at the local origin.
   static func clippedCanvas(
     paddings: [Modifier], wrapsDrawing: Bool, clipFirst: Bool = false
   ) -> Data {
-    let canvasID = paddedBoxID
     let canvasSize: Float = 40
+    let clipping = clipFirst ? [.clipRect] + paddings : paddings + [.clipRect]
+    return blueCanvas(
+      modifiers: clipping + [.width(canvasSize), .height(canvasSize)],
+      wrapsDrawing: wrapsDrawing, left: clipFirst ? -4 : 0)
+  }
+
+  private static func blueCanvas(
+    modifiers: [Modifier], wrapsDrawing: Bool, left: Float = 0
+  ) -> Data {
+    let canvasID = paddedBoxID
     let rectangleSize: Float = 10
     let blueARGB = 0xff00_00ff
     let wire = NativeTestWire()
     wire.header(width: canvasSide, height: canvasSide)
     wire.beginRoot()
     wire.u8(Op.layoutCanvas).int(canvasID).int(NativeTestWire.noAnimationID)
-    let modifiers = clipFirst ? [.clipRect] + paddings : paddings + [.clipRect]
-    for modifier in modifiers + [.width(canvasSize), .height(canvasSize)] {
-      wire.modifier(modifier)
-    }
+    for modifier in modifiers { wire.modifier(modifier) }
     let contentID = canvasID + contentIDOffset
     wire.u8(Op.layoutContent).int(contentID)
     if wrapsDrawing { wire.u8(Op.layoutCanvasContent).int(contentID + 1) }
     wire.u8(Op.paintValues).int(2).int(NativeSwiftPaintCommand.color).int(blueARGB)
-    let left: Float = clipFirst ? -4 : 0
     wire.u8(Op.drawRect).float(left).float(0).float(left + rectangleSize).float(rectangleSize)
     wire.end(wrapsDrawing ? 4 : 3)
     return wire.data
@@ -493,7 +521,8 @@ extension NativeTestWire {
   }
 
   private func expectBlueRectangle(
-    in pixels: ModifierChainPixels, _ expected: CGRect, sourceLocation: SourceLocation = #_sourceLocation
+    in pixels: ModifierChainPixels, _ expected: CGRect,
+    sourceLocation: SourceLocation = #_sourceLocation
   ) {
     #expect(pixels.paintedBounds(.blue) == expected, sourceLocation: sourceLocation)
     // A clipped corner can antialias differently across platforms. Every interior pixel must

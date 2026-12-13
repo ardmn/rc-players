@@ -8,6 +8,25 @@ import Testing
 
 #if canImport(UIKit)
   import UIKit
+
+  private typealias BackingHostView = UIView
+  private typealias BackingCanvasView = NativeCanvasView
+#elseif canImport(AppKit)
+  import AppKit
+
+  private typealias BackingHostView = NSView
+  private typealias BackingCanvasView = NativeMacCanvasView
+#endif
+
+#if canImport(UIKit) || canImport(AppKit)
+  @MainActor
+  private func backingWidths(in view: BackingHostView) -> [CGFloat] {
+    var widths = view.subviews.flatMap(backingWidths)
+    if view is BackingCanvasView { widths.append(view.bounds.width) }
+    let layer: CALayer? = view.layer
+    if let mask = layer?.mask { widths.append(mask.bounds.width) }
+    return widths
+  }
 #endif
 
 extension ModifierChainDocument {
@@ -405,6 +424,32 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
     }
 
     /// Every clip's corner radius is held to the coordinate limit, not only the last one's.
+    @Test(arguments: Document.oversizedBackingOutsets)
+    func anOversizedBackingOutsetRefusesTheFrame(_ document: Data) throws {
+      let limit = Document.backingDimensionLimit
+      let limits = try RemoteComposeNativeExecutionLimits(maximumCanvasDimension: limit)
+
+      #expect(
+        throws: RemoteComposeNativeLimitError.canvasTooLarge(
+          actual: 2 * Double(Document.excessiveCanvasOutset), maximum: limit)
+      ) {
+        try NativeAppKitWindowController.renderFrame(data: document, executionLimits: limits)
+      }
+    }
+
+    @Test func actualCanvasAndMaskSurfacesFitTheHostLimit() throws {
+      let limit = Document.backingDimensionLimit
+      let limits = try RemoteComposeNativeExecutionLimits(maximumCanvasDimension: limit)
+      let canvasDocument = Document.canvasWithHorizontalOutsets(
+        Document.canvasOutsetThatFitsWithoutTheBox, clip: true)
+
+      let view = try NativeAppKitWindowController.makeView(
+        data: canvasDocument, executionLimits: limits)
+      view.layoutSubtreeIfNeeded()
+
+      #expect(backingWidths(in: view) == [CGFloat(limit), CGFloat(limit)])
+    }
+
     @Test func aFirstClipRadiusBeyondTheCoordinateLimitIsRefused() throws {
       let smallRadius = Document.side / 2
       let limit = Double(Document.canvasSide)
@@ -627,6 +672,40 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
         try NativeDocument(frame: frame, timeSeconds: 0, limits: limits)
       }
       withExtendedLifetime(engine) {}
+    }
+
+    @Test(arguments: Document.oversizedBackingOutsets)
+    func anOversizedBackingOutsetRefusesTheFrame(_ document: Data) async throws {
+      let limit = Document.backingDimensionLimit
+      let limits = try RemoteComposeNativeExecutionLimits(maximumCanvasDimension: limit)
+      let (_, frame) = try await NativePlayerEngine.open(
+        data: document, maximumDocumentBytes: document.count)
+
+      #expect(
+        throws: RemoteComposeNativeLimitError.canvasTooLarge(
+          actual: 2 * Double(Document.excessiveCanvasOutset), maximum: limit)
+      ) {
+        try NativeDocument(frame: frame, timeSeconds: 0, limits: limits)
+      }
+    }
+
+    @Test func actualCanvasAndMaskSurfacesFitTheHostLimit() async throws {
+      let limit = Document.backingDimensionLimit
+      let limits = try RemoteComposeNativeExecutionLimits(maximumCanvasDimension: limit)
+      let canvasDocument = Document.canvasWithHorizontalOutsets(
+        Document.canvasOutsetThatFitsWithoutTheBox, clip: true)
+      let (_, frame) = try await NativePlayerEngine.open(
+        data: canvasDocument, maximumDocumentBytes: canvasDocument.count)
+      let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: limits)
+      let view = NativeDocumentView(
+        document: model, resources: try resourceStore(of: model), customComponents: .init(),
+        onGesture: { _, _, _ in }, onClickArea: { _, _ in }, onCustomReturn: { _, _, _ in },
+        onScrollLayout: { _ in false })
+
+      view.frame = CGRect(origin: .zero, size: model.size)
+      view.layoutIfNeeded()
+
+      #expect(backingWidths(in: view) == [CGFloat(limit), CGFloat(limit)])
     }
 
     @Test func aFirstClipRadiusBeyondTheCoordinateLimitIsRefused() async throws {

@@ -320,11 +320,28 @@ struct NativeLayoutEngine {
       height: bounds.size.height - (insets.top + insets.bottom))
   }
 
-  /// The canvas keeps its outer surface and covers content moved outside it by negative padding.
-  static func canvasDrawingGeometry(in bounds: CGRect, content: CGRect)
-    -> (frame: CGRect, drawingBounds: CGRect)
-  {
-    let frame = bounds.union(content)
+  /// Caps a drawing surface around its component. Its placement follows the component when an
+  /// ancestor moves, without needing another layout pass.
+  static func boundedBackingFrame(
+    _ requested: CGRect, around bounds: CGRect, maximumDimension: CGFloat
+  ) -> CGRect {
+    guard requested.width > maximumDimension || requested.height > maximumDimension else {
+      return requested
+    }
+    let width = min(requested.width, maximumDimension)
+    let height = min(requested.height, maximumDimension)
+    return CGRect(
+      x: min(max(requested.minX, bounds.maxX - width), bounds.minX),
+      y: min(max(requested.minY, bounds.maxY - height), bounds.minY),
+      width: width, height: height)
+  }
+
+  /// The canvas covers its content after padding, limited by the size of its backing surface.
+  static func canvasDrawingGeometry(
+    in bounds: CGRect, content: CGRect, maximumDimension: CGFloat
+  ) -> (frame: CGRect, drawingBounds: CGRect) {
+    let frame = boundedBackingFrame(
+      bounds.union(content), around: bounds, maximumDimension: maximumDimension)
     let origin = CGPoint(x: frame.minX - content.minX, y: frame.minY - content.minY)
     return (frame, CGRect(origin: origin, size: frame.size))
   }

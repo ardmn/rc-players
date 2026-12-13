@@ -20,13 +20,16 @@ struct NativeModifierDecorations {
   let chain: NativeSwiftModifierChainGeometry
   /// Points per document unit of padding and clip corner radius.
   let insetScale: CGFloat
+  private let maximumCanvasDimension: CGFloat
   /// Which layer draws each decoration and clip.
   let placement: Placement
 
   init(
     background: CGColor? = nil, border: CGColor? = nil, borderWidth: CGFloat = 0,
     borderCornerRadius: CGFloat = 0, clipsContentToBox: Bool = false,
-    chain: NativeSwiftModifierChainGeometry, insetScale: CGFloat = 1
+    chain: NativeSwiftModifierChainGeometry, insetScale: CGFloat = 1,
+    maximumCanvasDimension: CGFloat = CGFloat(
+      RemoteComposeNativeExecutionLimits.Defaults.maximumCanvasDimension)
   ) {
     self.background = background
     self.border = border
@@ -35,6 +38,7 @@ struct NativeModifierDecorations {
     self.clipsContentToBox = clipsContentToBox
     self.chain = chain
     self.insetScale = insetScale
+    self.maximumCanvasDimension = maximumCanvasDimension
     placement = Placement(chain: chain, hasBackground: background != nil, hasBorder: border != nil)
   }
 
@@ -157,7 +161,9 @@ struct NativeModifierDecorations {
     guard !clips.isEmpty else { return nil }
     let local = CGRect(origin: .zero, size: bounds.size)
     let clipFrames = clips.map { frame(in: local, insetBy: $0.inset) }
-    let surface = clipFrames.reduce(local) { $0.union($1) }
+    let requested = clipFrames.reduce(local) { $0.union($1) }
+    let surface = NativeLayoutEngine.boundedBackingFrame(
+      requested, around: local, maximumDimension: maximumCanvasDimension)
     let maskFrame = surface.offsetBy(dx: bounds.minX, dy: bounds.minY)
     let localMask = CGRect(origin: .zero, size: surface.size)
     var reusable = existing as? CAShapeLayer
@@ -167,6 +173,7 @@ struct NativeModifierDecorations {
       reusable = shape.mask as? CAShapeLayer
       // The first mask sits in the layer's coordinates, each nested one in its parent mask's.
       shape.frame = previous == nil ? maskFrame : localMask
+      shape.masksToBounds = surface != requested
       let pathFrame = clipFrame.offsetBy(dx: -surface.minX, dy: -surface.minY)
       shape.path = clipPath(for: clip, in: pathFrame)
       previous?.mask = shape

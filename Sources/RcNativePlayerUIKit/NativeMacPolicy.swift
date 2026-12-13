@@ -144,6 +144,7 @@ public enum NativeMacPolicy {
           + node.modifierChain.clips.flatMap { $0.cornerRadii.map(Double.init) },
         componentID: node.componentID, field: NativeFrameBudget.layoutField,
         limits: executionLimits)
+      try budget.validateBackingOutsets(of: node, limits: executionLimits)
       let childDepth = try budget.recordDecorationLayers(
         node.decorationPlacement, depth: depth, limits: executionLimits)
       for command in node.commands {

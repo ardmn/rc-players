@@ -2011,7 +2011,8 @@ private final class NativeMacDocumentView: NSView {
     }
     component = NativeMacComponentView(
       node: snapshot.root, images: images, fontNames: fonts.namesByID,
-      conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets
+      conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
+      maximumCanvasDimension: CGFloat(executionLimits.maximumCanvasDimension)
     ) {
       [weak self] componentID, gesture, sample in
       self?.gesture(gesture, componentID: componentID, sample: sample)
@@ -2782,6 +2783,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private(set) var componentChildren: [NativeMacComponentView]
   private var inputView: NativeMacInputView?
   private let canvas: NativeMacCanvasView?
+  private let maximumCanvasDimension: CGFloat
   private let labels: [NSTextField]
   private let imageViews: [NSImageView]
   /// The view holding the content when a clip follows the background or border, so the clip masks
@@ -2814,16 +2816,19 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     fontNames: [Int: String],
     conformanceFontName: String?,
     offscreenTargets: NativeOffscreenTargets,
+    maximumCanvasDimension: CGFloat,
     onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
   ) {
     self.node = node
     layoutNode = NativeLayoutNode(snapshot: node)
+    self.maximumCanvasDimension = maximumCanvasDimension
     self.onGesture = onGesture
     self.offscreenTargets = offscreenTargets
     componentChildren = node.children.map {
       NativeMacComponentView(
         node: $0, images: images, fontNames: fontNames, conformanceFontName: conformanceFontName,
-        offscreenTargets: offscreenTargets, onGesture: onGesture)
+        offscreenTargets: offscreenTargets, maximumCanvasDimension: maximumCanvasDimension,
+        onGesture: onGesture)
     }
     let drawCommands = Self.canvasCommands(for: node)
     canvas =
@@ -2963,7 +2968,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         NativeMacComponentView(
           node: childNode, images: images, fontNames: fontNames,
           conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
-          onGesture: onGesture))
+          maximumCanvasDimension: maximumCanvasDimension, onGesture: onGesture))
     }
     componentChildren = next
     if next.count == previous.count, zip(next, previous).allSatisfy({ $0 === $1 }) { return }
@@ -3099,7 +3104,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       borderWidth: CGFloat(node.borderWidth),
       borderCornerRadius: CGFloat(node.borderCornerRadius),
       clipsContentToBox: node.scrollDirection != nil || node.marquee != nil,
-      chain: node.modifierChain)
+      chain: node.modifierChain, maximumCanvasDimension: maximumCanvasDimension)
     self.decorations = decorations
     decorations.apply(to: layer, content: contentContainer?.layer)
   }
@@ -3402,7 +3407,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     inputView?.refresh()
     if let canvas {
       let (frame, drawingBounds) = NativeLayoutEngine.canvasDrawingGeometry(
-        in: bounds, content: canvasDrawingContent)
+        in: bounds, content: canvasDrawingContent, maximumDimension: maximumCanvasDimension)
       canvas.frame = frame
       if canvas.bounds != drawingBounds {
         canvas.bounds = drawingBounds
