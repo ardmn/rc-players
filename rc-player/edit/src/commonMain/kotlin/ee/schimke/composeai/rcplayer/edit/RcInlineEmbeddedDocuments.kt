@@ -25,6 +25,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFlowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcIdRemapper
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
+import ee.schimke.composeai.rcplayer.protocol.RcIncludeReferencedOperations
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcLongConstant
@@ -35,6 +36,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
+import ee.schimke.composeai.rcplayer.protocol.RcReferencedOperations
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentBehavior
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
@@ -70,7 +72,8 @@ import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
  * An embedded document is inlined when:
  * - its `urlId` statically refers to an inline [RcBinaryData] (`TYPE_RC_DOC`, directly or via a
  *   constant `"rc:embedded/<id>"` text) or a constant URL resolved by [resolver], and `urlId` is
- *   not bound as a named variable or written by an action, a text input or a text operation;
+ *   not bound as a named variable or written by an action, a text input or a text operation. A
+ *   macro expansion can also replace the URL text or its referenced binary declaration;
  * - all [RcMapRcDocVariables] targeting it use `MAP_FORWARD` with a fixed remote name (reverse,
  *   bidirectional and host-action mappings require runtime cross-document synchronization and are
  *   left un-inlined);
@@ -152,7 +155,10 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
       val staticForwardMappings = mappings.all {
         it.mode == RcMapRcDocVariables.MAP_FORWARD && it.remoteTarget !in mutatedIds
       }
-      if (staticForwardMappings && op.urlId !in mutatedIds) {
+      if (
+        staticForwardMappings &&
+          !isChangingEmbeddedUrl(op.urlId, binaryDocs.keys, texts, mutatedIds)
+      ) {
         val childBytes = resolveStaticChildBytes(op.urlId, binaryDocs, texts, resolver)
         val child = childBytes?.let { runCatching { RcDocumentCodec.decode(it) }.getOrNull() }
         if (child != null && isInlinableLayoutChild(child)) {
@@ -209,7 +215,7 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
 
   // Inlined children embed only static URLs, so the parent's changing ids cover every URL left.
   val rebuiltDocument = copy(operations = rebuilt)
-  val linkedOperations = rebuiltDocument.linkedMacroOperations() ?: return rebuiltDocument
+  val linkedOperations = rebuiltDocument.linkedExpandedOperations() ?: return rebuiltDocument
   val reachableBlobIds =
     embeddedBlobsByUrl(rebuilt, mutatedIds, linkedOperations.filterIsInstance<RcDocLayout>())
   if (null in reachableBlobIds) return rebuiltDocument
@@ -235,7 +241,7 @@ private fun embeddedBlobsByUrl(
   return embeddings.map { embedding ->
     val urlId = embedding.urlId
     when {
-      urlId in changingIds -> null
+      isChangingEmbeddedUrl(urlId, blobIds, texts, changingIds) -> null
       urlId in blobIds -> setOf(urlId)
       else ->
         texts[urlId]?.let { url ->
@@ -264,6 +270,18 @@ private fun embeddedBlobId(url: String): Int? =
   } else {
     null
   }
+
+private fun isChangingEmbeddedUrl(
+  urlId: Int,
+  blobIds: Set<Int>,
+  texts: Map<Int, String>,
+  changingIds: Set<Int>,
+): Boolean {
+  if (urlId in changingIds) return true
+  if (urlId in blobIds) return false
+  val blobId = texts[urlId]?.let(::embeddedBlobId) ?: return false
+  return blobId in changingIds
+}
 
 private fun resolveStaticChildBytes(
   urlId: Int,
@@ -325,7 +343,7 @@ private fun inlineChild(
 
   // A child action, text editor, or nested mapping can change a forward-mapped value in the
   // child. Keep that write isolated instead of aliasing its slot to the parent's variable.
-  val linkedChild = child.linkedMacroOperations() ?: return null
+  val linkedChild = child.linkedExpandedOperations() ?: return null
   val writtenChildIds = writtenVariableIds(child, linkedChild)
   if (mappedChildVarIds.keys.any { (it and INLINE_ID_MASK) in writtenChildIds }) return null
 
@@ -546,7 +564,7 @@ private fun inlineChild(
  */
 private fun writtenVariableIds(
   document: RcDocument,
-  linkedOperations: List<RcOperation>? = document.linkedMacroOperations(),
+  linkedOperations: List<RcOperation>? = document.linkedExpandedOperations(),
 ): Set<Int> {
   val written = mutableSetOf<Int>()
   fun record(op: RcOperation) {
@@ -575,13 +593,42 @@ private fun writtenVariableIds(
     }
   }
   document.operations.forEach(::record)
-  if (linkedOperations !== document.operations) linkedOperations?.forEach(::record)
+  if (linkedOperations != null && linkedOperations !== document.operations) {
+    linkedOperations.forEach(::record)
+    // AndroidX applies expanded declarations. CMP seeds declarations from the raw document.
+    val rawDefinitions = document.operations.embeddedDataDefinitions()
+    val expandedDefinitions = linkedOperations.embeddedDataDefinitions()
+    (rawDefinitions.keys + expandedDefinitions.keys).filterTo(written) { id ->
+      rawDefinitions[id] != expandedDefinitions[id]
+    }
+  }
   return written
 }
 
-/** The played operations, with macro arguments substituted by the player's linker. */
-private fun RcDocument.linkedMacroOperations(): List<RcOperation>? {
-  if (operations.none { it is RcMacroDefine || it is RcMacroForEach }) return operations
+private fun List<RcOperation>.embeddedDataDefinitions(): Map<Int, List<RcOperation>> =
+  buildMap<Int, MutableList<RcOperation>> {
+    for (op in this@embeddedDataDefinitions) {
+      val id =
+        when (op) {
+          is RcTextData -> op.id
+          is RcBinaryData -> op.id
+          else -> continue
+        }
+      getOrPut(id) { mutableListOf() } += op
+    }
+  }
+
+/** Operations played after macro and referenced block expansion. */
+private fun RcDocument.linkedExpandedOperations(): List<RcOperation>? {
+  if (
+    operations.none {
+      it is RcMacroDefine ||
+        it is RcMacroForEach ||
+        it is RcReferencedOperations ||
+        it is RcIncludeReferencedOperations
+    }
+  )
+    return operations
   val linked =
     try {
       RcDocumentLinker.link(this)
