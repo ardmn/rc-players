@@ -77,10 +77,13 @@ import Testing
     return session
   }
 
-  /// A host call that changes nothing a frame reads but makes the next snapshot walk: it pins the
-  /// first paint where the first frame latched it.
+  /// A first-paint time other than the one the first frame latched, which no matrix document reads.
+  static let movedFirstPaintSeconds = Matrix.firstSeconds - 1
+
+  /// A host call that changes nothing a frame reads but makes the next snapshot walk: it moves the
+  /// first paint.
   static func reportAChange(to session: NativeSwiftDocumentSession) {
-    session.setFirstPaintTime(Matrix.firstSeconds)
+    session.setFirstPaintTime(movedFirstPaintSeconds)
   }
 
   /// A snapshot that throws leaves every field of the frame state as it was before it.
@@ -298,6 +301,34 @@ import Testing
     #expect(frame.inputs == Self.inputsAtTheAcceptedInstant(session))
   }
 
+  /// A host setting written again with the value it holds, or refused, leaves the next request at
+  /// the accepted instant the accepted frame (design invariant 7).
+  @Test(arguments: UnchangedSetting.allCases)
+  func aHostSettingThatChangesNothingLeavesTheAcceptedFrame(_ setting: UnchangedSetting) throws {
+    let session = try Self.acceptedSession(.counter)
+    let frame = try #require(session.accepted)
+
+    setting.write(on: session)
+
+    #expect(frame.inputs == Self.inputsAtTheAcceptedInstant(session))
+  }
+
+  /// A conformance read after a host setting that changed nothing resolves nothing again, so the
+  /// next request at the accepted instant is still the accepted frame.
+  @Test(arguments: UnchangedSetting.allCases)
+  func aConformanceReadAfterAnUnchangedSettingKeepsTheAcceptedFrame(
+    _ setting: UnchangedSetting
+  ) throws {
+    let session = try Self.acceptedSession(.counter)
+    let frame = try #require(session.accepted)
+    let anyMatrixID = 1
+
+    setting.write(on: session)
+    _ = try session.probeMatrix(id: anyMatrixID, timeSeconds: Matrix.acceptedSeconds)
+
+    #expect(frame.inputs == Self.inputsAtTheAcceptedInstant(session))
+  }
+
   /// A host write of the text an id already holds still makes the text the host's (AndroidX
   /// `RemoteComposeState.overrideData` marks the override for a new text object): a change.
   @Test func aHostTextWriteOfTheTextItHoldsIsAChange() throws {
@@ -392,5 +423,27 @@ import Testing
     let withParticles = start.withParticles([Boundary.particlePositionID], from: moved)
 
     #expect(Self.copiedTables(withParticles, from: start) == ["floats"])
+  }
+}
+
+/// A host setting call that leaves the setting as it was.
+enum UnchangedSetting: String, CaseIterable, Sendable, CustomTestStringConvertible {
+  case sameTheme
+  case sameDensity
+  /// A density and font scale that are not positive, which the session ignores.
+  case refusedDensity
+  case sameFirstPaintTime
+
+  var testDescription: String { rawValue }
+
+  func write(on session: NativeSwiftDocumentSession) {
+    let walk = session.liveState.walk
+    switch self {
+    case .sameTheme: session.setRequestedTheme(walk.requestedTheme)
+    case .sameDensity: session.setHostDensity(walk.hostDensity, fontScale: walk.hostFontScale)
+    case .refusedDensity: session.setHostDensity(0, fontScale: 0)
+    case .sameFirstPaintTime:
+      session.setFirstPaintTime(session.liveState.firstPaintSeconds ?? 0)
+    }
   }
 }

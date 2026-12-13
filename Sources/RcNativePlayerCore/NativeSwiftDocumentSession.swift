@@ -378,7 +378,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return AcceptedFrame(
       startWalk: frame.start, end: liveState, particleVariableIDs: particleVariableIDs,
       inputs: frameInputs(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents),
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+        ofAFrameBeingAccepted: true),
       measuredComponents: measuredComponents, snapshot: snapshot,
       dependsOnTime: frame.walkMovedAValue
         || !canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock))

@@ -27,10 +27,11 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// The inputs of a request at `timeSeconds` with `wallClock` and `measuredComponents`.
+  /// The inputs of a request at `timeSeconds` with `wallClock` and `measuredComponents`; those of
+  /// a frame being accepted (`ofAFrameBeingAccepted`) have no host write since that frame.
   func frameInputs(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-    measuredComponents: [Int: NativeSwiftMeasuredSize]
+    measuredComponents: [Int: NativeSwiftMeasuredSize], ofAFrameBeingAccepted: Bool = false
   ) -> FrameInputs {
     FrameInputs(
       timeSeconds: timeSeconds,
@@ -39,17 +40,22 @@ extension NativeSwiftDocumentSession {
         Self.measuredSize(of: $0, in: measuredComponents)?.bitPattern
       },
       revision: liveState.revision,
-      hostWritesChangedTheState: hostWritesChangedTheState())
+      hostWritesChangedTheState: !ofAFrameBeingAccepted && hostWritesChangedTheState())
   }
 
-  /// Whether a host write since the accepted frame left an id other than the frame did: the
-  /// result counts, not the writes (AndroidX RemoteComposeState.java:366-377).
+  /// Whether a host write since the accepted frame left an id or a host setting other than the
+  /// frame did: the result counts, not the writes (AndroidX RemoteComposeState.java:366-377).
   func hostWritesChangedTheState() -> Bool {
     guard let accepted else { return false }
 
-    return liveState.idsTheHostWrote.contains {
-      !IDState($0, in: liveState.walk).readsAsTheSame(as: IDState($0, in: accepted.endWalk))
-    }
+    let (live, end) = (liveState.walk, accepted.endWalk)
+    let settingsChanged =
+      live.requestedTheme != end.requestedTheme || live.publishesTheDensity(differentlyFrom: end)
+      || liveState.firstPaintSeconds != accepted.start.firstPaintSeconds
+    return settingsChanged
+      || liveState.idsTheHostWrote.contains {
+        !IDState($0, in: live).readsAsTheSame(as: IDState($0, in: end))
+      }
   }
 
   /// The frame a host shows: the state it started from, its instant and its snapshot.

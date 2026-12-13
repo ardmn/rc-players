@@ -102,6 +102,12 @@ extension NativeSwiftDocumentSession.WalkState {
     loadSystem(System.fontSize, System.defaultFontSizeSp * hostFontScale * hostDensity)
   }
 
+  /// Whether this state's density or font scale differs from `other`'s; the system values only
+  /// `loadHostDensity` writes follow from them.
+  func publishesTheDensity(differentlyFrom other: Self) -> Bool {
+    hostDensity != other.hostDensity || hostFontScale != other.hostFontScale
+  }
+
   /// `RcPlayerState.loadSystem`: a float only; a claimed id is left alone.
   mutating func loadSystem(_ id: Int, _ value: Float?) {
     guard !claimedSystemIDs.contains(id) else { return }
@@ -316,6 +322,15 @@ extension NativeSwiftDocumentSession {
       }
     }
 
+    /// Whether the write is a host setting, which a request compares with the accepted frame's.
+    /// Turning visibility animations off ends the running ones, so that toggle is a revision.
+    var isHostSetting: Bool {
+      switch self {
+      case .theme, .density, .firstPaint: true
+      default: false
+      }
+    }
+
     /// Whether a walk reads what the write changes; the first paint and the visibility animations
     /// change only what a snapshot shows.
     var isReadByAWalk: Bool {
@@ -354,12 +369,17 @@ extension NativeSwiftDocumentSession {
         target.walk.hostTextIDs.remove(textID)
       case .clear(let variable):
         guard clear(variable, in: &target.walk) else { return false }
-      case .theme(let theme): target.walk.requestedTheme = theme
+      case .theme(let theme):
+        guard target.walk.requestedTheme != theme else { return false }
+
+        target.walk.requestedTheme = theme
       case .density(let density, let fontScale):
+        let before = target.walk
         if density.isFinite, density > 0 { target.walk.hostDensity = density }
         if fontScale.isFinite, fontScale > 0 { target.walk.hostFontScale = fontScale }
         // Published now (`RcPlayerState.setHostDensity`) so input before the next frame sees it.
         target.walk.loadHostDensity()
+        guard target.walk.publishesTheDensity(differentlyFrom: before) else { return false }
       case .firstPaint(let seconds):
         target.firstPaintSeconds = seconds
       case .visibilityAnimations(let enabled):
@@ -420,8 +440,8 @@ extension NativeSwiftDocumentSession {
     constants.apply(write, to: &target)
   }
 
-  /// Applies `write` to the live state; the next frame shows it. A write to one id counts by its
-  /// result at the next request (`idsTheHostWrote`); any other is a revision.
+  /// Applies `write` to the live state; the next frame shows it. A write to one id or a host
+  /// setting counts by the state it leaves at the next request; any other is a revision.
   /// Returns whether `apply` took it.
   @discardableResult
   func writeAsHost(_ write: ValueWrite) -> Bool {
@@ -430,6 +450,8 @@ extension NativeSwiftDocumentSession {
     if let valueID = write.writtenID {
       liveState.idsTheHostWrote.insert(valueID)
       liveState.resolvedAt = nil
+    } else if write.isHostSetting {
+      if write.isReadByAWalk { liveState.resolvedAt = nil }
     } else {
       liveState.markChanged(keepingTheResolution: !write.isReadByAWalk)
     }
