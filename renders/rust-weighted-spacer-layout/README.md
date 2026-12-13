@@ -48,6 +48,9 @@ modifier. The blue sibling is fixed at 30 × 20 and starts at x=70 in the 100-un
 `flow-weight-half-height-fill` paints red to y=30 in an exact 60-unit Flow.
 `flow-weight-default-height-fill` uses the plain NaN default and paints red to y=60.
 The expected pixels were measured with AndroidX remote-core at the same revision.
+The unweighted pair `flow-zero-height-fill-{legacy,default}-measure` differs only in its measure
+version header property. AndroidX legacy measurement fills the red box to the 60-unit height.
+Default compositional measurement leaves the red box empty while the blue sibling stays at x=47.
 
 The following pairs of Row and Column documents use the same wire format and AndroidX
 `remote-core` pin. Coordinates run along the stack's main axis.

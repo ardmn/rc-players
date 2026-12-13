@@ -3874,7 +3874,11 @@ fn children_request_fill_height(node: &RcNode, snap: &RcFrameSnapshot) -> bool {
 }
 
 fn flow_height_fraction(word: FloatWord, snap: &RcFrameSnapshot) -> f32 {
-    dim_type::flow_fill_fraction(word, resolve_float(word, &snap.floats))
+    if snap.doc.header.uses_compositional_measure() {
+        dim_type::flow_fill_fraction(word, resolve_float(word, &snap.floats))
+    } else {
+        dim_type::fill_fraction(snap.float(word))
+    }
 }
 
 fn flattened_children(node: &RcNode) -> Vec<&RcNode> {

@@ -5431,6 +5431,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
             height: height.max(1),
             density_at_generation: 1.0,
             density_behavior: density_behavior::LEGACY,
+            measure_version: RcHeader::COMPOSITIONAL_MEASURE_VERSION,
             modern: false,
         })
     } else {
@@ -5446,6 +5447,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
         let mut height: Option<i32> = None;
         let mut density = 1.0f32;
         let mut density_behavior = density_behavior::LEGACY;
+        let mut measure_version = RcHeader::COMPOSITIONAL_MEASURE_VERSION;
 
         for _ in 0..prop_count {
             let tag = r.read_u16("header.prop.tag")?;
@@ -5462,6 +5464,13 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
                         header_key::DOC_WIDTH => width = Some(v),
                         header_key::DOC_HEIGHT => height = Some(v),
                         header_key::DENSITY_BEHAVIOR => density_behavior = v,
+                        header_key::MEASURE_VERSION => {
+                            measure_version = if v == -1 {
+                                RcHeader::COMPOSITIONAL_MEASURE_VERSION
+                            } else {
+                                v
+                            };
+                        }
                         _ => {}
                     }
                 }
@@ -5498,6 +5507,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
             height: height.unwrap_or(240).max(1),
             density_at_generation: density,
             density_behavior,
+            measure_version,
             modern: true,
         })
     }

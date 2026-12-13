@@ -101,6 +101,7 @@ fn flow_dimension(
                 }
                 if !horizontal
                     && matches!(*dim_type, dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT)
+                    && player.doc.header.uses_compositional_measure()
                 {
                     fraction =
                         dim_type::flow_fill_fraction(*value, player.store.resolve_word(*value));

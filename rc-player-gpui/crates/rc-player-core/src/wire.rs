@@ -1088,6 +1088,7 @@ pub mod header_key {
     pub const DENSITY_AT_GENERATION: u16 = 7;
     pub const DESIRED_FPS: u16 = 8;
     pub const PROFILES: u16 = 14;
+    pub const MEASURE_VERSION: u16 = 17;
     pub const DENSITY_BEHAVIOR: u16 = 27;
 }
 
