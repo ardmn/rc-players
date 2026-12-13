@@ -399,6 +399,17 @@ fn flow_counts_only_inner_padding_against_the_height_limit() {
 }
 
 #[test]
+#[ignore = "Rune's intrinsic Flow layout does not enforce the authored item and line limits"]
+fn an_intrinsic_flow_respects_the_item_and_line_limits() {
+    // AndroidX 1d133428c1c7 sizes the three wrapping boxes to their 20-point children.
+    // With at most two boxes per row and one row, only the first two are laid out.
+    let runtime = lay_out_at_size("flow-intrinsic-line-cap", (100.0, 120.0));
+    assert_eq!(child_rect(&runtime, 0), Some([0.0, 0.0, 20.0, 18.0]));
+    assert_eq!(child_rect(&runtime, 1), Some([20.0, 0.0, 20.0, 18.0]));
+    assert_eq!(child_rect(&runtime, 2), None);
+}
+
+#[test]
 fn weighted_flow_start_keeps_the_authored_gap() {
     assert_weighted_flow_spacing("flow-weight-space-start", 58.0, 126.0, 192.0);
 }

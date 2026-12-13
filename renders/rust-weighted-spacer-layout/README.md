@@ -86,6 +86,7 @@ The Row and Column use start alignment. Flow uses the experimental profile.
 | `flow-leading-padding`, `flow-trailing-padding` | The 100-unit Flow puts 13 units of padding before or after its width | yellow starts at (63,0) with outer padding and at (13,18) with inner padding |
 | `flow-height-cap` | Two 18-unit lines, 25 units of height and an authored limit of five lines | only red and yellow on line one are visible |
 | `flow-top-padding-before-height`, `flow-top-padding-after-height` | A 36-unit Flow with two 18-unit lines and 7 units of padding before or after its height | with outer padding blue starts at y=25, with inner padding the second line is gone |
+| `flow-intrinsic-line-cap` | Three wrapping boxes, at most two items per row and a one-line limit | red and yellow occupy the first line, blue is hidden. GPUI agrees. Rune's intrinsic layout still draws all three, tracked by the ignored `an_intrinsic_flow_respects_the_item_and_line_limits` test |
 
 `compare/<case>.png` shows, left to right: AndroidX View, Rune and GPUI at the earlier PR head
 (`9b100006`), Rune and GPUI on `main`, and Rune and GPUI with this change.
