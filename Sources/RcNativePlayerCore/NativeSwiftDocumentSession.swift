@@ -22,9 +22,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Texts set by a write or replaced by a dirty editor producer, re-applied every resolution
   /// (`RcPlayerState.textOverrides`).
   private(set) var textOverrides: [Int: String] = [:]
-  /// By text ID and writer wire offset, each writer's last inputs since the user edited the text.
   /// The reads at each editable producer's wire position in its last pass.
   var latestTextProducerInputs: [Int: [Int: NativeSwiftTextProducerInputs]] = [:]
+  /// Each writer's last inputs since editing. An empty map marks an edit with no writers.
   var editedTextProducerInputs: [Int: [Int: NativeSwiftTextProducerInputs]] = [:]
   private var editorLookupEntries: [Int: NativeSwiftTextLookupEntries] = [:]
   /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.

@@ -13,7 +13,7 @@ public struct NativeSwiftNamedFloatCheckpoint: Sendable {
   let settle: NativeSwiftScrollSettle?
 }
 
-/// The producer inputs that determine when a carried editor value may change again.
+/// Marks a carried value as an edit and holds the producer inputs that may replace it.
 @_spi(RemoteComposeController)
 public struct NativeSwiftEditedTextState: Equatable, Sendable {
   let producerInputs: [Int: NativeSwiftTextProducerInputs]
@@ -118,8 +118,8 @@ extension NativeSwiftDocumentSession {
     }
     guard write(value, to: variable) else { return false }
     if case .text = value, let editedTextState,
-      let writers = document.textInputWriters[variable.id],
-      Set(writers.map(\.wireOffset)) == Set(editedTextState.producerInputs.keys)
+      Set(document.textInputWriters[variable.id, default: []].map(\.wireOffset))
+        == Set(editedTextState.producerInputs.keys)
     {
       editedTextProducerInputs[variable.id] = editedTextState.producerInputs
       hostTextIDs.remove(variable.id)

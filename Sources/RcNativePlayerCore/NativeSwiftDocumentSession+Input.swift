@@ -107,7 +107,7 @@ extension NativeSwiftDocumentSession {
           latestTextProducerInputs[textID]?[writer.wireOffset] ?? textProducerInputs(writer)
       }
       setText(textID, editedText)
-      if !inputs.isEmpty { editedTextProducerInputs[textID] = inputs }
+      editedTextProducerInputs[textID] = inputs
       hostTextIDs.remove(textID)
       invalidateResolution()
     }

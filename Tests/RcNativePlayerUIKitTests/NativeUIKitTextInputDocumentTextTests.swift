@@ -373,6 +373,38 @@
       #expect(try mirror(in: mountedDocument(in: view)).text == acceptedText)
     }
 
+    @Test(arguments: [false, true])
+    func aReopenKeepsTheTextBudgetOfTheWriter(writtenByHost: Bool) async throws {
+      let retainedText = "admittedText"
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: Document.named(), onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let mirrorLabel = try mirror(in: document)
+      if writtenByHost {
+        #expect(await view.setString(retainedText, for: Document.messageName))
+      } else {
+        let editor = try await startEditing(document, on: label(in: document))
+        type(retainedText, into: editor)
+      }
+      try await waitUntil("the written text is shown") {
+        !view.hasOutstandingInput && mirrorLabel.text == retainedText
+      }
+
+      // The original text fits twice. The longer value fits only as a once-charged host string.
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumTextBytes: 2 * Document.initialText.utf8.count)
+      let framesBeforeReopen = view.installedFrameCount
+      view.configureExecutionLimits(limits)
+      try await waitUntil("the same bytes reopen with the tighter text budget") {
+        view.installedFrameCount > framesBeforeReopen && !view.isBusy
+      }
+
+      let shownText = try mirror(in: mountedDocument(in: view)).text
+      #expect(shownText == (writtenByHost ? retainedText : Document.initialText))
+      #expect(errors.count == (writtenByHost ? 0 : 1))
+    }
+
     @Test func aReopenFromCustomMeasurementDoesNotCarryTheUnadmittedDraft() async throws {
       var onMakePreview: (() -> Void)?
       let registry = RemoteComposeNativeCustomComponentRegistry()
