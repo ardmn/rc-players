@@ -344,8 +344,8 @@ extension NativeSwiftDocumentSession {
       /// Whether the id is in each id set `forEachRecord` visits, in its order.
       let records: [Bool]
 
-      /// Whether a frame reads the same from both. The text override is `setText`'s text and record;
-      /// the first record, `textIDsWrittenSinceFrameStart`, only says what `beginFrame` restores.
+      /// Whether a frame reads the same from both: every field but the first record,
+      /// `textIDsWrittenSinceFrameStart`, which only says what `beginFrame` restores.
       func readsAsTheSame(as other: Self) -> Bool {
         typealias Same = NativeSwiftKotlinEquality
         let sameFloatArray =
