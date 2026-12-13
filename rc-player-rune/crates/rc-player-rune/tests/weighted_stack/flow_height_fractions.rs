@@ -5,6 +5,7 @@ use super::{
 
 const RED: u32 = 0xffff_0000;
 const BLUE: u32 = 0xff00_00ff;
+const FLOW_WIDTH: f32 = 100.0;
 const FLOW_HEIGHT: f32 = 60.0;
 const BLUE_WIDTH: f32 = 30.0;
 const BLUE_HEIGHT: f32 = 20.0;
@@ -36,7 +37,7 @@ fn a_weighted_fill_height_does_not_leave_less_room_for_breaking_lines() {
     let runtime = lay_out_at_size("flow-weight-full-height-wrap", FLOW_OFFER_VIEWPORT);
     assert_eq!(
         drawn_rect(&runtime, RED),
-        Some([0.0, 0.0, 100.0, FLOW_HEIGHT])
+        Some([0.0, 0.0, FLOW_WIDTH, FLOW_HEIGHT])
     );
     assert_eq!(
         drawn_rect(&runtime, BLUE),
@@ -53,7 +54,7 @@ fn flow_counts_the_height_of_intrinsic_and_unweighted_children() {
         let runtime = lay_out_at_size(fixture, FLOW_OFFER_VIEWPORT);
         assert_eq!(
             drawn_rect(&runtime, RED),
-            Some([0.0, 0.0, 100.0, red_height])
+            Some([0.0, 0.0, FLOW_WIDTH, red_height])
         );
         assert_eq!(drawn_rect(&runtime, BLUE), None, "{fixture}");
     }
@@ -74,7 +75,7 @@ fn only_padding_before_weighted_height_fill_affects_line_breaks() {
         let runtime = lay_out_at_size(fixture, FLOW_OFFER_VIEWPORT);
         assert_eq!(
             drawn_rect(&runtime, RED),
-            Some([0.0, top, 100.0, FLOW_HEIGHT - top]),
+            Some([0.0, top, FLOW_WIDTH, FLOW_HEIGHT - top]),
             "{fixture}"
         );
         assert_eq!(drawn_rect(&runtime, BLUE), blue, "{fixture}");
