@@ -1344,15 +1344,9 @@ impl Element for RcFlowElement {
         let candidates = self.candidate_count();
         let list = &mut self.children;
         let mut sizes = Vec::with_capacity(candidates);
+        let intrinsic_space = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
         for child in list.iter_mut().take(candidates) {
-            let s = child.element.layout_as_root(
-                Size {
-                    width: AvailableSpace::MaxContent,
-                    height: AvailableSpace::MaxContent,
-                },
-                window,
-                cx,
-            );
+            let s = child.element.layout_as_root(intrinsic_space, window, cx);
             sizes.push(s);
         }
 
@@ -1472,8 +1466,13 @@ impl Element for RcFlowElement {
             }
             y_cursor += rh;
         }
-        for child in list[placed..].iter_mut().filter(|child| child.gone) {
-            child.element.prepaint_at(bounds.origin, window, cx);
+        for (index, child) in list.iter_mut().enumerate().skip(placed) {
+            if child.gone {
+                if index >= candidates {
+                    child.element.layout_as_root(intrinsic_space, window, cx);
+                }
+                child.element.prepaint_at(bounds.origin, window, cx);
+            }
         }
         placed
     }

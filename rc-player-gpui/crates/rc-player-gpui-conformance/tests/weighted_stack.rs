@@ -489,6 +489,18 @@ fn flow_hides_its_children_when_a_limit_is_nonpositive() {
 }
 
 #[test]
+fn flow_keeps_a_gone_marker_layout_safe_at_a_zero_line_limit() {
+    let fixture = "flow-zero-lines-with-gone";
+    let pixels = render_at_size(fixture, STACK_LENGTH, 2 * MARK_SIZE);
+    assert!(
+        pixels
+            .pixels()
+            .all(|pixel| ![RED, YELLOW, BLUE, GREEN, CYAN].contains(&pixel.0)),
+        "a zero-line Flow drew a child"
+    );
+}
+
+#[test]
 fn flow_counts_only_inner_padding_against_the_height_limit() {
     for (fixture, blue) in [
         ("flow-top-padding-before-height", 0..50),
