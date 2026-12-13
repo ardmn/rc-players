@@ -208,7 +208,7 @@ extension NativeSwiftDocumentSession {
   private func applyDataMapLookup(_ lookup: ParsedDataMapLookup) throws {
     let entry = texts[lookup.keyTextID].flatMap { document.dataMaps[lookup.mapID]?[$0] }
     if entry?.type == NativeSwiftDataMapType.string
-      || editedTextProducerInputs[lookup.outputID]?[lookup.offset] != nil
+      || document.textInputWriters[lookup.outputID] != nil
     {
       applyTextOperation(.dataMapLookup(lookup))
     }
@@ -388,14 +388,17 @@ extension NativeSwiftDocumentSession {
   func applyTextOperation(_ operation: ParsedTextOperation) {
     let outputID = operation.outputID
     let previousInputs = editedTextProducerInputs[outputID]?[operation.wireOffset]
-    if let previousInputs {
-      // AndroidX CoreDocument paints a producer only when one of its inputs made it dirty.
+    if document.textInputWriters[outputID] != nil {
       let inputs = textProducerInputs(operation)
-      let changed = inputs != previousInputs
-      if changed || inputs.lookupEntries !== previousInputs.lookupEntries {
-        editedTextProducerInputs[outputID]?[operation.wireOffset] = inputs
+      latestTextProducerInputs[outputID, default: [:]][operation.wireOffset] = inputs
+      if let previousInputs {
+        // AndroidX CoreDocument paints a producer only when one of its inputs made it dirty.
+        let changed = inputs != previousInputs
+        if changed || inputs.lookupEntries !== previousInputs.lookupEntries {
+          editedTextProducerInputs[outputID]?[operation.wireOffset] = inputs
+        }
+        guard changed else { return }
       }
-      guard changed else { return }
     }
     defer {
       // A dirty writer publishes its result to later frames. An unchanged sibling does not

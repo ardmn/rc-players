@@ -77,6 +77,27 @@
       #expect(host.actions.isEmpty)
     }
 
+    @Test func refusedResizeKeepsTheMountedEditorText() throws {
+      let admittedText = "160.0"
+      let numberOfLabels = 2
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(readsMeasuredRootWidth: true, labelsHaveFixedSize: true)),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumTextBytes: numberOfLabels * admittedText.utf8.count))
+      let editor = try host.beginEditing()
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      try #require(mirror.stringValue == admittedText)
+      try #require(editor.string == admittedText)
+      try #require(host.errors.isEmpty)
+
+      host.window.setContentSize(NSSize(width: 1_000, height: 160))
+      host.document.layoutSubtreeIfNeeded()
+
+      try #require(host.errors.count == 1)
+      #expect(mirror.stringValue == admittedText)
+      #expect(editor.string == admittedText)
+    }
+
     @Test func anEditOfAComputedSeedStaysInTheLiveField() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data(.init(hasComputedSeed: true)))
       let editor = try host.beginEditing()

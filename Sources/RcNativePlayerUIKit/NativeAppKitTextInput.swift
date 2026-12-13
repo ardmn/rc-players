@@ -10,6 +10,8 @@
     var textInputs: NativeMacTextInputController { get }
     /// The installed component tree.
     var textInputRoot: NativeMacComponentView? { get }
+    /// The input text admitted in the installed frame.
+    func displayedText(ofInput componentID: Int) -> String?
     /// The installed frame's policy report, which an editor without a bound label is checked
     /// against before it opens.
     func textInputPolicyReport() throws -> NativeMacPolicyReport
@@ -104,26 +106,28 @@
       // Committing the previous editor can rebuild the component tree and change this input's text.
       guard editor == nil, let window = host.window,
         let target = host.textInputRoot?.component(withID: componentID), target.opensTextEditor,
-        let input = session.textInput(componentID: componentID)
+        let text = host.displayedText(ofInput: componentID)
       else { return false }
-      if let refusal = NativeSwiftDocumentSession.textInputRefusal(input.value) {
+      if let refusal = NativeSwiftDocumentSession.textInputRefusal(text) {
         host.reportTextInputError("Native text input failed: \(refusal)")
         return false
       }
-      let anchor = input.labelComponentID.flatMap { target.component(withID: $0) } ?? target
+      let labelComponentID = boundLabelComponentID(ofInput: componentID)
+      let anchor = labelComponentID.flatMap { target.component(withID: $0) } ?? target
       let label = anchor.textInputLabel
       if label == nil {
         do {
-          try validate(
-            events: [], against: host.textInputPolicyReport(), editing: (componentID, label))
+          try NativeMacPolicy.validate(
+            events: [], against: host.textInputPolicyReport(), executionLimits: executionLimits,
+            editorText: text)
         } catch {
           host.reportTextInputError("Native text input failed: \(error.localizedDescription)")
           return false
         }
       }
-      let field = makeField(text: input.value)
+      let field = makeField(text: text)
       editor = Editor(
-        field: field, componentID: componentID, labelComponentID: input.labelComponentID,
+        field: field, componentID: componentID, labelComponentID: labelComponentID,
         target: target, label: label)
       target.addSubview(field, positioned: .above, relativeTo: nil)
       updateLayout()
@@ -248,7 +252,7 @@
       }
       if field.frame != frame { field.frame = frame }
       if let active = field.currentEditor() as? NSTextView, !active.hasMarkedText(),
-        let documentText = session.textInputValue(componentID: editor.componentID),
+        let documentText = host?.displayedText(ofInput: editor.componentID),
         !NativeRedrawEquality.same(active.string, documentText)
       {
         resetFieldEditor(active, to: documentText)
@@ -284,7 +288,7 @@
 
     /// The input's text, read by its accessibility element.
     func value(ofInput componentID: Int) -> String? {
-      session.textInputValue(componentID: componentID)
+      host?.displayedText(ofInput: componentID)
     }
 
     /// The open field's view under `point` (`target`'s coordinates), when `target` is being edited.
@@ -368,7 +372,7 @@
         let fieldEditor = editor.field.currentEditor() as? NSTextView, !fieldEditor.hasMarkedText()
       else { return }
       let editedText = fieldEditor.string
-      guard let previous = session.textInputValue(componentID: editor.componentID),
+      guard let previous = host.displayedText(ofInput: editor.componentID),
         !NativeRedrawEquality.same(previous, editedText)
       else { return }
       // A refused frame leaves the document as the edit found it, its action writes included.
@@ -406,21 +410,11 @@
       keyViewInputs = inputs
     }
 
-    /// Checks a frame's events and strings against the host's limits, with the open editor's text.
-    func validate(events: [NativeSwiftEvent], against report: NativeMacPolicyReport) throws {
-      try validate(
-        events: events, against: report, editing: editor.map { ($0.componentID, $0.label) })
-    }
-
-    /// Checks a frame's events and strings against the host's limits. A bound CoreText is already in
-    /// the frame; an editor without one draws the input's text itself, so that text counts too.
-    private func validate(
-      events: [NativeSwiftEvent], against report: NativeMacPolicyReport,
-      editing input: (componentID: Int, label: NSTextField?)?
+    /// A candidate already counts its bound CoreText, while an unlabelled editor draws its own text.
+    func validate(
+      events: [NativeSwiftEvent], against report: NativeMacPolicyReport, textInputTexts: [Int: String]
     ) throws {
-      let editorText = input.flatMap { input in
-        input.label == nil ? session.textInputValue(componentID: input.componentID) : nil
-      }
+      let editorText = editor.flatMap { $0.label == nil ? textInputTexts[$0.componentID] : nil }
       try NativeMacPolicy.validate(
         events: events, against: report, executionLimits: executionLimits, editorText: editorText)
     }

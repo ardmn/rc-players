@@ -23,6 +23,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// (`RcPlayerState.textOverrides`).
   private(set) var textOverrides: [Int: String] = [:]
   /// By text ID and writer wire offset, each writer's last inputs since the user edited the text.
+  /// The reads at each editable producer's wire position in its last pass.
+  var latestTextProducerInputs: [Int: [Int: NativeSwiftTextProducerInputs]] = [:]
   var editedTextProducerInputs: [Int: [Int: NativeSwiftTextProducerInputs]] = [:]
   private var editorLookupEntries: [Int: NativeSwiftTextLookupEntries] = [:]
   /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
@@ -237,6 +239,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   func adoptState(of other: NativeSwiftDocumentSession) {
     texts = other.texts
     textOverrides = other.textOverrides
+    latestTextProducerInputs = other.latestTextProducerInputs
     editedTextProducerInputs = other.editedTextProducerInputs
     editorLookupEntries = other.editorLookupEntries
     textIDsWrittenSinceFrameStart = other.textIDsWrittenSinceFrameStart
