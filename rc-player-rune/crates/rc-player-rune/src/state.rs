@@ -229,15 +229,12 @@ impl RcPlayerState {
             RcNodeKind::Row { .. } | RcNodeKind::Column { .. } | RcNodeKind::Flow { .. }
         );
         for child in &node.children {
+            if (is_stack || contains_stack_children) && child.conditional_guard.is_some() {
+                continue;
+            }
             // Match the stack's one level of structural Content. Its own operations still run.
             let is_stack_content =
                 is_stack && matches!(child.kind, RcNodeKind::Content) && child.modifiers.is_empty();
-            if !is_stack_content
-                && (is_stack || contains_stack_children)
-                && child.conditional_guard.is_some()
-            {
-                continue;
-            }
             self.eval_node_ops(child, doc, theme, is_stack_content);
         }
     }

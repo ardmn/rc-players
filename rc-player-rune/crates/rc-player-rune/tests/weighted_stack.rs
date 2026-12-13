@@ -656,7 +656,8 @@ fn content_inside_a_condition_does_not_supply_stack_children() {
 fn only_included_stack_operations_change_sibling_visibility() {
     // Each action sets the visibility of the yellow mark to GONE. In AndroidX the action
     // in the conditional Box never runs, whether the Row has a Content wrapper or uses
-    // direct children. The same action in a direct Box or in the structural Content runs.
+    // direct children. A Content inside either conditional outcome is also excluded.
+    // The same action in a direct Box or in the structural Content runs.
     let visibility_id = 314;
     let shown_blue_start = 196.0;
     let packed_blue_start = 125.0;
@@ -669,6 +670,26 @@ fn only_included_stack_operations_change_sibling_visibility() {
         ),
         (
             "row-dark-conditional-action-unwrapped",
+            visibility::VISIBLE,
+            shown_blue_start,
+        ),
+        (
+            "row-guarded-content-action-direct-true",
+            visibility::VISIBLE,
+            shown_blue_start,
+        ),
+        (
+            "row-guarded-content-action-direct-false",
+            visibility::VISIBLE,
+            shown_blue_start,
+        ),
+        (
+            "row-guarded-content-action-nested-true",
+            visibility::VISIBLE,
+            shown_blue_start,
+        ),
+        (
+            "row-guarded-content-action-nested-false",
             visibility::VISIBLE,
             shown_blue_start,
         ),

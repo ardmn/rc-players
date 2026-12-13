@@ -289,6 +289,27 @@ fn conditional_components_take_no_space_in_flow() {
 }
 
 #[test]
+fn only_structural_content_changes_sibling_visibility() {
+    // AndroidX keeps the yellow sibling at [54, 192) when the action belongs to guarded Content.
+    // In ordinary structural Content, the action changes the sibling to GONE.
+    let visible_yellow: Vec<_> = (54..192).collect();
+    for placement in ["direct", "nested"] {
+        for condition in ["false", "true"] {
+            let fixture = format!("row-guarded-content-action-{placement}-{condition}");
+            let pixels = render(&fixture, true);
+            assert_eq!(covered(&pixels, YELLOW, true), visible_yellow, "{fixture}");
+            assert!(covered(&pixels, CYAN, true).is_empty(), "{fixture}");
+        }
+    }
+    let control = render("row-content-action", true);
+    assert!(covered(&control, YELLOW, true).is_empty());
+    assert_eq!(
+        covered(&control, BLUE, true),
+        (125..175).collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn content_inside_a_condition_does_not_supply_stack_children() {
     for axis in ["row", "column"] {
         let horizontal = axis == "row";

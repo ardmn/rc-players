@@ -113,8 +113,15 @@ fn unwrap_content_children<'a>(
     node: &'a RcNode,
 ) -> (Vec<&'a RcNode>, Vec<&'a RcDrawCommand>, Vec<i32>) {
     let is_canvas = matches!(node.kind, RcNodeKind::Canvas);
-    let is_bare_content =
-        |child: &RcNode| matches!(child.kind, RcNodeKind::Content) && child.modifiers.is_empty();
+    let is_stack = matches!(
+        node.kind,
+        RcNodeKind::Row { .. } | RcNodeKind::Column { .. } | RcNodeKind::Flow { .. }
+    );
+    let is_bare_content = |child: &RcNode| {
+        matches!(child.kind, RcNodeKind::Content)
+            && child.modifiers.is_empty()
+            && (!is_stack || child.conditional_guard.is_none())
+    };
     let mut draws: Vec<&'a RcDrawCommand> = node.draw_commands.iter().collect();
     let mut comp_ids = vec![node.component_id];
     for child in node.children.iter().filter(|child| is_bare_content(child)) {

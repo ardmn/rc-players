@@ -66,7 +66,9 @@ The `row-*-action` cases set the yellow mark's visibility from an integer initia
 A RunAction changes it to GONE when it runs. AndroidX keeps the mark visible when the action is
 inside the conditional box, whether the Row's children are direct or wrapped in Content.
 AndroidX removes the yellow mark when the action is inside a direct box or in the structural
-Content itself.
+Content itself. The `row-guarded-content-action-*` cases move the action into a Content within
+`ConditionalOperations`, either directly under the Row or inside the Row's structural Content.
+For `1 == 1` and `1 == 0`, the yellow mark stays visible at [54,192).
 
 The following hand-assembled fixtures use the same pinned AndroidX `remote-core` renderer.
 The Row and Column use start alignment. Flow uses the experimental profile.

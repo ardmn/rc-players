@@ -2676,8 +2676,15 @@ fn collect_container_draws(node: &RcNode) -> (Vec<RcDrawCommand>, Vec<i32>) {
     }
     let mut draws = node.draw_commands.clone();
     let mut owners = vec![node.component_id];
+    let is_stack = matches!(
+        node.kind,
+        RcNodeKind::Row { .. } | RcNodeKind::Column { .. } | RcNodeKind::Flow { .. }
+    );
     for child in &node.children {
-        if matches!(child.kind, RcNodeKind::Content) && child.modifiers.is_empty() {
+        if matches!(child.kind, RcNodeKind::Content)
+            && child.modifiers.is_empty()
+            && (!is_stack || child.conditional_guard.is_none())
+        {
             owners.push(child.component_id);
             draws.extend(child.draw_commands.iter().cloned());
         }
