@@ -44,15 +44,18 @@ internal fun rcPlainComponents(
   val measured =
     document.operations.filterIsInstance<RcComponentValue>().mapTo(HashSet()) { it.componentId }
   val plain = HashSet<Int>()
-  fun visit(node: RcLayoutNode) {
+  fun visit(node: RcLayoutNode, parentId: Int? = null) {
+    // Synthetic content uses its owner's id, so only the owner can mark it as plain.
+    val syntheticContent = node is RcLayoutNode.Content && node.componentId == parentId
     if (
-      node.isPlainKind() &&
+      !syntheticContent &&
+        node.isPlainKind() &&
         node.hasPlainModifiers() &&
         node.geometryComponentIds().none { it in measured }
     ) {
       plain += node.componentId
     }
-    node.layoutChildren().forEach(::visit)
+    node.layoutChildren().forEach { visit(it, node.componentId) }
   }
   visit(layout)
   return plain
