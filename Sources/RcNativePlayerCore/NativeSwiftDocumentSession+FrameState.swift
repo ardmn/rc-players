@@ -217,6 +217,10 @@ extension NativeSwiftDocumentSession {
     /// The time and revision of the last resolution that eased the animations; a conformance read
     /// at that time and revision resolves nothing.
     var resolvedAt: (timeSeconds: TimeInterval, revision: UInt64)?
+    /// The ids a host write touched since the accepted frame, which a request compares with it.
+    var idsTheHostWrote: Set<Int> = []
+    /// The custom visibility animations playing, by component.
+    var visibilityTracker = NativeSwiftVisibilityTracker()
 
     /// Whether the last resolution that eased the animations was at `timeSeconds` and this
     /// revision.
@@ -224,17 +228,12 @@ extension NativeSwiftDocumentSession {
       resolvedAt.map { $0 == (timeSeconds, revision) } ?? false
     }
 
-    /// The ids a host write touched since the accepted frame, which a request compares with it.
-    var idsTheHostWrote: Set<Int> = []
-
     /// A change outside a frame: a revision. A change no walk reads keeps a current resolution.
     mutating func markChanged(keepingTheResolution: Bool = false) {
       let wasResolved = resolvedAt?.revision == revision
       revision += 1
       if wasResolved, keepingTheResolution { resolvedAt?.revision = revision }
     }
-    /// The custom visibility animations playing, by component.
-    var visibilityTracker = NativeSwiftVisibilityTracker()
   }
 }
 
