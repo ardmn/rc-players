@@ -3,7 +3,9 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -11,17 +13,28 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
+import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
+import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcNoArg
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
+import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import org.jetbrains.skia.Bitmap
 
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
 class RcStandardTextInputRenderTest {
@@ -97,6 +110,82 @@ class RcStandardTextInputRenderTest {
       onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(0)
       onAllNodesWithText(HINT_TEXT, useUnmergedTree = true).assertCountEquals(0)
     }
+
+  @Test
+  fun composedFieldPlacesItsChildAtTheLeftInEitherHostDirection() {
+    assertChildAtLeft(flatten = false)
+  }
+
+  @Test
+  fun flattenedFieldPlacesItsChildAtTheLeftInEitherHostDirection() {
+    assertChildAtLeft(flatten = true)
+  }
+
+  /** AndroidX's BoxLayout START puts the child at physical x = 0 (eea249910d72:177–188). */
+  private fun assertChildAtLeft(flatten: Boolean) {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val outerId = 2
+    val fieldId = 3
+    val childId = 4
+    val textId = 70
+    val width = 100
+    val height = 30
+    fun background(red: Float, blue: Float) =
+      RcBackgroundModifier(
+        flags = 0,
+        colorId = 0,
+        reserved1 = 0,
+        reserved2 = 0,
+        red = RcFloatWord.literal(red),
+        green = RcFloatWord.literal(0f),
+        blue = RcFloatWord.literal(blue),
+        alpha = RcFloatWord.literal(1f),
+        shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+      )
+    val document =
+      RcDocument(
+        RcDocumentCodec.decode(referenceBytes()).header,
+        listOf(
+          RcTextData(textId, "field"),
+          RcRootLayout(1),
+          RcBoxLayout(outerId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+          RcTextInputLayout(fieldId, -1, textId, emptyList()),
+          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(width.toFloat())),
+          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(height.toFloat())),
+          background(red = 0f, blue = 1f),
+          RcBoxLayout(childId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(10f)),
+          background(red = 1f, blue = 0f),
+          end,
+          end,
+          end,
+          end,
+        ),
+      )
+    val prepared = RcPreparedDocument(RcDocumentCodec.decode(RcDocumentCodec.encode(document)))
+    assertTrue(prepared.plainComponents.containsAll(setOf(fieldId, childId)))
+    for (direction in LayoutDirection.entries) {
+      val scene =
+        ImageComposeScene(width, height, density = Density(1f)) {
+          CompositionLocalProvider(
+            LocalLayoutDirection provides direction,
+            LocalRcDeferLayoutAnimations provides true,
+            LocalRcFlattenLayout provides flatten,
+          ) {
+            RcComposePlayer(prepared)
+          }
+        }
+      try {
+        val bitmap = Bitmap().apply { allocN32Pixels(width, height) }
+        assertTrue(scene.render(0L).readPixels(bitmap))
+        assertEquals(0xffff0000.toInt(), bitmap.getColor(5, 5), direction.name)
+        assertEquals(0xff0000ff.toInt(), bitmap.getColor(width - 5, 5), direction.name)
+      } finally {
+        scene.close()
+      }
+    }
+  }
 
   /** The reference field with a hint and its text bound to the host value [HOST_VALUE_NAME]. */
   private fun hintedHostBoundDocument(): RcDocument {

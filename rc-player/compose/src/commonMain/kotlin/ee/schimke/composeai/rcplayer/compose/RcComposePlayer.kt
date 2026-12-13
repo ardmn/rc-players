@@ -73,6 +73,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -1873,7 +1874,7 @@ private fun RenderLayoutNodeContent(
               theme,
               nodeModulateAlphaLayer,
             ),
-            contentAlignment = boxAlignment(node.horizontalPositioning, node.verticalPositioning),
+            contentAlignment = node.contentAlignment(),
           ) {
             node.content?.let { content ->
               RenderLayoutNode(
@@ -3280,6 +3281,13 @@ internal fun boxAlignment(horizontal: Int, vertical: Int): Alignment =
     RcBoxLayout.START to RcBoxLayout.BOTTOM -> Alignment.BottomStart
     RcBoxLayout.CENTER to RcBoxLayout.BOTTOM -> Alignment.BottomCenter
     else -> Alignment.BottomEnd
+  }
+
+private fun RcLayoutNode.BoxContainer.contentAlignment(): Alignment =
+  // TextInputLayout fixes START/TOP, which AndroidX's BoxLayout places at physical x = y = 0.
+  when (this) {
+    is RcLayoutNode.Box -> boxAlignment(horizontalPositioning, verticalPositioning)
+    is RcLayoutNode.TextInput -> AbsoluteAlignment.TopLeft
   }
 
 internal fun rowAlignment(vertical: Int): Alignment.Vertical =
@@ -9500,7 +9508,7 @@ private class RcFlatEngine(
     val children = items.mapNotNull { measure(it, loose) }
     val width = constraints.constrainWidth(children.maxOfOrNull { it.width } ?: 0)
     val height = constraints.constrainHeight(children.maxOfOrNull { it.height } ?: 0)
-    val alignment = boxAlignment(node.horizontalPositioning, node.verticalPositioning)
+    val alignment = node.contentAlignment()
     return RcFlatMeasured(width, height) { x, y, out ->
       children.forEach { child ->
         val offset =
