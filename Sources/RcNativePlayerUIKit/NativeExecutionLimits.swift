@@ -261,7 +261,9 @@ struct NativeFrameBudget: Equatable, Sendable {
       try validateCanvasDimensions([max(width, height)], limits: limits)
     }
 
-    if node.kind == .canvas { try validate(node.padding) }
+    if node.kind == .canvas, NativeLayoutEngine.canvasDrawingUsesPadding(of: node) {
+      try validate(node.padding)
+    }
     for clip in node.modifierChain.clips { try validate(clip.inset) }
   }
 

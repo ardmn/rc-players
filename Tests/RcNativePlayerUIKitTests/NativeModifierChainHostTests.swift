@@ -450,6 +450,16 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
       #expect(backingWidths(in: view) == [CGFloat(limit), CGFloat(limit)])
     }
 
+    @Test func layoutOnlyCanvasWithLargeOutsetsNeedsNoBacking() throws {
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumCanvasDimension: Document.backingDimensionLimit)
+      let view = try NativeAppKitWindowController.makeView(
+        data: Document.layoutOnlyCanvasWithHorizontalOutsets(), executionLimits: limits)
+      view.layoutSubtreeIfNeeded()
+
+      #expect(backingWidths(in: view).isEmpty)
+    }
+
     @Test func aFirstClipRadiusBeyondTheCoordinateLimitIsRefused() throws {
       let smallRadius = Document.side / 2
       let limit = Double(Document.canvasSide)
@@ -694,8 +704,34 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
       let limits = try RemoteComposeNativeExecutionLimits(maximumCanvasDimension: limit)
       let canvasDocument = Document.canvasWithHorizontalOutsets(
         Document.canvasOutsetThatFitsWithoutTheBox, clip: true)
-      let (_, frame) = try await NativePlayerEngine.open(
-        data: canvasDocument, maximumDocumentBytes: canvasDocument.count)
+      let view = try await Self.laidOutDocument(canvasDocument, limits: limits)
+
+      #expect(backingWidths(in: view) == [CGFloat(limit), CGFloat(limit)])
+    }
+
+    @Test func layoutOnlyCanvasWithLargeOutsetsNeedsNoBacking() async throws {
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumCanvasDimension: Document.backingDimensionLimit)
+      let view = try await Self.laidOutDocument(
+        Document.layoutOnlyCanvasWithHorizontalOutsets(), limits: limits)
+
+      #expect(backingWidths(in: view).isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func paddingThatExhaustsCanvasContentDoesNotEnlargeItsBacking(wrapsDrawing: Bool) async throws {
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumCanvasDimension: Document.backingDimensionLimit)
+      let document = Document.canvasWithPaddingLargerThanItsSize(wrapsDrawing: wrapsDrawing)
+      let view = try await Self.laidOutDocument(document, limits: limits)
+
+      #expect(backingWidths(in: view) == [CGFloat(Document.side)])
+    }
+
+    private static func laidOutDocument(_ data: Data, limits: RemoteComposeNativeExecutionLimits)
+      async throws -> NativeDocumentView
+    {
+      let (_, frame) = try await NativePlayerEngine.open(data: data, maximumDocumentBytes: data.count)
       let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: limits)
       let view = NativeDocumentView(
         document: model, resources: try resourceStore(of: model), customComponents: .init(),
@@ -704,8 +740,7 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
 
       view.frame = CGRect(origin: .zero, size: model.size)
       view.layoutIfNeeded()
-
-      #expect(backingWidths(in: view) == [CGFloat(limit), CGFloat(limit)])
+      return view
     }
 
     @Test func aFirstClipRadiusBeyondTheCoordinateLimitIsRefused() async throws {

@@ -257,6 +257,14 @@ struct NativeLayoutEngine {
       && node.layoutComputes.isEmpty
   }
 
+  /// The canvas's commands and those in structural content wrappers use its padding.
+  static func canvasDrawingUsesPadding(of node: NativeSwiftNodeSnapshot) -> Bool {
+    !node.commands.isEmpty || node.children.contains { child in
+      child.kind == .content && isStructural(NativeLayoutNode(snapshot: child))
+        && canvasDrawingUsesPadding(of: child)
+    }
+  }
+
   /// Whether a container runs its children's `LayoutComputeOperation`s. The reference's
   /// `BoxLayout` does, from its measure and layout passes, and `CanvasLayout` inherits it only
   /// when it delegates to `BoxLayout`: a canvas holding a `CanvasContent` sizes every child to its
@@ -340,9 +348,13 @@ struct NativeLayoutEngine {
   static func canvasDrawingGeometry(
     in bounds: CGRect, content: CGRect, maximumDimension: CGFloat
   ) -> (frame: CGRect, drawingBounds: CGRect) {
+    // A negative remaining size does not move AndroidX's drawing origin.
+    let contentExtent = CGRect(
+      origin: content.origin,
+      size: CGSize(width: max(0, content.size.width), height: max(0, content.size.height)))
     let frame = boundedBackingFrame(
-      bounds.union(content), around: bounds, maximumDimension: maximumDimension)
-    let origin = CGPoint(x: frame.minX - content.minX, y: frame.minY - content.minY)
+      bounds.union(contentExtent), around: bounds, maximumDimension: maximumDimension)
+    let origin = CGPoint(x: frame.minX - content.origin.x, y: frame.minY - content.origin.y)
     return (frame, CGRect(origin: origin, size: frame.size))
   }
 

@@ -155,17 +155,38 @@ enum ModifierChainDocument {
   static let excessiveCanvasOutset: Float = 70
   static let canvasOutsetThatFitsWithoutTheBox: Float = 60
   static let oversizedBackingOutsets = [
+    canvasWithHorizontalOutsets(excessiveCanvasOutset, clip: false, wrapsDrawing: false),
     canvasWithHorizontalOutsets(excessiveCanvasOutset, clip: false),
     canvasWithHorizontalOutsets(excessiveCanvasOutset, clip: true),
     maskWithOversizedOutsets(),
   ]
 
   /// The box and its padding grow the canvas backing, with an optional mask at the same inset.
-  static func canvasWithHorizontalOutsets(_ outset: Float, clip: Bool) -> Data {
+  static func canvasWithHorizontalOutsets(
+    _ outset: Float, clip: Bool, wrapsDrawing: Bool = true
+  ) -> Data {
     let padding = Modifier.padding(left: -outset, right: -outset)
     var modifiers: [Modifier] = [.width(side), .height(side), padding]
     if clip { modifiers.append(.clipRect) }
-    return blueCanvas(modifiers: modifiers, wrapsDrawing: true)
+    return canvas(modifiers: modifiers, wrapsDrawing: wrapsDrawing)
+  }
+
+  static func layoutOnlyCanvasWithHorizontalOutsets() -> Data {
+    let padding = Modifier.padding(left: -excessiveCanvasOutset, right: -excessiveCanvasOutset)
+    return canvas(
+      modifiers: [.width(side), .height(side), .background(.red), padding],
+      wrapsDrawing: false, draws: false)
+  }
+
+  static let leadingCanvasPadding: Float = 8
+  private static let trailingCanvasPadding = Float(canvasSide)
+  private static let canvasMarkSize: Float = 10
+
+  static func canvasWithPaddingLargerThanItsSize(wrapsDrawing: Bool) -> Data {
+    let padding = Modifier.padding(
+      left: leadingCanvasPadding, top: leadingCanvasPadding,
+      right: trailingCanvasPadding, bottom: trailingCanvasPadding)
+    return canvas(modifiers: [.width(side), .height(side), padding], wrapsDrawing: wrapsDrawing)
   }
 
   /// A regular component can also grow a clip mask without owning drawing commands.
@@ -180,16 +201,15 @@ enum ModifierChainDocument {
   ) -> Data {
     let canvasSize: Float = 40
     let clipping = clipFirst ? [.clipRect] + paddings : paddings + [.clipRect]
-    return blueCanvas(
+    return canvas(
       modifiers: clipping + [.width(canvasSize), .height(canvasSize)],
       wrapsDrawing: wrapsDrawing, left: clipFirst ? -4 : 0)
   }
 
-  private static func blueCanvas(
-    modifiers: [Modifier], wrapsDrawing: Bool, left: Float = 0
+  private static func canvas(
+    modifiers: [Modifier], wrapsDrawing: Bool, left: Float = 0, draws: Bool = true
   ) -> Data {
     let canvasID = paddedBoxID
-    let rectangleSize: Float = 10
     let blueARGB = 0xff00_00ff
     let wire = NativeTestWire()
     wire.header(width: canvasSide, height: canvasSide)
@@ -199,8 +219,10 @@ enum ModifierChainDocument {
     let contentID = canvasID + contentIDOffset
     wire.u8(Op.layoutContent).int(contentID)
     if wrapsDrawing { wire.u8(Op.layoutCanvasContent).int(contentID + 1) }
-    wire.u8(Op.paintValues).int(2).int(NativeSwiftPaintCommand.color).int(blueARGB)
-    wire.u8(Op.drawRect).float(left).float(0).float(left + rectangleSize).float(rectangleSize)
+    if draws {
+      wire.u8(Op.paintValues).int(2).int(NativeSwiftPaintCommand.color).int(blueARGB)
+      wire.u8(Op.drawRect).float(left).float(0).float(left + canvasMarkSize).float(canvasMarkSize)
+    }
     wire.end(wrapsDrawing ? 4 : 3)
     return wire.data
   }
@@ -518,6 +540,19 @@ extension NativeTestWire {
     let pixels = try ModifierChainPixels(NativeTestFixtures.data(fixture))
     // AndroidX eea249910d72 paints at x=20-12 in this centered Canvas.
     expectBlueRectangle(in: pixels, CGRect(x: 8, y: 4, width: 10, height: 10))
+  }
+
+  /// AndroidX `LayoutComponent` translates by leading padding even when it exhausts the box.
+  @Test(arguments: [false, true])
+  func leadingPaddingStillMovesCanvasDrawingWhenThePaddingExhaustsItsSize(
+    wrapsDrawing: Bool
+  ) throws {
+    let pixels = try ModifierChainPixels(
+      Document.canvasWithPaddingLargerThanItsSize(wrapsDrawing: wrapsDrawing))
+    let leading = Int(Document.leadingCanvasPadding)
+
+    #expect(pixels.isPainted(.blue, x: leading + 1, y: leading + 1))
+    #expect(!pixels.isPainted(.blue, x: leading - 1, y: leading - 1))
   }
 
   private func expectBlueRectangle(
