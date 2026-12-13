@@ -1347,6 +1347,13 @@ impl Element for RcFlowElement {
         let mut rows: Vec<Vec<usize>> = Vec::new();
         let mut cur_row: Vec<usize> = Vec::new();
         let mut cur_w = px(0.0);
+        let mut cur_h = px(0.0);
+        let mut preceding_h = px(0.0);
+        let max_height = if self.style.size.height == Length::Auto {
+            px(f32::INFINITY)
+        } else {
+            bounds.size.height
+        };
         for (idx, s) in sizes.iter().enumerate() {
             if list[idx].gone {
                 continue;
@@ -1364,12 +1371,16 @@ impl Element for RcFlowElement {
                 if rows.len() >= self.max_lines {
                     break;
                 }
-                cur_w = width;
-                cur_row.push(idx);
-            } else {
-                cur_w = needed;
-                cur_row.push(idx);
+                preceding_h += cur_h;
+                cur_h = px(0.0);
             }
+            // AndroidX checks the next item's height before starting a new line.
+            if cur_row.is_empty() && preceding_h + s.height > max_height {
+                break;
+            }
+            cur_w = if cur_row.is_empty() { width } else { needed };
+            cur_h = cur_h.max(s.height);
+            cur_row.push(idx);
         }
         if !cur_row.is_empty() && rows.len() < self.max_lines {
             rows.push(cur_row);
@@ -3210,13 +3221,16 @@ fn apply_modifier_chain(
                 RcModifier::Width { dim_type, value } => {
                     let v = snap.float(*value);
                     match *dim_type {
-                        dim_type::EXACT => {
+                        dim_type::EXACT | dim_type::EXACT_DP => {
+                            let size = if *dim_type == dim_type::EXACT {
+                                v * snap.unit_scale
+                            } else {
+                                v
+                            };
+                            // Earlier padding is outside the exact size, including within a shared layer.
                             layer_div = layer_div
-                                .w(px((v * snap.unit_scale).max(0.0)))
+                                .w(px(size.max(0.0) + pad_l + pad_r))
                                 .flex_shrink_0();
-                        }
-                        dim_type::EXACT_DP => {
-                            layer_div = layer_div.w(px(v.max(0.0))).flex_shrink_0();
                         }
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => {
                             let frac = if v > 0.0 && v <= 1.0 { v } else { 1.0 };
@@ -3228,13 +3242,15 @@ fn apply_modifier_chain(
                 RcModifier::Height { dim_type, value } => {
                     let v = snap.float(*value);
                     match *dim_type {
-                        dim_type::EXACT => {
+                        dim_type::EXACT | dim_type::EXACT_DP => {
+                            let size = if *dim_type == dim_type::EXACT {
+                                v * snap.unit_scale
+                            } else {
+                                v
+                            };
                             layer_div = layer_div
-                                .h(px((v * snap.unit_scale).max(0.0)))
+                                .h(px(size.max(0.0) + pad_t + pad_b))
                                 .flex_shrink_0();
-                        }
-                        dim_type::EXACT_DP => {
-                            layer_div = layer_div.h(px(v.max(0.0))).flex_shrink_0();
                         }
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => {
                             let frac = if v > 0.0 && v <= 1.0 { v } else { 1.0 };

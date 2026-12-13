@@ -330,6 +330,75 @@ fn flow_wraps_by_width_before_applying_the_line_limit() {
 }
 
 #[test]
+fn flow_shares_all_remaining_width_with_unlimited_lines() {
+    for fixture in ["flow-weight-unlimited-lines", "flow-weight-fill-width"] {
+        let runtime = lay_out_at_size(fixture, (100.0, 120.0));
+
+        assert_eq!(
+            child_rect(&runtime, 1),
+            Some([10.0, 0.0, 45.0, 18.0]),
+            "{fixture}"
+        );
+        assert_eq!(
+            child_rect(&runtime, 2),
+            Some([55.0, 0.0, 45.0, 18.0]),
+            "{fixture}"
+        );
+    }
+}
+
+#[test]
+fn fill_width_flow_flexes_and_packs_each_line() {
+    let runtime = lay_out_at_size("flow-weight-fill-width-two-lines", (100.0, 120.0));
+
+    assert_eq!(child_rect(&runtime, 1), Some([65.0, 0.0, 10.0, 18.0]));
+    assert_eq!(child_rect(&runtime, 2), Some([80.0, 0.0, 20.0, 18.0]));
+    assert_eq!(child_rect(&runtime, 4), Some([65.0, 18.0, 35.0, 18.0]));
+}
+
+#[test]
+fn flow_wraps_a_child_using_its_outer_padding() {
+    let runtime = lay_out_at_size("flow-child-leading-padding", (100.0, 120.0));
+
+    assert_eq!(child_rect(&runtime, 1), Some([0.0, 18.0, 50.0, 18.0]));
+}
+
+#[test]
+fn flow_wraps_using_the_padding_inside_its_width() {
+    for (fixture, x, y) in [
+        ("flow-leading-padding", 63.0, 0.0),
+        ("flow-trailing-padding", 13.0, 18.0),
+    ] {
+        let runtime = lay_out_at_size(fixture, (120.0, 120.0));
+
+        assert_eq!(
+            child_rect(&runtime, 1),
+            Some([x, y, 50.0, 18.0]),
+            "{fixture}"
+        );
+    }
+}
+
+#[test]
+fn flow_omits_a_line_that_cannot_fit_its_height() {
+    let runtime = lay_out_at_size("flow-height-cap", (100.0, 120.0));
+
+    assert!(child_rect(&runtime, 1).is_some());
+    assert!(child_rect(&runtime, 2).is_none());
+    assert!(child_rect(&runtime, 3).is_none());
+}
+
+#[test]
+fn flow_counts_only_inner_padding_against_the_height_limit() {
+    let outer = lay_out_at_size("flow-top-padding-before-height", (100.0, 120.0));
+    let inner = lay_out_at_size("flow-top-padding-after-height", (100.0, 120.0));
+
+    assert_eq!(child_rect(&outer, 2), Some([0.0, 25.0, 50.0, 18.0]));
+    assert_eq!(child_rect(&inner, 0), Some([0.0, 7.0, 50.0, 18.0]));
+    assert!(child_rect(&inner, 2).is_none());
+}
+
+#[test]
 fn weighted_flow_start_keeps_the_authored_gap() {
     assert_weighted_flow_spacing("flow-weight-space-start", 58.0, 126.0, 192.0);
 }

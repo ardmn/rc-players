@@ -80,6 +80,12 @@ The Row and Column use start alignment. Flow uses the experimental profile.
 | `flow-weight-space-{start,between,evenly,around}` | One weighted child and an authored gap of 8 | yellow spans [58,184) with Start and [50,200) with the distributed arrangements |
 | `flow-weight-min-within-line`, `flow-weight-max` | The first line's yellow child has minimum 100 or maximum 60 | yellow takes the 80-unit weighted share after the line is chosen |
 | `flow-weight-min-wrap`, `flow-weight-constraint-wrap` | The yellow child has minimum 250 in a 299-unit Flow, encoded as WidthIn or DimensionConstraints | red stays alone on the first line; on the second line yellow occupies [0,98) and cyan occupies [103,299) |
+| `flow-weight-unlimited-lines`, `flow-weight-fill-width` | A 10-unit box and two quarter-weight boxes, unlimited line and item counts, exact or fill width of 100 units | yellow occupies [10,55) and blue [55,100) on the first line |
+| `flow-weight-fill-width-two-lines` | Fill width of 100 units and 5-unit horizontal gaps; line one has two weights (1:2), line two has one | weights occupy [65,75) and [80,100) at y=0, then [65,100) at y=18 |
+| `flow-child-leading-padding` | First 50-unit box has 13 units of padding before its width | red occupies [13,63) on line one, yellow [0,50) on line two |
+| `flow-leading-padding`, `flow-trailing-padding` | The 100-unit Flow puts 13 units of padding before or after its width | yellow starts at (63,0) with outer padding and at (13,18) with inner padding |
+| `flow-height-cap` | Two 18-unit lines, 25 units of height and an authored limit of five lines | only red and yellow on line one are visible |
+| `flow-top-padding-before-height`, `flow-top-padding-after-height` | A 36-unit Flow with two 18-unit lines and 7 units of padding before or after its height | with outer padding blue starts at y=25, with inner padding the second line is gone |
 
 `compare/<case>.png` shows, left to right: AndroidX View, Rune and GPUI at the earlier PR head
 (`9b100006`), Rune and GPUI on `main`, and Rune and GPUI with this change.

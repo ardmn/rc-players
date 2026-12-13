@@ -424,6 +424,61 @@ fn a_weighted_minimum_can_move_a_flow_child_to_the_next_line() {
     }
 }
 
+#[test]
+fn flow_shares_all_remaining_width_with_unlimited_lines() {
+    for fixture in ["flow-weight-unlimited-lines", "flow-weight-fill-width"] {
+        let pixels = render_at_size(fixture, 100, 120);
+
+        assert_flow_span(&pixels, 9, YELLOW, 10..55, fixture);
+        assert_flow_span(&pixels, 9, BLUE, 55..100, fixture);
+    }
+}
+
+#[test]
+fn flow_wraps_a_child_using_its_outer_padding() {
+    let fixture = "flow-child-leading-padding";
+    let pixels = render_at_size(fixture, 100, 120);
+
+    assert_flow_span(&pixels, 9, RED, 13..63, fixture);
+    assert_flow_span(&pixels, 9, YELLOW, 0..0, fixture);
+    assert_flow_span(&pixels, 27, YELLOW, 0..50, fixture);
+}
+
+#[test]
+fn flow_wraps_using_the_padding_inside_its_width() {
+    for (fixture, y, span) in [
+        ("flow-leading-padding", 9, 63..113),
+        ("flow-trailing-padding", 27, 13..63),
+    ] {
+        let pixels = render_at_size(fixture, 120, 120);
+
+        assert_flow_span(&pixels, y, YELLOW, span, fixture);
+    }
+}
+
+#[test]
+fn flow_omits_a_line_that_cannot_fit_its_height() {
+    let fixture = "flow-height-cap";
+    let pixels = render_at_size(fixture, 100, 120);
+
+    assert_flow_span(&pixels, 9, YELLOW, 50..100, fixture);
+    assert_flow_span(&pixels, 27, BLUE, 0..0, fixture);
+    assert_flow_span(&pixels, 27, GREEN, 0..0, fixture);
+}
+
+#[test]
+fn flow_counts_only_inner_padding_against_the_height_limit() {
+    for (fixture, blue) in [
+        ("flow-top-padding-before-height", 0..50),
+        ("flow-top-padding-after-height", 0..0),
+    ] {
+        let pixels = render_at_size(fixture, 100, 120);
+
+        assert_flow_span(&pixels, 16, RED, 0..50, fixture);
+        assert_flow_span(&pixels, 34, BLUE, blue, fixture);
+    }
+}
+
 fn assert_flow_span(
     pixels: &RgbaImage,
     y: u32,

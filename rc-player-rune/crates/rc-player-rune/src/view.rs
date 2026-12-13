@@ -11,7 +11,7 @@ use rune::{Align, Color, Cx, El, ScrollSpec, SurfaceFit, col, el, row, text};
 
 mod flow;
 
-use flow::{FlowLines, flow_limit, flow_width_hint};
+use flow::{FlowLines, exact_flow_dimension, flow_item_width, flow_limit, render_flex_flow};
 
 use crate::canvas::render_canvas_commands;
 use crate::state::{RcPlayerState, RcVisibility, argb_to_color, rgba_floats_to_color};
@@ -163,20 +163,18 @@ fn grow_by_weight(
     item: El,
     horizontal: bool,
     cross_pos: i32,
-    weights_sum: Option<f32>,
+    weights_sum: f32,
 ) -> El {
-    let resolve = |weight| player.store.resolve_word_finite(weight);
-    let share = match weights_sum {
-        Some(sum) => child.weight_share(horizontal, sum, resolve),
-        // Flow keeps raw weights: it would have to measure each line to normalize them.
-        None => child
-            .weight(horizontal)
-            .map(|weight| resolve(weight).max(0.0)),
-    };
-    let Some(share) = share else {
-        return item;
-    };
+    let share = child.weight_share(horizontal, weights_sum, |weight| {
+        player.store.resolve_word_finite(weight)
+    });
+    match share {
+        Some(share) => weighted_slot(item, horizontal, cross_pos, share),
+        None => item,
+    }
+}
 
+fn weighted_slot(item: El, horizontal: bool, cross_pos: i32, share: f32) -> El {
     // The slot's own axis is the stack's cross axis, where it aligns the item like the stack does.
     let slot = if horizontal {
         apply_col_alignment(col(), positioning::START, cross_pos)
@@ -265,7 +263,7 @@ fn render_node<S: HasRcPlayer>(
                         c,
                         true,
                         *v_pos,
-                        Some(weights_sum),
+                        weights_sum,
                     ));
                 }
             }
@@ -295,7 +293,7 @@ fn render_node<S: HasRcPlayer>(
                         c,
                         false,
                         *h_pos,
-                        Some(weights_sum),
+                        weights_sum,
                     ));
                 }
             }
@@ -321,22 +319,33 @@ fn render_node<S: HasRcPlayer>(
                 .collect();
             let max_items = flow_limit(*max_items_per_row);
             let max_lines = flow_limit(*max_lines);
+            let exact_height = exact_flow_dimension(player, node, false);
             let known_layout = if max_items == 1 {
                 Some((est_w, vec![0.0; children.len()]))
-            } else if max_items < usize::MAX || max_lines < usize::MAX {
-                flow_width_hint(player, node, false).and_then(|width| {
+            } else if max_items < usize::MAX || max_lines < usize::MAX || exact_height.is_some() {
+                exact_flow_dimension(player, node, true).and_then(|width| {
                     children
                         .iter()
-                        .map(|(child, _)| flow_width_hint(player, child, true))
+                        .map(|(child, _)| flow_item_width(player, child))
                         .collect::<Option<Vec<_>>>()
-                        .map(|widths| (width, widths))
+                        .map(|widths| (width.inner, widths))
                 })
             } else {
                 None
             };
             if let Some((max_width, widths)) = known_layout {
+                let height_limit = exact_height.and_then(|height| {
+                    children
+                        .iter()
+                        .map(|(child, _)| {
+                            exact_flow_dimension(player, child, false).map(|size| size.outer)
+                        })
+                        .collect::<Option<Vec<_>>>()
+                        .map(|heights| (height.inner, heights))
+                });
                 FlowLines {
                     max_width,
+                    height_limit,
                     max_items,
                     max_lines,
                     gap,
@@ -345,11 +354,7 @@ fn render_node<S: HasRcPlayer>(
                 }
                 .render(player, children, &widths)
             } else {
-                // Only Rune knows the intrinsic width of a wrap-sized child.
-                let container = apply_row_alignment(row().flex_wrap().gap(gap), *h_pos, *v_pos);
-                children.into_iter().fold(container, |row, (child, view)| {
-                    row.child(grow_by_weight(player, child, view, true, *v_pos, None))
-                })
+                render_flex_flow(player, children, gap, *h_pos, *v_pos)
             }
         }
         RcNodeKind::State {
