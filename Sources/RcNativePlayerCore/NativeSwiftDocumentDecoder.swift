@@ -3186,6 +3186,31 @@ enum NativeSwiftDocumentDecoder {
             || function.commands.contains { references(where: isTarget, in: $0.words) }
         }
     }
+    let particleEquations =
+      particleDefinitions.flatMap(\.initializationEquations)
+      + particleOperations.flatMap { operation -> [[UInt32]] in
+        switch operation {
+        case .loop(let loop): [loop.restartEquation] + loop.updateEquations
+        case .compare(let compare):
+          [[compare.minimumWord, compare.maximumWord], compare.condition]
+            + compare.firstEquations + compare.secondEquations
+        }
+      }
+    // The readers a frame runs outside the tree: every resolution step (PaintData included),
+    // particle equations, impulse windows and frame-effect tones.
+    func readEachFrame(where isTarget: (Int) -> Bool) -> Bool {
+      resolutionSteps.contains { step in
+        var readsATarget = false
+        step.forEachInputID(
+          idLists: idLists, dataMaps: dataMaps, floatExpressions: floatExpressions,
+          integerExpressions: integerExpressions, sounds: sounds
+        ) { readsATarget = readsATarget || isTarget($0) }
+        return readsATarget
+      }
+        || particleEquations.contains { references(where: isTarget, in: $0) }
+        || impulses.contains { references(where: isTarget, in: [$0.durationWord, $0.startAtWord]) }
+        || frameEffects.contains { actionReads($0.action, where: isTarget) }
+    }
     func references(
       where isTarget: (Int) -> Bool, includingReadsWhenRun: Bool = false,
       countingScrollExtents: Bool = true
@@ -3198,6 +3223,7 @@ enum NativeSwiftDocumentDecoder {
         return true
       }
       if includingReadsWhenRun, readWhenRun(where: isTarget) { return true }
+      if readEachFrame(where: isTarget) { return true }
       if expressions.contains(where: { references(where: isTarget, in: $0.words) }) { return true }
       // Steps, not `integerExpressions` (last per id): a shadowed expression at a reused id runs.
       if resolutionSteps.contains(where: { step in
@@ -3325,28 +3351,9 @@ enum NativeSwiftDocumentDecoder {
         pending.append(contentsOf: node.children)
       }
     }
-    // Particle equations and impulse windows read values each frame too, though no clock scan
-    // counts them: a particle system or an impulse already asks for its own frames.
-    let particleEquations =
-      particleDefinitions.flatMap(\.initializationEquations)
-      + particleOperations.flatMap { operation -> [[UInt32]] in
-        switch operation {
-        case .loop(let loop): [loop.restartEquation] + loop.updateEquations
-        case .compare(let compare):
-          [[compare.minimumWord, compare.maximumWord], compare.condition]
-            + compare.firstEquations + compare.secondEquations
-        }
-      }
-    func readByParticlesOrImpulses(where isTarget: (Int) -> Bool) -> Bool {
-      particleEquations.contains { references(where: isTarget, in: $0) }
-        || impulses.contains {
-          references(where: isTarget, in: [$0.durationWord, $0.startAtWord])
-        }
-    }
     let scrolls = NativeSwiftScrollExtents.scrolls(in: root)
     let measuredScrolls = NativeSwiftScrollExtents.measured(scrolls) { isTarget in
       references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
-        || readByParticlesOrImpulses(where: isTarget)
     }
     // A document drawing at its root paints in its one walk, each draw where it stands in wire
     // order (AndroidX intent b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96): no paint
