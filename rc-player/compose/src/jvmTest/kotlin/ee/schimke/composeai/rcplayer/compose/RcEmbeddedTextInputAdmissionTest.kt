@@ -19,6 +19,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcClickModifier
+import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
+import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapEntry
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
@@ -536,6 +538,52 @@ class RcEmbeddedTextInputAdmissionTest {
       onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(2)
       onNode(hasClickAction()).performClick()
       onAllNodesWithText(alternate, useUnmergedTree = true).assertCountEquals(2)
+    }
+
+  @Test
+  fun inliningKeepsTheTextOfAnInputBuiltByAMacro() =
+    runSkikoComposeUiTest(size = viewport, density = Density(1f)) {
+      val child = inlinableChild()
+      val textId = child.operations.filterIsInstance<RcTextInputLayout>().single().textId
+      val macroId = 301
+      val textParameter = 302
+      val macroColumnId = 303
+      val macroFieldId = 304
+      val rootIndex = child.operations.indexOfFirst { it is RcRootLayout }
+      val contentIndex = rootIndex + 1
+      val body = RcWireWriter()
+      child.operations.drop(contentIndex + 1).dropLast(2).forEach { operation ->
+        val parameterized =
+          when (operation) {
+            is RcColumnLayout -> operation.copy(componentId = macroColumnId)
+            is RcTextInputLayout ->
+              operation.copy(componentId = macroFieldId, textId = textParameter)
+            is RcCoreText -> operation.copy(textId = textParameter)
+            else -> operation
+          }
+        RcDocumentCodec.encodeOperation(body, parameterized)
+      }
+      val macro = RcMacroDefine(macroId, listOf(textParameter), body.toByteArray())
+      val withMacro =
+        child.copy(
+          operations =
+            child.operations.take(rootIndex) +
+              macro +
+              child.operations.subList(rootIndex, contentIndex + 1) +
+              listOf(RcMacroCall(macroId, listOf(textId)), end, end, end),
+        )
+      val source = parent(RcDocumentCodec.encode(withMacro))
+      val shown = mutableStateOf(source)
+      setContent {
+        CompositionLocalProvider(LocalRcEmbeddedDocuments provides config) {
+          RcComposePlayer(RcDocumentCodec.encode(shown.value))
+        }
+      }
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(2)
+
+      runOnIdle { shown.value = source.inlineEmbeddedDocuments() }
+
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(2)
     }
 
   private fun inlinableChild(fieldText: String = "initial"): RcDocument {

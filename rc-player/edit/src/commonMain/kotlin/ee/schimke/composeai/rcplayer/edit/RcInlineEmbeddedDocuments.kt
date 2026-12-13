@@ -76,7 +76,8 @@ import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
  *   left un-inlined);
  * - the child decodes to a balanced layout document (`RootLayout` -> `LayoutContent`) with no
  *   `RootContentBehavior` or `Theme` sections. Its own embeddings use fixed URLs in the layout
- *   stream, where the inliner can remap them.
+ *   stream, where the inliner can remap them. Macro definitions must expose their bodies as
+ *   operations in that stream.
  *
  * Any `RcDocLayout` that does not meet these conditions is left untouched.
  */
@@ -280,6 +281,8 @@ private fun resolveStaticChildBytes(
 
 private fun isInlinableLayoutChild(child: RcDocument): Boolean {
   if (child.operations.any { it is RcRootContentBehavior || it is RcTheme }) return false
+  // Remapping the macro's signature and call leaves the ids in its serialized body unchanged.
+  if (child.operations.any { it is RcMacroDefine && it.body.isNotEmpty() }) return false
   val tree = operationTree(child.operations) ?: return false
   val roots = tree.filter { it.operation is RcRootLayout }
   if (roots.size != 1) return false
