@@ -134,6 +134,7 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
   /// The modifiers go on a box around the `StateLayout`: the CMP player lays a `StateLayout` out
   /// without its padding and size modifiers.
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    guard !states.isEmpty else { return }
     try writer.writeInOuterBox(
       alignment: alignment, content: StateLayoutContent(switch: self))
   }
@@ -191,11 +192,13 @@ private struct StateLayoutContent<Content: RemoteView>: RemoteView, RemotePrimit
 
   func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let alignment = `switch`.alignment
+    let index = `switch`.index
+    let inRange = index >= 0 && index < RemoteInt(`switch`.states.count)
     let layout = StateLayout(
       componentId: writer.newComponentID(), animationId: IdEncoding.noId,
       horizontalPositioning: alignment.horizontal.wire,
       verticalPositioning: alignment.vertical.wire,
-      indexId: try writer.intID(`switch`.index.node))
+      indexId: try writer.intID((index * inRange.int).node))
     try writer.writeLayout(
       .stateLayout(layout), kind: .zStack,
       content: RemoteForEach(`switch`.states) { state in
