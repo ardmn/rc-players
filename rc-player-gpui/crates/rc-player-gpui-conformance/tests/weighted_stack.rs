@@ -467,6 +467,32 @@ fn flow_omits_a_line_that_cannot_fit_its_height() {
 }
 
 #[test]
+fn flow_constrains_fixed_children_to_the_available_height() {
+    // AndroidX remote-core 1d133428c1c7 clamps the first child from 35 to 25.
+    let fixture = "flow-fixed-child-taller-than-height";
+    let pixels = render_at_size(fixture, 100, 120);
+
+    assert_flow_span(&pixels, 9, RED, 0..50, fixture);
+    assert_flow_span(&pixels, 9, YELLOW, 50..100, fixture);
+    assert_flow_span(&pixels, 24, RED, 0..50, fixture);
+    assert_flow_span(&pixels, 25, RED, 0..0, fixture);
+    assert_flow_span(&pixels, 27, BLUE, 0..0, fixture);
+    assert_flow_span(&pixels, 27, GREEN, 0..0, fixture);
+}
+
+#[test]
+fn bottom_aligned_flow_wraps_its_height_around_width_wrapped_lines() {
+    // AndroidX remote-core 1d133428c1c7 measures both 18-unit lines.
+    let fixture = "flow-width-wrap-auto-height-bottom";
+    let pixels = render_at_size(fixture, 100, 120);
+
+    assert_flow_span(&pixels, 9, RED, 0..50, fixture);
+    assert_flow_span(&pixels, 9, YELLOW, 50..100, fixture);
+    assert_flow_span(&pixels, 27, BLUE, 0..50, fixture);
+    assert_flow_span(&pixels, 27, GREEN, 50..100, fixture);
+}
+
+#[test]
 fn flow_hides_its_children_when_a_limit_is_nonpositive() {
     const WIDTH: u32 = 100;
     const HEIGHT: u32 = 120;

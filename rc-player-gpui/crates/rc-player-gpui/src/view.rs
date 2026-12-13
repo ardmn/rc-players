@@ -1246,20 +1246,74 @@ struct RcFlowElement {
     style: Style,
     h_pos: i32,
     v_pos: i32,
-    gap: Pixels,
-    max_items: usize,
-    max_lines: usize,
+    wrap: FlowWrap,
     bg_overlay: Option<AnyElement>,
     children: Vec<RcFlowChild>,
 }
 
+#[derive(Clone, Copy)]
+struct FlowWrap {
+    gap: Pixels,
+    max_items: usize,
+    max_lines: usize,
+}
+
 impl RcFlowElement {
     fn candidate_count(&self) -> usize {
-        if self.max_items == 0 || self.max_lines == 0 {
+        if self.wrap.max_items == 0 || self.wrap.max_lines == 0 {
             0
         } else {
             self.children.len()
         }
+    }
+}
+
+struct FlowRow {
+    children: Vec<usize>,
+    size: Size<Pixels>,
+}
+
+impl FlowWrap {
+    fn rows(
+        self,
+        children: impl Iterator<Item = (usize, Size<Pixels>)>,
+        available: Size<Pixels>,
+    ) -> Vec<FlowRow> {
+        let mut rows = Vec::new();
+        let new_row = || FlowRow {
+            children: Vec::new(),
+            size: size(px(0.0), px(0.0)),
+        };
+        let mut row = new_row();
+        let mut preceding_height = px(0.0);
+        for (index, child_size) in children {
+            if !row.children.is_empty()
+                && (row.size.width + self.gap + child_size.width > available.width + px(0.5)
+                    || row.children.len() >= self.max_items)
+            {
+                preceding_height += row.size.height;
+                rows.push(row);
+                if rows.len() >= self.max_lines {
+                    return rows;
+                }
+                row = new_row();
+            }
+            if row.children.is_empty() {
+                // AndroidX checks the next child's height before starting a new line.
+                if preceding_height + child_size.height > available.height {
+                    break;
+                }
+            } else {
+                row.size.width += self.gap;
+            }
+            row.children.push(index);
+            row.size.width += child_size.width;
+            row.size.height = row.size.height.max(child_size.height);
+        }
+        if !row.children.is_empty() {
+            rows.push(row);
+        }
+        rows
     }
 }
 
@@ -1282,45 +1336,61 @@ impl Element for RcFlowElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        let mut style = self.style.clone();
-        if style.size.width == Length::Auto || style.size.height == Length::Auto {
-            let mut total_w = px(0.0);
-            let mut total_h = px(0.0);
-            let mut row_w = px(0.0);
-            let mut row_h = px(0.0);
-            let avail = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
-            let candidates = self.candidate_count();
-            for (index, child) in self
-                .children
-                .iter_mut()
-                .take(candidates)
-                .filter(|child| !child.gone)
-                .enumerate()
-            {
-                if index > 0 && index % self.max_items == 0 {
-                    total_w = total_w.max(row_w);
-                    total_h += row_h;
-                    row_w = px(0.0);
-                    row_h = px(0.0);
-                    if index / self.max_items >= self.max_lines {
-                        break;
-                    }
-                }
-                let child_size = child.element.layout_as_root(avail, window, cx);
-                if index % self.max_items != 0 {
-                    row_w += self.gap;
-                }
-                row_w += child_size.width;
-                row_h = row_h.max(child_size.height);
-            }
-            if style.size.width == Length::Auto {
-                style.size.width = total_w.max(row_w).into();
-            }
-            if style.size.height == Length::Auto {
-                style.size.height = (total_h + row_h).into();
-            }
+        let style = self.style.clone();
+        if style.size.width != Length::Auto && style.size.height != Length::Auto {
+            return (window.request_layout(style, [], cx), ());
         }
-        let layout_id = window.request_layout(style, [], cx);
+        let intrinsic_space = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+        let candidates = self.candidate_count();
+        // GPUI measures leaf nodes while its layout engine is borrowed. Measure the
+        // children first, then let the leaf use the available width to form its lines.
+        let children: Vec<_> = self
+            .children
+            .iter_mut()
+            .take(candidates)
+            .enumerate()
+            .filter(|(_, child)| !child.gone)
+            .map(|(index, child)| {
+                let mut child_size = child.element.layout_as_root(intrinsic_space, window, cx);
+                child_size.width = child_size.width.max(child.min_width);
+                (index, child_size, child.weight > 0.0)
+            })
+            .collect();
+        let wrap = self.wrap;
+        let layout_id = window.request_measured_layout(style, move |known, available, _, _| {
+            let limit = |known: Option<Pixels>, available| {
+                known.unwrap_or(match available {
+                    AvailableSpace::Definite(value) => value,
+                    _ => px(f32::INFINITY),
+                })
+            };
+            let available = size(
+                limit(known.width, available.width),
+                limit(known.height, available.height),
+            );
+            let children = children.iter().map(|&(index, child_size, weighted)| {
+                let child_size = if weighted {
+                    child_size
+                } else {
+                    size(
+                        child_size.width.min(available.width),
+                        child_size.height.min(available.height),
+                    )
+                };
+                (index, child_size)
+            });
+            let rows = wrap.rows(children, available);
+            let measured = rows.iter().fold(size(px(0.0), px(0.0)), |total, row| {
+                size(
+                    total.width.max(row.size.width),
+                    total.height + row.size.height,
+                )
+            });
+            size(
+                known.width.unwrap_or(measured.width),
+                known.height.unwrap_or(measured.height),
+            )
+        });
         (layout_id, ())
     }
 
@@ -1345,60 +1415,45 @@ impl Element for RcFlowElement {
         let list = &mut self.children;
         let mut sizes = Vec::with_capacity(candidates);
         let intrinsic_space = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+        let cross_space = if self.style.size.height == Length::Auto {
+            AvailableSpace::MaxContent
+        } else {
+            box_avail.height
+        };
         for child in list.iter_mut().take(candidates) {
-            let s = child.element.layout_as_root(intrinsic_space, window, cx);
-            sizes.push(s);
+            let available = if child.weight > 0.0 {
+                intrinsic_space
+            } else {
+                size(box_avail.width, cross_space)
+            };
+            sizes.push(child.element.layout_as_root(available, window, cx));
         }
 
-        // Partition children into wrapped rows respecting container width, gap, max_items, and max_lines.
-        let mut rows: Vec<Vec<usize>> = Vec::new();
-        let mut cur_row: Vec<usize> = Vec::new();
-        let mut cur_w = px(0.0);
-        let mut cur_h = px(0.0);
-        let mut preceding_h = px(0.0);
-        let max_height = if self.style.size.height == Length::Auto {
-            px(f32::INFINITY)
-        } else {
-            bounds.size.height
+        let max_height = match cross_space {
+            AvailableSpace::Definite(height) => height,
+            _ => px(f32::INFINITY),
         };
-        for (idx, s) in sizes.iter().enumerate() {
-            if list[idx].gone {
-                continue;
-            }
-            let width = s.width.max(list[idx].min_width);
-            let needed = if cur_row.is_empty() {
-                width
-            } else {
-                cur_w + self.gap + width
-            };
-            let exceeds_width = !cur_row.is_empty() && needed > bounds.size.width + px(0.5);
-            let exceeds_items = !cur_row.is_empty() && cur_row.len() >= self.max_items;
-            if exceeds_width || exceeds_items {
-                rows.push(std::mem::take(&mut cur_row));
-                if rows.len() >= self.max_lines {
-                    break;
-                }
-                preceding_h += cur_h;
-                cur_h = px(0.0);
-            }
-            // AndroidX checks the next item's height before starting a new line.
-            if cur_row.is_empty() && preceding_h + s.height > max_height {
-                break;
-            }
-            cur_w = if cur_row.is_empty() { width } else { needed };
-            cur_h = cur_h.max(s.height);
-            cur_row.push(idx);
-        }
-        if !cur_row.is_empty() && rows.len() < self.max_lines {
-            rows.push(cur_row);
-        }
+        let mut rows = self.wrap.rows(
+            sizes.iter().enumerate().filter_map(|(index, child_size)| {
+                let child = &list[index];
+                (!child.gone).then_some((
+                    index,
+                    size(child_size.width.max(child.min_width), child_size.height),
+                ))
+            }),
+            size(bounds.size.width, max_height),
+        );
+        let gap = self.wrap.gap;
 
         // AndroidX measures every Flow line as a Row. The weight only sizes children once
         // the line is known, and does not make a wrapping Flow fill the parent.
-        for row in &rows {
-            let mut available_width = bounds.size.width - self.gap * (row.len() - 1) as f32;
+        let mut total_height = px(0.0);
+        for row in &mut rows {
+            let children = &row.children;
+            let gaps = gap * (children.len() - 1) as f32;
+            let mut available_width = bounds.size.width - gaps;
             let mut total_weight = 0.0;
-            for &idx in row {
+            for &idx in children {
                 let weight = list[idx].weight;
                 if weight > 0.0 {
                     total_weight += f64::from(weight);
@@ -1407,55 +1462,41 @@ impl Element for RcFlowElement {
                 }
             }
             let free = available_width.max(px(0.0));
-            for &idx in row {
+            row.size = size(gaps, px(0.0));
+            for &idx in children {
                 let child = &mut list[idx];
                 if child.weight > 0.0 {
                     let share = free * (f64::from(child.weight) / total_weight) as f32;
                     let measured = child.element.layout_as_root(
-                        size(
-                            AvailableSpace::Definite(share),
-                            AvailableSpace::Definite(bounds.size.height),
-                        ),
+                        size(AvailableSpace::Definite(share), box_avail.height),
                         window,
                         cx,
                     );
                     sizes[idx] = size(share, measured.height);
                 }
+                row.size.width += sizes[idx].width;
+                row.size.height = row.size.height.max(sizes[idx].height);
             }
+            total_height += row.size.height;
         }
 
-        let mut row_heights = Vec::with_capacity(rows.len());
-        let mut row_widths = Vec::with_capacity(rows.len());
-        let mut total_h = px(0.0);
-        for row in &rows {
-            let mut rw = px(0.0);
-            let mut rh = px(0.0);
-            for (k, &idx) in row.iter().enumerate() {
-                if k > 0 {
-                    rw += self.gap;
-                }
-                rw += sizes[idx].width;
-                rh = rh.max(sizes[idx].height);
-            }
-            total_h += rh;
-            row_widths.push(rw);
-            row_heights.push(rh);
-        }
-
-        let mut y_cursor = align_offset(bounds.size.height, total_h, self.v_pos);
+        let mut y_cursor = align_offset(bounds.size.height, total_height, self.v_pos);
         let mut placed = 0usize;
-        for (r_idx, row) in rows.iter().enumerate() {
-            let rw = row_widths[r_idx];
-            let rh = row_heights[r_idx];
-            let (mut x_cursor, gap) =
-                stack_distribution(bounds.size.width, rw, self.h_pos, self.gap, row.len());
-            for &idx in row {
+        for row in &rows {
+            let (mut x_cursor, gap) = stack_distribution(
+                bounds.size.width,
+                row.size.width,
+                self.h_pos,
+                gap,
+                row.children.len(),
+            );
+            for &idx in &row.children {
                 // The skipped GONE markers still publish visibility in wire order.
                 for child in &mut list[placed..idx] {
                     child.element.prepaint_at(bounds.origin, window, cx);
                 }
                 let s = sizes[idx];
-                let dy = align_offset(rh, s.height, self.v_pos);
+                let dy = align_offset(row.size.height, s.height, self.v_pos);
                 list[idx].element.prepaint_at(
                     point(bounds.origin.x + x_cursor, bounds.origin.y + y_cursor + dy),
                     window,
@@ -1464,7 +1505,7 @@ impl Element for RcFlowElement {
                 x_cursor += s.width + gap;
                 placed = idx + 1;
             }
-            y_cursor += rh;
+            y_cursor += row.size.height;
         }
         for (index, child) in list.iter_mut().enumerate().skip(placed) {
             if child.gone {
@@ -2420,7 +2461,9 @@ fn render_node(
                         state,
                         handles,
                         counter,
-                        weight.map(|_| WeightedSlotAxis::Flow),
+                        Some(WeightedSlotAxis::Flow {
+                            weighted: weight.is_some(),
+                        }),
                         effective_vis,
                         false,
                         false,
@@ -2439,9 +2482,11 @@ fn render_node(
                 style,
                 h_pos: *h_pos,
                 v_pos: *v_pos,
-                gap,
-                max_items: (*max_items_per_row).max(0) as usize,
-                max_lines: (*max_lines).max(0) as usize,
+                wrap: FlowWrap {
+                    gap,
+                    max_items: (*max_items_per_row).max(0) as usize,
+                    max_lines: (*max_lines).max(0) as usize,
+                },
                 bg_overlay,
                 children: rendered_children,
             }
@@ -3149,7 +3194,9 @@ fn apply_modifier_chain(
         }
         // Flow already used the horizontal minimum to segment the lines. Width is exact
         // when remeasuring a weighted child, as in AndroidX compositional layout.
-        if weighted_slot_axis == Some(WeightedSlotAxis::Flow) && horizontal_minimum(m).is_some() {
+        if weighted_slot_axis == Some(WeightedSlotAxis::Flow { weighted: true })
+            && horizontal_minimum(m).is_some()
+        {
             continue;
         }
         // AndroidX `StateLayout.measure` ignores its own Width/Height/Padding modifiers and wraps
@@ -3191,6 +3238,9 @@ fn apply_modifier_chain(
         let mut layer_div = div().flex().flex_col().items_start();
         if is_outermost {
             layer_div = fill_weighted_slot(layer_div, node, weighted_slot_axis);
+            if matches!(weighted_slot_axis, Some(WeightedSlotAxis::Flow { .. })) {
+                layer_div = layer_div.max_w_full().max_h_full();
+            }
         }
         if !is_outermost {
             layer_div = layer_div.size_full();

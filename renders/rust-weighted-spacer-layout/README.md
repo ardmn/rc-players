@@ -85,6 +85,8 @@ The Row and Column use start alignment. Flow uses the experimental profile.
 | `flow-child-leading-padding` | First 50-unit box has 13 units of padding before its width | red occupies [13,63) on line one, yellow [0,50) on line two |
 | `flow-leading-padding`, `flow-trailing-padding` | The 100-unit Flow puts 13 units of padding before or after its width | yellow starts at (63,0) with outer padding and at (13,18) with inner padding |
 | `flow-height-cap` | Two 18-unit lines, 25 units of height and an authored limit of five lines | only red and yellow on line one are visible |
+| `flow-fixed-child-taller-than-height` | The first box requests 35 units in a 25-unit Flow | red measures 25 units, yellow measures 18, and line two is hidden |
+| `flow-width-wrap-auto-height-bottom` | A 100-unit Flow wraps its height, aligns children at the bottom, and wraps by width before reaching its item limit | the Flow is 36 units tall, with red and yellow at y=0 and blue and green at y=18 |
 | `flow-top-padding-before-height`, `flow-top-padding-after-height` | A 36-unit Flow with two 18-unit lines and 7 units of padding before or after its height | with outer padding blue starts at y=25, with inner padding the second line is gone |
 | `flow-intrinsic-line-cap` | Three wrapping boxes, at most two items per row and a one-line limit | red and yellow occupy the first line, blue is hidden |
 | `flow-intrinsic-overflow-width` | A 100-unit fill-width Flow with wrapping 60- and 50-unit boxes and a one-line limit | only the first box fits |

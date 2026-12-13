@@ -9,12 +9,12 @@ use crate::state::RcFrameSnapshot;
 use crate::wire::{FloatWord, visibility};
 use rc_player_core::stack_weights::WeightsFill;
 
-/// The axis of a slot explicitly sized by its parent (a collapsible stack or Flow).
+/// How the parent measures the item. Flow also carries its constraints for unweighted children.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum WeightedSlotAxis {
     Row,
     Column,
-    Flow,
+    Flow { weighted: bool },
 }
 
 /// The children of a Row, Column or Flow that it lays out and draws, as AndroidX does.
@@ -111,7 +111,9 @@ pub(super) fn fill_weighted_slot(
     weighted_slot_axis: Option<WeightedSlotAxis>,
 ) -> Div {
     match weighted_slot_axis {
-        Some(WeightedSlotAxis::Row | WeightedSlotAxis::Flow) if node.weight(true).is_some() => {
+        Some(WeightedSlotAxis::Row | WeightedSlotAxis::Flow { weighted: true })
+            if node.weight(true).is_some() =>
+        {
             item.w_full()
         }
         Some(WeightedSlotAxis::Column) if node.weight(false).is_some() => item.h_full(),
