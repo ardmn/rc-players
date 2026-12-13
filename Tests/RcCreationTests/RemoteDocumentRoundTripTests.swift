@@ -176,6 +176,27 @@ import Testing
     #expect(components(try session.snapshot().root).first?.text?.value == "On")
   }
 
+  @Test func selectedTextFollowsChangesInTheSelectedBranch() throws {
+    let isOn = RemoteVariable("isOn", default: false)
+    let enabled = RemoteVariable("enabled", default: "Enabled")
+    let disabled = RemoteVariable("disabled", default: "Disabled")
+    let document = RemoteDocument(width: Self.oneLineWidth, height: Self.oneLineHeight) {
+      RemoteText(
+        RemoteBool(isOn).select(ifTrue: RemoteString(enabled), ifFalse: RemoteString(disabled)))
+    }
+    let session = try open(document)
+    // AndroidX only registers listeners for list entries with TextLookup (opcode 151).
+    #expect(try operations(document).contains { $0.opCode == .textLookup })
+
+    #expect(components(try session.snapshot().root).first?.text?.value == "Disabled")
+    #expect(session.setString("Unavailable", for: disabled.name))
+    #expect(components(try session.snapshot().root).first?.text?.value == "Unavailable")
+    #expect(session.setString("Available", for: enabled.name))
+    #expect(components(try session.snapshot().root).first?.text?.value == "Unavailable")
+    #expect(session.setInteger(1, for: isOn.name))
+    #expect(components(try session.snapshot().root).first?.text?.value == "Available")
+  }
+
   /// A constant condition's text is picked when writing: AndroidX RemoteBooleanTest
   /// `stringSelect_true` / `stringSelect_false` (remote-creation-expression, androidx-main 63b65cc).
   @Test(arguments: [(true, "true"), (false, "false")])
@@ -184,7 +205,9 @@ import Testing
       RemoteText(RemoteBool(condition).select(ifTrue: "true", ifFalse: "false"))
     }
 
-    #expect(try !operations(document).contains { $0.opCode == .textLookupInt })
+    #expect(
+      try !operations(document).contains { $0.opCode == .textLookup || $0.opCode == .textLookupInt }
+    )
     #expect(try first(document).text?.value == expectedText)
   }
 
@@ -195,7 +218,9 @@ import Testing
       RemoteText(RemoteBool(isOn).select(ifTrue: "Same", ifFalse: "Same"))
     }
 
-    #expect(try !operations(document).contains { $0.opCode == .textLookupInt })
+    #expect(
+      try !operations(document).contains { $0.opCode == .textLookup || $0.opCode == .textLookupInt }
+    )
     #expect(try first(document).text?.value == "Same")
   }
 

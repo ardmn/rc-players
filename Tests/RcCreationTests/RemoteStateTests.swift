@@ -159,6 +159,10 @@ import Testing
     let cases: [(RemoteAction, RemoteString)] = [
       (.set(count, to: 7), "Count \(RemoteInt(count) + 1)"),
       (.toggle(selected), RemoteBool(selected).select(ifTrue: "On", ifFalse: "Off")),
+      (
+        .set(source, to: "after"),
+        RemoteBool(selected).select(ifTrue: "On", ifFalse: RemoteString(source))
+      ),
       (.set(level, to: 1.5), "\(RemoteInt(truncating: RemoteFloat(level)))"),
       (.set(source, to: "after"), "Value \(source)"),
     ]
