@@ -535,6 +535,45 @@ fn flow_respects_the_height_fraction_of_a_weighted_child() {
 }
 
 #[test]
+fn a_wrapping_flow_uses_the_parent_height_for_a_filling_child() {
+    const VIEWPORT_HEIGHT: u32 = MARK_SIZE * 4;
+    const BOX_HEIGHT: u32 = 160;
+    const FLOW_WIDTH: u32 = 100;
+    const RED_WIDTH: u32 = 40;
+    const BLUE_START: u32 = 47;
+    const BLUE_END: u32 = 77;
+    const BLUE_HEIGHT: u32 = 20;
+
+    for (fixture, filled_rows) in [
+        ("flow-wrap-unweighted-zero-height-fill", 0),
+        ("flow-wrap-unweighted-half-height-fill", BOX_HEIGHT / 2),
+        ("flow-wrap-unweighted-default-height-fill", BOX_HEIGHT),
+    ] {
+        let pixels = render_at_size(fixture, STACK_LENGTH, VIEWPORT_HEIGHT);
+        assert_flow_span(
+            &pixels,
+            BLUE_HEIGHT - 1,
+            BLUE,
+            BLUE_START..BLUE_END,
+            fixture,
+        );
+        assert_flow_span(&pixels, BLUE_HEIGHT, BLUE, 0..0, fixture);
+        if filled_rows > 0 {
+            assert_flow_span(&pixels, filled_rows - 1, RED, 0..RED_WIDTH, fixture);
+            assert_flow_span(
+                &pixels,
+                filled_rows - 1,
+                CYAN,
+                RED_WIDTH..FLOW_WIDTH,
+                fixture,
+            );
+        }
+        assert_flow_span(&pixels, filled_rows, RED, 0..0, fixture);
+        assert_flow_span(&pixels, filled_rows.max(BLUE_HEIGHT), CYAN, 0..0, fixture);
+    }
+}
+
+#[test]
 fn flow_constrains_fixed_children_to_the_available_height() {
     // AndroidX remote-core 1d133428c1c7 clamps the first child from 35 to 25.
     let fixture = "flow-fixed-child-taller-than-height";

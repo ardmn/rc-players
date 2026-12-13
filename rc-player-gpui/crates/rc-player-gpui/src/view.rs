@@ -146,7 +146,7 @@ impl Render for RcPlayerView {
             &self.state,
             &mut self.handles,
             &mut id_counter,
-            LayoutOffer::unweighted(Some(px(w))),
+            LayoutOffer::unweighted(Some(px(w)), Some(px(h))),
             RcVisibility::Visible,
             true,
             false,
@@ -1245,6 +1245,7 @@ struct RcFlowChild {
 struct RcFlowElement {
     style: Style,
     content_width: Option<Pixels>,
+    wrap_height_offer: Option<Pixels>,
     h_pos: i32,
     v_pos: i32,
     wrap: FlowWrap,
@@ -1341,11 +1342,14 @@ impl Element for RcFlowElement {
         if style.size.width != Length::Auto && style.size.height != Length::Auto {
             return (window.request_layout(style, [], cx), ());
         }
-        let intrinsic_space = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+        let cross_space = self
+            .wrap_height_offer
+            .map_or(AvailableSpace::MaxContent, AvailableSpace::Definite);
+        let intrinsic_space = size(AvailableSpace::MaxContent, cross_space);
         let unweighted_space = size(
             self.content_width
                 .map_or(AvailableSpace::MaxContent, AvailableSpace::Definite),
-            AvailableSpace::MaxContent,
+            cross_space,
         );
         let candidates = self.candidate_count();
         // GPUI measures leaf nodes while its layout engine is borrowed. Measure the
@@ -1427,14 +1431,20 @@ impl Element for RcFlowElement {
         let list = &mut self.children;
         let mut sizes = Vec::with_capacity(candidates);
         let intrinsic_space = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
-        let cross_space = if self.style.size.height == Length::Auto {
+        let cross_space = if let Some(height) = self.wrap_height_offer {
+            AvailableSpace::Definite(height)
+        } else if self.style.size.height == Length::Auto {
             AvailableSpace::MaxContent
         } else {
             box_avail.height
         };
         for child in list.iter_mut().take(candidates) {
             let available = if child.weight > 0.0 {
-                intrinsic_space
+                size(
+                    AvailableSpace::MaxContent,
+                    self.wrap_height_offer
+                        .map_or(AvailableSpace::MaxContent, AvailableSpace::Definite),
+                )
             } else {
                 size(box_avail.width, cross_space)
             };
@@ -1456,6 +1466,9 @@ impl Element for RcFlowElement {
             size(bounds.size.width, max_height),
         );
         let gap = self.wrap.gap;
+        let weighted_height = self
+            .wrap_height_offer
+            .map_or(box_avail.height, AvailableSpace::Definite);
 
         // AndroidX measures every Flow line as a Row. The weight only sizes children once
         // the line is known, and does not make a wrapping Flow fill the parent.
@@ -1480,7 +1493,7 @@ impl Element for RcFlowElement {
                 if child.weight > 0.0 {
                     let share = free * (f64::from(child.weight) / total_weight) as f32;
                     let measured = child.element.layout_as_root(
-                        size(AvailableSpace::Definite(share), box_avail.height),
+                        size(AvailableSpace::Definite(share), weighted_height),
                         window,
                         cx,
                     );
@@ -2004,13 +2017,46 @@ fn align_offset(container: Pixels, child: Pixels, pos: i32) -> Pixels {
 #[derive(Clone, Copy, Default)]
 struct LayoutOffer {
     width: Option<Pixels>,
+    height: Option<Pixels>,
     slot: Option<WeightedSlotAxis>,
 }
 
 impl LayoutOffer {
-    fn unweighted(width: Option<Pixels>) -> Self {
-        Self { width, slot: None }
+    fn unweighted(width: Option<Pixels>, height: Option<Pixels>) -> Self {
+        Self {
+            width,
+            height,
+            slot: None,
+        }
     }
+}
+
+fn content_height_limit(
+    node: &RcNode,
+    snap: &RcFrameSnapshot,
+    offer: Option<Pixels>,
+) -> Option<Pixels> {
+    let mut limit = offer;
+    for modifier in &node.modifiers {
+        match modifier {
+            RcModifier::Height { dim_type, value } => {
+                let height = match *dim_type {
+                    dim_type::EXACT => px(snap.coord(*value).max(0.0)),
+                    dim_type::EXACT_DP => px(snap.float(*value).max(0.0)),
+                    dim_type::WRAP => continue,
+                    _ => return None,
+                };
+                limit = Some(limit.map_or(height, |limit| limit.min(height)));
+            }
+            RcModifier::Padding { top, bottom, .. } => {
+                let padding = px(snap.coord(*top).max(0.0) + snap.coord(*bottom).max(0.0));
+                limit = limit.map(|limit| (limit - padding).max(px(0.0)));
+            }
+            RcModifier::Scroll { direction: 0, .. } => return None,
+            _ => {}
+        }
+    }
+    limit
 }
 
 struct DefiniteWidth {
@@ -2226,7 +2272,10 @@ fn render_node(
 
         RcNodeKind::Content => {
             let mut el = div().relative().flex().flex_col();
-            let child_offer = LayoutOffer::unweighted(content_width);
+            let child_offer = LayoutOffer::unweighted(
+                content_width,
+                content_height_limit(node, snap, offer.height),
+            );
             if needs_fill_w {
                 el = el.w_full();
             }
@@ -2271,7 +2320,10 @@ fn render_node(
             handles,
             counter,
             effective_vis,
-            LayoutOffer::unweighted(content_width),
+            LayoutOffer::unweighted(
+                content_width,
+                content_height_limit(node, snap, offer.height),
+            ),
         ),
 
         RcNodeKind::FitBox { h_pos, v_pos } => {
@@ -2528,9 +2580,15 @@ fn render_node(
             if needs_fill_w {
                 style.size.width = Length::Definite(relative(1.0));
             }
-            if needs_fill_h {
+            if has_explicit_h {
                 style.size.height = Length::Definite(relative(1.0));
             }
+            // A wrapping Flow measures children against its parent's offer before choosing its height.
+            let wrap_height_offer = if needs_fill_h && !has_explicit_h {
+                content_height_limit(node, snap, offer.height)
+            } else {
+                None
+            };
             let bg_overlay = if !bg_draws.is_empty() {
                 Some(
                     make_overlay_canvas(node.component_id, owner_ids, bg_draws, snap, counter)
@@ -2559,6 +2617,7 @@ fn render_node(
                             } else {
                                 None
                             },
+                            height: wrap_height_offer,
                             slot: Some(WeightedSlotAxis::Flow {
                                 weighted: weight.is_some(),
                             }),
@@ -2580,6 +2639,7 @@ fn render_node(
             RcFlowElement {
                 style,
                 content_width,
+                wrap_height_offer,
                 h_pos: *h_pos,
                 v_pos: *v_pos,
                 wrap: FlowWrap {
@@ -2968,8 +3028,8 @@ fn render_collapsible_container(
                 handles,
                 counter,
                 LayoutOffer {
-                    width: None,
                     slot: axis,
+                    ..LayoutOffer::default()
                 },
                 effective_vis,
                 false,
