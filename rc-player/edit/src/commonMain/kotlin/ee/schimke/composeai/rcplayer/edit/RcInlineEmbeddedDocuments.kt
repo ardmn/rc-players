@@ -598,8 +598,8 @@ private fun writtenVariableIds(
     // AndroidX applies expanded declarations. CMP seeds declarations from the raw document.
     val rawDefinitions = document.operations.embeddedDataDefinitions()
     val expandedDefinitions = linkedOperations.embeddedDataDefinitions()
-    (rawDefinitions.keys + expandedDefinitions.keys).filterTo(written) { id ->
-      rawDefinitions[id] != expandedDefinitions[id]
+    (rawDefinitions.keys + expandedDefinitions.keys).filterTo(written) { definitionId ->
+      rawDefinitions[definitionId] != expandedDefinitions[definitionId]
     }
   }
   return written
@@ -608,13 +608,13 @@ private fun writtenVariableIds(
 private fun List<RcOperation>.embeddedDataDefinitions(): Map<Int, List<RcOperation>> =
   buildMap<Int, MutableList<RcOperation>> {
     for (op in this@embeddedDataDefinitions) {
-      val id =
+      val definitionId =
         when (op) {
           is RcTextData -> op.id
           is RcBinaryData -> op.id
           else -> continue
         }
-      getOrPut(id) { mutableListOf() } += op
+      getOrPut(definitionId) { mutableListOf() } += op
     }
   }
 
