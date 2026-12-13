@@ -67,9 +67,9 @@ struct NativeModifierDecorations {
     let boxClips: [Int]
     /// The clips masking the layer, or the content container, one nested mask each.
     let maskedClips: [Int]
-    /// The clips masking the background sublayer: those written after the background.
+    /// The clips masking the background sublayer: those written before the background.
     let backgroundClips: [Int]
-    /// The clips masking the border sublayer: those written after the border.
+    /// The clips masking the border sublayer: those written before the border.
     let borderClips: [Int]
     /// The layers drawing adds beside the component's own: the decoration sublayers, the content
     /// container and every mask.

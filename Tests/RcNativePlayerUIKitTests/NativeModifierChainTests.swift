@@ -555,6 +555,19 @@ extension NativeTestWire {
     #expect(!pixels.isPainted(.blue, x: leading - 1, y: leading - 1))
   }
 
+  /// AndroidX eea249910d72 translates the drawing without clipping it to the remaining size.
+  @Test(arguments: ["layout-content", "canvas-content"])
+  func leadingPaddingCanMoveCanvasDrawingPastBothEdges(_ content: String) throws {
+    let cases: [(String, CGRect)] = [
+      ("crosses-edge", CGRect(x: 58, y: 38, width: 10, height: 10)),
+      ("exhausts", CGRect(x: 70, y: 50, width: 10, height: 10)),
+    ]
+    for (scenario, expected) in cases {
+      let document = try NativeTestFixtures.data("leading-padding-\(scenario)-\(content).rc")
+      expectBlueRectangle(in: try ModifierChainPixels(document), expected)
+    }
+  }
+
   private func expectBlueRectangle(
     in pixels: ModifierChainPixels, _ expected: CGRect,
     sourceLocation: SourceLocation = #_sourceLocation

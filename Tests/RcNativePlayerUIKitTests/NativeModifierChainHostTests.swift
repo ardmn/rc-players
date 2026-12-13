@@ -719,19 +719,22 @@ private func smallestAcceptedLimit(upTo ceiling: Int = 256, _ accepts: (Int) -> 
     }
 
     @Test(arguments: [false, true])
-    func paddingThatExhaustsCanvasContentDoesNotEnlargeItsBacking(wrapsDrawing: Bool) async throws {
+    func paddingThatExhaustsCanvasContentKeepsTheTranslatedDrawingViewport(wrapsDrawing: Bool)
+      async throws
+    {
       let limits = try RemoteComposeNativeExecutionLimits(
         maximumCanvasDimension: Document.backingDimensionLimit)
       let document = Document.canvasWithPaddingLargerThanItsSize(wrapsDrawing: wrapsDrawing)
       let view = try await Self.laidOutDocument(document, limits: limits)
 
-      #expect(backingWidths(in: view) == [CGFloat(Document.side)])
+      #expect(backingWidths(in: view) == [CGFloat(Document.side + Document.leadingCanvasPadding)])
     }
 
     private static func laidOutDocument(_ data: Data, limits: RemoteComposeNativeExecutionLimits)
       async throws -> NativeDocumentView
     {
-      let (_, frame) = try await NativePlayerEngine.open(data: data, maximumDocumentBytes: data.count)
+      let (_, frame) = try await NativePlayerEngine.open(
+        data: data, maximumDocumentBytes: data.count)
       let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: limits)
       let view = NativeDocumentView(
         document: model, resources: try resourceStore(of: model), customComponents: .init(),

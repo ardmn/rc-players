@@ -259,10 +259,11 @@ struct NativeLayoutEngine {
 
   /// The canvas's commands and those in structural content wrappers use its padding.
   static func canvasDrawingUsesPadding(of node: NativeSwiftNodeSnapshot) -> Bool {
-    !node.commands.isEmpty || node.children.contains { child in
-      child.kind == .content && isStructural(NativeLayoutNode(snapshot: child))
-        && canvasDrawingUsesPadding(of: child)
-    }
+    !node.commands.isEmpty
+      || node.children.contains { child in
+        child.kind == .content && isStructural(NativeLayoutNode(snapshot: child))
+          && canvasDrawingUsesPadding(of: child)
+      }
   }
 
   /// Whether a container runs its children's `LayoutComputeOperation`s. The reference's
@@ -344,16 +345,19 @@ struct NativeLayoutEngine {
       width: width, height: height)
   }
 
-  /// The canvas covers its content after padding, limited by the size of its backing surface.
+  /// The canvas keeps its drawing viewport at the padded origin, within the backing surface limit.
   static func canvasDrawingGeometry(
     in bounds: CGRect, content: CGRect, maximumDimension: CGFloat
   ) -> (frame: CGRect, drawingBounds: CGRect) {
-    // A negative remaining size does not move AndroidX's drawing origin.
-    let contentExtent = CGRect(
+    // AndroidX translates canvas draws by the leading padding. The available layout space can
+    // shrink to zero while drawing continues at that origin.
+    let drawingExtent = CGRect(
       origin: content.origin,
-      size: CGSize(width: max(0, content.size.width), height: max(0, content.size.height)))
+      size: CGSize(
+        width: max(bounds.width, content.size.width),
+        height: max(bounds.height, content.size.height)))
     let frame = boundedBackingFrame(
-      bounds.union(contentExtent), around: bounds, maximumDimension: maximumDimension)
+      bounds.union(drawingExtent), around: bounds, maximumDimension: maximumDimension)
     let origin = CGPoint(x: frame.minX - content.origin.x, y: frame.minY - content.origin.y)
     return (frame, CGRect(origin: origin, size: frame.size))
   }

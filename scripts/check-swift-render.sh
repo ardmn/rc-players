@@ -18,11 +18,14 @@ trap 'rm -rf "$work"' EXIT
 "$binary" --input "$fixture" --output "$work/one-shot.png" --width 640 --height 480 \
   --density 2 --theme dark
 
-# The headless executable must render the same negative inset as the pinned AndroidX player.
-negative_canvas="$repo_root/Tests/RcNativePlayerUIKitTests/Fixtures/negative-clip-after-canvas-content.rc"
-"$binary" --input "$negative_canvas" --output "$work/negative-canvas.png" --width 80 --height 80
+# The headless executable must render the same inset canvas as the pinned AndroidX player.
+check_canvas() {
+  local name="$1"
+  local document="$repo_root/Tests/RcNativePlayerUIKitTests/Fixtures/$name.rc"
+  local png="$work/$name.png"
+  "$binary" --input "$document" --output "$png" --width 80 --height 80
 
-xcrun swift - "$work/negative-canvas.png" <<'SWIFT'
+  xcrun swift - "$png" "$2" "$3" <<'SWIFT'
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -43,18 +46,26 @@ pixels.withUnsafeMutableBytes { storage in
   context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
 }
 
-let reference = CGRect(x: 8, y: 4, width: 10, height: 10)
+guard let x = Int(CommandLine.arguments[2]), let y = Int(CommandLine.arguments[3])
+else { fatalError("Could not read the reference rectangle origin") }
+let reference = CGRect(x: x, y: y, width: 10, height: 10)
 for y in 0..<image.height {
   for x in 0..<image.width {
     let offset = y * stride + x * 4
     let isBlue = pixels[offset] < 64 && pixels[offset + 1] < 64 && pixels[offset + 2] > 192
     if isBlue != reference.contains(CGPoint(x: x, y: y)) {
-      FileHandle.standardError.write(Data("Unexpected canvas color at (\(x), \(y))\n".utf8))
+      FileHandle.standardError.write(
+        Data("Unexpected \(url.lastPathComponent) color at (\(x), \(y))\n".utf8))
       exit(1)
     }
   }
 }
 SWIFT
+}
+
+check_canvas negative-clip-after-canvas-content 8 4
+check_canvas leading-padding-crosses-edge-canvas-content 58 38
+check_canvas leading-padding-exhausts-canvas-content 70 50
 
 python3 - "$binary" "$fixture" "$work/one-shot.png" <<'PY'
 import struct, subprocess, sys
