@@ -34,10 +34,10 @@ pub(super) fn exact_flow_dimension(
             RcModifier::Width { dim_type, value } | RcModifier::Height { dim_type, value }
                 if size.is_none() && matches!(modifier, RcModifier::Width { .. }) == horizontal =>
             {
-                let value = player.store.resolve_word_finite(*value);
+                let authored_size = player.store.resolve_word_finite(*value);
                 size = Some(match *dim_type {
-                    dim_type::EXACT => (value * scale).max(0.0),
-                    dim_type::EXACT_DP => value.max(0.0),
+                    dim_type::EXACT => (authored_size * scale).max(0.0),
+                    dim_type::EXACT_DP => authored_size.max(0.0),
                     _ => return None,
                 });
             }
