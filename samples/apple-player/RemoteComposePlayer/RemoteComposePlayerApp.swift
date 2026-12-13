@@ -10,6 +10,10 @@ struct RemoteComposePlayerApp: App {
         NativeComparisonHarnessView()
       } else if ProcessInfo.processInfo.arguments.contains("--native-accessibility-ui-test") {
         NativeAccessibilityTestHost()
+      } else if ProcessInfo.processInfo.arguments.contains(
+        NativeTextInputKeyboardCheckHost.launchArgument)
+      {
+        NativeTextInputKeyboardCheckHost()
       } else if ProcessInfo.processInfo.arguments.contains("--native-evidence") {
         NativePlayerEvidenceView()
       } else if ProcessInfo.processInfo.arguments.contains("--apple-player-benchmark") {

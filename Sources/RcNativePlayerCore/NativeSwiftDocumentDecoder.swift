@@ -135,7 +135,7 @@ enum NativeSwiftDocumentDecoder {
     }
 
     var texts: [Int: String] = [:]
-    var hasTextInputs = false
+    var textInputTextIDs: [Int: Int] = [:]
     var floats: [Int: Float] = [:]
     var colors: [Int: UInt32] = [:]
     var integers: [Int: Int] = [:]
@@ -2166,10 +2166,14 @@ enum NativeSwiftDocumentDecoder {
         let node = ParsedNode(kind: .box, componentID: try input.int("text input component id"))
         node.componentKind = NativeSwiftNodeSnapshot.textInputComponentKind
         node.animationID = try input.int("text input animation id")
-        node.textInputID = try input.int("text input data id")
-        try readPlainSingleLineTextInputAttributes(&input, opcode: opcode, offset: opcodeOffset)
+        let textID = try input.int("text input data id")
+        node.textInputID = textID
+        node.textInputActionKeyIsDone = try readPlainSingleLineTextInputAttributes(
+          &input, opcode: opcode, offset: opcodeOffset)
         try begin(node)
-        hasTextInputs = true
+        if textInputTextIDs[node.componentID] == nil {
+          textInputTextIDs[node.componentID] = textID
+        }
       case NativeSwiftWireOpcode.layoutRow:  // Row
         let node = ParsedNode(kind: .row, componentID: try input.int("row component id"))
         node.componentKind = "RowLayout"
@@ -3251,7 +3255,6 @@ enum NativeSwiftDocumentDecoder {
       references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
         || readByParticlesOrImpulses(where: isTarget)
     }
-    let textInputTextIDs = hasTextInputs ? nodes.compactMapValues(\.textInputID) : [:]
     let editableTextIDs = Set(textInputTextIDs.values)
     let mapTextWriters: [ParsedTextOperation] =
       editableTextIDs.isEmpty
@@ -3280,8 +3283,7 @@ enum NativeSwiftDocumentDecoder {
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      root: root, nodes: nodes, hasTextInputs: hasTextInputs, textInputTextIDs: textInputTextIDs,
-      texts: texts,
+      root: root, nodes: nodes, textInputTextIDs: textInputTextIDs, texts: texts,
       floats: floats,
       colors: colors, integers: integers, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,
@@ -3576,6 +3578,8 @@ final class ParsedNode {
   fileprivate(set) var collapsiblePriorityOrientation: Int?
   fileprivate(set) var text: ParsedText?
   fileprivate(set) var textInputID: Int?
+  /// Whether a text input's editor shows Done as its action key.
+  fileprivate(set) var textInputActionKeyIsDone = false
   fileprivate(set) var custom: ParsedCustom?
   /// The component's `LayoutComputeOperation` modifiers, in wire order.
   fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []

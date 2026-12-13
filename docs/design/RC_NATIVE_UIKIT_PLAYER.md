@@ -722,6 +722,9 @@ Current checks are:
   Apple's element, trait, description, and hit-region audits;
 - `scripts/check-native-uikit-animation-simulator.sh` captures two native Progress frames and
   requires both visible ink and changing pixels within the document surface;
+- `scripts/check-native-uikit-text-input-keyboard-simulator.py` sends hardware-keyboard keys
+  through idb on a fresh iPad simulator (Tab, Shift-Tab, Return, Escape and typing across two
+  platform fields and two document text inputs) and fails on a wrong screen or a crash;
 - `scripts/check-native-uikit-comparison.sh` renders Title Card, indeterminate and determinate
   progress, arc progress, and a texture-backed button through CMP JVM and the packaged UIKit player,
   validates the shared manifest contract, and records pairwise pixel scores;

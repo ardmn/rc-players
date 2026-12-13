@@ -21,6 +21,44 @@
     case debug(message: String, value: Float, flags: Int)
   }
 
+  extension NativeFrameBudget {
+    mutating func recordPlayerEvents(
+      _ events: [RemoteComposeNativePlayerEvent],
+      limits executionLimits: RemoteComposeNativeExecutionLimits
+    ) throws {
+      for event in events {
+        switch event {
+        case .action:
+          try recordEvent(limits: executionLimits)
+        case .actionWithMetadata(_, let metadata):
+          try recordEvent(strings: [metadata], limits: executionLimits)
+        case .namedAction(let name, let actionValue):
+          switch actionValue {
+          case .none, .float, .integer:
+            try recordEvent(strings: [name], limits: executionLimits)
+          case .text(let text):
+            try recordEvent(strings: [name, text], limits: executionLimits)
+          case .floatList(let values):
+            try recordEvent(
+              additionalWork: values.count, strings: [name], limits: executionLimits)
+          }
+        case .debug(let message, _, _):
+          try recordEvent(strings: [message], limits: executionLimits)
+        case .haptic:
+          try recordEvent(limits: executionLimits)
+        case .playSound:
+          try recordEvent(limits: executionLimits)
+        }
+      }
+    }
+  }
+
+  /// Why the document refused an editor draft, in the core's words (`textInputRefusal`).
+  struct NativeTextInputRefusal: LocalizedError {
+    let reason: String
+    var errorDescription: String? { reason }
+  }
+
   extension RemoteComposeNativeNamedValue {
     /// This value as the core reads and writes it.
     var coreValue: NativeSwiftNamedValue {
@@ -43,7 +81,8 @@
       var refusedNames: [String] = []
       for entry in values {
         let restored = restoreNamedValue(
-          entry.namedValue, forDeclaredName: entry.name, overridesFloat: entry.overridesFloat)
+          entry.namedValue, forDeclaredName: entry.name, overridesFloat: entry.overridesFloat,
+          editedTextState: entry.editedTextState)
         if !restored { refusedNames.append(entry.name) }
       }
       return refusedNames
@@ -66,6 +105,12 @@
         if case .scrollLayout = self { true } else { false }
       }
 
+      var isTextInput: Bool { textInputComponentID != nil }
+
+      var textInputComponentID: Int? {
+        if case .textInput(_, let componentID) = self { componentID } else { nil }
+      }
+
       /// This input and `next` as one, when both are scroll layouts, so queued layouts cost one
       /// apply; see `NativeScrollLayoutHandOff.followed(by:)`.
       func coalescing(_ next: Input) -> Input? {
@@ -83,8 +128,15 @@
       case clickAreas(x: Float, y: Float)
       case customFloat(Float, componentID: Int, propertyID: Int)
       case customText(String, componentID: Int, propertyID: Int)
+      case textInput(String, componentID: Int)
       /// A settled scroll layout a document view handed over.
       case scrollLayout(NativeScrollLayoutHandOff)
+    }
+
+    /// The text of one input at a revision of the live session.
+    struct TextInputState: Sendable {
+      let text: String
+      let revision: UInt64
     }
 
     struct Frame: Sendable {
@@ -104,6 +156,12 @@
       /// The scroll layout the session held when it resolved this frame: a layout that measures
       /// the same extents changes nothing a refinement would load.
       let heldScrollLayout: [Int: NativeSwiftScrollMeasurement]
+      /// Geometry a text edit already resolved against before its frame was admitted.
+      let textEditMeasurements: [Int: NativeSwiftMeasuredSize]
+      /// The session revision of this frame's text. Refinement keeps its source frame's revision.
+      let textInputRevision: UInt64
+      /// The document's text inputs and the CoreText each binds, if any.
+      let textInputLabelComponentIDs: [Int: Int?]
 
       /// - Parameter engineInvalidatesCopy: whether the caller tells the copy before it changes
       ///   `session` (`liveSessionWillChange`), so it can be made lazily. Otherwise, and for a
@@ -112,13 +170,18 @@
         session: NativeSwiftDocumentSession, snapshot: NativeSwiftDocumentSnapshot,
         wallClock: NativeSwiftWallClock?,
         heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:],
+        textEditMeasurements: [Int: NativeSwiftMeasuredSize] = [:],
+        textInputRevision: UInt64 = 0, textInputLabelComponentIDs: [Int: Int?] = [:],
         workCount: NativeSessionWorkCount = NativeSessionWorkCount(),
         engineInvalidatesCopy: Bool = false
       ) {
         self.snapshot = snapshot
+        self.textInputRevision = textInputRevision
+        self.textInputLabelComponentIDs = textInputLabelComponentIDs
         effects = session.takeFrameEffects().map(remoteComposeNativeEvent)
         self.wallClock = wallClock
         self.heldScrollLayout = heldScrollLayout
+        self.textEditMeasurements = textEditMeasurements
         let copiesNow = !engineInvalidatesCopy || !snapshot.sizeBoundComponents.isEmpty
         sessionCopy =
           snapshot.boundComponents.isEmpty
@@ -130,16 +193,25 @@
     struct Update: Sendable {
       let accepted: Bool
       /// Nil only for a scroll layout that loaded nothing new into a frame the view shows.
-      let frame: Frame?
-      let events: [RemoteComposeNativePlayerEvent]
+      var frame: Frame?
+      var events: [RemoteComposeNativePlayerEvent]
       /// The document time `frame` was resolved at.
       let timeSeconds: TimeInterval
       var beforeNamedFloat: NativeSwiftNamedFloatCheckpoint?
+      /// The edited text input as it was, for `restoreTextInput(after:)` when the frame is refused.
+      var beforeTextInput: NativeSwiftTextInputCheckpoint?
     }
 
     /// The open document's state. Read through `changingSession()` by anything that may change
     /// it, so the latest frame's copy is taken first when its view may still need it.
     private let liveSession: NativeSwiftDocumentSession
+    /// What a host may write by name; immutable, so it is read without the actor.
+    nonisolated let declarations: NativeSwiftNamedVariableDeclarations
+    /// The document's text inputs and the CoreText each binds, which its frames carry.
+    private let textInputLabelComponentIDs: [Int: Int?]
+    /// Advances before any session change, since writes, actions, layout and rollback can all
+    /// change the text an input reads.
+    private var textInputRevision: UInt64 = 0
     /// The latest frame's copy of the session, until the session next changes.
     private var latestFrameCopy: NativeFrameSessionCopy?
     /// The scroll layout the live session last loaded, which its frames carry.
@@ -159,6 +231,8 @@
       workCount: NativeSessionWorkCount, firstFrameCopy: NativeFrameSessionCopy?
     ) {
       liveSession = session
+      declarations = session.namedVariableDeclarations
+      textInputLabelComponentIDs = Self.textInputLabelComponentIDs(of: session)
       self.wallClock = wallClock
       self.workCount = workCount
       latestFrameCopy = firstFrameCopy
@@ -227,8 +301,9 @@
         let snapshot = try session.snapshot(wallClock: wallClock)
         workCount.recordResolve()
         let frame = Frame(
-          session: session, snapshot: snapshot, wallClock: wallClock, workCount: workCount,
-          engineInvalidatesCopy: true)
+          session: session, snapshot: snapshot, wallClock: wallClock,
+          textInputLabelComponentIDs: textInputLabelComponentIDs(of: session),
+          workCount: workCount, engineInvalidatesCopy: true)
         try Task.checkCancellation()
         return (
           NativePlayerEngine(
@@ -245,11 +320,6 @@
       }
     }
 
-    /// What a host may write by name; immutable, so it is read without the actor.
-    nonisolated var declarations: NativeSwiftNamedVariableDeclarations {
-      liveSession.namedVariableDeclarations
-    }
-
     /// The named values a write set since this session opened — the host's or the document's own
     /// — for the session that replaces it to start from. See `writtenNamedValues` on the core.
     func writtenNamedValues() -> [(name: String, value: NativeSwiftNamedValue)] {
@@ -258,7 +328,9 @@
 
     func carriedNamedValues() -> [NativeStartingValue] {
       liveSession.carriedNamedValues().map {
-        NativeStartingValue(name: $0.name, namedValue: $0.value, overridesFloat: $0.overridesFloat)
+        NativeStartingValue(
+          name: $0.name, namedValue: $0.value, overridesFloat: $0.overridesFloat,
+          editedTextState: $0.editedTextState)
       }
     }
 
@@ -288,7 +360,9 @@
     }
 
     /// Apply one host input at the presented frame time and resolve the resulting frame.
-    func apply(_ input: Input) throws -> Update {
+    func apply(
+      _ input: Input, textEditMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
+    ) throws -> Update {
       let time = frameTime
       switch input {
       case .setNamed(let name, let namedValue):
@@ -312,6 +386,9 @@
       case .customText(let value, let componentID, let propertyID):
         return try returnCustomText(
           value, componentID: componentID, propertyID: propertyID, at: time)
+      case .textInput(let editedText, let componentID):
+        return try editTextInput(
+          editedText, componentID: componentID, at: time, measuredComponents: textEditMeasurements)
       case .scrollLayout(let handOff):
         return try applyScrollLayout(handOff, at: time)
       }
@@ -393,6 +470,78 @@
       return try update(accepted: accepted, timeSeconds: timeSeconds)
     }
 
+    /// The current text and action key an editor opens on.
+    struct TextInputText: Sendable {
+      let state: TextInputState
+      /// Whether the editor shows Done as its action key.
+      let actionKeyIsDone: Bool
+    }
+
+    /// The current text of the text input `componentID`, for an editor to open on.
+    func textInputText(componentID: Int) -> TextInputText? {
+      textInputState(componentID: componentID).map {
+        TextInputText(
+          state: $0, actionKeyIsDone: liveSession.textInputActionKeyIsDone(componentID: componentID)
+        )
+      }
+    }
+
+    /// Reads the live text after a refused draft has been rolled back.
+    func textInputState(componentID: Int) -> TextInputState? {
+      liveSession.textInputValue(componentID: componentID).map {
+        TextInputState(text: $0, revision: textInputRevision)
+      }
+    }
+
+    /// Writes an editor's text into the live session, as AndroidX `TextInputSession.setText` does,
+    /// and resolves the frame; the pump restores it with `restoreTextInput(after:)` when it refuses
+    /// that frame.
+    private func editTextInput(
+      _ value: String, componentID: Int, at timeSeconds: TimeInterval,
+      measuredComponents: [Int: NativeSwiftMeasuredSize]
+    ) throws -> Update {
+      let session = changingSession()
+      let previous: NativeSwiftTextInputCheckpoint
+      do {
+        previous = try session.editTextInput(value, componentID: componentID)
+      } catch NativeSwiftCoreError.malformed(_, let reason) {
+        // Reported through `onError` with the same words as a refused open.
+        throw NativeTextInputRefusal(reason: reason)
+      }
+      do {
+        var result = try update(
+          accepted: true, timeSeconds: timeSeconds, textEditMeasurements: measuredComponents)
+        result.beforeTextInput = previous
+        return result
+      } catch {
+        changingSession().restoreTextInput(previous)
+        throw error
+      }
+    }
+
+    /// Resolves the still unpublished edit in the pump at the edit's original time.
+    func refineTextInput(
+      at timeSeconds: TimeInterval, measuredComponents: [Int: NativeSwiftMeasuredSize]
+    ) throws -> Frame {
+      try resolvedFrame(at: timeSeconds, textEditMeasurements: measuredComponents)
+    }
+
+    /// Puts back the text input an update edited, if it edited one.
+    func restoreTextInput(after update: Update) {
+      guard let previous = update.beforeTextInput else { return }
+      changingSession().restoreTextInput(previous)
+    }
+
+    /// Each text input of `session`'s document and the CoreText it binds, if any.
+    private static func textInputLabelComponentIDs(of session: NativeSwiftDocumentSession)
+      -> [Int: Int?]
+    {
+      Dictionary(
+        uniqueKeysWithValues: session.textInputComponentIDs.map {
+          ($0, session.textInput(componentID: $0)?.labelComponentID)
+        })
+    }
+
     private func unchangedUpdate(timeSeconds: TimeInterval = 0) throws -> Update {
       try update(accepted: false, timeSeconds: timeSeconds)
     }
@@ -413,28 +562,39 @@
     /// The live session, for a call that may change it. The latest frame's copy is taken first, so
     /// a resize before the next frame is shown can still refine the shown one.
     private func changingSession() -> NativeSwiftDocumentSession {
+      textInputRevision += 1
       latestFrameCopy?.liveSessionWillChange()
       latestFrameCopy = nil
       return liveSession
     }
 
     /// The live session resolved at `timeSeconds`, as a frame.
-    private func resolvedFrame(at timeSeconds: TimeInterval) throws -> Frame {
+    private func resolvedFrame(
+      at timeSeconds: TimeInterval, textEditMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
+    ) throws -> Frame {
       let session = changingSession()
       // A write since (a host's, an action's) may have replaced an extent the layout loads; AndroidX's
       // next layout pass loads it again. Changes nothing when the extents still hold.
-      session.publishScrollLayout(heldScrollLayout)
-      let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+      if textEditMeasurements.isEmpty { session.publishScrollLayout(heldScrollLayout) }
+      let snapshot = try session.snapshot(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: textEditMeasurements)
       workCount.recordResolve()
       let frame = Frame(
         session: liveSession, snapshot: snapshot, wallClock: wallClock,
-        heldScrollLayout: heldScrollLayout, workCount: workCount, engineInvalidatesCopy: true)
+        heldScrollLayout: textEditMeasurements.isEmpty
+          ? heldScrollLayout : textEditMeasurements.compactMapValues(\.scroll),
+        textEditMeasurements: textEditMeasurements, textInputRevision: textInputRevision,
+        textInputLabelComponentIDs: textInputLabelComponentIDs, workCount: workCount,
+        engineInvalidatesCopy: true)
       latestFrameCopy = frame.sessionCopy
       return frame
     }
 
-    private func update(accepted: Bool, timeSeconds: TimeInterval) throws -> Update {
-      let frame = try resolvedFrame(at: timeSeconds)
+    private func update(
+      accepted: Bool, timeSeconds: TimeInterval,
+      textEditMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
+    ) throws -> Update {
+      let frame = try resolvedFrame(at: timeSeconds, textEditMeasurements: textEditMeasurements)
       return Update(
         accepted: accepted,
         frame: frame,
@@ -599,16 +759,19 @@
 
     /// Appends `element`, or replaces the last element with `merge`'s combination of the two when
     /// it gives one, which needs no room. Returns false and leaves the queue unchanged when it is
-    /// full and nothing merged.
+    /// full and nothing merged, unless `exceedingCapacity`.
     @discardableResult
     mutating func append(
-      _ element: Element, mergingWithLast merge: (_ last: Element, _ next: Element) -> Element?
+      _ element: Element, exceedingCapacity: Bool = false,
+      mergingWithLast merge: (_ last: Element, _ next: Element) -> Element?
     ) -> Bool {
       if count > 0, let merged = merge(storage[storage.count - 1], element) {
         storage[storage.count - 1] = merged
         return true
       }
-      return append(element)
+      guard exceedingCapacity else { return append(element) }
+      storage.append(element)
+      return true
     }
 
     func contains(where predicate: (Element) -> Bool) -> Bool {

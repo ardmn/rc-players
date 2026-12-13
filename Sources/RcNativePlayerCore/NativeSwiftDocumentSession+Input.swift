@@ -34,19 +34,35 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard let node = document.nodes[componentID], let textID = node.textInputID else { return nil }
-    let currentText = texts[textID] ?? ""
-    // The wire reader caps both node count and depth. Traverse only on activation in wire order.
-    var pending = Array(node.children.reversed())
+    return (texts[textID] ?? "", Self.boundLabelComponentID(of: node, textID: textID))
+  }
+
+  /// Whether the editor of the text input `componentID` shows Done as its action key.
+  @_spi(RemoteComposeController)
+  public func textInputActionKeyIsDone(componentID: Int) -> Bool {
+    document.nodes[componentID]?.textInputActionKeyIsDone == true
+  }
+
+  /// The component ids of the document's text inputs, in no particular order.
+  @_spi(RemoteComposeController)
+  public var textInputComponentIDs: [Int] {
+    Array(document.textInputTextIDs.keys)
+  }
+
+  /// The first CoreText in `input`'s subtree that reads `textID`, outside any nested input.
+  private static func boundLabelComponentID(of input: ParsedNode, textID: Int) -> Int? {
+    // The wire reader caps both node count and depth. Traverse in wire order.
+    var pending = Array(input.children.reversed())
     while let child = pending.popLast() {
       if child.componentKind == NativeSwiftNodeSnapshot.coreTextComponentKind,
         child.text?.textID == textID
       {
-        return (currentText, child.componentID)
+        return child.componentID
       }
       // A nested input owns the CoreText it wraps, even if the two layouts share a DATA_TEXT.
       if child.textInputID == nil { pending.append(contentsOf: child.children.reversed()) }
     }
-    return (currentText, nil)
+    return nil
   }
 
   /// Why a plain single-line text input cannot hold `text`, or `nil` when it can.
@@ -91,7 +107,7 @@ extension NativeSwiftDocumentSession {
           latestTextProducerInputs[textID]?[writer.wireOffset] ?? textProducerInputs(writer)
       }
       setText(textID, editedText)
-      if !inputs.isEmpty { editedTextProducerInputs[textID] = inputs }
+      editedTextProducerInputs[textID] = inputs
       hostTextIDs.remove(textID)
       invalidateResolution()
     }

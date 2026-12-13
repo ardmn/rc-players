@@ -60,6 +60,17 @@ import Testing
     }
   }
 
+  @Test(arguments: [(Attribute.IMEAction.default, true), (Attribute.IMEAction.none, false)])
+  func aSingleLineInputsActionKeyIsDoneForTheDefaultIMEAction(imeAction: Int, isDone: Bool)
+    throws
+  {
+    let session = try openTextInput(attributes: [
+      (.inputFlags, Attribute.Flag.singleLine), (.imeAction, imeAction),
+    ])
+
+    #expect(session.textInputActionKeyIsDone(componentID: textInputID) == isDone)
+  }
+
   @Test func textInputKeepsItsWireIdentityAndUpdatesDependentText() throws {
     let session = try openTextInput()
     let decomposed = "e\u{301}"
@@ -365,6 +376,14 @@ import Testing
       }
 
     #expect(try session.snapshot().root.children.contains { $0.componentID == textInputID })
+  }
+
+  @Test func aTextInputWithoutItsDataTextShowsHostsAnEmptyString() throws {
+    let session = try openTextInput(initialText: nil)
+
+    let shownText = try session.snapshot().textInputTexts[textInputID]
+
+    #expect(shownText == "")
   }
 
   /// AndroidX `TextInputSession.getText` reads a missing string as empty and `setText` writes it

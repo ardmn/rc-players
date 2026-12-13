@@ -1,7 +1,7 @@
 #if canImport(UIKit)
   import CoreText
   #if canImport(RcNativePlayerCore)
-    import RcNativePlayerCore
+    @_spi(RemoteComposeController) import RcNativePlayerCore
   #endif
   #if canImport(RcPlayerAppleFonts)
     import RcPlayerAppleFonts
@@ -33,11 +33,22 @@
     /// Whether the document binds a component's measured size, which a frame only estimates, so
     /// every frame is refined; one that only reads scroll extents is refined when they change.
     let bindsComponentSizes: Bool
+    /// Each text input's text in this frame, by input component.
+    let textInputTexts: [Int: String]
+    /// The frame's own text before this view refines it. A refused refinement only advances
+    /// the editor if the admitted estimate itself changed.
+    private(set) var estimatedTextInputTexts: [Int: String]
+    /// Each text input and the CoreText it binds, if any; `.some(nil)` when it has none.
+    private(set) var textInputLabelComponentIDs: [Int: Int?] = [:]
+    /// The session revision of this frame's text; a refinement retains it.
+    private(set) var textInputRevision: UInt64 = 0
     /// Set only when `boundComponents` is not empty. See `refined(measuredComponents:)`.
     private(set) var sessionCopy: NativeFrameSessionCopy?
     /// The scroll layout this document was resolved with: its frame's session's, or the one a
     /// refinement loaded.
     private(set) var heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:]
+    /// Measurements a text edit was admitted with, so the display does not refine them again.
+    private(set) var textEditMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
     /// The frame time this document was resolved at.
     ///
     /// A refinement re-resolves the session against real geometry, and it must do so at the same
@@ -60,6 +71,9 @@
         limits: limits, androidCompatibility: androidCompatibility)
       sessionCopy = frame.sessionCopy
       heldScrollLayout = frame.heldScrollLayout
+      textInputLabelComponentIDs = frame.textInputLabelComponentIDs
+      textInputRevision = frame.textInputRevision
+      textEditMeasurements = frame.textEditMeasurements
     }
 
     /// Whether refining against `measuredComponents` would change nothing: no size binding, and the
@@ -85,6 +99,9 @@
       else { return nil }
       document.sessionCopy = sessionCopy
       document.heldScrollLayout = measuredComponents.compactMapValues(\.scroll)
+      document.textInputLabelComponentIDs = textInputLabelComponentIDs
+      document.textInputRevision = textInputRevision
+      document.estimatedTextInputTexts = estimatedTextInputTexts
       return document
     }
 
@@ -95,6 +112,8 @@
     ) throws {
       self.timeSeconds = timeSeconds
       self.wallClock = wallClock
+      textInputTexts = swiftSnapshot.textInputTexts
+      estimatedTextInputTexts = swiftSnapshot.textInputTexts
       var budget = NativeFrameBudget(hostStrings: swiftSnapshot.hostStrings)
       var downloadableByID: [Int: NativeDownloadableFont] = [:]
       try budget.validateDocumentDimensions(
@@ -620,15 +639,42 @@
     /// Whether the current tree shows `appliedMeasurements`: false when their refinement was
     /// refused.
     private var appliedMeasurementsAreShown = true
+    /// A local frame the budget refused because an editor also draws the input's text.
+    private var editorRefusedMeasurements = false
+    private struct ReportedEditorRefusal: Equatable {
+      let componentID: Int
+      let measurements: [Int: NativeSwiftMeasuredSize]
+      let reason: String
+    }
+    /// A new estimated frame can fail the same local refinement as the last one.
+    private var reportedEditorRefusal: ReportedEditorRefusal?
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
-    private let componentView: NativeComponentView
+    let componentView: NativeComponentView
     /// The document's `DrawToBitmap` targets, shared by every canvas in the component tree so a
     /// bitmap id is one target for the whole document, as the core's resource budget counts it.
     private let offscreenTargets: NativeOffscreenTargets
     /// `RC_NATIVE_DUMP_TREE`, read once per process: `environment` rebuilds the whole dictionary on
     /// every access, and `layoutSubviews` runs every frame.
     private static let dumpTreePath = ProcessInfo.processInfo.environment["RC_NATIVE_DUMP_TREE"]
+    /// The player's text editor while it serves this view; nil once a remount moved it on.
+    weak var textEditor: NativeDocumentTextEditor?
+
+    /// The text of the text input `componentID` in the frame this view shows.
+    func textInputState(componentID: Int) -> NativePlayerEngine.TextInputState? {
+      document.textInputTexts[componentID].map {
+        NativePlayerEngine.TextInputState(text: $0, revision: document.textInputRevision)
+      }
+    }
+    func estimatedText(ofInput componentID: Int) -> String? {
+      document.estimatedTextInputTexts[componentID]
+    }
+
+    /// The CoreText the text input `componentID` binds, if any.
+    func boundLabelComponentID(ofTextInput componentID: Int) -> Int? {
+      document.textInputLabelComponentIDs[componentID] ?? nil
+    }
+
     var contentSizing: RemoteComposeNativePlayerContentSizing {
       didSet {
         guard contentSizing != oldValue else { return }
@@ -659,6 +705,7 @@
       self.customComponents = customComponents
       self.contentSizing = contentSizing
       self.fontCompatibility = fontCompatibility
+      appliedMeasurements = document.textEditMeasurements
       self.onClickArea = onClickArea
       scrollLayoutHandOver = NativeScrollLayoutHandOver(deliver: onScrollLayout)
       customComponentsRevision = customComponents.revision
@@ -697,6 +744,7 @@
       customComponents: RemoteComposeNativeCustomComponentRegistry,
       sessionChanged: Bool = false
     ) -> Bool {
+      if sessionChanged { dropTextEditorOfTheOldSession() }
       guard
         self.customComponents === customComponents,
         customComponentsRevision == customComponents.revision
@@ -709,21 +757,63 @@
       else { return false }
       self.document = document
       self.resources = resources
-      appliedMeasurements = [:]
+      appliedMeasurements = document.textEditMeasurements
+      editorRefusedMeasurements = false
       appliedMeasurementsAreShown = true
-      if sessionChanged { scrollLayoutHandOver.forget() }
+      if sessionChanged {
+        scrollLayoutHandOver.forget()
+        reportedEditorRefusal = nil
+      }
+      updateEditorFromFinalEstimate()
       publishAccessibilityElements()
       setNeedsLayout()
       return true
     }
 
+    /// An estimate with bound geometry may be replaced or refused by the next layout.
+    func updateEditorFromFinalEstimate() {
+      if document.boundComponents.isEmpty || !document.textEditMeasurements.isEmpty {
+        textEditor?.documentDidUpdate()
+      }
+    }
+
+    /// Uses the shown sizes as a first estimate for the edit. A refused refinement did not
+    /// actually show the geometry it measured and is excluded.
+    var textEditMeasurements: [Int: NativeSwiftMeasuredSize] {
+      appliedMeasurementsAreShown ? appliedMeasurements : [:]
+    }
+
+    func validateTextEditor(_ text: String, componentID: Int) throws {
+      var budget = document.executionBudget
+      try document.recordTextEditor(text, componentID: componentID, in: &budget)
+    }
+
     @objc private func handleClickArea(_ recognizer: UITapGestureRecognizer) {
-      guard recognizer.state == .recognized, !document.clickAreas.isEmpty else { return }
-      let point = recognizer.location(in: componentView)
+      guard recognizer.state == .recognized else { return }
+      handleTap(at: recognizer.location(in: componentView))
+    }
+
+    /// Handles a tap at `point`, in the root component's coordinates: a tap outside the open input
+    /// closes it, then the click areas under it run and a text input there opens, as AndroidX
+    /// `CoreDocument.onClick` runs click areas before the component tree.
+    func handleTap(at point: CGPoint) {
       let x = Float(point.x)
       let y = Float(point.y)
-      guard document.clickAreas.contains(where: { $0.contains(x: x, y: y) }) else { return }
-      onClickArea(x, y)
+      let movingEditor = textEditor.flatMap { $0.keepsEditing(forTapAt: point) ? nil : $0 }
+      movingEditor?.end()
+      if document.clickAreas.contains(where: { $0.contains(x: x, y: y) }) {
+        // The area's action reads the composed text, unless the tap is on the field itself.
+        textEditor?.commitComposition(
+          unlessTouchedAt: NativeSwiftPointerSample(x: x, y: y), in: componentView.node.componentID)
+        onClickArea(x, y)
+      }
+      movingEditor?.beginEditing(at: point)
+    }
+
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      // The draft belongs to the same session; a new document already discarded the editor.
+      if window == nil { textEditor?.end() }
     }
 
     /// The document is the one accessibility container: every semantic element it lists names it as
@@ -733,12 +823,13 @@
     /// hides or restores a child at layout changes which elements are listed.
     func publishAccessibilityElements() {
       var elements = componentView.accessibilityOrder
-      for case let element as NativeSemanticElement in elements {
+      for case let element as UIAccessibilityElement in elements {
         element.accessibilityContainer = self
       }
       for area in document.clickAreas where area.right > area.left && area.bottom > area.top {
         let element = NativeClickAreaElement(owner: componentView, area: area) { [weak self] in
           guard let self else { return }
+          self.textEditor?.commitComposition()
           self.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
         }
         element.accessibilityContainer = self
@@ -811,45 +902,32 @@
       }
     }
 
+    /// Prepares the incoming tree's placement without refining the document before its editor
+    /// moves over. The regular layout will validate the refined frame with that editor attached.
+    func layOutComponentsBeforeEditorReanchor() {
+      placeRootComponent()
+      componentView.layoutIfNeeded()
+      setNeedsLayout()
+    }
+
+    private func placeRootComponent() {
+      Self.placeComponent(
+        componentView, showing: document, inside: bounds, contentSizing: contentSizing,
+        layoutDirection: effectiveUserInterfaceLayoutDirection)
+    }
+
     override func layoutSubviews() {
       super.layoutSubviews()
-      guard document.size.width > 0, document.size.height > 0 else {
-        componentView.transform = .identity
-        componentView.frame = bounds
-        return
-      }
-      if contentSizing == .wrapContent {
-        componentView.transform = .identity
-        componentView.layoutDensityScale = NativeDensityPolicy.layoutDensityScale(
-          androidCompatibility: document.androidCompatibility,
-          playbackDensityScale: 1)
-        componentView.documentScale = 1
-        componentView.layoutDirection =
-          effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
-        componentView.frame = bounds
-      } else {
-        let root = NativeRootTransform.resolve(
-          document: document.size,
-          viewport: bounds.size,
-          sizing: document.rootSizing,
-          mode: document.rootMode,
-          alignment: document.rootAlignment)
-        componentView.transform = .identity
-        componentView.layoutDensityScale = NativeDensityPolicy.layoutDensityScale(
-          androidCompatibility: document.androidCompatibility,
-          playbackDensityScale: root.scaleX > 0 ? 1 / root.scaleX : 1)
-        componentView.bounds = CGRect(origin: .zero, size: document.size)
-        componentView.center = CGPoint(
-          x: root.translateX + document.size.width * root.scaleX / 2,
-          y: root.translateY + document.size.height * root.scaleY / 2)
-        componentView.transform = CGAffineTransform(scaleX: root.scaleX, y: root.scaleY)
-        componentView.documentScale = 1
-        componentView.layoutDirection =
-          effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
-      }
+      placeRootComponent()
       // A scroll's extents exist only once its children are arranged in this pass.
-      if document.measuresScrolls { componentView.layoutIfNeeded() }
+      if document.measuresScrolls || !document.textEditMeasurements.isEmpty {
+        componentView.layoutIfNeeded()
+      }
       refineBoundGeometry()
+      if !document.boundComponents.isEmpty {
+        textEditor?.documentDidUpdate(refinementRefused: editorRefusedMeasurements)
+      }
+      textEditor?.layoutIfEditing()
       if var path = Self.dumpTreePath {
         if !path.hasPrefix("/") {
           let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
@@ -866,6 +944,30 @@
           try? text.write(toFile: path, atomically: true, encoding: .utf8)
         }
       }
+    }
+
+    /// Builds a measurement tree using the live fitting sizes of custom views that will stay.
+    func makeTextEditMeasurementTree(_ candidate: NativeDocument) -> NativeComponentView {
+      let keepsMountedViews =
+        customComponentsRevision > 0 && customComponentsRevision == customComponents.revision
+        && componentView.canUpdate(
+          with: candidate.root, images: resources.images, fontNames: resources.fontNames)
+      return NativeComponentView(
+        node: candidate.root, images: resources.images, fontNames: resources.fontNames,
+        offscreenTargets: NativeOffscreenTargets(), customComponents: customComponents,
+        measurementPeer: keepsMountedViews ? componentView : nil,
+        onGesture: { _, _, _ in },
+        onCustomReturn: { _, _, returnedValue in
+          if case .acknowledgedText(_, let completion) = returnedValue { completion(false) }
+        })
+    }
+
+    func retryRefinementAfterEditorCloses() {
+      reportedEditorRefusal = nil
+      guard editorRefusedMeasurements else { return }
+      editorRefusedMeasurements = false
+      appliedMeasurements = [:]
+      setNeedsLayout()
     }
 
     /// Offers the scroll layout again on the next pass, asking for a frame: a layout or frame the
@@ -893,11 +995,15 @@
       // Only a settled layout is handed over: an unrefined pass measures the estimate's extents,
       // and handing those over too would make the live session alternate between the two.
       guard measured != appliedMeasurements else {
-        scrollLayoutHandOver.offer(measured, isShown: appliedMeasurementsAreShown)
+        if !editorRefusedMeasurements {
+          scrollLayoutHandOver.offer(measured, isShown: appliedMeasurementsAreShown)
+        }
         return
       }
+      editorRefusedMeasurements = false
       // A frame laid out to the extents its session held is settled as it is: no refinement.
       guard !document.isResolved(from: measured) else {
+        reportedEditorRefusal = nil
         appliedMeasurements = measured
         appliedMeasurementsAreShown = true
         scrollLayoutHandOver.offer(measured, isShown: true)
@@ -915,6 +1021,24 @@
         scrollLayoutHandOver.offer(measured, isShown: false)
         return
       }
+      if let textEditor, let componentID = textEditor.editingComponentID {
+        do {
+          try refined.validateExecution(events: [], editorComponentID: componentID)
+        } catch {
+          // The refinement is local; keep the admitted frame and its scroll geometry.
+          appliedMeasurements = measured
+          appliedMeasurementsAreShown = false
+          editorRefusedMeasurements = true
+          let refusal = ReportedEditorRefusal(
+            componentID: componentID, measurements: measured, reason: error.localizedDescription)
+          if refusal != reportedEditorRefusal {
+            reportedEditorRefusal = refusal
+            textEditor.reportRefusal?(refusal.reason)
+          }
+          return
+        }
+      }
+      reportedEditorRefusal = nil
       appliedMeasurements = measured
       appliedMeasurementsAreShown = true
       document = refined
@@ -930,13 +1054,17 @@
   final class NativeComponentView: UIView, UIGestureRecognizerDelegate,
     @preconcurrency NativeLayoutItem
   {
-    private var node: NativeNode
+    private(set) var node: NativeNode
     private var canvasView: NativeCanvasView?
     private var textLabels: [NativeTextLabel]
     private var imageViews: [NativeImageView]
     private var customView: NativeCustomComponentView?
-    private var componentChildren: [NativeComponentView]
+    /// A preview can measure the live custom view without moving or updating it.
+    private let mountedCustomViewForMeasurement: NativeCustomComponentView?
+    private(set) var componentChildren: [NativeComponentView]
     private var semanticElement: NativeSemanticElement?
+    /// The VoiceOver element of an idle text input that opens an editor.
+    private(set) lazy var textInputElement = NativeTextInputElement(owner: self)
     /// The document's offscreen targets and resources, for the canvases this view adds while a
     /// child plays a custom visibility animation.
     private let offscreenTargets: NativeOffscreenTargets
@@ -1003,6 +1131,7 @@
       fontNames: [Int: String],
       offscreenTargets: NativeOffscreenTargets,
       customComponents: RemoteComposeNativeCustomComponentRegistry,
+      measurementPeer: NativeComponentView? = nil,
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void
     ) {
@@ -1043,16 +1172,25 @@
             image: image, draw: draw, alpha: command.alpha,
             filterQuality: command.filterQuality)
         } : []
-      customView = node.custom.flatMap {
-        NativeCustomComponentView(
-          snapshot: $0, componentID: node.componentID, registry: customComponents,
-          onReturn: onCustomReturn)
-      }
-      componentChildren = node.children.map {
+      let mountedCustomView =
+        measurementPeer?.node.custom == node.custom ? measurementPeer?.customView : nil
+      mountedCustomViewForMeasurement = mountedCustomView
+      customView =
+        if let custom = node.custom, mountedCustomView == nil {
+          NativeCustomComponentView(
+            snapshot: custom, componentID: node.componentID, registry: customComponents,
+            onReturn: onCustomReturn)
+        } else {
+          nil
+        }
+      // A peer is passed only when the candidate can update its entire tree in place.
+      componentChildren = node.children.enumerated().map { index, child in
         NativeComponentView(
-          node: $0, images: images, fontNames: fontNames,
+          node: child, images: images, fontNames: fontNames,
           offscreenTargets: offscreenTargets,
-          customComponents: customComponents, onGesture: onGesture,
+          customComponents: customComponents,
+          measurementPeer: measurementPeer?.componentChildren[index],
+          onGesture: onGesture,
           onCustomReturn: onCustomReturn)
       }
       super.init(frame: .zero)
@@ -1117,7 +1255,26 @@
 
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
       guard recognizer.state == .recognized else { return }
-      onGesture(node.componentID, .tap, pointerSample(recognizer))
+      performTap(at: recognizer.location(in: self))
+    }
+
+    /// Runs this component's tap at `point` (its coordinates), unless a text input inside takes
+    /// it: AndroidX `Component.onClick` offers a click to the top-most component first.
+    func performTap(at point: CGPoint) {
+      if let editor = documentTextEditor, let root = editor.documentView?.componentView,
+        let input = editor.textInputTakingTap(at: convert(point, to: root)),
+        input !== self, input.isDescendant(of: self)
+      {
+        return
+      }
+      onGesture(
+        node.componentID, .tap, NativeSwiftPointerSample(x: Float(point.x), y: Float(point.y)))
+    }
+
+    /// The first text label of the component `id` in this subtree, the CoreText an input binds.
+    func textInputLabel(withID id: Int) -> NativeTextLabel? {
+      if node.componentID == id { return textLabels.first }
+      return componentChildren.lazy.compactMap { $0.textInputLabel(withID: id) }.first
     }
 
     func gestureRecognizer(
@@ -1265,21 +1422,43 @@
       // The *effective* state, not the document's field: a FitBox displays an alternative whose own
       // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
       // than filtered out by the modifier the box deliberately ignored.
-      guard !isHidden, alpha > nativeMinimumVisibleAlpha else { return [] }
+      guard isShown else { return [] }
+      if opensTextEditorWithoutTap { return textInputAccessibilityOrder }
       let descendants = componentChildren.flatMap(\.accessibilityOrder)
       let local: [Any] =
-        textLabels.filter(\.isAccessibilityElement).map { $0 as Any }
+        textLabels.filter { $0.isAccessibilityElement && !$0.isHidden }.map { $0 as Any }
         + imageViews.filter(\.isAccessibilityElement).map { $0 as Any }
         + (customView.map { [$0 as Any] } ?? [])
-      guard let semanticElement, let descriptor = semanticBehavior?.descriptor else {
-        return local + descendants
-      }
+      guard let semanticElement else { return local + descendants }
       let owner = semanticElement.isAccessibilityElement ? [semanticElement] : []
-      return descriptor.hidesDescendants ? owner : owner + local + descendants
+      if hidesAccessibilityDescendants { return owner + openFieldInSubtree }
+      return owner + local + descendants
+    }
+
+    private var hidesAccessibilityDescendants: Bool {
+      semanticBehavior?.descriptor.hidesDescendants == true
+    }
+
+    /// The idle input or the ancestor that represents it in the document's published order.
+    func publishedTextInputElement(in elements: [Any]) -> UIAccessibilityElement? {
+      if elements.contains(where: { $0 as AnyObject === textInputElement }) {
+        return textInputElement
+      }
+      var ancestor = superview
+      while let current = ancestor {
+        if let component = current as? NativeComponentView, component.hidesAccessibilityDescendants,
+          let merged = component.semanticElement,
+          elements.contains(where: { $0 as AnyObject === merged })
+        {
+          return merged
+        }
+        ancestor = current.superview
+      }
+      return nil
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-      guard isUserInteractionEnabled, !isHidden, alpha > nativeMinimumVisibleAlpha else { return nil }
+      guard isUserInteractionEnabled, isShown else { return nil }
       let isInside = self.point(inside: point, with: event)
       if clipsToBounds, !isInside { return nil }
       if clipsToBounds, layer.cornerRadius > 0,
@@ -1291,7 +1470,9 @@
       // Core Animation zPosition controls painting, while UIView.hitTest normally only observes
       // subview insertion order. Follow the rendered ordering explicitly so overlapping Remote
       // Compose components activate the same top-most component that the user sees.
-      let frontToBack = componentChildren.enumerated().sorted { left, right in
+      var inputViews: [UIView] = componentChildren
+      if isInside, let field = activeTextField { inputViews.append(field) }
+      let frontToBack = inputViews.enumerated().sorted { left, right in
         if left.element.layer.zPosition == right.element.layer.zPosition {
           return left.offset > right.offset
         }
@@ -1305,6 +1486,7 @@
       {
         return hit
       }
+      if isInside, opensTextEditorOnTap { return self }
       return isInside && !node.gestureTypes.isEmpty ? self : nil
     }
 
@@ -1650,7 +1832,7 @@
         // A registered custom view can change its fitting size independently of the decoded node
         // (asynchronous content and internal state are both normal), which is why the engine never
         // caches a measurement of it or of any ancestor.
-        return customView?.sizeThatFits(available) ?? .zero
+        return (mountedCustomViewForMeasurement ?? customView)?.sizeThatFits(available) ?? .zero
       default:
         return .zero
       }
@@ -1834,6 +2016,8 @@
       element.kind = descriptor.elementKind
       element.componentID = behavior.componentID
       element.action = action
+      // Merged content reaches VoiceOver only through this element, so it opens an input inside.
+      element.mergedOwner = descriptor.hidesDescendants && node.holdsTextInput ? self : nil
       // An image never gated activation on enablement; every control-backed kind did.
       element.requiresEnabledToActivate = descriptor.elementKind != .image
       element.isEnabled = descriptor.isEnabled
@@ -1848,7 +2032,7 @@
         "rc-native-\(String(describing: descriptor.elementKind))-\(node.componentID)"
     }
 
-    private static func accessibilityTraits(
+    static func accessibilityTraits(
       for descriptor: NativeAccessibilityDescriptor
     ) -> UIAccessibilityTraits {
       var traits: UIAccessibilityTraits
@@ -1873,6 +2057,9 @@
     var kind: NativeAccessibilityElementKind
     var componentID: Int
     var action: ((Int) -> Void)?
+    /// The component whose content this element merges, which activation offers to the inputs
+    /// inside before running its own action.
+    weak var mergedOwner: NativeComponentView?
     var isEnabled = true
     var requiresEnabledToActivate = true
     /// The area this element announces, in `owner`'s coordinate space.
@@ -1884,6 +2071,12 @@
       self.kind = kind
       self.componentID = componentID
       super.init(accessibilityContainer: owner)
+    }
+
+    /// Also reachable with nothing to announce while activation would open a merged text input.
+    override var isAccessibilityElement: Bool {
+      get { super.isAccessibilityElement || mergedOwner?.opensNestedTextEditor == true }
+      set { super.isAccessibilityElement = newValue }
     }
 
     /// Resolved on every read so transforms, scrolled ancestors and the document's root scale are
@@ -1917,6 +2110,7 @@
     }
 
     override func accessibilityActivate() -> Bool {
+      if mergedOwner?.offerUnconditionalClick() == .openedTextEditor { return true }
       guard !requiresEnabledToActivate || isEnabled, let action else { return false }
       action(componentID)
       return true

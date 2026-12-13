@@ -21,49 +21,6 @@
     func reportTextInputError(_ message: String)
   }
 
-  /// The work and measurements of a single speculative text edit frame.
-  struct NativeMacTextEditRefinement {
-    private struct Geometry: Hashable {
-      let sizes: [Int: NativeSwiftMeasuredSize]
-
-      func hash(into hasher: inout Hasher) {
-        // Dictionary iteration order can differ for equal measurements.
-        var combined = 0
-        for (componentID, size) in sizes {
-          var entry = Hasher()
-          entry.combine(componentID)
-          entry.combine(size.width)
-          entry.combine(size.height)
-          entry.combine(size.scroll?.hostDimension)
-          entry.combine(size.scroll?.contentDimension)
-          entry.combine(size.scroll?.maxScrollPosition)
-          combined ^= entry.finalize()
-        }
-        hasher.combine(sizes.count)
-        hasher.combine(combined)
-      }
-    }
-
-    let maximumWork: Int
-    private var seen: Set<Geometry> = []
-    private var work = 0
-
-    init(maximumWork: Int) { self.maximumWork = maximumWork }
-
-    mutating func prepare(_ sizes: [Int: NativeSwiftMeasuredSize], work: Int) throws {
-      guard seen.insert(Geometry(sizes: sizes)).inserted else {
-        throw NativeSwiftCoreError.malformed(
-          offset: 0, reason: "Text edit geometry does not settle")
-      }
-      let (total, overflow) = self.work.addingReportingOverflow(work)
-      guard !overflow, total <= maximumWork else {
-        throw RemoteComposeNativeLimitError.frameWorkExceeded(
-          actual: overflow ? Int.max : total, maximum: maximumWork)
-      }
-      self.work = total
-    }
-  }
-
   /// Text input editing in a document view: the field AppKit overlays on a `TextInputLayout`, its
   /// focus, IME, undo, key-view links and accessibility order, as AndroidX `AndroidTextInputSupport`
   /// does for the Android host.

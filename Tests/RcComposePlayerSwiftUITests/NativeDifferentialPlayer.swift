@@ -153,7 +153,9 @@ final class NativeDifferentialPlayer {
       controller.backend.seedValues(for: ObjectIdentifier(self)), by: declarations,
       hostWriteCounts: hostWriteCounts)
     let writtenValues = session.carriedNamedValues().map {
-      NativeStartingValue(name: $0.name, namedValue: $0.value, overridesFloat: $0.overridesFloat)
+      NativeStartingValue(
+        name: $0.name, namedValue: $0.value, overridesFloat: $0.overridesFloat,
+        editedTextState: $0.editedTextState)
     }
     let carried = NativeCarriedValues(values: writtenValues, takenHostWrites: takenHostWrites)
     // Not `reopened`: its `keyed(by:)` moves a document's bare `count` onto `USER:count` (tracked

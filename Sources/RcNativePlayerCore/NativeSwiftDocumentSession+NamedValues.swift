@@ -13,6 +13,12 @@ public struct NativeSwiftNamedFloatCheckpoint: Sendable {
   let settle: NativeSwiftScrollSettle?
 }
 
+/// Marks a carried value as an edit and holds the producer inputs that may replace it.
+@_spi(RemoteComposeController)
+public struct NativeSwiftEditedTextState: Equatable, Sendable {
+  let producerInputs: [Int: NativeSwiftTextProducerInputs]
+}
+
 // A host's writes by name, and carrying them into a new session.
 extension NativeSwiftDocumentSession {
   /// The value of each named variable a write has set since this session opened — the host's,
@@ -30,14 +36,20 @@ extension NativeSwiftDocumentSession {
     carriedNamedValues().map { ($0.name, $0.value) }
   }
 
-  /// Carries float ownership along with the numeric value when a view reopens the same document.
+  /// Carries float ownership and the inputs of edited text's producers when the same document
+  /// reopens.
   @_spi(RemoteComposeController)
   public func carriedNamedValues() -> [(
-    name: String, value: NativeSwiftNamedValue, overridesFloat: Bool?
+    name: String, value: NativeSwiftNamedValue, overridesFloat: Bool?,
+    editedTextState: NativeSwiftEditedTextState?
   )] {
     stateLock.lock()
     defer { stateLock.unlock() }
-    var written: [(name: String, value: NativeSwiftNamedValue, overridesFloat: Bool?)] = []
+    var written:
+      [(
+        name: String, value: NativeSwiftNamedValue, overridesFloat: Bool?,
+        editedTextState: NativeSwiftEditedTextState?
+      )] = []
     for (name, variable) in namedVariableDeclarations.variables.sorted(by: { $0.key < $1.key }) {
       let variableID = variable.id
       switch variable.type {
@@ -46,27 +58,30 @@ extension NativeSwiftDocumentSession {
           let integer = integers[variableID]
         {
           let carriedFloat = writtenFloatIDs.contains(variableID) ? floats[variableID] : nil
-          written.append((name, .integer(integer, float: carriedFloat), nil))
+          written.append((name, .integer(integer, float: carriedFloat), nil, nil))
         }
       case NativeSwiftNamedVariableType.float:
         let overridesFloat = overriddenFloats.contains(variableID)
         if overridesFloat || writtenFloatIDs.contains(variableID), let float = floats[variableID] {
-          written.append((name, .float(float), overridesFloat))
+          written.append((name, .float(float), overridesFloat, nil))
         }
       case NativeSwiftNamedVariableType.string:
         if writtenIntegerAndTextIDs.contains(variableID), let text = texts[variableID] {
-          written.append((name, .text(text), nil))
+          let editedTextState = editedTextProducerInputs[variableID].map {
+            NativeSwiftEditedTextState(producerInputs: $0)
+          }
+          written.append((name, .text(text), nil, editedTextState))
         }
       case NativeSwiftNamedVariableType.color:
         // Only a host writes a colour by name; the document's own are restored by its bytes.
         if hostSetColors.contains(variableID), let argb = colors[variableID] {
-          written.append((name, .color(argb), nil))
+          written.append((name, .color(argb), nil, nil))
         }
       case NativeSwiftNamedVariableType.long:
-        if let long = longOverrides[variableID] { written.append((name, .long(long), nil)) }
+        if let long = longOverrides[variableID] { written.append((name, .long(long), nil, nil)) }
       case NativeSwiftNamedVariableType.floatArray:
         if let array = floatArrayOverrides[variableID] {
-          written.append((name, .floatArray(array), nil))
+          written.append((name, .floatArray(array), nil, nil))
         }
       default:
         break
@@ -82,7 +97,8 @@ extension NativeSwiftDocumentSession {
   @_spi(RemoteComposeController)
   @discardableResult
   public func restoreNamedValue(
-    _ value: NativeSwiftNamedValue, forDeclaredName name: String, overridesFloat: Bool? = nil
+    _ value: NativeSwiftNamedValue, forDeclaredName name: String, overridesFloat: Bool? = nil,
+    editedTextState: NativeSwiftEditedTextState? = nil
   ) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
@@ -100,7 +116,15 @@ extension NativeSwiftDocumentSession {
       invalidateResolution()
       return true
     }
-    return write(value, to: variable)
+    guard write(value, to: variable) else { return false }
+    if case .text = value, let editedTextState,
+      Set(document.textInputWriters[variable.id, default: []].map(\.wireOffset))
+        == Set(editedTextState.producerInputs.keys)
+    {
+      editedTextProducerInputs[variable.id] = editedTextState.producerInputs
+      hostTextIDs.remove(variable.id)
+    }
+    return true
   }
 
   /// `value` in native UTF-8 storage, so the frame budget reads its length and finds it in O(1)

@@ -226,23 +226,13 @@
 
   /// How many host inputs may wait behind the one in flight. Beyond this an input is deferred
   /// (`set*` returns false, a gesture is dropped) rather than queued without bound.
-  private let nativePlayerInputCapacity = 256
+  let nativePlayerInputCapacity = 256
 
   /// What a presentation's pump is waiting on.
   private enum NativePumpActivity {
     case idle
     case frame
     case input
-  }
-
-  private struct NativePendingInput {
-    let input: NativePlayerEngine.Input
-    /// Receives the document's answer; nil for a gesture nobody awaits.
-    let reply: ((RemoteComposeNativeInputAdmission) -> Void)?
-    /// For a write through `submit`, from the host that seeds reopens (`namedValueSeed`): which
-    /// of that host's writes to the name it is (`hostWriteCounts`). Nil for a `set*` call or a
-    /// gesture.
-    var hostWrite: UInt64?
   }
 
   private struct NativeFrameRequest {
@@ -273,7 +263,7 @@
   private final class NativePlayerPresentation {
     let engine: NativePlayerEngine
     let resources: NativeResourceStore
-    var inputs = NativeBoundedQueue<NativePendingInput>(capacity: nativePlayerInputCapacity)
+    var inputs = NativeInputQueue(capacity: nativePlayerInputCapacity)
     var activity = NativePumpActivity.idle
     /// A frame `renderFrame(at:)` accepted; the pump starts it as soon as it is free.
     var pendingFrame: NativeFrameRequest?
@@ -312,11 +302,10 @@
     /// Whether a move to the background must reopen the bytes: input other than a scroll layout is
     /// queued or applying. The document view offers a dropped scroll layout again on activation.
     var needsReopenAfterBackground: Bool {
-      (activity == .input && !isApplyingScrollLayout) || queuesInputThatInstallsAFrame
+      (activity == .input && !isApplyingScrollLayout) || inputs.holdsInputOtherThanScrollLayout
     }
-    /// Whether queued input will install a frame of its own. A scroll layout may bring none, so a
-    /// frame queued behind only scroll layouts is installed rather than skipped.
-    var queuesInputThatInstallsAFrame: Bool { inputs.contains { !$0.input.isScrollLayout } }
+    /// Whether queued input will install a frame of its own; see `NativeInputQueue`.
+    var queuesInputThatInstallsAFrame: Bool { inputs.holdsInputThatInstallsAFrame }
     /// Whether the input being applied is a scroll layout.
     var isApplyingScrollLayout = false
 
@@ -331,7 +320,7 @@
       activity = .idle
       pendingFrame = nil
       deferredFrameTime = nil
-      for pending in inputs.removeAll() { pending.reply?(.deferred) }
+      for pending in inputs.removeAll() { pending.reply?(.deferred, nil) }
     }
   }
 
@@ -414,6 +403,19 @@
         setNeedsLayout()
       }
     }
+
+    /// Allows a document's plain single-line TextInputLayout to present a platform text editor.
+    /// Turning it off closes an open editor; no draft is applied after that, queued ones included.
+    public var allowsDocumentTextEditing = false {
+      didSet {
+        if !allowsDocumentTextEditing { textEditingRevision &+= 1 }
+        textEditor.isEnabled = allowsDocumentTextEditing
+      }
+    }
+    /// How many times text editing was turned off; a draft queued before the latest is dropped.
+    private var textEditingRevision: UInt64 = 0
+    /// The one platform text editor, which follows the mounted document view across remounts.
+    private(set) lazy var textEditor = makeTextEditor()
 
     public var onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
     public var onEvent: (RemoteComposeNativePlayerEvent) -> Void
@@ -798,6 +800,7 @@
     /// input. Anything already awaiting the engine is discarded when it returns.
     private func abandonWork() {
       generation &+= 1
+      textEditor.end(discardingDraft: true)
       switch state {
       case .loading(let task): task.cancel()
       case .presenting(let presentation): presentation.abandon()
@@ -972,7 +975,7 @@
               RemoteComposeNativeCompatibilityDecision.shouldRender(
                 policy: compatibilityPolicy, diagnostics: opened.diagnostics)
             else { throw RemoteComposeNativePlayerError.incompatible(opened.diagnostics) }
-            try Self.validateExecution(opened.model, events: opened.frame.effects)
+            try opened.model.validateExecution(events: opened.frame.effects)
           }
           /// Why `opened` will not be presented, or nil when it will.
           func renderingError(_ opened: NativeOpenedFirstFrame) -> (any Error)? {
@@ -1297,46 +1300,38 @@
     ) async -> RemoteComposeNativeInputAdmission {
       await withCheckedContinuation {
         (continuation: CheckedContinuation<RemoteComposeNativeInputAdmission, Never>) in
-        enqueue(input, hostWrite: hostWrite) { admission in
+        enqueue(input, hostWrite: hostWrite) { admission, _ in
           continuation.resume(returning: admission)
         }
       }
     }
 
     /// Queue `input` behind the open session's pending work. `reply` is called exactly once:
-    /// `.deferred` while the document is opening, the scene is in the background or the queue is
-    /// full, and `.refused` when no document will open.
+    /// `.deferred` while the document is opening, the scene is in the background, the queue is
+    /// full (never for an editor draft) or a newer draft of the same input replaced it, and
+    /// `.refused` when no document will open.
     /// Returns whether the input was queued.
     @discardableResult
     private func enqueue(
       _ input: NativePlayerEngine.Input, hostWrite: UInt64? = nil,
-      reply: ((RemoteComposeNativeInputAdmission) -> Void)?
+      reply: NativeInputReply?
     ) -> Bool {
       guard let presentation = openPresentation else {
-        reply?(isOpeningDocument ? .deferred : .refused)
+        reply?(isOpeningDocument ? .deferred : .refused, nil)
         return false
       }
       guard isSceneActive,
-        presentation.inputs.append(
-          NativePendingInput(input: input, reply: reply, hostWrite: hostWrite),
-          mergingWithLast: Self.coalescedScrollLayouts)
+        case .queued(let replacedDraft) = presentation.inputs.append(
+          NativePendingInput(
+            input: input, reply: reply, hostWrite: hostWrite,
+            textEditingRevision: textEditingRevision))
       else {
-        reply?(.deferred)
+        reply?(.deferred, nil)
         return false
       }
+      replacedDraft?.reply?(.deferred, nil)
       startPump(for: presentation)
       return true
-    }
-
-    /// `earlier` and `later` as one queued input when both are scroll layouts, which nobody
-    /// awaits: the engine then loads them in order with at most one resolve.
-    private static func coalescedScrollLayouts(
-      _ earlier: NativePendingInput, _ later: NativePendingInput
-    ) -> NativePendingInput? {
-      guard earlier.reply == nil, later.reply == nil,
-        let input = earlier.input.coalescing(later.input)
-      else { return nil }
-      return NativePendingInput(input: input, reply: nil, hostWrite: nil)
     }
 
     private func startPump(for presentation: NativePlayerPresentation) {
@@ -1368,7 +1363,7 @@
           // so a woken write that gave up instead cannot leave the others waiting.
           if presentation.inputs.isEmpty {
             inputAvailability.signal()
-          } else {
+          } else if presentation.inputs.hasRoom {
             inputAvailability.signalOne()
           }
           await applyInput(pending, to: presentation, generation: generation)
@@ -1401,7 +1396,8 @@
           frame: frame, timeSeconds: request.time, limits: executionLimits,
           androidCompatibility: androidCompatibility)
         try validate(model)
-        try Self.validateExecution(model, events: frame.effects)
+        try model.validateExecution(
+          events: frame.effects, editorComponentID: textEditor.editingComponentID)
         guard generation == self.generation else { return }
         var installError: (any Error)?
         do {
@@ -1425,7 +1421,9 @@
     ) async {
       let result: Result<NativePlayerEngine.Update, any Error>
       do {
-        result = .success(try await presentation.engine.apply(pending.input))
+        let sizes = pending.input.isTextInput ? documentView?.textEditMeasurements ?? [:] : [:]
+        result = .success(
+          try await presentation.engine.apply(pending.input, textEditMeasurements: sizes))
       } catch {
         result = .failure(error)
       }
@@ -1436,31 +1434,79 @@
         // callbacks; a named value it set is carried into a session reopened over the same bytes,
         // which then holds the host's value too.
         if case .success(let update) = result, update.accepted {
-          recordOutcome(.accepted, of: pending, on: presentation)
+          if pending.input.isTextInput {
+            await presentation.engine.restoreTextInput(after: update)
+          } else {
+            recordOutcome(.accepted, of: pending, on: presentation)
+          }
         }
-        pending.reply?(.deferred)
+        pending.reply?(.deferred, nil)
+        return
+      }
+      // Checked after applying, so a draft in flight when editing was turned off is dropped too.
+      if isDraftFromBeforeEditingWasTurnedOff(pending) {
+        if case .success(let update) = result {
+          await presentation.engine.restoreTextInput(after: update)
+        }
+        pending.reply?(.refused, nil)
         return
       }
       switch result {
-      case .success(let update):
+      case .success(var update):
         onInputApplied?(pending.input)
         // Evaluated first: an optional-chained call skips its argument when a gesture has no reply.
-        let outcome = presentInput(
-          update, of: pending.input, on: presentation, generation: generation)
-        let restoredFloat =
-          outcome == .failed
-          ? await presentation.engine.restoreNamedFloat(after: update) : false
+        let outcome = await presentInput(
+          &update, of: pending, on: presentation, generation: generation)
+        var restoredFloat = false
+        if outcome == .failed {
+          restoredFloat = await presentation.engine.restoreNamedFloat(after: update)
+        }
+        if outcome != .accepted, pending.input.isTextInput {
+          // A reopen carries named values after the pump finishes, so undo unadmitted edits here.
+          await presentation.engine.restoreTextInput(after: update)
+          if generation != self.generation {
+            pending.reply?(.deferred, nil)
+            return
+          }
+        }
         recordOutcome(outcome, of: pending, on: presentation, restoredFloat: restoredFloat)
-        pending.reply?(outcome == .accepted ? .accepted : .refused)
+        if outcome == .accepted {
+          var state: NativePlayerEngine.TextInputState?
+          if let componentID = pending.input.textInputComponentID, let frame = update.frame,
+            let text = frame.snapshot.textInputTexts[componentID]
+          {
+            state = .init(text: text, revision: frame.textInputRevision)
+          }
+          pending.reply?(.accepted, state)
+          return
+        }
       case .failure(let error):
         if !(error is CancellationError) {
-          show(error: error, retaining: presentation)
-          recordOutcome(
-            .failed, of: pending, on: presentation,
-            restoredFloat: Self.isNamedFloatWrite(pending.input, on: presentation))
+          if case .textInput = pending.input {
+            report(error)
+          } else {
+            show(error: error, retaining: presentation)
+            recordOutcome(
+              .failed, of: pending, on: presentation,
+              restoredFloat: Self.isNamedFloatWrite(pending.input, on: presentation))
+          }
         }
-        pending.reply?(.refused)
       }
+      guard let reply = pending.reply else { return }
+      var state: NativePlayerEngine.TextInputState?
+      if let componentID = pending.input.textInputComponentID,
+        generation == self.generation, !isDraftFromBeforeEditingWasTurnedOff(pending)
+      {
+        // The frame on screen may predate a successful write that this draft was queued behind.
+        state = await presentation.engine.textInputState(componentID: componentID)
+      }
+      reply(.refused, state)
+    }
+
+    /// Whether `pending` is an editor draft queued before text editing was last turned off.
+    private func isDraftFromBeforeEditingWasTurnedOff(_ pending: NativePendingInput) -> Bool {
+      guard case .textInput = pending.input else { return false }
+      return pending.textEditingRevision != textEditingRevision
     }
 
     /// How the open session took one input.
@@ -1526,38 +1572,61 @@
     /// Install the frame an input produced and deliver its events, and say how the session took
     /// the input.
     private func presentInput(
-      _ update: NativePlayerEngine.Update, of input: NativePlayerEngine.Input,
+      _ update: inout NativePlayerEngine.Update, of pending: NativePendingInput,
       on presentation: NativePlayerPresentation, generation: UInt64
-    ) -> NativeInputOutcome {
+    ) async -> NativeInputOutcome {
+      let input = pending.input
+      guard generation == self.generation else { return .declined }
+      if isDraftFromBeforeEditingWasTurnedOff(pending) { return .failed }
       let outcome: NativeInputOutcome = update.accepted ? .accepted : .declined
       do {
         let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
-        guard let frame = update.frame, !supersededByQueuedInput || Self.isNamedWrite(input) else {
+        guard let frame = update.frame,
+          !supersededByQueuedInput || NativeInputQueue.judgesItsOwnFrame(input)
+        else {
           // No frame (a scroll layout the screen already shows), or a queued input will install
           // its own: deliver the events without building this frame.
           var budget = NativeFrameBudget(hostStrings: update.frame?.snapshot.hostStrings ?? [])
-          try validateEvents(update.events, budget: &budget)
+          try budget.recordPlayerEvents(update.events, limits: executionLimits)
           dispatch(update.events, generation: generation)
           return outcome
         }
-        // A named write's frame is judged even with input queued behind it, so the write whose
-        // value breaks a limit is the one refused (and kept out of the next session), not the input
-        // after it, whatever happens to be queued.
-        let model = try NativeDocument(
+        // A named write's or a draft's frame is judged even with input queued behind it, so the
+        // write whose value breaks a limit is the one refused (and kept out of the next session, or
+        // restored), not the input after it, whatever happens to be queued.
+        var model = try NativeDocument(
           frame: frame, timeSeconds: update.timeSeconds, limits: executionLimits,
           androidCompatibility: androidCompatibility)
-        try Self.validateExecution(model, events: update.events)
+        let editorID = input.textInputComponentID ?? textEditor.editingComponentID
+        if input.isTextInput, let documentView, !model.boundComponents.isEmpty {
+          model = try await documentView.refineTextEdit(
+            &update, startingWith: model, on: presentation.engine,
+            editorComponentID: editorID,
+            isCurrent: {
+              generation == self.generation && !self.isDraftFromBeforeEditingWasTurnedOff(pending)
+            })
+        } else {
+          try model.validateExecution(events: update.events, editorComponentID: editorID)
+        }
         try validate(model)
-        guard generation == self.generation else { return outcome }
-        // Checked again: `validate` calls the host's diagnostics handler, which may queue input.
-        if !presentation.queuesInputThatInstallsAFrame {
+        guard generation == self.generation else { return input.isTextInput ? .declined : outcome }
+        // `validate` calls the host's diagnostics handler, which may turn text editing off.
+        if isDraftFromBeforeEditingWasTurnedOff(pending) { return .failed }
+        // A draft's reply describes this frame. A queued successor can fail before showing it.
+        if input.isTextInput || !presentation.queuesInputThatInstallsAFrame {
           try install(model, for: presentation)
         }
         dispatch(update.events, generation: generation)
         return outcome
+      } catch is CancellationError {
+        return generation == self.generation ? .failed : .declined
       } catch {
         guard generation == self.generation else { return .declined }
-        show(error: error, retaining: presentation)
+        if case .textInput = input {
+          report(error)
+        } else {
+          show(error: error, retaining: presentation)
+        }
         return .failed
       }
     }
@@ -1573,13 +1642,6 @@
         return false
       }
       return presentation.engine.declarations.accepts(.float(0), for: name)
-    }
-
-    private static func isNamedWrite(_ input: NativePlayerEngine.Input) -> Bool {
-      switch input {
-      case .setNamed, .clearNamed: true
-      default: false
-      }
     }
 
     private func dispatch(_ events: [RemoteComposeNativePlayerEvent], generation: UInt64) {
@@ -1603,50 +1665,6 @@
         policy: compatibilityPolicy, diagnostics: diagnostics)
       {
         throw RemoteComposeNativePlayerError.incompatible(diagnostics)
-      }
-    }
-
-    /// Account for effects using the same limits and budget as the frame.
-    private nonisolated static func validateExecution(
-      _ model: NativeDocument, events: [RemoteComposeNativePlayerEvent]
-    ) throws {
-      var budget = model.executionBudget
-      try validateEvents(events, budget: &budget, limits: model.limits)
-    }
-
-    private func validateEvents(
-      _ events: [RemoteComposeNativePlayerEvent], budget: inout NativeFrameBudget
-    ) throws {
-      try Self.validateEvents(events, budget: &budget, limits: executionLimits)
-    }
-
-    private nonisolated static func validateEvents(
-      _ events: [RemoteComposeNativePlayerEvent], budget: inout NativeFrameBudget,
-      limits executionLimits: RemoteComposeNativeExecutionLimits
-    ) throws {
-      for event in events {
-        switch event {
-        case .action:
-          try budget.recordEvent(limits: executionLimits)
-        case .actionWithMetadata(_, let metadata):
-          try budget.recordEvent(strings: [metadata], limits: executionLimits)
-        case .namedAction(let name, let value):
-          switch value {
-          case .none, .float, .integer:
-            try budget.recordEvent(strings: [name], limits: executionLimits)
-          case .text(let text):
-            try budget.recordEvent(strings: [name, text], limits: executionLimits)
-          case .floatList(let values):
-            try budget.recordEvent(
-              additionalWork: values.count, strings: [name], limits: executionLimits)
-          }
-        case .debug(let message, _, _):
-          try budget.recordEvent(strings: [message], limits: executionLimits)
-        case .haptic:
-          try budget.recordEvent(limits: executionLimits)
-        case .playSound:
-          try budget.recordEvent(limits: executionLimits)
-        }
       }
     }
 
@@ -1720,10 +1738,13 @@
       }
     }
 
+    /// Queues a component gesture or semantic activation behind the open editor's composed text,
+    /// so the action reads it.
     private func performGesture(
       _ gesture: NativeSwiftGestureKind, componentID: Int,
       sample: NativeSwiftPointerSample?
     ) {
+      textEditor.commitComposition(unlessTouchedAt: sample, in: componentID)
       enqueue(.gesture(gesture, componentID: componentID, sample: sample), reply: nil)
     }
 
@@ -1740,7 +1761,7 @@
       case .acknowledgedText(let value, let completion):
         enqueue(
           .customText(value, componentID: componentID, propertyID: propertyID),
-          reply: { completion($0 == .accepted) })
+          reply: { admission, _ in completion(admission == .accepted) })
       }
     }
 
@@ -1783,15 +1804,54 @@
       updateFrameDriver()
     }
 
+    /// The player's one text editor, wired to this player.
+    private func makeTextEditor() -> NativeDocumentTextEditor {
+      let editor = NativeDocumentTextEditor()
+      editor.isEnabled = allowsDocumentTextEditing
+      editor.loadEditorText = { [weak self] componentID in
+        await self?.textInputText(componentID: componentID)
+      }
+      editor.reportRefusal = { [weak self] reason in self?.onError(.decode(reason)) }
+      editor.submitDraft = { [weak self] draft, componentID, reply in
+        guard let self else {
+          reply(.refused, nil)
+          return
+        }
+        self.enqueue(.textInput(draft, componentID: componentID), reply: reply)
+      }
+      return editor
+    }
+
+    private func textInputText(componentID: Int) async -> NativePlayerEngine.TextInputText? {
+      guard let engine = openPresentation?.engine else { return nil }
+      let generation = self.generation
+      let text = await engine.textInputText(componentID: componentID)
+      return generation == self.generation ? text : nil
+    }
+
+    /// Mounts `nextView` in place of the current tree. An open editor here belongs to the same
+    /// session: `NativeDocumentView.update(sessionChanged:)` has already closed one from another.
     private func replaceDocumentView(with nextView: NativeDocumentView) {
-      documentView?.removeFromSuperview()
-      insertSubview(nextView, belowSubview: errorLabel)
+      if let previous = documentView {
+        if textEditor.isEditingOrOpening {
+          // Mounted and laid out before the old tree leaves the window, so UIKit keeps the field's
+          // live input session.
+          insertSubview(nextView, belowSubview: errorLabel)
+          nextView.frame = bounds
+          nextView.layOutComponentsBeforeEditorReanchor()
+        }
+        textEditor.reanchor(in: nextView)
+        previous.removeFromSuperview()
+      } else {
+        textEditor.documentView = nextView
+      }
+      if nextView.superview == nil { insertSubview(nextView, belowSubview: errorLabel) }
       documentView = nextView
       setNeedsLayout()
       // A replaced tree drops every element VoiceOver knew; tell it to re-read the screen. An
       // in-place update keeps the elements, so it does not announce anything.
       if UIAccessibility.isVoiceOverRunning {
-        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        UIAccessibility.post(notification: .layoutChanged, argument: textEditor.activeField)
       }
     }
 
