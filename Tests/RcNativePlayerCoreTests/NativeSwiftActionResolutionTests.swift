@@ -440,6 +440,63 @@ import Testing
     #expect(session.currentValues().texts[sentTextID] == nextFramesText)
   }
 
+  /// A tap that recomputes a text from a value written later in wire order leaves the state other
+  /// than the accepted frame did, so the request at its instant is a new frame: a self-counting
+  /// value steps once more.
+  @Test func aRequestAfterATapThatRecomputesATextIsANewFrame() throws {
+    let sentTextID = 60
+    let secondsID = sentTextID + 1
+    let actionNameID = sentTextID + 2
+    let countingID = sentTextID + 3
+    let acceptedSeconds: TimeInterval = 1
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: actionNameID, "sent")
+      document.textFromFloat(sentTextID, .variable(secondsID))
+      document.floatExpression(secondsID, [.variable(System.animationTime)])
+      document.floatExpression(countingID, [.variable(countingID), .literal(1), .add])
+      document.root { root in
+        root.clickableBox { $0.sendText(sentTextID, asActionNamed: actionNameID) }
+        root.drawRect(widthFrom: countingID)
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    let accepted = try session.snapshot(timeSeconds: acceptedSeconds).drawnWidths
+
+    _ = try session.click(componentID: Self.clickBoxID, timeSeconds: acceptedSeconds)
+    let shown = try session.snapshot(timeSeconds: acceptedSeconds).drawnWidths
+
+    #expect(shown == accepted.map { $0 + 1 })
+  }
+
+  /// An event with data walks the document again, which steps a self-counting value even when its
+  /// data id already holds the data as a written value and the condition stops the actions: the
+  /// next request at the accepted instant is a new frame.
+  @Test func aRequestAfterAnEventWithDataIsANewFrame() throws {
+    let countingID = 61
+    let session = try ResolutionTestDocument.session { document in
+      document.floatConstant(Self.eventDataID, 0)
+      document.floatExpression(countingID, [.variable(countingID), .literal(1), .add])
+      document.eventHandler(
+        type: Self.eventType, filter: Self.eventFilter, flags: Self.handlerFlag,
+        dataIDs: [Self.eventDataID], condition: [.literal(0)]
+      ) { $0.setInteger(Self.handledMarkerID, to: 1) }
+      document.root { $0.drawRect(widthFrom: countingID) }
+    }
+    let anyData: Float = 3
+    let dispatch = {
+      _ = try session.dispatchEvent(
+        type: Self.eventType, metadata: Self.eventFilter, data: [anyData], timeSeconds: 0)
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    try dispatch()
+    let accepted = try session.snapshot(timeSeconds: 0).drawnWidths
+
+    try dispatch()
+    let shown = try session.snapshot(timeSeconds: 0).drawnWidths
+
+    #expect(shown != accepted)
+  }
+
   /// A settle walk's `RUN_ACTION` that throws part-way keeps the values its targets held before
   /// it, as the settle walk promises, so the frame's own run of it starts from them.
   @Test func aRunActionThatThrowsPartWayInTheSettleWalkKeepsItsTargets() throws {
