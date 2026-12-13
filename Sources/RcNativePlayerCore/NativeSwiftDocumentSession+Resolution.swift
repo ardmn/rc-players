@@ -185,7 +185,7 @@ extension NativeSwiftDocumentSession {
       for (valueID, size, _) in shownValues { storeComponentValue(valueID, size) }
       try walkSettledThenInWireOrder(.paint)
       return try paint()
-    }.1
+    }.result
   }
 
   /// The document's settle walk before a walk of `kind`, each step reading the writes it sees in

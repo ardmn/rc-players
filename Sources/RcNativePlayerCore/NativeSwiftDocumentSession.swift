@@ -171,7 +171,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// commits nothing.
   func computing<Result>(
     from state: FrameState, _ body: () throws -> Result
-  ) rethrows -> (FrameState, Result) {
+  ) rethrows -> (state: FrameState, result: Result) {
     let live = liveState
     liveState = state
     defer { liveState = live }
