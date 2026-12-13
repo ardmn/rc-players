@@ -326,6 +326,68 @@ import Testing
     #expect(afterTheRequest.counter == afterTheFrame.counter.map { $0 + 1 })
     #expect(afterTheRequest.effects == Self.oneFramesEffects)
   }
+
+  // MARK: A refinement retargets a tween over a measured size
+
+  /// The box a tween follows, the width it publishes, the tween (1 s, linear) and the canvas.
+  static let followedBoxID = 5
+  static let followedWidthID = 90
+  static let followingTweenID = 91
+  static let tweenCanvasID = 16
+  static let tweenSeconds: Float = 1
+  /// The box's width at the first frame, at its refinement, and the two later frames.
+  static let firstMeasuredWidth: Float = 40
+  static let refinedWidth: Float = 100
+  static let midTweenSeconds = 0.5
+  static let afterTheTweenSeconds = 2.0
+
+  static let followingTweenDocument = ResolutionTestDocument.data(
+    side: ResolutionTestDocument.largeSide
+  ) { document in
+    document.floatConstant(counterID, 0)
+    document.floatExpression(counterPlusOneID, [.variable(counterID), .literal(1), .add])
+    document.componentWidth(of: followedBoxID, into: followedWidthID)
+    document.animatedFloat(
+      followingTweenID, .variable(followedWidthID),
+      animation: [
+        Writer.literal(tweenSeconds), Int(NativeSwiftFloatEasingType.cubicLinear.rawValue),
+      ])
+    document.root { root in
+      root.box(componentID: followedBoxID)
+      root.canvas(componentID: tweenCanvasID) { canvas in
+        canvas.runAction { $0.setFloat(counterID, toExpression: counterPlusOneID) }
+        canvas.drawRect(widthFrom: followingTweenID)
+      }
+    }
+  }
+
+  /// Review finding F3, Ardmn's rule R40. AndroidX measures before it paints: the new width
+  /// retargets the tween from its previous target (FloatExpression.java:137-143 at eea249910d72),
+  /// so the refinement draws 40 and half a second later 70. RUN_ACTION still runs once.
+  @Test func aRefinementRetargetsATweenOverTheMeasuredSizeAsAndroidXDoes() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.followingTweenDocument)
+    func drawnWidth(at seconds: TimeInterval, boxWidth: Float) throws -> [Float] {
+      let box = [
+        Self.followedBoxID: NativeSwiftMeasuredSize(width: boxWidth, height: boxWidth)
+      ]
+      return try session.snapshot(timeSeconds: seconds, measuredComponents: box).drawnWidths
+    }
+    let firstFrame = try drawnWidth(at: Self.acceptedSeconds, boxWidth: Self.firstMeasuredWidth)
+    let counterAfterTheFrame = session.currentValues().floats[Self.counterID]
+
+    let refined = try drawnWidth(at: Self.acceptedSeconds, boxWidth: Self.refinedWidth)
+    let counterAfterTheRefinement = session.currentValues().floats[Self.counterID]
+    let midTween = try drawnWidth(
+      at: Self.acceptedSeconds + Self.midTweenSeconds, boxWidth: Self.refinedWidth)
+    let landed = try drawnWidth(
+      at: Self.acceptedSeconds + Self.afterTheTweenSeconds, boxWidth: Self.refinedWidth)
+
+    let halfway = (Self.firstMeasuredWidth + Self.refinedWidth) / 2
+    #expect(refined == [Self.firstMeasuredWidth], "first frame \(firstFrame)")
+    #expect(midTween == [halfway])
+    #expect(landed == [Self.refinedWidth])
+    #expect(counterAfterTheRefinement == counterAfterTheFrame)
+  }
 }
 
 extension Writer {

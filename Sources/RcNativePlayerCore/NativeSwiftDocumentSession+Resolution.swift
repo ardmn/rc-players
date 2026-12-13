@@ -7,9 +7,13 @@ extension NativeSwiftDocumentSession {
   enum WalkKind: Equatable {
     /// A frame: it draws and runs `RUN_ACTION` with its effects.
     case frame
-    /// A paint of the accepted frame at other sizes or at its own instant, replayed from its start:
-    /// no effects, and the animations and particles where the frame left them.
+    /// A paint of the accepted frame at the sizes it shows mid-motion, replayed from its start: no
+    /// effects, and the animations and particles where the frame left them.
     case paint
+    /// A paint of the accepted frame at new measurements, replayed from its start with its
+    /// animations where it left them. AndroidX measures before it paints, so the new sizes
+    /// retarget the animations reading them (FloatExpression.java:137-143 at eea249910d72).
+    case refinement
     /// A conformance probe: a pass that draws, from what the last pass left, but is no frame, so
     /// it runs no `RUN_ACTION`.
     case probe
@@ -21,7 +25,7 @@ extension NativeSwiftDocumentSession {
       if case .values = self { false } else { true }
     }
     /// Whether `RUN_ACTION` runs, once a walk, from the values before its first run.
-    var runsActions: Bool { self == .frame || self == .paint }
+    var runsActions: Bool { self == .frame || self == .paint || self == .refinement }
     /// Whether it is a new frame's walk, which produces effects, advances the impulses and takes
     /// the particles' step for a frame.
     var isANewFrame: Bool { self == .frame }
@@ -30,8 +34,14 @@ extension NativeSwiftDocumentSession {
       switch self {
       case .paint: false
       case .values(let animated): animated
-      case .frame, .probe: true
+      case .frame, .probe, .refinement: true
       }
+    }
+    /// Whether the measured sizes are stored before the walk: a frame of a document whose
+    /// animations follow a size walks at the sizes before the layout's first, as AndroidX paints
+    /// before it measures; a refinement measures first.
+    func storesTheMeasuredSizesFirst(in document: ParsedDocument) -> Bool {
+      self == .refinement || !document.componentValuesRetargetAnAnimation
     }
   }
 
@@ -72,9 +82,7 @@ extension NativeSwiftDocumentSession {
     liveState.frameTimeSeconds = timeSeconds
     liveState.frameWallClock = wallClock
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
-    if !document.componentValuesRetargetAnAnimation {
-      storeMeasuredSizes(measuredComponents)
-    }
+    if kind.storesTheMeasuredSizesFirst(in: document) { storeMeasuredSizes(measuredComponents) }
     let start = liveState.walk
     let effects = try walkFrame(from: start, measuredComponents: measuredComponents, kind: kind)
     if kind.resolvesAnimatedValues { liveState.recordResolution(at: timeSeconds) }
