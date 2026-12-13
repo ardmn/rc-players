@@ -70,6 +70,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
  * fold constants across the parent/child boundary.
  *
  * An embedded document is inlined when:
+ * - its placement survives expansion as the same operation, with the same variable mappings;
  * - its `urlId` statically refers to an inline [RcBinaryData] (`TYPE_RC_DOC`, directly or via a
  *   constant `"rc:embedded/<id>"` text) or a constant URL resolved by [resolver], and `urlId` is
  *   not bound as a named variable or written by an action, a text input or a text operation. A
@@ -112,7 +113,11 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
   val binaryDocs = operations.inlineDocBlobs()
   val texts = mutableMapOf<Int, String>()
   val mutatedIds = mutableSetOf<Int>()
-  val mappingsByDoc = mutableMapOf<Int, MutableList<RcMapRcDocVariables>>()
+  val mappingsByDoc = operations.embeddedMappings()
+  val expandedOperations = linkedExpandedOperations()?.takeUnless { it === operations }
+  val expandedEmbeddings =
+    expandedOperations?.filterIsInstance<RcDocLayout>()?.groupBy { it.componentId }
+  val expandedMappings = expandedOperations?.embeddedMappings()
   val usedIds = mutableSetOf<Int>()
 
   for (op in operations) {
@@ -126,14 +131,13 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
         usedIds += op.id
         mutatedIds += op.id
       }
-      is RcMapRcDocVariables -> mappingsByDoc.getOrPut(op.docId) { mutableListOf() } += op
       else -> Unit
     }
     op.declaredComponentId()?.let { if (it != -1) usedIds += it }
     op.mentionedValues()?.forEach { raw -> if (raw != -1) usedIds += (raw and INLINE_ID_MASK) }
   }
 
-  mutatedIds += writtenVariableIds(this)
+  mutatedIds += writtenVariableIds(this, expandedOperations)
 
   var nextFreshId = INLINE_FIRST_DOC_ID
   fun allocateId(): Int? {
@@ -150,11 +154,18 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
 
   fun visit(node: RcOperationNode) {
     val op = node.operation
-    if (op is RcDocLayout) {
+    if (
+      op is RcDocLayout &&
+        (expandedEmbeddings == null ||
+          expandedEmbeddings[op.componentId].orEmpty().any { it === op })
+    ) {
       val mappings = mappingsByDoc[op.componentId].orEmpty()
-      val staticForwardMappings = mappings.all {
-        it.mode == RcMapRcDocVariables.MAP_FORWARD && it.remoteTarget !in mutatedIds
-      }
+      // CMP gets mappings from the wire stream, while AndroidX applies the expanded operations.
+      val staticForwardMappings =
+        (expandedMappings == null || expandedMappings[op.componentId].orEmpty() == mappings) &&
+          mappings.all {
+            it.mode == RcMapRcDocVariables.MAP_FORWARD && it.remoteTarget !in mutatedIds
+          }
       if (
         staticForwardMappings &&
           !isChangingEmbeddedUrl(op.urlId, binaryDocs.keys, texts, mutatedIds)
@@ -263,6 +274,9 @@ private fun List<RcOperation>.inlineDocBlobs(): Map<Int, RcBinaryData> =
     .associateBy { it.id }
     .filterValues { it.type == RcBinaryData.TYPE_RC_DOC }
 
+private fun List<RcOperation>.embeddedMappings(): Map<Int, List<RcMapRcDocVariables>> =
+  filterIsInstance<RcMapRcDocVariables>().groupBy { it.docId }
+
 /** The blob id an `"rc:embedded/<id>"` URL names, or null for any other URL. */
 private fun embeddedBlobId(url: String): Int? =
   if (url.startsWith(RcDocLayout.EMBEDDED_URL_PREFIX)) {
@@ -347,8 +361,9 @@ private fun inlineChild(
   val writtenChildIds = writtenVariableIds(child, linkedChild)
   if (mappedChildVarIds.keys.any { (it and INLINE_ID_MASK) in writtenChildIds }) return null
 
-  // An embedding created inside a macro body cannot be retargeted in the raw child stream.
+  // Expanded placements and mappings that differ from the wire cannot be retargeted there.
   if (linkedChild !== child.operations) {
+    if (linkedChild.embeddedMappings() != child.operations.embeddedMappings()) return null
     val rawEmbeddings = child.operations.filterIsInstance<RcDocLayout>().groupBy { it.componentId }
     if (
       linkedChild.filterIsInstance<RcDocLayout>().any { embedding ->
@@ -564,7 +579,7 @@ private fun inlineChild(
  */
 private fun writtenVariableIds(
   document: RcDocument,
-  linkedOperations: List<RcOperation>? = document.linkedExpandedOperations(),
+  linkedOperations: List<RcOperation>?,
 ): Set<Int> {
   val written = mutableSetOf<Int>()
   fun record(op: RcOperation) {

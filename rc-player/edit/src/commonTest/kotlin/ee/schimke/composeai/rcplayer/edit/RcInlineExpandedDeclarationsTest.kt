@@ -10,6 +10,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcIdList
 import ee.schimke.composeai.rcplayer.protocol.RcIncludeReferencedOperations
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcMacroForEach
+import ee.schimke.composeai.rcplayer.protocol.RcMapRcDocVariables
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -91,6 +93,89 @@ class RcInlineExpandedDeclarationsTest {
     )
   }
 
+  @Test
+  fun leavesAnEmbeddingWhoseUrlIsSuppliedByALoopArgument() {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val selectedBlob = blob(OTHER_CHILD_BLOB_ID, "selected by loop")
+    val transformed =
+      inlineOnlyStaticSibling(
+        declarations =
+          listOf(
+            blob(CHILD_BLOB_ID, "unsubstituted argument"),
+            selectedBlob,
+            RcIdList(LOOP_IDS, listOf(OTHER_CHILD_BLOB_ID)),
+          ),
+        embedding =
+          listOf(
+            RcMacroForEach(LOOP_IDS, CHILD_BLOB_ID),
+            RcDocLayout(PARENT_FIELD_ID, -1, CHILD_BLOB_ID),
+            end,
+            end,
+          ),
+      )
+    assertTrue(selectedBlob in transformed.operations)
+  }
+
+  @Test
+  fun leavesAnEmbeddingWithAReverseMappingSuppliedByALoop() {
+    assertInlinesOnlyTheStaticSibling(CHILD_BLOB_ID, reverseMappingDeclarations())
+  }
+
+  @Test
+  fun leavesAnOuterEmbeddingWhenExpansionChangesANestedMapping() {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val child =
+      RcDocument(
+        header,
+        reverseMappingDeclarations() +
+          listOf(
+            RcRootLayout(PARENT_ROOT_ID),
+            RcLayoutContent(CONTENT_ID),
+            RcDocLayout(PARENT_FIELD_ID, -1, CHILD_BLOB_ID),
+            end,
+            end,
+            end,
+          ),
+      )
+    assertInlinesOnlyTheStaticSibling(
+      OTHER_CHILD_BLOB_ID,
+      listOf(
+        RcBinaryData(
+          OTHER_CHILD_BLOB_ID,
+          RcBinaryData.TYPE_RC_DOC,
+          0,
+          RcDocumentCodec.encode(child),
+        ),
+      ),
+    )
+  }
+
+  private fun reverseMappingDeclarations(): List<RcOperation> {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val variableName = "text"
+    val child = child("from child")
+    val namedChild =
+      child.copy(
+        operations =
+          listOf(RcNamedVariable(CHILD_LABEL_ID, RcNamedVariable.STRING_TYPE, variableName)) +
+            child.operations,
+      )
+    return listOf(
+      RcBinaryData(CHILD_BLOB_ID, RcBinaryData.TYPE_RC_DOC, 0, RcDocumentCodec.encode(namedChild)),
+      RcTextData(HOST_VALUE_ID, "from host"),
+      RcTextData(MAPPING_NAME_ID, variableName),
+      RcIdList(LOOP_IDS, listOf(PARENT_FIELD_ID)),
+      RcMacroForEach(LOOP_IDS, FIELD_PARAMETER_ID),
+      RcMapRcDocVariables(
+        FIELD_PARAMETER_ID,
+        RcMapRcDocVariables.MAP_REVERSE,
+        HOST_VALUE_ID,
+        MAPPING_NAME_ID,
+      ),
+      end,
+    )
+  }
+
   private fun assertInlinesOnlyTheStaticSibling(
     loopTargetId: Int?,
     urlId: Int,
@@ -112,30 +197,33 @@ class RcInlineExpandedDeclarationsTest {
 
   private fun assertInlinesOnlyTheStaticSibling(urlId: Int, declarations: List<RcOperation>) {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    val embeddingId = PARENT_FIELD_ID
+    val transformed =
+      inlineOnlyStaticSibling(declarations, listOf(RcDocLayout(PARENT_FIELD_ID, -1, urlId), end))
+    assertEquals(declarations, transformed.operations.take(declarations.size))
+  }
+
+  private fun inlineOnlyStaticSibling(
+    declarations: List<RcOperation>,
+    embedding: List<RcOperation>,
+  ): RcDocument {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val parent =
       RcDocument(
         header,
         declarations +
-          listOf(
-            blob(SIBLING_BLOB_ID, "static sibling"),
-            RcRootLayout(PARENT_ROOT_ID),
-            RcDocLayout(embeddingId, -1, urlId),
-            end,
-            RcDocLayout(SIBLING_DOC_ID, -1, SIBLING_BLOB_ID),
-            end,
-            end,
-          ),
+          listOf(blob(SIBLING_BLOB_ID, "static sibling"), RcRootLayout(PARENT_ROOT_ID)) +
+          embedding +
+          listOf(RcDocLayout(SIBLING_DOC_ID, -1, SIBLING_BLOB_ID), end, end),
       )
 
     val transformed = parent.inlineEmbeddedDocuments()
 
     assertEquals(
-      listOf(embeddingId),
+      listOf(PARENT_FIELD_ID),
       transformed.operations.filterIsInstance<RcDocLayout>().map { it.componentId },
     )
     assertTrue(transformed.operations.any { it is RcBoxLayout && it.componentId == SIBLING_DOC_ID })
-    assertEquals(declarations, transformed.operations.take(declarations.size))
+    return transformed
   }
 
   private fun blob(blobId: Int, label: String) =
@@ -168,5 +256,7 @@ class RcInlineExpandedDeclarationsTest {
     const val FIELD_PARAMETER_ID = 100
     const val LOOP_IDS = 102
     const val REFERENCED_BLOB_BLOCK = 103
+    const val HOST_VALUE_ID = 104
+    const val MAPPING_NAME_ID = 105
   }
 }
