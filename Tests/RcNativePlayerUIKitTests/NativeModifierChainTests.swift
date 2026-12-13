@@ -296,17 +296,15 @@ extension NativeTestWire {
     }
   }
 
-  /// Counts every colored pixel and finds its bounds in the document's top-left coordinates.
-  func paintedArea(_ color: ModifierChainDocument.Color) -> (count: Int, bounds: CGRect) {
-    var count = 0
+  /// Finds the bounds of all matching pixels in the document's top-left coordinates.
+  func paintedBounds(_ color: ModifierChainDocument.Color) -> CGRect {
     var bounds = CGRect.null
     for y in 0..<side {
       for x in 0..<side where isPainted(color, x: x, y: y) {
-        count += 1
         bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
       }
     }
-    return (count, bounds)
+    return bounds
   }
 
   #if canImport(UIKit)
@@ -471,9 +469,7 @@ extension NativeTestWire {
     for (paddings, origin) in cases {
       let pixels = try ModifierChainPixels(
         Document.clippedCanvas(paddings: paddings, wrapsDrawing: wrapsDrawing))
-      let blue = pixels.paintedArea(.blue)
-      #expect(blue.count == 100, "Padding modifiers: \(paddings.count)")
-      #expect(blue.bounds == CGRect(origin: origin, size: rectangleSize))
+      expectBlueRectangle(in: pixels, CGRect(origin: origin, size: rectangleSize))
     }
   }
 
@@ -482,9 +478,7 @@ extension NativeTestWire {
     let pixels = try ModifierChainPixels(
       Document.clippedCanvas(
         paddings: [.padding(left: 5, top: 4)], wrapsDrawing: wrapsDrawing, clipFirst: true))
-    let blue = pixels.paintedArea(.blue)
-    #expect(blue.count == 100)
-    #expect(blue.bounds == CGRect(x: 1, y: 4, width: 10, height: 10))
+    expectBlueRectangle(in: pixels, CGRect(x: 1, y: 4, width: 10, height: 10))
   }
 
   @Test(
@@ -495,10 +489,22 @@ extension NativeTestWire {
   func negativeCanvasPaddingCanPaintOutsideTheBox(_ fixture: String) throws {
     let pixels = try ModifierChainPixels(NativeTestFixtures.data(fixture))
     // AndroidX eea249910d72 paints at x=20-12 in this centered Canvas.
-    let referenceRectangle = CGRect(x: 8, y: 4, width: 10, height: 10)
-    let blue = pixels.paintedArea(.blue)
-    #expect(blue.bounds == referenceRectangle)
-    #expect(blue.count == Int(referenceRectangle.width * referenceRectangle.height))
+    expectBlueRectangle(in: pixels, CGRect(x: 8, y: 4, width: 10, height: 10))
+  }
+
+  private func expectBlueRectangle(
+    in pixels: ModifierChainPixels, _ expected: CGRect, sourceLocation: SourceLocation = #_sourceLocation
+  ) {
+    #expect(pixels.paintedBounds(.blue) == expected, sourceLocation: sourceLocation)
+    // A clipped corner can antialias differently across platforms. Every interior pixel must
+    // still be blue, and the bounds check detects any shift or paint outside the rectangle.
+    let interior = expected.insetBy(dx: 1, dy: 1)
+    let fullyPainted = (Int(interior.minY)..<Int(interior.maxY)).allSatisfy { y in
+      (Int(interior.minX)..<Int(interior.maxX)).allSatisfy { x in
+        pixels.isPainted(.blue, x: x, y: y)
+      }
+    }
+    #expect(fullyPainted, sourceLocation: sourceLocation)
   }
 
   /// AndroidX applies every clip in the chain, so a clip rect inside a rounded clip leaves the
