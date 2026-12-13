@@ -178,10 +178,11 @@ final class FrameFuzzRun {
       }
       host.hostFloat = IDs.hostFloatAtLoad
       return output("\(cleared)")
-    case .event(let data):
+    case .event(let payload):
       let dispatch = Result {
         try session.dispatchEvent(
-          type: IDs.eventType, metadata: IDs.eventFilter, data: [data], timeSeconds: host.seconds)
+          type: IDs.eventType, metadata: IDs.eventFilter, data: [payload], timeSeconds: host.seconds
+        )
       }
       // The handler walks the document again with the data written: a change outside a frame.
       if recipe.event { changedSinceAccepted = true }

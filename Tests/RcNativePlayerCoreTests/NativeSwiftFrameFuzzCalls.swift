@@ -29,8 +29,8 @@ enum FrameFuzzCall: Hashable, Sendable, CustomStringConvertible {
   case firstPaint(millis: Int)
   /// The host clears its float, which takes the document's value again.
   case clearFloat
-  /// An event of the type `FrameFuzzRecipe.event`'s handler takes, with `data`.
-  case event(data: Float)
+  /// An event of the type `FrameFuzzRecipe.event`'s handler takes, with `payload` as its data.
+  case event(payload: Float)
   case particleQuery
 
   var description: String {
@@ -54,7 +54,7 @@ enum FrameFuzzCall: Hashable, Sendable, CustomStringConvertible {
     case .density(let density): "density(\(density))"
     case .firstPaint(let millis): "firstPaint(\(millis)ms)"
     case .clearFloat: "clearFloat"
-    case .event(let data): "event(\(data))"
+    case .event(let payload): "event(\(payload))"
     case .particleQuery: "particleQuery"
     }
   }
@@ -109,7 +109,8 @@ enum FrameFuzzCall: Hashable, Sendable, CustomStringConvertible {
   static let densities: [Float] = [1, 2, 0]
   /// First-paint times: the first frame's instant, and a later one.
   static let firstPaintMillis = [0, 500]
-  static let eventData: [Float] = [0, 5]
+  /// Event payloads: two, so a repeated event writes an equal or a new value.
+  static let eventPayloads: [Float] = [0, 5]
   static let longestSequence = 30
 
   /// A sequence for `recipe` drawn from `random`: it opens with a frame, as every host does.
@@ -147,7 +148,7 @@ enum FrameFuzzCall: Hashable, Sendable, CustomStringConvertible {
       .probe, .visibilityAnimations(Bool.random(using: &random)),
       .theme(pick(themes, &random)), .density(pick(densities, &random)),
       .firstPaint(millis: pick(firstPaintMillis, &random)), .clearFloat,
-      .event(data: pick(eventData, &random)), .particleQuery,
+      .event(payload: pick(eventPayloads, &random)), .particleQuery,
     ]
     if recipe.click { choices.append(.tap) }
     if recipe.visibility {
