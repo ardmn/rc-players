@@ -1115,20 +1115,8 @@ impl Element for RcCollapsibleElement {
         }
         let main_pos = if self.is_row { self.h_pos } else { self.v_pos };
         let cross_pos = if self.is_row { self.v_pos } else { self.h_pos };
-        let free = (main_bound - total_main).max(px(0.0));
-        let count = kept.len() as f32;
-        let (mut cursor, gap) = match main_pos {
-            positioning::SPACE_BETWEEN => (px(0.0), free / (count - 1.0).max(1.0)),
-            positioning::SPACE_EVENLY => {
-                let gap = free / (count + 1.0);
-                (gap, gap)
-            }
-            positioning::SPACE_AROUND => {
-                let gap = free / count.max(1.0);
-                (gap * 0.5, gap)
-            }
-            _ => (align_offset(main_bound, total_main, main_pos), self.gap),
-        };
+        let (mut cursor, gap) =
+            stack_distribution(main_bound, total_main, main_pos, self.gap, kept.len());
 
         for (idx, (el, _, _, node)) in list.iter_mut().enumerate() {
             if kept.contains(&idx) {
@@ -1224,6 +1212,29 @@ fn select_collapsible_indices(
 // Custom GPUI Element: FlowLayout (row-wrapping without CSS align-content stretch)
 // ---------------------------------------------------------------------------
 
+fn stack_distribution(
+    available: Pixels,
+    occupied: Pixels,
+    position: i32,
+    authored_gap: Pixels,
+    count: usize,
+) -> (Pixels, Pixels) {
+    let free = (available - occupied).max(px(0.0));
+    let count = count as f32;
+    match position {
+        positioning::SPACE_BETWEEN => (px(0.0), free / (count - 1.0).max(1.0)),
+        positioning::SPACE_EVENLY => {
+            let gap = free / (count + 1.0);
+            (gap, gap)
+        }
+        positioning::SPACE_AROUND => {
+            let gap = free / count.max(1.0);
+            (gap * 0.5, gap)
+        }
+        _ => (align_offset(available, occupied, position), authored_gap),
+    }
+}
+
 struct RcFlowChild {
     element: AnyElement,
     weight: f32,
@@ -1264,29 +1275,37 @@ impl Element for RcFlowElement {
         let mut style = self.style.clone();
         if style.size.width == Length::Auto || style.size.height == Length::Auto {
             let mut total_w = px(0.0);
-            let mut max_h = px(0.0);
-            let avail = Size {
-                width: AvailableSpace::MaxContent,
-                height: AvailableSpace::MaxContent,
-            };
-            for (k, child) in self
+            let mut total_h = px(0.0);
+            let mut row_w = px(0.0);
+            let mut row_h = px(0.0);
+            let avail = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+            for (index, child) in self
                 .children
                 .iter_mut()
                 .filter(|child| !child.gone)
                 .enumerate()
             {
-                let s = child.element.layout_as_root(avail, window, cx);
-                if k > 0 {
-                    total_w += self.gap;
+                if index > 0 && index % self.max_items == 0 {
+                    total_w = total_w.max(row_w);
+                    total_h += row_h;
+                    row_w = px(0.0);
+                    row_h = px(0.0);
+                    if index / self.max_items >= self.max_lines {
+                        break;
+                    }
                 }
-                total_w += s.width;
-                max_h = max_h.max(s.height);
+                let child_size = child.element.layout_as_root(avail, window, cx);
+                if index % self.max_items != 0 {
+                    row_w += self.gap;
+                }
+                row_w += child_size.width;
+                row_h = row_h.max(child_size.height);
             }
             if style.size.width == Length::Auto {
-                style.size.width = total_w.into();
+                style.size.width = total_w.max(row_w).into();
             }
             if style.size.height == Length::Auto {
-                style.size.height = max_h.into();
+                style.size.height = (total_h + row_h).into();
             }
         }
         let layout_id = window.request_layout(style, [], cx);
@@ -1410,7 +1429,8 @@ impl Element for RcFlowElement {
         for (r_idx, row) in rows.iter().enumerate() {
             let rw = row_widths[r_idx];
             let rh = row_heights[r_idx];
-            let mut x_cursor = align_offset(bounds.size.width, rw, self.h_pos);
+            let (mut x_cursor, gap) =
+                stack_distribution(bounds.size.width, rw, self.h_pos, self.gap, row.len());
             for &idx in row {
                 // The skipped GONE markers still publish visibility in wire order.
                 for child in &mut list[placed..idx] {
@@ -1423,7 +1443,7 @@ impl Element for RcFlowElement {
                     window,
                     cx,
                 );
-                x_cursor += s.width + self.gap;
+                x_cursor += s.width + gap;
                 placed = idx + 1;
             }
             y_cursor += rh;

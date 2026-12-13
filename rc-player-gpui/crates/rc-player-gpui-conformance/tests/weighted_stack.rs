@@ -325,6 +325,49 @@ fn flow_gives_its_weighted_child_the_space_left_in_its_line() {
 }
 
 #[test]
+fn unweighted_flow_distributes_space_between_fixed_children() {
+    assert_fixed_flow_marks("flow-fixed-space-between");
+}
+
+#[test]
+fn unweighted_flow_start_keeps_the_authored_gap() {
+    assert_fixed_flow_marks("flow-fixed-space-start");
+}
+
+#[test]
+fn wrap_width_flow_distributes_space_within_the_widest_line() {
+    // AndroidX remote-core 1d133428c1c7 wraps this Flow to 100 px inside the 200 px parent.
+    let fixture = "flow-wrap-width-two-lines-space-between";
+    let pixels = render_at_size(fixture, 200, 2 * MARK_SIZE);
+
+    for (y, color, span) in [
+        (25, RED, 0..50),
+        (25, YELLOW, 50..100),
+        (75, BLUE, 0..50),
+        (75, GREEN, 50..100),
+    ] {
+        assert_flow_span(&pixels, y, color, span, fixture);
+    }
+}
+
+fn assert_fixed_flow_marks(fixture: &str) {
+    // AndroidX remote-core 1d133428c1c7 renders the four 50 px marks with 30 px gaps
+    // for both arrangements in this 290 px viewport.
+    let width = 290;
+    let input = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(format!("{fixture}.rc"));
+    let pixels = render_path(&input, fixture, width, MARK_SIZE);
+    assert_eq!(pixels.dimensions(), (width, MARK_SIZE), "{fixture}");
+
+    for y in [0, MARK_SIZE / 2, MARK_SIZE - 1] {
+        for (color, start) in [(RED, 0), (YELLOW, 80), (BLUE, 160), (GREEN, 240)] {
+            assert_flow_span(&pixels, y, color, start..start + MARK_SIZE, fixture);
+        }
+    }
+}
+
+#[test]
 fn weighted_flow_uses_arrangement_spacing_for_its_lines() {
     for arrangement in ["start", "between", "evenly", "around"] {
         let fixture = format!("flow-weight-space-{arrangement}");
@@ -388,7 +431,7 @@ fn assert_flow_span(
     span: std::ops::Range<u32>,
     fixture: &str,
 ) {
-    let covered: Vec<_> = (0..STACK_LENGTH)
+    let covered: Vec<_> = (0..pixels.width())
         .filter(|&x| pixels.get_pixel(x, y).0 == color)
         .collect();
     assert_eq!(
@@ -523,6 +566,10 @@ fn render_at_size(fixture: &str, width: u32, height: u32) -> RgbaImage {
     let input = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../renders/rust-weighted-spacer-layout/androidx")
         .join(format!("{fixture}.rc"));
+    render_path(&input, fixture, width, height)
+}
+
+fn render_path(input: &Path, fixture: &str, width: u32, height: u32) -> RgbaImage {
     // Tests run in parallel and may render the same fixture, so each render gets its own file.
     let render_index = NEXT_RENDER.fetch_add(1, Ordering::Relaxed);
     let png = std::env::temp_dir().join(format!(
@@ -545,7 +592,7 @@ fn render_at_size(fixture: &str, width: u32, height: u32) -> RgbaImage {
     }
     let result = renderer
         .arg("--input")
-        .arg(&input)
+        .arg(input)
         .arg("--output")
         .arg(&png)
         .args([
