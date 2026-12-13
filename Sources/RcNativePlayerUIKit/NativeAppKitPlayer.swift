@@ -1921,7 +1921,10 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
     }
   }
 
-  private func activateClickArea(_ area: NativeSwiftClickAreaSnapshot) {
+  private func activateClickArea(at index: Int) {
+    textInputs.commitComposition()
+    guard snapshot.clickAreas.indices.contains(index) else { return }
+    let area = snapshot.clickAreas[index]
     let x = (area.left + area.right) / 2
     let y = (area.top + area.bottom) / 2
     do {
@@ -2067,7 +2070,10 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
       component.frame = bounds
       addSubview(component)
       component.layoutSubtreeIfNeeded()
+      let incoming = component
       textInputs.reanchor(in: component)
+      // Closing a disappearing editor may admit its composition and install a newer tree.
+      guard component === incoming else { return }
       // Keep the view logically interactive while Core Animation fades its layer in.
       component.layer?.opacity = 0
       addSubview(outgoing, positioned: .below, relativeTo: component)
@@ -2128,6 +2134,7 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
   private func gesture(
     _ gesture: NativeSwiftGestureKind, componentID: Int, sample: NativeSwiftPointerSample?
   ) {
+    if sample == nil { textInputs.commitComposition() }
     do {
       guard
         let events = try session.gesture(
@@ -2148,9 +2155,10 @@ private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
     for case let element as NSAccessibilityElement in children {
       element.setAccessibilityParent(self)
     }
-    for area in snapshot.clickAreas where area.right > area.left && area.bottom > area.top {
+    for (index, area) in snapshot.clickAreas.enumerated()
+    where area.right > area.left && area.bottom > area.top {
       let element = NativeMacClickAreaElement(owner: self, area: area) { [weak self] in
-        self?.activateClickArea(area)
+        self?.activateClickArea(at: index)
       }
       element.setAccessibilityParent(self)
       children.append(element)

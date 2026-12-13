@@ -210,7 +210,7 @@
       guard let target = root.component(withID: editor.componentID), target.opensTextEditor,
         !target.isHiddenOrHasHiddenAncestor
       else {
-        close(.editorUnavailable)
+        close(.leavingField)
         return
       }
       let anchor = editor.labelComponentID.flatMap { target.component(withID: $0) } ?? target
@@ -229,7 +229,7 @@
       guard let target = editor.target, let root = host?.textInputRoot,
         target.isDescendant(of: root), target.isShown
       else {
-        close(.editorUnavailable)
+        close(.leavingField)
         return
       }
       let field = editor.field
@@ -307,6 +307,11 @@
       if editor.field.currentEditor() != nil { host?.window?.makeFirstResponder(nil) }
       editor.field.removeFromSuperview()
       editor.label?.isHidden = false
+    }
+
+    /// Accessibility actions bypass the pointer monitor.
+    func commitComposition() {
+      if let field = editor?.field { commitComposition(in: field) }
     }
 
     private func commitComposition(in field: NSTextField) {

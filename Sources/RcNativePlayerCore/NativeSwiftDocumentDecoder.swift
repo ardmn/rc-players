@@ -3155,7 +3155,7 @@ enum NativeSwiftDocumentDecoder {
       if textOperations.contains(where: { operation in
         switch operation {
         case .fromFloat(let op): return references(where: isTarget, in: [op.value])
-        case .merge: return false
+        case .merge, .dataMapLookup: return false
         case .lookupInt(let op): return isTarget(op.indexID)
         case .lookup(let op): return references(where: isTarget, in: [op.index])
         case .transform(let op), .subtext(let op):
@@ -3256,10 +3256,17 @@ enum NativeSwiftDocumentDecoder {
         || readByParticlesOrImpulses(where: isTarget)
     }
     let editableTextIDs = Set(textInputTextIDs.values)
+    let mapTextWriters: [ParsedTextOperation] =
+      editableTextIDs.isEmpty
+      ? []
+      : resolutionSteps.compactMap {
+        guard case .dataMapLookup(let lookup) = $0 else { return nil }
+        return .dataMapLookup(lookup)
+      }
     let editableWriters =
       editableTextIDs.isEmpty
       ? []
-      : textOperations.filter {
+      : (textOperations + mapTextWriters).filter {
         editableTextIDs.contains($0.outputID) && !scopedTextOutputs.contains($0.outputID)
       }
     let textInputWriters = Dictionary(grouping: editableWriters, by: \.outputID)

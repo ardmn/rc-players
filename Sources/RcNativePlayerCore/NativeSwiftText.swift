@@ -44,6 +44,7 @@ enum ParsedTextOperation {
   case merge(ParsedTextMerge)
   case lookupInt(ParsedTextLookupInt)
   case lookup(ParsedTextLookup)
+  case dataMapLookup(ParsedDataMapLookup)
   case transform(ParsedTextTransform)
   /// `TEXT_SUBTEXT`: a slice by UTF-16 offset, where a length of -1 means "to the end".
   case subtext(ParsedTextTransform)
@@ -55,6 +56,7 @@ enum ParsedTextOperation {
     case .merge(let merge): merge.wireOffset
     case .lookupInt(let lookup): lookup.wireOffset
     case .lookup(let lookup): lookup.wireOffset
+    case .dataMapLookup(let lookup): lookup.offset
     case .transform(let transform), .subtext(let transform): transform.wireOffset
     }
   }
@@ -66,6 +68,7 @@ enum ParsedTextOperation {
     case .merge(let merge): merge.outputID
     case .lookupInt(let lookup): lookup.outputID
     case .lookup(let lookup): lookup.outputID
+    case .dataMapLookup(let lookup): lookup.outputID
     case .transform(let transform), .subtext(let transform): transform.outputID
     }
   }
@@ -132,6 +135,7 @@ enum ParsedTextOperation {
     case .merge(let merge): [merge.leftID, merge.rightID]
     case .lookupInt(let lookup): idLists[lookup.listID] ?? []
     case .lookup(let lookup): idLists[lookup.listID] ?? []
+    case .dataMapLookup(let lookup): [lookup.keyTextID]
     case .transform(let transform), .subtext(let transform): [transform.textID]
     }
   }
