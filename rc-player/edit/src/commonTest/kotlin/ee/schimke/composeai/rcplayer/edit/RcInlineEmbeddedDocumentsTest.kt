@@ -476,6 +476,10 @@ class RcInlineEmbeddedDocumentsTest {
     val inlined = parent.inlineEmbeddedDocuments()
 
     assertTrue(inlined.operations.none { it is RcDocLayout })
+    assertEquals(
+      embedding.operations.filterIsInstance<RcBinaryData>(),
+      inlined.operations.filterIsInstance<RcBinaryData>(),
+    )
   }
 
   @Test

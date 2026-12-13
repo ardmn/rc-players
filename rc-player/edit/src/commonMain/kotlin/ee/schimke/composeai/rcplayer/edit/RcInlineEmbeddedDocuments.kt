@@ -59,7 +59,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
-import ee.schimke.composeai.rcplayer.runtime.RcLinkException
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
 
 /**
@@ -75,7 +74,8 @@ import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
  *   bidirectional and host-action mappings require runtime cross-document synchronization and are
  *   left un-inlined);
  * - the child decodes to a balanced layout document (`RootLayout` -> `LayoutContent`) with no
- *   `RootContentBehavior` or `Theme` sections, and embeds no document through a URL it can change.
+ *   `RootContentBehavior` or `Theme` sections. Its own embeddings use fixed URLs in the layout
+ *   stream, where the inliner can remap them.
  *
  * Any `RcDocLayout` that does not meet these conditions is left untouched.
  */
@@ -206,8 +206,11 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
   }
 
   // Inlined children embed only static URLs, so the parent's changing ids cover every URL left.
-  val reachableBlobIds = embeddedBlobsByUrl(rebuilt, mutatedIds)
-  if (null in reachableBlobIds) return copy(operations = rebuilt)
+  val rebuiltDocument = copy(operations = rebuilt)
+  val linkedOperations = rebuiltDocument.linkedMacroOperations() ?: return rebuiltDocument
+  val reachableBlobIds =
+    embeddedBlobsByUrl(rebuilt, mutatedIds, linkedOperations.filterIsInstance<RcDocLayout>())
+  if (null in reachableBlobIds) return rebuiltDocument
   val keptBlobIds = reachableBlobIds.filterNotNull().flatten().toSet()
   val finalOps = rebuilt.filterNot {
     it is RcBinaryData && it.type == RcBinaryData.TYPE_RC_DOC && it.id !in keptBlobIds
@@ -223,10 +226,11 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
 private fun embeddedBlobsByUrl(
   operations: List<RcOperation>,
   changingIds: Set<Int>,
+  embeddings: List<RcDocLayout> = operations.filterIsInstance<RcDocLayout>(),
 ): List<Set<Int>?> {
   val blobIds = operations.inlineDocBlobs().keys
   val texts = operations.filterIsInstance<RcTextData>().associate { it.id to it.text }
-  return operations.filterIsInstance<RcDocLayout>().map { embedding ->
+  return embeddings.map { embedding ->
     val urlId = embedding.urlId
     when {
       urlId in changingIds -> null
@@ -317,8 +321,20 @@ private fun inlineChild(
 
   // A child action, text editor, or nested mapping can change a forward-mapped value in the
   // child. Keep that write isolated instead of aliasing its slot to the parent's variable.
-  val writtenChildIds = writtenVariableIds(child)
+  val linkedChild = child.linkedMacroOperations() ?: return null
+  val writtenChildIds = writtenVariableIds(child, linkedChild)
   if (mappedChildVarIds.keys.any { (it and INLINE_ID_MASK) in writtenChildIds }) return null
+
+  // An embedding created inside a macro body cannot be retargeted in the raw child stream.
+  if (linkedChild !== child.operations) {
+    val rawEmbeddings = child.operations.filterIsInstance<RcDocLayout>().groupBy { it.componentId }
+    if (
+      linkedChild.filterIsInstance<RcDocLayout>().any { embedding ->
+        rawEmbeddings[embedding.componentId].orEmpty().none { it === embedding }
+      }
+    )
+      return null
+  }
 
   // A nested URL the child can change may load any of its blobs, so the child stays embedded.
   val childChangingIds =
@@ -524,7 +540,10 @@ private fun inlineChild(
  * Ids an action, text editor, text producer or nested mapping in [document] can write, macro
  * expansions included. A document the linker refuses cannot play, so its raw operations are enough.
  */
-private fun writtenVariableIds(document: RcDocument): Set<Int> {
+private fun writtenVariableIds(
+  document: RcDocument,
+  linkedOperations: List<RcOperation>? = document.linkedMacroOperations(),
+): Set<Int> {
   val written = mutableSetOf<Int>()
   fun record(op: RcOperation) {
     when (op) {
@@ -552,26 +571,31 @@ private fun writtenVariableIds(document: RcDocument): Set<Int> {
     }
   }
   document.operations.forEach(::record)
-  if (document.operations.any { it is RcMacroDefine }) {
-    // A macro can use a mapped ID through a parameter, which the raw body cannot reveal.
-    val linked =
-      try {
-        RcDocumentLinker.link(document)
-      } catch (_: RcLinkException) {
-        return written
-      }
+  if (linkedOperations !== document.operations) linkedOperations?.forEach(::record)
+  return written
+}
+
+/** The played operations, with macro arguments substituted by the player's linker. */
+private fun RcDocument.linkedMacroOperations(): List<RcOperation>? {
+  if (operations.none { it is RcMacroDefine }) return operations
+  val linked =
+    try {
+      RcDocumentLinker.link(this)
+    } catch (_: IllegalArgumentException) {
+      return null
+    }
+  return buildList {
     fun visit(node: RcLinkedNode) {
       when (node) {
-        is RcLinkedNode.Operation -> record(node.operation)
+        is RcLinkedNode.Operation -> add(node.operation)
         is RcLinkedNode.Container -> {
-          record(node.operation)
+          add(node.operation)
           node.children.forEach(::visit)
         }
       }
     }
     linked.operations.forEach(::visit)
   }
-  return written
 }
 
 private fun isRemappableResourceId(value: Int): Boolean {

@@ -23,6 +23,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcIdMap
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
+import ee.schimke.composeai.rcplayer.protocol.RcMacroCall
+import ee.schimke.composeai.rcplayer.protocol.RcMacroDefine
 import ee.schimke.composeai.rcplayer.protocol.RcMapRcDocVariables
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
@@ -330,6 +332,89 @@ class RcEmbeddedTextInputAdmissionTest {
       }
       onAllNodesWithText(originalText, useUnmergedTree = true).assertCountEquals(2)
     }
+
+  @Test
+  fun inlinerKeepsTheBlobUsedByAPlayedMacro() =
+    runSkikoComposeUiTest(size = viewport, density = Density(1f)) {
+      val macroBlobId = 301
+      val unusedBlobId = 302
+      val macroLabel = "macro label"
+      val macroBytes = RcDocumentCodec.encode(inlinableChild(macroLabel))
+      val original = parent(RcDocumentCodec.encode(inlinableChild()))
+      val withMacro = withMacroEmbedding(original, macroBlobId, macroBytes)
+      val unused = RcBinaryData(unusedBlobId, RcBinaryData.TYPE_RC_DOC, 0, macroBytes)
+      val source = withMacro.copy(operations = listOf(unused) + withMacro.operations)
+      val shown = mutableStateOf(source)
+      setContent {
+        CompositionLocalProvider(LocalRcEmbeddedDocuments provides config) {
+          RcComposePlayer(RcDocumentCodec.encode(shown.value))
+        }
+      }
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(2)
+      onAllNodesWithText(macroLabel, useUnmergedTree = true).assertCountEquals(2)
+
+      val inlined = source.inlineEmbeddedDocuments()
+      assertEquals(emptyList(), inlined.operations.filterIsInstance<RcDocLayout>())
+      runOnIdle { shown.value = inlined }
+
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(2)
+      onAllNodesWithText(macroLabel, useUnmergedTree = true).assertCountEquals(2)
+      assertEquals(
+        listOf(macroBlobId),
+        inlined.operations.filterIsInstance<RcBinaryData>().map { it.id },
+      )
+    }
+
+  @Test
+  fun inlinerKeepsAMacroChildInItsOwnDocument() =
+    runSkikoComposeUiTest(size = viewport, density = Density(1f)) {
+      val macroBlobId = 301
+      val macroLabel = "macro label"
+      val macroBytes = RcDocumentCodec.encode(inlinableChild(macroLabel))
+      val child = withMacroEmbedding(inlinableChild(), macroBlobId, macroBytes)
+      val source = parent(RcDocumentCodec.encode(child))
+      val shown = mutableStateOf(source)
+      val twoEmbeddedLevels = RcEmbeddedDocuments(maxDepth = 2)
+      setContent {
+        CompositionLocalProvider(LocalRcEmbeddedDocuments provides twoEmbeddedLevels) {
+          RcComposePlayer(RcDocumentCodec.encode(shown.value))
+        }
+      }
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(2)
+      onAllNodesWithText(macroLabel, useUnmergedTree = true).assertCountEquals(2)
+
+      val inlined = source.inlineEmbeddedDocuments()
+      runOnIdle { shown.value = inlined }
+
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(2)
+      onAllNodesWithText(macroLabel, useUnmergedTree = true).assertCountEquals(2)
+      assertEquals(source.operations, inlined.operations)
+    }
+
+  private fun withMacroEmbedding(
+    original: RcDocument,
+    macroBlobId: Int,
+    macroBytes: ByteArray,
+  ): RcDocument {
+    val macroId = 303
+    val urlParameterId = 304
+    val macroEmbeddingId = 305
+    val body = RcWireWriter()
+    RcDocumentCodec.encodeOperation(
+      body,
+      RcDocLayout(macroEmbeddingId, noAnimation, urlParameterId),
+    )
+    RcDocumentCodec.encodeOperation(body, end)
+    return original.copy(
+      operations =
+        listOf(
+          RcBinaryData(macroBlobId, RcBinaryData.TYPE_RC_DOC, 0, macroBytes),
+          RcMacroDefine(macroId, listOf(urlParameterId), body.toByteArray()),
+        ) +
+          original.operations.dropLast(2) +
+          listOf(RcMacroCall(macroId, listOf(macroBlobId)), end, end, end),
+    )
+  }
 
   @Test
   fun inlinerKeepsAComputedForwardMappingTarget() =
