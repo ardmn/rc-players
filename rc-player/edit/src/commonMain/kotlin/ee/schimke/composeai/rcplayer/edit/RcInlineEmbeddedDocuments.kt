@@ -71,8 +71,9 @@ import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
  * - its `urlId` statically refers to an inline [RcBinaryData] (`TYPE_RC_DOC`, directly or via a
  *   constant `"rc:embedded/<id>"` text) or a constant URL resolved by [resolver], and `urlId` is
  *   not bound as a named variable or written by an action, a text input or a text operation;
- * - all [RcMapRcDocVariables] targeting it use `MAP_FORWARD` (reverse, bidirectional and
- *   host-action mappings require runtime cross-document synchronization and are left un-inlined);
+ * - all [RcMapRcDocVariables] targeting it use `MAP_FORWARD` with a fixed remote name (reverse,
+ *   bidirectional and host-action mappings require runtime cross-document synchronization and are
+ *   left un-inlined);
  * - the child decodes to a balanced layout document (`RootLayout` -> `LayoutContent`) with no
  *   `RootContentBehavior` or `Theme` sections, and embeds no document through a URL it can change.
  *
@@ -146,8 +147,10 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
     val op = node.operation
     if (op is RcDocLayout) {
       val mappings = mappingsByDoc[op.componentId].orEmpty()
-      val allForward = mappings.all { it.mode == RcMapRcDocVariables.MAP_FORWARD }
-      if (allForward && op.urlId !in mutatedIds) {
+      val staticForwardMappings = mappings.all {
+        it.mode == RcMapRcDocVariables.MAP_FORWARD && it.remoteTarget !in mutatedIds
+      }
+      if (staticForwardMappings && op.urlId !in mutatedIds) {
         val childBytes = resolveStaticChildBytes(op.urlId, binaryDocs, texts, resolver)
         val child = childBytes?.let { runCatching { RcDocumentCodec.decode(it) }.getOrNull() }
         if (child != null && isInlinableLayoutChild(child)) {

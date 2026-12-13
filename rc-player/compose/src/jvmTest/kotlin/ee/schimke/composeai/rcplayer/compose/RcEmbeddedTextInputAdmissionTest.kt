@@ -23,6 +23,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcIdMap
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
+import ee.schimke.composeai.rcplayer.protocol.RcMapRcDocVariables
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -327,6 +329,55 @@ class RcEmbeddedTextInputAdmissionTest {
         check(shown.value.operations.any { it is RcTextInputLayout })
       }
       onAllNodesWithText(originalText, useUnmergedTree = true).assertCountEquals(2)
+    }
+
+  @Test
+  fun inlinerKeepsAComputedForwardMappingTarget() =
+    runSkikoComposeUiTest(size = viewport, density = Density(1f)) {
+      val child = inlinableChild()
+      val textId = child.operations.filterIsInstance<RcTextInputLayout>().single().textId
+      val fieldName = "USER:message"
+      val inputValueId = 301
+      val targetId = 302
+      val prefixId = 303
+      val keyId = 304
+      val forwarded = "forwarded value"
+      val named =
+        child.copy(
+          operations =
+            listOf(RcNamedVariable(textId, RcNamedVariable.STRING_TYPE, fieldName)) +
+              child.operations,
+        )
+      val root = parent(RcDocumentCodec.encode(named))
+      val source =
+        root.copy(
+          operations =
+            listOf(
+              RcTextData(inputValueId, forwarded),
+              RcTextData(targetId, "USER:unrelated"),
+              RcTextData(prefixId, "USER:"),
+              RcTextData(keyId, "message"),
+              RcTextMerge(targetId, prefixId, keyId),
+            ) +
+              root.operations +
+              RcMapRcDocVariables(
+                embeddingId,
+                RcMapRcDocVariables.MAP_FORWARD,
+                inputValueId,
+                targetId,
+              ),
+        )
+      val shown = mutableStateOf(source)
+      setContent {
+        CompositionLocalProvider(LocalRcEmbeddedDocuments provides config) {
+          RcComposePlayer(RcDocumentCodec.encode(shown.value))
+        }
+      }
+      onAllNodesWithText(forwarded, useUnmergedTree = true).assertCountEquals(2)
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(0)
+      runOnIdle { shown.value = source.inlineEmbeddedDocuments() }
+      onAllNodesWithText(forwarded, useUnmergedTree = true).assertCountEquals(2)
+      onAllNodesWithText("initial", useUnmergedTree = true).assertCountEquals(0)
     }
 
   private fun inlinableChild(fieldText: String = "initial"): RcDocument {
