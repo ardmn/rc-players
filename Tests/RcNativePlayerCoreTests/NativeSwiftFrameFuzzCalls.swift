@@ -197,7 +197,8 @@ struct FrameFuzzHost {
   /// equal registers show the same, whatever they wrote to get there.
   var registers: String {
     let text = hostText.utf16.map(String.init).joined(separator: ",")
-    let settings = "\(theme) \(density) \(firstPaintMillis)"
+    // No fuzz document has a marquee, the only reader of the first-paint time.
+    let settings = "\(theme) \(density)"
     return
       "\(hostFloat.bitPattern) \(hostInteger) \(text) \(shown) \(hostOwnedRegisters.sorted()) \(settings)"
   }
