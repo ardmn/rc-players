@@ -564,6 +564,34 @@ fn fractional_flow_fill_wraps_after_its_leading_padding() {
 }
 
 #[test]
+fn a_root_flow_wraps_its_height_unless_it_asks_to_fill() {
+    const GREEN: u32 = 0xff00_ff00;
+    const VIEWPORT: (f32, f32) = (100.0, 120.0);
+    const LINE_HEIGHT: f32 = 18.0;
+    for (fixture, green_start) in [
+        (
+            "flow-nested-root-fill-width-auto-height-bottom",
+            2.0 * LINE_HEIGHT,
+        ),
+        (
+            "flow-nested-root-fill-height-bottom",
+            VIEWPORT.1 - LINE_HEIGHT,
+        ),
+    ] {
+        let runtime = lay_out_at_size(fixture, VIEWPORT);
+        let green = runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.opacity > 0.0 && element.fill == argb_to_color(GREEN));
+        assert_eq!(
+            green.map(|element| element.rect),
+            Some([0.0, green_start, MARK_SIZE, LINE_HEIGHT]),
+            "{fixture}"
+        );
+    }
+}
+
+#[test]
 fn an_intrinsic_flow_uses_the_host_text_metrics() {
     const FIXTURE: &str = "flow-intrinsic-host-font";
     const VIEWPORT: (f32, f32) = (100.0, 120.0);

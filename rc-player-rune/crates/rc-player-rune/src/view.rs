@@ -266,10 +266,18 @@ fn render_node<S: HasRcPlayer>(
     let mut content = match &node.kind {
         RcNodeKind::Root | RcNodeKind::Content => {
             let mut container = el().w_full().h_full();
+            let is_root = matches!(node.kind, RcNodeKind::Root);
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
                     render_node::<S>(layout, child, child_offer, &format!("{path_key}.{i}"))
                 {
+                    // The document root offers its height to a Flow that fills. An auto-height
+                    // Flow keeps the height of its rows instead of stretching on the cross axis.
+                    let c = if is_root && matches!(child.kind, RcNodeKind::Flow { .. }) {
+                        c.self_start()
+                    } else {
+                        c
+                    };
                     container = container.child(c);
                 }
             }
