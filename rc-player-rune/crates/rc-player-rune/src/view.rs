@@ -9,6 +9,10 @@ use rc_player_core::wire::{bitmap_scale, click_type, dim_type, positioning};
 use rune::tok::{Family, TextStyle};
 use rune::{Align, Color, Cx, El, ScrollSpec, SurfaceFit, col, el, row, text};
 
+mod flow;
+
+use flow::{FlowLines, flow_limit, flow_width_hint};
+
 use crate::canvas::render_canvas_commands;
 use crate::state::{RcPlayerState, RcVisibility, argb_to_color, rgba_floats_to_color};
 
@@ -301,23 +305,52 @@ fn render_node<S: HasRcPlayer>(
             h_pos,
             v_pos,
             spaced_by,
-            ..
+            max_items_per_row,
+            max_lines,
         } => {
-            let gap = player.store.resolve_word_finite(*spaced_by).max(0.0) * unit_scale;
-            let mut container = row().flex_wrap().gap(gap);
-            container = apply_row_alignment(container, *h_pos, *v_pos);
-            for (i, child) in node.stack_children().enumerate() {
-                if !child.is_laid_out_in_stack() {
-                    continue;
-                }
-                if let Some(c) =
+            let gap = effective_stack_gap(*h_pos, player.store.resolve_word_finite(*spaced_by))
+                * unit_scale;
+            let children: Vec<_> = node
+                .stack_children()
+                .enumerate()
+                .filter(|(_, child)| child.is_laid_out_in_stack())
+                .filter_map(|(i, child)| {
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
-                {
-                    container =
-                        container.child(grow_by_weight(player, child, c, true, *v_pos, None));
+                        .map(|view| (child, view))
+                })
+                .collect();
+            let max_items = flow_limit(*max_items_per_row);
+            let max_lines = flow_limit(*max_lines);
+            let known_layout = if max_items == 1 {
+                Some((est_w, vec![0.0; children.len()]))
+            } else if max_items < usize::MAX || max_lines < usize::MAX {
+                flow_width_hint(player, node, false).and_then(|width| {
+                    children
+                        .iter()
+                        .map(|(child, _)| flow_width_hint(player, child, true))
+                        .collect::<Option<Vec<_>>>()
+                        .map(|widths| (width, widths))
+                })
+            } else {
+                None
+            };
+            if let Some((max_width, widths)) = known_layout {
+                FlowLines {
+                    max_width,
+                    max_items,
+                    max_lines,
+                    gap,
+                    horizontal: *h_pos,
+                    vertical: *v_pos,
                 }
+                .render(player, children, &widths)
+            } else {
+                // Only Rune knows the intrinsic width of a wrap-sized child.
+                let container = apply_row_alignment(row().flex_wrap().gap(gap), *h_pos, *v_pos);
+                children.into_iter().fold(container, |row, (child, view)| {
+                    row.child(grow_by_weight(player, child, view, true, *v_pos, None))
+                })
             }
-            container
         }
         RcNodeKind::State {
             h_pos,

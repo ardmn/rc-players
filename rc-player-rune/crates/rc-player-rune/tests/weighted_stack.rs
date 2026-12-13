@@ -282,6 +282,77 @@ fn conditional_components_take_no_space_in_flow() {
 }
 
 #[test]
+fn weighted_flow_limits_items_and_shares_remaining_width_per_line() {
+    // AndroidX remote-core 1d133428c1c7: three marks per line in a 300 × 100 Flow.
+    let fixture = "flow-weight-two-lines";
+    let runtime = lay_out_at_size(fixture, (STACK_LENGTH, 2.0 * MARK_SIZE));
+    // Blue and green bracket the 190-point magenta share on line two.
+    for (index, rect) in [
+        (3, [0.0, 50.0, 50.0, 50.0]),
+        (4, [55.0, 50.0, 190.0, 50.0]),
+        (5, [250.0, 50.0, 50.0, 50.0]),
+        (0, [0.0, 0.0, 50.0, 50.0]),
+        (1, [55.0, 0.0, 80.0, 50.0]),
+        (2, [140.0, 0.0, 160.0, 50.0]),
+    ] {
+        assert_eq!(
+            child_rect(&runtime, index),
+            Some(rect),
+            "{fixture} child {index}"
+        );
+    }
+}
+
+#[test]
+fn weighted_flow_space_between_uses_the_distributed_gap() {
+    assert_weighted_flow_spacing("flow-weight-space-between", 50.0, 150.0, 200.0);
+}
+
+#[test]
+fn flow_wraps_by_width_before_applying_the_line_limit() {
+    // AndroidX remote-core 1d133428c1c7 wraps the second child by width, then excludes the
+    // fourth child at the two-line limit even though a third row would fit vertically.
+    let fixture = "flow-width-wrap-two-line-limit";
+    let runtime = lay_out_at_size(fixture, (100.0, 3.0 * MARK_SIZE));
+
+    for (index, rect) in [
+        (0, [0.0, 0.0, 60.0, MARK_SIZE]),
+        (1, [0.0, MARK_SIZE, 60.0, MARK_SIZE]),
+        (2, [60.0, MARK_SIZE, 20.0, MARK_SIZE]),
+    ] {
+        assert_eq!(
+            child_rect(&runtime, index),
+            Some(rect),
+            "{fixture} child {index}"
+        );
+    }
+    assert!(child_rect(&runtime, 3).is_none(), "{fixture} child 3");
+}
+
+#[test]
+fn weighted_flow_start_keeps_the_authored_gap() {
+    assert_weighted_flow_spacing("flow-weight-space-start", 58.0, 126.0, 192.0);
+}
+
+fn assert_weighted_flow_spacing(fixture: &str, yellow_x: f32, yellow_width: f32, blue_x: f32) {
+    // AndroidX remote-core 1d133428c1c7: START reserves three 8-point gaps. With SPACE_BETWEEN
+    // the weighted child absorbs all surplus width and the distributed gaps are zero.
+    let runtime = lay_out(fixture, true);
+    for (index, rect) in [
+        (1, [yellow_x, 0.0, yellow_width, MARK_SIZE]),
+        (2, [blue_x, 0.0, MARK_SIZE, MARK_SIZE]),
+        (0, [0.0, 0.0, MARK_SIZE, MARK_SIZE]),
+        (3, [250.0, 0.0, MARK_SIZE, MARK_SIZE]),
+    ] {
+        assert_eq!(
+            child_rect(&runtime, index),
+            Some(rect),
+            "{fixture} child {index}"
+        );
+    }
+}
+
+#[test]
 fn content_inside_a_condition_does_not_supply_stack_children() {
     for axis in ["row", "column"] {
         let horizontal = axis == "row";
@@ -420,16 +491,20 @@ fn assert_marks(fixture: &str, marks: &[(usize, f32)]) {
 
 /// Lays out an AndroidX-written fixture at its own viewport size.
 fn lay_out(fixture: &str, horizontal: bool) -> Runtime<RcPlayerState> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../renders/rust-weighted-spacer-layout/androidx")
-        .join(format!("{fixture}.rc"));
-    let bytes = std::fs::read(&path).expect("read the AndroidX fixture");
-    let document = decode_document(&bytes).expect("decode the AndroidX fixture");
     let viewport = if horizontal {
         (STACK_LENGTH, MARK_SIZE)
     } else {
         (MARK_SIZE, STACK_LENGTH)
     };
+    lay_out_at_size(fixture, viewport)
+}
+
+fn lay_out_at_size(fixture: &str, viewport: (f32, f32)) -> Runtime<RcPlayerState> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../renders/rust-weighted-spacer-layout/androidx")
+        .join(format!("{fixture}.rc"));
+    let bytes = std::fs::read(&path).expect("read the AndroidX fixture");
+    let document = decode_document(&bytes).expect("decode the AndroidX fixture");
     let env = Env {
         system_dark: false,
         scale: 1.0,
