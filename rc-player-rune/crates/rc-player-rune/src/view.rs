@@ -13,7 +13,7 @@ mod column;
 mod flow;
 
 use flow::{
-    FlowLayout, FlowMeasurement, authored_height, content_space, filled_height, flow_limit,
+    FlowLayout, FlowMeasurement, child_offer_for_flow, content_space, filled_height, flow_limit,
     flow_weight, fractional_flow_width,
 };
 
@@ -375,18 +375,7 @@ fn render_node<S: HasRcPlayer>(
         } => {
             let gap = effective_stack_gap(*h_pos, player.store.resolve_word_finite(*spaced_by))
                 * unit_scale;
-            let available_height = if player.doc.header.uses_fractional_fill()
-                && authored_height(player, node).is_none()
-            {
-                child_offer.available.1.min(layout.viewport_height)
-            } else {
-                child_offer.available.1
-            };
-            let child_offer = LayoutOffer {
-                available: (child_offer.available.0, available_height),
-                placement: WeightPlacement::Flow,
-                ..child_offer
-            };
+            let child_offer = child_offer_for_flow(layout, node, child_offer);
             let children: Vec<_> = node
                 .stack_children()
                 .enumerate()

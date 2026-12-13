@@ -36,6 +36,7 @@ fn a_flow_child_uses_the_viewport_for_parent_max_height() {
     const WIDTH_SHARE: f32 = 63.0;
     const SHORT_VIEWPORT: f32 = 100.0;
     const BLUE_START: f32 = 70.0;
+    const FRAME_RATE: f64 = 60.0;
     const FIXTURE: &str = "flow-weight-half-viewport-height-fill";
 
     let mut runtime = Runtime::new(
@@ -49,7 +50,7 @@ fn a_flow_child_uses_the_viewport_for_parent_max_height() {
         .enumerate()
     {
         runtime.set_viewport((FLOW_OFFER_VIEWPORT.0, viewport_height), 1.0);
-        runtime.frame(frame as f64 / 60.0);
+        runtime.frame(frame as f64 / FRAME_RATE);
 
         let expected_height = (viewport_height / 2.0).min(FLOW_HEIGHT);
         assert_eq!(

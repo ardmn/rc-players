@@ -3,7 +3,10 @@ use rc_player_core::wire::{FloatWord, dim_type, positioning};
 use rune::{El, col, el, memo, row};
 use std::collections::HashMap;
 
-use super::{ViewLayout, apply_col_alignment, apply_row_alignment, weighted_slot};
+use super::{
+    LayoutOffer, ViewLayout, WeightPlacement, apply_col_alignment, apply_row_alignment,
+    weighted_slot,
+};
 use crate::state::RcPlayerState;
 
 pub(super) fn flow_limit(wire_limit: i32) -> usize {
@@ -38,6 +41,25 @@ pub(super) fn flow_child_fills_height(node: &RcNode) -> bool {
         && node
             .stack_children()
             .any(|child| child.is_laid_out_in_stack() && fills_height(child))
+}
+
+pub(super) fn child_offer_for_flow(
+    layout: &ViewLayout<'_>,
+    node: &RcNode,
+    offer: LayoutOffer,
+) -> LayoutOffer {
+    let available_height = if layout.player.doc.header.uses_fractional_fill()
+        && authored_height(layout.player, node).is_none()
+    {
+        offer.available.1.min(layout.viewport_height)
+    } else {
+        offer.available.1
+    };
+    LayoutOffer {
+        available: (offer.available.0, available_height),
+        placement: WeightPlacement::Flow,
+        ..offer
+    }
 }
 
 pub(super) fn filled_height(
