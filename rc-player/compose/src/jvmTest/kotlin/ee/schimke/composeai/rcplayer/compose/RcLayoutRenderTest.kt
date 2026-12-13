@@ -37,6 +37,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcCollapsiblePriorityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcCollapsibleRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcColorExpression
+import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionConstraintsModifier
@@ -50,6 +51,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFlowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHeightInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
@@ -88,6 +90,135 @@ import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
 class RcLayoutRenderTest {
+  @Test fun roundingKeepsTheWeightedMinimumInRows() = checkRoundedWeightedMinimum(horizontal = true)
+
+  @Test
+  fun roundingKeepsTheWeightedMinimumInColumns() = checkRoundedWeightedMinimum(horizontal = false)
+
+  private fun checkRoundedWeightedMinimum(horizontal: Boolean) {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val rowWidth = if (horizontal) 10 else 20
+    val rowHeight = if (horizontal) 20 else 10
+    val red = 0xffff0000.toInt()
+    val green = 0xff00ff00.toInt()
+    val blue = 0xff0000ff.toInt()
+    fun weight(value: Float): RcOperation =
+      if (horizontal) RcWidthModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(value))
+      else RcHeightModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(value))
+    val minimum: RcOperation =
+      if (horizontal) RcWidthInModifier(RcFloatWord.literal(5f), RcFloatWord.literal(-1f))
+      else RcHeightInModifier(RcFloatWord.literal(5f), RcFloatWord.literal(-1f))
+    val crossSize = if (horizontal) height(20f) else width(20f)
+    val layout =
+      if (horizontal) RcRowLayout(3, -1, 1, 4, RcFloatWord.literal(0f))
+      else RcColumnLayout(3, -1, 1, 4, RcFloatWord.literal(0f))
+    val document =
+      RcDocument(
+        RcHeader(
+          RcVersion(1, 0, 0),
+          legacyWidth = rowWidth,
+          legacyHeight = rowHeight,
+          modern = false,
+        ),
+        listOf(
+          RcRootLayout(1),
+          RcLayoutContent(2),
+          layout,
+          width(rowWidth.toFloat()),
+          height(rowHeight.toFloat()),
+          RcLayoutContent(4),
+          RcBoxLayout(5, -1, 1, 4),
+          weight(2f),
+          minimum,
+          crossSize,
+          solidBackground(1f, 0f, 0f),
+          end,
+          RcBoxLayout(6, -1, 1, 4),
+          weight(1f),
+          crossSize,
+          solidBackground(0f, 1f, 0f),
+          end,
+          RcBoxLayout(7, -1, 1, 4),
+          weight(1f),
+          crossSize,
+          solidBackground(0f, 0f, 1f),
+          end,
+          end,
+          end,
+          end,
+          end,
+        ),
+      )
+    val scene =
+      ImageComposeScene(width = rowWidth, height = rowHeight, density = Density(1f)) {
+        RcComposePlayer(document)
+      }
+    try {
+      val bitmap = Bitmap().apply { allocN32Pixels(rowWidth, rowHeight) }
+      check(scene.render().readPixels(bitmap))
+      val colors =
+        (0 until 10).map { main ->
+          if (horizontal) bitmap.getColor(main, 10) else bitmap.getColor(10, main)
+        }
+      assertEquals(5, colors.count { it == red })
+      assertEquals(
+        listOf(2, 3),
+        listOf(colors.count { it == green }, colors.count { it == blue }).sorted(),
+      )
+    } finally {
+      scene.close()
+    }
+  }
+
+  @Test
+  fun rowKeepsItsFixedSpacingWhenTheConstrainedWeightIsGone() {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val red = 0xffff0000.toInt()
+    val document =
+      RcDocument(
+        RcHeader(RcVersion(1, 0, 0), legacyWidth = 120, legacyHeight = 20, modern = false),
+        listOf(
+          RcIntegerConstant(42, 0),
+          RcRootLayout(1),
+          RcLayoutContent(2),
+          RcRowLayout(3, -1, 1, 2, RcFloatWord.literal(10f)),
+          width(100f),
+          height(20f),
+          RcLayoutContent(4),
+          RcBoxLayout(5, -1, 1, 4),
+          width(60f),
+          height(10f),
+          solidBackground(0f, 1f, 0f),
+          end,
+          RcBoxLayout(6, -1, 1, 4),
+          RcWidthModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(1f)),
+          RcWidthInModifier(RcFloatWord.literal(30f), RcFloatWord.literal(-1f)),
+          RcVisibilityModifier(42),
+          end,
+          RcBoxLayout(7, -1, 1, 4),
+          width(40f),
+          height(10f),
+          solidBackground(1f, 0f, 0f),
+          end,
+          end,
+          end,
+          end,
+          end,
+        ),
+      )
+    val scene =
+      ImageComposeScene(width = 120, height = 20, density = Density(1f)) {
+        RcComposePlayer(document)
+      }
+    try {
+      val bitmap = Bitmap().apply { allocN32Pixels(120, 20) }
+      check(scene.render().readPixels(bitmap))
+      assertEquals((70 until 100).toList(), (0 until 120).filter { bitmap.getColor(it, 10) == red })
+    } finally {
+      scene.close()
+    }
+  }
+
   @Test
   fun fillMaxWidthPreservesItsFraction() {
     val red = 0xffff0000.toInt()
@@ -1240,35 +1371,41 @@ class RcLayoutRenderTest {
 
   @Test
   fun collapsibleColumnDistributesWeightedChildrenProportionally() {
+    checkCollapsibleWeights(size = 60, first = 1f, second = 2f, split = 20)
+  }
+
+  @Test
+  fun collapsibleColumnKeepsFloatRoundingAtTheWeightBoundary() {
+    checkCollapsibleWeights(size = 55, first = 3f, second = 8f, split = 15)
+  }
+
+  private fun checkCollapsibleWeights(size: Int, first: Float, second: Float, split: Int) {
     val document =
       RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = 30, legacyHeight = 60, modern = false),
+        RcHeader(RcVersion(1, 0, 0), legacyWidth = 30, legacyHeight = size, modern = false),
         listOf(
           RcRootLayout(1),
           RcLayoutContent(2),
           RcCollapsibleColumnLayout(3, 30, 1, 4, RcFloatWord.literal(0f)),
           width(30f),
-          height(60f),
+          height(size.toFloat()),
           RcLayoutContent(4),
         ) +
-          weightedCollapsibleBox(5, 30f, 1f, 0f, 0f, 1f) +
-          weightedCollapsibleBox(6, 30f, 0f, 0f, 1f, 2f) +
+          weightedCollapsibleBox(5, 30f, 1f, 0f, 0f, first) +
+          weightedCollapsibleBox(6, 30f, 0f, 0f, 1f, second) +
           List(4) { RcNoArg(RcOpcodes.CONTAINER_END) },
       )
     val scene =
-      ImageComposeScene(width = 30, height = 60, density = Density(1f)) {
+      ImageComposeScene(width = 30, height = size, density = Density(1f)) {
         RcComposePlayer(document)
       }
     try {
       val image = scene.render()
-      val bitmap = Bitmap().apply { allocN32Pixels(30, 60) }
+      val bitmap = Bitmap().apply { allocN32Pixels(30, size) }
       check(image.readPixels(bitmap))
 
-      // 60px of main axis split 1:2 — the red child takes 20, the blue one 40.
-      assertEquals(0xffff0000.toInt(), bitmap.getColor(5, 5))
-      assertEquals(0xffff0000.toInt(), bitmap.getColor(5, 19))
-      assertEquals(0xff0000ff.toInt(), bitmap.getColor(5, 20))
-      assertEquals(0xff0000ff.toInt(), bitmap.getColor(5, 55))
+      assertEquals(0xffff0000.toInt(), bitmap.getColor(5, split - 1))
+      assertEquals(0xff0000ff.toInt(), bitmap.getColor(5, split))
     } finally {
       scene.close()
     }

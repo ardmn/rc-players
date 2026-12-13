@@ -123,6 +123,11 @@ name.
 - **Points.** Every length is in points. The document is written in pixels at `displayScale`, which
   the header records as the density at generation. A computed length is scaled by an expression,
   so `progress * 328` stays live.
+- **Negative spacing in a weighted stack.** The wire row and column add a negative gap during
+  placement. AndroidX divides the available length among weights before adding the gaps, so
+  the trailing edge of a weighted row can stop short of its frame. SwiftUI includes those gaps
+  when sizing a flexible spacer. For example, two 20-point views around a spacer in a 100-point
+  row with `spacing: -10` place the last view at 60 points in AndroidX and at 80 points in SwiftUI.
 - **Modifiers are methods, outermost first.** As in SwiftUI, `.padding(16).background(.blue)` paints
   the padding, and modifiers apply to your own views as to built-in ones. A modifier on a view
   whose body is several views applies to each, as SwiftUI's do. They are written as Compose writes

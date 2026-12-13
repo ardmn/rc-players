@@ -51,11 +51,12 @@ jobs:
   # framework links, XCFramework assembly, native Swift tests/fuzz/packaging, the Swift type check,
   # and the Xcode/simulator checks. It is the wider list, so a push to main still skips packaging
   # when nothing it builds from changed. On a pull request `lane` almost always implies `required`:
-  # every `lane` path lies inside a `required` one except eight scripts the `scripts/*` globs catch
+  # every `lane` path lies inside a `required` one except nine scripts the `scripts/*` globs catch
   # that no step of this lane runs — the Apple font, benchmark-interaction and custom-component
-  # checks, and three run elsewhere (`check-apple-player-sources.sh` in this job,
-  # `build-remote-apple-comparison.sh` and `run-swift-tests-isolated.py` in their own workflows). A
-  # change to only those runs `apple-tests` (tests and the ABI gate), and no packaging jobs.
+  # checks, the local `check-swiftui-render-parity.py`, and three run elsewhere
+  # (`check-apple-player-sources.sh` in this job, `build-remote-apple-comparison.sh` and
+  # `run-swift-tests-isolated.py` in their own workflows). A change to only those runs
+  # `apple-tests` (tests and the ABI gate), and no packaging jobs.
   #
   # Keep the list here (rather than a third-party path-filter action) so the exact trust boundary is
   # visible and changes to this workflow always exercise the lane once before changing its own gate.

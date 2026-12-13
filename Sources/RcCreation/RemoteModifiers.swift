@@ -206,6 +206,8 @@ enum RemoteModifierElement: Sendable {
   }
 
   case frame(width: Length?, height: Length?)
+  /// The least a parent may offer on each axis, in points; `nil` leaves that axis open.
+  case minimumSize(width: Double?, height: Double?)
   case padding(RemoteEdgeInsets)
   case background(RemoteColor, RemoteShape)
   case border(RemoteColor, width: Double, cornerRadius: Double)
@@ -215,6 +217,9 @@ enum RemoteModifierElement: Sendable {
   case visibility(RemoteVisibility)
   case visibilityVariable(RemoteVariable<RemoteVisibility>)
   case visibleIf(RemoteBool)
+  /// The condition of the branch a stack member comes from: gone while it does not hold, the
+  /// visibility the view gives itself while it does.
+  case branchCondition(RemoteBool)
   case tap([RemoteAction])
   case accessibilityLabel(RemoteString)
   case accessibilityValue(RemoteString)
@@ -232,7 +237,7 @@ enum RemoteModifierElement: Sendable {
 /// A concrete type rather than `some RemoteView`, so a modified view's type can be inferred
 /// inside a `for` loop in a builder.
 public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrimitive,
-  RemoteContentWrapping
+  RemoteContentWrapping, RemoteStackMemberWrapping
 {
   public typealias Body = Never
 
@@ -241,15 +246,60 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
   let content: Content
   let modifier: RemoteModifierElement
 
+  /// A rounded background draws one box around all of its content; any other modifier is
+  /// written on each view.
+  package func wrapping(_ views: [any RemoteView]) -> [any RemoteStackContent] {
+    guard roundedBackground == nil else {
+      let content = RemoteForEach(views) { view in AnyRemoteView(view) }
+      return [
+        RemoteModifiedContent<RemoteForEach<AnyRemoteView>>(content: content, modifier: modifier)
+      ]
+    }
+
+    return views.map { view in
+      RemoteModifiedContent<AnyRemoteView>(content: AnyRemoteView(view), modifier: modifier)
+    }
+  }
+
+  /// The colour and corner radius of a background drawn in a box behind the content: a rounded
+  /// one with even corners, as a `DrawRoundRect` takes one radius. A spacer has no children to
+  /// clip, and drawing behind would move its stack sizing off it.
+  private var roundedBackground: (color: RemoteColor, cornerRadius: Double)? {
+    guard case .background(let color, .roundedCorners(let a, let b, let c, let d)) = modifier,
+      a == b, b == c, c == d, !isSpacer(content)
+    else { return nil }
+
+    return (color, a)
+  }
+
+  /// Padding makes each edge along `axis` whose inset is not zero standard, as SwiftUI's padding
+  /// does; any other modifier keeps the content's edges.
+  func stackMember(wrapping member: RemoteStackMember, along axis: RemoteAxis)
+    -> RemoteStackMember
+  {
+    var member = member
+    if member.ownVisibility == nil {
+      member.ownVisibility = RemoteComponentVisibility.visibility(of: modifier)
+    }
+    guard case .padding(let insets) = modifier else { return member }
+
+    let isHorizontal = axis == .horizontal
+    let leadingInset = isHorizontal ? insets.leading : insets.top
+    let trailingInset = isHorizontal ? insets.trailing : insets.bottom
+    return RemoteStackMember(
+      content: member.content, isFlexible: member.isFlexible,
+      leading: member.leading.padded(by: leadingInset),
+      trailing: member.trailing.padded(by: trailingInset),
+      visibleIf: member.visibleIf, ownVisibility: member.ownVisibility)
+  }
+
+  var wrapsMembersTogether: Bool { roundedBackground != nil }
+
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     // A rounded background is drawn behind its content, which is a child of the background, so
-    // the background never clips it. A shape with uneven corners still clips, as one radius is
-    // all a `DrawRoundRect` takes.
-    // A spacer has no children to clip, and drawing behind would move its stack sizing off it.
-    if case .background(let color, .roundedCorners(let a, let b, let c, let d)) = modifier,
-      a == b, b == c, c == d, !isSpacer(content)
-    {
-      return try writer.writeRoundedBackground(color, cornerRadius: a, content: content)
+    // the background never clips it. A shape with uneven corners still clips.
+    if let (color, cornerRadius) = roundedBackground {
+      return try writer.writeRoundedBackground(color, cornerRadius: cornerRadius, content: content)
     }
     try writer.withModifier(modifier) { () throws(RemoteEncodingError) in
       try writer.write(content)
@@ -273,12 +323,26 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
 /// A view a stack shares its leftover space with: what ``RemoteView/flexWeight(_:)`` makes. It is
 /// stack content, not a view, so only a stack's builder accepts it.
 public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent, RemotePrimitive,
-  RemoteFlexWeightReporting
+  RemoteContentWrapping, RemoteStackMemberWrapping
 {
-  package var containsFlexWeight: Bool { true }
+  package var wrappedContent: any RemoteStackContent { content }
 
   let content: Content
   let weight: Double
+
+  package func wrapping(_ views: [any RemoteView]) -> [any RemoteStackContent] {
+    views.map { view in
+      RemoteFlexWeightedContent<AnyRemoteView>(content: AnyRemoteView(view), weight: weight)
+    }
+  }
+
+  func stackMember(wrapping member: RemoteStackMember, along axis: RemoteAxis)
+    -> RemoteStackMember
+  {
+    RemoteStackMember(
+      content: member.content, isFlexible: true, leading: member.leading,
+      trailing: member.trailing, visibleIf: member.visibleIf, ownVisibility: member.ownVisibility)
+  }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.withModifier(.flexWeight(weight)) { () throws(RemoteEncodingError) in
@@ -290,6 +354,11 @@ public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent
 extension RemoteView {
   private func modifier(_ element: RemoteModifierElement) -> RemoteModifiedContent<Self> {
     RemoteModifiedContent(content: self, modifier: element)
+  }
+
+  /// The view as a member of a branch shown while `condition` holds.
+  func inBranch(shownIf condition: RemoteBool) -> RemoteModifiedContent<Self> {
+    modifier(.branchCondition(condition))
   }
 
   // MARK: Size

@@ -852,6 +852,10 @@ struct NativeLayoutEngine {
           child.layoutNode.heightValue.isFinite, child.layoutNode.heightValue > 0
         else { return nil }
         return child.layoutNode.heightValue
+      },
+      minimumSizes: items.map { child in
+        let dimension = heightDimension(child.layoutNode)
+        return min(dimension.minimum, dimension.maximum ?? dimension.minimum)
       })
     let heights = zip(items, zip(sizes, weightedHeights)).map { child, values in
       applyDimensions(
@@ -908,6 +912,10 @@ struct NativeLayoutEngine {
           child.layoutNode.widthValue.isFinite, child.layoutNode.widthValue > 0
         else { return nil }
         return child.layoutNode.widthValue
+      },
+      minimumSizes: items.map { child in
+        let dimension = widthDimension(child.layoutNode)
+        return min(dimension.minimum, dimension.maximum ?? dimension.minimum)
       })
     let widths = zip(items, zip(natural, allocatedWidths)).map { child, values in
       applyDimensions(

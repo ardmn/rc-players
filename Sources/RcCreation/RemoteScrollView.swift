@@ -20,7 +20,7 @@ public enum RemoteAxis: Hashable, Sendable {
 /// ```
 ///
 /// The scroll view takes all the space it is offered, as SwiftUI's does. Its children are laid out
-/// along its axis, as a ``RemoteVStack`` or ``RemoteHStack`` with no spacing would lay them out,
+/// along its axis, as a ``RemoteVStack`` or ``RemoteHStack`` with `spacing: 0` would lay them out,
 /// with as much length as they want; the player clips them to the scroll view and scrolls them on
 /// a drag, without the host.
 public struct RemoteScrollView<Content: RemoteStackContent>: RemoteView, RemotePrimitive {

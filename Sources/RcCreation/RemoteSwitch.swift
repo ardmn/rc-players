@@ -77,13 +77,17 @@ extension RemoteAction {
 /// so a state may have several views.
 ///
 /// On the wire this is a `StateLayout` whose index is the state's integer: a `Bool`'s 0 or 1, an
-/// enum case's position, or an `Int` itself.
+/// enum case's position, or an `Int` itself. Directly in a stack, each state's views are instead
+/// members of a linear stack with the default alignment, shown while their state is selected.
+/// In a Z-stack or with a non-default alignment, the views in each state stay together.
 public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
   public typealias Body = Never
 
   let index: RemoteInt
   let alignment: RemoteAlignment
   let states: [Content]
+  /// The condition a `false`/`true` switch selects by, `nil` for any other switch.
+  let condition: RemoteBool?
 
   /// One view for `false` and one for `true`: `if`/`else` over a condition the player evaluates.
   public init(
@@ -93,6 +97,7 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
     index = condition.int
     self.alignment = alignment
     states = [content(false), content(true)]
+    self.condition = condition
   }
 
   public init(
@@ -110,6 +115,7 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
     index = RemoteInt(variable)
     self.alignment = alignment
     states = State.allCases.map(content)
+    condition = nil
   }
 
   /// One view for each integer in `range`: the integer, less the range's start, is the index.
@@ -122,13 +128,59 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
     index = range.lowerBound == 0 ? selection : selection - RemoteInt(range.lowerBound)
     self.alignment = alignment
     states = range.map(content)
+    condition = nil
   }
 
   /// The modifiers go on a box around the `StateLayout`: the CMP player lays a `StateLayout` out
   /// without its padding and size modifiers.
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    guard !states.isEmpty else { return }
     try writer.writeInOuterBox(
       alignment: alignment, content: StateLayoutContent(switch: self))
+  }
+}
+
+/// Plans each state's views with their selected visibility and the parent stack's layout.
+extension RemoteSwitch: RemoteStackMemberPlanning {
+  func stackMembers(
+    along axis: RemoteAxis, in environment: RemoteEnvironmentValues, overlapping: Bool
+  ) -> [RemoteStackMember] {
+    let keepsGroup = overlapping || alignment != .topLeading
+    let members = branchMembers(along: axis, in: environment, overlapping: keepsGroup)
+    guard keepsGroup else { return members }
+
+    // The state positions its views relative to one another inside a box. Plan them only
+    // once, and remove that box from its parent stack when none of the views take space.
+    let participates = anyParticipating(members)
+    guard participates != false else { return [] }
+    let stack = RemotePlannedStack(
+      axis: nil, positioning: (alignment.horizontal.wire, alignment.vertical.wire),
+      spacing: nil, sharesLeftoverRoom: false, members: members)
+    let group = RemoteStackMember(
+      content: stack, members: members, overlap: true, hidesWithMembers: true)
+    return [participates.map { group.shown(if: $0) } ?? group]
+  }
+
+  fileprivate func branchMembers(
+    along axis: RemoteAxis, in environment: RemoteEnvironmentValues, overlapping: Bool
+  ) -> [RemoteStackMember] {
+    if case .constant(let selected) = index.node {
+      guard !states.isEmpty else { return [] }
+
+      let state = states.indices.contains(Int(selected)) ? Int(selected) : 0
+      return stackPlan(states[state], along: axis, in: environment, overlapping: overlapping)
+    }
+    return states.indices.flatMap { state in
+      stackPlan(states[state], along: axis, in: environment, overlapping: overlapping).map {
+        $0.shown(if: isSelected(state))
+      }
+    }
+  }
+
+  /// Whether the player shows `state`: an index outside the states shows the first.
+  private func isSelected(_ state: Int) -> RemoteBool {
+    if let condition { return state == 0 ? !condition : condition }
+    return state == 0 ? index < 1 || index >= RemoteInt(states.count) : index == RemoteInt(state)
   }
 }
 
@@ -140,11 +192,13 @@ private struct StateLayoutContent<Content: RemoteView>: RemoteView, RemotePrimit
 
   func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let alignment = `switch`.alignment
+    let index = `switch`.index
+    let inRange = index >= 0 && index < RemoteInt(`switch`.states.count)
     let layout = StateLayout(
       componentId: writer.newComponentID(), animationId: IdEncoding.noId,
       horizontalPositioning: alignment.horizontal.wire,
       verticalPositioning: alignment.vertical.wire,
-      indexId: try writer.intID(`switch`.index.node))
+      indexId: try writer.intID((index * inRange.int).node))
     try writer.writeLayout(
       .stateLayout(layout), kind: .zStack,
       content: RemoteForEach(`switch`.states) { state in
@@ -177,11 +231,22 @@ public struct RemoteIf<Then: RemoteView, Else: RemoteView>: RemoteView {
     self.otherwise = otherwise()
   }
 
-  public var body: some RemoteView {
+  public var body: some RemoteView { conditionalSwitch }
+
+  private var conditionalSwitch: RemoteSwitch<RemoteConditionalContent<Then, Else>> {
     let view = self
     return RemoteSwitch(condition) { holds in
       if holds { view.then } else { view.otherwise }
     }
+  }
+}
+
+extension RemoteIf: RemoteStackMemberPlanning {
+  // SwiftUI's conditional content places the selected views directly into the surrounding stack.
+  func stackMembers(
+    along axis: RemoteAxis, in environment: RemoteEnvironmentValues, overlapping: Bool
+  ) -> [RemoteStackMember] {
+    conditionalSwitch.branchMembers(along: axis, in: environment, overlapping: overlapping)
   }
 }
 

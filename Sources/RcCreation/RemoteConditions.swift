@@ -23,6 +23,8 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
   indirect enum Node: Hashable, Sendable {
     case constant(Int)
     case variable(name: String, declaration: Declaration)
+    /// An integer the writer has already declared, by id.
+    case declared(Int32)
     /// A float read through its integer view: truncated toward zero, as the players read one.
     case floatView(RemoteFloat.Node)
     case unary(Operator, Node)

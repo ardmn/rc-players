@@ -1612,7 +1612,7 @@ private fun RenderLayoutNodeContent(
       }
     }
   }
-  val body: @Composable (Modifier) -> Unit = { visibleModifier ->
+  val body: @Composable (Modifier) -> Unit = nodeBody@{ visibleModifier ->
     // A collapsible layout that keeps none of its children is GONE itself (AndroidX
     // `computeVisibleChildren`), which only its measure pass can know.
     val collapse =
@@ -1908,6 +1908,22 @@ private fun RenderLayoutNodeContent(
               theme,
               nodeModulateAlphaLayer,
             )
+          if (node.content.children.any { it.hasWeightedMinimum(horizontal = true) }) {
+            RcMeasuredLinearLayout(
+              children = node.content.children,
+              orientation = RcLinearOrientation.Horizontal,
+              collapse = null,
+              mainPositioning = androidXRowMainPosition(node.operation.horizontalPositioning),
+              crossPositioning = androidXVerticalPosition(node.operation.verticalPositioning),
+              spacing = with(density) { spacingDp.roundToPx() },
+              modifier = rowModifier,
+              state = state,
+              textMeasurer = textMeasurer,
+              images = images,
+              theme = theme,
+            )
+            return@nodeBody
+          }
           val alignedRow = rememberRcAlignedRow(node.content.children, state)
           val hasWeightedChildren =
             node.content.children.any { child ->
@@ -1959,7 +1975,7 @@ private fun RenderLayoutNodeContent(
         is RcLayoutNode.Column -> {
           val density = androidx.compose.ui.platform.LocalDensity.current
           val spacing = state.dpTypedDp(state.resolve(node.operation.spacedBy), density)
-          Column(
+          val columnModifier =
             effectiveModifier.applyComponentModifiers(
               node.modifiers,
               state,
@@ -1970,7 +1986,25 @@ private fun RenderLayoutNodeContent(
               images,
               theme,
               nodeModulateAlphaLayer,
-            ),
+            )
+          if (node.content.children.any { it.hasWeightedMinimum(horizontal = false) }) {
+            RcMeasuredLinearLayout(
+              children = node.content.children,
+              orientation = RcLinearOrientation.Vertical,
+              collapse = null,
+              mainPositioning = androidXColumnMainPosition(node.operation.verticalPositioning),
+              crossPositioning = androidXHorizontalPosition(node.operation.horizontalPositioning),
+              spacing = with(density) { spacing.roundToPx() },
+              modifier = columnModifier,
+              state = state,
+              textMeasurer = textMeasurer,
+              images = images,
+              theme = theme,
+            )
+            return@nodeBody
+          }
+          Column(
+            columnModifier,
             verticalArrangement =
               RcVerticalArrangement(
                 androidXColumnMainPosition(node.operation.verticalPositioning),
@@ -2139,9 +2173,9 @@ private fun RenderLayoutNodeContent(
           }
         }
         is RcLayoutNode.CollapsibleRow -> {
-          RcCollapsibleLayout(
+          RcMeasuredLinearLayout(
             children = node.content.children,
-            orientation = RcCollapseOrientation.Horizontal,
+            orientation = RcLinearOrientation.Horizontal,
             collapse = requireNotNull(collapse),
             mainPositioning = androidXRowMainPosition(node.operation.horizontalPositioning),
             crossPositioning = androidXVerticalPosition(node.operation.verticalPositioning),
@@ -2168,9 +2202,9 @@ private fun RenderLayoutNodeContent(
           )
         }
         is RcLayoutNode.CollapsibleColumn -> {
-          RcCollapsibleLayout(
+          RcMeasuredLinearLayout(
             children = node.content.children,
-            orientation = RcCollapseOrientation.Vertical,
+            orientation = RcLinearOrientation.Vertical,
             collapse = requireNotNull(collapse),
             mainPositioning = androidXColumnMainPosition(node.operation.verticalPositioning),
             crossPositioning = androidXHorizontalPosition(node.operation.horizontalPositioning),
@@ -2901,16 +2935,52 @@ internal fun alignByCrossPositions(
   }
 }
 
-private enum class RcCollapseOrientation {
+/** A weighted minimum needs to participate in the parent's size distribution. */
+private fun RcLayoutNode.hasWeightedMinimum(horizontal: Boolean): Boolean {
+  val type = if (horizontal) modifiers.width?.type else modifiers.height?.type
+  return type == RcDimensionType.WEIGHT &&
+    modifiers.dimensionConstraints.any {
+      val minimum =
+        when {
+          horizontal && it is RcWidthInModifier -> it.minimum
+          !horizontal && it is RcHeightInModifier -> it.minimum
+          else -> null
+        }
+      minimum != null && (minimum.referencedId != null || minimum.value > 0)
+    }
+}
+
+private fun RcLayoutNode.weightedMinimum(
+  horizontal: Boolean,
+  state: RcPlayerState,
+  density: Density,
+): Int {
+  val minimum =
+    modifiers.dimensionConstraints.maxOfOrNull { modifier ->
+      val range =
+        when {
+          horizontal && modifier is RcWidthInModifier -> modifier.minimum to modifier.maximum
+          !horizontal && modifier is RcHeightInModifier -> modifier.minimum to modifier.maximum
+          else -> return@maxOfOrNull 0f
+        }
+      val limit = state.resolve(range.second)
+      val requested = state.resolve(range.first)
+      if (limit < 0) requested else minOf(requested, limit)
+    } ?: 0f
+  if (!(minimum > 0f)) return 0
+  return with(density) { state.dimensionConstraintDp(minimum, density).dp.roundToPx() }
+}
+
+private enum class RcLinearOrientation {
   Horizontal,
   Vertical,
 }
 
 @Composable
-private fun RcCollapsibleLayout(
+private fun RcMeasuredLinearLayout(
   children: List<RcLayoutNode>,
-  orientation: RcCollapseOrientation,
-  collapse: RcCollapse,
+  orientation: RcLinearOrientation,
+  collapse: RcCollapse?,
   mainPositioning: Int,
   crossPositioning: Int,
   spacing: Int,
@@ -2922,32 +2992,67 @@ private fun RcCollapsibleLayout(
 ) {
   // One gate per child, which this layout's measure opens or shuts: a child it drops stays
   // composed (and measured) but is not placed.
-  val parentGate = LocalRcPlacementGate.current
   val gates =
-    remember(children.size, parentGate) { List(children.size) { RcPlacementGate(parentGate) } }
+    if (collapse == null) emptyList()
+    else {
+      val parentGate = LocalRcPlacementGate.current
+      remember(children.size, parentGate) { List(children.size) { RcPlacementGate(parentGate) } }
+    }
   Layout(
     content = {
       children.forEachIndexed { index, child ->
-        CompositionLocalProvider(LocalRcPlacementGate provides gates[index]) {
-          // Keep one measurable per wire child even when its visibility modifier resolves to gone.
-          RcLayoutChild(child, state, textMeasurer, images, theme)
+        if (collapse == null) {
+          // Keep the child as a direct node, preserving its modifiers and visibility transition.
+          RenderLayoutNode(
+            child,
+            modifier = Modifier.layoutId(index),
+            state = state,
+            textMeasurer = textMeasurer,
+            images = images,
+            theme = theme,
+          )
+        } else {
+          CompositionLocalProvider(LocalRcPlacementGate provides gates[index]) {
+            // A collapsible child stays composed (and measured) even when dropped.
+            RcLayoutChild(child, state, textMeasurer, images, theme)
+          }
         }
       }
     },
     modifier = modifier,
   ) { measurables, constraints ->
     val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-    val weights = children.map { child ->
-      val weightWord =
-        if (orientation == RcCollapseOrientation.Horizontal) {
-          child.modifiers.width?.takeIf { it.type == RcDimensionType.WEIGHT }?.value
-        } else {
-          child.modifiers.height?.takeIf { it.type == RcDimensionType.WEIGHT }?.value
+    val horizontal = orientation == RcLinearOrientation.Horizontal
+    val maximumMain = if (horizontal) constraints.maxWidth else constraints.maxHeight
+    val minimumMain = if (horizontal) constraints.minWidth else constraints.minHeight
+    val measuredChildren =
+      if (collapse != null) children
+      else
+        measurables.map { measurable ->
+          (measurable.layoutId as? Int)?.let(children::getOrNull)
         }
-      // A weight that does not resolve to a number leaves the child unweighted (0 here), as in
-      // a row or column; see [rcChildWeight].
-      weightWord?.let { state.resolve(it).finiteOr(0f).coerceAtLeast(0f) } ?: 0f
+    fun mainConstraints(minimum: Int, maximum: Int): Constraints =
+      if (horizontal) childConstraints.copy(minWidth = minimum, maxWidth = maximum)
+      else childConstraints.copy(minHeight = minimum, maxHeight = maximum)
+    val weights = measuredChildren.map { child ->
+      val width = child?.modifiers?.width
+      val height = child?.modifiers?.height
+      if (collapse == null) {
+        val weight =
+          if (horizontal) rcChildWeight(width?.type, width?.value, state)
+          else rcChildWeight(height?.type, height?.value, state)
+        // RowScope/ColumnScope.weight clamp infinity to the largest finite weight.
+        (weight ?: 0f).coerceAtMost(Float.MAX_VALUE)
+      } else {
+        val weightWord =
+          if (horizontal) width?.takeIf { it.type == RcDimensionType.WEIGHT }?.value
+          else height?.takeIf { it.type == RcDimensionType.WEIGHT }?.value
+        weightWord?.let { state.resolve(it).finiteOr(0f).coerceAtLeast(0f) } ?: 0f
+      }
     }
+    // The ordinary Row adds its gaps during placement when a measured child has weight.
+    val measurementSpacing =
+      if (collapse == null && horizontal && weights.any { it > 0f }) 0 else spacing
     // AndroidX measures an unweighted child before the fit test and leaves a weighted one
     // unmeasured — zero on the main axis — until the leftover space is distributed, so a weight
     // can never push an unweighted sibling out of the container.
@@ -2957,99 +3062,130 @@ private fun RcCollapsibleLayout(
     // container instead clamps an oversized child to exactly the space available, so it always
     // "fits": a 100 px child in a 60 px row was kept and drawn squeezed to 60 rather than dropped.
     // A kept child fits by construction, so its unbounded measurement is also its final one.
-    val fitConstraints =
-      if (orientation == RcCollapseOrientation.Horizontal) {
-        childConstraints.copy(maxWidth = Constraints.Infinity)
-      } else {
-        childConstraints.copy(maxHeight = Constraints.Infinity)
-      }
     val placeables = arrayOfNulls<Placeable>(measurables.size)
+    var availableForFixed = maximumMain
     measurables.forEachIndexed { index, measurable ->
-      if (weights[index] <= 0f) placeables[index] = measurable.measure(fitConstraints)
+      if (weights[index] > 0f) return@forEachIndexed
+      val forFit = if (collapse != null) Constraints.Infinity else availableForFixed
+      val placeable = measurable.measure(mainConstraints(0, forFit))
+      placeables[index] = placeable
+      if (collapse == null && maximumMain != Constraints.Infinity) {
+        val size = if (horizontal) placeable.width else placeable.height
+        availableForFixed = (availableForFixed - size - measurementSpacing).coerceAtLeast(0)
+      }
     }
     val mainSizes = placeables.map {
       when {
         it == null -> 0
-        orientation == RcCollapseOrientation.Horizontal -> it.width
+        orientation == RcLinearOrientation.Horizontal -> it.width
         else -> it.height
       }
     }
-    val priorities = children.map { child ->
-      val priority = child.modifiers.collapsiblePriority
-      val expectedOrientation =
-        if (orientation == RcCollapseOrientation.Horizontal) {
-          RcCollapsiblePriorityModifier.HORIZONTAL
-        } else {
-          RcCollapsiblePriorityModifier.VERTICAL
+    val retained =
+      if (collapse == null) {
+        BooleanArray(measurables.size) { true }
+      } else {
+        val priorities = children.map { child ->
+          val priority = child.modifiers.collapsiblePriority
+          val expectedOrientation =
+            if (horizontal) RcCollapsiblePriorityModifier.HORIZONTAL
+            else RcCollapsiblePriorityModifier.VERTICAL
+          if (priority?.orientation == expectedOrientation) state.resolve(priority.priority)
+          else Float.MAX_VALUE
         }
-      if (priority?.orientation == expectedOrientation) state.resolve(priority.priority)
-      else Float.MAX_VALUE
-    }
-    val maximumMain =
-      if (orientation == RcCollapseOrientation.Horizontal) constraints.maxWidth
-      else constraints.maxHeight
-    val retained = selectCollapsibleChildren(mainSizes, priorities, maximumMain)
-    gates.forEachIndexed { index, gate -> gate.dropped = !retained[index] }
+        selectCollapsibleChildren(mainSizes, priorities, maximumMain)
+      }
     val retainedIndices = retained.indices.filter { retained[it] }
-    // A GONE child measures zero on the main axis, so it always "fits" and is always retained; it
-    // still shows nothing. The container collapses when nothing it kept is visible.
-    collapse.collapsed = retainedIndices.none { index ->
-      val visibility = children[index].modifiers.visibility
-      visibility == null || androidXVisibility(state.integer(visibility.visibilityId) ?: 0) != 0
+    if (collapse != null) {
+      gates.forEachIndexed { index, gate -> gate.dropped = !retained[index] }
+      collapse.collapsed = retainedIndices.none { index ->
+        val visibility = children[index].modifiers.visibility
+        visibility == null || androidXVisibility(state.integer(visibility.visibilityId) ?: 0) != 0
+      }
     }
     // Distribute the main-axis space the retained unweighted children left, in proportion to each
     // retained weighted child's weight, and measure those children at their share.
-    val totalWeight =
-      retainedIndices.fold(0f) { total, index ->
-        if (weights[index] > 0f) total + weights[index] else total
-      }
-    if (totalWeight > 0f) {
-      // The gaps are laid out between the retained children, so they come out of the space the
-      // weights divide — the vendored reference charges `neededSpacing` into `usedUnweighted` the
-      // same way. Without this the shares fill the whole axis, the container constrains the result,
-      // and the last child is clipped by exactly the total gap.
-      val gaps = spacing * (retainedIndices.size - 1).coerceAtLeast(0)
+    val collapsibleWeight = retainedIndices.fold(0f) { total, index -> total + weights[index] }
+    var totalWeight =
+      if (collapse == null) retainedIndices.sumOf { weights[it].toDouble() }
+      else collapsibleWeight.toDouble()
+    if (totalWeight > 0) {
+      val gaps = measurementSpacing * (retainedIndices.size - 1).coerceAtLeast(0)
       val usedUnweighted =
         retainedIndices.fold(gaps) { used, index ->
           if (weights[index] <= 0f) used + mainSizes[index] else used
         }
-      val remaining = (maximumMain - usedUnweighted).coerceAtLeast(0)
-      retainedIndices.forEach { index ->
-        if (weights[index] <= 0f) return@forEach
-        val share = (remaining * (weights[index] / totalWeight)).toInt().coerceAtLeast(0)
-        placeables[index] =
-          measurables[index].measure(
-            if (orientation == RcCollapseOrientation.Horizontal) {
-              childConstraints.copy(minWidth = share, maxWidth = share)
-            } else {
-              childConstraints.copy(minHeight = share, maxHeight = share)
-            },
-          )
+      val proposedMain =
+        if (collapse == null && maximumMain == Constraints.Infinity) minimumMain else maximumMain
+      var remaining = (proposedMain - usedUnweighted).coerceAtLeast(0)
+      val weighted = retainedIndices.filter { weights[it] > 0f }
+      val minima =
+        if (collapse == null) {
+          weighted
+            .mapNotNull { index ->
+              val minimum = measuredChildren[index]?.weightedMinimum(horizontal, state, this) ?: 0
+              if (minimum > 0) index to minimum else null
+            }
+            .toMap()
+        } else emptyMap()
+      val allocations = mutableMapOf<Int, Int>()
+      for ((index, minimum) in
+        minima.entries.sortedByDescending { it.value.toDouble() / weights[it.key] }) {
+        if (totalWeight <= 0 || minimum <= remaining * (weights[index] / totalWeight)) break
+        allocations[index] = minimum
+        remaining = (remaining - minimum).coerceAtLeast(0)
+        totalWeight -= weights[index]
+      }
+      val shares = weighted.map { index ->
+        when {
+          totalWeight <= 0 -> 0
+          collapse != null -> (remaining * (weights[index] / collapsibleWeight)).toInt()
+          else -> (remaining * (weights[index] / totalWeight)).toFloat().roundHalfUpToInt()
+        }
+      }
+      // Like Compose Row/Column, assign rounding error to the first remaining weighted items.
+      var remainder =
+        if (collapse == null)
+          remaining -
+            shares.indices.sumOf { position ->
+              if (weighted[position] in allocations) 0 else shares[position]
+            }
+        else 0
+      weighted.forEachIndexed { position, index ->
+        val share =
+          allocations[index]
+            ?: run {
+              val adjustment = remainder.coerceIn(-1, 1)
+              val rounded = (shares[position] + adjustment).coerceAtLeast(minima[index] ?: 0)
+              remainder -= rounded - shares[position]
+              rounded
+            }
+        placeables[index] = measurables[index].measure(mainConstraints(share, share))
       }
     }
     val retainedMainSizes =
       retainedIndices
         .map { index ->
           val placeable = requireNotNull(placeables[index])
-          if (orientation == RcCollapseOrientation.Horizontal) placeable.width else placeable.height
+          if (orientation == RcLinearOrientation.Horizontal) placeable.width else placeable.height
         }
         .toIntArray()
     val retainedCrossSize =
       retainedIndices.maxOfOrNull { index ->
         val placeable = requireNotNull(placeables[index])
-        if (orientation == RcCollapseOrientation.Horizontal) placeable.height else placeable.width
+        if (orientation == RcLinearOrientation.Horizontal) placeable.height else placeable.width
       } ?: 0
     val naturalMain =
       retainedMainSizes.sum() + spacing * (retainedMainSizes.size - 1).coerceAtLeast(0)
     val width =
       constraints.constrainWidth(
-        if (orientation == RcCollapseOrientation.Horizontal) naturalMain else retainedCrossSize,
+        if (orientation == RcLinearOrientation.Horizontal) naturalMain else retainedCrossSize,
       )
     val height =
       constraints.constrainHeight(
-        if (orientation == RcCollapseOrientation.Horizontal) retainedCrossSize else naturalMain,
+        if (orientation == RcLinearOrientation.Horizontal) retainedCrossSize else naturalMain,
       )
-    val mainAvailable = if (orientation == RcCollapseOrientation.Horizontal) width else height
+    val mainAvailable = if (orientation == RcLinearOrientation.Horizontal) width else height
     val mainPositions =
       arrangeLinear(
         mainAvailable,
@@ -3057,16 +3193,16 @@ private fun RcCollapsibleLayout(
         mainPositioning,
         spacing,
         reverse =
-          orientation == RcCollapseOrientation.Horizontal && layoutDirection == LayoutDirection.Rtl,
+          orientation == RcLinearOrientation.Horizontal && layoutDirection == LayoutDirection.Rtl,
       )
     val alignedCrossPositions =
       if (
-        orientation == RcCollapseOrientation.Horizontal &&
-          retainedIndices.any { children[it].modifiers.alignBy != null }
+        orientation == RcLinearOrientation.Horizontal &&
+          retainedIndices.any { measuredChildren[it]?.modifiers?.alignBy != null }
       ) {
         val retainedAnchors = retainedIndices.map { index ->
           resolveAlignByAnchor(
-            children[index].modifiers.alignBy,
+            measuredChildren[index]?.modifiers?.alignBy,
             requireNotNull(placeables[index]),
             state,
           )
@@ -3078,9 +3214,9 @@ private fun RcCollapsibleLayout(
     layout(width, height) {
       retainedIndices.forEachIndexed { retainedIndex, childIndex ->
         val placeable = requireNotNull(placeables[childIndex])
-        val crossAvailable = if (orientation == RcCollapseOrientation.Horizontal) height else width
+        val crossAvailable = if (orientation == RcLinearOrientation.Horizontal) height else width
         val crossSize =
-          if (orientation == RcCollapseOrientation.Horizontal) placeable.height else placeable.width
+          if (orientation == RcLinearOrientation.Horizontal) placeable.height else placeable.width
         val crossPosition =
           alignedCrossPositions?.get(retainedIndex)
             ?: arrangeLinear(
@@ -3089,10 +3225,10 @@ private fun RcCollapsibleLayout(
               crossPositioning,
               spacing = 0,
               reverse =
-                orientation == RcCollapseOrientation.Vertical &&
+                orientation == RcLinearOrientation.Vertical &&
                   layoutDirection == LayoutDirection.Rtl,
             )[0]
-        if (orientation == RcCollapseOrientation.Horizontal) {
+        if (orientation == RcLinearOrientation.Horizontal) {
           placeable.place(mainPositions[retainedIndex], crossPosition)
         } else {
           placeable.place(crossPosition, mainPositions[retainedIndex])
@@ -9788,6 +9924,14 @@ private fun rcFlattensDecided(
     return false
   }
   val children = container.flatContainerChildren() ?: return true
+  // Weighted minima need the same measured allocation as the component layout.
+  when (container) {
+    is RcLayoutNode.Row ->
+      if (children.any { it.hasWeightedMinimum(horizontal = true) }) return false
+    is RcLayoutNode.Column ->
+      if (children.any { it.hasWeightedMinimum(horizontal = false) }) return false
+    else -> Unit
+  }
   // A clickable merges the semantics of what it holds, and a composed child is no descendant of its
   // tap target: one holding a composed child stays a component, whose clickable merges its texts.
   //

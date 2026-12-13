@@ -50,3 +50,25 @@ and nothing else that moves, which is what the same test's idle check needs.
 every coordinate of the gauge from them. A player that draws the canvas content without publishing
 its geometry draws the ring and needle at zero radius and every label at the origin, which is what
 `RcCanvasContentGeometryRenderTest` catches.
+
+## Swift Spacer minimum
+
+`SwiftSpacer-100x20.rc` is encoded by `RemoteDocument(width: 100, height: 20)`
+with this content. `SwiftSpacer-20x100.rc` transposes the axes with
+`RemoteVStack`, a green frame of width 10, and an outer frame of 20 × 100.
+
+```swift
+RemoteHStack(spacing: 0) {
+  RemoteSpacer(minLength: 60)
+  RemoteColor.fixed(.hex(0x00FF00)).frame(height: 10).flexWeight(1)
+  RemoteColor.fixed(.hex(0xFF0000)).frame(width: 10, height: 10)
+}.frame(width: 100, height: 20)
+```
+
+The 60-point spacer leaves 30 points for the green weighted sibling and
+10 for the red fixed sibling. The rendered color spans on each axis match the
+corresponding SwiftUI stack.
+
+The corresponding `SwiftSpacer-100x20@2x.rc` and `SwiftSpacer-20x100@2x.rc` use
+`displayScale: 2`. Both versions declare pixel density behavior so each minimum
+is applied once at its baked pixel size.

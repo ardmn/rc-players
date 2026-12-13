@@ -47,7 +47,6 @@ import Testing
       }
     }
     let session = try open(document)
-    #expect(try stateNode(session).stateIndex == Tab.week.ordinal)
     #expect(try shownTexts(session) == ["Week"])
     #expect(session.setInteger(Tab.day.ordinal, for: tab.name))
     #expect(try shownTexts(session) == ["Day"])
@@ -58,6 +57,40 @@ import Testing
     let button = try #require(find(try session.snapshot().root))
     _ = try session.click(componentID: button.componentID, timeSeconds: 0)
     #expect(try shownTexts(session) == ["Month"])
+  }
+
+  @Test func invalidHighSelectionUsesSameFallbackAtRootAndInStack() throws {
+    let selected = RemoteVariable("selected", default: 2)
+    let view = RemoteSwitch(RemoteInt(selected), in: 1..<4) { i in
+      RemoteText("State \(i)")
+    }
+    let root = try open(RemoteDocument(width: 100, height: 100) { view })
+    let stacked = try open(
+      RemoteDocument(width: 100, height: 100) {
+        RemoteVStack { view }
+      })
+    #expect(try shownTexts(root) == ["State 2"])
+    #expect(try shownTexts(stacked) == ["State 2"])
+    #expect(root.setInteger(99, for: selected.name))
+    #expect(stacked.setInteger(99, for: selected.name))
+    let rootTexts = try shownTexts(root)
+    let stackedTexts = try shownTexts(stacked)
+    #expect(rootTexts == ["State 1"])
+    #expect(stackedTexts == ["State 1"])
+  }
+
+  @Test func anEmptyRangeDoesNotWriteAnUnplayableStateLayout() throws {
+    let empty = RemoteSwitch(RemoteInt(0), in: 0..<0) { _ in RemoteText("Unused") }
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteZStack {
+        empty
+        RemoteText("Sibling")
+      }
+    }
+
+    let wire = try WireDocument.load(from: document.encode())
+    #expect(wire.operations.allSatisfy { $0.opCode != .stateLayout })
+    #expect(try shownTexts(open(document)) == ["Sibling"])
   }
 
   @Test func ifElseOverABool() throws {
