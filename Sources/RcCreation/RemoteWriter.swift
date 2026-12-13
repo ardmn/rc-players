@@ -249,7 +249,8 @@ package final class RemoteWriter {
     case .canvasPixels(let axis): return .declared(try axisID(axis))
     case .canvasSize(let axis):
       return .binary(.divide, .declared(try axisID(axis)), .constant(displayScale))
-    case .constant, .variable, .system, .declared, .scroll, .stateSlot, .stateOutsideView: return node
+    case .constant, .variable, .system, .declared, .scroll, .stateSlot, .stateOutsideView:
+      return node
     case .integerView(let integer): return .integerView(try resolvingCanvasSize(integer))
     case .unary(let operation, let operand):
       return .unary(operation, try resolvingCanvasSize(operand))
@@ -1166,6 +1167,7 @@ package final class RemoteWriter {
       let resolved = try actions.map { action throws(RemoteEncodingError) in
         try self.operation(action)
       }
+      try RemoteAction.validateTap(actions)
       emit(.clickModifier(ClickModifier()))
       for operation in resolved { emit(operation) }
       emit(.containerEnd(ContainerEnd()))

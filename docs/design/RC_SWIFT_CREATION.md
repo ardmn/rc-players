@@ -169,6 +169,10 @@ name.
   limitation: SwiftUI resets a removed branch's state, but a slot under a `RemoteSwitch` state
   keeps its value when the player leaves that state and comes back. A `RemoteButtonStyle` cannot
   hold state yet.
+- **Computed text in a tap.** A text setter can copy a text slot that an earlier action in the
+  same list wrote. AndroidX resolves text expressions between frames, so the writer refuses a
+  computed text setter that depends on a value written earlier in that action list. Update the
+  value in a separate tap, or pass the expression directly to `RemoteText` to display it.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `RemoteBinding`s only, so an
   expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only

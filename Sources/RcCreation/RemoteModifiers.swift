@@ -169,6 +169,55 @@ public struct RemoteAction: Hashable, Sendable {
   }
 }
 
+extension RemoteAction {
+  /// AndroidX copies the last computed text. A direct copy reads a written slot immediately,
+  /// while text expressions are resolved outside the action list.
+  static func validateTap(_ actions: [RemoteAction]) throws(RemoteEncodingError) {
+    var written: Set<TapOperand> = []
+    for action in actions {
+      switch action.kind {
+      case .setIntTo(let target, _): written.insert(.integer(target))
+      case .setFloatTo(let target, _): written.insert(.float(target))
+      case .setString(let target, let newText):
+        var inputs = written.isEmpty ? [] : TapOperand.text(newText.node).inputs
+        while let input = inputs.popLast() {
+          let dependencies = input.inputs
+          if dependencies.isEmpty, written.contains(input) {
+            throw .unsupportedContent(
+              "A text setter reads a value written earlier in the same tap. "
+                + "Update the value in a separate tap or display the computed text directly.")
+          }
+          inputs.append(contentsOf: dependencies)
+        }
+        written.insert(.text(target))
+      case .host, .hostNamed: break
+      }
+    }
+  }
+
+  /// The operands of a text expression, including both numeric views of a slot.
+  private enum TapOperand: Hashable {
+    case text(RemoteString.Node)
+    case integer(RemoteInt.Node)
+    case float(RemoteFloat.Node)
+
+    var inputs: [Self] {
+      switch self {
+      case .text(.number(let number, _, _, _)): [.float(number)]
+      case .text(.concatenation(let lhs, let rhs)): [.text(lhs), .text(rhs)]
+      case .text(.lookup(let index, let choices)): [.integer(index)] + choices.map(Self.text)
+      case .integer(.floatView(let operand)): [.float(operand)]
+      case .integer(.unary(_, let operand)): [.integer(operand)]
+      case .integer(.binary(_, let lhs, let rhs)): [.integer(lhs), .integer(rhs)]
+      case .float(.integerView(let operand)): [.integer(operand)]
+      case .float(.unary(_, let operand)): [.float(operand)]
+      case .float(.binary(_, let lhs, let rhs)): [.float(lhs), .float(rhs)]
+      default: []
+      }
+    }
+  }
+}
+
 /// A view's accessibility role, as `CoreSemantics` records it.
 public enum RemoteAccessibilityRole: Hashable, Sendable {
   case button, checkbox, toggle, radioButton, tab, image, popUpButton, picker, carousel

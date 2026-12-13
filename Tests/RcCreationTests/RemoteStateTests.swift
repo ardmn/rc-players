@@ -131,7 +131,7 @@ import Testing
   @Test func setWritesATypedStringToATextVariable() throws {
     let status = RemoteVariable("status", default: "Idle")
     let running: String = "Running"
-    let session = try open(Self.textSetterDocument(status, action: .set(status, to: running)))
+    let session = try open(Self.textSetterDocument(status, actions: [.set(status, to: running)]))
 
     try tapSetter(in: session)
 
@@ -143,11 +143,63 @@ import Testing
     let status = RemoteVariable("status", default: "Idle")
     let count = RemoteVariable("count", default: 3)
     let session = try open(
-      Self.textSetterDocument(status, action: .set(status, to: "Count \(count)")))
+      Self.textSetterDocument(status, actions: [.set(status, to: "Count \(count)")]))
 
     try tapSetter(in: session)
 
     #expect(try setterText(in: session) == "Count 3")
+  }
+
+  @Test func computedTextCannotReadAnEarlierWriteInTheSameTap() {
+    let status = RemoteVariable("status", default: "Idle")
+    let count = RemoteVariable("count", default: 3)
+    let selected = RemoteVariable("selected", default: false)
+    let level = RemoteVariable("level", default: 0.5)
+    let source = RemoteVariable("source", default: "before")
+    let cases: [(RemoteAction, RemoteString)] = [
+      (.set(count, to: 7), "Count \(RemoteInt(count) + 1)"),
+      (.toggle(selected), RemoteBool(selected).select(ifTrue: "On", ifFalse: "Off")),
+      (.set(level, to: 1.5), "\(RemoteInt(truncating: RemoteFloat(level)))"),
+      (.set(source, to: "after"), "Value \(source)"),
+    ]
+    let expected = RemoteEncodingError.unsupportedContent(
+      "A text setter reads a value written earlier in the same tap. "
+        + "Update the value in a separate tap or display the computed text directly.")
+    for (write, text) in cases {
+      let document = Self.textSetterDocument(status, actions: [write, .set(status, to: text)])
+      #expect(throws: expected) { _ = try document.encode() }
+    }
+  }
+
+  @Test func computedTextCannotReadAnEarlierStateBindingWriteInTheSameTap() {
+    struct Setter: RemoteView {
+      @RemoteState var count = 3
+      @RemoteState var text = "Idle"
+
+      var body: some RemoteView {
+        RemoteText(text).onTapGesture(.set($count, to: 7), .set($text, to: "Count \(count)"))
+      }
+    }
+    let document = RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
+      Setter()
+    }
+    #expect(throws: RemoteEncodingError.self) { _ = try document.encode() }
+  }
+
+  @Test func orderedTextSettersCanCopySlotsAndReadUnchangedInputs() throws {
+    let status = RemoteVariable("status", default: "Idle")
+    let source = RemoteVariable("source", default: "before")
+    let count = RemoteVariable("count", default: 3)
+    let cases: [([RemoteAction], String)] = [
+      ([.set(source, to: "after"), .set(status, to: RemoteString(source))], "after"),
+      ([.set(count, to: 7), .set(status, to: "Value \(source)")], "Value before"),
+      ([.set(status, to: "Count \(count)"), .set(count, to: 7)], "Count 3"),
+    ]
+    for (actions, expected) in cases {
+      let session = try open(Self.textSetterDocument(status, actions: actions))
+      try tapSetter(in: session)
+      #expect(try setterText(in: session) == expected)
+    }
   }
 
   #if canImport(RcCreationReflectionFreeViews)
@@ -176,12 +228,12 @@ import Testing
 
   /// A text showing `status` above a square that runs `action` when tapped.
   private static func textSetterDocument(
-    _ status: RemoteVariable<String>, action: RemoteAction
+    _ status: RemoteVariable<String>, actions: [RemoteAction]
   ) -> RemoteDocument {
     RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
       RemoteVStack {
         RemoteText(status)
-        RemoteColor.blue.frame(width: setterWidth, height: setterHeight).onTapGesture(action)
+        RemoteColor.blue.frame(width: setterWidth, height: setterHeight).onTapGesture(actions)
       }
     }
   }
