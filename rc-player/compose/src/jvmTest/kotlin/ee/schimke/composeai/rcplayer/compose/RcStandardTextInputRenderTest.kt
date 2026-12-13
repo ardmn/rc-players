@@ -21,9 +21,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
@@ -118,11 +120,16 @@ class RcStandardTextInputRenderTest {
 
   @Test
   fun flattenedFieldPlacesItsChildAtTheLeftInEitherHostDirection() {
-    assertChildAtLeft(flatten = true)
+    assertChildAtLeft(flatten = true, groupInParent = false)
+  }
+
+  @Test
+  fun fieldFlattenedIntoItsParentPlacesItsChildAtTheLeftInEitherHostDirection() {
+    assertChildAtLeft(flatten = true, groupInParent = true)
   }
 
   /** AndroidX's BoxLayout START puts the child at physical x = 0 (eea249910d72:177–188). */
-  private fun assertChildAtLeft(flatten: Boolean) {
+  private fun assertChildAtLeft(flatten: Boolean, groupInParent: Boolean = false) {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val outerId = 2
     val fieldId = 3
@@ -130,6 +137,7 @@ class RcStandardTextInputRenderTest {
     val textId = 70
     val width = 100
     val height = 30
+    val leftPadding = 13
     fun background(red: Float, blue: Float) =
       RcBackgroundModifier(
         flags = 0,
@@ -148,11 +156,18 @@ class RcStandardTextInputRenderTest {
         listOf(
           RcTextData(textId, "field"),
           RcRootLayout(1),
-          RcBoxLayout(outerId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
+          if (groupInParent) RcBoxLayout(outerId, -1, RcBoxLayout.START, RcBoxLayout.TOP)
+          else RcLayoutContent(outerId),
           RcTextInputLayout(fieldId, -1, textId, emptyList()),
           RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(width.toFloat())),
           RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(height.toFloat())),
           background(red = 0f, blue = 1f),
+          RcPaddingModifier(
+            RcFloatWord.literal(leftPadding.toFloat()),
+            RcFloatWord.literal(3f),
+            RcFloatWord.literal(41f),
+            RcFloatWord.literal(0f),
+          ),
           RcBoxLayout(childId, -1, RcBoxLayout.START, RcBoxLayout.TOP),
           RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
           RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(10f)),
@@ -179,8 +194,9 @@ class RcStandardTextInputRenderTest {
       try {
         val bitmap = Bitmap().apply { allocN32Pixels(width, height) }
         assertTrue(scene.render(0L).readPixels(bitmap))
-        assertEquals(0xffff0000.toInt(), bitmap.getColor(5, 5), direction.name)
-        assertEquals(0xff0000ff.toInt(), bitmap.getColor(width - 5, 5), direction.name)
+        assertEquals(0xff0000ff.toInt(), bitmap.getColor(leftPadding - 1, 5), direction.name)
+        assertEquals(0xffff0000.toInt(), bitmap.getColor(leftPadding, 5), direction.name)
+        assertEquals(0xff0000ff.toInt(), bitmap.getColor(leftPadding + 20, 5), direction.name)
       } finally {
         scene.close()
       }

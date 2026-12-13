@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1669,6 +1670,7 @@ private fun RenderLayoutNodeContent(
           images,
           theme,
           nodeModulateAlphaLayer,
+          absolutePadding = node.usesAbsolutePadding,
         ),
         state,
         plainComponents,
@@ -1873,6 +1875,7 @@ private fun RenderLayoutNodeContent(
               images,
               theme,
               nodeModulateAlphaLayer,
+              absolutePadding = node.usesAbsolutePadding,
             ),
             contentAlignment = node.contentAlignment(),
           ) {
@@ -3290,6 +3293,9 @@ private fun RcLayoutNode.BoxContainer.contentAlignment(): Alignment =
     is RcLayoutNode.TextInput -> AbsoluteAlignment.TopLeft
   }
 
+private val RcLayoutNode.usesAbsolutePadding: Boolean
+  get() = this is RcLayoutNode.TextInput
+
 internal fun rowAlignment(vertical: Int): Alignment.Vertical =
   when (verticalPositionOrTop(vertical)) {
     2 -> Alignment.CenterVertically
@@ -3434,6 +3440,7 @@ private fun Modifier.applyComponentModifiers(
   images: MutableMap<Int, ImageBitmap>,
   theme: Int,
   modulateAlphaLayer: RcModulateAlphaLayer?,
+  absolutePadding: Boolean = false,
 ): Modifier {
   val density = androidx.compose.ui.platform.LocalDensity.current
   val offscreenTargets = LocalRcOffscreenTargets.current
@@ -3456,7 +3463,7 @@ private fun Modifier.applyComponentModifiers(
     rcInsetPresses(
       rippleInteractions,
       if (rippleInteractions == null) Offset.Zero
-      else rcRippleInset(modifiers, state, density, LocalLayoutDirection.current),
+      else rcRippleInset(modifiers, state, density, LocalLayoutDirection.current, absolutePadding),
     )
   var result =
     if (modifiers.layoutComputes.isEmpty()) this
@@ -3567,7 +3574,7 @@ private fun Modifier.applyComponentModifiers(
     if (start == 0 && top == 0 && end == 0 && bottom == 0)
       return modifier.drawCanvas(operations, clockGate)
     return modifier.drawWithContent {
-      val ltr = layoutDirection == LayoutDirection.Ltr
+      val ltr = absolutePadding || layoutDirection == LayoutDirection.Ltr
       val left = (if (ltr) start else end).toFloat()
       val right = (if (ltr) end else start).toFloat()
       val content = this
@@ -3687,7 +3694,7 @@ private fun Modifier.applyComponentModifiers(
           insetTop += rcPaddingStartPixels(top)
           insetEnd += rcPaddingEndPixels(left, right)
           insetBottom += rcPaddingEndPixels(top, bottom)
-          result.rcPaddingPixels(left = left, top = top, right = right, bottom = bottom, density)
+          result.rcPaddingPixels(left, top, right, bottom, density, absolutePadding)
         }
         is RcOffsetModifier ->
           result.rcOffset(offsetDrawnInto()) { rcOffsetPixels(listOf(operation), state, density) }
@@ -3825,17 +3832,15 @@ private fun rcOffsetPixels(
  * written before it and out by the offsets written after it. Sums each run of padding modifiers and
  * each offset as the chain applies them, so the two cannot disagree by a rounding.
  *
- * A press is physical and the chain is not: it applies the wire's left and right padding as start
- * and end, and `Modifier.offset` runs its x from the start edge. So under [LayoutDirection.Rtl] the
- * padding on the ripple's left is each run's *end*, and a later offset moved the handlers the other
- * way. (The offsets the handlers are wrapped in mirror with the ones they stand for, so the
- * handlers stay on the drawn box in either direction.)
+ * A press is physical. In RTL, relative padding puts each run's end on the left, and
+ * `Modifier.offset` mirrors its horizontal shift. Text input keeps its padding physical.
  */
 private fun rcRippleInset(
   modifiers: RcLayoutModifiers,
   state: RcPlayerState,
   density: Density,
   layoutDirection: LayoutDirection,
+  absolutePadding: Boolean,
 ): Offset {
   val rtl = layoutDirection == LayoutDirection.Rtl
   val ripple = modifiers.ordered.indexOfFirst { it is RcRippleModifier }
@@ -3858,7 +3863,8 @@ private fun rcRippleInset(
       index++
     }
     if (run) {
-      x += if (rtl) rcPaddingEndPixels(left, right) else rcPaddingStartPixels(left)
+      x +=
+        if (rtl && !absolutePadding) rcPaddingEndPixels(left, right) else rcPaddingStartPixels(left)
       y += rcPaddingStartPixels(top)
     } else {
       index++
@@ -3921,18 +3927,21 @@ private fun Modifier.rcPaddingPixels(
   right: Float,
   bottom: Float,
   density: Density,
+  absolute: Boolean,
 ): Modifier {
   val start = rcPaddingStartPixels(left)
   val topEdge = rcPaddingStartPixels(top)
   val end = rcPaddingEndPixels(left, right)
   val bottomEdge = rcPaddingEndPixels(top, bottom)
   return with(density) {
-    this@rcPaddingPixels.padding(
-      start = start.toDp(),
-      top = topEdge.toDp(),
-      end = end.toDp(),
-      bottom = bottomEdge.toDp(),
-    )
+    if (absolute)
+      this@rcPaddingPixels.absolutePadding(
+        start.toDp(),
+        topEdge.toDp(),
+        end.toDp(),
+        bottomEdge.toDp(),
+      )
+    else this@rcPaddingPixels.padding(start.toDp(), topEdge.toDp(), end.toDp(), bottomEdge.toDp())
   }
 }
 
@@ -9305,13 +9314,12 @@ private class RcFlatEngine(
           bottom += px(state.resolve(padding.bottom))
           next++
         }
-        // As `rcPaddingPixels`: the start edge rounded on its own, the end edge what the rounded
-        // total leaves; and the wire's left is the start, so in right-to-left layout it is the
-        // physical right.
+        // As in rcPaddingPixels, the first edge rounds on its own and the second gets the rest.
         val start = rcPaddingStartPixels(left)
         val end = rcPaddingEndPixels(left, right)
         val l =
-          if (scope.layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) end else start
+          if (scope.layoutDirection == LayoutDirection.Rtl && !node.usesAbsolutePadding) end
+          else start
         val t = rcPaddingStartPixels(top)
         val horizontal = rcCombinedPaddingPixels(left, right)
         val vertical = rcCombinedPaddingPixels(top, bottom)
