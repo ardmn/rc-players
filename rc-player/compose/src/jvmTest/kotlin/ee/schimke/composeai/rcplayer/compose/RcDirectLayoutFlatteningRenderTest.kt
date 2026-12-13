@@ -61,7 +61,9 @@ class RcDirectLayoutFlatteningRenderTest {
       try {
         val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
         assertTrue(scene.render(0L).readPixels(bitmap))
-        val redPixels = (0 until WIDTH).filter { x -> bitmap.getColor(x, 5) == 0xffff0000.toInt() }
+        val scanline = CHILD_HEIGHT.toInt() / 2
+        val redPixels =
+          (0 until WIDTH).filter { x -> bitmap.getColor(x, scanline) == 0xffff0000.toInt() }
         assertEquals(
           (offset until offset + CHILD_WIDTH).toList(),
           redPixels,
@@ -83,13 +85,13 @@ class RcDirectLayoutFlatteningRenderTest {
       add(box(2))
       add(RcLayoutContent(ANCESTOR_CONTENT_ID))
       add(container)
-      add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(50f)))
-      add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)))
+      add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(CONTAINER_WIDTH)))
+      add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(CONTAINER_HEIGHT)))
       if (offset != 0)
         add(RcOffsetModifier(RcFloatWord.literal(offset.toFloat()), RcFloatWord.literal(0f)))
       add(box(4))
       add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(CHILD_WIDTH.toFloat())))
-      add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(10f)))
+      add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(CHILD_HEIGHT)))
       add(
         RcBackgroundModifier(
           flags = 0,
@@ -118,6 +120,9 @@ class RcDirectLayoutFlatteningRenderTest {
     const val TEXT_ID = 70
     const val WIDTH = 100
     const val HEIGHT = 30
+    const val CONTAINER_WIDTH = 50f
+    const val CONTAINER_HEIGHT = 20f
     const val CHILD_WIDTH = 10
+    const val CHILD_HEIGHT = 10f
   }
 }
