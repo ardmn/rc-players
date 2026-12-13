@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -15,7 +16,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class)
 class RcSwiftSpacerLayoutTest {
   @Test fun aWeightedRowReservesTheSpacerMinimum() = checkSpacer(horizontal = true)
 
@@ -32,6 +33,17 @@ class RcSwiftSpacerLayoutTest {
   }
 
   private fun checkSpacer(horizontal: Boolean, infiniteWeights: Boolean = false, density: Int = 1) {
+    for (flatten in listOf(false, true)) {
+      renderSpacer(horizontal, infiniteWeights, density, flatten)
+    }
+  }
+
+  private fun renderSpacer(
+    horizontal: Boolean,
+    infiniteWeights: Boolean,
+    density: Int,
+    flatten: Boolean,
+  ) {
     val width = if (horizontal) 100 else 20
     val height = if (horizontal) 20 else 100
     val scaleSuffix = if (density == 1) "" else "@2x"
@@ -54,7 +66,14 @@ class RcSwiftSpacerLayoutTest {
                 } else op
               },
           )
-      setContent { RcComposePlayer(source) }
+      setContent {
+        CompositionLocalProvider(
+          LocalRcFlattenLayout provides flatten,
+          LocalRcDeferLayoutAnimations provides flatten,
+        ) {
+          RcComposePlayer(source)
+        }
+      }
 
       val pixels = onRoot().captureToImage().toPixelMap()
       fun positions(match: (Color) -> Boolean): List<Int> =
@@ -66,12 +85,12 @@ class RcSwiftSpacerLayoutTest {
       assertEquals(
         (60 * density until 90 * density).toList(),
         positions { it.green > 0.8f && it.red < 0.2f },
-        "The weighted sibling starts after the spacer and ends at the fixed sibling",
+        "flatten=$flatten: the weighted sibling starts after the spacer and ends at the fixed sibling",
       )
       assertEquals(
         (90 * density until 100 * density).toList(),
         positions { it.red > 0.8f && it.green < 0.2f },
-        "The fixed sibling's full extent remains visible",
+        "flatten=$flatten: the fixed sibling's full extent remains visible",
       )
     }
   }

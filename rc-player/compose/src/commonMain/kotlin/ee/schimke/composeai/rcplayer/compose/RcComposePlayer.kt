@@ -9912,6 +9912,14 @@ private fun rcFlattensDecided(
     return false
   }
   val children = container.flatContainerChildren() ?: return true
+  // Weighted minima need the same measured allocation as the component layout.
+  when (container) {
+    is RcLayoutNode.Row ->
+      if (children.any { it.hasWeightedMinimum(horizontal = true) }) return false
+    is RcLayoutNode.Column ->
+      if (children.any { it.hasWeightedMinimum(horizontal = false) }) return false
+    else -> Unit
+  }
   // A clickable merges the semantics of what it holds, and a composed child is no descendant of its
   // tap target: one holding a composed child stays a component, whose clickable merges its texts.
   //
