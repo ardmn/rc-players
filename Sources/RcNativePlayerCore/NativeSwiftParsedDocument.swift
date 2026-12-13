@@ -77,6 +77,8 @@ struct ParsedDocument {
   let densityBehavior: Int
   let root: ParsedNode
   let nodes: [Int: ParsedNode]
+  let hasTextInputs: Bool
+  let textInputTextIDs: [Int: Int]
   let texts: [Int: String]
   let floats: [Int: Float]
   let colors: [Int: UInt32]
@@ -104,6 +106,11 @@ struct ParsedDocument {
   let frameEffects: [ParsedFrameEffect]
   /// For each text an action can recompute, the one operation that produces it (`producers`).
   let textProducers: [Int: ParsedTextOperation]
+  /// Frame-wide writers of an editor's text. All writers contribute even when an action cannot
+  /// replay that output safely on demand.
+  let textInputWriters: [Int: [ParsedTextOperation]]
+  /// Lookup lists that must drop their shared snapshot if an entry changes.
+  let editorLookupListsByEntry: [Int: Set<Int>]
   let idLists: [Int: [Int]]
   let floatLists: [Int: [UInt32]]
   let floatListUpdates: [Int: [(index: UInt32, value: UInt32)]]

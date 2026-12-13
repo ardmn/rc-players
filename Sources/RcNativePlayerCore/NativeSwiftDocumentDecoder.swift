@@ -135,6 +135,7 @@ enum NativeSwiftDocumentDecoder {
     }
 
     var texts: [Int: String] = [:]
+    var hasTextInputs = false
     var floats: [Int: Float] = [:]
     var colors: [Int: UInt32] = [:]
     var integers: [Int: Int] = [:]
@@ -1010,6 +1011,7 @@ enum NativeSwiftDocumentDecoder {
           linkedTopLevelOperationCount += 1
         case NativeSwiftWireOpcode.layoutContent...NativeSwiftWireOpcode.layoutCanvas,
           NativeSwiftWireOpcode.layoutCanvasContent, NativeSwiftWireOpcode.layoutText,
+          NativeSwiftWireOpcode.layoutTextInput,
           NativeSwiftWireOpcode.layoutState, NativeSwiftWireOpcode.layoutCollapsibleColumn,
           NativeSwiftWireOpcode.layoutFlow, NativeSwiftWireOpcode.macroDefine,
           NativeSwiftWireOpcode.macroCall, NativeSwiftWireOpcode.macroBlock,
@@ -1872,31 +1874,33 @@ enum NativeSwiftDocumentDecoder {
         let digits = UInt32(bitPattern: Int32(try input.int("text from float digits")))
         let flags = try input.int("text from float flags")
         let conversion = ParsedTextFromFloat(
-          outputID: outputID, value: value,
+          wireOffset: opcodeOffset, outputID: outputID, value: value,
           digitsBefore: Int(Int16(bitPattern: UInt16(digits >> 16))),
           digitsAfter: Int(Int16(bitPattern: UInt16(digits & 0xffff))), flags: flags)
         appendTextOperation(.fromFloat(conversion))
       case NativeSwiftWireOpcode.textMerge:
         let merge = ParsedTextMerge(
-          outputID: try input.int("text merge output id"),
+          wireOffset: opcodeOffset, outputID: try input.int("text merge output id"),
           leftID: try input.int("text merge left id"),
           rightID: try input.int("text merge right id"))
         appendTextOperation(.merge(merge))
       case NativeSwiftWireOpcode.textLookupInt:
         let lookup = ParsedTextLookupInt(
+          wireOffset: opcodeOffset,
           outputID: try input.int(NativeSwiftWireField.textLookupOutputID),
           listID: try input.int(NativeSwiftWireField.textLookupListID),
           indexID: try input.int("text lookup index id"))
         appendTextOperation(.lookupInt(lookup))
       case NativeSwiftWireOpcode.textLookup:
         let lookup = ParsedTextLookup(
+          wireOffset: opcodeOffset,
           outputID: try input.int(NativeSwiftWireField.textLookupOutputID),
           listID: try input.int(NativeSwiftWireField.textLookupListID),
           index: try input.word("text lookup index"))
         appendTextOperation(.lookup(lookup))
       case NativeSwiftWireOpcode.textTransform:
         let transform = ParsedTextTransform(
-          outputID: try input.int("text transform output id"),
+          wireOffset: opcodeOffset, outputID: try input.int("text transform output id"),
           textID: try input.int("text transform source id"),
           start: try input.word("text transform start"),
           length: try input.word("text transform length"),
@@ -2158,6 +2162,14 @@ enum NativeSwiftDocumentDecoder {
         node.horizontalPositioning = try input.int("box horizontal positioning")
         node.verticalPositioning = try input.int("box vertical positioning")
         try begin(node)
+      case NativeSwiftWireOpcode.layoutTextInput:
+        let node = ParsedNode(kind: .box, componentID: try input.int("text input component id"))
+        node.componentKind = NativeSwiftNodeSnapshot.textInputComponentKind
+        node.animationID = try input.int("text input animation id")
+        node.textInputID = try input.int("text input data id")
+        try readPlainSingleLineTextInputAttributes(&input, opcode: opcode, offset: opcodeOffset)
+        try begin(node)
+        hasTextInputs = true
       case NativeSwiftWireOpcode.layoutRow:  // Row
         let node = ParsedNode(kind: .row, componentID: try input.int("row component id"))
         node.componentKind = "RowLayout"
@@ -2706,7 +2718,7 @@ enum NativeSwiftDocumentDecoder {
         node.maximumHeightWord = try input.word(NativeSwiftWireField.maximumHeight)
       case NativeSwiftWireOpcode.coreText:  // CoreText
         let textID = try input.int("core text id")
-        let own = try textProperties("CoreText")
+        let own = try textProperties(NativeSwiftNodeSnapshot.coreTextComponentKind)
         // A named style supplies defaults; the text's own properties override them.
         var properties = ParsedTextProperties()
         if let styleID = own.integers[NativeSwiftTextProperty.textStyleID], styleID != -1 {
@@ -2719,7 +2731,7 @@ enum NativeSwiftDocumentDecoder {
         let floats = properties.floats
         let componentID = integers[NativeSwiftTextProperty.componentID] ?? -(textID + 1)
         let node = ParsedNode(kind: .text, componentID: componentID)
-        node.componentKind = "CoreText"
+        node.componentKind = NativeSwiftNodeSnapshot.coreTextComponentKind
         let color =
           integers[NativeSwiftTextProperty.colorID].flatMap { colors[$0] }
           ?? UInt32(bitPattern: Int32(integers[NativeSwiftTextProperty.color] ?? -16_777_216))
@@ -2982,7 +2994,7 @@ enum NativeSwiftDocumentDecoder {
         resolutionSteps.append(.textLength(length))
       case NativeSwiftWireOpcode.textSubtext:
         let subtext = ParsedTextTransform(
-          outputID: try input.int("text subtext output id"),
+          wireOffset: opcodeOffset, outputID: try input.int("text subtext output id"),
           textID: try input.int("text subtext source id"),
           start: try input.word("text subtext start"),
           length: try input.word("text subtext length"),
@@ -3139,7 +3151,7 @@ enum NativeSwiftDocumentDecoder {
       if textOperations.contains(where: { operation in
         switch operation {
         case .fromFloat(let op): return references(where: isTarget, in: [op.value])
-        case .merge: return false
+        case .merge, .dataMapLookup: return false
         case .lookupInt(let op): return isTarget(op.indexID)
         case .lookup(let op): return references(where: isTarget, in: [op.index])
         case .transform(let op), .subtext(let op):
@@ -3239,9 +3251,38 @@ enum NativeSwiftDocumentDecoder {
       references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
         || readByParticlesOrImpulses(where: isTarget)
     }
+    let textInputTextIDs = hasTextInputs ? nodes.compactMapValues(\.textInputID) : [:]
+    let editableTextIDs = Set(textInputTextIDs.values)
+    let mapTextWriters: [ParsedTextOperation] =
+      editableTextIDs.isEmpty
+      ? []
+      : resolutionSteps.compactMap {
+        guard case .dataMapLookup(let lookup) = $0 else { return nil }
+        return .dataMapLookup(lookup)
+      }
+    let editableWriters =
+      editableTextIDs.isEmpty
+      ? []
+      : (textOperations + mapTextWriters).filter {
+        editableTextIDs.contains($0.outputID) && !scopedTextOutputs.contains($0.outputID)
+      }
+    let textInputWriters = Dictionary(grouping: editableWriters, by: \.outputID)
+    let editableLookupLists: Set<Int> = Set(
+      editableWriters.compactMap {
+        if case .lookup(let lookup) = $0 { return lookup.listID }
+        return nil
+      })
+    var editorLookupListsByEntry: [Int: Set<Int>] = [:]
+    for listID in editableLookupLists {
+      for textID in idLists[listID] ?? [] {
+        editorLookupListsByEntry[textID, default: []].insert(listID)
+      }
+    }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      root: root, nodes: nodes, texts: texts, floats: floats,
+      root: root, nodes: nodes, hasTextInputs: hasTextInputs, textInputTextIDs: textInputTextIDs,
+      texts: texts,
+      floats: floats,
       colors: colors, integers: integers, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,
       namedVariables: namedVariables, expressions: expressions,
@@ -3252,6 +3293,7 @@ enum NativeSwiftDocumentDecoder {
       frameEffects: frameEffects,
       textProducers: ParsedTextOperation.producers(
         of: textOperations, idLists: idLists, excluding: scopedTextOutputs),
+      textInputWriters: textInputWriters, editorLookupListsByEntry: editorLookupListsByEntry,
       idLists: idLists, floatLists: floatLists,
       floatListUpdates: floatListUpdates, dynamicFloatLists: dynamicFloatLists,
       dataMaps: dataMaps, matrixConstants: matrixConstants, matrixExpressions: matrixExpressions,
@@ -3533,6 +3575,7 @@ final class ParsedNode {
   fileprivate(set) var collapsiblePriorityWord: UInt32?
   fileprivate(set) var collapsiblePriorityOrientation: Int?
   fileprivate(set) var text: ParsedText?
+  fileprivate(set) var textInputID: Int?
   fileprivate(set) var custom: ParsedCustom?
   /// The component's `LayoutComputeOperation` modifiers, in wire order.
   fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []

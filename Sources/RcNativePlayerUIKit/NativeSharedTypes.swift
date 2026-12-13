@@ -1,5 +1,8 @@
 import Foundation
 
+/// The alpha at or below which a view counts as hidden: not drawn, hit or read by VoiceOver.
+let nativeMinimumVisibleAlpha: CGFloat = 0.01
+
 /// The host surface behind an opaque or transparent player. It has no UIKit dependency so AppKit
 /// hosts and shared adapters can use the same public configuration vocabulary.
 public enum RemoteComposeNativePlayerBackground: Equatable, Sendable {

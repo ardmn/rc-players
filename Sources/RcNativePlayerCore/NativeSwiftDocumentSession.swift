@@ -19,9 +19,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Current text by id; each resolution resets it to the document's plus `textOverrides`
   /// (`RcPlayerState.beginFrame`). Written only in this file: the initialisers and `writeText`.
   private(set) var texts: [Int: String]
-  /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
-  /// Written only through `overrideText(textID:text:)`.
+  /// Texts set by a write or replaced by a dirty editor producer, re-applied every resolution
+  /// (`RcPlayerState.textOverrides`).
   private(set) var textOverrides: [Int: String] = [:]
+  /// By text ID and writer wire offset, each writer's last inputs since the user edited the text.
+  /// The reads at each editable producer's wire position in its last pass.
+  var latestTextProducerInputs: [Int: [Int: NativeSwiftTextProducerInputs]] = [:]
+  var editedTextProducerInputs: [Int: [Int: NativeSwiftTextProducerInputs]] = [:]
+  private var editorLookupEntries: [Int: NativeSwiftTextLookupEntries] = [:]
   /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
   private var textIDsWrittenSinceFrameStart: Set<Int> = []
   /// Current float value by id (`RcPlayerState.floats`), written through `storeFloat`/`setInteger`
@@ -218,22 +223,35 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private init(copying other: NativeSwiftDocumentSession) {
     document = other.document
     namedVariableDeclarations = other.namedVariableDeclarations
+    documentClaimedSystemIDs = other.documentClaimedSystemIDs
+    floatConstantIDs = other.floatConstantIDs
+    recordedFloats = other.recordedFloats
+    recordedIntegers = other.recordedIntegers
+    texts = other.texts
+    floats = other.floats
+    integers = other.integers
+    claimedSystemIDs = other.claimedSystemIDs
+    colors = other.colors
+    adoptState(of: other)
+  }
+
+  /// Takes every mutable value of `other`, a session of the same document, sharing nothing mutable.
+  func adoptState(of other: NativeSwiftDocumentSession) {
     texts = other.texts
     textOverrides = other.textOverrides
+    latestTextProducerInputs = other.latestTextProducerInputs
+    editedTextProducerInputs = other.editedTextProducerInputs
+    editorLookupEntries = other.editorLookupEntries
     textIDsWrittenSinceFrameStart = other.textIDsWrittenSinceFrameStart
     floats = other.floats
     integers = other.integers
     overriddenFloats = other.overriddenFloats
     overriddenIntegers = other.overriddenIntegers
     claimedSystemIDs = other.claimedSystemIDs
-    documentClaimedSystemIDs = other.documentClaimedSystemIDs
     writtenFloatIDs = other.writtenFloatIDs
-    floatConstantIDs = other.floatConstantIDs
     longOverrides = other.longOverrides
     floatArrayOverrides = other.floatArrayOverrides
     colors = other.colors
-    recordedFloats = other.recordedFloats
-    recordedIntegers = other.recordedIntegers
     hostSetColors = other.hostSetColors
     writtenIntegerAndTextIDs = other.writtenIntegerAndTextIDs
     hostTextIDs = other.hostTextIDs
@@ -423,7 +441,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformancePathIDs: document.pathIDs, conformancePathTweenIDs: document.pathTweenIDs,
       conformanceShaderUniformNames: document.shaderUniformNames,
       conformanceConditionalTraces: document.conditionalTraces,
-      hostStrings: hostTextIDs.compactMap { texts[$0] })
+      hostStrings: hostTextIDs.compactMap { texts[$0] },
+      textInputTexts: document.textInputTextIDs.mapValues { texts[$0] ?? "" })
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
       staticSnapshotCache = StaticSnapshotCache(
         measuredComponents: measuredComponents, snapshot: snapshot)
@@ -508,15 +527,37 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 extension NativeSwiftDocumentSession {
   /// Every write to `texts`: records `textID` so `beginFrame` restores it; nil removes the text.
   func writeText(textID: Int, text: String?) {
-    texts[textID] = text
+    updateCurrentText(textID: textID, text: text)
     textIDsWrittenSinceFrameStart.insert(textID)
   }
 
-  /// Every write to `textOverrides`: `text` is re-applied on every resolution; nil drops the
+  private func updateCurrentText(textID: Int, text: String?) {
+    if !editorLookupEntries.isEmpty, let affected = document.editorLookupListsByEntry[textID],
+      !NativeSwiftKotlinEquality.sameCodeUnits(texts[textID], text)
+    {
+      for listID in affected { editorLookupEntries.removeValue(forKey: listID) }
+    }
+    texts[textID] = text
+  }
+
+  func textLookupEntriesForEditor(listID: Int) -> NativeSwiftTextLookupEntries {
+    if let entries = editorLookupEntries[listID] { return entries }
+    let entries = NativeSwiftTextLookupEntries((document.idLists[listID] ?? []).map { texts[$0] })
+    editorLookupEntries[listID] = entries
+    return entries
+  }
+
+  /// A host or action override replaces any remembered producer inputs; nil drops the
   /// override and gives back the document's text.
   func overrideText(textID: Int, text: String?) {
     textOverrides[textID] = text
+    editedTextProducerInputs.removeValue(forKey: textID)
     writeText(textID: textID, text: text ?? document.texts[textID])
+  }
+
+  /// A dirty writer supersedes the edit's value while clean writers remain suspended.
+  func retainEditedTextOutput(textID: Int) {
+    textOverrides[textID] = texts[textID]
   }
 
   /// The variables a layout's scroll measurements change: `NativeSwiftScrollExtents.writes`.
@@ -640,7 +681,8 @@ extension NativeSwiftDocumentSession {
   /// probe values or a snapshot's `NativeSwiftVisibilityFunction.texts` still shares it.
   func restoreTextsWrittenSinceFrameStart() {
     for writtenTextID in textIDsWrittenSinceFrameStart {
-      texts[writtenTextID] = textOverrides[writtenTextID] ?? document.texts[writtenTextID]
+      updateCurrentText(
+        textID: writtenTextID, text: textOverrides[writtenTextID] ?? document.texts[writtenTextID])
     }
     textIDsWrittenSinceFrameStart.removeAll(keepingCapacity: true)
   }

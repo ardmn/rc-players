@@ -1265,7 +1265,7 @@
       // The *effective* state, not the document's field: a FitBox displays an alternative whose own
       // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
       // than filtered out by the modifier the box deliberately ignored.
-      guard !isHidden, alpha > 0.01 else { return [] }
+      guard !isHidden, alpha > nativeMinimumVisibleAlpha else { return [] }
       let descendants = componentChildren.flatMap(\.accessibilityOrder)
       let local: [Any] =
         textLabels.filter(\.isAccessibilityElement).map { $0 as Any }
@@ -1279,7 +1279,7 @@
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-      guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else { return nil }
+      guard isUserInteractionEnabled, !isHidden, alpha > nativeMinimumVisibleAlpha else { return nil }
       let isInside = self.point(inside: point, with: event)
       if clipsToBounds, !isInside { return nil }
       if clipsToBounds, layer.cornerRadius > 0,
@@ -1800,7 +1800,7 @@
       guard isStructural, let semanticElement else { return }
       let renderedBounds =
         flattenedLayoutItems
-        .filter { !$0.isHidden && $0.alpha > 0.01 }
+        .filter { !$0.isHidden && $0.alpha > nativeMinimumVisibleAlpha }
         .map { convert($0.bounds, from: $0) }
         .filter { !$0.isEmpty && !$0.isNull }
         .reduce(CGRect.null) { $0.union($1) }

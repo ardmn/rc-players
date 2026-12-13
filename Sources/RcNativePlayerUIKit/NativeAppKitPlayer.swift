@@ -919,7 +919,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     NativeSwiftWireOpcode.runAction: ["RunActionOperation", "RunAction"],
     NativeSwiftWireOpcode.modifierAlignBy: ["AlignByModifierOperation", "ModifierAlignBy"],
     NativeSwiftWireOpcode.layoutCompute: ["LayoutComputeOperation", "LayoutCompute"],
-    NativeSwiftWireOpcode.coreText: ["CoreText"],
+    NativeSwiftWireOpcode.coreText: [NativeSwiftNodeSnapshot.coreTextComponentKind],
+    NativeSwiftWireOpcode.layoutTextInput: [NativeSwiftNodeSnapshot.textInputComponentKind],
     NativeSwiftWireOpcode.layoutFlow: ["FlowLayout", "LayoutFlow"],
     NativeSwiftWireOpcode.skip: ["Skip"],
     NativeSwiftWireOpcode.textStyle: ["TextStyle"],
@@ -1632,7 +1633,7 @@ private struct MacInsets: Equatable {
   static let zero = MacInsets(top: 0, left: 0, bottom: 0, right: 0)
 }
 
-private final class NativeMacDocumentView: NSView {
+private final class NativeMacDocumentView: NSView, NativeMacTextInputHost {
   private(set) var inputConfiguration: NativeSwiftInputConfiguration
   func returnInput(_ value: String, componentID: Int) -> Bool {
     guard inputConfiguration.editable,
@@ -1642,6 +1643,8 @@ private final class NativeMacDocumentView: NSView {
     return true
   }
 
+  /// The document's text inputs: the open editor, its focus and what it looks up.
+  let textInputs: NativeMacTextInputController
   private let session: NativeSwiftDocumentSession
   private let compatibility: NativeMacCompatibility
   private let executionLimits: RemoteComposeNativeExecutionLimits
@@ -1823,12 +1826,16 @@ private final class NativeMacDocumentView: NSView {
     self.onEvent = onEvent
     self.onDiagnostics = onDiagnostics
     self.onError = onError
+    textInputs = NativeMacTextInputController(
+      session: session, editable: inputConfiguration.editable, executionLimits: executionLimits)
     super.init(
       frame: NSRect(
         x: 0, y: 0, width: CGFloat(snapshot.width),
         height: CGFloat(snapshot.height)))
+    textInputs.host = self
     timeline.resume(at: Self.now)
-    try install(snapshot, report: report)
+    try textInputs.validate(events: [], against: report, textInputTexts: snapshot.textInputTexts)
+    installValidated(snapshot, report: report, usesMeasurements: false)
     for event in session.takeFrameEffects() { deliver(event) }
     let click = NSClickGestureRecognizer(target: self, action: #selector(handleClickArea(_:)))
     addGestureRecognizer(click)
@@ -1861,6 +1868,7 @@ private final class NativeMacDocumentView: NSView {
       MainActor.assumeIsolated {
         stopDisplayFrames()
         delayedWakeTimer?.invalidate()
+        textInputs.removePointerMonitor()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
       }
     }
@@ -1877,9 +1885,32 @@ private final class NativeMacDocumentView: NSView {
     layoutSubtreeIfNeeded()
   }
 
+  var textInputRoot: NativeMacComponentView? { component }
+
+  func displayedText(ofInput componentID: Int) -> String? {
+    snapshot.textInputTexts[componentID]
+  }
+
+  func textInputPolicyReport() throws -> NativeMacPolicyReport {
+    try NativeMacPolicy.evaluate(
+      snapshot, compatibility: compatibility, executionLimits: executionLimits)
+  }
+
+  func installEditedText() throws {
+    try resolveAndInstall(
+      timeSeconds: sampleTime(), wallClock: nativeSystemWallClock(), refineEditGeometry: true)
+  }
+
+  func reportTextInputError(_ message: String) { onError(message) }
+
   @objc private func handleClickArea(_ recognizer: NSClickGestureRecognizer) {
-    guard recognizer.state == .ended, !snapshot.clickAreas.isEmpty else { return }
+    guard recognizer.state == .ended else { return }
     let point = recognizer.location(in: self)
+    runClickAreas(at: point)
+    textInputs.beginTakingClick(at: point)
+  }
+
+  private func runClickAreas(at point: NSPoint) {
     let x = Float(point.x)
     let y = Float(point.y)
     guard snapshot.clickAreas.contains(where: { $0.contains(x: x, y: y) }) else { return }
@@ -1894,7 +1925,10 @@ private final class NativeMacDocumentView: NSView {
     }
   }
 
-  private func activateClickArea(_ area: NativeSwiftClickAreaSnapshot) {
+  private func activateClickArea(at index: Int) {
+    textInputs.commitComposition()
+    guard snapshot.clickAreas.indices.contains(index) else { return }
+    let area = snapshot.clickAreas[index]
     let x = (area.left + area.right) / 2
     let y = (area.top + area.bottom) / 2
     do {
@@ -1924,14 +1958,46 @@ private final class NativeMacDocumentView: NSView {
   /// actually changes a bound component's size, instead of first installing an unmeasured frame
   /// and then correcting it on every tick and every click.
   private func resolveAndInstall(
-    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, events: [NativeSwiftEvent] = []
+    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, events: [NativeSwiftEvent] = [],
+    refineEditGeometry: Bool = false
   ) throws {
-    let next = try session.snapshot(
-      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: appliedMeasurements)
-    let effects = session.takeFrameEffects()
+    var measurements = appliedMeasurements
+    var usesMeasurements = !measurements.isEmpty
+    var next = try session.snapshot(
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measurements)
+    var effects = session.takeFrameEffects()
+    var report = try validateFrame(next, events: events + effects)
+    var refinement = NativeMacTextEditRefinement(maximumWork: executionLimits.maximumFrameWork)
+    var preview: NativeMacComponentView?
+    while refineEditGeometry, !next.boundComponents.isEmpty {
+      // Measure away from the live tree until the candidate uses its own geometry.
+      try refinement.prepare(measurements, work: report.budget.work)
+      let measuring: NativeMacComponentView
+      if let preview, preview.canUpdate(with: next.root, images: images) {
+        preview.update(
+          node: next.root, images: images, fontNames: fonts.namesByID,
+          conformanceFontName: conformanceFontName)
+        measuring = preview
+      } else {
+        measuring = makeComponentView(for: next.root)
+        preview = measuring
+      }
+      measuring.frame = bounds
+      measuring.layoutSubtreeIfNeeded()
+      var measured: [Int: NativeSwiftMeasuredSize] = [:]
+      measuring.collectMeasuredSizes(of: next.boundComponents, into: &measured)
+      usesMeasurements = true
+      guard measured != measurements else { break }
+      measurements = measured
+      next = try session.snapshot(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measurements)
+      effects += session.takeFrameEffects()
+      report = try validateFrame(next, events: events + effects)
+    }
+    appliedMeasurements = measurements
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
-    try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
+    installValidated(next, report: report, usesMeasurements: usesMeasurements)
     for event in effects { deliver(event) }
   }
 
@@ -1946,19 +2012,10 @@ private final class NativeMacDocumentView: NSView {
   /// gesture is the one the reference would have delivered to, and one that merely contains the point
   /// is not.
   func gestureTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
-    // `point` is in this view's (document) coordinates; `hitTest` wants its superview's, and the
-    // flip between them is the difference between a click landing and missing by a mirrored y.
-    let hitPoint = superview.map { convert(point, to: $0) } ?? point
-    var view: NSView? = hitTest(hitPoint)
-    while let current = view {
-      if let component = current as? NativeMacComponentView,
-        component.node.supportedGestures.contains(kind)
-      {
-        return component.node.componentID
-      }
-      view = current.superview
-    }
-    return nil
+    deepestView(at: point)?.selfAndSuperviews.lazy
+      .compactMap { $0 as? NativeMacComponentView }
+      .first { $0.node.supportedGestures.contains(kind) }?
+      .node.componentID
   }
 
   /// The innermost scrolled component under a document-space point. Scroll handling belongs to the
@@ -1968,21 +2025,18 @@ private final class NativeMacDocumentView: NSView {
     component.scrollTarget(at: point)
   }
 
-  private func install(
-    _ next: NativeSwiftDocumentSnapshot,
-    events: [NativeSwiftEvent] = [],
-    report suppliedReport: NativeMacPolicyReport? = nil,
-    usesMeasurements: Bool = false
-  ) throws {
-    let report: NativeMacPolicyReport
-    if let suppliedReport {
-      report = suppliedReport
-    } else {
-      report = try NativeMacPolicy.evaluate(
-        next, compatibility: compatibility, executionLimits: executionLimits)
-    }
-    try NativeMacPolicy.validate(
-      events: events, against: report, executionLimits: executionLimits)
+  private func validateFrame(
+    _ next: NativeSwiftDocumentSnapshot, events: [NativeSwiftEvent]
+  ) throws -> NativeMacPolicyReport {
+    let report = try NativeMacPolicy.evaluate(
+      next, compatibility: compatibility, executionLimits: executionLimits)
+    try textInputs.validate(events: events, against: report, textInputTexts: next.textInputTexts)
+    return report
+  }
+
+  private func installValidated(
+    _ next: NativeSwiftDocumentSnapshot, report: NativeMacPolicyReport, usesMeasurements: Bool
+  ) {
     let outgoing = component
     let changedStateLayoutIDs = changedStateLayouts(
       from: snapshot.root, to: next.root)
@@ -2009,13 +2063,7 @@ private final class NativeMacDocumentView: NSView {
     let presentationAlpha = refreshingTransition.flatMap { transition in
       outgoing?.component(withID: transition.stateLayoutID)?.layer?.presentation()?.opacity
     }
-    component = NativeMacComponentView(
-      node: snapshot.root, images: images, fontNames: fonts.namesByID,
-      conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets
-    ) {
-      [weak self] componentID, gesture, sample in
-      self?.gesture(gesture, componentID: componentID, sample: sample)
-    }
+    component = makeComponentView(for: snapshot.root)
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
     if let changedStateLayoutID = changedStateLayoutIDs.first, let outgoing {
@@ -2026,6 +2074,10 @@ private final class NativeMacDocumentView: NSView {
       component.frame = bounds
       addSubview(component)
       component.layoutSubtreeIfNeeded()
+      let incoming = component
+      textInputs.reanchor(in: component)
+      // Closing a disappearing editor may admit its composition and install a newer tree.
+      guard component === incoming else { return }
       // Keep the view logically interactive while Core Animation fades its layer in.
       component.layer?.opacity = 0
       addSubview(outgoing, positioned: .below, relativeTo: component)
@@ -2034,7 +2086,6 @@ private final class NativeMacDocumentView: NSView {
     } else {
       outgoingStateComponent?.removeFromSuperview()
       outgoingStateComponent = nil
-      outgoing?.removeFromSuperview()
       if let transition = refreshingTransition,
         let incomingState = component.component(withID: transition.stateLayoutID)
       {
@@ -2045,11 +2096,24 @@ private final class NativeMacDocumentView: NSView {
         stateTransition = nil
         addSubview(component)
       }
+      textInputs.reanchor(in: component)
+      outgoing?.removeFromSuperview()
     }
     finishInstall()
   }
 
+  private func makeComponentView(for root: NativeMacNode) -> NativeMacComponentView {
+    NativeMacComponentView(
+      node: root, images: images, fontNames: fonts.namesByID,
+      conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets
+    ) {
+      [weak self] componentID, gesture, sample in
+      self?.gesture(gesture, componentID: componentID, sample: sample)
+    }
+  }
+
   private func finishInstall() {
+    textInputs.linkRebuiltInputsIntoKeyViewLoop()
     // A document that reads a discrete wall-clock field has to be re-resolved at least once a
     // second, or its clock freezes on the first frame; one with a WAKE_IN or an impulse asks for
     // its own time. The driver re-arms this after each wake.
@@ -2074,6 +2138,7 @@ private final class NativeMacDocumentView: NSView {
   private func gesture(
     _ gesture: NativeSwiftGestureKind, componentID: Int, sample: NativeSwiftPointerSample?
   ) {
+    if sample == nil { textInputs.commitComposition() }
     do {
       guard
         let events = try session.gesture(
@@ -2090,13 +2155,14 @@ private final class NativeMacDocumentView: NSView {
   /// The active component tree's elements in document order. An outgoing StateLayout branch is a
   /// transient presentation and is not listed, as it is not in the tree dump.
   override func accessibilityChildren() -> [Any]? {
-    var children = component?.accessibilityOrder ?? []
-    for case let element as NativeMacSemanticElement in children {
+    var children = textInputs.addingOpenField(to: component?.accessibilityOrder ?? [])
+    for case let element as NSAccessibilityElement in children {
       element.setAccessibilityParent(self)
     }
-    for area in snapshot.clickAreas where area.right > area.left && area.bottom > area.top {
+    for (index, area) in snapshot.clickAreas.enumerated()
+    where area.right > area.left && area.bottom > area.top {
       let element = NativeMacClickAreaElement(owner: self, area: area) { [weak self] in
-        self?.activateClickArea(area)
+        self?.activateClickArea(at: index)
       }
       element.setAccessibilityParent(self)
       children.append(element)
@@ -2133,6 +2199,7 @@ private final class NativeMacDocumentView: NSView {
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     if window == nil {
+      textInputs.close(.editorUnavailable)
       pauseTimeline()
       soundPlayer.stopAll()
     } else if NSApplication.shared.isActive {
@@ -2145,8 +2212,9 @@ private final class NativeMacDocumentView: NSView {
     super.layout()
     component.frame = bounds
     // A scroll's extents exist only once its children are arranged in this pass.
-    if !snapshot.measuredScrolls.isEmpty { component.layoutSubtreeIfNeeded() }
+    if !snapshot.measuredScrolls.isEmpty || textInputs.isEditing { component.layoutSubtreeIfNeeded() }
     refineBoundGeometry()
+    textInputs.updateLayout()
   }
 
   /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
@@ -2161,11 +2229,11 @@ private final class NativeMacDocumentView: NSView {
     isRefiningBoundGeometry = true
     defer { isRefiningBoundGeometry = false }
     do {
-      try install(
-        session.snapshot(
-          timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
-          measuredComponents: measured),
-        usesMeasurements: true)
+      let refined = try session.snapshot(
+        timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
+        measuredComponents: measured)
+      let report = try validateFrame(refined, events: [])
+      installValidated(refined, report: report, usesMeasurements: true)
     } catch {
       onError("Native geometry refinement failed: \(error.localizedDescription)")
     }
@@ -2410,7 +2478,7 @@ private final class NativeMacDisplayLinkDriver: NSObject {
   }
 }
 
-private typealias NativeMacNode = NativeSwiftNodeSnapshot
+typealias NativeMacNode = NativeSwiftNodeSnapshot
 
 /// The accessibility policy reads each component as it is displayed rather than as the document
 /// wrote it: a FitBox shows an alternative whose own visibility modifier is GONE, and a merging
@@ -2563,8 +2631,7 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
   let kind: NativeAccessibilityElementKind
   /// Dispatches the node's tap; nil when it has none or is disabled.
   var action: (() -> Void)?
-  /// Whether the document lists this element; mirrors `isAccessibilityElement()`.
-  var isPublished = false
+  var hidesDescendants = false
   private weak var owner: NativeMacComponentView?
 
   init(owner: NativeMacComponentView, kind: NativeAccessibilityElementKind) {
@@ -2583,7 +2650,19 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
     return MainActor.assumeIsolated { owner?.semanticScreenFrame ?? .zero }
   }
 
+  override func isAccessibilityElement() -> Bool {
+    if super.isAccessibilityElement() { return true }
+    guard hidesDescendants else { return false }
+    let owner = self.owner
+    return MainActor.assumeIsolated { owner?.mergedEditorTarget != nil }
+  }
+
   override func accessibilityPerformPress() -> Bool {
+    if hidesDescendants {
+      let owner = self.owner
+      let handled = MainActor.assumeIsolated { owner?.activateMergedEditor() }
+      if let handled { return handled }
+    }
     guard let action else { return false }
     action()
     return true
@@ -2748,7 +2827,7 @@ final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDele
   }
 }
 
-private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
+final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   @preconcurrency NativeLayoutItem
 {
   /// The resolved component this view draws. Read by the document view's tree dump, which the
@@ -2777,6 +2856,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var inputView: NativeMacInputView?
   private let canvas: NativeMacCanvasView?
   private let labels: [NSTextField]
+  /// The label a text input's editor takes the place of, when this view is a CoreText.
+  var textInputLabel: NSTextField? { labels.first }
+  /// The idle text input's text field element.
+  private(set) lazy var textInputElement = NativeMacTextInputElement(owner: self)
   private let imageViews: [NSImageView]
   /// This component's VoiceOver identity, when the node has semantics of its own. It is not a
   /// view: the document view publishes it, and this view only supplies its frame and activation.
@@ -3160,16 +3243,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // The *effective* state, not the document's field: a FitBox displays an alternative whose own
     // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
     // than filtered out by the modifier the box deliberately ignored.
-    guard !isHidden, alphaValue > 0.01 else { return [] }
+    guard !isHidden, alphaValue > nativeMinimumVisibleAlpha else { return [] }
+    if let textInputOrder { return textInputOrder }
+    let owner: [Any] = semanticElement.flatMap { $0.isAccessibilityElement() ? [$0] : nil } ?? []
+    if semanticElement?.hidesDescendants == true { return owner }
     let descendants = componentChildren.flatMap { $0.accessibilityOrder }
     let local: [Any] =
-      labels.filter { $0.isAccessibilityElement() }.map { $0 as Any }
+      labels.filter { !$0.isHidden && $0.isAccessibilityElement() }.map { $0 as Any }
       + imageViews.filter { $0.isAccessibilityElement() }.map { $0 as Any }
-    guard let semanticElement, let behavior = semanticBehavior else {
-      return local + descendants
-    }
-    let owner: [Any] = semanticElement.isPublished ? [semanticElement] : []
-    return behavior.descriptor.hidesDescendants ? owner : owner + local + descendants
+    return owner + local + descendants
   }
 
   /// The area this component's semantic element announces, in screen coordinates: its bounds, or
@@ -3185,7 +3267,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var structuralSemanticBounds: NSRect {
     let rendered =
       flattenedLayoutItems
-      .filter { !$0.isHidden && $0.alphaValue > 0.01 }
+      .filter { !$0.isHidden && $0.alphaValue > nativeMinimumVisibleAlpha }
       .map { convert($0.bounds, from: $0) }
       .filter { !$0.isEmpty && !$0.isNull }
       .reduce(NSRect.null) { $0.union($1) }
@@ -3214,9 +3296,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     } else {
       semanticElement.action = nil
     }
-    semanticElement.isPublished = NativeAppKitAccessibility.publishes(
-      descriptor, label: label, activates: behavior.activatesTap)
-    semanticElement.setAccessibilityElement(semanticElement.isPublished)
+    semanticElement.hidesDescendants = descriptor.hidesDescendants
+    semanticElement.setAccessibilityElement(
+      NativeAppKitAccessibility.publishes(descriptor, label: label, activates: behavior.activatesTap))
     semanticElement.setAccessibilityRole(NativeAppKitAccessibility.role(for: descriptor))
     semanticElement.setAccessibilitySubrole(
       NativeAppKitAccessibility.subrole(for: descriptor.elementKind))
@@ -3284,6 +3366,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     gestureRecognizer === tapRecognizer && otherGestureRecognizer === doubleClickRecognizer
   }
 
+  /// AndroidX offers a click to the top-most component first (`Component.onClick`), and a text
+  /// input takes it, so an ancestor's tap does not begin on a press that lands on one.
+  func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
+    guard gestureRecognizer === tapRecognizer, let documentView else { return true }
+    let point = gestureRecognizer.location(in: documentView)
+    return documentView.textInputs.inputTakingClick(at: point) == nil
+  }
+
   private func isClickPair(
     _ first: NSGestureRecognizer, _ second: NSGestureRecognizer
   ) -> Bool {
@@ -3336,15 +3426,16 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // offset. Convert once, here, and hand the children a point in *this* view's coordinates, which
     // is what their own hit test expects.
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) else { return nil }
+    guard !isHidden, alphaValue > nativeMinimumVisibleAlpha, bounds.contains(local) else { return nil }
+    if isTextInput, let editor = documentView?.textInputs.hit(in: self, at: local) { return editor }
     for child in componentChildren.reversed() {
       if let hit = child.hitTest(local) { return hit }
     }
-    return node.supportedGestures.isEmpty ? nil : self
+    return !node.supportedGestures.isEmpty || receivesTextInput ? self : nil
   }
 
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-    !node.supportedGestures.isEmpty
+    !node.supportedGestures.isEmpty || receivesTextInput
   }
 
   override func mouseDown(with event: NSEvent) {
@@ -3367,9 +3458,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Finds a scroll modifier geometrically. `point` is in the superview's coordinates, matching
   /// AppKit's hit-test convention; children receive this view's local point because this view is
   /// their superview.
-  func scrollTarget(at point: CGPoint) -> NativeMacScrollTarget? {
+  fileprivate func scrollTarget(at point: CGPoint) -> NativeMacScrollTarget? {
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) else { return nil }
+    guard !isHidden, alphaValue > nativeMinimumVisibleAlpha, bounds.contains(local) else { return nil }
     for child in componentChildren.reversed() {
       if let target = child.scrollTarget(at: local) { return target }
     }
@@ -3567,7 +3658,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
   /// This component's padding, which the tree dump takes back out of its children's positions
   /// (§2.7: padding is modifier translation, not the layout manager's assignment).
-  var insets: MacInsets {
+  fileprivate var insets: MacInsets {
     MacInsets(
       top: CGFloat(node.paddingTop), left: CGFloat(node.paddingLeft),
       bottom: CGFloat(node.paddingBottom), right: CGFloat(node.paddingRight))

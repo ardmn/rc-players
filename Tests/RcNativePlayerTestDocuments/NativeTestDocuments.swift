@@ -444,6 +444,11 @@ public final class NativeTestWire {
   }
 
   @discardableResult
+  public func u16(_ value: Int) -> Self {
+    u8(value >> 8).u8(value)
+  }
+
+  @discardableResult
   public func int(_ value: Int) -> Self {
     let raw = UInt32(bitPattern: Int32(truncatingIfNeeded: value))
     for shift in [24, 16, 8, 0] { data.append(UInt8(truncatingIfNeeded: raw >> shift)) }

@@ -1,6 +1,7 @@
 import Foundation
 
 struct ParsedTextFromFloat {
+  let wireOffset: Int
   let outputID: Int
   let value: UInt32
   let digitsBefore: Int
@@ -9,24 +10,28 @@ struct ParsedTextFromFloat {
 }
 
 struct ParsedTextMerge {
+  let wireOffset: Int
   let outputID: Int
   let leftID: Int
   let rightID: Int
 }
 
 struct ParsedTextLookupInt {
+  let wireOffset: Int
   let outputID: Int
   let listID: Int
   let indexID: Int
 }
 
 struct ParsedTextLookup {
+  let wireOffset: Int
   let outputID: Int
   let listID: Int
   let index: UInt32
 }
 
 struct ParsedTextTransform {
+  let wireOffset: Int
   let outputID: Int
   let textID: Int
   let start: UInt32
@@ -39,9 +44,22 @@ enum ParsedTextOperation {
   case merge(ParsedTextMerge)
   case lookupInt(ParsedTextLookupInt)
   case lookup(ParsedTextLookup)
+  case dataMapLookup(ParsedDataMapLookup)
   case transform(ParsedTextTransform)
   /// `TEXT_SUBTEXT`: a slice by UTF-16 offset, where a length of -1 means "to the end".
   case subtext(ParsedTextTransform)
+
+  /// Distinguishes wire occurrences, even when two writers have the same operands and output.
+  var wireOffset: Int {
+    switch self {
+    case .fromFloat(let conversion): conversion.wireOffset
+    case .merge(let merge): merge.wireOffset
+    case .lookupInt(let lookup): lookup.wireOffset
+    case .lookup(let lookup): lookup.wireOffset
+    case .dataMapLookup(let lookup): lookup.offset
+    case .transform(let transform), .subtext(let transform): transform.wireOffset
+    }
+  }
 
   /// The text the operation writes.
   var outputID: Int {
@@ -50,6 +68,7 @@ enum ParsedTextOperation {
     case .merge(let merge): merge.outputID
     case .lookupInt(let lookup): lookup.outputID
     case .lookup(let lookup): lookup.outputID
+    case .dataMapLookup(let lookup): lookup.outputID
     case .transform(let transform), .subtext(let transform): transform.outputID
     }
   }
@@ -116,8 +135,50 @@ enum ParsedTextOperation {
     case .merge(let merge): [merge.leftID, merge.rightID]
     case .lookupInt(let lookup): idLists[lookup.listID] ?? []
     case .lookup(let lookup): idLists[lookup.listID] ?? []
+    case .dataMapLookup(let lookup): [lookup.keyTextID]
     case .transform(let transform), .subtext(let transform): [transform.textID]
     }
+  }
+}
+
+struct NativeSwiftTextProducerInputs: Equatable, Sendable {
+  let numbers: [Int64]
+  let strings: [String?]
+  let lookupEntries: NativeSwiftTextLookupEntries?
+
+  init(
+    numbers: [Int64], strings: [String?] = [], lookupEntries: NativeSwiftTextLookupEntries? = nil
+  ) {
+    self.numbers = numbers
+    self.strings = strings
+    self.lookupEntries = lookupEntries
+  }
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.numbers == rhs.numbers && lhs.lookupEntries == rhs.lookupEntries
+      && lhs.strings.count == rhs.strings.count
+      && zip(lhs.strings, rhs.strings).allSatisfy {
+        NativeSwiftKotlinEquality.sameCodeUnits($0.0, $0.1)
+      }
+  }
+}
+
+/// An immutable snapshot shared by every editable producer reading this list.
+final class NativeSwiftTextLookupEntries: Sendable, Equatable {
+  private let texts: [String?]
+  private let hash: Int
+
+  init(_ texts: [String?]) {
+    self.texts = texts
+    var hasher = Hasher()
+    hasher.combine(texts)
+    hash = hasher.finalize()
+  }
+
+  static func == (lhs: NativeSwiftTextLookupEntries, rhs: NativeSwiftTextLookupEntries) -> Bool {
+    lhs === rhs
+      || (lhs.hash == rhs.hash && lhs.texts.count == rhs.texts.count
+        && zip(lhs.texts, rhs.texts).allSatisfy(NativeSwiftKotlinEquality.sameCodeUnits))
   }
 }
 

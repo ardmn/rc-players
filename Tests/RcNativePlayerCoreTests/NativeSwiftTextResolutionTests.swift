@@ -9,6 +9,97 @@ import Testing
   private static let actionNameID = 1
   private static let actionName = "ha"
 
+  @Test func anEditedTextWaitsForEitherOfItsProducersToChange() throws {
+    let (textID, inputID, numberID) = (20, 10, 21)
+    let name = "source"
+    let session = try ResolutionTestDocument.session { document in
+      document.floatConstant(numberID, 1)
+      document.namedVariable(id: numberID, type: NativeSwiftNamedVariableType.float, name: name)
+      document.textFromFloat(
+        textID, .variable(numberID), flags: NativeSwiftTextFormatter.Flag.fullFormat)
+      document.textFromFloat(textID, .literal(2), flags: NativeSwiftTextFormatter.Flag.fullFormat)
+      document.root { root in
+        root.container({ _ in }) { field in
+          field.u8(NativeSwiftWireOpcode.layoutTextInput).int(inputID).int(-1).int(textID)
+            .u16(1).u8(NativeSwiftTextInputAttribute.inputFlags.rawValue)
+            .int(NativeSwiftTextInputAttribute.Flag.singleLine)
+        }
+      }
+    }
+
+    _ = try session.snapshot()
+    #expect(session.textInputValue(componentID: inputID) == "2.0")
+    _ = try session.editTextInput("typed", componentID: inputID)
+    _ = try session.snapshot(timeSeconds: 1)
+    #expect(session.textInputValue(componentID: inputID) == "typed")
+
+    #expect(session.setFloat(3, for: name))
+    _ = try session.snapshot(timeSeconds: 2)
+    #expect(session.textInputValue(componentID: inputID) == "3.0")
+    _ = try session.snapshot(timeSeconds: 3)
+    #expect(session.textInputValue(componentID: inputID) == "3.0")
+  }
+
+  @Test func editableFloatingLookupsShareSnapshotsAndListenToAllEntries() throws {
+    let session = try lookupEditorSession(usesIntegerIndex: false)
+    _ = try session.snapshot()
+    _ = try session.editTextInput("typed", componentID: 11)
+
+    let writers = try #require(session.editedTextProducerInputs[10])
+    let snapshots = writers.values.compactMap(\.lookupEntries)
+    try #require(snapshots.count == 2)
+    #expect(snapshots[0] === snapshots[1])
+    _ = try session.snapshot(timeSeconds: 1)
+    #expect(session.textInputValue(componentID: 11) == "typed")
+
+    // AndroidX's array listeners make even an unselected entry dirty the floating lookup.
+    #expect(session.setString("updated option", for: "second"))
+    _ = try session.snapshot(timeSeconds: 2)
+    #expect(session.textInputValue(componentID: 11) == "first")
+    let updatedWriters = try #require(session.editedTextProducerInputs[10])
+    let updated = updatedWriters.values.compactMap(\.lookupEntries)
+    try #require(updated.count == 2)
+    #expect(updated[0] === updated[1])
+    #expect(updated[0] !== snapshots[0])
+  }
+
+  @Test func editableIntegerLookupIgnoresEntryChangesUntilItsIndexMoves() throws {
+    let session = try lookupEditorSession(usesIntegerIndex: true)
+    _ = try session.snapshot()
+    _ = try session.editTextInput("typed", componentID: 11)
+    #expect(session.setString("updated option", for: "second"))
+    _ = try session.snapshot(timeSeconds: 1)
+    #expect(session.textInputValue(componentID: 11) == "typed")
+
+    #expect(session.setInteger(1, for: "index"))
+    _ = try session.snapshot(timeSeconds: 2)
+    #expect(session.textInputValue(componentID: 11) == "updated option")
+  }
+
+  private func lookupEditorSession(usesIntegerIndex: Bool) throws -> NativeSwiftDocumentSession {
+    try ResolutionTestDocument.session { document in
+      document.text(id: 12, "first")
+      document.text(id: 13, "second")
+      document.namedVariable(id: 13, type: NativeSwiftNamedVariableType.string, name: "second")
+      document.idList(14, [12, 13])
+      if usesIntegerIndex {
+        document.integerConstant(15, 0)
+        document.namedVariable(id: 15, type: NativeSwiftNamedVariableType.int, name: "index")
+        document.textLookupInt(10, list: 14, indexID: 15)
+      } else {
+        document.textLookup(10, list: 14, index: 0)
+        document.textLookup(10, list: 14, index: 0)
+      }
+      document.root { root in
+        root.container({ _ in }) {
+          $0.u8(NativeSwiftWireOpcode.layoutTextInput).int(11).int(-1).int(10)
+            .u16(1).u8(NativeSwiftTextInputAttribute.inputFlags.rawValue)
+            .int(NativeSwiftTextInputAttribute.Flag.singleLine)
+        }
+      }
+    }
+  }
+
   /// `RcPlayerStateTest.anActionSendsTheTextItsOpsComputeFromCurrentValues`: a click after a host
   /// write, with no frame between, sends the text computed from the write: "ticks=50".
   @Test func anActionSendsTheTextComputedFromTheCurrentValues() throws {

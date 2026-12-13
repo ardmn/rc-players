@@ -206,13 +206,16 @@ extension NativeSwiftDocumentSession {
   /// `RcPlayerState.applyDataOperation` for a data-map lookup; a missing key or map keeps the
   /// output.
   private func applyDataMapLookup(_ lookup: ParsedDataMapLookup) throws {
-    guard let key = texts[lookup.keyTextID], let entry = document.dataMaps[lookup.mapID]?[key]
-    else { return }
+    let entry = texts[lookup.keyTextID].flatMap { document.dataMaps[lookup.mapID]?[$0] }
+    if entry?.type == NativeSwiftDataMapType.string
+      || document.textInputWriters[lookup.outputID] != nil
+    {
+      applyTextOperation(.dataMapLookup(lookup))
+    }
+    guard let entry else { return }
     switch entry.type {
     case NativeSwiftDataMapType.string:
-      if let mappedText = texts[entry.valueID] {
-        writeText(textID: lookup.outputID, text: mappedText)
-      }
+      break
     case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
       setInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
     case NativeSwiftDataMapType.float:
@@ -356,8 +359,52 @@ extension NativeSwiftDocumentSession {
   /// A `TextSubtext` length that takes the rest of the text (`TextSubtext.java:141`).
   private static let subtextToEnd = -1
 
+  func textProducerInputs(_ operation: ParsedTextOperation) -> NativeSwiftTextProducerInputs {
+    func bits(of operand: UInt32) -> Int64 {
+      Int64(NativeSwiftFloatExpression.resolve(operand, values: floats).bitPattern)
+    }
+    let numbers: [Int64]
+    switch operation {
+    case .fromFloat(let conversion): numbers = [bits(of: conversion.value)]
+    case .lookup(let lookup):
+      return NativeSwiftTextProducerInputs(
+        numbers: [bits(of: lookup.index)],
+        lookupEntries: textLookupEntriesForEditor(listID: lookup.listID))
+    case .dataMapLookup(let lookup):
+      let key = texts[lookup.keyTextID]
+      return NativeSwiftTextProducerInputs(numbers: [], strings: [key, dataMapText(lookup)])
+    case .lookupInt(let lookup):
+      // TextLookupInt listens to its index and the dataset ID, not to its individual entries.
+      return NativeSwiftTextProducerInputs(numbers: [Int64(integers[lookup.indexID] ?? 0)])
+    case .transform(let transform), .subtext(let transform):
+      numbers = [bits(of: transform.start), bits(of: transform.length)]
+    case .merge: numbers = []
+    }
+    return NativeSwiftTextProducerInputs(
+      numbers: numbers, strings: operation.textInputs(idLists: document.idLists).map { texts[$0] })
+  }
+
   /// `RcPlayerState.applyTextOperation`; a text not yet produced reads as empty.
   func applyTextOperation(_ operation: ParsedTextOperation) {
+    let outputID = operation.outputID
+    let previousInputs = editedTextProducerInputs[outputID]?[operation.wireOffset]
+    if document.textInputWriters[outputID] != nil {
+      let inputs = textProducerInputs(operation)
+      latestTextProducerInputs[outputID, default: [:]][operation.wireOffset] = inputs
+      if let previousInputs {
+        // AndroidX CoreDocument paints a producer only when one of its inputs made it dirty.
+        let changed = inputs != previousInputs
+        if changed || inputs.lookupEntries !== previousInputs.lookupEntries {
+          editedTextProducerInputs[outputID]?[operation.wireOffset] = inputs
+        }
+        guard changed else { return }
+      }
+    }
+    defer {
+      // A dirty writer publishes its result to later frames. An unchanged sibling does not
+      // replace it on the next resolution just because it is later in wire order.
+      if previousInputs != nil { retainEditedTextOutput(textID: outputID) }
+    }
     switch operation {
     case .fromFloat(let conversion):
       let number = NativeSwiftFloatExpression.resolve(conversion.value, values: floats)
@@ -377,6 +424,8 @@ extension NativeSwiftDocumentSession {
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
       let index = nativeSwiftClampedInt(position).clamped(to: textIDs.indices)
       writeText(textID: lookup.outputID, text: texts[textIDs[index]] ?? "")
+    case .dataMapLookup(let lookup):
+      if let text = dataMapText(lookup) { writeText(textID: lookup.outputID, text: text) }
     case .transform(let transform):
       resolveTextTransform(transform, values: floats)
     case .subtext(let subtext):
@@ -393,6 +442,13 @@ extension NativeSwiftDocumentSession {
       writeText(
         textID: subtext.outputID, text: String(decoding: units[start..<end], as: UTF16.self))
     }
+  }
+
+  private func dataMapText(_ lookup: ParsedDataMapLookup) -> String? {
+    guard let key = texts[lookup.keyTextID], let entry = document.dataMaps[lookup.mapID]?[key],
+      entry.type == NativeSwiftDataMapType.string
+    else { return nil }
+    return texts[entry.valueID]
   }
 
   /// The protocol's slicing coordinates are UTF-16 code-unit offsets, as in Android's String.
