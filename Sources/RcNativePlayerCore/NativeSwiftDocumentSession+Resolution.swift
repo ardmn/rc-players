@@ -222,7 +222,13 @@ extension NativeSwiftDocumentSession {
         timeSeconds: timeSeconds, wallClock: liveState.frameWallClock,
         measuredComponents: measuredComponents, kind: .values(animated: true))
     }
-    liveState = resolved
+    commitWalkOutsideAFrame(resolved, at: timeSeconds)
+  }
+
+  /// Commits `walked`, a walk outside a frame (a probe, a conformance read) resolved at
+  /// `timeSeconds`: a revision, and the resolution of that instant.
+  func commitWalkOutsideAFrame(_ walked: FrameState, at timeSeconds: TimeInterval) {
+    liveState = walked
     liveState.revision += 1
     liveState.resolvedAt = (timeSeconds, liveState.revision)
   }
