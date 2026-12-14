@@ -229,9 +229,9 @@ enum NativeSwiftDocumentDecoder {
     var componentSeen = false
     var expressionWordCount = 0
     var modifierContainers: [ParsedModifierContainer] = []
-    // A marquee moves with the clock, so a document holding one is never served from the static
-    // snapshot cache. Whether it asks for frames is the host's call: only its measurement knows
-    // whether the content overflows (`applyAndroidXMarquee` acquires frame demand the same way).
+    // A marquee moves with the clock, so its frame depends on time (`AcceptedFrame.dependsOnTime`).
+    // Whether it asks for frames is the host's call: only its measurement knows whether the
+    // content overflows (`applyAndroidXMarquee` acquires frame demand the same way).
     var hasMarquee = false
     var impulses: [ParsedImpulse] = []
     var wakeWords: [UInt32] = []
