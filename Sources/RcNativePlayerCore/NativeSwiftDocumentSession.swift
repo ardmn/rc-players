@@ -22,8 +22,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var accepted: AcceptedFrame?
   /// The effects of the last accepted frame, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
-  /// The latest extents a host measured of each scroll, by component id, from a request's
-  /// measurements or `publishScrollLayout`: frame inputs, like sizes (`FrameInputs.scrollExtents`).
+  /// The extents the host's latest layout measured of each scroll it laid out, by component id,
+  /// from a request's measurements or `publishScrollLayout`: frame inputs, like sizes
+  /// (`FrameInputs.scrollExtents`).
   var measuredScrollExtents: [Int: NativeSwiftScrollMeasurement] = [:]
   /// How many snapshots this session built while it had `componentSizePaintIDs`.
   private var componentPaintSnapshotVersion: UInt64 = 0
@@ -327,20 +328,27 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private func loadFrameInputs(
     timeSeconds: TimeInterval, measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) {
-    measureScrollExtents { measuredComponents[$0]?.scroll }
+    let measuredAScroll = document.scrollsWithExtents.contains {
+      measuredComponents[$0.componentID]?.scroll != nil
+    }
+    // A request that measured no scroll comes from a host that publishes its layout separately.
+    if measuredAScroll {
+      measureScrollExtents { measuredComponents[$0]?.scroll }
+    } else {
+      loadMeasuredScrollExtents()
+    }
     advanceScrollSettles(to: timeSeconds)
   }
 
-  /// Records what `measurement` gives each scroll and loads every measured extent; returns whether
-  /// a value changed. Measurements, like sizes, not a change: at the accepted instant they refine.
+  /// Replaces the measured set with a layout's (`measurement` of each scroll) and loads it; returns
+  /// whether a value changed. A measurement, not a change: at the accepted instant it refines. As
+  /// AndroidX, only the scrolls laid out load (ScrollModifierOperation.java:268-286).
   @discardableResult
   func measureScrollExtents(
     _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
   ) -> Bool {
-    for scroll in document.scrollsWithExtents {
-      if let extents = measurement(scroll.componentID) {
-        measuredScrollExtents[scroll.componentID] = extents
-      }
+    measuredScrollExtents = document.scrollsWithExtents.reduce(into: [:]) { layout, scroll in
+      layout[scroll.componentID] = measurement(scroll.componentID)
     }
     return loadMeasuredScrollExtents()
   }

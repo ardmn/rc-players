@@ -375,7 +375,7 @@
       if let componentSizes = handOff.componentSizes { heldComponentSizes = componentSizes }
       if handOff.isShown, handOff.measurements == heldScrollLayout { return unchanged }
       let loadedNewExtents = changingSession().publishScrollLayout(handOff.measurements)
-      heldScrollLayout = handOff.latestMeasurements
+      heldScrollLayout = handOff.measurements
       guard loadedNewExtents || !handOff.isShown else { return unchanged }
       return try update(accepted: loadedNewExtents, timeSeconds: timeSeconds)
     }
@@ -440,10 +440,6 @@
     /// Whether the view shows a frame resolved from these extents; one it does not show (its
     /// refinement was refused, or the player asked again) gets a frame even if nothing changed.
     let isShown: Bool
-    /// The last merged layout's own measurements: what the view measures now, which the session
-    /// holds, without a scroll an earlier layout measured and this one did not (one gone since).
-    let latestMeasurements: [Int: NativeSwiftScrollMeasurement]
-
     /// A settled target for each size-bound component, included only when the frame needs
     /// separate paint samples. Scroll extents flow through `measurements` as before.
     let componentSizes: [Int: NativeSwiftMeasuredSize]?
@@ -452,28 +448,16 @@
       measurements: [Int: NativeSwiftScrollMeasurement], isShown: Bool,
       componentSizes: [Int: NativeSwiftMeasuredSize]? = nil
     ) {
-      self.init(
-        measurements: measurements, isShown: isShown, latestMeasurements: measurements,
-        componentSizes: componentSizes)
-    }
-
-    private init(
-      measurements: [Int: NativeSwiftScrollMeasurement], isShown: Bool,
-      latestMeasurements: [Int: NativeSwiftScrollMeasurement],
-      componentSizes: [Int: NativeSwiftMeasuredSize]?
-    ) {
       self.measurements = measurements
       self.isShown = isShown
-      self.latestMeasurements = latestMeasurements
       self.componentSizes = componentSizes
     }
 
-    /// This layout and a later one as one: each scroll's latest measurement, shown only if both
-    /// were. Bounded by the number of measured scrolls however many layouts merge.
+    /// This layout and a later one as one: the later layout's measurements, which replace this
+    /// one's in the session, shown only if both were.
     func followed(by later: NativeScrollLayoutHandOff) -> NativeScrollLayoutHandOff {
       NativeScrollLayoutHandOff(
-        measurements: measurements.merging(later.measurements) { _, latest in latest },
-        isShown: isShown && later.isShown, latestMeasurements: later.latestMeasurements,
+        measurements: later.measurements, isShown: isShown && later.isShown,
         componentSizes: later.componentSizes ?? componentSizes)
     }
   }

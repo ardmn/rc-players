@@ -267,6 +267,26 @@ import Testing
     #expect(session.publishScrollLayout(layout))
   }
 
+  // MARK: A release
+
+  /// A release measures only the scroll it releases; the other scrolls keep the latest layout's
+  /// extents.
+  @Test func aReleaseKeepsTheOtherScrollsOfTheLatestLayout() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.releasableDocument)
+    let layout = Self.scrollLayout([
+      Self.earlyBoxID: Self.longContent, Self.releasableBoxID: Self.shortContent,
+    ])
+    session.publishScrollLayout(layout)
+    let released = Self.scrollLayout([Self.releasableBoxID: Self.longContent])
+
+    _ = try session.releaseScroll(
+      componentID: Self.releasableBoxID,
+      sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: 0),
+      measurement: released[Self.releasableBoxID], timeSeconds: Self.shownInstant)
+
+    #expect(session.measuredScrollExtents == layout.merging(released) { $1 })
+  }
+
   // MARK: Documents and measurements
 
   /// Two scrolled boxes, in this order, whose scrolls write one maximum variable, as two
@@ -343,6 +363,30 @@ import Testing
   }
 
   static let stillDocument = document(counting: false)
+
+  /// The early scroll, then one that settles on even notches with its own maximum.
+  static let releasableBoxID = 11
+  static let releasablePositionID = 395
+  static let releasableMaxID = 396
+  static let releasableNotchMaxID = 397
+  static let releasableDocument = ResolutionTestDocument.data(
+    side: ResolutionTestDocument.largeSide
+  ) { document in
+    for valueID in [earlyPositionID, earlyNotchMaxID, sharedMaxID] {
+      document.floatConstant(valueID, 0)
+    }
+    document.root { root in
+      root.box(componentID: earlyBoxID) { box in
+        box.scroll(
+          .vertical, positionID: earlyPositionID, maxID: sharedMaxID, notchMaxID: earlyNotchMaxID)
+      }
+      root.box(componentID: releasableBoxID) { box in
+        box.scrollFollowingTouchOnEvenNotches(
+          positionID: releasablePositionID, maximumID: releasableMaxID,
+          notchMaximumID: releasableNotchMaxID)
+      }
+    }
+  }
 
   static func openCountingDocument() throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document(counting: true))

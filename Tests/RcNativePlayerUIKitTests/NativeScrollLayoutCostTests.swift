@@ -79,8 +79,9 @@ import Testing
     #expect(queue.count == 1)
   }
 
-  /// A merged layout keeps each scroll's latest measurement, and is shown only if both were.
-  @Test func aMergedLayoutKeepsEachScrollsLatestMeasurement() throws {
+  /// A merged layout is the later layout, which replaces the earlier one's set, and is shown only
+  /// if both were.
+  @Test func aMergedLayoutIsTheLaterLayout() throws {
     let first = 1
     let second = 2
     let bothAtOnePage = try pagedLayout(first, viewportPages: 1)
@@ -90,8 +91,7 @@ import Testing
 
     let merged = earlier.followed(by: later)
 
-    #expect(merged.measurements[first] == earlier.measurements[first])
-    #expect(merged.measurements[second] == later.measurements[second])
+    #expect(merged.measurements == later.measurements)
     #expect(!merged.isShown)
   }
 
@@ -158,8 +158,8 @@ import Testing
     #expect(refinedMaximum == actionMaximum)
   }
 
-  /// Merged layouts load every scroll's latest measurement, but the session holds only the last
-  /// layout's: a scroll gone since is not held, so the view's next layout still matches.
+  /// Merged layouts hold only the last layout's measurements: a scroll gone since is not held, so
+  /// the view's next layout still matches.
   @Test func aMergedLayoutHoldsOnlyTheLastLayoutsMeasurements() async throws {
     let (engine, pager) = try await openPaged()
     let goneSince = pager + 1
