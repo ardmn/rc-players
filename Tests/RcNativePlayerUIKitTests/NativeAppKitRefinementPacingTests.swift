@@ -180,13 +180,16 @@
       let size = BoundGeometryDocument.documentSize
       let belowTheBox = BoundGeometryDocument.boxHeight * 2
       return [
-        ["kind": "click", "y": belowTheBox, "at": 0.25, "width": size.width, "height": size.height],
+        [
+          "kind": "click", "y": belowTheBox, "at": 0.25, "width": size.width, "height": size.height,
+        ],
         [
           "kind": "click", "y": belowTheBox, "at": 0.5, "width": resizedViewport.width,
           "height": resizedViewport.height,
         ],
       ]
     }
+
     /// The frames that capture renders: its first layout, each step's frame, the second step's
     /// resize, and the final frame.
     private static let framesOfTheReplayAtTwoViewports = 5
