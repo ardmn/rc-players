@@ -361,10 +361,10 @@ import Testing
     }
   }
 
-  /// Review finding F3, Ardmn's rule R40. AndroidX measures before it paints: the new width
-  /// retargets the tween from its previous target (FloatExpression.java:137-143 at eea249910d72),
-  /// so the refinement draws 40 and half a second later 70. RUN_ACTION still runs once.
-  @Test func aRefinementRetargetsATweenOverTheMeasuredSizeAsAndroidXDoes() throws {
+  /// F3, a deviation from AndroidX's one-paint lag (R40): AndroidX paints
+  /// (RemoteComposeView.java:1362 at eea249910d72) before layout publishes the width. A refinement
+  /// retargets from its last target (FloatExpression.java:137-143): 40, then 70; one RUN_ACTION.
+  @Test func aRefinementRetargetsATweenOverTheMeasuredSizeWithoutAFrameOfLag() throws {
     let session = try NativeSwiftDocumentSession.open(data: Self.followingTweenDocument)
     func drawnWidth(at seconds: TimeInterval, boxWidth: Float) throws -> [Float] {
       let box = [
