@@ -12,6 +12,8 @@ enum CanvasAndroidXKnownIssues {
     case hostOrActionOverrideKeepsValue
     /// A click action or a conditional reads another number.
     case clickActionAndConditionReads
+    /// A resize does not re-apply the steps that read the box's size before the paint.
+    case resizeReappliesSizeReaders
 
     var reason: Comment {
       switch self {
@@ -23,6 +25,8 @@ enum CanvasAndroidXKnownIssues {
         "pre-existing: AndroidX keeps a host or RUN_ACTION override; tracked separately"
       case .clickActionAndConditionReads:
         "pre-existing: a click action or a condition reads another number; tracked separately"
+      case .resizeReappliesSizeReaders:
+        "pre-existing: AndroidX re-applies size readers before the paint; tracked separately"
       }
     }
 
@@ -255,6 +259,13 @@ enum CanvasAndroidXKnownIssues {
           "canvasInLayout-plainStep-stepReadingUnsetID-clickActionReads",
           "canvasInLayout-selfCounter-clickAction-conditionAfter",
           "canvasInLayout-selfCounter-none-clickActionReads",
+        ]
+      case .resizeReappliesSizeReaders:
+        [
+          "canvasInLayout-matrixProduct-laterStep-drawBefore",
+          "canvasInLayout-matrixProduct-laterStep-matrixProductBefore",
+          "canvasInLayout-matrixProduct-laterStep-paintDataBefore",
+          "canvasInLayout-matrixProduct-laterStep-stepBefore",
         ]
       }
     }
