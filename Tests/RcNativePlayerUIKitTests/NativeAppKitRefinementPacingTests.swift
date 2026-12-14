@@ -383,7 +383,7 @@
         player.needsLayout = true
         player.layoutSubtreeIfNeeded()
         return try #require(
-          RefinementHost.view(withComponentID: BoundGeometryDocument.boxID, in: player)
+          player.componentView(withID: BoundGeometryDocument.boxID)
         ).frame.width
       }
 
@@ -583,7 +583,6 @@
     /// The errors the player reported, in order.
     var errors: [String] { log.errors }
 
-    private final class ErrorLog { var errors: [String] = [] }
     private final class AppActivity { var isActive = true }
 
     convenience init(
@@ -629,7 +628,7 @@
 
     /// The laid-out width of the component `componentID`.
     func width(ofComponent componentID: Int) throws -> CGFloat {
-      try #require(Self.view(withComponentID: componentID, in: player)).frame.width
+      try #require(player.componentView(withID: componentID)).frame.width
     }
 
     /// One display refresh and its layout, then run-loop turns and a layout with no refresh,
@@ -693,188 +692,6 @@
     func resizePlayer(width: CGFloat) {
       player.setFrameSize(NSSize(width: width, height: player.frame.height))
       player.layoutSubtreeIfNeeded()
-    }
-
-    /// The view of the component `componentID` inside `view`.
-    static func view(withComponentID componentID: Int, in view: NSView) -> NSView? {
-      if view.accessibilityIdentifier() == "rc-native-component-\(componentID)" { return view }
-      return view.subviews.lazy.compactMap { self.view(withComponentID: componentID, in: $0) }.first
-    }
-  }
-
-  /// A box in a horizontally scrolling row, so its parent never clamps it, whose width the
-  /// document computes from the box's own measured width.
-  enum BoundGeometryDocument {
-    static let boxID = 10
-    /// The step a growing box adds per pass.
-    static let step: Float = 20
-    /// The width the settling boxes stop at.
-    static let limit: Float = 100
-    /// The two widths of the alternating box add up to this.
-    static let alternationTotal: Float = 150
-    /// Passes in a `threePassCycle` before its width repeats.
-    static let threePassPeriod = 3
-
-    static let documentSize = (width: 200, height: 60)
-    static let boxHeight: Float = 20
-    /// Opaque red, in RGBA.
-    private static let boxColor: [Float] = [1, 0, 0, 1]
-    private static let rowID = 30
-    private static let rowContentID = 31
-    private static let widthID = 40
-    private static let measuredWidthID = 41
-    private static let scrollFloatIDs = [50, 51, 52]
-    private static let wallClockTextID = 60
-    private static let wakeSecondsID = 70
-    /// AndroidX `AnimatedFloatExpression.OFFSET`: operator words are NaNs with this payload base.
-    private static let floatOperatorBase = 0x0031_0000
-
-    enum Geometry: Equatable {
-      /// width = min(m + settlingStep(passes), limit): from the document's first frame, `passes`
-      /// changing passes reach `limit`.
-      case settles(inPasses: Int)
-      /// width = alternationTotal − m.
-      case alternation
-      /// width = (m mod threePassPeriod × step) + step.
-      case threePassCycle
-      /// width = m + step.
-      case growthWithoutLimit
-
-      /// The width the document resolves after measuring the box at `measured`.
-      func nextWidth(measuring measured: CGFloat) -> CGFloat {
-        let measured = Float(measured)
-        let cycleLength = Float(threePassPeriod) * step
-        return switch self {
-        case .settles(let passes): CGFloat(min(measured + settlingStep(passes), limit))
-        case .alternation: CGFloat(alternationTotal - measured)
-        case .threePassCycle: CGFloat(measured.truncatingRemainder(dividingBy: cycleLength) + step)
-        case .growthWithoutLimit: CGFloat(measured + step)
-        }
-      }
-
-      /// The width after `passes` passes from the document's first frame.
-      func width(afterPasses passes: Int) -> Double {
-        Double((0..<passes).reduce(firstFrameWidth) { width, _ in nextWidth(measuring: width) })
-      }
-
-      /// The box's width before the host measures it: the measured width reads 0 until published,
-      /// and the first frame's settle pass (Kotlin `RcSettledLayout`) publishes the box's own
-      /// resolved width once.
-      private var firstFrameWidth: CGFloat { nextWidth(measuring: nextWidth(measuring: 0)) }
-
-      /// Passes after which the width repeats.
-      var period: Int {
-        switch self {
-        case .alternation: 2
-        case .threePassCycle: threePassPeriod
-        case .settles, .growthWithoutLimit: 1
-        }
-      }
-    }
-
-    /// The step of a box that settles in `passes` passes: the first frame takes two steps from 0
-    /// and the passes the rest, rounded up so the last pass reaches `limit`.
-    private static func settlingStep(_ passes: Int) -> Float {
-      (limit / Float(passes + 2)).rounded(.up)
-    }
-
-    /// Limits whose frame work pays for the document's `passes` refinement passes and no more.
-    static func limits(payingFor passes: Int, passesOf geometry: Geometry) throws
-      -> RemoteComposeNativeExecutionLimits
-    {
-      let session = try NativeSwiftDocumentSession.open(data: data(geometry))
-      let snapshot = try session.snapshot(timeSeconds: 0, wallClock: .capture)
-      let report = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
-      return try RemoteComposeNativeExecutionLimits().copy(
-        maximumFrameWork: passes * report.budget.work)
-    }
-
-    /// The `WAKE_IN` a document asks its host for.
-    enum Wake {
-      /// A fixed number of seconds, in every frame.
-      case after(seconds: Float)
-      /// `seconds` only in a frame that measured the box at `width`; before that a negative
-      /// number, which asks for no wake.
-      case onceTheBoxIsAt(width: Float, seconds: Float)
-    }
-
-    /// The document for `geometry`; one that `readsTheWallClock` also formats the wall clock's
-    /// seconds, so it asks its host for a wake once a second.
-    static func data(
-      _ geometry: Geometry, readsTheWallClock: Bool = false, wake: Wake? = nil
-    ) -> Data {
-      typealias Op = NativeSwiftWireOpcode
-      let wire = NativeTestWire()
-      wire.header(width: documentSize.width, height: documentSize.height)
-      if readsTheWallClock {
-        wire.u8(Op.textFromFloat).int(wallClockTextID)
-          .int(NativeTestWire.reference(NativeSwiftSystemVariables.timeInSeconds)).int(0).int(0)
-      }
-      for floatID in scrollFloatIDs { wire.u8(Op.dataFloat).int(floatID).float(0) }
-      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(boxID)
-        .int(measuredWidthID)
-      let words = expression(geometry)
-      wire.u8(Op.animatedFloat).int(widthID).int(words.count)
-      for expressionWord in words { wire.int(expressionWord) }
-      switch wake {
-      case .after(let seconds): wire.u8(Op.wakeIn).float(seconds)
-      case .onceTheBoxIsAt(let width, let seconds):
-        let wakeWords = [
-          NativeTestWire.reference(measuredWidthID), literal(width - seconds),
-          math(NativeSwiftFloatOperator.sub),
-        ]
-        wire.u8(Op.animatedFloat).int(wakeSecondsID).int(wakeWords.count)
-        for wakeWord in wakeWords { wire.int(wakeWord) }
-        wire.u8(Op.wakeIn).int(NativeTestWire.reference(wakeSecondsID))
-      case nil: break
-      }
-      wire.beginRoot()
-      wire.u8(Op.layoutRow).int(rowID).int(0)
-        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
-      wire.u8(Op.modifierScroll).int(NativeSwiftScrollDirection.horizontal.rawValue)
-      for floatID in scrollFloatIDs { wire.int(NativeTestWire.reference(floatID)) }
-      wire.end()
-      wire.u8(Op.layoutContent).int(rowContentID)
-      wire.u8(Op.layoutBox).int(boxID).int(NativeTestWire.noAnimationID).int(1).int(1)
-        .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
-        .int(NativeTestWire.reference(widthID))
-        .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
-      // An opaque background, so a capture's pixels show the box's width.
-      wire.u8(Op.modifierBackground).int(0).int(0).int(0).int(0)
-      for channel in boxColor { wire.float(channel) }
-      wire.int(0)
-      // Closes the box, the row's content, the row and the root.
-      wire.end(4)
-      return wire.data
-    }
-
-    /// The RPN word of the float operator `operation`.
-    private static func math(_ operation: Int) -> Int {
-      NativeTestWire.reference(floatOperatorBase + operation)
-    }
-
-    /// The RPN word of the number `number`.
-    private static func literal(_ number: Float) -> Int {
-      Int(Int32(bitPattern: number.bitPattern))
-    }
-
-    /// The width expression in AndroidX's RPN words.
-    private static func expression(_ geometry: Geometry) -> [Int] {
-      typealias Math = NativeSwiftFloatOperator
-      let measured = NativeTestWire.reference(measuredWidthID)
-      return switch geometry {
-      case .settles(let passes):
-        [
-          measured, literal(settlingStep(passes)), math(Math.add), literal(limit), math(Math.min),
-        ]
-      case .alternation: [literal(alternationTotal), measured, math(Math.sub)]
-      case .threePassCycle:
-        [
-          measured, literal(Float(threePassPeriod) * step), math(Math.mod), literal(step),
-          math(Math.add),
-        ]
-      case .growthWithoutLimit: [measured, literal(step), math(Math.add)]
-      }
     }
   }
 #endif

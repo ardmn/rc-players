@@ -4,6 +4,7 @@
   import RcNativePlayerTestDocuments
 
   @testable import RcNativePlayerCore
+  @testable import RcNativePlayerUIKit
 
   /// The errors a player reported, in order.
   final class ErrorLog { var errors: [String] = [] }
@@ -22,6 +23,8 @@
     static let boxID = 10
     /// The step a growing box adds per pass.
     static let step: Float = 20
+    /// The width the settling boxes stop at.
+    static let limit: Float = 100
     /// The two widths of the alternating box add up to this.
     static let alternationTotal: Float = 150
     /// Passes in a `threePassCycle` before its width repeats.
@@ -36,8 +39,13 @@
     private static let widthID = 40
     private static let measuredWidthID = 41
     private static let scrollFloatIDs = [50, 51, 52]
+    private static let wallClockTextID = 60
+    private static let wakeSecondsID = 70
 
     enum Geometry: Equatable {
+      /// width = min(m + settlingStep(passes), limit): from the document's first frame, `passes`
+      /// changing passes reach `limit`.
+      case settles(inPasses: Int)
       /// width = alternationTotal − m.
       case alternation
       /// width = (m mod threePassPeriod × step) + step.
@@ -50,6 +58,7 @@
         let measured = Float(measured)
         let cycleLength = Float(threePassPeriod) * step
         return switch self {
+        case .settles(let passes): CGFloat(min(measured + settlingStep(passes), limit))
         case .alternation: CGFloat(alternationTotal - measured)
         case .threePassCycle: CGFloat(measured.truncatingRemainder(dividingBy: cycleLength) + step)
         case .growthWithoutLimit: CGFloat(measured + step)
@@ -71,22 +80,67 @@
         switch self {
         case .alternation: 2
         case .threePassCycle: threePassPeriod
-        case .growthWithoutLimit: 1
+        case .settles, .growthWithoutLimit: 1
         }
       }
     }
 
-    /// The document for `geometry`.
-    static func data(_ geometry: Geometry) -> Data {
+    /// The step of a box that settles in `passes` passes: the first frame takes two steps from 0
+    /// and the passes the rest, rounded up so the last pass reaches `limit`.
+    private static func settlingStep(_ passes: Int) -> Float {
+      (limit / Float(passes + 2)).rounded(.up)
+    }
+
+    /// Limits whose frame work pays for the document's `passes` refinement passes and no more.
+    static func limits(payingFor passes: Int, passesOf geometry: Geometry) throws
+      -> RemoteComposeNativeExecutionLimits
+    {
+      let session = try NativeSwiftDocumentSession.open(data: data(geometry))
+      let snapshot = try session.snapshot(timeSeconds: 0, wallClock: .capture)
+      let report = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
+      return try RemoteComposeNativeExecutionLimits().copy(
+        maximumFrameWork: passes * report.budget.work)
+    }
+
+    /// The `WAKE_IN` a document asks its host for.
+    enum Wake {
+      /// A fixed number of seconds, in every frame.
+      case after(seconds: Float)
+      /// `seconds` only in a frame that measured the box at `width`; before that a negative
+      /// number, which asks for no wake.
+      case onceTheBoxIsAt(width: Float, seconds: Float)
+    }
+
+    /// The document for `geometry`; one that `readsTheWallClock` also formats the wall clock's
+    /// seconds, so it asks its host for a wake once a second.
+    static func data(
+      _ geometry: Geometry, readsTheWallClock: Bool = false, wake: Wake? = nil
+    ) -> Data {
       typealias Op = NativeSwiftWireOpcode
       let wire = NativeTestWire()
       wire.header(width: documentSize.width, height: documentSize.height)
+      if readsTheWallClock {
+        wire.u8(Op.textFromFloat).int(wallClockTextID)
+          .int(NativeTestWire.reference(NativeSwiftSystemVariables.timeInSeconds)).int(0).int(0)
+      }
       for floatID in scrollFloatIDs { wire.u8(Op.dataFloat).int(floatID).float(0) }
       wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(boxID)
         .int(measuredWidthID)
       let words = expression(geometry)
       wire.u8(Op.animatedFloat).int(widthID).int(words.count)
       for expressionWord in words { wire.int(expressionWord) }
+      switch wake {
+      case .after(let seconds): wire.u8(Op.wakeIn).float(seconds)
+      case .onceTheBoxIsAt(let width, let seconds):
+        let wakeWords = [
+          NativeTestWire.reference(measuredWidthID), literal(width - seconds),
+          math(NativeSwiftFloatOperator.sub),
+        ]
+        wire.u8(Op.animatedFloat).int(wakeSecondsID).int(wakeWords.count)
+        for wakeWord in wakeWords { wire.int(wakeWord) }
+        wire.u8(Op.wakeIn).int(NativeTestWire.reference(wakeSecondsID))
+      case nil: break
+      }
       wire.beginRoot()
       wire.u8(Op.layoutRow).int(rowID).int(0)
         .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
@@ -122,6 +176,10 @@
       typealias Math = NativeSwiftFloatOperator
       let measured = NativeTestWire.reference(measuredWidthID)
       return switch geometry {
+      case .settles(let passes):
+        [
+          measured, literal(settlingStep(passes)), math(Math.add), literal(limit), math(Math.min),
+        ]
       case .alternation: [literal(alternationTotal), measured, math(Math.sub)]
       case .threePassCycle:
         [
