@@ -44,7 +44,8 @@ enum ChainCell: Sendable, Hashable, CustomTestStringConvertible {
     }
   /// The cells this platform's player can open: the AppKit host refuses a document taller than
   /// 16,384 points (`canvasTooLarge(actual: 21016.0, maximum: 16384.0)` from `makeView`), so on
-  /// AppKit the tall column is checked only through `tallInsetClipShiftedUp`.
+  /// AppKit the tall column is checked only through `tallInsetClipShiftedUp`, a known issue there:
+  /// only its fingerprint is enforced.
   static var onThisPlatform: [ChainCell] {
     #if canImport(UIKit)
       all
