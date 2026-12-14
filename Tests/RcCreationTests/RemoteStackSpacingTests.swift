@@ -13,11 +13,6 @@ import Testing
   private static let swiftUISpacerMinLength: Float = 8
   /// An explicit minimum length unlike any SwiftUI default.
   private static let explicitLength: Float = 6
-  /// A display scale other than 1, so points and pixels differ.
-  private static let retinaDisplayScale = 2.0
-  /// AndroidX `widthIn`'s open maximum: `Float.MAX_VALUE` (`WidthInModifier.kt:34` at
-  /// eea249910d72).
-  private static let androidXOpenMaximum = Float.greatestFiniteMagnitude
   /// An exact frame length below every minimum these tests use, as the SwiftUI probes' 4-pt frame.
   private static let lengthBelowTheMinimum: Float = 4
   /// ``lengthBelowTheMinimum`` as a frame length.
@@ -26,10 +21,6 @@ import Testing
   private static let minimumLengths: [Double?] = [nil, Double(explicitLength)]
   /// The side of every test document, in points: room for each layout here.
   private static let documentSide = 200.0
-  /// A padding of any length: it makes the writer box the view it pads.
-  private static let anyPadding: RemoteFloat = 1
-  /// A corner radius of any length: a rounded background draws on boxes the writer adds.
-  private static let anyCornerRadius = 2.0
 
   @Test func aSpacerKeepsTheDefaultMinimumAlongItsStack() throws {
     let row = RemoteHStack { RemoteSpacer() }
@@ -54,10 +45,12 @@ import Testing
   }
 
   @Test func aSpacerMinimumIsWrittenInDocumentPixels() throws {
+    // A display scale other than 1, so points and pixels differ.
+    let retinaDisplayScale = 2.0
     let zStack = RemoteZStack { RemoteSpacer(minLength: Double(Self.explicitLength)) }
-    let pixels = Self.explicitLength * Float(Self.retinaDisplayScale)
+    let pixels = Self.explicitLength * Float(retinaDisplayScale)
 
-    let minimum = try spacerMinimum(zStack, displayScale: Self.retinaDisplayScale)
+    let minimum = try spacerMinimum(zStack, displayScale: retinaDisplayScale)
 
     #expect(minimum == (pixels, pixels))
   }
@@ -75,6 +68,9 @@ import Testing
   }
 
   @Test func aSpacerMinimumLeavesItsMaximumOpenAsAndroidXDoes() throws {
+    // AndroidX `widthIn`'s open maximum: `Float.MAX_VALUE`
+    // (`WidthInModifier.kt:34` at eea249910d72).
+    let androidXOpenMaximum = Float.greatestFiniteMagnitude
     let row = RemoteHStack { RemoteSpacer() }
     let column = RemoteVStack { RemoteSpacer() }
 
@@ -89,7 +85,7 @@ import Testing
       }
     }
 
-    #expect(maxima == [Self.androidXOpenMaximum, Self.androidXOpenMaximum])
+    #expect(maxima == [androidXOpenMaximum, androidXOpenMaximum])
   }
 
   @Test func aSpacerInitializerReferenceTakesNoArguments() throws {
@@ -149,9 +145,11 @@ import Testing
 
   /// SwiftUI's `padding` adds no stack, so a padded conditional's spacer is still its row's.
   @Test func aSpacerInAPaddedConditionalKeepsItsMinimumOnlyAlongItsStack() throws {
+    // A padding of any length: it makes the writer box the view it pads.
+    let anyPadding: RemoteFloat = 1
     let isOn = RemoteVariable("isOn", default: false)
     let paddedRow = RemoteHStack {
-      RemoteIf(RemoteBool(isOn)) { RemoteSpacer() }.padding(Self.anyPadding)
+      RemoteIf(RemoteBool(isOn)) { RemoteSpacer() }.padding(anyPadding)
     }
 
     #expect(
@@ -161,10 +159,12 @@ import Testing
   /// A rounded background draws on boxes around a conditional; SwiftUI applies it to the branch,
   /// and `Spacer().background(_:in:)` in a row is still the row's spacer.
   @Test func aConditionalSpacerOnARoundedBackgroundKeepsItsMinimumOnlyAlongItsStack() throws {
+    // A corner radius of any length: a rounded background draws on boxes the writer adds.
+    let anyCornerRadius = 2.0
     let isOn = RemoteVariable("isOn", default: false)
     let row = RemoteHStack {
       RemoteIf(RemoteBool(isOn)) { RemoteSpacer() }
-        .background(.red, in: .roundedRectangle(cornerRadius: Self.anyCornerRadius))
+        .background(.red, in: .roundedRectangle(cornerRadius: anyCornerRadius))
     }
 
     #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
