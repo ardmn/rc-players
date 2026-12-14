@@ -224,7 +224,10 @@ struct ChainDocument {
       for modifier in modifiers { wire.modifier(modifier) }
       wire.end()
     case .text(let componentID, let modifiers):
-      wire.textLayout(componentID, textID: ChainNode.textID, argb: opaqueARGB(ChainNode.textColor))
+      wire.textLayout(
+        id: componentID, reading: ChainNode.textID,
+        color: Int(Int32(bitPattern: opaqueARGB(ChainNode.textColor))),
+        animationID: NativeTestWire.noAnimationID)
       for modifier in modifiers { wire.modifier(modifier) }
       wire.end()
     }
