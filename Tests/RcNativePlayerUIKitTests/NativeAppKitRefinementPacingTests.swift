@@ -147,6 +147,20 @@
       #expect(host.errors.count == 1)
     }
 
+    /// Geometry that never settles refines on every display refresh; a pass re-resolves the same
+    /// instant, so the wake a wall-clock field asks for once a second still comes due each second.
+    @Test func aWakeComesDueEachSecondWhileGeometryRefinesOnEveryRefresh() throws {
+      let host = try RefinementHost(.growthWithoutLimit, readsTheWallClock: true)
+
+      let firedWakesAfterEachSecond = try (1...2).map { _ in
+        _ = try host.displayCycles(ManualDisplayFrames.refreshesPerSecond)
+        return host.frames.firedWakes
+      }
+
+      #expect(firedWakesAfterEachSecond == [1, 2])
+      #expect(host.errors.isEmpty)
+    }
+
     /// A player width other than the document's: resizing to it resolves a new frame.
     private static let resizedPlayerWidth: CGFloat = 260
 
@@ -179,9 +193,9 @@
   /// also the wake clock, which moves only by refreshes, and fires a wake that is due at a refresh.
   @MainActor final class ManualDisplayFrames: NativeMacDisplayFrames, NativeMacWakeClock {
     /// A refresh rate near the common 60 Hz that is a power of two, so the clock's sums are exact.
-    private static let refreshesPerSecond: TimeInterval = 64
+    static let refreshesPerSecond = 64
     /// The step of each refresh's target time.
-    private static let refreshInterval = 1 / refreshesPerSecond
+    private static let refreshInterval = 1 / TimeInterval(refreshesPerSecond)
     /// How far each reading of `now()` moves the clock: one refinement pass's work, so a layout
     /// reaches the frame's deadline after a chosen number of passes.
     private let readingInterval: TimeInterval
@@ -268,7 +282,8 @@
     init(
       _ geometry: BoundGeometryDocument.Geometry,
       executionLimits: RemoteComposeNativeExecutionLimits = .init(),
-      passesPerFrame: Int = passesPerFrame
+      passesPerFrame: Int = passesPerFrame,
+      readsTheWallClock: Bool = false
     ) throws {
       let log = log
       let activity = activity
@@ -277,8 +292,8 @@
       let frameDriver = NativeMacFrameDriver(
         displayFrames: frames, wakeClock: frames, applicationIsActive: { activity.isActive })
       player = try NativeAppKitWindowController.makeView(
-        data: BoundGeometryDocument.data(geometry), executionLimits: executionLimits,
-        frameDriver: frameDriver, onError: { log.errors.append($0) })
+        data: BoundGeometryDocument.data(geometry, readsTheWallClock: readsTheWallClock),
+        executionLimits: executionLimits, frameDriver: frameDriver, onError: { log.errors.append($0) })
       container = NSView(frame: player.bounds)
       container.addSubview(player)
       window = NSWindow(
@@ -376,6 +391,7 @@
     private static let widthID = 40
     private static let measuredWidthID = 41
     private static let scrollFloatIDs = [50, 51, 52]
+    private static let wallClockTextID = 60
     /// AndroidX `AnimatedFloatExpression.OFFSET`: operator words are NaNs with this payload base.
     private static let floatOperatorBase = 0x0031_0000
 
@@ -418,10 +434,16 @@
       limit + Float(passes) * step
     }
 
-    static func data(_ geometry: Geometry) -> Data {
+    /// The document for `geometry`; one that `readsTheWallClock` also formats the wall clock's
+    /// seconds, so it asks its host for a wake once a second.
+    static func data(_ geometry: Geometry, readsTheWallClock: Bool = false) -> Data {
       typealias Op = NativeSwiftWireOpcode
       let wire = NativeTestWire()
       wire.header(width: documentSize.width, height: documentSize.height)
+      if readsTheWallClock {
+        wire.u8(Op.textFromFloat).int(wallClockTextID)
+          .int(NativeTestWire.reference(NativeSwiftSystemVariables.timeInSeconds)).int(0).int(0)
+      }
       for floatID in scrollFloatIDs { wire.u8(Op.dataFloat).int(floatID).float(0) }
       wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(boxID)
         .int(measuredWidthID)

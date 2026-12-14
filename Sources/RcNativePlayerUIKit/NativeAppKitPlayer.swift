@@ -1835,8 +1835,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner, NativeMa
     ownDisplay.view = self
     self.frameDriver.owner = self
     timeline.resume(at: Self.now)
-    refinement.frameInstalled(usesApplied: false)
-    installValidated(snapshot, report: report)
+    installNewFrame(snapshot, report: report)
     for event in session.takeFrameEffects() { deliver(event) }
     let click = NSClickGestureRecognizer(target: self, action: #selector(handleClickArea(_:)))
     addGestureRecognizer(click)
@@ -1939,8 +1938,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner, NativeMa
     let report = try validateFrame(next, events: events + effects)
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
-    refinement.frameInstalled(usesApplied: !refinement.applied.isEmpty)
-    installValidated(next, report: report)
+    installNewFrame(next, report: report)
     for event in effects { deliver(event) }
   }
 
@@ -1986,6 +1984,16 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner, NativeMa
     try NativeMacPolicy.validate(
       events: events, against: report, executionLimits: executionLimits)
     return report
+  }
+
+  /// Installs a frame that is not a refinement pass (load, tick, input): its refinement starts over
+  /// and its wake counts from now. A refinement pass re-resolves the same instant, so it keeps the
+  /// countdown, or a never-settling layout would postpone the wake forever.
+  private func installNewFrame(_ next: NativeSwiftDocumentSnapshot, report: NativeMacPolicyReport) {
+    refinement.frameInstalled(usesApplied: !refinement.applied.isEmpty)
+    // A discrete wall-clock field needs a frame each second, or its clock freezes.
+    frameDriver.armWake(after: next.hostWakeAfter)
+    installValidated(next, report: report)
   }
 
   private func installValidated(
@@ -2057,10 +2065,6 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner, NativeMa
   }
 
   private func finishInstall() {
-    // A document that reads a discrete wall-clock field has to be re-resolved at least once a
-    // second, or its clock freezes on the first frame; one with a WAKE_IN or an impulse asks for
-    // its own time. The driver re-arms this after each wake.
-    frameDriver.armWake(after: snapshot.hostWakeAfter)
     needsLayout = true
     frameDriver.update()
   }
