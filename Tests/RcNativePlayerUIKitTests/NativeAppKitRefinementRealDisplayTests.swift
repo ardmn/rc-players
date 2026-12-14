@@ -60,6 +60,63 @@
       #expect(!host.window.isKeyWindow)
       #expect(NSApplication.shared.isActive == host.appWasActive)
     }
+
+    /// A started display link that has not fired yet still gives a frame deadline after now, at
+    /// most one refresh of the screen away (`CADisplayLink.targetTimestamp` is 0 until it fires).
+    @available(macOS 14.0, *)
+    @Test func aDisplayLinkThatHasNotFiredGivesAFrameDeadlineWithinOneRefresh() throws {
+      let host = try RealDisplayHost(data: BoundGeometryDocument.data(.growthWithoutLimit))
+      defer { host.close() }
+      let frames = NativeMacViewDisplayFrames()
+      frames.view = host.player
+      defer { frames.stop() }
+      let refreshInterval = 1 / TimeInterval(try #require(host.window.screen).maximumFramesPerSecond)
+
+      frames.start { _ in }
+      let deadline = frames.frameDeadline
+      let now = frames.now()
+
+      #expect(deadline > now)
+      #expect(deadline <= now + refreshInterval)
+    }
+
+    /// Inside a display refresh the frame deadline is that refresh's target time, when the frame
+    /// drawn now is due on screen.
+    @available(macOS 14.0, *)
+    @Test func insideADisplayRefreshTheFrameDeadlineIsItsTargetTime() throws {
+      let host = try RealDisplayHost(data: BoundGeometryDocument.data(.growthWithoutLimit))
+      defer { host.close() }
+      let frames = NativeMacViewDisplayFrames()
+      frames.view = host.player
+      defer { frames.stop() }
+      var deadlinesAndTargets: [(deadline: TimeInterval, target: TimeInterval)] = []
+
+      frames.start { target in deadlinesAndTargets.append((frames.frameDeadline, target)) }
+      try host.waitForDisplayRefreshes(Self.watchedDisplayRefreshes, deadline: Self.refreshDeadline)
+
+      let observed = try #require(deadlinesAndTargets.last)
+      #expect(observed.deadline == observed.target)
+    }
+
+    /// A player width other than the document's, for a resize before the first refresh.
+    private static let resizedWidth: CGFloat = 260
+
+    /// A resize laid out before the display link's first refresh still runs passes back to back
+    /// until the frame is due, not a single pass.
+    @available(macOS 14.0, *)
+    @Test func aResizeBeforeTheFirstDisplayRefreshRefinesBackToBack() throws {
+      let host = try RealDisplayHost(data: BoundGeometryDocument.data(.growthWithoutLimit))
+      defer { host.close() }
+      host.player.layoutSubtreeIfNeeded()
+      let widthBeforeTheResize = try host.width(ofComponent: BoundGeometryDocument.boxID)
+
+      host.window.setContentSize(NSSize(width: Self.resizedWidth, height: host.player.frame.height))
+      host.player.layoutSubtreeIfNeeded()
+
+      let widthAfterTheResize = try host.width(ofComponent: BoundGeometryDocument.boxID)
+      let passes = (widthAfterTheResize - widthBeforeTheResize) / CGFloat(BoundGeometryDocument.step)
+      #expect(passes > 1)
+    }
   }
 
   // MARK: - Test utils

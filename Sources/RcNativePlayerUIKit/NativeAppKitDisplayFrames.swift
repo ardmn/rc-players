@@ -9,7 +9,8 @@ import QuartzCore
   func start(onRefresh: @escaping @MainActor (TimeInterval) -> Void)
   /// Stops the callbacks; the player is idle.
   func stop()
-  /// When the frame drawn now is due on screen: the display link's target timestamp.
+  /// When the frame drawn now is due on screen: the display link's target timestamp, never before
+  /// now.
   var frameDeadline: TimeInterval { get }
   /// The current time on the clock of `frameDeadline`.
   func now() -> TimeInterval
@@ -29,14 +30,18 @@ final class NativeMacViewDisplayFrames: NSObject, NativeMacDisplayFrames {
   private static let fallbackRefreshesPerSecond = 60
 
   var frameDeadline: TimeInterval {
+    let now = now()
     let shownWindow = view?.window.flatMap { $0.isVisible ? $0 : nil }
-    if shownWindow != nil, #available(macOS 14.0, *), let link = link as? CADisplayLink {
+    if shownWindow != nil, #available(macOS 14.0, *), let link = link as? CADisplayLink,
+      link.targetTimestamp > now
+    {
       return link.targetTimestamp
     }
-    // No link runs: the next refresh is one refresh interval away.
+    // No link runs, or it has not fired since it started or resumed (its target is 0 or past):
+    // the frame is due one refresh interval from now.
     let refreshesPerSecond =
       shownWindow?.screen?.maximumFramesPerSecond ?? Self.fallbackRefreshesPerSecond
-    return now() + 1 / TimeInterval(refreshesPerSecond)
+    return now + 1 / TimeInterval(refreshesPerSecond)
   }
 
   func now() -> TimeInterval { CACurrentMediaTime() }
