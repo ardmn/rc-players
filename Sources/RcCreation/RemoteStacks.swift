@@ -200,6 +200,13 @@ public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive {
   }
 }
 
+/// The lengths SwiftUI uses when a stack or spacer leaves them to the system, in points.
+enum RemoteLayoutMetrics {
+  /// A `Spacer()`'s minimum length along its stack when `minLength` is `nil`: the system's default
+  /// spacing (Apple, `Spacer.init(minLength:)`), 8 points as SwiftUI renders it on iOS.
+  static let spacerMinLength = 8.0
+}
+
 /// Space. In a stack, `RemoteSpacer()` takes the space the other children leave, shared with any
 /// other spacers and flex-weighted views; `RemoteSpacer(length:)` is a fixed gap along the stack.
 public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporting {
@@ -209,14 +216,26 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   package var containsFlexWeight: Bool { length == nil }
 
   let length: RemoteFloat?
+  /// The least length a flexible spacer takes along its stack, in points.
+  let minLength: Double
 
-  /// Flexible space.
-  public init() { length = nil }
+  /// Flexible space, at least SwiftUI's default minimum (8 points) along the stack.
+  public init() { self.init(minLength: nil) }
+
+  /// Flexible space, at least `minLength` points (SwiftUI's 8 when `nil`) along the stack; beside
+  /// other flexible views the players give it its weighted share, as AndroidX View does.
+  public init(minLength: Double?) {
+    length = nil
+    self.minLength = minLength ?? RemoteLayoutMetrics.spacerMinLength
+  }
 
   /// A gap of `length` points along the enclosing stack.
-  public init(length: RemoteFloat) { self.length = length }
+  public init(length: RemoteFloat) {
+    self.length = length
+    minLength = 0
+  }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    try writer.writeSpacer(length: length)
+    try writer.writeSpacer(length: length, minLength: minLength)
   }
 }

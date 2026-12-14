@@ -511,8 +511,15 @@ package final class RemoteWriter {
   func withModifier(
     _ modifier: RemoteModifierElement, _ body: () throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
-    pendingModifiers.append(modifier)
-    defer { pendingModifiers.removeLast() }
+    try withModifiers([modifier], body)
+  }
+
+  /// Runs `body` with `modifiers`, outermost first, applied to the next built-in view it writes.
+  func withModifiers(
+    _ modifiers: [RemoteModifierElement], _ body: () throws(RemoteEncodingError) -> Void
+  ) throws(RemoteEncodingError) {
+    pendingModifiers.append(contentsOf: modifiers)
+    defer { pendingModifiers.removeLast(modifiers.count) }
     try body()
   }
 
@@ -788,28 +795,34 @@ package final class RemoteWriter {
     static let notchesSingleEven: Int32 = 7
   }
 
-  /// A spacer: flexible space along the enclosing stack, or a fixed gap.
-  func writeSpacer(length: RemoteFloat?) throws(RemoteEncodingError) {
+  /// A spacer: flexible space along the enclosing stack, at least `minLength` points, or a fixed
+  /// gap.
+  func writeSpacer(length: RemoteFloat?, minLength: Double) throws(RemoteEncodingError) {
+    guard minLength.isFinite else { throw .nonFiniteValue }
+
     let axisIsWidth: Bool?
     switch parents.last {
     case .horizontalStack?: axisIsWidth = true
     case .verticalStack?: axisIsWidth = false
     default: axisIsWidth = nil
     }
-    let modifier: RemoteModifierElement
+    var modifiers: [RemoteModifierElement]
     switch (axisIsWidth, length) {
-    case (true?, let length?): modifier = .frame(width: .exact(length), height: nil)
-    case (false?, let length?): modifier = .frame(width: nil, height: .exact(length))
-    case (nil, let length?): modifier = .frame(width: .exact(length), height: .exact(length))
-    case (_, nil): modifier = .flexWeight(1)
+    case (true?, let length?): modifiers = [.frame(width: .exact(length), height: nil)]
+    case (false?, let length?): modifiers = [.frame(width: nil, height: .exact(length))]
+    case (nil, let length?): modifiers = [.frame(width: .exact(length), height: .exact(length))]
+    // Outside a stack there is nothing to share: the spacer takes what it is offered.
+    case (nil, nil): modifiers = [.frame(width: .fill(1), height: .fill(1))]
+    case (_?, nil): modifiers = [.flexWeight(1)]
     }
-    if axisIsWidth == nil, length == nil {
-      // Outside a stack there is nothing to share: the spacer takes what it is offered.
-      return try withModifier(.frame(width: .fill(1), height: .fill(1))) {
-        () throws(RemoteEncodingError) in try writeBox()
-      }
+    if length == nil, minLength > 0 {
+      // Outside a stack (`nil`) the minimum holds on both axes.
+      modifiers.append(
+        .minimumSize(
+          width: axisIsWidth != false ? minLength : nil,
+          height: axisIsWidth != true ? minLength : nil))
     }
-    try withModifier(modifier) { () throws(RemoteEncodingError) in try writeBox() }
+    try withModifiers(modifiers) { () throws(RemoteEncodingError) in try writeBox() }
   }
 
   /// A canvas: `CanvasLayout`, its modifiers, `LayoutContent`, then `CanvasContent` with the
@@ -1056,6 +1069,20 @@ package final class RemoteWriter {
         emit(
           .widthModifierOperation(
             WidthModifierOperation(type: WidthModifierOperation.weight, value: Float(weight))))
+      }
+    case .minimumSize(let width, let height):
+      // AndroidX's `widthIn` writes an open maximum as the largest float (`WidthInModifier.kt:34`
+      // at eea249910d72), never the schema's -1.
+      let openMaximum = Float.greatestFiniteMagnitude
+      if let width {
+        emit(
+          .widthInModifierOperation(
+            WidthInModifierOperation(min: try pixels(width), max: openMaximum)))
+      }
+      if let height {
+        emit(
+          .heightInModifierOperation(
+            HeightInModifierOperation(min: try pixels(height), max: openMaximum)))
       }
     case .padding(let insets):
       emit(

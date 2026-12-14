@@ -106,6 +106,20 @@ public struct RemoteDocument: Sendable {
       WireHeaderProperty(
         key: HeaderProperty.docDensityAtGeneration, value: .float(Float(displayScale))),
     ]
+    // Sizes are written in pixels, but AndroidX reads a `DimensionIn` bound as dp unless the
+    // document declares pixels (`DimensionInModifierOperation.java:56` at eea249910d72).
+    let writesDimensionIn = writer.body.contains { operation in
+      switch operation {
+      case .widthInModifierOperation, .heightInModifierOperation: true
+      default: false
+      }
+    }
+    if writesDimensionIn {
+      properties.append(
+        WireHeaderProperty(
+          key: HeaderProperty.docDensityBehavior, value: .int(HeaderConstants.densityBehaviorPixels)
+        ))
+    }
     if let accessibilityLabel {
       properties.append(
         WireHeaderProperty(
