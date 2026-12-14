@@ -1790,8 +1790,6 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     return nodes.sorted { ($0["id"] as? Int ?? 0) < ($1["id"] as? Int ?? 0) }
   }
   private let displayFrames: any NativeMacDisplayFrames
-  /// Whether the app resigned active since it last became active: refinement waits until it does.
-  private var isApplicationInactive = false
   private var delayedWakeTimer: Timer?
   private var remainingWake: TimeInterval?
   private var wakeStartedAt: TimeInterval?
@@ -2325,7 +2323,6 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// display link pauses on its own, and a refresh while it is out runs nothing.
   private var refinementWantsDisplayFrames: Bool {
     refinement.passIsOwed && window != nil && !isHiddenOrHasHiddenAncestor
-      && !isApplicationInactive
   }
 
   private func updateFrameDriver() {
@@ -2420,13 +2417,11 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   }
 
   @objc private func applicationDidBecomeActive() {
-    isApplicationInactive = false
     resumeTimeline()
     updateFrameDriver()
   }
 
   @objc private func applicationDidResignActive() {
-    isApplicationInactive = true
     pauseTimeline()
     updateFrameDriver()
   }

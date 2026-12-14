@@ -65,6 +65,9 @@
     /// How the player is or is not shown while its geometry refines.
     enum PlayerShowing: CaseIterable {
       case shown, playerHidden, ancestorHidden, windowOrderedOut, appInactive
+
+      /// Whether the player is still drawn: an inactive app's windows are.
+      var isShown: Bool { self == .shown || self == .appInactive }
     }
 
     /// Geometry that never settles takes a frame's worth of passes in the first layout, then grows
@@ -92,7 +95,7 @@
       let passesBeyondTheFirst = (start - (try onePassPerFrame.boxWidth())) / step
       #expect(passesBeyondTheFirst == CGFloat(RefinementHost.passesPerFrame - 1))
       #expect(shownWidths == (1...refreshes).map { start + CGFloat($0) * step })
-      let refreshesThatRefineWhileConcealed = showing == .shown ? refreshes : 0
+      let refreshesThatRefineWhileConcealed = showing.isShown ? refreshes : 0
       #expect(
         concealedWidths.last
           == widthWhenConcealed + CGFloat(refreshesThatRefineWhileConcealed) * step)
