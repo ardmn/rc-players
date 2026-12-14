@@ -25,5 +25,5 @@ CALLS_FIELD = "calls"
 
 
 if __name__ == "__main__":  # lint-ok: R13 the Python entry-point idiom
-    generate(__file__, GOLDEN, DOCUMENTS_VARIABLE, DUMP_TEST, "scripts", probe=PROBE,
+    generate(__file__, __doc__, GOLDEN, DOCUMENTS_VARIABLE, DUMP_TEST, "scripts", probe=PROBE,
              text_attachments=[CALLS_FIELD])

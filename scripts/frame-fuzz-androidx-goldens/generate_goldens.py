@@ -36,12 +36,14 @@ def canvas_generator():
     return module
 
 
-def generate(generator, golden, documents_variable, dump_test, noun, probe=None, text_attachments=()):
+def generate(generator, usage, golden, documents_variable, dump_test, noun, probe=None,
+             text_attachments=()):
     """Writes `golden` from the corpus `dump_test` writes: each document played by real AndroidX,
     with its bytes and each `text_attachments` file (`<name>.<field>`) beside its result.
 
-    `probe` is a probe file compiled beside the canvas probe and played instead of it."""
-    parser = argparse.ArgumentParser(description=sys.modules["__main__"].__doc__.splitlines()[0])
+    `usage` is the generator's docstring; `probe` is a probe file compiled beside the canvas probe
+    and played instead of it."""
+    parser = argparse.ArgumentParser(description=usage.splitlines()[0])
     canvas = canvas_generator()
     canvas.add_androidx_argument(parser)
     arguments = parser.parse_args()
@@ -70,7 +72,7 @@ def generate(generator, golden, documents_variable, dump_test, noun, probe=None,
 
 
 def main():
-    generate(__file__, GOLDEN, DOCUMENTS_VARIABLE, DUMP_TEST, "documents")
+    generate(__file__, __doc__, GOLDEN, DOCUMENTS_VARIABLE, DUMP_TEST, "documents")
 
 
 if __name__ == "__main__":  # lint-ok: R13 the Python entry-point idiom
