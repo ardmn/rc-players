@@ -536,7 +536,7 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public let visibilityTransition: NativeSwiftVisibilityTransitionSnapshot?
 }
 
-/// The AndroidX class names the box-layout rule compares a node's `componentKind` with.
+/// AndroidX class names in `componentKind`: set by the decoder, read by the box rule and census.
 public enum NativeSwiftComponentKind {
   public static let box = "BoxLayout"
   public static let textInput = "TextInputLayout"

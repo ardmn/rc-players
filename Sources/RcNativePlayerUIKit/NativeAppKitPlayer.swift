@@ -882,7 +882,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     NativeSwiftWireOpcode.textTransform: ["TextTransform"],
     NativeSwiftWireOpcode.layoutRoot: ["RootLayoutComponent", "LayoutRoot"],
     NativeSwiftWireOpcode.layoutContent: ["LayoutComponentContent", "LayoutContent"],
-    NativeSwiftWireOpcode.layoutBox: ["BoxLayout", "LayoutBox"],
+    NativeSwiftWireOpcode.layoutBox: [NativeSwiftComponentKind.box, "LayoutBox"],
     NativeSwiftWireOpcode.layoutRow: ["RowLayout", "LayoutRow"],
     NativeSwiftWireOpcode.layoutColumn: ["ColumnLayout", "LayoutColumn"],
     NativeSwiftWireOpcode.layoutCanvas: ["CanvasLayout", "LayoutCanvas"],
