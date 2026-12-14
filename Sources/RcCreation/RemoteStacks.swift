@@ -211,11 +211,13 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   /// macOS.
   static let defaultMinLength = 8.0
 
-  /// Flexible space, at least SwiftUI's default minimum (8 points) along the stack.
+  /// Flexible space, at least SwiftUI's default minimum (8 points) along its stack (on both axes
+  /// outside a row or column).
   public init() { self.init(minLength: nil) }
 
-  /// Flexible space, at least `minLength` points (SwiftUI's 8 when `nil`) along the stack unless an
-  /// exact `frame` fixes that axis; in a stack too tight for it, only AndroidX View keeps it.
+  /// Flexible space, at least `minLength` points (SwiftUI's 8 when `nil`) along its stack (on both
+  /// axes outside a row or column) unless an exact `frame` fixes that axis; in a stack too tight
+  /// for it, only AndroidX View keeps it.
   /// A negative or non-finite `minLength` makes `encode()` throw.
   public init(minLength: Double?) {
     length = nil
