@@ -23,8 +23,11 @@ import Testing
 
     var testDescription: String { rawValue }
 
-    var document: Data {
-      let clock = FloatWord.variable(NativeSwiftSystemVariables.timeInSeconds)
+    var document: Data { document(readingClock: NativeSwiftSystemVariables.timeInSeconds) }
+
+    /// The reader's document, its one clock read being `clockID`.
+    func document(readingClock clockID: Int) -> Data {
+      let clock = FloatWord.variable(clockID)
       // Any free ids.
       let systemID = 9
       let particleValueID = 70
@@ -86,15 +89,34 @@ import Testing
     #expect(later.impulses.map(\.duration) == [Float(Self.secondsApart)])
   }
 
-  /// Each reader makes the clock's second a frame input and asks for a refresh every second.
+  /// Each reader makes the clock's second a frame input.
   @Test(arguments: Reader.allCases)
   func everyReaderMakesTheClockAFrameInput(_ reader: Reader) throws {
     let session = try NativeSwiftDocumentSession.open(data: reader.document)
 
-    let snapshot = try session.snapshot(
-      timeSeconds: Self.animationSeconds, wallClock: Self.firstClock)
-
     #expect(session.document.wallClockIDsRead.contains(Self.readSecond))
-    #expect(snapshot.needsWallClockRefresh)
+  }
+
+  /// Impulses, particles and tones are not in the Kotlin player's clock scan
+  /// (`referencesSystemVariable`, RcSystemVariables.kt:195), so a clock read there asks for no
+  /// frames by itself.
+  @Test(arguments: Reader.allCases.filter { $0 != .paintData })
+  func aClockReadOnlyByAFrameReaderSchedulesNoFrames(_ reader: Reader) throws {
+    let readsTheAnimationClock = try NativeSwiftDocumentSession.open(
+      data: reader.document(readingClock: System.animationTime))
+    let readsTheSecond = try NativeSwiftDocumentSession.open(data: reader.document)
+
+    #expect(!readsTheAnimationClock.document.needsContinuousFrames)
+    #expect(!readsTheSecond.document.needsWallClockRefresh)
+  }
+
+  /// A paint reads the clock where the tree draws, so its document asks for clock frames.
+  @Test func aClockReadByAPaintSchedulesFrames() throws {
+    let readsTheAnimationClock = try NativeSwiftDocumentSession.open(
+      data: Reader.paintData.document(readingClock: System.animationTime))
+    let readsTheSecond = try NativeSwiftDocumentSession.open(data: Reader.paintData.document)
+
+    #expect(readsTheAnimationClock.document.needsContinuousFrames)
+    #expect(readsTheSecond.document.needsWallClockRefresh)
   }
 }

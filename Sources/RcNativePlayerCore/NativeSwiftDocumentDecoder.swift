@@ -3211,9 +3211,11 @@ enum NativeSwiftDocumentDecoder {
         || impulses.contains { references(where: isTarget, in: [$0.durationWord, $0.startAtWord]) }
         || frameEffects.contains { actionReads($0.action, where: isTarget) }
     }
+    // `countingFrameReaders` adds `readEachFrame`: those readers are frame inputs, but a clock
+    // read there asks for no frames, as in the Kotlin player's scan (RcSystemVariables.kt:195).
     func references(
       where isTarget: (Int) -> Bool, includingReadsWhenRun: Bool = false,
-      countingScrollExtents: Bool = true
+      countingFrameReaders: Bool = true, countingScrollExtents: Bool = true
     ) -> Bool {
       if root.references(
         where: isTarget,
@@ -3223,7 +3225,7 @@ enum NativeSwiftDocumentDecoder {
         return true
       }
       if includingReadsWhenRun, readWhenRun(where: isTarget) { return true }
-      if readEachFrame(where: isTarget) { return true }
+      if countingFrameReaders, readEachFrame(where: isTarget) { return true }
       if expressions.contains(where: { references(where: isTarget, in: $0.words) }) { return true }
       // Steps, not `integerExpressions` (last per id): a shadowed expression at a reused id runs.
       if resolutionSteps.contains(where: { step in
@@ -3284,7 +3286,7 @@ enum NativeSwiftDocumentDecoder {
       NativeSwiftTimeAttributeType.fromNowHours, NativeSwiftTimeAttributeType.fromLoadSeconds,
     ]
     let needsContinuousFrames =
-      references(where: continuousClockIDs.contains)
+      references(where: continuousClockIDs.contains, countingFrameReaders: false)
       || timeAttributes.contains { continuousTimeTypes.contains($0.type & 0xFF) }
     // The discrete wall-clock fields are constant within a second, so a document that reads one has
     // to be re-resolved at least once a second or its clock freezes on the first frame.
@@ -3296,7 +3298,7 @@ enum NativeSwiftDocumentDecoder {
       NativeSwiftSystemVariables.year, NativeSwiftSystemVariables.epochSecond,
     ]
     let needsWallClockRefresh =
-      references(where: discreteWallClockIDs.contains)
+      references(where: discreteWallClockIDs.contains, countingFrameReaders: false)
       || timeAttributes.contains { longConstants[$0.timeID] == nil }
     let wallClockIDs = discreteWallClockIDs.union([NativeSwiftSystemVariables.continuousSeconds])
     // In the scan's order, which is the document's, so two frames' readings compare alike.
