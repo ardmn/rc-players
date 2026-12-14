@@ -7,10 +7,8 @@
   @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
-  /// The AppKit player shows a plain single-line `TextInputLayout` as AndroidX paints one that is
-  /// not being edited: the `BoxLayout` it extends, at START/TOP, drawing its children
-  /// (`TextInputLayout.paintingComponent`,
-  /// <https://android.googlesource.com/platform/frameworks/support/+/eea249910d72/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/TextInputLayout.java#396>).
+  /// An input nobody edits draws as its START/TOP `BoxLayout` and children, as AndroidX paints it:
+  /// <https://android.googlesource.com/platform/frameworks/support/+/eea249910d72/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/TextInputLayout.java#396>.
   @MainActor @Suite struct NativeAppKitTextInputLayoutTests {
     private typealias Op = NativeSwiftWireOpcode
     private static let containerID = NativeTestDocuments.labelContainerID

@@ -11,10 +11,8 @@ enum NativeSwiftTextInputAttribute: Int {
   case hintID = 6
   case contentType = 7
 
-  /// The value an absent attribute takes: AndroidX `TextInputLayout.PARAMETERS`
-  /// (<https://android.googlesource.com/platform/frameworks/support/+/eea249910d72/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/TextInputLayout.java#151>).
-  /// Every attribute's is 0: unspecified keyboard, no IME action, no flags, no length limit, no
-  /// filter, no hint and no content type.
+  /// Every absent attribute's value: unspecified keyboard, no IME action, flag, limit, filter,
+  /// hint or content type (`PARAMETERS`, TextInputLayout.java#151 at the revision above).
   static let defaultValue = 0
 
   /// The `KEYBOARD_*` values a plain text field takes.

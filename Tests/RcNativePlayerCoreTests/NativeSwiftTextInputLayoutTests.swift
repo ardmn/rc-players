@@ -2,10 +2,8 @@ import Testing
 
 @testable @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// How the core decodes AndroidX `TextInputLayout` (opcode 60): a plain single-line input plays as
-/// the `BoxLayout` it extends; any other input is refused at open. Expected values come from
-/// AndroidX `TextInputLayout`
-/// (<https://android.googlesource.com/platform/frameworks/support/+/eea249910d72/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/TextInputLayout.java>).
+/// A plain single-line `TextInputLayout` plays as the `BoxLayout` it extends; any other is refused.
+/// Spec: <https://android.googlesource.com/platform/frameworks/support/+/eea249910d72/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/TextInputLayout.java>.
 @Suite struct NativeSwiftTextInputLayoutTests {
   typealias Attribute = NativeSwiftTextInputAttribute
 
