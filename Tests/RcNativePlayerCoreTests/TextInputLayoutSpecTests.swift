@@ -155,10 +155,12 @@ private enum TextInputDocument {
   }
 }
 
-/// How a document open ended.
+/// How a document open ended; an error outside the decoder's contract stays `failed`, so no
+/// refusal check accepts it.
 private enum OpenOutcome {
   case opened(NativeSwiftDocumentSession)
   case refused(NativeSwiftCoreError)
+  case failed(any Error)
 
   init(_ documentBytes: Data) {
     do {
@@ -166,7 +168,7 @@ private enum OpenOutcome {
     } catch let error as NativeSwiftCoreError {
       self = .refused(error)
     } catch {
-      self = .refused(.malformed(offset: -1, reason: "non-core error \(error)"))
+      self = .failed(error)
     }
   }
 
