@@ -106,9 +106,10 @@
       case noWindow, windowNeverShown
     }
 
-    /// One display frame at 60 Hz, the player's fallback refresh rate: a capture outside a shown
-    /// window refines for as long as a shown window's first frame.
-    private static let captureFrameTime: TimeInterval = 1.0 / 60
+    /// The player's fallback refresh rate, which times a capture outside a shown window.
+    private static let fallbackRefreshesPerSecond: TimeInterval = 60
+    /// A capture refines for one display frame, as a shown window's first frame does.
+    private static let captureFrameTime = 1 / fallbackRefreshesPerSecond
     /// Clock readings that fit in one capture frame; half a reading more keeps the count exact.
     private static let readingsPerCaptureFrame = 4
 

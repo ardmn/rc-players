@@ -51,10 +51,8 @@ import Testing
     return passes
   }
 
-  /// Passes before geometry with a period goes idle, by Brent's algorithm (R. P. Brent, "An
-  /// improved Monte Carlo factorization algorithm", BIT 20, 1980): the cycle candidate is the
-  /// measurement after 1, 3, 7… passes. Period 1 settles after its pass; period 2 repeats the
-  /// first candidate; period 3 repeats the second one, after 5 passes.
+  /// Passes before each period goes idle by Brent's algorithm (BIT 20, 1980), whose cycle
+  /// candidate is the measurement after 1, 3, 7… passes.
   static let passesBeforeIdleByPeriod: [(period: Int, passes: Int)] = [(1, 1), (2, 2), (3, 5)]
 
   @Test(arguments: passesBeforeIdleByPeriod)
