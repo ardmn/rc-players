@@ -11,10 +11,8 @@ public struct NativeSwiftGeometryRefinement: Sendable {
   public private(set) var passIsOwed = false
   /// Whether the installed frame was resolved with `applied`.
   private var frameUsesApplied = false
-  /// Brent's cycle detection (R. P. Brent, "An improved Monte Carlo factorization algorithm",
-  /// BIT 20, 1980): a pass applied since the last new frame or resize, which a later measurement
-  /// repeats when the passes cycle. It moves to the latest pass after `cycleSearchLength` passes,
-  /// a length that doubles each time, so any cycle is found within three times its period.
+  /// Brent's cycle detection (Brent, BIT 20, 1980): a measurement that a cycle repeats, moved to
+  /// the latest pass after a doubling `cycleSearchLength`; finds any cycle within 3× its period.
   private var cycleCandidate: Measurements?
   private var cycleSearchLength = 1
   private var passesSinceCycleCandidate = 0

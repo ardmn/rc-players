@@ -7,10 +7,8 @@
   @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
-  /// Bound geometry is refined as AndroidX paints it (`CoreDocument.paint`, `mRepaintNext = 1`,
-  /// CoreDocument.java:2445-2462 @eea249910d72), without a frame of lag: a frame's first layout runs
-  /// passes back to back until the measurements repeat, a pass is refused, or the display frame's
-  /// deadline; the rest run one per display refresh while the player is shown.
+  /// A frame's first layout refines until a repeat, a refusal or its deadline; the rest of the
+  /// passes run one per display refresh (AndroidX CoreDocument.java:2445-2462 @eea249910d72).
   extension NativeAppKitBoundGeometryTests {
     /// Geometry that reaches a fixed width after a known number of changing passes.
     enum SettlingGeometry: CaseIterable {
@@ -157,8 +155,10 @@
   /// A display the test refreshes by hand: one refresh per `refresh()` while the player runs it.
   /// Its clock moves only by refreshes and by the player's readings, never by the wall clock.
   @MainActor final class ManualDisplayFrames: NativeMacDisplayFrames {
-    /// The step of each refresh's target time: a power of two, so the clock's sums are exact.
-    private static let refreshInterval: TimeInterval = 1.0 / 64
+    /// A refresh rate near the common 60 Hz that is a power of two, so the clock's sums are exact.
+    private static let refreshesPerSecond: TimeInterval = 64
+    /// The step of each refresh's target time.
+    private static let refreshInterval = 1 / refreshesPerSecond
     /// How far each reading of `now()` moves the clock: one refinement pass's work, so a layout
     /// reaches the frame's deadline after a chosen number of passes.
     private let readingInterval: TimeInterval
