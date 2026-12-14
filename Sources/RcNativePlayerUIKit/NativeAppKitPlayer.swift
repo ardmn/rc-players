@@ -1860,11 +1860,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
   deinit {
-    // `deinit` is nonisolated, and the frame driver is main-actor state. AppKit releases its views
-    // on the main thread, where the driver is stopped synchronously. Released anywhere else, it
-    // stops on its own: the display link and the fallback timer on their next refresh once their
-    // view or display is gone, and the one-shot wake finds its driver gone.
-    // (`MainActor.assumeIsolated` is emitted into the client and back-deploys to macOS 10.15.)
+    // Off the main thread the driver stops itself: its refreshes once their view is gone, its
+    // one-shot wake on finding no driver. (`assumeIsolated` back-deploys to macOS 10.15.)
     if Thread.isMainThread {
       MainActor.assumeIsolated {
         frameDriver.stop()
