@@ -164,6 +164,27 @@ import Testing
     }
   }
 
+  /// A 1 px border has no flat pixel, yet a frame that paints what lies under it instead fails at
+  /// every border pixel.
+  @Test func theComparatorFailsARemovedOnePixelBorder() throws {
+    let (side, borderInset) = (9, 2)
+    let white = ModifierChainDocument.Color.white.rgba
+    let page = RGBAImage(
+      width: side, height: side, bytes: Array(repeating: white, count: side * side).flatMap { $0 })
+    var bordered = page
+    let ring = borderInset...(side - 1 - borderInset)
+    let ringEdges = [ring.lowerBound, ring.upperBound]
+    let borderPixels = ring.flatMap { y in ring.map { x in (x, y) } }
+      .filter { x, y in ringEdges.contains(x) || ringEdges.contains(y) }
+    for (x, y) in borderPixels {
+      bordered.setPixel(x: x, y: y, ModifierChainDocument.Color.blue.rgba)
+    }
+
+    let result = try ChainPixelComparison.mismatches(expected: bordered, actual: page)
+
+    #expect(result.mismatches.count == borderPixels.count)
+  }
+
   /// One differing pixel inside a flat area is the antialiasing disagreement the comparator
   /// tolerates; two adjacent ones are not.
   @Test func theComparatorDropsALonePixelButNotTwoAdjacentOnes() throws {

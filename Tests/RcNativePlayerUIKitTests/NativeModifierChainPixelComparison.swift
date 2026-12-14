@@ -54,7 +54,8 @@ struct RGBAImage: Equatable {
   }
 }
 
-/// Compares a platform frame with an AndroidX golden, only where the golden is flat.
+/// Compares a platform frame with an AndroidX golden where the golden is flat, and finds each
+/// thin palette-coloured feature of the golden near its place in the frame.
 enum ChainPixelComparison {
   /// Java2D and Core Graphics antialias edges differently, so a pixel is compared only when its
   /// whole 3×3 neighbourhood in the golden is one colour; a pixel that far from any edge is fully
@@ -63,6 +64,9 @@ enum ChainPixelComparison {
   /// Colour management may round a saturated channel by a few units between Java2D's sRGB PNG and
   /// the platform's frame; palette colours differ by 255 in some channel, so 48 cannot confuse two.
   static let channelTolerance = 48
+  /// The shortest straight run of unmatched thin-feature pixels reported: Java2D paints a rounded
+  /// corner without antialiasing, so up to two corner pixels per axis may differ by design.
+  static let thinFeatureRunLength = 3
 
   /// A platform frame too narrow or too short to hold the golden from its row offset.
   struct FrameCannotHoldTheGolden: Error, CustomStringConvertible {
@@ -83,8 +87,9 @@ enum ChainPixelComparison {
     let actual: [UInt8]
   }
 
-  /// The flat golden pixels whose platform pixel, `rowOffset` rows down, differs beside another
-  /// such pixel, and the compared count. A lone pixel is an antialiasing disagreement, not geometry.
+  /// The golden pixels the platform frame, `rowOffset` rows down, gets wrong beside another such
+  /// pixel, and the compared count: a flat pixel that differs, or a thin-feature pixel no platform
+  /// pixel near it matches. A lone pixel is an antialiasing disagreement, not geometry.
   /// `actual` must be as wide as `expected` and hold its rows from `rowOffset`.
   static func mismatches(expected: RGBAImage, actual: RGBAImage, rowOffset: Int = 0) throws
     -> (mismatches: [Mismatch], compared: Int)
@@ -95,8 +100,10 @@ enum ChainPixelComparison {
         rowOffset: rowOffset)
     }
 
-    let (differing, compared) = differingPixels(
+    let (flat, thin, compared) = differingPixels(
       expected: expected, actual: actual, rowOffset: rowOffset)
+    let thinPositions = Set(thin.map { [$0.x, $0.y] })
+    let differing = flat + thin.filter { isOnAStraightRun($0, of: thinPositions) }
     let positions = Set(differing.map { [$0.x, $0.y] })
     let adjacent = differing.filter { pixel in
       (-1...1).contains { dy in
@@ -109,21 +116,64 @@ enum ChainPixelComparison {
   }
 
   private static func differingPixels(expected: RGBAImage, actual: RGBAImage, rowOffset: Int)
-    -> (mismatches: [Mismatch], compared: Int)
+    -> (flat: [Mismatch], thin: [Mismatch], compared: Int)
   {
-    var mismatches: [Mismatch] = []
+    var flat: [Mismatch] = []
+    var thin: [Mismatch] = []
     var compared = 0
     for y in 0..<expected.height {
-      for x in 0..<expected.width where isFlat(expected, x: x, y: y) {
-        compared += 1
+      for x in 0..<expected.width {
         let wanted = expected.pixel(x: x, y: y)
         let actualY = y + rowOffset
         let got = actual.pixel(x: x, y: actualY)
-        let differs = zip(wanted, got).contains { abs(Int($0) - Int($1)) > channelTolerance }
-        if differs { mismatches.append(Mismatch(x: x, y: actualY, expected: wanted, actual: got)) }
+        let mismatch = Mismatch(x: x, y: actualY, expected: wanted, actual: got)
+        if isFlat(expected, x: x, y: y) {
+          compared += 1
+          if !isClose(wanted, got) { flat.append(mismatch) }
+        } else if isThinFeatureColour(wanted) {
+          compared += 1
+          if !hasCloseNeighbour(wanted, in: actual, x: x, y: actualY) { thin.append(mismatch) }
+        }
       }
     }
-    return (mismatches, compared)
+    return (flat, thin, compared)
+  }
+
+  /// Whether `pixel` lies on a row or column run of `thinFeatureRunLength` or more `positions`: a
+  /// missing border is a line, while a rounded corner antialiased differently is a few pixels.
+  private static func isOnAStraightRun(_ pixel: Mismatch, of positions: Set<[Int]>) -> Bool {
+    [(1, 0), (0, 1)].contains { dx, dy in
+      let runLength = [1, -1].reduce(1) { length, direction in
+        length
+          + (1...).prefix { step in
+            positions.contains([pixel.x + direction * step * dx, pixel.y + direction * step * dy])
+          }.count
+      }
+      return runLength >= thinFeatureRunLength
+    }
+  }
+
+  private static func isClose(_ wanted: [UInt8], _ got: [UInt8]) -> Bool {
+    !zip(wanted, got).contains { abs(Int($0) - Int($1)) > channelTolerance }
+  }
+
+  /// Whether an edge pixel is a whole palette colour (opaque, each channel off or full) rather
+  /// than an antialiased blend: a 1-2 px border has no flat pixel, but its pixels are this.
+  static func isThinFeatureColour(_ rgba: [UInt8]) -> Bool {
+    rgba.allSatisfy { $0 == 0 || $0 == UInt8.max } && rgba[3] == UInt8.max
+  }
+
+  /// Whether some pixel of `image` within `neighbourhoodRadius` of `x`, `y` is close to `wanted`,
+  /// so a thin feature placed a pixel off by antialiasing still matches.
+  private static func hasCloseNeighbour(_ wanted: [UInt8], in image: RGBAImage, x: Int, y: Int)
+    -> Bool
+  {
+    let radius = neighbourhoodRadius
+    return (max(0, y - radius)...min(image.height - 1, y + radius)).contains { neighbourY in
+      (max(0, x - radius)...min(image.width - 1, x + radius)).contains { neighbourX in
+        isClose(wanted, image.pixel(x: neighbourX, y: neighbourY))
+      }
+    }
   }
 
   /// Whether every in-bounds neighbour of `x`, `y` in `image` has its exact colour.
