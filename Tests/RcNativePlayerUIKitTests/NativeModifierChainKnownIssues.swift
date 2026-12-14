@@ -1,10 +1,9 @@
 import CryptoKit
 import Foundation
 
-/// A pre-existing difference from AndroidX, tracked separately. A failing cell is listed under every
-/// cause its document has (border, self-sized canvas, padding past a size), else under chain order,
-/// and leaves the lists only once all its causes are fixed: fixing one repaints the cell, which
-/// fails on its fingerprint until the lists are measured again.
+/// A pre-existing difference from AndroidX, tracked separately. A failing cell is listed under each
+/// cause its document has (border, self-sized canvas, padding past a size), else chain order, until
+/// all are fixed; fixing one repaints it, which fails its fingerprint until the lists are remeasured.
 enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   /// AndroidX strokes a legacy `border` centred on the component's edge
   /// (BorderModifierOperation.java:330-339 at eea249910d72); the native views stroke it inside.

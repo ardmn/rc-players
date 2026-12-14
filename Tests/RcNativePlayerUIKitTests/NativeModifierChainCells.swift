@@ -42,10 +42,9 @@ enum ChainCell: Sendable, Hashable, CustomTestStringConvertible {
     + [ChainOuterClip.smallerRadius, .none].map {
       ChainCell.nestedClip(outer: $0, inner: .sameShape)
     }
-  /// The cells this platform's player can open: the AppKit host refuses a document taller than
-  /// 16,384 points (`canvasTooLarge(actual: 21016.0, maximum: 16384.0)` from `makeView`), so on
-  /// AppKit the tall column is checked only through `tallInsetClipShiftedUp`, a known issue there:
-  /// only its fingerprint is enforced.
+  /// The cells this platform's player can open: AppKit refuses a document over 16,384 points
+  /// (`canvasTooLarge` from `makeView`), so there the tall column is only `tallInsetClipShiftedUp`,
+  /// a known issue whose fingerprint alone is enforced.
   static var onThisPlatform: [ChainCell] {
     #if canImport(UIKit)
       all
