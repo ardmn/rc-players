@@ -29,8 +29,8 @@ final class NativeMacViewDisplayFrames: NSObject, NativeMacDisplayFrames {
   private static let fallbackRefreshesPerSecond = 60
 
   var frameDeadline: TimeInterval {
-    // Outside a window no display frame is due: a capture refines until the geometry settles.
-    guard let window = view?.window else { return .infinity }
+    // Outside a shown window no display frame is due: a capture refines until the geometry settles.
+    guard let window = view?.window, window.isVisible else { return .infinity }
     if #available(macOS 14.0, *), let link = link as? CADisplayLink {
       return link.targetTimestamp
     }
