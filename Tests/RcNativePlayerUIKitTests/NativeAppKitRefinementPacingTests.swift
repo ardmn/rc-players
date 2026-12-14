@@ -34,6 +34,20 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// The first pass of a layout measures the children as laid out for it: AppKit lays a parent's
+    /// children out only after its `layout()`, so geometry that settles in one pass is final after
+    /// one pass.
+    @Test func aTextSizedBoxIsFinalAfterItsFirstLayoutsOnePass() throws {
+      let host = try RefinementHost(data: TextSizedBoxDocument.data(), passesPerFrame: 1)
+
+      let textWidth = try host.width(ofComponent: TextSizedBoxDocument.textID)
+      let boxWidth = try host.width(ofComponent: TextSizedBoxDocument.boxID)
+
+      #expect(textWidth > 0)
+      #expect(boxWidth == textWidth)
+      #expect(host.errors.isEmpty)
+    }
+
     /// Geometry whose passes repeat with a period, never reaching a fixed width.
     enum RepeatingGeometry: CaseIterable {
       case everyTwoPasses, everyThreePasses
