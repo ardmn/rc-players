@@ -552,8 +552,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   {
     stateLock.lock()
     defer { stateLock.unlock() }
-    try resolveUnlessResolved(at: timeSeconds, for: .particleQuery)
-    advanceParticles(timeSeconds: timeSeconds, byAFrame: false)
+    try resolveAndAdvanceParticles(at: timeSeconds)
     return liveState.particleSystems[id]?.snapshot
   }
 
@@ -565,8 +564,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   {
     stateLock.lock()
     defer { stateLock.unlock() }
-    try resolveUnlessResolved(at: timeSeconds, for: .particleQuery)
-    advanceParticles(timeSeconds: timeSeconds, byAFrame: false)
+    try resolveAndAdvanceParticles(at: timeSeconds)
     return document.particleDefinitions.compactMap { liveState.particleSystems[$0.id]?.snapshot }
   }
 }

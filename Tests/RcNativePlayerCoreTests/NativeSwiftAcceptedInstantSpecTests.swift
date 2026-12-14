@@ -297,12 +297,15 @@ import Testing
   // MARK: A conformance query at the accepted instant
 
   /// A particle query keeps the values it computes and, asked at a later time, moves the particles:
-  /// a change, so the next request at the accepted instant is a new frame.
-  @Test func aRequestAfterAParticleQueryIsANewFrameAtTheAcceptedInstant() throws {
+  /// a change, so the next request at the accepted instant is a new frame, whichever value probe
+  /// resolved that later time first.
+  @Test(arguments: [nil] + ValueProbe.allCases.map(Optional.some))
+  func aRequestAfterAParticleQueryIsANewFrameAtTheAcceptedInstant(probeFirst: ValueProbe?) throws {
     let session = try NativeSwiftDocumentSession.open(
       data: Self.counterSoundHapticAndParticleDocument)
     _ = try session.snapshot(timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock)
     let afterTheFrame = AfterARequest(session)
+    try probeFirst?.run(on: session, at: Self.nextFrameSeconds)
     _ = try session.particleSnapshots(timeSeconds: Self.nextFrameSeconds)
 
     _ = try session.snapshot(timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock)
@@ -331,9 +334,16 @@ import Testing
     }
   }
 
-  /// A value probe leaves the accepted frame as it was (R34): whenever it was asked, a request at
+  /// Every value probe and the instant it is asked at, except `probeValues` at a later time: that
+  /// probe draws, so it steps the particles there.
+  static let probesThatMoveNoParticles: [(ValueProbe, TimeInterval)] =
+    ValueProbe.allCases.flatMap { probe in
+      [acceptedSeconds, nextFrameSeconds].map { (probe, $0) }
+    }.filter { $0 != (.values, nextFrameSeconds) }
+
+  /// A value probe that moves no particles leaves the accepted frame as it was (R34): a request at
   /// the accepted instant is the same frame and runs no `RUN_ACTION` or effect again.
-  @Test(arguments: ValueProbe.allCases, [acceptedSeconds, nextFrameSeconds])
+  @Test(arguments: probesThatMoveNoParticles)
   func aRequestAfterAValueProbeIsTheSameFrame(probe: ValueProbe, probeSeconds: TimeInterval)
     throws
   {
@@ -348,6 +358,22 @@ import Testing
 
     #expect(afterTheRequest.counter == afterTheFrame.counter)
     #expect(afterTheRequest.effects.isEmpty)
+  }
+
+  /// `probeValues` at a later time steps the particles to it, a change like a particle query's,
+  /// so the next request at the accepted instant is a new frame.
+  @Test func aRequestAfterAValuesProbeThatMovesParticlesIsANewFrame() throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: Self.counterSoundHapticAndParticleDocument)
+    _ = try session.snapshot(timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock)
+    let afterTheFrame = AfterARequest(session)
+    try ValueProbe.values.run(on: session, at: Self.nextFrameSeconds)
+
+    _ = try session.snapshot(timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock)
+    let afterTheRequest = AfterARequest(session)
+
+    #expect(afterTheRequest.counter == afterTheFrame.counter.map { $0 + 1 })
+    #expect(afterTheRequest.effects == Self.oneFramesEffects)
   }
 
   // MARK: A refinement retargets a tween over a measured size

@@ -222,18 +222,9 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// A conformance read outside a frame, by what it does to the accepted frame.
-  enum ReadOutsideAFrame {
-    /// Reads values only: no input change, so the next request at the accepted instant is the same
-    /// frame.
-    case valueProbe
-    /// Steps particles too: a change, so the next request is a new frame.
-    case particleQuery
-  }
-
   /// For a conformance read: reuses the last wall clock and measurements so the read does not
   /// disturb the document; a throw leaves the session as it was.
-  func resolveUnlessResolved(at timeSeconds: TimeInterval, for read: ReadOutsideAFrame) throws {
+  func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {
     guard !liveState.isResolved(at: timeSeconds) else { return }
 
     let measuredComponents = accepted?.measuredComponents ?? [:]
@@ -242,17 +233,20 @@ extension NativeSwiftDocumentSession {
         timeSeconds: timeSeconds, wallClock: liveState.frameWallClock,
         measuredComponents: measuredComponents, kind: .values(animated: true))
     }
-    commitWalkOutsideAFrame(resolved, at: timeSeconds, for: read)
+    commitWalkOutsideAFrame(resolved, at: timeSeconds)
   }
 
-  /// Commits `walked`, a walk outside a frame resolved at `timeSeconds`: the resolution of that
-  /// instant, and a revision only when `read` changes the accepted frame.
-  func commitWalkOutsideAFrame(
-    _ walked: FrameState, at timeSeconds: TimeInterval, for read: ReadOutsideAFrame
-  ) {
+  /// Commits `walked`, a walk outside a frame resolved at `timeSeconds`, as the resolution of that
+  /// instant. Reading values is no input change, so it counts no revision.
+  func commitWalkOutsideAFrame(_ walked: FrameState, at timeSeconds: TimeInterval) {
     liveState = walked
-    if read == .particleQuery { liveState.revision += 1 }
     liveState.recordResolution(at: timeSeconds)
+  }
+
+  /// For a particle query: resolves `timeSeconds` and steps the particles to it.
+  func resolveAndAdvanceParticles(at timeSeconds: TimeInterval) throws {
+    try resolveUnlessResolved(at: timeSeconds)
+    advanceParticles(timeSeconds: timeSeconds, byAFrame: false)
   }
 
   /// `RcPlayerState.beginFrame`: `texts` becomes the document's with `textOverrides` applied, by
@@ -675,13 +669,15 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Returns whether the systems advanced, when `liveState.particleClock` steps them. A query steps
-  /// them only at an instant it has just resolved, a change `resolveUnlessResolved` counted.
+  /// Returns whether the systems advanced, when `liveState.particleClock` steps them. A step
+  /// outside a frame (a probe or a particle query) is a change, so the next request is a frame.
   @discardableResult
   func advanceParticles(timeSeconds: TimeInterval, byAFrame: Bool) -> Bool {
     guard !document.particleOperations.isEmpty,
       liveState.particleClock.recordStep(to: timeSeconds, byAFrame: byAFrame)
     else { return false }
+
+    if !byAFrame { liveState.markChanged(keepingTheResolution: true) }
 
     for definition in document.particleDefinitions
     where liveState.particleSystems[definition.id] == nil {
