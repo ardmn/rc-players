@@ -306,8 +306,8 @@ public struct NativeSwiftDocumentSnapshot: Sendable {
   /// sets it, so this can change from one snapshot to the next.
   public let needsWallClockRefresh: Bool
   /// Components whose measured geometry a document binds to a float, and the scrolls whose
-  /// published maximum offset or content length the document reads; a host measures a scroll in
-  /// `NativeSwiftMeasuredSize.scroll`.
+  /// published maximum offset or content length the document reads; a host passes a scroll's
+  /// extents through `snapshot(scrollLayout:)` or `publishScrollLayout(_:)`.
   ///
   /// Empty for almost every document, and that is the point: a host only has to measure and feed
   /// back what is named here, so the refinement costs nothing where nothing depends on it.
