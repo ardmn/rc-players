@@ -93,17 +93,35 @@
       defer { frames.stop() }
       let screen = try #require(host.window.screen)
       let refreshInterval = 1 / TimeInterval(screen.maximumFramesPerSecond)
-      var refreshes: [(deadline: TimeInterval, target: TimeInterval, now: TimeInterval)] = []
+      var refreshes: [DeadlineReading] = []
 
-      frames.start { target in refreshes.append((frames.frameDeadline, target, frames.now())) }
+      frames.start { target in
+        let before = frames.now()
+        let deadline = frames.frameDeadline
+        refreshes.append(
+          DeadlineReading(deadline: deadline, target: target, before: before, after: frames.now()))
+      }
       try host.waitForDisplayRefreshes(Self.watchedDisplayRefreshes, deadline: Self.refreshDeadline)
 
-      let onTime = refreshes.filter { $0.target > $0.now }
-      let late = refreshes.filter { $0.target <= $0.now }
+      // A target between the two readings may be read either way by `frameDeadline`'s own reading.
+      func isTheFallback(_ reading: DeadlineReading) -> Bool {
+        reading.deadline > reading.target && reading.deadline <= reading.after + refreshInterval
+      }
+      let onTime = refreshes.filter { $0.target > $0.after }
+      let late = refreshes.filter { $0.target <= $0.before }
+      let between = refreshes.filter { $0.before < $0.target && $0.target <= $0.after }
       #expect(!onTime.isEmpty)
       #expect(onTime.allSatisfy { $0.deadline == $0.target })
-      #expect(late.allSatisfy { $0.deadline > $0.target })
-      #expect(late.allSatisfy { $0.deadline <= $0.now + refreshInterval })
+      #expect(late.allSatisfy(isTheFallback))
+      #expect(between.allSatisfy { $0.deadline == $0.target || isTheFallback($0) })
+    }
+
+    /// A refresh's frame deadline, its target time, and the clock read just before and after it.
+    struct DeadlineReading {
+      let deadline: TimeInterval
+      let target: TimeInterval
+      let before: TimeInterval
+      let after: TimeInterval
     }
 
     /// A display link whose view is gone stops at its next refresh without a callback, and lets its
