@@ -132,6 +132,21 @@ import Testing
         == .init(widths: [Self.swiftUISpacerMinLength, Self.swiftUISpacerMinLength], heights: []))
   }
 
+  /// A `switch` adds no view either: `VStack { bar; switch on { case true: Spacer(); case false:
+  /// Spacer() }; bar }` with 0-wide, 10-pt bars is 0 × 28 in SwiftUI.
+  @Test func aSpacerInAPlayTimeSwitchInAColumnKeepsItsMinimumOnlyAlongIt() throws {
+    let isOn = RemoteVariable("isOn", default: false)
+    let column = RemoteVStack {
+      RemoteSwitch(isOn) { isOn in
+        if isOn { RemoteSpacer() } else { RemoteSpacer() }
+      }
+    }
+
+    #expect(
+      try writtenMinimums(column)
+        == .init(widths: [], heights: [Self.swiftUISpacerMinLength, Self.swiftUISpacerMinLength]))
+  }
+
   /// SwiftUI's `padding` adds no stack, so a padded conditional's spacer is still its row's.
   @Test func aSpacerInAPaddedConditionalKeepsItsMinimumOnlyAlongItsStack() throws {
     let isOn = RemoteVariable("isOn", default: false)
