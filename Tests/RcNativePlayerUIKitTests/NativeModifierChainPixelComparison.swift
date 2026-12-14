@@ -57,16 +57,13 @@ struct RGBAImage: Equatable {
 /// Compares a platform frame with an AndroidX golden where the golden is flat, and finds each
 /// thin palette-coloured feature of the golden near its place in the frame.
 enum ChainPixelComparison {
-  /// Java2D and Core Graphics antialias edges differently, so a pixel is compared only when its
+  /// Skia and Core Graphics antialias edges differently, so a pixel is compared only when its
   /// whole 3×3 neighbourhood in the golden is one colour; a pixel that far from any edge is fully
   /// covered on both sides.
   static let neighbourhoodRadius = 1
-  /// Colour management may round a saturated channel by a few units between Java2D's sRGB PNG and
-  /// the platform's frame; palette colours differ by 255 in some channel, so 48 cannot confuse two.
+  /// Core Graphics leaves a little coverage on some pixels beside a rounded edge that Skia paints
+  /// solid; palette colours differ by 255 in some channel, so 48 cannot confuse two.
   static let channelTolerance = 48
-  /// The shortest straight run of unmatched thin-feature pixels reported: Java2D paints a rounded
-  /// corner without antialiasing, so up to two corner pixels per axis may differ by design.
-  static let thinFeatureRunLength = 3
 
   /// A platform frame too narrow or too short to hold the golden from its row offset.
   struct FrameCannotHoldTheGolden: Error, CustomStringConvertible {
@@ -101,8 +98,7 @@ enum ChainPixelComparison {
 
     let (flat, thin, compared) = differingPixels(
       expected: expected, actual: actual, rowOffset: rowOffset)
-    let thinPositions = Set(thin.map { [$0.x, $0.y] })
-    let differing = flat + thin.filter { isOnAStraightRun($0, of: thinPositions) }
+    let differing = flat + thin
     let positions = Set(differing.map { [$0.x, $0.y] })
     let adjacent = differing.filter { pixel in
       (-1...1).contains { dy in
@@ -136,20 +132,6 @@ enum ChainPixelComparison {
       }
     }
     return (flat, thin, compared)
-  }
-
-  /// Whether `pixel` lies on a row or column run of `thinFeatureRunLength` or more `positions`: a
-  /// missing border is a line, while a rounded corner antialiased differently is a few pixels.
-  private static func isOnAStraightRun(_ pixel: Mismatch, of positions: Set<[Int]>) -> Bool {
-    [(1, 0), (0, 1)].contains { dx, dy in
-      let runLength = [1, -1].reduce(1) { length, direction in
-        length
-          + (1...).prefix { step in
-            positions.contains([pixel.x + direction * step * dx, pixel.y + direction * step * dy])
-          }.count
-      }
-      return runLength >= thinFeatureRunLength
-    }
   }
 
   private static func isClose(_ wanted: [UInt8], _ got: [UInt8]) -> Bool {

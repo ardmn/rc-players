@@ -11,8 +11,8 @@ import Testing
   import UIKit
 #endif
 
-/// Seeded random modifier chains, painted by the platform's own player, against pixels from real
-/// AndroidX remote-core (`scripts/modifier-chain-androidx-goldens`).
+/// Seeded random modifier chains, painted by the platform's own player, against frames of
+/// AndroidX's View player (`scripts/modifier-chain-androidx-goldens`).
 @MainActor @Suite struct NativeModifierChainGeneratorTests {
   /// The directory `writeDocumentsForTheGoldenGenerator` writes every cell's document to.
   nonisolated static let documentsVariable = "RC_CHAIN_ANDROIDX_DOCUMENTS"
@@ -55,10 +55,10 @@ import Testing
     }
   }
 
-  /// AndroidX cuts a box's content clipped twice by the same rounded rect as it cuts it once: its
-  /// two goldens cover the same area to within `clipCoverageTolerance`. The golden comparison
-  /// skips the edge pixels, so this checks that a second clip does not thin the antialiased edge.
-  @Test func aSecondClipOfTheSameShapeCoversTheAreaOfOneClip() throws {
+  /// A second clip of the same rounded rect thins the shared antialiased edge in AndroidX's View
+  /// player too (each clip is its own mask); the platform must thin it by as much. The golden
+  /// comparison skips edge pixels, so only the covered area shows it.
+  @Test func aSecondClipOfTheSameShapeThinsTheEdgeAsMuchAsInAndroidX() throws {
     let once = ChainCell.nestedClip(inner: .none)
     let twice = ChainCell.nestedClip(inner: .sameShape)
     let goldenChange =
@@ -69,15 +69,15 @@ import Testing
       try RGBAImage(Self.frame(twice.document, rightToLeft: false)).redlessCoverageOnWhite
       - RGBAImage(Self.frame(once.document, rightToLeft: false)).redlessCoverageOnWhite
 
-    #expect(abs(goldenChange) <= Self.clipCoverageTolerance)
-    // Each clip is its own mask, so a shared edge is antialiased twice (about -11 px here).
-    withKnownIssue("nested masks thin a shared clip edge, tracked separately") {
-      #expect(abs(paintedChange) <= Self.clipCoverageTolerance, "painted change \(paintedChange)")
+    withKnownIssue("nested masks thin a shared clip edge more than AndroidX, tracked separately") {
+      #expect(
+        abs(paintedChange - goldenChange) <= Self.clipCoverageTolerance,
+        "painted change \(paintedChange), AndroidX \(goldenChange)")
     }
   }
 
-  /// Pixels by which two clips of one shape may cover differently: the golden player clips without
-  /// antialiasing, so its second arc rounds a few edge pixels the other way (net one pixel).
+  /// Pixels by which Core Graphics and Skia may round the coverage of one antialiased clip
+  /// differently: a pixel per clip.
   private nonisolated static let clipCoverageTolerance = 2.0
 
   /// The image cells' bitmap literal decodes to the square their documents declare; a broken
