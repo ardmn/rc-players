@@ -55,9 +55,23 @@ package protocol RemotePrimitive: RemoteStackContent {
 /// Content that can count its children that share a stack's leftover space, through the builder's
 /// own types: `flexWeight` is stack content, so it is only ever a stack's direct child.
 package protocol RemoteFlexWeightReporting {
-  /// How many children share the leftover space; a play-time switch's state with the most counts
-  /// only when `countingSwitchStates`, as its spacers are not weighted on the wire.
-  func flexibleMemberCount(countingSwitchStates: Bool) -> Int
+  func flexibleMembers() -> FlexibleMembers
+}
+
+/// How many of a stack's children take a share of its leftover space.
+package struct FlexibleMembers {
+  /// The children weighted on the wire: a play-time switch's spacers sit in its state boxes.
+  let weighted: Int
+  /// The children sharing the space as SwiftUI sizes them: a play-time switch counts as its state
+  /// with the most, as SwiftUI's `if` does.
+  let sharing: Int
+
+  static let noMembers = FlexibleMembers(weighted: 0, sharing: 0)
+  static let oneMember = FlexibleMembers(weighted: 1, sharing: 1)
+
+  static func + (lhs: Self, rhs: Self) -> Self {
+    FlexibleMembers(weighted: lhs.weighted + rhs.weighted, sharing: lhs.sharing + rhs.sharing)
+  }
 }
 
 /// A wrapper that writes its content with something added (a modifier, an environment value):
@@ -66,26 +80,20 @@ package protocol RemoteContentWrapping {
   var wrappedContent: any RemoteStackContent { get }
 }
 
-/// Whether `content` holds a child weighted on the wire: one given a
-/// ``RemoteView/flexWeight(_:)``, or a flexible ``RemoteSpacer``, however modified.
-func containsFlexWeight(_ content: some RemoteStackContent) -> Bool {
-  flexibleMemberCount(content, countingSwitchStates: false) > 0
-}
-
-/// How many of `content`'s children share a stack's leftover space, however modified; a play-time
-/// switch counts as its state with the most when `countingSwitchStates`, as SwiftUI's `if` does.
-func flexibleMemberCount(_ content: some RemoteStackContent, countingSwitchStates: Bool) -> Int {
+/// `content`'s children that share a stack's leftover space: views given a
+/// ``RemoteView/flexWeight(_:)`` and flexible ``RemoteSpacer``s, however modified.
+func flexibleMembers(_ content: some RemoteStackContent) -> FlexibleMembers {
   if let reporting = content as? any RemoteFlexWeightReporting {
-    return reporting.flexibleMemberCount(countingSwitchStates: countingSwitchStates)
+    return reporting.flexibleMembers()
   }
   if let wrapper = content as? any RemoteContentWrapping {
-    return flexibleMemberCount(wrapper.wrappedContent, countingSwitchStates: countingSwitchStates)
+    return flexibleMembers(wrapper.wrappedContent)
   }
   // A view of your own is what its body is.
   if !(content is any RemotePrimitive), let view = content as? any RemoteView {
-    return flexibleMemberCount(body(of: view), countingSwitchStates: countingSwitchStates)
+    return flexibleMembers(body(of: view))
   }
-  return 0
+  return .noMembers
 }
 
 private func body(of view: some RemoteView) -> any RemoteStackContent { view.body }
@@ -98,33 +106,30 @@ func isSpacer(_ content: some RemoteStackContent) -> Bool {
 }
 
 extension RemoteTupleView: RemoteFlexWeightReporting {
-  package func flexibleMemberCount(countingSwitchStates: Bool) -> Int {
-    RcCreation.flexibleMemberCount(first, countingSwitchStates: countingSwitchStates)
-      + RcCreation.flexibleMemberCount(second, countingSwitchStates: countingSwitchStates)
+  package func flexibleMembers() -> FlexibleMembers {
+    RcCreation.flexibleMembers(first) + RcCreation.flexibleMembers(second)
   }
 }
 
 extension RemoteConditionalContent: RemoteFlexWeightReporting {
-  package func flexibleMemberCount(countingSwitchStates: Bool) -> Int {
+  package func flexibleMembers() -> FlexibleMembers {
     switch storage {
-    case .first(let content):
-      RcCreation.flexibleMemberCount(content, countingSwitchStates: countingSwitchStates)
-    case .second(let content):
-      RcCreation.flexibleMemberCount(content, countingSwitchStates: countingSwitchStates)
+    case .first(let content): RcCreation.flexibleMembers(content)
+    case .second(let content): RcCreation.flexibleMembers(content)
     }
   }
 }
 
 extension Optional: RemoteFlexWeightReporting where Wrapped: RemoteStackContent {
-  package func flexibleMemberCount(countingSwitchStates: Bool) -> Int {
-    map { RcCreation.flexibleMemberCount($0, countingSwitchStates: countingSwitchStates) } ?? 0
+  package func flexibleMembers() -> FlexibleMembers {
+    map { content in RcCreation.flexibleMembers(content) } ?? .noMembers
   }
 }
 
 extension RemoteForEach: RemoteFlexWeightReporting {
-  package func flexibleMemberCount(countingSwitchStates: Bool) -> Int {
-    contents.reduce(0) { count, content in
-      count + RcCreation.flexibleMemberCount(content, countingSwitchStates: countingSwitchStates)
+  package func flexibleMembers() -> FlexibleMembers {
+    contents.reduce(.noMembers) { members, content in
+      members + RcCreation.flexibleMembers(content)
     }
   }
 }

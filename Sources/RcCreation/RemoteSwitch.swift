@@ -126,12 +126,9 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive,
     states = range.map(content)
   }
 
-  package func flexibleMemberCount(countingSwitchStates: Bool) -> Int {
-    guard countingSwitchStates else { return 0 }
-
-    return states.map { state in
-      RcCreation.flexibleMemberCount(state, countingSwitchStates: true)
-    }.max() ?? 0
+  package func flexibleMembers() -> FlexibleMembers {
+    let sharing = states.map { state in RcCreation.flexibleMembers(state).sharing }.max() ?? 0
+    return FlexibleMembers(weighted: 0, sharing: sharing)
   }
 
   /// The modifiers go on a box around the `StateLayout`: the CMP player lays a `StateLayout` out

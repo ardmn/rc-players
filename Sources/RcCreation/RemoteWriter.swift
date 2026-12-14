@@ -536,10 +536,11 @@ package final class RemoteWriter {
   }
 
   /// A built-in view: `layout`, the modifiers waiting for it, `LayoutContent`, its children,
-  /// then two `ContainerEnd`s, as AndroidX's writer shapes a component.
+  /// then two `ContainerEnd`s, as AndroidX's writer shapes a component. A stack that has
+  /// counted its `flexibleMembers` passes them.
   func writeLayout<Content: RemoteStackContent>(
     _ layout: WireOperation, kind: ParentKind, content: Content, rowGap: Double = 0,
-    drawBehind: DrawBehind? = nil
+    flexibleMembers members: FlexibleMembers? = nil, drawBehind: DrawBehind? = nil
   ) throws(RemoteEncodingError) {
     let saved = pendingModifiers
     let modifiers = takeModifiers()
@@ -557,7 +558,7 @@ package final class RemoteWriter {
     if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
     let isStack = Self.stackAxisIsWidth(kind) != nil
     if isStack {
-      stackFlexibleMembers.append(flexibleMemberCount(content, countingSwitchStates: true))
+      stackFlexibleMembers.append((members ?? flexibleMembers(content)).sharing)
     }
     try write(content)
     if isStack { stackFlexibleMembers.removeLast() }

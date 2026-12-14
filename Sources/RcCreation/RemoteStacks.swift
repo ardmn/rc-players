@@ -131,14 +131,15 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     // the writer's `takeModifiers`): the reference players measure weighted children without a
     // row's `spacedBy`, so the gaps would push the last child out. Any other row uses
     // `spacedBy`, which leaves no gap beside a gone child.
-    let weighted = containsFlexWeight(content)
+    let members = flexibleMembers(content)
+    let weighted = members.weighted > 0
     let layout = RowLayout(
       componentId: componentID, animationId: IdEncoding.noId,
       horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
       spacedBy: weighted ? 0 : try writer.pixels(spacing))
     try writer.writeLayout(
       .rowLayout(layout), kind: .horizontalStack, content: content,
-      rowGap: weighted ? spacing : 0)
+      rowGap: weighted ? spacing : 0, flexibleMembers: members)
   }
 }
 
@@ -201,7 +202,7 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   public typealias Body = Never
 
   /// A flexible spacer shares a stack's leftover space, as a flex-weighted child does.
-  package func flexibleMemberCount(countingSwitchStates: Bool) -> Int { length == nil ? 1 : 0 }
+  package func flexibleMembers() -> FlexibleMembers { length == nil ? .oneMember : .noMembers }
 
   let length: RemoteFloat?
   /// The least length a flexible spacer takes along its stack, in points.
