@@ -18,15 +18,20 @@ enum RemoteComponentVisibility {
     RemoteInt(node: .variable(name: variable.name, declaration: .visibility(variable.defaultValue)))
   }
 
-  /// The visibility of a component given both, as nested SwiftUI `if`s and `hidden()` combine:
-  /// gone while either is gone, else invisible while either is invisible.
-  static func combining(_ visibility: RemoteInt?, with other: RemoteInt?) -> RemoteInt? {
-    guard let visibility, let other else { return visibility ?? other }
+  /// The visibility of a component given all of `visibilities`, as nested SwiftUI `if`s and
+  /// `hidden()` combine: gone while any is gone, else invisible while any is invisible.
+  ///
+  /// - Returns: `nil` when `visibilities` is empty, and a single value as it is.
+  static func combining(_ visibilities: [RemoteInt]) -> RemoteInt? {
+    guard let first = visibilities.first, visibilities.count > 1 else { return visibilities.first }
 
     let gone = RemoteInt(Int(ComponentVisibility.gone))
-    let bothParticipate = (visibility != gone && other != gone).int
-    // Invisible is the larger shown value, so the larger one wins while neither is gone.
-    return gone + bothParticipate * (RemoteInt.max(visibility, other) - gone)
+    let rest = visibilities.dropFirst()
+    // Each value appears once in each fold, so the expression grows linearly with the count.
+    let allParticipate = rest.reduce(first != gone) { all, visibility in all && visibility != gone }
+    // Invisible is the larger shown value, so the largest wins while none is gone.
+    let largest = rest.reduce(first) { largest, visibility in RemoteInt.max(largest, visibility) }
+    return gone + allParticipate.int * (largest - gone)
   }
 
   /// `visible` while `condition` holds, `gone` while it does not.

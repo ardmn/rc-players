@@ -114,7 +114,9 @@ import Testing
   /// A hidden view under `visible(if:)`, in either order, keeps its space while the condition
   /// holds and takes none while it does not, as `if condition { view.hidden() }` in SwiftUI.
   @Test(arguments: [true, false], [true, false])
-  func aHiddenViewIsGoneWhileItsConditionFails(hiddenInside: Bool, conditionHolds: Bool) throws {
+  func aHiddenViewIsInvisibleWhileItsConditionHoldsElseGone(
+    hiddenInside: Bool, conditionHolds: Bool
+  ) throws {
     let condition = RemoteVariable("condition", default: true)
     let view = RemoteColor.green.frame(width: 10, height: 10)
     let session = try open(
@@ -132,6 +134,48 @@ import Testing
 
     let expected = conditionHolds ? NativeSwiftVisibility.invisible : NativeSwiftVisibility.gone
     #expect(try visibilityOfTheOnlyView(in: session) == expected)
+  }
+
+  /// `hidden()`, a visibility variable and `visible(if:)` on one view combine as the two-modifier
+  /// rule does: gone while any is gone, else invisible.
+  @Test(arguments: [
+    (RemoteVisibility.visible, true, NativeSwiftVisibility.invisible),
+    (.gone, true, NativeSwiftVisibility.gone),
+    (.visible, false, NativeSwiftVisibility.gone),
+  ])
+  func threeKindsOfVisibilityModifierCombine(
+    shown: RemoteVisibility, conditionHolds: Bool, expected: Int
+  ) throws {
+    let shownVariable = RemoteVariable("shown", default: RemoteVisibility.visible)
+    let condition = RemoteVariable("condition", default: true)
+    let session = try open(
+      RemoteDocument(width: 100, height: 100) {
+        RemoteZStack {
+          RemoteColor.green.frame(width: 10, height: 10)
+            .hidden().visibility(shownVariable).visible(if: RemoteBool(condition))
+        }
+      })
+
+    #expect(write(shown, to: shownVariable.name, in: session))
+    #expect(write(conditionHolds, to: condition.name, in: session))
+
+    #expect(try visibilityOfTheOnlyView(in: session) == expected)
+  }
+
+  /// A component has one visibility (AndroidX `ComponentVisibilityOperation.java:131-145` at
+  /// eea249910d72), so a view writes one visibility operation however many modifiers set it.
+  @Test func aViewWritesOneVisibilityOperation() throws {
+    let shown = RemoteVariable("shown", default: RemoteVisibility.visible)
+    let condition = RemoteVariable("condition", default: true)
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteColor.green.frame(width: 10, height: 10)
+        .hidden().visibility(shown).visible(if: RemoteBool(condition))
+    }
+
+    let visibilityOperations = try operations(document).filter { operation in
+      if case .componentVisibilityOperation = operation { true } else { false }
+    }
+    #expect(visibilityOperations.count == 1)
   }
 
   @Test func equalityPicksOneOfSeveral() throws {

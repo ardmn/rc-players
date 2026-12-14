@@ -961,16 +961,15 @@ package final class RemoteWriter {
 
   private func writeModifiers(_ modifiers: [RemoteModifierElement]) throws(RemoteEncodingError) {
     // One operation for all of them: AndroidX applies each ComponentVisibility's value when its
-    // variable changes (ComponentVisibilityOperation.java:131-145), so the latest would win.
-    var unwrittenVisibility = modifiers.reduce(nil) { (combined: RemoteInt?, modifier) in
-      RemoteComponentVisibility.combining(
-        combined, with: RemoteComponentVisibility.visibility(of: modifier))
-    }
+    // variable changes (ComponentVisibilityOperation.java:131-145 at AndroidX eea249910d72), so
+    // the latest would win.
+    let visibilities = modifiers.map(RemoteComponentVisibility.visibility(of:))
+    var unwrittenVisibility = RemoteComponentVisibility.combining(visibilities.compactMap { $0 })
     var semantics = Semantics()
-    for modifier in modifiers {
+    for (modifier, visibility) in zip(modifiers, visibilities) {
       if semantics.absorb(modifier) { continue }
       if case .tap = modifier { semantics.isClickable = true }
-      guard RemoteComponentVisibility.visibility(of: modifier) != nil else {
+      guard visibility != nil else {
         try write(modifier)
         continue
       }
