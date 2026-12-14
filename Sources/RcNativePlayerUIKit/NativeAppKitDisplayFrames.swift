@@ -11,7 +11,8 @@
     func stop()
   }
 
-  /// The display of `view`: its `NSView.displayLink` on macOS 14 and later, a one-frame timer before.
+  /// The display of `view`: its `NSView.displayLink` on macOS 14 and later, a repeating timer at
+  /// the fallback rate before.
   /// Both run in every run-loop mode, so a drag or a menu does not stall them.
   @MainActor
   final class NativeMacViewDisplayFrames: NSObject, NativeMacDisplayFrames {
