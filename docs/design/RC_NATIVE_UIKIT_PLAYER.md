@@ -430,8 +430,9 @@ geometry scale (`NativeDensityPolicy.textSizeScale`) — so at density 1.0 under
 the playback density under `.enabled`. A variable font size is the pixels it evaluates to and keeps
 the document scale, as does every font size in a LEGACY or PIXELS document.
 
-`DENSITY_BEHAVIOR_PIXELS` is not implemented in either mode; a document that declares it at a
-non-unit density is diagnosed whichever mode is selected.
+`DENSITY_BEHAVIOR_PIXELS` needs no diagnostic in either mode. Both modes resolve a PIXELS
+document's `DimensionIn` bounds in document units (`NativeDensityPolicy.dimensionConstraintScale`)
+and read its other fields as LEGACY ones, as AndroidX does.
 
 #### The other density axis: what the capture did
 
