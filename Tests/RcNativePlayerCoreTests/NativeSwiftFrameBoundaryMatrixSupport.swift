@@ -255,8 +255,7 @@ enum FrameBoundaryMatrix {
       case .hostWrite: self != .clearHostFloat
       case .documentOwnedRegisterWrite: true
       case .frameAtTheSameState, .noFrame, .newFrameAtTheAcceptedInstant:
-        [.throwingSnapshot, .probeValues, .particleSnapshot, .particleSnapshots, .releaseScroll]
-          .contains(self)
+        [.throwingSnapshot, .particleSnapshot, .particleSnapshots, .releaseScroll].contains(self)
       }
     }
 

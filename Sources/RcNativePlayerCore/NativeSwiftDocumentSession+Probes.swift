@@ -4,7 +4,9 @@ import Foundation
 extension NativeSwiftDocumentSession {
   /// Every value after a frame's walk at `timeSeconds` from what the last walk left, canvas forward
   /// reads settled as in a frame; after a `snapshot` at that time it is a second walk. A probe runs
-  /// no `RUN_ACTION`, impulse or frame effect, and a throw changes nothing.
+  /// no `RUN_ACTION`, impulse or frame effect, and a throw changes nothing. The probe keeps its
+  /// values, as the Kotlin player's does, but is no change to the accepted frame: the next request
+  /// at that frame's instant shows the same frame.
   @_spi(Conformance) public func probeValues(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock? = nil
   ) throws -> NativeSwiftProbeValues {
@@ -16,7 +18,8 @@ extension NativeSwiftDocumentSession {
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
         kind: .probe)
     }
-    commitWalkOutsideAFrame(probed, at: timeSeconds)
+    liveState = probed
+    liveState.recordResolution(at: timeSeconds)
     return NativeSwiftProbeValues(
       floats: liveState.walk.tables.floats, integers: liveState.walk.tables.integers,
       texts: liveState.walk.tables.texts.allTexts, colors: liveState.walk.tables.colors)

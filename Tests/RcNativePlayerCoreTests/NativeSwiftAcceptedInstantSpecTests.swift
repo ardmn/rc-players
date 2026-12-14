@@ -76,7 +76,6 @@ import Testing
 
     #expect(afterTheFrame.effects == Self.oneFramesEffects)
     #expect(afterTheRequest.counter == afterTheFrame.counter)
-    #expect(afterTheRequest.particlePosition == afterTheFrame.particlePosition)
     #expect(afterTheRequest.effects.isEmpty)
   }
 
@@ -296,35 +295,37 @@ import Testing
 
   // MARK: A conformance query at the accepted instant
 
-  /// A conformance query that computes values and keeps them (Amendment (c) refinement); asked at
-  /// a later time, it moves the particles too.
-  enum ValueKeepingQuery: CaseIterable {
-    case probeValues, particleSnapshots
-
-    func run(on session: NativeSwiftDocumentSession, at timeSeconds: TimeInterval) throws {
-      switch self {
-      case .probeValues:
-        _ = try session.probeValues(timeSeconds: timeSeconds, wallClock: acceptedWallClock)
-      case .particleSnapshots: _ = try session.particleSnapshots(timeSeconds: timeSeconds)
-      }
-    }
-  }
-
-  @Test(arguments: ValueKeepingQuery.allCases)
-  func aRequestAfterAQueryThatKeepsValuesIsANewFrameAtTheAcceptedInstant(
-    query: ValueKeepingQuery
-  ) throws {
+  /// A particle query keeps the values it computes (Amendment (c) refinement); asked at a later
+  /// time, it moves the particles too.
+  @Test func aRequestAfterAParticleQueryIsANewFrameAtTheAcceptedInstant() throws {
     let session = try NativeSwiftDocumentSession.open(
       data: Self.counterSoundHapticAndParticleDocument)
     _ = try session.snapshot(timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock)
     let afterTheFrame = AfterARequest(session)
-    try query.run(on: session, at: Self.nextFrameSeconds)
+    _ = try session.particleSnapshots(timeSeconds: Self.nextFrameSeconds)
 
     _ = try session.snapshot(timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock)
     let afterTheRequest = AfterARequest(session)
 
     #expect(afterTheRequest.counter == afterTheFrame.counter.map { $0 + 1 })
     #expect(afterTheRequest.effects == Self.oneFramesEffects)
+  }
+
+  /// `probeValues` leaves the accepted frame as it was (R34): whenever it was asked, a request at
+  /// the accepted instant is the same frame and runs no `RUN_ACTION` or effect again.
+  @Test(arguments: [acceptedSeconds, nextFrameSeconds])
+  func aRequestAfterAValueProbeIsTheSameFrame(probeSeconds: TimeInterval) throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: Self.counterSoundHapticAndParticleDocument)
+    _ = try session.snapshot(timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock)
+    let afterTheFrame = AfterARequest(session)
+    _ = try session.probeValues(timeSeconds: probeSeconds, wallClock: Self.acceptedWallClock)
+
+    _ = try session.snapshot(timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock)
+    let afterTheRequest = AfterARequest(session)
+
+    #expect(afterTheRequest.counter == afterTheFrame.counter)
+    #expect(afterTheRequest.effects.isEmpty)
   }
 
   // MARK: A refinement retargets a tween over a measured size

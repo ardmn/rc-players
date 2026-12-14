@@ -155,14 +155,14 @@ extension NativeSwiftFrameBoundaryMatrixTests {
     Float(Boundary.composedEAcute.utf16.count),
   ]
 
-  /// One cell per call kind, by the design's rules: a repeat is no frame; a probe runs no
-  /// `RUN_ACTION` but makes the next request a frame; a host write shows from the next frame; a
+  /// One cell per call kind, by the design's rules: a repeat is no frame; a value probe runs no
+  /// `RUN_ACTION` and leaves the accepted frame as it was; a host write shows from the next frame; a
   /// paint replays the accepted frame; a new wall clock the document does not read is no frame.
   static let ruleCells = [
     RuleCell(.counter, .repeatSnapshot, .nextFrame, rightEdges: [countOneFrameLater]),
     RuleCell(.counter, .probeValues, .nextFrame, rightEdges: [countOneFrameLater]),
     RuleCell(
-      .counter, .probeValues, .repeatOfTheAcceptedInstant, rightEdges: [countOneFrameLater]),
+      .counter, .probeValues, .repeatOfTheAcceptedInstant, rightEdges: [countAtTheAcceptedFrame]),
     RuleCell(
       .counter, .hostFloatWrite, .nextFrame,
       rightEdges: [countOneFrameLater] + hostRectsAfterAFloatWrite),
