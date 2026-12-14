@@ -169,10 +169,15 @@
       #expect(host.errors.isEmpty)
     }
 
-    /// The viewport a replay resizes its capture to: wider than the document.
+    /// How much wider than the document a replay resizes its capture: any other width resizes.
+    private static let widthAddedByTheResize: CGFloat = 40
+    /// The viewport a replay resizes its capture to.
     private static let resizedViewport = CGSize(
-      width: BoundGeometryDocument.documentSize.width + 40,
-      height: BoundGeometryDocument.documentSize.height)
+      width: CGFloat(BoundGeometryDocument.documentSize.width) + widthAddedByTheResize,
+      height: CGFloat(BoundGeometryDocument.documentSize.height))
+    /// The replay's two click times, in order, both before the capture's instant.
+    private static let clickTimes: (first: TimeInterval, second: TimeInterval) = (0.25, 0.5)
+    private static let captureTime: TimeInterval = 1
 
     /// Two clicks below the box, which nothing handles, at two viewports: the first lays the
     /// capture out at the document's size, the second resizes it.
@@ -181,10 +186,12 @@
       let belowTheBox = BoundGeometryDocument.boxHeight * 2
       return [
         [
-          "kind": "click", "y": belowTheBox, "at": 0.25, "width": size.width, "height": size.height,
+          "kind": "click", "y": belowTheBox, "at": clickTimes.first, "width": size.width,
+          "height": size.height,
         ],
         [
-          "kind": "click", "y": belowTheBox, "at": 0.5, "width": resizedViewport.width,
+          "kind": "click", "y": belowTheBox, "at": clickTimes.second,
+          "width": resizedViewport.width,
           "height": resizedViewport.height,
         ],
       ]
@@ -205,7 +212,8 @@
         from: JSONSerialization.data(withJSONObject: Self.replayAtTwoViewports))
 
       let frame = try NativeAppKitWindowController.renderFrame(
-        data: BoundGeometryDocument.data(geometry), timeSeconds: 1, viewport: Self.resizedViewport,
+        data: BoundGeometryDocument.data(geometry), timeSeconds: Self.captureTime,
+        viewport: Self.resizedViewport,
         executionLimits: limits, steps: steps)
 
       let box = try #require(frame.tree.first { $0["id"] as? Int == BoundGeometryDocument.boxID })
@@ -406,7 +414,7 @@
     }
 
     /// Refresh rates a screen may report that give no refresh interval.
-    nonisolated static let refreshRatesWithoutAnInterval = [0, -60]
+    nonisolated static let refreshRatesWithoutAnInterval = [0, -1]
 
     /// A screen that reports no positive refresh rate paces the frame deadline at the fallback
     /// rate, as a window off every screen does, so a layout's passes stop within one frame.

@@ -587,9 +587,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   /// The tree is what the conformance corpus's `tree` probe reads: the laid-out geometry of every
   /// component, in the vocabulary the golds use. It comes from the same view the pixels do, so the
   /// two channels cannot disagree about what was rendered. Bound geometry is refined until it
-  /// settles or repeats or the budget refuses a pass, each frame's passes (every replay step, resize
-  /// and the final frame) within the frame-work limit and with no time limit, so every machine
-  /// captures the same frame.
+  /// settles or repeats or the budget refuses a pass, with no time limit, each frame a replay renders
+  /// within its own frame-work limit, so every machine captures the same frame.
   static func renderFrame(
     data: Data,
     timeSeconds: TimeInterval = 0,
@@ -2075,8 +2074,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   /// One complete AppKit animation frame for the evidence run: resolve the snapshot, reconcile the
   /// native tree, lay it out and draw it — the same work `drawWakeFrame` does, called directly
   /// rather than through the frame driver, whose window and activation guards a headless run
-  /// cannot satisfy. Timing only the core's `snapshot(timeSeconds:)` here would report a number the
-  /// AppKit renderer never pays.
+  /// cannot satisfy. Timing only the core's `snapshot(timeSeconds:)` would miss the AppKit work.
   fileprivate func renderEvidenceFrame(
     at timeSeconds: TimeInterval, into bitmap: NSBitmapImageRep
   ) throws {
