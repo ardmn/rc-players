@@ -156,7 +156,7 @@ import Testing
   }
 
   /// SwiftUI's `frame(width:height:)` fixes the size: `HStack { bar; Spacer().frame(width: 4); bar }`
-  /// with 10-pt bars is 24 pt wide, with `minLength: 20` too.
+  /// with 10-pt bars is 24 pt wide, with `minLength: 6` too.
   @Test(arguments: minimumLengths)
   func anExactFrameAlongARowReplacesTheMinimum(minLength: Double?) throws {
     let row = RemoteHStack {
@@ -166,8 +166,8 @@ import Testing
     #expect(try writtenMinimums(row) == .init(widths: [], heights: []))
   }
 
-  /// `VStack { bar; Spacer().frame(height: 1); bar }` with 10-pt bars is 21 pt high in SwiftUI,
-  /// with `minLength: 20` too.
+  /// `VStack { bar; Spacer().frame(height: 4); bar }` with 10-pt bars is 24 pt high in SwiftUI,
+  /// with `minLength: 6` too.
   @Test(arguments: minimumLengths)
   func anExactFrameAlongAColumnReplacesTheMinimum(minLength: Double?) throws {
     let column = RemoteVStack {
