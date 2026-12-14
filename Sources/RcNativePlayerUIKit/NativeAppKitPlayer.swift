@@ -1673,9 +1673,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// animator.
   private var outgoingStateComponent: NativeMacComponentView?
   private var stateTransition: NativeMacStateTransition?
-  private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
+  private var refinement = NativeSwiftGeometryRefinement()
   private var isRefiningBoundGeometry = false
-  private var currentSnapshotUsesMeasurements = false
   /// The instant and wall clock the installed snapshot was resolved at. A refinement re-resolves
   /// the session against real geometry at this same instant, as the UIKit host does: resolving at
   /// the live clock instead would replace a conformance capture's frame, and a `.capture` wall
@@ -1828,7 +1827,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
         x: 0, y: 0, width: CGFloat(snapshot.width),
         height: CGFloat(snapshot.height)))
     timeline.resume(at: Self.now)
-    try install(snapshot, report: report)
+    installNewFrame(snapshot, report: report)
     for event in session.takeFrameEffects() { deliver(event) }
     let click = NSClickGestureRecognizer(target: self, action: #selector(handleClickArea(_:)))
     addGestureRecognizer(click)
@@ -1927,11 +1926,12 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, events: [NativeSwiftEvent] = []
   ) throws {
     let next = try session.snapshot(
-      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: appliedMeasurements)
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: refinement.applied)
     let effects = session.takeFrameEffects()
+    let report = try validateFrame(next, events: events + effects)
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
-    try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
+    installNewFrame(next, report: report)
     for event in effects { deliver(event) }
   }
 
@@ -1968,26 +1968,32 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     component.scrollTarget(at: point)
   }
 
-  private func install(
-    _ next: NativeSwiftDocumentSnapshot,
-    events: [NativeSwiftEvent] = [],
-    report suppliedReport: NativeMacPolicyReport? = nil,
-    usesMeasurements: Bool = false
-  ) throws {
-    let report: NativeMacPolicyReport
-    if let suppliedReport {
-      report = suppliedReport
-    } else {
-      report = try NativeMacPolicy.evaluate(
-        next, compatibility: compatibility, executionLimits: executionLimits)
-    }
+  /// The policy report of a frame the player may install, or the error that refuses it.
+  private func validateFrame(
+    _ next: NativeSwiftDocumentSnapshot, events: [NativeSwiftEvent]
+  ) throws -> NativeMacPolicyReport {
+    let report = try NativeMacPolicy.evaluate(
+      next, compatibility: compatibility, executionLimits: executionLimits)
     try NativeMacPolicy.validate(
       events: events, against: report, executionLimits: executionLimits)
+    return report
+  }
+
+  /// Installs a new frame, not a refinement pass (load, tick, input): its refinement starts over.
+  private func installNewFrame(
+    _ next: NativeSwiftDocumentSnapshot, report: NativeMacPolicyReport
+  ) {
+    refinement.frameInstalled(usesApplied: !refinement.applied.isEmpty)
+    installValidated(next, report: report)
+  }
+
+  private func installValidated(
+    _ next: NativeSwiftDocumentSnapshot, report: NativeMacPolicyReport
+  ) {
     let outgoing = component
     let changedStateLayoutIDs = changedStateLayouts(
       from: snapshot.root, to: next.root)
     snapshot = next
-    currentSnapshotUsesMeasurements = usesMeasurements
     if reportedDiagnostics != report.diagnostics {
       reportedDiagnostics = report.diagnostics
       onDiagnostics(report.diagnostics)
@@ -2130,6 +2136,11 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     return nil
   }
 
+  override func setFrameSize(_ newSize: NSSize) {
+    if newSize != frame.size { refinement.resized() }
+    super.setFrameSize(newSize)
+  }
+
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     if window == nil {
@@ -2151,22 +2162,24 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
 
   /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
   /// extents, after AppKit has assigned real frames: the UIKit host's two-pass layout, without a
-  /// second session.
+  /// second session. A pass the policy refuses is not installed: the last good frame stays.
   private func refineBoundGeometry() {
     guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return }
     var measured: [Int: NativeSwiftMeasuredSize] = [:]
     component.collectMeasuredSizes(of: snapshot.boundComponents, into: &measured)
-    guard !currentSnapshotUsesMeasurements || measured != appliedMeasurements else { return }
-    appliedMeasurements = measured
+    guard refinement.beginLayout(measured: measured) else { return }
+
     isRefiningBoundGeometry = true
     defer { isRefiningBoundGeometry = false }
     do {
-      try install(
-        session.snapshot(
-          timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
-          measuredComponents: measured),
-        usesMeasurements: true)
+      let refined = try session.snapshot(
+        timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
+        measuredComponents: measured)
+      let report = try validateFrame(refined, events: [])
+      refinement.passInstalled(measured: measured)
+      installValidated(refined, report: report)
     } catch {
+      refinement.passRefused()
       onError("Native geometry refinement failed: \(error.localizedDescription)")
     }
   }
