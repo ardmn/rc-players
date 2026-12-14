@@ -1,0 +1,137 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import Foundation
+  import RcNativePlayerTestDocuments
+
+  @testable import RcNativePlayerCore
+
+  /// The errors a player reported, in order.
+  final class ErrorLog { var errors: [String] = [] }
+
+  extension NSView {
+    /// The view of the document component `componentID` in this view's subtree.
+    func componentView(withID componentID: Int) -> NSView? {
+      if accessibilityIdentifier() == "rc-native-component-\(componentID)" { return self }
+      return subviews.lazy.compactMap { $0.componentView(withID: componentID) }.first
+    }
+  }
+
+  /// A box in a horizontally scrolling row, so its parent never clamps it, whose width the
+  /// document computes from the box's own measured width.
+  enum BoundGeometryDocument {
+    static let boxID = 10
+    /// The step a growing box adds per pass.
+    static let step: Float = 20
+    /// The two widths of the alternating box add up to this.
+    static let alternationTotal: Float = 150
+    /// Passes in a `threePassCycle` before its width repeats.
+    static let threePassPeriod = 3
+
+    static let documentSize = (width: 200, height: 60)
+    static let boxHeight: Float = 20
+    /// Opaque red, in RGBA.
+    private static let boxColor: [Float] = [1, 0, 0, 1]
+    private static let rowID = 30
+    private static let rowContentID = 31
+    private static let widthID = 40
+    private static let measuredWidthID = 41
+    private static let scrollFloatIDs = [50, 51, 52]
+    /// AndroidX `AnimatedFloatExpression.OFFSET`: operator words are NaNs with this payload base.
+    private static let floatOperatorBase = 0x0031_0000
+
+    enum Geometry: Equatable {
+      /// width = alternationTotal − m.
+      case alternation
+      /// width = (m mod threePassPeriod × step) + step.
+      case threePassCycle
+      /// width = m + step.
+      case growthWithoutLimit
+
+      /// The width the document resolves after measuring the box at `measured`.
+      func nextWidth(measuring measured: CGFloat) -> CGFloat {
+        let measured = Float(measured)
+        let cycleLength = Float(threePassPeriod) * step
+        return switch self {
+        case .alternation: CGFloat(alternationTotal - measured)
+        case .threePassCycle: CGFloat(measured.truncatingRemainder(dividingBy: cycleLength) + step)
+        case .growthWithoutLimit: CGFloat(measured + step)
+        }
+      }
+
+      /// The width after `passes` passes from the document's first frame.
+      func width(afterPasses passes: Int) -> Double {
+        Double((0..<passes).reduce(firstFrameWidth) { width, _ in nextWidth(measuring: width) })
+      }
+
+      /// The box's width before the host measures it: the measured width reads 0 until published,
+      /// and the first frame's settle pass (Kotlin `RcSettledLayout`) publishes the box's own
+      /// resolved width once.
+      private var firstFrameWidth: CGFloat { nextWidth(measuring: nextWidth(measuring: 0)) }
+
+      /// Passes after which the width repeats.
+      var period: Int {
+        switch self {
+        case .alternation: 2
+        case .threePassCycle: threePassPeriod
+        case .growthWithoutLimit: 1
+        }
+      }
+    }
+
+    /// The document for `geometry`.
+    static func data(_ geometry: Geometry) -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      wire.header(width: documentSize.width, height: documentSize.height)
+      for floatID in scrollFloatIDs { wire.u8(Op.dataFloat).int(floatID).float(0) }
+      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(boxID)
+        .int(measuredWidthID)
+      let words = expression(geometry)
+      wire.u8(Op.animatedFloat).int(widthID).int(words.count)
+      for expressionWord in words { wire.int(expressionWord) }
+      wire.beginRoot()
+      wire.u8(Op.layoutRow).int(rowID).int(0)
+        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
+      wire.u8(Op.modifierScroll).int(NativeSwiftScrollDirection.horizontal.rawValue)
+      for floatID in scrollFloatIDs { wire.int(NativeTestWire.reference(floatID)) }
+      wire.end()
+      wire.u8(Op.layoutContent).int(rowContentID)
+      wire.u8(Op.layoutBox).int(boxID).int(NativeTestWire.noAnimationID).int(1).int(1)
+        .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
+        .int(NativeTestWire.reference(widthID))
+        .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
+      // An opaque background, so a capture's pixels show the box's width.
+      wire.u8(Op.modifierBackground).int(0).int(0).int(0).int(0)
+      for channel in boxColor { wire.float(channel) }
+      wire.int(0)
+      // Closes the box, the row's content, the row and the root.
+      wire.end(4)
+      return wire.data
+    }
+
+    /// The RPN word of the float operator `operation`.
+    private static func math(_ operation: Int) -> Int {
+      NativeTestWire.reference(floatOperatorBase + operation)
+    }
+
+    /// The RPN word of the number `number`.
+    private static func literal(_ number: Float) -> Int {
+      Int(Int32(bitPattern: number.bitPattern))
+    }
+
+    /// The width expression in AndroidX's RPN words.
+    private static func expression(_ geometry: Geometry) -> [Int] {
+      typealias Math = NativeSwiftFloatOperator
+      let measured = NativeTestWire.reference(measuredWidthID)
+      return switch geometry {
+      case .alternation: [literal(alternationTotal), measured, math(Math.sub)]
+      case .threePassCycle:
+        [
+          measured, literal(Float(threePassPeriod) * step), math(Math.mod), literal(step),
+          math(Math.add),
+        ]
+      case .growthWithoutLimit: [measured, literal(step), math(Math.add)]
+      }
+    }
+  }
+#endif

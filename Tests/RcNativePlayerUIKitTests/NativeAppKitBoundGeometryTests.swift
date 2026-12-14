@@ -94,5 +94,142 @@
       }
       return nil
     }
+
+    /// Geometry whose passes repeat with a period, never reaching a fixed width.
+    enum RepeatingGeometry: CaseIterable {
+      case everyTwoPasses, everyThreePasses
+
+      var geometry: BoundGeometryDocument.Geometry {
+        self == .everyTwoPasses ? .alternation : .threePassCycle
+      }
+    }
+
+    /// Layouts after which every repeating geometry here has stopped refining: Brent's detection
+    /// stops period 3 after 5 passes (NativeSwiftGeometryRefinementTests), one pass per layout.
+    private static let layoutsToStop = 12
+
+    /// The layouts stop refining once the measurements repeat, and the width stays on one of the
+    /// cycle's widths (Amendment (4): a repeat stops refinement).
+    @Test(arguments: RepeatingGeometry.allCases)
+    func layoutsStopRefiningGeometryThatRepeats(repeating: RepeatingGeometry) throws {
+      let geometry = repeating.geometry
+      let host = try LaidOutPlayer(BoundGeometryDocument.data(geometry))
+
+      let widths = try host.boxWidths(afterLayouts: Self.layoutsToStop)
+
+      for (previous, next) in zip(widths, widths.dropFirst()) {
+        #expect([previous, geometry.nextWidth(measuring: previous)].contains(next))
+      }
+      let stoppedWidth = try #require(widths.last)
+      #expect(Set(widths).count == geometry.period)
+      #expect(widths.suffix(Self.layoutsToStop / 2).allSatisfy { $0 == stoppedWidth })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// A coordinate magnitude limit the never-settling box reaches within a few layouts.
+    private static let magnitudeLimit: Double = 300
+
+    /// A pass the policy refuses is not installed: the last good frame stays, and later layouts
+    /// of the same frame do not try the pass again, so the error is reported once.
+    @Test func aRefusedPassKeepsTheLastGoodFrameAndIsNotRetried() throws {
+      let host = try LaidOutPlayer(
+        BoundGeometryDocument.data(.growthWithoutLimit),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumCoordinateMagnitude: Self.magnitudeLimit))
+      let layoutsPastTheLimit =
+        Int(Self.magnitudeLimit / Double(BoundGeometryDocument.step)) + Self.layoutsToStop
+
+      let widths = try host.boxWidths(afterLayouts: layoutsPastTheLimit)
+
+      #expect(host.errors.count == 1)
+      #expect(host.errors.first?.contains("the magnitude limit is 300") == true)
+      let lastGoodWidth = try #require(widths.last)
+      #expect(lastGoodWidth <= CGFloat(Self.magnitudeLimit))
+      #expect(widths.suffix(Self.layoutsToStop).allSatisfy { $0 == lastGoodWidth })
+    }
+
+    /// A player width other than the document's.
+    private static let resizedPlayerWidth: CGFloat = 260
+
+    /// Measurements seen before a resize are not repeats after it: geometry that stopped at a
+    /// repeat refines again after the resize, then stops at the next repeat.
+    @Test func aResizeStartsTheRepeatCheckOver() throws {
+      let geometry = BoundGeometryDocument.Geometry.alternation
+      let host = try LaidOutPlayer(BoundGeometryDocument.data(geometry))
+      _ = try host.boxWidths(afterLayouts: Self.layoutsToStop)
+      let stoppedWidth = try host.boxWidth()
+
+      host.player.setFrameSize(
+        NSSize(width: Self.resizedPlayerWidth, height: host.player.frame.height))
+      let widths = try host.boxWidths(afterLayouts: Self.layoutsToStop)
+
+      #expect(widths.contains { $0 != stoppedWidth })
+      let restoppedWidth = try #require(widths.last)
+      #expect(widths.suffix(Self.layoutsToStop / 2).allSatisfy { $0 == restoppedWidth })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Steps of a replayed capture: clicks below the box, which nothing handles, each re-resolved
+    /// as a new frame.
+    private static let replayedClicks = 4
+    /// The interval between the replayed clicks.
+    private static let clickInterval: TimeInterval = 0.1
+
+    /// A new frame starts the repeat check over: a capture whose clicks each resolve a new frame
+    /// keeps refining the three-pass cycle, because no frame gets the 5 passes Brent's detection
+    /// needs for period 3 (`renderFrame` lays each step's frame out twice).
+    @Test func eachNewFrameStartsTheRepeatCheckOver() throws {
+      let geometry = BoundGeometryDocument.Geometry.threePassCycle
+      let captureCount = geometry.period
+      let widths = try (0..<captureCount).map { extraClicks in
+        try Self.capturedBoxWidth(geometry, clicks: Self.replayedClicks + extraClicks)
+      }
+
+      #expect(Set(widths).count == geometry.period)
+    }
+
+    /// The box's width in a capture of `geometry` after `clicks` replayed clicks.
+    private static func capturedBoxWidth(
+      _ geometry: BoundGeometryDocument.Geometry, clicks: Int
+    ) throws -> Double {
+      let belowTheBox = BoundGeometryDocument.boxHeight * 2
+      let steps: [[String: Any]] = (1...clicks).map { click in
+        ["kind": "click", "y": belowTheBox, "at": Double(click) * clickInterval]
+      }
+      let frame = try NativeAppKitWindowController.renderFrame(
+        data: BoundGeometryDocument.data(geometry), timeSeconds: Double(clicks + 1) * clickInterval,
+        executionLimits: .init(),
+        steps: JSONDecoder().decode(
+          [NativeMacInputStep].self, from: JSONSerialization.data(withJSONObject: steps)))
+      let box = try #require(frame.tree.first { $0["id"] as? Int == BoundGeometryDocument.boxID })
+      return try #require(box["width"] as? Double)
+    }
+  }
+
+  /// A player laid out by hand, without a window: one refinement pass at most per layout.
+  @MainActor final class LaidOutPlayer {
+    let player: NSView
+    private let log = ErrorLog()
+    /// The errors the player reported, in order.
+    var errors: [String] { log.errors }
+
+    init(_ data: Data, executionLimits: RemoteComposeNativeExecutionLimits = .init()) throws {
+      let log = log
+      player = try NativeAppKitWindowController.makeView(
+        data: data, executionLimits: executionLimits, onError: { log.errors.append($0) })
+    }
+
+    func boxWidth() throws -> CGFloat {
+      try #require(player.componentView(withID: BoundGeometryDocument.boxID)).frame.width
+    }
+
+    /// The box's width after each of `count` layouts.
+    func boxWidths(afterLayouts count: Int) throws -> [CGFloat] {
+      try (0..<count).map { _ in
+        player.needsLayout = true
+        player.layoutSubtreeIfNeeded()
+        return try boxWidth()
+      }
+    }
   }
 #endif
