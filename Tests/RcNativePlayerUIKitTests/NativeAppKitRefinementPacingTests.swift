@@ -33,6 +33,20 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// The first pass of a layout measures the children as laid out for it: AppKit lays a parent's
+    /// children out only after its `layout()`, so geometry that settles in one pass is final after
+    /// one pass.
+    @Test func aTextSizedBoxIsFinalAfterItsFirstLayoutsOnePass() throws {
+      let host = try RefinementHost(data: TextSizedBoxDocument.data(), passesPerFrame: 1)
+
+      let textWidth = try host.width(ofComponent: TextSizedBoxDocument.textID)
+      let boxWidth = try host.width(ofComponent: TextSizedBoxDocument.boxID)
+
+      #expect(textWidth > 0)
+      #expect(boxWidth == textWidth)
+      #expect(host.errors.isEmpty)
+    }
+
     /// Geometry whose passes repeat with a period, never reaching a fixed width.
     enum RepeatingGeometry: CaseIterable {
       case everyTwoPasses, everyThreePasses
@@ -441,11 +455,21 @@
     private final class ErrorLog { var errors: [String] = [] }
     private final class AppActivity { var isActive = true }
 
-    init(
+    convenience init(
       _ geometry: BoundGeometryDocument.Geometry,
       executionLimits: RemoteComposeNativeExecutionLimits = .init(),
       passesPerFrame: Int = passesPerFrame,
       readsTheWallClock: Bool = false
+    ) throws {
+      try self.init(
+        data: BoundGeometryDocument.data(geometry, readsTheWallClock: readsTheWallClock),
+        executionLimits: executionLimits, passesPerFrame: passesPerFrame)
+    }
+
+    init(
+      data: Data,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+      passesPerFrame: Int = passesPerFrame
     ) throws {
       let log = log
       let activity = activity
@@ -454,8 +478,7 @@
       let frameDriver = NativeMacFrameDriver(
         displayFrames: frames, wakeClock: frames, applicationIsActive: { activity.isActive })
       player = try NativeAppKitWindowController.makeView(
-        data: BoundGeometryDocument.data(geometry, readsTheWallClock: readsTheWallClock),
-        executionLimits: executionLimits, frameDriver: frameDriver,
+        data: data, executionLimits: executionLimits, frameDriver: frameDriver,
         onError: { log.errors.append($0) })
       container = NSView(frame: player.bounds)
       container.addSubview(player)
@@ -468,8 +491,11 @@
       player.layoutSubtreeIfNeeded()
     }
 
-    func boxWidth() throws -> CGFloat {
-      try #require(Self.view(withComponentID: BoundGeometryDocument.boxID, in: player)).frame.width
+    func boxWidth() throws -> CGFloat { try width(ofComponent: BoundGeometryDocument.boxID) }
+
+    /// The laid-out width of the component `componentID`.
+    func width(ofComponent componentID: Int) throws -> CGFloat {
+      try #require(Self.view(withComponentID: componentID, in: player)).frame.width
     }
 
     /// One display refresh and its layout, then run-loop turns and a layout with no refresh,
@@ -569,8 +595,8 @@
     private static let floatOperatorBase = 0x0031_0000
 
     enum Geometry: Equatable {
-      /// width = max(min(m, limit + passes × step) − step, limit): from the unmeasured box, which
-      /// fills the player, `passes` changing passes reach `limit`.
+      /// width = min(m + settlingStep(passes), limit): from the document's first frame, `passes`
+      /// changing passes reach `limit`.
       case settles(inPasses: Int)
       /// width = alternationTotal − m.
       case alternation
@@ -584,19 +610,22 @@
         let measured = Float(measured)
         let cycleLength = Float(threePassPeriod) * step
         return switch self {
-        case .settles(let passes):
-          CGFloat(max(min(measured, settlingCeiling(passes)) - step, limit))
+        case .settles(let passes): CGFloat(min(measured + settlingStep(passes), limit))
         case .alternation: CGFloat(alternationTotal - measured)
         case .threePassCycle: CGFloat(measured.truncatingRemainder(dividingBy: cycleLength) + step)
         case .growthWithoutLimit: CGFloat(measured + step)
         }
       }
 
-      /// The width after `passes` passes from the unmeasured box, which fills the document.
+      /// The width after `passes` passes from the document's first frame.
       func width(afterPasses passes: Int) -> Double {
-        let unmeasured = CGFloat(documentSize.width)
-        return Double((0..<passes).reduce(unmeasured) { width, _ in nextWidth(measuring: width) })
+        Double((0..<passes).reduce(firstFrameWidth) { width, _ in nextWidth(measuring: width) })
       }
+
+      /// The box's width before the host measures it: the measured width reads 0 until published,
+      /// and the first frame's settle pass (Kotlin `RcSettledLayout`) publishes the box's own
+      /// resolved width once.
+      private var firstFrameWidth: CGFloat { nextWidth(measuring: nextWidth(measuring: 0)) }
 
       /// Passes after which the width repeats.
       var period: Int {
@@ -608,9 +637,10 @@
       }
     }
 
-    /// The widest a box that settles in `passes` passes is measured at after its first pass.
-    private static func settlingCeiling(_ passes: Int) -> Float {
-      limit + Float(passes) * step
+    /// The step of a box that settles in `passes` passes: the first frame takes two steps from 0
+    /// and the passes the rest, rounded up so the last pass reaches `limit`.
+    private static func settlingStep(_ passes: Int) -> Float {
+      (limit / Float(passes + 2)).rounded(.up)
     }
 
     /// Limits whose frame work pays for the document's `passes` refinement passes and no more.
@@ -669,8 +699,7 @@
       return switch geometry {
       case .settles(let passes):
         [
-          measured, literal(settlingCeiling(passes)), math(Math.min), literal(step), math(Math.sub),
-          literal(limit), math(Math.max),
+          measured, literal(settlingStep(passes)), math(Math.add), literal(limit), math(Math.min),
         ]
       case .alternation: [literal(alternationTotal), measured, math(Math.sub)]
       case .threePassCycle:

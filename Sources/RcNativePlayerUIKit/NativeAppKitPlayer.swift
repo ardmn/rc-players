@@ -2168,8 +2168,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   override func layout() {
     super.layout()
     component.frame = bounds
-    // A scroll's extents exist only once its children are arranged in this pass.
-    if !snapshot.measuredScrolls.isEmpty { component.layoutSubtreeIfNeeded() }
+    // AppKit lays the children out only after this method; measured sizes and scroll extents
+    // need them laid out now.
+    component.layoutSubtreeIfNeeded()
     // A pass left owed at a frame's deadline waits for a display refresh; outside a window none
     // comes, so the layout takes it.
     if !refinement.passIsOwed || window == nil { refineUntilFrameDeadline() }
