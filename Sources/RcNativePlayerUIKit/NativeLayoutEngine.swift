@@ -261,8 +261,9 @@ struct NativeLayoutEngine {
     return container.componentKind == "CanvasLayout" && !container.hasCanvasContent
   }
 
-  /// Whether a node lays out as AndroidX `BoxLayout`: the box itself, or `TextInputLayout`, which
-  /// extends it without overriding a measure or layout pass (TextInputLayout.java:70 at eea249910d72).
+  /// Whether a node is AndroidX `BoxLayout` or `TextInputLayout`, which extends it without
+  /// overriding a measure or layout pass (TextInputLayout.java:70 at eea249910d72). A
+  /// `CanvasLayout` without a `CanvasContent` also delegates to `BoxLayout`; its callers check it.
   static func laysOutAsBox(_ node: NativeLayoutNode) -> Bool {
     node.componentKind == NativeSwiftComponentKind.box
       || node.componentKind == NativeSwiftComponentKind.textInput
