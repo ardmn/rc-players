@@ -1972,9 +1972,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   private func resolveAndInstall(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, events: [NativeSwiftEvent] = []
   ) throws {
-    let next = try session.snapshot(
+    let (next, effects) = try resolved(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: appliedMeasurements)
-    let effects = session.takeFrameEffects()
     layoutAnimations?.beginFrame(at: timeSeconds, framesFollow: framesFollow)
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
@@ -1991,6 +1990,17 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     }
     try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
     for event in effects { deliver(event) }
+  }
+
+  /// The session's snapshot at `timeSeconds` with `measuredComponents`, and the frame effects it
+  /// produced, which the caller delivers: a refinement that turns out to be a new frame has some.
+  private func resolved(
+    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+    measuredComponents: [Int: NativeSwiftMeasuredSize]
+  ) throws -> (snapshot: NativeSwiftDocumentSnapshot, effects: [NativeSwiftEvent]) {
+    let snapshot = try session.snapshot(
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
+    return (snapshot, session.takeFrameEffects())
   }
 
   /// Marks every view above a moving one for layout: a container whose own size holds still
@@ -2270,11 +2280,11 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     isRefiningBoundGeometry = true
     defer { isRefiningBoundGeometry = false }
     do {
-      try install(
-        session.snapshot(
-          timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
-          measuredComponents: measured),
-        events: paintFrameEvents, usesMeasurements: true)
+      let (refined, effects) = try resolved(
+        timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
+        measuredComponents: measured)
+      try install(refined, events: paintFrameEvents + effects, usesMeasurements: true)
+      for event in effects { deliver(event) }
     } catch {
       onError("Native geometry refinement failed: \(error.localizedDescription)")
     }

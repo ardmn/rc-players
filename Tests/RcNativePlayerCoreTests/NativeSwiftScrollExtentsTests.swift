@@ -6,7 +6,7 @@ import Testing
 extension Writer {
   /// A scroll modifier along `direction` keeping its position, maximum and content length in the
   /// variables at `positionID`, `maxID` and `notchMaxID`.
-  fileprivate func scroll(
+  func scroll(
     _ direction: NativeSwiftScrollDirection, positionID: Int, maxID: Int, notchMaxID: Int
   ) {
     u8(NativeSwiftWireOpcode.modifierScroll).int(direction.rawValue)

@@ -294,6 +294,62 @@ import Testing
     #expect(session.takeFrameEffects().isEmpty)
   }
 
+  // MARK: A scroll-extent refinement at the accepted instant
+
+  static let scrolledBox = (componentID: 9, positionID: 195, maxID: 196, notchMaxID: 197)
+  static let doubledScrollMaxID = 198
+  static let scrollMaxMultiplier: Float = 2
+  /// A box laid out with content four times its viewport, uncapped: AndroidX's maximum is the
+  /// overflow, content minus host.
+  static let scrollViewport: Float = 100
+  static let scrollContent = 4 * scrollViewport
+  static let measuredScrolledBox = [
+    scrolledBox.componentID: NativeSwiftMeasuredSize(
+      width: scrollViewport, height: scrollViewport,
+      scroll: NativeSwiftScrollMeasurement(
+        hostDimension: scrollViewport, contentDimension: scrollContent, maxScrollPosition: nil))
+  ]
+
+  /// A root whose `RUN_ACTION` steps `counter` and plays a sound each frame, and a box scrolled
+  /// over a maximum an expression doubles, so the host measures its extents.
+  static let counterSoundAndScrollDocument = ResolutionTestDocument.data { document in
+    document.floatConstant(counterID, 0)
+    document.floatExpression(counterPlusOneID, [.variable(counterID), .literal(1), .add])
+    for variableID in [scrolledBox.positionID, scrolledBox.maxID, scrolledBox.notchMaxID] {
+      document.floatConstant(variableID, 0)
+    }
+    document.floatExpression(
+      doubledScrollMaxID, [.variable(scrolledBox.maxID), .literal(scrollMaxMultiplier), .multiply])
+    document.sound(soundID, soundBytes)
+    document.root { root in
+      root.runAction { $0.setFloat(counterID, toExpression: counterPlusOneID) }
+      root.playSound(soundID)
+      root.box(componentID: scrolledBox.componentID) { box in
+        box.scroll(
+          .vertical, positionID: scrolledBox.positionID, maxID: scrolledBox.maxID,
+          notchMaxID: scrolledBox.notchMaxID)
+      }
+    }
+  }
+
+  /// A host's first layout measures the scroll extents after the first frame, at its instant:
+  /// AndroidX measures before its first paint (RemoteComposeView onMeasure, then onDraw), so the
+  /// shown frame reads the extents and steps `RUN_ACTION` and plays its sound once.
+  @Test func aScrollExtentRefinementRecomputesValuesWithoutRunningTheFrameAgain() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.counterSoundAndScrollDocument)
+    _ = try session.snapshot(timeSeconds: Self.acceptedSeconds)
+    let counterAfterTheFrame = session.currentValues().floats[Self.counterID]
+    _ = session.takeFrameEffects()
+
+    _ = try session.snapshot(
+      timeSeconds: Self.acceptedSeconds, measuredComponents: Self.measuredScrolledBox)
+
+    let doubledOverflow = (Self.scrollContent - Self.scrollViewport) * Self.scrollMaxMultiplier
+    #expect(session.currentValues().floats[Self.doubledScrollMaxID] == doubledOverflow)
+    #expect(session.currentValues().floats[Self.counterID] == counterAfterTheFrame)
+    #expect(session.takeFrameEffects().isEmpty)
+  }
+
   // MARK: A conformance query at the accepted instant
 
   /// A particle query keeps the values it computes and, asked at a later time, moves the particles:

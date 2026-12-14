@@ -9,13 +9,15 @@ extension NativeSwiftDocumentSession {
     let wallClockReading: WallClockReading
     /// Each of `document.componentValues`' measured size, as bits; nil where unmeasured.
     let componentSizes: [UInt32?]
+    /// Each of `document.scrollsWithExtents`' measured extents; nil where unmeasured.
+    let scrollExtents: [NativeSwiftScrollMeasurement?]
     /// The live state's `revision`.
     let revision: UInt64
     /// Whether a host write since the accepted frame left an id other than that frame did.
     let hostWritesChangedTheState: Bool
 
-    /// Whether `other` is at this frame's instant with nothing changed since: only the sizes may
-    /// differ.
+    /// Whether `other` is at this frame's instant with nothing changed since: only the
+    /// measurements (sizes and scroll extents) may differ.
     func isAtTheInstant(of other: Self) -> Bool {
       timeSeconds == other.timeSeconds && wallClockReading == other.wallClockReading
         && startsFromTheSameState(as: other)
@@ -39,6 +41,7 @@ extension NativeSwiftDocumentSession {
       componentSizes: document.componentValues.map {
         Self.measuredSize(of: $0, in: measuredComponents)?.bitPattern
       },
+      scrollExtents: document.scrollsWithExtents.map { measuredComponents[$0.componentID]?.scroll },
       revision: liveState.revision,
       hostWritesChangedTheState: !ofAFrameBeingAccepted && hostWritesChangedTheState())
   }
