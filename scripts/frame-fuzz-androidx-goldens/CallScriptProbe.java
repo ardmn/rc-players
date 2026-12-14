@@ -88,7 +88,8 @@ public class CallScriptProbe {
         @Override public String getZoneId() { return ZoneOffset.UTC.getId(); }
         @Override public TimeSnapshot snapshot(Long millis) {
             long at = millis == null ? epochMillis : millis;
-            return new SystemClock(Clock.fixed(Instant.ofEpochMilli(at), ZoneOffset.UTC)).snapshot(at);
+            Clock fixed = Clock.fixed(Instant.ofEpochMilli(at), ZoneOffset.UTC);
+            return new SystemClock(fixed).snapshot(at);
         }
     }
 
@@ -102,7 +103,8 @@ public class CallScriptProbe {
 
     static String play(File file) throws Exception {
         String name = CanvasGoldenProbe.documentName(file);
-        List<String> script = Files.readAllLines(new File(file.getParentFile(), name + ".calls").toPath());
+        File calls = new File(file.getParentFile(), name + ".calls");
+        List<String> script = Files.readAllLines(calls.toPath());
         List<String> outputs = new ArrayList<>();
         String error = null;
         try {
@@ -113,7 +115,10 @@ public class CallScriptProbe {
         return CanvasGoldenProbe.documentResult(name, error, String.join(",", outputs));
     }
 
-    /** One document's session: CanvasGoldenProbe.play's setup, then one paint per changing request. */
+    /**
+     * One document's session: CanvasGoldenProbe.play's setup, then one paint per changing
+     * request.
+     */
     static class Player {
         final WallClock clock = new WallClock();
         final CoreDocument doc = new CoreDocument(clock);
@@ -128,7 +133,10 @@ public class CallScriptProbe {
         long lastEpochMillis;
         int frames = 0;
         String lastOutput;
-        /** Each id the host wrote since the last paint, with what it read before the first write. */
+        /**
+         * Each id the host wrote since the last paint, with what it read before the first
+         * write.
+         */
         final Map<Integer, Object> touchedBefore = new LinkedHashMap<>();
         /** How the ids of each name written since the last paint are read. */
         final Map<String, Function<Integer, Object>> readersOfWrittenNames = new HashMap<>();
@@ -138,7 +146,8 @@ public class CallScriptProbe {
         boolean hostTookANameSinceThePaint = false;
 
         Player(byte[] bytes) {
-            doc.initFromBuffer(RemoteComposeBuffer.fromInputStream(new ByteArrayInputStream(bytes)));
+            doc.initFromBuffer(
+                    RemoteComposeBuffer.fromInputStream(new ByteArrayInputStream(bytes)));
             ctx.setClock(clock);
             doc.initializeContext(ctx, null);
             ctx.setAnimationEnabled(true);
@@ -191,7 +200,8 @@ public class CallScriptProbe {
             for (Map.Entry<String, Function<Integer, Object>> written
                     : readersOfWrittenNames.entrySet()) {
                 for (int id : ctx.varNames.getOrDefault(written.getKey(), List.of())) {
-                    if (!Objects.equals(touchedBefore.get(id), written.getValue().apply(id))) return true;
+                    Object readNow = written.getValue().apply(id);
+                    if (!Objects.equals(touchedBefore.get(id), readNow)) return true;
                 }
             }
             return false;
