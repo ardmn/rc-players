@@ -77,5 +77,18 @@
       #expect(handledHapticTypes.count == 1)
       #expect(deliveredEvents == handledHapticTypes.map { .haptic(type: $0) })
     }
+
+    /// The public view reports its opening frame's diagnostics to the host once; a document in the
+    /// supported profile has no issues.
+    @Test func thePublicViewReportsItsOpeningDiagnosticsToTheHost() throws {
+      var reportedDiagnostics: [RemoteComposeNativePlayerDiagnostics] = []
+
+      _ = try NativeAppKitWindowController.makeView(
+        data: NativeTestFixtures.data("TitleCardRemote-640x480.rc"),
+        onDiagnostics: { reportedDiagnostics.append($0) })
+
+      #expect(reportedDiagnostics.count == 1)
+      #expect(reportedDiagnostics.first?.isPartial == false)
+    }
   }
 #endif
