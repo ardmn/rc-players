@@ -146,7 +146,8 @@ import Testing
   // MARK: Goldens
 
   /// A feature draws what AndroidX draws with the host calls its probe makes, at rest and
-  /// mid-motion (goldens shape-paintReplayMatrix-*), less the R40 counter and tween deviations.
+  /// mid-motion (goldens shape-paintReplayMatrix-*), less the counter and tween differences that
+  /// drop AndroidX's lag.
   @Test(arguments: Matrix.goldenCells.filter { $0.untestedReason == nil })
   func aGoldenCellDrawsWhatAndroidXDraws(_ cell: Matrix.GoldenCell) throws {
     let golden = try Shapes.golden(cell.shapeName)
@@ -197,7 +198,7 @@ import Testing
     })
 
   /// Settled at rest, the read between two writers draws the first writer plus the canvas's copy
-  /// read forward, 4w, in wire order. R40: AndroidX draws the later writer, 6w, as its root
+  /// read forward, 4w, in wire order. AndroidX draws the later writer, 6w, as its root
   /// operations follow listeners (golden shape-twoWritersAroundAnOutsideReadInLayout).
   @Test func aSettledReadBetweenTwoWritersDrawsTheFirstWriter() throws {
     let shape = Shapes.twoWritersAroundAnOutsideReadInLayout

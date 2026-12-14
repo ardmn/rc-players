@@ -73,7 +73,7 @@ import Testing
 
   /// The first deliberate difference (Ardmn, 2026-12-10): AndroidX steps a canvas counter once per
   /// pass, two or three times a frame around a motion (androidx-matrix-cells.md cell 1); Swift once.
-  static let r40Reason: Comment = "R40: AndroidX pass-count artifact, not copied"
+  static let passCountReason: Comment = "AndroidX pass-count artifact, not copied"
 
   /// Whether `cell`'s canvas holds a self-referencing or cyclic step: a counter.
   static func hasCounter(_ cell: Matrix.Cell) -> Bool {
@@ -82,7 +82,7 @@ import Testing
 
   /// The second deliberate difference (coordinator, 2026-12-10).
   static let rootOnceAtLoadReason: Comment =
-    "R40: View player applies root ops once at load; AndroidX intent is wire order (b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96)"
+    "View player applies root ops once at load; AndroidX intent is wire order (b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96)"
 
   /// Root cells whose View-player golden is frozen at load: each expects its canvasInLayout cell's
   /// rects at rest (a canvas runs its ops in wire order each paint), from the frame those settle.
@@ -111,7 +111,7 @@ import Testing
   /// The third deliberate difference (Ardmn, 2026-12-10, "no jerks"): mid-motion AndroidX shows a
   /// chain of forward writes one or more frames late; Swift shows it settled at the shown width.
   static let settledChainReason: Comment =
-    "R40: AndroidX's chain lag is a pass-count artifact, not copied"
+    "AndroidX's chain lag is a pass-count artifact, not copied"
 
   /// The cells whose golden, from the resize on, is its at-rest line some frames late
   /// (`isLateRestLine`): each expects that line at the frame's shown width from the resize on.
@@ -157,7 +157,7 @@ import Testing
   /// The fourth deliberate difference (Ardmn, 2026-12-11, "forward reads settle without lag"):
   /// AndroidX's first frames show a forward chain before its later links write; Swift settled.
   static let settledFirstFramesReason: Comment =
-    "R40: AndroidX's unsettled first frame is a pass-count artifact, not copied"
+    "AndroidX's unsettled first frame is a pass-count artifact, not copied"
 
   /// The forward-chain cells whose golden shows the chain unsettled on its first frames: each
   /// expects, before its first host event and the resize, the rects it settles to there.
@@ -339,8 +339,8 @@ import Testing
     isExtraPassStep(step, atRestStep: atRestStep) ? atRestStep : step
   }
 
-  /// AndroidX's rects at `paints[index]`, but a counter cell steps once a frame (R40): less its
-  /// first frame's extra passes before the resize, and one step a frame after it.
+  /// AndroidX's rects at `paints[index]`, but a counter cell steps once a frame, not once per
+  /// pass: less its first frame's extra passes before the resize, and one step a frame after it.
   static func expectedRects(
     _ cell: Matrix.Cell, _ paints: [GoldenPaint], index: Int, previousDrawn: [[Float]]?,
     firstFrameStep: [[Float?]]?
@@ -408,7 +408,7 @@ import Testing
     return paints[resize - 1].rects
   }
 
-  /// A root counter's rects (R40, wire order each frame): its in-layout frame 1 less the layout
+  /// A root counter's rects (wire order each frame): its in-layout frame 1 less the layout
   /// pass's step (CoreDocument.java:2414 at eea249910d72), then one at-rest step a frame.
   static func rootCounterRects(_ layoutPaints: [GoldenPaint], index: Int) -> [[Float?]] {
     guard let atRestStep = atRestStep(layoutPaints) else { return [] }
@@ -478,7 +478,7 @@ import Testing
 
     let deviation =
       if Self.hasCounter(cell) {
-        " (\(Self.r40Reason))"
+        " (\(Self.passCountReason))"
       } else if Self.rootOnceAtLoadCells.contains(cell.name) {
         " (\(Self.rootOnceAtLoadReason))"
       } else if Self.settledFirstFramesCells.contains(cell.name) {

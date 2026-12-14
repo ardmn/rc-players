@@ -316,7 +316,7 @@ import Testing
   }
 
   /// Each frame draws every text at the value AndroidX settles on after the run action, mid-motion
-  /// included: AndroidX draws a text before its run action a frame late, a lag dropped (R40).
+  /// included: AndroidX draws a text before its run action a frame late, a lag dropped.
   @Test func theNextFrameAfterAPaintDrawsTheLaidOutRunActionText() throws {
     let golden = try Shapes.golden(Shapes.paintChangingCanvasInLayout)
 
@@ -751,7 +751,7 @@ import Testing
   }
 
   /// Each frame draws the counter's text AndroidX settles on in the frame, the text after the run
-  /// action: AndroidX draws a text declared before it a frame late, a lag dropped (R40).
+  /// action: AndroidX draws a text declared before it a frame late, a lag dropped.
   @Test(arguments: CounterTextPlacement.allCases)
   func eachFrameDrawsTheRunActionCountersSettledText(_ placement: CounterTextPlacement) throws {
     let golden = try Shapes.golden(placement.shape)

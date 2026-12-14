@@ -124,7 +124,7 @@ extension FrameFuzzRecipe {
 
   /// Whether a step reads one written later that reads the box's width, maybe through others:
   /// AndroidX lags a paint there, as layout publishes the width (Component.java:824-845) after the
-  /// paint's dirty loop (CoreDocument.java:2403-2412); Swift settles it (R40, no frame of lag).
+  /// paint's dirty loop (CoreDocument.java:2403-2412); Swift settles it (no frame of lag).
   var hasForwardReadOfTheWidth: Bool {
     func readsTheWidth(_ index: Int, seen: Set<Int>) -> Bool {
       [steps[index].left, steps[index].right].contains(.value(Spec.widthID))

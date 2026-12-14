@@ -397,7 +397,7 @@ import Testing
       [acceptedSeconds, nextFrameSeconds].map { (probe, $0) }
     }.filter { $0 != (.values, nextFrameSeconds) }
 
-  /// A value probe that moves no particles leaves the accepted frame as it was (R34): a request at
+  /// A value probe that moves no particles leaves the accepted frame as it was: a request at
   /// the accepted instant is the same frame and runs no `RUN_ACTION` or effect again.
   @Test(arguments: probesThatMoveNoParticles)
   func aRequestAfterAValueProbeIsTheSameFrame(probe: ValueProbe, probeSeconds: TimeInterval)

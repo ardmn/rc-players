@@ -43,7 +43,7 @@ import Testing
   }()
 
   /// A value declared before a `RUN_ACTION` draws the action's write from the action's first
-  /// frame: the forward read settles in its frame (R40). AndroidX's golden
+  /// frame: the forward read settles in its frame. AndroidX's golden
   /// shape-runActionDerivedValue draws 0 on frame 1, a frame of lag not copied, then the settled 8.
   @Test func aValueDerivedFromARunActionsWriteSettlesInItsFrame() throws {
     let rightEdge = 2
@@ -300,7 +300,7 @@ import Testing
   }
 
   /// An event that retargets an animation keeps it where its frame showed it and moves on from
-  /// there (R40, no jumps, as a host `setFloat` does; AndroidX leaves event routing to the host):
+  /// there (no jumps, as a host `setFloat` does; AndroidX leaves event routing to the host):
   /// the handler copies the shown value, not its new data.
   @Test func anEventRetargetingAnAnimationCopiesTheValueTheFrameShowed() throws {
     let animatedID = 59

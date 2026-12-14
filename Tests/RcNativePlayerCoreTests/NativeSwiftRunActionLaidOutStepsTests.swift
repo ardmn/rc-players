@@ -70,7 +70,7 @@ import Testing
   }
 
   /// Each frame draws the sum a step before the canvas computes, at the value AndroidX settles on
-  /// once the walk rewrites both operands: AndroidX's frame of lag is dropped (R40) (goldens
+  /// once the walk rewrites both operands: AndroidX's frame of lag is dropped (goldens
   /// shape-canvasWriteReadBeforeTheCanvasInLayout, shape-canvasWriteReadAfterTheRunActionInLayout).
   @Test(arguments: RunActionSpec.FrameShown.allCases)
   func aStepBeforeTheCanvasDrawsTheValueAndroidXSettlesOn(

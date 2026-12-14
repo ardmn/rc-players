@@ -303,8 +303,8 @@ import Testing
     #expect(values[Geometry.halfWidthID] == kotlinHalfWidth, "\(values)")
   }
 
-  /// The same Kotlin test: a frame merges T300 once whether its measurement moved or not (R40:
-  /// AndroidX's golden `canvasInLayout-selfCounter-none-drawBefore` steps twice on frame 1).
+  /// The same Kotlin test: a frame merges T300 once whether its measurement moved or not (unlike
+  /// AndroidX's golden `canvasInLayout-selfCounter-none-drawBefore`, which steps twice on frame 1).
   @Test func eachFrameMergesTheTextOnceWhetherItsGeometryMovedOrNot() throws {
     let mergedOnce = Geometry.probeStart + Geometry.suffix
     let session = try NativeSwiftDocumentSession.open(

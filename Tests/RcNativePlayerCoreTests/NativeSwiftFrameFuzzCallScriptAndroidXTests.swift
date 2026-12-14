@@ -92,7 +92,7 @@ import Testing
     if recipe.counter, rects.indices.contains(IDs.hostRectCount) {
       rects[IDs.hostRectCount][rightEdgeIndex] = Float(paint.frame)
     }
-    // R40 no frame of lag: AndroidX's tween follows the size a paint late (Component.java:824-845
+    // No frame of lag: AndroidX's tween follows the size a paint late (Component.java:824-845
     // publishes it in layout, after CoreDocument.java:2403-2412); Swift retargets in that paint,
     // so the two differ until the tween settles.
     if let widthChangeMs = calls.lastWidthChangeMs,

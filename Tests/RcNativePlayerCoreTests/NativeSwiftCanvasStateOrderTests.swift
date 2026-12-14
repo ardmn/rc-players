@@ -222,7 +222,7 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     #expect(Spec.rectRightEdges(laidOut) == Self.sizeWriterEdges(constantFirst: constantFirst))
   }
 
-  /// A counter `c = c + 1` beside a two-write forward chain. R40: AndroidX steps once per pass, so
+  /// A counter `c = c + 1` beside a two-write forward chain. AndroidX steps once per pass, so
   /// twice per animated frame (layout + paint; androidx-logs/out-counter-resize.txt); we step once
   /// per frame, as AndroidX does at rest, and the chain still settles (see `chainCases`).
   private static let counterID = 380
@@ -249,7 +249,7 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
   /// The chain's settled laid-out value, which every frame of `counterProgram` draws.
   private static let settledChainEdge = Spec.laidOutWidth + offsets[0] + offsets[0]
 
-  /// The chain mid-motion, settled at the shown width on every frame. R40 (Ardmn, 2026-12-10, "no
+  /// The chain mid-motion, settled at the shown width on every frame (Ardmn, 2026-12-10, "no
   /// jerks"): AndroidX shows it a frame late (golden canvasInLayout-forwardChain-none-drawBefore,
   /// frames 6-19: its rest line, width + 2, at the previous frame's shown width).
   private static let chainEdgeAtShownWidth = Spec.shownWidth + offsets[0] + offsets[0]
@@ -302,7 +302,7 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
 
   /// `draw c; c = c + 1`, then a draw of `c` that shows the step. At rest AndroidX steps once a
   /// frame and the first draw shows `c` before the step (golden canvasInLayout-selfCounter-none-
-  /// drawBefore frames 1-5 and 23-28, one below drawAfter's). R40: the same mid-motion.
+  /// drawBefore frames 1-5 and 23-28, one below drawAfter's). The same mid-motion difference.
   private static let counterReadBeforeItsStep: [Step] = [
     .read(register: counterID),
     .writeFromRegister(register: counterID, source: counterID, offset: counterStep),

@@ -248,7 +248,7 @@ enum PaintReplayMatrix {
     }
 
     /// A counter at frame `number`: one step a frame from zero (rule A). AndroidX steps it once
-    /// per pass, two a frame (R40, `CanvasAndroidXDifferentialTests.r40Reason`).
+    /// per pass, two a frame (`CanvasAndroidXDifferentialTests.passCountReason`).
     func counterValue(atFrame number: Int) -> Float { Float(number) * counterStep }
   }
 
@@ -543,7 +543,7 @@ enum PaintReplayMatrix {
 
     var shapeName: String { Self.shapeName(feature, call) }
 
-    /// What Swift draws where AndroidX drew `androidX` at paint `frame` (R40): a counter steps
+    /// What Swift draws where AndroidX drew `androidX` at paint `frame`: a counter steps
     /// once a frame, not once per pass; a run action copies the tween's drawn value, where AndroidX
     /// copies its untweened target.
     func expected(_ androidX: RunActionSpec.DrawnFrame, frame: Int) -> RunActionSpec.DrawnFrame {
@@ -562,14 +562,14 @@ enum PaintReplayMatrix {
     var untestedReason: String? {
       if !feature.hasAGolden { return "AndroidX's probe cannot play the feature" }
       if feature == .forwardReadChainOfTwo && shown == .midMotion {
-        return "mid-motion AndroidX lags a two-link chain a frame; we keep it settled (R40)"
+        return "mid-motion AndroidX lags a two-link chain a frame; we keep it settled"
       }
       return nil
     }
 
     /// The golden's frames this cell compares: those shown `shown`; for a two-link chain only
     /// the settled ones, as AndroidX draws its first paint at a new width before the chain
-    /// settles (R40).
+    /// settles.
     func comparedFrames(_ golden: Differential.GoldenDocument) -> [Int] {
       feature == .forwardReadChainOfTwo
         ? PaintReplayMatrix.settledFrames(golden)

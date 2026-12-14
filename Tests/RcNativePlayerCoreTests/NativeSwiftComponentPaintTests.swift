@@ -480,7 +480,8 @@ import Testing
 
   /// A text appended to itself grows each frame as in AndroidX (golden
   /// shape-selfAppendingTextInLayout), but by one pass where AndroidX ran extra passes: the
-  /// counter's R40 deviation. Growth, not length: the first frame is a known issue of the matrix.
+  /// counter's once-a-frame difference. Growth, not length: the first frame is a known issue of
+  /// the matrix.
   @Test func aTextAppendingToItselfGrowsEachFrameAsAndroidX() throws {
     typealias Differential = NativeSwiftCanvasAndroidXDifferentialTests
     let golden = try CanvasAndroidXShapes.golden(CanvasAndroidXShapes.selfAppendingTextInLayout)
