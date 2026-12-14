@@ -536,6 +536,12 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public let visibilityTransition: NativeSwiftVisibilityTransitionSnapshot?
 }
 
+/// The AndroidX class names a node's `componentKind` holds where a player reads one back.
+public enum NativeSwiftComponentKind {
+  public static let box = "BoxLayout"
+  public static let textInput = "TextInputLayout"
+}
+
 /// The 2D subset of MODIFIER_GRAPHICS_LAYER this player applies. Rotation about X and Y, Z
 /// translation, camera distance, shadow elevation and blur are parsed and deliberately not applied:
 /// nothing on the catalog sheet uses them, and a wrong 3D transform is worse than an absent one.

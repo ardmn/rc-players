@@ -2153,7 +2153,7 @@ enum NativeSwiftDocumentDecoder {
         try begin(ParsedNode(kind: .content, componentID: try input.int("content component id")))
       case NativeSwiftWireOpcode.layoutBox:  // Box
         let node = ParsedNode(kind: .box, componentID: try input.int("box component id"))
-        node.componentKind = "BoxLayout"
+        node.componentKind = NativeSwiftComponentKind.box
         node.animationID = try input.int("box animation id")
         node.horizontalPositioning = try input.int("box horizontal positioning")
         node.verticalPositioning = try input.int("box vertical positioning")
@@ -2162,7 +2162,7 @@ enum NativeSwiftDocumentDecoder {
         // AndroidX's input is a BoxLayout at START/TOP (the node's default); its children show
         // the text the data id names, which only an editor writes.
         let node = ParsedNode(kind: .box, componentID: try input.int("text input component id"))
-        node.componentKind = "TextInputLayout"
+        node.componentKind = NativeSwiftComponentKind.textInput
         node.animationID = try input.int("text input animation id")
         _ = try input.int("text input data id")
         try readPlainSingleLineTextInputAttributes(&input, opcode: opcode, offset: opcodeOffset)
