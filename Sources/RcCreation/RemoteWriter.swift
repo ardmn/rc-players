@@ -852,12 +852,9 @@ package final class RemoteWriter {
     try withModifiers(modifiers) { () throws(RemoteEncodingError) in try writeBox() }
   }
 
-  /// A flexible spacer's minimum on each axis, in points, as SwiftUI's `Spacer(minLength:)`
-  /// sizes it; `nil` writes none on that axis.
-  ///
-  /// Only a stack's sole flexible member gets one: AndroidX View raises a weighted child to it
-  /// without shrinking the others, and compares it with the whole box, padding included
-  /// (`RowLayout.java:404-417` at eea249910d72).
+  /// A flexible spacer's minimum per axis, in points (`nil`: none). Only a stack's sole flexible
+  /// member gets one, padding included: AndroidX View raises a weighted child to it without
+  /// shrinking the others, measuring its whole box (`RowLayout.java:404-417` at eea249910d72).
   ///
   /// - Parameters:
   ///   - minLength: The spacer's least length, in points.
