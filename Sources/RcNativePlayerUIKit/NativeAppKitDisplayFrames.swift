@@ -25,7 +25,7 @@ final class NativeMacViewDisplayFrames: NSObject, NativeMacDisplayFrames {
   private var link: AnyObject?
   private var timer: Timer?
   private var onRefresh: (@MainActor (TimeInterval) -> Void)?
-  /// The refresh rate of a window off every screen, and of the timer before macOS 14.
+  /// The refresh rate of a window off every screen or not shown, and of the timer before macOS 14.
   private static let fallbackRefreshesPerSecond = 60
   /// The clock `frameDeadline` is read on.
   private let clock: @MainActor () -> TimeInterval
@@ -36,14 +36,14 @@ final class NativeMacViewDisplayFrames: NSObject, NativeMacDisplayFrames {
   }
 
   var frameDeadline: TimeInterval {
-    // Outside a shown window no display frame is due: a capture refines until the geometry settles.
-    guard let window = view?.window, window.isVisible else { return .infinity }
-    if #available(macOS 14.0, *), let link = link as? CADisplayLink {
+    let shownWindow = view?.window.flatMap { $0.isVisible ? $0 : nil }
+    if shownWindow != nil, #available(macOS 14.0, *), let link = link as? CADisplayLink {
       return link.targetTimestamp
     }
-    // No link runs: the next refresh of the view's screen is one refresh interval away.
+    // No link runs: the next refresh is one refresh interval away. A capture outside a shown
+    // window gets one frame at the fallback rate, as a shown window's first frame does.
     let refreshesPerSecond =
-      window.screen?.maximumFramesPerSecond ?? Self.fallbackRefreshesPerSecond
+      shownWindow?.screen?.maximumFramesPerSecond ?? Self.fallbackRefreshesPerSecond
     return now() + 1 / TimeInterval(refreshesPerSecond)
   }
 
