@@ -8,7 +8,8 @@ import Testing
 /// A spacer keeps SwiftUI's minimum length along its stack.
 @Suite struct RemoteStackSpacingTests {
   /// SwiftUI's `Spacer()` minimum length when `minLength` is `nil`: the system's default spacing
-  /// (Apple, `Spacer.init(minLength:)`), 8 points in a rendered `HStack` on iOS 27.2 and macOS 27.
+  /// (Apple, `Spacer.init(minLength:)`), 8 points in a rendered `HStack` on iOS 27.2 and macOS 27,
+  /// and on both axes of a `ZStack { Spacer() }` measured on macOS 27.
   private static let swiftUISpacerMinLength: Float = 8
   /// An explicit minimum length unlike any SwiftUI default.
   private static let explicitLength: Float = 6
@@ -23,6 +24,12 @@ import Testing
   private static let frameBelowTheMinimum = RemoteFloat(lengthBelowTheMinimum)
   /// A spacer's minimum as SwiftUI's default (`nil`) and as an explicit length.
   private static let minimumLengths: [Double?] = [nil, Double(explicitLength)]
+  /// The side of every test document, in points: room for each layout here.
+  private static let documentSide = 200.0
+  /// A padding of any length: it makes the writer box the view it pads.
+  private static let anyPadding: RemoteFloat = 1
+  /// A corner radius of any length: a rounded background draws on boxes the writer adds.
+  private static let anyCornerRadius = 2.0
 
   @Test func aSpacerKeepsTheDefaultMinimumAlongItsStack() throws {
     let row = RemoteHStack { RemoteSpacer() }
@@ -36,25 +43,29 @@ import Testing
     let rowWithExplicitMinimum = RemoteHStack {
       RemoteSpacer(minLength: Double(Self.explicitLength))
     }
-    let rowWithZeroMinimum = RemoteHStack { RemoteSpacer(minLength: 0) }
 
     #expect(try spacerMinimum(rowWithExplicitMinimum) == (Self.explicitLength, 0))
+  }
+
+  @Test func aSpacerWithAZeroMinimumHasNone() throws {
+    let rowWithZeroMinimum = RemoteHStack { RemoteSpacer(minLength: 0) }
+
     #expect(try spacerMinimum(rowWithZeroMinimum) == (0, 0))
   }
 
   @Test func aSpacerMinimumIsWrittenInDocumentPixels() throws {
-    let spacer = RemoteZStack { RemoteSpacer(minLength: Double(Self.explicitLength)) }
+    let zStack = RemoteZStack { RemoteSpacer(minLength: Double(Self.explicitLength)) }
     let pixels = Self.explicitLength * Float(Self.retinaDisplayScale)
 
-    let minimum = try spacerMinimum(spacer, displayScale: Self.retinaDisplayScale)
+    let minimum = try spacerMinimum(zStack, displayScale: Self.retinaDisplayScale)
 
     #expect(minimum == (pixels, pixels))
   }
 
   @Test func aDocumentWithAMinimumDeclaresPixelDensityBehavior() throws {
-    let spacer = RemoteZStack { RemoteSpacer() }
+    let zStack = RemoteZStack { RemoteSpacer() }
 
-    #expect(try densityBehavior(spacer) == Int(HeaderConstants.densityBehaviorPixels))
+    #expect(try densityBehavior(zStack) == Int(HeaderConstants.densityBehaviorPixels))
   }
 
   @Test func aDocumentWithoutAMinimumKeepsTheDefaultDensityBehavior() throws {
@@ -87,13 +98,20 @@ import Testing
     #expect(try spacerMinimum(RemoteHStack { makeSpacer() }) == (Self.swiftUISpacerMinLength, 0))
   }
 
+  /// `ZStack { Spacer() }` and a bare `Spacer()` are 8 × 8 in SwiftUI at the tightest proposal.
   @Test func aSpacerOutsideAStackKeepsItsMinimumOnBothAxes() throws {
-    let spacer = RemoteZStack { RemoteSpacer() }
+    let zStack = RemoteZStack { RemoteSpacer() }
+
+    #expect(try spacerMinimum(zStack) == (Self.swiftUISpacerMinLength, Self.swiftUISpacerMinLength))
+  }
+
+  /// A `ZStack` is the spacer's nearest stack even inside a row: `HStack(spacing: 0) { red 20 × 4;
+  /// ZStack { Spacer() } }` is 28 × 8 in SwiftUI.
+  @Test func aSpacerInAZStackInARowKeepsItsMinimumOnBothAxes() throws {
     let zStackInRow = RemoteHStack { RemoteZStack { RemoteSpacer() } }
     let bothAxes = WrittenMinimums(
       widths: [Self.swiftUISpacerMinLength], heights: [Self.swiftUISpacerMinLength])
 
-    #expect(try spacerMinimum(spacer) == (Self.swiftUISpacerMinLength, Self.swiftUISpacerMinLength))
     #expect(try writtenMinimums(zStackInRow) == bothAxes)
   }
 
@@ -108,13 +126,19 @@ import Testing
         RemoteSpacer()
       }
     }
-    let paddedRow = RemoteHStack {
-      RemoteIf(RemoteBool(isOn)) { RemoteSpacer() }.padding(1)
-    }
 
     #expect(
       try writtenMinimums(row)
         == .init(widths: [Self.swiftUISpacerMinLength, Self.swiftUISpacerMinLength], heights: []))
+  }
+
+  /// SwiftUI's `padding` adds no stack, so a padded conditional's spacer is still its row's.
+  @Test func aSpacerInAPaddedConditionalKeepsItsMinimumOnlyAlongItsStack() throws {
+    let isOn = RemoteVariable("isOn", default: false)
+    let paddedRow = RemoteHStack {
+      RemoteIf(RemoteBool(isOn)) { RemoteSpacer() }.padding(Self.anyPadding)
+    }
+
     #expect(
       try writtenMinimums(paddedRow) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
   }
@@ -125,7 +149,7 @@ import Testing
     let isOn = RemoteVariable("isOn", default: false)
     let row = RemoteHStack {
       RemoteIf(RemoteBool(isOn)) { RemoteSpacer() }
-        .background(.red, in: .roundedRectangle(cornerRadius: 2))
+        .background(.red, in: .roundedRectangle(cornerRadius: Self.anyCornerRadius))
     }
 
     #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
@@ -262,7 +286,9 @@ import Testing
 
   /// `container` as a document's only view.
   private func document(_ container: some RemoteView, displayScale: Double = 1) -> RemoteDocument {
-    RemoteDocument(width: 200, height: 200, displayScale: displayScale) { container }
+    RemoteDocument(
+      width: Self.documentSide, height: Self.documentSide, displayScale: displayScale
+    ) { container }
   }
 
   /// The least width and height the spacer in the document's only container may take, in
