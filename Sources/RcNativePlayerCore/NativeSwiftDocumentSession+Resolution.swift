@@ -669,15 +669,16 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Returns whether the systems advanced, when `liveState.particleClock` steps them. A step
-  /// outside a frame (a probe or a particle query) is a change, so the next request is a frame.
+  /// Returns whether the systems advanced, when `liveState.particleClock` steps them. A step is a
+  /// change: outside a frame (a probe or a particle query) the next request is a new frame; inside
+  /// one the frame records its inputs after the step.
   @discardableResult
   func advanceParticles(timeSeconds: TimeInterval, byAFrame: Bool) -> Bool {
     guard !document.particleOperations.isEmpty,
       liveState.particleClock.recordStep(to: timeSeconds, byAFrame: byAFrame)
     else { return false }
 
-    if !byAFrame { liveState.markChanged(keepingTheResolution: true) }
+    liveState.markChanged(keepingTheResolution: true)
 
     for definition in document.particleDefinitions
     where liveState.particleSystems[definition.id] == nil {
