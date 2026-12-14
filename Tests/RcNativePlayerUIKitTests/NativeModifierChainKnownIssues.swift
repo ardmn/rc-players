@@ -1,5 +1,7 @@
 /// A pre-existing difference from AndroidX, tracked separately, that some generator cells still
-/// show; each cell listed here was attributed to its causes by fixing them experimentally.
+/// show. A failing cell is listed under each cause its document has (a border, a canvas that
+/// reads its own size, padding past a size); a failing cell with none of them is not yet in chain
+/// order.
 enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   /// AndroidX strokes a legacy `border` centred on the component's edge
   /// (BorderModifierOperation.java:330-339 at eea249910d72); the native views stroke it inside.
@@ -41,67 +43,103 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
     allCases.filter { $0.cells.contains(cellName) }
   }
 
-  /// The centred cells whose chain has a `border` modifier.
-  private static let centredCellsWithABorder = [0, 3, 30, 31, 33, 36]
-  /// The centred cell whose canvas the AppKit host measures as the whole document.
-  private static let centredCellsMeasuringACanvas = [4]
-  /// Seeded cells whose AppKit pixels change when the border is stroked centred on the edge.
-  private static let appKitSeedsWithAnInsideBorder = [
-    0, 31, 36, 46, 47, 48, 64, 111, 121, 127, 137, 145, 158, 160, 164, 168, 170, 176, 193, 197,
-    213, 225, 228, 232, 240, 244, 250, 254, 274, 280, 285, 289, 295, 310, 316, 317, 319,
+  /// AppKit's failing seeded and centred cells by cause.
+  private static let appKitIndices: [ChainKnownIssue: (seeds: [Int], centred: [Int])] = [
+    .borderStrokedInside: (
+      seeds: [
+        4, 5, 6, 7, 8, 9, 12, 13, 15, 16, 17, 18, 19, 20, 21, 23, 26, 27, 30, 31, 32, 33, 34, 35,
+        38, 46, 51, 52, 54, 55, 56, 59, 61, 62, 64, 66, 67, 70, 72, 73, 74, 76, 78, 80, 81, 82, 84,
+        85, 87, 88, 89, 91, 92, 93, 95, 97, 101, 103, 107, 109, 110, 111, 112, 114, 115, 117, 119,
+        120, 122, 123, 124, 126, 127, 128, 131, 132, 134, 135, 137, 138, 139, 140, 141, 142, 144,
+        145, 147, 155, 156, 157, 159, 165, 167, 170, 171, 172, 175, 179, 181, 182, 183, 184, 185,
+        187, 188, 189, 191, 192, 193, 194, 195, 196, 197, 198, 202, 203, 204, 205, 206, 207, 208,
+        211, 212, 214, 217, 218, 222, 224, 225, 227, 229, 231, 234, 235, 236, 237, 240, 242, 244,
+        248, 249, 250, 251, 252, 253, 254, 256, 257, 260, 261, 262, 265, 268, 269, 270, 271, 272,
+        274, 275, 278, 279, 281, 282, 283, 284, 285, 287, 290, 291, 292, 293, 294, 295, 298, 299,
+        300, 301, 303, 304, 306, 307, 310, 315, 316, 317, 319,
+      ],
+      centred: [
+        4, 5, 6, 7, 8, 9, 12, 13, 15, 16, 17, 18, 19, 20, 21, 23, 26, 27, 30, 31, 32, 33, 34, 35,
+        38,
+      ]
+    ),
+    .canvasMeasuredBeforeChildren: (
+      seeds: [
+        0, 3, 7, 8, 14, 15, 16, 19, 20, 22, 25, 30, 31, 32, 34, 35, 38, 39, 44, 52, 53, 54, 57, 58,
+        66, 67, 72, 73, 81, 83, 87, 90, 91, 97, 99, 101, 103, 106, 109, 110, 111, 113, 115, 118,
+        124, 125, 127, 129, 131, 132, 133, 134, 135, 136, 137, 138, 141, 147, 154, 157, 158, 159,
+        162, 166, 168, 171, 177, 181, 182, 183, 184, 186, 188, 189, 191, 194, 195, 197, 199, 201,
+        203, 208, 209, 210, 212, 218, 225, 227, 229, 231, 234, 241, 242, 245, 253, 256, 262, 264,
+        265, 270, 271, 274, 278, 279, 280, 282, 284, 285, 290, 291, 293, 295, 304, 307, 310, 311,
+        315, 319,
+      ],
+      centred: [
+        0, 3, 7, 8, 14, 15, 16, 19, 20, 22, 25, 30, 31, 32, 34, 35, 38, 39,
+      ]
+    ),
+    .negativeContentBox: (
+      seeds: [
+        5, 11, 15, 23, 31, 55, 56, 62, 64, 67, 69, 76, 78, 83, 90, 91, 112, 115, 116, 122, 134, 135,
+        136, 139, 145, 147, 154, 155, 157, 171, 176, 201, 202, 212, 220, 226, 246, 248, 260, 269,
+        271, 301, 312, 313, 314,
+      ],
+      centred: [
+        5, 11, 15, 23, 31,
+      ]
+    ),
+    .notYetInChainOrder: (
+      seeds: [
+        1, 2, 10, 24, 29, 37, 40, 41, 42, 45, 47, 48, 49, 50, 60, 63, 71, 75, 79, 86, 94, 96, 98,
+        102, 104, 105, 108, 121, 130, 143, 148, 149, 150, 151, 152, 153, 160, 161, 163, 164, 169,
+        173, 174, 178, 190, 213, 215, 216, 219, 221, 223, 228, 230, 232, 238, 239, 243, 247, 258,
+        259, 263, 266, 267, 273, 277, 286, 289, 296, 297, 302, 305, 308, 309, 318,
+      ],
+      centred: [
+        1, 2, 10, 24, 28, 29, 37,
+      ]
+    ),
   ]
-  /// Seeded cells whose AppKit pixels change when a canvas is measured after its children.
-  private static let appKitSeedsMeasuringACanvas = [
-    4, 43, 46, 67, 84, 143, 148, 181, 184, 188, 189, 191, 195, 207, 208, 214, 229, 233, 254, 262,
-    264, 310,
-  ]
-  /// Seeded cells whose padding exceeds a component's size, on both hosts.
-  private static let seedsWithPaddingPastTheSize = [102, 131, 143, 148, 156, 189, 312, 317]
-  /// Seeded cells whose UIKit pixels change when the border is painted.
-  private static let uikitSeedsWithAnUnpaintedBorder = [
-    0, 31, 36, 46, 47, 48, 64, 111, 121, 127, 137, 158, 160, 164, 168, 171, 176, 197, 213, 225,
-    228, 232, 240, 244, 250, 254, 257, 258, 270, 280, 285, 289, 295, 310, 316, 317, 319,
-  ]
-
-  /// Seeded cells AppKit does not paint in chain order yet.
-  private static let appKitSeedsNotYetInChainOrder = [
-    1, 2, 3, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
-    30, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 44, 45, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
-    60, 61, 62, 63, 65, 66, 69, 70, 71, 73, 74, 76, 77, 79, 80, 81, 83, 85, 86, 87, 88, 89, 90, 93,
-    95, 96, 97, 98, 99, 100, 101, 103, 104, 105, 106, 107, 108, 109, 110, 112, 113, 114, 115, 116,
-    117, 118, 119, 120, 122, 123, 124, 125, 126, 128, 129, 130, 132, 133, 134, 135, 136, 138, 139,
-    140, 141, 142, 144, 146, 147, 149, 150, 151, 152, 153, 154, 155, 157, 159, 161, 162, 163, 165,
-    166, 167, 169, 171, 172, 173, 174, 175, 177, 178, 179, 180, 182, 183, 185, 186, 187, 190, 192,
-    194, 198, 199, 200, 201, 202, 203, 204, 205, 206, 209, 210, 211, 212, 215, 216, 217, 218, 219,
-    220, 221, 222, 223, 224, 226, 227, 230, 231, 234, 235, 236, 237, 238, 239, 241, 242, 245, 246,
-    247, 248, 249, 252, 255, 256, 257, 258, 259, 261, 265, 266, 267, 268, 269, 270, 271, 272, 273,
-    275, 276, 277, 278, 279, 281, 282, 283, 284, 286, 288, 290, 291, 292, 293, 294, 296, 297, 298,
-    299, 300, 301, 303, 304, 305, 306, 307, 308, 309, 311, 313, 314, 315, 318,
-  ]
-  /// Seeded cells UIKit does not paint in chain order yet.
-  private static let uikitSeedsNotYetInChainOrder = [
-    1, 2, 4, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
-    30, 32, 34, 35, 37, 38, 39, 40, 41, 43, 44, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61,
-    62, 63, 65, 66, 67, 69, 70, 71, 73, 74, 76, 77, 79, 80, 81, 83, 84, 85, 86, 87, 88, 89, 90, 93,
-    95, 96, 98, 99, 100, 101, 103, 104, 105, 106, 107, 108, 109, 110, 112, 114, 115, 116, 117, 118,
-    119, 120, 122, 123, 124, 125, 126, 128, 129, 130, 132, 133, 134, 135, 136, 138, 139, 140, 141,
-    142, 144, 145, 146, 147, 149, 150, 151, 152, 153, 154, 157, 159, 161, 162, 163, 165, 166, 167,
-    169, 170, 172, 173, 174, 175, 177, 178, 179, 181, 182, 183, 184, 185, 186, 187, 188, 190, 191,
-    192, 193, 194, 195, 198, 200, 201, 202, 204, 205, 206, 207, 208, 209, 210, 211, 212, 214, 215,
-    216, 217, 218, 219, 220, 221, 222, 223, 224, 226, 227, 229, 230, 231, 233, 234, 235, 236, 238,
-    239, 241, 242, 245, 246, 247, 248, 249, 252, 255, 256, 259, 261, 262, 264, 265, 266, 267, 268,
-    269, 271, 272, 273, 274, 275, 276, 277, 278, 279, 281, 282, 283, 284, 286, 287, 288, 290, 291,
-    292, 293, 294, 297, 298, 300, 301, 303, 304, 305, 306, 307, 308, 309, 311, 313, 314, 315, 318,
-  ]
-  /// Centred cells AppKit does not paint in chain order yet.
-  private static let appKitCentredCellsNotYetInChainOrder = [
-    1, 2, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 32,
-    34, 35, 37, 38, 39,
-  ]
-  /// Centred cells UIKit does not paint in chain order yet, in both directions.
-  private static let uikitCentredCellsNotYetInChainOrder = [
-    1, 2, 4, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
-    32, 34, 35, 37, 38, 39,
+  /// UIKit's failing seeded and centred cells by cause, the same in both directions.
+  private static let uikitIndices: [ChainKnownIssue: (seeds: [Int], centred: [Int])] = [
+    .borderNotPainted: (
+      seeds: [
+        4, 5, 6, 8, 9, 12, 13, 15, 16, 17, 18, 19, 20, 21, 23, 26, 27, 30, 31, 32, 33, 34, 38, 46,
+        52, 54, 55, 56, 59, 61, 62, 64, 66, 67, 70, 72, 73, 74, 78, 80, 81, 82, 85, 87, 88, 89, 91,
+        92, 93, 97, 101, 103, 107, 109, 110, 111, 112, 114, 115, 117, 119, 120, 122, 123, 124, 126,
+        127, 128, 131, 132, 134, 135, 137, 138, 139, 140, 141, 142, 144, 147, 155, 156, 157, 159,
+        167, 170, 171, 172, 175, 181, 182, 183, 184, 185, 187, 188, 189, 191, 192, 194, 195, 196,
+        197, 198, 202, 203, 204, 205, 206, 207, 208, 211, 212, 214, 217, 218, 222, 224, 225, 227,
+        229, 234, 235, 236, 237, 240, 242, 244, 248, 249, 250, 252, 253, 254, 256, 260, 261, 262,
+        265, 268, 269, 270, 271, 274, 275, 278, 279, 282, 283, 284, 285, 287, 290, 291, 292, 293,
+        294, 295, 298, 299, 300, 301, 303, 306, 307, 310, 315, 316, 317, 319,
+      ],
+      centred: [
+        4, 5, 6, 9, 12, 13, 15, 16, 17, 18, 19, 20, 21, 23, 26, 27, 30, 31, 32, 33, 34, 35, 38,
+      ]
+    ),
+    .negativeContentBox: (
+      seeds: [
+        5, 11, 15, 23, 31, 55, 56, 62, 64, 67, 69, 78, 83, 90, 91, 112, 115, 116, 122, 134, 135,
+        139, 147, 154, 155, 157, 171, 176, 200, 201, 202, 212, 220, 226, 246, 248, 260, 269, 271,
+        301, 312, 313, 314,
+      ],
+      centred: [
+        5, 11, 15, 23, 31,
+      ]
+    ),
+    .notYetInChainOrder: (
+      seeds: [
+        0, 1, 2, 3, 10, 14, 22, 24, 25, 29, 37, 39, 40, 41, 42, 44, 45, 47, 48, 49, 50, 53, 57, 58,
+        60, 63, 71, 75, 77, 79, 86, 94, 96, 98, 99, 102, 104, 105, 106, 108, 113, 118, 121, 125,
+        130, 133, 143, 148, 149, 150, 151, 152, 153, 158, 160, 161, 162, 163, 164, 166, 168, 169,
+        173, 174, 177, 178, 186, 190, 199, 209, 210, 213, 215, 216, 219, 221, 223, 228, 230, 232,
+        238, 239, 241, 243, 245, 247, 258, 259, 263, 264, 266, 267, 273, 277, 280, 286, 289, 296,
+        297, 302, 305, 308, 309, 311, 318,
+      ],
+      centred: [
+        0, 1, 2, 3, 10, 14, 22, 24, 25, 28, 29, 37, 39,
+      ]
+    ),
   ]
   /// Fixed cells neither host paints in chain order yet: an inset clip, a padded image and a
   /// padded text.
@@ -111,34 +149,23 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
     + [false, true].map(ChainCell.decoratedText)
 
   private var appKitCells: Set<String> {
-    switch self {
-    case .borderStrokedInside:
-      Self.names(centred: Self.centredCellsWithABorder)
-        .union(Self.names(seeds: Self.appKitSeedsWithAnInsideBorder))
-    case .canvasMeasuredBeforeChildren:
-      Self.names(centred: Self.centredCellsMeasuringACanvas).union(Self.paddedCanvasNames)
-        .union(Self.names(seeds: Self.appKitSeedsMeasuringACanvas))
-    case .negativeContentBox: Self.names(seeds: Self.seedsWithPaddingPastTheSize)
-    case .borderNotPainted: []
-    case .notYetInChainOrder:
-      Self.names(centred: Self.appKitCentredCellsNotYetInChainOrder)
-        .union(Self.names(seeds: Self.appKitSeedsNotYetInChainOrder))
-        .union(Self.fixedCellsNotYetInChainOrder.map(\.name))
+    let indices = Self.appKitIndices[self] ?? ([], [])
+    let measured = Self.names(seeds: indices.seeds).union(Self.names(centred: indices.centred))
+    return switch self {
+    case .canvasMeasuredBeforeChildren: measured.union(Self.paddedCanvasNames)
+    case .notYetInChainOrder: measured.union(Self.fixedCellsNotYetInChainOrder.map(\.name))
+    default: measured
     }
   }
 
   private var uikitCells: Set<String> {
-    switch self {
-    case .borderStrokedInside: []
-    case .canvasMeasuredBeforeChildren: []
-    case .negativeContentBox: Self.names(seeds: Self.seedsWithPaddingPastTheSize)
-    case .borderNotPainted:
-      Self.namesInBothDirections(centred: Self.centredCellsWithABorder)
-        .union(Self.names(seeds: Self.uikitSeedsWithAnUnpaintedBorder))
+    let indices = Self.uikitIndices[self] ?? ([], [])
+    let measured = Self.names(seeds: indices.seeds)
+      .union(Self.namesInBothDirections(centred: indices.centred))
+    return switch self {
     case .notYetInChainOrder:
-      Self.namesInBothDirections(centred: Self.uikitCentredCellsNotYetInChainOrder)
-        .union(Self.names(seeds: Self.uikitSeedsNotYetInChainOrder))
-        .union(Self.fixedCellsNotYetInChainOrder.map(\.name)).union(Self.paddedCanvasNames)
+      measured.union(Self.fixedCellsNotYetInChainOrder.map(\.name)).union(Self.paddedCanvasNames)
+    default: measured
     }
   }
 

@@ -89,6 +89,20 @@ import Testing
     #expect(bitmap.pixel(x: 0, y: 0) == ChainNode.imageColor.rgba)
   }
 
+  /// The generator draws what JDK 17 `new SplittableRandom(42).nextLong()` returns, so it is the
+  /// reference SplitMix64 and not a near copy of it.
+  @Test func theGeneratorDrawsTheJdkSplittableRandomSequence() {
+    let jdkSeed: UInt64 = 42
+    let jdkFirstThreeLongs: [UInt64] = [
+      0xBDD7_3226_2FEB_6E95, 0x28EF_E333_B266_F103, 0x4752_6757_130F_9F52,
+    ]
+    var random = SplitMix64(seed: jdkSeed)
+
+    let drawn = jdkFirstThreeLongs.map { _ in random.next() }
+
+    #expect(drawn == jdkFirstThreeLongs)
+  }
+
   @Test func theComparatorPassesAGoldenAgainstItself() throws {
     let golden = try ChainGoldenManifest.golden(ChainCell.seed(0).name)
 

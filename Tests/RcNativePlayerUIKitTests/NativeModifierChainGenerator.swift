@@ -11,12 +11,13 @@ struct SplitMix64 {
 
   /// The paper's state increment, 2^64 divided by the golden ratio.
   private static let goldenGamma: UInt64 = 0x9E37_79B9_7F4A_7C15
-  /// The paper's finalizer (its `mix64`): three xor-shifts and two multipliers.
+  /// The finalizer: Stafford's Mix13 (three xor-shifts, two multipliers), as JDK 17
+  /// `SplittableRandom.mix64` uses it.
   private static let mixShifts: (first: UInt64, second: UInt64, last: UInt64) = (
     first: 30, second: 27, last: 31
   )
   private static let mixMultipliers: (first: UInt64, second: UInt64) = (
-    first: 0xBF58_476D_1CE5_E9B9, second: 0x94D0_49BB_1331_11EB
+    first: 0xBF58_476D_1CE4_E5B9, second: 0x94D0_49BB_1331_11EB
   )
 
   init(seed: UInt64) { state = seed }
