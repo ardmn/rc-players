@@ -1,7 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector
-import androidx.compose.animation.core.DeferredTargetAnimation
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.TwoWayConverter
@@ -31,6 +31,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.runtime.RcAnimationTimeline
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * The layout animations a player has running: its components' bounds animations and visibility
@@ -200,36 +201,39 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, var spec: 
  * One of a component's bounds — its size or its offset — animating toward the lookahead's target
  * like AndroidX AnimateMeasure, with the animation made only once the target first changes.
  *
- * A component's first layout has nothing to animate from: AndroidX places it at its target. A
- * [DeferredTargetAnimation] made up front still writes its pending target and launches a coroutine
- * for that first target, twice per component (size and offset), so every card scrolling on screen
- * paid a state write and a launch per component on the frame it appeared. Most components never
- * move after that, and now never make an animation at all.
+ * A component's first layout has nothing to animate from: AndroidX places it at its target. An
+ * animation made up front still wrote its target and launched a coroutine for that first target,
+ * twice per component (size and offset), so every card scrolling on screen paid a state write and a
+ * launch per component on the frame it appeared. Most components never move after that, and now
+ * never make an animation at all.
  *
- * A settled component is also asked about its approach on every frame its host moves it, and
- * `updateTarget` writes and launches on each call, so an idle animation handed the target it
- * already holds is skipped too.
+ * The animation is told only when the target changes. A component is asked about its approach on
+ * every measure and placement, and `DeferredTargetAnimation.updateTarget`, which this used to hand
+ * every target, writes its pending target and launches a new `animateTo` on each call, the same
+ * target included. While an animation ran, each measure therefore restarted it and wrote state that
+ * measure reads, asking for another measure. On a frame clock that runs a launched coroutine at
+ * once and does not advance during layout — Compose's test clock with `autoAdvance` off — that loop
+ * never ended: one `View.layout` spun forever (remote-m3-catalog's CMP player trial).
  */
 private class RcBoundsTarget<T, V : AnimationVector>(private val converter: TwoWayConverter<T, V>) {
   /** The target last handed over; null before the first layout. */
   private var target: T? = null
-  private var animation: DeferredTargetAnimation<T, V>? = null
+  private var animatable: Animatable<T, V>? = null
 
+  /** Settled at the last target: not running, and not yet to start toward a newer one. */
   val isIdle: Boolean
-    get() = animation?.isIdle ?: true
+    get() = animatable?.let { !it.isRunning && it.targetValue == target } ?: true
 
   fun update(next: T, scope: CoroutineScope, spec: () -> FiniteAnimationSpec<T>): T {
     val current = target ?: return next.also { target = it }
-    if (next == current && isIdle) return next
+    val running = animatable
+    if (next == current) return running?.value ?: next
     // The first change: the animation starts settled where the component was.
-    val animation =
-      animation
-        ?: DeferredTargetAnimation(converter).also {
-          it.updateTarget(current, scope, spec())
-          animation = it
-        }
+    val animation = running ?: Animatable(current, converter).also { animatable = it }
     target = next
-    return animation.updateTarget(next, scope, spec())
+    val animationSpec = spec()
+    scope.launch { animation.animateTo(next, animationSpec) }
+    return animation.value
   }
 }
 

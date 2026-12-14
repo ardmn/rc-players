@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.13.3](https://github.com/yschimke/rc-players/compare/v4.13.2...v4.13.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* **compose:** stop a running bounds animation restarting on every measure ([#1165](https://github.com/yschimke/rc-players/issues/1165)) ([c049da4](https://github.com/yschimke/rc-players/commit/c049da4a7eedd7602d1a5ff365054502cfc74ff3))
+
 ## [4.13.2](https://github.com/yschimke/rc-players/compare/v4.13.1...v4.13.2) (2026-12-14)
 
 
