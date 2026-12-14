@@ -201,7 +201,7 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   public typealias Body = Never
 
   /// A flexible spacer shares a stack's leftover space, as a flex-weighted child does.
-  package var containsFlexWeight: Bool { length == nil }
+  package func flexibleMemberCount(countingSwitchStates: Bool) -> Int { length == nil ? 1 : 0 }
 
   let length: RemoteFloat?
   /// The least length a flexible spacer takes along its stack, in points.
@@ -216,8 +216,9 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   public init() { self.init(minLength: nil) }
 
   /// Flexible space, at least `minLength` points (SwiftUI's 8 when `nil`) along its stack, both
-  /// axes outside a row or column, unless an exact `frame` fixes the axis; only AndroidX View keeps
-  /// it in a too tight stack. A negative or non-finite `minLength` makes `encode()` throw.
+  /// axes outside a row or column, unless an exact `frame` fixes the axis or the stack has another
+  /// flexible child; only AndroidX View keeps it in a too tight stack. A negative or non-finite
+  /// `minLength` makes `encode()` throw.
   public init(minLength: Double?) {
     length = nil
     self.minLength = minLength ?? Self.defaultMinLength

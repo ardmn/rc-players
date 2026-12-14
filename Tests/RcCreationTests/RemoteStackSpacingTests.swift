@@ -273,6 +273,67 @@ import Testing
     #expect(box.widthValue == Self.lengthBelowTheMinimum)
   }
 
+  /// In a 100-pt `HStack(spacing: 0) { red 10; Spacer(minLength: 56); green 1;
+  /// Spacer(minLength: 0); blue 10 }` SwiftUI gives the spacers 56 and 23 pt and blue starts at
+  /// x=90. AndroidX View, raising one weighted child to its minimum without shrinking the others,
+  /// pushed blue to x=106.5; with no minimum written it places blue at x=90 too.
+  @Test func twoSpacersInARowWriteNoMinimum() throws {
+    let row = RemoteHStack {
+      RemoteSpacer(minLength: Double(Self.explicitLength))
+      RemoteSpacer(minLength: 0)
+    }
+
+    #expect(try writtenMinimums(row) == .init(widths: [], heights: []))
+  }
+
+  /// In a 100-pt `HStack(spacing: 0) { red 45; Spacer(); green.frame(height: 4); blue 45 }`
+  /// SwiftUI starts blue at x=55. AndroidX View with the spacer's 8-pt minimum started it at x=58
+  /// and clipped 3 pt; without one, at x=55.
+  @Test func aSpacerBesideAFlexWeightInARowWritesNoMinimum() throws {
+    let row = RemoteHStack {
+      RemoteSpacer()
+      RemoteColor.green.flexWeight(1)
+    }
+
+    #expect(try writtenMinimums(row) == .init(widths: [], heights: []))
+  }
+
+  /// `ColumnLayout` sizes weighted children as `RowLayout` does, so a column's spacer beside a
+  /// flex weight writes no minimum either.
+  @Test func aSpacerBesideAFlexWeightInAColumnWritesNoMinimum() throws {
+    let column = RemoteVStack {
+      RemoteSpacer()
+      RemoteColor.green.flexWeight(1)
+    }
+
+    #expect(try writtenMinimums(column) == .init(widths: [], heights: []))
+  }
+
+  /// A spacer in a play-time conditional is a flexible member of its row, as in SwiftUI's `if`.
+  @Test func aSpacerBesideAPlayTimeConditionalSpacerWritesNoMinimum() throws {
+    let isOn = RemoteVariable("isOn", default: false)
+    let row = RemoteHStack {
+      RemoteSpacer()
+      RemoteIf(RemoteBool(isOn)) { RemoteSpacer() }
+    }
+
+    #expect(try writtenMinimums(row) == .init(widths: [], heights: []))
+  }
+
+  /// A nested stack's members are that stack's, not its row's: the row's spacer is still the row's
+  /// only flexible member, and the column's spacer shares the column with a flex weight.
+  @Test func aNestedStackCountsOnlyItsOwnFlexibleMembers() throws {
+    let row = RemoteHStack {
+      RemoteSpacer()
+      RemoteVStack {
+        RemoteSpacer()
+        RemoteColor.green.flexWeight(1)
+      }
+    }
+
+    #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
+  }
+
   /// The axes a flexible spacer keeps its minimum on, for every stack axis and exact frame, as
   /// SwiftUI sizes `Spacer()` in an `HStack`, a `VStack` and a `ZStack` (no stack axis).
   @Test func aSpacerMinimumHoldsAlongItsStackOnAxesNoExactFrameFixes() {
@@ -288,12 +349,24 @@ import Testing
     ]
 
     for expectation in table {
-      let axes = RemoteWriter.spacerMinimumAxes(
-        nearestStackAxisIsWidth: expectation.nearestStackAxisIsWidth,
+      let minimum = RemoteWriter.spacerMinimum(
+        minLength: Double(Self.explicitLength),
+        nearestStackAxisIsWidth: expectation.nearestStackAxisIsWidth, flexibleMembersInStack: 1,
         exactFrame: expectation.exactFrame)
 
-      #expect(axes == expectation.expected, "\(expectation)")
+      #expect(
+        (minimum.width != nil, minimum.height != nil) == expectation.expected, "\(expectation)")
     }
+  }
+
+  /// A stack's second flexible member removes the minimum on every axis, for a row and a column.
+  @Test(arguments: [true, false])
+  func aSpacerMinimumIsWrittenOnlyForItsStacksSoleFlexibleMember(stackAxisIsWidth: Bool) {
+    let minimum = RemoteWriter.spacerMinimum(
+      minLength: Double(Self.explicitLength), nearestStackAxisIsWidth: stackAxisIsWidth,
+      flexibleMembersInStack: 2, exactFrame: (false, false))
+
+    #expect(minimum.width == nil && minimum.height == nil)
   }
 
   /// No `WidthIn` minimum can be negative or not finite, so such a minimum is refused rather than

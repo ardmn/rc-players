@@ -278,7 +278,7 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
 public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent, RemotePrimitive,
   RemoteFlexWeightReporting
 {
-  package var containsFlexWeight: Bool { true }
+  package func flexibleMemberCount(countingSwitchStates: Bool) -> Int { 1 }
 
   let content: Content
   let weight: Double

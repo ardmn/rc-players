@@ -555,7 +555,12 @@ package final class RemoteWriter {
     try writeDrawBehind(drawBehind.map { [$0] } ?? [], contentID: contentID)
     parents.append(kind)
     if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
+    let isStack = Self.stackAxisIsWidth(kind) != nil
+    if isStack {
+      stackFlexibleMembers.append(flexibleMemberCount(content, countingSwitchStates: true))
+    }
     try write(content)
+    if isStack { stackFlexibleMembers.removeLast() }
     if kind == .horizontalStack { rowGaps.removeLast() }
     parents.removeLast()
     emit(.containerEnd(ContainerEnd()))
@@ -564,6 +569,8 @@ package final class RemoteWriter {
 
   /// Each open row's gap, in pixels, and how many children it has written.
   private var rowGaps: [(gap: Float, children: Int)] = []
+  /// How many children share each open row's or column's leftover space, as SwiftUI counts them.
+  private var stackFlexibleMembers: [Int] = []
 
   /// The modifiers the built-in view being written applies, leaving none for its children.
   ///
@@ -823,32 +830,45 @@ package final class RemoteWriter {
     case (nil, nil): modifiers = [.frame(width: .fill(1), height: .fill(1))]
     case (_?, nil): modifiers = [.flexWeight(1)]
     }
-    if length == nil, minLength > 0 {
+    if length == nil {
       // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
-      let axes = Self.spacerMinimumAxes(
-        nearestStackAxisIsWidth: Self.stackAxisIsWidth(parents.last { $0 != .wrapper }),
+      let nearestStackAxisIsWidth = Self.stackAxisIsWidth(parents.last { $0 != .wrapper })
+      let minimum = Self.spacerMinimum(
+        minLength: minLength, nearestStackAxisIsWidth: nearestStackAxisIsWidth,
+        flexibleMembersInStack: nearestStackAxisIsWidth == nil ? 1 : stackFlexibleMembers.last ?? 1,
         exactFrame: pendingFrameAxes { length in
           if case .exact = length { true } else { false }
         })
-      modifiers.append(
-        .minimumSize(width: axes.width ? minLength : nil, height: axes.height ? minLength : nil))
+      if minimum.width != nil || minimum.height != nil {
+        modifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
+      }
     }
     try withModifiers(modifiers) { () throws(RemoteEncodingError) in try writeBox() }
   }
 
-  /// The axes a flexible spacer's minimum holds on: along the nearest stack (both outside one),
-  /// except an axis the caller's exact frame fixes, as SwiftUI's `frame(width:height:)` does.
+  /// A flexible spacer's minimum on each axis, in points, as SwiftUI's `Spacer(minLength:)`
+  /// sizes it; `nil` writes none on that axis.
+  ///
+  /// The minimum holds along the nearest stack (both axes outside one), except on an axis an
+  /// exact frame fixes. In a stack it is written only for the stack's sole flexible member:
+  /// AndroidX View raises a weighted child to its minimum without taking the excess from the
+  /// others (`RowLayout.java:404-411` at eea249910d72), so the stack would overflow where
+  /// SwiftUI fits it.
   ///
   /// - Parameters:
+  ///   - minLength: The spacer's least length, in points.
   ///   - nearestStackAxisIsWidth: Whether the nearest enclosing stack is a row; `nil` outside one.
+  ///   - flexibleMembersInStack: How many children share that stack's leftover space.
   ///   - exactFrame: The axes an exact frame on the spacer fixes.
-  static func spacerMinimumAxes(
-    nearestStackAxisIsWidth: Bool?, exactFrame: (width: Bool, height: Bool)
-  ) -> (width: Bool, height: Bool) {
-    (
-      width: nearestStackAxisIsWidth != false && !exactFrame.width,
-      height: nearestStackAxisIsWidth != true && !exactFrame.height
-    )
+  static func spacerMinimum(
+    minLength: Double, nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
+    exactFrame: (width: Bool, height: Bool)
+  ) -> (width: Double?, height: Double?) {
+    guard minLength > 0, flexibleMembersInStack <= 1 else { return (nil, nil) }
+
+    let holdsOnWidth = nearestStackAxisIsWidth != false && !exactFrame.width
+    let holdsOnHeight = nearestStackAxisIsWidth != true && !exactFrame.height
+    return (width: holdsOnWidth ? minLength : nil, height: holdsOnHeight ? minLength : nil)
   }
 
   /// Whether a stack of `kind` runs along the width: `nil` for anything but a row or column.
