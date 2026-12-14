@@ -354,7 +354,8 @@
         displayFrames: frames, wakeClock: frames, applicationIsActive: { activity.isActive })
       player = try NativeAppKitWindowController.makeView(
         data: BoundGeometryDocument.data(geometry, readsTheWallClock: readsTheWallClock),
-        executionLimits: executionLimits, frameDriver: frameDriver, onError: { log.errors.append($0) })
+        executionLimits: executionLimits, frameDriver: frameDriver,
+        onError: { log.errors.append($0) })
       container = NSView(frame: player.bounds)
       container.addSubview(player)
       window = NSWindow(

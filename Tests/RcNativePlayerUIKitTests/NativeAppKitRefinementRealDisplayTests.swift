@@ -70,7 +70,8 @@
       let frames = NativeMacViewDisplayFrames()
       frames.view = host.player
       defer { frames.stop() }
-      let refreshInterval = 1 / TimeInterval(try #require(host.window.screen).maximumFramesPerSecond)
+      let screen = try #require(host.window.screen)
+      let refreshInterval = 1 / TimeInterval(screen.maximumFramesPerSecond)
 
       frames.start { _ in }
       let deadline = frames.frameDeadline
@@ -136,7 +137,8 @@
       host.player.layoutSubtreeIfNeeded()
 
       let widthAfterTheResize = try host.width(ofComponent: BoundGeometryDocument.boxID)
-      let passes = (widthAfterTheResize - widthBeforeTheResize) / CGFloat(BoundGeometryDocument.step)
+      let growth = widthAfterTheResize - widthBeforeTheResize
+      let passes = growth / CGFloat(BoundGeometryDocument.step)
       #expect(passes > 1)
     }
   }
