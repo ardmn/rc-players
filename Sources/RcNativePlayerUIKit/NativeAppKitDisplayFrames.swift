@@ -43,9 +43,15 @@
       }
       // No link runs, or it has not fired since it started or resumed (its target is 0 or past):
       // the frame is due one refresh interval from now.
-      let refreshesPerSecond =
-        shownWindow?.screen?.maximumFramesPerSecond ?? Self.fallbackRefreshesPerSecond
-      return now + 1 / TimeInterval(refreshesPerSecond)
+      return now
+        + Self.refreshInterval(refreshesPerSecond: shownWindow?.screen?.maximumFramesPerSecond)
+    }
+
+    /// The time between two refreshes of a screen that refreshes `refreshesPerSecond` times a
+    /// second, or of the fallback rate when there is no screen or its rate is not positive.
+    static func refreshInterval(refreshesPerSecond: Int?) -> TimeInterval {
+      let screenRate = refreshesPerSecond.flatMap { $0 > 0 ? $0 : nil }
+      return 1 / TimeInterval(screenRate ?? fallbackRefreshesPerSecond)
     }
 
     func now() -> TimeInterval { CACurrentMediaTime() }

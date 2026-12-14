@@ -391,6 +391,18 @@
       #expect(!timer.isValid)
     }
 
+    /// Refresh rates a screen may report that give no refresh interval.
+    nonisolated static let refreshRatesWithoutAnInterval = [0, -60]
+
+    /// A screen that reports no positive refresh rate paces the frame deadline at the fallback
+    /// rate, as a window off every screen does, so a layout's passes stop within one frame.
+    @Test(arguments: refreshRatesWithoutAnInterval)
+    func aScreenWithoutAPositiveRefreshRateGetsTheFallbackRefreshInterval(rate: Int) {
+      let interval = NativeMacViewDisplayFrames.refreshInterval(refreshesPerSecond: rate)
+
+      #expect(interval == NativeMacViewDisplayFrames.refreshInterval(refreshesPerSecond: nil))
+    }
+
     /// A player width other than the document's: resizing to it resolves a new frame.
     private static let resizedPlayerWidth: CGFloat = 260
 
