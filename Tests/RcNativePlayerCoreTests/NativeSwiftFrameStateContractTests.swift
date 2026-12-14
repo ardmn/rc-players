@@ -226,6 +226,24 @@ import Testing
     #expect(frame.inputs != atALaterTime)
   }
 
+  /// A still frame is reused at a later time when only the time differs (design: static reuse),
+  /// so a measurement the document binds no value to, even a NaN one, does not defeat it.
+  @Test func aStillFrameIsReusedWhateverItsUnboundMeasurementHolds() throws {
+    let unboundComponentID = 42
+    let unboundNaNMeasurement = [
+      unboundComponentID: NativeSwiftMeasuredSize(width: .nan, height: .nan)
+    ]
+    let session = try ResolutionTestDocument.sessionWithEmptyRoot { _ in }
+    _ = try session.snapshot(timeSeconds: 0, measuredComponents: unboundNaNMeasurement)
+    let frame = try #require(session.accepted)
+
+    _ = try session.snapshot(
+      timeSeconds: Matrix.laterSeconds, measuredComponents: unboundNaNMeasurement)
+
+    #expect(!frame.dependsOnTime)
+    #expect(session.accepted === frame)
+  }
+
   /// A request at the accepted instant is the accepted frame until something a frame reads
   /// changes.
   @Test func aChangeMakesTheNextRequestANewFrame() throws {

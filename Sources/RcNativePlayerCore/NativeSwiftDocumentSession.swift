@@ -311,7 +311,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         return .painted(try painted(accepted, at: measuredComponents))
       }
       if !accepted.dependsOnTime, accepted.inputs.startsFromTheSameState(as: inputs),
-        Self.haveTheSameSizes(accepted.measuredComponents, measuredComponents),
+        accepted.inputs.componentSizes == inputs.componentSizes,
         accepted.inputs.scrollExtents == inputs.scrollExtents,
         canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
       {
