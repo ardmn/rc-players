@@ -170,13 +170,14 @@ import Testing
   @Test func theComparatorFailsARemovedOnePixelBorder() throws {
     let cell = ChainCell.seed(Self.seedWithAOnePixelRedBorder)
     let box = Self.borderedBoxSize
-    let firstChild = try #require(
-      cell.document.description.split(separator: "\n").dropFirst().first)
-    let words = firstChild.drop { $0 == " " }.split(separator: " ", maxSplits: 2)
-    try #require(words.count == 3 && words[0] == "box")
     try #require(
-      words[2].hasPrefix("border(1, red).height(\(box.height))")
-        && words[2].hasSuffix("width(\(box.width)).clipRect"))
+      cell.document.description.split(separator: "\n").prefix(2) == [
+        "box 2 width(97).height(119).background(white)",
+        """
+          box 3 border(1, red).height(\(box.height)).background(yellow).background(blue)\
+        .width(\(box.width)).clipRect
+        """,
+      ])
     let golden = try ChainGoldenManifest.golden(cell.name)
     let page = ModifierChainDocument.Color.white.rgba
     let outsideRight = (0...box.height).map { (x: box.width, y: $0) }
@@ -276,18 +277,10 @@ import Testing
   private nonisolated static let reRecordCommand: String = {
     let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .appendingPathComponent("Fixtures/\(ChainMeasuredFingerprints.fixturePath)").path
-    #if canImport(UIKit)
-      return """
-        `TEST_RUNNER_\(measuredFingerprintsVariable)=\(file)` on xcodebuild test \
-        -only-testing:RcNativePlayerUIKitTests/NativeModifierChainGeneratorTests/\
-        writeMeasuredFingerprints()
-        """
-    #else
-      return """
-        `RC_COMPOSE_PLAYER_NATIVE_ONLY=1 \(measuredFingerprintsVariable)=\(file) swift test \
-        --filter writeMeasuredFingerprints`
-        """
-    #endif
+    return """
+      \(measuredFingerprintsVariable)=\(file) (on a simulator with the TEST_RUNNER_ prefix), \
+      running only writeMeasuredFingerprints from the package root
+      """
   }()
 
   /// When set, `writeMeasuredFingerprints` writes there each differing cell's fingerprint on this
