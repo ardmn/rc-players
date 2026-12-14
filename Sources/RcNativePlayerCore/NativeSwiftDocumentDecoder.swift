@@ -2159,8 +2159,8 @@ enum NativeSwiftDocumentDecoder {
         node.verticalPositioning = try input.int("box vertical positioning")
         try begin(node)
       case NativeSwiftWireOpcode.layoutTextInput:
-        // AndroidX's input is a BoxLayout at START/TOP (the node's default); its children show
-        // the text the data id names, which only an editor writes.
+        // AndroidX's input is a BoxLayout at START/TOP (the node's default). Nothing here edits
+        // the text, so the data id an editor would write is read and dropped.
         let node = ParsedNode(kind: .box, componentID: try input.int("text input component id"))
         node.componentKind = NativeSwiftComponentKind.textInput
         node.animationID = try input.int("text input animation id")
