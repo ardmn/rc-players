@@ -161,10 +161,9 @@
         reduceMotion: reduceMotionIsOn())
     }
 
-    /// Whether display refreshes run an owed refinement pass: while the player is shown, and while
-    /// its window is ordered out, whose display link pauses on its own until it is ordered in.
+    /// Whether display refreshes run for an owed refinement pass.
     private func refinementWantsDisplayFrames(_ owner: any NativeMacFrameDriverOwner) -> Bool {
-      owner.refinementPassIsOwed && (owner.isShown || owner.window?.isVisible == false)
+      owner.refinementPassIsOwed && owner.refreshPlacement.refreshesWaitForOwedPass
     }
 
     /// One display refresh: an animation frame, or else the owed refinement pass of a shown player.

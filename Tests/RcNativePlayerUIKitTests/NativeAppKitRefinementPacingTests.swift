@@ -118,6 +118,24 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// A player hidden in a shown window stops its refreshes at the next one, and its layouts take
+    /// no owed pass: the pass waits until the player is shown again.
+    @Test(arguments: [PlayerShowing.playerHidden, .ancestorHidden])
+    func aHiddenPlayerStopsItsRefreshesAndItsLayoutsTakeNoPass(showing: PlayerShowing) throws {
+      let host = try RefinementHost(.growthWithoutLimit)
+      try #require(host.frames.isRunning)
+
+      host.conceal(showing)
+      let widthWhenHidden = try host.displayCycle()
+      let refreshesRunWhileHidden = host.frames.isRunning
+      host.player.needsLayout = true
+      host.player.layoutSubtreeIfNeeded()
+
+      #expect(!refreshesRunWhileHidden)
+      #expect(try host.boxWidth() == widthWhenHidden)
+      #expect(host.errors.isEmpty)
+    }
+
     /// A coordinate magnitude limit the never-settling box reaches only after far more passes than
     /// fit in one display frame, so only the budget can end a capture's refinement.
     private static let captureMagnitudeLimit: Double = 5_000

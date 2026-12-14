@@ -107,9 +107,37 @@
     }
   }
 
+  /// Where a view sits for display refreshes, which decides who takes a refinement pass a frame
+  /// leaves owed.
+  enum NativeMacRefreshPlacement {
+    /// Outside any window: no refresh ever comes.
+    case outsideAnyWindow
+    /// In a window ordered out: its display refreshes pause until the window is ordered in.
+    case orderedOut
+    /// Hidden, or under a hidden ancestor, in an ordered-in window.
+    case hidden
+    /// Drawn: its window is ordered in and neither it nor an ancestor is hidden.
+    case shown
+
+    /// Whether the view's layouts take an owed pass, because no refresh can reach it now.
+    var layoutTakesOwedPass: Bool { self == .outsideAnyWindow || self == .orderedOut }
+
+    /// Whether display refreshes keep running for an owed pass: they take it while the view is
+    /// shown, and resume by themselves once an ordered-out window is ordered in.
+    var refreshesWaitForOwedPass: Bool { self == .shown || self == .orderedOut }
+  }
+
   extension NSView {
+    /// Where the view sits for display refreshes.
+    var refreshPlacement: NativeMacRefreshPlacement {
+      guard let window else { return .outsideAnyWindow }
+      guard window.isVisible else { return .orderedOut }
+
+      return isHiddenOrHasHiddenAncestor ? .hidden : .shown
+    }
+
     /// Whether the view is drawn: its window is ordered in and neither it nor an ancestor is hidden.
-    var isShown: Bool { window?.isVisible == true && !isHiddenOrHasHiddenAncestor }
+    var isShown: Bool { refreshPlacement == .shown }
   }
 
   /// The display of a capture: it never refreshes and its frame is never due, so a layout refines
