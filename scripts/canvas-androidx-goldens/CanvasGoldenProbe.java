@@ -184,8 +184,33 @@ public class CanvasGoldenProbe {
         }
     }
 
+    /** The name of the document in `file`, a .rc file. */
+    static String documentName(File file) {
+        return file.getName().replaceFirst("\\.rc$", "");
+    }
+
+    /** One document's output line: its name, the error remote-core refused it with, its paints. */
+    static String documentResult(String name, String error, CharSequence paints) {
+        return "{\"name\":\"" + name + "\",\"error\":"
+                + (error == null ? JSON_NULL : jsonString(error.replace("\"", "'")))
+                + ",\"paints\":[" + paints + "]}";
+    }
+
+    /** One paint's fields without its closing brace: the box's layout and shown widths (null
+     * without a box) and the rects drawn. */
+    static String paintFields(long frame, long timeMs, Component box, List<String> rects) {
+        String layoutWidth = JSON_NULL, shownWidth = JSON_NULL;
+        if (box != null) {
+            shownWidth = json(box.getWidth());
+            layoutWidth = box.mAnimateMeasure != null
+                    ? json(box.mAnimateMeasure.getTarget().getW()) : shownWidth;
+        }
+        return "{\"frame\":" + frame + ",\"timeMs\":" + timeMs + ",\"layoutWidth\":" + layoutWidth
+                + ",\"shownWidth\":" + shownWidth + ",\"rects\":[" + String.join(",", rects) + "]";
+    }
+
     static String play(File file) throws Exception {
-        String name = file.getName().replaceFirst("\\.rc$", "");
+        String name = documentName(file);
         HashMap<Integer, List<String>> events = new HashMap<>();
         File eventFile = new File(file.getParentFile(), name + ".events");
         if (eventFile.exists()) {
@@ -202,9 +227,7 @@ public class CanvasGoldenProbe {
         } catch (Throwable thrown) {
             error = thrown.toString();
         }
-        return "{\"name\":\"" + name + "\",\"error\":"
-                + (error == null ? JSON_NULL : jsonString(error.replace("\"", "'")))
-                + ",\"paints\":[" + paints + "]}";
+        return documentResult(name, error, paints);
     }
 
     /** RemoteComposeView.setDocument, then onDraw once per frame. */
@@ -289,18 +312,9 @@ public class CanvasGoldenProbe {
             ctx.mHeight = VIEW_HEIGHT;
             doc.paint(ctx, Theme.LIGHT);
             doc.needsRepaint();
-            String layoutWidth = JSON_NULL, shownWidth = JSON_NULL;
             Component box = hasLayout ? doc.getComponent(BOX_ID) : null;
-            if (box != null) {
-                shownWidth = json(box.getWidth());
-                layoutWidth = box.mAnimateMeasure != null
-                        ? json(box.mAnimateMeasure.getTarget().getW()) : shownWidth;
-            }
             if (paints.length() > 0) paints.append(',');
-            paints.append("{\"frame\":").append(frame).append(",\"timeMs\":").append(now - START_MS)
-                    .append(",\"layoutWidth\":").append(layoutWidth)
-                    .append(",\"shownWidth\":").append(shownWidth)
-                    .append(",\"rects\":[").append(String.join(",", paint.rects)).append("]");
+            paints.append(paintFields(frame, now - START_MS, box, paint.rects));
             // Only documents that draw texts or paths carry these, so the rect goldens stay as they are.
             if (!paint.texts.isEmpty()) paints.append(",\"texts\":[").append(String.join(",", paint.texts)).append("]");
             if (!paint.paths.isEmpty()) paints.append(",\"paths\":[").append(String.join(",", paint.paths)).append("]");

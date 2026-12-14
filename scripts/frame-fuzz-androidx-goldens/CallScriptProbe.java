@@ -47,26 +47,13 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Plays a document and its host call script as the View player does and prints, per request,
- * what AndroidX paints for it, as one JSON line per document.
- *
- * <p>Usage: CallScriptProbe &lt;directory of .rc and .calls files&gt; &lt;output .jsonl&gt;. A
- * .calls file is "readsWallClock 0|1", then one call a line: "request &lt;ms&gt; &lt;width&gt;
- * &lt;epoch ms&gt;", "float &lt;name&gt; &lt;value&gt;", "text &lt;name&gt; &lt;value&gt;" or
- * "firstPaint &lt;seconds&gt;".
- *
- * <p>A request paints, as AndroidX would, unless it changes nothing since the last paint: the
- * same instant, the same width, the same wall clock when the document reads it, no first host
- * write to a name, and every id the host wrote since reads as it did (the frame-model rule
- * "change = content over touched ids").
- * Such a request repeats the last paint's output. Each paint that is not only a new width at the
- * last paint's instant is a new frame; "frame" counts them, for a counter that steps once per
- * frame.
+ * Plays each document with its .calls script (NativeSwiftFrameFuzzCallScript.swift) as the View
+ * player does and prints a JSON line of its paints. A request that changes nothing since the last
+ * paint repeats it (rule "change = content over touched ids"); "frame" counts the new frames.
  */
 public class CallScriptProbe {
     static final int VIEW_HEIGHT = 40;
     static final long START_MS = 1000;
-    static final String JSON_NULL = CanvasGoldenProbe.JSON_NULL;
 
     /** Texts as AndroidRemoteContext keeps them (:263-270, :439-456, :518-520): a document's write
      * skips an overridden text; HeadlessRemoteContext's loadText replaces it. */
@@ -114,7 +101,7 @@ public class CallScriptProbe {
     }
 
     static String play(File file) throws Exception {
-        String name = file.getName().replaceFirst("\\.rc$", "");
+        String name = CanvasGoldenProbe.documentName(file);
         List<String> script = Files.readAllLines(new File(file.getParentFile(), name + ".calls").toPath());
         List<String> outputs = new ArrayList<>();
         String error = null;
@@ -123,9 +110,7 @@ public class CallScriptProbe {
         } catch (Throwable thrown) {
             error = thrown.toString();
         }
-        return "{\"name\":\"" + name + "\",\"error\":"
-                + (error == null ? JSON_NULL : CanvasGoldenProbe.jsonString(error.replace("\"", "'")))
-                + ",\"paints\":[" + String.join(",", outputs) + "]}";
+        return CanvasGoldenProbe.documentResult(name, error, String.join(",", outputs));
     }
 
     /** One document's session: CanvasGoldenProbe.play's setup, then one paint per changing request. */
@@ -255,16 +240,8 @@ public class CallScriptProbe {
             ctx.mHeight = VIEW_HEIGHT;
             doc.paint(ctx, Theme.LIGHT);
             doc.needsRepaint();
-            String layoutWidth = JSON_NULL, shownWidth = JSON_NULL;
             Component box = hasLayout ? doc.getComponent(CanvasGoldenProbe.BOX_ID) : null;
-            if (box != null) {
-                shownWidth = CanvasGoldenProbe.json(box.getWidth());
-                layoutWidth = box.mAnimateMeasure != null
-                        ? CanvasGoldenProbe.json(box.mAnimateMeasure.getTarget().getW()) : shownWidth;
-            }
-            return "{\"frame\":" + frames + ",\"timeMs\":" + timeMs
-                    + ",\"layoutWidth\":" + layoutWidth + ",\"shownWidth\":" + shownWidth
-                    + ",\"rects\":[" + String.join(",", paint.rects) + "]}";
+            return CanvasGoldenProbe.paintFields(frames, timeMs, box, paint.rects) + "}";
         }
     }
 }

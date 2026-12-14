@@ -22,6 +22,9 @@ CANVAS_GENERATOR = REPOSITORY / "scripts/canvas-androidx-goldens/generate_golden
 GOLDEN = REPOSITORY / "Tests/RcNativePlayerCoreTests/Fixtures/frame-fuzz-goldens.json"
 DOCUMENTS_VARIABLE = "RC_FRAME_FUZZ_ANDROIDX_DOCUMENTS"
 DUMP_TEST = "NativeSwiftFrameFuzzAndroidXTests/writeDocumentsForTheGoldenGenerator"
+DOCUMENT_FIELD = "document"
+# The Java package every probe is declared in.
+PROBE_PACKAGE = "androidx.compose.remote.core.testing"
 
 
 def canvas_generator():
@@ -33,29 +36,41 @@ def canvas_generator():
     return module
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def generate(generator, golden, documents_variable, dump_test, noun, probe=None, text_attachments=()):
+    """Writes `golden` from the corpus `dump_test` writes: each document played by real AndroidX,
+    with its bytes and each `text_attachments` file (`<name>.<field>`) beside its result.
+
+    `probe` is a probe file compiled beside the canvas probe and played instead of it."""
+    parser = argparse.ArgumentParser(description=sys.modules["__main__"].__doc__.splitlines()[0])
     canvas = canvas_generator()
     canvas.add_androidx_argument(parser)
     arguments = parser.parse_args()
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
-        documents = work / "documents"
-        canvas.run(["swift", "test", "--filter", DUMP_TEST], cwd=REPOSITORY,  # lint-ok: R13 a swift CLI flag
-                   env={**os.environ, DOCUMENTS_VARIABLE: str(documents), canvas.NATIVE_ONLY_VARIABLE: "1"})
-        classpath = canvas.build_probe(arguments.androidx.expanduser(), work)
-        played = canvas.play(classpath, documents, work)
+        documents = work / "corpus"
+        canvas.run(["swift", "test", "--filter", dump_test], cwd=REPOSITORY,  # lint-ok: R13 a swift CLI flag
+                   env={**os.environ, documents_variable: str(documents), canvas.NATIVE_ONLY_VARIABLE: "1"})
+        other_probes = [probe] if probe else []
+        classpath = canvas.build_probe(arguments.androidx.expanduser(), work, other_probes)
+        probe_class = f"{PROBE_PACKAGE}.{probe.stem}" if probe else canvas.PROBE_CLASS
+        played = canvas.play(classpath, documents, work, probe_class)
         results = []
         for line in played.read_text().splitlines():
             result = json.loads(line)
-            result["document"] = base64.b64encode(
-                (documents / f"{result[canvas.NAME_FIELD]}.rc").read_bytes()).decode("ascii")
+            name = result[canvas.NAME_FIELD]
+            result[DOCUMENT_FIELD] = base64.b64encode((documents / f"{name}.rc").read_bytes()).decode("ascii")
+            for field in text_attachments:
+                result[field] = (documents / f"{name}.{field}").read_text()
             results.append(result)
-    header = canvas.golden_header(__file__)
+    header = canvas.golden_header(generator)
     lines = ",\n".join(json.dumps(result, separators=(",", ":")) for result in results)
-    GOLDEN.write_text(f'{header[:-1]}, "{canvas.DOCUMENTS_FIELD}": [\n{lines}\n]}}\n')
-    refused = [result[canvas.NAME_FIELD] for result in results if result["error"]]
-    print(f"{len(results)} documents, {len(refused)} refused by remote-core: {refused}")
+    golden.write_text(f'{header[:-1]}, "{canvas.DOCUMENTS_FIELD}": [\n{lines}\n]}}\n')
+    refused = [result[canvas.NAME_FIELD] for result in results if result[canvas.ERROR_FIELD]]
+    print(f"{len(results)} {noun}, {len(refused)} refused by remote-core: {refused}")
+
+
+def main():
+    generate(__file__, GOLDEN, DOCUMENTS_VARIABLE, DUMP_TEST, "documents")
 
 
 if __name__ == "__main__":  # lint-ok: R13 the Python entry-point idiom
