@@ -16,11 +16,18 @@
     /// The longest a test waits for those refreshes before it fails.
     private static let refreshDeadline: TimeInterval = 10
 
+    /// Whether the machine has an active display to refresh; a headless runner skips these tests.
+    nonisolated static var realDisplayIsActive: Bool {
+      var displays: UInt32 = 0
+      return CGGetActiveDisplayList(0, nil, &displays) == .success && displays > 0
+    }
+
     /// A box sized from a text's measured width settles to that width within the first displayed
     /// frames and then stays, under any load. Whether the first frame is already settled depends
     /// on the frame deadline, so the injected-display tests pin it.
     @available(macOS 14.0, *)
-    @Test func aBoxSizedFromATextsMeasuredWidthSettlesInTheFirstDisplayedFrames() throws {
+    @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
+    func aBoxSizedFromATextsMeasuredWidthSettlesInTheFirstDisplayedFrames() throws {
       let host = try RealDisplayHost(data: TextSizedBoxDocument.data())
       defer { host.close() }
 
@@ -43,7 +50,8 @@
     /// A period-3 cycle stops refining: over the next real display refreshes the box keeps one
     /// width (every pass of this cycle changes it, so a constant width means no pass ran).
     @available(macOS 14.0, *)
-    @Test func geometryThatCyclesEveryThreePassesStopsRefiningOnTheRealDisplay() throws {
+    @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
+    func geometryThatCyclesEveryThreePassesStopsRefiningOnTheRealDisplay() throws {
       let geometry = BoundGeometryDocument.Geometry.threePassCycle
       let host = try RealDisplayHost(data: BoundGeometryDocument.data(geometry))
       defer { host.close() }
@@ -66,7 +74,8 @@
     /// A started display link that has not fired yet still gives a frame deadline after now, at
     /// most one refresh of the screen away (`CADisplayLink.targetTimestamp` is 0 until it fires).
     @available(macOS 14.0, *)
-    @Test func aDisplayLinkThatHasNotFiredGivesAFrameDeadlineWithinOneRefresh() throws {
+    @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
+    func aDisplayLinkThatHasNotFiredGivesAFrameDeadlineWithinOneRefresh() throws {
       let host = try RealDisplayHost(data: BoundGeometryDocument.data(.growthWithoutLimit))
       defer { host.close() }
       let frames = NativeMacViewDisplayFrames()
@@ -87,7 +96,8 @@
     /// drawn now is due on screen; a refresh delivered after its target (a busy main thread) gives
     /// a deadline within one refresh of now.
     @available(macOS 14.0, *)
-    @Test func insideADisplayRefreshTheFrameDeadlineIsItsTargetTime() throws {
+    @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
+    func insideADisplayRefreshTheFrameDeadlineIsItsTargetTime() throws {
       let host = try RealDisplayHost(data: BoundGeometryDocument.data(.growthWithoutLimit))
       defer { host.close() }
       let frames = NativeMacViewDisplayFrames()
@@ -104,12 +114,17 @@
           DeadlineReading(deadline: deadline, target: target, before: before, after: frames.now()))
       }
       try host.waitForDisplayRefreshes(Self.watchedDisplayRefreshes, deadline: Self.refreshDeadline)
+      // A busy machine may deliver every watched refresh late; wait for one on time.
+      let giveUp = Date(timeIntervalSinceNow: Self.refreshDeadline)
+      while !refreshes.contains(where: \.isOnTime), Date() < giveUp {
+        try host.waitForDisplayRefreshes(1, deadline: Self.refreshDeadline)
+      }
 
       // A target between the two readings may be read either way by `frameDeadline`'s own reading.
       func isTheFallback(_ reading: DeadlineReading) -> Bool {
         reading.deadline > reading.target && reading.deadline <= reading.after + refreshInterval
       }
-      let onTime = refreshes.filter { $0.target > $0.after }
+      let onTime = refreshes.filter(\.isOnTime)
       let late = refreshes.filter { $0.target <= $0.before }
       let between = refreshes.filter { $0.before < $0.target && $0.target <= $0.after }
       #expect(!onTime.isEmpty)
@@ -124,12 +139,16 @@
       let target: TimeInterval
       let before: TimeInterval
       let after: TimeInterval
+
+      /// Whether the refresh came before its target time, so the deadline is that target.
+      var isOnTime: Bool { target > after }
     }
 
     /// A display link whose view is gone stops at its next refresh without a callback, and lets its
     /// display go.
     @available(macOS 14.0, *)
-    @Test func aDisplayLinkWhoseViewIsGoneStopsAtItsNextRefresh() throws {
+    @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
+    func aDisplayLinkWhoseViewIsGoneStopsAtItsNextRefresh() throws {
       let host = try RealDisplayHost(data: BoundGeometryDocument.data(.growthWithoutLimit))
       defer { host.close() }
       weak var releasedFrames: NativeMacViewDisplayFrames?
@@ -154,7 +173,8 @@
     /// A resize laid out before the display link's first refresh still runs passes back to back
     /// until the frame is due, not a single pass.
     @available(macOS 14.0, *)
-    @Test func aResizeBeforeTheFirstDisplayRefreshRefinesBackToBack() throws {
+    @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
+    func aResizeBeforeTheFirstDisplayRefreshRefinesBackToBack() throws {
       let host = try RealDisplayHost(data: BoundGeometryDocument.data(.growthWithoutLimit))
       defer { host.close() }
       host.player.layoutSubtreeIfNeeded()
