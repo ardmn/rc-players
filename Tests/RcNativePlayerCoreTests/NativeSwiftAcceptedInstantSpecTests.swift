@@ -76,6 +76,7 @@ import Testing
 
     #expect(afterTheFrame.effects == Self.oneFramesEffects)
     #expect(afterTheRequest.counter == afterTheFrame.counter)
+    #expect(afterTheRequest.particlePosition == afterTheFrame.particlePosition)
     #expect(afterTheRequest.effects.isEmpty)
   }
 
