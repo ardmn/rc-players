@@ -469,12 +469,12 @@
       #expect(interval == NativeMacViewDisplayFrames.refreshInterval(refreshesPerSecond: nil))
     }
 
-    /// A player width other than the document's: resizing to it resolves a new frame.
+    /// A player width other than the document's.
     private static let resizedPlayerWidth: CGFloat = 260
 
     /// Measurements seen before a resize are not repeats after it: geometry that went idle at a
     /// repeat refines again in the resize's layout, then goes idle at the next repeat.
-    @Test func aNewFrameStartsTheRepeatCheckOver() throws {
+    @Test func aResizeStartsTheRepeatCheckOver() throws {
       let geometry = BoundGeometryDocument.Geometry.alternation
       let host = try RefinementHost(geometry, passesPerFrame: 1)
       _ = try host.displayCycles(RefinementHost.refreshesToSettle)
