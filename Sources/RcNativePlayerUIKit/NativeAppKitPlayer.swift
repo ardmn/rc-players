@@ -399,6 +399,10 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   public static let shared = NativeAppKitWindowController()
   private var windows: [NSWindow] = []
 
+  /// Renders the document at `timeSeconds` as PNG data. Bound geometry is refined until it settles
+  /// or repeats or the budget refuses a pass, with no time limit, so every machine captures the
+  /// same picture.
+  ///
   /// - Parameter viewport: the size to lay the document out in, when that differs from the size the
   ///   document declares. The conformance corpus needs it: `resize` is its most common step kind,
   ///   more common than `paint`, and a capture that always uses the document's own size answers a
@@ -601,8 +605,9 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   ///
   /// The tree is what the conformance corpus's `tree` probe reads: the laid-out geometry of every
   /// component, in the vocabulary the golds use. It comes from the same view the pixels do, so the
-  /// two channels cannot disagree about what was rendered. `displayFrames` times the refinement
-  /// passes; nil uses the player's own display.
+  /// two channels cannot disagree about what was rendered. Bound geometry is refined until it
+  /// settles or repeats or the budget refuses a pass, with no time limit, so every machine
+  /// captures the same frame.
   static func renderFrame(
     data: Data,
     timeSeconds: TimeInterval = 0,
@@ -615,8 +620,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     steps: [NativeMacInputStep] = [],
     conformanceFontName: String? = nil,
     particleSession: NativeSwiftDocumentSession? = nil,
-    firstPaintTime: TimeInterval? = nil,
-    displayFrames: (any NativeMacDisplayFrames)? = nil
+    firstPaintTime: TimeInterval? = nil
   ) throws -> NativeMacRenderedFrame {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     // A *data-only* document declares values and nothing to draw. A conformance capture still has to
@@ -643,7 +647,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       compatibility: .compatible, executionLimits: executionLimits, report: report,
       fonts: fonts,
       conformanceFontName: conformanceFontName,
-      displayFrames: displayFrames,
+      displayFrames: NativeMacCaptureFrames(),
       onEvent: { hostActionSummaries.append(nativeEventSummary($0)) }, onDiagnostics: { _ in }, onError: { _ in })
     let captureSize = viewport ?? CGSize(width: snapshot.width, height: snapshot.height)
     let initialSize = steps.first?.viewport ?? captureSize

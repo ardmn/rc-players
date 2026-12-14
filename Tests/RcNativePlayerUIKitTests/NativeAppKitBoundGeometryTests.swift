@@ -13,10 +13,6 @@
     /// Animated, and binds its canvas's `componentWidth` / `componentHeight`.
     private static let animatedBoundDocument = "IndeterminateCircularProgress-400x400.rc"
 
-    /// A clock that never reaches a capture's frame deadline, so the passes stop only once the
-    /// geometry settles and the capture does not depend on machine load.
-    private static let stoppedClock: @MainActor () -> TimeInterval = { 0 }
-
     /// The indicator animates off `CONTINUOUS_SEC`, which a supplied wall clock owns, so a frozen
     /// `.capture` clock draws every instant alike. Each frame's wall clock is the capture instant
     /// advanced by the frame's own time, as a live host's would be.
@@ -25,8 +21,7 @@
         epochMillis: NativeSwiftWallClock.capture.epochMillis + Int64(timeSeconds * 1000))
       return try NativeAppKitWindowController.renderFrame(
         data: NativeTestFixtures.data(name), timeSeconds: timeSeconds, wallClock: wallClock,
-        executionLimits: .init(),
-        displayFrames: NativeMacViewDisplayFrames(clock: Self.stoppedClock)
+        executionLimits: .init()
       ).png
     }
 

@@ -27,27 +27,19 @@ final class NativeMacViewDisplayFrames: NSObject, NativeMacDisplayFrames {
   private var onRefresh: (@MainActor (TimeInterval) -> Void)?
   /// The refresh rate of a window off every screen or not shown, and of the timer before macOS 14.
   private static let fallbackRefreshesPerSecond = 60
-  /// The clock `frameDeadline` is read on.
-  private let clock: @MainActor () -> TimeInterval
-
-  /// A display whose deadlines are read on `clock`, the media clock unless a test steps it.
-  init(clock: @escaping @MainActor () -> TimeInterval = { CACurrentMediaTime() }) {
-    self.clock = clock
-  }
 
   var frameDeadline: TimeInterval {
     let shownWindow = view?.window.flatMap { $0.isVisible ? $0 : nil }
     if shownWindow != nil, #available(macOS 14.0, *), let link = link as? CADisplayLink {
       return link.targetTimestamp
     }
-    // No link runs: the next refresh is one refresh interval away. A capture outside a shown
-    // window gets one frame at the fallback rate, as a shown window's first frame does.
+    // No link runs: the next refresh is one refresh interval away.
     let refreshesPerSecond =
       shownWindow?.screen?.maximumFramesPerSecond ?? Self.fallbackRefreshesPerSecond
     return now() + 1 / TimeInterval(refreshesPerSecond)
   }
 
-  func now() -> TimeInterval { clock() }
+  func now() -> TimeInterval { CACurrentMediaTime() }
 
   func start(onRefresh: @escaping @MainActor (TimeInterval) -> Void) {
     self.onRefresh = onRefresh
@@ -91,5 +83,19 @@ final class NativeMacViewDisplayFrames: NSObject, NativeMacDisplayFrames {
     }
     onRefresh(targetTime)
   }
+}
+
+/// The display of a capture (`renderFrame`): it never refreshes and its frame is never due, so a
+/// layout refines until the geometry settles or repeats or the budget refuses a pass, whatever the
+/// machine's speed.
+@MainActor
+final class NativeMacCaptureFrames: NativeMacDisplayFrames {
+  let frameDeadline = TimeInterval.infinity
+
+  func now() -> TimeInterval { 0 }
+
+  func start(onRefresh: @escaping @MainActor (TimeInterval) -> Void) {}
+
+  func stop() {}
 }
 #endif
