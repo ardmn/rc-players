@@ -227,7 +227,8 @@ import Testing
 
   // MARK: Session copy and a new document
 
-  /// Reviewer case M12: a copy carries the set, so publishing the same set to it loads nothing.
+  /// Reviewer case M12: a copy carries the set, so a request at the shown instant reuses the copied
+  /// frame and publishing the same set to it loads nothing.
   @Test func aCopyCarriesThePublishedSet() throws {
     let session = try Self.openCountingDocument()
     _ = try session.snapshot(timeSeconds: Self.shownInstant)
@@ -236,7 +237,10 @@ import Testing
     _ = try session.snapshot(timeSeconds: Self.shownInstant)
 
     let copy = session.detachedCopy()
+    let copiedFrame = try #require(copy.accepted)
+    _ = try copy.snapshot(timeSeconds: Self.shownInstant)
 
+    #expect(copy.accepted === copiedFrame)
     #expect(!copy.publishScrollLayout(layout))
   }
 
