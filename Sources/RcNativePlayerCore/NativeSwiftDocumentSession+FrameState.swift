@@ -222,8 +222,8 @@ extension NativeSwiftDocumentSession {
     /// pinned it.
     var firstPaintSeconds: TimeInterval?
     /// How many changes the session made to this state that no comparison with the accepted frame
-    /// covers (events, gestures, every particle step, published scroll layouts and settles,
-    /// visibility animations); reading values is none. A frame records it after its own step.
+    /// covers (events, gestures, every particle step, scroll settles, visibility animations);
+    /// reading values is none. A frame records it after its own step.
     var revision: UInt64 = 0
     /// The time, revision and walk of the last resolution that eased the animations; a
     /// conformance read at that time and revision, with no host write that moved the walk,
