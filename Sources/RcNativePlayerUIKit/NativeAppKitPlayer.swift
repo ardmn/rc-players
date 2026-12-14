@@ -2170,9 +2170,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     // AppKit lays the children out only after this method; measured sizes and scroll extents
     // need them laid out now.
     component.layoutSubtreeIfNeeded()
-    // A pass left owed at a frame's deadline waits for a display refresh; outside a window none
-    // comes, so the layout takes it.
-    if !refinement.passIsOwed || window == nil { refineUntilFrameDeadline() }
+    // A pass left owed at a frame's deadline waits for a display refresh; outside a window or in
+    // one not ordered in none comes, so the layout takes it.
+    if !refinement.passIsOwed || window?.isVisible != true { refineUntilFrameDeadline() }
   }
 
   /// Runs refinement passes back to back until the geometry settles or repeats, a pass is refused,

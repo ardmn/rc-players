@@ -297,9 +297,17 @@
       #expect(host.errors.isEmpty)
     }
 
-    /// A player outside any window gets no display refreshes, so each layout its host runs takes
-    /// the owed pass, as the base player refines once per layout.
-    @Test func eachLayoutOfAPlayerOutsideAWindowTakesTheOwedPass() throws {
+    /// Where a player sits when no display refresh can reach it.
+    enum PlayerWithoutRefreshes: CaseIterable {
+      case outsideAnyWindow, inAWindowNeverShown
+    }
+
+    /// A player outside any window, or in one never shown, gets no display refreshes, so each
+    /// layout its host runs takes the owed pass, as the base player refines once per layout.
+    @Test(arguments: PlayerWithoutRefreshes.allCases)
+    func eachLayoutOfAPlayerWithoutRefreshesTakesTheOwedPass(
+      placement: PlayerWithoutRefreshes
+    ) throws {
       let settlingPasses = 5
       let geometry = BoundGeometryDocument.Geometry.settles(inPasses: settlingPasses)
       let frames = ManualDisplayFrames(passesPerFrame: 1)
@@ -307,6 +315,9 @@
         data: BoundGeometryDocument.data(geometry),
         frameDriver: NativeMacFrameDriver(
           displayFrames: frames, wakeClock: frames, applicationIsActive: { true }))
+      let window = NSWindow(
+        contentRect: player.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+      if placement == .inAWindowNeverShown { window.contentView = player }
 
       let widths = try (1...settlingPasses).map { _ in
         player.needsLayout = true
