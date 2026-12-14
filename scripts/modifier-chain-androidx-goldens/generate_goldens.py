@@ -47,9 +47,6 @@ ROWS_SUFFIX = ".rows"
 PNG_SUFFIX = ".png"  # the capture's frames and the goldens: `<name>.png`
 OUTCOMES = "outcomes.txt"  # lint-ok: R13 the file ModifierChainViewCapture writes
 MANIFEST = "manifest.json"  # lint-ok: R13 the file name ChainGoldenManifest reads in Swift
-# Manifest keys ChainGoldenManifest decodes.
-DOCUMENTS_KEY = "documents"
-ERROR_KEY = "error"
 
 
 def run(command, **kwargs):
@@ -85,29 +82,30 @@ def device_fingerprint(serial):
 
 
 def stage_goldens(documents, frames, fingerprint, staging):
-    """Copies the played frames and the manifest into `staging`; returns the refused names."""
+    """Copies the played frames and the manifest into `staging`; returns the refused names and
+    their outcomes."""
     outcome_lines = (frames / OUTCOMES).read_text(encoding="utf-8").splitlines()
     outcomes = dict(line.split(" ", 1) for line in outcome_lines if line.strip())
     entries = {}
-    for document in sorted(documents.glob(DOCUMENTS_GLOB)):  # lint-ok: R15 manifest order
+    refused = {}
+    for document in documents:
         name = document.stem
         outcome = outcomes.get(name, "error not played")
-        rows = documents / f"{name}{ROWS_SUFFIX}"
+        if outcome != "ok":
+            refused[name] = outcome
+            continue
+        rows = document.with_suffix(ROWS_SUFFIX)
         row_offset = int(rows.read_text().split()[0]) if rows.exists() else 0
-        entry = {"sha256": hashlib.sha256(document.read_bytes()).hexdigest(), "rowOffset": row_offset}
-        if outcome == "ok":
-            golden = f"{name}{PNG_SUFFIX}"
-            shutil.copyfile(frames / golden, staging / golden)
-        else:
-            entry[ERROR_KEY] = outcome
-        entries[name] = entry
+        entries[name] = {"sha256": hashlib.sha256(document.read_bytes()).hexdigest(),
+                         "rowOffset": row_offset}
+        golden = f"{name}{PNG_SUFFIX}"
+        shutil.copyfile(frames / golden, staging / golden)
     manifest = {"androidxRevision": ANDROIDX_REVISION,
                 "device": fingerprint,
                 "generator": str(Path(__file__).resolve().relative_to(REPOSITORY)),
-                DOCUMENTS_KEY: entries}
+                "documents": entries}
     (staging / MANIFEST).write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
-    refused = [name for name, entry in entries.items() if ERROR_KEY in entry]
-    print(f"{len(entries)} documents, {len(refused)} refused by the View player: {refused}")
+    print(f"{len(documents)} documents, {len(refused)} refused by the View player: {refused}")
     return refused
 
 
@@ -129,16 +127,17 @@ def main():
         documents = work / "cells"
         run(["swift", "test", "--filter", DUMP_TEST], cwd=REPOSITORY,  # lint-ok: R13 a swift CLI flag
             env={**os.environ, DOCUMENTS_VARIABLE: str(documents), NATIVE_ONLY_VARIABLE: "1"})
+        dumped = sorted(documents.glob(DOCUMENTS_GLOB))  # lint-ok: R15 manifest order
         assets = work / "assets"
         assets.mkdir()
-        for played in [*documents.glob(DOCUMENTS_GLOB), *documents.glob(f"*{ROWS_SUFFIX}")]:
+        for played in [*dumped, *documents.glob(f"*{ROWS_SUFFIX}")]:
             shutil.copyfile(played, assets / played.name)
         player_sources = work / "androidx"
         export_player(arguments.androidx.expanduser(), player_sources)
         frames = capture(player_sources, assets, arguments.serial)
         staging = work / "goldens"
         staging.mkdir()
-        refused = stage_goldens(documents, frames, device_fingerprint(arguments.serial), staging)
+        refused = stage_goldens(dumped, frames, device_fingerprint(arguments.serial), staging)
         if refused:
             print(f"fixtures left unchanged: {GOLDENS}")
             return 1

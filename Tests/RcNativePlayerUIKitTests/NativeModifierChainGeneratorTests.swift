@@ -332,7 +332,6 @@ import Testing
     try #require(
       entry.sha256 == hash,
       "the golden for \(cell.name) is stale (the generator changed): regenerate the goldens")
-    try #require(entry.error == nil, "AndroidX refused \(cell.name): \(entry.error ?? "")")
     let golden = try ChainGoldenManifest.golden(cell.name)
     let frame = try Self.frame(document, rightToLeft: rightToLeft)
     let name = cell.name + (rightToLeft ? "-rtl" : "")

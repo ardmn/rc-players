@@ -277,7 +277,6 @@ struct ChainGoldenManifest: Decodable {
   struct Entry: Decodable {
     let sha256: String
     let rowOffset: Int
-    let error: String?
   }
 
   let androidxRevision: String
