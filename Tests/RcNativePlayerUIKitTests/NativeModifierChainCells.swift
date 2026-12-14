@@ -283,7 +283,10 @@ struct ChainGoldenManifest: Decodable {
 
   static let directory = "androidx-chain-goldens"
 
-  static func load() throws -> ChainGoldenManifest {
+  /// The manifest, decoded once.
+  static let shared = Result { try load() }
+
+  private static func load() throws -> ChainGoldenManifest {
     try JSONDecoder().decode(
       ChainGoldenManifest.self, from: NativeTestFixtures.data("\(directory)/manifest.json"))
   }

@@ -298,7 +298,7 @@ import Testing
     -> GoldenComparison
   {
     let document = cell.document
-    let manifest = try ChainGoldenManifest.load()
+    let manifest = try ChainGoldenManifest.shared.get()
     let entry = try #require(
       manifest.documents[cell.name], "no golden for \(cell.name): regenerate the goldens")
     let hash = ChainPixelComparison.hex(SHA256.hash(data: document.wireBytes))
