@@ -19,6 +19,10 @@ import Testing
   private static let frameBelowTheMinimum = RemoteFloat(lengthBelowTheMinimum)
   /// A spacer's minimum as SwiftUI's default (`nil`) and as an explicit length.
   private static let minimumLengths: [Double?] = [nil, Double(explicitLength)]
+  /// A padding or row gap on one side of a spacer, in points: any length that is not 0.
+  private static let spacerPaddingLength: Float = 2
+  /// ``spacerPaddingLength`` as a padding.
+  private static let spacerPadding = RemoteFloat(spacerPaddingLength)
   /// The side of every test document, in points: room for each layout here.
   private static let documentSide = 200.0
 
@@ -334,6 +338,94 @@ import Testing
     #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
   }
 
+  /// In a 20-pt `HStack(spacing: 0) { red 5; Spacer(minLength: 8).frame(height: 4)
+  /// .padding(.horizontal, 2); blue 5 }` SwiftUI makes the padded spacer 12 pt and starts blue at
+  /// x=17. AndroidX View compares a weighted child's minimum with its whole box, padding
+  /// included, so the minimum it needs is 12.
+  @Test func aWeightedSpacerMinimumIncludesItsPaddingAlongTheRow() throws {
+    let row = RemoteHStack {
+      RemoteSpacer(minLength: Double(Self.swiftUISpacerMinLength))
+        .frame(height: Self.frameBelowTheMinimum)
+        .padding(.horizontal, Self.spacerPadding)
+    }
+
+    #expect(
+      try writtenMinimums(row)
+        == .init(widths: [Self.swiftUISpacerMinLength + 2 * Self.spacerPaddingLength], heights: []))
+  }
+
+  /// `ColumnLayout` compares a weighted child's `HeightIn` with its whole box as `RowLayout` does.
+  @Test func aWeightedSpacerMinimumIncludesItsPaddingAlongTheColumn() throws {
+    let column = RemoteVStack {
+      RemoteSpacer().padding(.vertical, Self.spacerPadding)
+    }
+
+    #expect(
+      try writtenMinimums(column)
+        == .init(widths: [], heights: [Self.swiftUISpacerMinLength + 2 * Self.spacerPaddingLength]))
+  }
+
+  /// In a 20-pt `HStack(spacing: 2) { red 5; Spacer(minLength: 8); blue 5 }` SwiftUI starts blue
+  /// at x=17. The writer puts the row's gap inside the spacer's box as leading padding.
+  @Test func aWeightedSpacerMinimumIncludesTheRowGap() throws {
+    let row = RemoteHStack(spacing: Double(Self.spacerPaddingLength)) {
+      RemoteColor.red.frame(width: Self.frameBelowTheMinimum)
+      RemoteSpacer()
+    }
+
+    #expect(
+      try writtenMinimums(row)
+        == .init(widths: [Self.swiftUISpacerMinLength + Self.spacerPaddingLength], heights: []))
+  }
+
+  /// SwiftUI's `frame(height:)` leaves the padded spacer's width alone, 12 pt, so the padding
+  /// inside it still counts.
+  @Test func aWeightedSpacerMinimumIncludesPaddingInsideAFrameAcrossItsRow() throws {
+    let row = RemoteHStack {
+      RemoteSpacer()
+        .padding(.horizontal, Self.spacerPadding)
+        .frame(height: Self.frameBelowTheMinimum)
+    }
+
+    #expect(
+      try writtenMinimums(row)
+        == .init(widths: [Self.swiftUISpacerMinLength + 2 * Self.spacerPaddingLength], heights: []))
+  }
+
+  /// A spacer in a play-time conditional is not weighted, and AndroidX adds a box's padding
+  /// outside its minimum (`LayoutComponent.java:700` at eea249910d72).
+  @Test func aSpacerInAPlayTimeConditionalLeavesOutItsPadding() throws {
+    let isOn = RemoteVariable("isOn", default: false)
+    let row = RemoteHStack {
+      RemoteIf(RemoteBool(isOn)) { RemoteSpacer().padding(.horizontal, Self.spacerPadding) }
+    }
+
+    #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
+  }
+
+  /// Padding across the row sits beside the spacer, not along it.
+  @Test func aWeightedSpacerMinimumLeavesOutPaddingAcrossItsRow() throws {
+    let row = RemoteHStack { RemoteSpacer().padding(.vertical, Self.spacerPadding) }
+
+    #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
+  }
+
+  /// A padding the player computes has no length when the document is written.
+  @Test func aWeightedSpacerMinimumLeavesOutPlayTimePadding() throws {
+    let inset = RemoteVariable("inset", default: Double(Self.spacerPaddingLength))
+    let row = RemoteHStack { RemoteSpacer().padding(.horizontal, RemoteFloat(inset)) }
+
+    #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
+  }
+
+  /// Outside a stack AndroidX adds a box's padding outside its minimum
+  /// (`LayoutComponent.java:700` at eea249910d72), so the minimum is the spacer's own.
+  @Test func aSpacerOutsideAStackLeavesOutItsPadding() throws {
+    let zStack = RemoteZStack { RemoteSpacer().padding(Self.spacerPadding) }
+
+    #expect(try spacerMinimum(zStack) == (Self.swiftUISpacerMinLength, Self.swiftUISpacerMinLength))
+  }
+
   /// The axes a flexible spacer keeps its minimum on, for every stack axis and exact frame, as
   /// SwiftUI sizes `Spacer()` in an `HStack`, a `VStack` and a `ZStack` (no stack axis).
   @Test func aSpacerMinimumHoldsAlongItsStackOnAxesNoExactFrameFixes() {
@@ -352,7 +444,7 @@ import Testing
       let minimum = RemoteWriter.spacerMinimum(
         minLength: Double(Self.explicitLength),
         nearestStackAxisIsWidth: expectation.nearestStackAxisIsWidth, flexibleMembersInStack: 1,
-        exactFrame: expectation.exactFrame)
+        exactFrame: expectation.exactFrame, weightedBoxPadding: 0)
 
       #expect(
         (minimum.width != nil, minimum.height != nil) == expectation.expected, "\(expectation)")
@@ -364,7 +456,7 @@ import Testing
   func aSpacerMinimumIsWrittenOnlyForItsStacksSoleFlexibleMember(stackAxisIsWidth: Bool) {
     let minimum = RemoteWriter.spacerMinimum(
       minLength: Double(Self.explicitLength), nearestStackAxisIsWidth: stackAxisIsWidth,
-      flexibleMembersInStack: 2, exactFrame: (false, false))
+      flexibleMembersInStack: 2, exactFrame: (false, false), weightedBoxPadding: 0)
 
     #expect(minimum.width == nil && minimum.height == nil)
   }

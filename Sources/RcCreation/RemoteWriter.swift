@@ -572,6 +572,15 @@ package final class RemoteWriter {
   /// How many children share each open row's or column's leftover space, as SwiftUI counts them.
   private var stackFlexibleMembers: [Int] = []
 
+  /// The gap, in pixels, a row writes as leading padding on the child written next; `nil` for none.
+  private var pendingRowGap: Float? {
+    guard parents.last == .horizontalStack, let gaps = rowGaps.last,
+      gaps.children > 0, gaps.gap > 0
+    else { return nil }
+
+    return gaps.gap
+  }
+
   /// The modifiers the built-in view being written applies, leaving none for its children.
   ///
   /// A child of a row after the first also takes the row's gap, as leading padding outside its
@@ -582,11 +591,10 @@ package final class RemoteWriter {
   private func takeModifiers() -> [RemoteModifierElement] {
     var modifiers = pendingModifiers
     pendingModifiers = []
+    if let gap = pendingRowGap {
+      modifiers.insert(.padding(RemoteEdgeInsets(leading: RemoteFloat(gap / displayScale))), at: 0)
+    }
     if parents.last == .horizontalStack, let last = rowGaps.indices.last {
-      if rowGaps[last].children > 0, rowGaps[last].gap > 0 {
-        let gap = RemoteFloat(rowGaps[last].gap / displayScale)
-        modifiers.insert(.padding(RemoteEdgeInsets(leading: gap)), at: 0)
-      }
       rowGaps[last].children += 1
     }
     return modifiers
@@ -612,10 +620,7 @@ package final class RemoteWriter {
     alignment: RemoteAlignment = .center, content: some RemoteStackContent
   ) throws(RemoteEncodingError) {
     // A row's gap is padding too, so a later child of a row gets the outer box for it.
-    let takesRowGap =
-      parents.last == .horizontalStack
-      && rowGaps.last.map { $0.children > 0 && $0.gap > 0 } == true
-    if pendingModifiers.isEmpty, !takesRowGap { return try write(content) }
+    if pendingModifiers.isEmpty, pendingRowGap == nil { return try write(content) }
     try writeAlignedBox(alignment: alignment, kind: .wrapper, content: content)
   }
 
@@ -838,7 +843,8 @@ package final class RemoteWriter {
         flexibleMembersInStack: nearestStackAxisIsWidth == nil ? 1 : stackFlexibleMembers.last ?? 1,
         exactFrame: pendingFrameAxes { length in
           if case .exact = length { true } else { false }
-        })
+        },
+        weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? 0)
       if minimum.width != nil || minimum.height != nil {
         modifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
       }
@@ -853,22 +859,39 @@ package final class RemoteWriter {
   /// exact frame fixes. In a stack it is written only for the stack's sole flexible member:
   /// AndroidX View raises a weighted child to its minimum without taking the excess from the
   /// others (`RowLayout.java:404-411` at eea249910d72), so the stack would overflow where
-  /// SwiftUI fits it.
+  /// SwiftUI fits it. AndroidX compares that minimum with the child's whole box, so it includes
+  /// the padding inside that box.
   ///
   /// - Parameters:
   ///   - minLength: The spacer's least length, in points.
   ///   - nearestStackAxisIsWidth: Whether the nearest enclosing stack is a row; `nil` outside one.
   ///   - flexibleMembersInStack: How many children share that stack's leftover space.
   ///   - exactFrame: The axes an exact frame on the spacer fixes.
+  ///   - weightedBoxPadding: The constant padding, in points, inside a weighted spacer's box along
+  ///     its stack.
   static func spacerMinimum(
     minLength: Double, nearestStackAxisIsWidth: Bool?, flexibleMembersInStack: Int,
-    exactFrame: (width: Bool, height: Bool)
+    exactFrame: (width: Bool, height: Bool), weightedBoxPadding: Double
   ) -> (width: Double?, height: Double?) {
     guard minLength > 0, flexibleMembersInStack <= 1 else { return (nil, nil) }
 
+    let length = minLength + weightedBoxPadding
     let holdsOnWidth = nearestStackAxisIsWidth != false && !exactFrame.width
     let holdsOnHeight = nearestStackAxisIsWidth != true && !exactFrame.height
-    return (width: holdsOnWidth ? minLength : nil, height: holdsOnHeight ? minLength : nil)
+    return (width: holdsOnWidth ? length : nil, height: holdsOnHeight ? length : nil)
+  }
+
+  /// The constant padding, in points, that a spacer weighted along a row (`axisIsWidth`) or a
+  /// column has inside its box on that axis: the caller's padding and the row's gap. A padding
+  /// computed at play time adds nothing.
+  private func weightedSpacerBoxPadding(axisIsWidth: Bool) -> Double {
+    let rowGap = pendingRowGap.map { Double($0 / displayScale) } ?? 0
+    return pendingModifiers.reduce(rowGap) { padding, modifier in
+      guard case .padding(let insets) = modifier else { return padding }
+
+      let edges = axisIsWidth ? [insets.leading, insets.trailing] : [insets.top, insets.bottom]
+      return edges.compactMap(\.constant).reduce(padding) { sum, edge in sum + Double(edge) }
+    }
   }
 
   /// Whether a stack of `kind` runs along the width: `nil` for anything but a row or column.
