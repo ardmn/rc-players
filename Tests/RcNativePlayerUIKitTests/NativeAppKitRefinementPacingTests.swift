@@ -311,15 +311,21 @@
     }
 
     /// A wake that only the refined frame asks for, once the box is measured at its settled
-    /// width, is scheduled as the base player schedules each installed frame's wake.
+    /// width, is scheduled as the base player schedules each installed frame's wake: it fires at
+    /// the refresh it is due, `wakeSeconds` after the first layout, and not before.
     @Test func aWakeThatOnlyARefinedFrameAsksForFires() throws {
       let wake = BoundGeometryDocument.Wake.onceTheBoxIsAt(
         width: BoundGeometryDocument.limit, seconds: Self.wakeSeconds)
       let host = try RefinementHost(.settles(inPasses: 2), wake: wake)
+      let dueRefresh = Int(Self.wakeSeconds * Float(ManualDisplayFrames.refreshesPerSecond))
 
-      _ = try host.displayCycles(ManualDisplayFrames.refreshesPerSecond)
+      let firedWakesByRefresh = try (1...dueRefresh).map { _ in
+        _ = try host.displayCycle()
+        return host.frames.firedWakes
+      }
 
-      #expect(host.frames.firedWakes >= 1)
+      #expect(firedWakesByRefresh.dropLast().allSatisfy { $0 == 0 })
+      #expect(firedWakesByRefresh.last == 1)
       #expect(host.errors.isEmpty)
     }
 
