@@ -264,8 +264,8 @@ struct ParsedDocument {
   let functions: [Int: ParsedFunction]
   let needsContinuousFrames: Bool
   /// Whether any component carries a marquee. It does not by itself ask for frames — only a host's
-  /// measurement knows whether the content overflows — but its offset reads the clock, so a frame
-  /// can never be served from the static snapshot cache.
+  /// measurement knows whether the content overflows — but its offset reads the clock, so its
+  /// frame depends on time (`AcceptedFrame.dependsOnTime`) and is never reused at another instant.
   let hasMarquee: Bool
   /// See `NativeSwiftDocumentSnapshot.needsWallClockRefresh`.
   let needsWallClockRefresh: Bool
