@@ -331,11 +331,11 @@ extension NativeSwiftDocumentSession {
       }
     }
 
-    /// Whether a walk reads what the write changes; the first paint and the visibility animations
-    /// change only what a snapshot shows.
+    /// Whether a walk reads what the write changes; the visibility animations change only what a
+    /// snapshot shows.
     var isReadByAWalk: Bool {
       switch self {
-      case .firstPaint, .visibilityAnimations: false
+      case .visibilityAnimations: false
       default: true
       }
     }
