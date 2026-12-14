@@ -601,7 +601,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   ///
   /// The tree is what the conformance corpus's `tree` probe reads: the laid-out geometry of every
   /// component, in the vocabulary the golds use. It comes from the same view the pixels do, so the
-  /// two channels cannot disagree about what was rendered.
+  /// two channels cannot disagree about what was rendered. `displayFrames` times the refinement
+  /// passes; nil uses the player's own display.
   static func renderFrame(
     data: Data,
     timeSeconds: TimeInterval = 0,
@@ -614,7 +615,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     steps: [NativeMacInputStep] = [],
     conformanceFontName: String? = nil,
     particleSession: NativeSwiftDocumentSession? = nil,
-    firstPaintTime: TimeInterval? = nil
+    firstPaintTime: TimeInterval? = nil,
+    displayFrames: (any NativeMacDisplayFrames)? = nil
   ) throws -> NativeMacRenderedFrame {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     // A *data-only* document declares values and nothing to draw. A conformance capture still has to
@@ -641,6 +643,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       compatibility: .compatible, executionLimits: executionLimits, report: report,
       fonts: fonts,
       conformanceFontName: conformanceFontName,
+      displayFrames: displayFrames,
       onEvent: { hostActionSummaries.append(nativeEventSummary($0)) }, onDiagnostics: { _ in }, onError: { _ in })
     let captureSize = viewport ?? CGSize(width: snapshot.width, height: snapshot.height)
     let initialSize = steps.first?.viewport ?? captureSize

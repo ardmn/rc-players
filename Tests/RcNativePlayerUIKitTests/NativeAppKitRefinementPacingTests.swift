@@ -119,8 +119,32 @@
     func aCaptureOfGeometryThatNeverSettlesStopsAfterOneDisplayFrame(
       placement: CapturePlacement
     ) throws {
-      let clock = SteppingClock(
-        interval: Self.captureFrameTime / (Double(Self.readingsPerCaptureFrame) + 0.5))
+      let readingInterval =
+        Self.captureFrameTime / (Double(Self.readingsPerCaptureFrame) + 0.5)
+
+      let passes = try Self.capturePasses(placement: placement, readingInterval: readingInterval)
+
+      #expect(passes >= Self.readingsPerCaptureFrame)
+      #expect(passes <= Self.readingsPerCaptureFrame + 1)
+    }
+
+    /// A capture whose frame is already due after its first pass still runs that pass, as main did.
+    @Test(arguments: CapturePlacement.allCases)
+    func aCaptureRunsOnePassEvenWhenItsFrameIsAlreadyDue(placement: CapturePlacement) throws {
+      let readingPastTheDeadline = 2 * Self.captureFrameTime
+
+      let passes = try Self.capturePasses(
+        placement: placement, readingInterval: readingPastTheDeadline)
+
+      #expect(passes == 1)
+    }
+
+    /// Passes a capture of the never-settling box runs when each clock reading moves time by
+    /// `readingInterval`.
+    private static func capturePasses(
+      placement: CapturePlacement, readingInterval: TimeInterval
+    ) throws -> Int {
+      let clock = SteppingClock(interval: readingInterval)
       let frames = NativeMacViewDisplayFrames(clock: clock.read)
       let player = try NativeAppKitWindowController.makeView(
         data: BoundGeometryDocument.data(.growthWithoutLimit), displayFrames: frames)
@@ -132,16 +156,13 @@
         : nil
       window?.isReleasedWhenClosed = false
       window?.contentView = player
-
       player.layoutSubtreeIfNeeded()
 
       let width = try #require(
         RefinementHost.view(withComponentID: BoundGeometryDocument.boxID, in: player)
       ).frame.width
       // The unmeasured box fills the player, and each pass widens it by one step.
-      let passes = Int((width - player.bounds.width) / CGFloat(BoundGeometryDocument.step))
-      #expect(passes >= Self.readingsPerCaptureFrame)
-      #expect(passes <= Self.readingsPerCaptureFrame + 1)
+      return Int((width - player.bounds.width) / CGFloat(BoundGeometryDocument.step))
     }
 
     /// A coordinate magnitude limit the never-settling box reaches within a few refreshes.
