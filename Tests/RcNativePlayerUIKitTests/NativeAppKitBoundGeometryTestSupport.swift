@@ -196,7 +196,8 @@
   /// A text and, below it, a box whose width the document reads from the text's measured width.
   enum TextSizedBoxDocument {
     static let textID = 20
-    static let boxID = 10
+    /// The box `RefinementHost` and `RealDisplayHost` callers watch, as in `BoundGeometryDocument`.
+    static let boxID = BoundGeometryDocument.boxID
 
     private static let text = "Settled"
     private static let textStringID = 60
