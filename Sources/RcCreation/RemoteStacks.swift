@@ -195,14 +195,6 @@ public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive {
   }
 }
 
-/// The lengths SwiftUI uses when a spacer leaves them to the system, in points.
-enum RemoteLayoutMetrics {
-  /// A `Spacer()`'s minimum length along its stack when `minLength` is `nil`: the system's default
-  /// spacing (Apple, `Spacer.init(minLength:)`), 8 points in a rendered SwiftUI `HStack` on iOS and
-  /// macOS.
-  static let spacerMinLength = 8.0
-}
-
 /// Space. In a stack, `RemoteSpacer()` takes the space the other children leave, shared with any
 /// other spacers and flex-weighted views; `RemoteSpacer(length:)` is a fixed gap along the stack.
 public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporting {
@@ -214,6 +206,10 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   let length: RemoteFloat?
   /// The least length a flexible spacer takes along its stack, in points.
   let minLength: Double
+  /// A `Spacer()`'s minimum length along its stack when `minLength` is `nil`: the system's default
+  /// spacing (Apple, `Spacer.init(minLength:)`), 8 points in a rendered SwiftUI `HStack` on iOS and
+  /// macOS.
+  static let defaultMinLength = 8.0
 
   /// Flexible space, at least SwiftUI's default minimum (8 points) along the stack.
   public init() { self.init(minLength: nil) }
@@ -224,7 +220,7 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   /// weighted share. A negative `minLength` makes `encode()` throw.
   public init(minLength: Double?) {
     length = nil
-    self.minLength = minLength ?? RemoteLayoutMetrics.spacerMinLength
+    self.minLength = minLength ?? Self.defaultMinLength
   }
 
   /// A gap of `length` points along the enclosing stack.
