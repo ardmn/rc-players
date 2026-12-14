@@ -49,8 +49,7 @@ import java.util.function.Function;
 /**
  * Plays each document with its .calls script (NativeSwiftFrameFuzzCallScript.swift) as the View
  * player does and prints a JSON line of its paints. A request that changes nothing since the last
- * paint repeats it (a change is what the writes leave in the ids they touched); "frame" counts the
- * new frames.
+ * paint repeats it (a change is what writes leave in the ids they touch); "frame" counts frames.
  */
 public class CallScriptProbe {
     static final int VIEW_HEIGHT = 40;
