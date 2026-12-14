@@ -1,6 +1,6 @@
 import Testing
 
-@testable @_spi(RemoteComposeController) import RcNativePlayerCore
+@testable @_spi(RemoteComposeController) @_spi(Conformance) import RcNativePlayerCore
 
 /// A plain single-line `TextInputLayout` plays as the `BoxLayout` it extends; any other is refused.
 /// Spec: <https://android.googlesource.com/platform/frameworks/support/+/eea249910d72/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/TextInputLayout.java>.
@@ -132,6 +132,25 @@ import Testing
 
     #expect(try Self.input(in: Self.open(lastIsSingleLine)).componentKind == "TextInputLayout")
     #expect(Self.refusal(lastIsMultiLine) == .unsupported)
+  }
+
+  /// A rootless document's linked top-level census counts a container as part of the tree it
+  /// opens, not as an operation of its own, and AndroidX's input is a container: a `BoxLayout`.
+  /// A first box makes the input a second top-level layout, which the census sees.
+  @Test func aTopLevelInputCountsAsATopLevelBoxDoes() throws {
+    let input = try ResolutionTestDocument.dataOnlySession { document in
+      document.box(componentID: Self.labelID)
+      document.textInput(
+        componentID: Self.inputID, animationID: Self.inputAnimationID, textID: Self.textID,
+        attributes: [Self.singleLine]
+      ) { _ in }
+    }
+    let box = try ResolutionTestDocument.dataOnlySession { document in
+      document.box(componentID: Self.labelID)
+      document.box(componentID: Self.inputID)
+    }
+
+    #expect(input.linkedOperationCount == box.linkedOperationCount)
   }
 
   /// What a plain input's text holds when the document opens.

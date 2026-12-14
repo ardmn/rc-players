@@ -1011,7 +1011,8 @@ enum NativeSwiftDocumentDecoder {
         case NativeSwiftWireOpcode.layoutContent...NativeSwiftWireOpcode.layoutCanvas,
           NativeSwiftWireOpcode.layoutCanvasContent, NativeSwiftWireOpcode.layoutText,
           NativeSwiftWireOpcode.layoutState, NativeSwiftWireOpcode.layoutCollapsibleColumn,
-          NativeSwiftWireOpcode.layoutFlow, NativeSwiftWireOpcode.macroDefine,
+          NativeSwiftWireOpcode.layoutFlow, NativeSwiftWireOpcode.layoutTextInput,
+          NativeSwiftWireOpcode.macroDefine,
           NativeSwiftWireOpcode.macroCall, NativeSwiftWireOpcode.macroBlock,
           NativeSwiftWireOpcode.containerEnd:
           break
