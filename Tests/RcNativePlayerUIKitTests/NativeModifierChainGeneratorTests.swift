@@ -172,9 +172,11 @@ import Testing
     let box = Self.borderedBoxSize
     let firstChild = try #require(
       cell.document.description.split(separator: "\n").dropFirst().first)
+    let words = firstChild.drop { $0 == " " }.split(separator: " ", maxSplits: 2)
+    try #require(words.count == 3 && words[0] == "box")
     try #require(
-      firstChild.contains("border(1, red).height(\(box.height))")
-        && firstChild.contains("width(\(box.width)).clipRect"))
+      words[2].hasPrefix("border(1, red).height(\(box.height))")
+        && words[2].hasSuffix("width(\(box.width)).clipRect"))
     let golden = try ChainGoldenManifest.golden(cell.name)
     let page = ModifierChainDocument.Color.white.rgba
     let outsideRight = (0...box.height).map { (x: box.width, y: $0) }
@@ -270,17 +272,22 @@ import Testing
   /// The words a pixel mismatch report carries, which a known issue must match.
   private nonisolated static let differsFromAndroidX = "differs from AndroidX"
 
-  /// How to re-record this platform's fingerprints file, run from the repository root.
+  /// How to re-record this platform's fingerprints file in the source tree.
   private nonisolated static let reRecordCommand: String = {
+    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("Fixtures/\(ChainMeasuredFingerprints.fixturePath)").path
     #if canImport(UIKit)
-      let prefix = "TEST_RUNNER_"
+      return """
+        `TEST_RUNNER_\(measuredFingerprintsVariable)=\(file)` on xcodebuild test \
+        -only-testing:RcNativePlayerUIKitTests/NativeModifierChainGeneratorTests/\
+        writeMeasuredFingerprints()
+        """
     #else
-      let prefix = ""
+      return """
+        `RC_COMPOSE_PLAYER_NATIVE_ONLY=1 \(measuredFingerprintsVariable)=\(file) swift test \
+        --filter writeMeasuredFingerprints`
+        """
     #endif
-    return """
-      `\(prefix)\(measuredFingerprintsVariable)=$PWD/Tests/RcNativePlayerUIKitTests/Fixtures/\
-      \(ChainMeasuredFingerprints.fixturePath)` on writeMeasuredFingerprints
-      """
   }()
 
   /// When set, `writeMeasuredFingerprints` writes there each differing cell's fingerprint on this

@@ -196,9 +196,9 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   }
 }
 
-/// What a listed cell gets wrong on this platform, as `writeMeasuredFingerprints` measured it: any
-/// repaint of the cell, better or worse, changes it and fails until the file is rewritten. A
-/// regression pin, not an expected value; the expected pixels stay AndroidX's.
+/// What a listed cell gets wrong on this platform, as `writeMeasuredFingerprints` measured it: a
+/// repaint that changes which pixels the comparator reports, or their colours, changes it and fails
+/// until the file is rewritten. A regression pin, not an expected value.
 struct ChainMismatchFingerprint: Codable, Equatable, CustomStringConvertible {
   let count: Int
   /// SHA-256 of the mismatched pixels as `x,y,<frame RGBA in hex>` lines, sorted by row then
@@ -216,9 +216,8 @@ struct ChainMismatchFingerprint: Codable, Equatable, CustomStringConvertible {
   var description: String { "\(count) pixels at \(sha256)" }
 }
 
-/// The fingerprints of this platform's listed cells, required exactly on every machine: unlike the
-/// golden comparison there is no tolerance, so a release that paints them differently fails and
-/// is re-recorded.
+/// The fingerprints of this platform's listed cells, required exactly on every machine: a release
+/// that changes the comparator's mismatches of a listed cell fails and is re-recorded.
 struct ChainMeasuredFingerprints: Codable {
   /// By cell name, `-rtl` for a right-to-left check.
   let cells: [String: ChainMismatchFingerprint]
