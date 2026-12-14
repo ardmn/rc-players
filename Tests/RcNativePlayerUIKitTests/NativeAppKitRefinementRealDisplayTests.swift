@@ -2,8 +2,10 @@
   import AppKit
   import Foundation
   import QuartzCore
+  import RcNativePlayerTestDocuments
   import Testing
 
+  @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
   /// Refinement paced by the real display: the public player in a real window, with its own display
@@ -14,22 +16,26 @@
     /// The longest a test waits for those refreshes before it fails.
     private static let refreshDeadline: TimeInterval = 10
 
-    /// The first displayed frame of geometry that settles in two passes already has its settled
-    /// width, as on main, and its pixels equal those of the frame after more refreshes.
+    /// A box sized from a text's measured width has that width in the first displayed frame, as on
+    /// main, and its pixels equal those of the frame after more refreshes.
     @available(macOS 14.0, *)
-    @Test func geometryThatSettlesInTwoPassesIsSettledInTheFirstDisplayedFrame() throws {
-      let host = try RealDisplayHost(.settles(inPasses: 2))
+    @Test func aBoxSizedFromATextsMeasuredWidthIsSettledInTheFirstDisplayedFrame() throws {
+      let host = try RealDisplayHost(data: TextSizedBoxDocument.data())
       defer { host.close() }
 
       host.window.displayIfNeeded()
-      let firstWidth = try host.boxWidth()
+      let textWidth = try host.width(ofComponent: TextSizedBoxDocument.textID)
+      let firstWidth = try host.width(ofComponent: TextSizedBoxDocument.boxID)
       let firstPixels = try host.pixels()
       try host.waitForDisplayRefreshes(Self.watchedDisplayRefreshes, deadline: Self.refreshDeadline)
 
-      #expect(firstWidth == CGFloat(BoundGeometryDocument.limit))
-      #expect(try host.boxWidth() == firstWidth)
+      #expect(textWidth > 0)
+      #expect(firstWidth == textWidth)
+      #expect(try host.width(ofComponent: TextSizedBoxDocument.boxID) == firstWidth)
       #expect(try host.pixels() == firstPixels)
       #expect(host.errors.isEmpty)
+      #expect(!host.window.isKeyWindow)
+      #expect(NSApplication.shared.isActive == host.appWasActive)
     }
 
     /// A period-3 cycle stops refining: over the next real display refreshes the box keeps one
@@ -37,24 +43,61 @@
     @available(macOS 14.0, *)
     @Test func geometryThatCyclesEveryThreePassesStopsRefiningOnTheRealDisplay() throws {
       let geometry = BoundGeometryDocument.Geometry.threePassCycle
-      let host = try RealDisplayHost(geometry)
+      let host = try RealDisplayHost(data: BoundGeometryDocument.data(geometry))
       defer { host.close() }
       host.window.displayIfNeeded()
       // Brent's check may leave passes to the first refreshes; let them run before watching.
       try host.waitForDisplayRefreshes(geometry.period * 3, deadline: Self.refreshDeadline)
-      let stoppedWidth = try host.boxWidth()
+      let stoppedWidth = try host.width(ofComponent: BoundGeometryDocument.boxID)
 
       let widths = try (0..<Self.watchedDisplayRefreshes).map { _ in
         try host.waitForDisplayRefreshes(1, deadline: Self.refreshDeadline)
-        return try host.boxWidth()
+        return try host.width(ofComponent: BoundGeometryDocument.boxID)
       }
 
       #expect(widths.allSatisfy { $0 == stoppedWidth })
       #expect(host.errors.isEmpty)
+      #expect(!host.window.isKeyWindow)
+      #expect(NSApplication.shared.isActive == host.appWasActive)
     }
   }
 
   // MARK: - Test utils
+
+  /// A text and, below it, a box whose width the document reads from the text's measured width.
+  enum TextSizedBoxDocument {
+    static let textID = 20
+    static let boxID = 10
+
+    private static let documentSize = (width: 200, height: 60)
+    private static let text = "Settled"
+    private static let textStringID = 60
+    private static let measuredTextWidthID = 41
+    private static let boxHeight: Float = 20
+    private static let columnID = 30
+    private static let columnContentID = 31
+
+    static func data() -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      wire.header(width: documentSize.width, height: documentSize.height)
+      wire.u8(Op.dataText).int(textStringID).utf8(text)
+      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(textID)
+        .int(measuredTextWidthID)
+      wire.beginRoot()
+      wire.u8(Op.layoutColumn).int(columnID).int(0)
+        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
+      wire.u8(Op.layoutContent).int(columnContentID)
+      wire.text(id: textID, reading: textStringID)
+      wire.u8(Op.layoutBox).int(boxID).int(NativeTestWire.noAnimationID).int(1).int(1)
+        .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
+        .int(NativeTestWire.reference(measuredTextWidthID))
+        .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
+      // Closes the box, the column's content, the column and the root.
+      wire.end(4)
+      return wire.data
+    }
+  }
 
   /// The public AppKit player in a borderless, transparent window on the main screen that ignores
   /// the mouse, ordered in and never key, and a display link of the same window that counts real
@@ -74,10 +117,13 @@
 
     private final class ErrorLog { var errors: [String] = [] }
 
-    init(_ geometry: BoundGeometryDocument.Geometry) throws {
+    /// Whether the app was active before the window was ordered in.
+    let appWasActive = NSApplication.shared.isActive
+
+    init(data: Data) throws {
       let log = log
       player = try NativeAppKitWindowController.makeView(
-        data: BoundGeometryDocument.data(geometry), onError: { log.errors.append($0) })
+        data: data, onError: { log.errors.append($0) })
       window = NSWindow(
         contentRect: player.bounds, styleMask: .borderless, backing: .buffered, defer: false)
       super.init()
@@ -114,9 +160,9 @@
         sourceLocation: sourceLocation)
     }
 
-    func boxWidth() throws -> CGFloat {
-      try #require(RefinementHost.view(withComponentID: BoundGeometryDocument.boxID, in: player))
-        .frame.width
+    /// The laid-out width of the component `componentID`.
+    func width(ofComponent componentID: Int) throws -> CGFloat {
+      try #require(RefinementHost.view(withComponentID: componentID, in: player)).frame.width
     }
 
     /// The player's pixels as drawn now.
