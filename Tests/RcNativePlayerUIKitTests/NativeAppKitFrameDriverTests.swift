@@ -101,6 +101,84 @@
       #expect(framesBeforeTheRemainder.isEmpty)
       #expect(host.drawnFrames == [.wake])
     }
+
+    /// A player out of its window draws no frame, and draws again once back and updated: the
+    /// base player's frames needed a window (NativeAppKitPlayer.swift:2259 @da02bd517).
+    @Test func anAnimatedDocumentDrawsNoFrameOutOfItsWindow() {
+      let host = FrameDriverHost(animates: true)
+      host.driver.update()
+
+      host.leaveWindow()
+      host.refresh(times: Self.refreshesPerSecond)
+      let framesOutOfTheWindow = host.drawnFrames
+      host.returnToWindow()
+      host.driver.update()
+      host.refresh(times: Self.refreshesPerSecond)
+
+      #expect(framesOutOfTheWindow.isEmpty)
+      #expect(host.drawnFrames == Array(repeating: .animation, count: Self.refreshesPerSecond))
+    }
+
+    /// Reduce Motion turned on while the document animates stops its frames, as the base player
+    /// re-resolved its frames on the change (NativeAppKitPlayer.swift:2369-2375 @da02bd517).
+    @Test func reduceMotionTurnedOnWhileAnimatingStopsTheFrames() {
+      let host = FrameDriverHost(animates: true)
+      host.driver.update()
+      host.refresh(times: Self.refreshesPerSecond)
+
+      host.isReduceMotionOn = true
+      host.driver.update()
+      host.refresh(times: Self.refreshesPerSecond)
+
+      #expect(host.drawnFrames == Array(repeating: .animation, count: Self.refreshesPerSecond))
+      #expect(!host.displayIsRunning)
+    }
+
+    /// Wakes already due: the base player drew them on the next display refresh
+    /// (NativeAppKitPlayer.swift:103 @da02bd517).
+    nonisolated static let wakesAlreadyDue: [TimeInterval] = [0, -1]
+
+    @Test(arguments: wakesAlreadyDue)
+    func aWakeAlreadyDueDrawsOnTheNextRefresh(wakeAfter: TimeInterval) {
+      let host = FrameDriverHost(animates: false)
+      host.driver.frameInstalled(wakeAfter: wakeAfter)
+      host.driver.update()
+
+      host.refresh(times: 1)
+      let framesAtTheNextRefresh = host.drawnFrames
+      host.refresh(times: Self.refreshesPerSecond)
+
+      #expect(framesAtTheNextRefresh == [.animation])
+      #expect(host.drawnFrames == [.animation])
+    }
+
+    /// A frame the player fails to draw stops its frames: the base player stopped its display on
+    /// a failed frame (NativeAppKitPlayer.swift:2318-2320 @da02bd517).
+    @Test func aFailedFrameStopsTheFrames() {
+      let host = FrameDriverHost(animates: true)
+      host.driver.update()
+      host.refresh(times: 1)
+
+      host.failEveryFrame()
+      host.refresh(times: Self.refreshesPerSecond)
+
+      #expect(host.drawnFrames == [.animation])
+      #expect(!host.displayIsRunning)
+    }
+
+    /// A released player stops its display at the next refresh, as the base player's link target
+    /// invalidated its link once its owner was gone (NativeAppKitPlayer.swift:2405-2408
+    /// @da02bd517).
+    @Test func aReleasedPlayerStopsTheDisplay() throws {
+      let host = FrameDriverHost(animates: true)
+      host.driver.update()
+
+      try #require(host.releasePlayer())
+      host.refresh(times: 1)
+
+      #expect(host.drawnFrames.isEmpty)
+      #expect(!host.displayIsRunning)
+    }
   }
 
   /// The display of a view: its refreshes stop once the view is gone.
@@ -152,18 +230,25 @@
   }
 
   /// A frame driver pacing a stand-in player in a window that is never shown, on a display and
-  /// wake clock the test refreshes by hand, in an app whose activity the test sets.
+  /// wake clock the test refreshes by hand, in an app whose activity and Reduce Motion setting the
+  /// test sets.
   @MainActor final class FrameDriverHost {
     enum DrawnFrame: Equatable { case animation, wake }
 
-    /// A player that records what it is asked to draw; each frame it draws asks for no wake.
+    /// The frames a player drew, kept when the player is released.
+    final class DrawnFrameLog { var frames: [DrawnFrame] = [] }
+
+    /// A player that records what it is asked to draw; each frame it draws asks for no wake. A
+    /// frame it fails to draw stops the driver and installs nothing, as the AppKit player does.
     final class Player: NSView, NativeMacFrameDriverOwner {
       let needsContinuousFrames: Bool
       weak var driver: NativeMacFrameDriver?
-      private(set) var drawnFrames: [DrawnFrame] = []
+      private let log: DrawnFrameLog
+      var failsFrames = false
 
-      init(animates: Bool) {
+      init(animates: Bool, log: DrawnFrameLog) {
         needsContinuousFrames = animates
+        self.log = log
         super.init(frame: .zero)
       }
 
@@ -174,45 +259,86 @@
       func drawWakeFrame() { draw(.wake) }
 
       private func draw(_ frame: DrawnFrame) {
-        drawnFrames.append(frame)
+        guard !failsFrames else { return driver?.stop() ?? () }
+
+        log.frames.append(frame)
         driver?.frameInstalled(wakeAfter: nil)
         driver?.update()
       }
     }
 
-    private final class AppActivity { var isActive = true }
+    /// The machine state the driver reads: app activity and the Reduce Motion setting.
+    private final class Machine {
+      var isActive = true
+      var isReduceMotionOn = false
+    }
 
     let driver: NativeMacFrameDriver
     private let frames = ManualDisplayFrames()
-    private let activity = AppActivity()
-    private let player: Player
+    private let machine = Machine()
+    private let log = DrawnFrameLog()
+    private var player: Player?
     private let window = NSWindow(
       contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
 
     /// Whether the driver sees its app as active; a test process never is.
     var isActive: Bool {
-      get { activity.isActive }
-      set { activity.isActive = newValue }
+      get { machine.isActive }
+      set { machine.isActive = newValue }
     }
 
-    var drawnFrames: [DrawnFrame] { player.drawnFrames }
+    /// Whether the driver sees Reduce Motion on, never the test machine's setting.
+    var isReduceMotionOn: Bool {
+      get { machine.isReduceMotionOn }
+      set { machine.isReduceMotionOn = newValue }
+    }
+
+    var drawnFrames: [DrawnFrame] { log.frames }
+
+    /// Whether the driver has the display refreshing.
+    var displayIsRunning: Bool { frames.isRunning }
 
     /// A driver for a player that `animates` or not, on a machine whose Reduce Motion setting is
-    /// `reduceMotionIsOn`, never the test machine's.
+    /// `reduceMotionIsOn`.
     init(animates: Bool, reduceMotionIsOn: Bool = false) {
-      let activity = activity
+      let machine = machine
+      machine.isReduceMotionOn = reduceMotionIsOn
       driver = NativeMacFrameDriver(
-        displayFrames: frames, wakeClock: frames, applicationIsActive: { activity.isActive },
-        reduceMotionIsOn: { reduceMotionIsOn })
-      player = Player(animates: animates)
+        displayFrames: frames, wakeClock: frames, applicationIsActive: { machine.isActive },
+        reduceMotionIsOn: { machine.isReduceMotionOn })
+      let player = Player(animates: animates, log: log)
+      self.player = player
       window.isReleasedWhenClosed = false
-      window.contentView = player
+      window.contentView = NSView()
+      // AppKit autoreleases a view it moves into a window; drained here, so a release frees it.
+      autoreleasepool { window.contentView?.addSubview(player) }
       player.driver = driver
       driver.owner = player
     }
 
     func refresh(times count: Int) {
       for _ in 0..<count { frames.refresh() }
+    }
+
+    func leaveWindow() { player?.removeFromSuperview() }
+
+    func returnToWindow() {
+      if let player { window.contentView?.addSubview(player) }
+    }
+
+    /// The player fails every frame it is asked to draw from now on.
+    func failEveryFrame() { player?.failsFrames = true }
+
+    /// Takes the player out of its window and drops the last reference to it; returns whether it
+    /// was deallocated.
+    func releasePlayer() -> Bool {
+      weak var released: Player?
+      autoreleasepool {
+        released = player
+        player?.removeFromSuperview()
+        player = nil
+      }
+      return released == nil
     }
   }
 
@@ -234,6 +360,9 @@
     }
 
     func stop() { onRefresh = nil }
+
+    /// Whether the driver started the refreshes and has not stopped them.
+    var isRunning: Bool { onRefresh != nil }
 
     var time: TimeInterval { refreshTime }
 
