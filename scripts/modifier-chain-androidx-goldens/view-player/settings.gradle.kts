@@ -5,9 +5,9 @@ pluginManagement {
     // Google Maven first, scoped to its own groups, as in the root settings.gradle.kts.
     google {
       mavenContent {
-        includeGroupAndSubgroups("androidx")
-        includeGroupAndSubgroups("com.android")
-        includeGroupAndSubgroups("com.google")
+        includeGroupAndSubgroups("androidx") // lint-ok: R13 pluginManagement cannot read a settings val
+        includeGroupAndSubgroups("com.android") // lint-ok: R13 pluginManagement cannot read a settings val
+        includeGroupAndSubgroups("com.google") // lint-ok: R13 pluginManagement cannot read a settings val
       }
     }
     gradlePluginPortal()

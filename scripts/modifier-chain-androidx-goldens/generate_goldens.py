@@ -39,8 +39,10 @@ VIEW_PLAYER = Path(__file__).resolve().parent / "view-player"
 CAPTURE_OUTPUT = VIEW_PLAYER / "build/outputs/connected_android_test_additional_output"
 DOCUMENTS_VARIABLE = "RC_CHAIN_ANDROIDX_DOCUMENTS"
 DUMP_TEST = "NativeModifierChainGeneratorTests/writeDocumentsForTheGoldenGenerator"
+ANDROID_HOME_VARIABLE = "ANDROID_HOME"  # lint-ok: R13 the Android SDK's own variable
 NATIVE_ONLY_VARIABLE = "RC_COMPOSE_PLAYER_NATIVE_ONLY"  # lint-ok: R13 the variable Package.swift reads
 DOCUMENT_SUFFIX = ".rc"
+DOCUMENTS_GLOB = f"*{DOCUMENT_SUFFIX}"
 ROWS_SUFFIX = ".rows"
 PNG_SUFFIX = ".png"  # the capture's frames and the goldens: `<name>.png`
 OUTCOMES = "outcomes.txt"  # lint-ok: R13 the file ModifierChainViewCapture writes
@@ -77,7 +79,7 @@ def capture(player_sources, assets, serial):
 
 
 def device_fingerprint(serial):
-    adb = Path(os.environ["ANDROID_HOME"]) / "platform-tools/adb"
+    adb = Path(os.environ[ANDROID_HOME_VARIABLE]) / "platform-tools/adb"
     return run([str(adb), "-s", serial, "shell", "getprop", "ro.build.fingerprint"],
                capture_output=True, text=True).stdout.strip()
 
@@ -87,14 +89,15 @@ def stage_goldens(documents, frames, fingerprint, staging):
     outcome_lines = (frames / OUTCOMES).read_text(encoding="utf-8").splitlines()
     outcomes = dict(line.split(" ", 1) for line in outcome_lines if line.strip())
     entries = {}
-    for document in sorted(documents.glob(f"*{DOCUMENT_SUFFIX}")):  # lint-ok: R15 manifest order
+    for document in sorted(documents.glob(DOCUMENTS_GLOB)):  # lint-ok: R15 manifest order
         name = document.stem
         outcome = outcomes.get(name, "error not played")
         rows = documents / f"{name}{ROWS_SUFFIX}"
         row_offset = int(rows.read_text().split()[0]) if rows.exists() else 0
         entry = {"sha256": hashlib.sha256(document.read_bytes()).hexdigest(), "rowOffset": row_offset}
         if outcome == "ok":
-            shutil.copyfile(frames / f"{name}{PNG_SUFFIX}", staging / f"{name}{PNG_SUFFIX}")
+            golden = f"{name}{PNG_SUFFIX}"
+            shutil.copyfile(frames / golden, staging / golden)
         else:
             entry[ERROR_KEY] = outcome
         entries[name] = entry
@@ -128,7 +131,7 @@ def main():
             env={**os.environ, DOCUMENTS_VARIABLE: str(documents), NATIVE_ONLY_VARIABLE: "1"})
         assets = work / "assets"
         assets.mkdir()
-        for played in [*documents.glob(f"*{DOCUMENT_SUFFIX}"), *documents.glob(f"*{ROWS_SUFFIX}")]:
+        for played in [*documents.glob(DOCUMENTS_GLOB), *documents.glob(f"*{ROWS_SUFFIX}")]:
             shutil.copyfile(played, assets / played.name)
         player_sources = work / "androidx"
         export_player(arguments.androidx.expanduser(), player_sources)

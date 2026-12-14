@@ -13,11 +13,11 @@ android {
   compileSdk = 35
   defaultConfig {
     minSdk = 26
-    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" // lint-ok: R13 per module
   }
   sourceSets {
     getByName("main") {
-      java.srcDirs(
+      java.srcDirs( // lint-ok: R22 the source set's java property, not a package
         listOf("remote-core", "remote-player-core", "remote-player-view").map {
           androidxSources.resolve("compose/remote/$it/src/main/java")
         }
