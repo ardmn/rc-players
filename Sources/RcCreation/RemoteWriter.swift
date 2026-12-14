@@ -809,6 +809,7 @@ package final class RemoteWriter {
   /// gap.
   func writeSpacer(length: RemoteFloat?, minLength: Double) throws(RemoteEncodingError) {
     guard minLength.isFinite else { throw .nonFiniteValue }
+    guard minLength >= 0 else { throw .invalidSpacerMinLength(minLength) }
 
     let axisIsWidth = Self.stackAxisIsWidth(parents.last)
     // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.

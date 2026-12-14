@@ -218,7 +218,8 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   public init() { self.init(minLength: nil) }
 
   /// Flexible space, at least `minLength` points (SwiftUI's 8 when `nil`) along the stack; beside
-  /// other flexible views the players give it its weighted share, as AndroidX View does.
+  /// other flexible views the players give it its weighted share, as AndroidX View does. A
+  /// negative `minLength` makes `encode()` throw.
   public init(minLength: Double?) {
     length = nil
     self.minLength = minLength ?? RemoteLayoutMetrics.spacerMinLength

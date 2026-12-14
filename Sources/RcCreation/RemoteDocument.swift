@@ -21,6 +21,8 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   case invalidFlexWeight(Double)
   /// A scroll view's initial offset that is negative or not finite.
   case invalidScrollOffset(Double)
+  /// A spacer's minimum length that is negative: a `WidthIn` or `HeightIn` minimum cannot be.
+  case invalidSpacerMinLength(Double)
   /// A scroll view's page count that is not 1 or more, or more than a touch expression's stops.
   case invalidPageCount(Int)
   /// One ``RemoteScrollPosition`` given to two scroll views: a position belongs to one.

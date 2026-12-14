@@ -120,10 +120,21 @@ import Testing
     #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
   }
 
-  @Test func aNonFiniteMinimumIsRejected() {
-    let nonFiniteMinimum = RemoteHStack { RemoteSpacer(minLength: .nan) }
+  @Test(arguments: [Double.nan, .infinity, -.infinity])
+  func aNonFiniteMinimumIsRejected(minLength: Double) {
+    let nonFiniteMinimum = RemoteHStack { RemoteSpacer(minLength: minLength) }
 
     #expect(throws: RemoteEncodingError.nonFiniteValue) { try document(nonFiniteMinimum).encode() }
+  }
+
+  /// A `WidthIn` minimum cannot be negative, so a negative one is refused rather than taken as 0.
+  @Test func aNegativeMinimumIsRejected() {
+    let closestToZero = -Double.leastNonzeroMagnitude
+    let negativeMinimum = RemoteHStack { RemoteSpacer(minLength: closestToZero) }
+
+    #expect(throws: RemoteEncodingError.invalidSpacerMinLength(closestToZero)) {
+      try document(negativeMinimum).encode()
+    }
   }
 
   /// `container` as a document's only view.
