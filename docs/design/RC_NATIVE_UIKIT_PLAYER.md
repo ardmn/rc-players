@@ -135,7 +135,8 @@ compatible or strict policy; the player does not silently claim compatibility.
 | Session isolation | `NativeSession.swift` | Own the Swift runtime in an actor and serialize state updates |
 | Swift package product | `RcNativePlayerUIKit` in `Package.swift` | Ship the native source beside existing products |
 | Public UIKit API | `RemoteComposeNativePlayer.swift` | View/controller lifecycle, replacement, errors, diagnostics |
-| Component renderer | `NativeComponentViews.swift` | Build `UIView`s, aspect-fit the document, draw commands |
+| Component renderer | `NativeComponentViews.swift` | Build `UIView`s, aspect-fit the document |
+| Canvas renderer | `NativeCanvasView.swift` | Replay draw commands (macOS: `NativeMacCanvasView.swift`) |
 | SwiftUI adapter | `RemoteComposeNativePlayerRepresentable.swift` | Embed that same UIKit tree in SwiftUI |
 | Executable host | `samples/apple-player` | Toggle CMP/native against identical `.rc` bytes |
 

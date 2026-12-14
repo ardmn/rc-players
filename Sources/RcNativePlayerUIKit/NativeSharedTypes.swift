@@ -150,3 +150,7 @@ public final class RemoteComposeNativeInputAvailability: @unchecked Sendable {
     return body()
   }
 }
+
+extension Collection {
+  subscript(safe index: Index) -> Element? { indices.contains(index) ? self[index] : nil }
+}
