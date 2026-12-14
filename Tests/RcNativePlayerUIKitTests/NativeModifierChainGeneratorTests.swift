@@ -280,7 +280,8 @@ struct ChainGenerator {
   static let roundedClipChance = 40
   static let negativePaddingChance = 20
   static let asymmetricClipChance = 50
-  /// The first component id; ids step by `idStep`, leaving room for each content wrapper id.
+  /// Component ids are multiples of 3 from `firstID`; a content wrapper adds `contentIDOffset`
+  /// (1 mod 3) and a canvas's drawing wrapper 1 more (2 mod 3), so no wrapper takes a component id.
   static let firstID = 3
   static let idStep = 3
 
@@ -469,7 +470,7 @@ enum ChainCell: Sendable, Hashable, CustomTestStringConvertible {
   static let tallInset: Float = 8
   static let tallClipRadius: Float = 4
   static let tallRowColors: [ModifierChainDocument.Color] = [.green, .blue]
-  /// The largest texture side Core Animation and Metal draw (16,384); F1 lost what lies past it.
+  /// The largest texture side Core Animation and Metal draw (16,384): rows past it were lost.
   static let textureLimit = 16_384
   /// Rows the golden keeps above and below the texture limit: enough to show both sides of it.
   static let tallGoldenRowsAboveLimit = 128
