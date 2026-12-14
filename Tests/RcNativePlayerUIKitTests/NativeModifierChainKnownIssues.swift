@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A pre-existing difference from AndroidX, tracked separately: a failing cell is listed under each
@@ -226,18 +227,35 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   }
 }
 
-/// The most pixels each listed cell may differ from its golden on this platform, as
-/// `writeMeasuredCeilings` measured them: a listed cell that gets worse fails, one that improves
-/// passes. A regression bound, not an expected value; the expected pixels stay AndroidX's.
-enum ChainMismatchCeilings {
-  /// Ceilings by cell name, `-rtl` for a right-to-left check.
-  static func load() throws -> [String: Int] {
+/// What a listed cell gets wrong on this platform, as `writeMeasuredFingerprints` measured it: any
+/// repaint of the cell, better or worse, changes it and fails until the file is rewritten. A
+/// regression pin, not an expected value; the expected pixels stay AndroidX's.
+struct ChainMismatchFingerprint: Codable, Equatable, CustomStringConvertible {
+  let count: Int
+  /// SHA-256 of the mismatched positions as `x,y` lines, sorted by row then column.
+  let sha256: String
+
+  init(_ mismatches: [ChainPixelComparison.Mismatch]) {
+    // lint-ok: R15 one sort of a cell's mismatches, so the hash ignores the comparator's order
+    let positions = mismatches.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
+      .map { "\($0.x),\($0.y)\n" }.joined()
+    count = mismatches.count
+    sha256 = ChainPixelComparison.hex(SHA256.hash(data: Data(positions.utf8)))
+  }
+
+  var description: String { "\(count) pixels at \(sha256)" }
+
+  /// Fingerprints by cell name, `-rtl` for a right-to-left check, decoded once.
+  static let onThisPlatform = Result { try load() }
+
+  private static func load() throws -> [String: ChainMismatchFingerprint] {
     #if canImport(UIKit)
       let platform = "uikit"
     #else
       let platform = "appkit"
     #endif
-    let path = "\(ChainGoldenManifest.directory)/known-issue-ceilings-\(platform).json"
-    return try JSONDecoder().decode([String: Int].self, from: NativeTestFixtures.data(path))
+    let path = "\(ChainGoldenManifest.directory)/known-issue-fingerprints-\(platform).json"
+    return try JSONDecoder().decode(
+      [String: ChainMismatchFingerprint].self, from: NativeTestFixtures.data(path))
   }
 }

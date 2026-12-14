@@ -208,21 +208,24 @@ import Testing
         == 2)
   }
 
-  /// Compares `cell` with its golden. A cell with `knownIssues` must still differ, only in pixels
-  /// and in no more of them than its measured ceiling, so a fixed cause fails until it leaves the
-  /// list and a cell that gets worse fails at once.
+  /// Compares `cell` with its golden. A cell with `knownIssues` must still differ in exactly the
+  /// pixels its fingerprint pins, so any repaint of it, a fix or a regression, fails until the
+  /// fingerprints and lists are rewritten.
   private func expectMatchesGolden(
     _ cell: ChainCell, rightToLeft: Bool, knownIssues: [ChainKnownIssue]
   ) throws {
     let comparison = try Self.compareWithGolden(cell, rightToLeft: rightToLeft)
     guard !knownIssues.isEmpty else { return try Self.recordIfDiffers(comparison) }
 
-    let ceiling = try #require(
-      try ChainMismatchCeilings.load()[comparison.name],
-      "\(comparison.name) is a known issue with no measured ceiling: rerun the ceiling writer")
+    let pinned = try #require(
+      try ChainMismatchFingerprint.onThisPlatform.get()[comparison.name],
+      "\(comparison.name) is a known issue with no fingerprint: rerun writeMeasuredFingerprints")
     #expect(
-      comparison.mismatchCount <= ceiling,
-      "\(comparison.name) got worse: \(comparison.mismatchCount) pixels differ, ceiling \(ceiling)")
+      comparison.fingerprint == pinned,
+      """
+      \(comparison.name) was repainted: \(comparison.fingerprint) differ, pinned \(pinned); \
+      rerun writeMeasuredFingerprints and update the known issues
+      """)
     let causes = knownIssues.map(\.description).joined(separator: "; ")
     try withKnownIssue("\(comparison.name): \(causes), tracked separately") {
       try Self.recordIfDiffers(comparison)
@@ -234,44 +237,59 @@ import Testing
   /// The words a pixel mismatch report carries, which a known issue must match.
   private nonisolated static let differsFromAndroidX = "differs from AndroidX"
 
-  /// When set, `writeMeasuredCeilings` writes there each differing cell's mismatch count on this
-  /// platform (on a simulator, pass it as `TEST_RUNNER_RC_CHAIN_MEASURED_CEILINGS`).
-  nonisolated static let measuredCeilingsVariable = "RC_CHAIN_MEASURED_CEILINGS"
+  /// When set, `writeMeasuredFingerprints` writes there each differing cell's fingerprint on this
+  /// platform (on a simulator, pass it as `TEST_RUNNER_RC_CHAIN_MEASURED_FINGERPRINTS`).
+  nonisolated static let measuredFingerprintsVariable = "RC_CHAIN_MEASURED_FINGERPRINTS"
 
-  @Test(.enabled(if: ProcessInfo.processInfo.environment[measuredCeilingsVariable] != nil))
-  func writeMeasuredCeilings() throws {
-    let path = try #require(ProcessInfo.processInfo.environment[Self.measuredCeilingsVariable])
+  @Test(.enabled(if: ProcessInfo.processInfo.environment[measuredFingerprintsVariable] != nil))
+  func writeMeasuredFingerprints() throws {
+    let path = try #require(ProcessInfo.processInfo.environment[Self.measuredFingerprintsVariable])
     var directions = ChainCell.onThisPlatform.map { ($0, false) }
     #if canImport(UIKit)
       directions += (0..<ChainCell.centredSeedCount).map { (ChainCell.centred($0), true) }
     #endif
-    var counts: [String: Int] = [:]
+    var fingerprints: [String: ChainMismatchFingerprint] = [:]
     for (cell, rightToLeft) in directions {
       let comparison = try Self.compareWithGolden(cell, rightToLeft: rightToLeft)
-      if comparison.mismatchCount > 0 { counts[comparison.name] = comparison.mismatchCount }
+      if comparison.failure != nil { fingerprints[comparison.name] = comparison.fingerprint }
     }
 
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    try encoder.encode(counts).write(to: URL(fileURLWithPath: path))
+    try encoder.encode(fingerprints).write(to: URL(fileURLWithPath: path))
   }
 
-  /// Every listed cell has a ceiling and every ceiling belongs to a listed cell.
-  @Test func theCeilingsCoverExactlyTheListedCells() throws {
+  /// Every listed cell has a fingerprint and every fingerprint belongs to a listed cell.
+  @Test func theFingerprintsCoverExactlyTheListedCells() throws {
     var names = ChainCell.onThisPlatform.map(\.name)
     #if canImport(UIKit)
       names += (0..<ChainCell.centredSeedCount).map { ChainCell.centred($0).name + "-rtl" }
     #endif
     let listed = Set(names.filter { !ChainKnownIssue.of($0).isEmpty })
 
-    #expect(Set(try ChainMismatchCeilings.load().keys) == listed)
+    #expect(Set(try ChainMismatchFingerprint.onThisPlatform.get().keys) == listed)
+  }
+
+  /// The same number of mismatches one pixel to the right is another fingerprint; the order the
+  /// comparator reports them in is not.
+  @Test func aFingerprintPinsPositionsNotOnlyTheCount() {
+    let (red, white) = (ModifierChainDocument.Color.red.rgba, ModifierChainDocument.Color.white.rgba)
+    let mismatches = [(3, 4), (4, 4), (3, 5)].map { x, y in
+      ChainPixelComparison.Mismatch(x: x, y: y, expected: red, actual: white)
+    }
+    let movedRight = mismatches.map {
+      ChainPixelComparison.Mismatch(x: $0.x + 1, y: $0.y, expected: red, actual: white)
+    }
+
+    #expect(ChainMismatchFingerprint(mismatches) == ChainMismatchFingerprint(mismatches.reversed()))
+    #expect(ChainMismatchFingerprint(mismatches) != ChainMismatchFingerprint(movedRight))
   }
 
   /// A cell painted by this platform and compared with its golden.
   private struct GoldenComparison {
     /// The cell's name, `-rtl` when painted right to left.
     let name: String
-    let mismatchCount: Int
+    let fingerprint: ChainMismatchFingerprint
     /// The pixel report and the frame, when any pixel differs.
     let failure: (report: String, frame: CGImage)?
   }
@@ -283,7 +301,7 @@ import Testing
     let manifest = try ChainGoldenManifest.load()
     let entry = try #require(
       manifest.documents[cell.name], "no golden for \(cell.name): regenerate the goldens")
-    let hash = SHA256.hash(data: document.wireBytes).map { String(format: "%02x", $0) }.joined()
+    let hash = ChainPixelComparison.hex(SHA256.hash(data: document.wireBytes))
     try #require(
       entry.sha256 == hash,
       "the golden for \(cell.name) is stale (the generator changed): regenerate the goldens")
@@ -295,8 +313,9 @@ import Testing
     let result = try ChainPixelComparison.mismatches(
       expected: golden, actual: RGBAImage(frame), rowOffset: entry.rowOffset)
 
+    let fingerprint = ChainMismatchFingerprint(result.mismatches)
     guard !result.mismatches.isEmpty else {
-      return GoldenComparison(name: name, mismatchCount: 0, failure: nil)
+      return GoldenComparison(name: name, fingerprint: fingerprint, failure: nil)
     }
     let direction = rightToLeft ? " right to left" : ""
     let report = """
@@ -306,7 +325,7 @@ import Testing
       \(document.description)
       """
     return GoldenComparison(
-      name: name, mismatchCount: result.mismatches.count, failure: (report, frame))
+      name: name, fingerprint: fingerprint, failure: (report, frame))
   }
 
   private static func recordIfDiffers(_ comparison: GoldenComparison) throws {

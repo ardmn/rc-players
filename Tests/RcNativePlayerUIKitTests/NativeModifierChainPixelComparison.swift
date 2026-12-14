@@ -192,8 +192,9 @@ enum ChainPixelComparison {
       + "pairs: \(pairs); first: \(first)"
   }
 
-  static func hex(_ rgba: [UInt8]) -> String {
-    rgba.map { String(format: "%02x", $0) }.joined()
+  /// `bytes` as lowercase hexadecimal, two digits per byte.
+  static func hex(_ bytes: some Sequence<UInt8>) -> String {
+    bytes.map { String(format: "%02x", $0) }.joined()
   }
 }
 
