@@ -4,7 +4,7 @@ import Testing
 
 /// When a host refines bound geometry: one pass at a time while the measurements change, as
 /// AndroidX `CoreDocument.paint` refines each painted frame (CoreDocument.java:2445-2462
-/// @eea249910d72), going idle once a measurement repeats.
+/// @eea249910d72), and going idle once a measurement repeats, the player's own bound.
 @Suite struct NativeSwiftGeometryRefinementTests {
   private let boxID = 7
 

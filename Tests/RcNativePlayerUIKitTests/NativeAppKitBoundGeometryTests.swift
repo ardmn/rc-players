@@ -109,7 +109,7 @@
     private static let layoutsToStop = 12
 
     /// The layouts stop refining once the measurements repeat, and the width stays on one of the
-    /// cycle's widths (Amendment (4): a repeat stops refinement).
+    /// cycle's widths: a repeat stops refinement, the player's own bound (AndroidX has none).
     @Test(arguments: RepeatingGeometry.allCases)
     func layoutsStopRefiningGeometryThatRepeats(repeating: RepeatingGeometry) throws {
       let geometry = repeating.geometry
@@ -177,8 +177,8 @@
     private static let clickInterval: TimeInterval = 0.1
 
     /// A new frame starts the repeat check over: a capture whose clicks each resolve a new frame
-    /// keeps refining the three-pass cycle, because no frame gets the 5 passes Brent's detection
-    /// needs for period 3 (`renderFrame` lays each step's frame out twice).
+    /// keeps cycling. Premise: `renderFrame` lays a step out fewer than the 5 times Brent's
+    /// detection needs for period 3, so only a restart keeps the captures' widths apart.
     @Test func eachNewFrameStartsTheRepeatCheckOver() throws {
       let geometry = BoundGeometryDocument.Geometry.threePassCycle
       let captureCount = geometry.period
