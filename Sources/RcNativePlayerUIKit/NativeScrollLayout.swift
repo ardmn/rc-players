@@ -54,7 +54,7 @@ extension NativeLayoutEngine {
   private let deliver: (NativeScrollLayoutHandOff) -> Bool
   /// What `deliver` last took, so a settled layout is sent once.
   private var sentLayout: [Int: NativeSwiftScrollMeasurement] = [:]
-  private var sentComponentSizes: NativeMeasuredLayout?
+  private var sentMeasuredLayout: NativeMeasuredLayout?
   /// Whether the next layout handed over asks for a frame even if the view shows it.
   private var asksForAFrame = false
 
@@ -69,14 +69,14 @@ extension NativeLayoutEngine {
     sharesComponentSizes: Bool = false
   ) {
     let layout = measured.scrolls
-    let componentSizes = sharesComponentSizes ? measured : nil
-    if layout != sentLayout || componentSizes != sentComponentSizes,
+    let sharedLayout = sharesComponentSizes ? measured : nil
+    if layout != sentLayout || sharedLayout != sentMeasuredLayout,
       deliver(
         NativeScrollLayoutHandOff(
-          measurements: layout, isShown: isShown && !asksForAFrame, componentSizes: componentSizes))
+          measurements: layout, isShown: isShown && !asksForAFrame, measuredLayout: sharedLayout))
     {
       sentLayout = layout
-      sentComponentSizes = componentSizes
+      sentMeasuredLayout = sharedLayout
       asksForAFrame = false
     }
   }
@@ -86,7 +86,7 @@ extension NativeLayoutEngine {
   /// it may have been dropped too.
   func forget(askingForAFrame: Bool = false) {
     sentLayout = [:]
-    sentComponentSizes = nil
+    sentMeasuredLayout = nil
     asksForAFrame = askingForAFrame
   }
 }

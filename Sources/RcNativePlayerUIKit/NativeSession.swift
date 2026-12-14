@@ -372,7 +372,7 @@
       _ handOff: NativeScrollLayoutHandOff, at timeSeconds: TimeInterval
     ) throws -> Update {
       let unchanged = Update(accepted: false, frame: nil, events: [], timeSeconds: timeSeconds)
-      if let componentSizes = handOff.componentSizes { heldLayout = componentSizes }
+      if let measuredLayout = handOff.measuredLayout { heldLayout = measuredLayout }
       if handOff.isShown, handOff.measurements == heldScrollLayout { return unchanged }
       let loadedNewExtents = changingSession().publishScrollLayout(handOff.measurements)
       heldScrollLayout = handOff.measurements
@@ -441,17 +441,17 @@
     /// Whether the view shows a frame resolved from these extents; one it does not show (its
     /// refinement was refused, or the player asked again) gets a frame even if nothing changed.
     let isShown: Bool
-    /// A settled target for each size-bound component, included only when the frame needs
-    /// separate paint samples. Scroll extents flow through `measurements` as before.
-    let componentSizes: NativeMeasuredLayout?
+    /// The settled layout of the size-bound components, scrolls included, only when the frame
+    /// needs separate paint samples. Scroll extents load through `measurements`.
+    let measuredLayout: NativeMeasuredLayout?
 
     init(
       measurements: [Int: NativeSwiftScrollMeasurement], isShown: Bool,
-      componentSizes: NativeMeasuredLayout? = nil
+      measuredLayout: NativeMeasuredLayout? = nil
     ) {
       self.measurements = measurements
       self.isShown = isShown
-      self.componentSizes = componentSizes
+      self.measuredLayout = measuredLayout
     }
 
     /// This layout and a later one as one: the later layout's measurements, which replace this
@@ -459,7 +459,7 @@
     func followed(by later: NativeScrollLayoutHandOff) -> NativeScrollLayoutHandOff {
       NativeScrollLayoutHandOff(
         measurements: later.measurements, isShown: isShown && later.isShown,
-        componentSizes: later.componentSizes ?? componentSizes)
+        measuredLayout: later.measuredLayout ?? measuredLayout)
     }
   }
 
