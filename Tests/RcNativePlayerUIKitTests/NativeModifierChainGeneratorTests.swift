@@ -145,11 +145,8 @@ struct ChainDocument {
   static let firstComponentValueID = 900
 
   /// A `width`×`height` document whose root box, of that size with a white background, places
-  /// `children` at `horizontal` and `vertical`, after the float `expressions` its modifiers read.
-  init(
-    width: Int, height: Int, horizontal: Int, vertical: Int, children: [ChainNode],
-    expressions: [(id: Int, words: [NativeTestDocuments.FloatWord])] = []
-  ) {
+  /// `children` at `horizontal` and `vertical`.
+  init(width: Int, height: Int, horizontal: Int, vertical: Int, children: [ChainNode]) {
     let root = ChainNode.box(
       componentID: Self.rootBoxID,
       modifiers: [.width(Float(width)), .height(Float(height)), .background(.white)],
@@ -163,10 +160,6 @@ struct ChainDocument {
     }
     if root.contains(where: { if case .text = $0 { true } else { false } }) {
       wire.u8(NativeSwiftWireOpcode.dataText).int(ChainNode.textID).utf8(ChainNode.text)
-    }
-    for expression in expressions {
-      wire.u8(NativeSwiftWireOpcode.animatedFloat).int(expression.id).int(expression.words.count)
-      for expressionWord in expression.words { wire.int(expressionWord.bits) }
     }
     wire.beginRoot()
     var nextValueID = Self.firstComponentValueID
@@ -586,11 +579,9 @@ enum ChainCell: Sendable, Hashable, CustomTestStringConvertible {
     }
   }
 
-  /// A nested-clip cell's document with the box's clip `outerClip`, whose radius may read one of
-  /// `expressions`.
-  static func nestedClipDocument(
-    outerClip: [ModifierChainDocument.Modifier], inner: ChainInnerClip,
-    expressions: [(id: Int, words: [NativeTestDocuments.FloatWord])] = []
+  /// A nested-clip cell's document with the box's clip `outerClip`.
+  private static func nestedClipDocument(
+    outerClip: [ModifierChainDocument.Modifier], inner: ChainInnerClip
   ) -> ChainDocument {
     let geometry = Self.nestedClipGeometry
     let contentHeight = geometry.height - 2 * geometry.padding
@@ -607,17 +598,14 @@ enum ChainCell: Sendable, Hashable, CustomTestStringConvertible {
       .box(
         componentID: ChainGenerator.firstID,
         modifiers: [.width(geometry.width), .height(geometry.height), .padding(geometry.padding)]
-          + outerClip, children: [content]),
-      expressions: expressions)
+          + outerClip, children: [content]))
   }
 
-  private static func singleComponentDocument(
-    _ component: ChainNode, expressions: [(id: Int, words: [NativeTestDocuments.FloatWord])] = []
-  ) -> ChainDocument {
+  private static func singleComponentDocument(_ component: ChainNode) -> ChainDocument {
     ChainDocument(
       width: singleComponentDocumentSide, height: singleComponentDocumentSide,
       horizontal: NativeSwiftPositioning.start, vertical: NativeSwiftPositioning.top,
-      children: [component], expressions: expressions)
+      children: [component])
   }
 
   /// The document rows the golden holds, from its first row.
@@ -902,7 +890,6 @@ extension ModifierChainDocument.Modifier {
     case .asymmetricClip(let topLeft, let topRight, let bottomLeft, let bottomRight):
       "roundedClip(\([topLeft, topRight, bottomLeft, bottomRight].map(number).joined(separator: ", ")))"
     case .clipRect: "clipRect"
-    default: "\(self)"
     }
   }
 }
