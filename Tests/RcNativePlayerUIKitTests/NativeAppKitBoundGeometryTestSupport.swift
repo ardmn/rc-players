@@ -36,8 +36,6 @@
     private static let widthID = 40
     private static let measuredWidthID = 41
     private static let scrollFloatIDs = [50, 51, 52]
-    /// AndroidX `AnimatedFloatExpression.OFFSET`: operator words are NaNs with this payload base.
-    private static let floatOperatorBase = 0x0031_0000
 
     enum Geometry: Equatable {
       /// width = alternationTotal − m.
@@ -111,12 +109,12 @@
 
     /// The RPN word of the float operator `operation`.
     private static func math(_ operation: Int) -> Int {
-      NativeTestWire.reference(floatOperatorBase + operation)
+      NativeTestDocuments.FloatWord.raw(NativeSwiftFloatExpression.operatorWord(operation)).bits
     }
 
     /// The RPN word of the number `number`.
     private static func literal(_ number: Float) -> Int {
-      Int(Int32(bitPattern: number.bitPattern))
+      NativeTestDocuments.FloatWord.literal(number).bits
     }
 
     /// The width expression in AndroidX's RPN words.

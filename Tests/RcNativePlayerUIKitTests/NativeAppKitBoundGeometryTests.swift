@@ -142,7 +142,8 @@
       let widths = try host.boxWidths(afterLayouts: layoutsPastTheLimit)
 
       #expect(host.errors.count == 1)
-      #expect(host.errors.first?.contains("the magnitude limit is 300") == true)
+      #expect(
+        host.errors.first?.contains("the magnitude limit is \(Self.magnitudeLimit)") == true)
       let lastGoodWidth = try #require(widths.last)
       #expect(lastGoodWidth <= CGFloat(Self.magnitudeLimit))
       #expect(widths.suffix(Self.layoutsToStop).allSatisfy { $0 == lastGoodWidth })
