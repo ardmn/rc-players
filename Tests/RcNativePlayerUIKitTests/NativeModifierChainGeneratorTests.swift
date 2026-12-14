@@ -258,7 +258,8 @@ import Testing
   private nonisolated static let differsFromAndroidX = "differs from AndroidX"
 
   /// When set, `writeMeasuredFingerprints` writes there each differing cell's fingerprint on this
-  /// platform (on a simulator, pass it as `TEST_RUNNER_RC_CHAIN_MEASURED_FINGERPRINTS`).
+  /// platform, and its frame to `failedFramesVariable`, listed or not (on a simulator, pass it as
+  /// `TEST_RUNNER_RC_CHAIN_MEASURED_FINGERPRINTS`).
   nonisolated static let measuredFingerprintsVariable = "RC_CHAIN_MEASURED_FINGERPRINTS"
 
   @Test(.enabled(if: ProcessInfo.processInfo.environment[measuredFingerprintsVariable] != nil))
@@ -271,7 +272,9 @@ import Testing
     var fingerprints: [String: ChainMismatchFingerprint] = [:]
     for (cell, rightToLeft) in directions {
       let comparison = try Self.compareWithGolden(cell, rightToLeft: rightToLeft)
-      if comparison.failure != nil { fingerprints[comparison.name] = comparison.fingerprint }
+      guard let failure = comparison.failure else { continue }
+      fingerprints[comparison.name] = comparison.fingerprint
+      try Self.writeFailure(failure.frame, report: failure.report, name: comparison.name)
     }
 
     let encoder = JSONEncoder()
