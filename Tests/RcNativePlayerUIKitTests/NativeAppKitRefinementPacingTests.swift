@@ -166,6 +166,25 @@
       #expect(width == Double(BoundGeometryDocument.limit))
     }
 
+    /// The capture at an exact pixel size (`rc-swift-render`) follows the same frame-work rule.
+    @Test func aCaptureAtAPixelSizeStopsAtTheFrameWorkLimit() throws {
+      let geometry = BoundGeometryDocument.Geometry.settles(inPasses: 5)
+      let limits = try BoundGeometryDocument.limits(
+        payingFor: Self.passesTheFrameWorkPays, passesOf: geometry)
+      let size = BoundGeometryDocument.documentSize
+
+      let png = try NativeAppKitWindowController.renderPNG(
+        data: BoundGeometryDocument.data(geometry), pixelWidth: size.width,
+        pixelHeight: size.height, density: 1, executionLimits: limits)
+
+      let image = try #require(NSBitmapImageRep(data: png))
+      let boxRow = Int(BoundGeometryDocument.boxHeight / 2)
+      let paintedPixels = try (0..<image.pixelsWide).filter { x in
+        try #require(image.colorAt(x: x, y: boxRow)).alphaComponent > 0.5
+      }
+      #expect(Double(paintedPixels.count) == geometry.width(afterPasses: Self.passesTheFrameWorkPays))
+    }
+
     /// The box's width in a capture of `geometry`.
     private static func capturedBoxWidth(
       _ geometry: BoundGeometryDocument.Geometry,
@@ -510,8 +529,10 @@
     /// Passes in a `threePassCycle` before its width repeats.
     static let threePassPeriod = 3
 
-    private static let documentSize = (width: 200, height: 60)
-    private static let boxHeight: Float = 20
+    static let documentSize = (width: 200, height: 60)
+    static let boxHeight: Float = 20
+    /// Opaque red, in RGBA.
+    private static let boxColor: [Float] = [1, 0, 0, 1]
     private static let rowID = 30
     private static let rowContentID = 31
     private static let widthID = 40
@@ -603,6 +624,10 @@
         .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
         .int(NativeTestWire.reference(widthID))
         .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
+      // An opaque background, so a capture's pixels show the box's width.
+      wire.u8(Op.modifierBackground).int(0).int(0).int(0).int(0)
+      for channel in boxColor { wire.float(channel) }
+      wire.int(0)
       // Closes the box, the row's content, the row and the root.
       wire.end(4)
       return wire.data

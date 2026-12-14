@@ -422,7 +422,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   /// AppKit points are this player's dp, and is then drawn into a `pixelWidth` × `pixelHeight`
   /// bitmap. The bitmap's size is stated rather than inherited from a screen, so the output does
   /// not depend on the backing scale of whichever display the process happens to see — a headless
-  /// runner and a Retina laptop produce the same pixels.
+  /// runner and a Retina laptop produce the same pixels. Bound geometry is refined as in every
+  /// capture: all passes within the frame-work limit, with no time limit.
   ///
   /// - Parameter namedValues: host-set values, applied before the first snapshot. A name the
   ///   document does not declare, or declares with another type, is ignored: a seed the document
@@ -482,7 +483,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let player = try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: timeSeconds, wallClock: wallClock, session: session,
       compatibility: .compatible, executionLimits: executionLimits, report: report,
-      fonts: fonts,
+      fonts: fonts, frameDriver: NativeMacFrameDriver(displayFrames: NativeMacCaptureFrames()),
       onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
     let points = NSSize(
       width: CGFloat(pixelWidth) / scale, height: CGFloat(pixelHeight) / scale)
