@@ -31,6 +31,7 @@ import androidx.compose.remote.core.events.EventRouter;
 import androidx.compose.remote.core.operations.FloatExpression;
 import androidx.compose.remote.core.operations.Theme;
 import androidx.compose.remote.core.operations.layout.Component;
+import androidx.compose.remote.core.operations.matrix.MatrixExpression;
 import androidx.compose.remote.core.operations.paint.PaintBundle;
 import androidx.compose.remote.core.operations.paint.PaintChangeAdapter;
 
@@ -64,7 +65,13 @@ public class CanvasGoldenProbe {
     static class AndroidLikeContext extends HeadlessRemoteContext {
         final HashMap<String, List<Integer>> varNames = new HashMap<>();
 
-        @Override public void loadFloat(int id, float value) { mRemoteComposeState.updateFloat(id, value); }
+        /** MatrixExpression.apply stamps its id with System.nanoTime() * 1E9f (MatrixExpression.java:212),
+         * a float that changes only when wall time crosses its ulp (~70 ms at a week's uptime); the
+         * probe stamps with the frame's time instead, so the goldens don't depend on timing. */
+        @Override public void loadFloat(int id, float value) {
+            float loaded = getObject(id) instanceof MatrixExpression ? getClock().nanoTime() : value;
+            mRemoteComposeState.updateFloat(id, loaded);
+        }
         @Override public void overrideFloat(int id, float value) { mRemoteComposeState.overrideFloat(id, value); }
         @Override public float getFloat(int id) { return (float) mRemoteComposeState.getFloat(id); }
         @Override public void loadAnimatedFloat(int id, FloatExpression f) { mRemoteComposeState.cacheData(id, f); }
@@ -232,10 +239,11 @@ public class CanvasGoldenProbe {
 
     /** RemoteComposeView.setDocument, then onDraw once per frame. */
     static void play(byte[] bytes, HashMap<Integer, List<String>> events, StringBuilder paints) {
-        CoreDocument doc = new CoreDocument();
+        FrameClock clock = new FrameClock();
+        // CoreDocument() takes RemoteClock.SYSTEM for its time variables (CoreDocument.java:272).
+        CoreDocument doc = new CoreDocument(clock);
         doc.initFromBuffer(RemoteComposeBuffer.fromInputStream(new ByteArrayInputStream(bytes)));
         AndroidLikeContext ctx = new AndroidLikeContext();
-        FrameClock clock = new FrameClock();
         ctx.setClock(clock);
         doc.initializeContext(ctx, null);
         ctx.setAnimationEnabled(true);
