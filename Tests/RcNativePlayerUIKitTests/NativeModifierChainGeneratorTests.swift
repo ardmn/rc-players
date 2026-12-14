@@ -170,9 +170,7 @@ import Testing
   /// every border pixel.
   @Test func theComparatorFailsARemovedOnePixelBorder() throws {
     let (side, borderInset) = (9, 2)
-    let white = ModifierChainDocument.Color.white.rgba
-    let page = RGBAImage(
-      width: side, height: side, bytes: Array(repeating: white, count: side * side).flatMap { $0 })
+    let page = Self.whitePage(side: side)
     var bordered = page
     let ring = borderInset...(side - 1 - borderInset)
     let ringEdges = [ring.lowerBound, ring.upperBound]
@@ -185,6 +183,28 @@ import Testing
     let result = try ChainPixelComparison.mismatches(expected: bordered, actual: page)
 
     #expect(result.mismatches.count == borderPixels.count)
+  }
+
+  /// A crisp line painted a pixel wider, a pixel narrower or a pixel to the side fails along its
+  /// whole length: crisp edge pixels are compared exactly.
+  @Test(arguments: [
+    (golden: 4..<5, frame: 4..<6), (golden: 4..<6, frame: 4..<5), (golden: 4..<5, frame: 5..<6),
+  ])
+  func theComparatorFailsALineOnePixelOff(golden: Range<Int>, frame: Range<Int>) throws {
+    let side = 9
+
+    let result = try ChainPixelComparison.mismatches(
+      expected: Self.whitePage(side: side, blueColumns: golden),
+      actual: Self.whitePage(side: side, blueColumns: frame))
+
+    #expect(result.mismatches.count >= side)
+  }
+
+  /// A `side`×`side` white image, blue in `blueColumns`.
+  private static func whitePage(side: Int, blueColumns: Range<Int> = 0..<0) -> RGBAImage {
+    let (white, blue) = (ModifierChainDocument.Color.white.rgba, ModifierChainDocument.Color.blue.rgba)
+    let row = (0..<side).flatMap { blueColumns.contains($0) ? blue : white }
+    return RGBAImage(width: side, height: side, bytes: Array((0..<side).map { _ in row }.joined()))
   }
 
   /// One differing pixel inside a flat area is the antialiasing disagreement the comparator
