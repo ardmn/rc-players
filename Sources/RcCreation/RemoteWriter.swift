@@ -966,17 +966,17 @@ package final class RemoteWriter {
     let visibilities = modifiers.map(RemoteComponentVisibility.visibility(of:))
     var unwrittenVisibility = RemoteComponentVisibility.combining(visibilities.compactMap { $0 })
     var semantics = Semantics()
-    for (modifier, visibility) in zip(modifiers, visibilities) {
+    for (modifier, modifierVisibility) in zip(modifiers, visibilities) {
       if semantics.absorb(modifier) { continue }
       if case .tap = modifier { semantics.isClickable = true }
-      guard visibility != nil else {
+      guard modifierVisibility != nil else {
         try write(modifier)
         continue
       }
-      if let visibility = unwrittenVisibility {
+      if let combined = unwrittenVisibility {
         emit(
           .componentVisibilityOperation(
-            ComponentVisibilityOperation(visibilityId: try intID(visibility.node))))
+            ComponentVisibilityOperation(visibilityId: try intID(combined.node))))
       }
       unwrittenVisibility = nil
     }
@@ -1105,8 +1105,7 @@ package final class RemoteWriter {
     case .zIndex(let value):
       emit(.zIndexModifierOperation(ZIndexModifierOperation(value: try Self.finite(Float(value)))))
     case .visibility, .visibilityVariable, .visibleIf:
-      // writeModifiers writes a view's visibility modifiers as one operation.
-      break
+      preconditionFailure("visibility modifiers merge into one ComponentVisibility")
     case .tap(let actions):
       // Resolve every id first: a declaration never lands inside the click container, but the
       // ids it needs must exist before the actions are emitted.
