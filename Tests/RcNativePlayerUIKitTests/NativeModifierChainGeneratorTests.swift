@@ -230,24 +230,35 @@ import Testing
     #expect(try ChainPixelComparison.mismatches(expected: golden, actual: twoPixels).count == 2)
   }
 
-  /// Compares `cell` with its golden. A cell with `knownIssues` must still differ in exactly the
-  /// pixels its fingerprint pins, so any repaint of it, a fix or a regression, fails until the
-  /// fingerprints and lists are rewritten.
+  /// Compares `cell` with its golden. On the OS that measured the fingerprints, a cell with
+  /// `knownIssues` must still differ in exactly the pixels its fingerprint pins, so any repaint of
+  /// it, a fix or a regression, fails until the fingerprints and lists are rewritten; on another OS
+  /// its mismatch count may not grow.
   private func expectMatchesGolden(
     _ cell: ChainCell, rightToLeft: Bool, knownIssues: [ChainKnownIssue]
   ) throws {
     let comparison = try Self.compareWithGolden(cell, rightToLeft: rightToLeft)
     guard !knownIssues.isEmpty else { return try Self.recordIfDiffers(comparison) }
 
+    let measured = try ChainMeasuredFingerprints.onThisPlatform.get()
     let pinned = try #require(
-      try ChainMismatchFingerprint.onThisPlatform.get()[comparison.name],
+      measured.cells[comparison.name],
       "\(comparison.name) is a known issue with no fingerprint: rerun writeMeasuredFingerprints")
-    #expect(
-      comparison.fingerprint == pinned,
-      """
-      \(comparison.name) was repainted: \(comparison.fingerprint) differ, pinned \(pinned); \
-      rerun writeMeasuredFingerprints and update the known issues
-      """)
+    if measured.areExactHere {
+      #expect(
+        comparison.fingerprint == pinned,
+        """
+        \(comparison.name) was repainted: \(comparison.fingerprint) differ, pinned \(pinned); \
+        rerun writeMeasuredFingerprints and update the known issues
+        """)
+    } else {
+      #expect(
+        comparison.fingerprint.count <= pinned.count,
+        """
+        \(comparison.name) differs in more pixels than measured on \(measured.measuredOn): \
+        \(comparison.fingerprint.count), pinned \(pinned.count)
+        """)
+    }
     let causes = knownIssues.map(\.description).joined(separator: "; ")
     try withKnownIssue("\(comparison.name): \(causes), tracked separately") {
       try Self.recordIfDiffers(comparison)
@@ -271,17 +282,19 @@ import Testing
     #if canImport(UIKit)
       directions += (0..<ChainCell.centredSeedCount).map { (ChainCell.centred($0), true) }
     #endif
-    var fingerprints: [String: ChainMismatchFingerprint] = [:]
+    var cells: [String: ChainMismatchFingerprint] = [:]
     for (cell, rightToLeft) in directions {
       let comparison = try Self.compareWithGolden(cell, rightToLeft: rightToLeft)
       guard let failure = comparison.failure else { continue }
-      fingerprints[comparison.name] = comparison.fingerprint
+      cells[comparison.name] = comparison.fingerprint
       try Self.writeFailure(failure.frame, report: failure.report, name: comparison.name)
     }
 
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    try encoder.encode(fingerprints).write(to: URL(fileURLWithPath: path))
+    let measured = ChainMeasuredFingerprints(
+      measuredOn: ChainMeasuredFingerprints.thisOS, cells: cells)
+    try encoder.encode(measured).write(to: URL(fileURLWithPath: path))
   }
 
   /// Every listed cell has a fingerprint and every fingerprint belongs to a listed cell.
@@ -292,7 +305,22 @@ import Testing
     #endif
     let listed = Set(names.filter { !ChainKnownIssue.of($0).isEmpty })
 
-    #expect(Set(try ChainMismatchFingerprint.onThisPlatform.get().keys) == listed)
+    #expect(Set(try ChainMeasuredFingerprints.onThisPlatform.get().cells.keys) == listed)
+  }
+
+  /// Says in the test output when listed cells are held only to their mismatch count, because the
+  /// fingerprints were measured on another OS.
+  @Test func theFingerprintsNameTheOSTheyWereMeasuredOn() throws {
+    let measured = try ChainMeasuredFingerprints.onThisPlatform.get()
+
+    #expect(!measured.measuredOn.isEmpty)
+    if !measured.areExactHere {
+      print(
+        """
+        Chain fingerprints were measured on \(measured.measuredOn), this is \
+        \(ChainMeasuredFingerprints.thisOS): a listed cell only may not differ in more pixels.
+        """)
+    }
   }
 
   /// The same number of mismatches one pixel to the right, or painted another wrong colour, is
