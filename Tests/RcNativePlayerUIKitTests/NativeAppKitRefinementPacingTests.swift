@@ -176,7 +176,8 @@
       width: CGFloat(BoundGeometryDocument.documentSize.width) + widthAddedByTheResize,
       height: CGFloat(BoundGeometryDocument.documentSize.height))
     /// The replay's two click times, in order, both before the capture's instant.
-    private static let clickTimes: (first: TimeInterval, second: TimeInterval) = (0.25, 0.5)
+    private static let firstClickTime: TimeInterval = 0.25
+    private static let secondClickTime: TimeInterval = 0.5
     private static let captureTime: TimeInterval = 1
 
     /// Two clicks below the box, which nothing handles, at two viewports: the first lays the
@@ -186,11 +187,11 @@
       let belowTheBox = BoundGeometryDocument.boxHeight * 2
       return [
         [
-          "kind": "click", "y": belowTheBox, "at": clickTimes.first, "width": size.width,
+          "kind": "click", "y": belowTheBox, "at": firstClickTime, "width": size.width,
           "height": size.height,
         ],
         [
-          "kind": "click", "y": belowTheBox, "at": clickTimes.second,
+          "kind": "click", "y": belowTheBox, "at": secondClickTime,
           "width": resizedViewport.width,
           "height": resizedViewport.height,
         ],
