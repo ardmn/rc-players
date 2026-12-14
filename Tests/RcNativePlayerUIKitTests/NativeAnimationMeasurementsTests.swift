@@ -28,7 +28,6 @@ import Testing
       Self.unboundScrollID, owner: Self.unboundScrollID, target: Self.laidOutSize, current: nil,
       scroll: Self.scroll)
 
-    #expect(measurements.targets.isEmpty)
     #expect(measurements.targets == NativeMeasuredLayout())
   }
 
