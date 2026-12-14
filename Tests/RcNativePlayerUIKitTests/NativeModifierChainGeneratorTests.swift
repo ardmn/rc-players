@@ -206,15 +206,24 @@ import Testing
         == 2)
   }
 
-  /// Compares `cell` with its golden; a cell with `knownIssues` must still differ, and only in
-  /// pixels, so a fixed cause fails until it leaves the list.
+  /// Compares `cell` with its golden. A cell with `knownIssues` must still differ, only in pixels
+  /// and in no more of them than its measured ceiling, so a fixed cause fails until it leaves the
+  /// list and a cell that gets worse fails at once.
   private func expectMatchesGolden(
     _ cell: ChainCell, rightToLeft: Bool, knownIssues: [ChainKnownIssue]
   ) throws {
-    guard !knownIssues.isEmpty else { return try expectPixelsMatchGolden(cell, rightToLeft) }
+    let comparison = try Self.compareWithGolden(cell, rightToLeft: rightToLeft)
+    guard !knownIssues.isEmpty else { return try Self.recordIfDiffers(comparison) }
+
+    let ceiling = try #require(
+      try ChainMismatchCeilings.load()[comparison.name],
+      "\(comparison.name) is a known issue with no measured ceiling: rerun the ceiling writer")
+    #expect(
+      comparison.mismatchCount <= ceiling,
+      "\(comparison.name) got worse: \(comparison.mismatchCount) pixels differ, ceiling \(ceiling)")
     let causes = knownIssues.map(\.description).joined(separator: "; ")
-    try withKnownIssue("\(cell.name): \(causes), tracked separately") {
-      try expectPixelsMatchGolden(cell, rightToLeft)
+    try withKnownIssue("\(comparison.name): \(causes), tracked separately") {
+      try Self.recordIfDiffers(comparison)
     } matching: { issue in
       issue.comments.contains { $0.rawValue.contains(Self.differsFromAndroidX) }
     }
@@ -223,7 +232,51 @@ import Testing
   /// The words a pixel mismatch report carries, which a known issue must match.
   private nonisolated static let differsFromAndroidX = "differs from AndroidX"
 
-  private func expectPixelsMatchGolden(_ cell: ChainCell, _ rightToLeft: Bool) throws {
+  /// When set, `writeMeasuredCeilings` writes there each differing cell's mismatch count on this
+  /// platform (on a simulator, pass it as `TEST_RUNNER_RC_CHAIN_MEASURED_CEILINGS`).
+  nonisolated static let measuredCeilingsVariable = "RC_CHAIN_MEASURED_CEILINGS"
+
+  @Test(.enabled(if: ProcessInfo.processInfo.environment[measuredCeilingsVariable] != nil))
+  func writeMeasuredCeilings() throws {
+    let path = try #require(ProcessInfo.processInfo.environment[Self.measuredCeilingsVariable])
+    var directions = ChainCell.onThisPlatform.map { ($0, false) }
+    #if canImport(UIKit)
+      directions += (0..<ChainCell.centredSeedCount).map { (ChainCell.centred($0), true) }
+    #endif
+    var counts: [String: Int] = [:]
+    for (cell, rightToLeft) in directions {
+      let comparison = try Self.compareWithGolden(cell, rightToLeft: rightToLeft)
+      if comparison.mismatchCount > 0 { counts[comparison.name] = comparison.mismatchCount }
+    }
+
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    try encoder.encode(counts).write(to: URL(fileURLWithPath: path))
+  }
+
+  /// Every listed cell has a ceiling and every ceiling belongs to a listed cell.
+  @Test func theCeilingsCoverExactlyTheListedCells() throws {
+    var names = ChainCell.onThisPlatform.map(\.name)
+    #if canImport(UIKit)
+      names += (0..<ChainCell.centredSeedCount).map { ChainCell.centred($0).name + "-rtl" }
+    #endif
+    let listed = Set(names.filter { !ChainKnownIssue.of($0).isEmpty })
+
+    #expect(Set(try ChainMismatchCeilings.load().keys) == listed)
+  }
+
+  /// A cell painted by this platform and compared with its golden.
+  private struct GoldenComparison {
+    /// The cell's name, `-rtl` when painted right to left.
+    let name: String
+    let mismatchCount: Int
+    /// The pixel report and the frame, when any pixel differs.
+    let failure: (report: String, frame: CGImage)?
+  }
+
+  private static func compareWithGolden(_ cell: ChainCell, rightToLeft: Bool) throws
+    -> GoldenComparison
+  {
     let document = cell.document
     let manifest = try ChainGoldenManifest.load()
     let entry = try #require(
@@ -235,22 +288,29 @@ import Testing
     try #require(entry.error == nil, "AndroidX refused \(cell.name): \(entry.error ?? "")")
     let golden = try ChainGoldenManifest.golden(cell.name)
     let frame = try Self.frame(document, rightToLeft: rightToLeft)
-    let actual = try RGBAImage(frame)
+    let name = cell.name + (rightToLeft ? "-rtl" : "")
 
     let result = try ChainPixelComparison.mismatches(
-      expected: golden, actual: actual, rowOffset: entry.rowOffset)
+      expected: golden, actual: RGBAImage(frame), rowOffset: entry.rowOffset)
 
-    if !result.mismatches.isEmpty {
-      let direction = rightToLeft ? " right to left" : ""
-      let report = """
-        \(cell.name)\(direction) \(Self.differsFromAndroidX) \(manifest.androidxRevision): \
-        \(ChainPixelComparison.summary(result.mismatches, compared: result.compared))
-        document \(document.width)×\(document.height):
-        \(document.description)
-        """
-      Issue.record(Comment(rawValue: report))
-      try Self.writeFailure(frame, report: report, name: cell.name + (rightToLeft ? "-rtl" : ""))
+    guard !result.mismatches.isEmpty else {
+      return GoldenComparison(name: name, mismatchCount: 0, failure: nil)
     }
+    let direction = rightToLeft ? " right to left" : ""
+    let report = """
+      \(cell.name)\(direction) \(Self.differsFromAndroidX) \(manifest.androidxRevision): \
+      \(ChainPixelComparison.summary(result.mismatches, compared: result.compared))
+      document \(document.width)×\(document.height):
+      \(document.description)
+      """
+    return GoldenComparison(
+      name: name, mismatchCount: result.mismatches.count, failure: (report, frame))
+  }
+
+  private static func recordIfDiffers(_ comparison: GoldenComparison) throws {
+    guard let failure = comparison.failure else { return }
+    Issue.record(Comment(rawValue: failure.report))
+    try writeFailure(failure.frame, report: failure.report, name: comparison.name)
   }
 
   private static func writeFailure(_ frame: CGImage, report: String, name: String) throws {

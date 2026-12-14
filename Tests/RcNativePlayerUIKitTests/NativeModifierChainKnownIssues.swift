@@ -1,3 +1,5 @@
+import Foundation
+
 /// A pre-existing difference from AndroidX, tracked separately, that some generator cells still
 /// show. A failing cell is listed under each cause its document has (a border, a canvas that
 /// reads its own size, padding past a size); a failing cell with none of them is not yet in chain
@@ -187,5 +189,21 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
       ChainCell.all.filter {
         if case .paddedCanvas = $0 { true } else { false }
       }.map(\.name))
+  }
+}
+
+/// The most pixels each listed cell may differ from its golden on this platform, as
+/// `writeMeasuredCeilings` measured them: a listed cell that gets worse fails, one that improves
+/// passes. A regression bound, not an expected value; the expected pixels stay AndroidX's.
+enum ChainMismatchCeilings {
+  /// Ceilings by cell name, `-rtl` for a right-to-left check.
+  static func load() throws -> [String: Int] {
+    #if canImport(UIKit)
+      let platform = "uikit"
+    #else
+      let platform = "appkit"
+    #endif
+    let path = "\(ChainGoldenManifest.directory)/known-issue-ceilings-\(platform).json"
+    return try JSONDecoder().decode([String: Int].self, from: NativeTestFixtures.data(path))
   }
 }
