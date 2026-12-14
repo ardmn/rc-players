@@ -354,8 +354,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return loadMeasuredScrollExtents()
   }
 
-  /// Loads `liveState.measuredScrollExtents` into the live state; returns whether a value changed. A walk
-  /// reads them, so a value probe resolves again instead of reading a resolution from before.
+  /// Loads the measured scroll-extent set into the walk's variables; returns whether a value
+  /// changed. A walk reads them, so a value probe resolves again instead of reading a resolution
+  /// from before.
   @discardableResult
   private func loadMeasuredScrollExtents() -> Bool {
     let layoutWrites = scrollExtentWrites { liveState.measuredScrollExtents[$0] }
