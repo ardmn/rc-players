@@ -183,6 +183,25 @@ import Testing
     #expect(try visibilityOfTheOnlyView(in: try open(document)) == expected)
   }
 
+  /// AndroidX plays a value that is no visibility as gone
+  /// (`ComponentVisibilityOperation.java:140-141` at eea249910d72), stacked or not.
+  @Test func anUnknownVisibilityPlaysAsGoneWhenStacked() throws {
+    let valueThatIsNoVisibility = -1
+    let inner = RemoteVariable("inner", default: RemoteVisibility.visible)
+    let outer = RemoteVariable("outer", default: RemoteVisibility.visible)
+    let session = try open(
+      RemoteDocument(width: 100, height: 100) {
+        RemoteZStack {
+          RemoteColor.green.frame(width: 10, height: 10).visibility(inner).visibility(outer)
+        }
+      })
+
+    #expect(session.setInteger(valueThatIsNoVisibility, for: inner.name))
+    #expect(session.setInteger(valueThatIsNoVisibility, for: outer.name))
+
+    #expect(try visibilityOfTheOnlyView(in: session) == NativeSwiftVisibility.gone)
+  }
+
   /// A component has one visibility (AndroidX `ComponentVisibilityOperation.java:131-145` at
   /// eea249910d72), so a view writes one visibility operation however many modifiers set it.
   @Test func aViewWritesOneVisibilityOperation() throws {

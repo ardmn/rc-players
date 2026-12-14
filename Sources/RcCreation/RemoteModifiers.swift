@@ -399,8 +399,7 @@ extension RemoteView {
 
   /// Shows, hides or removes the view as the host writes `variable`.
   ///
-  /// With other visibility modifiers on the view, it is gone while any removes it, else hidden
-  /// while any hides it.
+  /// Combines with the view's other visibility modifiers as `visibility(_:)` with a value does.
   public func visibility(_ variable: RemoteVariable<RemoteVisibility>) -> RemoteModifiedContent<
     Self
   > {
@@ -408,12 +407,13 @@ extension RemoteView {
   }
 
   /// Hides the view, keeping its space, as SwiftUI's `hidden()`.
+  ///
+  /// Combines with the view's other visibility modifiers as `visibility(_:)` with a value does.
   public func hidden() -> RemoteModifiedContent<Self> { visibility(.invisible) }
 
   /// Shows the view while `condition` holds and removes it, taking no space, while it does not.
   ///
-  /// With other visibility modifiers on the view, it is gone while any removes it, else hidden
-  /// while any hides it.
+  /// Combines with the view's other visibility modifiers as `visibility(_:)` with a value does.
   public func visible(if condition: RemoteBool) -> RemoteModifiedContent<Self> {
     modifier(.visibleIf(condition))
   }
