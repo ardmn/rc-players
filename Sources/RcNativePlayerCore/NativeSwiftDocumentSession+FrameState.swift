@@ -30,6 +30,19 @@ extension NativeSwiftDocumentSession {
     }
   }
 
+  /// Whether two requests measured every component at the same size. Their scroll extents compare
+  /// in `FrameInputs.scrollExtents`, which holds only finite ones.
+  static func haveTheSameSizes(
+    _ measured: [Int: NativeSwiftMeasuredSize], _ other: [Int: NativeSwiftMeasuredSize]
+  ) -> Bool {
+    measured.count == other.count
+      && measured.allSatisfy { componentID, size in
+        guard let otherSize = other[componentID] else { return false }
+
+        return size.width == otherSize.width && size.height == otherSize.height
+      }
+  }
+
   /// The inputs of a request at `timeSeconds` with `wallClock` and `measuredComponents`; those of
   /// a frame being accepted (`ofAFrameBeingAccepted`) have no host write since that frame.
   func frameInputs(

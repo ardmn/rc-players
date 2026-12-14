@@ -160,6 +160,26 @@ import Testing
     #expect(Self.doubledMaximum(session) == 0)
   }
 
+  /// A non-finite measurement rejects only its own scroll: the other scrolls of the same layout
+  /// load, and the same layout again reuses the frame.
+  @Test(arguments: Route.allCases, nonFiniteMeasurements)
+  func aNonFiniteMeasurementRejectsOnlyItsScroll(
+    route: Route, measurement: NativeSwiftScrollMeasurement
+  ) throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.stillDocument)
+    try Self.request(
+      session, at: Self.shownInstant, layingOut: [Self.lateBoxID: Self.longContent], via: route)
+    let mixedLayout = Self.scrollLayout([Self.earlyBoxID: Self.shortContent])
+      .merging([Self.lateBoxID: measurement]) { $1 }
+
+    try Self.request(session, at: Self.laterInstant, measuring: mixedLayout, via: route)
+    let accepted = try #require(session.accepted)
+    try Self.request(session, at: Self.laterInstant, measuring: mixedLayout, via: route)
+
+    #expect(Self.doubledMaximum(session) == Self.doubled(Self.shortContent))
+    #expect(session.accepted === accepted)
+  }
+
   // MARK: The same set again
 
   /// The same set again is no change: the published one reports nothing loaded, and every later

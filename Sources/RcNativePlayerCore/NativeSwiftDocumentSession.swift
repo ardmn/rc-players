@@ -311,7 +311,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         return .painted(try painted(accepted, at: measuredComponents))
       }
       if !accepted.dependsOnTime, accepted.inputs.startsFromTheSameState(as: inputs),
-        accepted.measuredComponents == measuredComponents,
+        Self.haveTheSameSizes(accepted.measuredComponents, measuredComponents),
         accepted.inputs.scrollExtents == inputs.scrollExtents,
         canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
       {
@@ -340,15 +340,17 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     advanceScrollSettles(to: timeSeconds)
   }
 
-  /// Replaces the measured set with a layout's (`measurement` of each scroll) and loads it; returns
-  /// whether a value changed. A measurement, not a change: at the accepted instant it refines. As
-  /// AndroidX, only the scrolls laid out load (ScrollModifierOperation.java:268-286).
+  /// Replaces the measured set with a layout's finite `measurement` of each scroll and loads it;
+  /// returns whether a value changed. A measurement, not a change: at the accepted instant it
+  /// refines. As AndroidX, only the scrolls laid out load (ScrollModifierOperation.java:268-286).
   @discardableResult
   func measureScrollExtents(
     _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
   ) -> Bool {
     measuredScrollExtents = document.scrollsWithExtents.reduce(into: [:]) { layout, scroll in
-      layout[scroll.componentID] = measurement(scroll.componentID)
+      if let measured = measurement(scroll.componentID), measured.hasFiniteNonNegativeLengths {
+        layout[scroll.componentID] = measured
+      }
     }
     return loadMeasuredScrollExtents()
   }
