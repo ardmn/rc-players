@@ -197,6 +197,7 @@
       let growth = widthAfterTheResize - widthBeforeTheResize
       let passes = growth / CGFloat(BoundGeometryDocument.step)
       #expect(passes > 1)
+      #expect(host.errors.isEmpty)
     }
   }
 
