@@ -228,11 +228,12 @@ public enum NativeTestDocuments {
   /// `document` with a haptic before its root's closing CONTAINER_END, outside any action
   /// container: a frame effect.
   private static func withAFrameHaptic(_ document: Data) -> Data {
-    var data = document
-    let end = data.removeLast()
-    data.append(contentsOf: NativeTestWire().u8(NativeSwiftWireOpcode.hapticFeedback).int(1).data)
-    data.append(end)
-    return data
+    var withHaptic = document
+    let rootEnd = withHaptic.removeLast()
+    withHaptic.append(
+      contentsOf: NativeTestWire().u8(NativeSwiftWireOpcode.hapticFeedback).int(1).data)
+    withHaptic.append(rootEnd)
+    return withHaptic
   }
 
   /// `count` 1×1 boxes, box `i` (id 1000+i) gone until the integer named "n<i>" says otherwise,

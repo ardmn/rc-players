@@ -354,10 +354,8 @@ import Testing
     }
   }
 
-  /// A host's first layout measures the scroll extents after the first frame, at its instant:
-  /// AndroidX measures before its first paint (RemoteComposeView onMeasure, then onDraw), so the
-  /// shown frame reads the extents and steps `RUN_ACTION` and plays its sound once, whichever way
-  /// the host hands the extents over.
+  /// Extents measured at the first frame's instant, by either route, refine it: AndroidX measures
+  /// before its first paint (RemoteComposeView onMeasure, then onDraw), so `RUN_ACTION` steps once.
   @Test(arguments: ScrollExtentRoute.allCases)
   func aScrollExtentRefinementRecomputesValuesWithoutRunningTheFrameAgain(
     route: ScrollExtentRoute
