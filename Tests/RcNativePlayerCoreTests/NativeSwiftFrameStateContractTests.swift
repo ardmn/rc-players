@@ -143,9 +143,11 @@ import Testing
       Self.fieldNames(of: walk, ofType: [Int: String].self)
       + Self.fieldNames(of: walk, ofType: [Int: Int64].self)
       + Self.fieldNames(of: walk, ofType: [Int: [Float]].self)
-    let sliceOverrides = (Self.fieldNames(of: slice, ofType: String?.self)
+    let sliceOptionals =
+      Self.fieldNames(of: slice, ofType: String?.self)
       + Self.fieldNames(of: slice, ofType: Int64?.self)
-      + Self.fieldNames(of: slice, ofType: [Float]?.self)).filter { $0.hasSuffix("Override") }
+      + Self.fieldNames(of: slice, ofType: [Float]?.self)
+    let sliceOverrides = sliceOptionals.filter { $0.hasSuffix("Override") }
 
     #expect(slice.records.count == idSets.count, "\(idSets)")
     #expect(sliceOverrides.count == overrides.count, "\(overrides) vs \(sliceOverrides)")

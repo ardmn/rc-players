@@ -354,14 +354,16 @@ extension FrameFuzzRecipe {
   /// (`hostRectCount`), the counter, the steps, each action's targets before and after it, then
   /// each feature's. A wall-clock impulse draws its rects after these.
   var drawnRectIDs: [Int] {
-    var ids = [IDs.hostFloatID, IDs.hostIntegerID, IDs.hostTextLengthID]
-    if counter { ids.append(IDs.counterID) }
-    ids += steps.indices.map { IDs.firstStepID + $0 }
-    for _ in canvasActions { ids += Self.actionTargets + Self.actionTargets }
-    return ids + drawnFeatureIDs
+    var drawnIDs = [IDs.hostFloatID, IDs.hostIntegerID, IDs.hostTextLengthID]
+    if counter { drawnIDs.append(IDs.counterID) }
+    drawnIDs += steps.indices.map { IDs.firstStepID + $0 }
+    for _ in canvasActions { drawnIDs += Self.actionTargets + Self.actionTargets }
+    return drawnIDs + drawnFeatureIDs
   }
 
-  private static let actionTargets = [IDs.actionFloatID, IDs.actionIntegerID, IDs.actionTextLengthID]
+  private static let actionTargets = [
+    IDs.actionFloatID, IDs.actionIntegerID, IDs.actionTextLengthID,
+  ]
 
   private var drawnFeatureIDs: [Int] {
     let features: [(Bool, Int)] = [
@@ -410,7 +412,8 @@ extension FrameFuzzRecipe {
         impulse.container(
           { process in
             process.drawRect(
-              left: .literal(0), top: .literal(0), right: .literal(Boundary.impulseProcessRightEdge))
+              left: .literal(0), top: .literal(0),
+              right: .literal(Boundary.impulseProcessRightEdge))
           }, opening: { $0.u8(Boundary.impulseProcessOpcode) })
       },
       opening: {

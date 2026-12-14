@@ -19,7 +19,7 @@ enum FrameFuzzHostCall: Hashable, Sendable, CustomStringConvertible {
     switch self {
     case .request(let timeMs, let boxWidth, let epochMillis):
       "request \(timeMs) \(boxWidth) \(epochMillis)"
-    case .hostFloat(let value): "float \(FrameFuzzIDs.hostFloatName) \(value)"
+    case .hostFloat(let hostFloat): "float \(FrameFuzzIDs.hostFloatName) \(hostFloat)"
     case .hostText(let text): "text \(FrameFuzzIDs.captionName) \(text)"
     case .firstPaint(let seconds): "firstPaint \(seconds)"
     }

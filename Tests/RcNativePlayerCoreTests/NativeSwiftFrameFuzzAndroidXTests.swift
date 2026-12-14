@@ -122,10 +122,9 @@ extension FrameFuzzRecipe {
     return steps.indices.contains { reaches($0, from: $0, seen: []) }
   }
 
-  /// Whether a step reads one written later in wire order that reads the box's width, directly or
-  /// through other steps. AndroidX publishes the width in layout (Component.java:824-845), after
-  /// the paint's dirty-variable loop (CoreDocument.java:2403-2412), so such a read lags a paint;
-  /// Swift settles it at the measured size (R40, canvas design "chains settle, no lag").
+  /// Whether a step reads one written later that reads the box's width, maybe through others:
+  /// AndroidX lags a paint there, as layout publishes the width (Component.java:824-845) after the
+  /// paint's dirty loop (CoreDocument.java:2403-2412); Swift settles it (R40, no frame of lag).
   var hasForwardReadOfTheWidth: Bool {
     func readsTheWidth(_ index: Int, seen: Set<Int>) -> Bool {
       [steps[index].left, steps[index].right].contains(.value(Spec.widthID))

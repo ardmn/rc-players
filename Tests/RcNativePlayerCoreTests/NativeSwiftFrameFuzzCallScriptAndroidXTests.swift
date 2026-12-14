@@ -3,11 +3,9 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
 
-/// Each call script, played on a session, draws per request the rects AndroidX remote-core
-/// eea249910d72 drew for it (`Fixtures/frame-fuzz-call-script-goldens.json`, from
-/// scripts/frame-fuzz-androidx-goldens/generate_call_script_goldens.py). The probe follows
-/// AndroidX's own paints but for the approved deviations: a request that changes nothing is no
-/// paint, and a RUN_ACTION counter steps once per new frame.
+/// Each call script draws per request the rects AndroidX remote-core eea249910d72 drew for it
+/// (`Fixtures/frame-fuzz-call-script-goldens.json`, from generate_call_script_goldens.py), but for
+/// the approved deviations: a request that changes nothing is no paint; RUN_ACTION once a frame.
 @Suite struct NativeSwiftFrameFuzzCallScriptAndroidXTests {
   typealias Canvas = NativeSwiftCanvasAndroidXDifferentialTests
   typealias GoldenPaint = Canvas.GoldenPaint
@@ -67,20 +65,7 @@ import Testing
     }
   }
 
-  /// AndroidX's rects for `paint`, each rect a rule below leaves out matching anything:
-  /// - the counter's is the frame count (approved deviation "RUN_ACTION once per frame"; AndroidX
-  ///   runs it per paint, RunActionOperation.java:80-98);
-  /// - the component-value tween's, after the first paint: AndroidX publishes a component's size in
-  ///   layout (Component.java:824-845), after the paint's dirty-variable loop
-  ///   (CoreDocument.java:2403-2412), so the tween lags a paint and follows the shown width; Swift
-  ///   retargets at the measured size in the same paint (design clarification "refinement retargets",
-  ///   R40: no frame of lag);
-  /// - the caption's, once the host wrote it: AndroidX never lets a document write replace a host
-  ///   override (RemoteComposeState.java:183-195), Swift re-runs the document's `TextFromFloat`
-  ///   over it (pre-existing on 5c2e4812, tracked separately);
-  /// - the host-float tween's, for its first `tweenSeconds` after a write before the first
-  ///   request: AndroidX starts it at load (FloatExpression.java:180-196) and eases to the write,
-  ///   Swift starts it at the write (pre-existing on 5c2e4812, tracked separately).
+  /// AndroidX's rects for `paint`, with the rects each named rule below leaves out matching anything.
   static func expectedRects(
     _ paint: GoldenPaint, _ recipe: FrameFuzzRecipe, after calls: CallsBefore
   ) -> [[Float?]] {
@@ -90,13 +75,20 @@ import Testing
       else { return }
       rects[index] = rects[index].map { _ in nil }
     }
+    // Approved "RUN_ACTION once per frame"; AndroidX runs it per paint (RunActionOperation.java:80-98).
     if recipe.counter, rects.indices.contains(IDs.hostRectCount) {
       rects[IDs.hostRectCount][rightEdgeIndex] = Float(paint.frame)
     }
+    // R40 no frame of lag: AndroidX's tween follows the size a paint late (Component.java:824-845
+    // publishes it in layout, after CoreDocument.java:2403-2412); Swift retargets in that paint.
     if calls.requests > 0 { leaveOut(IDs.componentTweenID) }
+    // Pre-existing, tracked separately: AndroidX keeps a host text over a document write
+    // (RemoteComposeState.java:183-195); Swift's `TextFromFloat` replaces it.
     if calls.hostTextWritten { leaveOut(IDs.captionMergedLengthID) }
     let tweenFromTheFirstWriteEndsMs =
       (calls.firstRequestMs ?? paint.timeMs) + Int(IDs.tweenSeconds * Float(millisecondsPerSecond))
+    // Pre-existing, tracked separately: AndroidX starts the tween at load and eases to a write
+    // made before the first paint (FloatExpression.java:180-196); Swift starts it at the write.
     if calls.hostFloatWrittenBeforeTheFirstRequest, paint.timeMs < tweenFromTheFirstWriteEndsMs {
       leaveOut(IDs.tweenID)
     }
@@ -133,7 +125,7 @@ import Testing
     for (index, call) in script.calls.enumerated() {
       defer { callsBefore.record(call) }
       switch call {
-      case .hostFloat(let value): _ = session.setFloat(value, for: IDs.hostFloatName)
+      case .hostFloat(let hostFloat): _ = session.setFloat(hostFloat, for: IDs.hostFloatName)
       case .hostText(let text): _ = session.setString(text, for: IDs.captionName)
       case .firstPaint(let seconds): session.setFirstPaintTime(TimeInterval(seconds))
       case .request(let timeMs, _, let epochMillis):
