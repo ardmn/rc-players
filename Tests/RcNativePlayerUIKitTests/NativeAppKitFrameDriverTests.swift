@@ -1,5 +1,6 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
+  import RcNativePlayerTestDocuments
   import Testing
 
   @testable import RcNativePlayerUIKit
@@ -99,6 +100,42 @@
 
       #expect(framesBeforeTheRemainder.isEmpty)
       #expect(host.drawnFrames == [.wake])
+    }
+  }
+
+  /// The display of a view: its refreshes stop once the view is gone.
+  @MainActor @Suite struct NativeAppKitDisplayFramesTests {
+    /// Fallback-timer refreshes of the display whose view stays, before the test looks.
+    private static let refreshesOfTheKeptView = 3
+    /// The longest the test waits for those refreshes.
+    private static let refreshDeadline: TimeInterval = 5
+
+    /// A display whose view is gone, as when its player was released off the main thread, stops
+    /// at a refresh without a callback; a display whose view stays gets each refresh.
+    @Test func aDisplayWhoseViewIsGoneStopsWithoutACallback() async throws {
+      let keptView = NSView()
+      let keptFrames = NativeMacViewDisplayFrames()
+      let goneFrames = NativeMacViewDisplayFrames()
+      var keptCallbacks = 0
+      var goneCallbacks = 0
+      // Started before a view is set, so no display link runs: only the timers refresh them.
+      keptFrames.start { _ in keptCallbacks += 1 }
+      goneFrames.start { _ in goneCallbacks += 1 }
+      keptFrames.view = keptView
+      let timers = [keptFrames, goneFrames].map {
+        NativeMacViewDisplayFrames.fallbackRefreshTimer(refreshing: $0)
+      }
+      defer {
+        for timer in timers { timer.invalidate() }
+      }
+
+      // The timers fire on the run loop and hop to the main queue, which runs between turns.
+      try await waitUntil("the kept view's display refreshes", within: Self.refreshDeadline) {
+        RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: timers[0].timeInterval))
+        return keptCallbacks >= Self.refreshesOfTheKeptView
+      }
+
+      #expect(goneCallbacks == 0)
     }
   }
 
