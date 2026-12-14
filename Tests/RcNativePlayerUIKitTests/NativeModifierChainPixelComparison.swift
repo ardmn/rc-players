@@ -211,7 +211,7 @@ extension RGBAImage {
 }
 
 /// A document painted at one pixel per point by the platform's own player.
-@MainActor struct ModifierChainPixels {
+@MainActor enum ModifierChainPixels {
   #if canImport(UIKit)
     /// `document` laid out in a `width`×`height` point frame, right to left when `rightToLeft`,
     /// painted at one pixel per point.

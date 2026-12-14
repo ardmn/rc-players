@@ -55,9 +55,8 @@ extension NativeTestWire {
   /// wrapper or, as AndroidX `LayoutComponent.inflate` also reads them, straight in the box; the
   /// children are placed at `horizontal` and `vertical` (`NativeSwiftPositioning`).
   func box(
-    _ boxID: Int, _ modifiers: [ModifierChainDocument.Modifier], wrapsContent: Bool = true,
-    horizontal: Int = NativeSwiftPositioning.start, vertical: Int = NativeSwiftPositioning.top,
-    content: () -> Void = {}
+    _ boxID: Int, _ modifiers: [ModifierChainDocument.Modifier], wrapsContent: Bool,
+    horizontal: Int, vertical: Int, content: () -> Void
   ) {
     u8(Op.layoutBox).int(boxID).int(Self.noAnimationID).int(horizontal).int(vertical)
     for modifier in modifiers { self.modifier(modifier) }
