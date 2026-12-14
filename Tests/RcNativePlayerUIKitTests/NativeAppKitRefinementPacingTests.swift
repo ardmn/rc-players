@@ -123,6 +123,60 @@
       #expect(width > Self.captureMagnitudeLimit - Double(BoundGeometryDocument.step))
     }
 
+    /// Refinement passes a capture's frame-work limit pays for in the frame-work tests.
+    private static let passesTheFrameWorkPays = 3
+
+    /// A capture is one frame: its refinement passes together spend at most the frame-work limit,
+    /// so geometry that never settles stops after the passes the limit pays for and shows the last
+    /// good geometry.
+    @Test func aCaptureOfGeometryThatNeverSettlesStopsAtTheFrameWorkLimit() throws {
+      let geometry = BoundGeometryDocument.Geometry.growthWithoutLimit
+      let limits = try BoundGeometryDocument.limits(
+        payingFor: Self.passesTheFrameWorkPays, passesOf: geometry)
+
+      let width = try Self.capturedBoxWidth(geometry, executionLimits: limits)
+
+      #expect(width == geometry.width(afterPasses: Self.passesTheFrameWorkPays))
+    }
+
+    /// A shown player draws each pass as a frame of its own, so its passes are not charged
+    /// together: geometry that never settles grows past the passes one frame's work pays for.
+    @Test func aShownPlayerChargesEachPassAsItsOwnFrame() throws {
+      let geometry = BoundGeometryDocument.Geometry.growthWithoutLimit
+      let host = try RefinementHost(
+        geometry,
+        executionLimits: try BoundGeometryDocument.limits(
+          payingFor: Self.passesTheFrameWorkPays, passesOf: geometry))
+
+      let widths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      let widthAfterThePaidPasses = geometry.width(afterPasses: Self.passesTheFrameWorkPays)
+      #expect(try #require(widths.last) > CGFloat(widthAfterThePaidPasses))
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Geometry that settles within the passes the frame-work limit pays for still settles.
+    @Test func aCaptureOfGeometryThatSettlesWithinTheFrameWorkLimitSettles() throws {
+      let settlingPasses = 5
+      let geometry = BoundGeometryDocument.Geometry.settles(inPasses: settlingPasses)
+      let limits = try BoundGeometryDocument.limits(payingFor: settlingPasses, passesOf: geometry)
+
+      let width = try Self.capturedBoxWidth(geometry, executionLimits: limits)
+
+      #expect(width == Double(BoundGeometryDocument.limit))
+    }
+
+    /// The box's width in a capture of `geometry`.
+    private static func capturedBoxWidth(
+      _ geometry: BoundGeometryDocument.Geometry,
+      executionLimits: RemoteComposeNativeExecutionLimits
+    ) throws -> Double {
+      let frame = try NativeAppKitWindowController.renderFrame(
+        data: BoundGeometryDocument.data(geometry), executionLimits: executionLimits)
+      let box = try #require(frame.tree.first { $0["id"] as? Int == BoundGeometryDocument.boxID })
+      return try #require(box["width"] as? Double)
+    }
+
     /// A coordinate magnitude limit the never-settling box reaches within a few refreshes.
     private static let magnitudeLimit: Double = 300
 
@@ -278,6 +332,8 @@
     var isRunning: Bool { onRefresh != nil }
 
     var frameDeadline: TimeInterval { refreshTime + Self.refreshInterval }
+
+    let refinementSharesFrameWork = false
 
     func now() -> TimeInterval {
       currentTime += readingInterval
@@ -489,6 +545,12 @@
         }
       }
 
+      /// The width after `passes` passes from the unmeasured box, which fills the document.
+      func width(afterPasses passes: Int) -> Double {
+        let unmeasured = CGFloat(documentSize.width)
+        return Double((0..<passes).reduce(unmeasured) { width, _ in nextWidth(measuring: width) })
+      }
+
       /// Passes after which the width repeats.
       var period: Int {
         switch self {
@@ -502,6 +564,16 @@
     /// The widest a box that settles in `passes` passes is measured at after its first pass.
     private static func settlingCeiling(_ passes: Int) -> Float {
       limit + Float(passes) * step
+    }
+
+    /// Limits whose frame work pays for the document's `passes` refinement passes and no more.
+    static func limits(payingFor passes: Int, passesOf geometry: Geometry) throws
+      -> RemoteComposeNativeExecutionLimits
+    {
+      let session = try NativeSwiftDocumentSession.open(data: data(geometry))
+      let snapshot = try session.snapshot(timeSeconds: 0, wallClock: .capture)
+      let workPerPass = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible).budget.work
+      return try RemoteComposeNativeExecutionLimits().copy(maximumFrameWork: passes * workPerPass)
     }
 
     /// The document for `geometry`; one that `readsTheWallClock` also formats the wall clock's

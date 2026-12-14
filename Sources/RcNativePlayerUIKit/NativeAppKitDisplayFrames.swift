@@ -14,6 +14,9 @@ import QuartzCore
   var frameDeadline: TimeInterval { get }
   /// The current time on the clock of `frameDeadline`.
   func now() -> TimeInterval
+  /// Whether a frame's refinement passes together spend at most `maximumFrameWork`: a capture is
+  /// one frame, while a shown player draws each pass as a frame of its own.
+  var refinementSharesFrameWork: Bool { get }
 }
 
 /// The display of `view`: its `NSView.displayLink` on macOS 14 and later, a one-frame timer before.
@@ -28,6 +31,7 @@ final class NativeMacViewDisplayFrames: NSObject, NativeMacDisplayFrames {
   private var onRefresh: (@MainActor (TimeInterval) -> Void)?
   /// The refresh rate of a window off every screen or not shown, and of the timer before macOS 14.
   private static let fallbackRefreshesPerSecond = 60
+  let refinementSharesFrameWork = false
 
   var frameDeadline: TimeInterval {
     let now = now()
@@ -102,12 +106,13 @@ extension NSView {
   var isShown: Bool { window?.isVisible == true && !isHiddenOrHasHiddenAncestor }
 }
 
-/// The display of a capture (`renderFrame`): it never refreshes and its frame is never due, so a
-/// layout refines until the geometry settles or repeats or the budget refuses a pass, whatever the
-/// machine's speed.
+/// The display of a capture: it never refreshes and its frame is never due, so a layout refines
+/// until the geometry settles or repeats or the budget refuses a pass, its passes together within
+/// the frame-work limit, whatever the machine's speed.
 @MainActor
 final class NativeMacCaptureFrames: NativeMacDisplayFrames {
   let frameDeadline = TimeInterval.infinity
+  let refinementSharesFrameWork = true
 
   func now() -> TimeInterval { 0 }
 
