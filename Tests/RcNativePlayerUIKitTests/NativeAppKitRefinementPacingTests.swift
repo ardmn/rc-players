@@ -175,8 +175,9 @@
   // MARK: - Test utils
 
   /// A display the test refreshes by hand: one refresh per `refresh()` while the player runs it.
-  /// Its clock moves only by refreshes and by the player's readings, never by the wall clock.
-  @MainActor final class ManualDisplayFrames: NativeMacDisplayFrames {
+  /// Its clock moves only by refreshes and by the player's readings, never by the wall clock. It is
+  /// also the wake clock, which moves only by refreshes, and fires a wake that is due at a refresh.
+  @MainActor final class ManualDisplayFrames: NativeMacDisplayFrames, NativeMacWakeClock {
     /// A refresh rate near the common 60 Hz that is a power of two, so the clock's sums are exact.
     private static let refreshesPerSecond: TimeInterval = 64
     /// The step of each refresh's target time.
@@ -188,6 +189,9 @@
     /// When the latest refresh started; the frame drawn now is due one interval later.
     private var refreshTime: TimeInterval = 0
     private var currentTime: TimeInterval = 0
+    private var wake: (dueTime: TimeInterval, fire: @MainActor () -> Void)?
+    /// The wakes that came due and fired.
+    private(set) var firedWakes = 0
 
     /// A display whose frame deadline arrives after `passesPerFrame` readings of `now()`, a power
     /// of two.
@@ -211,10 +215,26 @@
 
     func stop() { onRefresh = nil }
 
-    /// Delivers one display refresh if the player is running its frames.
+    var time: TimeInterval { refreshTime }
+
+    func scheduleWake(
+      after delay: TimeInterval, _ fire: @escaping @MainActor @Sendable () -> Void
+    ) {
+      wake = (refreshTime + delay, fire)
+    }
+
+    func cancelWake() { wake = nil }
+
+    /// Fires the wake if it is due, then delivers one display refresh if the player is running its
+    /// frames.
     func refresh() {
       refreshTime += Self.refreshInterval
       currentTime = refreshTime
+      if let wake, wake.dueTime <= refreshTime {
+        self.wake = nil
+        firedWakes += 1
+        wake.fire()
+      }
       onRefresh?(frameDeadline)
     }
   }
@@ -233,6 +253,8 @@
     private static let offscreenOrigin = NSPoint(x: -10_000, y: -10_000)
 
     let frames: ManualDisplayFrames
+    /// Whether the player sees its app as active; a test process never is.
+    private let activity = AppActivity()
     let window: NSWindow
     let container: NSView
     let player: NSView
@@ -241,6 +263,7 @@
     var errors: [String] { log.errors }
 
     private final class ErrorLog { var errors: [String] = [] }
+    private final class AppActivity { var isActive = true }
 
     init(
       _ geometry: BoundGeometryDocument.Geometry,
@@ -248,11 +271,14 @@
       passesPerFrame: Int = passesPerFrame
     ) throws {
       let log = log
+      let activity = activity
       let frames = ManualDisplayFrames(passesPerFrame: passesPerFrame)
       self.frames = frames
+      let frameDriver = NativeMacFrameDriver(
+        displayFrames: frames, wakeClock: frames, applicationIsActive: { activity.isActive })
       player = try NativeAppKitWindowController.makeView(
         data: BoundGeometryDocument.data(geometry), executionLimits: executionLimits,
-        displayFrames: frames, onError: { log.errors.append($0) })
+        frameDriver: frameDriver, onError: { log.errors.append($0) })
       container = NSView(frame: player.bounds)
       container.addSubview(player)
       window = NSWindow(
@@ -298,6 +324,7 @@
       case .ancestorHidden: container.isHidden = true
       case .windowOrderedOut: window.orderOut(nil)
       case .appInactive:
+        activity.isActive = false
         NotificationCenter.default.post(
           name: NSApplication.didResignActiveNotification, object: NSApplication.shared)
       }
@@ -310,6 +337,7 @@
       case .ancestorHidden: container.isHidden = false
       case .windowOrderedOut: window.orderFrontRegardless()
       case .appInactive:
+        activity.isActive = true
         NotificationCenter.default.post(
           name: NSApplication.didBecomeActiveNotification, object: NSApplication.shared)
       }

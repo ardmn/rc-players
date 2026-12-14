@@ -73,6 +73,7 @@ xcrun swiftc \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeAppKitPlayer.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeAppKitInputView.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeAppKitDisplayFrames.swift" \
+  "$repo_root/Sources/RcNativePlayerUIKit/NativeAppKitFrameDriver.swift" \
   -o "$app/Contents/MacOS/RemoteComposePlayer"
 
 codesign --force --deep --sign - "$app"
