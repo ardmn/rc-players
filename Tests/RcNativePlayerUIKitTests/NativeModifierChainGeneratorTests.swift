@@ -202,7 +202,9 @@ import Testing
 
   /// A `side`×`side` white image, blue in `blueColumns`.
   private static func whitePage(side: Int, blueColumns: Range<Int> = 0..<0) -> RGBAImage {
-    let (white, blue) = (ModifierChainDocument.Color.white.rgba, ModifierChainDocument.Color.blue.rgba)
+    let (white, blue) = (
+      ModifierChainDocument.Color.white.rgba, ModifierChainDocument.Color.blue.rgba
+    )
     let row = (0..<side).flatMap { blueColumns.contains($0) ? blue : white }
     return RGBAImage(width: side, height: side, bytes: Array((0..<side).map { _ in row }.joined()))
   }
@@ -296,7 +298,9 @@ import Testing
   /// The same number of mismatches one pixel to the right is another fingerprint; the order the
   /// comparator reports them in is not.
   @Test func aFingerprintPinsPositionsNotOnlyTheCount() {
-    let (red, white) = (ModifierChainDocument.Color.red.rgba, ModifierChainDocument.Color.white.rgba)
+    let (red, white) = (
+      ModifierChainDocument.Color.red.rgba, ModifierChainDocument.Color.white.rgba
+    )
     let mismatches = [(3, 4), (4, 4), (3, 5)].map { x, y in
       ChainPixelComparison.Mismatch(x: x, y: y, expected: red, actual: white)
     }
