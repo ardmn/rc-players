@@ -2,7 +2,7 @@ import Foundation
 
 /// The sparse attributes of AndroidX `TextInputLayout` (opcode 60), its `P_*` ids
 /// (<https://android.googlesource.com/platform/frameworks/support/+/eea249910d72/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/TextInputLayout.java#143>).
-enum NativeSwiftTextInputAttribute: Int {
+enum NativeSwiftTextInputAttribute: Int, CaseIterable {
   case keyboardType = 1
   case imeAction = 2
   case inputFlags = 3
@@ -97,17 +97,17 @@ extension NativeSwiftDocumentDecoder {
       }
       attributes[attribute] = try input.int("text input attribute value")
     }
-    func value(_ attribute: Attribute) -> Int { attributes[attribute] ?? Attribute.defaultValue }
 
     let presentable: [Attribute: Set<Int>] = [
       .keyboardType: [Attribute.Keyboard.unspecified.rawValue, Attribute.Keyboard.text.rawValue],
       .imeAction: [Attribute.IMEAction.none.rawValue, Attribute.IMEAction.default.rawValue],
       .inputFlags: [Attribute.Flag.singleLine.rawValue],
     ]
-    let isPlainSingleLine = attributes.keys.allSatisfy { attribute in
-      presentable[attribute, default: [Attribute.defaultValue]].contains(value(attribute))
+    let isPlainSingleLine = Attribute.allCases.allSatisfy { attribute in
+      presentable[attribute, default: [Attribute.defaultValue]]
+        .contains(attributes[attribute] ?? Attribute.defaultValue)
     }
-    guard isPlainSingleLine, value(.inputFlags) == Attribute.Flag.singleLine.rawValue else {
+    guard isPlainSingleLine else {
       throw NativeSwiftCoreError.unsupported(
         opcode: opcode, offset: offset, reason: "Only plain single-line text input is supported")
     }
