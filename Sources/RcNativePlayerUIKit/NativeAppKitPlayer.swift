@@ -920,6 +920,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     NativeSwiftWireOpcode.modifierAlignBy: ["AlignByModifierOperation", "ModifierAlignBy"],
     NativeSwiftWireOpcode.layoutCompute: ["LayoutComputeOperation", "LayoutCompute"],
     NativeSwiftWireOpcode.coreText: ["CoreText"],
+    NativeSwiftWireOpcode.layoutTextInput: ["TextInputLayout", "LayoutTextInput"],
     NativeSwiftWireOpcode.layoutFlow: ["FlowLayout", "LayoutFlow"],
     NativeSwiftWireOpcode.skip: ["Skip"],
     NativeSwiftWireOpcode.textStyle: ["TextStyle"],
