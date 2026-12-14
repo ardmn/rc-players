@@ -280,6 +280,51 @@ import Testing
     #expect(afterARefusal == control)
   }
 
+  /// A layout a UIKit host publishes after the accepted frame, longer than the one that frame
+  /// loaded.
+  static let publishedAfterTheFrameLayout = [
+    settlingScrollBoxID: NativeSwiftScrollMeasurement(
+      hostDimension: settlingScrollMeasurement.hostDimension,
+      contentDimension: 2 * settlingScrollMeasurement.contentDimension, maxScrollPosition: nil)
+  ]
+
+  /// The values after the UIKit route: a layout published and resolved at `acceptedSeconds`, a
+  /// second layout published, a refused frame when `refusingInBetween`, then a repeat of
+  /// `acceptedSeconds`.
+  static func valuesAfterAPublishedLayout(
+    refusingInBetween: Bool
+  ) throws -> [Int: Float] {
+    let session = try NativeSwiftDocumentSession.open(data: refusableSettlingScrollDocument)
+    session.publishScrollLayout(settlingScrollLayout)
+    _ = try session.snapshot(timeSeconds: acceptedSeconds)
+    session.publishScrollLayout(publishedAfterTheFrameLayout)
+    if refusingInBetween {
+      refuse(session, writing: refusingFontSize, to: fontSizeID, restoring: goodFontSize) {
+        _ = try session.snapshot(timeSeconds: laterSeconds)
+      }
+    } else {
+      #expect(session.setFloat(goodFontSize, forID: fontSizeID))
+    }
+
+    _ = try session.snapshot(timeSeconds: acceptedSeconds)
+
+    return session.currentValues().floats
+  }
+
+  /// A refused frame on the UIKit route leaves the published set: the repeat after it refines from
+  /// the layout published before the refusal, as with no refused frame (frame-model invariant 6).
+  @Test func aRefusedFrameLeavesThePublishedScrollLayout() throws {
+    let control = try Self.valuesAfterAPublishedLayout(refusingInBetween: false)
+
+    let afterARefusal = try Self.valuesAfterAPublishedLayout(refusingInBetween: true)
+
+    let published = try #require(Self.publishedAfterTheFrameLayout[Self.settlingScrollBoxID])
+    #expect(
+      control[Self.settlingScrollMaximumID]
+        == published.contentDimension - published.hostDimension)
+    #expect(afterARefusal == control)
+  }
+
   // MARK: A host setting a frame reads
 
   typealias Visibility = NativeSwiftVisibilityTransitionTests
