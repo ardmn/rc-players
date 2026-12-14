@@ -346,7 +346,8 @@ import Testing
     ) throws {
       switch self {
       case .measuredComponents:
-        _ = try session.snapshot(timeSeconds: timeSeconds, measuredComponents: measured)
+        _ = try session.snapshot(
+          timeSeconds: timeSeconds, measuredComponents: measured, replacesScrollLayout: true)
       case .publishedLayout:
         session.publishScrollLayout(measured.compactMapValues(\.scroll))
         _ = try session.snapshot(timeSeconds: timeSeconds)

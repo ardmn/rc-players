@@ -312,9 +312,12 @@ import Testing
       ]
     }
 
-    /// The scroll's maximum in the frame resolved with `layout`.
-    func maximum(after layout: [Int: NativeSwiftMeasuredSize] = [:]) throws -> Float? {
-      Self.firstScroll(in: try session.snapshot(measuredComponents: layout).root)?.scrollMaximum
+    /// The scroll's maximum in the frame resolved with `layout`, or with the published layout when
+    /// there is none.
+    func maximum(after layout: [Int: NativeSwiftMeasuredSize]? = nil) throws -> Float? {
+      let snapshot = try session.snapshot(
+        measuredComponents: layout ?? [:], replacesScrollLayout: layout != nil)
+      return Self.firstScroll(in: snapshot.root)?.scrollMaximum
     }
 
     private static func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {

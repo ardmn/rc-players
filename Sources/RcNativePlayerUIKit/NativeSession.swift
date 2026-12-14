@@ -494,8 +494,9 @@
       try locked { copiedSession() }.paintCommands(shownComponents: shown)
     }
 
-    /// The frame re-resolved against `measuredComponents` at its own instant. The view refines on
-    /// the main actor only, so the copy is never resolved concurrently.
+    /// The frame re-resolved against `measuredComponents`, the view's whole layout, at its own
+    /// instant. The view refines on the main actor only, so the copy is never resolved
+    /// concurrently.
     func refinedSnapshot(
       timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
       measuredComponents: [Int: NativeSwiftMeasuredSize]
@@ -503,7 +504,8 @@
       let session = locked { copiedSession() }
       workCount.recordResolve()
       return try session.snapshot(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+        replacesScrollLayout: true)
     }
 
     /// The engine is about to change the live session: the copy is made now if it was not yet.

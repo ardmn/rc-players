@@ -54,6 +54,24 @@ import Testing
     #expect(Self.runActionCount(session) == 2)
   }
 
+  /// A layout with no scroll loads nothing: once the host clears its write to the maximum, the next
+  /// request keeps the value the clear restored. Swift's clear restores the document's value;
+  /// AndroidX keeps the last one (RemoteComposeState.java:492-498), tracked separately.
+  @Test(arguments: Route.allCases)
+  func aLayoutWithNoScrollLoadsNothingAfterAHostClear(route: Route) throws {
+    let maximum = try Self.maximumAfterAGoneScrollAndAHostClear(via: route)
+
+    #expect(maximum == Self.documentMaximum * Self.maximumMultiplier)
+  }
+
+  /// Both hosts state a layout with no scroll the same way, so they agree after a host clear.
+  @Test func bothHostsAgreeAfterALayoutWithNoScrollAndAHostClear() throws {
+    let requestMeasured = try Self.maximumAfterAGoneScrollAndAHostClear(via: .measuredInTheRequest)
+    let published = try Self.maximumAfterAGoneScrollAndAHostClear(via: .publishedBeforeTheRequest)
+
+    #expect(requestMeasured == published)
+  }
+
   /// Reviewer case S17: two scrolls write one maximum variable. The layout measures the later
   /// scroll, then only the earlier one; the later one is gone, so only the earlier one loads.
   @Test(arguments: Route.allCases)
@@ -322,6 +340,11 @@ import Testing
   static let latePositionID = 295
   static let lateNotchMaxID = 297
   static let sharedMaxID = 196
+  /// The shared maximum's host name and its value in the document.
+  static let maximumName = "maximum"
+  static let documentMaximum: Float = 0
+  /// A host write to the shared maximum.
+  static let hostMaximum: Float = 50
   /// An expression that doubles the shared maximum.
   static let doubledMaxID = 198
   static let maximumMultiplier: Float = 2
@@ -339,6 +362,7 @@ import Testing
   /// Two instants, so the second request is a new frame.
   static let shownInstant: TimeInterval = 0
   static let laterInstant: TimeInterval = 1
+  static let lastInstant: TimeInterval = 2
   /// Measurements a host could report that hold a non-finite length.
   static let nonFiniteMeasurements = [
     NativeSwiftScrollMeasurement(
@@ -357,10 +381,13 @@ import Testing
   static func document(counting: Bool) -> Data {
     ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
       for valueID in [
-        earlyPositionID, earlyNotchMaxID, latePositionID, lateNotchMaxID, sharedMaxID,
+        earlyPositionID, earlyNotchMaxID, latePositionID, lateNotchMaxID,
       ] {
         document.floatConstant(valueID, 0)
       }
+      document.floatConstant(sharedMaxID, documentMaximum)
+      document.namedVariable(
+        id: sharedMaxID, type: NativeSwiftNamedVariableType.float, name: maximumName)
       document.floatExpression(
         doubledMaxID, [.variable(sharedMaxID), .literal(maximumMultiplier), .multiply])
       if counting {
@@ -424,6 +451,19 @@ import Testing
     session.currentValues().floats[counterID]
   }
 
+  /// The doubled maximum after the late scroll is laid out, leaves the layout, and the host writes
+  /// the maximum and clears it; the last request lays out no scroll.
+  static func maximumAfterAGoneScrollAndAHostClear(via route: Route) throws -> Float? {
+    let session = try NativeSwiftDocumentSession.open(data: stillDocument)
+    try request(session, at: shownInstant, layingOut: [lateBoxID: longContent], via: route)
+    try request(session, at: laterInstant, layingOut: [:], via: route)
+    _ = session.setFloat(hostMaximum, for: maximumName)
+    _ = session.clearNamedValue(maximumName)
+
+    try request(session, at: lastInstant, layingOut: [:], via: route)
+    return doubledMaximum(session)
+  }
+
   /// Each box's scroll laid out over its content's length in the viewport.
   static func scrollLayout(_ contentLengths: [Int: Float]) -> [Int: NativeSwiftScrollMeasurement] {
     contentLengths.mapValues {
@@ -451,7 +491,7 @@ import Testing
         timeSeconds: timeSeconds,
         measuredComponents: scrolls.mapValues {
           NativeSwiftMeasuredSize(width: viewport, height: viewport, scroll: $0)
-        })
+        }, replacesScrollLayout: true)
     case .publishedBeforeTheRequest:
       session.publishScrollLayout(scrolls)
       _ = try session.snapshot(timeSeconds: timeSeconds)

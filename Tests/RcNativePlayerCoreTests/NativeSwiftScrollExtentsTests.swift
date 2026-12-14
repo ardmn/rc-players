@@ -196,7 +196,7 @@ extension Writer {
     let session = try Self.sessionReadingDoubledMaximum()
     _ = try session.snapshot(
       timeSeconds: Self.firstInstant,
-      measuredComponents: [Self.onlyRow.componentID: Self.measuredRow])
+      measuredComponents: [Self.onlyRow.componentID: Self.measuredRow], replacesScrollLayout: true)
 
     _ = try session.snapshot(timeSeconds: Self.laterInstant)
 

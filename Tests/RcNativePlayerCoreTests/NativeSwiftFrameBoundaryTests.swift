@@ -177,9 +177,11 @@ import Testing
     let session = try NativeSwiftDocumentSession.open(data: settlingScrollDocument)
     _ = try session.snapshot(
       timeSeconds: firstScrollFrameSeconds,
-      measuredComponents: scrollBox(height: firstScrollBoxHeight))
+      measuredComponents: scrollBox(height: firstScrollBoxHeight),
+      replacesScrollLayout: true)
     _ = try session.snapshot(
-      timeSeconds: acceptedAt, measuredComponents: scrollBox(height: acceptedScrollBoxHeight))
+      timeSeconds: acceptedAt, measuredComponents: scrollBox(height: acceptedScrollBoxHeight),
+      replacesScrollLayout: true)
     _ = try session.releaseScroll(
       componentID: settlingScrollBoxID,
       sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: velocityY),
@@ -187,7 +189,8 @@ import Testing
 
     _ = try session.snapshot(
       timeSeconds: acceptedSeconds,
-      measuredComponents: scrollBox(height: repeatedScrollBoxHeight))
+      measuredComponents: scrollBox(height: repeatedScrollBoxHeight),
+      replacesScrollLayout: true)
 
     return session.currentValues().floats[settlingScrollPositionID]
   }
@@ -233,25 +236,29 @@ import Testing
     let session = try NativeSwiftDocumentSession.open(data: refusableSettlingScrollDocument)
     _ = try session.snapshot(
       timeSeconds: firstScrollFrameSeconds,
-      measuredComponents: scrollBox(height: firstScrollBoxHeight))
+      measuredComponents: scrollBox(height: firstScrollBoxHeight),
+      replacesScrollLayout: true)
     _ = try session.releaseScroll(
       componentID: settlingScrollBoxID,
       sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: velocityY),
       measurement: settlingScrollMeasurement, timeSeconds: earlierAcceptedScrollSeconds)
     _ = try session.snapshot(
-      timeSeconds: acceptedSeconds, measuredComponents: scrollBox(height: acceptedScrollBoxHeight))
+      timeSeconds: acceptedSeconds, measuredComponents: scrollBox(height: acceptedScrollBoxHeight),
+      replacesScrollLayout: true)
     if refusingInBetween {
       refuse(session, writing: refusingFontSize, to: fontSizeID, restoring: goodFontSize) {
         _ = try session.snapshot(
           timeSeconds: refusedAfterTheSettleSeconds,
-          measuredComponents: scrollBox(height: acceptedScrollBoxHeight))
+          measuredComponents: scrollBox(height: acceptedScrollBoxHeight),
+          replacesScrollLayout: true)
       }
     } else {
       #expect(session.setFloat(goodFontSize, forID: fontSizeID))
     }
 
     _ = try session.snapshot(
-      timeSeconds: acceptedSeconds, measuredComponents: scrollBox(height: repeatedScrollBoxHeight))
+      timeSeconds: acceptedSeconds, measuredComponents: scrollBox(height: repeatedScrollBoxHeight),
+      replacesScrollLayout: true)
 
     return session.currentValues().floats[settlingScrollPositionID]
   }

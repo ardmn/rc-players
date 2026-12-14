@@ -1992,14 +1992,16 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     for event in effects { deliver(event) }
   }
 
-  /// The session's snapshot at `timeSeconds` with `measuredComponents`, and the frame effects it
-  /// produced, which the caller delivers: a refinement that turns out to be a new frame has some.
+  /// The session's snapshot at `timeSeconds` with `measuredComponents`, the view's whole layout
+  /// scrolls included, and the frame effects it produced, which the caller delivers: a refinement
+  /// that turns out to be a new frame has some.
   private func resolved(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> (snapshot: NativeSwiftDocumentSnapshot, effects: [NativeSwiftEvent]) {
     let snapshot = try session.snapshot(
-      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+      replacesScrollLayout: true)
     return (snapshot, session.takeFrameEffects())
   }
 
