@@ -3,11 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) import RcNativePlayerCore
 
-/// The measured scroll-extent set: each host layout pass replaces it, a scroll that left the layout
-/// loads nothing, and a change of it at the shown instant refines that frame without running it
-/// again. AndroidX loads a scroll's extents in its `layout`, which only a painted component runs
-/// (`ScrollModifierOperation.layout`, ScrollModifierOperation.java:268-286, called from
-/// `LayoutComponent.internalPaintingComponent`, LayoutComponent.java:573, at eea249910d72).
+/// Each host layout replaces the measured scroll-extent set, as AndroidX loads extents only for
+/// painted scrolls (ScrollModifierOperation.java:268-286, LayoutComponent.java:573 @eea249910d72).
 @Suite struct NativeSwiftScrollExtentSetTests {
   /// How a host hands its layout to the session.
   enum Route: CaseIterable, CustomStringConvertible {
