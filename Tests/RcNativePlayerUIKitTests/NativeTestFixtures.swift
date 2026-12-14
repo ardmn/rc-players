@@ -68,6 +68,21 @@ extension NativeTestWire {
     for byte in png { u8(Int(byte)) }
   }
 
+  /// A `TextLayout` `id` of the text `textID` in `argb`, 16 units, normal, weight 400, the default
+  /// family, left aligned, clipped to one line; its modifiers and container end follow.
+  func textLayout(_ id: Int, textID: Int, argb: UInt32) {
+    u8(Op.layoutText).int(id).int(Self.noAnimationID).int(textID).int(Int(Int32(bitPattern: argb)))
+    float(Self.textSize).int(NativeSwiftFontStyle.normal).float(Self.regularWeight)
+      .int(Self.defaultFamilyID).int(NativeSwiftTextAlignment.left.rawValue)
+      .int(NativeSwiftTextOverflow.clip).int(Self.oneLine)
+  }
+
+  /// `textLayout`'s size, weight, family (none: the default) and line count.
+  private static let textSize: Float = 16
+  private static let regularWeight: Float = 400
+  private static let defaultFamilyID = -1
+  private static let oneLine = 1
+
   /// A `DrawBitmapScaled` of bitmap `imageID`'s `source` rectangle into `destination`, each
   /// `[left, top, right, bottom]`, without a content description.
   func drawBitmapScaled(
