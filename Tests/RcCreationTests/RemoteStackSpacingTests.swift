@@ -262,11 +262,12 @@ import Testing
       (nil, none, both), (nil, width, height), (nil, height, width), (nil, both, none),
     ]
 
-    for row in table {
+    for expectation in table {
       let axes = RemoteWriter.spacerMinimumAxes(
-        nearestStackAxisIsWidth: row.nearestStackAxisIsWidth, exactFrame: row.exactFrame)
+        nearestStackAxisIsWidth: expectation.nearestStackAxisIsWidth,
+        exactFrame: expectation.exactFrame)
 
-      #expect(axes == row.expected, "\(row)")
+      #expect(axes == expectation.expected, "\(expectation)")
     }
   }
 
