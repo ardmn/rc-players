@@ -59,17 +59,22 @@
   @MainActor protocol NativeMacFrameDriverOwner: NSView {
     /// Whether the document animates on every display refresh: its clock or a moving marquee.
     var needsContinuousFrames: Bool { get }
+    /// Whether the installed frame waits for a refinement pass.
+    var refinementPassIsOwed: Bool { get }
     /// Resolves and installs the animation frame due on screen at `targetTimestamp`.
     func drawAnimationFrame(dueAt targetTimestamp: TimeInterval)
+    /// Runs the owed refinement pass.
+    func runOwedRefinementPass()
     /// Resolves and installs the frame the document's wake asked for.
     func drawWakeFrame()
   }
 
-  /// Chooses when the AppKit player draws: on display refreshes while the document animates, else at
-  /// its wake. Animation and the wake pause with the document's clock (app inactive, no window).
+  /// Chooses when the AppKit player draws: on display refreshes while the document animates or a
+  /// refinement pass is owed, else at its wake. Animation and the wake pause with the document's
+  /// clock (app inactive, no window); an owed refinement pass runs whenever the player is shown.
   @MainActor final class NativeMacFrameDriver {
-    /// The display whose refreshes pace animation frames.
-    private let displayFrames: any NativeMacDisplayFrames
+    /// The display whose refreshes pace animation frames and owed refinement passes.
+    let displayFrames: any NativeMacDisplayFrames
     private let wakeClock: any NativeMacWakeClock
     private let applicationIsActive: @MainActor () -> Bool
     private let reduceMotionIsOn: @MainActor () -> Bool
@@ -104,10 +109,20 @@
     /// Whether the user's Reduce Motion setting is on; continuous animation pauses while it is.
     var isReduceMotionOn: Bool { reduceMotionIsOn() }
 
-    /// Takes an installed frame's wake, `delay` seconds from now, replacing the pending one.
-    func frameInstalled(wakeAfter delay: TimeInterval?) {
+    /// Takes an installed frame's wake, `delay` seconds from now: a new frame's replaces the pending
+    /// one; a refinement pass's may only bring it forward (AndroidX `RemoteComposeState.wakeIn`).
+    func frameInstalled(wakeAfter delay: TimeInterval?, isRefinementPass: Bool) {
+      guard isRefinementPass else {
+        remainingWake = delay
+        wakeStartedAt = nil
+        return
+      }
+      guard let delay, delay < timeLeftUntilWake ?? .infinity else { return }
+
       remainingWake = delay
       wakeStartedAt = nil
+      if let owner { mode = animationMode(of: owner) }
+      resumeWakeCountdown()
     }
 
     /// The time left until the pending wake, nil when none is pending.
@@ -125,7 +140,7 @@
 
       mode = animationMode(of: owner)
       resumeWakeCountdown()
-      if mode == .displayLink {
+      if mode == .displayLink || refinementWantsDisplayFrames(owner) {
         displayFrames.start(onRefresh: onRefresh)
       } else {
         displayFrames.stop()
@@ -149,15 +164,24 @@
         reduceMotion: reduceMotionIsOn())
     }
 
+    /// Whether display refreshes run for an owed refinement pass.
+    private func refinementWantsDisplayFrames(_ owner: any NativeMacFrameDriverOwner) -> Bool {
+      owner.refinementPassIsOwed && owner.refreshPlacement.refreshesWaitForOwedPass
+    }
+
     /// One display refresh: an animation frame while the player is in a window of an active app,
-    /// as the base player's link checked; otherwise the refreshes are re-resolved.
+    /// as the base player's link checked; else the owed refinement pass of a shown player. A
+    /// refresh that finds neither re-resolves the refreshes.
     private func displayDidRefresh(targetTimestamp: TimeInterval) {
       guard let owner else { return stop() }
-      guard mode == .displayLink, owner.window != nil, applicationIsActive() else {
-        return update()
-      }
 
-      owner.drawAnimationFrame(dueAt: targetTimestamp)
+      if mode == .displayLink, owner.window != nil, applicationIsActive() {
+        owner.drawAnimationFrame(dueAt: targetTimestamp)
+      } else if !refinementWantsDisplayFrames(owner) {
+        update()
+      } else if owner.isShown {
+        owner.runOwedRefinementPass()
+      }
     }
 
     private func wakeDidFire() {

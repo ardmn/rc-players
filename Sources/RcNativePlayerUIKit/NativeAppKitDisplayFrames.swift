@@ -10,6 +10,14 @@
     func start(onRefresh: @escaping @MainActor (TimeInterval) -> Void)
     /// Stops the callbacks; the player is idle.
     func stop()
+    /// When the frame drawn now is due on screen: the display link's target timestamp, never before
+    /// now.
+    var frameDeadline: TimeInterval { get }
+    /// The current time on the clock of `frameDeadline`.
+    func now() -> TimeInterval
+    /// Whether a frame's refinement passes together spend at most `maximumFrameWork`: true for a
+    /// capture; a live player checks each pass on its own, as the base player did.
+    var refinementSharesFrameWork: Bool { get }
   }
 
   /// The display of `view`: its `NSView.displayLink` on macOS 14 and later, a repeating timer at
@@ -23,8 +31,32 @@
     private var link: AnyObject?
     private var timer: Timer?
     private var onRefresh: (@MainActor (TimeInterval) -> Void)?
-    /// The refresh rate of the timer before macOS 14.
+    /// The refresh rate of a window off every screen or not shown, and of the timer before macOS 14.
     private static let fallbackRefreshesPerSecond = 60
+    let refinementSharesFrameWork = false
+
+    var frameDeadline: TimeInterval {
+      let now = now()
+      let shownWindow = view.flatMap { $0.isShown ? $0.window : nil }
+      if shownWindow != nil, #available(macOS 14.0, *), let link = link as? CADisplayLink,
+        link.targetTimestamp > now
+      {
+        return link.targetTimestamp
+      }
+      // No link runs, or it has not fired since it started or resumed (its target is 0 or past):
+      // the frame is due one refresh interval from now.
+      return now
+        + Self.refreshInterval(refreshesPerSecond: shownWindow?.screen?.maximumFramesPerSecond)
+    }
+
+    /// The time between two refreshes of a screen that refreshes `refreshesPerSecond` times a
+    /// second, or of the fallback rate when there is no screen or its rate is not positive.
+    static func refreshInterval(refreshesPerSecond: Int?) -> TimeInterval {
+      let screenRate = refreshesPerSecond.flatMap { $0 > 0 ? $0 : nil }
+      return 1 / TimeInterval(screenRate ?? fallbackRefreshesPerSecond)
+    }
+
+    func now() -> TimeInterval { CACurrentMediaTime() }
 
     func start(onRefresh: @escaping @MainActor (TimeInterval) -> Void) {
       self.onRefresh = onRefresh
@@ -75,5 +107,53 @@
       }
       onRefresh(targetTime)
     }
+  }
+
+  /// Where a view sits for display refreshes, which decides who takes a refinement pass a frame
+  /// leaves owed.
+  enum NativeMacRefreshPlacement {
+    /// Outside any window: no refresh ever comes.
+    case outsideAnyWindow
+    /// In a window ordered out: its display refreshes pause until the window is ordered in.
+    case orderedOut
+    /// Hidden, or under a hidden ancestor, in an ordered-in window.
+    case hidden
+    /// Drawn: its window is ordered in and neither it nor an ancestor is hidden.
+    case shown
+
+    /// Whether the view's layouts take an owed pass, because no refresh can reach it now.
+    var layoutTakesOwedPass: Bool { self == .outsideAnyWindow || self == .orderedOut }
+
+    /// Whether display refreshes keep running for an owed pass: they take it while the view is
+    /// shown, and resume by themselves once an ordered-out window is ordered in.
+    var refreshesWaitForOwedPass: Bool { self == .shown || self == .orderedOut }
+  }
+
+  extension NSView {
+    /// Where the view sits for display refreshes.
+    var refreshPlacement: NativeMacRefreshPlacement {
+      guard let window else { return .outsideAnyWindow }
+      guard window.isVisible else { return .orderedOut }
+
+      return isHiddenOrHasHiddenAncestor ? .hidden : .shown
+    }
+
+    /// Whether the view is drawn: its window is ordered in and neither it nor an ancestor is hidden.
+    var isShown: Bool { refreshPlacement == .shown }
+  }
+
+  /// The display of a capture: it never refreshes and its frame is never due, so a layout refines
+  /// until the geometry settles or repeats or the budget refuses a pass, its passes together within
+  /// the frame-work limit, whatever the machine's speed.
+  @MainActor
+  final class NativeMacCaptureFrames: NativeMacDisplayFrames {
+    let frameDeadline = TimeInterval.infinity
+    let refinementSharesFrameWork = true
+
+    func now() -> TimeInterval { 0 }
+
+    func start(onRefresh: @escaping @MainActor (TimeInterval) -> Void) {}
+
+    func stop() {}
   }
 #endif

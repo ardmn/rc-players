@@ -7,6 +7,8 @@ public struct NativeSwiftGeometryRefinement: Sendable {
 
   /// The measurements the latest pass applied; every later frame resolves with them.
   public private(set) var applied: Measurements = [:]
+  /// Whether the last pass changed the frame, so the next one waits for a display refresh.
+  public private(set) var passIsOwed = false
   /// Whether the installed frame was resolved with `applied`.
   private var frameUsesApplied = false
   /// Brent's cycle detection (Brent, BIT 20, 1980): a measurement that a cycle repeats, moved to
@@ -17,6 +19,8 @@ public struct NativeSwiftGeometryRefinement: Sendable {
   private var passesSinceCycleCandidate = 0
   /// Whether the host refused a pass for the installed frame, so it is reported once.
   private var passWasRefused = false
+  /// The frame work of the passes installed since the frame was installed or the host resized.
+  public private(set) var frameWorkSpent = 0
 
   public init() {}
 
@@ -33,17 +37,21 @@ public struct NativeSwiftGeometryRefinement: Sendable {
     cycleSearchLength = 1
     passesSinceCycleCandidate = 0
     passWasRefused = false
+    passIsOwed = false
+    frameWorkSpent = 0
   }
 
-  /// Starts a layout that `measured` the bound components. Returns whether the installed frame
-  /// needs a pass with those measurements.
-  public func beginLayout(measured: Measurements) -> Bool {
+  /// Starts a layout that `measured` the bound components: the owed pass is taken by it. Returns
+  /// whether the installed frame needs a pass with those measurements.
+  public mutating func beginLayout(measured: Measurements) -> Bool {
+    passIsOwed = false
     let settled = frameUsesApplied && measured == applied
     return !settled && measured != cycleCandidate && !passWasRefused
   }
 
-  /// The host installed the pass resolved with `measured`.
-  public mutating func passInstalled(measured: Measurements) {
+  /// The host installed the pass resolved with `measured`, which cost `work`; the next one is owed.
+  public mutating func passInstalled(measured: Measurements, work: Int) {
+    frameWorkSpent += work
     passesSinceCycleCandidate += 1
     if passesSinceCycleCandidate == cycleSearchLength {
       cycleCandidate = measured
@@ -52,6 +60,7 @@ public struct NativeSwiftGeometryRefinement: Sendable {
     }
     applied = measured
     frameUsesApplied = true
+    passIsOwed = true
   }
 
   /// The host refused a pass; the installed frame stays.
