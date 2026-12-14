@@ -60,7 +60,8 @@ import Testing
 
   /// Whether `cell` repeats the accepted instant after a call that changed what a frame reads.
   static func isAFrameAfterAChange(_ cell: Matrix.Cell) -> Bool {
-    cell.observation == .repeatOfTheAcceptedInstant && cell.call.changesWhatAFrameReads
+    cell.observation == .repeatOfTheAcceptedInstant
+      && cell.call.changesWhatAFrameReads(in: cell.state)
   }
 
   /// Whether `cell`'s frame at the accepted instant draws what its stand-in at another instant

@@ -248,14 +248,16 @@ enum FrameBoundaryMatrix {
       kind == .newFrameAtTheAcceptedInstant && state.readsTheWallClock
     }
 
-    /// Whether the next request is a new frame even at the accepted instant: the call leaves state
-    /// other than the frame did; a change is what the call leaves in the ids it touched.
-    var changesWhatAFrameReads: Bool {
+    /// Whether the next request is a new frame even at the accepted instant, in a document of
+    /// `state`: the call leaves state other than the frame did; a change is what the call leaves in
+    /// the ids it touched, or a step of the particles outside a frame.
+    func changesWhatAFrameReads(in state: State) -> Bool {
       switch kind {
       case .hostWrite: self != .clearHostFloat
       case .documentOwnedRegisterWrite: true
       case .frameAtTheSameState, .noFrame, .newFrameAtTheAcceptedInstant:
         [.throwingSnapshot, .particleSnapshot, .particleSnapshots, .releaseScroll].contains(self)
+          || (self == .probeValues && state == .particle)
       }
     }
 
