@@ -32,12 +32,12 @@
     /// each edge, at 1x.
     private static let boxEdgeTolerance: CGFloat = 2
 
-    /// A box sized from a text's measured width settles to that width within the first displayed
-    /// frames and then stays, under any load. Whether the first frame is already settled depends
-    /// on the frame deadline, so the injected-display tests pin it.
+    /// A box sized from a text's measured width is painted at that width once the display has
+    /// refreshed, and its width and pixels stay over the next refreshes. Which frame settles first
+    /// depends on the frame deadline, so the injected-display tests pin that.
     @available(macOS 14.0, *)
     @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
-    func aBoxSizedFromATextsMeasuredWidthSettlesInTheFirstDisplayedFrames() throws {
+    func aBoxSizedFromATextsMeasuredWidthSettlesAndStaysOnTheRealDisplay() throws {
       let host = try RealDisplayHost(data: TextSizedBoxDocument.data())
       defer { host.close() }
 
