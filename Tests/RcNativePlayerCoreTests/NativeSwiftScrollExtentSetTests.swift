@@ -311,22 +311,35 @@ import Testing
 
   // MARK: A release
 
-  /// A release measures only the scroll it releases; the other scrolls keep the latest layout's
-  /// extents.
-  @Test func aReleaseKeepsTheOtherScrollsOfTheLatestLayout() throws {
+  /// A release loads the extents it measured of the scroll it releases.
+  @Test func aReleaseLoadsItsOwnScrollsMeasurement() throws {
     let session = try NativeSwiftDocumentSession.open(data: Self.releasableDocument)
-    let layout = Self.scrollLayout([
-      Self.earlyBoxID: Self.longContent, Self.releasableBoxID: Self.shortContent,
-    ])
-    session.publishScrollLayout(layout)
+    session.publishScrollLayout(Self.releasableLayout)
     let released = Self.scrollLayout([Self.releasableBoxID: Self.longContent])
 
-    _ = try session.releaseScroll(
-      componentID: Self.releasableBoxID,
-      sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: 0),
-      measurement: released[Self.releasableBoxID], timeSeconds: Self.shownInstant)
+    try Self.release(session, measuring: released[Self.releasableBoxID])
 
-    #expect(session.measuredScrollExtents == layout.merging(released) { $1 })
+    #expect(
+      session.currentValues().floats[Self.releasableMaxID] == Self.longContent - Self.viewport)
+  }
+
+  /// A release that measures nothing, or what the layout measured, keeps every scroll of the
+  /// latest layout: the same layout again at the next frame's instant reuses that frame.
+  @Test(arguments: [nil, scrollLayout(releasableLayoutContents)[releasableBoxID]])
+  func aReleaseWithoutANewMeasurementKeepsTheLatestLayout(
+    measurement: NativeSwiftScrollMeasurement?
+  ) throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.releasableDocument)
+    session.publishScrollLayout(Self.releasableLayout)
+    _ = try session.snapshot(timeSeconds: Self.shownInstant)
+    try Self.release(session, measuring: measurement)
+    _ = try session.snapshot(timeSeconds: Self.laterInstant)
+    let frameAfterTheRelease = try #require(session.accepted)
+
+    session.publishScrollLayout(Self.releasableLayout)
+    _ = try session.snapshot(timeSeconds: Self.laterInstant)
+
+    #expect(session.accepted === frameAfterTheRelease)
   }
 
   // MARK: Documents and measurements
@@ -437,6 +450,20 @@ import Testing
           notchMaximumID: releasableNotchMaxID)
       }
     }
+  }
+
+  /// The latest layout of `releasableDocument`'s two scrolls.
+  static let releasableLayoutContents = [earlyBoxID: longContent, releasableBoxID: shortContent]
+  static let releasableLayout = scrollLayout(releasableLayoutContents)
+
+  /// Releases the releasable scroll at rest at the shown instant, with the host's `measurement`.
+  static func release(
+    _ session: NativeSwiftDocumentSession, measuring measurement: NativeSwiftScrollMeasurement?
+  ) throws {
+    _ = try session.releaseScroll(
+      componentID: releasableBoxID,
+      sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: 0),
+      measurement: measurement, timeSeconds: shownInstant)
   }
 
   static func openCountingDocument() throws -> NativeSwiftDocumentSession {
