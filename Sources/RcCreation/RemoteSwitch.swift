@@ -126,8 +126,6 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive,
     states = range.map(content)
   }
 
-  /// The modifiers go on a box around the `StateLayout`: the CMP player lays a `StateLayout` out
-  /// without its padding and size modifiers.
   package func flexibleMemberCount(countingSwitchStates: Bool) -> Int {
     guard countingSwitchStates else { return 0 }
 
@@ -136,6 +134,8 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive,
     }.max() ?? 0
   }
 
+  /// The modifiers go on a box around the `StateLayout`: the CMP player lays a `StateLayout` out
+  /// without its padding and size modifiers.
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.writeInOuterBox(
       alignment: alignment, content: StateLayoutContent(switch: self))
