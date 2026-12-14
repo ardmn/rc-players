@@ -432,7 +432,9 @@ the document scale, as does every font size in a LEGACY or PIXELS document.
 
 `DENSITY_BEHAVIOR_PIXELS` needs no diagnostic in either mode. Both modes resolve a PIXELS
 document's `DimensionIn` bounds in document units (`NativeDensityPolicy.dimensionConstraintScale`)
-and read its other fields as LEGACY ones, as AndroidX does.
+and its other fields as pixels, as AndroidX does. AndroidX's LEGACY differs from PIXELS only for a
+border in a document below version 7, whose width it reads as dp
+(`BorderModifierOperation.java:304-308` at eea249910d72).
 
 #### The other density axis: what the capture did
 
