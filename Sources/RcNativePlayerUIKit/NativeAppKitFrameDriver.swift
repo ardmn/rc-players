@@ -95,24 +95,39 @@
     /// Whether the app is active; the document's clock runs only while it is.
     var isApplicationActive: Bool { applicationIsActive() }
 
-    /// Starts the countdown of a new frame's wake, `delay` seconds (nil: none), at the next `update`.
-    func armWake(after delay: TimeInterval?) {
+    /// Takes the wake an installed frame asks for, `delay` seconds from now (nil: none). A new
+    /// frame's wake replaces the pending one and counts from the next `update`. A refinement pass
+    /// re-resolves the same instant, so its wake may only bring the pending one forward: a layout
+    /// that never settles must not postpone it (AndroidX `RemoteComposeState.wakeIn` keeps the
+    /// earliest request of a paint).
+    func frameInstalled(wakeAfter delay: TimeInterval?, isRefinementPass: Bool) {
+      guard isRefinementPass else {
+        remainingWake = delay
+        wakeStartedAt = nil
+        return
+      }
+      guard let delay, delay < timeLeftUntilWake ?? .infinity else { return }
+
       remainingWake = delay
       wakeStartedAt = nil
+      resumeWakeCountdown()
+    }
+
+    /// The time left until the pending wake, nil when none is pending.
+    private var timeLeftUntilWake: TimeInterval? {
+      guard let remainingWake else { return nil }
+      guard let wakeStartedAt else { return remainingWake }
+
+      return max(remainingWake - max(wakeClock.time - wakeStartedAt, 0), 0)
     }
 
     /// Starts or stops the display refreshes and the wake for the owner's current state.
     func update() {
       pauseWakeCountdown()
-      wakeClock.cancelWake()
       guard let owner else { return stop() }
 
-      let mode = animationMode(of: owner)
-      if case .wake(let delay) = mode {
-        wakeStartedAt = wakeClock.time
-        wakeClock.scheduleWake(after: max(delay, 0)) { [weak self] in self?.wakeDidFire() }
-      }
-      if mode == .displayLink || refinementWantsDisplayFrames(owner) {
+      resumeWakeCountdown()
+      if animationMode(of: owner) == .displayLink || refinementWantsDisplayFrames(owner) {
         displayFrames.start { [weak self] targetTime in
           self?.displayDidRefresh(targetTimestamp: targetTime)
         }
@@ -166,10 +181,19 @@
       owner.drawWakeFrame()
     }
 
+    /// Schedules the pending wake on the wake clock while the owner's clock waits for it; else
+    /// drops the scheduled one, keeping the time left.
+    private func resumeWakeCountdown() {
+      wakeClock.cancelWake()
+      guard let owner, case .wake(let delay) = animationMode(of: owner) else { return }
+
+      wakeStartedAt = wakeClock.time
+      wakeClock.scheduleWake(after: max(delay, 0)) { [weak self] in self?.wakeDidFire() }
+    }
+
     private func pauseWakeCountdown() {
-      guard let wakeStartedAt, let remainingWake else { return }
-      self.remainingWake = max(remainingWake - max(wakeClock.time - wakeStartedAt, 0), 0)
-      self.wakeStartedAt = nil
+      remainingWake = timeLeftUntilWake
+      wakeStartedAt = nil
     }
   }
 #endif

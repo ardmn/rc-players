@@ -1985,15 +1985,11 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     return report
   }
 
-  /// Installs a frame that is not a refinement pass (load, tick, input): its refinement starts over
-  /// and its wake counts from now. A refinement pass re-resolves the same instant, so it keeps the
-  /// countdown, or a never-settling layout would postpone the wake forever.
+  /// Installs a frame that is not a refinement pass (load, tick, input): its refinement starts over.
   private func installNewFrame(
     _ next: NativeSwiftDocumentSnapshot, report: NativeMacPolicyReport
   ) {
     refinement.frameInstalled(usesApplied: !refinement.applied.isEmpty)
-    // A discrete wall-clock field needs a frame each second, or its clock freezes.
-    frameDriver.armWake(after: next.hostWakeAfter)
     installValidated(next, report: report)
   }
 
@@ -2066,6 +2062,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   }
 
   private func finishInstall() {
+    // A discrete wall-clock field or a WAKE_IN needs its frame on time, or the document freezes.
+    frameDriver.frameInstalled(
+      wakeAfter: snapshot.hostWakeAfter, isRefinementPass: isRefiningBoundGeometry)
     needsLayout = true
     // Refinement passes update the frame driver once, after the last of them.
     if !isRefiningBoundGeometry { frameDriver.update() }

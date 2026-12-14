@@ -306,6 +306,38 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// A wake that only the refined frame asks for, once the box is measured at its settled
+    /// width, is scheduled as the base player schedules each installed frame's wake.
+    @Test func aWakeThatOnlyARefinedFrameAsksForFires() throws {
+      let wake = BoundGeometryDocument.Wake.onceTheBoxIsAt(
+        width: BoundGeometryDocument.limit, seconds: Self.wakeSeconds)
+      let host = try RefinementHost(.settles(inPasses: 2), wake: wake)
+
+      _ = try host.displayCycles(ManualDisplayFrames.refreshesPerSecond)
+
+      #expect(host.frames.firedWakes >= 1)
+      #expect(host.errors.isEmpty)
+    }
+
+    /// The seconds a test document's `WAKE_IN` asks for.
+    private static let wakeSeconds: Float = 0.5
+
+    /// Geometry that never settles refines on every display refresh, and each refined frame asks
+    /// for the same wake; the passes never postpone it, so it fires at the refresh it is due.
+    @Test func aWakeFiresOnTimeWhileGeometryRefinesOnEveryRefresh() throws {
+      let host = try RefinementHost(.growthWithoutLimit, wake: .after(seconds: Self.wakeSeconds))
+      let dueRefresh = Int(Self.wakeSeconds * Float(ManualDisplayFrames.refreshesPerSecond))
+
+      let firedWakesByRefresh = try (1...dueRefresh).map { _ in
+        _ = try host.displayCycle()
+        return host.frames.firedWakes
+      }
+
+      #expect(firedWakesByRefresh.dropLast().allSatisfy { $0 == 0 })
+      #expect(firedWakesByRefresh.last == 1)
+      #expect(host.errors.isEmpty)
+    }
+
     /// Where a player sits when no display refresh can reach it.
     enum PlayerWithoutRefreshes: CaseIterable {
       case outsideAnyWindow, inAWindowNeverShown
@@ -458,7 +490,7 @@
   /// also the wake clock, which moves only by refreshes, and fires a wake that is due at a refresh.
   @MainActor final class ManualDisplayFrames: NativeMacDisplayFrames, NativeMacWakeClock {
     /// A refresh rate near the common 60 Hz that is a power of two, so the clock's sums are exact.
-    static let refreshesPerSecond = 64
+    nonisolated static let refreshesPerSecond = 64
     /// The step of each refresh's target time.
     private static let refreshInterval = 1 / TimeInterval(refreshesPerSecond)
     /// How far each reading of `now()` moves the clock: one refinement pass's work, so a layout
@@ -553,10 +585,12 @@
       _ geometry: BoundGeometryDocument.Geometry,
       executionLimits: RemoteComposeNativeExecutionLimits = .init(),
       passesPerFrame: Int = passesPerFrame,
-      readsTheWallClock: Bool = false
+      readsTheWallClock: Bool = false,
+      wake: BoundGeometryDocument.Wake? = nil
     ) throws {
       try self.init(
-        data: BoundGeometryDocument.data(geometry, readsTheWallClock: readsTheWallClock),
+        data: BoundGeometryDocument.data(
+          geometry, readsTheWallClock: readsTheWallClock, wake: wake),
         executionLimits: executionLimits, passesPerFrame: passesPerFrame)
     }
 
@@ -685,6 +719,7 @@
     private static let measuredWidthID = 41
     private static let scrollFloatIDs = [50, 51, 52]
     private static let wallClockTextID = 60
+    private static let wakeSecondsID = 70
     /// AndroidX `AnimatedFloatExpression.OFFSET`: operator words are NaNs with this payload base.
     private static let floatOperatorBase = 0x0031_0000
 
@@ -748,9 +783,20 @@
         maximumFrameWork: passes * report.budget.work)
     }
 
+    /// The `WAKE_IN` a document asks its host for.
+    enum Wake {
+      /// A fixed number of seconds, in every frame.
+      case after(seconds: Float)
+      /// `seconds` only in a frame that measured the box at `width`; before that a negative
+      /// number, which asks for no wake.
+      case onceTheBoxIsAt(width: Float, seconds: Float)
+    }
+
     /// The document for `geometry`; one that `readsTheWallClock` also formats the wall clock's
     /// seconds, so it asks its host for a wake once a second.
-    static func data(_ geometry: Geometry, readsTheWallClock: Bool = false) -> Data {
+    static func data(
+      _ geometry: Geometry, readsTheWallClock: Bool = false, wake: Wake? = nil
+    ) -> Data {
       typealias Op = NativeSwiftWireOpcode
       let wire = NativeTestWire()
       wire.header(width: documentSize.width, height: documentSize.height)
@@ -764,6 +810,18 @@
       let words = expression(geometry)
       wire.u8(Op.animatedFloat).int(widthID).int(words.count)
       for expressionWord in words { wire.int(expressionWord) }
+      switch wake {
+      case .after(let seconds): wire.u8(Op.wakeIn).float(seconds)
+      case .onceTheBoxIsAt(let width, let seconds):
+        let wakeWords = [
+          NativeTestWire.reference(measuredWidthID), literal(width - seconds),
+          math(NativeSwiftFloatOperator.sub),
+        ]
+        wire.u8(Op.animatedFloat).int(wakeSecondsID).int(wakeWords.count)
+        for wakeWord in wakeWords { wire.int(wakeWord) }
+        wire.u8(Op.wakeIn).int(NativeTestWire.reference(wakeSecondsID))
+      case nil: break
+      }
       wire.beginRoot()
       wire.u8(Op.layoutRow).int(rowID).int(0)
         .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
@@ -784,11 +842,19 @@
       return wire.data
     }
 
+    /// The RPN word of the float operator `operation`.
+    private static func math(_ operation: Int) -> Int {
+      NativeTestWire.reference(floatOperatorBase + operation)
+    }
+
+    /// The RPN word of the number `number`.
+    private static func literal(_ number: Float) -> Int {
+      Int(Int32(bitPattern: number.bitPattern))
+    }
+
     /// The width expression in AndroidX's RPN words.
     private static func expression(_ geometry: Geometry) -> [Int] {
       typealias Math = NativeSwiftFloatOperator
-      func math(_ operation: Int) -> Int { NativeTestWire.reference(floatOperatorBase + operation) }
-      func literal(_ number: Float) -> Int { Int(Int32(bitPattern: number.bitPattern)) }
       let measured = NativeTestWire.reference(measuredWidthID)
       return switch geometry {
       case .settles(let passes):
