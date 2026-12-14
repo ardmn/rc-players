@@ -81,10 +81,9 @@ enum NativeSwiftTextInputAttribute: Int, CaseIterable {
 }
 
 extension NativeSwiftDocumentDecoder {
-  /// Reads a `TextInputLayout`'s attributes as AndroidX `TextInputLayout.read` does (a repeated
-  /// attribute keeps its last value, an unknown one fails the document), then refuses any input
-  /// but a plain single-line one: this player draws no hint and has no editor yet, so it cannot
-  /// honour the other attributes.
+  /// Reads a `TextInputLayout`'s attributes as AndroidX `TextInputLayout.read` does (the last of
+  /// repeated ids wins, an unknown id fails), then refuses all but a plain single-line input: this
+  /// player draws no hint and has no editor for the other attributes yet.
   static func readPlainSingleLineTextInputAttributes(
     _ input: inout WireReader, opcode: Int, offset: Int
   ) throws {
