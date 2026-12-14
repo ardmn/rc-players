@@ -7,8 +7,9 @@
   @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
-  /// A frame's first layout refines until a repeat, a refusal or its deadline; the rest of the
-  /// passes run one per display refresh (AndroidX CoreDocument.java:2445-2462 @eea249910d72).
+  /// A frame's first layout refines until a repeat, a refusal or its deadline, the player's own
+  /// bound; the rest of the passes run one per display refresh, as AndroidX refines each painted
+  /// frame (CoreDocument.java:2445-2462 @eea249910d72).
   extension NativeAppKitBoundGeometryTests {
     /// Geometry that reaches a fixed width after a known number of changing passes.
     enum SettlingGeometry: CaseIterable {
