@@ -98,6 +98,28 @@
       #expect(observed.deadline == observed.target)
     }
 
+    /// A display link whose view is gone stops at its next refresh without a callback, and lets its
+    /// display go.
+    @available(macOS 14.0, *)
+    @Test func aDisplayLinkWhoseViewIsGoneStopsAtItsNextRefresh() throws {
+      let host = try RealDisplayHost(data: BoundGeometryDocument.data(.growthWithoutLimit))
+      defer { host.close() }
+      weak var releasedFrames: NativeMacViewDisplayFrames?
+      var callbacks = 0
+      autoreleasepool {
+        let frames = NativeMacViewDisplayFrames()
+        frames.view = host.player
+        frames.start { _ in callbacks += 1 }
+        frames.view = nil
+        releasedFrames = frames
+      }
+
+      try host.waitForDisplayRefreshes(Self.watchedDisplayRefreshes, deadline: Self.refreshDeadline)
+
+      #expect(releasedFrames == nil)
+      #expect(callbacks == 0)
+    }
+
     /// A player width other than the document's, for a resize before the first refresh.
     private static let resizedWidth: CGFloat = 260
 

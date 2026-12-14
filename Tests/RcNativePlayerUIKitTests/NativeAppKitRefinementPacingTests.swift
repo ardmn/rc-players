@@ -161,6 +161,48 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// How a player leaves its window for good.
+    enum PlayerTeardown: CaseIterable {
+      case removedFromItsWindow, swappedForAnotherView
+    }
+
+    /// A player taken out of its window stops its display at once, and later refreshes and layouts
+    /// run no pass.
+    @Test(arguments: PlayerTeardown.allCases)
+    func aPlayerTakenOutOfItsWindowStopsItsDisplayAndRunsNoPass(teardown: PlayerTeardown) throws {
+      let host = try RefinementHost(.growthWithoutLimit)
+      _ = try host.displayCycles(RefinementHost.refreshesPerPhase)
+      try #require(host.frames.isRunning)
+      let widthBeforeTheTeardown = try host.boxWidth()
+
+      host.tearDown(teardown)
+      let displayRunsAfterTheTeardown = host.frames.isRunning
+      let widths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(!displayRunsAfterTheTeardown)
+      #expect(widths.allSatisfy { $0 == widthBeforeTheTeardown })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// A player whose window closed runs no pass on later refreshes, and its display stops once the
+    /// window and the player are released.
+    @Test func aPlayerInAClosedWindowRunsNoPassAndStopsItsDisplayWhenReleased() throws {
+      let frames = try autoreleasepool {
+        let host = try RefinementHost(.growthWithoutLimit)
+        _ = try host.displayCycles(RefinementHost.refreshesPerPhase)
+        let widthWhenClosed = try host.boxWidth()
+
+        host.window.close()
+        let widths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+        #expect(widths.allSatisfy { $0 == widthWhenClosed })
+        #expect(host.errors.isEmpty)
+        return host.frames
+      }
+
+      #expect(!frames.isRunning)
+    }
+
     /// The longest a test waits for a run-loop timer to fire.
     private static let timerDeadline: TimeInterval = 5
 
@@ -374,6 +416,14 @@
         activity.isActive = true
         NotificationCenter.default.post(
           name: NSApplication.didBecomeActiveNotification, object: NSApplication.shared)
+      }
+    }
+
+    func tearDown(_ teardown: NativeAppKitBoundGeometryTests.PlayerTeardown) {
+      switch teardown {
+      case .removedFromItsWindow: player.removeFromSuperview()
+      case .swappedForAnotherView:
+        container.replaceSubview(player, with: NSView(frame: player.frame))
       }
     }
 
