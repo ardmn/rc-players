@@ -157,8 +157,10 @@ enum ChainCell: Sendable, Hashable, CustomTestStringConvertible {
         modifiers: paddingFirst ? [padding] + size : size + [padding],
         wrapsDrawing: wrapsDrawing, sizedRectColor: Self.paddedCanvasRectColor,
         markColor: Self.paddedCanvasMarkColor)
-      let documentSide = Int(
-        Self.paddedCanvasGeometry.width + 4 * Self.paddedCanvasGeometry.padding)
+      // Room for the padding on both sides, and as much again, so a canvas painted past its
+      // padding still shows in the frame.
+      let paddingOnBothSides = 2 * Self.paddedCanvasGeometry.padding
+      let documentSide = Int(Self.paddedCanvasGeometry.width + 2 * paddingOnBothSides)
       return ChainDocument(
         width: documentSide, height: documentSide, horizontal: NativeSwiftPositioning.start,
         vertical: NativeSwiftPositioning.top, children: [canvas])

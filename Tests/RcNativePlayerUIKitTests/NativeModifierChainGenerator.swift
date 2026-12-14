@@ -233,10 +233,13 @@ struct ChainDocument {
     }
   }
 
+  /// The words of a `PaintData` that sets only the colour: the command and the colour.
+  private static let colorPaintWords = 2
+
   /// A `PaintData` that sets only the colour, opaque.
   private static func paintColor(_ color: ChainNode.Color, _ wire: NativeTestWire) {
-    wire.u8(NativeSwiftWireOpcode.paintValues).int(2).int(NativeSwiftPaintCommand.color)
-      .int(Int(Int32(bitPattern: opaqueARGB(color))))
+    wire.u8(NativeSwiftWireOpcode.paintValues).int(colorPaintWords)
+      .int(NativeSwiftPaintCommand.color).int(Int(Int32(bitPattern: opaqueARGB(color))))
   }
 
   private static func opaqueARGB(_ color: ChainNode.Color) -> UInt32 {
