@@ -38,8 +38,9 @@ public struct NativeSwiftGeometryRefinement: Sendable {
     passIsOwed = false
   }
 
-  /// Whether the installed frame needs a pass with what a layout `measured`.
-  public mutating func needsPass(measured: Measurements) -> Bool {
+  /// Starts a layout that `measured` the bound components: the owed pass is taken by it. Returns
+  /// whether the installed frame needs a pass with those measurements.
+  public mutating func beginLayout(measured: Measurements) -> Bool {
     passIsOwed = false
     let settled = frameUsesApplied && measured == applied
     return !settled && measured != cycleCandidate && !passWasRefused

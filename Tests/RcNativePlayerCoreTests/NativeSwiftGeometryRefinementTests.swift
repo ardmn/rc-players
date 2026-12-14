@@ -17,7 +17,7 @@ import Testing
     var refinement = NativeSwiftGeometryRefinement()
     refinement.frameInstalled(usesApplied: false)
 
-    let needsPass = refinement.needsPass(measured: [:])
+    let needsPass = refinement.beginLayout(measured: [:])
 
     #expect(needsPass)
   }
@@ -27,7 +27,7 @@ import Testing
     refinement.passInstalled(measured: box(width: 100))
     let owedAfterThePass = refinement.passIsOwed
 
-    let needsAnother = refinement.needsPass(measured: box(width: 100))
+    let needsAnother = refinement.beginLayout(measured: box(width: 100))
 
     #expect(owedAfterThePass)
     #expect(!needsAnother)
@@ -44,7 +44,7 @@ import Testing
 
     while passes <= limit {
       let measured = box(width: Float(passes % period + 1) * step)
-      guard refinement.needsPass(measured: measured) else { break }
+      guard refinement.beginLayout(measured: measured) else { break }
       refinement.passInstalled(measured: measured)
       passes += 1
     }
@@ -87,7 +87,7 @@ import Testing
 
     for pass in 0..<passes {
       let measured = box(width: Float(pass) * step)
-      guard refinement.needsPass(measured: measured) else { break }
+      guard refinement.beginLayout(measured: measured) else { break }
       refinement.passInstalled(measured: measured)
       refinedPasses += 1
     }
@@ -104,7 +104,7 @@ import Testing
 
     refinement.frameInstalled(usesApplied: true)
 
-    let needsPass = refinement.needsPass(measured: box(width: 100))
+    let needsPass = refinement.beginLayout(measured: box(width: 100))
 
     #expect(needsPass)
     #expect(!refinement.passIsOwed)
@@ -113,13 +113,13 @@ import Testing
   @Test func aResizeStartsTheCycleCheckOver() {
     var refinement = NativeSwiftGeometryRefinement()
     refinement.passInstalled(measured: box(width: 100))
-    _ = refinement.needsPass(measured: box(width: 50))
+    _ = refinement.beginLayout(measured: box(width: 50))
     refinement.passInstalled(measured: box(width: 50))
-    let cycleRefines = refinement.needsPass(measured: box(width: 100))
-    let laterLayoutRefines = refinement.needsPass(measured: box(width: 100))
+    let cycleRefines = refinement.beginLayout(measured: box(width: 100))
+    let laterLayoutRefines = refinement.beginLayout(measured: box(width: 100))
 
     refinement.resized()
-    let resizedLayoutRefines = refinement.needsPass(measured: box(width: 100))
+    let resizedLayoutRefines = refinement.beginLayout(measured: box(width: 100))
 
     #expect(!cycleRefines)
     #expect(!laterLayoutRefines)
@@ -129,12 +129,12 @@ import Testing
   @Test func aRefusedPassIsNotTriedAgainUntilANewFrame() {
     var refinement = NativeSwiftGeometryRefinement()
     refinement.passInstalled(measured: box(width: 100))
-    _ = refinement.needsPass(measured: box(width: 300))
+    _ = refinement.beginLayout(measured: box(width: 300))
     refinement.passRefused()
 
-    let retriedForTheSameFrame = refinement.needsPass(measured: box(width: 300))
+    let retriedForTheSameFrame = refinement.beginLayout(measured: box(width: 300))
     refinement.frameInstalled(usesApplied: true)
-    let retriedForANewFrame = refinement.needsPass(measured: box(width: 300))
+    let retriedForANewFrame = refinement.beginLayout(measured: box(width: 300))
 
     #expect(!retriedForTheSameFrame)
     #expect(retriedForANewFrame)

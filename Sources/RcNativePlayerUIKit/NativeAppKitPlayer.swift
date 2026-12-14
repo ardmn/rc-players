@@ -2192,7 +2192,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner, NativeMa
     guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return false }
     var measured: [Int: NativeSwiftMeasuredSize] = [:]
     component.collectMeasuredSizes(of: snapshot.boundComponents, into: &measured)
-    guard refinement.needsPass(measured: measured) else { return false }
+    guard refinement.beginLayout(measured: measured) else { return false }
 
     isRefiningBoundGeometry = true
     defer { isRefiningBoundGeometry = false }
