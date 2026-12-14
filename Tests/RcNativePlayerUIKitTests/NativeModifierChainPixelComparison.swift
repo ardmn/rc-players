@@ -61,8 +61,9 @@ enum ChainPixelComparison {
   /// whole 3×3 neighbourhood in the golden is one colour; a pixel that far from any edge is fully
   /// covered on both sides.
   static let neighbourhoodRadius = 1
-  /// Core Graphics leaves a little coverage on some pixels beside a rounded edge that Skia paints
-  /// solid; palette colours differ by 255 in some channel, so 48 cannot confuse two.
+  /// Per-channel slack for a flat golden pixel and for a blended frame pixel beside an edge: Core
+  /// Graphics leaves a little coverage beside a rounded edge Skia paints solid (seed-079). Palette
+  /// colours differ by 255 in some channel, so it never accepts a wrong crisp pixel.
   static let channelTolerance = 48
 
   /// A platform frame too narrow or too short to hold the golden from its row offset.
