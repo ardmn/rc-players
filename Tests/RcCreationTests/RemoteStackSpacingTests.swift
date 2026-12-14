@@ -246,20 +246,17 @@ import Testing
     }
   }
 
-  @Test(arguments: [Double.nan, .infinity, -.infinity])
-  func aNonFiniteMinimumIsRejected(minLength: Double) {
-    let nonFiniteMinimum = RemoteHStack { RemoteSpacer(minLength: minLength) }
+  /// No `WidthIn` minimum can be negative or not finite, so such a minimum is refused rather than
+  /// dropped, as a scroll view's initial offset is.
+  @Test(arguments: [-Double.leastNonzeroMagnitude, .nan, .infinity, -.infinity])
+  func aNegativeOrNonFiniteMinimumIsRejected(minLength: Double) {
+    let invalidMinimum = RemoteHStack { RemoteSpacer(minLength: minLength) }
 
-    #expect(throws: RemoteEncodingError.nonFiniteValue) { try document(nonFiniteMinimum).encode() }
-  }
+    let error = #expect(throws: RemoteEncodingError.self) { try document(invalidMinimum).encode() }
 
-  /// A `WidthIn` minimum cannot be negative, so a negative one is refused rather than taken as 0.
-  @Test func aNegativeMinimumIsRejected() {
-    let closestToZero = -Double.leastNonzeroMagnitude
-    let negativeMinimum = RemoteHStack { RemoteSpacer(minLength: closestToZero) }
-
-    #expect(throws: RemoteEncodingError.invalidSpacerMinLength(closestToZero)) {
-      try document(negativeMinimum).encode()
+    guard case .invalidSpacerMinLength? = error else {
+      Issue.record("Expected invalidSpacerMinLength, got \(String(describing: error))")
+      return
     }
   }
 

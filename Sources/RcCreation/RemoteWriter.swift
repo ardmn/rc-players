@@ -811,8 +811,7 @@ package final class RemoteWriter {
   /// A spacer: flexible space along the enclosing stack, at least `minLength` points, or a fixed
   /// gap.
   func writeSpacer(length: RemoteFloat?, minLength: Double) throws(RemoteEncodingError) {
-    guard minLength.isFinite else { throw .nonFiniteValue }
-    guard minLength >= 0 else { throw .invalidSpacerMinLength(minLength) }
+    guard minLength >= 0, minLength.isFinite else { throw .invalidSpacerMinLength(minLength) }
 
     let axisIsWidth = Self.stackAxisIsWidth(parents.last)
     var modifiers: [RemoteModifierElement]
