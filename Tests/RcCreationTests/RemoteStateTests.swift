@@ -185,8 +185,12 @@ import Testing
 
   /// AndroidX plays a value that is no visibility as gone
   /// (`ComponentVisibilityOperation.java:140-141` at eea249910d72), stacked or not.
-  @Test func anUnknownVisibilityPlaysAsGoneWhenStacked() throws {
-    let valueThatIsNoVisibility = -1
+  @Test(arguments: [
+    (unknown: -1, other: -1),
+    (unknown: -1, other: NativeSwiftVisibility.visible),
+    (unknown: 5, other: NativeSwiftVisibility.invisible),
+  ])
+  func anUnknownVisibilityPlaysAsGoneWhenStacked(unknown: Int, other: Int) throws {
     let inner = RemoteVariable("inner", default: RemoteVisibility.visible)
     let outer = RemoteVariable("outer", default: RemoteVisibility.visible)
     let session = try open(
@@ -196,8 +200,8 @@ import Testing
         }
       })
 
-    #expect(session.setInteger(valueThatIsNoVisibility, for: inner.name))
-    #expect(session.setInteger(valueThatIsNoVisibility, for: outer.name))
+    #expect(session.setInteger(unknown, for: inner.name))
+    #expect(session.setInteger(other, for: outer.name))
 
     #expect(try visibilityOfTheOnlyView(in: session) == NativeSwiftVisibility.gone)
   }
