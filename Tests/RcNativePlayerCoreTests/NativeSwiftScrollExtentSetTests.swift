@@ -72,8 +72,8 @@ import Testing
     #expect(requestMeasured == published)
   }
 
-  /// Reviewer case S17: two scrolls write one maximum variable. The layout measures the later
-  /// scroll, then only the earlier one; the later one is gone, so only the earlier one loads.
+  /// Two scrolls write one maximum variable. The layout measures the later scroll, then only the
+  /// earlier one; the later one is gone, so only the earlier one loads.
   @Test(arguments: Route.allCases)
   func onlyTheScrollStillLaidOutLoadsASharedMaximumAtTheNextFrame(route: Route) throws {
     let session = try Self.openCountingDocument()
@@ -89,7 +89,7 @@ import Testing
     #expect(Self.runActionCount(session) == 2)
   }
 
-  /// S17 at the shown instant: the replaced set refines the frame, so the shared maximum follows the
+  /// At the shown instant the replaced set refines the frame, so the shared maximum follows the
   /// scroll still laid out and nothing runs again.
   @Test(arguments: Route.allCases)
   func onlyTheScrollStillLaidOutLoadsASharedMaximumAtTheShownInstant(route: Route) throws {
@@ -159,8 +159,8 @@ import Testing
     #expect(Self.runActionCount(session) == 2)
   }
 
-  /// Reviewer cases S14 and S15: a non-finite measurement on a document that reads nothing else
-  /// changes nothing, so every later request reuses the accepted frame.
+  /// A non-finite measurement on a document that reads nothing else changes nothing, so every
+  /// later request reuses the accepted frame.
   @Test(arguments: Route.allCases, nonFiniteMeasurements)
   func aNonFiniteMeasurementKeepsTheAcceptedFrameReused(
     route: Route, measurement: NativeSwiftScrollMeasurement
@@ -245,8 +245,8 @@ import Testing
 
   // MARK: Session copy and a new document
 
-  /// Reviewer case M12: a copy carries the set, so a request at the shown instant reuses the copied
-  /// frame and publishing the same set to it loads nothing.
+  /// A copy carries the set, so a request at the shown instant reuses the copied frame and
+  /// publishing the same set to it loads nothing.
   @Test func aCopyCarriesThePublishedSet() throws {
     let session = try Self.openCountingDocument()
     _ = try session.snapshot(timeSeconds: Self.shownInstant)
