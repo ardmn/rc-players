@@ -207,9 +207,9 @@ extension NativeSwiftDocumentSession {
     /// against; what a marquee times itself from. Latched by the first snapshot unless a host
     /// pinned it.
     var firstPaintSeconds: TimeInterval?
-    /// How many changes the session made to this state outside frames that no comparison with the
-    /// accepted frame covers (events, gestures, particle steps outside a frame, scroll,
-    /// visibility animations); reading values is none.
+    /// How many changes the session made to this state that no comparison with the accepted frame
+    /// covers (events, gestures, every particle step, published scroll layouts and settles,
+    /// visibility animations); reading values is none. A frame records it after its own step.
     var revision: UInt64 = 0
     /// The time, revision and walk of the last resolution that eased the animations; a
     /// conformance read at that time and revision, with no host write that moved the walk,
@@ -245,7 +245,9 @@ extension NativeSwiftDocumentSession {
       resolvedAt = (timeSeconds, revision, walk)
     }
 
-    /// A change outside a frame: a revision. A change no walk reads keeps a current resolution.
+    /// A change the accepted frame does not cover: a revision. A frame's own particle step is one
+    /// too; the frame records its inputs after it. A change no walk reads keeps a current
+    /// resolution.
     mutating func markChanged(keepingTheResolution: Bool = false) {
       let wasResolved = resolvedAt?.revision == revision
       revision += 1
