@@ -16,12 +16,14 @@
     /// The longest a test waits for those refreshes before it fails.
     private static let refreshDeadline: TimeInterval = 10
 
-    /// Whether the machine has an awake display in an unlocked session, which refreshes a window
-    /// ordered in on it; a headless runner, a sleeping display or a locked screen skips these tests.
+    /// Whether the machine has an awake display in an unlocked GUI session, which refreshes a
+    /// window ordered in on it; a process outside a GUI session (no session dictionary), a headless
+    /// runner, a sleeping display or a locked screen skips these tests.
     nonisolated static var realDisplayIsActive: Bool {
+      guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+
       var displays: UInt32 = 0
-      let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-      let screenIsLocked = session?["CGSSessionScreenIsLocked"] as? Bool ?? false
+      let screenIsLocked = session["CGSSessionScreenIsLocked"] as? Bool ?? false
       return CGGetActiveDisplayList(0, nil, &displays) == .success && displays > 0
         && CGDisplayIsAsleep(CGMainDisplayID()) == 0 && !screenIsLocked
     }
