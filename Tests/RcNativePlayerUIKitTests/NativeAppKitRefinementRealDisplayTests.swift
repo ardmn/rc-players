@@ -16,23 +16,25 @@
     /// The longest a test waits for those refreshes before it fails.
     private static let refreshDeadline: TimeInterval = 10
 
-    /// A box sized from a text's measured width has that width in the first displayed frame, since
-    /// a first layout always runs one pass, and its pixels equal those of later frames.
+    /// A box sized from a text's measured width settles to that width within the first displayed
+    /// frames and then stays, under any load. Whether the first frame is already settled depends
+    /// on the frame deadline, so the injected-display tests pin it.
     @available(macOS 14.0, *)
-    @Test func aBoxSizedFromATextsMeasuredWidthIsSettledInTheFirstDisplayedFrame() throws {
+    @Test func aBoxSizedFromATextsMeasuredWidthSettlesInTheFirstDisplayedFrames() throws {
       let host = try RealDisplayHost(data: TextSizedBoxDocument.data())
       defer { host.close() }
 
       host.window.displayIfNeeded()
+      try host.waitForDisplayRefreshes(Self.watchedDisplayRefreshes, deadline: Self.refreshDeadline)
       let textWidth = try host.width(ofComponent: TextSizedBoxDocument.textID)
-      let firstWidth = try host.width(ofComponent: TextSizedBoxDocument.boxID)
-      let firstPixels = try host.pixels()
+      let settledWidth = try host.width(ofComponent: TextSizedBoxDocument.boxID)
+      let settledPixels = try host.pixels()
       try host.waitForDisplayRefreshes(Self.watchedDisplayRefreshes, deadline: Self.refreshDeadline)
 
       #expect(textWidth > 0)
-      #expect(firstWidth == textWidth)
-      #expect(try host.width(ofComponent: TextSizedBoxDocument.boxID) == firstWidth)
-      #expect(try host.pixels() == firstPixels)
+      #expect(settledWidth == textWidth)
+      #expect(try host.width(ofComponent: TextSizedBoxDocument.boxID) == settledWidth)
+      #expect(try host.pixels() == settledPixels)
       #expect(host.errors.isEmpty)
       #expect(!host.window.isKeyWindow)
       #expect(NSApplication.shared.isActive == host.appWasActive)
