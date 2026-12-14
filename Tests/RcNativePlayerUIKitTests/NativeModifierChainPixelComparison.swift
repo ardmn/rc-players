@@ -87,9 +87,10 @@ enum ChainPixelComparison {
     let actual: [UInt8]
   }
 
-  /// The golden pixels the platform frame, `rowOffset` rows down, gets wrong beside another such
-  /// pixel, and the compared count: a flat pixel that differs, or a thin-feature pixel no platform
-  /// pixel near it matches. A lone pixel is an antialiasing disagreement, not geometry.
+  /// Golden pixels the frame (`rowOffset` rows down) gets wrong next to another one, and the
+  /// compared count; a lone wrong pixel is antialiasing, not geometry.
+  ///
+  /// A pixel is wrong when it is flat and differs, or a thin feature no frame pixel near it matches.
   /// `actual` must be as wide as `expected` and hold its rows from `rowOffset`.
   static func mismatches(expected: RGBAImage, actual: RGBAImage, rowOffset: Int = 0) throws
     -> (mismatches: [Mismatch], compared: Int)
