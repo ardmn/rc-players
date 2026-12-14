@@ -195,10 +195,11 @@ public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive {
   }
 }
 
-/// The lengths SwiftUI uses when a stack or spacer leaves them to the system, in points.
+/// The lengths SwiftUI uses when a spacer leaves them to the system, in points.
 enum RemoteLayoutMetrics {
   /// A `Spacer()`'s minimum length along its stack when `minLength` is `nil`: the system's default
-  /// spacing (Apple, `Spacer.init(minLength:)`), 8 points as SwiftUI renders it on iOS.
+  /// spacing (Apple, `Spacer.init(minLength:)`), 8 points in a rendered SwiftUI `HStack` on iOS and
+  /// macOS.
   static let spacerMinLength = 8.0
 }
 
