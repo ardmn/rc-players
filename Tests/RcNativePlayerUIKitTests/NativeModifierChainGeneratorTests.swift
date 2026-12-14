@@ -231,8 +231,8 @@ import Testing
     #expect(try ChainPixelComparison.mismatches(expected: golden, actual: twoPixels).count == 2)
   }
 
-  /// Compares `cell` with its golden. A cell with `knownIssues` must keep its fingerprint on the OS
-  /// that measured it, so any repaint fails until remeasured; elsewhere its count may not grow.
+  /// Compares `cell` with its golden. A cell with `knownIssues` must keep its fingerprint, so any
+  /// repaint fails until remeasured.
   private func expectMatchesGolden(
     _ cell: ChainCell, rightToLeft: Bool, knownIssues: [ChainKnownIssue]
   ) throws {
@@ -243,21 +243,12 @@ import Testing
     let pinned = try #require(
       measured.cells[comparison.name],
       "\(comparison.name) is a known issue with no fingerprint: rerun writeMeasuredFingerprints")
-    if measured.areExactHere {
-      #expect(
-        comparison.fingerprint == pinned,
-        """
-        \(comparison.name) was repainted: \(comparison.fingerprint) differ, pinned \(pinned); \
-        rerun writeMeasuredFingerprints and update the known issues
-        """)
-    } else {
-      #expect(
-        comparison.fingerprint.count <= pinned.count,
-        """
-        \(comparison.name) differs in more pixels than measured on \(measured.measuredOn): \
-        \(comparison.fingerprint.count), pinned \(pinned.count)
-        """)
-    }
+    #expect(
+      comparison.fingerprint == pinned,
+      """
+      \(comparison.name) was repainted: \(comparison.fingerprint) differ, pinned \(pinned); \
+      re-record with \(Self.reRecordCommand) and update the known issues
+      """)
     let causes = knownIssues.map(\.description).joined(separator: "; ")
     try withKnownIssue("\(comparison.name): \(causes), tracked separately") {
       try Self.recordIfDiffers(comparison)
@@ -268,6 +259,19 @@ import Testing
 
   /// The words a pixel mismatch report carries, which a known issue must match.
   private nonisolated static let differsFromAndroidX = "differs from AndroidX"
+
+  /// Rewrites this platform's fingerprints file in place.
+  private nonisolated static let reRecordCommand: String = {
+    #if canImport(UIKit)
+      let prefix = "TEST_RUNNER_"
+    #else
+      let prefix = ""
+    #endif
+    return """
+      `\(prefix)\(measuredFingerprintsVariable)=Tests/RcNativePlayerUIKitTests/Fixtures/\
+      \(ChainMeasuredFingerprints.fixturePath)` on writeMeasuredFingerprints
+      """
+  }()
 
   /// When set, `writeMeasuredFingerprints` writes there each differing cell's fingerprint on this
   /// platform, and its frame to `failedFramesVariable`, listed or not (on a simulator, pass it as
@@ -291,8 +295,7 @@ import Testing
 
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    let measured = ChainMeasuredFingerprints(
-      measuredOn: ChainMeasuredFingerprints.thisOS, cells: cells)
+    let measured = ChainMeasuredFingerprints(cells: cells)
     try encoder.encode(measured).write(to: URL(fileURLWithPath: path))
   }
 
@@ -305,21 +308,6 @@ import Testing
     let listed = Set(names.filter { !ChainKnownIssue.of($0).isEmpty })
 
     #expect(Set(try ChainMeasuredFingerprints.onThisPlatform.get().cells.keys) == listed)
-  }
-
-  /// Says in the test output when listed cells are held only to their mismatch count, because the
-  /// fingerprints were measured on another OS.
-  @Test func theFingerprintsNameTheOSTheyWereMeasuredOn() throws {
-    let measured = try ChainMeasuredFingerprints.onThisPlatform.get()
-
-    #expect(!measured.measuredOn.isEmpty)
-    if !measured.areExactHere {
-      print(
-        """
-        Chain fingerprints were measured on \(measured.measuredOn), this is \
-        \(ChainMeasuredFingerprints.thisOS): a listed cell only may not differ in more pixels.
-        """)
-    }
   }
 
   /// The same number of mismatches one pixel to the right, or painted another wrong colour, is

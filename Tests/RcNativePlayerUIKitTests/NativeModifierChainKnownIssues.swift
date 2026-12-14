@@ -216,30 +216,24 @@ struct ChainMismatchFingerprint: Codable, Equatable, CustomStringConvertible {
   var description: String { "\(count) pixels at \(sha256)" }
 }
 
-/// The fingerprints of this platform's listed cells and the OS they were measured on: the frames
-/// come from that OS's Core Graphics, which another release may antialias differently.
+/// The fingerprints of this platform's listed cells, required exactly on every machine, as goldens
+/// are: a platform release that paints them differently fails and is re-recorded.
 struct ChainMeasuredFingerprints: Codable {
-  /// `operatingSystemVersionString` of the macOS or simulator runtime that painted the frames.
-  let measuredOn: String
   /// By cell name, `-rtl` for a right-to-left check.
   let cells: [String: ChainMismatchFingerprint]
 
-  /// The OS this test runs on, in the form `measuredOn` records.
-  static let thisOS = ProcessInfo.processInfo.operatingSystemVersionString
-
-  /// Whether this run can require exact fingerprints, on the OS that measured them.
-  var areExactHere: Bool { measuredOn == Self.thisOS }
-
-  /// This platform's file, decoded once.
-  static let onThisPlatform = Result { try load() }
-
-  private static func load() throws -> ChainMeasuredFingerprints {
+  /// This platform's file, relative to the test fixtures.
+  static let fixturePath: String = {
     #if canImport(UIKit)
       let platform = "uikit"
     #else
       let platform = "appkit"
     #endif
-    let path = "\(ChainGoldenManifest.directory)/known-issue-fingerprints-\(platform).json"
-    return try JSONDecoder().decode(Self.self, from: NativeTestFixtures.data(path))
+    return "\(ChainGoldenManifest.directory)/known-issue-fingerprints-\(platform).json"
+  }()
+
+  /// This platform's file, decoded once.
+  static let onThisPlatform = Result {
+    try JSONDecoder().decode(Self.self, from: NativeTestFixtures.data(fixturePath))
   }
 }
