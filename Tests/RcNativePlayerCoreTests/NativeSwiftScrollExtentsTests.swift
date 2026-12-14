@@ -196,7 +196,8 @@ extension Writer {
     let session = try Self.sessionReadingDoubledMaximum()
     _ = try session.snapshot(
       timeSeconds: Self.firstInstant,
-      measuredComponents: [Self.onlyRow.componentID: Self.measuredRow], replacesScrollLayout: true)
+      measuredComponents: [Self.onlyRow.componentID: Self.measuredRow],
+      scrollLayout: [Self.onlyRow.componentID: Self.overflowingLayout])
 
     _ = try session.snapshot(timeSeconds: Self.laterInstant)
 
@@ -258,7 +259,7 @@ extension Writer {
   private static let overflowingLayout = NativeSwiftScrollMeasurement(
     hostDimension: rowViewport, contentDimension: rowContent, maxScrollPosition: nil)
   private static let measuredRow = NativeSwiftMeasuredSize(
-    width: rowViewport, height: Float(documentHeight), scroll: overflowingLayout)
+    width: rowViewport, height: Float(documentHeight))
   private static let loadedDoubledMaximum = (rowContent - rowViewport) * maximumMultiplier
   /// Any non-empty declared size: nothing here is laid out.
   private static let documentWidth = 200

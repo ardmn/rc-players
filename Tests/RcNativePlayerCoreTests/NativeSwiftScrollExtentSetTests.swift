@@ -72,6 +72,25 @@ import Testing
     #expect(requestMeasured == published)
   }
 
+  /// A request's scroll layout is its only scroll input: measured sizes without a layout keep the
+  /// published set, and a layout with them replaces it.
+  @Test func aRequestLoadsOnlyTheScrollLayoutItCarries() throws {
+    let session = try Self.openCountingDocument()
+    session.publishScrollLayout(Self.scrollLayout([Self.lateBoxID: Self.shortContent]))
+    let sizes = [
+      Self.lateBoxID: NativeSwiftMeasuredSize(width: Self.viewport, height: Self.viewport)
+    ]
+    let requestLayout = Self.scrollLayout([Self.lateBoxID: Self.longContent])
+
+    _ = try session.snapshot(timeSeconds: Self.shownInstant, measuredComponents: sizes)
+    let withoutALayout = Self.doubledMaximum(session)
+    _ = try session.snapshot(
+      timeSeconds: Self.laterInstant, measuredComponents: sizes, scrollLayout: requestLayout)
+
+    #expect(withoutALayout == Self.doubled(Self.shortContent))
+    #expect(Self.doubledMaximum(session) == Self.doubled(Self.longContent))
+  }
+
   /// Two scrolls write one maximum variable. The layout measures the later scroll, then only the
   /// earlier one; the later one is gone, so only the earlier one loads.
   @Test(arguments: Route.allCases)
@@ -519,9 +538,9 @@ import Testing
     case .measuredInTheRequest:
       _ = try session.snapshot(
         timeSeconds: timeSeconds,
-        measuredComponents: scrolls.mapValues {
-          NativeSwiftMeasuredSize(width: viewport, height: viewport, scroll: $0)
-        }, replacesScrollLayout: true)
+        measuredComponents: scrolls.mapValues { _ in
+          NativeSwiftMeasuredSize(width: viewport, height: viewport)
+        }, scrollLayout: scrolls)
     case .publishedBeforeTheRequest:
       session.publishScrollLayout(scrolls)
       _ = try session.snapshot(timeSeconds: timeSeconds)

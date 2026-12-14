@@ -304,10 +304,8 @@ import Testing
   static let scrollViewport: Float = 100
   static let scrollContent = 4 * scrollViewport
   static let measuredScrolledBox = [
-    scrolledBox.componentID: NativeSwiftMeasuredSize(
-      width: scrollViewport, height: scrollViewport,
-      scroll: NativeSwiftScrollMeasurement(
-        hostDimension: scrollViewport, contentDimension: scrollContent, maxScrollPosition: nil))
+    scrolledBox.componentID: NativeSwiftScrollMeasurement(
+      hostDimension: scrollViewport, contentDimension: scrollContent, maxScrollPosition: nil)
   ]
 
   /// A root whose `RUN_ACTION` steps `counter` and plays a sound each frame, and a box scrolled
@@ -334,22 +332,21 @@ import Testing
 
   /// How a host hands over the scroll extents its layout measured.
   enum ScrollExtentRoute: CaseIterable {
-    /// In the request's `measuredComponents`, as the AppKit player does.
-    case measuredComponents
+    /// In the request's `scrollLayout`, as the AppKit player does.
+    case requestScrollLayout
     /// Through `publishScrollLayout` before the request, as the UIKit player does.
     case publishedLayout
 
     /// A request at `timeSeconds` on `session` after the extents of `measured` came this way.
     func request(
       _ session: NativeSwiftDocumentSession, at timeSeconds: TimeInterval,
-      measured: [Int: NativeSwiftMeasuredSize]
+      measured: [Int: NativeSwiftScrollMeasurement]
     ) throws {
       switch self {
-      case .measuredComponents:
-        _ = try session.snapshot(
-          timeSeconds: timeSeconds, measuredComponents: measured, replacesScrollLayout: true)
+      case .requestScrollLayout:
+        _ = try session.snapshot(timeSeconds: timeSeconds, scrollLayout: measured)
       case .publishedLayout:
-        session.publishScrollLayout(measured.compactMapValues(\.scroll))
+        session.publishScrollLayout(measured)
         _ = try session.snapshot(timeSeconds: timeSeconds)
       }
     }

@@ -261,22 +261,23 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ///   A component named here resolves its width and height bindings from the measurement; one that
   ///   is absent falls back to this core's own estimate, which is what every caller got before this
   ///   parameter existed. Pass nothing on the first pass -- there is nothing to measure yet.
-  /// - Parameter replacesScrollLayout: whether `measuredComponents` is the host's scroll layout:
-  ///   the scrolls it measured, possibly none, replace the session's set and load. False for a
-  ///   host that publishes its layout through `publishScrollLayout`; the set then stays.
+  /// - Parameter scrollLayout: the scrolls the host's layout measured, possibly none: they replace
+  ///   the session's set and load. Nil for a host that publishes its layout through
+  ///   `publishScrollLayout`; the set then stays.
   /// - Parameter wallClock: the host's absolute time, for a document that reads a calendar or
   ///   time-of-day variable. Omitted, those variables are left unset and the elapsed clock is the
   ///   only one a document can animate off.
   public func snapshot(
     timeSeconds: TimeInterval = 0, wallClock: NativeSwiftWallClock? = nil,
-    measuredComponents: [Int: NativeSwiftMeasuredSize] = [:], replacesScrollLayout: Bool = false
+    measuredComponents: [Int: NativeSwiftMeasuredSize] = [:],
+    scrollLayout: [Int: NativeSwiftScrollMeasurement]? = nil
   ) throws -> NativeSwiftDocumentSnapshot {
     stateLock.lock()
     defer { stateLock.unlock() }
     let (end, request) = try computing(from: liveState) {
       try resolvedRequest(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-        replacesScrollLayout: replacesScrollLayout)
+        scrollLayout: scrollLayout)
     }
     liveState = end
     switch request {
@@ -301,11 +302,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// A request's frame inputs loaded into the live state, then what it shows.
   private func resolvedRequest(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-    measuredComponents: [Int: NativeSwiftMeasuredSize], replacesScrollLayout: Bool
+    measuredComponents: [Int: NativeSwiftMeasuredSize],
+    scrollLayout: [Int: NativeSwiftScrollMeasurement]?
   ) throws -> ResolvedRequest {
-    loadFrameInputs(
-      timeSeconds: timeSeconds, measuredComponents: measuredComponents,
-      replacesScrollLayout: replacesScrollLayout)
+    loadFrameInputs(timeSeconds: timeSeconds, scrollLayout: scrollLayout)
     let inputs = frameInputs(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
     if let accepted {
@@ -329,14 +329,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   }
 
   /// Writes the frame's inputs that come before its walk: the scroll extents of the host's layout,
-  /// `measuredComponents` when it `replacesScrollLayout`, else the published set, and the settling
-  /// scrolls at `timeSeconds`.
+  /// `scrollLayout` when the request carries one, else the published set, and the settling scrolls
+  /// at `timeSeconds`.
   private func loadFrameInputs(
-    timeSeconds: TimeInterval, measuredComponents: [Int: NativeSwiftMeasuredSize],
-    replacesScrollLayout: Bool
+    timeSeconds: TimeInterval, scrollLayout: [Int: NativeSwiftScrollMeasurement]?
   ) {
-    if replacesScrollLayout {
-      measureScrollExtents { measuredComponents[$0]?.scroll }
+    if let scrollLayout {
+      measureScrollExtents { scrollLayout[$0] }
     } else {
       loadMeasuredScrollExtents()
     }

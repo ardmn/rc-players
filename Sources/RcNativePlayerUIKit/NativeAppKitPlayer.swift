@@ -1694,7 +1694,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   /// animator.
   private var outgoingStateComponent: NativeMacComponentView?
   private var stateTransition: NativeMacStateTransition?
-  private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
+  private var appliedMeasurements = NativeMeasuredLayout()
   private var isRefiningBoundGeometry = false
   private var currentSnapshotUsesMeasurements = false
   /// The instant and wall clock the installed snapshot was resolved at. A refinement re-resolves
@@ -1997,11 +1997,12 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   /// that turns out to be a new frame has some.
   private func resolved(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-    measuredComponents: [Int: NativeSwiftMeasuredSize]
+    measuredComponents: NativeMeasuredLayout
   ) throws -> (snapshot: NativeSwiftDocumentSnapshot, effects: [NativeSwiftEvent]) {
     let snapshot = try session.snapshot(
-      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
-      replacesScrollLayout: true)
+      timeSeconds: timeSeconds, wallClock: wallClock,
+      measuredComponents: measuredComponents.componentSizes,
+      scrollLayout: measuredComponents.scrolls)
     return (snapshot, session.takeFrameEffects())
   }
 

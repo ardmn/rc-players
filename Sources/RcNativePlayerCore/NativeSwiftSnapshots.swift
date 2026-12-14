@@ -622,13 +622,10 @@ public struct NativeSwiftGraphicsLayerSnapshot: Sendable, Equatable {
 public struct NativeSwiftMeasuredSize: Sendable, Equatable {
   public let width: Float
   public let height: Float
-  /// Set for a scroll: what its layout measured along its axis.
-  public let scroll: NativeSwiftScrollMeasurement?
 
-  public init(width: Float, height: Float, scroll: NativeSwiftScrollMeasurement? = nil) {
+  public init(width: Float, height: Float) {
     self.width = width
     self.height = height
-    self.scroll = scroll
   }
 }
 
