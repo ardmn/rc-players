@@ -34,39 +34,50 @@ import Testing
     #expect(!refinement.passIsOwed)
   }
 
-  @Test func geometryThatAlternatesGoesIdleAfterTwoPasses() {
-    var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100))
-    _ = refinement.needsPass(measured: box(width: 50))
-    refinement.passInstalled(measured: box(width: 50))
-
-    let needsPass = refinement.needsPass(measured: box(width: 100))
-
-    #expect(!needsPass)
-  }
-
-  /// Periods of geometry that repeats without settling.
-  static let cyclePeriods = Array(1...8)
-
-  /// Geometry that repeats with any period goes idle within three times its period, the bound of
-  /// Brent's cycle detection (R. P. Brent, "An improved Monte Carlo factorization algorithm", BIT 20,
-  /// 1980), without remembering every measurement.
-  @Test(arguments: cyclePeriods)
-  func geometryThatRepeatsGoesIdleWithinThreeTimesItsPeriod(period: Int) {
+  /// Passes a new frame refines geometry that repeats with `period` until it goes idle, at most
+  /// `limit` passes.
+  private func passesUntilIdle(period: Int, limit: Int) -> Int {
     let step: Float = 10
-    let bound = 3 * period
     var refinement = NativeSwiftGeometryRefinement()
     refinement.frameInstalled(usesApplied: false)
     var passes = 0
 
-    while passes <= bound {
+    while passes <= limit {
       let measured = box(width: Float(passes % period + 1) * step)
       guard refinement.needsPass(measured: measured) else { break }
       refinement.passInstalled(measured: measured)
       passes += 1
     }
+    return passes
+  }
 
-    #expect(passes < bound)
+  /// Passes before geometry with a period goes idle, by Brent's algorithm (R. P. Brent, "An
+  /// improved Monte Carlo factorization algorithm", BIT 20, 1980): the cycle candidate is the
+  /// measurement after 1, 3, 7… passes. Period 1 settles after its pass; period 2 repeats the
+  /// first candidate; period 3 repeats the second one, after 5 passes.
+  static let passesBeforeIdleByPeriod: [(period: Int, passes: Int)] = [(1, 1), (2, 2), (3, 5)]
+
+  @Test(arguments: passesBeforeIdleByPeriod)
+  func geometryThatRepeatsGoesIdleWhenItRepeatsTheCandidate(period: Int, passes: Int) {
+    let limit = 100
+
+    let passesBeforeIdle = passesUntilIdle(period: period, limit: limit)
+
+    #expect(passesBeforeIdle == passes)
+  }
+
+  /// Periods of geometry that repeats without settling.
+  static let cyclePeriods = Array(1...8)
+
+  /// Geometry that repeats from its first pass goes idle within three times its period, without
+  /// remembering every measurement; a cycle reached later takes longer, by its start offset.
+  @Test(arguments: cyclePeriods)
+  func geometryThatRepeatsGoesIdleWithinThreeTimesItsPeriod(period: Int) {
+    let bound = 3 * period
+
+    let passesBeforeIdle = passesUntilIdle(period: period, limit: bound)
+
+    #expect(passesBeforeIdle < bound)
   }
 
   /// Growth with no limit refines on every pass: no measurement repeats.

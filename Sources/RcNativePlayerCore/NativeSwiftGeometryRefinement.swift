@@ -12,7 +12,8 @@ public struct NativeSwiftGeometryRefinement: Sendable {
   /// Whether the installed frame was resolved with `applied`.
   private var frameUsesApplied = false
   /// Brent's cycle detection (Brent, BIT 20, 1980): a measurement that a cycle repeats, moved to
-  /// the latest pass after a doubling `cycleSearchLength`; finds any cycle within 3× its period.
+  /// the latest pass after a doubling `cycleSearchLength`; finds a cycle within passes
+  /// proportional to its start offset plus its period.
   private var cycleCandidate: Measurements?
   private var cycleSearchLength = 1
   private var passesSinceCycleCandidate = 0
