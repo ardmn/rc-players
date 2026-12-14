@@ -166,6 +166,9 @@
       #expect(width == Double(BoundGeometryDocument.limit))
     }
 
+    /// The alpha above which a pixel counts as painted: the box is opaque on a clear capture.
+    private static let paintedAlpha: CGFloat = 0.5
+
     /// The capture at an exact pixel size (`rc-swift-render`) follows the same frame-work rule.
     @Test func aCaptureAtAPixelSizeStopsAtTheFrameWorkLimit() throws {
       let geometry = BoundGeometryDocument.Geometry.settles(inPasses: 5)
@@ -180,9 +183,10 @@
       let image = try #require(NSBitmapImageRep(data: png))
       let boxRow = Int(BoundGeometryDocument.boxHeight / 2)
       let paintedPixels = try (0..<image.pixelsWide).filter { x in
-        try #require(image.colorAt(x: x, y: boxRow)).alphaComponent > 0.5
+        try #require(image.colorAt(x: x, y: boxRow)).alphaComponent > Self.paintedAlpha
       }
-      #expect(Double(paintedPixels.count) == geometry.width(afterPasses: Self.passesTheFrameWorkPays))
+      #expect(
+        Double(paintedPixels.count) == geometry.width(afterPasses: Self.passesTheFrameWorkPays))
     }
 
     /// The box's width in a capture of `geometry`.
@@ -615,8 +619,9 @@
     {
       let session = try NativeSwiftDocumentSession.open(data: data(geometry))
       let snapshot = try session.snapshot(timeSeconds: 0, wallClock: .capture)
-      let workPerPass = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible).budget.work
-      return try RemoteComposeNativeExecutionLimits().copy(maximumFrameWork: passes * workPerPass)
+      let report = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
+      return try RemoteComposeNativeExecutionLimits().copy(
+        maximumFrameWork: passes * report.budget.work)
     }
 
     /// The document for `geometry`; one that `readsTheWallClock` also formats the wall clock's
