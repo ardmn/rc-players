@@ -9154,12 +9154,43 @@ private class RcFlatOut {
   val texts = HashMap<Int, androidx.compose.ui.unit.IntRect>()
 }
 
-/** A run's composition key: its place among the container's holes and runs. */
-private data class RcFlatRunKey(val index: Int)
-
-/** A run of the container's own texts after a hole: a node of its own, see [RcFlatContainer]. */
+/**
+ * A run of the container's own texts after a hole: its texts' nodes are placed after the hole's,
+ * see [RcFlatContainer].
+ */
 private class RcFlatRun {
   val texts = ArrayList<RcFlat.Text>()
+}
+
+/**
+ * A plain text's semantics node's layout id and composition key. Each text has a node of its own,
+ * at its bounds, as its own composable would: Android gives an accessibility node one text, the
+ * first of a node's texts, so texts sharing a node were lost to TalkBack and UI automation from the
+ * second on.
+ */
+private data class RcFlatTextNode(val componentId: Int)
+
+/**
+ * Where each text a plain clickable holds sits in its tap target, by the text's component id: the
+ * container's measure writes it, and the tap target places its texts' nodes by it.
+ */
+private class RcFlatTargetTexts {
+  var rects by mutableStateOf(emptyMap<Int, androidx.compose.ui.unit.IntRect>())
+}
+
+/**
+ * [text]'s semantics node: nothing to draw, only its text, at its bounds (see [RcFlatTextNode]).
+ */
+@Composable
+private fun RcFlatTextSemantics(text: RcFlat.Text) {
+  key(RcFlatTextNode(text.node.componentId)) {
+    Box(
+      Modifier.layoutId(RcFlatTextNode(text.node.componentId)).semantics {
+        this[androidx.compose.ui.semantics.SemanticsProperties.Text] =
+          listOf(androidx.compose.ui.text.AnnotatedString(text.spec.text))
+      },
+    )
+  }
 }
 
 /** A plain clickable's tap target's layout id. */
@@ -9206,7 +9237,7 @@ private fun RcFlatContainer(
   val sequence = ArrayList<Any>()
   // The plain components with a click, each with the texts it holds: on the per-component path a
   // clickable merges the semantics below it, so its texts are its own rather than the container's.
-  val clickables = ArrayList<Pair<RcLayoutNode, ArrayList<String>>>()
+  val clickables = ArrayList<Pair<RcLayoutNode, ArrayList<RcFlat.Text>>>()
   val ownedTexts = HashMap<Int, ArrayList<RcFlat.Text>>()
   fun collect(items: List<RcFlat>, owner: ArrayList<RcFlat.Text>?) {
     items.forEach {
@@ -9238,13 +9269,18 @@ private fun RcFlatContainer(
   }
   collect(flat, null)
   clickables.forEach { (node, texts) ->
-    ownedTexts[node.componentId]?.mapTo(texts) { it.spec.text }
+    ownedTexts[node.componentId]?.let(texts::addAll)
   }
-  // The texts before the first hole are the container's own; every later run is a node of its own.
+  // The texts before the first hole are the container's own, and every later run is placed after
+  // the hole before it. A node says one text to accessibility services (see [RcFlatTextNode]): a
+  // container or a clickable with a single text carries it itself, as a text component does, and
+  // one with more has a node for each, inside it, so a clickable still merges them.
   val ownRun =
     sequence.takeWhile { it !is RcLayoutNode }.firstOrNull { it is RcFlatRun } as RcFlatRun?
-  val texts = ownRun?.texts?.map { it.spec.text }.orEmpty()
+  val ownTexts = ownRun?.texts.orEmpty()
+  val texts = ownTexts.singleOrNull()?.let { listOf(it.spec.text) }.orEmpty()
   val laterRuns = sequence.filter { it !== ownRun }
+  val targetTexts = remember { RcFlatTargetTexts() }
   val drawn = remember {
     mutableStateOf(emptyList<androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit>())
   }
@@ -9258,21 +9294,48 @@ private fun RcFlatContainer(
       // they have no pointer input of their own.
       clickables.forEach { (node, nodeTexts) ->
         androidx.compose.runtime.key(RcFlatTarget(node.componentId)) {
-          Box(
-            Modifier.layoutId(RcFlatTarget(node.componentId))
-              .clickable(interactionSource = null, indication = null) {
-                node.modifiers.clicks.forEach(state::executeClick)
-              }
-              .semantics {
-                if (nodeTexts.isNotEmpty()) {
-                  this[androidx.compose.ui.semantics.SemanticsProperties.Text] = nodeTexts.map {
-                    androidx.compose.ui.text.AnnotatedString(it)
-                  }
+          val target =
+            Modifier.layoutId(RcFlatTarget(node.componentId)).clickable(
+              interactionSource = null,
+              indication = null,
+            ) {
+              node.modifiers.clicks.forEach(state::executeClick)
+            }
+          if (nodeTexts.size <= 1) {
+            Box(
+              target.semantics {
+                nodeTexts.singleOrNull()?.let {
+                  this[androidx.compose.ui.semantics.SemanticsProperties.Text] =
+                    listOf(androidx.compose.ui.text.AnnotatedString(it.spec.text))
                 }
               },
-          )
+            )
+          } else {
+            // A node for each text, inside the tap target, where the text is drawn.
+            androidx.compose.ui.layout.Layout(
+              content = { nodeTexts.forEach { RcFlatTextSemantics(it) } },
+              modifier = target,
+            ) { measurables, constraints ->
+              val rects = targetTexts.rects
+              val placeables = measurables.map { measurable ->
+                val rect = rects[(measurable.layoutId as RcFlatTextNode).componentId]
+                rect to
+                  measurable.measure(
+                    Constraints.fixed(rect?.width ?: 0, rect?.height ?: 0),
+                  )
+              }
+              layout(constraints.maxWidth, constraints.maxHeight) {
+                placeables.forEach { (rect, placeable) ->
+                  placeable.place(rect?.left ?: 0, rect?.top ?: 0)
+                }
+              }
+            }
+          }
         }
       }
+      // The container's own texts, when it has more than one: below everything else, as the
+      // container's own semantics are.
+      if (texts.isEmpty()) ownTexts.forEach { RcFlatTextSemantics(it) }
       @Composable
       fun composeHole(node: RcLayoutNode) {
         androidx.compose.runtime.key(node.componentId) {
@@ -9286,17 +9349,9 @@ private fun RcFlatContainer(
         }
       }
       // The container's holes and later runs of text in order, then the holes inside clickables.
-      laterRuns.forEachIndexed { index, entry ->
-        if (entry is RcFlatRun) {
-          androidx.compose.runtime.key(RcFlatRunKey(index)) {
-            Box(
-              Modifier.layoutId(entry).semantics {
-                this[androidx.compose.ui.semantics.SemanticsProperties.Text] =
-                  entry.texts.map { androidx.compose.ui.text.AnnotatedString(it.spec.text) }
-              },
-            )
-          }
-        } else if (entry is RcLayoutNode) composeHole(entry)
+      laterRuns.forEach { entry ->
+        if (entry is RcFlatRun) entry.texts.forEach { RcFlatTextSemantics(it) }
+        else if (entry is RcLayoutNode) composeHole(entry)
       }
       holes.forEach { node -> if (node !in laterRuns) composeHole(node) }
     },
@@ -9321,12 +9376,12 @@ private fun RcFlatContainer(
   ) { measurables, constraints ->
     val byId = HashMap<Int, androidx.compose.ui.layout.Measurable>()
     val targets = HashMap<Int, androidx.compose.ui.layout.Measurable>()
-    val runs = HashMap<RcFlatRun, androidx.compose.ui.layout.Measurable>()
+    val textNodes = HashMap<Int, androidx.compose.ui.layout.Measurable>()
     measurables.forEach { measurable ->
       when (val id = measurable.layoutId) {
         is Int -> byId[id] = measurable
         is RcFlatTarget -> targets[id.componentId] = measurable
-        is RcFlatRun -> runs[id] = measurable
+        is RcFlatTextNode -> textNodes[id.componentId] = measurable
       }
     }
     val engine = RcFlatEngine(this, state, textMeasurer, byId)
@@ -9334,6 +9389,19 @@ private fun RcFlatContainer(
     val out = RcFlatOut()
     measured.place(0, 0, out)
     drawn.value = out.draws
+    // Where each text of a clickable with more than one sits in its tap target, before the targets
+    // are measured: they place their texts' nodes by it.
+    val inTargets = HashMap<Int, androidx.compose.ui.unit.IntRect>()
+    out.targets.forEach { target ->
+      ownedTexts[target.componentId]
+        ?.takeIf { it.size > 1 }
+        ?.forEach { text ->
+          out.texts[text.node.componentId]?.let {
+            inTargets[text.node.componentId] = it.translate(-target.x, -target.y)
+          }
+        }
+    }
+    if (inTargets != targetTexts.rects) targetTexts.rects = inTargets
     val tapTargets =
       out.targets.associate { target ->
         target.componentId to
@@ -9341,20 +9409,10 @@ private fun RcFlatContainer(
             Triple(it.measure(Constraints.fixed(target.width, target.height)), target.x, target.y)
           }
       }
-    // A run of texts covers its texts' bounds, so it is read, and found, where they are drawn.
-    val placedRuns = runs.mapValues { (run, measurable) ->
-      val bounds = run.texts.mapNotNull { out.texts[it.node.componentId] }
-      if (bounds.isEmpty()) null
-      else {
-        val left = bounds.minOf { it.left }
-        val top = bounds.minOf { it.top }
-        Triple(
-          measurable.measure(
-            Constraints.fixed(bounds.maxOf { it.right } - left, bounds.maxOf { it.bottom } - top),
-          ),
-          left,
-          top,
-        )
+    // A text's node covers its bounds, so it is read, and found, where the text is drawn.
+    val placedTexts = textNodes.mapValues { (id, measurable) ->
+      out.texts[id]?.let { rect ->
+        Triple(measurable.measure(Constraints.fixed(rect.width, rect.height)), rect.left, rect.top)
       }
     }
     layout(measured.width, measured.height) {
@@ -9362,10 +9420,17 @@ private fun RcFlatContainer(
       // clickables: a clickable group's composed child sits above its tap target, and takes its own
       // taps.
       val placed = HashSet<Int>()
+      fun placeTexts(texts: List<RcFlat.Text>) = texts.forEach { text ->
+        placedTexts[text.node.componentId]?.let { (placeable, x, y) -> placeable.place(x, y) }
+      }
+      if (texts.isEmpty()) placeTexts(ownTexts)
       laterRuns.forEach { entry ->
+        if (entry is RcFlatRun) {
+          placeTexts(entry.texts)
+          return@forEach
+        }
         val at =
           when (entry) {
-            is RcFlatRun -> placedRuns[entry]
             is RcFlatTarget -> tapTargets[entry.componentId]
             else ->
               (entry as RcLayoutNode).componentId.let { id ->

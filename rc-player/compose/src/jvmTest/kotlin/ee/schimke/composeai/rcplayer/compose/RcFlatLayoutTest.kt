@@ -53,7 +53,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
-import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
@@ -582,18 +582,17 @@ class RcFlatLayoutTest {
           )
         }
       }
-      fun textsOfFirst() =
-        onNodeWithText("First", substring = true)
-          .fetchSemanticsNode()
-          .config[androidx.compose.ui.semantics.SemanticsProperties.Text]
-          .size
+      // A flattened text is drawn by its container: its node has no text layout of its own.
+      fun flattened() =
+        androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult !in
+          onNodeWithText("First", useUnmergedTree = true).fetchSemanticsNode().config
       mainClock.advanceTimeBy(100)
-      assertEquals(2, textsOfFirst(), "the card was not flattened")
+      assertTrue(flattened(), "the card was not flattened")
       values["USER:alpha"] = RcNamedValue.FloatValue(0f)
       mainClock.advanceTimeBy(150)
-      assertEquals(1, textsOfFirst(), "the pass was dropped while the layer still eased")
+      assertFalse(flattened(), "the pass was dropped while the layer still eased")
       mainClock.advanceTimeBy(1000)
-      assertEquals(2, textsOfFirst(), "the card did not flatten again once the tween ended")
+      assertTrue(flattened(), "the card did not flatten again once the tween ended")
     }
 
   @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
@@ -635,21 +634,20 @@ class RcFlatLayoutTest {
           RcComposePlayer(prepared, Modifier.width(200.dp), namedValues = values)
         }
       }
-      fun textsOfFirst() =
-        onNodeWithText("First", substring = true)
-          .fetchSemanticsNode()
-          .config[androidx.compose.ui.semantics.SemanticsProperties.Text]
-          .size
+      // A flattened text is drawn by its container: its node has no text layout of its own.
+      fun flattened() =
+        androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult !in
+          onNodeWithText("First", useUnmergedTree = true).fetchSemanticsNode().config
       mainClock.advanceTimeBy(100)
-      assertEquals(2, textsOfFirst(), "the card was not flattened")
+      assertTrue(flattened(), "the card was not flattened")
       values["USER:shown"] = RcNamedValue.Integer(1)
       mainClock.advanceTimeBy(100)
-      assertEquals(1, textsOfFirst(), "the change did not switch the lookahead pass on")
+      assertFalse(flattened(), "the change did not switch the lookahead pass on")
       // Most of the way through the (scaled) animations, which a card switched back early snaps.
       mainClock.advanceTimeBy((225 * durationScale).toLong())
-      assertEquals(1, textsOfFirst(), "the pass was dropped while the change still animated")
+      assertFalse(flattened(), "the pass was dropped while the change still animated")
       mainClock.advanceTimeBy((1500 * durationScale).toLong())
-      assertEquals(2, textsOfFirst(), "the card did not flatten again once the change settled")
+      assertTrue(flattened(), "the card did not flatten again once the change settled")
     }
 
   /** A plain core text of [textId], filling the width, with [extra] modifiers. */
