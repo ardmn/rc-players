@@ -308,13 +308,16 @@ public class ModifierChainGoldenProbe {
         }
     }
 
-    /** Usage: ModifierChainGoldenProbe <documents dir> <output dir>. */
+    /**
+     * Usage: ModifierChainGoldenProbe <documents dir> <output dir> <outcomes file>. The outcomes go
+     * to their own file because remote-core prints to stdout too.
+     */
     public static void main(String[] args) throws Exception {
         File[] documents = new File(args[0]).listFiles((dir, name) -> name.endsWith(".rc"));
         Arrays.sort(documents); // lint-ok: R15 a stable output order; a few hundred files
         File output = new File(args[1]);
         output.mkdirs();
-        try (PrintStream log = new PrintStream(System.out, true, StandardCharsets.UTF_8)) {
+        try (PrintStream log = new PrintStream(new File(args[2]), StandardCharsets.UTF_8)) {
             for (File document : documents) {
                 String name = document.getName().replaceFirst("\\.rc$", "");
                 try {

@@ -90,14 +90,14 @@ def build_probe(androidx, work):
                                      + [str(core / path) for path in TEST_UTILITIES]
                                      + [str(PROBE)]))
     classes = work / "classes"
-    run(["javac", "-nowarn", "-encoding", "UTF-8", "-d", str(classes),
+    run(["javac", "-nowarn", "-proc:none", "-encoding", "UTF-8", "-d", str(classes),
          "-cp", os.pathsep.join(jars), f"@{source_list}"])
     return os.pathsep.join([str(classes)] + jars)
 
 
-def write_goldens(documents, frames, probe_log):
+def write_goldens(documents, frames, outcome_lines):
     """Moves the frames into GOLDENS and writes the manifest; returns the refused cell names."""
-    outcomes = dict(line.split(" ", 1) for line in probe_log.splitlines() if line.strip())
+    outcomes = dict(line.split(" ", 1) for line in outcome_lines.splitlines() if line.strip())
     GOLDENS.mkdir(parents=True, exist_ok=True)
     for stale in GOLDENS.glob(f"*{PNG_SUFFIX}"):
         stale.unlink()
@@ -134,9 +134,10 @@ def main():
             env={**os.environ, DOCUMENTS_VARIABLE: str(documents), NATIVE_ONLY_VARIABLE: "1"})
         classpath = build_probe(arguments.androidx.expanduser(), work)
         frames = work / "frames"
-        played = run(["java", "-Djava.awt.headless=true", "-cp", classpath, PROBE_CLASS,
-                      str(documents), str(frames)], capture_output=True, text=True)
-        refused = write_goldens(documents, frames, played.stdout)
+        outcomes = work / "outcomes.txt"
+        run(["java", "-Djava.awt.headless=true", "-cp", classpath, PROBE_CLASS,
+             str(documents), str(frames), str(outcomes)])
+        refused = write_goldens(documents, frames, outcomes.read_text(encoding="utf-8"))
     return 1 if refused else 0
 
 
