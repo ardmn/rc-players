@@ -63,5 +63,19 @@
       #expect(deliveredHaptics == 2)
       #expect(try host.boxBounds().width == CGFloat(AppKitSizeAnimationHost.writtenBoxWidth))
     }
+
+    @Test func thePublicViewDeliversItsOpeningFrameHapticToTheHandlerAndAsAnEvent() throws {
+      var handledHapticTypes: [Int] = []
+      var deliveredEvents: [RemoteComposeNativePlayerEvent] = []
+
+      _ = try NativeAppKitWindowController.makeView(
+        data: NativeTestDocuments.withAFrameHaptic(
+          NativeSizeAnimationTestDocuments.canvasDrawingAMeasuredSize()),
+        hapticHandler: { handledHapticTypes.append($0) },
+        onEvent: { deliveredEvents.append($0) })
+
+      #expect(handledHapticTypes.count == 1)
+      #expect(deliveredEvents == handledHapticTypes.map { .haptic(type: $0) })
+    }
   }
 #endif

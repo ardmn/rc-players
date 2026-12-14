@@ -542,17 +542,10 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     onError: @escaping (String) -> Void = { _ in }
   ) throws -> NSView {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
-    let session = try NativeSwiftDocumentSession.open(data: data)
-    let wallClock = nativeSystemWallClock()
-    let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
-    let report = try NativeMacPolicy.evaluate(
-      snapshot, compatibility: compatibility, executionLimits: executionLimits)
-    let fonts = try NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:])
-    return try NativeMacDocumentView(
-      snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session,
-      compatibility: compatibility, executionLimits: executionLimits, report: report,
-      fonts: fonts, inputs: inputs, soundPlayer: soundPlayer, hapticHandler: hapticHandler,
-      animatesLayout: true,
+    return try makeView(
+      session: NativeSwiftDocumentSession.open(data: data), wallClock: nativeSystemWallClock(),
+      compatibility: compatibility, executionLimits: executionLimits,
+      soundPlayer: soundPlayer, hapticHandler: hapticHandler, inputs: inputs,
       onEvent: { event in
         onEvent(nativePlayerEvent(event))
       }, onDiagnostics: onDiagnostics, onError: onError)
@@ -564,19 +557,25 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   static func makeView(
     session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock,
     hostConditions: NativeMacHostConditions = .system, animatesLayout: Bool = true,
+    compatibility: NativeMacCompatibility = .compatible,
     executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
+    hapticHandler: ((Int) -> Void)? = nil,
+    inputs: NativeSwiftInputConfiguration? = nil,
     onEvent: @escaping (NativeSwiftEvent) -> Void = { _ in },
+    onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
     onError: @escaping (String) -> Void = { _ in }
   ) throws -> any NativeMacDocumentFrames {
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
+    let report = try NativeMacPolicy.evaluate(
+      snapshot, compatibility: compatibility, executionLimits: executionLimits)
+    let fonts = try NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:])
     return try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session,
-      compatibility: .compatible, executionLimits: executionLimits,
-      report: NativeMacPolicy.evaluate(
-        snapshot, compatibility: .compatible, executionLimits: executionLimits),
-      fonts: NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:]),
+      compatibility: compatibility, executionLimits: executionLimits, report: report,
+      fonts: fonts, inputs: inputs, soundPlayer: soundPlayer, hapticHandler: hapticHandler,
       animatesLayout: animatesLayout, hostConditions: hostConditions, onEvent: onEvent,
-      onDiagnostics: { _ in }, onError: onError)
+      onDiagnostics: onDiagnostics, onError: onError)
   }
 
   /// One captured frame and the tree it was laid out as.
