@@ -254,14 +254,14 @@ import Testing
 
   /// `componentGeometryPublishesAllEightKindsAndConverges`' document: component 7 bound to
   /// F100 + kind, F200 = [100] / 2, measured 40 x 30. Not Kotlin's: T300, a text that merges
-  /// T301 onto itself, shows how many passes a frame ran, one suffix per pass.
+  /// T301 onto itself, shows how many times a frame merged it, one suffix each.
   private enum Geometry {
     typealias Kind = NativeSwiftComponentValueType
     static let componentID = 7
     /// F100 + kind holds the component's value of that kind.
     static let firstValueID = 100
     static let halfWidthID = 200
-    static let settlePassProbeID = 300
+    static let selfMergingTextID = 300
     static let suffixID = 301
     static let probeStart = "a"
     static let suffix = "b"
@@ -275,9 +275,9 @@ import Testing
           document.componentValue(kind, of: componentID, into: firstValueID + kind)
         }
         document.floatExpression(halfWidthID, [.variable(firstValueID), .literal(2), .divide])
-        document.text(id: settlePassProbeID, probeStart)
+        document.text(id: selfMergingTextID, probeStart)
         document.text(id: suffixID, suffix)
-        document.textMerge(into: settlePassProbeID, settlePassProbeID, suffixID)
+        document.textMerge(into: selfMergingTextID, selfMergingTextID, suffixID)
         document.root { $0.box(componentID: componentID) }
       }
     }
@@ -303,37 +303,35 @@ import Testing
     #expect(values[Geometry.halfWidthID] == kotlinHalfWidth, "\(values)")
   }
 
-  /// The same Kotlin test: stable geometry schedules no second measure pass. Here, a frame whose
-  /// measurement did not move runs its steps once, where a moved one reruns them: the first
-  /// snapshot moves it from unset, and `probeValues` then runs a frame at the same measurement.
-  /// AndroidX's golden `canvasInLayout-selfCounter-none-drawBefore` steps twice on that first frame.
-  @Test func stableComponentGeometryRunsNoSettlePass() throws {
-    func probe(afterPasses passes: Int) -> String {
-      Geometry.probeStart + String(repeating: Geometry.suffix, count: passes)
-    }
+  /// The same Kotlin test: a frame merges T300 once whether its measurement moved or not (unlike
+  /// AndroidX's golden `canvasInLayout-selfCounter-none-drawBefore`, which steps twice on frame 1).
+  @Test func eachFrameMergesTheTextOnceWhetherItsGeometryMovedOrNot() throws {
+    let mergedOnce = Geometry.probeStart + Geometry.suffix
     let session = try NativeSwiftDocumentSession.open(
       data: Geometry.document(kinds: Geometry.sizeKinds))
 
     _ = try session.snapshot(
       timeSeconds: 0, measuredComponents: Geometry.measured(width: Geometry.width))
-    let moved = session.currentValues().texts[Geometry.settlePassProbeID]
-    let stable = try session.probeValues(timeSeconds: 0).texts[Geometry.settlePassProbeID]
+    let moved = session.currentValues().texts[Geometry.selfMergingTextID]
+    let stable = try session.probeValues(timeSeconds: 0).texts[Geometry.selfMergingTextID]
 
-    #expect(moved == probe(afterPasses: 2), "\(moved as Any)")
-    #expect(stable == probe(afterPasses: 1), "\(stable as Any)")
+    #expect(moved == mergedOnce, "\(moved as Any)")
+    #expect(stable == mergedOnce, "\(stable as Any)")
   }
 
-  /// The same Kotlin test: a wider measurement republishes the width and F200 follows, 20.5.
+  /// The same Kotlin test: a wider measurement in the next frame republishes the width and F200
+  /// follows, 20.5.
   @Test func aWiderComponentRepublishesItsWidth() throws {
     let widerWidth: Float = 41
     let kotlinWiderHalfWidth: Float = 20.5
+    let nextFrameSeconds: TimeInterval = 1
     let session = try NativeSwiftDocumentSession.open(
       data: Geometry.document(kinds: Geometry.sizeKinds))
     _ = try session.snapshot(
       timeSeconds: 0, measuredComponents: Geometry.measured(width: Geometry.width))
 
     _ = try session.snapshot(
-      timeSeconds: 0, measuredComponents: Geometry.measured(width: widerWidth))
+      timeSeconds: nextFrameSeconds, measuredComponents: Geometry.measured(width: widerWidth))
     let wider = session.currentValues().floats
 
     #expect(wider[Geometry.firstValueID] == widerWidth, "\(wider)")

@@ -2,26 +2,33 @@ import Foundation
 
 // Read-only value probes for the conformance lane.
 extension NativeSwiftDocumentSession {
-  /// Every value after one resolution at `timeSeconds`, resolved as `snapshot` does without
-  /// impulses or frame effects; after a `snapshot` at the same time it is a second pass.
+  /// Every value after a frame's walk at `timeSeconds` from what the last walk left (a second walk
+  /// after a `snapshot` there). Keeps its values but leaves the accepted frame as it was; runs no
+  /// `RUN_ACTION`, impulse or frame effect; a throw changes nothing.
   @_spi(Conformance) public func probeValues(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock? = nil
   ) throws -> NativeSwiftProbeValues {
     stateLock.lock()
     defer { stateLock.unlock() }
-    try resolveFrame(
-      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: lastMeasuredComponents,
-      runsDocument: true)
-    // The resolution changed retained state, so the cached static frame is stale.
-    staticSnapshotCache = nil
-    return NativeSwiftProbeValues(floats: floats, integers: integers, texts: texts, colors: colors)
+    let measuredComponents = accepted?.measuredComponents ?? [:]
+    let (probed, _) = try computing(from: liveState) {
+      try resolveFrame(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
+        kind: .probe)
+    }
+    commitWalkOutsideAFrame(probed, at: timeSeconds)
+    return NativeSwiftProbeValues(
+      floats: liveState.walk.tables.floats, integers: liveState.walk.tables.integers,
+      texts: liveState.walk.tables.texts.allTexts, colors: liveState.walk.tables.colors)
   }
 
   /// Every value the session holds now, without resolving.
   @_spi(Conformance) public func currentValues() -> NativeSwiftProbeValues {
     stateLock.lock()
     defer { stateLock.unlock() }
-    return NativeSwiftProbeValues(floats: floats, integers: integers, texts: texts, colors: colors)
+    return NativeSwiftProbeValues(
+      floats: liveState.walk.tables.floats, integers: liveState.walk.tables.integers,
+      texts: liveState.walk.tables.texts.allTexts, colors: liveState.walk.tables.colors)
   }
 
   /// The long at `id` for conformance state probes: a host's, over the document's `LongConstant`.
@@ -38,7 +45,7 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     try resolveUnlessResolved(at: timeSeconds)
-    return floatList(id: id, staticFirst: !dynamic, values: floats)
+    return floatList(id: id, staticFirst: !dynamic, values: liveState.walk.tables.floats)
   }
 
   /// A float list as `values` resolves it: a static `DataListFloat` (when `staticFirst`) with its
@@ -46,7 +53,7 @@ extension NativeSwiftDocumentSession {
   func floatList(id: Int, staticFirst: Bool, values: [Int: Float]) -> [Float]? {
     // A host's float array replaces whatever list the document keeps at the id, static or dynamic,
     // as the Kotlin player's `floatValues` reads its override first.
-    if let override = floatArrayOverrides[id] { return override }
+    if let override = liveState.walk.floatArrayOverrides[id] { return override }
     if staticFirst {
       if var result = document.floatLists[id]?.map({
         NativeSwiftFloatExpression.resolve($0, values: values)
@@ -89,9 +96,9 @@ extension NativeSwiftDocumentSession {
     try resolveUnlessResolved(at: timeSeconds)
     if let constant = document.matrixConstants[id] { return constant.values }
     // What the player draws with: the value at the matrix's step, not one from frame-end values.
-    return matrixValues[id]
+    return liveState.walk.tables.matrices[id]
       ?? document.matrixExpressions[id].flatMap {
-        NativeSwiftMatrixExpression.evaluate4x4($0, values: floats)
+        NativeSwiftMatrixExpression.evaluate4x4($0, values: liveState.walk.tables.floats)
       }
   }
 

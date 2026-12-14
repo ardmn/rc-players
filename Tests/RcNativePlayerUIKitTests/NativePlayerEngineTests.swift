@@ -59,6 +59,36 @@ import Testing
     #expect(try await !engine.apply(.scrollLayout(unshown(layout))).accepted)
   }
 
+  /// A shown layout's viewport and content: any content longer than the viewport overflows.
+  private static let shownViewport: Float = 100
+  private static let shownContent = 4 * shownViewport
+
+  /// A view's shown scroll layout at the presented instant refines the frame shown there, as
+  /// AndroidX measures before its first paint (RemoteComposeView onMeasure, then onDraw): the new
+  /// maximum shows, and the frame's haptic, raised by the open, is not raised again.
+  @Test func aShownScrollLayoutAtThePresentedInstantRefinesTheFrame() async throws {
+    let (engine, opened) = try await NativePlayerEngine.open(
+      data: NativeTestDocuments.scrolledRowWithAFrameHaptic(maximumName: "maximum"),
+      maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
+    let row = try #require(firstScroll(in: opened.snapshot.root))
+    let layout = [
+      row.componentID: NativeSwiftScrollMeasurement(
+        hostDimension: Self.shownViewport, contentDimension: Self.shownContent,
+        maxScrollPosition: nil)
+    ]
+
+    let update = try await engine.apply(
+      .scrollLayout(NativeScrollLayoutHandOff(measurements: layout, isShown: true)))
+
+    #expect(opened.effects.count == 1)
+    let frame = try #require(update.frame)
+    // Uncapped, AndroidX's maximum is the overflow: content minus viewport.
+    #expect(
+      firstScroll(in: frame.snapshot.root)?.scrollMaximum == Self.shownContent - Self.shownViewport)
+    #expect(frame.effects.isEmpty)
+    #expect(update.events.isEmpty)
+  }
+
   /// `signalOne` releases the longest waiter only, skipping one that was cancelled; a later
   /// `signal` releases the rest.
   @MainActor @Test func inputAvailabilityWakesOneWaiterInArrivalOrder() async throws {

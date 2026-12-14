@@ -155,12 +155,17 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
 
 /// The scrolls settling after a release, by position variable: each `TouchExpression` keeps its
 /// own `mEasingToStop`.
-struct NativeSwiftSettlingScrolls: Sendable {
+struct NativeSwiftSettlingScrolls: Sendable, Equatable {
   private var settlesByPositionID: [Int: NativeSwiftScrollSettle] = [:]
   /// The last `advance`'s positions, kept so each frame refills the same storage.
   private var advancedPositions: [Int: Float] = [:]
 
   var isSettling: Bool { !settlesByPositionID.isEmpty }
+
+  /// Equal when the same settles run; the positions cache is storage, not state.
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.settlesByPositionID == rhs.settlesByPositionID
+  }
 
   mutating func start(settle: NativeSwiftScrollSettle, of positionID: Int) {
     settlesByPositionID[positionID] = settle
@@ -169,6 +174,12 @@ struct NativeSwiftSettlingScrolls: Sendable {
   /// Ends a settle because another writer set the position (`apply` adopting an override).
   mutating func end(of positionID: Int) {
     settlesByPositionID[positionID] = nil
+  }
+
+  /// The settle of `positionID`, nil when it is not settling; setting nil ends it.
+  subscript(positionID: Int) -> NativeSwiftScrollSettle? {
+    get { settlesByPositionID[positionID] }
+    set { settlesByPositionID[positionID] = newValue }
   }
 
   /// Ends the settle of `positionID` (`touchDown`) and returns its position at `time`, or nil when

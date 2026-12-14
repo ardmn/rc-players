@@ -143,7 +143,7 @@ public struct NativeSwiftVisibilityFunction: @unchecked Sendable {
   let values: [Int: Float]
   let integers: [Int: Int]
   let colors: [Int: UInt32]
-  let texts: [Int: String]
+  let texts: NativeSwiftTextTable
   let matrices: [Int: ParsedMatrixExpression]
   /// The progress and component the call passes, which the frame decides.
   public let progress: Float

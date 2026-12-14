@@ -1,9 +1,11 @@
+import Foundation
+import Testing
+
+@testable @_spi(LayoutAnimation) import RcNativePlayerCore
+
 #if canImport(Darwin)
   import Darwin
 #endif
-import Foundation
-@testable import RcNativePlayerCore
-import Testing
 
 /// Host-independent performance evidence for the pure-Swift document core.
 ///
@@ -74,6 +76,24 @@ import Testing
     let medianFrameMilliseconds: Double
   }
 
+  /// Cost of one mid-motion `paintCommands`, which replays the accepted frame at the shown size,
+  /// against the number of values the canvas does not read.
+  private struct PaintCostReport: Codable {
+    let unrelatedValueCount: Int
+    /// The paints the median is taken over, after the warm-up.
+    let sampledPaints: Int
+    let medianPaintMilliseconds: Double
+    /// The median of as many resolved frames of the same session, which a paint may not exceed.
+    let medianFrameMilliseconds: Double
+  }
+
+  /// No unrelated value, then counts a factor of 10 apart. A paint replays the frame, so its cost
+  /// grows with the document as a frame's does; `paintCostOverFrame` gates only the paint against
+  /// a frame of the same document, and the report shows the growth.
+  private static let paintCostUnrelatedValueCounts = [0, 100, 1000]
+  /// Where the unrelated float expressions start, clear of `SizeAnimationPaintSpec`'s ids.
+  private static let paintCostFirstUnrelatedID = 1000
+
   /// Text-table sizes a factor of 10 apart, so a per-frame copy of the table shows as growth
   /// while the tracked reset stays flat.
   private static let textResetTextCounts = [100, 1000]
@@ -94,6 +114,7 @@ import Testing
     let staticWallClockReuse: StaticWallClockReport
     let resolutionCost: [ResolutionCostReport]
     let textReset: [TextResetCostReport]
+    let paintCost: [PaintCostReport]
   }
 
   private struct Budgets: Codable {
@@ -104,6 +125,9 @@ import Testing
     /// The most the text reset's frame may cost at the largest of `textResetTextCounts` over the
     /// smallest: the tracked reset measured 1.0x and a whole-table copy per frame 2.7x (M-series).
     let textResetGrowth: Double
+    /// The most a mid-motion paint may cost over a resolved frame of the same document: it replays
+    /// the frame's walk, so it costs about a frame; the factor is `textResetGrowth`'s.
+    let paintCostOverFrame: Double
     let retainedFrameResidentByteGrowth: Int64
   }
 
@@ -125,13 +149,16 @@ import Testing
   /// The display rate the benchmarks step their animation clock at.
   private static let framesPerSecond: TimeInterval = 60
   private static let feedCardCount = 20
+  /// How far a cost may grow over the one it is judged against before it counts as a regression.
+  private static let costGrowthFactor: Double = 2
   private static let budgets = Budgets(
     decodeMilliseconds: 50,
     firstFrameMilliseconds: 50,
     // 8ms keeps a 120-frame second inside half a frame budget on a 60Hz host before any drawing.
     steadyFrameMilliseconds: 8,
     replacementMilliseconds: 100,
-    textResetGrowth: 2,
+    textResetGrowth: costGrowthFactor,
+    paintCostOverFrame: costGrowthFactor,
     retainedFrameResidentByteGrowth: 16 * 1024 * 1024)
 
   static let outputPath =
@@ -167,7 +194,8 @@ import Testing
       staticWallClockReuse: try Self.measureStaticWallClockReuse(
         id: "synthetic-dense-feed-card", data: denseCardData),
       resolutionCost: try Self.measureResolutionCost(),
-      textReset: try Self.measureTextReset())
+      textReset: try Self.measureTextReset(),
+      paintCost: try Self.measurePaintCost())
 
     var overBudget: [String] = []
     for fixture in fixtures + syntheticFixtures {
@@ -195,10 +223,20 @@ import Testing
       }
     }
 
+    for cost in scenarios.paintCost {
+      let paintOverFrame = cost.medianPaintMilliseconds / cost.medianFrameMilliseconds
+      if paintOverFrame > Self.budgets.paintCostOverFrame {
+        overBudget.append(
+          "paintCost n=\(cost.unrelatedValueCount): paint/frame=\(paintOverFrame) "
+            + "> \(Self.budgets.paintCostOverFrame)")
+      }
+    }
+
     let report = Report(
       // 2: `scenarios.resolutionCost` added. 3: `scenarios.textReset` added.
-      // 4: `budgets.textResetGrowth` added.
-      schemaVersion: 4,
+      // 4: `budgets.textResetGrowth` added. 5: `scenarios.paintCost` added.
+      // 6: `scenarios.paintCost` frame medians and `budgets.paintCostOverFrame` added.
+      schemaVersion: 6,
       sourceRevision: ProcessInfo.processInfo.environment["RC_SOURCE_REVISION"] ?? "unknown",
       iterations: Self.iterations,
       frames: Self.frames,
@@ -241,6 +279,12 @@ import Testing
       print(
         String(
           format: "text reset n=%d: %.4fms/frame", cost.textCount, cost.medianFrameMilliseconds))
+    }
+    for cost in scenarios.paintCost {
+      print(
+        String(
+          format: "mid-motion paint, %d unrelated values: %.4fms/paint, %.4fms/frame",
+          cost.unrelatedValueCount, cost.medianPaintMilliseconds, cost.medianFrameMilliseconds))
     }
     #expect(
       report.passed,
@@ -396,6 +440,46 @@ import Testing
       let timed = Array(try frameMilliseconds(session).dropFirst(resolutionWarmUpFrames))
       return TextResetCostReport(
         textCount: textCount, sampledFrames: timed.count, medianFrameMilliseconds: median(timed))
+    }
+  }
+
+  /// Per `paintCostUnrelatedValueCounts`: the medians of `frames` resolved frames, then of as many
+  /// shown-width paints, of a canvas beside that many values it does not read; O(frames x n), as a
+  /// paint replays the frame.
+  private static func measurePaintCost() throws -> [PaintCostReport] {
+    typealias Spec = SizeAnimationPaintSpec
+    return try paintCostUnrelatedValueCounts.map { unrelatedValueCount in
+      let frames = try Spec.laidOutSession(
+        values: { document in
+          for offset in 0..<unrelatedValueCount {
+            document.floatExpression(
+              paintCostFirstUnrelatedID + offset, [.literal(Float(offset)), .literal(1), .add])
+          }
+        },
+        canvas: { $0.drawRect(widthFrom: Spec.widthID) })
+      let laidOutBox = Spec.box(width: Spec.laidOutWidth)
+      let frameMilliseconds = try (1...Self.frames).map { frame in
+        // Visibility animations turned the other way each frame, untimed, so each frame resolves
+        // instead of reusing the still document's snapshot; the document plays none.
+        frames.session.setVisibilityAnimationsEnabled(frame.isMultiple(of: 2))
+        let started = ProcessInfo.processInfo.systemUptime
+        _ = try frames.session.snapshot(
+          timeSeconds: TimeInterval(frame) / Self.framesPerSecond, measuredComponents: laidOutBox)
+        return milliseconds(since: started)
+      }
+      let shownBox = Spec.box(width: Spec.shownWidth)
+      let paintMilliseconds = try (0..<Self.frames).map { _ in
+        let started = ProcessInfo.processInfo.systemUptime
+        let painted = try frames.session.paintCommands(shownComponents: shownBox)
+        let elapsed = milliseconds(since: started)
+        try #require(painted[Spec.canvasID] != nil)
+        return elapsed
+      }
+      let timed = Array(paintMilliseconds.dropFirst(resolutionWarmUpFrames))
+      return PaintCostReport(
+        unrelatedValueCount: unrelatedValueCount, sampledPaints: timed.count,
+        medianPaintMilliseconds: median(timed),
+        medianFrameMilliseconds: median(Array(frameMilliseconds.dropFirst(resolutionWarmUpFrames))))
     }
   }
 

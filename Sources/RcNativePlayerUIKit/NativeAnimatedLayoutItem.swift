@@ -110,12 +110,22 @@ extension NativeAnimatedLayoutItem {
   }
 }
 
+/// What a layout pass measured of the bound components: their sizes, and the scrolls among them.
+struct NativeMeasuredLayout: Equatable {
+  var componentSizes: [Int: NativeSwiftMeasuredSize] = [:]
+  var scrolls: [Int: NativeSwiftScrollMeasurement] = [:]
+
+  /// Whether no component size was measured. Every scroll is also a sized component, so an
+  /// empty layout has no scrolls either.
+  var isEmpty: Bool { componentSizes.isEmpty }
+}
+
 /// Layout consumes the target size. A canvas can read the current bounds once its source's
 /// animation was placed. Keep the two samples together when walking the host's tree.
 struct NativeAnimationMeasurements<Owner> {
   let boundIDs: Set<Int>
   let paintIDs: Set<Int>
-  var targets: [Int: NativeSwiftMeasuredSize] = [:]
+  var targets = NativeMeasuredLayout()
   var shown: [Int: NativeSwiftMeasuredSize] = [:]
   var paintOwners: [Int: Owner] = [:]
 
@@ -125,8 +135,9 @@ struct NativeAnimationMeasurements<Owner> {
   ) {
     if paintIDs.contains(componentID) { paintOwners[componentID] = owner }
     guard boundIDs.contains(componentID), let target else { return }
-    targets[componentID] = NativeSwiftMeasuredSize(
-      width: Float(target.width), height: Float(target.height), scroll: scroll)
+    targets.componentSizes[componentID] = NativeSwiftMeasuredSize(
+      width: Float(target.width), height: Float(target.height))
+    targets.scrolls[componentID] = scroll
     if !paintIDs.isEmpty, let current, current != target {
       shown[componentID] = NativeSwiftMeasuredSize(
         width: Float(current.width), height: Float(current.height))

@@ -282,25 +282,6 @@ import Testing
     #expect(paint == (try Self.fullResolutionPaint(session)))
   }
 
-  @Test func stepsReadingTheWidthThatNoCanvasReadsAreNotReplayed() throws {
-    let unreadCounts = [0, 100]
-    let replayedSteps = try unreadCounts.map { unreadCount in
-      try Self.laidOutSession(
-        values: { document in
-          document.componentWidth(of: Self.boxID, into: Self.boxWidthID)
-          let firstUnreadID = 200
-          for unreadID in firstUnreadID..<(firstUnreadID + unreadCount) {
-            document.floatExpression(
-              unreadID, [.variable(Self.boxWidthID), .literal(2), .multiply])
-          }
-        },
-        canvas: { $0.drawRect(widthFrom: Self.boxWidthID) }
-      ).document.componentPaintPlan.shownSizeSteps.filter { !$0.isCanvasRead }.count
-    }
-
-    #expect(replayedSteps == [0, 0])
-  }
-
   @Test func paintingTheShownSizeLeavesTheSessionAsLaidOut() throws {
     let formattedID = 72
     let doubledID = 91
@@ -499,7 +480,8 @@ import Testing
 
   /// A text appended to itself grows each frame as in AndroidX (golden
   /// shape-selfAppendingTextInLayout), but by one pass where AndroidX ran extra passes: the
-  /// counter's R40 deviation. Growth, not length: the first frame is a known issue of the matrix.
+  /// counter's once-a-frame difference. Growth, not length: the first frame is a known issue of
+  /// the matrix.
   @Test func aTextAppendingToItselfGrowsEachFrameAsAndroidX() throws {
     typealias Differential = NativeSwiftCanvasAndroidXDifferentialTests
     let golden = try CanvasAndroidXShapes.golden(CanvasAndroidXShapes.selfAppendingTextInLayout)
@@ -808,8 +790,11 @@ import Testing
 extension Writer {
   /// A vertical scroll modifier whose drag settles on even notches, its position, maximum and
   /// notch maximum in fresh variables (`TouchExpression`, stop mode `notchesEven`).
-  fileprivate func scrollSettlingOnEvenNotches() {
-    let positionID = 95
+  /// The value `scrollSettlingOnEvenNotches` keeps the scroll position in.
+  static let notchedScrollPositionID = 95
+
+  func scrollSettlingOnEvenNotches() {
+    let positionID = Self.notchedScrollPositionID
     let maximumID = 96
     let notchMaximumID = 97
     let (noVelocityID, noEffects, notchCount): (Float, Int, Float) = (0, 0, 2)

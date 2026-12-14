@@ -149,8 +149,6 @@ enum NativeSwiftDocumentDecoder {
     var imageSizeIDs: Set<Int> = []
     var integerExpressions: [Int: ParsedIntegerExpression] = [:]
     var resolutionSteps: [ParsedResolutionStep] = []
-    /// Per step of `resolutionSteps`, whether it is a canvas operation.
-    var stepIsInCanvas: [Bool] = []
     var namedVariables: [String: ParsedNamedVariable] = [:]
     var expressions: [ParsedFloatExpression] = []
     /// The last expression at each id, for a click action's existence check.
@@ -231,9 +229,9 @@ enum NativeSwiftDocumentDecoder {
     var componentSeen = false
     var expressionWordCount = 0
     var modifierContainers: [ParsedModifierContainer] = []
-    // A marquee moves with the clock, so a document holding one is never served from the static
-    // snapshot cache. Whether it asks for frames is the host's call: only its measurement knows
-    // whether the content overflows (`applyAndroidXMarquee` acquires frame demand the same way).
+    // A marquee moves with the clock, so its frame depends on time (`AcceptedFrame.dependsOnTime`).
+    // Whether it asks for frames is the host's call: only its measurement knows whether the
+    // content overflows (`applyAndroidXMarquee` acquires frame demand the same way).
     var hasMarquee = false
     var impulses: [ParsedImpulse] = []
     var wakeWords: [UInt32] = []
@@ -460,10 +458,9 @@ enum NativeSwiftDocumentDecoder {
         opcode: opcode, offset: offset)
     }
 
-    /// Appends `step`, a canvas operation when it draws, is a `PaintData` or is in canvas content.
+    /// Appends `step` to `resolutionSteps`.
     func appendStep(_ step: ParsedResolutionStep) {
       resolutionSteps.append(step)
-      stepIsInCanvas.append(step.isCanvasRead || inCanvasContent())
     }
 
     /// Whether operations go to canvas content, which AndroidX re-applies on every paint.
@@ -3171,30 +3168,62 @@ enum NativeSwiftDocumentDecoder {
     func references(where isTarget: (Int) -> Bool, in words: [UInt32]) -> Bool {
       words.contains { NativeSwiftFloatExpression.referenceID($0).map(isTarget) ?? false }
     }
+    func actionReads(_ action: ParsedAction, where isTarget: (Int) -> Bool) -> Bool {
+      action.readsNumber(
+        where: isTarget, floatExpressions: floatExpressions,
+        integerExpressions: integerExpressions, sounds: sounds)
+    }
     // Actions, handler conditions and functions read when a tap or an event runs them, so they
     // count for a value read on demand (a scroll's extents), not for a clock that needs frames.
     func readWhenRun(where isTarget: (Int) -> Bool) -> Bool {
       eventHandlers.contains { handler in
         references(where: isTarget, in: handler.condition ?? [])
-          || handler.actions.contains { $0.reads(where: isTarget) }
+          || handler.actions.contains { actionReads($0, where: isTarget) }
       }
-        || runActions.contains { $0.actions.contains { $0.reads(where: isTarget) } }
+        || runActions.contains { $0.actions.contains { actionReads($0, where: isTarget) } }
         || functions.values.contains { function in
           function.expressions.contains { references(where: isTarget, in: $0.words) }
             || function.commands.contains { references(where: isTarget, in: $0.words) }
         }
     }
+    let particleEquations =
+      particleDefinitions.flatMap(\.initializationEquations)
+      + particleOperations.flatMap { operation -> [[UInt32]] in
+        switch operation {
+        case .loop(let loop): [loop.restartEquation] + loop.updateEquations
+        case .compare(let compare):
+          [[compare.minimumWord, compare.maximumWord], compare.condition]
+            + compare.firstEquations + compare.secondEquations
+        }
+      }
+    // Readers a frame runs outside the tree (steps, particles, impulses, tones): frame inputs whose
+    // reads alone schedule no clock frames, as Kotlin's scan (RcSystemVariables.kt:195) skips them.
+    func readEachFrame(where isTarget: (Int) -> Bool) -> Bool {
+      resolutionSteps.contains { step in
+        var readsATarget = false
+        step.forEachInputID(
+          idLists: idLists, dataMaps: dataMaps, floatExpressions: floatExpressions,
+          integerExpressions: integerExpressions, sounds: sounds
+        ) { readsATarget = readsATarget || isTarget($0) }
+        return readsATarget
+      }
+        || particleEquations.contains { references(where: isTarget, in: $0) }
+        || impulses.contains { references(where: isTarget, in: [$0.durationWord, $0.startAtWord]) }
+        || frameEffects.contains { actionReads($0.action, where: isTarget) }
+    }
     func references(
       where isTarget: (Int) -> Bool, includingReadsWhenRun: Bool = false,
-      countingScrollExtents: Bool = true
+      countingFrameReaders: Bool = true, countingScrollExtents: Bool = true
     ) -> Bool {
       if root.references(
-        where: isTarget, includingReadsWhenRun: includingReadsWhenRun,
+        where: isTarget,
+        actionReads: { includingReadsWhenRun && actionReads($0, where: isTarget) },
         countingScrollExtents: countingScrollExtents)
       {
         return true
       }
       if includingReadsWhenRun, readWhenRun(where: isTarget) { return true }
+      if countingFrameReaders, readEachFrame(where: isTarget) { return true }
       if expressions.contains(where: { references(where: isTarget, in: $0.words) }) { return true }
       // Steps, not `integerExpressions` (last per id): a shadowed expression at a reused id runs.
       if resolutionSteps.contains(where: { step in
@@ -3255,7 +3284,7 @@ enum NativeSwiftDocumentDecoder {
       NativeSwiftTimeAttributeType.fromNowHours, NativeSwiftTimeAttributeType.fromLoadSeconds,
     ]
     let needsContinuousFrames =
-      references(where: continuousClockIDs.contains)
+      references(where: continuousClockIDs.contains, countingFrameReaders: false)
       || timeAttributes.contains { continuousTimeTypes.contains($0.type & 0xFF) }
     // The discrete wall-clock fields are constant within a second, so a document that reads one has
     // to be re-resolved at least once a second or its clock freezes on the first frame.
@@ -3267,17 +3296,30 @@ enum NativeSwiftDocumentDecoder {
       NativeSwiftSystemVariables.year, NativeSwiftSystemVariables.epochSecond,
     ]
     let needsWallClockRefresh =
-      references(where: discreteWallClockIDs.contains)
+      references(where: discreteWallClockIDs.contains, countingFrameReaders: false)
       || timeAttributes.contains { longConstants[$0.timeID] == nil }
+    let wallClockIDs = discreteWallClockIDs.union([NativeSwiftSystemVariables.continuousSeconds])
+    // In the scan's order, which is the document's, so two frames' readings compare alike.
+    var wallClockIDsRead: [Int] = []
+    // One scan that collects every id it meets, so it never stops at a match.
+    _ = references(
+      where: { valueID in
+        if wallClockIDs.contains(valueID), !wallClockIDsRead.contains(valueID) {
+          wallClockIDsRead.append(valueID)
+        }
+        return false
+      }, includingReadsWhenRun: true)
     for case .draw(let draw) in resolutionSteps {
       draw.node.commands[draw.commandIndex].drawStepOrdinal = draw.ordinal
       draw.node.commands[draw.commandIndex].paintDataOrdinal = paintDataOrdinalByDraw[draw.ordinal]
     }
     let componentValueIDs = Set(componentValues.map(\.valueID))
-    let stepGraph = ParsedStepGraph(steps: resolutionSteps, idLists: idLists, dataMaps: dataMaps)
+    let stepGraph = ParsedStepGraph(
+      steps: resolutionSteps, idLists: idLists, dataMaps: dataMaps,
+      floatExpressions: floatExpressions, integerExpressions: integerExpressions, sounds: sounds)
+    let settleWalk = stepGraph.settleWalk()
     let paintReachedIDs = stepGraph.idsReached(from: componentValueIDs)
     var paintCandidates: [ParsedNode] = []
-    var canvasInputIDs: Set<Int> = []
     // Which draw commands read a component-value binding is fixed by now; settle it once here
     // rather than on every frame. The walk is iterative: the tree is up to `maximumNestingDepth`
     // deep and decode may run on a small secondary-thread stack.
@@ -3287,7 +3329,6 @@ enum NativeSwiftDocumentDecoder {
       for (index, step) in resolutionSteps.enumerated() {
         guard case .paintData(let paintData) = step, let node = paintDataNodes[paintData.ordinal]
         else { continue }
-        canvasInputIDs.formUnion(stepGraph.inputIDs[index])
         if stepGraph.inputIDs[index].contains(where: paintReachedIDs.contains) {
           nodesWithReachedPaintData.insert(ObjectIdentifier(node))
         }
@@ -3303,7 +3344,6 @@ enum NativeSwiftDocumentDecoder {
         for index in node.commands.indices {
           node.commands[index].markComponentGeometry(ownGeometryIDs)
           node.commands[index].forEachPaintInput { inputID in
-            canvasInputIDs.insert(inputID)
             readsReachedValue = readsReachedValue || paintReachedIDs.contains(inputID)
           }
         }
@@ -3311,49 +3351,22 @@ enum NativeSwiftDocumentDecoder {
         pending.append(contentsOf: node.children)
       }
     }
-    let floatExpressionsReadForward = ParsedResolutionStep.floatExpressionsReadForward(
-      resolutionSteps)
-    // Particle equations and impulse windows read values each frame too, though no clock scan
-    // counts them: a particle system or an impulse already asks for its own frames.
-    let particleEquations =
-      particleDefinitions.flatMap(\.initializationEquations)
-      + particleOperations.flatMap { operation -> [[UInt32]] in
-        switch operation {
-        case .loop(let loop): [loop.restartEquation] + loop.updateEquations
-        case .compare(let compare):
-          [[compare.minimumWord, compare.maximumWord], compare.condition]
-            + compare.firstEquations + compare.secondEquations
-        }
-      }
-    func readByParticlesOrImpulses(where isTarget: (Int) -> Bool) -> Bool {
-      particleEquations.contains { references(where: isTarget, in: $0) }
-        || impulses.contains {
-          references(where: isTarget, in: [$0.durationWord, $0.startAtWord])
-        }
-    }
     let scrolls = NativeSwiftScrollExtents.scrolls(in: root)
     let measuredScrolls = NativeSwiftScrollExtents.measured(scrolls) { isTarget in
       references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
-        || readByParticlesOrImpulses(where: isTarget)
     }
     // A document drawing at its root paints in its one walk, each draw where it stands in wire
-    // order (AndroidX intent b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96): no laid-out
-    // paint reruns its draws after the walk.
-    let isInCanvas =
-      implicitCanvasRoot == nil ? stepIsInCanvas : stepIsInCanvas.map { _ in false }
-    let componentPaintPlan = ParsedComponentPaintPlan(
-      componentValues: componentValues, steps: resolutionSteps, isInCanvas: isInCanvas,
-      graph: stepGraph, reaching: paintReachedIDs, canvases: paintCandidates,
-      canvasInputIDs: canvasInputIDs)
+    // order (AndroidX intent b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96): no paint
+    // pass reruns its draws after the walk.
+    let drawsInCanvases = implicitCanvasRoot == nil && resolutionSteps.contains { $0.isCanvasRead }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      root: root, nodes: nodes, texts: texts, floats: floats,
-      colors: colors, integers: integers, numericConstants: numericConstants,
+      root: root, nodes: nodes, texts: texts, colors: colors, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,
       namedVariables: namedVariables, expressions: expressions,
       floatExpressions: floatExpressions,
       componentValues: componentValues, longConstants: longConstants,
-      booleanConstants: booleanConstants, timeAttributes: timeAttributes, images: images,
+      booleanConstants: booleanConstants, timeAttributes: timeAttributes,
       sounds: sounds, clickAreas: clickAreas,
       frameEffects: frameEffects,
       textProducers: ParsedTextOperation.producers(
@@ -3372,7 +3385,7 @@ enum NativeSwiftDocumentDecoder {
       eventHandlers: eventHandlers, runActions: runActions, functions: functions,
       needsContinuousFrames: needsContinuousFrames,
       hasMarquee: hasMarquee,
-      needsWallClockRefresh: needsWallClockRefresh,
+      needsWallClockRefresh: needsWallClockRefresh, wallClockIDsRead: wallClockIDsRead,
       linkedOperationCount: 1 + linkedTopLevelOperationCount + (syntheticRootWasAdded ? 1 : 0),
       operationCensus: operationCensus,
       // A component offscreen buffer is not an image a host loads; it is drawn into.
@@ -3383,13 +3396,18 @@ enum NativeSwiftDocumentDecoder {
       sizeBoundComponentIDs: Set(componentValues.map(\.componentID)),
       measuredScrollIDs: Set(measuredScrolls.map(\.componentID)),
       scrollsWithExtents: scrolls,
-      floatExpressionsReadForward: floatExpressionsReadForward,
-      readsALaterWrite: stepGraph.readsALaterWrite(),
-      componentValueReaders: stepGraph.readerSteps(of: componentValueIDs),
+      idsReadFromAWalksStart: stepGraph.idsReadFromAWalksStart(
+        componentValueIDs: componentValueIDs),
+      drawsInCanvases: drawsInCanvases, settleWalk: settleWalk,
+      componentValuesRetargetAnAnimation: stepGraph.animationTargetIDs.values.contains {
+        $0.contains(where: paintReachedIDs.contains)
+      },
       paintDataStepCount: paintDataStepCount, drawStepCount: paintDataOrdinalByDraw.count,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(where: componentValueIDs.contains),
-      componentPaintPlan: componentPaintPlan, drawsAtRoot: implicitCanvasRoot != nil)
+      componentPaintNodes: paintCandidates,
+      componentPaintNodeIDs: Set(paintCandidates.map(\.componentID)),
+      drawsAtRoot: implicitCanvasRoot != nil)
   }
 
   private static func currentNode(_ stack: [ParsedNode], input: WireReader) throws -> ParsedNode {

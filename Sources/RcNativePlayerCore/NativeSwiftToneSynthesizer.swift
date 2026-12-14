@@ -1,14 +1,29 @@
 import Foundation
 
+/// A tone sound expression's parameters, resolved: what a synthesis needs, kept until it runs.
+struct NativeSwiftTone {
+  let frequency: Float
+  let duration: Float
+  let waveform: Float
+}
+
 /// Bounded PCM synthesis for the wire's tone sound expression.
 enum NativeSwiftToneSynthesizer {
-  static func synthesize(parameters: [UInt32], values: [Int: Float]) -> Data? {
+  /// The tone `parameters` describe as `values` resolve them; nil for a malformed tag or a
+  /// non-finite parameter.
+  static func tone(parameters: [UInt32], values: [Int: Float]) -> NativeSwiftTone? {
     // The first word is a synthesis tag, not a variable reference.
     guard parameters.count >= 4, parameters[0] == 0xff80_000a else { return nil }
-    let frequency = NativeSwiftFloatExpression.resolve(parameters[1], values: values)
-    let duration = NativeSwiftFloatExpression.resolve(parameters[2], values: values)
-    let waveform = NativeSwiftFloatExpression.resolve(parameters[3], values: values)
-    guard frequency.isFinite, duration.isFinite, waveform.isFinite else { return nil }
+    let tone = NativeSwiftTone(
+      frequency: NativeSwiftFloatExpression.resolve(parameters[1], values: values),
+      duration: NativeSwiftFloatExpression.resolve(parameters[2], values: values),
+      waveform: NativeSwiftFloatExpression.resolve(parameters[3], values: values))
+    return tone.frequency.isFinite && tone.duration.isFinite && tone.waveform.isFinite ? tone : nil
+  }
+
+  /// `tone`'s WAV payload; nil past the longest tone a payload holds, which the frame drops.
+  static func synthesize(_ tone: NativeSwiftTone) -> Data? {
+    let (frequency, duration, waveform) = (tone.frequency, tone.duration, tone.waveform)
     let kind = waveform >= 0 && waveform <= 3 ? Int(waveform) : 0
     let sampleRate = 22_050
     let maximumSamples = (256 * 1024 - 44) / 2
@@ -21,7 +36,9 @@ enum NativeSwiftToneSynthesizer {
       for (index, byte) in value.utf8.enumerated() { bytes[offset + index] = byte }
     }
     func littleEndian(_ offset: Int, _ value: Int, count: Int) {
-      for index in 0..<count { bytes[offset + index] = UInt8(truncatingIfNeeded: value >> (index * 8)) }
+      for index in 0..<count {
+        bytes[offset + index] = UInt8(truncatingIfNeeded: value >> (index * 8))
+      }
     }
     ascii(0, "RIFF")
     littleEndian(4, 36 + pcmBytes, count: 4)

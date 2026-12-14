@@ -581,7 +581,7 @@ import Testing
 }
 
 /// Deterministic PRNG: the same seed replays the same corpus on any host.
-private struct SplitMix64: RandomNumberGenerator {
+struct SplitMix64: RandomNumberGenerator {
   private var state: UInt64
 
   init(seed: UInt64) { state = seed }

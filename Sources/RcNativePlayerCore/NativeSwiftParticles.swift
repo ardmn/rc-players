@@ -49,7 +49,7 @@ enum ParsedParticleOperation {
   case compare(ParsedParticleCompare)
 }
 
-final class NativeSwiftParticleSystemRuntime {
+struct NativeSwiftParticleSystemRuntime {
   let id: Int
   let variableIDs: [Int]
   let initializationEquations: [[UInt32]]
@@ -61,23 +61,15 @@ final class NativeSwiftParticleSystemRuntime {
     variableIDs = definition.variableIDs
     initializationEquations = definition.initializationEquations
     definitionOffset = definition.offset
-    particles = Array(repeating: Array(repeating: 0, count: definition.variableIDs.count), count: definition.particleCount)
     var scratch = values
     var variables: [Float] = [0, 0, 0]
-    for index in particles.indices {
-      initialize(index: index, baseValues: values, scratch: &scratch, variables: &variables)
+    particles = (0..<definition.particleCount).map { index in
+      Self.initialized(
+        index: index, variableIDs: definition.variableIDs,
+        equations: definition.initializationEquations, offset: definition.offset,
+        baseValues: values, scratch: &scratch, variables: &variables)
     }
   }
-
-  private init(copying other: NativeSwiftParticleSystemRuntime) {
-    id = other.id
-    variableIDs = other.variableIDs
-    initializationEquations = other.initializationEquations
-    definitionOffset = other.definitionOffset
-    particles = other.particles
-  }
-
-  func detachedCopy() -> NativeSwiftParticleSystemRuntime { NativeSwiftParticleSystemRuntime(copying: self) }
 
   var snapshot: NativeSwiftParticleSystemSnapshot {
     NativeSwiftParticleSystemSnapshot(id: id, variableIDs: variableIDs, particles: particles)
@@ -89,31 +81,44 @@ final class NativeSwiftParticleSystemRuntime {
   /// its own variable ids, and each iteration overwrites all of them before evaluating anything, so
   /// the table a particle's equations read is exactly `baseValues` plus its own variables -- what a
   /// fresh copy per particle gave, without copying the whole value table up to 8,000 times a frame.
-  func advance(loop: ParsedParticleLoop, baseValues: [Int: Float]) {
+  mutating func advance(loop: ParsedParticleLoop, baseValues: [Int: Float]) {
     guard loop.updateEquations.count == variableIDs.count else { return }
     var values = baseValues
     var variables: [Float] = [0, 0, 0]
+    // A fresh array, not writes in place: a frame's copy shares `particles`, and writing into a
+    // shared array would retain all of them (6% of an 8000-particle frame).
+    var advanced: [[Float]] = []
+    advanced.reserveCapacity(particles.count)
     for index in particles.indices {
       let previous = particles[index]
-      for (variableIndex, variableID) in variableIDs.enumerated() { values[variableID] = previous[variableIndex] }
+      for (variableIndex, variableID) in variableIDs.enumerated() {
+        values[variableID] = previous[variableIndex]
+      }
       variables[0] = Float(index)
       let updated = loop.updateEquations.map {
         (try? NativeSwiftFloatExpression.evaluate(
           $0, values: values, variables: variables, opcode: NativeSwiftWireOpcode.particleLoop,
           offset: loop.offset)) ?? 0
       }
-      particles[index] = updated
-      for (variableIndex, variableID) in variableIDs.enumerated() { values[variableID] = updated[variableIndex] }
-      if (
-        (try? NativeSwiftFloatExpression.evaluate(
-          loop.restartEquation, values: values, variables: variables,
-          opcode: NativeSwiftWireOpcode.particleLoop, offset: loop.offset)) ?? 0
-      ) > 0 {
+      for (variableIndex, variableID) in variableIDs.enumerated() {
+        values[variableID] = updated[variableIndex]
+      }
+      if ((try? NativeSwiftFloatExpression.evaluate(
+        loop.restartEquation, values: values, variables: variables,
+        opcode: NativeSwiftWireOpcode.particleLoop, offset: loop.offset)) ?? 0) > 0
+      {
         // `values` is this loop's working copy; the next particle overwrites every variable id
-        // `initialize` touches, so it is safe to lend it out as scratch.
-        initialize(index: index, baseValues: baseValues, scratch: &values, variables: &variables)
+        // `initialized` touches, so it is safe to lend it out as scratch.
+        advanced.append(
+          Self.initialized(
+            index: index, variableIDs: variableIDs, equations: initializationEquations,
+            offset: definitionOffset, baseValues: baseValues, scratch: &values,
+            variables: &variables))
+      } else {
+        advanced.append(updated)
       }
     }
+    particles = advanced
   }
 
   /// Applies one `PARTICLE_COMPARE` to the retained particles in place, as AndroidX's
@@ -124,7 +129,7 @@ final class NativeSwiftParticleSystemRuntime {
   /// Every equation of a passing particle (or pair) is resolved before any is evaluated, so all of
   /// them read the values from before the update, as the reference's substituted copies do. An
   /// expression that fails to evaluate counts as 0, as a loop's does.
-  func compare(_ compare: ParsedParticleCompare, baseValues: [Int: Float])
+  mutating func compare(_ compare: ParsedParticleCompare, baseValues: [Int: Float])
     -> (published: [Float]?, fired: Bool)
   {
     let count = particles.count
@@ -216,29 +221,29 @@ final class NativeSwiftParticleSystemRuntime {
     return result
   }
 
-  /// Re-seeds one particle from its initialization equations.
+  /// One particle as its initialization equations seed it.
   ///
   /// `scratch` is a working copy of `baseValues` that may still hold another particle's variables.
   /// Each variable id is restored to its `baseValues` entry (or removed) first, so equation n reads
   /// the variables before it as just initialized and the rest as `baseValues` has them -- exactly
   /// what a fresh copy of `baseValues` read.
-  private func initialize(
-    index: Int, baseValues: [Int: Float], scratch values: inout [Int: Float],
-    variables: inout [Float]
-  ) {
+  private static func initialized(
+    index: Int, variableIDs: [Int], equations: [[UInt32]], offset: Int, baseValues: [Int: Float],
+    scratch values: inout [Int: Float], variables: inout [Float]
+  ) -> [Float] {
     for variableID in variableIDs { values[variableID] = baseValues[variableID] }
     variables[0] = Float(index)
     variables[1] = 0
     variables[2] = 0
     var initialized = Array(repeating: Float(0), count: variableIDs.count)
-    for (variableIndex, equation) in initializationEquations.enumerated() {
+    for (variableIndex, equation) in equations.enumerated() {
       let value =
         (try? NativeSwiftFloatExpression.evaluate(
           equation, values: values, variables: variables,
-          opcode: NativeSwiftWireOpcode.particleDefine, offset: definitionOffset)) ?? 0
+          opcode: NativeSwiftWireOpcode.particleDefine, offset: offset)) ?? 0
       initialized[variableIndex] = value
       values[variableIDs[variableIndex]] = value
     }
-    particles[index] = initialized
+    return initialized
   }
 }

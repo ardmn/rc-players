@@ -21,29 +21,40 @@ extension NativeSwiftDocumentSession {
       let variableID = variable.id
       switch variable.type {
       case NativeSwiftNamedVariableType.int:
-        if writtenIntegerAndTextIDs.contains(variableID) || writtenFloatIDs.contains(variableID),
-          let integer = integers[variableID]
+        if liveState.walk.writtenIntegerAndTextIDs.contains(variableID)
+          || liveState.walk.writtenFloatIDs.contains(variableID),
+          let integer = liveState.walk.tables.integers[variableID]
         {
-          let carriedFloat = writtenFloatIDs.contains(variableID) ? floats[variableID] : nil
+          let carriedFloat =
+            liveState.walk.writtenFloatIDs.contains(variableID)
+            ? liveState.walk.tables.floats[variableID] : nil
           written.append((name, .integer(integer, float: carriedFloat)))
         }
       case NativeSwiftNamedVariableType.float:
-        if writtenFloatIDs.contains(variableID), let float = floats[variableID] {
+        if liveState.walk.writtenFloatIDs.contains(variableID),
+          let float = liveState.walk.tables.floats[variableID]
+        {
           written.append((name, .float(float)))
         }
       case NativeSwiftNamedVariableType.string:
-        if writtenIntegerAndTextIDs.contains(variableID), let text = texts[variableID] {
+        if liveState.walk.writtenIntegerAndTextIDs.contains(variableID),
+          let text = liveState.walk.tables.texts[variableID]
+        {
           written.append((name, .text(text)))
         }
       case NativeSwiftNamedVariableType.color:
         // Only a host writes a colour by name; the document's own are restored by its bytes.
-        if hostSetColors.contains(variableID), let argb = colors[variableID] {
+        if liveState.walk.hostSetColors.contains(variableID),
+          let argb = liveState.walk.tables.colors[variableID]
+        {
           written.append((name, .color(argb)))
         }
       case NativeSwiftNamedVariableType.long:
-        if let long = longOverrides[variableID] { written.append((name, .long(long))) }
+        if let long = liveState.walk.longOverrides[variableID] {
+          written.append((name, .long(long)))
+        }
       case NativeSwiftNamedVariableType.floatArray:
-        if let array = floatArrayOverrides[variableID] {
+        if let array = liveState.walk.floatArrayOverrides[variableID] {
           written.append((name, .floatArray(array)))
         }
       default:
@@ -79,36 +90,12 @@ extension NativeSwiftDocumentSession {
   /// Writes a host's or a carried value into `variable`, once the declarations accept it.
   private func write(_ value: NativeSwiftNamedValue, to variable: ParsedNamedVariable) -> Bool {
     guard NativeSwiftNamedVariableDeclarations.accepts(value, by: variable) else { return false }
-    let variableID = variable.id
-    // `RcPlayerState.setNamedValue`: holds until the document writes it; claims a system id.
-    switch value {
-    case .float(let float):
-      setFloat(variableID, float)
-      writtenFloatIDs.insert(variableID)
-    case .text(let text):
-      setText(variableID, Self.nativeHostString(text))
-      hostTextIDs.insert(variableID)
-    case .color(let argb):
-      colors[variableID] = argb
-      hostSetColors.insert(variableID)
-    case .integer(let integer, let carriedFloat):
-      writtenIntegerAndTextIDs.insert(variableID)
-      claimIfSystem(variableID)
-      if let carriedFloat {
-        // A carried value restores both views exactly as the previous session left them.
-        endSettleOnFloatOverride(of: variableID, value: carriedFloat)
-        integers[variableID] = integer
-        floats[variableID] = carriedFloat
-        writtenFloatIDs.insert(variableID)
-      } else if setInteger(variableID, integer) {
-        writtenFloatIDs.remove(variableID)
-      }
-    case .long(let long):
-      longOverrides[variableID] = long
-    case .floatArray(let array):
-      floatArrayOverrides[variableID] = array
-    }
-    invalidateResolution()
+
+    let hostValue =
+      if case .text(let text) = value {
+        NativeSwiftNamedValue.text(Self.nativeHostString(text))
+      } else { value }
+    writeAsHost(.hostValue(hostValue, at: variable.id))
     return true
   }
 
@@ -125,9 +112,7 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard value.isFinite else { return false }
-    setFloat(id, value)
-    writtenFloatIDs.insert(id)
-    invalidateResolution()
+    writeAsHost(.hostValue(.float(value), at: id))
     return true
   }
 
@@ -169,39 +154,8 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard let variable = namedVariable(for: name) else { return false }
-    let variableID = variable.id
-    switch variable.type {
-    case NativeSwiftNamedVariableType.float, NativeSwiftNamedVariableType.int:
-      // An unclaimed system variable returns to the clock; any other gets its recorded value.
-      if NativeSwiftSystemVariables.isSystem(variableID),
-        !documentClaimedSystemIDs.contains(variableID)
-      {
-        claimedSystemIDs.remove(variableID)
-      } else if variable.type == NativeSwiftNamedVariableType.float {
-        setFloat(variableID, recordedFloats[variableID] ?? 0)
-      } else {
-        setInteger(variableID, recordedIntegers[variableID] ?? 0)
-      }
-      writtenFloatIDs.remove(variableID)
-      writtenIntegerAndTextIDs.remove(variableID)
-    case NativeSwiftNamedVariableType.string:
-      // Drop the override instead of writing the text back, so the document can change it again.
-      overrideText(textID: variableID, text: nil)
-      writtenIntegerAndTextIDs.remove(variableID)
-      hostTextIDs.remove(variableID)
-    case NativeSwiftNamedVariableType.color:
-      // No longer the host's, so the document's dark palette applies to it again.
-      colors[variableID] = document.colors[variableID]
-      hostSetColors.remove(variableID)
-    case NativeSwiftNamedVariableType.long:
-      longOverrides[variableID] = nil
-    case NativeSwiftNamedVariableType.floatArray:
-      floatArrayOverrides[variableID] = nil
-    default:
-      return false
-    }
-    invalidateResolution()
-    return true
+
+    return writeAsHost(.clear(variable))
   }
 
   /// A host write by the name a host addresses it with; see `namedVariable(for:)`. An `.integer`
@@ -225,9 +179,8 @@ extension NativeSwiftDocumentSession {
         $0.type == propertyID && $0.dataType == NativeSwiftCustomPropertyType.textReturn
       })
     else { return false }
-    setText(property.valueBits, Self.nativeHostString(value))
-    hostTextIDs.insert(property.valueBits)
-    invalidateResolution()
+    let text = Self.nativeHostString(value)
+    writeAsHost(.hostValue(.text(text), at: property.valueBits))
     return true
   }
 
@@ -241,9 +194,7 @@ extension NativeSwiftDocumentSession {
       let targetID = NativeSwiftFloatExpression.referenceID(
         UInt32(bitPattern: Int32(property.valueBits)))
     else { return false }
-    setFloat(targetID, value)
-    writtenFloatIDs.insert(targetID)
-    invalidateResolution()
+    writeAsHost(.hostValue(.float(value), at: targetID))
     return true
   }
 }

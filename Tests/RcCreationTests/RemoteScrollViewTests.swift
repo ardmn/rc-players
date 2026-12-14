@@ -303,18 +303,18 @@ import Testing
         hostDimension: hostDimension, contentDimension: contentDimension, maxScrollPosition: nil)
     }
 
-    /// A host's layout that measured this scroll, filling the document, and nothing else.
-    func layout(hostDimension: Float, contentDimension: Float) -> [Int: NativeSwiftMeasuredSize] {
-      [
-        node.componentID: NativeSwiftMeasuredSize(
-          width: Float(opened.width), height: Float(opened.height),
-          scroll: scroll(hostDimension: hostDimension, contentDimension: contentDimension))
-      ]
+    /// A host's layout that measured this scroll and nothing else.
+    func layout(
+      hostDimension: Float, contentDimension: Float
+    ) -> [Int: NativeSwiftScrollMeasurement] {
+      [node.componentID: scroll(hostDimension: hostDimension, contentDimension: contentDimension)]
     }
 
-    /// The scroll's maximum in the frame resolved with `layout`.
-    func maximum(after layout: [Int: NativeSwiftMeasuredSize] = [:]) throws -> Float? {
-      Self.firstScroll(in: try session.snapshot(measuredComponents: layout).root)?.scrollMaximum
+    /// The scroll's maximum in the frame resolved with `layout`, or with the published layout when
+    /// there is none.
+    func maximum(after layout: [Int: NativeSwiftScrollMeasurement]? = nil) throws -> Float? {
+      let snapshot = try session.snapshot(scrollLayout: layout)
+      return Self.firstScroll(in: snapshot.root)?.scrollMaximum
     }
 
     private static func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {

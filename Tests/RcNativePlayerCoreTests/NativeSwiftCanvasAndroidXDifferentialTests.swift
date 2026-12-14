@@ -21,6 +21,9 @@ import Testing
     let texts: [String]?
     /// The ids of the paths drawn, for a document that draws any.
     let paths: [Int]?
+    /// What the host saw before this paint: `["named", name, value]`, `["id", id, metadata]` or
+    /// `["event", status]`, for a document that sends any.
+    let actions: [[String]]?
   }
 
   struct GoldenDocument: Decodable {
@@ -68,22 +71,18 @@ import Testing
     }
   }
 
-  /// The one deliberate difference (Ardmn, 2026-12-10): AndroidX steps a canvas counter once per
+  /// The first deliberate difference (Ardmn, 2026-12-10): AndroidX steps a canvas counter once per
   /// pass, two or three times a frame around a motion (androidx-matrix-cells.md cell 1); Swift once.
-  static let r40Reason: Comment = "R40: AndroidX pass-count artifact, not copied"
+  static let passCountReason: Comment = "AndroidX pass-count artifact, not copied"
 
   /// Whether `cell`'s canvas holds a self-referencing or cyclic step: a counter.
   static func hasCounter(_ cell: Matrix.Cell) -> Bool {
     cell.writer == .selfCounter || cell.writer == .cycle
   }
 
-  /// The cells compared under `r40Reason` on AndroidX's extra-pass frames; every other frame of
-  /// them, and every frame of every other cell, matches AndroidX.
-  static let r40DeviationCells = Matrix.cells.filter(hasCounter)
-
   /// The second deliberate difference (coordinator, 2026-12-10).
   static let rootOnceAtLoadReason: Comment =
-    "R40: View player applies root ops once at load; AndroidX intent is wire order (b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96)"
+    "View player applies root ops once at load; AndroidX intent is wire order (b618c2fa5d64, RcPlayerImperativeExpressionTest.kt:84-96)"
 
   /// Root cells whose View-player golden is frozen at load: each expects its canvasInLayout cell's
   /// rects at rest (a canvas runs its ops in wire order each paint), from the frame those settle.
@@ -112,7 +111,7 @@ import Testing
   /// The third deliberate difference (Ardmn, 2026-12-10, "no jerks"): mid-motion AndroidX shows a
   /// chain of forward writes one or more frames late; Swift shows it settled at the shown width.
   static let settledChainReason: Comment =
-    "R40: AndroidX's chain lag is a pass-count artifact, not copied"
+    "AndroidX's chain lag is a pass-count artifact, not copied"
 
   /// The cells whose golden, from the resize on, is its at-rest line some frames late
   /// (`isLateRestLine`): each expects that line at the frame's shown width from the resize on.
@@ -137,10 +136,6 @@ import Testing
     "canvasInLayout-forwardChain-stepReadingUnsetID-matrixProductAfter",
     "canvasInLayout-forwardChain-stepReadingUnsetID-paintDataAfter",
     "canvasInLayout-forwardChain-stepReadingUnsetID-stepAfter",
-    "canvasInLayout-matrixProduct-none-drawBefore",
-    "canvasInLayout-matrixProduct-none-matrixProductBefore",
-    "canvasInLayout-matrixProduct-none-paintDataBefore",
-    "canvasInLayout-matrixProduct-none-stepBefore",
     "functionBody-forwardChain-none-drawAfter",
     "functionBody-forwardChain-none-drawBefore",
     "functionBody-forwardChain-none-matrixProductAfter",
@@ -158,6 +153,86 @@ import Testing
     "functionBody-plainStep-none-paintDataBefore",
     "functionBody-plainStep-none-stepBefore",
   ]
+
+  /// The fourth deliberate difference (Ardmn, 2026-12-11, "forward reads settle without lag"):
+  /// AndroidX's first frames show a forward chain before its later links write; Swift settled.
+  static let settledFirstFramesReason: Comment =
+    "AndroidX's unsettled first frame is a pass-count artifact, not copied"
+
+  /// The forward-chain cells whose golden shows the chain unsettled on its first frames: each
+  /// expects, before its first host event and the resize, the rects it settles to there.
+  static let settledFirstFramesCells: Set<String> = [
+    "canvasInLayout-forwardChain-clickAction-drawAfter",
+    "canvasInLayout-forwardChain-clickAction-drawBefore",
+    "canvasInLayout-forwardChain-clickAction-matrixProductAfter",
+    "canvasInLayout-forwardChain-clickAction-matrixProductBefore",
+    "canvasInLayout-forwardChain-clickAction-paintDataAfter",
+    "canvasInLayout-forwardChain-clickAction-paintDataBefore",
+    "canvasInLayout-forwardChain-clickAction-stepAfter",
+    "canvasInLayout-forwardChain-clickAction-stepBefore",
+    "canvasInLayout-forwardChain-earlierStep-drawAfter",
+    "canvasInLayout-forwardChain-earlierStep-matrixProductAfter",
+    "canvasInLayout-forwardChain-earlierStep-paintDataAfter",
+    "canvasInLayout-forwardChain-earlierStep-stepAfter",
+    "canvasInLayout-forwardChain-laterStep-drawAfter",
+    "canvasInLayout-forwardChain-laterStep-matrixProductAfter",
+    "canvasInLayout-forwardChain-laterStep-paintDataAfter",
+    "canvasInLayout-forwardChain-laterStep-stepAfter",
+    "canvasInLayout-forwardChain-none-drawAfter",
+    "canvasInLayout-forwardChain-none-drawBefore",
+    "canvasInLayout-forwardChain-none-matrixProductAfter",
+    "canvasInLayout-forwardChain-none-matrixProductBefore",
+    "canvasInLayout-forwardChain-none-paintDataAfter",
+    "canvasInLayout-forwardChain-none-paintDataBefore",
+    "canvasInLayout-forwardChain-none-stepAfter",
+    "canvasInLayout-forwardChain-none-stepBefore",
+    "canvasInLayout-forwardChain-stepReadingUnsetID-drawAfter",
+    "canvasInLayout-forwardChain-stepReadingUnsetID-matrixProductAfter",
+    "canvasInLayout-forwardChain-stepReadingUnsetID-paintDataAfter",
+    "canvasInLayout-forwardChain-stepReadingUnsetID-stepAfter",
+  ]
+
+  /// The cell `cell` draws as until its first host event: `cell` without its click's write.
+  static func beforeItsFirstEvent(_ cell: Matrix.Cell) -> Matrix.Cell {
+    guard cell.other == .clickAction else { return cell }
+
+    return Matrix.Cell(writer: cell.writer, other: .none, reader: cell.reader, shape: cell.shape)
+  }
+
+  /// Whether the paint at `index` of `cell`'s golden comes before both its first host event and
+  /// the resize at `resize`.
+  static func isBeforeEventsAndResize(_ cell: Matrix.Cell, _ paints: [GoldenPaint], index: Int)
+    -> Bool
+  {
+    guard let resize = resizeIndex(paints), index < resize else { return false }
+
+    return paints[...index].allSatisfy { Matrix.events(of: cell, beforeFrame: $0.frame).isEmpty }
+  }
+
+  /// How many times AndroidX steps a canvas counter on its first frame: its load-time DATA pass,
+  /// its layout pass and its paint (androidx-matrix-cells.md cell 1); Swift steps it once.
+  static let androidXFirstFramePasses: Float = 3
+
+  /// The readers that read the target before its writer runs.
+  static let readersBeforeTheWriter: Set<Matrix.Reader> = [
+    .drawBefore, .paintDataBefore, .matrixProductBefore, .stepBefore,
+  ]
+
+  /// Whether `cell`'s first frame reads its cycle's target before any pass writes it: the first
+  /// pass jumps from the initial value to the seed's, so no AndroidX paint shows that value.
+  static func readsTheCyclesInitialValue(_ cell: Matrix.Cell) -> Bool {
+    cell.writer == .cycle && beforeItsFirstEvent(cell).other == .none
+      && readersBeforeTheWriter.contains(cell.reader)
+  }
+
+  /// A counter's one-pass step at rest: the last two paints before the resize.
+  static func atRestStep(_ paints: [GoldenPaint]) -> [[Float?]]? {
+    guard let resize = resizeIndex(paints), let settledAtRest = paints[safe: resize - 1],
+      let beforeSettled = paints[safe: resize - 2]
+    else { return nil }
+
+    return combine(settledAtRest.rects, beforeSettled.rects, -)
+  }
 
   /// The longest lag `isLateRestLine` looks for: a chain in a function body lags three frames.
   static let longestChainLag = 4
@@ -264,19 +339,24 @@ import Testing
     isExtraPassStep(step, atRestStep: atRestStep) ? atRestStep : step
   }
 
-  /// AndroidX's rects at `paints[index]`; after the resize a counter cell steps from the previous
-  /// frame as AndroidX steps, but once where AndroidX ran extra passes.
+  /// AndroidX's rects at `paints[index]`, but a counter cell steps once a frame, not once per
+  /// pass: less its first frame's extra passes before the resize, and one step a frame after it.
   static func expectedRects(
-    _ cell: Matrix.Cell, _ paints: [GoldenPaint], index: Int, previousDrawn: [[Float]]?
+    _ cell: Matrix.Cell, _ paints: [GoldenPaint], index: Int, previousDrawn: [[Float]]?,
+    firstFrameStep: [[Float?]]?
   ) -> [[Float?]] {
     let paint = paints[index]
-    guard hasCounter(cell),
-      let resize = resizeIndex(paints),
-      index >= resize, Matrix.events(of: cell, beforeFrame: paint.frame).isEmpty,
-      let previousDrawn, let settledAtRest = paints[safe: resize - 1],
-      let beforeSettled = paints[safe: resize - 2]
+    guard hasCounter(cell), Matrix.events(of: cell, beforeFrame: paint.frame).isEmpty,
+      let resize = resizeIndex(paints), let atRestStep = atRestStep(paints)
     else { return paint.rects }
-    let atRestStep = combine(settledAtRest.rects, beforeSettled.rects, -)
+    if isBeforeEventsAndResize(cell, paints, index: index), let firstFrameStep {
+      guard index > 0 || !readsTheCyclesInitialValue(cell) else {
+        return paint.rects.map { $0.map { _ in nil } }
+      }
+
+      return combine(paint.rects, firstFrameStep) { $0 - (androidXFirstFramePasses - 1) * $1 }
+    }
+    guard index >= resize, let previousDrawn else { return paint.rects }
     let step = combine(paint.rects, paints[index - 1].rects, -)
     return combine(
       previousDrawn.map { $0.map(Optional.some) }, swiftStep(step, atRestStep: atRestStep), +)
@@ -290,10 +370,7 @@ import Testing
     for (index, paint) in golden.paints.enumerated() {
       let timeSeconds = seconds(of: paint)
       for event in Matrix.events(of: cell, beforeFrame: paint.frame) {
-        switch event {
-        case .write(let written): _ = session.setFloat(written, for: Matrix.hostVariableName)
-        case .click: _ = try session.click(componentID: Matrix.clickBoxID, timeSeconds: timeSeconds)
-        }
+        _ = try CanvasAndroidXShapes.apply(event, to: session, timeSeconds: timeSeconds)
       }
       let drawn = try rects(frameCommands(session, paint, timeSeconds: timeSeconds))
       let layoutPaints = try layoutGolden(ofRootCell: cell)?.paints
@@ -302,10 +379,17 @@ import Testing
           rootCounterRects(layoutPaints, index: index)
         } else if let layoutPaints {
           rootWireOrderRects(layoutPaints, index: index)
+        } else if settledFirstFramesCells.contains(cell.name),
+          isBeforeEventsAndResize(cell, golden.paints, index: index)
+        {
+          try settledBeforeTheResize(beforeItsFirstEvent(cell))
         } else if settledChainCells.contains(cell.name) {
           settledChainRects(golden.paints, index: index)
         } else {
-          expectedRects(cell, golden.paints, index: index, previousDrawn: previousDrawn)
+          expectedRects(
+            cell, golden.paints, index: index, previousDrawn: previousDrawn,
+            firstFrameStep: try goldens.get()[beforeItsFirstEvent(cell).name]
+              .flatMap { atRestStep($0.paints) })
         }
       previousDrawn = drawn
       if drawn.count != expected.count || !zip(drawn, expected).allSatisfy(matches) {
@@ -316,14 +400,18 @@ import Testing
     return nil
   }
 
-  /// A root counter's rects (R40, wire order each frame): its in-layout frame 1 less the layout
+  /// The rects `cell`'s golden shows at rest before the resize.
+  static func settledBeforeTheResize(_ cell: Matrix.Cell) throws -> [[Float?]] {
+    let paints = try #require(try goldens.get()[cell.name]).paints
+    let resize = try #require(resizeIndex(paints))
+
+    return paints[resize - 1].rects
+  }
+
+  /// A root counter's rects (wire order each frame): its in-layout frame 1 less the layout
   /// pass's step (CoreDocument.java:2414 at eea249910d72), then one at-rest step a frame.
   static func rootCounterRects(_ layoutPaints: [GoldenPaint], index: Int) -> [[Float?]] {
-    guard let resize = resizeIndex(layoutPaints),
-      let settledAtRest = layoutPaints[safe: resize - 1],
-      let beforeSettled = layoutPaints[safe: resize - 2]
-    else { return [] }
-    let atRestStep = combine(settledAtRest.rects, beforeSettled.rects, -)
+    guard let atRestStep = atRestStep(layoutPaints) else { return [] }
     let stepsAfterLayoutPass = Float(index - 1)
     let stepsSinceFirstPaint = atRestStep.map { rect in
       rect.map { $0.map { $0 * stepsAfterLayoutPass } }
@@ -347,16 +435,21 @@ import Testing
   }
 
   /// What the frame of `paint` draws: a layout at its laid-out width, then a paint at its shown
-  /// width; a document without a layout draws its snapshot.
+  /// width; a document without a layout draws its snapshot. `hostCall` runs after the frame's
+  /// snapshot, before its paint.
   static func frameCommands(
-    _ session: NativeSwiftDocumentSession, _ paint: GoldenPaint, timeSeconds: TimeInterval
+    _ session: NativeSwiftDocumentSession, _ paint: GoldenPaint, timeSeconds: TimeInterval,
+    beforeThePaint hostCall: () throws -> Void = {}
   ) throws -> [NativeSwiftDrawCommandSnapshot] {
     guard let layoutWidth = paint.layoutWidth, let shownWidth = paint.shownWidth else {
-      return try session.snapshot(timeSeconds: timeSeconds, measuredComponents: [:])
+      let commands = try session.snapshot(timeSeconds: timeSeconds, measuredComponents: [:])
         .allDrawCommands
+      try hostCall()
+      return commands
     }
     let laidOut = try session.snapshot(
       timeSeconds: timeSeconds, measuredComponents: box(width: layoutWidth))
+    try hostCall()
     let shown = try session.paintCommands(shownComponents: box(width: shownWidth))
     if let painted = shown[Matrix.canvasID] ?? shown[Matrix.canvasContentID] { return painted }
     let canvas = try #require(SizeAnimationPaintSpec.node(Matrix.canvasID, in: laidOut.root))
@@ -364,13 +457,14 @@ import Testing
   }
 
   /// The canvas's commands and those of the content node it holds, depth first.
-  private static func subtreeCommands(
+  static func subtreeCommands(
     _ node: NativeSwiftNodeSnapshot
   ) -> [NativeSwiftDrawCommandSnapshot] {
     node.commands + node.children.flatMap(subtreeCommands)
   }
 
-  private static func box(width: Float) -> [Int: NativeSwiftMeasuredSize] {
+  /// The measured box `width` wide, as the golden's layout sizes it.
+  static func box(width: Float) -> [Int: NativeSwiftMeasuredSize] {
     [Matrix.boxID: NativeSwiftMeasuredSize(width: width, height: Matrix.componentHeight)]
   }
 
@@ -384,9 +478,11 @@ import Testing
 
     let deviation =
       if Self.hasCounter(cell) {
-        " (\(Self.r40Reason))"
+        " (\(Self.passCountReason))"
       } else if Self.rootOnceAtLoadCells.contains(cell.name) {
         " (\(Self.rootOnceAtLoadReason))"
+      } else if Self.settledFirstFramesCells.contains(cell.name) {
+        " (\(Self.settledFirstFramesReason))"
       } else if Self.settledChainCells.contains(cell.name) {
         " (\(Self.settledChainReason))"
       } else {
@@ -430,6 +526,10 @@ import Testing
     #expect(CanvasAndroidXKnownIssues.cellNames.subtracting(cellNames).isEmpty)
   }
 
+  @Test func everySettledFirstFramesCellIsACellOfTheMatrix() {
+    #expect(Self.settledFirstFramesCells.isSubset(of: Set(Matrix.cells.map(\.name))))
+  }
+
   @Test func everyRootOnceAtLoadCellIsACellOfTheMatrix() {
     #expect(Self.rootOnceAtLoadCells.isSubset(of: Set(Matrix.cells.map(\.name))))
   }
@@ -450,9 +550,8 @@ import Testing
     #expect(Set(try Self.goldens.get().keys) == cellNames)
   }
 
-  /// Not a check: writes each cell's `<name>.rc` and `<name>.events` (lines `<frame> write
-  /// <value>` or `<frame> click`), and each `CanvasAndroidXShapes` document, when the generator
-  /// sets `documentsDirectoryVariable`.
+  /// Not a check: writes each cell's `<name>.rc` and `<name>.events` (see `eventsFile`), and each
+  /// `CanvasAndroidXShapes` document, when the generator sets `documentsDirectoryVariable`.
   @Test(.enabled(if: ProcessInfo.processInfo.environment[documentsDirectoryVariable] != nil))
   func writeDocumentsForTheGoldenGenerator() throws {
     let directory = URL(
@@ -461,20 +560,43 @@ import Testing
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     for cell in Matrix.cells {
       try Matrix.document(cell).write(to: directory.appendingPathComponent("\(cell.name).rc"))
-      let lines = Matrix.eventFrames.flatMap { frame in
-        Matrix.events(of: cell, beforeFrame: frame).map { event in
-          switch event {
-          case .write(let written): "\(frame) write \(written)"
-          case .click: "\(frame) click"
-          }
-        }
+      let events = Self.eventsFile(frames: Matrix.eventFrames) {
+        Matrix.events(of: cell, beforeFrame: $0)
       }
-      let events = lines.map { $0 + "\n" }.joined()
       try Data(events.utf8).write(to: directory.appendingPathComponent("\(cell.name).events"))
     }
     for (name, shape) in CanvasAndroidXShapes.documents {
       try shape.write(to: directory.appendingPathComponent("\(name).rc"))
+      let events = Self.eventsFile(frames: try Self.goldenProbeFrames()) {
+        CanvasAndroidXShapes.hostEvents(name, beforeFrame: $0)
+      }
+      if !events.isEmpty {
+        try Data(events.utf8).write(to: directory.appendingPathComponent("\(name).events"))
+      }
     }
+  }
+
+  /// The frames the golden probe paints a document, as the recorded shapes show them.
+  static func goldenProbeFrames() throws -> [Int] {
+    let recorded = try CanvasAndroidXShapes.goldens.get().values.map { $0.paints.map(\.frame) }
+    return try #require(recorded.max { $0.count < $1.count })
+  }
+
+  /// The golden probe's `<name>.events` text: a line `<frame> write <value>`, `<frame> click` or
+  /// `<frame> event <type> <metadata> <data>...` for each of `events(frame)` over `frames`.
+  static func eventsFile(
+    frames: [Int], _ events: (Int) -> [Matrix.HostEvent]
+  ) -> String {
+    frames.flatMap { frame in
+      events(frame).map { event in
+        switch event {
+        case .write(let written): "\(frame) write \(written)\n"
+        case .click: "\(frame) click\n"
+        case .event(let type, let metadata, let eventData):
+          "\(frame) event \(type) \(metadata)\(eventData.map { " \($0)" }.joined())\n"
+        }
+      }
+    }.joined()
   }
 }
 

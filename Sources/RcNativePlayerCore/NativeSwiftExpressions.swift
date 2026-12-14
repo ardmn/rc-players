@@ -196,6 +196,11 @@ enum NativeSwiftFloatExpression {
     return Int(word & referenceMask)
   }
 
+  /// The refusal of an expression whose result is not one finite value.
+  static let invalidResultReason = "Invalid float expression result"
+
+  /// The expression's value; a result that is not finite throws, as a malformed expression does.
+  ///
   /// - Parameters:
   ///   - opcode: the operation that declared `words` -- `ANIMATED_FLOAT`, a `DATA_FLOAT` alias, or
   ///     a particle definition or loop -- reported by any error.
@@ -206,6 +211,20 @@ enum NativeSwiftFloatExpression {
   ///     for `A_DEREF`, `A_MAX`, `A_MIN`, `A_SUM`, `A_AVG` and `A_LEN` to read, as the reference's
   ///     `AnimatedFloatExpression.eval(CollectionsAccess, …)` keeps it.
   static func evaluate(
+    _ words: [UInt32], values: [Int: Float], variables: [Float] = [],
+    arrays: [Int: [Float]]? = nil, opcode: Int, offset: Int
+  ) throws -> Float {
+    let result = try evaluateResult(
+      words, values: values, variables: variables, arrays: arrays, opcode: opcode, offset: offset)
+    guard result.isFinite else {
+      throw NativeSwiftCoreError.malformed(
+        offset: offset, reason: invalidResultReason)
+    }
+    return result
+  }
+
+  /// `evaluate`'s result, finite or not: it throws only for a malformed expression.
+  static func evaluateResult(
     _ words: [UInt32], values: [Int: Float], variables: [Float] = [],
     arrays: [Int: [Float]]? = nil, opcode: Int, offset: Int
   ) throws -> Float {
@@ -388,9 +407,9 @@ enum NativeSwiftFloatExpression {
           opcode: opcode, offset: offset, reason: "float expression operator \(operation)")
       }
     }
-    guard stack.count == 1, let result = stack.last, result.isFinite else {
+    guard stack.count == 1, let result = stack.last else {
       throw NativeSwiftCoreError.malformed(
-        offset: offset, reason: "Invalid float expression result")
+        offset: offset, reason: invalidResultReason)
     }
     return result
   }

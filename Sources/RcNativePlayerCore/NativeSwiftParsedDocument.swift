@@ -63,23 +63,18 @@ enum ParsedResolutionStep {
       case .color, .text: body(constant.valueID, false)
       }
     case .runAction(_, let actions):
-      for action in actions {
-        switch action {
-        case .integerExpression(let targetID, _), .floatExpression(let targetID, _),
-          .integerValue(let targetID, _), .floatValue(let targetID, _):
-          body(targetID, true)
-        case .textValue(let targetID, _): body(targetID, false)
-        case .named, .hostAction, .hostMetadataAction, .haptic, .playSound: break
-        }
-      }
+      for output in actions.lazy.compactMap(\.output) { body(output.valueID, output.isNumeric) }
     // Their results are the frame's `framePaints` and `frameDraws`, not values.
     case .paintData, .draw: break
     }
   }
 
-  /// A visitor over the value ids the step reads when it runs.
+  /// A visitor over the value ids the step reads when it runs; a `RUN_ACTION` reads its
+  /// expressions in `floatExpressions` and `integerExpressions` and its tones in `sounds`.
   func forEachInputID(
     idLists: [Int: [Int]], dataMaps: [Int: [String: (type: Int, valueID: Int)]],
+    floatExpressions: [Int: ParsedFloatExpression],
+    integerExpressions: [Int: ParsedIntegerExpression], sounds: [Int: ParsedSound],
     _ body: (Int) -> Void
   ) {
     func words(_ floatWords: [UInt32]) {
@@ -132,45 +127,21 @@ enum ParsedResolutionStep {
       words(expression.words.filter { NativeSwiftMatrixExpression.referenceID(word: $0) != nil })
     case .paintData(let step): step.paint.forEachReference(body)
     case .draw(let draw): draw.node.commands[draw.commandIndex].forEachDrawInput(body)
-    // An expression action evaluates the expression at its id, so it reads after that id's writer.
     case .runAction(_, let actions):
       for action in actions {
-        switch action {
-        case .floatValue(_, let valueWord): words([valueWord])
-        case .textValue(_, let textID): body(textID)
-        case .integerExpression(_, let expressionID), .floatExpression(_, let expressionID):
-          body(expressionID)
-        case .named, .integerValue, .hostAction, .hostMetadataAction, .haptic, .playSound: break
-        }
+        action.forEachInputID(
+          floatExpressions: floatExpressions, integerExpressions: integerExpressions,
+          sounds: sounds
+        ) { inputID, _ in body(inputID) }
       }
     // A time attribute reads longs and the clock, which no step writes.
     case .colorTheme, .imageSize, .timeAttribute, .constant: break
     }
   }
 
-  /// Whether a float expression reads an id that it or a later step writes last.
-  /// O(steps + float expression words), once per decode.
-  static func floatExpressionsReadForward(_ steps: [ParsedResolutionStep]) -> Bool {
-    // A document without float expressions needs no writer table.
-    let hasFloatExpression = steps.contains {
-      if case .floatExpression = $0 { true } else { false }
-    }
-    guard hasFloatExpression else { return false }
-    var lastWriterIndex: [Int: Int] = [:]
-    lastWriterIndex.reserveCapacity(steps.count)
-    for (index, step) in steps.enumerated() {
-      step.forEachOutputID { outputID, isNumeric in
-        if isNumeric { lastWriterIndex[outputID] = index }
-      }
-    }
-    let floatExpressions = steps.enumerated().lazy.compactMap { index, step in
-      if case .floatExpression(let expression) = step { (index, expression) } else { nil }
-    }
-    return floatExpressions.contains { index, expression in
-      expression.words.lazy.compactMap(NativeSwiftFloatExpression.referenceID).contains { id in
-        lastWriterIndex[id].map { $0 >= index } ?? false
-      }
-    }
+  /// Whether the step is a `RUN_ACTION`.
+  var isRunAction: Bool {
+    if case .runAction = self { true } else { false }
   }
 
   /// Whether the step is a canvas read: a draw or a `PaintData`.
@@ -233,11 +204,9 @@ struct ParsedDocument {
   let root: ParsedNode
   let nodes: [Int: ParsedNode]
   let texts: [Int: String]
-  let floats: [Int: Float]
   let colors: [Int: UInt32]
-  let integers: [Int: Int]
   /// Literal `FloatConstant`s and `IntegerConstant`s in wire order: one id may hold both, loaded
-  /// in order as `RcSeedValues.load` does, which the two maps above cannot express.
+  /// in order as `RcSeedValues.load` does, which a map by id cannot express.
   let numericConstants: [ParsedNumericConstant]
   /// What a resolution runs, in wire order; see `ParsedResolutionStep`.
   let resolutionSteps: [ParsedResolutionStep]
@@ -253,7 +222,6 @@ struct ParsedDocument {
   /// `BooleanConstant` values; retained as the reference retains them, read by nothing yet.
   let booleanConstants: [Int: Bool]
   let timeAttributes: [ParsedTimeAttribute]
-  let images: [Int: ParsedImageResource]
   let sounds: [Int: ParsedSound]
   let clickAreas: [ParsedClickArea]
   let frameEffects: [ParsedFrameEffect]
@@ -296,11 +264,14 @@ struct ParsedDocument {
   let functions: [Int: ParsedFunction]
   let needsContinuousFrames: Bool
   /// Whether any component carries a marquee. It does not by itself ask for frames — only a host's
-  /// measurement knows whether the content overflows — but its offset reads the clock, so a frame
-  /// can never be served from the static snapshot cache.
+  /// measurement knows whether the content overflows — but its offset reads the clock, so its
+  /// frame depends on time (`AcceptedFrame.dependsOnTime`) and is never reused at another instant.
   let hasMarquee: Bool
   /// See `NativeSwiftDocumentSnapshot.needsWallClockRefresh`.
   let needsWallClockRefresh: Bool
+  /// The wall-clock system variables the document reads, by id: with its time attributes, what
+  /// decides whether two wall clocks give the same frame.
+  let wallClockIDsRead: [Int]
   let linkedOperationCount: Int
   /// The opcodes of every operation on the wire, once each, header excluded.
   let operationCensus: [Int]
@@ -320,22 +291,32 @@ struct ParsedDocument {
   /// The scrolls whose layout loads a maximum or content length, in document order, so a later
   /// one wins a variable two name. Only those the document reads are in `boundComponentIDs`.
   let scrollsWithExtents: [ParsedNode]
-  /// Whether a float expression reads a number it or a later step writes, so the first resolution
-  /// may fail until the steps rerun (see `resolveFrame`).
-  let floatExpressionsReadForward: Bool
-  /// Whether a step reads an id it or a later step writes last, so a walk can move a value with
-  /// no input moved.
-  let readsALaterWrite: Bool
-  /// The positions of the steps reading a ComponentValue, directly or through steps, in wire order.
-  let componentValueReaders: [Int]
+  /// The ids a walk can move with no input moved, as a step reads them before a later write
+  /// (`ParsedStepGraph.idsReadFromAWalksStart`); empty when no step reads a later write.
+  let idsReadFromAWalksStart: [Int]
+  /// Whether a canvas (not the root) draws or holds a `PaintData`: a frame walk that draws it
+  /// settles its forward reads first.
+  let drawsInCanvases: Bool
+  /// The steps a paint pass, a drawing frame or a rerun runs before its wire-order walk, so a read
+  /// before its id's last write takes the settled value, not AndroidX's value from one frame
+  /// before.
+  let settleWalk: ParsedDependencyOrderWalk
+  /// Whether an animated float's target reads a ComponentValue: a frame then walks at the sizes
+  /// before the layout's, and again at the layout's, which retargets the animation as AndroidX's
+  /// goldens draw it.
+  let componentValuesRetargetAnAnimation: Bool
   /// How many `PaintData` and draw steps `resolutionSteps` holds.
   let paintDataStepCount: Int
   let drawStepCount: Int
   /// Whether a layout word reads a component-value output, so writing one invalidates subtree
   /// estimates (see `publishComponentValues`).
   let layoutReadsComponentValues: Bool
-  /// What `paintCommands` reruns and repaints when a component shows another size.
-  let componentPaintPlan: ParsedComponentPaintPlan
+  /// The canvases `paintCommands` repaints when a component shows another size: those whose
+  /// commands read a value a ComponentValue reaches (AndroidX's paint loop, eea249910d72
+  /// CoreDocument.java:2466-2489).
+  let componentPaintNodes: [ParsedNode]
+  /// The component ids of `componentPaintNodes`.
+  let componentPaintNodeIDs: Set<Int>
   /// Whether the document draws at its top level, with no root layout.
   let drawsAtRoot: Bool
 }
@@ -468,21 +449,6 @@ enum ParsedAction {
   case hostMetadataAction(id: Int, textID: Int)
   case haptic(type: Int)
   case playSound(id: Int)
-}
-
-extension ParsedAction {
-  /// Whether running this action reads a variable `isTarget` accepts. An expression action's
-  /// expression is scanned with the document's other expressions.
-  func reads(where isTarget: (Int) -> Bool) -> Bool {
-    switch self {
-    case .floatValue(_, let newValueWord):
-      NativeSwiftFloatExpression.referenceID(newValueWord).map(isTarget) ?? false
-    case .named(let action): isTarget(action.valueID)
-    case .integerExpression, .floatExpression, .integerValue, .textValue, .hostAction,
-      .hostMetadataAction, .haptic, .playSound:
-      false
-    }
-  }
 }
 
 enum ParsedSound {
@@ -680,7 +646,7 @@ struct ParsedDrawCommand {
 
   /// The command with `values`, drawn with `fixedPaint` when a `PaintData` step fixed one.
   func resolve(
-    values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: [Int: String],
+    values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: NativeSwiftTextTable,
     matrices: [Int: ParsedMatrixExpression], fixedPaint: ParsedPaint? = nil
   ) throws
     -> NativeSwiftDrawCommandSnapshot
@@ -697,7 +663,7 @@ struct ParsedDrawCommand {
   }
 
   private func resolve(
-    values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: [Int: String],
+    values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: NativeSwiftTextTable,
     matrices: [Int: ParsedMatrixExpression], drawnWith paint: ParsedPaint
   ) throws
     -> NativeSwiftDrawCommandSnapshot
@@ -831,7 +797,7 @@ struct ParsedImageDraw {
   /// size it was last drawn at, not the placeholder size it was declared with.
   var sourceIsWholeBitmap = false
 
-  func resolve(values: [Int: Float], texts: [Int: String]) -> NativeSwiftImageDrawSnapshot {
+  func resolve(values: [Int: Float], texts: NativeSwiftTextTable) -> NativeSwiftImageDrawSnapshot {
     let source = source.map { NativeSwiftFloatExpression.resolve($0, values: values) }
     let destination = destination.map { NativeSwiftFloatExpression.resolve($0, values: values) }
     return NativeSwiftImageDrawSnapshot(
@@ -867,9 +833,9 @@ extension ParsedNode {
   /// it covers every word a node can carry — geometry, padding, spacing, corner radii, text, and
   /// each draw command's own words, path, gradient and image fields. Without
   /// `countingScrollExtents` it skips a scroll's maximum and content length, which layout writes;
-  /// `includingReadsWhenRun` adds what the node's actions read when a tap runs them.
+  /// `actionReads` adds the node's actions it accepts, read when a tap runs them.
   func references(
-    where isTarget: (Int) -> Bool, includingReadsWhenRun: Bool = false,
+    where isTarget: (Int) -> Bool, actionReads: (ParsedAction) -> Bool = { _ in false },
     countingScrollExtents: Bool = true
   ) -> Bool {
     func matches(_ word: UInt32) -> Bool {
@@ -907,11 +873,7 @@ extension ParsedNode {
       return true
     }
     if let marqueeVelocityWord, matches(marqueeVelocityWord) { return true }
-    if includingReadsWhenRun,
-      actions.values.joined().contains(where: { $0.reads(where: isTarget) })
-    {
-      return true
-    }
+    if actions.values.joined().contains(where: actionReads) { return true }
     if let collapsiblePriorityWord, matches(collapsiblePriorityWord) { return true }
     if let text,
       matches(text.sizeWord) || matches(text.weightWord)
@@ -961,8 +923,7 @@ extension ParsedNode {
     }
     return children.contains {
       $0.references(
-        where: isTarget, includingReadsWhenRun: includingReadsWhenRun,
-        countingScrollExtents: countingScrollExtents)
+        where: isTarget, actionReads: actionReads, countingScrollExtents: countingScrollExtents)
     }
   }
 }

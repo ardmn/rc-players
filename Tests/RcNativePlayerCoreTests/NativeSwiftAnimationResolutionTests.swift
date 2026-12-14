@@ -59,9 +59,102 @@ import Testing
     #expect(try Self.animated(session, at: halfway + duration) == 0)
   }
 
+  /// Design rule (d): a frame whose animated target is not finite keeps the animated value as it
+  /// was, so the next finite target tweens from that value: 100 to 50, halfway at 75.
+  @Test func aTweenAfterATargetThatIsNotFiniteStartsFromTheValueBeforeIt() throws {
+    let divisorName = "divisor"
+    let numerator: Float = 100
+    let duration: Double = 1
+    let (zeroDivisor, halvingDivisor): (Float, Float) = (0, 2)
+    let linearTween = [
+      Writer.literal(Float(duration)), Int(NativeSwiftFloatEasingType.cubicLinear.rawValue),
+    ]
+    let session = try NativeSwiftDocumentSession.open(
+      data: ResolutionTestDocument.data { document in
+        document.floatConstant(Self.sourceID, 1)
+        document.namedVariable(
+          id: Self.sourceID, type: NativeSwiftNamedVariableType.float, name: divisorName)
+        document.animatedFloat(
+          Self.animatedID, [.literal(numerator), .variable(Self.sourceID), .divide],
+          animation: linearTween)
+        document.root { $0.drawRect(widthFrom: Self.animatedID) }
+      })
+    _ = try Self.animated(session, at: 0)
+    #expect(session.setFloat(zeroDivisor, for: divisorName))
+    _ = try Self.animated(session, at: duration)
+    #expect(session.setFloat(halvingDivisor, for: divisorName))
+    let retargetTime = 2 * duration
+
+    _ = try Self.animated(session, at: retargetTime)
+    let halfway = try #require(try Self.animated(session, at: retargetTime + duration / 2))
+
+    let expected = (numerator + numerator / halvingDivisor) / 2
+    #expect(abs(halfway - expected) <= Self.tolerance, "\(halfway)")
+  }
+
+  // MARK: Reads at an instant no frame was taken at
+
+  /// The particle system fed by the animated F59; any id the document leaves free.
+  private static let particleSystemID = 9
+  /// The float each particle carries, which the root draws; any free id.
+  private static let particleValueID = 70
+  /// The float list of the animated F59 the conformance lane reads; any free id.
+  private static let animatedListID = 14
+  /// A 1 s linear tween to 100, started by a frame at 1 s: halfway at 1.5 s reads 50.
+  private static let tweenDuration: Double = 1
+  private static let tweenTarget: Float = 100
+  private static let tweenStartSeconds: Double = 1
+  private static let linearTween = [
+    Writer.literal(Float(tweenDuration)), Int(NativeSwiftFloatEasingType.cubicLinear.rawValue),
+  ]
+
+  /// The animated F59 over the named float 58 at 0, read by a particle and by a float list.
+  private static let animationFeedingReadsDocument = ResolutionTestDocument.data { document in
+    document.floatConstant(sourceID, 0)
+    document.namedVariable(
+      id: sourceID, type: NativeSwiftNamedVariableType.float, name: sourceName)
+    document.animatedFloat(animatedID, .variable(sourceID), animation: linearTween)
+    document.floatList(animatedListID, [.variable(animatedID)])
+    document.particles(
+      particleSystemID, variableID: particleValueID, initially: [.variable(animatedID)])
+    document.particleLoop(
+      particleSystemID, restart: [.literal(0)], update: [.variable(animatedID)])
+    document.root { $0.drawRect(widthFrom: particleValueID) }
+  }
+
+  /// A session whose last frame, at `tweenStartSeconds`, started the tween to `tweenTarget`.
+  private static func sessionWithATweenStarted() throws -> NativeSwiftDocumentSession {
+    let session = try NativeSwiftDocumentSession.open(data: animationFeedingReadsDocument)
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setFloat(tweenTarget, for: sourceName))
+    _ = try session.snapshot(timeSeconds: tweenStartSeconds)
+    return session
+  }
+
+  /// A particle query at an instant no frame was taken at reads the tween at that instant.
+  @Test func aParticleQueryAtANewInstantReadsTheAnimationAtThatInstant() throws {
+    let session = try Self.sessionWithATweenStarted()
+
+    let particles = try session.particleSnapshot(
+      id: Self.particleSystemID, timeSeconds: Self.tweenStartSeconds + Self.tweenDuration / 2)
+
+    #expect(particles?.particles == [[Self.tweenTarget / 2]])
+  }
+
+  /// A conformance read at an instant no frame was taken at eases the tween to that instant.
+  @Test func aConformanceReadAtANewInstantEasesTheAnimationToThatInstant() throws {
+    let session = try Self.sessionWithATweenStarted()
+
+    let list = try session.probeFloatList(
+      id: Self.animatedListID, dynamic: false,
+      timeSeconds: Self.tweenStartSeconds + Self.tweenDuration / 2)
+
+    #expect(list == [Self.tweenTarget / 2])
+  }
+
   /// `remote-m3`'s selection-control spring, from `RcFloatExpressionRuntimeTest`: stiffness 1400,
   /// critical damping, stop threshold 0.001.
-  private static let spring: [Int] = {
+  static let spring: [Int] = {
     let (stiffness, criticalDamping, stopThreshold): (Float, Float, Float) = (
       1400, 74.833_15, 0.001
     )
@@ -256,7 +349,7 @@ import Testing
     var target: Float
     private(set) var seconds: Float
     private(set) var animatedValue: Float = .nan
-    private let runtime: NativeSwiftFloatAnimationRuntime
+    private var runtime: NativeSwiftFloatAnimationRuntime
 
     init(target: Float, firstFrameSeconds: Float) throws {
       self.target = target

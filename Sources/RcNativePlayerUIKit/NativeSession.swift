@@ -103,7 +103,7 @@
       /// The scroll layout the session held when it resolved this frame: a layout that measures
       /// the same extents changes nothing a refinement would load.
       let heldScrollLayout: [Int: NativeSwiftScrollMeasurement]
-      let heldComponentSizes: [Int: NativeSwiftMeasuredSize]
+      let heldLayout: NativeMeasuredLayout
 
       /// - Parameter engineInvalidatesCopy: whether the caller tells the copy before it changes
       ///   `session` (`liveSessionWillChange`), so it can be made lazily. Otherwise, and for a
@@ -112,7 +112,7 @@
         session: NativeSwiftDocumentSession, snapshot: NativeSwiftDocumentSnapshot,
         wallClock: NativeSwiftWallClock?,
         heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:],
-        heldComponentSizes: [Int: NativeSwiftMeasuredSize] = [:],
+        heldLayout: NativeMeasuredLayout = NativeMeasuredLayout(),
         workCount: NativeSessionWorkCount = NativeSessionWorkCount(),
         engineInvalidatesCopy: Bool = false
       ) {
@@ -120,7 +120,7 @@
         effects = session.takeFrameEffects().map(remoteComposeNativeEvent)
         self.wallClock = wallClock
         self.heldScrollLayout = heldScrollLayout
-        self.heldComponentSizes = heldComponentSizes
+        self.heldLayout = heldLayout
         let copiesNow = !engineInvalidatesCopy || !snapshot.sizeBoundComponents.isEmpty
         sessionCopy =
           snapshot.boundComponents.isEmpty
@@ -145,7 +145,7 @@
     private var latestFrameCopy: NativeFrameSessionCopy?
     /// The scroll layout the live session last loaded, which its frames carry.
     private var heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:]
-    private var heldComponentSizes: [Int: NativeSwiftMeasuredSize] = [:]
+    private var heldLayout = NativeMeasuredLayout()
     /// The whole-document resolves and session copies this engine's frames cost, its own and its
     /// frames' refinements. Internal: tests and measurements read it.
     nonisolated let workCount: NativeSessionWorkCount
@@ -372,10 +372,10 @@
       _ handOff: NativeScrollLayoutHandOff, at timeSeconds: TimeInterval
     ) throws -> Update {
       let unchanged = Update(accepted: false, frame: nil, events: [], timeSeconds: timeSeconds)
-      if let componentSizes = handOff.componentSizes { heldComponentSizes = componentSizes }
+      if let measuredLayout = handOff.measuredLayout { heldLayout = measuredLayout }
       if handOff.isShown, handOff.measurements == heldScrollLayout { return unchanged }
       let loadedNewExtents = changingSession().publishScrollLayout(handOff.measurements)
-      heldScrollLayout = handOff.latestMeasurements
+      heldScrollLayout = handOff.measurements
       guard loadedNewExtents || !handOff.isShown else { return unchanged }
       return try update(accepted: loadedNewExtents, timeSeconds: timeSeconds)
     }
@@ -391,15 +391,13 @@
     /// The live session resolved at `timeSeconds`, as a frame.
     private func resolvedFrame(at timeSeconds: TimeInterval) throws -> Frame {
       let session = changingSession()
-      // A write since (a host's, an action's) may have replaced an extent the layout loads; AndroidX's
-      // next layout pass loads it again. Changes nothing when the extents still hold.
-      session.publishScrollLayout(heldScrollLayout)
       let snapshot = try session.snapshot(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: heldComponentSizes)
+        timeSeconds: timeSeconds, wallClock: wallClock,
+        measuredComponents: heldLayout.componentSizes)
       workCount.recordResolve()
       let frame = Frame(
         session: liveSession, snapshot: snapshot, wallClock: wallClock,
-        heldScrollLayout: heldScrollLayout, heldComponentSizes: heldComponentSizes,
+        heldScrollLayout: heldScrollLayout, heldLayout: heldLayout,
         workCount: workCount, engineInvalidatesCopy: true)
       latestFrameCopy = frame.sessionCopy
       return frame
@@ -443,41 +441,25 @@
     /// Whether the view shows a frame resolved from these extents; one it does not show (its
     /// refinement was refused, or the player asked again) gets a frame even if nothing changed.
     let isShown: Bool
-    /// The last merged layout's own measurements: what the view measures now, which the session
-    /// holds, without a scroll an earlier layout measured and this one did not (one gone since).
-    let latestMeasurements: [Int: NativeSwiftScrollMeasurement]
-
-    /// A settled target for each size-bound component, included only when the frame needs
-    /// separate paint samples. Scroll extents flow through `measurements` as before.
-    let componentSizes: [Int: NativeSwiftMeasuredSize]?
+    /// The settled layout of the size-bound components, scrolls included, only when the frame
+    /// needs separate paint samples. Scroll extents load through `measurements`.
+    let measuredLayout: NativeMeasuredLayout?
 
     init(
       measurements: [Int: NativeSwiftScrollMeasurement], isShown: Bool,
-      componentSizes: [Int: NativeSwiftMeasuredSize]? = nil
-    ) {
-      self.init(
-        measurements: measurements, isShown: isShown, latestMeasurements: measurements,
-        componentSizes: componentSizes)
-    }
-
-    private init(
-      measurements: [Int: NativeSwiftScrollMeasurement], isShown: Bool,
-      latestMeasurements: [Int: NativeSwiftScrollMeasurement],
-      componentSizes: [Int: NativeSwiftMeasuredSize]?
+      measuredLayout: NativeMeasuredLayout? = nil
     ) {
       self.measurements = measurements
       self.isShown = isShown
-      self.latestMeasurements = latestMeasurements
-      self.componentSizes = componentSizes
+      self.measuredLayout = measuredLayout
     }
 
-    /// This layout and a later one as one: each scroll's latest measurement, shown only if both
-    /// were. Bounded by the number of measured scrolls however many layouts merge.
+    /// This layout and a later one as one: the later layout's measurements, which replace this
+    /// one's in the session, shown only if both were.
     func followed(by later: NativeScrollLayoutHandOff) -> NativeScrollLayoutHandOff {
       NativeScrollLayoutHandOff(
-        measurements: measurements.merging(later.measurements) { _, latest in latest },
-        isShown: isShown && later.isShown, latestMeasurements: later.latestMeasurements,
-        componentSizes: later.componentSizes ?? componentSizes)
+        measurements: later.measurements, isShown: isShown && later.isShown,
+        measuredLayout: later.measuredLayout ?? measuredLayout)
     }
   }
 
@@ -513,16 +495,19 @@
       try locked { copiedSession() }.paintCommands(shownComponents: shown)
     }
 
-    /// The frame re-resolved against `measuredComponents` at its own instant. The view refines on
-    /// the main actor only, so the copy is never resolved concurrently.
+    /// The frame re-resolved against `measuredLayout`, the view's whole layout, at its own
+    /// instant. The view refines on the main actor only, so the copy is never resolved
+    /// concurrently.
     func refinedSnapshot(
       timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-      measuredComponents: [Int: NativeSwiftMeasuredSize]
+      measuredLayout: NativeMeasuredLayout
     ) throws -> NativeSwiftDocumentSnapshot {
       let session = locked { copiedSession() }
       workCount.recordResolve()
       return try session.snapshot(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
+        timeSeconds: timeSeconds, wallClock: wallClock,
+        measuredComponents: measuredLayout.componentSizes,
+        scrollLayout: measuredLayout.scrolls)
     }
 
     /// The engine is about to change the live session: the copy is made now if it was not yet.

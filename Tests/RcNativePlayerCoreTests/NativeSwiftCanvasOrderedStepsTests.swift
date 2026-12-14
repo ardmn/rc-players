@@ -129,8 +129,8 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
   ]
 
   /// What a read of `register` at step `position` sees at box width `width`: the nearest earlier
-  /// write, else (a forward read) the last write of the program, settled ("Chains settle, no lag",
-  /// rc-players-canvas-wire-order-design.md, Revision 3 refinement).
+  /// write, else (a forward read) the last write of the program, settled: chains settle with no
+  /// frame of lag.
   private static func valueSeen(
     of register: Int, atStep position: Int, in program: [Step], boxWidth width: Float
   ) -> Float {
@@ -264,10 +264,7 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     let frames = try Self.twoSourceSumFramesAtRest([1, 2])
 
     let expected = Self.twoSourceSumDraws(boxWidth: Spec.shownWidth)
-    #expect(frames.dropFirst().first == expected, "\(frames) expected \(expected)")
-    withKnownIssue(CanvasAndroidXKnownIssues.Group.firstFrameNeedsMorePasses.reason) {
-      #expect(frames.first == expected, "\(frames) expected \(expected)")
-    }
+    #expect(frames == [expected, expected], "expected \(expected)")
   }
 
   private static func twiceWrittenSession(_ program: [Step]) throws -> Spec.HostFrames {

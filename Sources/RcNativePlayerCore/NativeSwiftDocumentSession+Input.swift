@@ -31,12 +31,17 @@ extension NativeSwiftDocumentSession {
     guard x.isFinite, y.isFinite, !document.clickAreas.isEmpty else { return nil }
     var events: [NativeSwiftEvent] = []
     for area in document.clickAreas {
-      let left = NativeSwiftFloatExpression.resolve(area.left, values: floats)
-      let top = NativeSwiftFloatExpression.resolve(area.top, values: floats)
-      let right = NativeSwiftFloatExpression.resolve(area.right, values: floats)
-      let bottom = NativeSwiftFloatExpression.resolve(area.bottom, values: floats)
+      let left = NativeSwiftFloatExpression.resolve(area.left, values: liveState.walk.tables.floats)
+      let top = NativeSwiftFloatExpression.resolve(area.top, values: liveState.walk.tables.floats)
+      let right = NativeSwiftFloatExpression.resolve(
+        area.right, values: liveState.walk.tables.floats)
+      let bottom = NativeSwiftFloatExpression.resolve(
+        area.bottom, values: liveState.walk.tables.floats)
       if x >= left && x < right && y >= top && y < bottom {
-        events.append(.actionWithMetadata(id: area.id, metadata: texts[area.metadataID] ?? ""))
+        events.append(
+          .actionWithMetadata(
+            id: area.id, metadata: liveState.walk.tables.texts[area.metadataID] ?? "")
+        )
       }
     }
     return events.isEmpty ? nil : events
@@ -74,15 +79,18 @@ extension NativeSwiftDocumentSession {
     for handler in document.eventHandlers where handler.type == type && handler.filter == metadata {
       var wroteData = false
       for (id, value) in zip(handler.dataIDs, data) where id != 0 && value.isFinite {
-        invalidateResolution()
-        overrideFloat(id, value)
+        writeAsHost(.actionFloat(value, at: id))
         wroteData = true
       }
       // Re-derive dependent values so the condition reads them.
-      if wroteData { try reapplyResolutionSteps(isFrameWalk: false) }
+      if wroteData {
+        liveState.markChanged()
+        try reapplyResolutionSteps()
+      }
       if let condition = handler.condition {
         let result = try NativeSwiftFloatExpression.evaluate(
-          condition, values: floats, opcode: NativeSwiftWireOpcode.eventAction,
+          condition, values: liveState.walk.tables.floats,
+          opcode: NativeSwiftWireOpcode.eventAction,
           offset: handler.offset)
         guard result != 0 else { continue }
       }
@@ -93,73 +101,96 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Runs actions in order, each seeing earlier writes; a value write overrides the document's
-  /// expression at that id (`executeActionsUnchecked`).
+  /// expression at that id (`executeActionsUnchecked`). What the run recomputes besides its
+  /// writes (a text it reads, an animation it eases) is a change outside a frame.
   func execute(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
-    // A sequence can mutate state before a later expression fails. Invalidate before executing the
-    // first action so an error cannot leave a stale static snapshot cached over that mutation.
-    invalidateResolution()
-    return try run(actions)
+    liveState.markChanged()
+    return synthesized(try run(actions, in: .hostCall))
   }
 
-  /// `execute` without invalidating the resolution: a `RUN_ACTION` step runs inside one.
-  func run(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
-    var events: [NativeSwiftEvent] = []
-    for action in actions {
+  /// `effects` as events, each tone synthesised now; a tone too long for a payload is dropped.
+  func synthesized(_ effects: [FrameEffect]) -> [NativeSwiftEvent] {
+    effects.compactMap { effect in
+      switch effect {
+      case .event(let event): return event
+      case .tone(let soundID, let tone):
+        guard let toneAudio = NativeSwiftToneSynthesizer.synthesize(tone) else { return nil }
+
+        return .playSound(id: soundID, data: toneAudio)
+      }
+    }
+  }
+
+  /// Runs `actions` as `mode` says (where each value is stored, whether effects are built, whether
+  /// animations ease). A tone is returned unsynthesised, for its frame to synthesise once accepted.
+  func run(_ actions: [ParsedAction], in mode: CallMode) throws -> [FrameEffect] {
+    func store(_ write: ValueWrite) {
+      if mode.writesAsHost { writeAsHost(write) } else { apply(write, to: &liveState) }
+    }
+    var effects: [FrameEffect] = []
+    for action in actions where mode.producesEffects || !action.isEffect {
       switch action {
       case .integerExpression(let targetID, let expressionID):
         if let expression = document.integerExpressions[expressionID] {
-          overrideInteger(targetID, try evaluateInteger(expression))
-        } else if let value = integers[expressionID] {
-          overrideInteger(targetID, value)
+          let integer = try evaluateInteger(expression)
+          store(.actionInteger(integer, at: targetID))
+        } else if let integer = liveState.walk.tables.integers[expressionID] {
+          store(.actionInteger(integer, at: targetID))
         }
       case .floatExpression(let targetID, let expressionID):
         // The id's last declared expression, animated at the last resolution's time
         // (Kotlin's `floatExpressions`).
         guard let expression = document.floatExpressions[expressionID] else { continue }
-        overrideFloat(targetID, try evaluatedFloat(expression))
+        let float = try evaluatedFloat(
+          expression, resolveAnimatedValues: mode.resolvesAnimatedValues)
+        // Not finite: the target keeps its value, as a step does, and the run goes on.
+        guard float.isFinite else { continue }
+        store(.actionFloat(float, at: targetID))
       case .integerValue(let targetID, let value):
-        overrideInteger(targetID, value)
+        store(.actionInteger(value, at: targetID))
       case .floatValue(let targetID, let value):
-        let resolved = NativeSwiftFloatExpression.resolve(value, values: floats)
-        if resolved.isFinite { overrideFloat(targetID, resolved) }
+        let resolved = NativeSwiftFloatExpression.resolve(
+          value, values: liveState.walk.tables.floats)
+        if resolved.isFinite { store(.actionFloat(resolved, at: targetID)) }
       case .textValue(let targetID, let textID):
         if let text = currentText(textID) {
-          setText(targetID, text)
-          // A document write: the id is no longer the host's, even when it copies a host string.
-          hostTextIDs.remove(targetID)
+          store(.actionText(text, at: targetID))
         }
       case .hostAction(let id):
-        events.append(.action(id: id))
+        effects.append(.event(.action(id: id)))
       case .hostMetadataAction(let id, let textID):
-        events.append(.actionWithMetadata(id: id, metadata: currentText(textID) ?? ""))
+        effects.append(
+          .event(.actionWithMetadata(id: id, metadata: currentText(textID) ?? "")))
       case .haptic(let type):
-        if type >= 0 { events.append(.haptic(type: type)) }
+        if type >= 0 { effects.append(.event(.haptic(type: type))) }
       case .playSound(let id):
         if let sound = document.sounds[id] {
           switch sound {
-          case .data(let data): events.append(.playSound(id: id, data: data))
+          case .data(let soundData): effects.append(.event(.playSound(id: id, data: soundData)))
           case .expression(let parameters):
-            if let toneAudio = NativeSwiftToneSynthesizer.synthesize(
-              parameters: parameters, values: floats)
+            if let tone = NativeSwiftToneSynthesizer.tone(
+              parameters: parameters, values: liveState.walk.tables.floats)
             {
-              events.append(.playSound(id: id, data: toneAudio))
+              effects.append(.tone(soundID: id, tone))
             }
           }
         }
       case .named(let action):
-        guard let name = texts[action.nameTextID] else { continue }
+        guard let name = liveState.walk.tables.texts[action.nameTextID] else { continue }
         let value: NativeSwiftActionValue
         switch action.valueType {
         case NativeSwiftHostActionValueType.none: value = .none
-        case NativeSwiftHostActionValueType.float: value = .float(floats[action.valueID] ?? 0)
-        case NativeSwiftHostActionValueType.integer: value = .integer(integers[action.valueID] ?? 0)
+        case NativeSwiftHostActionValueType.float:
+          value = .float(liveState.walk.tables.floats[action.valueID] ?? 0)
+        case NativeSwiftHostActionValueType.integer:
+          value = .integer(liveState.walk.tables.integers[action.valueID] ?? 0)
         case NativeSwiftHostActionValueType.string: value = .text(currentText(action.valueID) ?? "")
         default: continue
         }
-        events.append(.namedAction(name: name, value: value))
+        effects.append(.event(.namedAction(name: name, value: value)))
       }
     }
-    return events
+    return effects
   }
 
   /// Text `id` now (`RcPlayerState.currentText`): one with a frame-wide producer (`textProducers`)
@@ -168,7 +199,7 @@ extension NativeSwiftDocumentSession {
     for operation in textOperationsInDependencyOrder(computing: id) {
       applyTextOperation(operation)
     }
-    return texts[id]
+    return liveState.walk.tables.texts[id]
   }
 
   /// The text operation that computes `textID`, preceded by the ones computing each text it reads,
@@ -176,7 +207,7 @@ extension NativeSwiftDocumentSession {
   /// An iterative post-order walk, O(the texts `textID` depends on).
   private func textOperationsInDependencyOrder(computing textID: Int) -> [ParsedTextOperation] {
     func producer(of id: Int) -> ParsedTextOperation? {
-      textOverrides[id] == nil ? document.textProducers[id] : nil
+      liveState.walk.textOverrides[id] == nil ? document.textProducers[id] : nil
     }
     var order: [ParsedTextOperation] = []
     var visited: Set<Int> = []

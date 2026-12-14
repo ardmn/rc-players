@@ -542,8 +542,30 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     onError: @escaping (String) -> Void = { _ in }
   ) throws -> NSView {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
-    let session = try NativeSwiftDocumentSession.open(data: data)
-    let wallClock = nativeSystemWallClock()
+    return try makeView(
+      session: NativeSwiftDocumentSession.open(data: data), wallClock: nativeSystemWallClock(),
+      compatibility: compatibility, executionLimits: executionLimits,
+      soundPlayer: soundPlayer, hapticHandler: hapticHandler, inputs: inputs,
+      onEvent: { event in
+        onEvent(nativePlayerEvent(event))
+      }, onDiagnostics: onDiagnostics, onError: onError)
+  }
+
+  /// A live document view over `session`, which the caller keeps writing to. Without
+  /// `animatesLayout` it shows each layout without size animations. `onEvent` receives the
+  /// events the view delivers, frame effects included.
+  static func makeView(
+    session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock,
+    hostConditions: NativeMacHostConditions = .system, animatesLayout: Bool = true,
+    compatibility: NativeMacCompatibility = .compatible,
+    executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
+    hapticHandler: ((Int) -> Void)? = nil,
+    inputs: NativeSwiftInputConfiguration? = nil,
+    onEvent: @escaping (NativeSwiftEvent) -> Void = { _ in },
+    onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
+    onError: @escaping (String) -> Void = { _ in }
+  ) throws -> any NativeMacDocumentFrames {
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     let report = try NativeMacPolicy.evaluate(
       snapshot, compatibility: compatibility, executionLimits: executionLimits)
@@ -552,29 +574,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session,
       compatibility: compatibility, executionLimits: executionLimits, report: report,
       fonts: fonts, inputs: inputs, soundPlayer: soundPlayer, hapticHandler: hapticHandler,
-      animatesLayout: true,
-      onEvent: { event in
-        onEvent(nativePlayerEvent(event))
-      }, onDiagnostics: onDiagnostics, onError: onError)
-  }
-
-  /// A live document view over `session`, which the caller keeps writing to. Without
-  /// `animatesLayout` it shows each layout without size animations.
-  static func makeView(
-    session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock,
-    hostConditions: NativeMacHostConditions = .system, animatesLayout: Bool = true,
-    executionLimits: RemoteComposeNativeExecutionLimits = .init(),
-    onError: @escaping (String) -> Void = { _ in }
-  ) throws -> any NativeMacDocumentFrames {
-    let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
-    return try NativeMacDocumentView(
-      snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session,
-      compatibility: .compatible, executionLimits: executionLimits,
-      report: NativeMacPolicy.evaluate(
-        snapshot, compatibility: .compatible, executionLimits: executionLimits),
-      fonts: NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:]),
-      animatesLayout: animatesLayout, hostConditions: hostConditions, onEvent: { _ in },
-      onDiagnostics: { _ in }, onError: onError)
+      animatesLayout: animatesLayout, hostConditions: hostConditions, onEvent: onEvent,
+      onDiagnostics: onDiagnostics, onError: onError)
   }
 
   /// One captured frame and the tree it was laid out as.
@@ -1694,7 +1695,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   /// animator.
   private var outgoingStateComponent: NativeMacComponentView?
   private var stateTransition: NativeMacStateTransition?
-  private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
+  private var appliedMeasurements = NativeMeasuredLayout()
   private var isRefiningBoundGeometry = false
   private var currentSnapshotUsesMeasurements = false
   /// The instant and wall clock the installed snapshot was resolved at. A refinement re-resolves
@@ -1972,9 +1973,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   private func resolveAndInstall(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, events: [NativeSwiftEvent] = []
   ) throws {
-    let next = try session.snapshot(
-      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: appliedMeasurements)
-    let effects = session.takeFrameEffects()
+    let (next, effects) = try resolved(
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredLayout: appliedMeasurements)
     layoutAnimations?.beginFrame(at: timeSeconds, framesFollow: framesFollow)
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
@@ -1991,6 +1991,20 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     }
     try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
     for event in effects { deliver(event) }
+  }
+
+  /// The session's snapshot at `timeSeconds` with `measuredLayout`, the view's whole layout
+  /// scrolls included, and the frame effects it produced, which the caller delivers: a refinement
+  /// that turns out to be a new frame has some.
+  private func resolved(
+    timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+    measuredLayout: NativeMeasuredLayout
+  ) throws -> (snapshot: NativeSwiftDocumentSnapshot, effects: [NativeSwiftEvent]) {
+    let snapshot = try session.snapshot(
+      timeSeconds: timeSeconds, wallClock: wallClock,
+      measuredComponents: measuredLayout.componentSizes,
+      scrollLayout: measuredLayout.scrolls)
+    return (snapshot, session.takeFrameEffects())
   }
 
   /// Marks every view above a moving one for layout: a container whose own size holds still
@@ -2270,11 +2284,11 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     isRefiningBoundGeometry = true
     defer { isRefiningBoundGeometry = false }
     do {
-      try install(
-        session.snapshot(
-          timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
-          measuredComponents: measured),
-        events: paintFrameEvents, usesMeasurements: true)
+      let (refined, effects) = try resolved(
+        timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
+        measuredLayout: measured)
+      try install(refined, events: paintFrameEvents + effects, usesMeasurements: true)
+      for event in effects { deliver(event) }
     } catch {
       onError("Native geometry refinement failed: \(error.localizedDescription)")
     }

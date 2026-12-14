@@ -457,4 +457,211 @@ import Testing
     let after = try session.probeValues(timeSeconds: 0)
     #expect(after.integers[70] == 3, "Kotlin 3; Swift \(String(describing: after.integers[70]))")
   }
+
+  // MARK: - A step whose result is not finite keeps its value from before the frame
+
+  static let quotientID = 50
+  static let laterDivisorID = 51
+  static let dividend: Float = 100
+  static let quotientWidthBoxID = 7
+  static let unrelatedCanvasID = 16
+  static let frameTimesSeconds = [0.0, 1.0, 2.0]
+  /// What a float id holds before any frame wrote it (AndroidX IntFloatMap.get returns 0).
+  static let unwrittenFloat = NativeSwiftFrameEffectsAndForwardReadTests.unwrittenFloat
+
+  /// The float `valueID` holds after each frame of `session` at `times`.
+  static func floatPerFrame(
+    _ valueID: Int, of session: NativeSwiftDocumentSession, at times: [TimeInterval]
+  ) throws -> [Float?] {
+    try times.map { time in
+      _ = try session.snapshot(timeSeconds: time)
+      return session.currentValues().floats[valueID]
+    }
+  }
+
+  /// `quotient = dividend / divisor; divisor = 1 + 1`, a root box `quotient` wide, and, when
+  /// `besideACanvas`, a canvas drawing an unrelated rect.
+  static func divisionByALaterWrite(besideACanvas: Bool) throws -> NativeSwiftDocumentSession {
+    try ResolutionTestDocument.session { document in
+      document.floatExpression(
+        quotientID, [.literal(dividend), .variable(laterDivisorID), .divide])
+      document.floatExpression(laterDivisorID, [.literal(1), .literal(1), .add])
+      document.root { root in
+        root.box(componentID: quotientWidthBoxID) { $0.width(.variable(quotientID)) }
+        if besideACanvas {
+          root.canvas(componentID: unrelatedCanvasID) { $0.drawRect(widthFrom: laterDivisorID) }
+        }
+      }
+    }
+  }
+
+  /// A division by a later write draws the divisor's quotient from the second frame: AndroidX lays
+  /// out the first frame from its load pass, where the quotient is not finite (FirstFrameProbe at
+  /// eea249910d72: the box takes the whole width, then 50), which Swift shows as the kept 0.
+  @Test(arguments: [false, true])
+  func aDivisionByALaterWriteDrawsTheDivisorFromTheSecondFrame(besideACanvas: Bool) throws {
+    let session = try Self.divisionByALaterWrite(besideACanvas: besideACanvas)
+
+    let quotients = try Self.floatPerFrame(
+      Self.quotientID, of: session, at: Self.frameTimesSeconds)
+
+    let quotientOfTheDivisor = Self.dividend / 2
+    let laterFrames = Self.frameTimesSeconds.dropFirst().map { _ in quotientOfTheDivisor }
+    #expect(quotients == [Self.unwrittenFloat] + laterFrames)
+  }
+
+  static let laterCounterID = 52
+
+  /// `quotient = dividend / counter; counter = counter + 1` and a root box `quotient` wide: the
+  /// first frame divides by the counter's unwritten 0.
+  static func divisionByALaterCounter() throws -> NativeSwiftDocumentSession {
+    try ResolutionTestDocument.session { document in
+      document.floatExpression(
+        quotientID, [.literal(dividend), .variable(laterCounterID), .divide])
+      document.floatExpression(laterCounterID, [.variable(laterCounterID), .literal(1), .add])
+      document.root { root in
+        root.box(componentID: quotientWidthBoxID) { $0.width(.variable(quotientID)) }
+      }
+    }
+  }
+
+  /// A counter read by a step that was not finite still steps once a frame.
+  @Test func aCounterReadByANonFiniteStepStepsOnceAFrame() throws {
+    let session = try Self.divisionByALaterCounter()
+
+    let counters = try Self.floatPerFrame(
+      Self.laterCounterID, of: session, at: Self.frameTimesSeconds)
+
+    let oneStepAFrame = Self.frameTimesSeconds.indices.map { Float($0 + 1) }
+    #expect(counters == oneStepAFrame)
+  }
+
+  static let totalID = 53
+
+  /// `total = total * 0 + dividend / divisor; divisor = 1 + 1; total = total + 1` and a root box
+  /// `total` wide: the first step divides by the divisor's unwritten 0 on the first frame.
+  static func nonFiniteStepWritingALaterStepsInput() throws -> NativeSwiftDocumentSession {
+    try ResolutionTestDocument.session { document in
+      document.floatExpression(
+        totalID,
+        [
+          .variable(totalID), .literal(0), .multiply, .literal(dividend),
+          .variable(laterDivisorID), .divide, .add,
+        ])
+      document.floatExpression(laterDivisorID, [.literal(1), .literal(1), .add])
+      document.floatExpression(totalID, [.variable(totalID), .literal(1), .add])
+      document.root { root in
+        root.box(componentID: quotientWidthBoxID) { $0.width(.variable(totalID)) }
+      }
+    }
+  }
+
+  /// A step after a non-finite one reads the value the non-finite step kept.
+  @Test func aStepAfterANonFiniteStepReadsTheKeptValue() throws {
+    let session = try Self.nonFiniteStepWritingALaterStepsInput()
+
+    let totals = try Self.floatPerFrame(Self.totalID, of: session, at: Self.frameTimesSeconds)
+
+    let firstFrameTotal = Self.unwrittenFloat + 1
+    let laterFrameTotal = Self.dividend / 2 + 1
+    let laterFrames = Self.frameTimesSeconds.dropFirst().map { _ in laterFrameTotal }
+    #expect(totals == [firstFrameTotal] + laterFrames)
+  }
+
+  // MARK: A division by a later write of an estimated box width
+
+  static let estimatedBoxID = 8
+  static let estimatedBoxWidthID = 54
+  static let fourFrameTimesSeconds = [0.0, 1.0, 2.0, 3.0]
+
+  /// `quotient = dividend / divisor; divisor = width - offset`, `width` a box laid out
+  /// `boxWidth` wide that the host never measures, and a root box `quotient` wide: the first frame
+  /// estimates the width after its first walk and walks again.
+  static func divisionByALaterEstimatedWidth(
+    boxWidth: Float, minus offset: Float
+  ) throws -> NativeSwiftDocumentSession {
+    try ResolutionTestDocument.session { document in
+      document.componentWidth(of: estimatedBoxID, into: estimatedBoxWidthID)
+      document.floatExpression(
+        quotientID, [.literal(dividend), .variable(laterDivisorID), .divide])
+      document.floatExpression(
+        laterDivisorID, [.variable(estimatedBoxWidthID), .literal(offset), .subtract])
+      document.root { root in
+        root.box(componentID: estimatedBoxID) { $0.width(.literal(boxWidth)) }
+        root.box(componentID: quotientWidthBoxID) { $0.width(.variable(quotientID)) }
+      }
+    }
+  }
+
+  static let wideBoxWidth: Float = 300
+  static let wideBoxDivisorOffset: Float = 1
+
+  /// `100 / (width - 1)` of a 300-wide estimated box, whose first walk writes a divisor of 0: the
+  /// first frame keeps 0, the later ones divide by the lagged 299.
+  @Test func aDivisionByAnEstimatedWidthKeepsZeroOnTheFirstFrameThenReadsTheLaggedDivisor() throws {
+    let session = try Self.divisionByALaterEstimatedWidth(
+      boxWidth: Self.wideBoxWidth, minus: Self.wideBoxDivisorOffset)
+
+    let quotients = try Self.floatPerFrame(
+      Self.quotientID, of: session, at: Self.fourFrameTimesSeconds)
+
+    let quotientKeptOnTheFirstFrame = Self.unwrittenFloat
+    let laggedDivisor = Self.wideBoxWidth - Self.wideBoxDivisorOffset
+    let quotientOfTheLaggedDivisor = Self.dividend / laggedDivisor
+    let laterFrames = Self.fourFrameTimesSeconds.dropFirst().map { _ in quotientOfTheLaggedDivisor }
+    #expect(quotients == [quotientKeptOnTheFirstFrame] + laterFrames)
+  }
+
+  static let narrowBoxWidth: Float = 80
+  static let narrowBoxDivisorOffset: Float = 40
+
+  /// `100 / (width - 40)` of an 80-wide estimated box: the first walk writes a finite divisor from
+  /// the unestimated width, which no walk of the first frame reads; the later frames read 40.
+  @Test func aDivisionByAnEstimatedWidthReadsNoDivisorOfTheFirstFramesFirstWalk() throws {
+    let session = try Self.divisionByALaterEstimatedWidth(
+      boxWidth: Self.narrowBoxWidth, minus: Self.narrowBoxDivisorOffset)
+
+    let quotients = try Self.floatPerFrame(
+      Self.quotientID, of: session, at: Self.frameTimesSeconds)
+
+    let quotientKeptOnTheFirstFrame = Self.unwrittenFloat
+    let laggedDivisor = Self.narrowBoxWidth - Self.narrowBoxDivisorOffset
+    let quotientOfTheLaggedDivisor = Self.dividend / laggedDivisor
+    let laterFrames = Self.frameTimesSeconds.dropFirst().map { _ in quotientOfTheLaggedDivisor }
+    #expect(quotients == [quotientKeptOnTheFirstFrame] + laterFrames)
+  }
+
+  // MARK: A step that is never finite
+
+  static let neverFiniteID = 55
+  static let timeShownID = 56
+
+  /// `neverFinite = 1 / 0` and `timeShown = animationTime + 0`, a root box `timeShown` wide.
+  static func neverFiniteStepBesideTheTime() throws -> NativeSwiftDocumentSession {
+    try ResolutionTestDocument.session { document in
+      document.floatExpression(neverFiniteID, [.literal(1), .literal(0), .divide])
+      document.floatExpression(
+        timeShownID, [.variable(NativeSwiftSystemVariables.animationTime), .literal(0), .add])
+      document.root { root in
+        root.box(componentID: quotientWidthBoxID) { $0.width(.variable(timeShownID)) }
+      }
+    }
+  }
+
+  /// A step that is never finite keeps 0 on every frame, and every frame shows the time.
+  @Test func aStepThatIsNeverFiniteKeepsZeroWhileTheFramesGoOn() throws {
+    let session = try Self.neverFiniteStepBesideTheTime()
+
+    var neverFiniteValues: [Float?] = []
+    var shownTimes: [Float?] = []
+    for time in Self.frameTimesSeconds {
+      _ = try session.snapshot(timeSeconds: time)
+      let floats = session.currentValues().floats
+      neverFiniteValues.append(floats[Self.neverFiniteID])
+      shownTimes.append(floats[Self.timeShownID])
+    }
+
+    #expect(neverFiniteValues == Self.frameTimesSeconds.map { _ in Self.unwrittenFloat })
+    #expect(shownTimes == Self.frameTimesSeconds.map { Float($0) })
+  }
 }

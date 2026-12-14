@@ -16,6 +16,8 @@ enum ResolutionTestDocument {
   static let noLayoutAnimation = -1
   /// The box `Writer.clickableBox` writes when a test names no other.
   static let clickBoxID = 3
+  /// Opaque black as ARGB: the colour of any text or host colour whose value no test checks.
+  static let opaqueBlack: UInt32 = 0xFF00_0000
 
   /// The bytes of a document: a `side` x `side` header, then what `build` writes.
   static func data(side: Int = side, _ build: (Writer) -> Void) -> Data {
@@ -167,14 +169,18 @@ extension Writer {
       .int(componentID).int(valueID)
   }
 
-  /// An animated float expression at `valueID` of the one word `value`: the animation words' count
-  /// goes in the high half, the value word's in the low (`FloatExpression.java:358-359`).
+  /// An animated float expression at `valueID` of the one word `value`.
   func animatedFloat(_ valueID: Int, _ value: FloatWord, animation: [Int]) {
-    let valueWords = 1
+    animatedFloat(valueID, [value], animation: animation)
+  }
+
+  /// An animated float expression at `valueID` of `words`: the animation words' count goes in the
+  /// high half, the value words' in the low (`FloatExpression.java:358-359`).
+  func animatedFloat(_ valueID: Int, _ words: [FloatWord], animation: [Int]) {
     let halfWordBits = 16
     u8(NativeSwiftWireOpcode.animatedFloat).int(valueID)
-      .int((animation.count << halfWordBits) | valueWords)
-      .int(value.wireWord)
+      .int((animation.count << halfWordBits) | words.count)
+    for targetWord in words { int(targetWord.wireWord) }
     for animationWord in animation { int(animationWord) }
   }
 

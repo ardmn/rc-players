@@ -222,7 +222,7 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     #expect(Spec.rectRightEdges(laidOut) == Self.sizeWriterEdges(constantFirst: constantFirst))
   }
 
-  /// A counter `c = c + 1` beside a two-write forward chain. R40: AndroidX steps once per pass, so
+  /// A counter `c = c + 1` beside a two-write forward chain. AndroidX steps once per pass, so
   /// twice per animated frame (layout + paint; androidx-logs/out-counter-resize.txt); we step once
   /// per frame, as AndroidX does at rest, and the chain still settles (see `chainCases`).
   private static let counterID = 380
@@ -249,7 +249,7 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
   /// The chain's settled laid-out value, which every frame of `counterProgram` draws.
   private static let settledChainEdge = Spec.laidOutWidth + offsets[0] + offsets[0]
 
-  /// The chain mid-motion, settled at the shown width on every frame. R40 (Ardmn, 2026-12-10, "no
+  /// The chain mid-motion, settled at the shown width on every frame (Ardmn, 2026-12-10, "no
   /// jerks"): AndroidX shows it a frame late (golden canvasInLayout-forwardChain-none-drawBefore,
   /// frames 6-19: its rest line, width + 2, at the previous frame's shown width).
   private static let chainEdgeAtShownWidth = Spec.shownWidth + offsets[0] + offsets[0]
@@ -302,7 +302,7 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
 
   /// `draw c; c = c + 1`, then a draw of `c` that shows the step. At rest AndroidX steps once a
   /// frame and the first draw shows `c` before the step (golden canvasInLayout-selfCounter-none-
-  /// drawBefore frames 1-5 and 23-28, one below drawAfter's). R40: the same mid-motion.
+  /// drawBefore frames 1-5 and 23-28, one below drawAfter's). The same mid-motion difference.
   private static let counterReadBeforeItsStep: [Step] = [
     .read(register: counterID),
     .writeFromRegister(register: counterID, source: counterID, offset: counterStep),
@@ -437,6 +437,131 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     let later = try Self.frameEdges(host, frame: 2, midMotion: false)
 
     #expect(zip(earlier, later).map { $1 - $0 } == [Self.cycleGrowthPerFrame])
+  }
+
+  /// A tween the canvas draws, its target `H + 1` and `H`, which the host writes by id.
+  private static let tweenedID = 400
+  private static let tweenTargetID = 401
+  private static let tweenHostID = 402
+  /// `H` at open, the `+ 1` of the target, and what the host writes to `H` once the tween rests.
+  private static let tweenHostInitial: Float = 0
+  private static let tweenTargetOffset: Float = 1
+  private static let tweenHostWritten: Float = 50
+  private static let tweenSeconds: Float = 1
+  private static let linearTween = [
+    Writer.literal(tweenSeconds), Int(NativeSwiftFloatEasingType.cubicLinear.rawValue),
+  ]
+  /// Frames before the host write, then frames across the tween it starts and after it lands.
+  private static let tweenFramesBeforeWrite: [TimeInterval] = [0, 0.5]
+  private static let tweenFramesAfterWrite: [TimeInterval] = [1, 1.25, 1.5, 2, 2.5]
+
+  /// The canvas draws the tween of `H + 1`; the target is written before or after the tween.
+  private static func tweenDocument(targetFirst: Bool) -> Data {
+    Spec.document(
+      values: { values in
+        values.floatConstant(tweenHostID, tweenHostInitial)
+        let writers: [(Writer) -> Void] = [
+          {
+            $0.floatExpression(
+              tweenTargetID, [.variable(tweenHostID), .literal(tweenTargetOffset), .add])
+          },
+          { $0.animatedFloat(tweenedID, .variable(tweenTargetID), animation: linearTween) },
+        ]
+        for writer in targetFirst ? writers : writers.reversed() { writer(values) }
+      },
+      canvas: { $0.drawRect(widthFrom: tweenedID) })
+  }
+
+  /// The right edges the canvas draws at each frame, the host writing `H` after the frames before
+  /// the write.
+  private static func tweenFrameEdges(targetFirst: Bool) throws -> [[Float]] {
+    let session = try NativeSwiftDocumentSession.open(
+      data: tweenDocument(targetFirst: targetFirst))
+    func edges(at timeSeconds: TimeInterval) throws -> [Float] {
+      let frame = try session.snapshot(
+        timeSeconds: timeSeconds, measuredComponents: Spec.box(width: Spec.laidOutWidth))
+      return Spec.rectRightEdges(try #require(Spec.node(Spec.canvasID, in: frame.root)).commands)
+    }
+    let beforeWrite = try tweenFramesBeforeWrite.map(edges)
+    #expect(session.setFloat(tweenHostWritten, forID: tweenHostID))
+    return try beforeWrite + tweenFramesAfterWrite.map(edges)
+  }
+
+  /// A tween whose target is written later in wire order draws, frame by frame, what it draws with
+  /// its target written first: the chain settles with no lag (canvas wire-order design).
+  @Test func aTweenOfALaterTargetDrawsAsWithItsTargetFirst() throws {
+    let targetFirst = try Self.tweenFrameEdges(targetFirst: true)
+
+    let targetLater = try Self.tweenFrameEdges(targetFirst: false)
+
+    #expect(targetLater == targetFirst)
+  }
+
+  /// Opening the document starts no tween: before any write, every frame draws the target.
+  @Test func aTweenOfALaterTargetRestsAtItsTargetFromOpen() throws {
+    let frames = try Self.tweenFrameEdges(targetFirst: false)
+
+    let beforeWrite = frames.prefix(Self.tweenFramesBeforeWrite.count)
+
+    let target = Self.tweenHostInitial + Self.tweenTargetOffset
+    #expect(beforeWrite.allSatisfy { $0 == [target] }, "\(beforeWrite)")
+  }
+
+  /// A tween the canvas draws and the later id its target reads, which reads the tween back.
+  private static let selfTargetedTweenID = 504
+  private static let tweenReadBackID = 505
+  /// `X = T + 10`: the offset the read-back adds to the tween.
+  private static let readBackOffset: Float = 10
+  /// `T = tween(X > 50 ? 0 : 100)`: the threshold and the two targets it picks between.
+  private static let pingPongThreshold: Float = 50
+  private static let pingPongTargetAbove: Float = 0
+  private static let pingPongTargetAtOrBelow: Float = 100
+  /// The frame times both AndroidX and these tests paint, in seconds.
+  private static let readBackFrames: [TimeInterval] = [0, 0.5, 1, 1.5, 2, 3]
+
+  /// The rect widths each frame draws for `rect(T); T = tween(target); X = readBack`, every
+  /// operation inside one canvas.
+  private static func readBackFrameWidths(
+    target: [FloatWord], readBack: [FloatWord]
+  ) throws -> [[Float]] {
+    let document = ResolutionTestDocument.data { document in
+      document.root { root in
+        root.canvas(componentID: Spec.canvasID) { canvas in
+          canvas.drawRect(widthFrom: selfTargetedTweenID)
+          canvas.animatedFloat(selfTargetedTweenID, target, animation: linearTween)
+          canvas.floatExpression(tweenReadBackID, readBack)
+        }
+      }
+    }
+    let session = try NativeSwiftDocumentSession.open(data: document)
+    return try readBackFrames.map { try session.snapshot(timeSeconds: $0).drawnWidths }
+  }
+
+  /// `rect(T); T = tween(X); X = T + 10` draws AndroidX's frames at eea249910d72: one pass of the
+  /// canvas per paint restarts the tween toward the read-back before the next paint
+  /// (FloatExpression.java:127-143).
+  @Test func aTweenWhoseTargetReadsItBackDrawsAndroidXsFrames() throws {
+    let frames = try Self.readBackFrameWidths(
+      target: [.variable(Self.tweenReadBackID)],
+      readBack: [.variable(Self.selfTargetedTweenID), .literal(Self.readBackOffset), .add])
+
+    let androidXWidths: [Float] = [0, 0, 5, 10, 15, 20]
+    #expect(frames == androidXWidths.map { [$0] })
+  }
+
+  /// `rect(T); T = tween(X > 50 ? 0 : 100); X = T` swings as AndroidX's frames at eea249910d72,
+  /// each changed target restarting the tween (FloatExpression.java:127-143).
+  @Test func aPingPongTweenOfItsOwnReadBackDrawsAndroidXsFrames() throws {
+    let ifElse = FloatWord.operation(NativeSwiftFloatOperator.ifElse)
+    let frames = try Self.readBackFrameWidths(
+      target: [
+        .literal(Self.pingPongTargetAtOrBelow), .literal(Self.pingPongTargetAbove),
+        .variable(Self.tweenReadBackID), .literal(Self.pingPongThreshold), .subtract, ifElse,
+      ],
+      readBack: [.variable(Self.selfTargetedTweenID)])
+
+    let androidXWidths: [Float] = [100, 100, 50, 0, 50, 100]
+    #expect(frames == androidXWidths.map { [$0] })
   }
 
   /// The two constants the probe writes to one id, and any document size.

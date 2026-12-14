@@ -47,8 +47,9 @@ enum NativeSwiftFloatAnimationMetadata {
   static let parameterCountShift = 16
 }
 
-/// Stateful evaluator for AndroidX's optional animation payload on a float expression.
-final class NativeSwiftFloatAnimationRuntime {
+/// Stateful evaluator for AndroidX's optional animation payload on a float expression. A value, so
+/// a copy of the state holding it never moves the original's clock.
+struct NativeSwiftFloatAnimationRuntime {
   private enum Curve {
     case cubic(Float, Float, Float, Float)
     case bounce
@@ -201,7 +202,8 @@ final class NativeSwiftFloatAnimationRuntime {
     // values that participate in a component transition. Requiring the optional metadata word
     // rejected those documents before UIKit could install a view.
     let hasExplicitMetadata = words.count > 1
-    let metadata = hasExplicitMetadata ? words[1] : NativeSwiftFloatEasingType.cubicStandard.rawValue
+    let metadata =
+      hasExplicitMetadata ? words[1] : NativeSwiftFloatEasingType.cubicStandard.rawValue
     let easingTypeValue = metadata & NativeSwiftFloatAnimationMetadata.easingTypeMask
     guard let easingType = NativeSwiftFloatEasingType(rawValue: easingTypeValue) else {
       throw NativeSwiftCoreError.unsupported(
@@ -270,37 +272,13 @@ final class NativeSwiftFloatAnimationRuntime {
     springBoundaryMode = .none
   }
 
-  private init(copying other: NativeSwiftFloatAnimationRuntime) {
-    duration = other.duration
-    curve = other.curve
-    wrap = other.wrap
-    directionalSnap = other.directionalSnap
-    initialValue = other.initialValue
-    targetValue = other.targetValue
-    lastTarget = other.lastTarget
-    lastChange = other.lastChange
-    springStiffness = other.springStiffness
-    springDamping = other.springDamping
-    springStopThreshold = other.springStopThreshold
-    springBoundaryMode = other.springBoundaryMode
-    springTarget = other.springTarget
-    springPosition = other.springPosition
-    springVelocity = other.springVelocity
-    springLastTime = other.springLastTime
-    lastEasedValue = other.lastEasedValue
-  }
-
-  func detachedCopy() -> NativeSwiftFloatAnimationRuntime {
-    NativeSwiftFloatAnimationRuntime(copying: self)
-  }
-
-  func evaluate(target: Float, at time: Float) -> Float {
+  mutating func evaluate(target: Float, at time: Float) -> Float {
     let eased = easedValue(target: target, at: time)
     lastEasedValue = eased
     return eased
   }
 
-  private func easedValue(target: Float, at time: Float) -> Float {
+  private mutating func easedValue(target: Float, at time: Float) -> Float {
     if let springStiffness {
       if target != lastTarget {
         if !springIsFinite {
@@ -353,11 +331,11 @@ final class NativeSwiftFloatAnimationRuntime {
       && time - lastChange < duration
   }
 
-  private func setInitial(_ value: Float) {
+  private mutating func setInitial(_ value: Float) {
     initialValue = wrap.map { value.truncatingRemainder(dividingBy: $0) } ?? value
   }
 
-  private func setTarget(_ value: Float) {
+  private mutating func setTarget(_ value: Float) {
     targetValue = value
     guard let wrap else { return }
     initialValue = positiveWrap(initialValue, by: wrap)
@@ -398,7 +376,7 @@ final class NativeSwiftFloatAnimationRuntime {
     return sqrt(energy / stiffness) <= springStopThreshold
   }
 
-  private func integrateSpring(to time: Float, stiffness: Double) {
+  private mutating func integrateSpring(to time: Float, stiffness: Double) {
     let delta = Double(time - springLastTime)
     springLastTime = time
     guard delta > 0 else { return }

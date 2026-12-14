@@ -138,9 +138,9 @@ import Testing
     }
   }
 
-  /// A division by a later step's output is not finite on the first pass, so the first resolution
-  /// runs the steps again rather than refusing the document.
-  @Test func aDivisionByALaterExpressionResolvesOnTheFirstFrame() throws {
+  /// The document's data pass writes a later divisor before the first frame, so that frame divides
+  /// by it: AndroidX `CoreDocument.applyOperations`, CoreDocument.java:1596-1621 at eea249910d72.
+  @Test func aDivisionByALaterExpressionReadsTheDataPassValueOnTheFirstFrame() throws {
     let (quotientID, divisorID) = (50, 51)
     let dividend: Float = 10
     let session = try ResolutionTestDocument.session { document in
@@ -196,6 +196,119 @@ import Testing
       values.integers[Self.cycleIntegerID] == 1 && values.floats[Self.cycleFloatID] == 2,
       "\(values.integers[Self.cycleIntegerID] as Any)")
     #expect(values.floats[System.year] == Float(ReferenceEpochUTC.year))
+  }
+
+  /// A host write no walk reads (the pinned first paint, visibility animations off) leaves the
+  /// resolution fresh: a conformance read at the resolved instant still does not move the cycle.
+  @Test func aWriteNoWalkReadsKeepsTheResolvedInstant() throws {
+    let anyProbedID = 1
+    let anyFirstPaintSeconds: TimeInterval = -1
+    for write in [
+      { $0.setFirstPaintTime(anyFirstPaintSeconds) },
+      { $0.setVisibilityAnimationsEnabled(false) },
+    ] as [(NativeSwiftDocumentSession) -> Void] {
+      let session = try NativeSwiftDocumentSession.open(
+        data: NativeSwiftValueOrderTests.cycleDocument(), toleratingRootlessData: true)
+      let resolved = try session.probeValues(timeSeconds: 0)
+
+      write(session)
+      _ = try session.probeMatrix(id: anyProbedID, timeSeconds: 0)
+
+      #expect(session.currentValues().integers == resolved.integers)
+    }
+  }
+
+  /// A self-counting float beside a particle loop, which a particle query advances.
+  private static let countingID = 60
+  /// The particle system the queries advance.
+  private static let queriedSystemID = 61
+  /// The particle variable the root draws.
+  private static let particleValueID = 62
+  private static let countingBesideParticlesDocument = ResolutionTestDocument.data { document in
+    document.floatExpression(countingID, [.variable(countingID), .literal(1), .add])
+    document.particles(queriedSystemID, variableID: particleValueID, initially: [.literal(0)])
+    document.particleLoop(queriedSystemID, restart: [.literal(0)], update: [.literal(1)])
+    document.root { $0.drawRect(widthFrom: particleValueID) }
+  }
+
+  /// A particle query, of one system or all, resolves its instant once: a second query at it
+  /// moves no count on.
+  @Test func aSecondParticleQueryAtTheResolvedInstantDoesNotMoveTheDocumentOn() throws {
+    let anyQuerySeconds: TimeInterval = 1
+    for query in [
+      { _ = try $0.particleSnapshot(id: Self.queriedSystemID, timeSeconds: anyQuerySeconds) },
+      { _ = try $0.particleSnapshots(timeSeconds: anyQuerySeconds) },
+    ] as [(NativeSwiftDocumentSession) throws -> Void] {
+      let session = try NativeSwiftDocumentSession.open(data: Self.countingBesideParticlesDocument)
+      try query(session)
+      let counted = session.currentValues().floats[Self.countingID]
+
+      try query(session)
+
+      #expect(session.currentValues().floats[Self.countingID] == counted)
+    }
+  }
+
+  /// The host-named float beside the count and the particles, at the next free id.
+  private static let (namedInputID, namedInputName) = (particleValueID + 1, "USER:x")
+  private static let (namedInputAtLoad, namedInputMoved): (Float, Float) = (1, 2)
+  private static let countingWithANamedInputDocument = ResolutionTestDocument.data { document in
+    document.floatConstant(namedInputID, namedInputAtLoad)
+    document.namedVariable(
+      id: namedInputID, type: NativeSwiftNamedVariableType.float, name: namedInputName)
+    document.floatExpression(countingID, [.variable(countingID), .literal(1), .add])
+    document.particles(queriedSystemID, variableID: particleValueID, initially: [.literal(0)])
+    document.particleLoop(queriedSystemID, restart: [.literal(0)], update: [.literal(1)])
+    document.root { $0.drawRect(widthFrom: particleValueID) }
+  }
+
+  /// Host writes that end where they began change nothing: a particle query at the
+  /// resolved instant after them moves no count on. The named value starts host-written, since a
+  /// host value and the document's equal constant are different states.
+  @Test func writesThatEndWhereTheyBeganKeepTheResolvedInstant() throws {
+    let anyQuerySeconds: TimeInterval = 1
+    let hostWritesTheInput: (NativeSwiftDocumentSession) -> Void = {
+      _ = $0.setFloat(Self.namedInputAtLoad, for: Self.namedInputName)
+    }
+    for (setUp, writeAndWriteBack) in [
+      (
+        { _ in },
+        {
+          $0.setRequestedTheme(NativeSwiftTheme.dark)
+          $0.setRequestedTheme(NativeSwiftTheme.unspecified)
+        }
+      ),
+      (
+        hostWritesTheInput,
+        {
+          _ = $0.setFloat(Self.namedInputMoved, for: Self.namedInputName)
+          _ = $0.setFloat(Self.namedInputAtLoad, for: Self.namedInputName)
+        }
+      ),
+    ] as [((NativeSwiftDocumentSession) -> Void, (NativeSwiftDocumentSession) -> Void)] {
+      let session = try NativeSwiftDocumentSession.open(data: Self.countingWithANamedInputDocument)
+      setUp(session)
+      _ = try session.particleSnapshots(timeSeconds: anyQuerySeconds)
+      let counted = session.currentValues().floats[Self.countingID]
+
+      writeAndWriteBack(session)
+      _ = try session.particleSnapshots(timeSeconds: anyQuerySeconds)
+
+      #expect(session.currentValues().floats[Self.countingID] == counted)
+    }
+  }
+
+  /// A host write that leaves another value at the resolved instant resolves again.
+  @Test func aWriteThatMovesAValueResolvesTheInstantAgain() throws {
+    let anyQuerySeconds: TimeInterval = 1
+    let session = try NativeSwiftDocumentSession.open(data: Self.countingWithANamedInputDocument)
+    _ = try session.particleSnapshots(timeSeconds: anyQuerySeconds)
+    let counted = try #require(session.currentValues().floats[Self.countingID])
+
+    _ = session.setFloat(Self.namedInputMoved, for: Self.namedInputName)
+    _ = try session.particleSnapshots(timeSeconds: anyQuerySeconds)
+
+    #expect(session.currentValues().floats[Self.countingID] == counted + 1)
   }
 
   /// A probe after a host write at an already resolved instant resolves again and reads the write.

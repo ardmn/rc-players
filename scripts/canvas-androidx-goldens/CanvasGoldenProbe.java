@@ -25,9 +25,13 @@ import androidx.compose.remote.core.RemoteClock;
 import androidx.compose.remote.core.RemoteComposeBuffer;
 import androidx.compose.remote.core.RemoteContext;
 import androidx.compose.remote.core.VariableSupport;
+import androidx.compose.remote.core.events.Event;
+import androidx.compose.remote.core.events.EventHandler;
+import androidx.compose.remote.core.events.EventRouter;
 import androidx.compose.remote.core.operations.FloatExpression;
 import androidx.compose.remote.core.operations.Theme;
 import androidx.compose.remote.core.operations.layout.Component;
+import androidx.compose.remote.core.operations.matrix.MatrixExpression;
 import androidx.compose.remote.core.operations.paint.PaintBundle;
 import androidx.compose.remote.core.operations.paint.PaintChangeAdapter;
 
@@ -43,7 +47,7 @@ import java.util.List;
 
 /** Plays documents as the View player does; prints per paint box widths and draws as JSON lines. */
 // Usage: CanvasGoldenProbe <documents directory> <output .jsonl>; <name>.events lines are
-// "<frame> write <value>" (USER:t) or "<frame> click".
+// "<frame> write <value>" (USER:t), "<frame> click" or "<frame> event <type> <metadata> <data>...".
 public class CanvasGoldenProbe {
     /** The component whose width the documents read and the host resizes. */
     static final int BOX_ID = 5;
@@ -61,7 +65,14 @@ public class CanvasGoldenProbe {
     static class AndroidLikeContext extends HeadlessRemoteContext {
         final HashMap<String, List<Integer>> varNames = new HashMap<>();
 
-        @Override public void loadFloat(int id, float value) { mRemoteComposeState.updateFloat(id, value); }
+        /** MatrixExpression.apply stamps its id with System.nanoTime() * 1E9f (MatrixExpression.java:212),
+         * a float that changes only when wall time crosses its ulp (~70 ms at a week's uptime); the
+         * probe keeps the formula over the frame's clock, so the goldens don't depend on timing. */
+        @Override public void loadFloat(int id, float value) {
+            float loaded =
+                    getObject(id) instanceof MatrixExpression ? getClock().nanoTime() * 1E9f : value;
+            mRemoteComposeState.updateFloat(id, loaded);
+        }
         @Override public void overrideFloat(int id, float value) { mRemoteComposeState.overrideFloat(id, value); }
         @Override public float getFloat(int id) { return (float) mRemoteComposeState.getFloat(id); }
         @Override public void loadAnimatedFloat(int id, FloatExpression f) { mRemoteComposeState.cacheData(id, f); }
@@ -77,6 +88,31 @@ public class CanvasGoldenProbe {
             List<Integer> ids = varNames.get(name);
             if (ids != null) for (int id : ids) overrideFloat(id, value);
         }
+
+        @Override public void runNamedAction(int id, Object value) {
+            String text = getText(id);
+            if (text != null) mDocument.runNamedAction(text, value);
+        }
+    }
+
+    /** A host's router for an event type: every handler registered for it sees each event, and
+     * the statuses of those that handle it are OR-ed, as RemoteComposeView would report them. */
+    static class BroadcastRouter implements EventRouter {
+        final List<EventHandler> handlers = new ArrayList<>();
+        @Override public void registerHandler(EventHandler handler) { handlers.add(handler); }
+        @Override public int routeEvent(RemoteContext context, CoreDocument document, Event event) {
+            int status = 0;
+            for (EventHandler handler : handlers) status |= handler.onEvent(context, document, event);
+            return status;
+        }
+    }
+
+    static Event event(int type, int metadata, float[] data) {
+        return new Event() {
+            @Override public int getType() { return type; }
+            @Override public int getMetadata() { return metadata; }
+            @Override public float[] getData() { return data; }
+        };
     }
 
     /** millis() follows the probe's frames, so a click ripple ends as on a device. */
@@ -156,8 +192,33 @@ public class CanvasGoldenProbe {
         }
     }
 
+    /** The name of the document in `file`, a .rc file. */
+    static String documentName(File file) {
+        return file.getName().replaceFirst("\\.rc$", "");
+    }
+
+    /** One document's output line: its name, the error remote-core refused it with, its paints. */
+    static String documentResult(String name, String error, CharSequence paints) {
+        return "{\"name\":\"" + name + "\",\"error\":"
+                + (error == null ? JSON_NULL : jsonString(error.replace("\"", "'")))
+                + ",\"paints\":[" + paints + "]}";
+    }
+
+    /** One paint's fields without its closing brace: the box's layout and shown widths (null
+     * without a box) and the rects drawn. */
+    static String paintFields(long frame, long timeMs, Component box, List<String> rects) {
+        String layoutWidth = JSON_NULL, shownWidth = JSON_NULL;
+        if (box != null) {
+            shownWidth = json(box.getWidth());
+            layoutWidth = box.mAnimateMeasure != null
+                    ? json(box.mAnimateMeasure.getTarget().getW()) : shownWidth;
+        }
+        return "{\"frame\":" + frame + ",\"timeMs\":" + timeMs + ",\"layoutWidth\":" + layoutWidth
+                + ",\"shownWidth\":" + shownWidth + ",\"rects\":[" + String.join(",", rects) + "]";
+    }
+
     static String play(File file) throws Exception {
-        String name = file.getName().replaceFirst("\\.rc$", "");
+        String name = documentName(file);
         HashMap<Integer, List<String>> events = new HashMap<>();
         File eventFile = new File(file.getParentFile(), name + ".events");
         if (eventFile.exists()) {
@@ -174,17 +235,16 @@ public class CanvasGoldenProbe {
         } catch (Throwable thrown) {
             error = thrown.toString();
         }
-        return "{\"name\":\"" + name + "\",\"error\":"
-                + (error == null ? JSON_NULL : jsonString(error.replace("\"", "'")))
-                + ",\"paints\":[" + paints + "]}";
+        return documentResult(name, error, paints);
     }
 
     /** RemoteComposeView.setDocument, then onDraw once per frame. */
     static void play(byte[] bytes, HashMap<Integer, List<String>> events, StringBuilder paints) {
-        CoreDocument doc = new CoreDocument();
+        FrameClock clock = new FrameClock();
+        // CoreDocument() takes RemoteClock.SYSTEM for its time variables (CoreDocument.java:272).
+        CoreDocument doc = new CoreDocument(clock);
         doc.initFromBuffer(RemoteComposeBuffer.fromInputStream(new ByteArrayInputStream(bytes)));
         AndroidLikeContext ctx = new AndroidLikeContext();
-        FrameClock clock = new FrameClock();
         ctx.setClock(clock);
         doc.initializeContext(ctx, null);
         ctx.setAnimationEnabled(true);
@@ -201,12 +261,32 @@ public class CanvasGoldenProbe {
         ctx.setPaintContext(paint);
         int measuredRequests = 0;
         float lastAnimationTime = FIRST_LAST_ANIMATION_TIME;
+        // What the host sees between paints: named actions, id actions and event statuses.
+        List<String> actions = new ArrayList<>();
+        doc.addActionCallback((actionName, value) -> actions.add(
+                "[\"named\"," + jsonString(actionName) + "," + jsonString(String.valueOf(value)) + "]"));
+        doc.addIdActionListener((id, metadata) -> actions.add(
+                "[\"id\",\"" + id + "\"," + jsonString(metadata) + "]"));
+        HashMap<Integer, BroadcastRouter> routers = new HashMap<>();
         for (int frame = 1; frame <= PAINTS; frame++) {
             long now = START_MS + (long) (frame - 1) * FRAME_MS;
             clock.now = now;
             for (String event : events.getOrDefault(frame, List.of())) {
                 if (event.equals("click")) {
                     doc.onClick(ctx, CLICK_X, CLICK_Y);
+                } else if (event.startsWith("event ")) {
+                    String[] words = event.split(" ");
+                    int type = Integer.parseInt(words[1]);
+                    float[] data = new float[words.length - 3];
+                    for (int i = 0; i < data.length; i++) data[i] = Float.parseFloat(words[i + 3]);
+                    routers.computeIfAbsent(type, t -> {
+                        BroadcastRouter router = new BroadcastRouter();
+                        ctx.getEventManager().registerRouter(t, router);
+                        return router;
+                    });
+                    int status = ctx.getEventManager().dispatchEvent(
+                            ctx, doc, event(type, Integer.parseInt(words[2]), data));
+                    actions.add("[\"event\",\"" + status + "\"]");
                 } else if (event.startsWith("write ")) {
                     ctx.setNamedFloatOverride(HOST_NAME, Float.parseFloat(event.substring(6)));
                     doc.invalidateMeasure();
@@ -241,21 +321,14 @@ public class CanvasGoldenProbe {
             ctx.mHeight = VIEW_HEIGHT;
             doc.paint(ctx, Theme.LIGHT);
             doc.needsRepaint();
-            String layoutWidth = JSON_NULL, shownWidth = JSON_NULL;
             Component box = hasLayout ? doc.getComponent(BOX_ID) : null;
-            if (box != null) {
-                shownWidth = json(box.getWidth());
-                layoutWidth = box.mAnimateMeasure != null
-                        ? json(box.mAnimateMeasure.getTarget().getW()) : shownWidth;
-            }
             if (paints.length() > 0) paints.append(',');
-            paints.append("{\"frame\":").append(frame).append(",\"timeMs\":").append(now - START_MS)
-                    .append(",\"layoutWidth\":").append(layoutWidth)
-                    .append(",\"shownWidth\":").append(shownWidth)
-                    .append(",\"rects\":[").append(String.join(",", paint.rects)).append("]");
+            paints.append(paintFields(frame, now - START_MS, box, paint.rects));
             // Only documents that draw texts or paths carry these, so the rect goldens stay as they are.
             if (!paint.texts.isEmpty()) paints.append(",\"texts\":[").append(String.join(",", paint.texts)).append("]");
             if (!paint.paths.isEmpty()) paints.append(",\"paths\":[").append(String.join(",", paint.paths)).append("]");
+            if (!actions.isEmpty()) paints.append(",\"actions\":[").append(String.join(",", actions)).append("]");
+            actions.clear();
             paints.append("}");
         }
     }

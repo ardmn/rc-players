@@ -89,7 +89,7 @@ import Testing
     /// Re-resolving at the laid-out sizes paints differently, so no single replay can match.
     case notIdempotent
     /// `repaintedCanvases` counts the canvases the paint pass returned over every shown size;
-    /// `replayedKinds` are the kinds of the steps its plan replays.
+    /// `replayedKinds` are the kinds of the steps a paint pass replays.
     case compared(differences: [String], repaintedCanvases: Int, replayedKinds: Set<StepKind>)
   }
 
@@ -105,7 +105,8 @@ import Testing
     }
     let laidOutCanvases = canvasCommands(laidOutSnapshot)
     let again = session.detachedCopy()
-    again.invalidateResolution()
+    // A revision that changes nothing: the next request at the same instant is a new frame.
+    again.liveState.revision += 1
     guard let againSnapshot = try? again.snapshot(measuredComponents: laidOutSizes),
       canvasCommands(againSnapshot) == laidOutCanvases
     else { return .notIdempotent }
@@ -140,7 +141,7 @@ import Testing
     }
     return .compared(
       differences: differences, repaintedCanvases: repainted,
-      replayedKinds: Set(session.document.componentPaintPlan.shownSizeSteps.map(StepKind.init)))
+      replayedKinds: Set(session.document.resolutionSteps.map(StepKind.init)))
   }
 
   @Test func eachCanvasPaintsAsAFullResolutionAtTheShownSizes() throws {
@@ -465,7 +466,7 @@ extension Writer {
   }
 
   /// `TimeAttribute`: field `type` of the instant the long at `instantID` holds, no arguments.
-  fileprivate func timeAttribute(_ outputID: Int, _ type: Int, of instantID: Int) {
+  func timeAttribute(_ outputID: Int, _ type: Int, of instantID: Int) {
     let noArguments = 0
     u8(NativeSwiftWireOpcode.attributeTime).int(outputID).int(instantID).u16(type)
       .u16(noArguments)
