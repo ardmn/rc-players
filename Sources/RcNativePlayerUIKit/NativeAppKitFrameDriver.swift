@@ -77,6 +77,7 @@
     let displayFrames: any NativeMacDisplayFrames
     private let wakeClock: any NativeMacWakeClock
     private let applicationIsActive: @MainActor () -> Bool
+    private let reduceMotionIsOn: @MainActor () -> Bool
     weak var owner: (any NativeMacFrameDriverOwner)?
     /// The time left until the document's wake, counted down on `wakeClock` from `wakeStartedAt`.
     private var remainingWake: TimeInterval?
@@ -85,15 +86,22 @@
     init(
       displayFrames: any NativeMacDisplayFrames,
       wakeClock: any NativeMacWakeClock = NativeMacUptimeWakeClock(),
-      applicationIsActive: @escaping @MainActor () -> Bool = { NSApplication.shared.isActive }
+      applicationIsActive: @escaping @MainActor () -> Bool = { NSApplication.shared.isActive },
+      reduceMotionIsOn: @escaping @MainActor () -> Bool = {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+      }
     ) {
       self.displayFrames = displayFrames
       self.wakeClock = wakeClock
       self.applicationIsActive = applicationIsActive
+      self.reduceMotionIsOn = reduceMotionIsOn
     }
 
     /// Whether the app is active; the document's clock runs only while it is.
     var isApplicationActive: Bool { applicationIsActive() }
+
+    /// Whether the user's Reduce Motion setting is on; continuous animation pauses while it is.
+    var isReduceMotionOn: Bool { reduceMotionIsOn() }
 
     /// Takes the wake an installed frame asks for, `delay` seconds from now (nil: none). A new
     /// frame's wake replaces the pending one and counts from the next `update`. A refinement pass
@@ -150,7 +158,7 @@
         wakeAfter: remainingWake,
         isActive: applicationIsActive(),
         isVisible: owner.window != nil,
-        reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        reduceMotion: reduceMotionIsOn())
     }
 
     /// Whether display refreshes run an owed refinement pass: while the player is shown, and while

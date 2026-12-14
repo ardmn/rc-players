@@ -369,7 +369,8 @@
       let player = try NativeAppKitWindowController.makeView(
         data: BoundGeometryDocument.data(geometry),
         frameDriver: NativeMacFrameDriver(
-          displayFrames: frames, wakeClock: frames, applicationIsActive: { true }))
+          displayFrames: frames, wakeClock: frames, applicationIsActive: { true },
+          reduceMotionIsOn: { false }))
       let window = NSWindow(
         contentRect: player.bounds, styleMask: .borderless, backing: .buffered, defer: false)
       if placement == .inAWindowNeverShown { window.contentView = player }
@@ -604,7 +605,8 @@
       let frames = ManualDisplayFrames(passesPerFrame: passesPerFrame)
       self.frames = frames
       let frameDriver = NativeMacFrameDriver(
-        displayFrames: frames, wakeClock: frames, applicationIsActive: { activity.isActive })
+        displayFrames: frames, wakeClock: frames, applicationIsActive: { activity.isActive },
+        reduceMotionIsOn: { false })
       player = try NativeAppKitWindowController.makeView(
         data: data, executionLimits: executionLimits, frameDriver: frameDriver,
         onError: { log.errors.append($0) })

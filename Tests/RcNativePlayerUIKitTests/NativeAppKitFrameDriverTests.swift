@@ -13,6 +13,19 @@
     /// When a refinement pass of the frame installs, in refreshes after the frame.
     private static let refreshesBeforeThePass = refreshesPerSecond / 4
 
+    /// An animated document draws on every refresh while Reduce Motion is off, and not at all
+    /// while it is on, whatever the test machine's own setting.
+    @Test(arguments: [false, true])
+    func anAnimatedDocumentDrawsOnRefreshesOnlyWithReduceMotionOff(reduceMotionIsOn: Bool) {
+      let host = FrameDriverHost(animates: true, reduceMotionIsOn: reduceMotionIsOn)
+      host.driver.update()
+
+      host.refresh(times: Self.refreshesPerSecond)
+
+      let expectedFrames = reduceMotionIsOn ? 0 : Self.refreshesPerSecond
+      #expect(host.drawnFrames == Array(repeating: .animation, count: expectedFrames))
+    }
+
     /// A new frame resolves a later instant, so its wake replaces the pending one, even a later
     /// wake, as the base player re-arms the wake on each new frame.
     @Test func aNewFramesWakeReplacesThePendingOne() {
@@ -179,10 +192,13 @@
 
     var drawnFrames: [DrawnFrame] { player.drawnFrames }
 
-    init(animates: Bool) {
+    /// A driver for a player that `animates` or not, on a machine whose Reduce Motion setting is
+    /// `reduceMotionIsOn`, never the test machine's.
+    init(animates: Bool, reduceMotionIsOn: Bool = false) {
       let activity = activity
       driver = NativeMacFrameDriver(
-        displayFrames: frames, wakeClock: frames, applicationIsActive: { activity.isActive })
+        displayFrames: frames, wakeClock: frames, applicationIsActive: { activity.isActive },
+        reduceMotionIsOn: { reduceMotionIsOn })
       player = Player(animates: animates)
       window.isReleasedWhenClosed = false
       window.contentView = player

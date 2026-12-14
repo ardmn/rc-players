@@ -2364,7 +2364,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   }
 
   @objc private func accessibilityDisplayOptionsDidChange() {
-    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+    if frameDriver.isReduceMotionOn {
       pauseTimeline()
     } else if frameDriver.isApplicationActive, window != nil {
       resumeTimeline()
