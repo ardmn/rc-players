@@ -82,7 +82,8 @@
     }
 
     /// Inside a display refresh the frame deadline is that refresh's target time, when the frame
-    /// drawn now is due on screen.
+    /// drawn now is due on screen; a refresh delivered after its target (a busy main thread) gives
+    /// a deadline within one refresh of now.
     @available(macOS 14.0, *)
     @Test func insideADisplayRefreshTheFrameDeadlineIsItsTargetTime() throws {
       let host = try RealDisplayHost(data: BoundGeometryDocument.data(.growthWithoutLimit))
@@ -90,13 +91,19 @@
       let frames = NativeMacViewDisplayFrames()
       frames.view = host.player
       defer { frames.stop() }
-      var deadlinesAndTargets: [(deadline: TimeInterval, target: TimeInterval)] = []
+      let screen = try #require(host.window.screen)
+      let refreshInterval = 1 / TimeInterval(screen.maximumFramesPerSecond)
+      var refreshes: [(deadline: TimeInterval, target: TimeInterval, now: TimeInterval)] = []
 
-      frames.start { target in deadlinesAndTargets.append((frames.frameDeadline, target)) }
+      frames.start { target in refreshes.append((frames.frameDeadline, target, frames.now())) }
       try host.waitForDisplayRefreshes(Self.watchedDisplayRefreshes, deadline: Self.refreshDeadline)
 
-      let observed = try #require(deadlinesAndTargets.last)
-      #expect(observed.deadline == observed.target)
+      let onTime = refreshes.filter { $0.target > $0.now }
+      let late = refreshes.filter { $0.target <= $0.now }
+      #expect(!onTime.isEmpty)
+      #expect(onTime.allSatisfy { $0.deadline == $0.target })
+      #expect(late.allSatisfy { $0.deadline > $0.target })
+      #expect(late.allSatisfy { $0.deadline <= $0.now + refreshInterval })
     }
 
     /// A display link whose view is gone stops at its next refresh without a callback, and lets its
