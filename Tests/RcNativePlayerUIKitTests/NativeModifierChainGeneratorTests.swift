@@ -752,6 +752,15 @@ struct ChainGoldenManifest: Decodable {
   /// antialiasing, so its second arc rounds a few edge pixels the other way (net one pixel).
   private nonisolated static let clipCoverageTolerance = 2.0
 
+  /// The image cells' bitmap literal decodes to the square their documents declare; a broken
+  /// literal would otherwise become an empty bitmap.
+  @Test func theImageBitmapIsASquareOfItsColour() throws {
+    let bitmap = try RGBAImage(png: ChainNode.imagePNG)
+
+    #expect(bitmap.width == ChainNode.imageSide && bitmap.height == ChainNode.imageSide)
+    #expect(bitmap.pixel(x: 0, y: 0) == ChainNode.imageColor.rgba)
+  }
+
   @Test func theComparatorPassesAGoldenAgainstItself() throws {
     let golden = try ChainGoldenManifest.golden(ChainCell.seed(0).name)
 
@@ -876,8 +885,8 @@ struct ChainGoldenManifest: Decodable {
         document \(document.width)×\(document.height):
         \(document.description)
         """
-      try Self.writeFailure(frame, report: report, name: cell.name + (rightToLeft ? "-rtl" : ""))
       Issue.record(Comment(rawValue: report))
+      try Self.writeFailure(frame, report: report, name: cell.name + (rightToLeft ? "-rtl" : ""))
     }
   }
 
