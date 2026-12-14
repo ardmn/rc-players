@@ -1,12 +1,12 @@
-// Writes the TextInputLayout fixtures with AndroidX remote-core at eea249910d72: compile against
-// compose/remote/remote-core and run `java ...AndroidXTextInputFrames` in the fixture directory.
+// Writes the text-input fixtures with AndroidX remote-core at eea249910d72. Compile remote-core
+// with androidx.annotation + jspecify; run `java ...AndroidXTextInputFrames` in the fixture dir.
 // rootless-2-*.rc live in Tests/RcNativePlayerCoreTests/Fixtures, compute-*.rc in
 // Tests/RcNativePlayerUIKitTests/Fixtures.
 package androidx.compose.remote.core.testing;
 
-import androidx.compose.remote.core.Operations;
 import androidx.compose.remote.core.RcProfiles;
 import androidx.compose.remote.core.WireBuffer;
+import androidx.compose.remote.core.operations.DataDynamicListFloat;
 import androidx.compose.remote.core.operations.Header;
 import androidx.compose.remote.core.operations.UpdateDynamicFloatList;
 import androidx.compose.remote.core.operations.layout.ContainerEnd;
@@ -60,14 +60,13 @@ public final class AndroidXTextInputFrames {
     if (computes) {
       int bounds = 0x200000 + 42;
       LayoutComputeOperation.apply(w, 0, bounds, false);
-      w.start(Operations.DYNAMIC_FLOAT_LIST);
-      w.writeInt(bounds);
-      w.writeFloat(6);
+      DataDynamicListFloat.apply(w, bounds, 6);
       UpdateDynamicFloatList.apply(w, bounds, 2, 36);
       ContainerEnd.apply(w);
     }
     LayoutComponentContent.apply(w, -8);
-    for (int i = 0; i < 5; i++) ContainerEnd.apply(w);
+    int openContainers = 5; // root, input, input content, box, box content
+    for (int i = 0; i < openContainers; i++) ContainerEnd.apply(w);
     save(w, name);
   }
 
