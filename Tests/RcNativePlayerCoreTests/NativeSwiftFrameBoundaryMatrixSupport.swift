@@ -249,7 +249,7 @@ enum FrameBoundaryMatrix {
     }
 
     /// Whether the next request is a new frame even at the accepted instant: the call leaves state
-    /// other than the frame did (frame-model design, change = content over touched ids).
+    /// other than the frame did; a change is what the call leaves in the ids it touched.
     var changesWhatAFrameReads: Bool {
       switch kind {
       case .hostWrite: self != .clearHostFloat
@@ -350,7 +350,8 @@ enum FrameBoundaryMatrix {
       return nil
     }
     return "no approved rule for a later frame after a host write to a register the document "
-      + "rewrites each frame (particle loop, ComponentValue); only the paint has one (Revision 4)"
+      + "rewrites each frame (particle loop, ComponentValue); only the paint has one: a write "
+      + "shows in the next frame"
   }
 
   static let testedCells = allCells.filter { untestedReason($0) == nil }

@@ -78,7 +78,7 @@ import Testing
     }
   }
 
-  /// Review finding F2: an impulse whose duration is the clock's second, asked twice at one
+  /// An impulse whose duration is the clock's second, asked twice at one
   /// animation time with clocks 30 s apart, lasts 30 s the second time.
   @Test func aNewWallClockAtTheSameInstantReachesAnImpulse() throws {
     let session = try NativeSwiftDocumentSession.open(data: Reader.impulseDuration.document)

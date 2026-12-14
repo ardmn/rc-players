@@ -384,7 +384,7 @@ import Testing
     }
   }
 
-  /// F3, a deviation from AndroidX's one-paint lag (R40): AndroidX paints
+  /// A deliberate deviation from AndroidX's one-paint lag: AndroidX paints
   /// (RemoteComposeView.java:1362 at eea249910d72) before layout publishes the width. A refinement
   /// retargets from its last target (FloatExpression.java:137-143): 40, then 70; one RUN_ACTION.
   @Test func aRefinementRetargetsATweenOverTheMeasuredSizeWithoutAFrameOfLag() throws {
