@@ -31,6 +31,18 @@ import Testing
     #expect(!needsAnother)
   }
 
+  /// A new frame (a tick or an input) resolved with the applied measurements, whose layout measures
+  /// them again, is already final.
+  @Test func aNewFrameResolvedWithWhatItsLayoutMeasuresNeedsNoPass() {
+    var refinement = NativeSwiftGeometryRefinement()
+    refinement.passInstalled(measured: box(width: 100))
+
+    refinement.frameInstalled(usesApplied: true)
+    let needsPass = refinement.beginLayout(measured: box(width: 100))
+
+    #expect(!needsPass)
+  }
+
   /// Passes a new frame refines geometry that repeats with `period` until it goes idle, at most
   /// `limit` passes.
   private func passesUntilIdle(period: Int, limit: Int) -> Int {
