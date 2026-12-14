@@ -100,7 +100,12 @@ var targets: [Target] = [
   .target(name: "RcComposePlayerSwiftUI", dependencies: swiftUIDependencies),
   .target(name: "RcNativePlayerCore"),
   // Writes through the generated bindings: every operation it emits is a `WireOperation`.
-  .target(name: "RcCreation", dependencies: ["RcWireOperations"]),
+  .target(
+    name: "RcCreation",  // lint-ok: target names
+    dependencies: ["RcWireOperations", "RcSwiftRuntime"]),  // lint-ok: target names
+  // The Swift runtime calls RcCreation makes to find a view's state (enum value witnesses,
+  // pointer-auth stripping), in C because only clang authenticates them on arm64e.
+  .target(name: "RcSwiftRuntime"),  // lint-ok: target names
   .target(name: "RcCreationFoundation", dependencies: ["RcCreation"]),
   .target(name: "RcCreationAppleUI", dependencies: ["RcCreation", "RcCreationFoundation"]),
   .target(name: "RcCreationHost", dependencies: creationHostDependencies),
@@ -112,7 +117,12 @@ var targets: [Target] = [
     dependencies: [
       "RcCreation", "RcCreationFoundation", "RcCreationAppleUI", "RcWireOperations",
       "RcNativePlayerCore",
-    ]),
+    ]
+      + (coreOnly
+        ? []
+        : [
+          .target(name: "RcNativePlayerUIKit", condition: .when(platforms: [.macOS]))
+        ])),
   // Upstream AndroidX's per-operation Swift bindings, generated Foundation-free by `:rc-codegen`
   // (target `swift`) from the forked schema in `third_party/remote-generator`. Not a product of
   // its own yet; RcCreation writes through it and its tests hold it to the documents this
@@ -170,6 +180,16 @@ if nativeOnly {
       // Read from the checkout by path (the JVM test writes it there), not as a bundle resource.
       exclude: ["Fixtures"]
     ))
+  // Views from a module without field metadata, as apps built with `-disable-reflection-metadata`
+  // ship them. Its unsafe flag keeps it out of the released package.
+  targets.append(
+    .target(
+      name: "RcCreationReflectionFreeViews",  // lint-ok: target names
+      dependencies: ["RcCreation"],  // lint-ok: target names
+      path: "Tests/RcCreationReflectionFreeViews",
+      swiftSettings: [.unsafeFlags(["-Xfrontend", "-disable-reflection-metadata"])]))
+  targets.first { $0.name == "RcCreationTests" }?.dependencies.append(  // lint-ok: target names
+    "RcCreationReflectionFreeViews")  // lint-ok: target names
 }
 if coreOnly {
   let coreTargets: Set<String> = [
@@ -177,6 +197,7 @@ if coreOnly {
     "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",
+    "RcSwiftRuntime", "RcCreationReflectionFreeViews",  // lint-ok: target names
   ]
   products = products.filter {
     [

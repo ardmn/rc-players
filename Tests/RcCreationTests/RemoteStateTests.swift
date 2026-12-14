@@ -5,6 +5,10 @@ import Testing
 
 @testable import RcCreation
 
+#if canImport(RcCreationReflectionFreeViews)
+  import RcCreationReflectionFreeViews
+#endif
+
 /// The building blocks component libraries are made from: conditions, actions that compute
 /// their value, the environment, paths and system values, read back through the native player.
 @Suite struct RemoteStateTests {
@@ -18,6 +22,245 @@ import Testing
 
   private func operations(_ document: RemoteDocument) throws -> [WireOperation] {
     try WireDocument.load(from: document.encode()).operations
+  }
+
+  @Test func storedStateNamesItsPropertyWhenItRejectsItsInitialValue() {
+    struct DirectState: RemoteView {
+      let counter = RemoteState(wrappedValue: RemoteInt(RemoteVariable("initialCount", default: 1)))
+      var body: some RemoteView { RemoteText("\(counter.wrappedValue)") }
+    }
+    let document = RemoteDocument(width: 50, height: 50) { DirectState() }
+    let expected = RemoteEncodingError.unsupportedContent(
+      "RemoteState DirectState.counter requires a constant initial value")
+    #expect(throws: expected) { try document.encode() }
+  }
+
+  @Test func aDirectConstantRetainsItsDeclaredLeadingUnderscore() {
+    struct DirectState: RemoteView {
+      let _counter = RemoteState(
+        wrappedValue: RemoteInt(RemoteVariable("initialCount", default: 1)))
+      var body: some RemoteView { RemoteText("\(_counter.wrappedValue)") }
+    }
+    let document = RemoteDocument(width: 50, height: 50) { DirectState() }
+    let expected = RemoteEncodingError.unsupportedContent(
+      "RemoteState DirectState._counter requires a constant initial value")
+    #expect(throws: expected) { try document.encode() }
+  }
+
+  @Test func aDirectVariableRetainsItsDeclaredLeadingUnderscore() throws {
+    struct DirectState: RemoteView {
+      var _counter = RemoteState(
+        wrappedValue: RemoteInt(RemoteVariable("initialCount", default: 1)))
+      var body: some RemoteView { RemoteText("\(_counter.wrappedValue)") }
+    }
+    let document = RemoteDocument(width: 50, height: 50) { DirectState() }
+
+    let error = try #require(throws: RemoteEncodingError.self) { try document.encode() }
+    guard case .unsupportedContent(let message) = error else {
+      Issue.record("Expected a nonconstant RemoteState initializer error, got \(error)")
+      return
+    }
+    #expect(message.contains("DirectState"))
+    #expect(message.contains("_counter"))
+    #expect(message.contains("requires a constant initial value"))
+  }
+
+  @Test func capturedStateBindingWorksInDescendantsAndIsRefusedByAnotherDocument() throws {
+    let capture = BindingCapture()
+    let ownerDocument = RemoteDocument(width: 50, height: 50) { BindingOwner(capture: capture) }
+    let session = try open(ownerDocument)
+    #expect(try components(session.snapshot().root).first?.text?.value == "3")
+
+    let binding = try #require(capture.binding)
+    let otherDocument = RemoteDocument(width: 50, height: 50) { BindingReadout(binding: binding) }
+    let expected = RemoteEncodingError.unsupportedContent(
+      "RemoteState declared at \(BindingOwner.declaredAt) was read outside its owner's body")
+    #expect(throws: expected) { try otherDocument.encode() }
+  }
+
+  private final class BindingCapture: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedBinding: RemoteBinding<RemoteInt>?
+
+    var binding: RemoteBinding<RemoteInt>? {
+      lock.withLock { storedBinding }
+    }
+
+    func record(_ binding: RemoteBinding<RemoteInt>) {
+      lock.withLock { storedBinding = binding }
+    }
+  }
+
+  private struct BindingOwner: RemoteView {
+    static let declaredAt = "\(#fileID):\(#line + 1)"
+    @RemoteState private var count = 3
+    let capture: BindingCapture
+
+    var body: some RemoteView {
+      let binding = $count
+      let _ = capture.record(binding)
+      BindingReadout(binding: binding)
+    }
+  }
+
+  private struct BindingReadout: RemoteView {
+    let binding: RemoteBinding<RemoteInt>
+    var body: some RemoteView { RemoteText("\(binding.wrappedValue)") }
+  }
+
+  /// A tap writes the visibility its action names.
+  @Test func setVisibilityShowsAGoneView() throws {
+    let shown = RemoteVariable("shown", default: RemoteVisibility.gone)
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteVStack {
+        RemoteColor.green.frame(width: 10, height: 10).visibility(shown)
+        RemoteColor.blue.frame(width: 40, height: 20).onTapGesture(.set(shown, to: .visible))
+      }
+    }
+    let session = try open(document)
+    let stack = try #require(components(try session.snapshot().root).first)
+    let button = try #require(components(stack).last)
+
+    _ = try session.click(componentID: button.componentID, timeSeconds: 0)
+
+    let shownStack = try #require(components(try session.snapshot().root).first)
+    #expect(components(shownStack).first?.visibility == NativeSwiftVisibility.visible)
+  }
+
+  /// A tap writes a Swift `String` the author holds to a text variable, as main's API did.
+  @Test func setWritesATypedStringToATextVariable() throws {
+    let status = RemoteVariable("status", default: "Idle")
+    let running: String = "Running"
+    let session = try open(Self.textSetterDocument(status, actions: [.set(status, to: running)]))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == running)
+  }
+
+  /// An interpolated remote value is read when the action runs, not printed as Swift text.
+  @Test func setWritesInterpolatedRemoteValuesAtPlayTime() throws {
+    let status = RemoteVariable("status", default: "Idle")
+    let count = RemoteVariable("count", default: 3)
+    let session = try open(
+      Self.textSetterDocument(status, actions: [.set(status, to: "Count \(count)")]))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == "Count 3")
+  }
+
+  @Test func computedTextCannotReadAnEarlierWriteInTheSameTap() {
+    let status = RemoteVariable("status", default: "Idle")
+    let count = RemoteVariable("count", default: 3)
+    let selected = RemoteVariable("selected", default: false)
+    let level = RemoteVariable("level", default: 0.5)
+    let source = RemoteVariable("source", default: "before")
+    let cases: [(RemoteAction, RemoteString)] = [
+      (.set(count, to: 7), "Count \(RemoteInt(count) + 1)"),
+      (.toggle(selected), RemoteBool(selected).select(ifTrue: "On", ifFalse: "Off")),
+      (
+        .set(source, to: "after"),
+        RemoteBool(selected).select(ifTrue: "On", ifFalse: RemoteString(source))
+      ),
+      (.set(level, to: 1.5), "\(RemoteInt(truncating: RemoteFloat(level)))"),
+      (.set(source, to: "after"), "Value \(source)"),
+    ]
+    let expected = RemoteEncodingError.unsupportedContent(
+      "A text setter reads a value written earlier in the same tap. "
+        + "Update the value in a separate tap or display the computed text directly.")
+    for (write, text) in cases {
+      let document = Self.textSetterDocument(status, actions: [write, .set(status, to: text)])
+      #expect(throws: expected) { _ = try document.encode() }
+    }
+  }
+
+  @Test func computedTextCannotReadAnEarlierStateBindingWriteInTheSameTap() {
+    struct Setter: RemoteView {
+      @RemoteState var count = 3
+      @RemoteState var text = "Idle"
+
+      var body: some RemoteView {
+        RemoteText(text).onTapGesture(.set($count, to: 7), .set($text, to: "Count \(count)"))
+      }
+    }
+    let document = RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
+      Setter()
+    }
+    #expect(throws: RemoteEncodingError.self) { _ = try document.encode() }
+  }
+
+  @Test func orderedTextSettersCanCopySlotsAndReadUnchangedInputs() throws {
+    let status = RemoteVariable("status", default: "Idle")
+    let source = RemoteVariable("source", default: "before")
+    let count = RemoteVariable("count", default: 3)
+    let cases: [([RemoteAction], String)] = [
+      ([.set(source, to: "after"), .set(status, to: RemoteString(source))], "after"),
+      ([.set(count, to: 7), .set(status, to: "Value \(source)")], "Value before"),
+      ([.set(status, to: "Count \(count)"), .set(count, to: 7)], "Count 3"),
+    ]
+    for (actions, expected) in cases {
+      let session = try open(Self.textSetterDocument(status, actions: actions))
+      try tapSetter(in: session)
+      #expect(try setterText(in: session) == expected)
+    }
+  }
+
+  #if canImport(RcCreationReflectionFreeViews)
+    /// A view without field metadata holds no state the writer can find, so it encodes; SwiftUI
+    /// finds none there either.
+    @Test func statelessViewWithoutFieldMetadataEncodes() throws {
+      let document = RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide)
+      {
+        TitleWithoutFieldMetadata(title: "Hello")
+      }
+
+      #expect(try components(try open(document).snapshot().root).first?.text?.value == "Hello")
+    }
+
+    /// Its state is never installed, so reading it is refused, naming the declaration.
+    @Test func stateWithoutFieldMetadataIsRefusedWhenRead() {
+      let declaredAt = CounterWithoutFieldMetadata.declaredAt
+
+      #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)) {
+        try RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
+          CounterWithoutFieldMetadata()
+        }.encode()
+      }
+    }
+  #endif
+
+  /// A text showing `status` above a square that runs `action` when tapped.
+  private static func textSetterDocument(
+    _ status: RemoteVariable<String>, actions: [RemoteAction]
+  ) -> RemoteDocument {
+    RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
+      RemoteVStack {
+        RemoteText(status)
+        RemoteColor.blue.frame(width: setterWidth, height: setterHeight).onTapGesture(actions)
+      }
+    }
+  }
+
+  /// Any size that fits the text and the square; the tests tap the square by its id.
+  private static let setterDocumentSide = 100.0
+  private static let setterWidth: RemoteFloat = 40
+  private static let setterHeight: RemoteFloat = 20
+
+  /// The text and the square of a ``textSetterDocument(_:action:)``.
+  private func setterRows(_ session: NativeSwiftDocumentSession) throws
+    -> [NativeSwiftNodeSnapshot]
+  {
+    components(try #require(components(try session.snapshot().root).first))
+  }
+
+  private func tapSetter(in session: NativeSwiftDocumentSession) throws {
+    let square = try #require(try setterRows(session).last)
+    _ = try session.click(componentID: square.componentID, timeSeconds: 0)
+  }
+
+  private func setterText(in session: NativeSwiftDocumentSession) throws -> String? {
+    try setterRows(session).first?.text?.value
   }
 
   @Test func toggleFlipsABoolAndConditionsFollow() throws {

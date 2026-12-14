@@ -310,7 +310,9 @@ jobs:
               Sources/RcNativePlayerCore \
               Tests/RcNativePlayerCoreTests \
               Sources/RcCreation \
+              Sources/RcSwiftRuntime \
               Tests/RcCreationTests \
+              Tests/RcCreationReflectionFreeViews \
               Sources/RcCreationFoundation \
               Sources/RcCreationAppleUI \
               Tests/RcCreationAppleUITests \

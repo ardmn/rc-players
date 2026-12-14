@@ -10,6 +10,11 @@ import Testing
 /// The Apple component libraries, read back through the native player: what a tap does, what a
 /// widget's document declares, and the colours a theme gives.
 @Suite struct RemoteAppleUITests {
+  /// An iPhone's width in points, as the other documents here use.
+  private static let phoneWidth = 390.0
+  /// Tall enough for one control row.
+  private static let controlRowHeight = 100.0
+
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
   }
@@ -30,7 +35,7 @@ import Testing
   /// Whether each node painted `argb` is shown: neither it nor an ancestor is gone.
   private func shown(_ argb: UInt32, in session: NativeSwiftDocumentSession) throws -> [Bool] {
     func walk(_ node: NativeSwiftNodeSnapshot, hidden: Bool) -> [Bool] {
-      let hidden = hidden || node.visibility == NativeSwiftVisibility.gone
+      let hidden = hidden || node.visibility != NativeSwiftVisibility.visible
       return (node.backgroundARGB == argb ? [!hidden] : [])
         + node.children.flatMap { walk($0, hidden: hidden) }
     }
@@ -44,14 +49,12 @@ import Testing
     }
   }
 
-  /// The nodes the player shows: none under a gone node, as a switch's other states are.
+  /// The nodes the player shows: none under an invisible or gone node, as a switch's other
+  /// states are.
   private func shownNodes(_ session: NativeSwiftDocumentSession) throws
     -> [NativeSwiftNodeSnapshot]
   {
-    func walk(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-      node.visibility == NativeSwiftVisibility.gone ? [] : [node] + node.children.flatMap(walk)
-    }
-    return walk(try session.snapshot().root)
+    try session.snapshot().root.shownNodes
   }
 
   private func texts(_ session: NativeSwiftDocumentSession) throws -> [String] {
@@ -69,11 +72,27 @@ import Testing
     // state as the toggle's value.
     let green: UInt32 = 0xFF34_C759
     #expect(try shown(green, in: session) == [false])
+    // One switch element whose children merge into it, as AndroidX's RemoteSwitchButton row
+    // (wear/compose/remote/remote-material3 RemoteSelectionButton.kt:129, androidx-main 63b65cc).
+    #expect(try row().accessibility?.mode == Int(CoreSemantics.modeMerge))
+    #expect(try row().accessibility?.role == Int(CoreSemantics.roleSwitch))
     #expect(try row().accessibility?.stateDescription == "Off")
     _ = try session.click(componentID: try row().componentID, timeSeconds: 0)
     #expect(try shown(green, in: session) == [true])
     #expect(try row().accessibility?.stateDescription == "On")
     #expect(session.writtenNamedValues().contains { $0.name == wifi.name })
+  }
+
+  /// A toggle is named by its type alone, as code written before labels took any view names it.
+  @Test func aToggleIsNamedWithoutItsLabelType() throws {
+    func wifiToggle() -> RemoteToggle {
+      RemoteToggle("Wi-Fi", isOn: RemoteVariable("wifi", default: true))
+    }
+
+    let session = try open(
+      RemoteDocument(width: Self.phoneWidth, height: Self.controlRowHeight) { wifiToggle() })
+
+    #expect(try texts(session) == ["Wi-Fi"])
   }
 
   /// A disabled section's controls take no taps and draw dimmed.
