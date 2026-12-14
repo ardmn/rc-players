@@ -298,8 +298,8 @@ struct ParsedDocument {
   /// settles its forward reads first.
   let drawsInCanvases: Bool
   /// The steps a paint pass, a drawing frame or a rerun runs before its wire-order walk, so a read
-  /// before its id's last write takes the settled value (R40: AndroidX's one-frame lag is not
-  /// copied).
+  /// before its id's last write takes the settled value, not AndroidX's value from one frame
+  /// before.
   let settleWalk: ParsedDependencyOrderWalk
   /// Whether an animated float's target reads a ComponentValue: a frame then walks at the sizes
   /// before the layout's, and again at the layout's, which retargets the animation as AndroidX's
