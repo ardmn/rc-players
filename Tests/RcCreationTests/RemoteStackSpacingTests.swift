@@ -8,7 +8,7 @@ import Testing
 /// A spacer keeps SwiftUI's minimum length along its stack.
 @Suite struct RemoteStackSpacingTests {
   /// SwiftUI's `Spacer()` minimum length when `minLength` is `nil`: the system's default spacing
-  /// (Apple, `Spacer.init(minLength:)`), 8 points as rendered on iOS 27.2.
+  /// (Apple, `Spacer.init(minLength:)`), 8 points in a rendered `HStack` on iOS 27.2 and macOS 27.
   private static let swiftUISpacerMinLength: Float = 8
   /// An explicit minimum length unlike any SwiftUI default.
   private static let explicitLength: Float = 6
@@ -27,11 +27,13 @@ import Testing
   }
 
   @Test func aSpacerKeepsAnExplicitMinimum() throws {
-    let explicit = RemoteHStack { RemoteSpacer(minLength: Double(Self.explicitLength)) }
-    let none = RemoteHStack { RemoteSpacer(minLength: 0) }
+    let rowWithExplicitMinimum = RemoteHStack {
+      RemoteSpacer(minLength: Double(Self.explicitLength))
+    }
+    let rowWithZeroMinimum = RemoteHStack { RemoteSpacer(minLength: 0) }
 
-    #expect(try spacerMinimum(explicit) == (Self.explicitLength, 0))
-    #expect(try spacerMinimum(none) == (0, 0))
+    #expect(try spacerMinimum(rowWithExplicitMinimum) == (Self.explicitLength, 0))
+    #expect(try spacerMinimum(rowWithZeroMinimum) == (0, 0))
   }
 
   @Test func aSpacerMinimumIsWrittenInDocumentPixels() throws {
@@ -41,9 +43,12 @@ import Testing
     let minimum = try spacerMinimum(spacer, displayScale: Self.retinaDisplayScale)
 
     #expect(minimum == (pixels, pixels))
-    #expect(
-      try densityBehavior(spacer, displayScale: Self.retinaDisplayScale)
-        == Int(HeaderConstants.densityBehaviorPixels))
+  }
+
+  @Test func aDocumentWithAMinimumDeclaresPixelDensityBehavior() throws {
+    let spacer = RemoteZStack { RemoteSpacer() }
+
+    #expect(try densityBehavior(spacer) == Int(HeaderConstants.densityBehaviorPixels))
   }
 
   @Test func aDocumentWithoutAMinimumKeepsTheDefaultDensityBehavior() throws {
@@ -175,11 +180,8 @@ import Testing
   }
 
   /// The density behavior the document's header declares.
-  private func densityBehavior(_ container: some RemoteView, displayScale: Double = 1) throws
-    -> Int
-  {
-    let session = try NativeSwiftDocumentSession.open(
-      data: document(container, displayScale: displayScale).encodedData())
+  private func densityBehavior(_ container: some RemoteView) throws -> Int {
+    let session = try NativeSwiftDocumentSession.open(data: document(container).encodedData())
     return try session.snapshot().densityBehavior
   }
 
