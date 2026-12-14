@@ -101,6 +101,48 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// Where a capture lays the player out: no window, or a window it never shows (`renderFrame`).
+    enum CapturePlacement: CaseIterable {
+      case noWindow, windowNeverShown
+    }
+
+    /// One display frame at 60 Hz, the player's fallback refresh rate: a capture outside a shown
+    /// window refines for as long as a shown window's first frame.
+    private static let captureFrameTime: TimeInterval = 1.0 / 60
+    /// Clock readings that fit in one capture frame; half a reading more keeps the count exact.
+    private static let readingsPerCaptureFrame = 4
+
+    /// A capture of geometry that never settles runs back-to-back passes for one display frame
+    /// plus at most one pass, not until the budget refuses one.
+    @Test(arguments: CapturePlacement.allCases)
+    func aCaptureOfGeometryThatNeverSettlesStopsAfterOneDisplayFrame(
+      placement: CapturePlacement
+    ) throws {
+      let clock = SteppingClock(
+        interval: Self.captureFrameTime / (Double(Self.readingsPerCaptureFrame) + 0.5))
+      let frames = NativeMacViewDisplayFrames(clock: clock.read)
+      let player = try NativeAppKitWindowController.makeView(
+        data: BoundGeometryDocument.data(.growthWithoutLimit), displayFrames: frames)
+      frames.view = player
+      let window =
+        placement == .windowNeverShown
+        ? NSWindow(
+          contentRect: player.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        : nil
+      window?.isReleasedWhenClosed = false
+      window?.contentView = player
+
+      player.layoutSubtreeIfNeeded()
+
+      let width = try #require(
+        RefinementHost.view(withComponentID: BoundGeometryDocument.boxID, in: player)
+      ).frame.width
+      // The unmeasured box fills the player, and each pass widens it by one step.
+      let passes = Int((width - player.bounds.width) / CGFloat(BoundGeometryDocument.step))
+      #expect(passes >= Self.readingsPerCaptureFrame)
+      #expect(passes <= Self.readingsPerCaptureFrame + 1)
+    }
+
     /// A coordinate magnitude limit the never-settling box reaches within a few refreshes.
     private static let magnitudeLimit: Double = 300
 
@@ -194,6 +236,19 @@
       refreshTime += Self.refreshInterval
       currentTime = refreshTime
       onRefresh?(frameDeadline)
+    }
+  }
+
+  /// A clock that moves only when read, by one interval per reading.
+  @MainActor final class SteppingClock {
+    private let interval: TimeInterval
+    private var time: TimeInterval = 0
+
+    init(interval: TimeInterval) { self.interval = interval }
+
+    func read() -> TimeInterval {
+      time += interval
+      return time
     }
   }
 
