@@ -43,6 +43,97 @@ import Testing
     #expect(try visibilities() == [NativeSwiftVisibility.gone, NativeSwiftVisibility.visible])
   }
 
+  /// The visibility the player gives the one view inside the document's root stack.
+  private func visibilityOfTheOnlyView(in session: NativeSwiftDocumentSession) throws -> Int? {
+    let stack = try #require(components(try session.snapshot().root).first)
+    return try #require(components(stack).first).visibility
+  }
+
+  /// Writes `value` as the host would, through its integer host value.
+  private func write(
+    _ value: some RemoteVariableValue, to name: String, in session: NativeSwiftDocumentSession
+  ) -> Bool {
+    guard case .integer(let integer) = value.remoteHostValue else { return false }
+    return session.setInteger(integer, for: name)
+  }
+
+  /// Each `visible(if:)` removes the view while its condition does not hold, as nested `if`s do
+  /// in SwiftUI, so stacked ones all apply.
+  @Test(arguments: [true, false], [true, false])
+  func everyVisibleIfOnAViewApplies(innerHolds: Bool, outerHolds: Bool) throws {
+    let inner = RemoteVariable("inner", default: true)
+    let outer = RemoteVariable("outer", default: true)
+    let session = try open(
+      RemoteDocument(width: 100, height: 100) {
+        RemoteZStack {
+          RemoteColor.green.frame(width: 10, height: 10)
+            .visible(if: RemoteBool(inner)).visible(if: RemoteBool(outer))
+        }
+      })
+
+    #expect(write(innerHolds, to: inner.name, in: session))
+    #expect(write(outerHolds, to: outer.name, in: session))
+
+    let expected =
+      innerHolds && outerHolds ? NativeSwiftVisibility.visible : NativeSwiftVisibility.gone
+    #expect(try visibilityOfTheOnlyView(in: session) == expected)
+  }
+
+  /// Two visibility modifiers combine as SwiftUI's `if` and `hidden()` do: gone while either is
+  /// gone, else invisible while either is invisible.
+  @Test(arguments: [
+    (RemoteVisibility.visible, RemoteVisibility.visible, NativeSwiftVisibility.visible),
+    (.visible, .invisible, NativeSwiftVisibility.invisible),
+    (.visible, .gone, NativeSwiftVisibility.gone),
+    (.invisible, .visible, NativeSwiftVisibility.invisible),
+    (.invisible, .invisible, NativeSwiftVisibility.invisible),
+    (.invisible, .gone, NativeSwiftVisibility.gone),
+    (.gone, .visible, NativeSwiftVisibility.gone),
+    (.gone, .invisible, NativeSwiftVisibility.gone),
+    (.gone, .gone, NativeSwiftVisibility.gone),
+  ])
+  func stackedVisibilityVariablesCombine(
+    inner: RemoteVisibility, outer: RemoteVisibility, expected: Int
+  ) throws {
+    let innerVariable = RemoteVariable("inner", default: RemoteVisibility.visible)
+    let outerVariable = RemoteVariable("outer", default: RemoteVisibility.visible)
+    let session = try open(
+      RemoteDocument(width: 100, height: 100) {
+        RemoteZStack {
+          RemoteColor.green.frame(width: 10, height: 10)
+            .visibility(innerVariable).visibility(outerVariable)
+        }
+      })
+
+    #expect(write(inner, to: innerVariable.name, in: session))
+    #expect(write(outer, to: outerVariable.name, in: session))
+
+    #expect(try visibilityOfTheOnlyView(in: session) == expected)
+  }
+
+  /// A hidden view under `visible(if:)`, in either order, keeps its space while the condition
+  /// holds and takes none while it does not, as `if condition { view.hidden() }` in SwiftUI.
+  @Test(arguments: [true, false], [true, false])
+  func aHiddenViewIsGoneWhileItsConditionFails(hiddenInside: Bool, conditionHolds: Bool) throws {
+    let condition = RemoteVariable("condition", default: true)
+    let view = RemoteColor.green.frame(width: 10, height: 10)
+    let session = try open(
+      RemoteDocument(width: 100, height: 100) {
+        RemoteZStack {
+          if hiddenInside {
+            view.hidden().visible(if: RemoteBool(condition))
+          } else {
+            view.visible(if: RemoteBool(condition)).hidden()
+          }
+        }
+      })
+
+    #expect(write(conditionHolds, to: condition.name, in: session))
+
+    let expected = conditionHolds ? NativeSwiftVisibility.invisible : NativeSwiftVisibility.gone
+    #expect(try visibilityOfTheOnlyView(in: session) == expected)
+  }
+
   @Test func equalityPicksOneOfSeveral() throws {
     let selection = RemoteVariable("tab", default: 1)
     let document = RemoteDocument(width: 100, height: 100) {
