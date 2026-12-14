@@ -89,11 +89,10 @@
       host.reveal(showing)
       let revealedWidths = try host.displayCycles(refreshes)
 
-      // The first layout ran a frame's worth of passes from the unmeasured box, then stopped.
-      let widthOfTheUnmeasuredBox = geometry.nextWidth(measuring: 0)
-      #expect(
-        start
-          == widthOfTheUnmeasuredBox + CGFloat(RefinementHost.passesPerFrame) * step)
+      // The first layout ran a frame's passes, as many as one pass per frame would take refreshes.
+      let onePassPerFrame = try RefinementHost(geometry, passesPerFrame: 1)
+      let passesBeyondTheFirst = (start - (try onePassPerFrame.boxWidth())) / step
+      #expect(passesBeyondTheFirst == CGFloat(RefinementHost.passesPerFrame - 1))
       #expect(shownWidths == (1...refreshes).map { start + CGFloat($0) * step })
       let refreshesThatRefineWhileConcealed = showing == .shown ? refreshes : 0
       #expect(
