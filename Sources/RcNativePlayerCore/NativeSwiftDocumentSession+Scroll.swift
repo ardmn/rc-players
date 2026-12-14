@@ -15,10 +15,9 @@ extension NativeSwiftDocumentSession {
       overriddenIDs: liveState.walk.writtenFloatIDs)
   }
 
-  /// Loads a host's layout of its scrolls in place of the previous one, for a host that refines
-  /// frames on a copy of this session. Takes the extents of every scroll the host laid out, by
-  /// component id: the next request at the accepted instant refines that frame.
-  /// Returns whether a value changed.
+  /// Replaces the scroll layout with the extents a host that refines on a copy laid out, by
+  /// component id; the next request at the accepted instant refines that frame. Returns whether a
+  /// value changed.
   @discardableResult
   public func publishScrollLayout(_ measured: [Int: NativeSwiftScrollMeasurement]) -> Bool {
     stateLock.lock()
