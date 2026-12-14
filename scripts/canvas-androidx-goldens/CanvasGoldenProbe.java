@@ -67,9 +67,10 @@ public class CanvasGoldenProbe {
 
         /** MatrixExpression.apply stamps its id with System.nanoTime() * 1E9f (MatrixExpression.java:212),
          * a float that changes only when wall time crosses its ulp (~70 ms at a week's uptime); the
-         * probe stamps with the frame's time instead, so the goldens don't depend on timing. */
+         * probe keeps the formula over the frame's clock, so the goldens don't depend on timing. */
         @Override public void loadFloat(int id, float value) {
-            float loaded = getObject(id) instanceof MatrixExpression ? getClock().nanoTime() : value;
+            float loaded =
+                    getObject(id) instanceof MatrixExpression ? getClock().nanoTime() * 1E9f : value;
             mRemoteComposeState.updateFloat(id, loaded);
         }
         @Override public void overrideFloat(int id, float value) { mRemoteComposeState.overrideFloat(id, value); }
