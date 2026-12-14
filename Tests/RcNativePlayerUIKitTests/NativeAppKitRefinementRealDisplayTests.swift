@@ -174,7 +174,8 @@
         releasedFrames = frames
       }
 
-      try host.waitForDisplayRefreshes(Self.refreshesUntilALinkFired, deadline: Self.refreshDeadline)
+      try host.waitForDisplayRefreshes(
+        Self.refreshesUntilALinkFired, deadline: Self.refreshDeadline)
 
       #expect(releasedFrames == nil)
       #expect(callbacks == 0)
@@ -190,7 +191,8 @@
       host.player.layoutSubtreeIfNeeded()
       let widthBeforeTheResize = try host.width(ofComponent: BoundGeometryDocument.boxID)
 
-      host.window.setContentSize(NSSize(width: BoundGeometryDocument.resizedPlayerWidth, height: host.player.frame.height))
+      host.window.setContentSize(
+        NSSize(width: BoundGeometryDocument.resizedPlayerWidth, height: host.player.frame.height))
       host.player.layoutSubtreeIfNeeded()
 
       let widthAfterTheResize = try host.width(ofComponent: BoundGeometryDocument.boxID)
@@ -219,7 +221,7 @@
   }
 
   /// The public AppKit player in a borderless, transparent window on the main screen that ignores
-  /// the mouse, ordered in and never key, and a display link of the same window that counts real
+  /// the mouse, ordered in and never key, and a display link of the player view that counts real
   /// display refreshes. A window off every screen gets no refreshes.
   @available(macOS 14.0, *)
   @MainActor final class RealDisplayHost: NSObject {

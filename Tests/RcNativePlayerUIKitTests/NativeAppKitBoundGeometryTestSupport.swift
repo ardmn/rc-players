@@ -31,7 +31,7 @@
     static let threePassPeriod = 3
 
     static let documentSize = (width: 200, height: 60)
-    /// A player width other than the document's: resizing to it resolves a new frame.
+    /// A player width other than the document's: a resize to it restarts the repeat check.
     static let resizedPlayerWidth: CGFloat = 260
     static let boxHeight: Float = 20
     /// Opaque red, in RGBA.
