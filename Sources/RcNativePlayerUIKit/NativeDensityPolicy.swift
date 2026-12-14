@@ -28,7 +28,8 @@ public enum RemoteComposeNativePlayerAndroidCompatibility: Equatable, Sendable {
 /// Keeping the decision here rather than inside `layoutSubviews` makes "what does a non-1.0 density
 /// document do" answerable by a test that builds no view hierarchy.
 enum NativeDensityPolicy {
-  /// `CoreDocument.DENSITY_BEHAVIOR_PIXELS`: values are pixels and constraints divide by density.
+  /// `CoreDocument.DENSITY_BEHAVIOR_PIXELS`: values are document pixels, so constraints scale with
+  /// the document, not the playback density.
   static let pixelBehavior = 1
 
   /// `CoreDocument.DENSITY_BEHAVIOR_DP`: dp-typed values multiply by the playback density.
