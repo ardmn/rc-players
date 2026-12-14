@@ -41,7 +41,8 @@ enum NativeSwiftTextInputAttribute: Int, CaseIterable {
     case done = 7
   }
 
-  /// AndroidX `FLAG_*` bits of `inputFlags` (TextInputLayout.java#96).
+  /// AndroidX `FLAG_*` bits of `inputFlags` (TextInputLayout.java#96). AndroidX tests each bit
+  /// on its own (`isFlagSet`, :228), so a bit outside them changes nothing.
   enum Flag: Int, CaseIterable {
     case singleLine = 1
     case commitOnDone = 2
@@ -97,6 +98,8 @@ extension NativeSwiftDocumentDecoder {
       }
       attributes[attribute] = try input.int("text input attribute value")
     }
+    let definedFlags = Attribute.Flag.allCases.reduce(0) { $0 | $1.rawValue }
+    attributes[.inputFlags] = attributes[.inputFlags].map { $0 & definedFlags }
 
     let presentable: [Attribute: Set<Int>] = [
       .keyboardType: [Attribute.Keyboard.unspecified.rawValue, Attribute.Keyboard.text.rawValue],
