@@ -110,8 +110,8 @@
     /// The longest the test waits for those refreshes.
     private static let refreshDeadline: TimeInterval = 5
 
-    /// A display whose view is gone, as when its player was released off the main thread, stops
-    /// at a refresh without a callback; a display whose view stays gets each refresh.
+    /// A display whose view is gone stops at a refresh, without a callback even once a view
+    /// returns, as the base player's link target did (NativeAppKitPlayer.swift:2405-2408 @da02bd517).
     @Test func aDisplayWhoseViewIsGoneStopsWithoutACallback() async throws {
       let keptView = NSView()
       let keptFrames = NativeMacViewDisplayFrames()
@@ -129,13 +129,25 @@
         for timer in timers { timer.invalidate() }
       }
 
-      // The timers fire on the run loop and hop to the main queue, which runs between turns.
-      try await waitUntil("the kept view's display refreshes", within: Self.refreshDeadline) {
-        RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: timers[0].timeInterval))
-        return keptCallbacks >= Self.refreshesOfTheKeptView
-      }
+      try await waitForKeptRefreshes(
+        Self.refreshesOfTheKeptView, timer: timers[0], callbacks: { keptCallbacks })
+      let returningView = NSView()
+      goneFrames.view = returningView
+      try await waitForKeptRefreshes(
+        2 * Self.refreshesOfTheKeptView, timer: timers[0], callbacks: { keptCallbacks })
 
       #expect(goneCallbacks == 0)
+    }
+
+    /// Runs the main run loop until the kept display has had `count` callbacks. The timers fire on
+    /// the run loop and hop to the main queue, which runs between turns; both fire at one rate.
+    private func waitForKeptRefreshes(
+      _ count: Int, timer: Timer, callbacks: @escaping () -> Int
+    ) async throws {
+      try await waitUntil("the kept view's display refreshes", within: Self.refreshDeadline) {
+        RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: timer.timeInterval))
+        return callbacks() >= count
+      }
     }
   }
 
