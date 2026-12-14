@@ -3,10 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// The wire format and the layout rule of AndroidX `TextInputLayout`, at AndroidX eea249910d72:
-/// `compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/`
-/// `TextInputLayout.java` (the operation), `BoxLayout.java` (its layout) and
-/// `operations/utilities/touch/CommandParameters.java` (the attribute reader).
+/// AndroidX `TextInputLayout` at eea249910d72: `TextInputLayout.java`, `BoxLayout.java` and
+/// `CommandParameters.java` under `compose/remote/remote-core/.../core/operations/`.
 private enum TextInputSpec {
   /// `Operations.LAYOUT_TEXT_INPUT` (`Operations.java:400`).
   static let opcode = 60
@@ -51,33 +49,33 @@ private enum TextInputSpec {
 
 /// One sparse attribute as `CommandParameters.write` puts it: a u8 id, then an int value.
 private struct TextInputAttribute: CustomStringConvertible {
-  let id: Int
-  let value: Int
+  let attributeID: Int
+  let attributeValue: Int
 
   static func keyboard(_ value: Int) -> Self {
-    Self(id: TextInputSpec.AttributeID.keyboardType, value: value)
+    Self(attributeID: TextInputSpec.AttributeID.keyboardType, attributeValue: value)
   }
   static func imeAction(_ value: Int) -> Self {
-    Self(id: TextInputSpec.AttributeID.imeAction, value: value)
+    Self(attributeID: TextInputSpec.AttributeID.imeAction, attributeValue: value)
   }
   static func flags(_ value: Int) -> Self {
-    Self(id: TextInputSpec.AttributeID.inputFlags, value: value)
+    Self(attributeID: TextInputSpec.AttributeID.inputFlags, attributeValue: value)
   }
   static func maxLength(_ value: Int) -> Self {
-    Self(id: TextInputSpec.AttributeID.maxLength, value: value)
+    Self(attributeID: TextInputSpec.AttributeID.maxLength, attributeValue: value)
   }
   static func filter(_ value: Int) -> Self {
-    Self(id: TextInputSpec.AttributeID.filter, value: value)
+    Self(attributeID: TextInputSpec.AttributeID.filter, attributeValue: value)
   }
   static func hint(_ value: Int) -> Self {
-    Self(id: TextInputSpec.AttributeID.hintID, value: value)
+    Self(attributeID: TextInputSpec.AttributeID.hintID, attributeValue: value)
   }
   static func contentType(_ value: Int) -> Self {
-    Self(id: TextInputSpec.AttributeID.contentType, value: value)
+    Self(attributeID: TextInputSpec.AttributeID.contentType, attributeValue: value)
   }
   static let singleLine = flags(TextInputSpec.flagSingleLine)
 
-  var description: String { "(\(id): \(value))" }
+  var description: String { "(\(attributeID): \(attributeValue))" }
 }
 
 /// Which container a fixture opens: the input under test, or the START/TOP box it must match.
@@ -103,7 +101,7 @@ private enum TextInputDocument {
   ) {
     writer.u8(TextInputSpec.opcode).int(componentID).int(animationID).int(textID)
       .u16(count ?? attributes.count)
-    for attribute in attributes { writer.u8(attribute.id).int(attribute.value) }
+    for attribute in attributes { writer.u8(attribute.attributeID).int(attribute.attributeValue) }
   }
 
   /// `BoxLayout.apply` (:224-235) at START/TOP.
@@ -162,9 +160,9 @@ private enum OpenOutcome {
   case opened(NativeSwiftDocumentSession)
   case refused(NativeSwiftCoreError)
 
-  init(_ data: Data) {
+  init(_ documentBytes: Data) {
     do {
-      self = .opened(try NativeSwiftDocumentSession.open(data: data))
+      self = .opened(try NativeSwiftDocumentSession.open(data: documentBytes))
     } catch let error as NativeSwiftCoreError {
       self = .refused(error)
     } catch {
@@ -259,9 +257,12 @@ extension NativeSwiftNodeSnapshot {
   /// Modifiers on the input (size, padding) measure it as they measure the box
   /// (`BoxLayout.java:137-194`).
   @Test func aPlainInputMeasuresAsTheBoxWithItsModifiers() throws {
-    let (inputWidth, padding, widthValueID): (Float, Float, Int) = (120, 8, 90)
+    let inputWidth: Float = 120
+    let padding: Float = 8
+    let widthValueID = 90
     func measuredWidths(_ kind: InputOrBox) throws -> [Float] {
-      let data = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+      let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
+        document in
         document.text(id: TextInputDocument.textID, TextInputDocument.shownText)
         document.componentWidth(of: TextInputDocument.inputID, into: widthValueID)
         document.root { root in
@@ -275,7 +276,8 @@ extension NativeSwiftNodeSnapshot {
           root.drawRect(widthFrom: widthValueID)
         }
       }
-      return try NativeSwiftDocumentSession.open(data: data).snapshot(timeSeconds: 0).drawnWidths
+      return try NativeSwiftDocumentSession.open(data: documentBytes).snapshot(timeSeconds: 0)
+        .drawnWidths
     }
 
     let inputWidths = try measuredWidths(.input)
@@ -288,12 +290,13 @@ extension NativeSwiftNodeSnapshot {
   /// `BoxLayout.java:126,150`, position at :191.
   @Test func aChildsLayoutComputeRunsUnderTheInputAsUnderABox() throws {
     typealias Op = NativeSwiftWireOpcode
-    let measureBounds = NativeSwiftIDRegion.array + 42
+    let arrayOffsetPastOtherIDs = 42
+    let measureBounds = NativeSwiftIDRegion.array + arrayOffsetPastOtherIDs
     let halfWidthID = 50
     let boundsWidthIndex: Float = 2
     let parentWidthIndex: Float = 4
     func computes(_ kind: InputOrBox) throws -> [NativeSwiftLayoutComputeSnapshot] {
-      let data = ResolutionTestDocument.data { document in
+      let documentBytes = ResolutionTestDocument.data { document in
         document.text(id: TextInputDocument.textID, TextInputDocument.shownText)
         document.root { root in
           TextInputDocument.container(root, kind) { content in
@@ -317,12 +320,15 @@ extension NativeSwiftNodeSnapshot {
           }
         }
       }
-      let root = try NativeSwiftDocumentSession.open(data: data).snapshot().root
+      let root = try NativeSwiftDocumentSession.open(data: documentBytes).snapshot().root
       return try #require(root.node(withComponentID: TextInputDocument.childID)).layoutComputes
     }
-    let (x, y, width, height, parentWidth, parentHeight):
-      (Float, Float, Float, Float, Float, Float) =
-        (4, 5, 20, 10, 100, 80)
+    let x: Float = 4
+    let y: Float = 5
+    let width: Float = 20
+    let height: Float = 10
+    let parentWidth: Float = 100
+    let parentHeight: Float = 80
 
     let underInput = try computes(.input)
     let underBox = try computes(.box)
@@ -385,7 +391,7 @@ extension NativeSwiftNodeSnapshot {
   /// `read` fails on it (:467-469): the document does not load.
   @Test(arguments: [0, 8, 255])
   func anUnknownAttributeIDIsMalformed(_ unknownID: Int) {
-    let attributes = [.singleLine, TextInputAttribute(id: unknownID, value: 0)]
+    let attributes = [.singleLine, TextInputAttribute(attributeID: unknownID, attributeValue: 0)]
 
     let outcome = OpenOutcome(TextInputDocument.withText(.input, attributes: attributes))
 
@@ -396,29 +402,29 @@ extension NativeSwiftNodeSnapshot {
   /// past the attributes present reads past them instead of counting as negative or zero.
   @Test(arguments: [2, 0x8000, 0xFFFF])
   func aCountPastTheAttributesIsMalformed(_ count: Int) {
-    let data = ResolutionTestDocument.data { document in
+    let documentBytes = ResolutionTestDocument.data { document in
       document.u8(NativeSwiftWireOpcode.layoutRoot).int(ResolutionTestDocument.rootComponentID)
       TextInputDocument.openInput(document, attributes: [.singleLine], count: count)
     }
 
-    #expect(OpenOutcome(data).isMalformed)
+    #expect(OpenOutcome(documentBytes).isMalformed)
   }
 
   /// Cut anywhere inside the operation (ids, count, attribute id, attribute value), the input is
   /// malformed.
   @Test(arguments: [1, 3, 4, 5, 6, 9, 10, 14])
   func aTruncatedInputIsMalformed(_ droppedBytes: Int) {
-    let data = TextInputDocument.truncatedInput(
+    let documentBytes = TextInputDocument.truncatedInput(
       attributes: [.keyboard(TextInputSpec.keyboardText), .singleLine], cutBy: droppedBytes)
 
-    #expect(OpenOutcome(data).isMalformed, "dropped \(droppedBytes) bytes")
+    #expect(OpenOutcome(documentBytes).isMalformed, "dropped \(droppedBytes) bytes")
   }
 
   /// The text id is read but not resolved at read (`buffer.readId()`, :634): an input whose
   /// text the document never declares still plays, like its box.
   @Test func aPlainInputOverAnUndeclaredTextStillPlays() throws {
     let undeclaredTextID = 77
-    let data = ResolutionTestDocument.data { document in
+    let documentBytes = ResolutionTestDocument.data { document in
       document.root { root in
         root.container({ $0.content(componentID: -1) { _ in } }) {
           TextInputDocument.openInput($0, attributes: [.singleLine], textID: undeclaredTextID)
@@ -426,7 +432,7 @@ extension NativeSwiftNodeSnapshot {
       }
     }
 
-    let root = try NativeSwiftDocumentSession.open(data: data).snapshot().root
+    let root = try NativeSwiftDocumentSession.open(data: documentBytes).snapshot().root
 
     #expect(
       root.node(withComponentID: TextInputDocument.inputID)?.componentKind
@@ -436,7 +442,7 @@ extension NativeSwiftNodeSnapshot {
   /// An input nested in a box, and a box nested in an input, keep their places in the tree.
   @Test func nestedInputsKeepTheTreeShape() throws {
     let (outerID, outerContentID) = (2, 6)
-    let data = ResolutionTestDocument.data { document in
+    let documentBytes = ResolutionTestDocument.data { document in
       document.text(id: TextInputDocument.textID, TextInputDocument.shownText)
       document.root { root in
         root.box(componentID: outerID) { outer in
@@ -449,7 +455,7 @@ extension NativeSwiftNodeSnapshot {
       }
     }
 
-    let root = try NativeSwiftDocumentSession.open(data: data).snapshot().root
+    let root = try NativeSwiftDocumentSession.open(data: documentBytes).snapshot().root
 
     let outer = try #require(root.node(withComponentID: outerID))
     let input = try #require(outer.node(withComponentID: TextInputDocument.inputID))
