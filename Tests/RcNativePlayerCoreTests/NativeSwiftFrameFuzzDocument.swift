@@ -56,6 +56,14 @@ struct FrameFuzzRecipe: Hashable, Sendable, CustomStringConvertible {
   var scroll = false
   /// An event handler that writes the event's data to `eventDataID`.
   var event = false
+  /// A tween following the box's measured width (a `ComponentValue`), drawn.
+  var componentTween = false
+  /// The named text `captionName`, which a `TextFromFloat` writes and the canvas's `TextMerge`
+  /// reads; the merge's length is drawn. The merge is in the canvas because the View player
+  /// runs root ops once at load (`NativeSwiftCanvasAndroidXDifferentialTests.rootOnceAtLoadReason`).
+  var caption = false
+  /// An impulse whose duration is the wall clock's `TIME_IN_SEC`, drawing in the canvas.
+  var wallClockImpulse = false
 
   var description: String {
     var parts: [String] = []
@@ -70,6 +78,8 @@ struct FrameFuzzRecipe: Hashable, Sendable, CustomStringConvertible {
     let flags: [(Bool, String)] = [
       (timeAnimated, "timeAnimated"), (tween, "tween"), (readsWallClock, "readsWallClock"),
       (visibility, "visibility"), (click, "click"), (scroll, "scroll"), (event, "event"),
+      (componentTween, "componentTween"), (caption, "caption"),
+      (wallClockImpulse, "wallClockImpulse"),
     ]
     parts += flags.filter(\.0).map(\.1)
     return parts.joined(separator: " ")
@@ -103,6 +113,12 @@ enum FrameFuzzIDs {
   /// The event type and filter the handler takes.
   static let (eventType, eventFilter) = (5, 7)
   static let counterSoundID = 690
+  static let componentTweenID = 643
+  static let captionID = 650
+  static let captionSuffixID = 651
+  static let captionMergedID = 652
+  static let captionNumberID = 653
+  static let captionMergedLengthID = 654
   static let actionSoundID = 691
   static let counterSoundBytes = Data([1])
   static let actionSoundBytes = Data([2])
@@ -110,6 +126,10 @@ enum FrameFuzzIDs {
   static let hostIntegerName = "USER:fuzzInteger"
   static let hostTextName = "USER:fuzzText"
   static let shownName = "USER:fuzzShown"
+  static let captionName = "fuzzCaption"
+  static let captionAtLoad = "seed"
+  /// The number the document's `TextFromFloat` writes into the caption.
+  static let captionNumber: Float = 12
 
   static let hostFloatAtLoad: Float = 3
   static let hostIntegerAtLoad = 3
@@ -271,6 +291,14 @@ extension FrameFuzzRecipe {
       document.floatExpression(
         IDs.clickCounterPlusOneID, [.variable(IDs.clickCounterID), .literal(1), .add])
     }
+    if componentTween {
+      document.animatedFloat(
+        IDs.componentTweenID, .variable(Spec.widthID),
+        animation: [
+          Writer.literal(IDs.tweenSeconds), Int(NativeSwiftFloatEasingType.cubicLinear.rawValue),
+        ])
+    }
+    if caption { declareCaption(document) }
     if event {
       document.floatConstant(IDs.eventDataID, 0)
       document.eventHandler(
@@ -298,6 +326,15 @@ extension FrameFuzzRecipe {
     }
   }
 
+  private func declareCaption(_ document: Writer) {
+    document.text(id: IDs.captionID, IDs.captionAtLoad)
+    document.namedVariable(
+      id: IDs.captionID, type: NativeSwiftNamedVariableType.string, name: IDs.captionName)
+    document.text(id: IDs.captionSuffixID, "")
+    document.floatConstant(IDs.captionNumberID, IDs.captionNumber)
+    document.textFromFloat(IDs.captionID, .variable(IDs.captionNumberID))
+  }
+
   private func declareActionTargets(_ document: Writer) {
     document.floatConstant(IDs.actionFloatID, 0)
     document.floatExpression(
@@ -313,7 +350,29 @@ extension FrameFuzzRecipe {
     }
   }
 
-  /// The canvas: the host registers first (`hostRectCount`), then each feature's registers.
+  /// The ids the canvas draws a rect's right edge from, in drawing order: the host's
+  /// (`hostRectCount`), the counter, the steps, each action's targets before and after it, then
+  /// each feature's. A wall-clock impulse draws its rects after these.
+  var drawnRectIDs: [Int] {
+    var ids = [IDs.hostFloatID, IDs.hostIntegerID, IDs.hostTextLengthID]
+    if counter { ids.append(IDs.counterID) }
+    ids += steps.indices.map { IDs.firstStepID + $0 }
+    for _ in canvasActions { ids += Self.actionTargets + Self.actionTargets }
+    return ids + drawnFeatureIDs
+  }
+
+  private static let actionTargets = [IDs.actionFloatID, IDs.actionIntegerID, IDs.actionTextLengthID]
+
+  private var drawnFeatureIDs: [Int] {
+    let features: [(Bool, Int)] = [
+      (timeAnimated, IDs.timeAnimatedID), (tween, IDs.tweenID),
+      (readsWallClock, IDs.wallClockSecondID), (click, IDs.clickCounterID),
+      (componentTween, IDs.componentTweenID), (caption, IDs.captionMergedLengthID),
+    ]
+    return features.filter(\.0).map(\.1)
+  }
+
+  /// The canvas, drawing `drawnRectIDs` in order.
   private func drawCanvas(_ canvas: Writer) {
     for hostID in [IDs.hostFloatID, IDs.hostIntegerID, IDs.hostTextLengthID] {
       canvas.drawRect(widthFrom: hostID)
@@ -324,19 +383,39 @@ extension FrameFuzzRecipe {
       if step.inCanvas { write(step, at: stepID, into: canvas) }
       canvas.drawRect(widthFrom: stepID)
     }
-    let actionTargets = [IDs.actionFloatID, IDs.actionIntegerID, IDs.actionTextLengthID]
     for actions in canvasActions {
-      for target in actionTargets { canvas.drawRect(widthFrom: target) }
+      for target in Self.actionTargets { canvas.drawRect(widthFrom: target) }
       canvas.runAction { run in
         for action in actions { Self.write(action, into: run) }
       }
-      for target in actionTargets { canvas.drawRect(widthFrom: target) }
+      for target in Self.actionTargets { canvas.drawRect(widthFrom: target) }
     }
-    let featureIDs: [(Bool, Int)] = [
-      (timeAnimated, IDs.timeAnimatedID), (tween, IDs.tweenID),
-      (readsWallClock, IDs.wallClockSecondID), (click, IDs.clickCounterID),
-    ]
-    for (declared, drawnID) in featureIDs where declared { canvas.drawRect(widthFrom: drawnID) }
+    if caption {
+      canvas.textMerge(into: IDs.captionMergedID, IDs.captionID, IDs.captionSuffixID)
+      canvas.textLength(IDs.captionMergedLengthID, of: IDs.captionMergedID)
+    }
+    for drawnID in drawnFeatureIDs { canvas.drawRect(widthFrom: drawnID) }
+    if wallClockImpulse { Self.wallClockImpulse(canvas) }
+  }
+
+  /// `NativeSwiftFrameBoundaryTests.impulseDocument`'s impulse, open from 0 for `TIME_IN_SEC`
+  /// seconds: whether it draws depends on the wall clock.
+  private static func wallClockImpulse(_ canvas: Writer) {
+    let opensAtSeconds: Float = 0
+    let duration = FloatWord.variable(NativeSwiftSystemVariables.timeInSeconds)
+    canvas.container(
+      { impulse in
+        impulse.drawRect(
+          left: .literal(0), top: .literal(0), right: .literal(Boundary.impulseSetupRightEdge))
+        impulse.container(
+          { process in
+            process.drawRect(
+              left: .literal(0), top: .literal(0), right: .literal(Boundary.impulseProcessRightEdge))
+          }, opening: { $0.u8(Boundary.impulseProcessOpcode) })
+      },
+      opening: {
+        $0.u8(Boundary.impulseStartOpcode).int(duration.wireWord).float(opensAtSeconds)
+      })
   }
 
   private static func write(_ action: CanvasAction, into run: Writer) {
@@ -443,6 +522,9 @@ extension FrameFuzzRecipe {
     without { $0.click = false }
     without { $0.scroll = false }
     without { $0.event = false }
+    without { $0.componentTween = false }
+    without { $0.caption = false }
+    without { $0.wallClockImpulse = false }
     return simpler
   }
 }
