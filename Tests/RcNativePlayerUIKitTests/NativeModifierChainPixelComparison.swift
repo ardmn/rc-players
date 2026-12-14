@@ -60,10 +60,9 @@ enum ChainPixelComparison {
   /// Skia and Core Graphics antialias edges differently, so a golden pixel beside an edge matches
   /// a close frame pixel within this radius; a flat golden pixel is fully covered on both sides.
   static let neighbourhoodRadius = 1
-  /// Per-channel slack for a flat golden pixel and for a frame pixel beside an edge: Core
-  /// Graphics leaves a little coverage beside a rounded edge Skia paints solid (seed-079 on
-  /// AppKit). Palette colours differ by 255 in some channel, so it never accepts a wrong crisp
-  /// pixel.
+  /// Per-channel slack for flat golden pixels and frame pixels beside an edge: Core Graphics
+  /// leaves some coverage beside a rounded edge Skia paints solid (seed-079 on AppKit). Palette
+  /// colours differ by 255 in a channel, so it never accepts a wrong crisp pixel.
   static let channelTolerance = 48
 
   /// A platform frame too narrow or too short to hold the golden from its row offset.
