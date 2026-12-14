@@ -227,7 +227,7 @@ public enum NativeTestDocuments {
 
   /// `document` with a haptic before its root's closing CONTAINER_END, outside any action
   /// container: a frame effect.
-  private static func withAFrameHaptic(_ document: Data) -> Data {
+  public static func withAFrameHaptic(_ document: Data) -> Data {
     var withHaptic = document
     let rootEnd = withHaptic.removeLast()
     withHaptic.append(

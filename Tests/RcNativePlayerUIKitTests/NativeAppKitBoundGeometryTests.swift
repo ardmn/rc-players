@@ -2,6 +2,7 @@
   import AppKit
   import Foundation
   import RcNativePlayerCore
+  import RcNativePlayerTestDocuments
   import Testing
 
   @testable import RcNativePlayerUIKit
@@ -40,6 +41,27 @@
       let first = try render("TitleCardRemote-640x480.rc", at: 0)
       let again = try render("TitleCardRemote-640x480.rc", at: 0)
       #expect(first == again)
+    }
+
+    /// A host write before a layout pass makes that pass's refinement a new frame, which shows the
+    /// write and delivers its frame effect once; a request at the same instant delivers none.
+    @Test func aRefinementAfterAHostWriteDeliversItsFrameEffectOnce() throws {
+      var deliveredHaptics = 0
+      let host = try AppKitSizeAnimationHost(
+        document: NativeTestDocuments.withAFrameHaptic(
+          NativeSizeAnimationTestDocuments.canvasDrawingAMeasuredSize()),
+        laysOut: false, animatesLayout: false,
+        onEvent: { event in if case .haptic = event { deliveredHaptics += 1 } })
+      defer { host.close() }
+      let openedFrameHaptics = deliveredHaptics
+
+      host.writeBoxWidth(AppKitSizeAnimationHost.writtenBoxWidth)
+      host.layOut()
+      try host.showFrame(atSeconds: 0)
+
+      #expect(openedFrameHaptics == 1)
+      #expect(deliveredHaptics == 2)
+      #expect(try host.boxBounds().width == CGFloat(AppKitSizeAnimationHost.writtenBoxWidth))
     }
   }
 #endif

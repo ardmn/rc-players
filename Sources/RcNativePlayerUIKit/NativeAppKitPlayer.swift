@@ -559,11 +559,13 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   }
 
   /// A live document view over `session`, which the caller keeps writing to. Without
-  /// `animatesLayout` it shows each layout without size animations.
+  /// `animatesLayout` it shows each layout without size animations. `onEvent` receives the
+  /// events the view delivers, frame effects included.
   static func makeView(
     session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock,
     hostConditions: NativeMacHostConditions = .system, animatesLayout: Bool = true,
     executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    onEvent: @escaping (NativeSwiftEvent) -> Void = { _ in },
     onError: @escaping (String) -> Void = { _ in }
   ) throws -> any NativeMacDocumentFrames {
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
@@ -573,7 +575,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       report: NativeMacPolicy.evaluate(
         snapshot, compatibility: .compatible, executionLimits: executionLimits),
       fonts: NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:]),
-      animatesLayout: animatesLayout, hostConditions: hostConditions, onEvent: { _ in },
+      animatesLayout: animatesLayout, hostConditions: hostConditions, onEvent: onEvent,
       onDiagnostics: { _ in }, onError: onError)
   }
 
