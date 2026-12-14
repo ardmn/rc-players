@@ -36,15 +36,18 @@
 
     /// The first pass of a layout measures the children as laid out for it: AppKit lays a parent's
     /// children out only after its `layout()`, so geometry that settles in one pass is final after
-    /// one pass.
+    /// one pass, and later refreshes run none.
     @Test func aTextSizedBoxIsFinalAfterItsFirstLayoutsOnePass() throws {
       let host = try RefinementHost(data: TextSizedBoxDocument.data(), passesPerFrame: 1)
 
       let textWidth = try host.width(ofComponent: TextSizedBoxDocument.textID)
       let boxWidth = try host.width(ofComponent: TextSizedBoxDocument.boxID)
+      _ = try host.displayCycles(RefinementHost.refreshesToSettle)
 
       #expect(textWidth > 0)
       #expect(boxWidth == textWidth)
+      #expect(try host.width(ofComponent: TextSizedBoxDocument.boxID) == boxWidth)
+      #expect(!host.frames.isRunning)
       #expect(host.errors.isEmpty)
     }
 
@@ -484,9 +487,6 @@
       #expect(interval == NativeMacViewDisplayFrames.refreshInterval(refreshesPerSecond: nil))
     }
 
-    /// A player width other than the document's.
-    private static let resizedPlayerWidth: CGFloat = 260
-
     /// Measurements seen before a resize are not repeats after it: geometry that went idle at a
     /// repeat refines again in the resize's layout, then goes idle at the next repeat.
     @Test func aResizeStartsTheRepeatCheckOver() throws {
@@ -496,7 +496,7 @@
       try #require(!host.frames.isRunning)
       let idleWidth = try host.boxWidth()
 
-      host.resizePlayer(width: Self.resizedPlayerWidth)
+      host.resizePlayer(width: BoundGeometryDocument.resizedPlayerWidth)
       let widthAfterTheResize = try host.boxWidth()
       let widths = try host.displayCycles(RefinementHost.refreshesToSettle)
 

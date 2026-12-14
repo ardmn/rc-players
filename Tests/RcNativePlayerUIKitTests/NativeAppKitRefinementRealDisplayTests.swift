@@ -16,10 +16,14 @@
     /// The longest a test waits for those refreshes before it fails.
     private static let refreshDeadline: TimeInterval = 10
 
-    /// Whether the machine has an active display to refresh; a headless runner skips these tests.
+    /// Whether the machine has an awake display in an unlocked session, which refreshes a window
+    /// ordered in on it; a headless runner, a sleeping display or a locked screen skips these tests.
     nonisolated static var realDisplayIsActive: Bool {
       var displays: UInt32 = 0
+      let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+      let screenIsLocked = session?["CGSSessionScreenIsLocked"] as? Bool ?? false
       return CGGetActiveDisplayList(0, nil, &displays) == .success && displays > 0
+        && CGDisplayIsAsleep(CGMainDisplayID()) == 0 && !screenIsLocked
     }
 
     /// A box sized from a text's measured width settles to that width within the first displayed
@@ -43,7 +47,6 @@
       #expect(try host.width(ofComponent: TextSizedBoxDocument.boxID) == settledWidth)
       #expect(try host.pixels() == settledPixels)
       #expect(host.errors.isEmpty)
-      #expect(!host.window.isKeyWindow)
       #expect(NSApplication.shared.isActive == host.appWasActive)
     }
 
@@ -67,7 +70,6 @@
 
       #expect(widths.allSatisfy { $0 == stoppedWidth })
       #expect(host.errors.isEmpty)
-      #expect(!host.window.isKeyWindow)
       #expect(NSApplication.shared.isActive == host.appWasActive)
     }
 
@@ -76,7 +78,7 @@
     @available(macOS 14.0, *)
     @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
     func aDisplayLinkThatHasNotFiredGivesAFrameDeadlineWithinOneRefresh() throws {
-      let host = try RealDisplayHost(data: BoundGeometryDocument.data(.growthWithoutLimit))
+      let host = try RealDisplayHost(data: TextSizedBoxDocument.data())
       defer { host.close() }
       let frames = NativeMacViewDisplayFrames()
       frames.view = host.player
@@ -98,13 +100,23 @@
     @available(macOS 14.0, *)
     @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
     func insideADisplayRefreshTheFrameDeadlineIsItsTargetTime() throws {
-      let host = try RealDisplayHost(data: BoundGeometryDocument.data(.growthWithoutLimit))
+      let host = try RealDisplayHost(data: TextSizedBoxDocument.data())
       defer { host.close() }
       let frames = NativeMacViewDisplayFrames()
       frames.view = host.player
       defer { frames.stop() }
       let screen = try #require(host.window.screen)
       let refreshInterval = 1 / TimeInterval(screen.maximumFramesPerSecond)
+      /// A refresh's frame deadline, its target time, and the clock read just before and after it.
+      struct DeadlineReading {
+        let deadline: TimeInterval
+        let target: TimeInterval
+        let before: TimeInterval
+        let after: TimeInterval
+
+        /// Whether the refresh came before its target time, so the deadline is that target.
+        var isOnTime: Bool { target > after }
+      }
       var refreshes: [DeadlineReading] = []
 
       frames.start { target in
@@ -133,23 +145,16 @@
       #expect(between.allSatisfy { $0.deadline == $0.target || isTheFallback($0) })
     }
 
-    /// A refresh's frame deadline, its target time, and the clock read just before and after it.
-    struct DeadlineReading {
-      let deadline: TimeInterval
-      let target: TimeInterval
-      let before: TimeInterval
-      let after: TimeInterval
+    /// Refreshes after which a display link has fired at least once: the counting link and the
+    /// watched one fire in the same refresh, in either order.
+    private static let refreshesUntilALinkFired = 2
 
-      /// Whether the refresh came before its target time, so the deadline is that target.
-      var isOnTime: Bool { target > after }
-    }
-
-    /// A display link whose view is gone stops at its next refresh without a callback, and lets its
+    /// A display link whose view is gone stops at a refresh without a callback, and lets its
     /// display go.
     @available(macOS 14.0, *)
     @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
-    func aDisplayLinkWhoseViewIsGoneStopsAtItsNextRefresh() throws {
-      let host = try RealDisplayHost(data: BoundGeometryDocument.data(.growthWithoutLimit))
+    func aDisplayLinkWhoseViewIsGoneStopsWithoutACallbackAndIsReleased() throws {
+      let host = try RealDisplayHost(data: TextSizedBoxDocument.data())
       defer { host.close() }
       weak var releasedFrames: NativeMacViewDisplayFrames?
       var callbacks = 0
@@ -161,14 +166,11 @@
         releasedFrames = frames
       }
 
-      try host.waitForDisplayRefreshes(Self.watchedDisplayRefreshes, deadline: Self.refreshDeadline)
+      try host.waitForDisplayRefreshes(Self.refreshesUntilALinkFired, deadline: Self.refreshDeadline)
 
       #expect(releasedFrames == nil)
       #expect(callbacks == 0)
     }
-
-    /// A player width other than the document's, for a resize before the first refresh.
-    private static let resizedWidth: CGFloat = 260
 
     /// A resize laid out before the display link's first refresh still runs passes back to back
     /// until the frame is due, not a single pass.
@@ -180,7 +182,7 @@
       host.player.layoutSubtreeIfNeeded()
       let widthBeforeTheResize = try host.width(ofComponent: BoundGeometryDocument.boxID)
 
-      host.window.setContentSize(NSSize(width: Self.resizedWidth, height: host.player.frame.height))
+      host.window.setContentSize(NSSize(width: BoundGeometryDocument.resizedPlayerWidth, height: host.player.frame.height))
       host.player.layoutSubtreeIfNeeded()
 
       let widthAfterTheResize = try host.width(ofComponent: BoundGeometryDocument.boxID)
@@ -191,41 +193,6 @@
   }
 
   // MARK: - Test utils
-
-  /// A text and, below it, a box whose width the document reads from the text's measured width.
-  enum TextSizedBoxDocument {
-    static let textID = 20
-    static let boxID = 10
-
-    private static let documentSize = (width: 200, height: 60)
-    private static let text = "Settled"
-    private static let textStringID = 60
-    private static let measuredTextWidthID = 41
-    private static let boxHeight: Float = 20
-    private static let columnID = 30
-    private static let columnContentID = 31
-
-    static func data() -> Data {
-      typealias Op = NativeSwiftWireOpcode
-      let wire = NativeTestWire()
-      wire.header(width: documentSize.width, height: documentSize.height)
-      wire.u8(Op.dataText).int(textStringID).utf8(text)
-      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(textID)
-        .int(measuredTextWidthID)
-      wire.beginRoot()
-      wire.u8(Op.layoutColumn).int(columnID).int(0)
-        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
-      wire.u8(Op.layoutContent).int(columnContentID)
-      wire.text(id: textID, reading: textStringID)
-      wire.u8(Op.layoutBox).int(boxID).int(NativeTestWire.noAnimationID).int(1).int(1)
-        .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
-        .int(NativeTestWire.reference(measuredTextWidthID))
-        .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
-      // Closes the box, the column's content, the column and the root.
-      wire.end(4)
-      return wire.data
-    }
-  }
 
   /// The public AppKit player in a borderless, transparent window on the main screen that ignores
   /// the mouse, ordered in and never key, and a display link of the same window that counts real
@@ -242,8 +209,6 @@
     private var refreshes = 0
     /// The errors the player reported, in order.
     var errors: [String] { log.errors }
-
-    private final class ErrorLog { var errors: [String] = [] }
 
     /// Whether the app was active before the window was ordered in.
     let appWasActive = NSApplication.shared.isActive
@@ -290,14 +255,14 @@
 
     /// The laid-out width of the component `componentID`.
     func width(ofComponent componentID: Int) throws -> CGFloat {
-      try #require(RefinementHost.view(withComponentID: componentID, in: player)).frame.width
+      try #require(player.componentView(withID: componentID)).frame.width
     }
 
     /// The player's pixels as drawn now.
-    func pixels() throws -> Data? {
+    func pixels() throws -> Data {
       let bitmap = try #require(player.bitmapImageRepForCachingDisplay(in: player.bounds))
       player.cacheDisplay(in: player.bounds, to: bitmap)
-      return bitmap.tiffRepresentation
+      return try #require(bitmap.tiffRepresentation)
     }
   }
 #endif

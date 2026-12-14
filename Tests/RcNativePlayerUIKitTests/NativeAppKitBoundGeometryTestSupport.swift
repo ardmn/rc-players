@@ -31,6 +31,8 @@
     static let threePassPeriod = 3
 
     static let documentSize = (width: 200, height: 60)
+    /// A player width other than the document's: resizing to it resolves a new frame.
+    static let resizedPlayerWidth: CGFloat = 260
     static let boxHeight: Float = 20
     /// Opaque red, in RGBA.
     private static let boxColor: [Float] = [1, 0, 0, 1]
@@ -188,6 +190,40 @@
         ]
       case .growthWithoutLimit: [measured, literal(step), math(Math.add)]
       }
+    }
+  }
+
+  /// A text and, below it, a box whose width the document reads from the text's measured width.
+  enum TextSizedBoxDocument {
+    static let textID = 20
+    static let boxID = 10
+
+    private static let text = "Settled"
+    private static let textStringID = 60
+    private static let measuredTextWidthID = 41
+    private static let columnID = 30
+    private static let columnContentID = 31
+
+    static func data() -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      let size = BoundGeometryDocument.documentSize
+      wire.header(width: size.width, height: size.height)
+      wire.u8(Op.dataText).int(textStringID).utf8(text)
+      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(textID)
+        .int(measuredTextWidthID)
+      wire.beginRoot()
+      wire.u8(Op.layoutColumn).int(columnID).int(0)
+        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
+      wire.u8(Op.layoutContent).int(columnContentID)
+      wire.text(id: textID, reading: textStringID)
+      wire.u8(Op.layoutBox).int(boxID).int(NativeTestWire.noAnimationID).int(1).int(1)
+        .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
+        .int(NativeTestWire.reference(measuredTextWidthID))
+        .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(BoundGeometryDocument.boxHeight)
+      // Closes the box, the column's content, the column and the root.
+      wire.end(4)
+      return wire.data
     }
   }
 #endif
