@@ -390,11 +390,17 @@ extension RemoteView {
   // MARK: State and input
 
   /// Shows, hides or removes the view.
+  ///
+  /// With other visibility modifiers on the view, it is gone while any removes it, else hidden
+  /// while any hides it.
   public func visibility(_ visibility: RemoteVisibility) -> RemoteModifiedContent<Self> {
     modifier(.visibility(visibility))
   }
 
   /// Shows, hides or removes the view as the host writes `variable`.
+  ///
+  /// With other visibility modifiers on the view, it is gone while any removes it, else hidden
+  /// while any hides it.
   public func visibility(_ variable: RemoteVariable<RemoteVisibility>) -> RemoteModifiedContent<
     Self
   > {
@@ -405,6 +411,9 @@ extension RemoteView {
   public func hidden() -> RemoteModifiedContent<Self> { visibility(.invisible) }
 
   /// Shows the view while `condition` holds and removes it, taking no space, while it does not.
+  ///
+  /// With other visibility modifiers on the view, it is gone while any removes it, else hidden
+  /// while any hides it.
   public func visible(if condition: RemoteBool) -> RemoteModifiedContent<Self> {
     modifier(.visibleIf(condition))
   }

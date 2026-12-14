@@ -140,8 +140,11 @@ import Testing
   /// rule does: gone while any is gone, else invisible.
   @Test(arguments: [
     (RemoteVisibility.visible, true, NativeSwiftVisibility.invisible),
+    (.invisible, true, NativeSwiftVisibility.invisible),
     (.gone, true, NativeSwiftVisibility.gone),
     (.visible, false, NativeSwiftVisibility.gone),
+    (.invisible, false, NativeSwiftVisibility.gone),
+    (.gone, false, NativeSwiftVisibility.gone),
   ])
   func threeKindsOfVisibilityModifierCombine(
     shown: RemoteVisibility, conditionHolds: Bool, expected: Int
@@ -160,6 +163,24 @@ import Testing
     #expect(write(conditionHolds, to: condition.name, in: session))
 
     #expect(try visibilityOfTheOnlyView(in: session) == expected)
+  }
+
+  /// Stacked constant visibilities combine by the same rule into one constant, with no expression.
+  @Test(arguments: [
+    (RemoteVisibility.visible, NativeSwiftVisibility.invisible),
+    (.invisible, NativeSwiftVisibility.invisible),
+    (.gone, NativeSwiftVisibility.gone),
+  ])
+  func constantVisibilitiesCombineIntoAConstant(other: RemoteVisibility, expected: Int) throws {
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteZStack { RemoteColor.green.frame(width: 10, height: 10).hidden().visibility(other) }
+    }
+
+    let expressions = try operations(document).filter { operation in
+      if case .integerExpression = operation { true } else { false }
+    }
+    #expect(expressions.isEmpty)
+    #expect(try visibilityOfTheOnlyView(in: try open(document)) == expected)
   }
 
   /// A component has one visibility (AndroidX `ComponentVisibilityOperation.java:131-145` at

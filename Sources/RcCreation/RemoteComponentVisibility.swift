@@ -27,11 +27,11 @@ enum RemoteComponentVisibility {
 
     let gone = RemoteInt(Int(ComponentVisibility.gone))
     let rest = visibilities.dropFirst()
-    // Each value appears once in each fold, so the expression grows linearly with the count.
-    let allParticipate = rest.reduce(first != gone) { all, visibility in all && visibility != gone }
-    // Invisible is the larger shown value, so the largest wins while none is gone.
-    let largest = rest.reduce(first) { largest, visibility in RemoteInt.max(largest, visibility) }
-    return gone + allParticipate.int * (largest - gone)
+    let smallest = rest.reduce(first, RemoteInt.min)
+    let largest = rest.reduce(first, RemoteInt.max)
+    // Gone is the smallest value, so the smallest is gone exactly when one is; invisible is the
+    // largest shown value, so it wins while none is gone.
+    return gone + (smallest - gone).signum() * (largest - gone)
   }
 
   /// `visible` while `condition` holds, `gone` while it does not.
