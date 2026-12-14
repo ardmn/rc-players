@@ -277,10 +277,8 @@ import Testing
     #expect(box.widthValue == Self.lengthBelowTheMinimum)
   }
 
-  /// In a 100-pt `HStack(spacing: 0) { red 10; Spacer(minLength: 56); green 1;
-  /// Spacer(minLength: 0); blue 10 }` SwiftUI gives the spacers 56 and 23 pt and blue starts at
-  /// x=90. AndroidX View, raising one weighted child to its minimum without shrinking the others,
-  /// pushed blue to x=106.5; with no minimum written it places blue at x=90 too.
+  /// 100-pt `HStack(spacing: 0) { red 10; Spacer(minLength: 56); green 1; Spacer(minLength: 0);
+  /// blue 10 }`: SwiftUI starts blue at x=90, AndroidX View at 106.5 with the minimum, 90 without.
   @Test func twoSpacersInARowWriteNoMinimum() throws {
     let row = RemoteHStack {
       RemoteSpacer(minLength: Double(Self.explicitLength))
@@ -338,10 +336,8 @@ import Testing
     #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
   }
 
-  /// In a 20-pt `HStack(spacing: 0) { red 5; Spacer(minLength: 8).frame(height: 4)
-  /// .padding(.horizontal, 2); blue 5 }` SwiftUI makes the padded spacer 12 pt and starts blue at
-  /// x=17. AndroidX View compares a weighted child's minimum with its whole box, padding
-  /// included, so the minimum it needs is 12.
+  /// 20-pt `HStack(spacing: 0) { red 5; Spacer(minLength: 8).padding(.horizontal, 2); blue 5 }`:
+  /// SwiftUI starts blue at x=17; AndroidX View, measuring the padded box, needs a 12-pt minimum.
   @Test func aWeightedSpacerMinimumIncludesItsPaddingAlongTheRow() throws {
     let row = RemoteHStack {
       RemoteSpacer(minLength: Double(Self.swiftUISpacerMinLength))

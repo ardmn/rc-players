@@ -855,12 +855,9 @@ package final class RemoteWriter {
   /// A flexible spacer's minimum on each axis, in points, as SwiftUI's `Spacer(minLength:)`
   /// sizes it; `nil` writes none on that axis.
   ///
-  /// The minimum holds along the nearest stack (both axes outside one), except on an axis an
-  /// exact frame fixes. In a stack it is written only for the stack's sole flexible member:
-  /// AndroidX View raises a weighted child to its minimum without taking the excess from the
-  /// others (`RowLayout.java:404-411` at eea249910d72), so the stack would overflow where
-  /// SwiftUI fits it. AndroidX compares that minimum with the child's whole box, so it includes
-  /// the padding inside that box.
+  /// Only a stack's sole flexible member gets one: AndroidX View raises a weighted child to it
+  /// without shrinking the others, and compares it with the whole box, padding included
+  /// (`RowLayout.java:404-417` at eea249910d72).
   ///
   /// - Parameters:
   ///   - minLength: The spacer's least length, in points.
