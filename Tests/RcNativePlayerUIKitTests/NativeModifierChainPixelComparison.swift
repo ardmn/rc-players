@@ -64,6 +64,18 @@ enum ChainPixelComparison {
   /// the platform's frame; palette colours differ by 255 in some channel, so 48 cannot confuse two.
   static let channelTolerance = 48
 
+  /// A platform frame too narrow or too short to hold the golden from its row offset.
+  struct FrameCannotHoldTheGolden: Error, CustomStringConvertible {
+    let frame: (width: Int, height: Int)
+    let golden: (width: Int, height: Int)
+    let rowOffset: Int
+
+    var description: String {
+      "frame \(frame.width)×\(frame.height) cannot hold the golden's "
+        + "\(golden.width)×\(golden.height) from row \(rowOffset)"
+    }
+  }
+
   struct Mismatch: Equatable {
     let x: Int
     let y: Int
@@ -73,9 +85,16 @@ enum ChainPixelComparison {
 
   /// The flat golden pixels whose platform pixel, `rowOffset` rows down, differs beside another
   /// such pixel, and the compared count. A lone pixel is an antialiasing disagreement, not geometry.
-  static func mismatches(expected: RGBAImage, actual: RGBAImage, rowOffset: Int = 0)
+  /// `actual` must be as wide as `expected` and hold its rows from `rowOffset`.
+  static func mismatches(expected: RGBAImage, actual: RGBAImage, rowOffset: Int = 0) throws
     -> (mismatches: [Mismatch], compared: Int)
   {
+    guard actual.width == expected.width, actual.height >= expected.height + rowOffset else {
+      throw FrameCannotHoldTheGolden(
+        frame: (actual.width, actual.height), golden: (expected.width, expected.height),
+        rowOffset: rowOffset)
+    }
+
     let (differing, compared) = differingPixels(
       expected: expected, actual: actual, rowOffset: rowOffset)
     let positions = Set(differing.map { [$0.x, $0.y] })
@@ -99,9 +118,7 @@ enum ChainPixelComparison {
         compared += 1
         let wanted = expected.pixel(x: x, y: y)
         let actualY = y + rowOffset
-        let got =
-          x < actual.width && actualY < actual.height
-          ? actual.pixel(x: x, y: actualY) : [0, 0, 0, 0]
+        let got = actual.pixel(x: x, y: actualY)
         let differs = zip(wanted, got).contains { abs(Int($0) - Int($1)) > channelTolerance }
         if differs { mismatches.append(Mismatch(x: x, y: actualY, expected: wanted, actual: got)) }
       }

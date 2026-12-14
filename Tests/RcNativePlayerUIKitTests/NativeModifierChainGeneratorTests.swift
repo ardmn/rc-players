@@ -502,6 +502,7 @@ enum ChainCell: Sendable, Hashable, CustomTestStringConvertible {
   /// The side of the documents holding one image or text, room for its padded box.
   static let singleComponentDocumentSide = 80
   static let paddedCanvasMarkColor = ModifierChainDocument.Color.blue
+  static let paddedCanvasRectColor = ModifierChainDocument.Color.yellow
 
   var document: ChainDocument {
     switch self {
@@ -544,7 +545,7 @@ enum ChainCell: Sendable, Hashable, CustomTestStringConvertible {
       let canvas = ChainNode.canvas(
         componentID: ChainGenerator.firstID,
         modifiers: paddingFirst ? [padding] + size : size + [padding],
-        wrapsDrawing: wrapsDrawing, sizedRectColor: .yellow,
+        wrapsDrawing: wrapsDrawing, sizedRectColor: Self.paddedCanvasRectColor,
         markColor: Self.paddedCanvasMarkColor)
       let documentSide = Int(
         Self.paddedCanvasGeometry.width + 4 * Self.paddedCanvasGeometry.padding)
@@ -754,30 +755,62 @@ struct ChainGoldenManifest: Decodable {
   @Test func theComparatorPassesAGoldenAgainstItself() throws {
     let golden = try ChainGoldenManifest.golden(ChainCell.seed(0).name)
 
-    let result = ChainPixelComparison.mismatches(expected: golden, actual: golden)
+    let result = try ChainPixelComparison.mismatches(expected: golden, actual: golden)
 
     #expect(result.mismatches.isEmpty)
     #expect(result.compared > golden.width * golden.height / 2)
   }
 
-  /// The padded canvas golden with its 10×10 mark moved right by `shift`: every flat pixel the
-  /// move uncovers or covers is reported.
+  /// The padded canvas golden with its 10×10 mark moved right by `shift`: the flat pixels the
+  /// move uncovers and the ones it covers are both reported.
   @Test func theComparatorFailsAShiftedBlock() throws {
     let golden = try ChainGoldenManifest.golden(
       ChainCell.paddedCanvas(paddingFirst: false, wrapsDrawing: false).name)
     let markColor = ChainCell.paddedCanvasMarkColor.rgba
+    let underMark = ChainCell.paddedCanvasRectColor.rgba
     let shift = 3
-    var shifted = golden
-    for y in 0..<golden.height {
-      for x in 0..<golden.width where golden.pixel(x: x, y: y) == markColor {
-        shifted.setPixel(x: x + shift, y: y, markColor)
-      }
+    let markPixels = (0..<golden.height).flatMap { y in
+      (0..<golden.width).filter { golden.pixel(x: $0, y: y) == markColor }.map { (x: $0, y: y) }
     }
+    var shifted = golden
+    for pixel in markPixels { shifted.setPixel(x: pixel.x, y: pixel.y, underMark) }
+    for pixel in markPixels { shifted.setPixel(x: pixel.x + shift, y: pixel.y, markColor) }
 
-    let result = ChainPixelComparison.mismatches(expected: golden, actual: shifted)
+    let mismatches = try ChainPixelComparison.mismatches(expected: golden, actual: shifted)
+      .mismatches
 
-    #expect(!result.mismatches.isEmpty)
-    #expect(result.mismatches.allSatisfy { $0.actual == markColor })
+    #expect(mismatches.contains { $0.expected == underMark && $0.actual == markColor })
+    #expect(mismatches.contains { $0.expected == markColor && $0.actual == underMark })
+    #expect(mismatches.allSatisfy { [$0.expected, $0.actual].contains(markColor) })
+  }
+
+  /// A frame holding the golden from `rowOffset` rows down matches it at that offset only.
+  @Test func theComparatorReadsTheFrameFromTheRowOffset() throws {
+    let golden = try ChainGoldenManifest.golden(
+      ChainCell.paddedCanvas(paddingFirst: false, wrapsDrawing: false).name)
+    let rowOffset = 7
+    let rowsAbove = [UInt8](repeating: 0, count: golden.width * 4 * rowOffset)
+    let frame = RGBAImage(
+      width: golden.width, height: golden.height + rowOffset, bytes: rowsAbove + golden.bytes)
+
+    let atTheOffset = try ChainPixelComparison.mismatches(
+      expected: golden, actual: frame, rowOffset: rowOffset)
+    let fromTheTop = try ChainPixelComparison.mismatches(expected: golden, actual: frame)
+
+    #expect(atTheOffset.mismatches.isEmpty)
+    #expect(!fromTheTop.mismatches.isEmpty)
+  }
+
+  /// A frame too small for the golden is an error, not a row of transparent pixels.
+  @Test func theComparatorRefusesAFrameSmallerThanTheGolden() throws {
+    let golden = try ChainGoldenManifest.golden(ChainCell.seed(0).name)
+    let shorter = RGBAImage(
+      width: golden.width, height: golden.height - 1,
+      bytes: Array(golden.bytes.dropLast(golden.width * 4)))
+
+    #expect(throws: ChainPixelComparison.FrameCannotHoldTheGolden.self) {
+      try ChainPixelComparison.mismatches(expected: golden, actual: shorter)
+    }
   }
 
   /// One differing pixel inside a flat area is the antialiasing disagreement the comparator
@@ -794,9 +827,11 @@ struct ChainGoldenManifest: Decodable {
     var twoPixels = onePixel
     twoPixels.setPixel(x: x + 1, y: y, Array(changed))
 
-    #expect(ChainPixelComparison.mismatches(expected: golden, actual: onePixel).mismatches.isEmpty)
     #expect(
-      ChainPixelComparison.mismatches(expected: golden, actual: twoPixels).mismatches.count == 2)
+      try ChainPixelComparison.mismatches(expected: golden, actual: onePixel).mismatches.isEmpty)
+    #expect(
+      try ChainPixelComparison.mismatches(expected: golden, actual: twoPixels).mismatches.count
+        == 2)
   }
 
   /// Compares `cell` with its golden; a cell with `knownIssues` must still differ, and only in
@@ -830,7 +865,7 @@ struct ChainGoldenManifest: Decodable {
     let frame = try Self.frame(document, rightToLeft: rightToLeft)
     let actual = try RGBAImage(frame)
 
-    let result = ChainPixelComparison.mismatches(
+    let result = try ChainPixelComparison.mismatches(
       expected: golden, actual: actual, rowOffset: entry.rowOffset)
 
     if !result.mismatches.isEmpty {
