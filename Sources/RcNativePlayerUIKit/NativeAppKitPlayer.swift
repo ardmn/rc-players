@@ -2204,7 +2204,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       refinement.passInstalled(measured: measured)
       installValidated(refined, report: report)
     } catch {
-      refinement.passRefused(measured: measured)
+      refinement.passRefused()
       onError("Native geometry refinement failed: \(error.localizedDescription)")
     }
   }

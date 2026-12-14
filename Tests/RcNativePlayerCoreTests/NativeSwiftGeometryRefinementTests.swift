@@ -45,22 +45,28 @@ import Testing
     #expect(!needsPass)
   }
 
-  /// Geometry that comes back to its first measurements after three passes goes idle there, as
-  /// it does after two.
-  @Test func geometryThatRepeatsEveryThreePassesGoesIdleAtTheRepeat() {
-    let period = 3
+  /// Periods of geometry that repeats without settling.
+  static let cyclePeriods = Array(1...8)
+
+  /// Geometry that repeats with any period goes idle within three times its period, the bound of
+  /// Brent's cycle detection (R. P. Brent, "An improved Monte Carlo factorization algorithm", BIT 20,
+  /// 1980), without remembering every measurement.
+  @Test(arguments: cyclePeriods)
+  func geometryThatRepeatsGoesIdleWithinThreeTimesItsPeriod(period: Int) {
     let step: Float = 10
-    let cycleWidths = (1...period).map { Float($0) * step }
+    let bound = 3 * period
     var refinement = NativeSwiftGeometryRefinement()
     refinement.frameInstalled(usesApplied: false)
-    for width in cycleWidths {
-      _ = refinement.needsPass(measured: box(width: width))
-      refinement.passInstalled(measured: box(width: width))
+    var passes = 0
+
+    while passes <= bound {
+      let measured = box(width: Float(passes % period + 1) * step)
+      guard refinement.needsPass(measured: measured) else { break }
+      refinement.passInstalled(measured: measured)
+      passes += 1
     }
 
-    let needsPass = refinement.needsPass(measured: box(width: cycleWidths[0]))
-
-    #expect(!needsPass)
+    #expect(passes < bound)
   }
 
   /// Growth with no limit refines on every pass: no measurement repeats.
@@ -78,21 +84,6 @@ import Testing
     }
 
     #expect(refinedPasses == passes)
-  }
-
-  /// The measurements kept to find a cycle stay within their limit however long growth goes on.
-  @Test func theCycleMemoryStaysWithinItsLimitUnderGrowthThatNeverSettles() {
-    let limit = NativeSwiftGeometryRefinement.rememberedMeasurementsLimit
-    let passesPastTheLimit = limit * 3
-    var refinement = NativeSwiftGeometryRefinement()
-
-    for pass in 0..<passesPastTheLimit {
-      let measured = box(width: Float(pass))
-      if refinement.needsPass(measured: measured) { refinement.passInstalled(measured: measured) }
-    }
-
-    #expect(refinement.appliedSinceNewFrame.count == limit)
-    #expect(refinement.appliedSinceNewFrame.last == box(width: Float(passesPastTheLimit - 1)))
   }
 
   /// A frame installed while a pass is owed (a click) refines from scratch, even toward
@@ -130,7 +121,7 @@ import Testing
     var refinement = NativeSwiftGeometryRefinement()
     refinement.passInstalled(measured: box(width: 100))
     _ = refinement.needsPass(measured: box(width: 300))
-    refinement.passRefused(measured: box(width: 300))
+    refinement.passRefused()
 
     let retriedForTheSameFrame = refinement.needsPass(measured: box(width: 300))
     refinement.frameInstalled(usesApplied: true)
