@@ -16,8 +16,8 @@
     /// The longest a test waits for those refreshes before it fails.
     private static let refreshDeadline: TimeInterval = 10
 
-    /// A box sized from a text's measured width has that width in the first displayed frame, as on
-    /// main, and its pixels equal those of the frame after more refreshes.
+    /// A box sized from a text's measured width has that width in the first displayed frame, since
+    /// a first layout always runs one pass, and its pixels equal those of later frames.
     @available(macOS 14.0, *)
     @Test func aBoxSizedFromATextsMeasuredWidthIsSettledInTheFirstDisplayedFrame() throws {
       let host = try RealDisplayHost(data: TextSizedBoxDocument.data())
