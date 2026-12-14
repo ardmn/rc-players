@@ -169,6 +169,48 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// The viewport a replay resizes its capture to: wider than the document.
+    private static let resizedViewport = CGSize(
+      width: BoundGeometryDocument.documentSize.width + 40,
+      height: BoundGeometryDocument.documentSize.height)
+
+    /// Two clicks below the box, which nothing handles, at two viewports: the first lays the
+    /// capture out at the document's size, the second resizes it.
+    private static var replayAtTwoViewports: [[String: Any]] {
+      let size = BoundGeometryDocument.documentSize
+      let belowTheBox = BoundGeometryDocument.boxHeight * 2
+      return [
+        ["kind": "click", "y": belowTheBox, "at": 0.25, "width": size.width, "height": size.height],
+        [
+          "kind": "click", "y": belowTheBox, "at": 0.5, "width": resizedViewport.width,
+          "height": resizedViewport.height,
+        ],
+      ]
+    }
+    /// The frames that capture renders: its first layout, each step's frame, the second step's
+    /// resize, and the final frame.
+    private static let framesOfTheReplayAtTwoViewports = 5
+
+    /// Each frame a replay renders is a frame of its own: a new frame or a resize charges its
+    /// passes against the frame-work limit afresh, so a later step refines as the first did.
+    @Test func eachFrameOfAReplayedCaptureSpendsItsOwnFrameWork() throws {
+      let geometry = BoundGeometryDocument.Geometry.growthWithoutLimit
+      let limits = try BoundGeometryDocument.limits(
+        payingFor: Self.passesTheFrameWorkPays, passesOf: geometry)
+      let steps = try JSONDecoder().decode(
+        [NativeMacInputStep].self,
+        from: JSONSerialization.data(withJSONObject: Self.replayAtTwoViewports))
+
+      let frame = try NativeAppKitWindowController.renderFrame(
+        data: BoundGeometryDocument.data(geometry), timeSeconds: 1, viewport: Self.resizedViewport,
+        executionLimits: limits, steps: steps)
+
+      let box = try #require(frame.tree.first { $0["id"] as? Int == BoundGeometryDocument.boxID })
+      let width = try #require(box["width"] as? Double)
+      let paidPasses = Self.passesTheFrameWorkPays * Self.framesOfTheReplayAtTwoViewports
+      #expect(width == geometry.width(afterPasses: paidPasses))
+    }
+
     /// Geometry that settles within the passes the frame-work limit pays for still settles.
     @Test func aCaptureOfGeometryThatSettlesWithinTheFrameWorkLimitSettles() throws {
       let settlingPasses = 5

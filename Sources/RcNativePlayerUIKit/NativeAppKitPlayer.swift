@@ -587,8 +587,9 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   /// The tree is what the conformance corpus's `tree` probe reads: the laid-out geometry of every
   /// component, in the vocabulary the golds use. It comes from the same view the pixels do, so the
   /// two channels cannot disagree about what was rendered. Bound geometry is refined until it
-  /// settles or repeats or the budget refuses a pass, all passes within the frame-work limit and
-  /// with no time limit, so every machine captures the same frame.
+  /// settles or repeats or the budget refuses a pass, each frame's passes (every replay step, resize
+  /// and the final frame) within the frame-work limit and with no time limit, so every machine
+  /// captures the same frame.
   static func renderFrame(
     data: Data,
     timeSeconds: TimeInterval = 0,
@@ -1773,8 +1774,6 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     return nodes.sorted { ($0["id"] as? Int ?? 0) < ($1["id"] as? Int ?? 0) }
   }
   private let frameDriver: NativeMacFrameDriver
-  /// The frame work a capture's refinement passes spent: a capture is one frame.
-  private var refinementWorkSpent = 0
   /// Active animation time, shared with the UIKit host so both clocks accumulate identically.
   private var timeline = NativeAnimationTimeline()
 
@@ -2208,8 +2207,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
         timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
         measuredComponents: measured)
       let report = try validateFrame(refined, events: [])
-      try chargeRefinementPass(work: report.budget.work)
-      refinement.passInstalled(measured: measured)
+      try checkRefinementFrameWork(work: report.budget.work)
+      refinement.passInstalled(measured: measured, work: report.budget.work)
       installValidated(refined, report: report)
       return true
     } catch {
@@ -2219,17 +2218,16 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     }
   }
 
-  /// Charges a capture's pass to the capture's frame work, refusing a pass that takes it past
-  /// the limit. A shown player's passes are frames of their own.
-  private func chargeRefinementPass(work: Int) throws {
+  /// Refuses a capture's pass that takes the frame's refinement work past the limit: each frame a
+  /// capture renders is one frame. A shown player's passes are frames of their own.
+  private func checkRefinementFrameWork(work: Int) throws {
     guard frameDriver.displayFrames.refinementSharesFrameWork else { return }
 
-    let spent = refinementWorkSpent + work
+    let spent = refinement.frameWorkSpent + work
     guard spent <= executionLimits.maximumFrameWork else {
       throw RemoteComposeNativeLimitError.frameWorkExceeded(
         actual: spent, maximum: executionLimits.maximumFrameWork)
     }
-    refinementWorkSpent = spent
   }
 
   /// StateLayout branch changes are native AppKit cross-fades. The timing curve is provided by Core

@@ -19,6 +19,8 @@ public struct NativeSwiftGeometryRefinement: Sendable {
   private var passesSinceCycleCandidate = 0
   /// Whether the host refused a pass for the installed frame, so it is reported once.
   private var passWasRefused = false
+  /// The frame work of the passes installed since the frame was installed or the host resized.
+  public private(set) var frameWorkSpent = 0
 
   public init() {}
 
@@ -36,6 +38,7 @@ public struct NativeSwiftGeometryRefinement: Sendable {
     passesSinceCycleCandidate = 0
     passWasRefused = false
     passIsOwed = false
+    frameWorkSpent = 0
   }
 
   /// Starts a layout that `measured` the bound components: the owed pass is taken by it. Returns
@@ -46,8 +49,9 @@ public struct NativeSwiftGeometryRefinement: Sendable {
     return !settled && measured != cycleCandidate && !passWasRefused
   }
 
-  /// The host installed the pass resolved with `measured`; the next one is owed.
-  public mutating func passInstalled(measured: Measurements) {
+  /// The host installed the pass resolved with `measured`, which cost `work`; the next one is owed.
+  public mutating func passInstalled(measured: Measurements, work: Int) {
+    frameWorkSpent += work
     passesSinceCycleCandidate += 1
     if passesSinceCycleCandidate == cycleSearchLength {
       cycleCandidate = measured
