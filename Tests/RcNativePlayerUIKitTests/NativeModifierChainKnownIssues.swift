@@ -12,10 +12,8 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   case negativeContentBox
   /// The UIKit host paints no `border` modifier.
   case borderNotPainted
-  /// The native hosts fold the modifier chain (the last padding wins, one background, border and
-  /// clip per box, leaves and canvases ignore their padding) where AndroidX applies each modifier
-  /// in order (ComponentModifiers.java:148-191 at eea249910d72). The pull requests that apply the
-  /// chain in order each remove the cells they fix, and the last one deletes this case.
+  /// The native hosts fold the modifier chain; AndroidX applies each modifier in order
+  /// (ComponentModifiers.java:148-191 at eea249910d72). Each fix removes the cells it fixes.
   case notYetInChainOrder
 
   var description: String {
