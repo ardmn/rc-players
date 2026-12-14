@@ -206,7 +206,8 @@ enum RemoteModifierElement: Sendable {
   }
 
   case frame(width: Length?, height: Length?)
-  /// The least a parent may offer on each axis, in points; `nil` leaves that axis open.
+  /// The least length the view takes on each axis, in points, even when offered less; `nil`
+  /// leaves that axis free.
   case minimumSize(width: Double?, height: Double?)
   case padding(RemoteEdgeInsets)
   case background(RemoteColor, RemoteShape)
