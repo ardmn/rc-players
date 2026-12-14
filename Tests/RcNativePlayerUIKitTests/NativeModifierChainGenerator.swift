@@ -284,6 +284,7 @@ struct ChainGenerator {
   static let asymmetricClipChance = 50
   /// Component ids are multiples of 3 from `firstID`; a content wrapper adds `contentIDOffset`
   /// (1 mod 3) and a canvas's drawing wrapper 1 more (2 mod 3), so no wrapper takes a component id.
+  /// The root's wrapper, 102, is 0 mod 3 but above the 9 ids (3...27) a document can draw.
   static let firstID = 3
   static let idStep = 3
 
