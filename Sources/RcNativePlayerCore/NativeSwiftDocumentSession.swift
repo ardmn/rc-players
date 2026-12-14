@@ -576,8 +576,7 @@ extension NativeSwiftDocumentSession {
   /// the document's text. A write copies only the written texts (`NativeSwiftTextTable`).
   func restoreTextsWrittenSinceFrameStart() {
     for writtenTextID in liveState.walk.textIDsWrittenSinceFrameStart {
-      liveState.walk.tables.texts[writtenTextID] =
-        liveState.walk.textOverrides[writtenTextID] ?? document.texts[writtenTextID]
+      liveState.walk.tables.texts[writtenTextID] = liveState.walk.frameStartText(at: writtenTextID)
     }
     liveState.walk.textIDsWrittenSinceFrameStart.removeAll(keepingCapacity: true)
   }

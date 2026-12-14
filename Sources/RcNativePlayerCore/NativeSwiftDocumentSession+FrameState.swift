@@ -302,9 +302,16 @@ extension NativeSwiftDocumentSession {
       var records: [Bool] = []
       state.forEachRecord { records.append($0.contains(valueID)) }
       return Slice(
-        values: ValuesAtID(valueID, in: tables), textOverride: textOverrides[valueID],
-        longOverride: longOverrides[valueID], floatArrayOverride: floatArrayOverrides[valueID],
-        records: records)
+        values: ValuesAtID(valueID, in: tables), frameStartText: frameStartText(at: valueID),
+        textOverride: textOverrides[valueID], longOverride: longOverrides[valueID],
+        floatArrayOverride: floatArrayOverrides[valueID], records: records)
+    }
+
+    /// The text `beginFrame` leaves at `textID`, which every walk starts from.
+    func frameStartText(at textID: Int) -> String? {
+      guard textIDsWrittenSinceFrameStart.contains(textID) else { return tables.texts[textID] }
+
+      return textOverrides[textID] ?? tables.texts.documentText(at: textID)
     }
 
     /// Puts `slice` back at `valueID`, unset where it was unset.
@@ -336,15 +343,19 @@ extension NativeSwiftDocumentSession {
 
     /// What a walk state holds at one id: its values, overrides and membership of each record.
     struct Slice {
+      /// What the tables hold at the id, as the last walk or write left them.
       let values: ValuesAtID
+      /// The text a walk starts from at the id, which `values.text` need not be.
+      let frameStartText: String?
       let textOverride: String?
       let longOverride: Int64?
       let floatArrayOverride: [Float]?
       /// Whether the id is in each id set `forEachRecord` visits, in its order.
       let records: [Bool]
 
-      /// Whether a frame reads the same from both: every field but the first record,
-      /// `textIDsWrittenSinceFrameStart`, which only says what `beginFrame` restores.
+      /// Whether a frame reads the same from both: every field, with the text a walk starts from
+      /// in place of `values.text`, but the first record, `textIDsWrittenSinceFrameStart`, which
+      /// only says what `beginFrame` restores.
       func readsAsTheSame(as other: Self) -> Bool {
         typealias Same = NativeSwiftKotlinEquality
         let sameFloatArray =
@@ -353,7 +364,9 @@ extension NativeSwiftDocumentSession {
           case (.none, .none): true
           default: false
           }
-        return values == other.values && Same.sameCodeUnits(textOverride, other.textOverride)
+        return values.replacingText(with: frameStartText)
+          == other.values.replacingText(with: other.frameStartText)
+          && Same.sameCodeUnits(textOverride, other.textOverride)
           && longOverride == other.longOverride && sameFloatArray
           && records.dropFirst() == other.records.dropFirst()
       }
@@ -425,6 +438,11 @@ extension NativeSwiftDocumentSession {
     let text: String?
     let matrix: [Float]?
 
+    private init(float: Float?, integer: Int?, color: UInt32?, text: String?, matrix: [Float]?) {
+      (self.float, self.integer, self.color, self.text, self.matrix) =
+        (float, integer, color, text, matrix)
+    }
+
     init(_ valueID: Int, in tables: ValueTables) {
       float = tables.floats[valueID]
       integer = tables.integers[valueID]
@@ -432,6 +450,11 @@ extension NativeSwiftDocumentSession {
       text = tables.texts[valueID]
       // Most documents have no matrix: skip hashing the id for an empty table.
       matrix = tables.matrices.isEmpty ? nil : tables.matrices[valueID]
+    }
+
+    /// These values with `text` in place of the one read from the tables.
+    func replacingText(with text: String?) -> Self {
+      Self(float: float, integer: integer, color: color, text: text, matrix: matrix)
     }
 
     /// Puts these values back at `valueID`, unset where they were unset. Writes only a table whose
@@ -500,6 +523,11 @@ struct NativeSwiftTextTable: Sendable {
         written.updateValue(newValue, forKey: textID)
       }
     }
+  }
+
+  /// The document's text at `textID`, whatever a write left there since.
+  func documentText(at textID: Int) -> String? {
+    constants[textID]
   }
 
   /// Every text, as one dictionary. O(constants + written)

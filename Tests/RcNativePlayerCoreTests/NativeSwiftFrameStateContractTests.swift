@@ -143,10 +143,9 @@ import Testing
       Self.fieldNames(of: walk, ofType: [Int: String].self)
       + Self.fieldNames(of: walk, ofType: [Int: Int64].self)
       + Self.fieldNames(of: walk, ofType: [Int: [Float]].self)
-    let sliceOverrides =
-      Self.fieldNames(of: slice, ofType: String?.self)
+    let sliceOverrides = (Self.fieldNames(of: slice, ofType: String?.self)
       + Self.fieldNames(of: slice, ofType: Int64?.self)
-      + Self.fieldNames(of: slice, ofType: [Float]?.self)
+      + Self.fieldNames(of: slice, ofType: [Float]?.self)).filter { $0.hasSuffix("Override") }
 
     #expect(slice.records.count == idSets.count, "\(idSets)")
     #expect(sliceOverrides.count == overrides.count, "\(overrides) vs \(sliceOverrides)")
@@ -169,17 +168,25 @@ import Testing
     movedRecords[1].toggle()
     let differingIn: [String: Slice] = [
       "values": walkWithAValue.slice(at: Self.undeclaredValueID),
+      "frameStartText": Slice(
+        values: slice.values, frameStartText: anyText, textOverride: slice.textOverride,
+        longOverride: slice.longOverride, floatArrayOverride: slice.floatArrayOverride,
+        records: slice.records),
       "textOverride": Slice(
-        values: slice.values, textOverride: anyText, longOverride: slice.longOverride,
-        floatArrayOverride: slice.floatArrayOverride, records: slice.records),
+        values: slice.values, frameStartText: slice.frameStartText, textOverride: anyText,
+        longOverride: slice.longOverride, floatArrayOverride: slice.floatArrayOverride,
+        records: slice.records),
       "longOverride": Slice(
-        values: slice.values, textOverride: slice.textOverride, longOverride: anyLong,
+        values: slice.values, frameStartText: slice.frameStartText,
+        textOverride: slice.textOverride, longOverride: anyLong,
         floatArrayOverride: slice.floatArrayOverride, records: slice.records),
       "floatArrayOverride": Slice(
-        values: slice.values, textOverride: slice.textOverride, longOverride: slice.longOverride,
+        values: slice.values, frameStartText: slice.frameStartText,
+        textOverride: slice.textOverride, longOverride: slice.longOverride,
         floatArrayOverride: anyFloats, records: slice.records),
       "records": Slice(
-        values: slice.values, textOverride: slice.textOverride, longOverride: slice.longOverride,
+        values: slice.values, frameStartText: slice.frameStartText,
+        textOverride: slice.textOverride, longOverride: slice.longOverride,
         floatArrayOverride: slice.floatArrayOverride, records: movedRecords),
     ]
 
