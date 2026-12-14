@@ -94,5 +94,58 @@
       }
       return nil
     }
+
+    /// Layouts a test runs after its geometry could have stopped refining.
+    private static let layoutsToStop = 12
+
+    /// A coordinate magnitude limit the never-settling box reaches within a few layouts.
+    private static let magnitudeLimit: Double = 300
+
+    /// A pass the policy refuses is not installed: the last good frame stays, and later layouts
+    /// of the same frame do not try the pass again, so the error is reported once.
+    @Test func aRefusedPassKeepsTheLastGoodFrameAndIsNotRetried() throws {
+      let host = try LaidOutPlayer(
+        BoundGeometryDocument.data(.growthWithoutLimit),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumCoordinateMagnitude: Self.magnitudeLimit))
+      let layoutsPastTheLimit =
+        Int(Self.magnitudeLimit / Double(BoundGeometryDocument.step)) + Self.layoutsToStop
+
+      let widths = try host.boxWidths(afterLayouts: layoutsPastTheLimit)
+
+      #expect(host.errors.count == 1)
+      #expect(
+        host.errors.first?.contains("the magnitude limit is \(Self.magnitudeLimit)") == true)
+      let lastGoodWidth = try #require(widths.last)
+      #expect(lastGoodWidth <= CGFloat(Self.magnitudeLimit))
+      #expect(widths.suffix(Self.layoutsToStop).allSatisfy { $0 == lastGoodWidth })
+    }
+  }
+
+  /// A player laid out by hand, without a window.
+  @MainActor final class LaidOutPlayer {
+    let player: NSView
+    private let log = ErrorLog()
+    /// The errors the player reported, in order.
+    var errors: [String] { log.errors }
+
+    init(_ data: Data, executionLimits: RemoteComposeNativeExecutionLimits = .init()) throws {
+      let log = log
+      player = try NativeAppKitWindowController.makeView(
+        data: data, executionLimits: executionLimits, onError: { log.errors.append($0) })
+    }
+
+    func boxWidth() throws -> CGFloat {
+      try #require(player.componentView(withID: BoundGeometryDocument.boxID)).frame.width
+    }
+
+    /// The box's width after each of `count` layouts.
+    func boxWidths(afterLayouts count: Int) throws -> [CGFloat] {
+      try (0..<count).map { _ in
+        player.needsLayout = true
+        player.layoutSubtreeIfNeeded()
+        return try boxWidth()
+      }
+    }
   }
 #endif
