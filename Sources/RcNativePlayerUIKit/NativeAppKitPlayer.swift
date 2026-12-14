@@ -1639,7 +1639,9 @@ private struct MacInsets: Equatable {
   static let zero = MacInsets(top: 0, left: 0, bottom: 0, right: 0)
 }
 
-private final class NativeMacDocumentView: NSView, NativeMacInputOwner, NativeMacFrameDriverOwner {
+private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
+  NativeMacFrameDriverOwner
+{
   private(set) var inputConfiguration: NativeSwiftInputConfiguration
   func returnInput(_ value: String, componentID: Int) -> Bool {
     guard inputConfiguration.editable,
@@ -1988,7 +1990,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner, NativeMa
   /// Installs a frame that is not a refinement pass (load, tick, input): its refinement starts over
   /// and its wake counts from now. A refinement pass re-resolves the same instant, so it keeps the
   /// countdown, or a never-settling layout would postpone the wake forever.
-  private func installNewFrame(_ next: NativeSwiftDocumentSnapshot, report: NativeMacPolicyReport) {
+  private func installNewFrame(
+    _ next: NativeSwiftDocumentSnapshot, report: NativeMacPolicyReport
+  ) {
     refinement.frameInstalled(usesApplied: !refinement.applied.isEmpty)
     // A discrete wall-clock field needs a frame each second, or its clock freezes.
     frameDriver.armWake(after: next.hostWakeAfter)
