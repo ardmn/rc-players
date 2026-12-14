@@ -154,13 +154,18 @@
         .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
         .int(NativeTestWire.reference(widthID))
         .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
-      // An opaque background, so a capture's pixels show the box's width.
-      wire.u8(Op.modifierBackground).int(0).int(0).int(0).int(0)
-      for channel in boxColor { wire.float(channel) }
-      wire.int(0)
+      paintBox(on: wire)
       // Closes the box, the row's content, the row and the root.
       wire.end(4)
       return wire.data
+    }
+
+    /// An opaque `boxColor` background for the box being written, so a capture's pixels show the
+    /// box's width.
+    static func paintBox(on wire: NativeTestWire) {
+      wire.u8(NativeSwiftWireOpcode.modifierBackground).int(0).int(0).int(0).int(0)
+      for channel in boxColor { wire.float(channel) }
+      wire.int(0)
     }
 
     /// The RPN word of the float operator `operation`.
@@ -193,7 +198,7 @@
     }
   }
 
-  /// A text and, below it, a box whose width the document reads from the text's measured width.
+  /// A text and, below it, a painted box whose width the document reads from the text's measured width.
   enum TextSizedBoxDocument {
     static let textID = 20
     /// The box `RefinementHost` and `RealDisplayHost` callers watch, as in `BoundGeometryDocument`.
@@ -221,7 +226,9 @@
       wire.u8(Op.layoutBox).int(boxID).int(NativeTestWire.noAnimationID).int(1).int(1)
         .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
         .int(NativeTestWire.reference(measuredTextWidthID))
-        .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(BoundGeometryDocument.boxHeight)
+        .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact)
+        .float(BoundGeometryDocument.boxHeight)
+      BoundGeometryDocument.paintBox(on: wire)
       // Closes the box, the column's content, the column and the root.
       wire.end(4)
       return wire.data

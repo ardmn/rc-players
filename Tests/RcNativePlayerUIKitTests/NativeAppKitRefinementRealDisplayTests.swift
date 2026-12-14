@@ -28,6 +28,10 @@
         && CGDisplayIsAsleep(CGMainDisplayID()) == 0 && !screenIsLocked
     }
 
+    /// How far the painted box may differ from its laid-out width: one partly covered pixel at
+    /// each edge, at 1x.
+    private static let boxEdgeTolerance: CGFloat = 2
+
     /// A box sized from a text's measured width settles to that width within the first displayed
     /// frames and then stays, under any load. Whether the first frame is already settled depends
     /// on the frame deadline, so the injected-display tests pin it.
@@ -47,7 +51,9 @@
       #expect(textWidth > 0)
       #expect(settledWidth == textWidth)
       #expect(try host.width(ofComponent: TextSizedBoxDocument.boxID) == settledWidth)
-      #expect(try host.pixels() == settledPixels)
+      let paintedWidth = try host.paintedBoxWidth(in: settledPixels)
+      #expect(abs(paintedWidth - settledWidth) <= Self.boxEdgeTolerance)
+      #expect(try host.pixels().tiffRepresentation == settledPixels.tiffRepresentation)
       #expect(host.errors.isEmpty)
       #expect(NSApplication.shared.isActive == host.appWasActive)
     }
@@ -261,10 +267,33 @@
     }
 
     /// The player's pixels as drawn now.
-    func pixels() throws -> Data {
+    func pixels() throws -> NSBitmapImageRep {
       let bitmap = try #require(player.bitmapImageRepForCachingDisplay(in: player.bounds))
       player.cacheDisplay(in: player.bounds, to: bitmap)
-      return try #require(bitmap.tiffRepresentation)
+      return bitmap
+    }
+
+    /// The red a test document paints its box with, at least this much of the channel.
+    private static let boxRedThreshold: CGFloat = 0.75
+    /// The most of green and blue a pixel of the red box holds.
+    private static let boxOtherChannelLimit: CGFloat = 0.37
+
+    /// The widest run of the box's red in any row of `bitmap`, in points of the player.
+    func paintedBoxWidth(in bitmap: NSBitmapImageRep) throws -> CGFloat {
+      var widestRun = 0
+      for y in 0..<bitmap.pixelsHigh {
+        var run = 0
+        for x in 0..<bitmap.pixelsWide {
+          let color = try #require(bitmap.colorAt(x: x, y: y))
+          let isBoxRed =
+            color.redComponent >= Self.boxRedThreshold
+            && max(color.greenComponent, color.blueComponent) <= Self.boxOtherChannelLimit
+          run = isBoxRed ? run + 1 : 0
+          widestRun = max(widestRun, run)
+        }
+      }
+      let pixelsPerPoint = CGFloat(bitmap.pixelsWide) / player.bounds.width
+      return CGFloat(widestRun) / pixelsPerPoint
     }
   }
 #endif
