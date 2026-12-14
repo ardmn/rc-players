@@ -18,7 +18,7 @@
       wire.u8(Op.layoutTextInput).int(containerID).int(noAnimation)
         .int(NativeTestDocuments.labelDocumentLabelStringID).u16(1)
         .u8(NativeSwiftTextInputAttribute.inputFlags.rawValue)
-        .int(NativeSwiftTextInputAttribute.Flag.singleLine)
+        .int(NativeSwiftTextInputAttribute.Flag.singleLine.rawValue)
     }
 
     private static func topStartBox(_ wire: NativeTestWire) {

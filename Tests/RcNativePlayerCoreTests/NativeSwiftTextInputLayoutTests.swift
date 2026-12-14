@@ -13,20 +13,13 @@ import Testing
   /// An animation id no `AnimationSpec` declares, distinct from every other id in the document.
   private static let inputAnimationID = 30
   private static let initialText = "initial"
-  private static let singleLine: (Attribute, Int) = (.inputFlags, Attribute.Flag.singleLine)
+  private static let singleLine: (Attribute, Int) = (
+    .inputFlags, Attribute.Flag.singleLine.rawValue
+  )
 
-  /// AndroidX's value ranges for each attribute (`KEYBOARD_*` 0-9, `IME_ACTION_*` 0-7, `FLAG_*`
-  /// bits 1 << 0, single line, to 1 << 5, `FILTER_*` 0-4, `CONTENT_TYPE_*` 0-14), TextInputLayout.java#73-139.
-  enum AndroidXValues {
-    static let keyboards = 0...9
-    static let imeActions = 0...7
-    static let flagBits = (0...5).map { 1 << $0 }
-    static let filters = 0...4
-    static let contentTypes = 0...14
-    /// A `maxLength` that limits the text, and a `hintId` that names a text.
-    static let someLength = 8
-    static let someHintID = 21
-  }
+  /// A `maxLength` that limits the text, and a `hintId` that names a text.
+  private static let someLength = 8
+  private static let someHintID = 21
 
   /// A document whose root holds one `TextInputLayout` with `attributes`, around a CoreText
   /// reading the input's text, which holds `text` when given.
@@ -72,8 +65,14 @@ import Testing
   /// The attribute sets a plain single-line field takes: AndroidX `RcScope` defaults (text
   /// keyboard, default IME action), the wire defaults, and every other attribute at its default.
   static let attributesAPlainInputTakes: [[(Attribute, Int)]] = [
-    [(.keyboardType, Attribute.Keyboard.text), (.imeAction, Attribute.IMEAction.default), singleLine],
-    [(.keyboardType, Attribute.Keyboard.unspecified), (.imeAction, Attribute.IMEAction.none), singleLine],
+    [
+      (.keyboardType, Attribute.Keyboard.text.rawValue),
+      (.imeAction, Attribute.IMEAction.default.rawValue), singleLine,
+    ],
+    [
+      (.keyboardType, Attribute.Keyboard.unspecified.rawValue),
+      (.imeAction, Attribute.IMEAction.none.rawValue), singleLine,
+    ],
     [singleLine, (.maxLength, 0), (.filter, 0), (.hintID, 0), (.contentType, 0)],
   ]
 
@@ -88,16 +87,20 @@ import Testing
   /// comes on top of the single-line flag and any other attribute beside it, so only the value
   /// under test keeps the input from being plain. No flag at all is a multi-line input.
   static let attributesAPlainInputCannotTake: [[(Attribute, Int)]] =
-    AndroidXValues.keyboards.filter { $0 > Attribute.Keyboard.text }
-    .map { [singleLine, (.keyboardType, $0)] }
-    + AndroidXValues.imeActions.filter { $0 > Attribute.IMEAction.default }
-    .map { [singleLine, (.imeAction, $0)] }
-    + AndroidXValues.flagBits.dropFirst().map { [(.inputFlags, Attribute.Flag.singleLine | $0)] }
+    Attribute.Keyboard.allCases.filter { $0.rawValue > Attribute.Keyboard.text.rawValue }
+    .map { [singleLine, (.keyboardType, $0.rawValue)] }
+    + Attribute.IMEAction.allCases.filter { $0.rawValue > Attribute.IMEAction.default.rawValue }
+    .map { [singleLine, (.imeAction, $0.rawValue)] }
+    + Attribute.Flag.allCases.filter { $0 != .singleLine }
+    .map { [(.inputFlags, Attribute.Flag.singleLine.rawValue | $0.rawValue)] }
     + [[], [(.inputFlags, 0)]]
-    + [[singleLine, (.maxLength, AndroidXValues.someLength)]]
-    + [[singleLine, (.hintID, AndroidXValues.someHintID)]]
-    + AndroidXValues.filters.dropFirst().map { [singleLine, (.filter, $0)] }
-    + AndroidXValues.contentTypes.dropFirst().map { [singleLine, (.contentType, $0)] }
+    + [[singleLine, (.maxLength, someLength)]]
+    + [[singleLine, (.hintID, someHintID)]]
+    + Attribute.Filter.allCases.filter { $0 != Attribute.Filter.none }.map {
+      [singleLine, (.filter, $0.rawValue)]
+    }
+    + Attribute.ContentType.allCases.filter { $0 != Attribute.ContentType.none }
+    .map { [singleLine, (.contentType, $0.rawValue)] }
 
   @Test(arguments: attributesAPlainInputCannotTake)
   func anInputThePlayerCannotPresentIsRefusedAtOpen(attributes: [(Attribute, Int)]) {
@@ -105,8 +108,8 @@ import Testing
   }
 
   /// AndroidX `CommandParameters.read` looks an unknown id up in a table that has no entry for it,
-  /// so the read throws and the document does not load.
-  @Test(arguments: [0, 8])
+  /// so the read throws and the document does not load: below the first id and past the last.
+  @Test(arguments: [0, Attribute.contentType.rawValue + 1])
   func anUnknownAttributeIsMalformed(id: Int) throws {
     let document = ResolutionTestDocument.data { document in
       document.root { root in

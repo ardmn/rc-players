@@ -15,21 +15,68 @@ enum NativeSwiftTextInputAttribute: Int {
   /// hint or content type (`PARAMETERS`, TextInputLayout.java#151 at the revision above).
   static let defaultValue = 0
 
-  /// The `KEYBOARD_*` values a plain text field takes.
-  enum Keyboard {
-    static let unspecified = 0
-    static let text = 1
+  /// AndroidX `KEYBOARD_*` (TextInputLayout.java#73 at the revision above).
+  enum Keyboard: Int, CaseIterable {
+    case unspecified = 0
+    case text = 1
+    case ascii = 2
+    case number = 3
+    case phone = 4
+    case uri = 5
+    case email = 6
+    case password = 7
+    case numberPassword = 8
+    case decimal = 9
   }
 
-  /// The `IME_ACTION_*` values a plain text field takes.
-  enum IMEAction {
-    static let none = 0
-    static let `default` = 1
+  /// AndroidX `IME_ACTION_*` (TextInputLayout.java#85).
+  enum IMEAction: Int, CaseIterable {
+    case none = 0
+    case `default` = 1
+    case go = 2
+    case search = 3
+    case send = 4
+    case previous = 5
+    case next = 6
+    case done = 7
   }
 
-  /// `FLAG_*` bits of `inputFlags`.
-  enum Flag {
-    static let singleLine = 1
+  /// AndroidX `FLAG_*` bits of `inputFlags` (TextInputLayout.java#96).
+  enum Flag: Int, CaseIterable {
+    case singleLine = 1
+    case commitOnDone = 2
+    case autoCorrect = 4
+    case capitalizeCharacters = 8
+    case capitalizeWords = 16
+    case capitalizeSentences = 32
+  }
+
+  /// AndroidX `FILTER_*` (TextInputLayout.java#117).
+  enum Filter: Int, CaseIterable {
+    case none = 0
+    case digits = 1
+    case decimal = 2
+    case alphanumeric = 3
+    case hexadecimal = 4
+  }
+
+  /// AndroidX `CONTENT_TYPE_*` (TextInputLayout.java#125).
+  enum ContentType: Int, CaseIterable {
+    case none = 0
+    case personName = 1
+    case personFirstName = 2
+    case personLastName = 3
+    case emailAddress = 4
+    case phoneNumber = 5
+    case username = 6
+    case password = 7
+    case newPassword = 8
+    case oneTimeCode = 9
+    case postalAddress = 10
+    case postalCode = 11
+    case creditCardNumber = 12
+    case creditCardExpirationDate = 13
+    case creditCardSecurityCode = 14
   }
 }
 
@@ -53,14 +100,14 @@ extension NativeSwiftDocumentDecoder {
     func value(_ attribute: Attribute) -> Int { attributes[attribute] ?? Attribute.defaultValue }
 
     let presentable: [Attribute: Set<Int>] = [
-      .keyboardType: [Attribute.Keyboard.unspecified, Attribute.Keyboard.text],
-      .imeAction: [Attribute.IMEAction.none, Attribute.IMEAction.default],
-      .inputFlags: [Attribute.Flag.singleLine],
+      .keyboardType: [Attribute.Keyboard.unspecified.rawValue, Attribute.Keyboard.text.rawValue],
+      .imeAction: [Attribute.IMEAction.none.rawValue, Attribute.IMEAction.default.rawValue],
+      .inputFlags: [Attribute.Flag.singleLine.rawValue],
     ]
     let isPlainSingleLine = attributes.keys.allSatisfy { attribute in
       presentable[attribute, default: [Attribute.defaultValue]].contains(value(attribute))
     }
-    guard isPlainSingleLine, value(.inputFlags) == Attribute.Flag.singleLine else {
+    guard isPlainSingleLine, value(.inputFlags) == Attribute.Flag.singleLine.rawValue else {
       throw NativeSwiftCoreError.unsupported(
         opcode: opcode, offset: offset, reason: "Only plain single-line text input is supported")
     }
