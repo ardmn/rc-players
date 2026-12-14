@@ -85,14 +85,19 @@ class ModifierChainViewCapture {
     scenario.onActivity {
       val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
       player.draw(Canvas(bitmap))
-      val kept = rows(name)?.let { (first, count) -> Bitmap.createBitmap(bitmap, 0, first, width, count) }
+      val kept =
+        rows(name)?.let { (first, count) -> Bitmap.createBitmap(bitmap, 0, first, width, count) }
       File(output, "$name.png").outputStream().use {
         (kept ?: bitmap).compress(Bitmap.CompressFormat.PNG, losslessQuality, it)
       }
     }
   }
 
-  private fun awaitLayout(scenario: ActivityScenario<Activity>, name: String, laidOut: () -> Boolean) {
+  private fun awaitLayout(
+    scenario: ActivityScenario<Activity>,
+    name: String,
+    laidOut: () -> Boolean,
+  ) {
     val deadline = System.currentTimeMillis() + layoutTimeoutMillis
     var done = false
     while (!done && System.currentTimeMillis() < deadline) {

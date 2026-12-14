@@ -70,7 +70,7 @@ indirect enum ChainNode {
   /// An `ImageLayout` stretching the `imageSide` square of `imageColor` over its content box.
   case image(componentID: Int, modifiers: [Modifier])
   /// A `TextLayout` in `textColor`, the background its cells paint behind it, so its glyphs do
-  /// not show inside that background: the golden player draws no glyphs.
+  /// not show inside that background: AndroidX and the Apple hosts draw different fonts.
   case text(componentID: Int, modifiers: [Modifier])
 
   /// The side of the square every canvas draws at its local origin.
@@ -284,7 +284,7 @@ struct ChainGenerator {
   static let asymmetricClipChance = 50
   /// Component ids are multiples of 3 from `firstID`; a content wrapper adds `contentIDOffset`
   /// (1 mod 3) and a canvas's drawing wrapper 1 more (2 mod 3), so no wrapper takes a component id.
-  /// The root's wrapper, 102, is 0 mod 3 but above the 9 ids (3...27) a document can draw.
+  /// The root's wrapper, 102, is 0 mod 3 but above the 10 ids (3...30) a document can draw.
   static let firstID = 3
   static let idStep = 3
 
@@ -414,7 +414,8 @@ extension ModifierChainDocument.Modifier {
       }
     case .roundedClip(let radius): "roundedClip(\(number(radius)))"
     case .asymmetricClip(let topLeft, let topRight, let bottomLeft, let bottomRight):
-      "roundedClip(\([topLeft, topRight, bottomLeft, bottomRight].map(number).joined(separator: ", ")))"
+      "roundedClip("
+        + [topLeft, topRight, bottomLeft, bottomRight].map(number).joined(separator: ", ") + ")"
     case .clipRect: "clipRect"
     }
   }

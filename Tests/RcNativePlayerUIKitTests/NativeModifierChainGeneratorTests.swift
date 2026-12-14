@@ -19,7 +19,8 @@ import Testing
   nonisolated static let documentsDirectory = ProcessInfo.processInfo
     .environment[documentsVariable]
   /// When set, a failing cell's platform frame and report are written there as
-  /// `<cell>[-rtl].png` and `.txt` (on a simulator, pass it as `TEST_RUNNER_RC_CHAIN_FAILED_FRAMES`).
+  /// `<cell>[-rtl].png` and `.txt` (on a simulator, pass it as
+  /// `TEST_RUNNER_RC_CHAIN_FAILED_FRAMES`).
   nonisolated static let failedFramesVariable = "RC_CHAIN_FAILED_FRAMES"
 
   @Test(arguments: ChainCell.onThisPlatform)
