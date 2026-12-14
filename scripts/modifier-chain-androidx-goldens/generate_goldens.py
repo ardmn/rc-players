@@ -128,6 +128,8 @@ def main():
         run(["swift", "test", "--filter", DUMP_TEST], cwd=REPOSITORY,  # lint-ok: R13 a swift CLI flag
             env={**os.environ, DOCUMENTS_VARIABLE: str(documents), NATIVE_ONLY_VARIABLE: "1"})
         dumped = sorted(documents.glob(DOCUMENTS_GLOB))  # lint-ok: R15 manifest order
+        if not dumped:
+            sys.exit(f"{DUMP_TEST} wrote no document to {documents}; fixtures left unchanged")
         assets = work / "assets"
         assets.mkdir()
         for played in [*dumped, *documents.glob(f"*{ROWS_SUFFIX}")]:
