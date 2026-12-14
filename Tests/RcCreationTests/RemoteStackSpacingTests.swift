@@ -311,6 +311,27 @@ import Testing
     #expect(try writtenMinimums(column) == .init(widths: [], heights: []))
   }
 
+  /// 100-pt `HStack(spacing: 0) { red 30; Spacer().frame(width: 20); green 1; Spacer(); blue 45 }`:
+  /// SwiftUI starts blue at x=59, so the framed spacer leaves the other its 8-pt minimum.
+  @Test func anExactFrameAlongARowLeavesTheOtherSpacerItsMinimum() throws {
+    let row = RemoteHStack {
+      RemoteSpacer().frame(width: Self.frameBelowTheMinimum)
+      RemoteSpacer()
+    }
+
+    #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
+  }
+
+  /// An exact frame across a column leaves its spacer flexible along it, sharing the column.
+  @Test func anExactFrameAcrossAColumnKeepsTheSpacerFlexible() throws {
+    let column = RemoteVStack {
+      RemoteSpacer().frame(width: Self.frameBelowTheMinimum)
+      RemoteSpacer()
+    }
+
+    #expect(try writtenMinimums(column) == .init(widths: [], heights: []))
+  }
+
   /// A spacer in a play-time conditional is a flexible member of its row, as in SwiftUI's `if`.
   @Test func aSpacerBesideAPlayTimeConditionalSpacerWritesNoMinimum() throws {
     let isOn = RemoteVariable("isOn", default: false)

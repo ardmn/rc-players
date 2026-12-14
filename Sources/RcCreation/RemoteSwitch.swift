@@ -78,9 +78,7 @@ extension RemoteAction {
 ///
 /// On the wire this is a `StateLayout` whose index is the state's integer: a `Bool`'s 0 or 1, an
 /// enum case's position, or an `Int` itself.
-public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive,
-  RemoteFlexWeightReporting
-{
+public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
   public typealias Body = Never
 
   let index: RemoteInt
@@ -126,16 +124,18 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive,
     states = range.map(content)
   }
 
-  package func flexibleMembers() -> FlexibleMembers {
-    let sharing = states.map { state in RcCreation.flexibleMembers(state).sharing }.max() ?? 0
-    return FlexibleMembers(weighted: 0, sharing: sharing)
-  }
-
   /// The modifiers go on a box around the `StateLayout`: the CMP player lays a `StateLayout` out
   /// without its padding and size modifiers.
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.writeInOuterBox(
       alignment: alignment, content: StateLayoutContent(switch: self))
+  }
+}
+
+extension RemoteSwitch: RemoteFlexWeightReporting {
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
+    let counts = states.map { state in RcCreation.flexibleMembers(state, alongWidth: alongWidth) }
+    return FlexibleMembers(weighted: 0, sharing: counts.map(\.sharing).max() ?? 0)
   }
 }
 

@@ -260,6 +260,19 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
   }
 }
 
+extension RemoteModifiedContent: RemoteFlexWeightReporting {
+  /// An exact frame along the stack fixes the length, so the view shares none of the space, as
+  /// SwiftUI's `frame(width:height:)`; a spacer under it still writes its weight.
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
+    let members = RcCreation.flexibleMembers(content, alongWidth: alongWidth)
+    switch (modifier, alongWidth) {
+    case (.frame(width: .exact?, _), true), (.frame(_, height: .exact?), false):
+      return FlexibleMembers(weighted: members.weighted, sharing: 0)
+    default: return members
+    }
+  }
+}
+
 /// The box a rounded background draws on: its content is its only child.
 struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
   typealias Body = Never
@@ -278,7 +291,7 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
 public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent, RemotePrimitive,
   RemoteFlexWeightReporting
 {
-  package func flexibleMembers() -> FlexibleMembers { .oneMember }
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers { .one }
 
   let content: Content
   let weight: Double
