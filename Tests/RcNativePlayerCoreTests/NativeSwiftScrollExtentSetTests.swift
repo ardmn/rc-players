@@ -323,10 +323,13 @@ import Testing
       session.currentValues().floats[Self.releasableMaxID] == Self.longContent - Self.viewport)
   }
 
-  /// A release that measures nothing, or what the layout measured, keeps every scroll of the
-  /// latest layout: the same layout again at the next frame's instant reuses that frame.
-  @Test(arguments: [nil, scrollLayout(releasableLayoutContents)[releasableBoxID]])
-  func aReleaseWithoutANewMeasurementKeepsTheLatestLayout(
+  /// A release that measures nothing, what the layout measured, or a non-finite length keeps
+  /// every scroll of the latest layout: the same layout again at the next frame's instant reuses
+  /// that frame.
+  @Test(
+    arguments: [nil, scrollLayout(releasableLayoutContents)[releasableBoxID]]
+      + nonFiniteMeasurements)
+  func aReleaseWithoutANewValidMeasurementKeepsTheLatestLayout(
     measurement: NativeSwiftScrollMeasurement?
   ) throws {
     let session = try NativeSwiftDocumentSession.open(data: Self.releasableDocument)

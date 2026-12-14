@@ -69,8 +69,10 @@ extension NativeSwiftDocumentSession {
     // A release ends the scroll's earlier settle even when it starts none, as `touchDown` would.
     var endedSettles = liveState.walk.scrollSettles
     endedSettles.end(of: touchExpression.positionID)
-    // The release measures one scroll; the others keep the latest layout's extents.
-    let released = measurement ?? measuredScrollExtents[componentID]
+    // The release measures one scroll; the others, and this one when its measurement is missing
+    // or invalid, keep the latest layout's extents.
+    let validMeasurement = measurement.flatMap { $0.hasFiniteNonNegativeLengths ? $0 : nil }
+    let released = validMeasurement ?? measuredScrollExtents[componentID]
     measureScrollExtents { $0 == componentID ? released : measuredScrollExtents[$0] }
     writeAsHost(.scroll(settles: endedSettles, positions: [:]))
     // The release reads variables, not animations: advancing those here would run them twice. Its
