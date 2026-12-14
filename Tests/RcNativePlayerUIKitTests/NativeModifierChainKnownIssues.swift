@@ -16,6 +16,9 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   case negativeContentBox
   /// The UIKit host paints no `border` modifier.
   case borderNotPainted
+  /// The UIKit host covers the antialiased edge pixels of a rounded clip's corner less than
+  /// AndroidX does, alone with uneven radii or under a second rounded clip.
+  case roundedClipCornerThinner
   /// The native hosts fold the modifier chain; AndroidX applies each modifier in order
   /// (ComponentModifiers.java:148-191 at eea249910d72).
   case notYetInChainOrder
@@ -26,6 +29,7 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
     case .canvasMeasuredBeforeChildren: "AppKit measures a canvas before its children"
     case .negativeContentBox: "padding past the size moves the children"
     case .borderNotPainted: "UIKit paints no border"
+    case .roundedClipCornerThinner: "UIKit covers a rounded clip's corner pixels less"
     case .notYetInChainOrder: "the modifier chain is not applied in order yet"
     }
   }
@@ -127,8 +131,8 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   private static let uikitIndices: [ChainKnownIssue: (seeds: [Int], centred: [Int])] = [
     .borderNotPainted: (
       seeds: [
-        4, 5, 6, 8, 9, 12, 13, 15, 16, 17, 18, 19, 20, 21,  // lint-ok: R13 measured cells
-        23, 26, 27, 30, 31, 32, 33, 34, 35, 38, 46, 51,  // lint-ok: R13 measured cells
+        4, 5, 6, 7, 8, 9, 12, 13, 15, 16, 17, 18, 19, 20,  // lint-ok: R13 measured cells
+        21, 23, 26, 27, 30, 31, 32, 33, 34, 35, 38, 46, 51,  // lint-ok: R13 measured cells
         52, 54, 55, 56, 59, 61, 62, 64, 66, 67, 70, 72,  // lint-ok: R13 measured cells
         73, 74, 76, 78, 80, 81, 82, 84, 85, 87, 88, 89,  // lint-ok: R13 measured cells
         91, 92, 93, 95, 97, 101, 103, 107, 109, 110, 111,  // lint-ok: R13 measured cells
@@ -139,7 +143,7 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
         184, 185, 187, 188, 189, 191, 192, 193, 194, 195,  // lint-ok: R13 measured cells
         196, 197, 198, 202, 203, 204, 205, 206, 207, 208,  // lint-ok: R13 measured cells
         211, 212, 214, 217, 218, 222, 224, 225, 227, 229,  // lint-ok: R13 measured cells
-        234, 235, 236, 237, 240, 242, 244, 248, 249, 250,  // lint-ok: R13 measured cells
+        231, 234, 235, 236, 237, 240, 242, 244, 248, 249, 250,  // lint-ok: R13 measured cells
         252, 253, 254, 256, 257, 260, 261, 262, 265, 268,  // lint-ok: R13 measured cells
         269, 270, 271, 272, 274, 275, 278, 279, 281, 282,  // lint-ok: R13 measured cells
         283, 284, 285, 287, 290, 291, 292, 293, 294, 295,  // lint-ok: R13 measured cells
@@ -147,10 +151,11 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
         316, 317, 319,  // lint-ok: R13 measured cells
       ],
       centred: [
-        4, 5, 6, 8, 9, 12, 13, 15, 16, 17, 18, 19, 20, 21,  // lint-ok: R13 measured cells
-        23, 26, 27, 30, 31, 32, 33, 34, 35, 38,  // lint-ok: R13 measured cells
+        4, 5, 6, 7, 8, 9, 12, 13, 15, 16, 17, 18, 19, 20,  // lint-ok: R13 measured cells
+        21, 23, 26, 27, 30, 31, 32, 33, 34, 35, 38,  // lint-ok: R13 measured cells
       ]
     ),
+    .roundedClipCornerThinner: (seeds: [79], centred: []),  // lint-ok: R13 measured cells
     .negativeContentBox: (
       seeds: [
         5, 11, 15, 23, 31, 36, 55, 56, 62, 64, 67, 68, 69,  // lint-ok: R13 measured cells
@@ -205,6 +210,8 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
     return switch self {
     case .notYetInChainOrder:
       measured.union(Self.fixedCellsNotYetInChainOrder.map(\.name)).union(Self.paddedCanvasNames)
+    case .roundedClipCornerThinner:
+      measured.union([ChainCell.nestedClip(inner: .largerRadius).name])
     default: measured
     }
   }

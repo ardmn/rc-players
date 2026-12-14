@@ -54,14 +54,13 @@ struct RGBAImage: Equatable {
   }
 }
 
-/// Compares a platform frame with an AndroidX golden where the golden is flat or a whole palette
-/// colour: exactly where the frame is crisp too, else by the frame's nearby pixels.
+/// Compares a platform frame with an AndroidX golden: a flat golden pixel by itself, a crisp one
+/// exactly where the frame is crisp too, any other by the frame's nearby pixels.
 enum ChainPixelComparison {
-  /// Skia and Core Graphics antialias edges differently, so a pixel is compared only when its
-  /// whole 3×3 neighbourhood in the golden is one colour; a pixel that far from any edge is fully
-  /// covered on both sides.
+  /// Skia and Core Graphics antialias edges differently, so a golden pixel beside an edge matches
+  /// a close frame pixel within this radius; a flat golden pixel is fully covered on both sides.
   static let neighbourhoodRadius = 1
-  /// Per-channel slack for a flat golden pixel and for a blended frame pixel beside an edge: Core
+  /// Per-channel slack for a flat golden pixel and for a frame pixel beside an edge: Core
   /// Graphics leaves a little coverage beside a rounded edge Skia paints solid (seed-079). Palette
   /// colours differ by 255 in some channel, so it never accepts a wrong crisp pixel.
   static let channelTolerance = 48
@@ -86,10 +85,10 @@ enum ChainPixelComparison {
   }
 
   /// Golden pixels the frame, `rowOffset` rows down, gets wrong beside another wrong one (a flat
-  /// pixel that differs, or an edge pixel the frame gets wrong), and the compared count.
+  /// pixel that differs, or an edge pixel the frame gets wrong).
   /// `actual` must be as wide as `expected` and hold the golden's rows from `rowOffset`.
   static func mismatches(expected: RGBAImage, actual: RGBAImage, rowOffset: Int = 0) throws
-    -> (mismatches: [Mismatch], compared: Int)
+    -> [Mismatch]
   {
     guard actual.width == expected.width, actual.height >= expected.height + rowOffset else {
       throw FrameCannotHoldTheGolden(
@@ -97,8 +96,7 @@ enum ChainPixelComparison {
         rowOffset: rowOffset)
     }
 
-    let (differing, compared) = differingPixels(
-      expected: expected, actual: actual, rowOffset: rowOffset)
+    let differing = differingPixels(expected: expected, actual: actual, rowOffset: rowOffset)
     let positions = Set(differing.map { [$0.x, $0.y] })
     let adjacent = differing.filter { pixel in
       (-1...1).contains { dy in
@@ -107,30 +105,26 @@ enum ChainPixelComparison {
         }
       }
     }
-    return (adjacent, compared)
+    return adjacent
   }
 
   private static func differingPixels(expected: RGBAImage, actual: RGBAImage, rowOffset: Int)
-    -> (differing: [Mismatch], compared: Int)
+    -> [Mismatch]
   {
     var differing: [Mismatch] = []
-    var compared = 0
     for y in 0..<expected.height {
       for x in 0..<expected.width {
         let wanted = expected.pixel(x: x, y: y)
         let actualY = y + rowOffset
         let got = actual.pixel(x: x, y: actualY)
         let mismatch = Mismatch(x: x, y: actualY, expected: wanted, actual: got)
-        if isFlat(expected, x: x, y: y) {
-          compared += 1
-          if !isClose(wanted, got) { differing.append(mismatch) }
-        } else if isCrisp(wanted) {
-          compared += 1
-          if !matchesEdgePixel(wanted, in: actual, x: x, y: actualY) { differing.append(mismatch) }
-        }
+        let matches =
+          isFlat(expected, x: x, y: y)
+          ? isClose(wanted, got) : matchesEdgePixel(wanted, in: actual, x: x, y: actualY)
+        if !matches { differing.append(mismatch) }
       }
     }
-    return (differing, compared)
+    return differing
   }
 
   private static func isClose(_ wanted: [UInt8], _ got: [UInt8]) -> Bool {
@@ -138,19 +132,19 @@ enum ChainPixelComparison {
   }
 
   /// Whether a pixel is a whole palette colour (opaque, each channel off or full) rather than an
-  /// antialiased blend: a 1-2 px border has no flat pixel, but its pixels are this.
+  /// antialiased blend.
   static func isCrisp(_ rgba: [UInt8]) -> Bool {
     rgba.allSatisfy { $0 == 0 || $0 == UInt8.max } && rgba[3] == UInt8.max
   }
 
-  /// Whether the frame's pixel at `x`, `y` matches a crisp golden pixel: exactly when it is crisp
-  /// too, so a border's width and place count; when it is a blend, by a close pixel within
-  /// `neighbourhoodRadius`, as the platform may antialias an edge the golden paints whole.
+  /// Whether the frame's pixel at `x`, `y` matches a golden pixel beside an edge: exactly when both
+  /// are crisp, so a border's width and place count; else by a close pixel within
+  /// `neighbourhoodRadius`, as Skia and Core Graphics cover an edge pixel differently.
   private static func matchesEdgePixel(_ wanted: [UInt8], in image: RGBAImage, x: Int, y: Int)
     -> Bool
   {
     let got = image.pixel(x: x, y: y)
-    guard !isCrisp(got) else { return got == wanted }
+    guard !(isCrisp(wanted) && isCrisp(got)) else { return got == wanted }
 
     let radius = neighbourhoodRadius
     return (max(0, y - radius)...min(image.height - 1, y + radius)).contains { neighbourY in
@@ -173,9 +167,9 @@ enum ChainPixelComparison {
     return true
   }
 
-  /// The mismatch count, their bounds, the most frequent expected → actual colour pairs and the
-  /// first few pixels.
-  static func summary(_ mismatches: [Mismatch], compared: Int) -> String {
+  /// The mismatch count out of `pixelCount`, their bounds, the most frequent expected → actual
+  /// colour pairs and the first few pixels.
+  static func summary(_ mismatches: [Mismatch], of pixelCount: Int) -> String {
     let shownPixels = 6
     let shownPairs = 4
     let xs = mismatches.map(\.x)
@@ -191,7 +185,7 @@ enum ChainPixelComparison {
     let first = mismatches.prefix(shownPixels)
       .map { "(\($0.x),\($0.y)) expected \(hex($0.expected)) actual \(hex($0.actual))" }
       .joined(separator: "; ")
-    return "\(mismatches.count) of \(compared) compared pixels differ in \(bounds); "
+    return "\(mismatches.count) of \(pixelCount) pixels differ in \(bounds); "
       + "pairs: \(pairs); first: \(first)"
   }
 

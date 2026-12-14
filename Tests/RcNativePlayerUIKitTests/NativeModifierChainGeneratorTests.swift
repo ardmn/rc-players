@@ -57,7 +57,7 @@ import Testing
 
   /// A second clip of the same rounded rect thins the shared antialiased edge in AndroidX's View
   /// player too (each clip is its own mask); the platform must thin it by as much. The golden
-  /// comparison skips edge pixels, so only the covered area shows it.
+  /// comparison matches an edge pixel by a close neighbour, so only the covered area shows it.
   @Test func aSecondClipOfTheSameShapeThinsTheEdgeAsMuchAsInAndroidX() throws {
     let once = ChainCell.nestedClip(inner: .none)
     let twice = ChainCell.nestedClip(inner: .sameShape)
@@ -108,10 +108,9 @@ import Testing
   @Test func theComparatorPassesAGoldenAgainstItself() throws {
     let golden = try ChainGoldenManifest.golden(ChainCell.seed(0).name)
 
-    let result = try ChainPixelComparison.mismatches(expected: golden, actual: golden)
+    let mismatches = try ChainPixelComparison.mismatches(expected: golden, actual: golden)
 
-    #expect(result.mismatches.isEmpty)
-    #expect(result.compared > golden.width * golden.height / 2)
+    #expect(mismatches.isEmpty)
   }
 
   /// The padded canvas golden with its 10×10 mark moved right by `shift`: the flat pixels the
@@ -130,7 +129,6 @@ import Testing
     for pixel in markPixels { shifted.setPixel(x: pixel.x + shift, y: pixel.y, markColor) }
 
     let mismatches = try ChainPixelComparison.mismatches(expected: golden, actual: shifted)
-      .mismatches
 
     #expect(mismatches.contains { $0.expected == underMark && $0.actual == markColor })
     #expect(mismatches.contains { $0.expected == markColor && $0.actual == underMark })
@@ -150,8 +148,8 @@ import Testing
       expected: golden, actual: frame, rowOffset: rowOffset)
     let fromTheTop = try ChainPixelComparison.mismatches(expected: golden, actual: frame)
 
-    #expect(atTheOffset.mismatches.isEmpty)
-    #expect(!fromTheTop.mismatches.isEmpty)
+    #expect(atTheOffset.isEmpty)
+    #expect(!fromTheTop.isEmpty)
   }
 
   /// A frame too small for the golden is an error, not a row of transparent pixels.
@@ -166,24 +164,28 @@ import Testing
     }
   }
 
-  /// A 1 px border has no flat pixel, yet a frame that paints what lies under it instead fails at
-  /// every border pixel.
+  /// AndroidX centres a 1 px border on the edge, so its golden pixels are all half-covered blends;
+  /// a frame painting the page there instead fails at each of them.
   @Test func theComparatorFailsARemovedOnePixelBorder() throws {
-    let (side, borderInset) = (9, 2)
-    let page = Self.whitePage(side: side)
-    var bordered = page
-    let ring = borderInset...(side - 1 - borderInset)
-    let ringEdges = [ring.lowerBound, ring.upperBound]
-    let borderPixels = ring.flatMap { y in ring.map { x in (x, y) } }
-      .filter { x, y in ringEdges.contains(x) || ringEdges.contains(y) }
-    for (x, y) in borderPixels {
-      bordered.setPixel(x: x, y: y, ModifierChainDocument.Color.blue.rgba)
+    let cell = ChainCell.seed(Self.seedWithAOnePixelRedBorder)
+    try #require(cell.document.description.contains("border(1, red)"))
+    let golden = try ChainGoldenManifest.golden(cell.name)
+    let page = ModifierChainDocument.Color.white.rgba
+    let borderPixels = (0..<golden.height).flatMap { y in
+      (0..<golden.width).filter { !ChainPixelComparison.isCrisp(golden.pixel(x: $0, y: y)) }
+        .map { (x: $0, y: y) }
     }
+    var withoutBorder = golden
+    for pixel in borderPixels { withoutBorder.setPixel(x: pixel.x, y: pixel.y, page) }
+    try #require(!borderPixels.isEmpty)
 
-    let result = try ChainPixelComparison.mismatches(expected: bordered, actual: page)
+    let mismatches = try ChainPixelComparison.mismatches(expected: golden, actual: withoutBorder)
 
-    #expect(result.mismatches.count == borderPixels.count)
+    #expect(mismatches.count == borderPixels.count)
   }
+
+  /// A seed whose box is drawn on the white page with a 1 px red rectangular border.
+  private nonisolated static let seedWithAOnePixelRedBorder = 7
 
   /// A crisp line painted a pixel wider, a pixel narrower or a pixel to the side fails along its
   /// whole length: crisp edge pixels are compared exactly.
@@ -193,11 +195,11 @@ import Testing
   func theComparatorFailsALineOnePixelOff(golden: Range<Int>, frame: Range<Int>) throws {
     let side = 9
 
-    let result = try ChainPixelComparison.mismatches(
+    let mismatches = try ChainPixelComparison.mismatches(
       expected: Self.whitePage(side: side, blueColumns: golden),
       actual: Self.whitePage(side: side, blueColumns: frame))
 
-    #expect(result.mismatches.count >= side)
+    #expect(mismatches.count >= side)
   }
 
   /// A `side`×`side` white image, blue in `blueColumns`.
@@ -224,10 +226,8 @@ import Testing
     twoPixels.setPixel(x: x + 1, y: y, Array(changed))
 
     #expect(
-      try ChainPixelComparison.mismatches(expected: golden, actual: onePixel).mismatches.isEmpty)
-    #expect(
-      try ChainPixelComparison.mismatches(expected: golden, actual: twoPixels).mismatches.count
-        == 2)
+      try ChainPixelComparison.mismatches(expected: golden, actual: onePixel).isEmpty)
+    #expect(try ChainPixelComparison.mismatches(expected: golden, actual: twoPixels).count == 2)
   }
 
   /// Compares `cell` with its golden. A cell with `knownIssues` must still differ in exactly the
@@ -336,17 +336,17 @@ import Testing
     let frame = try Self.frame(document, rightToLeft: rightToLeft)
     let name = cell.name + (rightToLeft ? "-rtl" : "")
 
-    let result = try ChainPixelComparison.mismatches(
+    let mismatches = try ChainPixelComparison.mismatches(
       expected: golden, actual: RGBAImage(frame), rowOffset: entry.rowOffset)
 
-    let fingerprint = ChainMismatchFingerprint(result.mismatches)
-    guard !result.mismatches.isEmpty else {
+    let fingerprint = ChainMismatchFingerprint(mismatches)
+    guard !mismatches.isEmpty else {
       return GoldenComparison(name: name, fingerprint: fingerprint, failure: nil)
     }
     let direction = rightToLeft ? " right to left" : ""
     let report = """
       \(cell.name)\(direction) \(Self.differsFromAndroidX) \(manifest.androidxRevision): \
-      \(ChainPixelComparison.summary(result.mismatches, compared: result.compared))
+      \(ChainPixelComparison.summary(mismatches, of: golden.width * golden.height))
       document \(document.width)×\(document.height):
       \(document.description)
       """
