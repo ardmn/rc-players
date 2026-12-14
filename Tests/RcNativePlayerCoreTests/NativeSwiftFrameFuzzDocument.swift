@@ -148,6 +148,15 @@ enum FrameFuzzIDs {
   static let fadeMilliseconds: Float = 300
   /// The first instant whose frame the label refuses (`refusingFontSizeWords`).
   static let refusingSeconds: Float = 1000
+  /// The scroll layout a refused request carries: unlike every layout a host publishes
+  /// (`settlingScrollMeasurement`), so a set the refusal left would show in a later frame.
+  static let refusedScrollLayout = [
+    NativeSwiftFrameBoundaryTests.settlingScrollBoxID: NativeSwiftScrollMeasurement(
+      hostDimension: NativeSwiftFrameBoundaryTests.settlingScrollMeasurement.hostDimension,
+      contentDimension: 2
+        * NativeSwiftFrameBoundaryTests.settlingScrollMeasurement.contentDimension,
+      maxScrollPosition: nil)
+  ]
   /// The canvas rects every document draws first, in order: the host float, integer, text length.
   static let hostRectCount = 3
 }

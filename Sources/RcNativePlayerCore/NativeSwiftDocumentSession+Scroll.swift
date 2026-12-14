@@ -72,8 +72,8 @@ extension NativeSwiftDocumentSession {
     // The release measures one scroll; the others, and this one when its measurement is missing
     // or invalid, keep the latest layout's extents.
     let validMeasurement = measurement.flatMap { $0.hasFiniteNonNegativeLengths ? $0 : nil }
-    let released = validMeasurement ?? measuredScrollExtents[componentID]
-    measureScrollExtents { $0 == componentID ? released : measuredScrollExtents[$0] }
+    let released = validMeasurement ?? liveState.measuredScrollExtents[componentID]
+    measureScrollExtents { $0 == componentID ? released : liveState.measuredScrollExtents[$0] }
     writeAsHost(.scroll(settles: endedSettles, positions: [:]))
     // The release reads variables, not animations: advancing those here would run them twice. Its
     // walk is undone, so a counter steps only in frames.

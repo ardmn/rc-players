@@ -22,10 +22,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var accepted: AcceptedFrame?
   /// The effects of the last accepted frame, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
-  /// The extents the host's latest layout measured of each scroll it laid out, by component id,
-  /// from a request's measurements or `publishScrollLayout`: frame inputs, like sizes
-  /// (`FrameInputs.scrollExtents`).
-  var measuredScrollExtents: [Int: NativeSwiftScrollMeasurement] = [:]
   /// How many snapshots this session built while it had `componentSizePaintIDs`.
   private var componentPaintSnapshotVersion: UInt64 = 0
 
@@ -167,7 +163,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     constants = other.constants
     liveState = other.liveState
     accepted = other.accepted
-    measuredScrollExtents = other.measuredScrollExtents
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
   }
 
@@ -349,7 +344,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   func measureScrollExtents(
     _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
   ) -> Bool {
-    measuredScrollExtents = document.scrollsWithExtents.reduce(into: [:]) { layout, scroll in
+    liveState.measuredScrollExtents = document.scrollsWithExtents.reduce(into: [:]) {
+      layout, scroll in
       if let measured = measurement(scroll.componentID), measured.hasFiniteNonNegativeLengths {
         layout[scroll.componentID] = measured
       }
@@ -357,11 +353,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return loadMeasuredScrollExtents()
   }
 
-  /// Loads `measuredScrollExtents` into the live state; returns whether a value changed. A walk
+  /// Loads `liveState.measuredScrollExtents` into the live state; returns whether a value changed. A walk
   /// reads them, so a value probe resolves again instead of reading a resolution from before.
   @discardableResult
   private func loadMeasuredScrollExtents() -> Bool {
-    let layoutWrites = scrollExtentWrites { measuredScrollExtents[$0] }
+    let layoutWrites = scrollExtentWrites { liveState.measuredScrollExtents[$0] }
     guard !layoutWrites.isEmpty, apply(.layoutFloats(layoutWrites), to: &liveState) else {
       return false
     }
@@ -405,7 +401,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private func painted(
     _ accepted: AcceptedFrame, at measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> AcceptedFrame {
-    let start = accepted.start
+    var start = accepted.start
+    start.measuredScrollExtents = liveState.measuredScrollExtents
     let (paintedState, painted) = try computing(from: start) {
       loadMeasuredScrollExtents()
       let frame = try resolveFrame(

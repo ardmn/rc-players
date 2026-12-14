@@ -366,7 +366,8 @@ final class FrameFuzzRun {
     do {
       _ = try session.snapshot(
         timeSeconds: refusingSeconds, wallClock: host.wallClock(),
-        measuredComponents: recipe.measured(boxWidth: boxWidth))
+        measuredComponents: recipe.measured(boxWidth: boxWidth),
+        scrollLayout: recipe.scroll ? IDs.refusedScrollLayout : nil)
       threw = false
     } catch {
       threw = true

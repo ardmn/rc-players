@@ -9,8 +9,8 @@ extension NativeSwiftDocumentSession {
     let wallClockReading: WallClockReading
     /// Each of `document.componentValues`' measured size, as bits; nil where unmeasured.
     let componentSizes: [UInt32?]
-    /// Each of `document.scrollsWithExtents`' latest measured extents (`measuredScrollExtents`);
-    /// nil where unmeasured.
+    /// Each of `document.scrollsWithExtents`' latest measured extents
+    /// (`FrameState.measuredScrollExtents`); nil where unmeasured.
     let scrollExtents: [NativeSwiftScrollMeasurement?]
     /// The live state's `revision`.
     let revision: UInt64
@@ -55,7 +55,9 @@ extension NativeSwiftDocumentSession {
       componentSizes: document.componentValues.map {
         Self.measuredSize(of: $0, in: measuredComponents)?.bitPattern
       },
-      scrollExtents: document.scrollsWithExtents.map { measuredScrollExtents[$0.componentID] },
+      scrollExtents: document.scrollsWithExtents.map {
+        liveState.measuredScrollExtents[$0.componentID]
+      },
       revision: liveState.revision,
       hostWritesChangedTheState: !ofAFrameBeingAccepted && hostWritesChangedTheState())
   }
@@ -221,6 +223,10 @@ extension NativeSwiftDocumentSession {
     /// against; what a marquee times itself from. Latched by the first snapshot unless a host
     /// pinned it.
     var firstPaintSeconds: TimeInterval?
+    /// The extents the host's latest layout measured of each scroll it laid out, by component id,
+    /// from a request's measurements or `publishScrollLayout`: frame inputs, like sizes
+    /// (`FrameInputs.scrollExtents`), kept here so a refused request leaves them as they were.
+    var measuredScrollExtents: [Int: NativeSwiftScrollMeasurement] = [:]
     /// How many changes the session made to this state that no comparison with the accepted frame
     /// covers (events, gestures, every particle step, scroll settles, visibility animations);
     /// reading values is none. A frame records it after its own step.
