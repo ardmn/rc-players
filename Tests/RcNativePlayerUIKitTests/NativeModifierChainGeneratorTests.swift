@@ -31,10 +31,10 @@ import Testing
   #if canImport(UIKit)
     /// AndroidX remote-core lays out without a direction (`BoxLayout.java:176-186` at
     /// eea249910d72 places START at 0 always), so a right-to-left host paints the same pixels.
-    @Test(arguments: (0..<ChainCell.centredSeedCount).map(ChainCell.centred))
+    @Test(arguments: ChainCell.rightToLeftChecked)
     func rightToLeftMatchesAndroidX(_ cell: ChainCell) throws {
       try expectMatchesGolden(
-        cell, rightToLeft: true, knownIssues: ChainKnownIssue.of(cell.name + "-rtl"))
+        cell, rightToLeft: true, knownIssues: ChainKnownIssue.of(cell.rightToLeftName))
     }
   #endif
 
@@ -283,7 +283,7 @@ import Testing
     let path = try #require(ProcessInfo.processInfo.environment[Self.measuredFingerprintsVariable])
     var directions = ChainCell.onThisPlatform.map { ($0, false) }
     #if canImport(UIKit)
-      directions += (0..<ChainCell.centredSeedCount).map { (ChainCell.centred($0), true) }
+      directions += ChainCell.rightToLeftChecked.map { ($0, true) }
     #endif
     var cells: [String: ChainMismatchFingerprint] = [:]
     for (cell, rightToLeft) in directions {
@@ -303,7 +303,7 @@ import Testing
   @Test func theFingerprintsCoverExactlyTheListedCells() throws {
     var names = ChainCell.onThisPlatform.map(\.name)
     #if canImport(UIKit)
-      names += (0..<ChainCell.centredSeedCount).map { ChainCell.centred($0).name + "-rtl" }
+      names += ChainCell.rightToLeftChecked.map(\.rightToLeftName)
     #endif
     let listed = Set(names.filter { !ChainKnownIssue.of($0).isEmpty })
 
@@ -354,7 +354,7 @@ import Testing
       "the golden for \(cell.name) is stale (the generator changed): regenerate the goldens")
     let golden = try ChainGoldenManifest.golden(cell.name)
     let frame = try Self.frame(document, rightToLeft: rightToLeft)
-    let name = cell.name + (rightToLeft ? "-rtl" : "")
+    let name = rightToLeft ? cell.rightToLeftName : cell.name
 
     let mismatches = try ChainPixelComparison.mismatches(
       expected: golden, actual: RGBAImage(frame), rowOffset: entry.rowOffset)

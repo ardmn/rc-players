@@ -168,7 +168,7 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   private var uikitCells: Set<String> {
     let seeds = Self.uikitIndices[self] ?? []
     let measured = Self.names(seeds: seeds)
-      .union(Self.centredNames(seeds: seeds).map { $0 + "-rtl" })
+      .union(Self.centredCells(seeds: seeds).map(\.rightToLeftName))
     return switch self {
     case .notYetInChainOrder:
       measured.union(Self.fixedCellsNotYetInChainOrder.map(\.name)).union(Self.paddedCanvasNames)
@@ -180,12 +180,12 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
 
   /// The seeded cells of `seeds` and their centred cells, measured to fail alike.
   private static func names(seeds: [Int]) -> Set<String> {
-    Set(seeds.map { ChainCell.seed($0).name }).union(centredNames(seeds: seeds))
+    Set((seeds.map(ChainCell.seed) + centredCells(seeds: seeds)).map(\.name))
   }
 
   /// The centred cells of the seeds in `seeds` that have one.
-  private static func centredNames(seeds: [Int]) -> Set<String> {
-    Set(seeds.filter { $0 < ChainCell.centredSeedCount }.map { ChainCell.centred($0).name })
+  private static func centredCells(seeds: [Int]) -> [ChainCell] {
+    seeds.filter { $0 < ChainCell.centredSeedCount }.map(ChainCell.centred)
   }
 
   private static var paddedCanvasNames: Set<String> {

@@ -42,6 +42,8 @@ enum ChainCell: Sendable, Hashable, CustomTestStringConvertible {
     + [ChainOuterClip.smallerRadius, .none].map {
       ChainCell.nestedClip(outer: $0, inner: .sameShape)
     }
+  /// The cells UIKit also checks right to left; start-aligned seeds are a separate gap.
+  static let rightToLeftChecked = (0..<centredSeedCount).map(ChainCell.centred)
   /// The cells this platform's player can open: AppKit refuses a document over 16,384 points
   /// (`canvasTooLarge` from `makeView`), so there the tall column is only `tallInsetClipShiftedUp`,
   /// a known issue whose fingerprint alone is enforced.
@@ -52,6 +54,9 @@ enum ChainCell: Sendable, Hashable, CustomTestStringConvertible {
       all.filter { $0 != .tallInsetClip }
     #endif
   }
+
+  /// The name of this cell's right-to-left check, which shares the cell's golden.
+  var rightToLeftName: String { name + "-rtl" }
 
   /// The golden's file name, without extension.
   var name: String {
