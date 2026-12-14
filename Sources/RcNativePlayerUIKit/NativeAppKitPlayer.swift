@@ -2181,18 +2181,34 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     component.frame = bounds
     // A scroll's extents exist only once its children are arranged in this pass.
     if !snapshot.measuredScrolls.isEmpty { component.layoutSubtreeIfNeeded() }
-    // A shown player runs a frame's first pass here and each later one on a display refresh.
-    if !refinement.passIsOwed || window?.isVisible != true { refineBoundGeometry() }
+    // A pass left owed at a frame's deadline waits for a display refresh.
+    if !refinement.passIsOwed { refineUntilFrameDeadline() }
+  }
+
+  /// Runs refinement passes back to back until the geometry settles or repeats, a pass is refused,
+  /// or the display frame is due; an owed pass is left to the next display refresh.
+  private func refineUntilFrameDeadline() {
+    let deadline = displayFrames.frameDeadline
+    guard refineBoundGeometry() else { return }
+
+    while displayFrames.now() < deadline {
+      component.frame = bounds
+      component.layoutSubtreeIfNeeded()
+      guard refineBoundGeometry() else { break }
+    }
+    // Each pass started the refreshes for the next one; the last may have settled.
+    updateFrameDriver()
   }
 
   /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
   /// extents, after AppKit has assigned real frames: the UIKit host's two-pass layout, without a
   /// second session. A pass the policy refuses is not installed: the last good frame stays.
-  private func refineBoundGeometry() {
-    guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return }
+  /// Returns whether a pass was installed.
+  @discardableResult private func refineBoundGeometry() -> Bool {
+    guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return false }
     var measured: [Int: NativeSwiftMeasuredSize] = [:]
     component.collectMeasuredSizes(of: snapshot.boundComponents, into: &measured)
-    guard refinement.needsPass(measured: measured) else { return }
+    guard refinement.needsPass(measured: measured) else { return false }
 
     isRefiningBoundGeometry = true
     defer { isRefiningBoundGeometry = false }
@@ -2203,9 +2219,11 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       let report = try validateFrame(refined, events: [])
       refinement.passInstalled(measured: measured)
       installValidated(refined, report: report)
+      return true
     } catch {
       refinement.passRefused()
       onError("Native geometry refinement failed: \(error.localizedDescription)")
+      return false
     }
   }
 

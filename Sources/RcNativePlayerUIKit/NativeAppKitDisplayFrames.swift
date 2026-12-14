@@ -9,6 +9,10 @@ import QuartzCore
   func start(onRefresh: @escaping @MainActor (TimeInterval) -> Void)
   /// Stops the callbacks; the player is idle.
   func stop()
+  /// When the frame drawn now is due on screen: the display link's target timestamp.
+  var frameDeadline: TimeInterval { get }
+  /// The current time on the clock of `frameDeadline`.
+  func now() -> TimeInterval
 }
 
 /// The display of `view`: its `NSView.displayLink` on macOS 14 and later, a one-frame timer before.
@@ -21,6 +25,18 @@ final class NativeMacViewDisplayFrames: NSObject, NativeMacDisplayFrames {
   private var link: AnyObject?
   private var timer: Timer?
   private var onRefresh: (@MainActor (TimeInterval) -> Void)?
+  /// The refresh rate of a view outside a window, and of the timer before macOS 14.
+  private static let fallbackRefreshesPerSecond = 60
+
+  var frameDeadline: TimeInterval {
+    if #available(macOS 14.0, *), let link = link as? CADisplayLink { return link.targetTimestamp }
+    // No link runs: the next refresh of the view's screen is one refresh interval away.
+    let refreshesPerSecond =
+      view?.window?.screen?.maximumFramesPerSecond ?? Self.fallbackRefreshesPerSecond
+    return now() + 1 / TimeInterval(refreshesPerSecond)
+  }
+
+  func now() -> TimeInterval { CACurrentMediaTime() }
 
   func start(onRefresh: @escaping @MainActor (TimeInterval) -> Void) {
     self.onRefresh = onRefresh
@@ -32,7 +48,9 @@ final class NativeMacViewDisplayFrames: NSObject, NativeMacDisplayFrames {
       self.link = link
     } else {
       // The block is a nonisolated `@Sendable` closure, so it hops to the main queue.
-      let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+      let timer = Timer(
+        timeInterval: 1 / TimeInterval(Self.fallbackRefreshesPerSecond), repeats: true
+      ) { [weak self] _ in
         DispatchQueue.main.async { [weak self] in
           self?.refresh(at: ProcessInfo.processInfo.systemUptime)
         }
