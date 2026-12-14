@@ -3196,8 +3196,8 @@ enum NativeSwiftDocumentDecoder {
             + compare.firstEquations + compare.secondEquations
         }
       }
-    // Readers a frame runs outside the tree (steps, particles, impulses, tones): frame inputs that
-    // ask for no clock frames, as Kotlin's scan (RcSystemVariables.kt:195) leaves them out.
+    // Readers a frame runs outside the tree (steps, particles, impulses, tones): frame inputs whose
+    // reads alone schedule no clock frames, as Kotlin's scan (RcSystemVariables.kt:195) skips them.
     func readEachFrame(where isTarget: (Int) -> Bool) -> Bool {
       resolutionSteps.contains { step in
         var readsATarget = false

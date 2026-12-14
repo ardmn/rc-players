@@ -129,8 +129,8 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
   ]
 
   /// What a read of `register` at step `position` sees at box width `width`: the nearest earlier
-  /// write, else (a forward read) the last write of the program, settled ("Chains settle, no lag",
-  /// rc-players-canvas-wire-order-design.md, Revision 3 refinement).
+  /// write, else (a forward read) the last write of the program, settled: chains settle with no
+  /// frame of lag.
   private static func valueSeen(
     of register: Int, atStep position: Int, in program: [Step], boxWidth width: Float
   ) -> Float {

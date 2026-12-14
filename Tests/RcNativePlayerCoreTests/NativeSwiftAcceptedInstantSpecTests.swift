@@ -296,8 +296,8 @@ import Testing
 
   // MARK: A conformance query at the accepted instant
 
-  /// A particle query keeps the values it computes (Amendment (c) refinement); asked at a later
-  /// time, it moves the particles too.
+  /// A particle query keeps the values it computes and, asked at a later time, moves the particles:
+  /// a change, so the next request at the accepted instant is a new frame.
   @Test func aRequestAfterAParticleQueryIsANewFrameAtTheAcceptedInstant() throws {
     let session = try NativeSwiftDocumentSession.open(
       data: Self.counterSoundHapticAndParticleDocument)

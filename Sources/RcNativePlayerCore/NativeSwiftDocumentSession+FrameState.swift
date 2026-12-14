@@ -227,8 +227,8 @@ extension NativeSwiftDocumentSession {
     }
 
     /// Whether a host write since the accepted frame left a host setting a walk reads, or an id,
-    /// other than `reference` has it: the result counts, not the writes (decision D; AndroidX
-    /// RemoteComposeState.java:366-377).
+    /// other than `reference` has it: the result counts, not the writes
+    /// (AndroidX RemoteComposeState.java:366-377).
     func hostWritesMovedTheWalk(from reference: WalkState) -> Bool {
       walk.requestedTheme != reference.requestedTheme
         || walk.publishesTheDensity(differentlyFrom: reference)

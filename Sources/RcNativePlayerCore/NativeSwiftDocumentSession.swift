@@ -356,9 +356,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return (accepted, synthesized(effects))
   }
 
-  /// `accepted` painted at `measuredComponents` from its start (Amendment b): nothing steps or plays
-  /// again, and the live state takes the new measurements, as AndroidX's measure loads them, which
-  /// retargets the animations reading them (`WalkKind.refinement`).
+  /// `accepted` painted at `measuredComponents` from its start: nothing steps or plays again, and
+  /// the live state takes the new measurements, as AndroidX's measure loads them, which retargets
+  /// the animations reading them (`WalkKind.refinement`).
   private func painted(
     _ accepted: AcceptedFrame, at measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) throws -> AcceptedFrame {

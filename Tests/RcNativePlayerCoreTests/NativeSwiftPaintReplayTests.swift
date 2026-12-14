@@ -510,8 +510,7 @@ import Testing
   }
 
   /// A paint at the shown width settles a draw's forward read as the frame's walk does: the draw
-  /// shows the shown width plus one, as a frame laid out at that width draws (canvas wire-order
-  /// design, Revision 3 refinement; run-action frame-state design, Amendment (b)).
+  /// shows the shown width plus one, as a frame laid out at that width draws.
   @Test func aPaintAtTheShownWidthSettlesADrawsForwardRead() throws {
     let host = try Self.forwardReadInTheCanvas()
     try host.layOut(timeSeconds: 1)
@@ -546,7 +545,7 @@ import Testing
   }
 
   /// A paint at another size redoes the accepted frame at that size, so a step not finite there
-  /// keeps the value it had before that frame (run-action frame-state design, Amendment (d)).
+  /// keeps the value it had before that frame.
   @Test func aStepNonFiniteAtThePaintsWidthKeepsTheValueFromBeforeTheFrame() throws {
     let host = try Self.timePlusInverseWidthCanvas()
     try host.layOut(timeSeconds: Self.earlierFrameSeconds)

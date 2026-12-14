@@ -2,31 +2,30 @@ import Foundation
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
 
-/// The frame rules a fuzz sequence must keep: the RUN_ACTION frame-state rules, (b) to (f), that
-/// each case names.
+/// The frame rules a fuzz sequence must keep, one per case.
 enum FrameFuzzRule: String, CaseIterable, Sendable {
-  /// (b), (c): a paint pass replays the accepted frame on a copy; it changes nothing later.
+  /// A paint pass replays the accepted frame on a copy; it changes nothing later.
   case paintPassChangesNothingLater
-  /// (b), (c): the result does not depend on how many paint passes ran between requests.
+  /// The result does not depend on how many paint passes ran between requests.
   case resultIndependentOfPaintPassCount
-  /// (b), (f) and Revision 4: every paint of one accepted frame at one size draws the same (its
-  /// commands, or the shown snapshot's when it returns none for the canvas),
-  /// whatever the host wrote, tapped or probed since: host input is not in the frame's start.
+  /// Every paint of one accepted frame at one size draws the same (its commands, or the shown
+  /// snapshot's when it returns none for the canvas), whatever the host wrote, tapped or probed
+  /// since: host input is not in the frame's start.
   case paintDrawsOnlyTheAcceptedFrame
-  /// (c): a refused frame leaves no trace: no value, effect or later observable changes.
+  /// A refused frame leaves no trace: no value, effect or later observable changes.
   case refusedFrameLeavesNoTrace
-  /// (f) and its clarification: a request with nothing changed since the accepted frame (same
-  /// time, same read clock fields) is a paint pass of it: the same snapshot at the same sizes, no
-  /// RUN_ACTION, no effects, and nothing later changes.
+  /// A request with nothing changed since the accepted frame (same time, same read clock fields)
+  /// is a paint pass of it: the same snapshot at the same sizes, no RUN_ACTION, no effects, and
+  /// nothing later changes.
   case unchangedRequestIsAPaintPass
-  /// Minimal design, (f): RUN_ACTION and the frame's effects happen exactly once per new frame.
+  /// RUN_ACTION and the frame's effects happen exactly once per new frame.
   case runActionAndEffectsOncePerNewFrame
-  /// (f) clarification: a host write shows in the next request.
+  /// A host write shows in the next request.
   case hostWriteShowsInTheNextRequest
-  /// (d): a request at a good instant is never refused, and no call throws.
+  /// A request at a good instant is never refused, and no call throws.
   case requestNeverThrows
-  /// Frame-model design, change = content over touched ids: what the host sees depends on the
-  /// state the writes leave, not on the writes; a write overwritten at once changes nothing.
+  /// What the host sees depends on the state the writes leave, not on the writes; a write
+  /// overwritten at once changes nothing.
   case outcomeDependsOnlyOnTheResultingState
 }
 

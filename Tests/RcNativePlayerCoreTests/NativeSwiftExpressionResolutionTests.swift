@@ -262,7 +262,7 @@ import Testing
     document.root { $0.drawRect(widthFrom: particleValueID) }
   }
 
-  /// Host writes that end where they began change nothing (decision D): a particle query at the
+  /// Host writes that end where they began change nothing: a particle query at the
   /// resolved instant after them moves no count on. The named value starts host-written, since a
   /// host value and the document's equal constant are different states.
   @Test func writesThatEndWhereTheyBeganKeepTheResolvedInstant() throws {
