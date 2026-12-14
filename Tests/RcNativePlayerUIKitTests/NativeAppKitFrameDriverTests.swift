@@ -11,7 +11,12 @@
     nonisolated private static let refreshesPerSecond = ManualDisplayFrames.refreshesPerSecond
 
     /// When a refinement pass of the frame installs, in refreshes after the frame.
-    private static let refreshesBeforeThePass = refreshesPerSecond / 4
+    nonisolated private static let refreshesBeforeThePass = refreshesPerSecond / 4
+
+    /// The wake, in seconds, that is due `refreshes` refreshes from now.
+    private static func wakeAfter(refreshes: Int) -> TimeInterval {
+      TimeInterval(refreshes) / TimeInterval(refreshesPerSecond)
+    }
 
     /// An animated document draws on every refresh while Reduce Motion is off, and not at all
     /// while it is on, whatever the test machine's own setting.
@@ -31,8 +36,7 @@
     @Test func aNewFramesWakeReplacesThePendingOne() {
       let host = FrameDriverHost(animates: false)
       host.driver.frameInstalled(
-        wakeAfter: TimeInterval(Self.refreshesBeforeThePass) / TimeInterval(Self.refreshesPerSecond),
-        isRefinementPass: false)
+        wakeAfter: Self.wakeAfter(refreshes: Self.refreshesBeforeThePass), isRefinementPass: false)
       host.driver.update()
 
       host.driver.frameInstalled(wakeAfter: 1, isRefinementPass: false)
@@ -46,8 +50,10 @@
     }
 
     /// Wakes, in refreshes, longer than the time left a quarter second into a one-second wake:
-    /// the frame's own wake, and one shorter than it.
-    nonisolated static let wakesLaterThanTheTimeLeft = [refreshesPerSecond, refreshesPerSecond * 7 / 8]
+    /// the frame's own wake, and one shorter than it by half the time passed.
+    nonisolated static let wakesLaterThanTheTimeLeft = [
+      refreshesPerSecond, refreshesPerSecond - refreshesBeforeThePass / 2,
+    ]
 
     /// A refinement pass that asks, a quarter second after the frame, for a wake later than the
     /// time left leaves the wake due one second after the frame.
@@ -59,8 +65,7 @@
       host.refresh(times: Self.refreshesBeforeThePass)
 
       host.driver.frameInstalled(
-        wakeAfter: TimeInterval(wakeRefreshes) / TimeInterval(Self.refreshesPerSecond),
-        isRefinementPass: true)
+        wakeAfter: Self.wakeAfter(refreshes: wakeRefreshes), isRefinementPass: true)
       host.refresh(times: Self.refreshesPerSecond - Self.refreshesBeforeThePass - 1)
       let framesBeforeTheWakeIsDue = host.drawnFrames
       host.refresh(times: 1)
@@ -79,8 +84,7 @@
       host.refresh(times: Self.refreshesBeforeThePass)
 
       host.driver.frameInstalled(
-        wakeAfter: TimeInterval(earlierWakeRefreshes) / TimeInterval(Self.refreshesPerSecond),
-        isRefinementPass: true)
+        wakeAfter: Self.wakeAfter(refreshes: earlierWakeRefreshes), isRefinementPass: true)
       host.refresh(times: earlierWakeRefreshes - 1)
       let framesBeforeTheWakeIsDue = host.drawnFrames
       host.refresh(times: 1)

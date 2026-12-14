@@ -103,11 +103,8 @@
     /// Whether the user's Reduce Motion setting is on; continuous animation pauses while it is.
     var isReduceMotionOn: Bool { reduceMotionIsOn() }
 
-    /// Takes the wake an installed frame asks for, `delay` seconds from now (nil: none). A new
-    /// frame's wake replaces the pending one and counts from the next `update`. A refinement pass
-    /// re-resolves the same instant, so its wake may only bring the pending one forward: a layout
-    /// that never settles must not postpone it (AndroidX `RemoteComposeState.wakeIn` keeps the
-    /// earliest request of a paint).
+    /// Takes an installed frame's wake, `delay` seconds from now: a new frame's replaces the pending
+    /// one; a refinement pass's may only bring it forward (AndroidX `RemoteComposeState.wakeIn`).
     func frameInstalled(wakeAfter delay: TimeInterval?, isRefinementPass: Bool) {
       guard isRefinementPass else {
         remainingWake = delay

@@ -1985,7 +1985,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     return report
   }
 
-  /// Installs a frame that is not a refinement pass (load, tick, input): its refinement starts over.
+  /// Installs a new frame, not a refinement pass (load, tick, input): its refinement starts over.
   private func installNewFrame(
     _ next: NativeSwiftDocumentSnapshot, report: NativeMacPolicyReport
   ) {
@@ -2169,7 +2169,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     // need them laid out now.
     component.layoutSubtreeIfNeeded()
     // A pass left owed at a frame's deadline waits for a display refresh, unless none can come.
-    if !refinement.passIsOwed || refreshPlacement.layoutTakesOwedPass { refineUntilFrameDeadline() }
+    if !refinement.passIsOwed || refreshPlacement.layoutTakesOwedPass {
+      refineUntilFrameDeadline()
+    }
   }
 
   /// Runs refinement passes back to back until the geometry settles or repeats, a pass is refused,
