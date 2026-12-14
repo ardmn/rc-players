@@ -94,7 +94,9 @@ import Testing
   @Test func theGeneratorDrawsTheJdkSplittableRandomSequence() {
     let jdkSeed: UInt64 = 42
     let jdkFirstThreeLongs: [UInt64] = [
-      0xBDD7_3226_2FEB_6E95, 0x28EF_E333_B266_F103, 0x4752_6757_130F_9F52,
+      0xBDD7_3226_2FEB_6E95,  // lint-ok: R13 JDK 17 SplittableRandom output
+      0x28EF_E333_B266_F103,  // lint-ok: R13 JDK 17 SplittableRandom output
+      0x4752_6757_130F_9F52,  // lint-ok: R13 JDK 17 SplittableRandom output
     ]
     var random = SplitMix64(seed: jdkSeed)
 
