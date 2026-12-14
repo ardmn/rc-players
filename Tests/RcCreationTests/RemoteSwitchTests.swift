@@ -92,7 +92,8 @@ import Testing
   }
 
   /// A switch over no states adds no view, as a SwiftUI `ForEach` over an empty range: AndroidX's
-  /// player throws measuring a `StateLayout` with no children (`StateLayout.java:465`).
+  /// player throws measuring a `StateLayout` with no children (AndroidX eea249910d72,
+  /// remote-core `managers/StateLayout.java:465`).
   @Test func anEmptyRangeDoesNotWriteAnUnplayableStateLayout() throws {
     let empty = RemoteSwitch(RemoteInt(0), in: 0..<0) { _ in RemoteText("Unused") }
     let document = RemoteDocument(width: 100, height: 100) {
@@ -107,8 +108,8 @@ import Testing
     #expect(try shownTexts(open(document)) == ["Sibling"])
   }
 
-  /// An empty switch's modifiers and its row gap go nowhere: a SwiftUI `HStack` lays out an empty
-  /// `ForEach` with padding or a frame exactly as if it were not there.
+  /// An empty switch's padding, background and row gap go nowhere: a SwiftUI `HStack` lays out an
+  /// empty `ForEach` with padding and a background exactly as if it were not there.
   @Test func anEmptySwitchLeavesItsRowAsIfItWereNotThere() throws {
     let gap = 10.0
     let padding: RemoteFloat = 5
