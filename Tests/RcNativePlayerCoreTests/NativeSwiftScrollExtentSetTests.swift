@@ -364,6 +364,59 @@ import Testing
     #expect(session.accepted === frameAfterTheRelease)
   }
 
+  // MARK: A refused frame
+
+  typealias Boundary = NativeSwiftFrameBoundaryTests
+
+  /// A layout a UIKit host publishes after the accepted frame, longer than the one that frame
+  /// loaded.
+  static let publishedAfterTheFrameLayout = [
+    Boundary.settlingScrollBoxID: NativeSwiftScrollMeasurement(
+      hostDimension: Boundary.settlingScrollMeasurement.hostDimension,
+      contentDimension: 2 * Boundary.settlingScrollMeasurement.contentDimension,
+      maxScrollPosition: nil)
+  ]
+
+  /// The values after the UIKit route: a layout published and resolved at the accepted instant, a
+  /// second layout published, a refused frame when `refusingInBetween`, then a repeat of the
+  /// accepted instant.
+  static func valuesAfterAPublishedLayout(refusingInBetween: Bool) throws -> [Int: Float] {
+    let session = try NativeSwiftDocumentSession.open(
+      data: Boundary.refusableSettlingScrollDocument)
+    session.publishScrollLayout(Boundary.settlingScrollLayout)
+    _ = try session.snapshot(timeSeconds: Boundary.acceptedSeconds)
+    session.publishScrollLayout(publishedAfterTheFrameLayout)
+    if refusingInBetween {
+      Boundary.refuse(
+        session, writing: Boundary.refusingFontSize, to: Boundary.fontSizeID,
+        restoring: Boundary.goodFontSize
+      ) {
+        _ = try session.snapshot(timeSeconds: Boundary.laterSeconds)
+      }
+    } else {
+      #expect(session.setFloat(Boundary.goodFontSize, forID: Boundary.fontSizeID))
+    }
+
+    _ = try session.snapshot(timeSeconds: Boundary.acceptedSeconds)
+
+    return session.currentValues().floats
+  }
+
+  /// A refused frame on the UIKit route leaves the published set: the repeat after it refines from
+  /// the layout published before the refusal, as with no refused frame (frame-model invariant 6).
+  @Test func aRefusedFrameLeavesThePublishedScrollLayout() throws {
+    let control = try Self.valuesAfterAPublishedLayout(refusingInBetween: false)
+
+    let afterARefusal = try Self.valuesAfterAPublishedLayout(refusingInBetween: true)
+
+    let published = try #require(
+      Self.publishedAfterTheFrameLayout[Boundary.settlingScrollBoxID])
+    #expect(
+      control[Boundary.settlingScrollMaximumID]
+        == published.contentDimension - published.hostDimension)
+    #expect(afterARefusal == control)
+  }
+
   // MARK: Documents and measurements
 
   /// Two scrolled boxes, in this order, whose scrolls write one maximum variable, as two
