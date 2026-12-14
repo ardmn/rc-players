@@ -231,10 +231,8 @@ import Testing
     #expect(try ChainPixelComparison.mismatches(expected: golden, actual: twoPixels).count == 2)
   }
 
-  /// Compares `cell` with its golden. On the OS that measured the fingerprints, a cell with
-  /// `knownIssues` must still differ in exactly the pixels its fingerprint pins, so any repaint of
-  /// it, a fix or a regression, fails until the fingerprints and lists are rewritten; on another OS
-  /// its mismatch count may not grow.
+  /// Compares `cell` with its golden. A cell with `knownIssues` must keep its fingerprint on the OS
+  /// that measured it, so any repaint fails until remeasured; elsewhere its count may not grow.
   private func expectMatchesGolden(
     _ cell: ChainCell, rightToLeft: Bool, knownIssues: [ChainKnownIssue]
   ) throws {
