@@ -391,9 +391,6 @@
     /// The live session resolved at `timeSeconds`, as a frame.
     private func resolvedFrame(at timeSeconds: TimeInterval) throws -> Frame {
       let session = changingSession()
-      // A write since (a host's, an action's) may have replaced an extent the layout loads; AndroidX's
-      // next layout pass loads it again. Changes nothing when the extents still hold.
-      session.publishScrollLayout(heldScrollLayout)
       let snapshot = try session.snapshot(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: heldComponentSizes)
       workCount.recordResolve()

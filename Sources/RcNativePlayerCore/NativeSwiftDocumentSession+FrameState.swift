@@ -9,7 +9,8 @@ extension NativeSwiftDocumentSession {
     let wallClockReading: WallClockReading
     /// Each of `document.componentValues`' measured size, as bits; nil where unmeasured.
     let componentSizes: [UInt32?]
-    /// Each of `document.scrollsWithExtents`' measured extents; nil where unmeasured.
+    /// Each of `document.scrollsWithExtents`' latest measured extents (`measuredScrollExtents`);
+    /// nil where unmeasured.
     let scrollExtents: [NativeSwiftScrollMeasurement?]
     /// The live state's `revision`.
     let revision: UInt64
@@ -41,7 +42,7 @@ extension NativeSwiftDocumentSession {
       componentSizes: document.componentValues.map {
         Self.measuredSize(of: $0, in: measuredComponents)?.bitPattern
       },
-      scrollExtents: document.scrollsWithExtents.map { measuredComponents[$0.componentID]?.scroll },
+      scrollExtents: document.scrollsWithExtents.map { measuredScrollExtents[$0.componentID] },
       revision: liveState.revision,
       hostWritesChangedTheState: !ofAFrameBeingAccepted && hostWritesChangedTheState())
   }

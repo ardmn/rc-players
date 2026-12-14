@@ -216,8 +216,19 @@ public enum NativeTestDocuments {
   /// ``label()`` with a haptic as a frame effect, so every frame, the first included, raises an
   /// event.
   public static func labelWithAFrameHaptic() -> Data {
-    var data = label()
-    // Before the root's closing CONTAINER_END, outside any action container.
+    withAFrameHaptic(label())
+  }
+
+  /// ``scrolledRow(maximumName:tapWritesMaximum:)`` with a haptic as a frame effect, so every
+  /// frame, the first included, raises an event.
+  public static func scrolledRowWithAFrameHaptic(maximumName: String) -> Data {
+    withAFrameHaptic(scrolledRow(maximumName: maximumName))
+  }
+
+  /// `document` with a haptic before its root's closing CONTAINER_END, outside any action
+  /// container: a frame effect.
+  private static func withAFrameHaptic(_ document: Data) -> Data {
+    var data = document
     let end = data.removeLast()
     data.append(contentsOf: NativeTestWire().u8(NativeSwiftWireOpcode.hapticFeedback).int(1).data)
     data.append(end)

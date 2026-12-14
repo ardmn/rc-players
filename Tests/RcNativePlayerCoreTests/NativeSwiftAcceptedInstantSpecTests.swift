@@ -332,17 +332,42 @@ import Testing
     }
   }
 
+  /// How a host hands over the scroll extents its layout measured.
+  enum ScrollExtentRoute: CaseIterable {
+    /// In the request's `measuredComponents`, as the AppKit player does.
+    case measuredComponents
+    /// Through `publishScrollLayout` before the request, as the UIKit player does.
+    case publishedLayout
+
+    /// A request at `timeSeconds` on `session` after the extents of `measured` came this way.
+    func request(
+      _ session: NativeSwiftDocumentSession, at timeSeconds: TimeInterval,
+      measured: [Int: NativeSwiftMeasuredSize]
+    ) throws {
+      switch self {
+      case .measuredComponents:
+        _ = try session.snapshot(timeSeconds: timeSeconds, measuredComponents: measured)
+      case .publishedLayout:
+        session.publishScrollLayout(measured.compactMapValues(\.scroll))
+        _ = try session.snapshot(timeSeconds: timeSeconds)
+      }
+    }
+  }
+
   /// A host's first layout measures the scroll extents after the first frame, at its instant:
   /// AndroidX measures before its first paint (RemoteComposeView onMeasure, then onDraw), so the
-  /// shown frame reads the extents and steps `RUN_ACTION` and plays its sound once.
-  @Test func aScrollExtentRefinementRecomputesValuesWithoutRunningTheFrameAgain() throws {
+  /// shown frame reads the extents and steps `RUN_ACTION` and plays its sound once, whichever way
+  /// the host hands the extents over.
+  @Test(arguments: ScrollExtentRoute.allCases)
+  func aScrollExtentRefinementRecomputesValuesWithoutRunningTheFrameAgain(
+    route: ScrollExtentRoute
+  ) throws {
     let session = try NativeSwiftDocumentSession.open(data: Self.counterSoundAndScrollDocument)
     _ = try session.snapshot(timeSeconds: Self.acceptedSeconds)
     let counterAfterTheFrame = session.currentValues().floats[Self.counterID]
     _ = session.takeFrameEffects()
 
-    _ = try session.snapshot(
-      timeSeconds: Self.acceptedSeconds, measuredComponents: Self.measuredScrolledBox)
+    try route.request(session, at: Self.acceptedSeconds, measured: Self.measuredScrolledBox)
 
     let doubledOverflow = (Self.scrollContent - Self.scrollViewport) * Self.scrollMaxMultiplier
     #expect(session.currentValues().floats[Self.doubledScrollMaxID] == doubledOverflow)

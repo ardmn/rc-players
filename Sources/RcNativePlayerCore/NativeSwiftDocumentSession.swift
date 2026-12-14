@@ -22,6 +22,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var accepted: AcceptedFrame?
   /// The effects of the last accepted frame, until `takeFrameEffects`.
   var pendingFrameEffects: [NativeSwiftEvent] = []
+  /// The latest extents a host measured of each scroll, by component id, from a request's
+  /// measurements or `publishScrollLayout`: frame inputs, like sizes (`FrameInputs.scrollExtents`).
+  var measuredScrollExtents: [Int: NativeSwiftScrollMeasurement] = [:]
   /// How many snapshots this session built while it had `componentSizePaintIDs`.
   private var componentPaintSnapshotVersion: UInt64 = 0
 
@@ -163,6 +166,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     constants = other.constants
     liveState = other.liveState
     accepted = other.accepted
+    measuredScrollExtents = other.measuredScrollExtents
     componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
   }
 
@@ -307,6 +311,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       }
       if !accepted.dependsOnTime, accepted.inputs.startsFromTheSameState(as: inputs),
         accepted.measuredComponents == measuredComponents,
+        accepted.inputs.scrollExtents == inputs.scrollExtents,
         canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock)
       {
         return .reused(accepted.snapshot)
@@ -322,16 +327,35 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private func loadFrameInputs(
     timeSeconds: TimeInterval, measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) {
-    loadMeasuredScrollExtents(measuredComponents)
+    measureScrollExtents { measuredComponents[$0]?.scroll }
     advanceScrollSettles(to: timeSeconds)
   }
 
-  /// Loads the scroll extents `measuredComponents` measured into the live state. They are a
-  /// request's measurements, like its sizes (`FrameInputs.scrollExtents`), not a change outside a
-  /// frame, so at the accepted instant they refine the frame instead of running a new one.
-  private func loadMeasuredScrollExtents(_ measuredComponents: [Int: NativeSwiftMeasuredSize]) {
-    let layoutWrites = scrollExtentWrites { measuredComponents[$0]?.scroll }
-    if !layoutWrites.isEmpty { _ = apply(.layoutFloats(layoutWrites), to: &liveState) }
+  /// Records what `measurement` gives each scroll and loads every measured extent; returns whether
+  /// a value changed. Measurements, like sizes, not a change: at the accepted instant they refine.
+  @discardableResult
+  func measureScrollExtents(
+    _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
+  ) -> Bool {
+    for scroll in document.scrollsWithExtents {
+      if let extents = measurement(scroll.componentID) {
+        measuredScrollExtents[scroll.componentID] = extents
+      }
+    }
+    return loadMeasuredScrollExtents()
+  }
+
+  /// Loads `measuredScrollExtents` into the live state; returns whether a value changed. A walk
+  /// reads them, so a value probe resolves again instead of reading a resolution from before.
+  @discardableResult
+  private func loadMeasuredScrollExtents() -> Bool {
+    let layoutWrites = scrollExtentWrites { measuredScrollExtents[$0] }
+    guard !layoutWrites.isEmpty, apply(.layoutFloats(layoutWrites), to: &liveState) else {
+      return false
+    }
+
+    liveState.resolvedAt = nil
+    return true
   }
 
   /// Makes `frame` the frame paints read, and `effects` the host's: the one place a frame is
@@ -371,7 +395,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> AcceptedFrame {
     let start = accepted.start
     let (paintedState, painted) = try computing(from: start) {
-      loadMeasuredScrollExtents(measuredComponents)
+      loadMeasuredScrollExtents()
       let frame = try resolveFrame(
         timeSeconds: start.frameTimeSeconds, wallClock: start.frameWallClock,
         measuredComponents: measuredComponents, kind: .refinement)

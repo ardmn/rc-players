@@ -16,16 +16,13 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Loads what a host's layout measured of its scrolls, for a host that refines frames on a copy
-  /// of this session. Returns whether a value changed.
+  /// of this session. A measurement, as in a request's `measuredComponents`: the next request at
+  /// the accepted instant refines that frame. Returns whether a value changed.
   @discardableResult
   public func publishScrollLayout(_ measured: [Int: NativeSwiftScrollMeasurement]) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    let layoutWrites = scrollExtentWrites { measured[$0] }
-    guard !layoutWrites.isEmpty else { return false }
-
-    writeAsHost(.layoutFloats(layoutWrites))
-    return true
+    return measureScrollExtents { measured[$0] }
   }
 
   /// A touch down on a scroll (`TouchExpression.touchDown`): its settle stops where a frame at
@@ -72,8 +69,8 @@ extension NativeSwiftDocumentSession {
     // A release ends the scroll's earlier settle even when it starts none, as `touchDown` would.
     var endedSettles = liveState.walk.scrollSettles
     endedSettles.end(of: touchExpression.positionID)
-    let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
-    writeAsHost(.scroll(settles: endedSettles, positions: layoutWrites))
+    measureScrollExtents { $0 == componentID ? measurement : nil }
+    writeAsHost(.scroll(settles: endedSettles, positions: [:]))
     // The release reads variables, not animations: advancing those here would run them twice. Its
     // walk is undone, so a counter steps only in frames.
     let (_, releasedValues) = try computing(from: liveState) {
