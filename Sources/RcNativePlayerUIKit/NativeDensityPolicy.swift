@@ -79,17 +79,6 @@ enum NativeDensityPolicy {
     sizeIsDensityTyped ? layoutDensityScale : documentScale
   }
 
-  /// Whether this document carries density-typed geometry at all.
-  ///
-  /// The generation density is deliberately not part of this decision. Both behaviors convert
-  /// against the *playback* density — the one the root transform resolves from the host's
-  /// viewport, which is not known at decode time — so a document generated at density 1 lays out
-  /// differently under the Android contract whenever it is played at any other density. Gating on
-  /// `DOC_DENSITY_AT_GENERATION` would let exactly that case through silently.
-  static func usesDensityTypedGeometry(densityBehavior: Int) -> Bool {
-    densityBehavior == dpBehavior || densityBehavior == pixelBehavior
-  }
-
   /// Compatibility diagnostics for the document header's density contract.
   ///
   /// A contract the native profile does not reproduce is reported rather than applied silently, so
@@ -102,21 +91,8 @@ enum NativeDensityPolicy {
     androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility,
     componentID: Int
   ) -> [RemoteComposeNativePlayerDiagnostic] {
-    guard usesDensityTypedGeometry(densityBehavior: densityBehavior) else { return [] }
+    guard densityBehavior == dpBehavior, androidCompatibility == .disabled else { return [] }
     let declared = density.isFinite ? "density \(density)" : "an invalid density"
-    if densityBehavior == pixelBehavior {
-      return [
-        RemoteComposeNativePlayerDiagnostic(
-          severity: .warning,
-          opcode: NativeSwiftWireOpcode.header,
-          operationName: "Header",
-          componentID: componentID,
-          reason:
-            "Document declares pixel density behavior (generated at \(declared)); the native "
-            + "player does not convert pixel-typed constraints to the playback density")
-      ]
-    }
-    guard androidCompatibility == .disabled else { return [] }
     return [
       RemoteComposeNativePlayerDiagnostic(
         severity: .warning,
