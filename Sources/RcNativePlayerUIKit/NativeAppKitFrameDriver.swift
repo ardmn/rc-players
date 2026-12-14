@@ -70,8 +70,9 @@
   }
 
   /// Chooses when the AppKit player draws: on display refreshes while the document animates or a
-  /// refinement pass is owed, at the document's wake otherwise, and never while the app is inactive
-  /// or the player is out of a window, when the document's clock pauses.
+  /// refinement pass is owed, at the document's wake otherwise. Animation and the wake pause while
+  /// the app is inactive or the player is out of a window, as the document's clock does; an owed
+  /// refinement pass runs whenever the player is shown.
   @MainActor final class NativeMacFrameDriver {
     /// The display whose refreshes pace animation frames and owed refinement passes.
     let displayFrames: any NativeMacDisplayFrames
