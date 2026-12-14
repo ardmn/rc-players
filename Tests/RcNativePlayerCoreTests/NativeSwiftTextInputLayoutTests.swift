@@ -137,17 +137,20 @@ import Testing
   /// AndroidX's `CoreDocument` counts every top-level layout of a rootless document, the input
   /// like a box: Header + BoxLayout + (BoxLayout | TextInputLayout) is 3 operations. The fixtures
   /// are written by AndroidX at eea249910d72 (`Fixtures/text-input-androidx-fixtures.java.txt`).
-  @Test(arguments: ["rootless-2-boxes.rc", "rootless-2-with-input.rc"])
-  func aRootlessDocumentCountsItsTopLevelLayoutsAsAndroidXDoes(_ fixture: String) throws {
+  @Test func aRootlessDocumentCountsItsTopLevelLayoutsAsAndroidXDoes() throws {
     let androidXOperationCount = 3
 
-    let session = try NativeSwiftDocumentSession.open(
-      data: NativeTestFixtures.data(fixture), toleratingRootlessData: true)
+    let counts = try ["rootless-2-boxes.rc", "rootless-2-with-input.rc"].map {
+      try NativeSwiftDocumentSession.open(
+        data: NativeTestFixtures.data($0), toleratingRootlessData: true
+      ).linkedOperationCount
+    }
 
+    #expect(counts[1] == counts[0], "the input counts as the box it replaces")
     withKnownIssue(
       "a rootless document counts its top-level layouts as one root, tracked separately"
     ) {
-      #expect(session.linkedOperationCount == androidXOperationCount)
+      #expect(counts == [androidXOperationCount, androidXOperationCount])
     }
   }
 
