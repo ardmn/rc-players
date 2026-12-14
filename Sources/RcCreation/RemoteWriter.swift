@@ -62,6 +62,9 @@ package final class RemoteWriter {
 
   enum ParentKind {
     case root, horizontalStack, verticalStack, zStack, leaf
+    /// A box the writer adds around one view (a switch's states, an outer modifier box) where
+    /// SwiftUI has no view, so a spacer inside still belongs to the enclosing stack.
+    case wrapper
   }
 
   init(displayScale: Float) { self.displayScale = displayScale }
@@ -606,11 +609,18 @@ package final class RemoteWriter {
       parents.last == .horizontalStack
       && rowGaps.last.map { $0.children > 0 && $0.gap > 0 } == true
     if pendingModifiers.isEmpty, !takesRowGap { return try write(content) }
+    try writeAlignedBox(alignment: alignment, kind: .wrapper, content: content)
+  }
+
+  /// `content` in a box that places it at `alignment`.
+  func writeAlignedBox(
+    alignment: RemoteAlignment, kind: ParentKind, content: some RemoteStackContent
+  ) throws(RemoteEncodingError) {
     let box = BoxLayout(
       componentId: newComponentID(), animationId: IdEncoding.noId,
       horizontalPositioning: alignment.horizontal.wire,
       verticalPositioning: alignment.vertical.wire)
-    try writeLayout(.boxLayout(box), kind: .zStack, content: content)
+    try writeLayout(.boxLayout(box), kind: kind, content: content)
   }
 
   func centeredBox() -> BoxLayout {
@@ -800,12 +810,9 @@ package final class RemoteWriter {
   func writeSpacer(length: RemoteFloat?, minLength: Double) throws(RemoteEncodingError) {
     guard minLength.isFinite else { throw .nonFiniteValue }
 
-    let axisIsWidth: Bool?
-    switch parents.last {
-    case .horizontalStack?: axisIsWidth = true
-    case .verticalStack?: axisIsWidth = false
-    default: axisIsWidth = nil
-    }
+    let axisIsWidth = Self.stackAxisIsWidth(parents.last)
+    // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
+    let minimumAxisIsWidth = Self.stackAxisIsWidth(parents.last { $0 != .wrapper })
     var modifiers: [RemoteModifierElement]
     switch (axisIsWidth, length) {
     case (true?, let length?): modifiers = [.frame(width: .exact(length), height: nil)]
@@ -819,10 +826,19 @@ package final class RemoteWriter {
       // Outside a stack (`nil`) the minimum holds on both axes.
       modifiers.append(
         .minimumSize(
-          width: axisIsWidth != false ? minLength : nil,
-          height: axisIsWidth != true ? minLength : nil))
+          width: minimumAxisIsWidth != false ? minLength : nil,
+          height: minimumAxisIsWidth != true ? minLength : nil))
     }
     try withModifiers(modifiers) { () throws(RemoteEncodingError) in try writeBox() }
+  }
+
+  /// Whether a stack of `kind` runs along the width: `nil` for anything but a row or column.
+  private static func stackAxisIsWidth(_ kind: ParentKind?) -> Bool? {
+    switch kind {
+    case .horizontalStack?: true
+    case .verticalStack?: false
+    default: nil
+    }
   }
 
   /// A canvas: `CanvasLayout`, its modifiers, `LayoutContent`, then `CanvasContent` with the

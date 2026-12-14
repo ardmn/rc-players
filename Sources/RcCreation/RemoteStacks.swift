@@ -191,12 +191,7 @@ public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive {
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    let componentID = writer.newComponentID()
-    let layout = BoxLayout(
-      componentId: componentID, animationId: IdEncoding.noId,
-      horizontalPositioning: alignment.horizontal.wire,
-      verticalPositioning: alignment.vertical.wire)
-    try writer.writeLayout(.boxLayout(layout), kind: .zStack, content: content)
+    try writer.writeAlignedBox(alignment: alignment, kind: .zStack, content: content)
   }
 }
 

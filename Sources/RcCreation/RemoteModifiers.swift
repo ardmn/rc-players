@@ -268,7 +268,7 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.writeLayout(
-      .boxLayout(writer.centeredBox()), kind: .zStack, content: content, drawBehind: drawBehind)
+      .boxLayout(writer.centeredBox()), kind: .wrapper, content: content, drawBehind: drawBehind)
   }
 }
 

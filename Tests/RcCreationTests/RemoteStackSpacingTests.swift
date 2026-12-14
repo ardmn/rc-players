@@ -78,8 +78,46 @@ import Testing
 
   @Test func aSpacerOutsideAStackKeepsItsMinimumOnBothAxes() throws {
     let spacer = RemoteZStack { RemoteSpacer() }
+    let zStackInRow = RemoteHStack { RemoteZStack { RemoteSpacer() } }
+    let bothAxes = WrittenMinimums(
+      widths: [Self.swiftUISpacerMinLength], heights: [Self.swiftUISpacerMinLength])
 
     #expect(try spacerMinimum(spacer) == (Self.swiftUISpacerMinLength, Self.swiftUISpacerMinLength))
+    #expect(try writtenMinimums(zStackInRow) == bothAxes)
+  }
+
+  /// SwiftUI's `if` adds no view, so a spacer in a branch is its row's spacer: a 4-pt row of
+  /// `HStack { square; if flag { Spacer() } else { Spacer() } }` stays 4 pt high.
+  @Test func aSpacerInAPlayTimeConditionalKeepsItsMinimumOnlyAlongItsStack() throws {
+    let isOn = RemoteVariable("isOn", default: false)
+    let row = RemoteHStack {
+      RemoteIf(RemoteBool(isOn)) {
+        RemoteSpacer()
+      } else: {
+        RemoteSpacer()
+      }
+    }
+    let paddedRow = RemoteHStack {
+      RemoteIf(RemoteBool(isOn)) { RemoteSpacer() }.padding(1)
+    }
+
+    #expect(
+      try writtenMinimums(row)
+        == .init(widths: [Self.swiftUISpacerMinLength, Self.swiftUISpacerMinLength], heights: []))
+    #expect(
+      try writtenMinimums(paddedRow) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
+  }
+
+  /// A rounded background draws on boxes around a conditional; SwiftUI applies it to the branch,
+  /// and `Spacer().background(_:in:)` in a row is still the row's spacer.
+  @Test func aConditionalSpacerOnARoundedBackgroundKeepsItsMinimumOnlyAlongItsStack() throws {
+    let isOn = RemoteVariable("isOn", default: false)
+    let row = RemoteHStack {
+      RemoteIf(RemoteBool(isOn)) { RemoteSpacer() }
+        .background(.red, in: .roundedRectangle(cornerRadius: 2))
+    }
+
+    #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
   }
 
   @Test func aNonFiniteMinimumIsRejected() {
@@ -103,6 +141,26 @@ import Testing
     let root = try #require(children(of: try session.snapshot().root).first)
     let spacer = try #require(children(of: root).first)
     return (spacer.minimumWidth, spacer.minimumHeight)
+  }
+
+  /// The minimum widths and heights the document writes, in document pixels.
+  private struct WrittenMinimums: Equatable {
+    let widths: [Float]
+    let heights: [Float]
+  }
+
+  /// The `WidthIn` and `HeightIn` minimums `container`'s document writes, in order.
+  private func writtenMinimums(_ container: some RemoteView) throws -> WrittenMinimums {
+    let operations = try WireDocument.load(from: document(container).encode()).operations
+    let widths = operations.compactMap { operation -> Float? in
+      guard case .widthInModifierOperation(let width) = operation else { return nil }
+      return width.min
+    }
+    let heights = operations.compactMap { operation -> Float? in
+      guard case .heightInModifierOperation(let height) = operation else { return nil }
+      return height.min
+    }
+    return WrittenMinimums(widths: widths, heights: heights)
   }
 
   /// The density behavior the document's header declares.
