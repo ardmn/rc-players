@@ -127,6 +127,26 @@ import Testing
     #expect(children.map(\.widthValue) == [1, 2])
   }
 
+  /// A flex weight sizes a canvas along its row, so the canvas fills only the row's height.
+  @Test func aFlexWeightedCanvasFillsOnlyAcrossItsRow() throws {
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteHStack { RemoteCanvas { _, _ in }.flexWeight(1) }
+    }
+
+    let operations = try operations(document)
+    let widthTypes = operations.compactMap { operation -> Int32? in
+      guard case .widthModifierOperation(let width) = operation else { return nil }
+      return width.type
+    }
+    let heightTypes = operations.compactMap { operation -> Int32? in
+      guard case .heightModifierOperation(let height) = operation else { return nil }
+      return height.type
+    }
+
+    #expect(widthTypes == [WidthModifierOperation.weight])
+    #expect(heightTypes == [HeightModifierOperation.fill])
+  }
+
   @Test func aSpacerTakesTheStacksLeftoverSpace() throws {
     let document = RemoteDocument(width: 300, height: 50) {
       RemoteVStack {

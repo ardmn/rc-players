@@ -651,26 +651,29 @@ package final class RemoteWriter {
   private func withFillOnFreeAxes(_ body: () throws(RemoteEncodingError) -> Void)
     throws(RemoteEncodingError)
   {
-    var widthFixed = false
-    var heightFixed = false
-    for modifier in pendingModifiers {
-      switch modifier {
-      case .frame(let width, let height):
-        widthFixed = widthFixed || width != nil
-        heightFixed = heightFixed || height != nil
-      case .flexWeight:
-        switch parents.last {
-        case .horizontalStack?: widthFixed = true
-        case .verticalStack?: heightFixed = true
-        default: break
-        }
-      default: break
-      }
+    var fixed = pendingFrameAxes { _ in true }
+    let isWeighted = pendingModifiers.contains { modifier in
+      if case .flexWeight = modifier { true } else { false }
     }
-    if widthFixed && heightFixed { return try body() }
+    if isWeighted, let weightAxisIsWidth = Self.stackAxisIsWidth(parents.last) {
+      // A flex weight sizes its stack's axis.
+      if weightAxisIsWidth { fixed.width = true } else { fixed.height = true }
+    }
+    if fixed.width && fixed.height { return try body() }
     try withModifier(
-      .frame(
-        width: widthFixed ? nil : .fill(1), height: heightFixed ? nil : .fill(1)), body)
+      .frame(width: fixed.width ? nil : .fill(1), height: fixed.height ? nil : .fill(1)), body)
+  }
+
+  /// The axes a waiting `.frame` modifier sets with a length `counts` accepts.
+  private func pendingFrameAxes(counting counts: (RemoteModifierElement.Length) -> Bool)
+    -> (width: Bool, height: Bool)
+  {
+    var axes = (width: false, height: false)
+    for case .frame(let width, let height) in pendingModifiers {
+      axes.width = axes.width || width.map(counts) == true
+      axes.height = axes.height || height.map(counts) == true
+    }
+    return axes
   }
 
   /// A scroll view: a column or row that fills the space it is offered, clipped and scrolled by
@@ -812,8 +815,6 @@ package final class RemoteWriter {
     guard minLength >= 0 else { throw .invalidSpacerMinLength(minLength) }
 
     let axisIsWidth = Self.stackAxisIsWidth(parents.last)
-    // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
-    let minimumAxisIsWidth = Self.stackAxisIsWidth(parents.last { $0 != .wrapper })
     var modifiers: [RemoteModifierElement]
     switch (axisIsWidth, length) {
     case (true?, let length?): modifiers = [.frame(width: .exact(length), height: nil)]
@@ -824,13 +825,31 @@ package final class RemoteWriter {
     case (_?, nil): modifiers = [.flexWeight(1)]
     }
     if length == nil, minLength > 0 {
-      // Outside a stack (`nil`) the minimum holds on both axes.
+      // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
+      let axes = Self.spacerMinimumAxes(
+        nearestStackAxisIsWidth: Self.stackAxisIsWidth(parents.last { $0 != .wrapper }),
+        exactFrame: pendingFrameAxes { length in
+          if case .exact = length { true } else { false }
+        })
       modifiers.append(
-        .minimumSize(
-          width: minimumAxisIsWidth != false ? minLength : nil,
-          height: minimumAxisIsWidth != true ? minLength : nil))
+        .minimumSize(width: axes.width ? minLength : nil, height: axes.height ? minLength : nil))
     }
     try withModifiers(modifiers) { () throws(RemoteEncodingError) in try writeBox() }
+  }
+
+  /// The axes a flexible spacer's minimum holds on: along the nearest stack (both outside one),
+  /// except an axis the caller's exact frame fixes, as SwiftUI's `frame(width:height:)` does.
+  ///
+  /// - Parameters:
+  ///   - nearestStackAxisIsWidth: Whether the nearest enclosing stack is a row; `nil` outside one.
+  ///   - exactFrame: The axes an exact frame on the spacer fixes.
+  static func spacerMinimumAxes(
+    nearestStackAxisIsWidth: Bool?, exactFrame: (width: Bool, height: Bool)
+  ) -> (width: Bool, height: Bool) {
+    (
+      width: nearestStackAxisIsWidth != false && !exactFrame.width,
+      height: nearestStackAxisIsWidth != true && !exactFrame.height
+    )
   }
 
   /// Whether a stack of `kind` runs along the width: `nil` for anything but a row or column.

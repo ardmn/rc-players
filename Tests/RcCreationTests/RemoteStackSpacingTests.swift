@@ -17,6 +17,12 @@ import Testing
   /// AndroidX `widthIn`'s open maximum: `Float.MAX_VALUE` (`WidthInModifier.kt:34` at
   /// eea249910d72).
   private static let androidXOpenMaximum = Float.greatestFiniteMagnitude
+  /// An exact frame length below every minimum these tests use, as the SwiftUI probes' 4-pt frame.
+  private static let lengthBelowTheMinimum: Float = 4
+  /// ``lengthBelowTheMinimum`` as a frame length.
+  private static let frameBelowTheMinimum = RemoteFloat(lengthBelowTheMinimum)
+  /// A spacer's minimum as SwiftUI's default (`nil`) and as an explicit length.
+  private static let minimumLengths: [Double?] = [nil, Double(explicitLength)]
 
   @Test func aSpacerKeepsTheDefaultMinimumAlongItsStack() throws {
     let row = RemoteHStack { RemoteSpacer() }
@@ -125,6 +131,121 @@ import Testing
     #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
   }
 
+  /// SwiftUI's `frame(width:height:)` fixes the size: `HStack { bar; Spacer().frame(width: 4); bar }`
+  /// with 10-pt bars is 24 pt wide, with `minLength: 20` too.
+  @Test(arguments: minimumLengths)
+  func anExactFrameAlongARowReplacesTheMinimum(minLength: Double?) throws {
+    let row = RemoteHStack {
+      RemoteSpacer(minLength: minLength).frame(width: Self.frameBelowTheMinimum)
+    }
+
+    #expect(try writtenMinimums(row) == .init(widths: [], heights: []))
+  }
+
+  /// `VStack { bar; Spacer().frame(height: 1); bar }` with 10-pt bars is 21 pt high in SwiftUI,
+  /// with `minLength: 20` too.
+  @Test(arguments: minimumLengths)
+  func anExactFrameAlongAColumnReplacesTheMinimum(minLength: Double?) throws {
+    let column = RemoteVStack {
+      RemoteSpacer(minLength: minLength).frame(height: Self.frameBelowTheMinimum)
+    }
+
+    #expect(try writtenMinimums(column) == .init(widths: [], heights: []))
+  }
+
+  /// `VStack { bar; Spacer().frame(maxWidth: .infinity).frame(height: 4); bar }` with 10-pt bars
+  /// is 24 pt high in SwiftUI, as with the frames swapped: an exact frame anywhere fixes the size.
+  @Test func anExactFrameAroundAFillFrameReplacesTheMinimum() throws {
+    let column = RemoteVStack {
+      RemoteSpacer().frame(maxWidth: .infinity).frame(height: Self.frameBelowTheMinimum)
+    }
+
+    #expect(try writtenMinimums(column) == .init(widths: [], heights: []))
+  }
+
+  /// `VStack { bar; Spacer().frame(width: 4); bar }` with 10-pt bars is 4 × 28 in SwiftUI: the
+  /// minimum along the column stays.
+  @Test func anExactFrameAcrossAColumnKeepsTheMinimumAlongIt() throws {
+    let column = RemoteVStack { RemoteSpacer().frame(width: Self.frameBelowTheMinimum) }
+
+    #expect(
+      try writtenMinimums(column) == .init(widths: [], heights: [Self.swiftUISpacerMinLength]))
+  }
+
+  /// `HStack { bar; Spacer().frame(maxWidth: .infinity); bar }` with 10-pt bars is 28 pt wide at
+  /// the tightest proposal in SwiftUI: a fill frame does not fix the size.
+  @Test func aFillFrameAlongARowKeepsTheMinimum() throws {
+    let row = RemoteHStack { RemoteSpacer().frame(maxWidth: .infinity) }
+
+    #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
+  }
+
+  /// `ZStack { Spacer().frame(width: 4) }` is 4 × 8 in SwiftUI: the frame fixes its axis only.
+  @Test func anExactWidthOutsideAStackKeepsTheMinimumOnTheHeight() throws {
+    let zStack = RemoteZStack { RemoteSpacer().frame(width: Self.frameBelowTheMinimum) }
+
+    #expect(
+      try writtenMinimums(zStack) == .init(widths: [], heights: [Self.swiftUISpacerMinLength]))
+  }
+
+  /// `ZStack { Spacer().frame(width: 4, height: 4) }` is 4 × 4 in SwiftUI, so the document writes
+  /// no minimum and keeps the default density behavior.
+  @Test func anExactFrameOnBothAxesOutsideAStackLeavesNoMinimum() throws {
+    let zStack = RemoteZStack {
+      RemoteSpacer().frame(width: Self.frameBelowTheMinimum, height: Self.frameBelowTheMinimum)
+    }
+
+    #expect(try writtenMinimums(zStack) == .init(widths: [], heights: []))
+    #expect(try densityBehavior(zStack) == Int(HeaderConstants.densityBehaviorLegacy))
+  }
+
+  /// `HStack { bar; if on { Spacer().frame(width: 4) }; bar }` with 10-pt bars is 24 pt wide in
+  /// SwiftUI: the branch's frame fixes the spacer as it does outside a conditional.
+  @Test func anExactFrameOnAConditionalSpacerReplacesTheMinimum() throws {
+    let isOn = RemoteVariable("isOn", default: false)
+    let row = RemoteHStack {
+      RemoteIf(RemoteBool(isOn)) { RemoteSpacer().frame(width: Self.frameBelowTheMinimum) }
+    }
+
+    #expect(try writtenMinimums(row) == .init(widths: [], heights: []))
+  }
+
+  /// A frame on the conditional sizes the box the row measures, which every player takes as its
+  /// first `Width` (AndroidX `LayoutComponent.java:409` at eea249910d72).
+  @Test func anExactFrameOnAConditionalSizesTheBoxItsRowMeasures() throws {
+    let isOn = RemoteVariable("isOn", default: false)
+    let row = RemoteHStack {
+      RemoteIf(RemoteBool(isOn)) { RemoteSpacer() }.frame(width: Self.frameBelowTheMinimum)
+    }
+
+    let box = try firstChild(of: row)
+
+    #expect(box.widthType == NativeSwiftDimensionType.exact)
+    #expect(box.widthValue == Self.lengthBelowTheMinimum)
+  }
+
+  /// The axes a flexible spacer keeps its minimum on, for every stack axis and exact frame, as
+  /// SwiftUI sizes `Spacer()` in an `HStack`, a `VStack` and a `ZStack` (no stack axis).
+  @Test func aSpacerMinimumHoldsAlongItsStackOnAxesNoExactFrameFixes() {
+    typealias Axes = (width: Bool, height: Bool)
+    let none: Axes = (false, false)
+    let width: Axes = (true, false)
+    let height: Axes = (false, true)
+    let both: Axes = (true, true)
+    let table: [(nearestStackAxisIsWidth: Bool?, exactFrame: Axes, expected: Axes)] = [
+      (true, none, width), (true, width, none), (true, height, width), (true, both, none),
+      (false, none, height), (false, width, height), (false, height, none), (false, both, none),
+      (nil, none, both), (nil, width, height), (nil, height, width), (nil, both, none),
+    ]
+
+    for row in table {
+      let axes = RemoteWriter.spacerMinimumAxes(
+        nearestStackAxisIsWidth: row.nearestStackAxisIsWidth, exactFrame: row.exactFrame)
+
+      #expect(axes == row.expected, "\(row)")
+    }
+  }
+
   @Test(arguments: [Double.nan, .infinity, -.infinity])
   func aNonFiniteMinimumIsRejected(minLength: Double) {
     let nonFiniteMinimum = RemoteHStack { RemoteSpacer(minLength: minLength) }
@@ -152,11 +273,18 @@ import Testing
   private func spacerMinimum(_ container: some RemoteView, displayScale: Double = 1) throws
     -> (width: Float, height: Float)
   {
+    let spacer = try firstChild(of: container, displayScale: displayScale)
+    return (spacer.minimumWidth, spacer.minimumHeight)
+  }
+
+  /// The native snapshot of the first component inside the document's only container.
+  private func firstChild(of container: some RemoteView, displayScale: Double = 1) throws
+    -> NativeSwiftNodeSnapshot
+  {
     let session = try NativeSwiftDocumentSession.open(
       data: document(container, displayScale: displayScale).encodedData())
     let root = try #require(children(of: try session.snapshot().root).first)
-    let spacer = try #require(children(of: root).first)
-    return (spacer.minimumWidth, spacer.minimumHeight)
+    return try #require(children(of: root).first)
   }
 
   /// The minimum widths and heights the document writes, in document pixels.
