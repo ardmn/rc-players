@@ -5,8 +5,7 @@ import Testing
 
 /// The frame fuzzer's differential oracle: seeded corpus documents, played through new-time frames,
 /// paint the rects AndroidX remote-core eea249910d72 painted (`Fixtures/frame-fuzz-goldens.json`).
-/// The corpus leaves out documents whose steps read each other in a cycle, where Swift's first
-/// frame differs from AndroidX's on purpose.
+/// It leaves out documents whose steps read each other in a cycle, where Swift deviates on purpose.
 @Suite struct NativeSwiftFrameFuzzAndroidXTests {
   typealias Canvas = NativeSwiftCanvasAndroidXDifferentialTests
   typealias Golden = Canvas.GoldenDocument
