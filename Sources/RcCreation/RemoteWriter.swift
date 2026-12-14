@@ -1097,7 +1097,7 @@ package final class RemoteWriter {
         throw RemoteEncodingError.invalidFlexWeight(weight)
       }
       // Only a stack's builder accepts a flex-weighted view, so the parent is a stack.
-      if parents.last == .verticalStack {
+      if Self.stackAxisIsWidth(parents.last) == false {
         emit(
           .heightModifierOperation(
             HeightModifierOperation(type: HeightModifierOperation.weight, value: Float(weight))))
