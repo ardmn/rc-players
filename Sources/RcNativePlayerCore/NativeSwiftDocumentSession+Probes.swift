@@ -16,8 +16,7 @@ extension NativeSwiftDocumentSession {
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents,
         kind: .probe)
     }
-    liveState = probed
-    liveState.recordResolution(at: timeSeconds)
+    commitWalkOutsideAFrame(probed, at: timeSeconds, for: .valueProbe)
     return NativeSwiftProbeValues(
       floats: liveState.walk.tables.floats, integers: liveState.walk.tables.integers,
       texts: liveState.walk.tables.texts.allTexts, colors: liveState.walk.tables.colors)
@@ -45,7 +44,7 @@ extension NativeSwiftDocumentSession {
   ) throws -> [Float]? {
     stateLock.lock()
     defer { stateLock.unlock() }
-    try resolveUnlessResolved(at: timeSeconds)
+    try resolveUnlessResolved(at: timeSeconds, for: .valueProbe)
     return floatList(id: id, staticFirst: !dynamic, values: liveState.walk.tables.floats)
   }
 
@@ -94,7 +93,7 @@ extension NativeSwiftDocumentSession {
   public func probeMatrix(id: Int, timeSeconds: TimeInterval) throws -> [Float]? {
     stateLock.lock()
     defer { stateLock.unlock() }
-    try resolveUnlessResolved(at: timeSeconds)
+    try resolveUnlessResolved(at: timeSeconds, for: .valueProbe)
     if let constant = document.matrixConstants[id] { return constant.values }
     // What the player draws with: the value at the matrix's step, not one from frame-end values.
     return liveState.walk.tables.matrices[id]

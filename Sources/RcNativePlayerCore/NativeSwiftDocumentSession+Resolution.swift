@@ -222,9 +222,18 @@ extension NativeSwiftDocumentSession {
     }
   }
 
+  /// A conformance read outside a frame, by what it does to the accepted frame.
+  enum ReadOutsideAFrame {
+    /// Reads values only: no input change, so the next request at the accepted instant is the same
+    /// frame.
+    case valueProbe
+    /// Steps particles too: a change, so the next request is a new frame.
+    case particleQuery
+  }
+
   /// For a conformance read: reuses the last wall clock and measurements so the read does not
   /// disturb the document; a throw leaves the session as it was.
-  func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {
+  func resolveUnlessResolved(at timeSeconds: TimeInterval, for read: ReadOutsideAFrame) throws {
     guard !liveState.isResolved(at: timeSeconds) else { return }
 
     let measuredComponents = accepted?.measuredComponents ?? [:]
@@ -233,14 +242,16 @@ extension NativeSwiftDocumentSession {
         timeSeconds: timeSeconds, wallClock: liveState.frameWallClock,
         measuredComponents: measuredComponents, kind: .values(animated: true))
     }
-    commitWalkOutsideAFrame(resolved, at: timeSeconds)
+    commitWalkOutsideAFrame(resolved, at: timeSeconds, for: read)
   }
 
-  /// Commits `walked`, a walk outside a frame (a probe, a conformance read) resolved at
-  /// `timeSeconds`: a revision, and the resolution of that instant.
-  func commitWalkOutsideAFrame(_ walked: FrameState, at timeSeconds: TimeInterval) {
+  /// Commits `walked`, a walk outside a frame resolved at `timeSeconds`: the resolution of that
+  /// instant, and a revision only when `read` changes the accepted frame.
+  func commitWalkOutsideAFrame(
+    _ walked: FrameState, at timeSeconds: TimeInterval, for read: ReadOutsideAFrame
+  ) {
     liveState = walked
-    liveState.revision += 1
+    if read == .particleQuery { liveState.revision += 1 }
     liveState.recordResolution(at: timeSeconds)
   }
 

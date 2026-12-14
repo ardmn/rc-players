@@ -312,15 +312,36 @@ import Testing
     #expect(afterTheRequest.effects == Self.oneFramesEffects)
   }
 
-  /// `probeValues` leaves the accepted frame as it was (R34): whenever it was asked, a request at
+  /// A read-only value probe: values, a matrix or a float list at an instant.
+  enum ValueProbe: CaseIterable {
+    case values, matrix, floatList
+
+    /// An id the document does not declare: the probe still resolves the instant it is asked at.
+    static let undeclaredID = 999
+
+    func run(on session: NativeSwiftDocumentSession, at timeSeconds: TimeInterval) throws {
+      switch self {
+      case .values:
+        _ = try session.probeValues(timeSeconds: timeSeconds, wallClock: acceptedWallClock)
+      case .matrix: _ = try session.probeMatrix(id: Self.undeclaredID, timeSeconds: timeSeconds)
+      case .floatList:
+        _ = try session.probeFloatList(
+          id: Self.undeclaredID, dynamic: true, timeSeconds: timeSeconds)
+      }
+    }
+  }
+
+  /// A value probe leaves the accepted frame as it was (R34): whenever it was asked, a request at
   /// the accepted instant is the same frame and runs no `RUN_ACTION` or effect again.
-  @Test(arguments: [acceptedSeconds, nextFrameSeconds])
-  func aRequestAfterAValueProbeIsTheSameFrame(probeSeconds: TimeInterval) throws {
+  @Test(arguments: ValueProbe.allCases, [acceptedSeconds, nextFrameSeconds])
+  func aRequestAfterAValueProbeIsTheSameFrame(probe: ValueProbe, probeSeconds: TimeInterval)
+    throws
+  {
     let session = try NativeSwiftDocumentSession.open(
       data: Self.counterSoundHapticAndParticleDocument)
     _ = try session.snapshot(timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock)
     let afterTheFrame = AfterARequest(session)
-    _ = try session.probeValues(timeSeconds: probeSeconds, wallClock: Self.acceptedWallClock)
+    try probe.run(on: session, at: probeSeconds)
 
     _ = try session.snapshot(timeSeconds: Self.acceptedSeconds, wallClock: Self.acceptedWallClock)
     let afterTheRequest = AfterARequest(session)
