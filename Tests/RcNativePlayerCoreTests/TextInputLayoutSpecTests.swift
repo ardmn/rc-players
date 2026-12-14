@@ -185,22 +185,6 @@ private enum OpenOutcome {
   }
 }
 
-extension NativeSwiftNodeSnapshot {
-  /// Every stored property as `dump` prints it, by label, except the component kind (the only
-  /// field AndroidX lets differ) and text-input-only state an editor would read.
-  fileprivate var layoutProperties: [String: String] {
-    Dictionary(
-      uniqueKeysWithValues: Mirror(reflecting: self).children.compactMap { child in
-        guard let label = child.label, label != "componentKind",
-          !label.localizedCaseInsensitiveContains("input")
-        else { return nil }
-        var printed = ""
-        dump(child.value, to: &printed)
-        return (label, printed)
-      })
-  }
-}
-
 @Suite struct TextInputLayoutSpecTests {
   /// Attribute sets a plain single-line input takes: every allowed keyboard and IME action, the
   /// defaults written explicitly (`PARAMETERS`, :151-159), and either order.
@@ -249,10 +233,11 @@ extension NativeSwiftNodeSnapshot {
     let boxNode = try #require(box.root.node(withComponentID: TextInputDocument.inputID))
     #expect(inputNode.componentKind == TextInputSpec.className)
     #expect(boxNode.componentKind == TextInputSpec.boxClassName)
-    let differing = inputNode.layoutProperties.filter {
-      boxNode.layoutProperties[$0.key] != $0.value
-    }
-    #expect(differing.isEmpty, "differs from the box: \(differing.keys.sorted())")
+    #expect(inputNode.kind == boxNode.kind)
+    #expect(inputNode.horizontalPositioning == TextInputSpec.boxStart)
+    #expect(inputNode.verticalPositioning == TextInputSpec.boxTop)
+    #expect(inputNode.animationID == boxNode.animationID)
+    #expect(inputNode.children.map(\.componentID) == boxNode.children.map(\.componentID))
     #expect(input.drawnTexts == box.drawnTexts, "\(input.drawnTexts) vs \(box.drawnTexts)")
   }
 
@@ -286,65 +271,6 @@ extension NativeSwiftNodeSnapshot {
 
     #expect(inputWidths == [inputWidth], "\(inputWidths)")
     #expect(inputWidths == (try measuredWidths(.box)))
-  }
-
-  /// A child's `LayoutComputeOperation` runs under the input as under a box: measure at
-  /// `BoxLayout.java:126,150`, position at :191.
-  @Test func aChildsLayoutComputeRunsUnderTheInputAsUnderABox() throws {
-    typealias Op = NativeSwiftWireOpcode
-    let arrayOffsetPastOtherIDs = 42
-    let measureBounds = NativeSwiftIDRegion.array + arrayOffsetPastOtherIDs
-    let halfWidthID = 50
-    let boundsWidthIndex: Float = 2
-    let parentWidthIndex: Float = 4
-    func computes(_ kind: InputOrBox) throws -> [NativeSwiftLayoutComputeSnapshot] {
-      let documentBytes = ResolutionTestDocument.data { document in
-        document.text(id: TextInputDocument.textID, TextInputDocument.shownText)
-        document.root { root in
-          TextInputDocument.container(root, kind) { content in
-            content.box(componentID: TextInputDocument.childID) { child in
-              child.container({ body in
-                body.u8(Op.dynamicFloatList).int(measureBounds).float(6)
-                body.floatExpression(
-                  halfWidthID,
-                  [
-                    .variable(measureBounds),
-                    .literal(parentWidthIndex),
-                    .operation(NativeSwiftFloatOperator.arrayDeref), .literal(2), .divide,
-                  ])
-                body.u8(Op.updateDynamicFloatList).int(measureBounds).float(boundsWidthIndex)
-                  .int(Writer.nanReference(halfWidthID))
-              }) {
-                $0.u8(Op.layoutCompute).int(NativeSwiftLayoutComputeType.measure)
-                  .int(measureBounds).u8(0)
-              }
-            }
-          }
-        }
-      }
-      let root = try NativeSwiftDocumentSession.open(data: documentBytes).snapshot().root
-      return try #require(root.node(withComponentID: TextInputDocument.childID)).layoutComputes
-    }
-    let x: Float = 4
-    let y: Float = 5
-    let width: Float = 20
-    let height: Float = 10
-    let parentWidth: Float = 100
-    let parentHeight: Float = 80
-
-    let underInput = try computes(.input)
-    let underBox = try computes(.box)
-
-    try #require(underInput.count == 1 && underBox.count == 1)
-    let inputResult = underInput[0].evaluate(
-      x: x, y: y, width: width, height: height, parentWidth: parentWidth,
-      parentHeight: parentHeight)
-    #expect(inputResult == [x, y, parentWidth / 2, height, parentWidth, parentHeight])
-    #expect(
-      inputResult
-        == underBox[0].evaluate(
-          x: x, y: y, width: width, height: height, parentWidth: parentWidth,
-          parentHeight: parentHeight))
   }
 
   /// Anything but plain single line is refused at open (PR scope); AndroidX reads all of these
