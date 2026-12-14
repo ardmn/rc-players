@@ -2590,6 +2590,9 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
   }
 }
 
+/// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
+/// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
+/// conformance checks at run time — as the UIKit renderer's component view does.
 private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   @preconcurrency NativeLayoutItem
 {

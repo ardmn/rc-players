@@ -1,18 +1,18 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
 import AppKit
 #if canImport(RcNativePlayerCore)
-  @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
+  import RcNativePlayerCore
 #endif
 
 /// The document view a custom input control submits its values through.
 @MainActor protocol NativeMacInputOwner: NSView {
   var inputConfiguration: NativeSwiftInputConfiguration { get }
+  /// Submits an entered value; `false` when the player is read-only or the document refuses it.
+  /// A refresh that fails after an accepted value is reported through the error handler.
   func returnInput(_ value: String, componentID: Int) -> Bool
 }
 
-/// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
-/// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
-/// conformance checks at run time — as the UIKit renderer's component view does.
+/// The native control (field, text view, checkbox, slider, pop-up, send button) of one input.
 @MainActor
 final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDelegate {
   private let componentID: Int
