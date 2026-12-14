@@ -7,9 +7,10 @@
   @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
-  /// Bound geometry is refined as AndroidX paints it: one pass per display refresh while the
-  /// measurements change and the player is shown (`CoreDocument.paint`, `mRepaintNext = 1`,
-  /// CoreDocument.java:2445-2462 @eea249910d72).
+  /// Bound geometry is refined as AndroidX paints it (`CoreDocument.paint`, `mRepaintNext = 1`,
+  /// CoreDocument.java:2445-2462 @eea249910d72), without a frame of lag: a frame's first layout runs
+  /// passes back to back until the measurements repeat, a pass is refused, or the display frame's
+  /// deadline; the rest run one per display refresh while the player is shown.
   extension NativeAppKitBoundGeometryTests {
     /// Geometry that reaches a fixed width after a known number of changing passes.
     enum SettlingGeometry: CaseIterable {
@@ -18,31 +19,19 @@
       var passes: Int { self == .inOnePass ? 1 : 2 }
     }
 
-    /// The first layout of a frame runs its first pass, as on the base player; each display refresh
-    /// after it applies one more pass, until a pass changes nothing.
+    /// Geometry that settles within a frame's deadline is final in its first layout, as the base
+    /// player draws it, and nothing waits for a display refresh.
     @Test(arguments: SettlingGeometry.allCases)
-    func geometryThatSettlesTakesOnePassPerDisplayRefreshThenGoesIdle(
-      settling: SettlingGeometry
-    ) throws {
-      let geometry = BoundGeometryDocument.Geometry.settles(inPasses: settling.passes)
-      let host = try RefinementHost(geometry)
-      var width = try host.boxWidth()
-      var refreshesThatChangedTheWidth = 0
+    func geometryThatSettlesIsFinalInTheFirstLayoutAndGoesIdle(settling: SettlingGeometry) throws {
+      let host = try RefinementHost(.settles(inPasses: settling.passes))
 
-      for _ in 0..<RefinementHost.refreshesToSettle {
-        let expected = geometry.nextWidth(measuring: width)
-        let refreshed = try host.displayCycle()
-        #expect(refreshed == expected)
-        if refreshed != width { refreshesThatChangedTheWidth += 1 }
-        width = refreshed
-      }
+      let firstWidth = try host.boxWidth()
+      let refreshesRunAfterTheFirstLayout = host.frames.isRunning
+      let laterWidths = try host.displayCycles(RefinementHost.refreshesToSettle)
 
-      // The first layout ran the first pass, as the base player does: waiting for a refresh would
-      // add a frame of lag (review-kit R40). So at most the other passes change the width here.
-      #expect(refreshesThatChangedTheWidth <= settling.passes - 1)
-      #expect(width == CGFloat(BoundGeometryDocument.limit))
-      #expect(!host.frames.isRunning)
-      #expect(try host.displayCycle() == width)
+      #expect(firstWidth == CGFloat(BoundGeometryDocument.limit))
+      #expect(!refreshesRunAfterTheFirstLayout)
+      #expect(laterWidths.allSatisfy { $0 == firstWidth })
       #expect(host.errors.isEmpty)
     }
 
@@ -55,29 +44,22 @@
       }
     }
 
-    /// Each refresh applies at most one pass; the passes stop at the first measurement that
-    /// repeats one seen since the frame, after the cycle was walked once.
+    /// The passes stop once the measurements repeat, one pass per refresh after the first layout's
+    /// deadline, and the width stays on one of the cycle's widths.
     @Test(arguments: RepeatingGeometry.allCases)
-    func geometryThatRepeatsTakesOnePassPerRefreshAndGoesIdleAtTheRepeat(
-      repeating: RepeatingGeometry
-    ) throws {
+    func geometryThatRepeatsStopsAtTheRepeat(repeating: RepeatingGeometry) throws {
       let geometry = repeating.geometry
-      let host = try RefinementHost(geometry)
+      let host = try RefinementHost(geometry, passesPerFrame: 1)
       var widths = [try host.boxWidth()]
 
-      for _ in 0..<RefinementHost.refreshesToSettle {
-        let previous = try #require(widths.last)
-        let width = try host.displayCycle()
-        #expect([previous, geometry.nextWidth(measuring: previous)].contains(width))
-        widths.append(width)
-      }
+      widths += try host.displayCycles(RefinementHost.refreshesToSettle)
 
-      let firstUnchanged = try #require(
-        widths.indices.dropLast().first { widths[$0] == widths[$0 + 1] },
-        "the passes never stopped")
-      #expect(firstUnchanged <= geometry.period + 1)
-      #expect(Set(widths[...firstUnchanged]).count == geometry.period)
-      #expect(Set(widths[firstUnchanged...]).count == 1)
+      for (previous, next) in zip(widths, widths.dropFirst()) {
+        #expect([previous, geometry.nextWidth(measuring: previous)].contains(next))
+      }
+      let settledWidth = try #require(widths.last)
+      #expect(Set(widths).count == geometry.period)
+      #expect(widths.suffix(RefinementHost.refreshesToSettle / 2).allSatisfy { $0 == settledWidth })
       #expect(!host.frames.isRunning)
       #expect(host.errors.isEmpty)
     }
@@ -87,15 +69,17 @@
       case shown, playerHidden, ancestorHidden, windowOrderedOut, appInactive
     }
 
-    /// Geometry that never settles grows one step per display refresh while the player is shown,
-    /// none while it is not, and one per refresh again once it is shown.
+    /// Geometry that never settles takes a frame's worth of passes in the first layout, then grows
+    /// one step per display refresh while the player is shown, none while it is not, and one per
+    /// refresh again once it is shown.
     @Test(arguments: PlayerShowing.allCases)
     func geometryThatNeverSettlesRefinesOncePerDisplayRefreshOnlyWhileShown(
       showing: PlayerShowing
     ) throws {
       let step = CGFloat(BoundGeometryDocument.step)
       let refreshes = RefinementHost.refreshesPerPhase
-      let host = try RefinementHost(.growthWithoutLimit)
+      let geometry = BoundGeometryDocument.Geometry.growthWithoutLimit
+      let host = try RefinementHost(geometry)
       let start = try host.boxWidth()
       let shownWidths = try host.displayCycles(refreshes)
       let widthWhenConcealed = try #require(shownWidths.last)
@@ -105,6 +89,11 @@
       host.reveal(showing)
       let revealedWidths = try host.displayCycles(refreshes)
 
+      // The first layout ran a frame's worth of passes from the unmeasured box, then stopped.
+      let widthOfTheUnmeasuredBox = geometry.nextWidth(measuring: 0)
+      #expect(
+        start
+          == widthOfTheUnmeasuredBox + CGFloat(RefinementHost.passesPerFrame) * step)
       #expect(shownWidths == (1...refreshes).map { start + CGFloat($0) * step })
       let refreshesThatRefineWhileConcealed = showing == .shown ? refreshes : 0
       #expect(
@@ -142,11 +131,11 @@
     /// A player width other than the document's: resizing to it resolves a new frame.
     private static let resizedPlayerWidth: CGFloat = 260
 
-    /// Measurements seen before a new frame are not repeats in it: geometry that went idle at a
-    /// repeat refines again after a resize, then goes idle at the next repeat.
+    /// Measurements seen before a resize are not repeats after it: geometry that went idle at a
+    /// repeat refines again in the resize's layout, then goes idle at the next repeat.
     @Test func aNewFrameStartsTheRepeatCheckOver() throws {
       let geometry = BoundGeometryDocument.Geometry.alternation
-      let host = try RefinementHost(geometry)
+      let host = try RefinementHost(geometry, passesPerFrame: 1)
       _ = try host.displayCycles(RefinementHost.refreshesToSettle)
       try #require(!host.frames.isRunning)
       let idleWidth = try host.boxWidth()
@@ -155,7 +144,6 @@
       let widthAfterTheResize = try host.boxWidth()
       let widths = try host.displayCycles(RefinementHost.refreshesToSettle)
 
-      // The resize's layout runs the first pass, as the base player does (review-kit R40).
       #expect(([widthAfterTheResize] + widths).contains { $0 != idleWidth })
       let settledWidth = try #require(widths.last)
       let refreshesAfterTheRepeat = RefinementHost.refreshesToSettle - geometry.period - 1
@@ -168,16 +156,33 @@
   // MARK: - Test utils
 
   /// A display the test refreshes by hand: one refresh per `refresh()` while the player runs it.
+  /// Its clock moves only by refreshes and by the player's readings, never by the wall clock.
   @MainActor final class ManualDisplayFrames: NativeMacDisplayFrames {
-    /// A common display refresh rate; the test display pretends to run at it.
-    private static let refreshesPerSecond: TimeInterval = 60
-    /// The step of each refresh's target time.
-    private static let refreshInterval = 1 / refreshesPerSecond
+    /// The step of each refresh's target time: a power of two, so the clock's sums are exact.
+    private static let refreshInterval: TimeInterval = 1.0 / 64
+    /// How far each reading of `now()` moves the clock: one refinement pass's work, so a layout
+    /// reaches the frame's deadline after a chosen number of passes.
+    private let readingInterval: TimeInterval
     private var onRefresh: (@MainActor (TimeInterval) -> Void)?
-    private var targetTime: TimeInterval = 0
+    /// When the latest refresh started; the frame drawn now is due one interval later.
+    private var refreshTime: TimeInterval = 0
+    private var currentTime: TimeInterval = 0
+
+    /// A display whose frame deadline arrives after `passesPerFrame` readings of `now()`, a power
+    /// of two.
+    init(passesPerFrame: Int) {
+      readingInterval = Self.refreshInterval / TimeInterval(passesPerFrame)
+    }
 
     /// Whether the player started the refreshes and has not stopped them.
     var isRunning: Bool { onRefresh != nil }
+
+    var frameDeadline: TimeInterval { refreshTime + Self.refreshInterval }
+
+    func now() -> TimeInterval {
+      currentTime += readingInterval
+      return currentTime
+    }
 
     func start(onRefresh: @escaping @MainActor (TimeInterval) -> Void) {
       self.onRefresh = onRefresh
@@ -187,8 +192,9 @@
 
     /// Delivers one display refresh if the player is running its frames.
     func refresh() {
-      targetTime += Self.refreshInterval
-      onRefresh?(targetTime)
+      refreshTime += Self.refreshInterval
+      currentTime = refreshTime
+      onRefresh?(frameDeadline)
     }
   }
 
@@ -197,13 +203,15 @@
   @MainActor final class RefinementHost {
     /// Refreshes after which every settling or repeating geometry here has gone idle.
     static let refreshesToSettle = 8
+    /// Passes a layout runs before the frame's deadline, unless a test chooses another number.
+    static let passesPerFrame = 4
     /// Refreshes the never-settling geometry gets in each shown or concealed phase.
     static let refreshesPerPhase = 3
     /// Run-loop turns after a refresh in which no pass may run: passes are paced by refreshes.
     private static let runLoopTurnsBetweenRefreshes = 3
     private static let offscreenOrigin = NSPoint(x: -10_000, y: -10_000)
 
-    let frames = ManualDisplayFrames()
+    let frames: ManualDisplayFrames
     let window: NSWindow
     let container: NSView
     let player: NSView
@@ -215,9 +223,12 @@
 
     init(
       _ geometry: BoundGeometryDocument.Geometry,
-      executionLimits: RemoteComposeNativeExecutionLimits = .init()
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+      passesPerFrame: Int = passesPerFrame
     ) throws {
       let log = log
+      let frames = ManualDisplayFrames(passesPerFrame: passesPerFrame)
+      self.frames = frames
       player = try NativeAppKitWindowController.makeView(
         data: BoundGeometryDocument.data(geometry), executionLimits: executionLimits,
         displayFrames: frames, onError: { log.errors.append($0) })
