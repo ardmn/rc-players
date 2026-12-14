@@ -295,11 +295,12 @@ import Testing
     #expect(Set(try ChainMismatchFingerprint.onThisPlatform.get().keys) == listed)
   }
 
-  /// The same number of mismatches one pixel to the right is another fingerprint; the order the
-  /// comparator reports them in is not.
-  @Test func aFingerprintPinsPositionsNotOnlyTheCount() {
-    let (red, white) = (
-      ModifierChainDocument.Color.red.rgba, ModifierChainDocument.Color.white.rgba
+  /// The same number of mismatches one pixel to the right, or painted another wrong colour, is
+  /// another fingerprint; the order the comparator reports them in is not.
+  @Test func aFingerprintPinsPositionsAndColoursNotOnlyTheCount() {
+    let (red, white, blue) = (
+      ModifierChainDocument.Color.red.rgba, ModifierChainDocument.Color.white.rgba,
+      ModifierChainDocument.Color.blue.rgba
     )
     let mismatches = [(3, 4), (4, 4), (3, 5)].map { x, y in
       ChainPixelComparison.Mismatch(x: x, y: y, expected: red, actual: white)
@@ -307,9 +308,13 @@ import Testing
     let movedRight = mismatches.map {
       ChainPixelComparison.Mismatch(x: $0.x + 1, y: $0.y, expected: red, actual: white)
     }
+    let repaintedBlue = mismatches.map {
+      ChainPixelComparison.Mismatch(x: $0.x, y: $0.y, expected: red, actual: blue)
+    }
 
     #expect(ChainMismatchFingerprint(mismatches) == ChainMismatchFingerprint(mismatches.reversed()))
     #expect(ChainMismatchFingerprint(mismatches) != ChainMismatchFingerprint(movedRight))
+    #expect(ChainMismatchFingerprint(mismatches) != ChainMismatchFingerprint(repaintedBlue))
   }
 
   /// A cell painted by this platform and compared with its golden.

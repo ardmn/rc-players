@@ -241,15 +241,16 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
 /// regression pin, not an expected value; the expected pixels stay AndroidX's.
 struct ChainMismatchFingerprint: Codable, Equatable, CustomStringConvertible {
   let count: Int
-  /// SHA-256 of the mismatched positions as `x,y` lines, sorted by row then column.
+  /// SHA-256 of the mismatched pixels as `x,y,<frame RGBA in hex>` lines, sorted by row then
+  /// column; the golden side is fixed by the golden itself.
   let sha256: String
 
   init(_ mismatches: [ChainPixelComparison.Mismatch]) {
     // lint-ok: R15 one sort of a cell's mismatches, so the hash ignores the comparator's order
-    let positions = mismatches.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
-      .map { "\($0.x),\($0.y)\n" }.joined()
+    let pixels = mismatches.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
+      .map { "\($0.x),\($0.y),\(ChainPixelComparison.hex($0.actual))\n" }.joined()
     count = mismatches.count
-    sha256 = ChainPixelComparison.hex(SHA256.hash(data: Data(positions.utf8)))
+    sha256 = ChainPixelComparison.hex(SHA256.hash(data: Data(pixels.utf8)))
   }
 
   var description: String { "\(count) pixels at \(sha256)" }
