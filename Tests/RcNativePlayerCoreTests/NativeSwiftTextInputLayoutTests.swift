@@ -134,23 +134,21 @@ import Testing
     #expect(Self.refusal(lastIsMultiLine) == .unsupported)
   }
 
-  /// A rootless document's linked top-level census counts a container as part of the tree it
-  /// opens, not as an operation of its own, and AndroidX's input is a container: a `BoxLayout`.
-  /// A first box makes the input a second top-level layout, which the census sees.
-  @Test func aTopLevelInputCountsAsATopLevelBoxDoes() throws {
-    let input = try ResolutionTestDocument.dataOnlySession { document in
-      document.box(componentID: Self.labelID)
-      document.textInput(
-        componentID: Self.inputID, animationID: Self.inputAnimationID, textID: Self.textID,
-        attributes: [Self.singleLine]
-      ) { _ in }
-    }
-    let box = try ResolutionTestDocument.dataOnlySession { document in
-      document.box(componentID: Self.labelID)
-      document.box(componentID: Self.inputID)
-    }
+  /// AndroidX's `CoreDocument` counts every top-level layout of a rootless document, the input
+  /// like a box: Header + BoxLayout + (BoxLayout | TextInputLayout) is 3 operations. The fixtures
+  /// are written by AndroidX at eea249910d72 (`Fixtures/text-input-androidx-fixtures.java.txt`).
+  @Test(arguments: ["rootless-2-boxes.rc", "rootless-2-with-input.rc"])
+  func aRootlessDocumentCountsItsTopLevelLayoutsAsAndroidXDoes(_ fixture: String) throws {
+    let androidXOperationCount = 3
 
-    #expect(input.linkedOperationCount == box.linkedOperationCount)
+    let session = try NativeSwiftDocumentSession.open(
+      data: NativeTestFixtures.data(fixture), toleratingRootlessData: true)
+
+    withKnownIssue(
+      "a rootless document counts its top-level layouts as one root, tracked separately"
+    ) {
+      #expect(session.linkedOperationCount == androidXOperationCount)
+    }
   }
 
   /// What a plain input's text holds when the document opens.

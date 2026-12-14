@@ -1,0 +1,80 @@
+// Writes the TextInputLayout fixtures with AndroidX remote-core at eea249910d72: compile against
+// compose/remote/remote-core and run `java ...AndroidXTextInputFrames` in the fixture directory.
+// rootless-2-*.rc live in Tests/RcNativePlayerCoreTests/Fixtures, compute-*.rc in
+// Tests/RcNativePlayerUIKitTests/Fixtures.
+package androidx.compose.remote.core.testing;
+
+import androidx.compose.remote.core.Operations;
+import androidx.compose.remote.core.RcProfiles;
+import androidx.compose.remote.core.WireBuffer;
+import androidx.compose.remote.core.operations.Header;
+import androidx.compose.remote.core.operations.UpdateDynamicFloatList;
+import androidx.compose.remote.core.operations.layout.ContainerEnd;
+import androidx.compose.remote.core.operations.layout.LayoutComponentContent;
+import androidx.compose.remote.core.operations.layout.RootLayoutComponent;
+import androidx.compose.remote.core.operations.layout.managers.BoxLayout;
+import androidx.compose.remote.core.operations.layout.managers.TextInputLayout;
+import androidx.compose.remote.core.operations.layout.modifiers.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+
+public final class AndroidXTextInputFrames {
+  private static WireBuffer header() {
+    WireBuffer w = new WireBuffer();
+    Header.apply(w, 7, new short[]{Header.DOC_WIDTH, Header.DOC_HEIGHT, Header.DOC_PROFILES},
+        new Object[]{240, 60, RcProfiles.PROFILE_ANDROIDX | RcProfiles.PROFILE_EXPERIMENTAL});
+    return w;
+  }
+
+  private static void save(WireBuffer w, String name) throws Exception {
+    Files.write(Path.of(name + ".rc"), Arrays.copyOf(w.getBuffer(), w.getSize()));
+  }
+
+  private static void input(WireBuffer w, int id) {
+    TextInputLayout.apply(w, id, -1, 20, 0, 0, TextInputLayout.FLAG_SINGLE_LINE, 0, 0, 0, 0);
+  }
+
+  /// Two top-level layouts and no root: a box, then a box or an input.
+  private static void rootless(String name, boolean useInput) throws Exception {
+    WireBuffer w = header();
+    BoxLayout.apply(w, -4, -1, BoxLayout.START, BoxLayout.TOP);
+    ContainerEnd.apply(w);
+    if (useInput) input(w, -5); else BoxLayout.apply(w, -5, -1, BoxLayout.START, BoxLayout.TOP);
+    ContainerEnd.apply(w);
+    save(w, name);
+  }
+
+  /// A 100x40 input holding a 10x5 red box whose LayoutCompute sets its width to 36 when `computes`.
+  private static void measuredChild(String name, boolean computes) throws Exception {
+    WireBuffer w = header();
+    RootLayoutComponent.apply(w, -2);
+    input(w, -4);
+    WidthModifierOperation.apply(w, 0, 100);
+    HeightModifierOperation.apply(w, 0, 40);
+    LayoutComponentContent.apply(w, -5);
+    BoxLayout.apply(w, -7, -1, BoxLayout.START, BoxLayout.TOP);
+    WidthModifierOperation.apply(w, 0, 10);
+    HeightModifierOperation.apply(w, 0, 5);
+    BackgroundModifierOperation.apply(w, 0, 0, 0, 0, 1, 0, 0, 1, 0);
+    if (computes) {
+      int bounds = 0x200000 + 42;
+      LayoutComputeOperation.apply(w, 0, bounds, false);
+      w.start(Operations.DYNAMIC_FLOAT_LIST);
+      w.writeInt(bounds);
+      w.writeFloat(6);
+      UpdateDynamicFloatList.apply(w, bounds, 2, 36);
+      ContainerEnd.apply(w);
+    }
+    LayoutComponentContent.apply(w, -8);
+    for (int i = 0; i < 5; i++) ContainerEnd.apply(w);
+    save(w, name);
+  }
+
+  public static void main(String[] args) throws Exception {
+    rootless("rootless-2-boxes", false);
+    rootless("rootless-2-with-input", true);
+    measuredChild("compute-input", true);
+    measuredChild("compute-off", false);
+  }
+}
