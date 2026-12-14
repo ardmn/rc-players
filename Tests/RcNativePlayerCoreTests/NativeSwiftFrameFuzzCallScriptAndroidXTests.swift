@@ -33,6 +33,8 @@ import Testing
   static let millisecondsPerSecond: Double = 1_000
   /// A rect's right edge, in the golden's `[left, top, right, bottom, stroke]` layout.
   static let rightEdgeIndex = 2
+  /// How many of `corpusSeeds` give a script: the rest have a document the corpus leaves out.
+  static let scriptCount = 230
   /// How long after a width change AndroidX's component tween may still lag Swift's by a paint:
   /// the tween, then the longest step to the paint that catches up.
   static let componentTweenLagMs =
@@ -158,12 +160,24 @@ import Testing
         return "call \(index) [\(callsPlayed)]: Swift \(drawn) AndroidX \(expected)"
       }
     }
+    try #require(paintIndex == golden.paints.count, "the golden has paints no request used")
     return nil
+  }
+
+  /// The corpus keeps its size: a generator change that drops scripts fails here.
+  @Test func theCorpusGivesEveryScriptItHad() throws {
+    let scripts = Self.corpusSeeds.compactMap(Self.script(seed:))
+
+    #expect(scripts.count == Self.scriptCount)
+    #expect(try Self.goldens.get().count == Self.scriptCount)
   }
 
   @Test(arguments: corpusSeeds)
   func aCallScriptDrawsTheRectsAndroidXDraws(seed: Int) throws {
-    guard let script = Self.script(seed: seed) else { return }
+    guard let script = Self.script(seed: seed) else {
+      try #require(Self.goldens.get()[Self.name(seed: seed)] == nil, "a golden lost its script")
+      return
+    }
     let golden = try #require(
       try Self.goldens.get()[Self.name(seed: seed)], "no golden: regenerate")
     try #require(
