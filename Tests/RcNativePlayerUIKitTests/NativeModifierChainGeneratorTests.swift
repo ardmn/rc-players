@@ -165,28 +165,33 @@ import Testing
     }
   }
 
-  /// AndroidX centres a 1 px border on the edge, so its golden pixels are all half-covered blends;
-  /// a frame painting the page there instead fails at each of them.
+  /// AndroidX centres a 1 px border on the edge, so the golden shows its outer half as a blend
+  /// just outside the box; a frame painting the page there instead fails at each of those pixels.
   @Test func theComparatorFailsARemovedOnePixelBorder() throws {
     let cell = ChainCell.seed(Self.seedWithAOnePixelRedBorder)
-    try #require(cell.document.description.contains("border(1, red)"))
+    let box = Self.borderedBoxSize
+    try #require(
+      cell.document.description.contains("border(1, red).height(\(box.height))")
+        && cell.document.description.contains("width(\(box.width)).clipRect"))
     let golden = try ChainGoldenManifest.golden(cell.name)
     let page = ModifierChainDocument.Color.white.rgba
-    let borderPixels = (0..<golden.height).flatMap { y in
-      (0..<golden.width).filter { !ChainPixelComparison.isCrisp(golden.pixel(x: $0, y: y)) }
-        .map { (x: $0, y: y) }
-    }
+    let outsideRight = (0...box.height).map { (x: box.width, y: $0) }
+    let outsideBottom = (0..<box.width).map { (x: $0, y: box.height) }
+    let borderPixels = outsideRight + outsideBottom
+    try #require(borderPixels.allSatisfy { golden.pixel(x: $0.x, y: $0.y) != page })
     var withoutBorder = golden
     for pixel in borderPixels { withoutBorder.setPixel(x: pixel.x, y: pixel.y, page) }
-    try #require(!borderPixels.isEmpty)
 
     let mismatches = try ChainPixelComparison.mismatches(expected: golden, actual: withoutBorder)
 
     #expect(mismatches.count == borderPixels.count)
   }
 
-  /// A seed whose box is drawn on the white page with a 1 px red rectangular border.
+  /// A seed whose first child box, at the page's top-left corner, has a 1 px red rectangular
+  /// border and is drawn on the white page.
   private nonisolated static let seedWithAOnePixelRedBorder = 7
+  /// That box's size, as its document writes it.
+  private nonisolated static let borderedBoxSize = (width: 29, height: 67)
 
   /// A crisp line painted a pixel wider, a pixel narrower or a pixel to the side fails along its
   /// whole length: crisp edge pixels are compared exactly.
