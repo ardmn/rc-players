@@ -2074,8 +2074,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   /// One complete AppKit animation frame for the evidence run: resolve the snapshot, reconcile the
   /// native tree, lay it out and draw it — the same work `drawWakeFrame` does, called directly
   /// rather than through the frame driver, whose window and activation guards a headless run
-  /// cannot satisfy. Timing only the core's
-  /// `snapshot(timeSeconds:)` here would report a number the AppKit renderer never pays.
+  /// cannot satisfy. Timing only the core's `snapshot(timeSeconds:)` here would report a number the
+  /// AppKit renderer never pays.
   fileprivate func renderEvidenceFrame(
     at timeSeconds: TimeInterval, into bitmap: NSBitmapImageRep
   ) throws {
