@@ -3196,8 +3196,8 @@ enum NativeSwiftDocumentDecoder {
             + compare.firstEquations + compare.secondEquations
         }
       }
-    // The readers a frame runs outside the tree: every resolution step (PaintData included),
-    // particle equations, impulse windows and frame-effect tones.
+    // Readers a frame runs outside the tree (steps, particles, impulses, tones): frame inputs that
+    // ask for no clock frames, as Kotlin's scan (RcSystemVariables.kt:195) leaves them out.
     func readEachFrame(where isTarget: (Int) -> Bool) -> Bool {
       resolutionSteps.contains { step in
         var readsATarget = false
@@ -3211,8 +3211,6 @@ enum NativeSwiftDocumentDecoder {
         || impulses.contains { references(where: isTarget, in: [$0.durationWord, $0.startAtWord]) }
         || frameEffects.contains { actionReads($0.action, where: isTarget) }
     }
-    // `countingFrameReaders` adds `readEachFrame`: those readers are frame inputs, but a clock
-    // read there asks for no frames, as in the Kotlin player's scan (RcSystemVariables.kt:195).
     func references(
       where isTarget: (Int) -> Bool, includingReadsWhenRun: Bool = false,
       countingFrameReaders: Bool = true, countingScrollExtents: Bool = true
