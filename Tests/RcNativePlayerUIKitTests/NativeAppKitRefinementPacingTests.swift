@@ -161,6 +161,25 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// The longest a test waits for a run-loop timer to fire.
+    private static let timerDeadline: TimeInterval = 5
+
+    /// The repeating refresh timer of a display without a display link (before macOS 14) stops
+    /// once that display is gone, as when its player is released off the main thread.
+    @Test func theFallbackRefreshTimerStopsOnceItsDisplayIsGone() throws {
+      var frames: NativeMacViewDisplayFrames? = NativeMacViewDisplayFrames()
+      let timer = NativeMacViewDisplayFrames.fallbackRefreshTimer(refreshing: try #require(frames))
+      defer { timer.invalidate() }
+
+      frames = nil
+      let giveUp = Date(timeIntervalSinceNow: Self.timerDeadline)
+      while timer.isValid, Date() < giveUp {
+        RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: timer.timeInterval))
+      }
+
+      #expect(!timer.isValid)
+    }
+
     /// A player width other than the document's: resizing to it resolves a new frame.
     private static let resizedPlayerWidth: CGFloat = 260
 

@@ -55,17 +55,24 @@ final class NativeMacViewDisplayFrames: NSObject, NativeMacDisplayFrames {
       link.add(to: .main, forMode: .common)
       self.link = link
     } else {
-      // The block is a nonisolated `@Sendable` closure, so it hops to the main queue.
-      let timer = Timer(
-        timeInterval: 1 / TimeInterval(Self.fallbackRefreshesPerSecond), repeats: true
-      ) { [weak self] _ in
-        DispatchQueue.main.async { [weak self] in
-          self?.refresh(at: ProcessInfo.processInfo.systemUptime)
-        }
-      }
-      RunLoop.main.add(timer, forMode: .common)
-      self.timer = timer
+      timer = Self.fallbackRefreshTimer(refreshing: self)
     }
+  }
+
+  /// A timer on the main run loop that refreshes `frames` at the fallback rate, and invalidates
+  /// itself once they are gone.
+  static func fallbackRefreshTimer(refreshing frames: NativeMacViewDisplayFrames) -> Timer {
+    let timer = Timer(
+      timeInterval: 1 / TimeInterval(fallbackRefreshesPerSecond), repeats: true
+    ) { [weak frames] timer in
+      guard frames != nil else { return timer.invalidate() }
+      // The block is a nonisolated `@Sendable` closure, so it hops to the main queue.
+      DispatchQueue.main.async { [weak frames] in
+        frames?.refresh(at: ProcessInfo.processInfo.systemUptime)
+      }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    return timer
   }
 
   func stop() {
