@@ -216,8 +216,9 @@ struct ChainMismatchFingerprint: Codable, Equatable, CustomStringConvertible {
   var description: String { "\(count) pixels at \(sha256)" }
 }
 
-/// The fingerprints of this platform's listed cells, required exactly on every machine, as goldens
-/// are: a platform release that paints them differently fails and is re-recorded.
+/// The fingerprints of this platform's listed cells, required exactly on every machine: unlike the
+/// golden comparison there is no tolerance, so a release that paints them differently fails and
+/// is re-recorded.
 struct ChainMeasuredFingerprints: Codable {
   /// By cell name, `-rtl` for a right-to-left check.
   let cells: [String: ChainMismatchFingerprint]

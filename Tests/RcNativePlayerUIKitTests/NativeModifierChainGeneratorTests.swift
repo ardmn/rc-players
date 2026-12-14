@@ -170,9 +170,11 @@ import Testing
   @Test func theComparatorFailsARemovedOnePixelBorder() throws {
     let cell = ChainCell.seed(Self.seedWithAOnePixelRedBorder)
     let box = Self.borderedBoxSize
+    let firstChild = try #require(
+      cell.document.description.split(separator: "\n").dropFirst().first)
     try #require(
-      cell.document.description.contains("border(1, red).height(\(box.height))")
-        && cell.document.description.contains("width(\(box.width)).clipRect"))
+      firstChild.contains("border(1, red).height(\(box.height))")
+        && firstChild.contains("width(\(box.width)).clipRect"))
     let golden = try ChainGoldenManifest.golden(cell.name)
     let page = ModifierChainDocument.Color.white.rgba
     let outsideRight = (0...box.height).map { (x: box.width, y: $0) }
@@ -247,7 +249,10 @@ import Testing
     let measured = try ChainMeasuredFingerprints.onThisPlatform.get()
     let pinned = try #require(
       measured.cells[comparison.name],
-      "\(comparison.name) is a known issue with no fingerprint: rerun writeMeasuredFingerprints")
+      """
+      \(comparison.name) is a known issue with no fingerprint: record it with \
+      \(Self.reRecordCommand)
+      """)
     #expect(
       comparison.fingerprint == pinned,
       """
@@ -265,7 +270,7 @@ import Testing
   /// The words a pixel mismatch report carries, which a known issue must match.
   private nonisolated static let differsFromAndroidX = "differs from AndroidX"
 
-  /// Rewrites this platform's fingerprints file in place.
+  /// How to re-record this platform's fingerprints file, run from the repository root.
   private nonisolated static let reRecordCommand: String = {
     #if canImport(UIKit)
       let prefix = "TEST_RUNNER_"
@@ -273,7 +278,7 @@ import Testing
       let prefix = ""
     #endif
     return """
-      `\(prefix)\(measuredFingerprintsVariable)=Tests/RcNativePlayerUIKitTests/Fixtures/\
+      `\(prefix)\(measuredFingerprintsVariable)=$PWD/Tests/RcNativePlayerUIKitTests/Fixtures/\
       \(ChainMeasuredFingerprints.fixturePath)` on writeMeasuredFingerprints
       """
   }()
