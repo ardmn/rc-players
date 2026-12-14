@@ -14,8 +14,8 @@
     var frameDeadline: TimeInterval { get }
     /// The current time on the clock of `frameDeadline`.
     func now() -> TimeInterval
-    /// Whether a frame's refinement passes together spend at most `maximumFrameWork`: a capture
-    /// draws each frame once, while a shown player draws each pass as a frame of its own.
+    /// Whether a frame's refinement passes together spend at most `maximumFrameWork`: true for a
+    /// capture; a live player checks each pass on its own, as the base player did.
     var refinementSharesFrameWork: Bool { get }
   }
 

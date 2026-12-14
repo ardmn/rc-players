@@ -2218,7 +2218,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   }
 
   /// Refuses a capture's pass that takes the frame's refinement work past the limit: each frame a
-  /// capture renders is one frame. A shown player's passes are frames of their own.
+  /// capture renders is one frame. A live player checks each pass on its own.
   private func checkRefinementFrameWork(work: Int) throws {
     guard frameDriver.displayFrames.refinementSharesFrameWork else { return }
 

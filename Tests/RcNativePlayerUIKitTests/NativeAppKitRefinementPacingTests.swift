@@ -171,8 +171,8 @@
       #expect(width == geometry.width(afterPasses: Self.passesTheFrameWorkPays))
     }
 
-    /// A shown player draws each pass as a frame of its own, so its passes are not charged
-    /// together: geometry that never settles grows past the passes one frame's work pays for.
+    /// A shown player checks each pass's work on its own, not the passes together: geometry
+    /// that never settles grows past the passes one frame's work pays for.
     @Test func aShownPlayerChargesEachPassAsItsOwnFrame() throws {
       let geometry = BoundGeometryDocument.Geometry.growthWithoutLimit
       let host = try RefinementHost(
