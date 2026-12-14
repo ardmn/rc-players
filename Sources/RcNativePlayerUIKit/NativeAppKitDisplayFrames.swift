@@ -31,7 +31,7 @@ final class NativeMacViewDisplayFrames: NSObject, NativeMacDisplayFrames {
 
   var frameDeadline: TimeInterval {
     let now = now()
-    let shownWindow = view?.window.flatMap { $0.isVisible ? $0 : nil }
+    let shownWindow = view.flatMap { $0.isShown ? $0.window : nil }
     if shownWindow != nil, #available(macOS 14.0, *), let link = link as? CADisplayLink,
       link.targetTimestamp > now
     {
@@ -88,6 +88,11 @@ final class NativeMacViewDisplayFrames: NSObject, NativeMacDisplayFrames {
     }
     onRefresh(targetTime)
   }
+}
+
+extension NSView {
+  /// Whether the view is drawn: its window is ordered in and neither it nor an ancestor is hidden.
+  var isShown: Bool { window?.isVisible == true && !isHiddenOrHasHiddenAncestor }
 }
 
 /// The display of a capture (`renderFrame`): it never refreshes and its frame is never due, so a

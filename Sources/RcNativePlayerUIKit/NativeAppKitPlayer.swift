@@ -2319,10 +2319,10 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
   }
 
-  /// Whether display refreshes run an owed refinement pass. An ordered-out window keeps them: its
-  /// display link pauses on its own, and a refresh while it is out runs nothing.
+  /// Whether display refreshes run an owed refinement pass: while the player is shown, and while
+  /// its window is ordered out, whose display link pauses on its own until it is ordered in.
   private var refinementWantsDisplayFrames: Bool {
-    refinement.passIsOwed && window != nil && !isHiddenOrHasHiddenAncestor
+    refinement.passIsOwed && (isShown || window?.isVisible == false)
   }
 
   private func updateFrameDriver() {
@@ -2373,7 +2373,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// A refresh that finds neither stops the refreshes.
   private func displayFrameDidRefresh(targetTimestamp: TimeInterval) {
     guard animationFrameMode == .displayLink else {
-      if refinementWantsDisplayFrames, window?.isVisible == true {
+      if refinementWantsDisplayFrames, isShown {
         layoutSubtreeIfNeeded()
         refineBoundGeometry()
       } else if !refinementWantsDisplayFrames {
