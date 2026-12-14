@@ -58,8 +58,8 @@
       #expect(NSApplication.shared.isActive == host.appWasActive)
     }
 
-    /// A period-3 cycle stops refining: over the next real display refreshes the box keeps one
-    /// width (every pass of this cycle changes it, so a constant width means no pass ran).
+    /// A period-3 cycle stops refining: over the next real display refreshes the box's view keeps
+    /// its frame (every pass of this cycle changes it, so no frame change means no pass ran).
     @available(macOS 14.0, *)
     @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
     func geometryThatCyclesEveryThreePassesStopsRefiningOnTheRealDisplay() throws {
@@ -68,15 +68,15 @@
       defer { host.close() }
       host.window.displayIfNeeded()
       // Brent's check may leave passes to the first refreshes; let them run before watching.
-      try host.waitForDisplayRefreshes(geometry.period * 3, deadline: Self.refreshDeadline)
-      let stoppedWidth = try host.width(ofComponent: BoundGeometryDocument.boxID)
+      try host.waitForDisplayRefreshes(
+        RefinementHost.refreshesToSettle, deadline: Self.refreshDeadline)
+      let box = try #require(host.player.componentView(withID: BoundGeometryDocument.boxID))
+      let boxFrameChanges = FrameChangeCounter(watching: box)
 
-      let widths = try (0..<Self.watchedDisplayRefreshes).map { _ in
-        try host.waitForDisplayRefreshes(1, deadline: Self.refreshDeadline)
-        return try host.width(ofComponent: BoundGeometryDocument.boxID)
-      }
+      try host.waitForDisplayRefreshes(Self.watchedDisplayRefreshes, deadline: Self.refreshDeadline)
 
-      #expect(widths.allSatisfy { $0 == stoppedWidth })
+      #expect(host.player.componentView(withID: BoundGeometryDocument.boxID) === box)
+      #expect(boxFrameChanges.count == 0)
       #expect(host.errors.isEmpty)
       #expect(NSApplication.shared.isActive == host.appWasActive)
     }
@@ -201,6 +201,21 @@
   }
 
   // MARK: - Test utils
+
+  /// Counts the frame changes AppKit posts for one view, from its creation on.
+  @MainActor final class FrameChangeCounter: NSObject {
+    private(set) var count = 0
+
+    init(watching view: NSView) {
+      super.init()
+      view.postsFrameChangedNotifications = true
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(frameDidChange), name: NSView.frameDidChangeNotification,
+        object: view)
+    }
+
+    @objc private func frameDidChange() { count += 1 }
+  }
 
   /// The public AppKit player in a borderless, transparent window on the main screen that ignores
   /// the mouse, ordered in and never key, and a display link of the same window that counts real
