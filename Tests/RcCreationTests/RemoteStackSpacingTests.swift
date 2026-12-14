@@ -187,6 +187,16 @@ import Testing
     #expect(try writtenMinimums(column) == .init(widths: [], heights: []))
   }
 
+  /// `HStack { bar; Spacer().frame(maxHeight: .infinity).frame(width: 4); bar }` with 10-pt bars
+  /// is 24 pt wide in SwiftUI, as with the frames swapped: an exact frame anywhere fixes the size.
+  @Test func anExactFrameAroundAFillFrameReplacesTheMinimumAlongARow() throws {
+    let row = RemoteHStack {
+      RemoteSpacer().frame(maxHeight: .infinity).frame(width: Self.frameBelowTheMinimum)
+    }
+
+    #expect(try writtenMinimums(row) == .init(widths: [], heights: []))
+  }
+
   /// `VStack { bar; Spacer().frame(width: 4); bar }` with 10-pt bars is 4 × 28 in SwiftUI: the
   /// minimum along the column stays.
   @Test func anExactFrameAcrossAColumnKeepsTheMinimumAlongIt() throws {
