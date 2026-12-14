@@ -1,0 +1,402 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import Foundation
+  import RcNativePlayerTestDocuments
+  import Testing
+
+  @testable import RcNativePlayerCore
+  @testable import RcNativePlayerUIKit
+
+  /// Bound geometry is refined as AndroidX paints it: one pass per display refresh while the
+  /// measurements change and the player is shown (`CoreDocument.paint`, `mRepaintNext = 1`,
+  /// CoreDocument.java:2445-2462 @eea249910d72).
+  extension NativeAppKitBoundGeometryTests {
+    /// Geometry that reaches a fixed width after a known number of changing passes.
+    enum SettlingGeometry: CaseIterable {
+      case inOnePass, inTwoPasses
+
+      var passes: Int { self == .inOnePass ? 1 : 2 }
+    }
+
+    /// The first frame is laid out with what it was resolved with, as AndroidX's first paint is;
+    /// each display refresh after it applies one pass, until a pass changes nothing.
+    @Test(arguments: SettlingGeometry.allCases)
+    func geometryThatSettlesTakesOnePassPerDisplayRefreshThenGoesIdle(
+      settling: SettlingGeometry
+    ) throws {
+      let geometry = BoundGeometryDocument.Geometry.settles(inPasses: settling.passes)
+      let host = try RefinementHost(geometry)
+      var width = try host.boxWidth()
+      var refreshesThatChangedTheWidth = 0
+
+      for _ in 0..<RefinementHost.refreshesToSettle {
+        let expected = geometry.nextWidth(measuring: width)
+        let refreshed = try host.displayCycle()
+        #expect(refreshed == expected)
+        if refreshed != width { refreshesThatChangedTheWidth += 1 }
+        width = refreshed
+      }
+
+      #expect(refreshesThatChangedTheWidth == settling.passes)
+      #expect(width == CGFloat(BoundGeometryDocument.limit))
+      #expect(!host.frames.isRunning)
+      #expect(try host.displayCycle() == width)
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Geometry whose passes repeat with a period, never reaching a fixed width.
+    enum RepeatingGeometry: CaseIterable {
+      case everyTwoPasses, everyThreePasses
+
+      var geometry: BoundGeometryDocument.Geometry {
+        self == .everyTwoPasses ? .alternation : .threePassCycle
+      }
+    }
+
+    /// Each refresh applies at most one pass; the passes stop at the first measurement that
+    /// repeats one seen since the frame, after the cycle was walked once.
+    @Test(arguments: RepeatingGeometry.allCases)
+    func geometryThatRepeatsTakesOnePassPerRefreshAndGoesIdleAtTheRepeat(
+      repeating: RepeatingGeometry
+    ) throws {
+      let geometry = repeating.geometry
+      let host = try RefinementHost(geometry)
+      var widths = [try host.boxWidth()]
+
+      for _ in 0..<RefinementHost.refreshesToSettle {
+        let previous = try #require(widths.last)
+        let width = try host.displayCycle()
+        #expect([previous, geometry.nextWidth(measuring: previous)].contains(width))
+        widths.append(width)
+      }
+
+      let firstUnchanged = try #require(
+        widths.indices.dropLast().first { widths[$0] == widths[$0 + 1] },
+        "the passes never stopped")
+      #expect(firstUnchanged <= geometry.period + 1)
+      #expect(Set(widths[...firstUnchanged]).count == geometry.period)
+      #expect(Set(widths[firstUnchanged...]).count == 1)
+      #expect(!host.frames.isRunning)
+      #expect(host.errors.isEmpty)
+    }
+
+    /// How the player is or is not shown while its geometry refines.
+    enum PlayerShowing: CaseIterable {
+      case shown, playerHidden, ancestorHidden, windowOrderedOut, appInactive
+    }
+
+    /// Geometry that never settles grows one step per display refresh while the player is shown,
+    /// none while it is not, and one per refresh again once it is shown.
+    @Test(arguments: PlayerShowing.allCases)
+    func geometryThatNeverSettlesRefinesOncePerDisplayRefreshOnlyWhileShown(
+      showing: PlayerShowing
+    ) throws {
+      let step = CGFloat(BoundGeometryDocument.step)
+      let refreshes = RefinementHost.refreshesPerPhase
+      let host = try RefinementHost(.growthWithoutLimit)
+      let start = try host.boxWidth()
+      let shownWidths = try host.displayCycles(refreshes)
+      let widthWhenConcealed = try #require(shownWidths.last)
+
+      host.conceal(showing)
+      let concealedWidths = try host.displayCycles(refreshes)
+      host.reveal(showing)
+      let revealedWidths = try host.displayCycles(refreshes)
+
+      #expect(shownWidths == (1...refreshes).map { start + CGFloat($0) * step })
+      let refreshesThatRefineWhileConcealed = showing == .shown ? refreshes : 0
+      #expect(
+        concealedWidths.last
+          == widthWhenConcealed + CGFloat(refreshesThatRefineWhileConcealed) * step)
+      let widthWhenRevealed = try #require(concealedWidths.last)
+      #expect(revealedWidths == (1...refreshes).map { widthWhenRevealed + CGFloat($0) * step })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// A coordinate magnitude limit the never-settling box reaches within a few refreshes.
+    private static let magnitudeLimit: Double = 300
+
+    /// A pass the budget refuses is not installed: the last good frame stays, the error is
+    /// reported once, and the player goes idle rather than trying the pass again.
+    @Test func refinementTheBudgetRefusesKeepsTheLastGoodFrameAndGoesIdle() throws {
+      let host = try RefinementHost(
+        .growthWithoutLimit,
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumCoordinateMagnitude: Self.magnitudeLimit))
+      let refreshesPastTheLimit =
+        Int(Self.magnitudeLimit / Double(BoundGeometryDocument.step)) + 2
+
+      let widths = try host.displayCycles(refreshesPastTheLimit)
+
+      #expect(host.errors.count == 1)
+      #expect(host.errors.first?.contains("the magnitude limit is 300") == true)
+      let lastGoodWidth = try #require(widths.last)
+      #expect(lastGoodWidth <= CGFloat(Self.magnitudeLimit))
+      #expect(!host.frames.isRunning)
+      #expect(try host.displayCycle() == lastGoodWidth)
+      #expect(host.errors.count == 1)
+    }
+
+    /// A player width other than the document's: resizing to it resolves a new frame.
+    private static let resizedPlayerWidth: CGFloat = 260
+
+    /// Measurements seen before a new frame are not repeats in it: geometry that went idle at a
+    /// repeat refines again after a resize, then goes idle at the next repeat.
+    @Test func aNewFrameStartsTheRepeatCheckOver() throws {
+      let geometry = BoundGeometryDocument.Geometry.alternation
+      let host = try RefinementHost(geometry)
+      _ = try host.displayCycles(RefinementHost.refreshesToSettle)
+      try #require(!host.frames.isRunning)
+      let idleWidth = try host.boxWidth()
+
+      host.resizePlayer(width: Self.resizedPlayerWidth)
+      let widths = try host.displayCycles(RefinementHost.refreshesToSettle)
+
+      #expect(widths.contains { $0 != idleWidth })
+      let settledWidth = try #require(widths.last)
+      let refreshesAfterTheRepeat = RefinementHost.refreshesToSettle - geometry.period - 1
+      #expect(widths.suffix(refreshesAfterTheRepeat).allSatisfy { $0 == settledWidth })
+      #expect(!host.frames.isRunning)
+      #expect(host.errors.isEmpty)
+    }
+  }
+
+  // MARK: - Test utils
+
+  /// A display the test refreshes by hand: one refresh per `refresh()` while the player runs it.
+  @MainActor final class ManualDisplayFrames: NativeMacDisplayFrames {
+    /// One 60 Hz display interval, the step of each refresh's target time.
+    private static let refreshInterval: TimeInterval = 1.0 / 60
+    private var onRefresh: (@MainActor (TimeInterval) -> Void)?
+    private var targetTime: TimeInterval = 0
+
+    /// Whether the player started the refreshes and has not stopped them.
+    var isRunning: Bool { onRefresh != nil }
+
+    func start(onRefresh: @escaping @MainActor (TimeInterval) -> Void) {
+      self.onRefresh = onRefresh
+    }
+
+    func stop() { onRefresh = nil }
+
+    /// Delivers one display refresh if the player is running its frames.
+    func refresh() {
+      targetTime += Self.refreshInterval
+      onRefresh?(targetTime)
+    }
+  }
+
+  /// A player in a container in a borderless window far off screen, ordered in and never key:
+  /// no test takes the user's focus. Its display refreshes only when the test says so.
+  @MainActor final class RefinementHost {
+    /// Refreshes after which every settling or repeating geometry here has gone idle.
+    static let refreshesToSettle = 8
+    /// Refreshes the never-settling geometry gets in each shown or concealed phase.
+    static let refreshesPerPhase = 3
+    /// Run-loop turns after a refresh in which no pass may run: passes are paced by refreshes.
+    private static let runLoopTurnsBetweenRefreshes = 3
+    private static let offscreenOrigin = NSPoint(x: -10_000, y: -10_000)
+
+    let frames = ManualDisplayFrames()
+    let window: NSWindow
+    let container: NSView
+    let player: NSView
+    private let log = ErrorLog()
+    /// The errors the player reported, in order.
+    var errors: [String] { log.errors }
+
+    private final class ErrorLog { var errors: [String] = [] }
+
+    init(
+      _ geometry: BoundGeometryDocument.Geometry,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init()
+    ) throws {
+      let log = log
+      player = try NativeAppKitWindowController.makeView(
+        data: BoundGeometryDocument.data(geometry), executionLimits: executionLimits,
+        displayFrames: frames, onError: { log.errors.append($0) })
+      container = NSView(frame: player.bounds)
+      container.addSubview(player)
+      window = NSWindow(
+        contentRect: player.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = container
+      window.setFrameOrigin(Self.offscreenOrigin)
+      window.orderFrontRegardless()
+      player.layoutSubtreeIfNeeded()
+    }
+
+    func boxWidth() throws -> CGFloat {
+      try #require(view(withComponentID: BoundGeometryDocument.boxID, in: player)).frame.width
+    }
+
+    /// One display refresh and its layout, then run-loop turns and a layout with no refresh,
+    /// which must change nothing; returns the box's width after the refresh.
+    func displayCycle(sourceLocation: SourceLocation = #_sourceLocation) throws -> CGFloat {
+      frames.refresh()
+      player.layoutSubtreeIfNeeded()
+      let widthAfterRefresh = try boxWidth()
+      for _ in 0..<Self.runLoopTurnsBetweenRefreshes {
+        RunLoop.main.run(mode: .default, before: Date())
+      }
+      player.layoutSubtreeIfNeeded()
+      #expect(
+        try boxWidth() == widthAfterRefresh, "a pass ran without a display refresh",
+        sourceLocation: sourceLocation)
+      return widthAfterRefresh
+    }
+
+    /// The box's width after each of `count` display cycles.
+    func displayCycles(
+      _ count: Int, sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> [CGFloat] {
+      try (0..<count).map { _ in try displayCycle(sourceLocation: sourceLocation) }
+    }
+
+    func conceal(_ showing: NativeAppKitBoundGeometryTests.PlayerShowing) {
+      switch showing {
+      case .shown: break
+      case .playerHidden: player.isHidden = true
+      case .ancestorHidden: container.isHidden = true
+      case .windowOrderedOut: window.orderOut(nil)
+      case .appInactive:
+        NotificationCenter.default.post(
+          name: NSApplication.didResignActiveNotification, object: NSApplication.shared)
+      }
+    }
+
+    func reveal(_ showing: NativeAppKitBoundGeometryTests.PlayerShowing) {
+      switch showing {
+      case .shown: break
+      case .playerHidden: player.isHidden = false
+      case .ancestorHidden: container.isHidden = false
+      case .windowOrderedOut: window.orderFrontRegardless()
+      case .appInactive:
+        NotificationCenter.default.post(
+          name: NSApplication.didBecomeActiveNotification, object: NSApplication.shared)
+      }
+    }
+
+    /// Resizes the player as the app's layout does, and lays it out.
+    func resizePlayer(width: CGFloat) {
+      player.setFrameSize(NSSize(width: width, height: player.frame.height))
+      player.layoutSubtreeIfNeeded()
+    }
+
+    private func view(withComponentID componentID: Int, in view: NSView) -> NSView? {
+      if view.accessibilityIdentifier() == "rc-native-component-\(componentID)" { return view }
+      return view.subviews.lazy.compactMap { self.view(withComponentID: componentID, in: $0) }.first
+    }
+  }
+
+  /// A box in a horizontally scrolling row, so its parent never clamps it, whose width the
+  /// document computes from the box's own measured width.
+  enum BoundGeometryDocument {
+    static let boxID = 10
+    /// The step a growing box adds per pass.
+    static let step: Float = 20
+    /// The width the settling boxes stop at.
+    static let limit: Float = 100
+    /// The two widths of the alternating box add up to this.
+    static let alternationTotal: Float = 150
+    /// Passes in a `threePassCycle` before its width repeats.
+    static let threePassPeriod = 3
+
+    private static let documentSize = (width: 200, height: 60)
+    private static let boxHeight: Float = 20
+    private static let rowID = 30
+    private static let rowContentID = 31
+    private static let widthID = 40
+    private static let measuredWidthID = 41
+    private static let scrollFloatIDs = [50, 51, 52]
+    /// AndroidX `AnimatedFloatExpression.OFFSET`: operator words are NaNs with this payload base.
+    private static let floatOperatorBase = 0x0031_0000
+
+    enum Geometry: Equatable {
+      /// width = min(max(m, limit − (passes + 1) × step) + step, limit): from any smaller
+      /// measurement, `passes` changing passes reach `limit`.
+      case settles(inPasses: Int)
+      /// width = alternationTotal − m.
+      case alternation
+      /// width = (m mod threePassPeriod × step) + step.
+      case threePassCycle
+      /// width = m + step.
+      case growthWithoutLimit
+
+      /// The width the document resolves after measuring the box at `measured`.
+      func nextWidth(measuring measured: CGFloat) -> CGFloat {
+        let measured = Float(measured)
+        let cycleLength = Float(threePassPeriod) * step
+        return switch self {
+        case .settles(let passes):
+          CGFloat(min(max(measured, settlingFloor(passes)) + step, limit))
+        case .alternation: CGFloat(alternationTotal - measured)
+        case .threePassCycle: CGFloat(measured.truncatingRemainder(dividingBy: cycleLength) + step)
+        case .growthWithoutLimit: CGFloat(measured + step)
+        }
+      }
+
+      /// Passes after which the width repeats.
+      var period: Int {
+        switch self {
+        case .alternation: 2
+        case .threePassCycle: threePassPeriod
+        case .settles, .growthWithoutLimit: 1
+        }
+      }
+    }
+
+    /// The smallest width a box that settles in `passes` passes starts from.
+    private static func settlingFloor(_ passes: Int) -> Float {
+      limit - Float(passes + 1) * step
+    }
+
+    static func data(_ geometry: Geometry) -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      wire.header(width: documentSize.width, height: documentSize.height)
+      for floatID in scrollFloatIDs { wire.u8(Op.dataFloat).int(floatID).float(0) }
+      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(boxID)
+        .int(measuredWidthID)
+      let words = expression(geometry)
+      wire.u8(Op.animatedFloat).int(widthID).int(words.count)
+      for word in words { wire.int(word) }
+      wire.beginRoot()
+      wire.u8(Op.layoutRow).int(rowID).int(0)
+        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
+      wire.u8(Op.modifierScroll).int(NativeSwiftScrollDirection.horizontal.rawValue)
+      for floatID in scrollFloatIDs { wire.int(NativeTestWire.reference(floatID)) }
+      wire.end()
+      wire.u8(Op.layoutContent).int(rowContentID)
+      wire.u8(Op.layoutBox).int(boxID).int(NativeTestWire.noAnimationID).int(1).int(1)
+        .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
+        .int(NativeTestWire.reference(widthID))
+        .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
+      // Closes the box, the row's content, the row and the root.
+      wire.end(4)
+      return wire.data
+    }
+
+    /// The width expression in AndroidX's RPN words.
+    private static func expression(_ geometry: Geometry) -> [Int] {
+      typealias Math = NativeSwiftFloatOperator
+      func math(_ operation: Int) -> Int { NativeTestWire.reference(floatOperatorBase + operation) }
+      func literal(_ number: Float) -> Int { Int(Int32(bitPattern: number.bitPattern)) }
+      let measured = NativeTestWire.reference(measuredWidthID)
+      return switch geometry {
+      case .settles(let passes):
+        [
+          measured, literal(settlingFloor(passes)), math(Math.max), literal(step), math(Math.add),
+          literal(limit), math(Math.min),
+        ]
+      case .alternation: [literal(alternationTotal), measured, math(Math.sub)]
+      case .threePassCycle:
+        [
+          measured, literal(Float(threePassPeriod) * step), math(Math.mod), literal(step),
+          math(Math.add),
+        ]
+      case .growthWithoutLimit: [measured, literal(step), math(Math.add)]
+      }
+    }
+  }
+#endif
