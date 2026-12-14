@@ -33,6 +33,11 @@ import Testing
   static let millisecondsPerSecond: Double = 1_000
   /// A rect's right edge, in the golden's `[left, top, right, bottom, stroke]` layout.
   static let rightEdgeIndex = 2
+  /// How long after a width change AndroidX's component tween may still lag Swift's by a paint:
+  /// the tween, then the longest step to the paint that catches up.
+  static let componentTweenLagMs =
+    Int(IDs.tweenSeconds * Float(millisecondsPerSecond))
+    + (FrameFuzzCallScript.timeStepsMs.max() ?? 0)
 
   static let goldens: Result<[String: GoldenScript], any Error> = Result {
     let json = try NativeTestFixtures.data(goldenFixture)
@@ -50,14 +55,19 @@ import Testing
   struct CallsBefore {
     var requests = 0
     var firstRequestMs: Int?
+    var lastBoxWidth: Int?
+    /// When a request last asked for another box width than the request before it.
+    var lastWidthChangeMs: Int?
     var hostFloatWrittenBeforeTheFirstRequest = false
     var hostTextWritten = false
 
     mutating func record(_ call: FrameFuzzHostCall) {
       switch call {
-      case .request(let timeMs, _, _):
+      case .request(let timeMs, let boxWidth, _):
         requests += 1
         if firstRequestMs == nil { firstRequestMs = timeMs }
+        if let lastBoxWidth, lastBoxWidth != boxWidth { lastWidthChangeMs = timeMs }
+        lastBoxWidth = boxWidth
       case .hostFloat: if requests == 0 { hostFloatWrittenBeforeTheFirstRequest = true }
       case .hostText: hostTextWritten = true
       case .firstPaint: break
@@ -65,7 +75,8 @@ import Testing
     }
   }
 
-  /// AndroidX's rects for `paint`, with the rects each named rule below leaves out matching anything.
+  /// AndroidX's rects for `paint`, with the rects each named rule below leaves out matching anything;
+  /// `calls` include the request `paint` answers.
   static func expectedRects(
     _ paint: GoldenPaint, _ recipe: FrameFuzzRecipe, after calls: CallsBefore
   ) -> [[Float?]] {
@@ -80,8 +91,13 @@ import Testing
       rects[IDs.hostRectCount][rightEdgeIndex] = Float(paint.frame)
     }
     // R40 no frame of lag: AndroidX's tween follows the size a paint late (Component.java:824-845
-    // publishes it in layout, after CoreDocument.java:2403-2412); Swift retargets in that paint.
-    if calls.requests > 0 { leaveOut(IDs.componentTweenID) }
+    // publishes it in layout, after CoreDocument.java:2403-2412); Swift retargets in that paint,
+    // so the two differ until the tween settles.
+    if let widthChangeMs = calls.lastWidthChangeMs,
+      paint.timeMs - widthChangeMs < componentTweenLagMs
+    {
+      leaveOut(IDs.componentTweenID)
+    }
     // Pre-existing, tracked separately: AndroidX keeps a host text over a document write
     // (RemoteComposeState.java:183-195); Swift's `TextFromFloat` replaces it.
     if calls.hostTextWritten { leaveOut(IDs.captionMergedLengthID) }
@@ -133,11 +149,13 @@ import Testing
         let paint = golden.paints[paintIndex]
         paintIndex += 1
         let drawn = try requestedRects(session, timeMs: timeMs, epochMillis: epochMillis, paint)
-        let expected = expectedRects(paint, script.recipe, after: callsBefore)
+        var callsSoFar = callsBefore
+        callsSoFar.record(call)
+        let expected = expectedRects(paint, script.recipe, after: callsSoFar)
         guard drawn.count != expected.count || !zip(drawn, expected).allSatisfy(Canvas.matches)
         else { continue }
-        let callsSoFar = script.calls[...index].map(\.description).joined(separator: "; ")
-        return "call \(index) [\(callsSoFar)]: Swift \(drawn) AndroidX \(expected)"
+        let callsPlayed = script.calls[...index].map(\.description).joined(separator: "; ")
+        return "call \(index) [\(callsPlayed)]: Swift \(drawn) AndroidX \(expected)"
       }
     }
     return nil
