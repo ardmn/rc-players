@@ -838,12 +838,15 @@ package final class RemoteWriter {
     if length == nil {
       // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
       let nearestStackAxisIsWidth = Self.stackAxisIsWidth(parents.last { $0 != .wrapper })
+      // In a box inside a stack the spacer shares nothing with the stack's other children.
+      let flexibleMembersInStack =
+        if nearestStackAxisIsWidth == nil { 1 } else { stackFlexibleMembers.last ?? 1 }
+      let exactFrame = pendingFrameAxes { length in
+        if case .exact = length { true } else { false }
+      }
       let minimum = Self.spacerMinimum(
         minLength: minLength, nearestStackAxisIsWidth: nearestStackAxisIsWidth,
-        flexibleMembersInStack: nearestStackAxisIsWidth == nil ? 1 : stackFlexibleMembers.last ?? 1,
-        exactFrame: pendingFrameAxes { length in
-          if case .exact = length { true } else { false }
-        },
+        flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrame,
         weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? 0)
       if minimum.width != nil || minimum.height != nil {
         modifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
