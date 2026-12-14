@@ -39,20 +39,22 @@
       #expect(input != emptyInput)
     }
 
-    /// The width of the 10×5 box `-7` that AndroidX-written `fixture` places in a 100×40 input,
-    /// as laid out; `compute-input.rc` sets it to 36 by a `LayoutComputeOperation`. Written by
-    /// AndroidX at eea249910d72 (`RcNativePlayerCoreTests/Fixtures/text-input-androidx-fixtures.java.txt`).
+    /// The size of the 10×5 box `-7` that AndroidX-written `fixture` places in an input, as
+    /// AndroidX lays it out; `compute-input.rc` widens it to 36 by a `LayoutComputeOperation`.
+    /// Written by AndroidX at eea249910d72 (`RcNativePlayerCoreTests/Fixtures/text-input-androidx-fixtures.java.txt`).
     @Test(arguments: [("compute-input.rc", 36.0), ("compute-off.rc", 10.0)])
     func aChildsLayoutComputeSizesItUnderTheInputAsInAndroidX(
       fixture: String, androidXWidth: Double
     ) throws {
       let childID = -7
+      let androidXHeight = 5.0
 
       let frame = try NativeAppKitWindowController.renderFrame(
         data: NativeTestFixtures.data(fixture), executionLimits: .init())
 
       let child = try #require(frame.tree.first { $0["id"] as? Int == childID })
       #expect(child["width"] as? Double == androidXWidth)
+      #expect(child["height"] as? Double == androidXHeight)
     }
 
     @Test func theCaptureNamesTheInputAsAndroidXDoes() throws {
