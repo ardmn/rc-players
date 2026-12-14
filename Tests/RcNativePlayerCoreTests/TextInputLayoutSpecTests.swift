@@ -90,8 +90,8 @@ private enum TextInputDocument {
   static let shownText = "hello"
   static let textColor: UInt32 = 0xFF00_0000
   static let textSize: Float = 14
-  /// An animation id the input must keep (`TextInputLayout.java:633,191`).
-  static let animationID = -1
+  /// An animation id the input must keep (`TextInputLayout.java:633,191`); no spec declares it.
+  static let animationID = 30
 
   /// The input's opening: component, animation and text ids, the u16 attribute count, the
   /// attributes (`TextInputLayout.apply`, :603-622). `count` overrides the written count.
@@ -233,11 +233,11 @@ private enum OpenOutcome {
     let boxNode = try #require(box.root.node(withComponentID: TextInputDocument.inputID))
     #expect(inputNode.componentKind == TextInputSpec.className)
     #expect(boxNode.componentKind == TextInputSpec.boxClassName)
-    #expect(inputNode.kind == boxNode.kind)
     #expect(inputNode.horizontalPositioning == TextInputSpec.boxStart)
     #expect(inputNode.verticalPositioning == TextInputSpec.boxTop)
-    #expect(inputNode.animationID == boxNode.animationID)
-    #expect(inputNode.children.map(\.componentID) == boxNode.children.map(\.componentID))
+    #expect(inputNode.layoutFields == boxNode.layoutFields)
+    #expect(inputNode.layoutComputes == boxNode.layoutComputes)
+    #expect(inputNode.children.map(\.layoutFields) == boxNode.children.map(\.layoutFields))
     #expect(input.drawnTexts == box.drawnTexts, "\(input.drawnTexts) vs \(box.drawnTexts)")
   }
 
@@ -396,5 +396,19 @@ private enum OpenOutcome {
     let session = try NativeSwiftDocumentSession.open(data: TextInputDocument.withText(.input))
 
     #expect(session.operationCensus.filter { $0 == TextInputSpec.opcode }.count == 1)
+  }
+}
+
+extension NativeSwiftNodeSnapshot {
+  /// Every field a parent's measure and layout passes read, in declaration order.
+  fileprivate var layoutFields: [AnyHashable?] {
+    [
+      kind, isCanvasContent, componentID, widthType, widthValue, heightType, heightValue,
+      padding.left, padding.top, padding.right, padding.bottom, minimumWidth, maximumWidth,
+      minimumHeight, maximumHeight, offsetX, offsetY, zIndex, visibility, horizontalPositioning,
+      verticalPositioning, animationID, animationSpecID, spacing, stateIndex, flowMaximumItems,
+      flowMaximumLines, isCollapsible, collapsiblePriority, collapsiblePriorityOrientation,
+      scrollDirection, scrollOffset, scrollMaximum,
+    ]
   }
 }

@@ -45,16 +45,6 @@ import Testing
     try #require(try session.snapshot().root.children.first { $0.componentID == inputID })
   }
 
-  @Test func aPlainSingleLineInputPlaysAsABoxAtTheTopStart() throws {
-    let input = try Self.input(in: Self.open())
-
-    #expect(input.kind == .box)
-    #expect(input.componentKind == "TextInputLayout")
-    #expect(input.animationID == Self.inputAnimationID)
-    #expect(input.horizontalPositioning == NativeSwiftPositioning.start)
-    #expect(input.verticalPositioning == NativeSwiftPositioning.top)
-  }
-
   @Test func aPlainInputShowsItsTextThroughItsChildren() throws {
     let input = try Self.input(in: Self.open())
 
