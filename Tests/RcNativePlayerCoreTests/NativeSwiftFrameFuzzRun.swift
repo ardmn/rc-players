@@ -2,8 +2,8 @@ import Foundation
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
 
-/// The frame rules a fuzz sequence must keep, each from the RUN_ACTION frame-state design
-/// (review-kit reports/rc-players-run-action-frame-state-design.md).
+/// The frame rules a fuzz sequence must keep: the RUN_ACTION frame-state rules, (b) to (f), that
+/// each case names.
 enum FrameFuzzRule: String, CaseIterable, Sendable {
   /// (b), (c): a paint pass replays the accepted frame on a copy; it changes nothing later.
   case paintPassChangesNothingLater

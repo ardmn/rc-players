@@ -112,8 +112,8 @@ struct ParsedStepGraph {
   }
 
   /// Each step's `reads(ofStep:)` except the target ids whose writer reads the tween back: AndroidX
-  /// restarts such a tween once per paint, so that edge closes no cycle
-  /// (review-kit/research/androidx-logs/out-tweencycle-*.txt). O(steps + reads)
+  /// restarts such a tween once per paint (a changed target restarts it from the old one,
+  /// FloatExpression.java:127-143 at eea249910d72), so that edge closes no cycle. O(steps + reads)
   private func settleReads() -> [[Int]] {
     let readsWithTargets = PassReads(
       inputIDs: inputIDs.indices.map(reads(ofStep:)), outputIDs: outputIDs)

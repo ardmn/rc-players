@@ -3,7 +3,7 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(LayoutAnimation) import RcNativePlayerCore
 
-/// The frame model's invariants (review-kit frame-model design, section 5, 1-8) over seeded
+/// The frame model's invariants, numbered 1-8 below, over seeded
 /// sequences of requests, paints, refusals and host calls on each boundary-matrix document.
 @Suite struct NativeSwiftFrameModelInvariantTests {
   typealias Matrix = FrameBoundaryMatrix

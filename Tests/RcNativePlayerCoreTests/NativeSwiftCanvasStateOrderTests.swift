@@ -539,7 +539,7 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
 
   /// `rect(T); T = tween(X); X = T + 10` draws AndroidX's frames at eea249910d72: one pass of the
   /// canvas per paint restarts the tween toward the read-back before the next paint
-  /// (review-kit/research/androidx-logs/out-tweencycle-tween.txt, TweenCycleProbe.java).
+  /// (FloatExpression.java:127-143).
   @Test func aTweenWhoseTargetReadsItBackDrawsAndroidXsFrames() throws {
     let frames = try Self.readBackFrameWidths(
       target: [.variable(Self.tweenReadBackID)],
@@ -549,8 +549,8 @@ extension NativeSwiftSizeAnimationPaintOrderTests {
     #expect(frames == androidXWidths.map { [$0] })
   }
 
-  /// `rect(T); T = tween(X > 50 ? 0 : 100); X = T` swings as AndroidX's frames at eea249910d72
-  /// (review-kit/research/androidx-logs/out-tweencycle-pingpong.txt, TweenCycleProbe.java).
+  /// `rect(T); T = tween(X > 50 ? 0 : 100); X = T` swings as AndroidX's frames at eea249910d72,
+  /// each changed target restarting the tween (FloatExpression.java:127-143).
   @Test func aPingPongTweenOfItsOwnReadBackDrawsAndroidXsFrames() throws {
     let ifElse = FloatWord.operation(NativeSwiftFloatOperator.ifElse)
     let frames = try Self.readBackFrameWidths(
