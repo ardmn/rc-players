@@ -19,9 +19,9 @@ dependencyResolutionManagement {
   repositories {
     google {
       mavenContent {
-        includeGroupAndSubgroups("androidx")
-        includeGroupAndSubgroups("com.android")
-        includeGroupAndSubgroups("com.google")
+        includeGroupAndSubgroups("androidx") // lint-ok: R13 the same groups as pluginManagement
+        includeGroupAndSubgroups("com.android") // lint-ok: R13 the same groups as pluginManagement
+        includeGroupAndSubgroups("com.google") // lint-ok: R13 the same groups as pluginManagement
       }
     }
     mavenCentral()
