@@ -91,6 +91,22 @@ import Testing
     #expect(try shownTexts(session) == ["Items", "Clear"])
   }
 
+  /// A switch over no states adds no view, as a SwiftUI `ForEach` over an empty range: AndroidX's
+  /// player cannot measure a `StateLayout` with no children.
+  @Test func anEmptyRangeDoesNotWriteAnUnplayableStateLayout() throws {
+    let empty = RemoteSwitch(RemoteInt(0), in: 0..<0) { _ in RemoteText("Unused") }
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteZStack {
+        empty
+        RemoteText("Sibling")
+      }
+    }
+
+    let operations = try WireDocument.load(from: document.encode()).operations
+    #expect(!operations.contains { $0.opCode == .stateLayout })
+    #expect(try shownTexts(open(document)) == ["Sibling"])
+  }
+
   /// One `StateLayout` with one child per state, each its own box, as AndroidX writes it.
   @Test func writesAStateLayoutWithOneChildPerState() throws {
     let document = RemoteDocument(width: 200, height: 100) {
