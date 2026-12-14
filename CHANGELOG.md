@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.13.2](https://github.com/yschimke/rc-players/compare/v4.13.1...v4.13.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* **compose:** a shared text keeps its own size while a version morphs it ([#1159](https://github.com/yschimke/rc-players/issues/1159)) ([e903701](https://github.com/yschimke/rc-players/commit/e9037011a0bc07e9dacada4f53777ddb9a712d97))
+* **compose:** a shared text keeps its whole line while a StateLayout switches ([#1161](https://github.com/yschimke/rc-players/issues/1161)) ([67b93a3](https://github.com/yschimke/rc-players/commit/67b93a355befc3c4536b279e2021ada65d60842f))
+* **compose:** give each flattened text its own semantics node ([#1162](https://github.com/yschimke/rc-players/issues/1162)) ([d65fb0c](https://github.com/yschimke/rc-players/commit/d65fb0c2cfa62d6760264a89f62b619f3064672a))
+
 ## [4.13.1](https://github.com/yschimke/rc-players/compare/v4.13.0...v4.13.1) (2026-12-12)
 
 
