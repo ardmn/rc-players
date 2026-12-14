@@ -412,10 +412,10 @@ is independent of renderer selection:
 
 * `.disabled` — the default. dp-typed sizes, padding, spacing, and constraints resolve at a density
   of 1.0, so they are captured document units and scale with the document like every other
-  coordinate. A document that carries density-typed geometry is reported rather than silently
+  coordinate. A document that declares DP density behavior is reported rather than silently
   reinterpreted: `NativeDensityPolicy` emits a `Header` warning naming the declared generation
   density, `.compatible` renders it with that difference stated, and `.strict` refuses it. The
-  condition is the declared *behavior*, not the generation density — both behaviors convert against
+  condition is the declared *behavior*, not the generation density — DP converts against
   the **playback** density, which is not knowable at decode time, so a document generated at density
   1 still differs the moment a host plays it at anything else.
 * `.enabled` — dp-typed geometry converts with the playback density that the root transform
@@ -430,11 +430,12 @@ geometry scale (`NativeDensityPolicy.textSizeScale`) — so at density 1.0 under
 the playback density under `.enabled`. A variable font size is the pixels it evaluates to and keeps
 the document scale, as does every font size in a LEGACY or PIXELS document.
 
-`DENSITY_BEHAVIOR_PIXELS` needs no diagnostic in either mode. Both modes resolve a PIXELS
-document's `DimensionIn` bounds in document units (`NativeDensityPolicy.dimensionConstraintScale`)
-and its other fields as pixels, as AndroidX does. AndroidX's LEGACY differs from PIXELS only for a
-border in a document below version 7, whose width it reads as dp
-(`BorderModifierOperation.java:304-308` at eea249910d72).
+`DENSITY_BEHAVIOR_PIXELS` needs no diagnostic in either mode: AndroidX reads every PIXELS field as
+pixels, and both modes resolve a PIXELS document's `DimensionIn` bounds in document units
+(`NativeDensityPolicy.dimensionConstraintScale`). AndroidX's LEGACY differs from PIXELS in two
+fields: it reads a `DimensionIn` bound as dp (`DimensionInModifierOperation.java:56`) and, under a
+header older than 1.1, a border width as dp (`BorderModifierOperation.java:304-308`, both at
+eea249910d72).
 
 #### The other density axis: what the capture did
 
