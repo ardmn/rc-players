@@ -243,7 +243,7 @@
     }
 
     func boxWidth() throws -> CGFloat {
-      try #require(view(withComponentID: BoundGeometryDocument.boxID, in: player)).frame.width
+      try #require(Self.view(withComponentID: BoundGeometryDocument.boxID, in: player)).frame.width
     }
 
     /// One display refresh and its layout, then run-loop turns and a layout with no refresh,
@@ -299,7 +299,8 @@
       player.layoutSubtreeIfNeeded()
     }
 
-    private func view(withComponentID componentID: Int, in view: NSView) -> NSView? {
+    /// The view of the component `componentID` inside `view`.
+    static func view(withComponentID componentID: Int, in view: NSView) -> NSView? {
       if view.accessibilityIdentifier() == "rc-native-component-\(componentID)" { return view }
       return view.subviews.lazy.compactMap { self.view(withComponentID: componentID, in: $0) }.first
     }
@@ -329,8 +330,8 @@
     private static let floatOperatorBase = 0x0031_0000
 
     enum Geometry: Equatable {
-      /// width = min(max(m, limit − (passes + 1) × step) + step, limit): from any smaller
-      /// measurement, `passes` changing passes reach `limit`.
+      /// width = max(min(m, limit + passes × step) − step, limit): from the unmeasured box, which
+      /// fills the player, `passes` changing passes reach `limit`.
       case settles(inPasses: Int)
       /// width = alternationTotal − m.
       case alternation
@@ -345,7 +346,7 @@
         let cycleLength = Float(threePassPeriod) * step
         return switch self {
         case .settles(let passes):
-          CGFloat(min(max(measured, settlingFloor(passes)) + step, limit))
+          CGFloat(max(min(measured, settlingCeiling(passes)) - step, limit))
         case .alternation: CGFloat(alternationTotal - measured)
         case .threePassCycle: CGFloat(measured.truncatingRemainder(dividingBy: cycleLength) + step)
         case .growthWithoutLimit: CGFloat(measured + step)
@@ -362,9 +363,9 @@
       }
     }
 
-    /// The smallest width a box that settles in `passes` passes starts from.
-    private static func settlingFloor(_ passes: Int) -> Float {
-      limit - Float(passes + 1) * step
+    /// The widest a box that settles in `passes` passes is measured at after its first pass.
+    private static func settlingCeiling(_ passes: Int) -> Float {
+      limit + Float(passes) * step
     }
 
     static func data(_ geometry: Geometry) -> Data {
@@ -402,8 +403,8 @@
       return switch geometry {
       case .settles(let passes):
         [
-          measured, literal(settlingFloor(passes)), math(Math.max), literal(step), math(Math.add),
-          literal(limit), math(Math.min),
+          measured, literal(settlingCeiling(passes)), math(Math.min), literal(step), math(Math.sub),
+          literal(limit), math(Math.max),
         ]
       case .alternation: [literal(alternationTotal), measured, math(Math.sub)]
       case .threePassCycle:
