@@ -13,6 +13,25 @@
     /// When a refinement pass of the frame installs, in refreshes after the frame.
     private static let refreshesBeforeThePass = refreshesPerSecond / 4
 
+    /// A new frame resolves a later instant, so its wake replaces the pending one, even a later
+    /// wake, as the base player re-arms the wake on each new frame.
+    @Test func aNewFramesWakeReplacesThePendingOne() {
+      let host = FrameDriverHost(animates: false)
+      host.driver.frameInstalled(
+        wakeAfter: TimeInterval(Self.refreshesBeforeThePass) / TimeInterval(Self.refreshesPerSecond),
+        isRefinementPass: false)
+      host.driver.update()
+
+      host.driver.frameInstalled(wakeAfter: 1, isRefinementPass: false)
+      host.driver.update()
+      host.refresh(times: Self.refreshesPerSecond - 1)
+      let framesBeforeTheWakeIsDue = host.drawnFrames
+      host.refresh(times: 1)
+
+      #expect(framesBeforeTheWakeIsDue.isEmpty)
+      #expect(host.drawnFrames == [.wake])
+    }
+
     /// Wakes, in refreshes, longer than the time left a quarter second into a one-second wake:
     /// the frame's own wake, and one shorter than it.
     nonisolated static let wakesLaterThanTheTimeLeft = [refreshesPerSecond, refreshesPerSecond * 7 / 8]
