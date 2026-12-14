@@ -424,42 +424,6 @@ import Testing
     try Self.expectTheDecomposedCaption(session, next)
   }
 
-  // MARK: A host text the document's walk overwrites
-
-  /// What the document's `TextFromFloat` writes over the caption on every walk.
-  static let captionNumber: Float = 12
-  static let hostCaption = "xyz"
-
-  /// The host caption, overwritten by a top-level `TextFromFloat` on every walk, beside a root
-  /// running the counter once a frame.
-  static let overwrittenCaptionCounterDocument = ResolutionTestDocument.data { document in
-    document.text(id: captionID, composedEAcute)
-    document.namedVariable(
-      id: captionID, type: NativeSwiftNamedVariableType.string, name: captionName)
-    document.textFromFloat(captionID, .literal(captionNumber))
-    document.floatConstant(counterID, counterStart)
-    document.floatExpression(
-      counterPlusStepID, [.variable(counterID), .literal(counterStep), .add])
-    document.root { root in
-      root.runAction { $0.setFloat(counterID, toExpression: counterPlusStepID) }
-    }
-  }
-
-  /// Writing again the text override the host already holds changes no state a frame starts
-  /// from, whatever the walk left in the text table: a request at the same instant is no new frame.
-  /// AndroidX holds the same text after it (`overrideData`, RemoteComposeState.java:266-279 at
-  /// eea249910d72; call-script seeds 19, 57, 236).
-  @Test func aRewriteOfTheHeldHostTextLeavesARepeatAPaint() throws {
-    let session = try NativeSwiftDocumentSession.open(data: Self.overwrittenCaptionCounterDocument)
-    #expect(session.setString(Self.hostCaption, for: Self.captionName))
-    _ = try session.snapshot(timeSeconds: Self.acceptedSeconds)
-    #expect(session.setString(Self.hostCaption, for: Self.captionName))
-
-    _ = try session.snapshot(timeSeconds: Self.acceptedSeconds)
-
-    #expect(session.currentValues().floats[Self.counterID] == Self.counterStart + Self.counterStep)
-  }
-
   // MARK: A paint draws its frame's inputs
 
   static let particleSystemID = 760

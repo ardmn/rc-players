@@ -30,6 +30,10 @@ extension NativeSwiftTextTable: ExpressibleByDictionaryLiteral {
   private static let hostPrefix = "x"
   /// Enough frames for a text that is not reset to grow visibly.
   private static let frameCount = 3
+  /// A counter the root's RUN_ACTION steps once a frame, and its next value.
+  private static let counterID = 7
+  private static let counterPlusStepID = 8
+  private static let counterStep: Float = 1
 
   /// A text in another Unicode form than its constant stays written, as Kotlin's `String.equals`
   /// tells them apart.
@@ -51,6 +55,19 @@ extension NativeSwiftTextTable: ExpressibleByDictionaryLiteral {
     let frames = try Self.mergedTextsEachFrame(session)
 
     #expect(frames == Self.expectedFrames(prefix: Self.hostPrefix), "\(frames)")
+  }
+
+  /// Writing the held host text again moves nothing a frame starts from, though the walk merged
+  /// onto it since: a request at the same instant is no new frame (AndroidX keeps the same text).
+  @Test func aRewriteOfTheHeldHostTextIsNoNewFrame() throws {
+    let session = try Self.session(countingFrames: true)
+    #expect(session.setString(Self.hostPrefix, for: Self.mergedName))
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setString(Self.hostPrefix, for: Self.mergedName))
+
+    _ = try session.snapshot(timeSeconds: 0)
+
+    #expect(session.currentValues().floats[Self.counterID] == Self.counterStep)
   }
 
   /// After a host write by name is cleared, each frame appends once to the document's text again.
@@ -108,8 +125,8 @@ extension NativeSwiftTextTable: ExpressibleByDictionaryLiteral {
   }
 
   /// T6 = T5 + T3, then T5 = T5 + T3, over T5 "a" (named) and T3 "b"; the box's click writes T4
-  /// "c" to T5.
-  private static func session() throws -> NativeSwiftDocumentSession {
+  /// "c" to T5. With `countingFrames`, the root also steps the counter from 0 once a frame.
+  private static func session(countingFrames: Bool = false) throws -> NativeSwiftDocumentSession {
     try ResolutionTestDocument.session { document in
       document.text(id: suffixID, suffix)
       document.text(id: clickSourceID, clickSource)
@@ -118,7 +135,13 @@ extension NativeSwiftTextTable: ExpressibleByDictionaryLiteral {
         id: mergedID, type: NativeSwiftNamedVariableType.string, name: mergedName)
       document.textMerge(into: readerID, mergedID, suffixID)
       document.textMerge(into: mergedID, mergedID, suffixID)
+      document.floatConstant(counterID, 0)
+      document.floatExpression(
+        counterPlusStepID, [.variable(counterID), .literal(counterStep), .add])
       document.root { root in
+        if countingFrames {
+          root.runAction { $0.setFloat(counterID, toExpression: counterPlusStepID) }
+        }
         root.clickableBox { $0.setText(into: mergedID, fromTextAt: clickSourceID) }
       }
     }
