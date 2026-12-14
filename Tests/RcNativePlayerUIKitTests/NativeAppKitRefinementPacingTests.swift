@@ -302,6 +302,20 @@
       case outsideAnyWindow, inAWindowNeverShown
     }
 
+    /// A layout's back-to-back passes schedule the wake as often as a layout of one pass does:
+    /// the frame driver is updated once after them, not after each pass.
+    @Test func aLayoutsPassesScheduleTheWakeOnce() throws {
+      let onePass = try RefinementHost(
+        .growthWithoutLimit, passesPerFrame: 1, readsTheWallClock: true)
+      let severalPasses = try RefinementHost(.growthWithoutLimit, readsTheWallClock: true)
+
+      let wakesOfOnePass = onePass.frames.scheduledWakes
+      let wakesOfSeveralPasses = severalPasses.frames.scheduledWakes
+
+      #expect(wakesOfOnePass > 0)
+      #expect(wakesOfSeveralPasses == wakesOfOnePass)
+    }
+
     /// A player outside any window, or in one never shown, gets no display refreshes, so each
     /// layout its host runs takes the owed pass, as the base player refines once per layout.
     @Test(arguments: PlayerWithoutRefreshes.allCases)
@@ -448,6 +462,8 @@
     private var wake: (dueTime: TimeInterval, fire: @MainActor () -> Void)?
     /// The wakes that came due and fired.
     private(set) var firedWakes = 0
+    /// How often the player scheduled a wake, replacing the one before.
+    private(set) var scheduledWakes = 0
 
     /// A display whose frame deadline arrives after `passesPerFrame` readings of `now()`, a power
     /// of two.
@@ -479,6 +495,7 @@
       after delay: TimeInterval, _ fire: @escaping @MainActor @Sendable () -> Void
     ) {
       wake = (refreshTime + delay, fire)
+      scheduledWakes += 1
     }
 
     func cancelWake() { wake = nil }

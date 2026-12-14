@@ -2068,7 +2068,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
 
   private func finishInstall() {
     needsLayout = true
-    frameDriver.update()
+    // Refinement passes update the frame driver once, after the last of them.
+    if !isRefiningBoundGeometry { frameDriver.update() }
   }
 
   /// One complete AppKit animation frame for the evidence run: resolve the snapshot, reconcile the
@@ -2186,7 +2187,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
       component.layoutSubtreeIfNeeded()
       guard refineBoundGeometry() else { break }
     }
-    // Each pass started the refreshes for the next one; the last may have settled.
+    // Starts the refreshes for an owed pass, or stops them once the geometry settled.
     frameDriver.update()
   }
 
