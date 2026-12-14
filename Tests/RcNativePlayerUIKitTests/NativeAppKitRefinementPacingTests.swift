@@ -234,6 +234,28 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// A player outside any window gets no display refreshes, so each layout its host runs takes
+    /// the owed pass, as the base player refines once per layout.
+    @Test func eachLayoutOfAPlayerOutsideAWindowTakesTheOwedPass() throws {
+      let settlingPasses = 5
+      let geometry = BoundGeometryDocument.Geometry.settles(inPasses: settlingPasses)
+      let frames = ManualDisplayFrames(passesPerFrame: 1)
+      let player = try NativeAppKitWindowController.makeView(
+        data: BoundGeometryDocument.data(geometry),
+        frameDriver: NativeMacFrameDriver(
+          displayFrames: frames, wakeClock: frames, applicationIsActive: { true }))
+
+      let widths = try (1...settlingPasses).map { _ in
+        player.needsLayout = true
+        player.layoutSubtreeIfNeeded()
+        return try #require(
+          RefinementHost.view(withComponentID: BoundGeometryDocument.boxID, in: player)
+        ).frame.width
+      }
+
+      #expect(widths == (1...settlingPasses).map { CGFloat(geometry.width(afterPasses: $0)) })
+    }
+
     /// How a player leaves its window for good.
     enum PlayerTeardown: CaseIterable {
       case removedFromItsWindow, swappedForAnotherView

@@ -2169,8 +2169,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     component.frame = bounds
     // A scroll's extents exist only once its children are arranged in this pass.
     if !snapshot.measuredScrolls.isEmpty { component.layoutSubtreeIfNeeded() }
-    // A pass left owed at a frame's deadline waits for a display refresh.
-    if !refinement.passIsOwed { refineUntilFrameDeadline() }
+    // A pass left owed at a frame's deadline waits for a display refresh; outside a window none
+    // comes, so the layout takes it.
+    if !refinement.passIsOwed || window == nil { refineUntilFrameDeadline() }
   }
 
   /// Runs refinement passes back to back until the geometry settles or repeats, a pass is refused,
