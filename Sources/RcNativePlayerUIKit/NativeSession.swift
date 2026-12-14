@@ -103,7 +103,7 @@
       /// The scroll layout the session held when it resolved this frame: a layout that measures
       /// the same extents changes nothing a refinement would load.
       let heldScrollLayout: [Int: NativeSwiftScrollMeasurement]
-      let heldComponentSizes: NativeMeasuredLayout
+      let heldLayout: NativeMeasuredLayout
 
       /// - Parameter engineInvalidatesCopy: whether the caller tells the copy before it changes
       ///   `session` (`liveSessionWillChange`), so it can be made lazily. Otherwise, and for a
@@ -112,7 +112,7 @@
         session: NativeSwiftDocumentSession, snapshot: NativeSwiftDocumentSnapshot,
         wallClock: NativeSwiftWallClock?,
         heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:],
-        heldComponentSizes: NativeMeasuredLayout = NativeMeasuredLayout(),
+        heldLayout: NativeMeasuredLayout = NativeMeasuredLayout(),
         workCount: NativeSessionWorkCount = NativeSessionWorkCount(),
         engineInvalidatesCopy: Bool = false
       ) {
@@ -120,7 +120,7 @@
         effects = session.takeFrameEffects().map(remoteComposeNativeEvent)
         self.wallClock = wallClock
         self.heldScrollLayout = heldScrollLayout
-        self.heldComponentSizes = heldComponentSizes
+        self.heldLayout = heldLayout
         let copiesNow = !engineInvalidatesCopy || !snapshot.sizeBoundComponents.isEmpty
         sessionCopy =
           snapshot.boundComponents.isEmpty
@@ -145,7 +145,7 @@
     private var latestFrameCopy: NativeFrameSessionCopy?
     /// The scroll layout the live session last loaded, which its frames carry.
     private var heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:]
-    private var heldComponentSizes = NativeMeasuredLayout()
+    private var heldLayout = NativeMeasuredLayout()
     /// The whole-document resolves and session copies this engine's frames cost, its own and its
     /// frames' refinements. Internal: tests and measurements read it.
     nonisolated let workCount: NativeSessionWorkCount
@@ -372,7 +372,7 @@
       _ handOff: NativeScrollLayoutHandOff, at timeSeconds: TimeInterval
     ) throws -> Update {
       let unchanged = Update(accepted: false, frame: nil, events: [], timeSeconds: timeSeconds)
-      if let componentSizes = handOff.componentSizes { heldComponentSizes = componentSizes }
+      if let componentSizes = handOff.componentSizes { heldLayout = componentSizes }
       if handOff.isShown, handOff.measurements == heldScrollLayout { return unchanged }
       let loadedNewExtents = changingSession().publishScrollLayout(handOff.measurements)
       heldScrollLayout = handOff.measurements
@@ -393,11 +393,11 @@
       let session = changingSession()
       let snapshot = try session.snapshot(
         timeSeconds: timeSeconds, wallClock: wallClock,
-        measuredComponents: heldComponentSizes.componentSizes)
+        measuredComponents: heldLayout.componentSizes)
       workCount.recordResolve()
       let frame = Frame(
         session: liveSession, snapshot: snapshot, wallClock: wallClock,
-        heldScrollLayout: heldScrollLayout, heldComponentSizes: heldComponentSizes,
+        heldScrollLayout: heldScrollLayout, heldLayout: heldLayout,
         workCount: workCount, engineInvalidatesCopy: true)
       latestFrameCopy = frame.sessionCopy
       return frame
@@ -495,19 +495,19 @@
       try locked { copiedSession() }.paintCommands(shownComponents: shown)
     }
 
-    /// The frame re-resolved against `measuredComponents`, the view's whole layout, at its own
+    /// The frame re-resolved against `measuredLayout`, the view's whole layout, at its own
     /// instant. The view refines on the main actor only, so the copy is never resolved
     /// concurrently.
     func refinedSnapshot(
       timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-      measuredComponents: NativeMeasuredLayout
+      measuredLayout: NativeMeasuredLayout
     ) throws -> NativeSwiftDocumentSnapshot {
       let session = locked { copiedSession() }
       workCount.recordResolve()
       return try session.snapshot(
         timeSeconds: timeSeconds, wallClock: wallClock,
-        measuredComponents: measuredComponents.componentSizes,
-        scrollLayout: measuredComponents.scrolls)
+        measuredComponents: measuredLayout.componentSizes,
+        scrollLayout: measuredLayout.scrolls)
     }
 
     /// The engine is about to change the live session: the copy is made now if it was not yet.

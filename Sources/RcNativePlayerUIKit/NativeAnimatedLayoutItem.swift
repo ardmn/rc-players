@@ -115,6 +115,8 @@ struct NativeMeasuredLayout: Equatable {
   var componentSizes: [Int: NativeSwiftMeasuredSize] = [:]
   var scrolls: [Int: NativeSwiftScrollMeasurement] = [:]
 
+  /// Whether no component size was measured. Every scroll is also a sized component, so an
+  /// empty layout has no scrolls either.
   var isEmpty: Bool { componentSizes.isEmpty }
 }
 

@@ -1973,7 +1973,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, events: [NativeSwiftEvent] = []
   ) throws {
     let (next, effects) = try resolved(
-      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: appliedMeasurements)
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredLayout: appliedMeasurements)
     layoutAnimations?.beginFrame(at: timeSeconds, framesFollow: framesFollow)
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
@@ -1992,17 +1992,17 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     for event in effects { deliver(event) }
   }
 
-  /// The session's snapshot at `timeSeconds` with `measuredComponents`, the view's whole layout
+  /// The session's snapshot at `timeSeconds` with `measuredLayout`, the view's whole layout
   /// scrolls included, and the frame effects it produced, which the caller delivers: a refinement
   /// that turns out to be a new frame has some.
   private func resolved(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-    measuredComponents: NativeMeasuredLayout
+    measuredLayout: NativeMeasuredLayout
   ) throws -> (snapshot: NativeSwiftDocumentSnapshot, effects: [NativeSwiftEvent]) {
     let snapshot = try session.snapshot(
       timeSeconds: timeSeconds, wallClock: wallClock,
-      measuredComponents: measuredComponents.componentSizes,
-      scrollLayout: measuredComponents.scrolls)
+      measuredComponents: measuredLayout.componentSizes,
+      scrollLayout: measuredLayout.scrolls)
     return (snapshot, session.takeFrameEffects())
   }
 
@@ -2285,7 +2285,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     do {
       let (refined, effects) = try resolved(
         timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
-        measuredComponents: measured)
+        measuredLayout: measured)
       try install(refined, events: paintFrameEvents + effects, usesMeasurements: true)
       for event in effects { deliver(event) }
     } catch {
