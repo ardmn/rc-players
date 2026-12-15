@@ -7,6 +7,7 @@ import Testing
 import UniformTypeIdentifiers
 
 @testable import RcNativePlayerCore
+@testable import RcNativePlayerUIKit
 
 /// Seeded random modifier chains, painted by the platform's own player, against frames of
 /// AndroidX's View player (`scripts/modifier-chain-androidx-goldens`).
@@ -34,6 +35,21 @@ import UniformTypeIdentifiers
       try expectMatchesGolden(
         ChainCheck(cell: cell, rightToLeft: true),
         pinned: ChainMeasuredAreas.onThisPlatform.get().cells)
+    }
+
+    /// A right-to-left check whose views were never told the direction fails, although its
+    /// centred cell paints the same pixels left to right.
+    @Test func aRightToLeftCheckWhoseDirectionWasLostFails() throws {
+      let document = try #require(ChainCell.rightToLeftChecked.first).document
+      let viewLeftToRight = try ModifierChainPixels.componentView(document)
+      viewLeftToRight.frame = CGRect(x: 0, y: 0, width: document.width, height: document.height)
+      viewLeftToRight.layoutIfNeeded()
+
+      withKnownIssue("the views lay out left to right") {
+        try ModifierChainPixels.requireEveryView(under: viewLeftToRight, toLayOut: .rightToLeft)
+      } matching: { issue in
+        issue.comments.contains { $0.rawValue.contains(ModifierChainPixels.directionNotApplied) }
+      }
     }
   #endif
 

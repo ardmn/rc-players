@@ -15,23 +15,12 @@ import Testing
     /// `document` laid out in a frame of its size, right to left when `rightToLeft`, painted at
     /// one pixel per point.
     static func frame(_ document: ChainDocument, rightToLeft: Bool) throws -> CGImage {
-      let snapshot = try NativeSwiftDocumentSession.open(data: document.wireBytes).snapshot()
-      let images = snapshot.images.map {
-        NativeImageResource(
-          id: $0.id, width: $0.width, height: $0.height, type: $0.type, encoding: $0.encoding,
-          data: $0.data)
-      }
-      let resources = try NativeResourceStore(
-        resources: images, fonts: [], limits: .default,
-        cache: NativeImageCache(countLimit: 1, totalCostLimit: 1))
-      let view = NativeComponentView(
-        node: NativeNode(swiftSnapshot: snapshot.root, densityBehavior: snapshot.densityBehavior),
-        images: resources.images, fontNames: [:], offscreenTargets: NativeOffscreenTargets(),
-        customComponents: RemoteComposeNativeCustomComponentRegistry(),
-        onGesture: { _, _, _ in }, onCustomReturn: { _, _, _ in })
+      let view = try componentView(document)
       if rightToLeft { view.layoutDirection = .rightToLeft }
       view.frame = CGRect(x: 0, y: 0, width: document.width, height: document.height)
       view.layoutIfNeeded()
+      // A centred cell paints the same in both directions, so only the views show a lost one.
+      try requireEveryView(under: view, toLayOut: rightToLeft ? .rightToLeft : .leftToRight)
       // A view outside a window draws at the screen's scale; shrinking that drawing to one pixel
       // per point smears every edge by a fraction of a pixel, which the screen never does.
       drawAtOnePixelPerPoint(view)
@@ -42,6 +31,44 @@ import Testing
         view.layer.render(in: context.cgContext)
       }
       return try #require(image.cgImage)
+    }
+
+    /// The words the failure of `requireEveryView(under:toLayOut:)` carries.
+    nonisolated static let directionNotApplied = "component views do not lay out"
+
+    /// Fails unless `root` and every component view under it lays out in `direction`.
+    static func requireEveryView(
+      under root: NativeComponentView, toLayOut direction: NativeLayoutDirection
+    ) throws {
+      let views = componentViews(under: root)
+      let otherDirection = views.filter { $0.layoutDirection != direction }
+
+      try #require(
+        otherDirection.isEmpty,
+        "\(otherDirection.count) of \(views.count) \(directionNotApplied) \(direction)")
+    }
+
+    /// `document`'s root component view, not yet laid out.
+    static func componentView(_ document: ChainDocument) throws -> NativeComponentView {
+      let snapshot = try NativeSwiftDocumentSession.open(data: document.wireBytes).snapshot()
+      let images = snapshot.images.map {
+        NativeImageResource(
+          id: $0.id, width: $0.width, height: $0.height, type: $0.type, encoding: $0.encoding,
+          data: $0.data)
+      }
+      let resources = try NativeResourceStore(
+        resources: images, fonts: [], limits: .default,
+        cache: NativeImageCache(countLimit: 1, totalCostLimit: 1))
+      return NativeComponentView(
+        node: NativeNode(swiftSnapshot: snapshot.root, densityBehavior: snapshot.densityBehavior),
+        images: resources.images, fontNames: [:], offscreenTargets: NativeOffscreenTargets(),
+        customComponents: RemoteComposeNativeCustomComponentRegistry(),
+        onGesture: { _, _, _ in }, onCustomReturn: { _, _, _ in })
+    }
+
+    /// `view`, when it is a component view, and every component view in its subview tree.
+    static func componentViews(under view: UIView) -> [NativeComponentView] {
+      [view as? NativeComponentView].compactMap { $0 } + view.subviews.flatMap(componentViews)
     }
 
     private static func drawAtOnePixelPerPoint(_ view: UIView) {
