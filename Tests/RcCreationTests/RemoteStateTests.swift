@@ -20,6 +20,150 @@ import Testing
     try WireDocument.load(from: document.encode()).operations
   }
 
+  /// A tap writes the visibility its action names.
+  @Test func setVisibilityShowsAGoneView() throws {
+    let shown = RemoteVariable("shown", default: RemoteVisibility.gone)
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteVStack {
+        RemoteColor.green.frame(width: 10, height: 10).visibility(shown)
+        RemoteColor.blue.frame(width: 40, height: 20).onTapGesture(.set(shown, to: .visible))
+      }
+    }
+    let session = try open(document)
+    let stack = try #require(components(try session.snapshot().root).first)
+    let button = try #require(components(stack).last)
+
+    _ = try session.click(componentID: button.componentID, timeSeconds: 0)
+
+    let shownStack = try #require(components(try session.snapshot().root).first)
+    #expect(components(shownStack).first?.visibility == NativeSwiftVisibility.visible)
+  }
+
+  /// A tap writes a Swift `String` the author holds to a text variable, as main's API did.
+  @Test func setWritesATypedStringToATextVariable() throws {
+    let status = RemoteVariable("status", default: "Idle")
+    let running: String = "Running"
+    let session = try open(Self.textSetterDocument(status, actions: [.set(status, to: running)]))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == running)
+  }
+
+  /// An interpolated remote value is read when the action runs, not printed as Swift text.
+  @Test func setWritesInterpolatedRemoteValuesAtPlayTime() throws {
+    let status = RemoteVariable("status", default: "Idle")
+    let count = RemoteVariable("count", default: 3)
+    let session = try open(
+      Self.textSetterDocument(status, actions: [.set(status, to: "Count \(count)")]))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == "Count 3")
+  }
+
+  @Test func computedTextCannotReadAnEarlierWriteInTheSameTap() {
+    let status = RemoteVariable("status", default: "Idle")
+    let count = RemoteVariable("count", default: 3)
+    let selected = RemoteVariable("selected", default: false)
+    let level = RemoteVariable("level", default: 0.5)
+    let source = RemoteVariable("source", default: "before")
+    let cases: [(RemoteAction, RemoteString)] = [
+      (.set(count, to: 7), "Count \(RemoteInt(count) + 1)"),
+      (.toggle(selected), RemoteBool(selected).select(ifTrue: "On", ifFalse: "Off")),
+      (
+        .set(source, to: "after"),
+        RemoteBool(selected).select(ifTrue: "On", ifFalse: RemoteString(source))
+      ),
+      (.set(level, to: 1.5), "\(RemoteInt(truncating: RemoteFloat(level)))"),
+      (.set(source, to: "after"), "Value \(source)"),
+    ]
+    let expected = RemoteEncodingError.unsupportedContent(
+      "A text setter reads a value written earlier in the same tap. "
+        + "Update the value in a separate tap or display the computed text directly.")
+    for (write, text) in cases {
+      let document = Self.textSetterDocument(status, actions: [write, .set(status, to: text)])
+      #expect(throws: expected) { _ = try document.encode() }
+    }
+  }
+
+  @Test func orderedTextSettersCanCopyVariablesAndReadUnchangedInputs() throws {
+    let status = RemoteVariable("status", default: "Idle")
+    let source = RemoteVariable("source", default: "before")
+    let count = RemoteVariable("count", default: 3)
+    let cases: [([RemoteAction], String)] = [
+      ([.set(source, to: "after"), .set(status, to: RemoteString(source))], "after"),
+      ([.set(count, to: 7), .set(status, to: "Value \(source)")], "Value before"),
+      ([.set(status, to: "Count \(count)"), .set(count, to: 7)], "Count 3"),
+    ]
+    for (actions, expected) in cases {
+      let session = try open(Self.textSetterDocument(status, actions: actions))
+      try tapSetter(in: session)
+      #expect(try setterText(in: session) == expected)
+    }
+  }
+
+  /// A child view given a host variable's binding writes it through `$isOn` and reads it back,
+  /// as a SwiftUI view does with a `Binding`.
+  @Test func bindingPropertyWritesAndReadsTheVariableItWasGiven() throws {
+    let wifi = RemoteVariable("wifi", default: false)
+    let session = try open(
+      RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
+        BoundSwitch(isOn: RemoteBinding(wifi))
+      })
+
+    try tapSetter(in: session)
+    #expect(try setterText(in: session) == "On")
+    #expect(session.setInteger(0, for: wifi.name))
+    #expect(try setterText(in: session) == "Off")
+  }
+
+  /// Shows its binding as "On" or "Off" above a square that flips it.
+  private struct BoundSwitch: RemoteView {
+    @RemoteBinding var isOn: RemoteBool
+
+    var body: some RemoteView {
+      RemoteVStack {
+        RemoteText(isOn.select(ifTrue: "On", ifFalse: "Off"))
+        RemoteColor.blue.frame(width: setterWidth, height: setterHeight)
+          .onTapGesture(.toggle($isOn))
+      }
+    }
+  }
+
+  /// A text showing `status` above a square that runs `actions` when tapped.
+  private static func textSetterDocument(
+    _ status: RemoteVariable<String>, actions: [RemoteAction]
+  ) -> RemoteDocument {
+    RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
+      RemoteVStack {
+        RemoteText(status)
+        RemoteColor.blue.frame(width: setterWidth, height: setterHeight).onTapGesture(actions)
+      }
+    }
+  }
+
+  /// Any size that fits the text and the square; the tests tap the square by its id.
+  private static let setterDocumentSide = 100.0
+  private static let setterWidth: RemoteFloat = 40
+  private static let setterHeight: RemoteFloat = 20
+
+  /// The text and the square of a ``textSetterDocument(_:actions:)``.
+  private func setterRows(_ session: NativeSwiftDocumentSession) throws
+    -> [NativeSwiftNodeSnapshot]
+  {
+    components(try #require(components(try session.snapshot().root).first))
+  }
+
+  private func tapSetter(in session: NativeSwiftDocumentSession) throws {
+    let square = try #require(try setterRows(session).last)
+    _ = try session.click(componentID: square.componentID, timeSeconds: 0)
+  }
+
+  private func setterText(in session: NativeSwiftDocumentSession) throws -> String? {
+    try setterRows(session).first?.text?.value
+  }
+
   @Test func toggleFlipsABoolAndConditionsFollow() throws {
     let isOn = RemoteVariable("wifi", default: false)
     let document = RemoteDocument(width: 100, height: 100) {

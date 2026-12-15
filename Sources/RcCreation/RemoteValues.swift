@@ -386,3 +386,10 @@ public enum RemoteVisibility: Hashable, Sendable, RemoteVariableValue {
 enum RemoteCanvasAxis: Hashable, Sendable {
   case width, height
 }
+
+extension RemoteInt.Node {
+  /// The integer a visibility variable is stored as, which its modifier reads and actions write.
+  static func visibilityVariable(_ variable: RemoteVariable<RemoteVisibility>) -> Self {
+    .variable(name: variable.name, declaration: .visibility(variable.defaultValue))
+  }
+}

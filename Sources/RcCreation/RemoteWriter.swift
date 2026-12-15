@@ -412,7 +412,7 @@ package final class RemoteWriter {
   }
 
   func intID(_ variable: RemoteVariable<RemoteVisibility>) throws(RemoteEncodingError) -> Int32 {
-    try intID(.variable(name: variable.name, declaration: .visibility(variable.defaultValue)))
+    try intID(.visibilityVariable(variable))
   }
 
   /// An integer id's long form, as the integer actions take it (`IdEncoding.longIdOffset` + id).
@@ -1133,6 +1133,7 @@ package final class RemoteWriter {
       let resolved = try actions.map { action throws(RemoteEncodingError) in
         try self.operation(action)
       }
+      try RemoteAction.validateTap(actions)
       emit(.clickModifier(ClickModifier()))
       for operation in resolved { emit(operation) }
       emit(.containerEnd(ContainerEnd()))
@@ -1181,52 +1182,30 @@ package final class RemoteWriter {
         (type, valueID) = (HostNamedAction.stringType, try stringID(string))
       }
       return .hostNamedAction(HostNamedAction(textId: nameID, type: type, valueId: valueID))
-    case .setDouble(let variable, let value):
-      return .valueFloatChangeActionOperation(
-        ValueFloatChangeActionOperation(
-          targetValueId: try floatID(RemoteFloat(variable).node),
-          value: try Self.finite(Float(value))))
-    case .setInt(let variable, let value):
-      return .valueIntegerChangeActionOperation(
-        ValueIntegerChangeActionOperation(
-          targetValueId: try intID(variable), value: try Self.int32(value)))
-    case .setVisibility(let variable, let value):
-      return .valueIntegerChangeActionOperation(
-        ValueIntegerChangeActionOperation(targetValueId: try intID(variable), value: value.wire))
-    case .setBool(let variable, let value):
-      return .valueIntegerChangeActionOperation(
-        ValueIntegerChangeActionOperation(
-          targetValueId: try intID(RemoteBool(variable).int.node), value: value ? 1 : 0))
-    case .toggle(let variable):
-      let current = RemoteBool(variable)
-      return .valueIntegerExpressionChangeActionOperation(
-        ValueIntegerExpressionChangeActionOperation(
-          targetValueId: Self.longID(try intID(current.int.node)),
-          valueExpressionId: Self.longID(try intID((!current).int.node))))
-    case .setDoubleTo(let variable, let value):
-      let target = try floatID(RemoteFloat(variable).node)
-      if let constant = value.constant {
+    case .setFloatTo(let targetNode, let newFloat):
+      let target = try floatID(targetNode)
+      if let constant = newFloat.constant {
         return .valueFloatChangeActionOperation(
           ValueFloatChangeActionOperation(targetValueId: target, value: try Self.finite(constant)))
       }
       return .valueFloatExpressionChangeActionOperation(
         ValueFloatExpressionChangeActionOperation(
-          targetValueId: target, valueExpressionId: try floatExpressionID(value.node)))
-    case .setIntTo(let variable, let value):
-      let target = try intID(variable)
-      if case .constant(let constant) = value.node {
+          targetValueId: target, valueExpressionId: try floatExpressionID(newFloat.node)))
+    case .setIntTo(let targetNode, let newInt):
+      let target = try intID(targetNode)
+      if case .constant(let constant) = newInt.node {
         return .valueIntegerChangeActionOperation(
           ValueIntegerChangeActionOperation(targetValueId: target, value: try Self.int32(constant)))
       }
       return .valueIntegerExpressionChangeActionOperation(
         ValueIntegerExpressionChangeActionOperation(
           targetValueId: Self.longID(target),
-          valueExpressionId: Self.longID(try intExpressionID(value.node)))
+          valueExpressionId: Self.longID(try intExpressionID(newInt.node)))
       )
-    case .setString(let variable, let value):
-      let target = try stringID(RemoteString(variable))
+    case .setString(let targetNode, let newText):
+      let target = try stringID(RemoteString(node: targetNode))
       return .valueStringChangeActionOperation(
-        ValueStringChangeActionOperation(targetValueId: target, valueId: textID(value)))
+        ValueStringChangeActionOperation(targetValueId: target, valueId: try stringID(newText)))
     }
   }
 

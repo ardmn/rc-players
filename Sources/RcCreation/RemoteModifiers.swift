@@ -66,13 +66,10 @@ public struct RemoteAction: Hashable, Sendable {
   enum Kind: Hashable, Sendable {
     case host(id: Int)
     case hostNamed(String, HostValue)
-    case setDouble(RemoteVariable<Double>, Double)
-    case setInt(RemoteVariable<Int>, Int)
-    case setString(RemoteVariable<String>, String)
-    case setVisibility(RemoteVariable<RemoteVisibility>, RemoteVisibility)
-    case setBool(RemoteVariable<Bool>, Bool)
-    case toggle(RemoteVariable<Bool>)
-    case setDoubleTo(RemoteVariable<Double>, RemoteFloat)
+    /// Writes a string variable from an expression.
+    case setString(RemoteString.Node, RemoteString)
+    /// Writes a float variable from an expression.
+    case setFloatTo(RemoteFloat.Node, RemoteFloat)
     /// Writes an integer variable (an `Int`, a `Bool` or a state enum's case) from an expression.
     case setIntTo(RemoteInt.Node, RemoteInt)
   }
@@ -110,41 +107,51 @@ public struct RemoteAction: Hashable, Sendable {
 
   /// Writes `value` to `variable`, in the document.
   public static func set(_ variable: RemoteVariable<Double>, to value: Double) -> RemoteAction {
-    RemoteAction(kind: .setDouble(variable, value))
+    .set(RemoteBinding(variable), to: RemoteFloat(value))
   }
 
   public static func set(_ variable: RemoteVariable<Int>, to value: Int) -> RemoteAction {
-    RemoteAction(kind: .setInt(variable, value))
+    .set(RemoteBinding(variable), to: RemoteInt(value))
   }
 
+  public static func set(_ variable: RemoteVariable<String>, to value: RemoteString) -> RemoteAction
+  {
+    .set(RemoteBinding(variable), to: value)
+  }
+
+  /// Disfavoured so that a literal or an interpolation still builds a play-time ``RemoteString``.
+  @_disfavoredOverload
   public static func set(_ variable: RemoteVariable<String>, to value: String) -> RemoteAction {
-    RemoteAction(kind: .setString(variable, value))
+    .set(variable, to: RemoteString(value))
   }
 
   public static func set(
     _ variable: RemoteVariable<RemoteVisibility>, to value: RemoteVisibility
   ) -> RemoteAction {
-    RemoteAction(kind: .setVisibility(variable, value))
+    RemoteAction(
+      kind: .setIntTo(
+        .visibilityVariable(variable),
+        RemoteInt(Int(value.wire))))
   }
 
   public static func set(_ variable: RemoteVariable<Bool>, to value: Bool) -> RemoteAction {
-    RemoteAction(kind: .setBool(variable, value))
+    .set(RemoteBinding(variable), to: RemoteBool(value))
   }
 
   /// Flips `variable`: what a switch does when tapped.
   public static func toggle(_ variable: RemoteVariable<Bool>) -> RemoteAction {
-    RemoteAction(kind: .toggle(variable))
+    .toggle(RemoteBinding(variable))
   }
 
   /// Writes `value`, evaluated when the action runs, to `variable`: `.set(count, to: count + 1)`.
   public static func set(_ variable: RemoteVariable<Double>, to value: RemoteFloat)
     -> RemoteAction
   {
-    RemoteAction(kind: .setDoubleTo(variable, value))
+    .set(RemoteBinding(variable), to: value)
   }
 
   public static func set(_ variable: RemoteVariable<Int>, to value: RemoteInt) -> RemoteAction {
-    RemoteAction(kind: .setIntTo(RemoteInt(variable).node, value))
+    .set(RemoteBinding(variable), to: value)
   }
 
   /// Adds `step` to `variable`, kept within `range`: a stepper's buttons.
@@ -158,6 +165,55 @@ public struct RemoteAction: Hashable, Sendable {
     _ variable: RemoteVariable<Int>, by step: Int = 1, in range: ClosedRange<Int>
   ) -> RemoteAction {
     .set(variable, to: (RemoteInt(variable) + RemoteInt(step)).clamped(to: range))
+  }
+}
+
+extension RemoteAction {
+  /// AndroidX copies the last computed text. A direct copy reads a written value immediately,
+  /// while text expressions are resolved outside the action list.
+  static func validateTap(_ actions: [RemoteAction]) throws(RemoteEncodingError) {
+    var written: Set<TapOperand> = []
+    for action in actions {
+      switch action.kind {
+      case .setIntTo(let target, _): written.insert(.integer(target))
+      case .setFloatTo(let target, _): written.insert(.float(target))
+      case .setString(let target, let newText):
+        var inputs = written.isEmpty ? [] : TapOperand.text(newText.node).inputs
+        while let input = inputs.popLast() {
+          let dependencies = input.inputs
+          if dependencies.isEmpty, written.contains(input) {
+            throw .unsupportedContent(
+              "A text setter reads a value written earlier in the same tap. "
+                + "Update the value in a separate tap or display the computed text directly.")
+          }
+          inputs.append(contentsOf: dependencies)
+        }
+        written.insert(.text(target))
+      case .host, .hostNamed: break
+      }
+    }
+  }
+
+  /// The operands of a text expression, including both numeric views of a variable.
+  private enum TapOperand: Hashable {
+    case text(RemoteString.Node)
+    case integer(RemoteInt.Node)
+    case float(RemoteFloat.Node)
+
+    var inputs: [Self] {
+      switch self {
+      case .text(.number(let number, _, _, _)): [.float(number)]
+      case .text(.concatenation(let lhs, let rhs)): [.text(lhs), .text(rhs)]
+      case .text(.lookup(let index, let choices)): [.integer(index)] + choices.map(Self.text)
+      case .integer(.floatView(let operand)): [.float(operand)]
+      case .integer(.unary(_, let operand)): [.integer(operand)]
+      case .integer(.binary(_, let lhs, let rhs)): [.integer(lhs), .integer(rhs)]
+      case .float(.integerView(let operand)): [.integer(operand)]
+      case .float(.unary(_, let operand)): [.float(operand)]
+      case .float(.binary(_, let lhs, let rhs)): [.float(lhs), .float(rhs)]
+      default: []
+      }
+    }
   }
 }
 

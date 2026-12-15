@@ -116,7 +116,7 @@ name.
 | Conditions | `RemoteBool` and `RemoteInt`: `== != < <= > >=`, `&&`, `\|\|`, `!`, `+ - * / %` over variables; `RemoteInt(.hour)` and the other player values; `RemoteInt(truncating:)` a float; `< <= > >=` on `RemoteFloat` | `IntegerExpression`, a float read through its integer view |
 | Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | one `FloatExpression` per expression, in reverse-Polish order |
 | Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt`; `isOn.select(ifTrue: "On", ifFalse: "Off")` | `TextFromFloat` (an integer through its float view), `TextMerge`; `IdList` + `TextLookup` to update when the condition or selected text changes |
-| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)` | `HostAction`, `HostNamedAction`, value-change actions |
+| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` and `.toggle(_:)` on a variable or a `RemoteBinding`, `.increment(_:by:in:)` on a variable | `HostAction`, `HostNamedAction`, value-change actions |
 
 ## Decisions
 
@@ -153,12 +153,16 @@ name.
   | Clipped (before) | Drawn behind (now) |
   | --- | --- |
   | ![](../../renders/swift-creation/background-before-cmp-jvm.png) | ![](../../renders/swift-creation/background-cmp-jvm.png) |
+- **Computed text in a tap.** A text setter can copy a text variable that an earlier action in
+  the same list wrote. AndroidX resolves text expressions between frames, so the writer refuses a
+  computed text setter that depends on a value written earlier in that action list. Update the
+  value in a separate tap, or pass the expression directly to `RemoteText` to display it.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
-  stack's builder accepts it. Actions write `RemoteVariable`s only, so an expression or a constant
-  cannot be a target. A literal colour (`RemoteColorValue`) is the only one with `opacity(_:)`.
-  Visibility is an enum. What only encoding can check (two variables with one name and different
-  defaults, a font weight outside 1...1000, a non-positive flex weight, an expression longer than a
-  `FloatExpression` holds) throws `RemoteEncodingError`; nothing traps.
+  stack's builder accepts it. Actions write `RemoteVariable`s or `RemoteBinding`s only, so an
+  expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only
+  one with `opacity(_:)`. Visibility is an enum. What only encoding can check (two variables with
+  one name and different defaults, a font weight outside 1...1000, a non-positive flex weight, an
+  expression longer than a `FloatExpression` holds) throws `RemoteEncodingError`; nothing traps.
 - **HIG defaults.** Text defaults to the `body` style in the `primary` colour, so it follows the
   reader's text size and appearance. A text style's size is an expression over the player's font
   size (`RemoteContextIds.idFontSize` over `idDensity` and AndroidX's base size of 14), so it scales
