@@ -106,10 +106,11 @@ indirect enum ChainNode {
   }
 }
 
-/// A generated document: its wire bytes and its size.
+/// A generated document: its wire bytes, its size and its component tree.
 struct ChainDocument {
   let width: Int
   let height: Int
+  let root: ChainNode
   let wireBytes: Data
   /// Every id the document declares: components, their wrappers, data and component values.
   let writtenIDs: [Int]
@@ -143,6 +144,7 @@ struct ChainDocument {
     wire.end()
     self.width = width
     self.height = height
+    self.root = root
     self.wireBytes = wire.data
     self.writtenIDs = wire.declaredIDs
   }
@@ -170,7 +172,7 @@ struct ChainDocument {
         .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
         .float(ChainNode.columnSpacing)
       for modifier in modifiers { wire.modifier(modifier) }
-      wire.u8(Op.layoutContent).id(componentID + ModifierChainDocument.contentIDOffset)
+      wire.u8(Op.layoutContent).id(componentID + NativeTestWire.contentIDOffset)
       for child in children {
         write(
           child, to: wire, horizontal: horizontal, vertical: vertical, nextValueID: &nextValueID)
@@ -180,7 +182,7 @@ struct ChainDocument {
       let componentID, let modifiers, let wrapsDrawing, let sizedRectColor, let markColor):
       wire.u8(Op.layoutCanvas).id(componentID).int(NativeTestWire.noAnimationID)
       for modifier in modifiers { wire.modifier(modifier) }
-      let contentID = componentID + ModifierChainDocument.contentIDOffset
+      let contentID = componentID + NativeTestWire.contentIDOffset
       wire.u8(Op.layoutContent).id(contentID)
       if wrapsDrawing {
         let drawingID = contentID + ModifierChainDocument.canvasDrawingIDOffset

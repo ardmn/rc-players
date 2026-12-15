@@ -152,7 +152,7 @@ var targets: [Target] = [
     name: "RcNativePlayerUIKitTests",
     dependencies: [
       "RcNativePlayerCore", "RcNativePlayerUIKit", "RcPlayerAppleFonts",
-      "RcNativePlayerTestDocuments",
+      "RcNativePlayerTestDocuments", "RcWireOperations",
     ],
     resources: [.copy("Fixtures")]
   ),

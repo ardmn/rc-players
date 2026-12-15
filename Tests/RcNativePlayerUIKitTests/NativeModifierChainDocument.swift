@@ -1,12 +1,11 @@
 import Foundation
 import RcNativePlayerTestDocuments
+import RcWireOperations
 
 @testable import RcNativePlayerCore
 
 /// The modifiers, colours and shapes generated modifier-chain documents are written with.
 enum ModifierChainDocument {
-  /// Added to a component's id to give its content wrapper an id no other component has.
-  static let contentIDOffset = 100
   /// Added to a canvas's content wrapper id to give its drawing wrapper an id.
   static let canvasDrawingIDOffset = 1
   /// The containers a component with a content wrapper closes: itself and the wrapper.
@@ -64,7 +63,7 @@ extension NativeTestWire {
   ) {
     u8(Op.layoutBox).id(boxID).int(Self.noAnimationID).int(horizontal).int(vertical)
     for modifier in modifiers { self.modifier(modifier) }
-    if wrapsContent { u8(Op.layoutContent).id(boxID + ModifierChainDocument.contentIDOffset) }
+    if wrapsContent { u8(Op.layoutContent).id(boxID + Self.contentIDOffset) }
     content()
     end(wrapsContent ? ModifierChainDocument.wrappedComponentContainers : 1)
   }
@@ -72,6 +71,8 @@ extension NativeTestWire {
   /// `BackgroundModifierOperation` and `BorderModifierOperation`: flags, color id and two
   /// reserved words, all 0 for a literal color.
   private static let literalColorHeader = [0, 0, 0, 0]
+
+  /// Writes `modifier`'s operation.
   func modifier(_ modifier: ModifierChainDocument.Modifier) {
     switch modifier {
     case .padding(let left, let top, let right, let bottom):
@@ -87,9 +88,9 @@ extension NativeTestWire {
     case .border(let width, let color, let shape):
       let (shapeType, corner): (Int, Float) =
         switch shape {
-        case .rectangle: (NativeSwiftBackgroundShape.rectangle, 0)
-        case .circle: (NativeSwiftBackgroundShape.circle, 0)
-        case .rounded(let radius): (NativeSwiftBackgroundShape.roundedRectangle, radius)
+        case .rectangle: (Int(BorderModifierOperation.rectangle), 0)
+        case .circle: (Int(BorderModifierOperation.circle), 0)
+        case .rounded(let radius): (Int(BorderModifierOperation.roundedRectangle), radius)
         }
       u8(Op.modifierBorder)
       for headerWord in Self.literalColorHeader { int(headerWord) }

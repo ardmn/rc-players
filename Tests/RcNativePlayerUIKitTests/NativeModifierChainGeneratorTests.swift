@@ -83,10 +83,10 @@ import Testing
     .decoratedText(paddingFirst: true),
   ])
   func aDocumentRecordsEveryIDItDeclares(_ cell: ChainCell) {
-    let rootBoxWrapper = ChainDocument.rootBoxID + ModifierChainDocument.contentIDOffset
+    let rootBoxWrapper = ChainDocument.rootBoxID + NativeTestWire.contentIDOffset
     let root = [NativeTestWire.rootComponentID, ChainDocument.rootBoxID, rootBoxWrapper]
     let first = ChainGenerator.firstID
-    let firstWrapper = first + ModifierChainDocument.contentIDOffset
+    let firstWrapper = first + NativeTestWire.contentIDOffset
     let expected: [Int] =
       switch cell {
       case .nestedClip: root + [first, firstWrapper, first + ChainGenerator.idStep]
@@ -99,10 +99,68 @@ import Testing
           ChainDocument.firstComponentValueID, ChainDocument.firstComponentValueID + 1,
         ]
       case .paddedImage: [ChainNode.imageBitmapID] + root + [first]
-      default: [ChainNode.textID] + root + [first]
+      case .decoratedText: [ChainNode.textID] + root + [first]
+      default: []
       }
 
     #expect(cell.document.writtenIDs == expected)
+  }
+
+  /// What a generated document can hold: each modifier kind and border shape, and each canvas
+  /// variant the generator draws.
+  enum ChainFeature: CaseIterable {
+    case padding, negativePadding, width, height, background, clipRect, roundedClip
+    case asymmetricClip, rectangleBorder, circleBorder, roundedBorder
+    case nestedBox, canvasInContent, canvasInCanvasContent, canvasSizedRect
+  }
+
+  /// The seeds hold every feature the generator can draw, so a change to its chances that drops
+  /// one fails here and not only by regenerated goldens.
+  @Test func theSeedsCoverEveryFeatureOfTheGenerator() {
+    let covered = Set(
+      (0..<ChainCell.seedCount).flatMap { Self.features(of: ChainCell.seed($0).document.root) })
+
+    #expect(Set(ChainFeature.allCases).subtracting(covered).isEmpty)
+  }
+
+  /// The features `node` and the nodes below it hold.
+  private static func features(of node: ChainNode) -> Set<ChainFeature> {
+    switch node {
+    case .box(_, let modifiers, let children), .column(_, let modifiers, let children):
+      let nested: Set<ChainFeature> =
+        children.contains {
+          if case .box(_, _, let grandChildren) = $0 { !grandChildren.isEmpty } else { false }
+        }
+        ? [.nestedBox] : []
+      return children.reduce(features(of: modifiers).union(nested)) { $0.union(features(of: $1)) }
+    case .canvas(_, let modifiers, let wrapsDrawing, let sizedRectColor, _):
+      return features(of: modifiers).union([
+        wrapsDrawing ? .canvasInCanvasContent : .canvasInContent
+      ])
+      .union(sizedRectColor == nil ? [] : [.canvasSizedRect])
+    case .image(_, let modifiers), .text(_, let modifiers):
+      return features(of: modifiers)
+    }
+  }
+
+  private static func features(of modifiers: [ModifierChainDocument.Modifier]) -> Set<ChainFeature>
+  {
+    Set(
+      modifiers.map { modifier -> ChainFeature in
+        switch modifier {
+        case .padding(let left, let top, let right, let bottom):
+          [left, top, right, bottom].contains { $0 < 0 } ? .negativePadding : .padding
+        case .width: .width
+        case .height: .height
+        case .background: .background
+        case .border(_, _, .rectangle): .rectangleBorder
+        case .border(_, _, .circle): .circleBorder
+        case .border(_, _, .rounded): .roundedBorder
+        case .roundedClip: .roundedClip
+        case .asymmetricClip: .asymmetricClip
+        case .clipRect: .clipRect
+        }
+      })
   }
 
   /// No two components, wrappers or data items of a document share an id, so AndroidX and the
@@ -116,8 +174,8 @@ import Testing
     #expect(cellsWithARepeatedID.map(\.name) == [])
   }
 
-  /// The generator draws what JDK 17 `new SplittableRandom(42).nextLong()` returns, so it is the
-  /// reference SplitMix64 and not a near copy of it.
+  /// The generator draws what JDK 17 `new SplittableRandom(42).nextLong()` returns (three calls
+  /// printed by `jshell` 17.0.21), so it is the reference SplitMix64 and not a near copy of it.
   @Test func theGeneratorDrawsTheJdkSplittableRandomSequence() {
     let jdkSeed: UInt64 = 42
     let jdkFirstThreeLongs: [UInt64] = [
