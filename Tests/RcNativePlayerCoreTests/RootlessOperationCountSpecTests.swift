@@ -46,10 +46,8 @@ import Testing
     AndroidXCount(fixture: "rootless-canvas-zero-id.rc", operations: 3),
   ]
 
-  /// One document per top-level operation kind. AndroidX counts the list `expandMacros` returns
-  /// (CoreDocument.java:1348): containers (conditional, loop, ReferencedOperations, a box) are one
-  /// operation each, while pattern calls, for-each and IncludeReferencedOperations are replaced by
-  /// the operations they expand into.
+  /// One document per top-level operation kind: containers count once, while pattern calls,
+  /// for-each and includes count as what they expand into (CoreDocument.java:1348).
   static let topLevelKinds = [
     AndroidXCount(fixture: "rootless-foreach-2-boxes.rc", operations: 4),
     AndroidXCount(fixture: "rootless-pattern-2-boxes.rc", operations: 3),
@@ -139,9 +137,8 @@ import Testing
     }
   }
 
-  /// Strict spans refuse top-level layouts with no RootLayout, but a draw command first opens the
-  /// implicit canvas they then belong to, a document AndroidX keeps and plays (Header, DrawRect,
-  /// BoxLayout, BoxLayout).
+  /// Layouts with no RootLayout are refused unless a draw command first opened the implicit
+  /// canvas, a document AndroidX plays (Header, DrawRect, BoxLayout, BoxLayout).
   @Test func strictSpansAcceptLayoutsOnlyAfterTheImplicitCanvas() throws {
     let canvasSpans = try NativeSwiftDocumentSession.operationSpans(
       in: NativeTestFixtures.data(Self.canvasThenBoxes.fixture))

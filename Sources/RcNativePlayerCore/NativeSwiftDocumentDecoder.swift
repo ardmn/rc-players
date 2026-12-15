@@ -261,9 +261,8 @@ enum NativeSwiftDocumentDecoder {
     struct MacroExpansionFrame {
       let input: WireReader
       let blocks: [Int: Data]
-      /// Whether AndroidX replaces the expanding operation by the body in its operation list
-      /// (`materialize` of a pattern call, for-each, argument or include), rather than keeping a
-      /// container that holds the body (a conditional, a loop).
+      /// Whether AndroidX's `materialize` replaces the operation by this body (pattern call,
+      /// for-each, argument, include) instead of keeping a container that holds it.
       let splicesIntoEnclosingList: Bool
     }
     var macroDefinitions: [Int: MacroDefinition] = [:]
@@ -291,11 +290,8 @@ enum NativeSwiftDocumentDecoder {
     /// Bytes unrolled by loop and for-each expansions so far; see `maximumExpandedBytes`.
     var expandedBytes = 0
 
-    /// Whether `opcode`, about to be read, is one operation of AndroidX's top-level list after
-    /// `expandMacros` (eea249910d72 CoreDocument.java:1348): read outside every container, or
-    /// only inside bodies spliced in place of the operation that expanded them. Pattern
-    /// definitions, calls, for-each, arguments and includes are replaced by their bodies, and
-    /// `nestContainers` drops every ContainerEnd (CoreDocument.java:1486-1513).
+    /// Whether `opcode` is one operation of AndroidX's top-level list after `expandMacros`
+    /// (eea249910d72 CoreDocument.java:1348), where splicing opcodes and ContainerEnd vanish.
     func isTopLevelOperation(_ opcode: Int) -> Bool {
       guard stack.isEmpty, modifierContainers.isEmpty,
         suspendedInputs.allSatisfy(\.splicesIntoEnclosingList)
