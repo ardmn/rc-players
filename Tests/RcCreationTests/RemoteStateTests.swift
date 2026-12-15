@@ -104,9 +104,10 @@ import Testing
     #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
   }
 
-  /// The text runs before the write, so it reads the value the tap started with.
+  /// AndroidX runs this text before the write, so the writer accepts it. Encoding only: the native
+  /// player runs stacked tap modifiers in the other order, tracked separately.
   @Test(arguments: StaleTextSetterCase.all)
-  func computedTextCanReadAWriteFromALaterTapModifier(_ stale: StaleTextSetterCase) throws {
+  func computedTextBeforeAWriteInALaterTapModifierEncodes(_ stale: StaleTextSetterCase) throws {
     let document = Self.textSetterDocument { square in
       square.onTapGesture(.set(Tapped.status, to: stale.text)).onTapGesture(stale.write)
     }
