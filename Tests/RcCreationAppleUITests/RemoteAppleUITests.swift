@@ -16,6 +16,9 @@ import Testing
   private static let controlRowHeight = 100.0
   /// iOS `systemGreen` in light mode, the theme's default on-track colour (HIG "Color").
   private static let systemGreen: UInt32 = 0xFF34_C759
+  /// The host action of a button inside a toggle's label, the id `SwiftToggleLabels-200x100.rc`
+  /// gives it for the CMP player's test.
+  private static let innerButtonActionID = 87
 
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
@@ -128,6 +131,28 @@ import Testing
       RemoteDocument(width: Self.phoneWidth, height: Self.controlRowHeight) { wifiToggle() })
 
     #expect(try texts(session) == ["Wi-Fi", "Home"])
+  }
+
+  /// A button inside a custom label runs its own host action and leaves the toggle off, as on the
+  /// CMP player (`RcSwiftToggleLabelsTest.buttonInACustomLabelRunsItsOwnActionAndLeavesTheToggle`).
+  @Test func buttonInACustomLabelRunsItsOwnActionAndLeavesTheToggle() throws {
+    let custom = RemoteVariable("custom", default: false)
+    let session = try open(
+      RemoteDocument(width: Self.phoneWidth, height: Self.controlRowHeight) {
+        RemoteToggle(isOn: RemoteBinding(custom)) {
+          RemoteButton("Inner", action: .host(id: Self.innerButtonActionID))
+        }
+      })
+    let inner = try #require(
+      try shownNodes(session).first {
+        $0.isClickable && $0.accessibility?.role != Int(CoreSemantics.roleSwitch)
+      })
+
+    let events = try #require(try session.click(componentID: inner.componentID, timeSeconds: 0))
+
+    #expect(events.contains(.action(id: Self.innerButtonActionID)))
+    #expect(try shown(Self.systemGreen, in: session) == [false])
+    #expect(!session.writtenNamedValues().contains { $0.name == custom.name })
   }
 
   /// The three `RemoteToggle` initializers, each titled ``title``.
