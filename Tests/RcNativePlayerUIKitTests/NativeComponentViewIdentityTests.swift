@@ -146,7 +146,8 @@
         identifiers.count == views.count && Set(identifiers).count == views.count,
         "component views without a unique identifier: \(identifiers)")
       return Dictionary(
-        uniqueKeysWithValues: views.map { ($0.accessibilityIdentifier ?? "", ObjectIdentifier($0)) })
+        uniqueKeysWithValues: views.map { ($0.accessibilityIdentifier ?? "", ObjectIdentifier($0)) }
+      )
     }
 
     static func componentViewList(in view: UIView) -> [NativeComponentView] {
@@ -179,7 +180,8 @@
 
       let accepted = try await shown.update(toFrameAt: Self.insideTheImpulse)
 
-      try #require(Self.canvasCount(in: shown.view) > 0, "the frame inside the impulse draws nothing")
+      try #require(
+        Self.canvasCount(in: shown.view) > 0, "the frame inside the impulse draws nothing")
       #expect(accepted, "the update of a frame that only adds drawing was refused")
       #expect(ObjectIdentifier(shown.view) == documentViewBefore)
       #expect(try Self.componentViews(in: shown.view) == viewsBefore)
@@ -187,7 +189,8 @@
 
     @Test func everyComponentViewSurvivesAFrameWhoseDrawingDisappears() async throws {
       let shown = try await Self.engineAndView(showingFrameAt: Self.insideTheImpulse)
-      try #require(Self.canvasCount(in: shown.view) > 0, "the frame inside the impulse draws nothing")
+      try #require(
+        Self.canvasCount(in: shown.view) > 0, "the frame inside the impulse draws nothing")
       let viewsBefore = try Self.componentViews(in: shown.view)
 
       let accepted = try await shown.update(toFrameAt: Self.afterTheImpulse)
@@ -473,7 +476,9 @@
         view, toBytes: Self.customComponent(config: Self.secondConfig),
         customComponents: registry)
       let component = try Self.componentView(Self.customComponentID, in: view)
-      let shownConfigs = component.subviews.compactMap { ($0 as? NativeCustomComponentView)?.config }
+      let shownConfigs = component.subviews.compactMap {
+        ($0 as? NativeCustomComponentView)?.config
+      }
 
       #expect(accepted, "a same-tree document naming another custom config was refused")
       #expect(try Self.componentViews(in: view) == viewsBefore)
