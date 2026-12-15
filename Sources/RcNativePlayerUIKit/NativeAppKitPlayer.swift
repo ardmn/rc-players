@@ -2349,8 +2349,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     sampleTime(at: clock.now())
   }
 
-  /// Document time at `now`; a display-link frame may pass a future target, so the timeline keeps
-  /// the later anchor, and a paused timeline is read without resuming it.
+  /// Document time at `now`. A display-link frame may pass a future target, so the timeline keeps
+  /// the later anchor (rewinding it counts the gap twice); a paused timeline is not resumed.
   private func sampleTime(at now: TimeInterval) -> TimeInterval {
     timeline.isRunning ? timeline.sample(at: now) : timeline.elapsed
   }
