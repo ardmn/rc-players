@@ -139,6 +139,19 @@ import Testing
     }
   }
 
+  /// Strict spans refuse top-level layouts with no RootLayout, but a draw command first opens the
+  /// implicit canvas they then belong to, a document AndroidX keeps and plays (Header, DrawRect,
+  /// BoxLayout, BoxLayout).
+  @Test func strictSpansAcceptLayoutsOnlyAfterTheImplicitCanvas() throws {
+    let canvasSpans = try NativeSwiftDocumentSession.operationSpans(
+      in: NativeTestFixtures.data(Self.canvasThenBoxes.fixture))
+    let rootlessRefused = (try? NativeSwiftDocumentSession.operationSpans(
+      in: NativeTestFixtures.data("rootless-2-boxes.rc"))) == nil
+
+    #expect(!canvasSpans.isEmpty)
+    #expect(rootlessRefused)
+  }
+
   @Test func aRootedDocumentCountsItsRootAsOneOperation() throws {
     let count = try Self.linkedOperationCount(Self.rooted.fixture)
 
