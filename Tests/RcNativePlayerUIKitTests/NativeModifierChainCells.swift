@@ -316,6 +316,7 @@ enum ChainImageSizing: String, CaseIterable, Sendable {
 struct ChainGoldenNames: Decodable {
   /// The keys of a manifest and of each of its golden records.
   struct ManifestFields: Decodable {
+    let androidxRevision: String
     let documents: String
     let sha256: String
     let rowOffset: String
@@ -376,6 +377,7 @@ struct ChainGoldenManifest {
     let root = try #require(JSONSerialization.jsonObject(with: manifest) as? [String: Any])
     let records = try #require(root[fields.documents] as? [String: [String: Any]])
     return ChainGoldenManifest(
+      androidxRevision: try #require(root[fields.androidxRevision] as? String),
       documents: try records.mapValues { record in
         Entry(
           sha256: try #require(record[fields.sha256] as? String),

@@ -22,7 +22,9 @@ import UniformTypeIdentifiers
 
   @Test(arguments: ChainCell.onThisPlatform)
   func matchesAndroidX(_ cell: ChainCell) throws {
-    try expectMatchesGolden(cell, rightToLeft: false, knownIssues: ChainKnownIssue.of(cell.name))
+    try expectMatchesGolden(
+      cell, rightToLeft: false, knownIssues: ChainKnownIssue.of(cell.name),
+      pinned: ChainMeasuredFingerprints.onThisPlatform.get().cells)
   }
 
   #if canImport(UIKit)
@@ -31,7 +33,8 @@ import UniformTypeIdentifiers
     @Test(arguments: ChainCell.rightToLeftChecked)
     func rightToLeftMatchesAndroidX(_ cell: ChainCell) throws {
       try expectMatchesGolden(
-        cell, rightToLeft: true, knownIssues: ChainKnownIssue.of(cell.rightToLeftName))
+        cell, rightToLeft: true, knownIssues: ChainKnownIssue.of(cell.rightToLeftName),
+        pinned: ChainMeasuredFingerprints.onThisPlatform.get().cells)
     }
   #endif
 
@@ -111,7 +114,7 @@ import UniformTypeIdentifiers
   }
 
   /// Cells of every write path and the ids each declares, in wire order.
-  static let idCases: [(ChainCell, [Int])] = {
+  nonisolated static let idCases: [(ChainCell, [Int])] = {
     let rootBoxWrapper = ChainDocument.rootBoxID + NativeTestWire.contentIDOffset
     let root = [NativeTestWire.rootComponentID, ChainDocument.rootBoxID, rootBoxWrapper]
     let firstComponentID = ChainGenerator.firstID
@@ -340,26 +343,27 @@ import UniformTypeIdentifiers
     #expect(bitmap.bytes == everyPixelInTheImageColor)
   }
 
-  /// Compares `cell` with its golden. A cell with `knownIssues` must keep its fingerprint, so any
-  /// repaint fails until remeasured.
+  /// Compares `cell` with its golden. A cell with `knownIssues` must keep its fingerprint in
+  /// `pinned`, so any repaint fails until remeasured.
   private func expectMatchesGolden(
-    _ cell: ChainCell, rightToLeft: Bool, knownIssues: [ChainKnownIssue]
+    _ cell: ChainCell, rightToLeft: Bool, knownIssues: [ChainKnownIssue],
+    pinned: [String: ChainMismatchFingerprint]
   ) throws {
     let comparison = try Self.compareWithGolden(cell, rightToLeft: rightToLeft)
     guard !knownIssues.isEmpty else { return try Self.recordIfDiffers(comparison) }
 
-    let measured = try ChainMeasuredFingerprints.onThisPlatform.get()
-    let pinned = try #require(
-      measured.cells[comparison.name],
+    let reRecordCommand = try Self.reRecordCommand()
+    let pinnedFingerprint = try #require(
+      pinned[comparison.name],
       """
       \(comparison.name) is a known issue with no fingerprint: record it with \
-      \(Self.reRecordCommand)
+      \(reRecordCommand)
       """)
     #expect(
-      comparison.fingerprint == pinned,
+      comparison.fingerprint == pinnedFingerprint,
       """
-      \(comparison.name) was repainted: \(comparison.fingerprint) differ, pinned \(pinned); \
-      re-record with \(Self.reRecordCommand) and update the known issues
+      \(comparison.name) \(Self.repaintedSincePinned): \(comparison.fingerprint) differ, pinned \
+      \(pinnedFingerprint); re-record with \(reRecordCommand) and update the known issues
       """)
     let causes = knownIssues.map(\.description).joined(separator: "; ")
     try withKnownIssue("\(comparison.name): \(causes), tracked separately") {
@@ -371,16 +375,34 @@ import UniformTypeIdentifiers
 
   /// The words a pixel mismatch report carries, which a known issue must match.
   private nonisolated static let differsFromAndroidX = "differs from AndroidX"
+  /// The words the report of a listed cell whose fingerprint changed carries.
+  private nonisolated static let repaintedSincePinned = "was repainted since its fingerprint"
+
+  /// A listed cell whose mismatches differ from its pinned fingerprint fails, even though the
+  /// cell is a known issue.
+  @Test func aListedCellRepaintedSinceItsFingerprintFails() throws {
+    let listed = try #require(
+      ChainCell.onThisPlatform.first { ChainKnownIssue.listedCellNames.contains($0.name) })
+    let pinnedAsIfMatching = [listed.name: ChainMismatchFingerprint([])]
+
+    try withKnownIssue("the pinned fingerprint is not this cell's") {
+      try expectMatchesGolden(
+        listed, rightToLeft: false, knownIssues: ChainKnownIssue.of(listed.name),
+        pinned: pinnedAsIfMatching)
+    } matching: { issue in
+      issue.comments.contains { $0.rawValue.contains(Self.repaintedSincePinned) }
+    }
+  }
 
   /// How to re-record this platform's fingerprints file in the source tree.
-  private nonisolated static let reRecordCommand: String = {
-    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-      .appendingPathComponent("Fixtures/\(ChainMeasuredFingerprints.fixturePath)").path
+  private static func reRecordCommand() throws -> String {
+    let file = try URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("Fixtures/\(ChainMeasuredFingerprints.fixturePath.get())").path
     return """
       \(measuredFingerprintsVariable)=\(file) (on a simulator with the TEST_RUNNER_ prefix), \
       running only writeMeasuredFingerprints from the package root
       """
-  }()
+  }
 
   /// When set, `writeMeasuredFingerprints` writes there the fingerprint of every check that differs
   /// on this platform, listed as a known issue or not. It also writes each one's frame to

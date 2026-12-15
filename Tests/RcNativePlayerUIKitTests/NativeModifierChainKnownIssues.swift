@@ -16,9 +16,9 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   case negativeContentBox
   /// The UIKit host paints no `border` modifier.
   case borderNotPainted
-  /// The UIKit host covers the antialiased edge pixels of a rounded clip's corner less than
-  /// AndroidX does, alone with uneven radii or under a second rounded clip.
-  case roundedClipCornerThinner
+  /// The native hosts antialias a rounded clip's corner unlike AndroidX: with uneven radii both
+  /// keep more of the parent outside the corner, and UIKit covers an even clip's edge less.
+  case roundedClipCornerCoverage
   /// The native hosts fold the modifier chain; AndroidX applies each modifier in order
   /// (ComponentModifiers.java:148-191 at eea249910d72).
   case notYetInChainOrder
@@ -29,7 +29,7 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
     case .canvasMeasuredBeforeChildren: "AppKit measures a canvas before its children"
     case .negativeContentBox: "padding past the size moves the children"
     case .borderNotPainted: "UIKit paints no border"
-    case .roundedClipCornerThinner: "UIKit covers a rounded clip's corner pixels less"
+    case .roundedClipCornerCoverage: "a rounded clip's corner antialiased unlike AndroidX"
     case .notYetInChainOrder: "the modifier chain is not applied in order yet"
     }
   }
@@ -102,6 +102,7 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
       284, 285, 290, 291, 293, 295, 304, 307, 310, 311,  // lint-ok: R13 measured cells
       315, 319,  // lint-ok: R13 measured cells
     ],
+    .roundedClipCornerCoverage: [79],  // lint-ok: R13 measured cells
     .negativeContentBox: negativeContentBoxSeeds,
     .notYetInChainOrder: [
       1, 2, 10, 24, 28, 29, 37, 40, 41, 42, 45, 47, 48,  // lint-ok: R13 measured cells
@@ -138,7 +139,7 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
       298, 299, 300, 301, 303, 304, 306, 307, 310, 315,  // lint-ok: R13 measured cells
       316, 317, 319,  // lint-ok: R13 measured cells
     ],
-    .roundedClipCornerThinner: [79],  // lint-ok: R13 measured cells
+    .roundedClipCornerCoverage: [79],  // lint-ok: R13 measured cells
     .negativeContentBox: negativeContentBoxSeeds,
     .notYetInChainOrder: [
       0, 1, 2, 3, 10, 14, 22, 24, 25, 28, 29, 37, 39,  // lint-ok: R13 measured cells
@@ -160,6 +161,12 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
     + ChainImageSizing.allCases.map(ChainCell.paddedImage)
     + [false, true].map(ChainCell.decoratedText)
 
+  /// Nested-clip cells whose clip edge UIKit covers less: a larger inner radius, and the same
+  /// shape under no outer clip or a smaller one.
+  private static let nestedClipsCoveredLessOnUIKit =
+    [ChainCell.nestedClip(inner: .largerRadius)]
+    + [ChainOuterClip.smallerRadius, .none].map { ChainCell.nestedClip(outer: $0, inner: .sameShape) }
+
   private var appKitCells: Set<String> {
     let measured = Self.names(seeds: Self.appKitFailingSeeds[self] ?? [])
     return switch self {
@@ -176,8 +183,8 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
     return switch self {
     case .notYetInChainOrder:
       measured.union(Self.fixedCellsNotYetInChainOrder.map(\.name)).union(Self.paddedCanvasNames)
-    case .roundedClipCornerThinner:
-      measured.union([ChainCell.nestedClip(inner: .largerRadius).name])
+    case .roundedClipCornerCoverage:
+      measured.union(Self.nestedClipsCoveredLessOnUIKit.map(\.name))
     default: measured
     }
   }
@@ -227,17 +234,18 @@ struct ChainMeasuredFingerprints: Codable {
   let cells: [String: ChainMismatchFingerprint]
 
   /// This platform's file, relative to the test fixtures.
-  static let fixturePath: String = {
+  static let fixturePath = Result {
     #if canImport(UIKit)
       let platform = "uikit"
     #else
       let platform = "appkit"
     #endif
-    return "\(ChainGoldenManifest.directory)/known-issue-fingerprints-\(platform).json"
-  }()
+    let goldensDirectory = try ChainGoldenNames.shared.get().goldensDirectory
+    return "\(goldensDirectory)/known-issue-fingerprints-\(platform).json"
+  }
 
   /// This platform's file, decoded once.
   static let onThisPlatform = Result {
-    try JSONDecoder().decode(Self.self, from: NativeTestFixtures.data(fixturePath))
+    try JSONDecoder().decode(Self.self, from: NativeTestFixtures.data(fixturePath.get()))
   }
 }

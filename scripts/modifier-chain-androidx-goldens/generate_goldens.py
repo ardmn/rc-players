@@ -114,7 +114,7 @@ def stage_goldens(documents, frames, fingerprint, staging):
                          FIELDS["rowOffset"]: row_offset, FIELDS["rowCount"]: row_count}
         golden = f"{name}{PNG_SUFFIX}"
         shutil.copyfile(frames / golden, staging / golden)
-    manifest = {"androidxRevision": ANDROIDX_REVISION,
+    manifest = {FIELDS["androidxRevision"]: ANDROIDX_REVISION,
                 "device": fingerprint,
                 "generator": str(Path(__file__).resolve().relative_to(REPOSITORY)),
                 FIELDS["documents"]: entries}
