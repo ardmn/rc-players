@@ -9,7 +9,7 @@ Steps, each judged by exit code:
    `git archive` (the checkout is not modified) and compiled with javac, with CanvasGoldenProbe.
 3. The probe plays every document twice; the goldens are written, one JSON file per writer kind,
    with the revision, each document's bytes (so a test can tell when a document changed) and
-   whether the two runs painted it differently.
+   whether AndroidX paints it by wall time (the suite does not compare those).
 
 Usage: scripts/canvas-androidx-goldens/generate_goldens.py --androidx ~/AndroidStudioProjects/androidx
 Needs JDK 17+ and the two annotation jars remote-core compiles against (found in the Gradle cache
@@ -49,9 +49,10 @@ WRITER_KIND_FIELD = 1
 ANDROIDX_GROUP = "androidx"
 NAME_FIELD = "name"
 DOCUMENTS_FIELD = "documents"
-VARIES_FIELD = "variesBetweenRuns"
+STAMP_FIELD = "readsMatrixStamp"
+INTERMITTENT_FIELD = "intermittent"
 ERROR_FIELD = "error"
-# The probe plays every document this many times; mark_varying compares the two runs.
+# The probe plays every document this many times; mark_intermittent compares the two runs.
 PROBE_RUNS = 2
 NATIVE_ONLY_VARIABLE = "RC_COMPOSE_PLAYER_NATIVE_ONLY"  # lint-ok: R13 the variable Package.swift reads
 
@@ -95,18 +96,24 @@ def build_probe(androidx, work):
     return os.pathsep.join([str(classes)] + jars)
 
 
-def mark_varying(first_run, second_run):
-    """The first run's results, each with VARIES_FIELD true when the second run painted it otherwise.
+def mark_intermittent(first_run, second_run):
+    """The first run's results, each with INTERMITTENT_FIELD, and the names marked only by the runs.
 
-    AndroidX stamps a matrix expression's id with System.nanoTime() (MatrixExpression.java:212), so
-    some documents paint differently between runs; the suite does not compare those.
+    A document is intermittent when it reads a matrix stamp: MatrixExpression sets its id to
+    System.nanoTime() (MatrixExpression.java:212) and MatrixVectorMath recomputes only when that
+    value changes (MatrixVectorMath.java:77), so its paints follow wall time. Two runs that paint a
+    document differently mark it too; the caller reports those, since the structure missed them.
     """
     second_by_name = {result[NAME_FIELD]: result for result in second_run}
-    return [{**result, VARIES_FIELD: result != second_by_name[result[NAME_FIELD]]}
-            for result in first_run]
+    marked_only_by_runs = [result[NAME_FIELD] for result in first_run
+                 if not result[STAMP_FIELD] and result != second_by_name[result[NAME_FIELD]]]
+    differing = set(marked_only_by_runs)
+    marked = [{**result, INTERMITTENT_FIELD: result[STAMP_FIELD] or result[NAME_FIELD] in differing}
+              for result in first_run]
+    return marked, marked_only_by_runs
 
 
-def write_goldens(documents, played_results):
+def write_goldens(documents, played_results, marked_only_by_runs):
     by_writer = {}
     for result in played_results:
         cell_name = result[NAME_FIELD]
@@ -124,9 +131,12 @@ def write_goldens(documents, played_results):
                              "generator": str(Path(__file__).resolve().relative_to(REPOSITORY))})
         (GOLDENS / f"{writer}.json").write_text(f'{header[:-1]}, "{DOCUMENTS_FIELD}": [\n{lines}\n]}}\n')
     refused = [result[NAME_FIELD] for result in played_results if result[ERROR_FIELD]]
-    varying = [result[NAME_FIELD] for result in played_results if result[VARIES_FIELD]]
+    intermittent = [result[NAME_FIELD] for result in played_results if result[INTERMITTENT_FIELD]]
     print(f"{len(played_results)} documents, {len(by_writer)} golden files, "
-          f"{len(refused)} refused by remote-core, {len(varying)} varying between runs: {varying}")
+          f"{len(refused)} refused by remote-core, {len(intermittent)} intermittent")
+    if marked_only_by_runs:
+        print(f"WARNING: the runs differ for {len(marked_only_by_runs)} documents that read no matrix stamp, "
+              f"marked intermittent: {marked_only_by_runs}")
 
 
 def main():
@@ -145,7 +155,7 @@ def main():
             run(["java", "-Djava.awt.headless=true", "-cp", classpath,
                  "androidx.compose.remote.core.testing.CanvasGoldenProbe", str(documents), str(played)])
             runs.append([json.loads(line) for line in played.read_text().splitlines()])
-        write_goldens(documents, mark_varying(*runs))
+        write_goldens(documents, *mark_intermittent(*runs))
 
 
 if __name__ == "__main__":  # lint-ok: R13 the Python entry-point idiom

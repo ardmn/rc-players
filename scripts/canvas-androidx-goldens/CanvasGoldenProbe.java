@@ -29,6 +29,7 @@ import androidx.compose.remote.core.VariableSupport;
 import androidx.compose.remote.core.operations.FloatExpression;
 import androidx.compose.remote.core.operations.Theme;
 import androidx.compose.remote.core.operations.layout.Component;
+import androidx.compose.remote.core.operations.matrix.MatrixVectorMath;
 import androidx.compose.remote.core.operations.paint.PaintBundle;
 import androidx.compose.remote.core.operations.paint.PaintChangeAdapter;
 
@@ -62,12 +63,18 @@ public class CanvasGoldenProbe {
     /** HeadlessRemoteContext with AndroidRemoteContext's bodies for floats, listeners and names. */
     static class AndroidLikeContext extends HeadlessRemoteContext {
         final HashMap<String, List<Integer>> varNames = new HashMap<>();
+        /** A MatrixVectorMath listens to a matrix id, whose value MatrixExpression sets to
+         * System.nanoTime() (MatrixExpression.java:212): the document's paints follow wall time. */
+        boolean readsMatrixStamp;
 
         @Override public void loadFloat(int id, float value) { mRemoteComposeState.updateFloat(id, value); }
         @Override public void overrideFloat(int id, float value) { mRemoteComposeState.overrideFloat(id, value); }
         @Override public float getFloat(int id) { return (float) mRemoteComposeState.getFloat(id); }
         @Override public void loadAnimatedFloat(int id, FloatExpression f) { mRemoteComposeState.cacheData(id, f); }
-        @Override public void listensTo(int id, VariableSupport v) { mRemoteComposeState.listenToVar(id, v); }
+        @Override public void listensTo(int id, VariableSupport v) {
+            readsMatrixStamp |= v instanceof MatrixVectorMath && ((MatrixVectorMath) v).mMatrixId == id;
+            mRemoteComposeState.listenToVar(id, v);
+        }
         @Override public int updateOps() { return mRemoteComposeState.getOpsToUpdate(this, currentTime); }
 
         @Override public void loadVariableName(String name, int id, int type) {
@@ -155,21 +162,23 @@ public class CanvasGoldenProbe {
         }
         StringBuilder paints = new StringBuilder();
         String error = null;
+        AndroidLikeContext ctx = new AndroidLikeContext();
         try {
-            play(Files.readAllBytes(file.toPath()), events, paints);
+            play(Files.readAllBytes(file.toPath()), events, paints, ctx);
         } catch (Throwable thrown) {
             error = thrown.toString();
         }
         return "{\"name\":\"" + name + "\",\"error\":"
                 + (error == null ? JSON_NULL : jsonString(error.replace("\"", "'")))
+                + ",\"readsMatrixStamp\":" + ctx.readsMatrixStamp
                 + ",\"paints\":[" + paints + "]}";
     }
 
     /** RemoteComposeView.setDocument, then onDraw once per frame. */
-    static void play(byte[] bytes, HashMap<Integer, List<String>> events, StringBuilder paints) {
+    static void play(byte[] bytes, HashMap<Integer, List<String>> events, StringBuilder paints,
+            AndroidLikeContext ctx) {
         CoreDocument doc = new CoreDocument();
         doc.initFromBuffer(RemoteComposeBuffer.fromInputStream(new ByteArrayInputStream(bytes)));
-        AndroidLikeContext ctx = new AndroidLikeContext();
         FrameClock clock = new FrameClock();
         ctx.setClock(clock);
         doc.initializeContext(ctx, null);
