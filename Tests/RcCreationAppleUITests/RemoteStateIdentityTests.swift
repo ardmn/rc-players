@@ -7,6 +7,7 @@ import Testing
 /// show in a mounted SwiftUI hierarchy (NSHostingView, macOS 27.2, state written from inside the
 /// view) after the same taps.
 @Suite struct RemoteStateIdentityTests {
+  /// Each insertion owns its state, and a binding passed down writes the owner's.
   @Test(arguments: [
     StateScenario(
       "two insertions of one view value keep two states",
@@ -30,16 +31,6 @@ import Testing
       controls: ["Show: On", "Sibling: On", "Branch: Off", "Parent: On"]
     ) { AnyRemoteView(BranchingScreen()) },
     StateScenario(
-      "integer and float slots are set from expressions over their own values",
-      taps: [("Add", 0), ("Add", 0)],
-      texts: ["Add", "Copy", "Count 2", "Level 1.00", "Name Initial"]
-    ) { AnyRemoteView(Counters()) },
-    StateScenario(
-      "a string slot keeps the text built when its action ran",
-      taps: [("Add", 0), ("Copy", 0), ("Add", 0)],
-      texts: ["Add", "Copy", "Count 2", "Level 1.00", "Name after 1"]
-    ) { AnyRemoteView(Counters()) },
-    StateScenario(
       "two properties set from one wrapper value are two states",
       taps: [("First 0", 0)], texts: ["First 1", "Second 0"]
     ) { AnyRemoteView(TwoCountersFromOneWrapper()) },
@@ -58,14 +49,6 @@ import Testing
         })
     },
     StateScenario(
-      "state drives play-time switches and negation, and actions write it",
-      taps: [("Next", 0), ("Flip", 0)], texts: ["Next", "Flip", "Tab 1", "Flipped off"]
-    ) { AnyRemoteView(TabsAndNegation()) },
-    StateScenario(
-      "Toggle(isOn:label:) writes its binding",
-      taps: [("Airplane Mode", 0)], texts: ["Airplane Mode", "Flying"]
-    ) { AnyRemoteView(LabelledSwitch()) },
-    StateScenario(
       "a toggle's label keeps its state when the switch flips",
       // The first "Count 0" control is the toggle row, titled by its label; the second is the
       // button inside that label.
@@ -81,12 +64,32 @@ import Testing
     },
   ])
   func stateFollowsSwiftUIIdentity(_ scenario: StateScenario) throws {
-    let probe = try ControlSessionProbe(RemoteDocument.stateTestScreen { scenario.content() })
+    try scenario.expectScreenAfterTaps()
+  }
 
-    for (title, occurrence) in scenario.taps { try probe.tap(title, occurrence: occurrence) }
-
-    if let controls = scenario.controls { #expect(try probe.controls() == controls) }
-    if let texts = scenario.texts { #expect(try probe.texts() == texts) }
+  /// Actions and controls write state, and play-time conditions, switches and text read it.
+  @Test(arguments: [
+    StateScenario(
+      "integer and float slots are set from expressions over their own values",
+      taps: [("Add", 0), ("Add", 0)],
+      texts: ["Add", "Copy", "Count 2", "Level 1.00", "Name Initial"]
+    ) { AnyRemoteView(Counters()) },
+    StateScenario(
+      "a string slot keeps the text built when its action ran",
+      taps: [("Add", 0), ("Copy", 0), ("Add", 0)],
+      texts: ["Add", "Copy", "Count 2", "Level 1.00", "Name after 1"]
+    ) { AnyRemoteView(Counters()) },
+    StateScenario(
+      "state drives play-time switches and negation, and actions write it",
+      taps: [("Next", 0), ("Flip", 0)], texts: ["Next", "Flip", "Tab 1", "Flipped off"]
+    ) { AnyRemoteView(TabsAndNegation()) },
+    StateScenario(
+      "Toggle(isOn:label:) writes its binding",
+      taps: [("Airplane Mode", 0)], texts: ["Airplane Mode", "Flying"]
+    ) { AnyRemoteView(LabelledSwitch()) },
+  ])
+  func actionsAndControlsWriteState(_ scenario: StateScenario) throws {
+    try scenario.expectScreenAfterTaps()
   }
 
   /// Every read of state the writer did not install is refused, naming the declaration, so no
@@ -138,6 +141,13 @@ import Testing
       testDescription: "state in a button style, which SwiftUI installs: not installed yet",
       error: .stateOutsideView(declaredAt: CountingButtonStyle.declaredAt)
     ) { AnyRemoteView(RemoteButton("Styled").buttonStyle(CountingButtonStyle())) },
+  ])
+  func uninstalledStateIsRefusedWhenRead(_ refused: RefusedState) {
+    refused.expectRefusal()
+  }
+
+  /// A slot starts from a constant, so an initial value the player computes is refused.
+  @Test(arguments: [
     RefusedState(
       testDescription: "a wrapper's initial value computed while the document plays",
       error: .nonConstantInitialState(declaredAt: ComputedInitial.declaredAt)
@@ -146,14 +156,15 @@ import Testing
       testDescription: "a directly stored state's computed initial value",
       error: .nonConstantInitialState(declaredAt: DirectComputedInitial.declaredAt)
     ) { AnyRemoteView(DirectComputedInitial()) },
-    RefusedState(
-      testDescription: "a text setter reading a slot written earlier in the same tap",
-      error: .textSetterReadsEarlierWrite
-    ) { AnyRemoteView(SetterReadingAnEarlierWrite()) },
   ])
-  func uninstalledStateIsRefusedWhenRead(_ refused: RefusedState) {
-    #expect(throws: refused.error) {
-      try RemoteDocument.stateTestScreen { refused.content() }.encode()
+  func computedInitialStateIsRefused(_ refused: RefusedState) {
+    refused.expectRefusal()
+  }
+
+  /// A text setter cannot read a slot an earlier action of the same tap wrote, as with variables.
+  @Test func textSetterReadingAnEarlierStateWriteIsRefused() {
+    #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) {
+      try RemoteDocument.stateTestScreen { SetterReadingAnEarlierWrite() }.encode()
     }
   }
 
@@ -219,11 +230,27 @@ struct StateScenario: Sendable, CustomTestStringConvertible {
   }
 }
 
+extension StateScenario {
+  /// Plays the content, taps in order, and expects SwiftUI's controls and texts.
+  func expectScreenAfterTaps() throws {
+    let probe = try ControlSessionProbe(RemoteDocument.stateTestScreen { content() })
+
+    for (title, occurrence) in taps { try probe.tap(title, occurrence: occurrence) }
+
+    if let controls { #expect(try probe.controls() == controls) }
+    if let texts { #expect(try probe.texts() == texts) }
+  }
+}
+
 /// Content that reads state the writer refuses, and the error naming why.
 struct RefusedState: Sendable, CustomTestStringConvertible {
   let testDescription: String
   let error: RemoteEncodingError
   let content: @Sendable () -> AnyRemoteView
+
+  func expectRefusal() {
+    #expect(throws: error) { try RemoteDocument.stateTestScreen { content() }.encode() }
+  }
 }
 
 /// A switch and a line of text shown while it is on.
