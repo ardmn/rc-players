@@ -84,8 +84,8 @@
     private var wakeStartedAt: TimeInterval?
     /// The mode the latest `update()` resolved; display refreshes draw by it.
     private var mode = NativeMacFrameDriverMode.idle
-    /// Whether the latest `update()` found refinement paused; a pause that starts paints once.
-    private var refinementWasPaused = false
+    /// Whether the current refinement pause has painted on a shown player; it paints once.
+    private var pauseIsSettled = false
     /// Whether `stop()` ended the frames for good: a failed frame would fail again, so nothing
     /// restarts them until a new document gets a new driver.
     private var isStopped = false
@@ -145,19 +145,16 @@
       return max(remainingWake - max(wakeClock.time - wakeStartedAt, 0), 0)
     }
 
-    /// Starts or stops the display refreshes and the wake for the owner's current state.
+    /// Starts or stops the display refreshes and the wake for the owner's current state; the first
+    /// update of a refinement pause that finds the player shown paints its owed passes once.
     func update() {
       guard !isStopped else { return }
 
       pauseWakeCountdown()
       guard let owner else { return stop() }
 
-      let isPaused = refinementIsPaused
-      // Settles an owed pass in one paint before the refreshes stop, rather than half-way.
-      if isPaused, !refinementWasPaused, owner.refinementPassIsOwed {
-        owner.paint(animationFrameDueAt: nil)
-      }
-      refinementWasPaused = isPaused
+      if !refinementIsPaused { pauseIsSettled = false }
+      settleForPause(owner)
       mode = animationMode(of: owner)
       resumeWakeCountdown()
       if mode == .displayLink || refinementWantsDisplayFrames(owner) {
@@ -195,11 +192,21 @@
     var refinementIsPaused: Bool { !applicationIsActive() || reduceMotionIsOn() }
 
     /// Whether display refreshes run for an owed refinement pass: while the player is in a window,
-    /// not hidden, and refinement is not paused. A paused pass waits; a new frame (a wake, an
-    /// input) still refines. An ordered-out window's refreshes resume once ordered in.
+    /// not hidden, and refinement is not paused or its pause has not yet settled. A paused pass
+    /// waits; a new frame (a wake, an input) still refines. An ordered-out window's refreshes
+    /// resume once ordered in.
     private func refinementWantsDisplayFrames(_ owner: any NativeMacFrameDriverOwner) -> Bool {
       owner.refinementPassIsOwed && owner.window != nil && !owner.isHiddenOrHasHiddenAncestor
-        && !refinementIsPaused
+        && !(refinementIsPaused && pauseIsSettled)
+    }
+
+    /// Paints a pause's owed passes once the player is shown, so they settle within a captured
+    /// frame's passes instead of half-way; the refreshes then stop until the pause ends.
+    private func settleForPause(_ owner: any NativeMacFrameDriverOwner) {
+      guard refinementIsPaused, !pauseIsSettled, owner.isShown else { return }
+
+      pauseIsSettled = true
+      if owner.refinementPassIsOwed { owner.paint(animationFrameDueAt: nil) }
     }
 
     /// One refresh paints the animation frame (window and active app, as the base link checked)
@@ -211,6 +218,12 @@
       if mode != .displayLink { mode = animationMode(of: owner) }
       let animates = mode == .displayLink && owner.window != nil && applicationIsActive()
       guard animates || refinementWantsDisplayFrames(owner) else { return update() }
+      // A pause not yet settled keeps the refreshes only until its player is shown.
+      guard animates || !refinementIsPaused else {
+        settleForPause(owner)
+        if pauseIsSettled { update() }
+        return
+      }
 
       owner.paint(animationFrameDueAt: animates ? targetTimestamp : nil)
     }

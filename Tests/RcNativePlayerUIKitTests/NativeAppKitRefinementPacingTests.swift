@@ -175,7 +175,9 @@
 
     /// Passes from the first frame that converging geometry needs: more than the first layout's
     /// paint runs, at most that paint and a captured frame's passes.
-    nonisolated static let passesToConverge = [3, 4, 5]
+    nonisolated static let passesToConverge = [3, 4, mostPassesToConverge]
+    /// The most passes from the first frame that a captured frame still settles after a paint.
+    nonisolated static let mostPassesToConverge = 5
 
     /// Geometry still converging when the pause starts lands at its final width at once, without
     /// motion, and stays there with no refreshes.
@@ -190,6 +192,44 @@
       #expect(widthWhenPaused == CGFloat(BoundGeometryDocument.limit))
       #expect(pausedWidths.allSatisfy { $0 == widthWhenPaused })
       #expect(!host.frames.isRunning)
+      #expect(host.errors.isEmpty)
+    }
+
+    /// How a player is concealed when a pause starts.
+    nonisolated static let concealments: [PlayerShowing] = [
+      .playerHidden, .ancestorHidden, .windowOrderedOut,
+    ]
+
+    /// A player concealed when the pause starts settles converging geometry once it is shown,
+    /// then stops refreshing.
+    @Test(arguments: concealments, RefinementPause.allCases)
+    func aPlayerConcealedWhenAPauseStartsLandsOnceShown(
+      showing: PlayerShowing, pause: RefinementPause
+    ) throws {
+      let host = try RefinementHost(.settles(inPasses: Self.mostPassesToConverge))
+      host.conceal(showing)
+      host.pause(pause)
+
+      host.reveal(showing)
+      let revealedWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(revealedWidths.allSatisfy { $0 == CGFloat(BoundGeometryDocument.limit) })
+      #expect(!host.frames.isRunning)
+      #expect(host.errors.isEmpty)
+    }
+
+    /// A pause that starts again after one ended runs a captured frame's passes again.
+    @Test(arguments: RefinementPause.allCases)
+    func eachPauseRunsACapturedFramesPassesOnce(pause: RefinementPause) throws {
+      let host = try RefinementHost(.growthWithoutLimit)
+      host.pause(pause)
+      host.resume(pause)
+      let widthBeforeTheSecondPause = try host.displayCycle()
+
+      host.pause(pause)
+      let widthWhenPausedAgain = try host.boxWidth()
+
+      #expect(widthWhenPausedAgain == widthBeforeTheSecondPause + Self.growthPerCapturedFrame)
       #expect(host.errors.isEmpty)
     }
 
