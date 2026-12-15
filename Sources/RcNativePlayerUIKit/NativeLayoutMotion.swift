@@ -10,7 +10,7 @@
   @MainActor
   final class NativeLayoutMotionContext {
     /// The host clock when this frame's layout or motion tick started (RemoteComposeView.java:1258,
-    /// 1362 at androidx-main 2aaa8d5aa2cf).
+    /// 1362 at androidx-main 2aaa8d5aa2cf); a component relayout UIKit starts alone reads the last one.
     var now: TimeInterval = 0
     /// Whether a component whose layout changes may move: off under Reduce Motion.
     var animationsEnabled = true
@@ -67,12 +67,11 @@
     /// Shows this component at `placement`, a frame its container's layout gave it (offset modifier
     /// included), moving there from where it is shown when it may animate:
     /// `Component.applyCompositionalLayout` (Component.java:1250-1346).
-    func place(at placement: CGRect, layoutComputesRan: Bool) {
+    func place(at placement: CGRect) {
       let offset = layoutOffset
       let spec = node.layoutMotionSpec
       let canAnimate =
-        spec != nil && motionContext.animationsEnabled
-        && layoutComputesAllowMotion(layoutComputesRan: layoutComputesRan)
+        spec != nil && motionContext.animationsEnabled && layoutComputesAllowMotion
       let placed = NativeSwiftLayoutPlacement.place(
         target: placement.offsetBy(dx: -offset.x, dy: -offset.y), laidOut: laidOutFrame,
         motion: layoutMotion, canAnimate: canAnimate, spec: spec ?? .default,
@@ -123,11 +122,13 @@
       CGPoint(x: node.offset.x * documentScale, y: node.offset.y * documentScale)
     }
 
-    /// Whether the last `LayoutCompute` that ran allows a motion: `ComponentMeasure.getAllowsAnimation`
-    /// (Component.java:1282, LayoutComputeOperation.java:274).
-    private func layoutComputesAllowMotion(layoutComputesRan: Bool) -> Bool {
-      guard layoutComputesRan, let compute = node.layout.layoutComputes.last else { return true }
-      return compute.animateChanges
+    /// Whether the last `LayoutCompute` AndroidX runs allows a motion: every compositional container
+    /// runs them, position after measure (LayoutComputeOperation.java:274, Component.java:1282).
+    private var layoutComputesAllowMotion: Bool {
+      let computes = node.layout.layoutComputes
+      let lastRun =
+        computes.last { $0.type == NativeSwiftLayoutComputeType.position } ?? computes.last
+      return lastRun?.animateChanges ?? true
     }
   }
 #endif

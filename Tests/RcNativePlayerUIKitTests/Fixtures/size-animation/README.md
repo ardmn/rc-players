@@ -75,8 +75,11 @@ frame	clockMs	paints	c10 x,y,w,h
 
 ## Tests that read them
 
-The UIKit layout motion tests in `Tests/RcNativePlayerUIKitTests` replay them through the native
-player's real views.
+`NativeLayoutMotionOracleTests` replays the width, height, row-shift, width-disabled,
+width-retarget and clock tables through the native UIKit player's real views. The rest wait for the
+change that implements their rule: `anim-off-mid` (the host animation switch mid-motion),
+`new-doc-mid` and `reopen-mid` (a new document mid-motion), and the density tables, where the
+native player's density handling differs from AndroidX even with animations off.
 
 ## Idle writes land a frame late in AndroidX
 

@@ -7,29 +7,6 @@
 
   @testable import RcNativePlayerUIKit
 
-  // Input matrix (AndroidX remote-core 2aaa8d5aa2cf, compositional measure), cell -> test:
-  //  1 first layout at once -> oracle frame 1 of every table; GONE -> VISIBLE below
-  //  2 width / height / neighbour shift -> oracle width, height, row-shift
-  //  3 spec id 0 -> oracle width-disabled
-  //  4 retarget from the shown bounds -> oracle width-retarget
-  //  5 same target in several passes -> every oracle table; layingOutAgainAtOneClock...
-  //  6 frozen clock -> oracle *-step0
-  //  7 clock back / jump -> oracle clock-*
-  //  8 NaN / +inf / -inf clock mid-motion -> aNonFiniteClock...
-  //  9 non-finite layout target: not written. A host write of a non-finite float is refused
-  //    before layout, and AndroidX defines no bounds for a NaN size, so there is no reference.
-  // 10 overshooting curves from / to 0 -> anOvershootingCurve...
-  // 11 GONE mid-motion, back to VISIBLE -> goingGoneMidMotion...
-  // 12 offset alone / during a motion -> anOffsetChangeAlone..., duringAMotionTheOffset...
-  // 13 animations off -> oracle *-contextAnimOff
-  // 14 a tick with no new frame -> aMotionTickWithoutANewFrame...
-  // 15 frame demand -> theFrameDemand...
-  // 16 released mid-motion -> aPlayerReleasedMidMotion...
-  // 17 FILL child of an animating box -> aFillChild...
-  // 18 density between / mid: not written; see NativeLayoutMotionOracleTests (pre-existing)
-  // 19 host resize, wrap content -> aHostResize...
-  // Also: a wall-clock-scale clock origin, and the component view kept across a motion.
-
   /// Layout motion cells the oracle tables do not cover, through the real native player.
   /// Expected values come from the `width-step100` table or AndroidX source at 2aaa8d5aa2cf.
   @MainActor @Suite struct NativeLayoutMotionEdgeTests {
@@ -60,7 +37,8 @@
       to target: Float = firstTarget, in document: Document = Document(),
       clockOrigin: TimeInterval = LayoutMotionPlayer.defaultClockOrigin
     ) async throws -> LayoutMotionPlayer {
-      let driver = try await LayoutMotionPlayer(data: document.data, clockOrigin: clockOrigin)
+      let driver = try await LayoutMotionPlayer(
+        data: document.documentBytes, clockOrigin: clockOrigin)
       try await driver.writeWidth(target)
       try await driver.showFrame(atMilliseconds: 0)
       return driver
@@ -101,7 +79,7 @@
     }
 
     @Test func theFrameDemandFollowsTheMotion() async throws {
-      let driver = try await LayoutMotionPlayer(data: Document().data)
+      let driver = try await LayoutMotionPlayer(data: Document().documentBytes)
       try await driver.showFrame(atMilliseconds: 0)
       let demandOnAnUnchangedFrame = driver.player.hasLayoutMotion
 
@@ -162,6 +140,61 @@
       #expect(abs(try Self.shownWidth(driver) - laterSamples[1]) <= layoutMotionTolerance)
     }
 
+    @Test(arguments: [TimeInterval.nan, .infinity, -.infinity])
+    func aMotionTickAtANonFiniteClockShowsTheTarget(_ nonFinite: TimeInterval) async throws {
+      let driver = try await Self.playerMovingTheBox()
+      try await driver.showFrame(atMilliseconds: Self.step)
+
+      driver.clock.set(nonFinite)
+      driver.tick()
+
+      #expect(try Self.shownWidth(driver) == CGFloat(Self.firstTarget))
+      #expect(!driver.player.hasLayoutMotion, "a motion ended by the tick still asks for frames")
+    }
+
+    @Test(arguments: [TimeInterval.nan, .infinity, -.infinity])
+    func aLayoutChangeAtANonFiniteClockShowsTheNewTarget(_ nonFinite: TimeInterval) async throws {
+      let driver = try await Self.playerMovingTheBox()
+      try await driver.showFrame(atMilliseconds: Self.step)
+
+      driver.clock.set(nonFinite)
+      try await driver.writeWidth(Self.secondTarget)
+      driver.player.renderFrame(at: driver.seconds(atMilliseconds: Self.step))
+      try await driver.settle()
+
+      #expect(try Self.shownWidth(driver) == CGFloat(Self.secondTarget))
+    }
+
+    // MARK: - Components that never move
+
+    /// LayoutComputeOperation.java:274 sets `allowsAnimation` from `animateChanges`, and
+    /// Component.java:1282 then shows the layout at once.
+    @Test func aLayoutComputeThatDoesNotAnimateChangesShowsTheLayoutAtOnce() async throws {
+      var document = Document()
+      document.layoutComputeAnimates = false
+
+      let driver = try await Self.playerMovingTheBox(in: document)
+
+      #expect(try Self.shownWidth(driver) == CGFloat(Self.firstTarget))
+      #expect(!driver.player.hasLayoutMotion)
+    }
+
+    /// Component.java:1283: a `LayoutComponentContent` never animates, while its box does.
+    @Test func aContentWrapperIsShownAtItsLayoutWhileItsBoxMoves() async throws {
+      var document = Document()
+      document.contentPadding = 1
+      document.hasFillChild = true
+      let contentID = Self.boxID + Document.contentIDOffset
+
+      let driver = try await Self.playerMovingTheBox(in: document)
+      let contentMidMotion = try driver.shownBounds(of: contentID, in: Self.boxID)
+      let boxMidMotion = try Self.shownWidth(driver)
+      try await driver.showFrame(atMilliseconds: Self.motionEnd)
+
+      #expect(boxMidMotion < CGFloat(Self.firstTarget), "the box itself does not move")
+      #expect(contentMidMotion == (try driver.shownBounds(of: contentID, in: Self.boxID)))
+    }
+
     // MARK: - Overshooting curves
 
     struct OvershootCase: Sendable, CustomTestStringConvertible {
@@ -200,6 +233,23 @@
       #expect(try Self.shownWidth(driver) == CGFloat(curve.to))
     }
 
+    /// CubicEasing.java:39: OVERSHOOT passes its end before the duration is over, and the motion
+    /// ends by elapsed time (ComponentAnimation.java:422-427), not when the curve first reaches 1.
+    @Test func anOvershootGrowingPastItsTargetKeepsMovingUntilTheDurationEnds() async throws {
+      let document = Document(motionEasing: Document.cubicOvershoot)
+      let driver = try await Self.playerMovingTheBox(in: document)
+
+      var widths: [CGFloat] = []
+      for milliseconds in stride(from: Self.samplingStep, to: Self.motionEnd, by: Self.samplingStep)
+      {
+        driver.setClock(milliseconds: milliseconds)
+        driver.tick()
+        widths.append(try Self.shownWidth(driver))
+      }
+
+      #expect(widths.contains { $0 > CGFloat(Self.firstTarget) }, "\(widths)")
+    }
+
     // MARK: - Visibility
 
     @Test func goingGoneMidMotionStopsItAndVisibleAgainShowsTheLayoutAtOnce() async throws {
@@ -227,7 +277,7 @@
 
     @Test func anOffsetChangeAloneMovesTheBoxAtOnce() async throws {
       let document = Document(initialWidth: Self.firstTarget, hasOffset: true)
-      let driver = try await LayoutMotionPlayer(data: document.data)
+      let driver = try await LayoutMotionPlayer(data: document.documentBytes)
 
       try await driver.writeOffset(Self.offset)
       try await driver.showFrame(atMilliseconds: 0)
@@ -241,7 +291,7 @@
 
     @Test func duringAMotionTheShownFrameIsTheMotionBoundsPlusTheOffset() async throws {
       let samples = try LayoutMotionSamples.zeroToSixteen()
-      let driver = try await LayoutMotionPlayer(data: Document(hasOffset: true).data)
+      let driver = try await LayoutMotionPlayer(data: Document(hasOffset: true).documentBytes)
       try await driver.writeOffset(Self.offset)
       try await driver.showFrame(atMilliseconds: 0)
 
@@ -277,7 +327,7 @@
       let widerSide = CGFloat(Document.side) + CGFloat(Self.firstTarget)
       let samples = try LayoutMotionSamples.zeroToSixteen()
       let driver = try await LayoutMotionPlayer(
-        data: Document(boxFillsWidth: true).data, contentSizing: .wrapContent,
+        data: Document(boxFillsWidth: true).documentBytes, contentSizing: .wrapContent,
         size: CGSize(width: widerSide, height: CGFloat(Document.side)))
       try #require(abs(try Self.shownWidth(driver) - widerSide) <= layoutMotionTolerance)
 
@@ -304,7 +354,7 @@
       do {
         let window = UIWindow(
           frame: CGRect(x: 0, y: 0, width: Document.side, height: Document.side))
-        let driver = try await LayoutMotionPlayer(data: Document().data)
+        let driver = try await LayoutMotionPlayer(data: Document().documentBytes)
         window.addSubview(driver.player)
         window.isHidden = false
         try await driver.writeWidth(Self.firstTarget)

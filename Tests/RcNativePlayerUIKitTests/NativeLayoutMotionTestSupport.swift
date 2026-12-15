@@ -95,8 +95,11 @@
     }
   }
 
-  /// The tables print two decimals: half a printed unit, plus float error.
-  let layoutMotionTolerance: CGFloat = 0.005 + 0.001
+  /// Half of the tables' last printed decimal.
+  let halfPrintedUnit: CGFloat = 0.005
+  /// Float32 rounding left over in a shown bound under 1000 px.
+  let floatRoundingError: CGFloat = 0.001
+  let layoutMotionTolerance = halfPrintedUnit + floatRoundingError
 
   func shownBoundsMatch(_ shown: CGRect, _ expected: CGRect) -> Bool {
     [
@@ -168,6 +171,12 @@
     static let fadeIn = 0
     static let fadeOut = 1
 
+    /// A float list in AndroidX's array id region (NanMap.java ID_REGION_ARRAY), for box 10's
+    /// layout compute to read its bounds through.
+    static let computeBoundsListID = 0x20_0000 + 42
+    /// Floats of a layout compute's bounds list: x, y, width, height, parent width and height.
+    static let computeBoundsCount: Float = 6
+
     var initialWidth: Float = 0
     var motionEasing = LayoutMotionDocument.cubicStandard
     /// Box 10 fills the column's width instead of reading `USER:v`.
@@ -175,8 +184,13 @@
     var hasOffset = false
     var hasVisibility = false
     var hasFillChild = false
+    /// Box 10 carries a measure `LayoutCompute` that leaves its size as it is, with this
+    /// `animateChanges`; nil: no compute.
+    var layoutComputeAnimates: Bool?
+    /// Padding on box 10's content wrapper, which keeps the wrapper a view of its own.
+    var contentPadding: Float = 0
 
-    var data: Data {
+    var documentBytes: Data {
       let wire = NativeTestWire()
       Self.compositionalHeader(wire)
       wire.u8(Op.dataFloat).int(Self.widthVariableID).float(initialWidth)
@@ -214,7 +228,18 @@
       if hasOffset {
         wire.u8(Op.modifierOffset).int(NativeTestWire.reference(Self.offsetVariableID)).float(0)
       }
+      if let layoutComputeAnimates {
+        // A body that only declares its bounds list: the measured size goes back unchanged.
+        wire.u8(Op.layoutCompute).int(NativeSwiftLayoutComputeType.measure)
+          .int(Self.computeBoundsListID).u8(layoutComputeAnimates ? 1 : 0)
+        wire.u8(Op.dynamicFloatList).int(Self.computeBoundsListID).float(Self.computeBoundsCount)
+        wire.end(1)
+      }
       wire.u8(Op.layoutContent).int(Self.boxID + Self.contentIDOffset)
+      if contentPadding > 0 {
+        wire.u8(Op.modifierPadding).float(contentPadding).float(contentPadding)
+          .float(contentPadding).float(contentPadding)
+      }
       if hasFillChild {
         Self.beginBox(wire, id: Self.childID)
         Self.fill(wire)
@@ -345,17 +370,16 @@
 
     // MARK: Replaying a table
 
-    /// Replays `table` (documents `<document>.rc`) and returns the bounds shown on each frame,
-    /// keyed by component id. A write that arrives while nothing is mid-motion is applied one
-    /// frame later; one that arrives mid-motion on its own frame (README, "Idle
-    /// writes land a frame late").
+    /// Replays `table` over `<document>.rc` and returns each frame's shown bounds by component id;
+    /// an idle write is applied a frame late, as the README's "Idle writes land a frame late" says.
     static func replay(
       _ table: LayoutMotionOracleTable, document: String, parentID: Int
     ) async throws -> [[Int: CGRect]] {
-      let data = try NativeTestFixtures.data("\(LayoutMotionOracleTable.directory)/\(document).rc")
+      let documentBytes = try NativeTestFixtures.data(
+        "\(LayoutMotionOracleTable.directory)/\(document).rc")
       let first = try #require(table.rows.first)
       try #require(first.clockMilliseconds == 0, "\(table.name) starts its clock at 0")
-      let driver = try await LayoutMotionPlayer(data: data)
+      let driver = try await LayoutMotionPlayer(data: documentBytes)
       try driver.applyAnimationSwitch(of: table)
       var shown = [try driver.shownBounds(table: first, parentID: parentID)]
       var deferredWrite: Float?

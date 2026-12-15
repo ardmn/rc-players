@@ -301,7 +301,8 @@
     /// The custom visibility animation the component is playing; its parent draws it in its place.
     let visibilityTransition: NativeSwiftVisibilityTransitionSnapshot?
     /// The spec a layout change moves this component by: its own `AnimationSpec` or AndroidX's
-    /// default, nil for `AnimationSpec.DISABLED` (AnimationSpec.java:144-146).
+    /// default; nil for `AnimationSpec.DISABLED` (AnimationSpec.java:144-146) and for a content
+    /// wrapper other than a canvas content, which never moves (Component.java:1283).
     let layoutMotionSpec: NativeSwiftAnimationSpec?
     /// The opacity the component draws at when shown: its graphics layer's alpha.
     var shownOpacity: Float {
@@ -311,9 +312,10 @@
     init(swiftSnapshot snapshot: NativeSwiftNodeSnapshot, densityBehavior: Int) {
       layout = NativeLayoutNode(snapshot: snapshot)
       visibilityTransition = snapshot.visibilityTransition
-      layoutMotionSpec =
+      let neverMoves =
         snapshot.animationSpecID == Self.disabledAnimationSpecID
-        ? nil : snapshot.animationSpec ?? .default
+        || (snapshot.kind == .content && !snapshot.isCanvasContent)
+      layoutMotionSpec = neverMoves ? nil : snapshot.animationSpec ?? .default
       switch snapshot.kind {
       case .root: kind = .root
       case .content: kind = .content
@@ -1595,7 +1597,7 @@
       guard !exits.isEmpty else { return }
       for child in exits { child.arrangesAsVisible = true }
       defer { for child in exits { child.arrangesAsVisible = false } }
-      let visible = layoutEngine.arrange(self, in: bounds)
+      let visible = layoutEngine.arrange(self, in: arrangementBounds)
       for placement in visible.placements where exits.contains(where: { $0 === placement.item }) {
         placement.item.frame = placement.frame
       }
@@ -1831,10 +1833,7 @@
         isHidden = containerIsHidden
         containerChanged = true
       }
-      let layoutComputesRan = NativeLayoutEngine.runsLayoutComputes(node.layout)
-      for placement in arrangement.placements {
-        placement.item.place(at: placement.frame, layoutComputesRan: layoutComputesRan)
-      }
+      for placement in arrangement.placements { placement.item.place(at: placement.frame) }
       guard !changedItems.isEmpty || containerChanged else { return }
       // An arranged item can sit below a structural wrapper, whose own element also resolves from
       // it, so the path from each changed item up to this container is refreshed too.
