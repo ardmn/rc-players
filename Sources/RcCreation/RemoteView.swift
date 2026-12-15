@@ -52,10 +52,24 @@ package protocol RemotePrimitive: RemoteStackContent {
   func write(to writer: RemoteWriter) throws(RemoteEncodingError)
 }
 
-/// Content that can tell whether it holds a flex-weighted child, through the builder's own
-/// types: `flexWeight` is stack content, so it is only ever a stack's direct child.
+/// Content that can count its children that share a stack's leftover space, through the builder's
+/// own types: `flexWeight` is stack content, so it is only ever a stack's direct child.
 package protocol RemoteFlexWeightReporting {
-  var containsFlexWeight: Bool { get }
+  /// The members of a row (`alongWidth`) or a column.
+  func flexibleMembers(alongWidth: Bool) -> FlexibleMembers
+}
+
+/// How many of a stack's children take a share of its leftover space.
+package struct FlexibleMembers {
+  /// The children weighted on the wire: a play-time switch's spacers sit in its state boxes.
+  let weighted: Int
+  /// The children sharing the space as SwiftUI sizes them: a switch as its state with the most.
+  let sharing: Int
+  static let zero = FlexibleMembers(weighted: 0, sharing: 0)
+  static let one = FlexibleMembers(weighted: 1, sharing: 1)
+  static func + (lhs: Self, rhs: Self) -> Self {
+    FlexibleMembers(weighted: lhs.weighted + rhs.weighted, sharing: lhs.sharing + rhs.sharing)
+  }
 }
 
 /// A wrapper that writes its content with something added (a modifier, an environment value):
@@ -64,20 +78,20 @@ package protocol RemoteContentWrapping {
   var wrappedContent: any RemoteStackContent { get }
 }
 
-/// Whether `content` holds a child that shares a stack's leftover space: one given a
+/// The children of `content` that share a stack's leftover space: each one given a
 /// ``RemoteView/flexWeight(_:)``, or a flexible ``RemoteSpacer``, however modified.
-func containsFlexWeight(_ content: some RemoteStackContent) -> Bool {
+func flexibleMembers(_ content: some RemoteStackContent, alongWidth: Bool) -> FlexibleMembers {
   if let reporting = content as? any RemoteFlexWeightReporting {
-    return reporting.containsFlexWeight
+    return reporting.flexibleMembers(alongWidth: alongWidth)
   }
   if let wrapper = content as? any RemoteContentWrapping {
-    return containsFlexWeight(wrapper.wrappedContent)
+    return flexibleMembers(wrapper.wrappedContent, alongWidth: alongWidth)
   }
   // A view of your own is what its body is.
   if !(content is any RemotePrimitive), let view = content as? any RemoteView {
-    return containsFlexWeight(body(of: view))
+    return flexibleMembers(body(of: view), alongWidth: alongWidth)
   }
-  return false
+  return .zero
 }
 
 private func body(of view: some RemoteView) -> any RemoteStackContent { view.body }
@@ -90,26 +104,33 @@ func isSpacer(_ content: some RemoteStackContent) -> Bool {
 }
 
 extension RemoteTupleView: RemoteFlexWeightReporting {
-  package var containsFlexWeight: Bool {
-    RcCreation.containsFlexWeight(first) || RcCreation.containsFlexWeight(second)
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
+    RcCreation.flexibleMembers(first, alongWidth: alongWidth)
+      + RcCreation.flexibleMembers(second, alongWidth: alongWidth)
   }
 }
 
 extension RemoteConditionalContent: RemoteFlexWeightReporting {
-  package var containsFlexWeight: Bool {
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
     switch storage {
-    case .first(let content): RcCreation.containsFlexWeight(content)
-    case .second(let content): RcCreation.containsFlexWeight(content)
+    case .first(let content): RcCreation.flexibleMembers(content, alongWidth: alongWidth)
+    case .second(let content): RcCreation.flexibleMembers(content, alongWidth: alongWidth)
     }
   }
 }
 
 extension Optional: RemoteFlexWeightReporting where Wrapped: RemoteStackContent {
-  package var containsFlexWeight: Bool { map { RcCreation.containsFlexWeight($0) } ?? false }
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
+    map { content in RcCreation.flexibleMembers(content, alongWidth: alongWidth) } ?? .zero
+  }
 }
 
 extension RemoteForEach: RemoteFlexWeightReporting {
-  package var containsFlexWeight: Bool { contents.contains { RcCreation.containsFlexWeight($0) } }
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
+    contents.reduce(.zero) { members, content in
+      members + RcCreation.flexibleMembers(content, alongWidth: alongWidth)
+    }
+  }
 }
 
 /// No view: what an empty builder produces.

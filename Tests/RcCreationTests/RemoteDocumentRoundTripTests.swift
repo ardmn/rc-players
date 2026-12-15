@@ -127,6 +127,38 @@ import Testing
     #expect(children.map(\.widthValue) == [1, 2])
   }
 
+  /// Any document size: a weighted canvas's dimension types do not depend on it.
+  private static let anyDocumentSide = 100.0
+
+  /// A row holding one flex-weighted canvas.
+  private func flexWeightedCanvasInARow() -> RemoteDocument {
+    RemoteDocument(width: Self.anyDocumentSide, height: Self.anyDocumentSide) {
+      RemoteHStack { RemoteCanvas { _, _ in }.flexWeight(1) }
+    }
+  }
+
+  /// A flex weight sizes a canvas along its row.
+  @Test func aFlexWeightedCanvasTakesItsWidthFromTheWeight() throws {
+    let operations = try operations(flexWeightedCanvasInARow())
+    let widthTypes = operations.compactMap { operation -> Int32? in
+      guard case .widthModifierOperation(let width) = operation else { return nil }
+      return width.type
+    }
+
+    #expect(widthTypes == [WidthModifierOperation.weight])
+  }
+
+  /// A flex-weighted canvas fills its row's height.
+  @Test func aFlexWeightedCanvasFillsItsRowsHeight() throws {
+    let operations = try operations(flexWeightedCanvasInARow())
+    let heightTypes = operations.compactMap { operation -> Int32? in
+      guard case .heightModifierOperation(let height) = operation else { return nil }
+      return height.type
+    }
+
+    #expect(heightTypes == [HeightModifierOperation.fill])
+  }
+
   @Test func aSpacerTakesTheStacksLeftoverSpace() throws {
     let document = RemoteDocument(width: 300, height: 50) {
       RemoteVStack {

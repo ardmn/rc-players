@@ -132,6 +132,13 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
   }
 }
 
+extension RemoteSwitch: RemoteFlexWeightReporting {
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
+    let counts = states.map { state in RcCreation.flexibleMembers(state, alongWidth: alongWidth) }
+    return FlexibleMembers(weighted: 0, sharing: counts.map(\.sharing).max() ?? 0)
+  }
+}
+
 /// A ``RemoteSwitch``'s `StateLayout`, with one box per state.
 private struct StateLayoutContent<Content: RemoteView>: RemoteView, RemotePrimitive {
   typealias Body = Never
@@ -146,10 +153,22 @@ private struct StateLayoutContent<Content: RemoteView>: RemoteView, RemotePrimit
       verticalPositioning: alignment.vertical.wire,
       indexId: try writer.intID(`switch`.index.node))
     try writer.writeLayout(
-      .stateLayout(layout), kind: .zStack,
+      .stateLayout(layout), kind: .wrapper,
       content: RemoteForEach(`switch`.states) { state in
-        RemoteZStack(alignment: alignment) { state }
+        StateBox(alignment: alignment, content: state)
       })
+  }
+}
+
+/// One state of a ``RemoteSwitch``: a box SwiftUI's `if` and `switch` do not have.
+private struct StateBox<Content: RemoteView>: RemoteView, RemotePrimitive {
+  typealias Body = Never
+
+  let alignment: RemoteAlignment
+  let content: Content
+
+  func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    try writer.writeAlignedBox(alignment: alignment, kind: .wrapper, content: content)
   }
 }
 
