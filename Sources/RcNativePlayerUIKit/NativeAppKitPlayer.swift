@@ -1995,7 +1995,7 @@ final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     }
     let refreshingTransition = changedStateLayoutIDs.isEmpty ? stateTransition : nil
     if changedStateLayoutIDs.isEmpty, let current = outgoing,
-      current.canUpdate(with: snapshot.root, images: images)
+      current.canUpdate(with: snapshot.root)
     {
       // The common frame: the same components with new values. Reconcile in place, so gesture
       // recognizers, backing stores and an in-flight StateLayout cross-fade (its outgoing branch
@@ -2535,16 +2535,14 @@ private final class NativeMacClickAreaElement: NSAccessibilityElement {
 }
 
 private final class NativeMacSemanticElement: NSAccessibilityElement {
-  let kind: NativeAccessibilityElementKind
   /// Dispatches the node's tap; nil when it has none or is disabled.
   var action: (() -> Void)?
   /// Whether the document lists this element; mirrors `isAccessibilityElement()`.
   var isPublished = false
   private weak var owner: NativeMacComponentView?
 
-  init(owner: NativeMacComponentView, kind: NativeAccessibilityElementKind) {
+  init(owner: NativeMacComponentView) {
     self.owner = owner
-    self.kind = kind
     super.init()
   }
 
@@ -2575,7 +2573,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// conformance corpus's `tree` probe reads.
   ///
   /// Replaced in place when the document view reconciles a newer snapshot onto this view (see
-  /// `canUpdate(with:images:)`), so gesture handlers always dispatch against the current node.
+  /// `canUpdate(with:)`), so gesture handlers always dispatch against the current node.
   private(set) var node: NativeMacNode
   /// What the shared layout engine reads of `node`, kept in step with it.
   private(set) var layoutNode: NativeLayoutNode
@@ -2595,9 +2593,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var marqueeMoves = false
   private(set) var componentChildren: [NativeMacComponentView]
   private var inputView: NativeMacInputView?
-  private let canvas: NativeMacCanvasView?
+  // The helpers: what the component shows this frame. Rebuilt inside this view when a frame
+  // changes their shape; the view itself lives as long as its component (AndroidX `Component`).
+  private var canvas: NativeMacCanvasView?
   private let labels: [NSTextField]
-  private let imageViews: [NSImageView]
+  private var imageViews: [NSImageView]
   /// This component's VoiceOver identity, when the node has semantics of its own. It is not a
   /// view: the document view publishes it, and this view only supplies its frame and activation.
   private var semanticElement: NativeMacSemanticElement?
@@ -2648,9 +2648,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       Self.makeImageView($0.image, draw: $0.draw, alpha: $0.alpha)
     }
     super.init(frame: .zero)
-    semanticElement = node.semanticBehavior.map {
-      NativeMacSemanticElement(owner: self, kind: $0.descriptor.elementKind)
-    }
+    semanticElement =
+      node.semanticDescriptor == nil ? nil : NativeMacSemanticElement(owner: self)
     configureSemanticElement()
     wantsLayer = true
     applyLayerStyle()
@@ -2667,49 +2666,35 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     installGestureRecognizers()
   }
 
-  /// Whether `next` can be applied to this view in place rather than by building a new one.
+  /// Whether `next` is this view's component, so it is applied in place rather than by building
+  /// a new view: true for every frame of a session.
   ///
-  /// Only this view's own identity is compared: the same component ID, the same kind and class,
-  /// the same gestures (so the installed recognizers stay right), and the same helper subviews —
-  /// canvas, promoted text label, promoted images, semantic element kind. Children are reconciled
-  /// one by one in `update(node:…)`, so a child whose identity changed is rebuilt on its own
-  /// without discarding this view or its siblings.
-  func canUpdate(with next: NativeMacNode, images: [Int: NSImage]) -> Bool {
-    guard
-      node.componentID == next.componentID,
-      node.kind == next.kind,
-      node.componentKind == next.componentKind,
-      node.custom?.config == next.custom?.config,
-      node.supportedGestures == next.supportedGestures,
-      semanticElement?.kind == next.semanticBehavior?.descriptor.elementKind,
-      (canvas != nil) == !Self.canvasCommands(for: next).isEmpty,
-      labels.count == Self.labelTexts(for: next).count
-    else { return false }
-    let currentImages = Self.imageItems(for: node, images: images)
-    let nextImages = Self.imageItems(for: next, images: images)
-    guard imageViews.count == nextImages.count, currentImages.count == nextImages.count else {
-      return false
-    }
-    // A different crop mode may need a different image view class. A change in whether there is
-    // an accessibility label also requires a new view.
-    return zip(currentImages, nextImages).allSatisfy {
-      ($0.draw.contentDescription == nil) == ($1.draw.contentDescription == nil)
-        && ($0.draw.scaleType == NativeSwiftImageScaleType.crop)
-          == ($1.draw.scaleType == NativeSwiftImageScaleType.crop)
-    }
+  /// Only identity is compared: the component ID, kind and class, the custom config, the gestures
+  /// (so the installed recognizers stay right), and what is fixed per component (its text label
+  /// and whether it has semantics). What it shows this frame (canvas, images) is rebuilt inside
+  /// this view by `update(node:…)`; children are reconciled one by one there too.
+  func canUpdate(with next: NativeMacNode) -> Bool {
+    node.componentID == next.componentID
+      && node.kind == next.kind
+      && node.componentKind == next.componentKind
+      && node.custom?.config == next.custom?.config
+      && node.supportedGestures == next.supportedGestures
+      && (semanticElement != nil) == (next.semanticDescriptor != nil)
+      && labels.count == Self.labelTexts(for: next).count
   }
 
   /// Applies a newer snapshot of the same component to this view and reconciles its children.
   ///
   /// Everything the initializer derives from the node is re-derived here; frames are left to the
   /// next layout pass, which every updated view is marked for. The caller has checked
-  /// `canUpdate(with:images:)`.
+  /// `canUpdate(with:)`.
   func update(
     node next: NativeMacNode,
     images: [Int: NSImage],
     fontNames: [Int: String],
     conformanceFontName: String?
   ) {
+    let previousImages = Self.imageItems(for: node, images: images)
     node = next
     layoutNode = NativeLayoutNode(snapshot: next)
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
@@ -2717,14 +2702,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     layoutCache.removeAll()
     autosizedTexts.removeAll(keepingCapacity: true)
     inputView?.update(next.custom)
-    canvas?.update(commands: Self.canvasCommands(for: next))
+    updateCanvas(
+      commands: Self.canvasCommands(for: next), images: images,
+      conformanceFontName: conformanceFontName)
     for (label, text) in zip(labels, Self.labelTexts(for: next)) {
       Self.configure(
         label, text: text, fontNames: fontNames, conformanceFontName: conformanceFontName)
     }
-    for (view, item) in zip(imageViews, Self.imageItems(for: next, images: images)) {
-      Self.configure(view, image: item.image, draw: item.draw, alpha: item.alpha)
-    }
+    updateImageViews(from: previousImages, to: Self.imageItems(for: next, images: images))
     reconcileChildren(
       next.children, images: images, fontNames: fontNames,
       conformanceFontName: conformanceFontName)
@@ -2734,6 +2719,59 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // its descendants' views, which now hold the new snapshot.
     configureSemanticElement()
     needsLayout = true
+  }
+
+  /// Brings the canvas to `commands`: updated in place, created when drawing appears (behind the
+  /// labels, images and children, as the initializer orders them), removed when none is left.
+  private func updateCanvas(
+    commands: [NativeMacDrawCommand], images: [Int: NSImage], conformanceFontName: String?
+  ) {
+    switch (canvas, commands.isEmpty) {
+    case (let current?, false):
+      current.update(commands: commands)
+    case (let current?, true):
+      current.removeFromSuperview()
+      canvas = nil
+    case (nil, false):
+      let created = NativeMacCanvasView(
+        commands: commands, images: images, conformanceFontName: conformanceFontName,
+        offscreenTargets: offscreenTargets)
+      addHelper(created, below: labels.first ?? imageViews.first ?? componentChildren.first)
+      canvas = created
+    case (nil, true):
+      break
+    }
+  }
+
+  /// Configures the image views for `items`, or rebuilds them when a slot needs another view: the
+  /// frame draws another number of bitmaps, or a bitmap changes crop mode or description.
+  private func updateImageViews(from previous: [ImageItem], to items: [ImageItem]) {
+    let fits =
+      previous.count == items.count
+      && zip(previous, items).allSatisfy {
+        Self.viewShape(of: $0.draw) == Self.viewShape(of: $1.draw)
+      }
+    guard fits else {
+      imageViews.forEach { $0.removeFromSuperview() }
+      imageViews = items.map { Self.makeImageView($0.image, draw: $0.draw, alpha: $0.alpha) }
+      for view in imageViews { addHelper(view, below: componentChildren.first) }
+      return
+    }
+    for (view, item) in zip(imageViews, items) {
+      Self.configure(view, image: item.image, draw: item.draw, alpha: item.alpha)
+    }
+  }
+
+  /// What an image view is built for: the crop subclass, and an accessibility label.
+  private static func viewShape(
+    of draw: NativeSwiftImageDrawSnapshot
+  ) -> (crops: Bool, isDescribed: Bool) {
+    (draw.scaleType == NativeSwiftImageScaleType.crop, draw.contentDescription != nil)
+  }
+
+  /// Adds a helper just below `sibling`, or on top when there is none.
+  private func addHelper(_ helper: NSView, below sibling: NSView?) {
+    addSubview(helper, positioned: sibling == nil ? .above : .below, relativeTo: sibling)
   }
 
   /// Keeps every child whose component survives (matched by component ID, in document order) and
@@ -2752,7 +2790,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       if var matches = candidates[childNode.componentID], !matches.isEmpty {
         let candidate = matches.removeFirst()
         candidates[childNode.componentID] = matches
-        if candidate.canUpdate(with: childNode, images: images) {
+        if candidate.canUpdate(with: childNode) {
           candidate.update(
             node: childNode, images: images, fontNames: fontNames,
             conformanceFontName: conformanceFontName)
@@ -2934,12 +2972,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return [text]
   }
 
-  private static func imageItems(
-    for node: NativeMacNode, images: [Int: NSImage]
-  ) -> [(image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float)] {
+  /// A bitmap an image component draws this frame, shown by its own image view.
+  private typealias ImageItem = (image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float)
+
+  private static func imageItems(for node: NativeMacNode, images: [Int: NSImage]) -> [ImageItem] {
     guard node.kind == .image else { return [] }
-    return node.commands.compactMap {
-      command -> (image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float)? in
+    return node.commands.compactMap { command -> ImageItem? in
       guard command.kind == NativeSwiftDrawKind.bitmap, let draw = command.image,
         let image = images[draw.imageID]
       else { return nil }

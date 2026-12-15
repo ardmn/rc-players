@@ -497,5 +497,34 @@
 
       #expect(first !== second)
     }
+
+    // MARK: - Author tests (mutation survivors)
+
+    /// The image component drawing a second bitmap inside the impulse, beside a child box.
+    static func imageDrawingASecondBitmapBesideAChild() throws -> Data {
+      try imageComponent(scaleType: NativeSwiftImageScaleType.fit) { wire in
+        impulse(into: wire) { wire in
+          drawBitmap(into: wire, destination: impulseRect, scaleType: NativeSwiftImageScaleType.fit)
+        }
+        box(into: wire, id: innerBoxID, side: innerBoxSide)
+      }
+    }
+
+    @Test func rebuiltImageViewsStayBehindTheImageComponentsChildren() throws {
+      let view = try Self.documentView(showing: try Self.imageDrawingASecondBitmapBesideAChild())
+
+      try Self.show(view, at: Self.insideTheImpulse)
+      let component = try Self.componentView(Self.imageComponentID, in: view)
+      let child = try Self.componentView(Self.innerBoxID, in: view)
+      let imageViews = Self.imageViews(in: component)
+
+      try #require(child.superview === component, "the child box is not the image's child")
+      try #require(imageViews.count == 2, "image views inside the impulse: \(imageViews.count)")
+      let childIndex = try #require(component.subviews.firstIndex { $0 === child })
+      #expect(
+        imageViews.allSatisfy { image in
+          component.subviews.firstIndex { $0 === image }.map { $0 < childIndex } ?? false
+        }, "an image view is over the child")
+    }
   }
 #endif
