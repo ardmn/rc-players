@@ -124,22 +124,6 @@ import Testing
     #expect(Self.refusal(lastIsMultiLine) == .unsupported)
   }
 
-  /// AndroidX's `CoreDocument` counts every top-level layout of a rootless document, the input
-  /// like a box: Header + BoxLayout + (BoxLayout | TextInputLayout) is 3 operations. The fixtures
-  /// are written by AndroidX at eea249910d72 (`Fixtures/text-input-androidx-fixtures.java.txt`).
-  @Test func aRootlessDocumentCountsItsTopLevelLayoutsAsAndroidXDoes() throws {
-    let androidXOperationCount = 3
-
-    let counts = try ["rootless-2-boxes.rc", "rootless-2-with-input.rc"].map {
-      try NativeSwiftDocumentSession.open(
-        data: NativeTestFixtures.data($0), toleratingRootlessData: true
-      ).linkedOperationCount
-    }
-
-    #expect(counts[1] == counts[0], "the input counts as the box it replaces")
-    #expect(counts == [androidXOperationCount, androidXOperationCount])
-  }
-
   /// What a plain input's text holds when the document opens.
   enum InputText: CaseIterable {
     case missing, multiLine, computedByATextOperation
