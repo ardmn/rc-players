@@ -61,8 +61,8 @@
     var needsContinuousFrames: Bool { get }
     /// Whether a refinement pass changed the installed frame and no paint has checked it since.
     var refinementPassIsOwed: Bool { get }
-    /// One display refresh's paint: the animation frame due on screen at `targetTimestamp` when
-    /// given, then, while the player is shown, at most two refinement passes.
+    /// One paint: the animation frame due on screen at `targetTimestamp` when given, then, while
+    /// the player is shown, its refinement passes (more while refinement is paused).
     func paint(animationFrameDueAt targetTimestamp: TimeInterval?)
     /// Resolves and installs the frame the document's wake asked for.
     func drawWakeFrame()
@@ -84,6 +84,8 @@
     private var wakeStartedAt: TimeInterval?
     /// The mode the latest `update()` resolved; display refreshes draw by it.
     private var mode = NativeMacFrameDriverMode.idle
+    /// Whether the latest `update()` found refinement paused; a pause that starts paints once.
+    private var refinementWasPaused = false
     /// Whether `stop()` ended the frames for good: a failed frame would fail again, so nothing
     /// restarts them until a new document gets a new driver.
     private var isStopped = false
@@ -150,6 +152,12 @@
       pauseWakeCountdown()
       guard let owner else { return stop() }
 
+      let isPaused = refinementIsPaused
+      // Settles an owed pass in one paint before the refreshes stop, rather than half-way.
+      if isPaused, !refinementWasPaused, owner.refinementPassIsOwed {
+        owner.paint(animationFrameDueAt: nil)
+      }
+      refinementWasPaused = isPaused
       mode = animationMode(of: owner)
       resumeWakeCountdown()
       if mode == .displayLink || refinementWantsDisplayFrames(owner) {
@@ -182,12 +190,16 @@
     /// Reduce Motion goes off, until the driver stops.
     var refinementRefreshesWillCome: Bool { !isStopped && owner?.window?.isVisible == true }
 
-    /// Whether display refreshes run for an owed refinement pass: while the player is in a window
-    /// and not hidden, the app is active and Reduce Motion is off. A paused pass waits; a new frame
-    /// (a wake, an input) still refines. An ordered-out window's refreshes resume once ordered in.
+    /// Whether refinement is paused: the app is inactive or Reduce Motion is on. A shown player's
+    /// paint then runs a captured frame's passes, and owed passes get no display refreshes.
+    var refinementIsPaused: Bool { !applicationIsActive() || reduceMotionIsOn() }
+
+    /// Whether display refreshes run for an owed refinement pass: while the player is in a window,
+    /// not hidden, and refinement is not paused. A paused pass waits; a new frame (a wake, an
+    /// input) still refines. An ordered-out window's refreshes resume once ordered in.
     private func refinementWantsDisplayFrames(_ owner: any NativeMacFrameDriverOwner) -> Bool {
       owner.refinementPassIsOwed && owner.window != nil && !owner.isHiddenOrHasHiddenAncestor
-        && applicationIsActive() && !reduceMotionIsOn()
+        && !refinementIsPaused
     }
 
     /// One refresh paints the animation frame (window and active app, as the base link checked)

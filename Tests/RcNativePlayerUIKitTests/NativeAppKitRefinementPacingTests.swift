@@ -84,6 +84,9 @@
     /// How far a paint's passes grow the never-settling box.
     private static let growthPerPaint = CGFloat(
       BoundGeometryDocument.step * Float(androidXEvaluationsPerPaint))
+    /// How far a captured frame's passes grow the never-settling box: the most a paused paint runs.
+    private static let growthPerCapturedFrame = CGFloat(
+      BoundGeometryDocument.step * Float(passesPerCapturedFrame))
 
     /// An animated document draws a new frame on every display refresh, then runs at most
     /// AndroidX's evaluations per paint on it in the same refresh: geometry that never settles
@@ -144,27 +147,49 @@
       case reduceMotionOn, appInactive
     }
 
-    /// Never-settling geometry keeps its last frame while paused, then refines two passes per
-    /// refresh again; AndroidX repaints regardless, the player honours the user's setting.
+    /// Never-settling geometry runs a captured frame's passes once when the pause starts, then
+    /// keeps that frame; once the pause ends it refines two passes per refresh again.
     @Test(arguments: RefinementPause.allCases)
-    func geometryThatNeverSettlesStopsRefiningOnRefreshesWhilePaused(
+    func geometryThatNeverSettlesStopsAfterACapturesPassesWhenPaused(
       pause: RefinementPause
     ) throws {
-      let stepPerRefresh = Self.growthPerPaint
       let refreshes = RefinementHost.refreshesPerPhase
       let host = try RefinementHost(.growthWithoutLimit)
-      let widthWhenPaused = try #require(try host.displayCycles(refreshes).last)
+      let widthBeforeThePause = try #require(try host.displayCycles(refreshes).last)
 
       host.pause(pause)
+      let widthWhenPaused = try host.boxWidth()
       let refreshesRunWhenPaused = host.frames.isRunning
       let pausedWidths = try host.displayCycles(refreshes)
       host.resume(pause)
       let resumedWidths = try host.displayCycles(refreshes)
 
+      #expect(widthWhenPaused == widthBeforeThePause + Self.growthPerCapturedFrame)
       #expect(!refreshesRunWhenPaused)
       #expect(pausedWidths.allSatisfy { $0 == widthWhenPaused })
       #expect(
-        resumedWidths == (1...refreshes).map { widthWhenPaused + CGFloat($0) * stepPerRefresh })
+        resumedWidths
+          == (1...refreshes).map { widthWhenPaused + CGFloat($0) * Self.growthPerPaint })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Passes from the first frame that converging geometry needs: more than the first layout's
+    /// paint runs, at most that paint and a captured frame's passes.
+    nonisolated static let passesToConverge = [3, 4, 5]
+
+    /// Geometry still converging when the pause starts lands at its final width at once, without
+    /// motion, and stays there with no refreshes.
+    @Test(arguments: RefinementPause.allCases, passesToConverge)
+    func convergingGeometryLandsAtOnceWhenPaused(pause: RefinementPause, passes: Int) throws {
+      let host = try RefinementHost(.settles(inPasses: passes))
+
+      host.pause(pause)
+      let widthWhenPaused = try host.boxWidth()
+      let pausedWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(widthWhenPaused == CGFloat(BoundGeometryDocument.limit))
+      #expect(pausedWidths.allSatisfy { $0 == widthWhenPaused })
+      #expect(!host.frames.isRunning)
       #expect(host.errors.isEmpty)
     }
 
@@ -172,8 +197,9 @@
     @Test func refreshesResumeOnlyOnceEveryPauseHasEnded() throws {
       let host = try RefinementHost(.growthWithoutLimit)
       host.pause(.reduceMotionOn)
-      host.pause(.appInactive)
       let widthWhenPaused = try host.boxWidth()
+      host.pause(.appInactive)
+      let widthWhenBothPause = try host.boxWidth()
 
       host.resume(.reduceMotionOn)
       let refreshesRunWithOnePauseLeft = host.frames.isRunning
@@ -181,27 +207,27 @@
       host.resume(.appInactive)
       let widthAfterTheLastResume = try host.displayCycle()
 
+      #expect(widthWhenBothPause == widthWhenPaused)
       #expect(!refreshesRunWithOnePauseLeft)
       #expect(widthsWithOnePauseLeft.allSatisfy { $0 == widthWhenPaused })
       #expect(widthAfterTheLastResume == widthWhenPaused + Self.growthPerPaint)
       #expect(host.errors.isEmpty)
     }
 
-    /// A resize while paused refines a paint's passes in its own layout, then waits: the pass
-    /// it leaves owed starts no refreshes.
+    /// A resize while paused refines a captured frame's passes in its own layout, then waits:
+    /// the pass it leaves owed starts no refreshes.
     @Test(arguments: RefinementPause.allCases)
     func aResizeWhilePausedRefinesOnlyInItsOwnLayout(pause: RefinementPause) throws {
-      let stepPerPaint = Self.growthPerPaint
       let host = try RefinementHost(.growthWithoutLimit)
-      let widthBeforeTheResize = try host.boxWidth()
       host.pause(pause)
+      let widthBeforeTheResize = try host.boxWidth()
 
       host.resizePlayer(width: BoundGeometryDocument.resizedPlayerWidth)
       let refreshesRunAfterTheResize = host.frames.isRunning
       let widthAfterTheResize = try host.boxWidth()
       let laterWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
 
-      #expect(widthAfterTheResize == widthBeforeTheResize + stepPerPaint)
+      #expect(widthAfterTheResize == widthBeforeTheResize + Self.growthPerCapturedFrame)
       #expect(!refreshesRunAfterTheResize)
       #expect(laterWidths.allSatisfy { $0 == widthAfterTheResize })
       #expect(host.errors.isEmpty)

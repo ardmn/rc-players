@@ -2178,10 +2178,14 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   /// computations at most twice (CoreDocument.java:2421-2432 @eea249910d72); a pass still needed
   /// is left owed to the next display refresh.
   private static let passesPerPaint = 2
+  /// Refinement passes a shown player's layout runs while refinement is paused: a captured
+  /// frame's, so converging geometry lands at once and never-settling geometry stops.
+  private static let passesPerPausedPaint = paintsPerCapture * passesPerPaint
 
   /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
   /// extents, after AppKit has assigned real frames: the UIKit host's two-pass layout, without a
-  /// second session, at most `passesPerPaint` times, each pass laid out before the next measures.
+  /// second session, at most `passesPerPaint` times (`passesPerPausedPaint` while paused), each
+  /// pass laid out before the next measures.
   private func refineBoundGeometry() {
     let size = NativeSwiftMeasuredSize(width: Float(bounds.width), height: Float(bounds.height))
     // AppKit lays a window's views out again on its own; while a refresh will come, a pass a
@@ -2192,7 +2196,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
       return
     }
 
-    for _ in 0..<Self.passesPerPaint {
+    let passes =
+      isShown && frameDriver.refinementIsPaused ? Self.passesPerPausedPaint : Self.passesPerPaint
+    for _ in 0..<passes {
       var measured: [Int: NativeSwiftMeasuredSize] = [:]
       component.collectMeasuredSizes(of: snapshot.boundComponents, into: &measured)
       guard refinement.needsPass(measured: measured, at: size),
