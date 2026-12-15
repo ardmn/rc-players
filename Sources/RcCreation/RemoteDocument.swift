@@ -45,6 +45,13 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// player would copy the text from before that write; write the value in a separate tap, or
   /// show the computed text directly.
   case textSetterReadsEarlierWrite
+  /// A ``RemoteState`` declared at `declaredAt` (`file:line`) was read where no insertion of its
+  /// view is being written: outside `body`, in another document, or in a place the writer does
+  /// not install state, such as a field or a style (see ``RemoteState``).
+  case stateOutsideView(declaredAt: String)
+  /// A ``RemoteState`` declared at `declaredAt` starts from a value computed while the document
+  /// plays; its storage starts from a constant.
+  case nonConstantInitialState(declaredAt: String)
   /// The bindings refused an operation.
   case wire(WireError)
 }

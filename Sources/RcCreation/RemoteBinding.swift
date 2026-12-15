@@ -1,6 +1,7 @@
 /// A value a view does not own, as SwiftUI's `Binding`: a child declares
 /// `@RemoteBinding var isOn: RemoteBool`, reads `isOn` and writes it with `.toggle($isOn)`. Its
-/// owner passes `RemoteBinding(wifi)` for a host variable `wifi`.
+/// owner passes `$isOn` of its own ``RemoteState``, or `RemoteBinding(wifi)` for a host variable
+/// `wifi`.
 @propertyWrapper
 public struct RemoteBinding<Value: RemoteBindingValue>: Sendable {
   /// The owner's value, as the player reads it.
@@ -12,6 +13,9 @@ public struct RemoteBinding<Value: RemoteBindingValue>: Sendable {
   private let ownerValue: Value
 
   init(ownerValue: Value) { self.ownerValue = ownerValue }
+
+  /// The binding a view received as `$isOn`, as SwiftUI's `Binding.init(projectedValue:)`.
+  public init(projectedValue: RemoteBinding<Value>) { self = projectedValue }
 }
 
 extension RemoteBinding where Value == RemoteBool {

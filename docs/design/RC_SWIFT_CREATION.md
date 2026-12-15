@@ -113,10 +113,11 @@ name.
 | Modifiers | `frame`, `flexWeight`, `padding`, `offset`, `zIndex`, `background`, `clipShape`, `border`, `visibility`, `hidden`, `visible(if:)`, `onTapGesture`; `RemoteButton`; your own with `RemoteViewModifier` and `modifier(_:)` | the matching modifier ops; a rounded `background` as `DrawContentOperation` + `CanvasOperations` |
 | Accessibility | `accessibilityLabel`, `accessibilityValue`, `accessibilityRole`, `accessibilityElement(children:)` | one `CoreSemantics` per view |
 | State | `RemoteVariable<Double / Int / Bool / String / RemoteColorValue / RemoteVisibility / some RemoteStateValue>` | `FloatConstant`, `IntegerConstant`, `TextData`, `ColorConstant`, `NamedVariable` |
+| Local state | `@RemoteState private var isOn = false` (`RemoteBool`, `RemoteInt`, `RemoteFloat`, `RemoteString`) in a struct view, `$isOn` and `@RemoteBinding` | one unnamed `IntegerConstant`, `FloatConstant` or `TextData` per insertion of the view |
 | Conditions | `RemoteBool` and `RemoteInt`: `== != < <= > >=`, `&&`, `\|\|`, `!`, `+ - * / %` over variables; `RemoteInt(.hour)` and the other player values; `RemoteInt(truncating:)` a float; `< <= > >=` on `RemoteFloat` | `IntegerExpression`, a float read through its integer view |
 | Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | one `FloatExpression` per expression, in reverse-Polish order |
 | Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt`; `isOn.select(ifTrue: "On", ifFalse: "Off")` | `TextFromFloat` (an integer through its float view), `TextMerge`; `IdListData` + `TextLookup`, which follows the condition and the selected text (AndroidX's `select` writes `TextLookupInt`, which follows only the condition) |
-| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` and `.toggle(_:)` on a variable or a `RemoteBinding`, `.increment(_:by:in:)` on a variable | `HostAction`, `HostNamedAction`, value-change actions |
+| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` and `.toggle(_:)` on a variable or a `RemoteBinding` (`$isOn`), `.increment(_:by:in:)` on a variable | `HostAction`, `HostNamedAction`, value-change actions |
 
 ## Decisions
 
@@ -154,6 +155,21 @@ name.
   | Clipped (before) | Drawn behind (now) |
   | --- | --- |
   | ![](../../renders/swift-creation/background-before-cmp-jvm.png) | ![](../../renders/swift-creation/background-cmp-jvm.png) |
+- **Local state belongs to the place a view is inserted.** As SwiftUI installs `@State`, the writer
+  gives each `@RemoteState` stored in a struct view a new unnamed slot each time it writes that
+  view's `body`, so two insertions of one view value are independent, and a `$isOn` passed to a
+  child writes the owner's slot. The value is what the player resolves (a `RemoteBool`, not a
+  `Bool`): read it in `RemoteIf`, `visible(if:)` or an expression. Having no `NamedVariable`, a
+  slot is invisible to the host; share a value with the host through `RemoteVariable`. As SwiftUI
+  does, the writer finds state from the type's field metadata, not from `Mirror`: each stored
+  property is its own state, found by its offset, and a custom mirror changes nothing. State it
+  does not install throws `RemoteEncodingError.stateOutsideView` with the declaration's
+  `file:line` when read: as in SwiftUI, a read outside `body` or in another document, a class,
+  an optional, tuple or enum field and a plain struct field holding state; and for now, though
+  SwiftUI installs them, an enum view's payload, a `RemoteViewModifier`, a `RemoteButtonStyle`
+  and a module built with `-disable-reflection-metadata`. Known limitation: SwiftUI resets a
+  removed branch's state, but a slot under a `RemoteSwitch` state keeps its value when the player
+  leaves that state and comes back.
 - **Computed text in a tap.** A text setter can copy a text variable that an earlier action of
   the same tap wrote. AndroidX resolves text expressions between frames, so the writer refuses a
   computed text setter that depends on a value written earlier in the same tap, including in
@@ -242,9 +258,10 @@ name.
 
 - **Constants fold.** Arithmetic on two constants is evaluated in Swift and costs the document
   nothing; adjacent constant text in an interpolation becomes one string.
-- **One wire layer.** RcCreation depends only on `RcWireOperations`, the generated bindings, and
-  writes `WireDocument`. The native player core still has its own decoder; moving it onto the
-  bindings is its own change.
+- **One wire layer.** RcCreation writes `WireDocument` through `RcWireOperations`, the generated
+  bindings; its only other dependency, `RcSwiftRuntime`, strips a type descriptor's pointer
+  authentication on arm64e for the state lookup. The native player core still has its own
+  decoder; moving it onto the bindings is its own change.
 
 ## Verification
 

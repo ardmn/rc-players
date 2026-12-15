@@ -24,6 +24,10 @@ package final class RemoteWriter {
   /// Each scroll position's ids, and the positions a scroll view has been written with.
   private var scrollPositions: [RemoteScrollPosition: ScrollIDs] = [:]
   private var scrolledPositions: Set<RemoteScrollPosition> = []
+  /// This writer's identity in the ``RemoteState`` slots it declares, which other writers refuse.
+  let stateOwner = RemoteStateOwner()
+  /// The ``RemoteState`` fields of each view type written so far.
+  let stateFieldCache = RemoteStateFieldCache()
   /// Each variable's declared id, by name, and the type and value it was declared with.
   private var variables: [String: (id: Int32, declaration: VariableDeclaration)] = [:]
 
@@ -80,6 +84,15 @@ package final class RemoteWriter {
   }
 
   private func declare(_ operation: WireOperation) { declarations.append(operation) }
+
+  /// The id of a new unnamed ``RemoteState`` slot, declared as `declaration` makes it for that id.
+  func declareStateSlot(
+    _ declaration: (Int32) throws(RemoteEncodingError) -> WireOperation
+  ) throws(RemoteEncodingError) -> Int32 {
+    let slotID = newDataID()
+    declare(try declaration(slotID))
+    return slotID
+  }
 
   private func emit(_ operation: WireOperation) { body.append(operation) }
 
@@ -172,6 +185,7 @@ package final class RemoteWriter {
     switch node {
     case .declared(let declared), .system(let declared):
       return declared
+    case .state(let read): return try stateSlotID(read)
     case .canvasSize, .canvasPixels:
       throw RemoteEncodingError.canvasSizeOutsideCanvas
     case .scroll(let position, let value):
@@ -214,7 +228,7 @@ package final class RemoteWriter {
   {
     switch node {
     case .constant(let literal): words.append(try Self.finite(literal))
-    case .variable, .declared, .system, .canvasSize, .canvasPixels, .scroll, .integerView:
+    case .variable, .declared, .system, .canvasSize, .canvasPixels, .scroll, .integerView, .state:
       words.append(Self.reference(try floatID(node)))
     case .unary(let operation, let operand):
       try appendRPN(operand, to: &words)
@@ -239,7 +253,7 @@ package final class RemoteWriter {
     case .canvasPixels(let axis): return .declared(try axisID(axis))
     case .canvasSize(let axis):
       return .binary(.divide, .declared(try axisID(axis)), .constant(displayScale))
-    case .constant, .variable, .system, .declared, .scroll: return node
+    case .constant, .variable, .system, .declared, .scroll, .state: return node
     case .integerView(let integer): return .integerView(try resolvingCanvasSize(integer))
     case .unary(let operation, let operand):
       return .unary(operation, try resolvingCanvasSize(operand))
@@ -252,7 +266,7 @@ package final class RemoteWriter {
     -> RemoteInt.Node
   {
     switch node {
-    case .constant, .variable: return node
+    case .constant, .variable, .state: return node
     case .floatView(let float): return .floatView(try resolvingCanvasSize(float))
     case .unary(let operation, let operand):
       return .unary(operation, try resolvingCanvasSize(operand))
@@ -273,6 +287,7 @@ package final class RemoteWriter {
     switch value.node {
     case .constant(let literal):
       return textID(literal)
+    case .state(let read): return try stateSlotID(read)
     case .variable(let name, let defaultValue):
       // A variable's text needs a definition of its own: a constant shared with another view
       // would change both when the host writes the name.
@@ -350,6 +365,7 @@ package final class RemoteWriter {
       id = try variableID(name, declared, type: NamedVariable.int) { id in
         declare(.integerConstant(IntegerConstant(id: id, value: value)))
       }
+    case .state(let read): return try stateSlotID(read)
     case .floatView(let float):
       // An integer reader reads a float's id through its integer view.
       id = try floatID(float)
@@ -400,7 +416,7 @@ package final class RemoteWriter {
   ) throws(RemoteEncodingError) {
     switch node {
     case .constant(let value): words.append((try Self.int32(value), false))
-    case .variable, .floatView: words.append((try intID(node), true))
+    case .variable, .floatView, .state: words.append((try intID(node), true))
     case .unary(let operation, let operand):
       try appendIntegerRPN(operand, to: &words)
       words.append((operation.code, true))
@@ -517,8 +533,11 @@ package final class RemoteWriter {
     }
   }
 
+  /// Writes the `body` of a copy of `view` that holds this insertion's ``RemoteState`` slots.
   private func writeBody(of view: some RemoteView) throws(RemoteEncodingError) {
-    try write(view.body)
+    var inserted = view
+    try installStates(in: &inserted)
+    try write(inserted.body)
   }
 
   /// Runs `body` with `modifier` applied to the next built-in view it writes.
