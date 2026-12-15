@@ -599,6 +599,60 @@
       #expect(labelsBefore == 1 && labelsInside == 2, "labels: \(labelsBefore), \(labelsInside)")
       #expect(try Self.componentView(Self.textComponentID, in: shown.view) === component)
     }
+
+    static let imageComponentID = 30
+    static let bitmapID = 31
+    /// The bitmap's width and height, in pixels.
+    static let bitmapSide = 2
+
+    /// A `bitmapSide`-square opaque red PNG.
+    static func redPNG() throws -> Data {
+      let size = CGSize(width: bitmapSide, height: bitmapSide)
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+        UIColor.red.setFill()
+        context.fill(CGRect(origin: .zero, size: size))
+      }
+      return try #require(image.pngData())
+    }
+
+    /// An image component (``imageComponentID``) showing ``bitmapID``, which also draws the bitmap
+    /// a second time inside the impulse window.
+    static func imageDrawingASecondBitmapInTheImpulse() throws -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      wire.header(width: documentSide, height: documentSide)
+      wire.inlinePNG(id: bitmapID, try redPNG(), width: bitmapSide, height: bitmapSide)
+      wire.beginRoot()
+      wire.u8(Op.layoutImage).int(imageComponentID).int(NativeTestWire.noAnimationID)
+        .int(bitmapID).int(NativeSwiftImageScaleType.fillBounds).float(1)
+      let wholeBitmap: [Float] = [0, 0, Float(bitmapSide), Float(bitmapSide)]
+      impulse(into: wire) { wire in
+        wire.drawBitmapScaled(
+          imageID: bitmapID, source: wholeBitmap, destination: impulseRect,
+          scaleType: NativeSwiftImageScaleType.fillBounds, scaleFactor: 1)
+      }
+      // Closes the image component and the root.
+      wire.end(2)
+      return wire.data
+    }
+
+    @Test func anImageComponentShowsAnImageViewPerBitmapItDrawsThisFrame() async throws {
+      let shown = try await Self.engineAndView(
+        showing: try Self.imageDrawingASecondBitmapInTheImpulse(), frameAt: Self.beforeTheImpulse)
+      let component = try Self.componentView(Self.imageComponentID, in: shown.view)
+      let imageViewsBefore = component.subviews.filter { $0 is NativeImageView }.count
+
+      let accepted = try await shown.update(toFrameAt: Self.insideTheImpulse)
+      let imageViewsInside = component.subviews.filter { $0 is NativeImageView }.count
+
+      #expect(accepted, "a frame that adds a drawn bitmap was refused")
+      #expect(
+        imageViewsBefore == 1 && imageViewsInside == 2,
+        "image views: \(imageViewsBefore), \(imageViewsInside)")
+      #expect(try Self.componentView(Self.imageComponentID, in: shown.view) === component)
+    }
   }
 
 #endif
