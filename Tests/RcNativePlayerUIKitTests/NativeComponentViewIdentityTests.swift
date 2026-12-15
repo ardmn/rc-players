@@ -249,9 +249,8 @@
     @Test func activatingTheTappableComponentAfterADrawingChangeReportsATap() async throws {
       let shown = try await Self.engineAndView(frameAt: Self.beforeTheImpulse)
       _ = try await shown.update(toFrameAt: Self.insideTheImpulse)
-      let box = try Self.componentView(Self.tappableBoxID, in: shown.view)
 
-      let activated = Self.activate(box)
+      let activated = Self.activateElement(of: Self.tappableBoxID, in: shown.view)
 
       #expect(activated, "the tappable box offers no accessibility activation")
       #expect(
@@ -259,12 +258,12 @@
         "reported gestures: \(shown.gestures.reports)")
     }
 
-    /// Activates `view` as VoiceOver would: the view itself, or else the first of its accessibility
-    /// elements that accepts.
-    private static func activate(_ view: UIView) -> Bool {
-      if view.accessibilityActivate() { return true }
-      let elements = (view.accessibilityElements ?? []).compactMap { $0 as? NSObject }
-      return elements.contains { $0.accessibilityActivate() }
+    /// Activates the VoiceOver element of component `componentID` that the document view lists,
+    /// as a VoiceOver double tap does.
+    private static func activateElement(of componentID: Int, in view: NativeDocumentView) -> Bool {
+      let element = (view.accessibilityElements ?? []).compactMap { $0 as? UIAccessibilityElement }
+        .first { $0.accessibilityIdentifier?.hasSuffix("-\(componentID)") == true }
+      return element?.accessibilityActivate() ?? false
     }
 
     // MARK: - Rejection of another tree
@@ -652,6 +651,42 @@
         imageViewsBefore == 1 && imageViewsInside == 2,
         "image views: \(imageViewsBefore), \(imageViewsInside)")
       #expect(try Self.componentView(Self.imageComponentID, in: shown.view) === component)
+    }
+
+    static let outerBoxID = 40
+    static let innerBoxID = 41
+
+    /// A box whose content holds an inner box and also draws a rectangle inside the impulse
+    /// window, behind the inner box.
+    static func boxDrawingBehindItsChildInTheImpulse() -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      wire.header(width: documentSide, height: documentSide)
+      wire.beginRoot()
+      wire.u8(Op.layoutBox).int(outerBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)
+      wire.u8(Op.layoutContent).int(outerBoxID + contentIDOffset)
+      impulse(into: wire) { wire in
+        wire.u8(Op.drawRect)
+        for edge in impulseRect { wire.float(edge) }
+      }
+      wire.box(id: innerBoxID, size: boxSide, content: innerBoxID + contentIDOffset)
+      // Closes the content, the outer box and the root.
+      wire.end(3)
+      return wire.data
+    }
+
+    @Test func aCanvasAddedToAComponentWithChildrenIsShownBehindThem() async throws {
+      let shown = try await Self.engineAndView(
+        showing: Self.boxDrawingBehindItsChildInTheImpulse(), frameAt: Self.beforeTheImpulse)
+      let inner = try Self.componentView(Self.innerBoxID, in: shown.view)
+      let parent = try #require(inner.superview)
+
+      _ = try await shown.update(toFrameAt: Self.insideTheImpulse)
+      let canvasIndex = parent.subviews.firstIndex { $0 is NativeCanvasView }
+      let childIndex = parent.subviews.firstIndex { $0 === inner }
+
+      let canvas = try #require(canvasIndex, "the drawing is not shown")
+      #expect(canvas < (childIndex ?? Int.max), "the canvas is drawn over the child")
     }
   }
 
