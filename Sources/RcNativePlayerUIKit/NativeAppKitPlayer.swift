@@ -2057,6 +2057,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     // A pass is laid out by the layout that runs it.
     guard !isRefiningBoundGeometry else { return }
 
+    refinement.paintBegan()
     needsLayout = true
     frameDriver.update()
   }
@@ -2070,6 +2071,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   /// passes.
   fileprivate func paintForCapture() {
     for _ in 0..<Self.paintsPerCapture {
+      refinement.paintBegan()
       needsLayout = true
       layoutSubtreeIfNeeded()
     }
@@ -2178,9 +2180,14 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   /// extents, after AppKit has assigned real frames: the UIKit host's two-pass layout, without a
   /// second session, at most `passesPerPaint` times, each pass laid out before the next measures.
   private func refineBoundGeometry() {
-    guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return }
-
     let size = NativeSwiftMeasuredSize(width: Float(bounds.width), height: Float(bounds.height))
+    // AppKit lays a window's views out again on its own; while refreshes can come, a pass a
+    // layout leaves owed waits for the next one.
+    let waitsForPaint = refinement.waitsForPaint(at: size) && window?.isVisible == true
+    guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty, !waitsForPaint else {
+      return
+    }
+
     for _ in 0..<Self.passesPerPaint {
       var measured: [Int: NativeSwiftMeasuredSize] = [:]
       component.collectMeasuredSizes(of: snapshot.boundComponents, into: &measured)
@@ -2205,7 +2212,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
         timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
         measuredComponents: measured)
       let report = try validateFrame(refined, events: [])
-      refinement.passInstalled(measured: measured)
+      refinement.passInstalled(measured: measured, at: size)
       install(refined, report: report)
       return true
     } catch {
@@ -2317,6 +2324,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     }
     guard isShown else { return }
 
+    refinement.paintBegan()
     needsLayout = true
     layoutSubtreeIfNeeded()
   }

@@ -205,7 +205,7 @@
 
       let frame = try NativeAppKitWindowController.renderFrame(
         data: BoundGeometryDocument.data(geometry), timeSeconds: Self.captureTime,
-        viewport: Self.resizedViewport, steps: steps)
+        viewport: Self.resizedViewport, executionLimits: .init(), steps: steps)
 
       let box = try #require(frame.tree.first { $0["id"] as? Int == BoundGeometryDocument.boxID })
       let width = try #require(box["width"] as? Double)
@@ -235,7 +235,8 @@
     }
 
     /// The box's width in a capture of `geometry`.
-    private static func capturedBoxWidth(_ geometry: BoundGeometryDocument.Geometry) throws -> Double
+    private static func capturedBoxWidth(_ geometry: BoundGeometryDocument.Geometry) throws
+      -> Double
     {
       let frame = try NativeAppKitWindowController.renderFrame(
         data: BoundGeometryDocument.data(geometry), executionLimits: .init())
@@ -281,7 +282,8 @@
 
       #expect(host.errors.count == 1)
       let widthAfterTheRefusal = try #require(widths.last)
-      #expect(widths.suffix(RefinementHost.refreshesWatched).allSatisfy { $0 == widthAfterTheRefusal })
+      #expect(
+        widths.suffix(RefinementHost.refreshesWatched).allSatisfy { $0 == widthAfterTheRefusal })
       #expect(host.frames.isRunning)
     }
 
@@ -294,7 +296,7 @@
       host.frameDriver.stop()
       host.player.needsLayout = true
       host.player.layoutSubtreeIfNeeded()
-      host.resizePlayer(width: BoundGeometryDocument.resizedPlayerWidth)
+      host.resizePlayer(width: Self.resizedPlayerWidth)
 
       #expect(!host.frames.isRunning)
     }
@@ -463,6 +465,9 @@
       #expect(!timer.isValid)
     }
 
+    /// A player width other than the document's.
+    private static let resizedPlayerWidth: CGFloat = 260
+
     /// A layout at a new size refines at once, with a paint's passes, instead of waiting for the
     /// next display refresh; then two passes per refresh again.
     @Test func aResizeRefinesInItsOwnLayout() throws {
@@ -477,7 +482,8 @@
 
       let stepPerPaint = CGFloat(Self.androidXEvaluationsPerPaint) * step
       #expect(widthAfterTheResize == widthBeforeTheResize + stepPerPaint)
-      #expect(laterWidths == (1...refreshes).map { widthAfterTheResize + CGFloat($0) * stepPerPaint })
+      #expect(
+        laterWidths == (1...refreshes).map { widthAfterTheResize + CGFloat($0) * stepPerPaint })
       #expect(host.errors.isEmpty)
     }
   }

@@ -28,7 +28,7 @@ import Testing
   /// is final.
   @Test func aFrameWhoseLayoutMeasuresWhatWasAppliedNeedsNoPass() {
     var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100))
+    refinement.passInstalled(measured: box(width: 100), at: hostSize)
 
     let needsAnother = refinement.needsPass(measured: box(width: 100), at: hostSize)
 
@@ -39,7 +39,7 @@ import Testing
   /// what the pass applied settles it.
   @Test func aPassIsOwedUntilALayoutMeasuresWhatItApplied() {
     var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100))
+    refinement.passInstalled(measured: box(width: 100), at: hostSize)
     let owedAfterThePass = refinement.passIsOwed
 
     _ = refinement.needsPass(measured: box(width: 100), at: hostSize)
@@ -48,10 +48,37 @@ import Testing
     #expect(!refinement.passIsOwed)
   }
 
+  /// A pass owed at one host size waits for a paint at that size; a paint, or a layout at another
+  /// size, checks it.
+  @Test func anOwedPassWaitsForAPaintOnlyAtItsSize() {
+    var refinement = NativeSwiftGeometryRefinement()
+    refinement.passInstalled(measured: box(width: 100), at: hostSize)
+
+    let waitsAtItsSize = refinement.waitsForPaint(at: hostSize)
+    let waitsAtAnotherSize = refinement.waitsForPaint(at: otherHostSize)
+    refinement.paintBegan()
+    let waitsAfterAPaintBegan = refinement.waitsForPaint(at: hostSize)
+
+    #expect(waitsAtItsSize)
+    #expect(!waitsAtAnotherSize)
+    #expect(!waitsAfterAPaintBegan)
+  }
+
+  /// A paint does not lift a refusal: later frames do not retry the refused pass.
+  @Test func aPaintKeepsARefusal() {
+    var refinement = NativeSwiftGeometryRefinement()
+    refinement.passRefused(measured: box(width: 300), at: hostSize)
+
+    refinement.paintBegan()
+    let retried = refinement.needsPass(measured: box(width: 300), at: hostSize)
+
+    #expect(!retried)
+  }
+
   /// A refused pass is not owed: no display refresh comes for it.
   @Test func aRefusedPassIsNotOwed() {
     var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100))
+    refinement.passInstalled(measured: box(width: 100), at: hostSize)
 
     refinement.passRefused(measured: box(width: 300), at: hostSize)
 
@@ -83,7 +110,7 @@ import Testing
     for pass in 0..<passes {
       let measured = box(width: geometry.width(atPass: pass))
       guard refinement.needsPass(measured: measured, at: hostSize) else { break }
-      refinement.passInstalled(measured: measured)
+      refinement.passInstalled(measured: measured, at: hostSize)
       refinedPasses += 1
     }
 
@@ -95,7 +122,7 @@ import Testing
   /// refused again.
   @Test func aRefusedPassIsNotTriedAgainForTheSameMeasurementsAndSize() {
     var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100))
+    refinement.passInstalled(measured: box(width: 100), at: hostSize)
     refinement.passRefused(measured: box(width: 300), at: hostSize)
 
     let retried = refinement.needsPass(measured: box(width: 300), at: hostSize)
