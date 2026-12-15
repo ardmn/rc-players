@@ -351,6 +351,29 @@ extension Writer {
     u8(NativeSwiftWireOpcode.floatList).int(listID).int(entries.count)
     for entry in entries { int(entry.wireWord) }
   }
+
+  /// `PAINT_VALUES` of `paintWords`: each command word followed by its arguments.
+  func paintValues(_ paintWords: [Int]) {
+    u8(NativeSwiftWireOpcode.paintValues).int(paintWords.count)
+    for paintWord in paintWords { int(paintWord) }
+  }
+
+  /// An inline RAW8888 bitmap `bitmapID`, `side` x `side`, every pixel opaque black.
+  func opaqueBitmap(_ bitmapID: Int, side: Int) {
+    let halfWordBits = 16
+    let opaqueBlackPixel: [UInt8] = [0, 0, 0, 0xff]
+    let pixels = Array(repeating: opaqueBlackPixel, count: side * side).flatMap { $0 }
+    u8(NativeSwiftWireOpcode.dataBitmap).int(bitmapID)
+      .int(NativeSwiftBitmapType.raw8888 << halfWordBits | side).int(side)
+      .int(pixels.count).raw(Data(pixels))
+  }
+
+  /// `ImageAttribute`: the width of the bitmap at `bitmapID`, with no arguments.
+  func imageWidth(_ outputID: Int, of bitmapID: Int) {
+    let noArguments = 0
+    u8(NativeSwiftWireOpcode.attributeImage).int(outputID).int(bitmapID)
+      .u16(NativeSwiftImageAttributeType.width).u16(noArguments)
+  }
 }
 
 extension NativeSwiftDocumentSnapshot {

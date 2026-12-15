@@ -200,7 +200,7 @@ extension Writer {
   }
 
   /// A `MatrixExpression` translating by (`x`, `y`).
-  fileprivate func matrixTranslate(_ matrixID: Int, x: FloatWord, y: FloatWord) {
+  func matrixTranslate(_ matrixID: Int, x: FloatWord, y: FloatWord) {
     let matrixType = 0
     let words = [
       x.wireWord, y.wireWord, Writer.matrixOperator(NativeSwiftMatrixOperator.translate2),
@@ -211,7 +211,7 @@ extension Writer {
 
   /// `MatrixVectorMath` multiply: type, matrix, the outputs, then the inputs, each counted
   /// (AndroidX `MatrixVectorMath.java:156-173`).
-  fileprivate func multiply(_ matrixID: Int, by input: [Float], into outputIDs: [Int]) {
+  func multiply(_ matrixID: Int, by input: [Float], into outputIDs: [Int]) {
     u8(NativeSwiftWireOpcode.matrixVectorMath).u16(NativeSwiftMatrixVectorMathType.multiply)
       .int(matrixID).int(outputIDs.count)
     for outputID in outputIDs { int(outputID) }

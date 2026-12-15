@@ -153,7 +153,7 @@ extension Writer {
   }
 
   /// `FloatFunctionDefine` of one argument: `functionID`, `argumentID`, then `body`.
-  fileprivate func floatFunction(_ functionID: Int, argumentID: Int, _ body: (Writer) -> Void) {
+  func floatFunction(_ functionID: Int, argumentID: Int, _ body: (Writer) -> Void) {
     let argumentCount = 1
     container(body) {
       $0.u8(NativeSwiftWireOpcode.functionDefine).int(functionID).int(argumentCount)
@@ -162,7 +162,7 @@ extension Writer {
   }
 
   /// `FloatFunctionCall` of `functionID` with one argument.
-  fileprivate func callFloatFunction(_ functionID: Int, _ argument: Float) {
+  func callFloatFunction(_ functionID: Int, _ argument: Float) {
     let argumentCount = 1
     u8(NativeSwiftWireOpcode.functionCall).int(functionID).int(argumentCount).float(argument)
   }
