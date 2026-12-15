@@ -15,6 +15,8 @@ enum NativeSwiftDocumentDecoder {
   static let maximumFloatListValues = 2_000
   private static let maximumNodes = 20_000
   private static let maximumNestingDepth = 256
+  /// The component id of a root the decoder makes itself (implicit canvas, rootless or empty root).
+  private static let decoderMadeRootID = 0
   /// AndroidX's own bound on one loop's passes.
   private static let maximumLoopPasses = 10_000
   /// Why a loop of more than `maximumLoopPasses` passes is refused.
@@ -309,7 +311,7 @@ enum NativeSwiftDocumentDecoder {
       } else if toleratingRootlessData {
         // Conformance-only data/LOOM documents may hold top-level layouts without a
         // RootLayoutComponent, even one. Keep their tree under a synthetic root for the probes.
-        let parent = syntheticRoot ?? adoptingRoot()
+        let parent = syntheticRoot ?? installSyntheticRoot()
         node.parent = parent
         parent.children.append(node)
       } else {
@@ -319,9 +321,10 @@ enum NativeSwiftDocumentDecoder {
       stack.append(node)
     }
 
-    /// Makes the synthetic root, holding the RootLayout read so far if there is one.
-    func adoptingRoot() -> ParsedNode {
-      let adopter = ParsedNode(kind: .root, componentID: 0)
+    /// Installs the synthetic root as `root`, moving the RootLayout read so far under it if there
+    /// is one, and returns it.
+    func installSyntheticRoot() -> ParsedNode {
+      let adopter = ParsedNode(kind: .root, componentID: decoderMadeRootID)
       adopter.componentKind = NativeSwiftComponentKind.root
       if let existingRoot = root {
         existingRoot.parent = adopter
@@ -473,7 +476,7 @@ enum NativeSwiftDocumentDecoder {
         guard root == nil, nodes.count < maximumNodes else {
           throw input.malformed("Drawing operation has no active canvas")
         }
-        let canvas = ParsedNode(kind: .root, componentID: 0)
+        let canvas = ParsedNode(kind: .root, componentID: decoderMadeRootID)
         canvas.componentKind = "Canvas"
         root = canvas
         nodes[canvas.componentID] = canvas
@@ -3096,7 +3099,8 @@ enum NativeSwiftDocumentDecoder {
     if let root {
       decodedRoot = root
     } else if toleratingRootlessData {
-      decodedRoot = ParsedNode(kind: NativeSwiftNodeSnapshot.Kind.root, componentID: 0)
+      decodedRoot = ParsedNode(
+        kind: NativeSwiftNodeSnapshot.Kind.root, componentID: decoderMadeRootID)
     } else {
       decodedRoot = nil
     }
