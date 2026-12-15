@@ -97,9 +97,9 @@ import Testing
   /// (`ComponentModifiers.java:270` at eea249910d72), so a write in one stales text in the next.
   @Test(arguments: StaleTextSetterCase.all)
   func computedTextCannotReadAWriteFromAnEarlierTapModifier(_ stale: StaleTextSetterCase) {
-    let document = Self.twoTapDocument(
-      showing: RemoteString(Tapped.status), firstTap: stale.write,
-      secondTap: .set(Tapped.status, to: stale.text))
+    let document = Self.textSetterDocument { square in
+      square.onTapGesture(stale.write).onTapGesture(.set(Tapped.status, to: stale.text))
+    }
 
     #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
   }
@@ -107,9 +107,9 @@ import Testing
   /// The text runs before the write, so it reads the value the tap started with.
   @Test(arguments: StaleTextSetterCase.all)
   func computedTextCanReadAWriteFromALaterTapModifier(_ stale: StaleTextSetterCase) throws {
-    let document = Self.twoTapDocument(
-      showing: RemoteString(Tapped.status), firstTap: .set(Tapped.status, to: stale.text),
-      secondTap: stale.write)
+    let document = Self.textSetterDocument { square in
+      square.onTapGesture(.set(Tapped.status, to: stale.text)).onTapGesture(stale.write)
+    }
 
     _ = try document.encode()
   }
@@ -334,23 +334,19 @@ import Testing
   private static func textSetterDocument(showing shown: RemoteString, actions: [RemoteAction])
     -> RemoteDocument
   {
-    RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
-      RemoteVStack {
-        RemoteText(shown)
-        RemoteColor.blue.frame(width: setterWidth, height: setterHeight).onTapGesture(actions)
-      }
-    }
+    textSetterDocument(showing: shown) { square in square.onTapGesture(actions) }
   }
 
-  /// A ``textSetterDocument(showing:actions:)`` whose square has two tap modifiers.
-  private static func twoTapDocument(
-    showing shown: RemoteString, firstTap: RemoteAction, secondTap: RemoteAction
+  /// A text showing `shown` above a square given its tap modifiers by `tapping`.
+  private static func textSetterDocument(
+    showing shown: RemoteString = RemoteString(Tapped.status),
+    tapping: (RemoteModifiedContent<RemoteColor>) -> some RemoteView
   ) -> RemoteDocument {
-    RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
+    let square = tapping(RemoteColor.blue.frame(width: setterWidth, height: setterHeight))
+    return RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
       RemoteVStack {
         RemoteText(shown)
-        RemoteColor.blue.frame(width: setterWidth, height: setterHeight)
-          .onTapGesture(firstTap).onTapGesture(secondTap)
+        square
       }
     }
   }
