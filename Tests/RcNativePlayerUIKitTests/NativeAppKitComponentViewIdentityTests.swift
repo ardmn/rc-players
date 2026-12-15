@@ -30,6 +30,9 @@
     /// The text component's font size and weight, as the wire's TextLayout writes them.
     static let textSize: Float = 16
     static let textWeight: Float = 400
+    /// The TextLayout family id that selects the default font.
+    static let defaultFontFamily = -1
+    static let oneLine = 1
 
     /// The impulse's window, in seconds of document time: it opens at `impulseStart` and lasts
     /// `impulseDuration`.
@@ -432,9 +435,9 @@
       try #require(
         !(try Self.componentView(Self.buttonChildID, in: view)).isHidden,
         "the tap did not show the button child")
-      #expect(
-        Self.element(of: Self.mergingBoxID, in: view)?.accessibilityIdentifier()
-          == "rc-native-button-\(Self.mergingBoxID)")
+      let mergingAfter = Self.element(of: Self.mergingBoxID, in: view)
+      #expect(mergingAfter?.accessibilityIdentifier() == "rc-native-button-\(Self.mergingBoxID)")
+      #expect(mergingAfter === merging, "VoiceOver's element for the merging node was replaced")
       #expect(try Self.componentViews(in: view) == viewsBefore)
     }
 
@@ -629,7 +632,10 @@
       wire.beginRoot()
       wire.u8(NativeSwiftWireOpcode.layoutText).int(textComponentID)
         .int(NativeTestWire.noAnimationID).int(labelTextID).int(NativeTestDocuments.opaqueBlack)
-      wire.float(textSize).int(0).float(textWeight).int(-1).int(1).int(1).int(1)
+      // Style, weight, family (the default), alignment, overflow, maximum lines.
+      wire.float(textSize).int(NativeSwiftFontStyle.normal).float(textWeight).int(defaultFontFamily)
+        .int(NativeSwiftTextAlignment.left.rawValue).int(NativeSwiftTextOverflow.clip)
+        .int(oneLine)
       impulse(into: wire, drawing: drawImpulseRect)
       // Closes the text component and the root.
       wire.end(2)
