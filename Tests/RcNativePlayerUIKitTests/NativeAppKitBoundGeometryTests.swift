@@ -183,8 +183,8 @@
       refusedPlayerWidth + 2 * liveResizeStep,
     ]
 
-    /// A live resize tries the pass again at every size, but the document reports a refused pass
-    /// once, not once per resize step.
+    /// Each refused step of a live resize keeps the last good frame and an accepted step refines,
+    /// but the document reports a refused pass once, not once per step.
     @Test func aRefusalAtEveryStepOfALiveResizeIsReportedOnce() throws {
       let geometry = BoundGeometryDocument.Geometry.twiceThePlayerWidth
       let host = try LaidOutPlayer(
