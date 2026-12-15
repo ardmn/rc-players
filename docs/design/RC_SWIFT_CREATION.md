@@ -154,10 +154,11 @@ name.
   | Clipped (before) | Drawn behind (now) |
   | --- | --- |
   | ![](../../renders/swift-creation/background-before-cmp-jvm.png) | ![](../../renders/swift-creation/background-cmp-jvm.png) |
-- **Computed text in a tap.** A text setter can copy a text variable that an earlier action in
-  the same list wrote. AndroidX resolves text expressions between frames, so the writer refuses a
-  computed text setter that depends on a value written earlier in that action list. Update the
-  value in a separate tap, or pass the expression directly to `RemoteText` to display it.
+- **Computed text in a tap.** A text setter can copy a text variable that an earlier action of
+  the same tap wrote. AndroidX resolves text expressions between frames, so the writer refuses a
+  computed text setter that depends on a value written earlier in the same tap, including in
+  another tap modifier of the same view: AndroidX runs them all, innermost first. Update the value
+  in a separate tap, or pass the expression directly to `RemoteText` to display it.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `RemoteBinding`s only, so an
   expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only
