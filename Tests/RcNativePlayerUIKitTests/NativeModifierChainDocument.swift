@@ -72,7 +72,8 @@ extension NativeTestWire {
   /// `BackgroundModifierOperation` and `BorderModifierOperation`: flags, color id and two
   /// reserved words, all 0 for a literal color.
   private static let literalColorHeader = [0, 0, 0, 0]
-  /// AndroidX `ShapeType.ROUNDED_RECTANGLE`, which the native core does not name yet:
+  /// AndroidX `ShapeType.ROUNDED_RECTANGLE` (`BorderModifierOperation.roundedRectangle` in
+  /// RcWireOperations, which this test target does not import):
   /// https://cs.android.com/androidx/platform/frameworks/support/+/eea249910d72:compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/modifiers/ShapeType.java;l=28
   private static let roundedRectangleShape = 2
 

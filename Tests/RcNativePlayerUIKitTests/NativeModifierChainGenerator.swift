@@ -136,7 +136,7 @@ indirect enum ChainNode {
 }
 
 /// A generated document: its wire bytes, its size and its component tree.
-struct ChainDocument {
+struct ChainDocument: CustomStringConvertible {
   let width: Int
   let height: Int
   let root: ChainNode
@@ -175,6 +175,7 @@ struct ChainDocument {
       idLedger.written.append(ChainNode.textID)
       wire.u8(NativeSwiftWireOpcode.dataText).int(ChainNode.textID).utf8(ChainNode.shownString)
     }
+    idLedger.written.append(NativeTestWire.rootComponentID)
     wire.beginRoot()
     Self.write(root, to: wire, horizontal: horizontal, vertical: vertical, idLedger: &idLedger)
     wire.end()

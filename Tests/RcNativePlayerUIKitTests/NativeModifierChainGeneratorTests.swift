@@ -17,9 +17,6 @@ import Testing
     for cell in ChainCell.all {
       let document = cell.document
       try document.wireBytes.write(to: directory.appendingPathComponent("\(cell.name).rc"))
-      try "\(document.width)×\(document.height)\n\(document.description)\n".write(
-        to: directory.appendingPathComponent("\(cell.name).txt"), atomically: true,
-        encoding: .utf8)
       if let rowCount = cell.goldenRowCount {
         try "\(cell.goldenRowOffset) \(rowCount)\n".write(
           to: directory.appendingPathComponent("\(cell.name).rows"), atomically: true,

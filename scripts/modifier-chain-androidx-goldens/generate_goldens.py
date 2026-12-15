@@ -57,9 +57,8 @@ def run(command, **kwargs):
 def export_player(androidx, target):
     """Writes the three player modules' sources at ANDROIDX_REVISION under `target`."""
     target.mkdir()
-    archive = subprocess.run(
-        ["git", "-C", str(androidx), "archive", ANDROIDX_REVISION, *PLAYER_MODULES],
-        check=True, capture_output=True).stdout
+    archive = run(["git", "-C", str(androidx), "archive", ANDROIDX_REVISION, *PLAYER_MODULES],
+                  capture_output=True).stdout
     run(["tar", "-x", "-C", str(target)], input=archive)
 
 

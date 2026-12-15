@@ -519,14 +519,14 @@ public final class NativeTestWire {
   /// writes -1). Its modifiers and container end follow.
   public func textLayout(id: Int, reading textID: Int, color: Int, animationID: Int = 0) {
     u8(NativeSwiftWireOpcode.layoutText).int(id).int(animationID).int(textID).int(color)
-    float(Self.textSize).int(NativeSwiftFontStyle.normal).float(Self.regularWeight)
-      .int(Self.defaultFamilyID).int(NativeSwiftTextAlignment.left.rawValue)
-      .int(NativeSwiftTextOverflow.clip).int(Self.oneLine)
+    float(Self.textSize).int(NativeSwiftFontStyle.normal)
+      .float(NativeSwiftTextSnapshot.normalWeight).int(Self.defaultFamilyID)
+      .int(NativeSwiftTextAlignment.left.rawValue).int(NativeSwiftTextOverflow.clip)
+      .int(Self.oneLine)
   }
 
-  /// `textLayout`'s size, weight, family (none: the default) and line count.
+  /// `textLayout`'s size, family (none: the default) and line count.
   private static let textSize: Float = 16
-  private static let regularWeight: Float = 400
   private static let defaultFamilyID = -1
   private static let oneLine = 1
 

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import ImageIO
 import Testing
 
 @testable import RcNativePlayerCore
@@ -282,8 +283,8 @@ struct ChainGoldenManifest: Decodable {
       ChainGoldenManifest.self, from: NativeTestFixtures.data("\(directory)/manifest.json"))
   }
 
-  /// `cell`'s entry, refused when the cell has no golden or its golden was painted from another
-  /// document.
+  /// `cell`'s entry, refused when the cell has no golden, or its golden was painted from another
+  /// document or holds other rows than the cell names.
   func entry(for cell: ChainCell) throws -> Entry {
     let entry = try #require(
       documents[cell.name], "no golden for \(cell.name): regenerate the goldens")
@@ -294,6 +295,14 @@ struct ChainGoldenManifest: Decodable {
     try #require(
       entry.rowOffset == cell.goldenRowOffset,
       "the golden for \(cell.name) starts at another row: regenerate the goldens")
+    if let rowCount = cell.goldenRowCount {
+      let png = try NativeTestFixtures.data("\(Self.directory)/\(cell.name).png")
+      let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+      let golden = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+      try #require(
+        golden.height == rowCount,
+        "the golden for \(cell.name) holds another number of rows: regenerate the goldens")
+    }
 
     return entry
   }
