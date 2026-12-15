@@ -156,6 +156,25 @@ class StagingTest(unittest.TestCase):
         self.assertEqual(list(refused), [NAME])
         self.assertEqual(self.fixture_files(), before)
 
+    def test_a_played_document_without_its_png_is_refused(self):
+        before = self.fixture_files()
+        self.write_outcome(generator.PLAYED_OUTCOME)
+        (self.frames / GOLDEN_FILE).unlink()
+
+        refused = self.replace()
+
+        self.assertEqual(list(refused), [NAME])
+        self.assertEqual(self.fixture_files(), before)
+
+    def test_an_outcome_line_cut_before_its_outcome_is_refused(self):
+        before = self.fixture_files()
+        (self.frames / generator.OUTCOMES).write_text(f"{NAME}\n", encoding=generator.TEXT_ENCODING)
+
+        refused = self.replace()
+
+        self.assertEqual(list(refused), [NAME])
+        self.assertEqual(self.fixture_files(), before)
+
     def test_an_empty_png_is_refused(self):
         self.assert_refused_with_fixtures_unchanged(b"")
 
