@@ -11,10 +11,11 @@ Steps, each judged by exit code:
 3. view-player/ compiles their main sources as one Android library; its androidTest
    ModifierChainViewCapture plays each document in RemoteComposePlayer at density 1 on the given
    device, draws it into a software Canvas and writes a PNG.
-4. Only when every document played are the PNGs swapped into the fixtures. The manifest records
-   each document's SHA-256 and kept rows, which the Swift tests compare with today's documents,
-   and, for provenance only, the revision and the device's build fingerprint (the frames depend
-   on its Skia).
+4. Only when every document played are the PNGs swapped into the fixtures; a player that disabled
+   itself (AndroidX paints an error frame then) reports an error. The manifest records each
+   document's SHA-256 and kept rows, which the Swift tests compare with today's documents, and,
+   for provenance only, the revision and the device's build fingerprint (the frames depend on its
+   Skia).
 
 The names this script shares with the Swift tests and the Kotlin capture (file suffixes, the
 dump test, Gradle properties, outcome words, manifest fields) come from
@@ -124,6 +125,17 @@ def stage_goldens(documents, frames, fingerprint, staging):
     return refused
 
 
+def replace_goldens(documents, frames, fingerprint, staging):
+    """Stages every played frame, then swaps them into the fixtures only when no document was
+    refused; returns the refused names and their outcomes."""
+    refused = stage_goldens(documents, frames, fingerprint, staging)
+    if refused:
+        print(f"fixtures left unchanged: {GOLDENS}")
+    else:
+        swap_into_fixtures(staging)
+    return refused
+
+
 def swap_into_fixtures(staging):
     GOLDENS.mkdir(parents=True, exist_ok=True)
     for stale in [*GOLDENS.glob(f"*{PNG_SUFFIX}"), GOLDENS / MANIFEST]:
@@ -159,12 +171,8 @@ def main():
         frames = capture(player_sources, assets, arguments.serial)
         staging = work / "goldens"
         staging.mkdir()
-        refused = stage_goldens(dumped, frames, device_fingerprint(arguments.serial), staging)
-        if refused:
-            print(f"fixtures left unchanged: {GOLDENS}")
-            return 1
-        swap_into_fixtures(staging)
-    return 0
+        refused = replace_goldens(dumped, frames, device_fingerprint(arguments.serial), staging)
+    return 1 if refused else 0
 
 
 if __name__ == "__main__":  # lint-ok: R13 the Python entry-point idiom
