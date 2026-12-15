@@ -179,10 +179,8 @@
       owner.refinementPassIsOwed && owner.window != nil && !owner.isHiddenOrHasHiddenAncestor
     }
 
-    /// One display refresh paints the animation frame while the player is in a window of an active
-    /// app, as the base player's link checked, and the owed refinement passes, in the same refresh
-    /// (AndroidX `RemoteComposeView.onDraw`, RemoteComposeView.java:1362-1372 @eea249910d72). A
-    /// refresh that finds neither re-resolves the refreshes.
+    /// One refresh paints the animation frame (window and active app, as the base link checked)
+    /// and the owed passes together, as AndroidX `RemoteComposeView.onDraw` (:1362-1372 @eea249910d72).
     private func displayDidRefresh(targetTimestamp: TimeInterval) {
       guard let owner else { return stop() }
 
