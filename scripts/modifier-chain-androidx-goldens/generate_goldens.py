@@ -13,9 +13,9 @@ Steps, each judged by exit code:
    device, draws it into a software Canvas and writes a PNG.
 4. Only when every document played are the PNGs swapped into the fixtures; a player that disabled
    itself (AndroidX paints an error frame then) reports an error. The manifest records each
-   document's SHA-256 and kept rows, which the Swift tests compare with today's documents, and,
-   for provenance only, the revision and the device's build fingerprint (the frames depend on its
-   Skia).
+   document's SHA-256 and kept rows, which the Swift tests compare with today's documents, the
+   SHA-256 of its PNG, so a PNG of another cell is refused, and, for provenance only, the revision
+   and the device's build fingerprint (the frames depend on its Skia).
 
 The names this script shares with the Swift tests and the Kotlin capture (file suffixes, the
 dump test, Gradle properties, outcome words, manifest fields) come from
@@ -111,10 +111,12 @@ def stage_goldens(documents, frames, fingerprint, staging):
             continue
         row_offset, row_count = (int(rows_field) for rows_field in
                                  document.with_suffix(ROWS_SUFFIX).read_text(encoding=TEXT_ENCODING).split())
-        entries[name] = {FIELDS["sha256"]: hashlib.sha256(document.read_bytes()).hexdigest(),
-                         FIELDS["rowOffset"]: row_offset, FIELDS["rowCount"]: row_count}
         golden = f"{name}{PNG_SUFFIX}"
         shutil.copyfile(frames / golden, staging / golden)
+        png = (staging / golden).read_bytes()
+        entries[name] = {FIELDS["sha256"]: hashlib.sha256(document.read_bytes()).hexdigest(),
+                         FIELDS["pngSha256"]: hashlib.sha256(png).hexdigest(),
+                         FIELDS["rowOffset"]: row_offset, FIELDS["rowCount"]: row_count}
     manifest = {"androidxRevision": ANDROIDX_REVISION,
                 "device": fingerprint,
                 "generator": str(Path(__file__).resolve().relative_to(REPOSITORY)),

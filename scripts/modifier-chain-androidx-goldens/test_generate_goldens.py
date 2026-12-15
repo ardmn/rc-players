@@ -52,7 +52,7 @@ class StagingTest(unittest.TestCase):
     def fixture_files(self):
         return {path.name: path.read_bytes() for path in self.goldens.iterdir()}
 
-    def test_a_played_document_replaces_its_golden(self):
+    def test_a_played_document_replaces_its_golden_and_records_both_hashes(self):
         self.write_outcome(generator.NAMES["playedOutcome"])
 
         refused = self.replace()
@@ -63,6 +63,7 @@ class StagingTest(unittest.TestCase):
             encoding=generator.TEXT_ENCODING))
         self.assertEqual(manifest[generator.FIELDS["documents"]][NAME], {
             generator.FIELDS["sha256"]: hashlib.sha256(DOCUMENT_BYTES).hexdigest(),
+            generator.FIELDS["pngSha256"]: hashlib.sha256(PLAYED_PNG).hexdigest(),
             generator.FIELDS["rowOffset"]: ROWS[0],
             generator.FIELDS["rowCount"]: ROWS[1],
         })
