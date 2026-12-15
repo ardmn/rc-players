@@ -706,7 +706,7 @@
         customComponentsRevision == customComponents.revision
       else { return false }
       guard componentView.canUpdate(with: document.root) else { return false }
-      let elementsChanged = componentView.update(
+      let outcome = componentView.update(
         node: document.root, images: resources.images, fontNames: resources.fontNames)
       self.document = document
       self.resources = resources
@@ -714,7 +714,7 @@
       appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
       publishAccessibilityElements()
-      if elementsChanged { onAccessibilityElementsChange() }
+      if outcome == .updatedElements { onAccessibilityElementsChange() }
       setNeedsLayout()
       return true
     }
@@ -919,10 +919,10 @@
       appliedMeasurements = measured
       appliedMeasurementsAreShown = true
       document = refined
-      let elementsChanged = componentView.update(
+      let outcome = componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
       publishAccessibilityElements()
-      if elementsChanged { onAccessibilityElementsChange() }
+      if outcome == .updatedElements { onAccessibilityElementsChange() }
       setNeedsLayout()
     }
   }
@@ -1134,9 +1134,7 @@
     }
 
     /// Whether `next` is this view's component with the same descendants, so the whole subtree
-    /// updates in place. Within one document session this always holds: every frame keeps the
-    /// decoded tree's ids, kinds, gestures and children, and only the helpers follow the frame.
-    /// New bytes with the same tree update in place too, as they did before.
+    /// updates in place: always within a session, and for new bytes that decode to the same tree.
     func canUpdate(with next: NativeNode) -> Bool {
       node.componentID == next.componentID && node.kind == next.kind
         && node.gestureTypes == next.gestureTypes
@@ -1144,17 +1142,30 @@
         && zip(componentChildren, next.children).allSatisfy { $0.canUpdate(with: $1) }
     }
 
+    /// What an in-place update did.
+    enum UpdateOutcome {
+      /// `next` is another tree; nothing changed.
+      case refused
+      /// Updated; VoiceOver lists the same elements.
+      case updated
+      /// Updated, creating or dropping an element VoiceOver lists.
+      case updatedElements
+    }
+
     /// Updates this subtree in place to `next`.
     ///
     /// Callers check `canUpdate` first; a node it rejects changes nothing (a bug, but not one worth
     /// terminating a release build over).
-    /// - Returns: Whether an element listed to VoiceOver was created or dropped.
-    func update(node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String]) -> Bool {
+    @discardableResult
+    func update(
+      node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String]
+    ) -> UpdateOutcome {
       guard canUpdate(with: next) else {
         assertionFailure("update(node:) called with a node canUpdate(with:) rejects")
-        return false
+        return .refused
       }
-      return applyUpdate(node: next, images: images, fontNames: fontNames)
+      let elementsChanged = applyUpdate(node: next, images: images, fontNames: fontNames)
+      return elementsChanged ? .updatedElements : .updated
     }
 
     private func applyUpdate(
