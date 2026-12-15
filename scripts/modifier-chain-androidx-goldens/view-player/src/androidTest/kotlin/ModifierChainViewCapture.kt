@@ -73,6 +73,7 @@ class ModifierChainViewCapture {
    */
   @Test
   fun aPlayerThatDisabledItselfIsRefused() {
+    // A document with a bitmap would fail in BitmapData's own limit check first, not as refused.
     val name = documentNames().first()
     val documentLimit = Limits.MAX_BITMAP_MEMORY
     ActivityScenario.launch(Activity::class.java).use { scenario ->
@@ -86,12 +87,16 @@ class ModifierChainViewCapture {
   }
 
   /** The player disabled itself, so its frame is AndroidX's error frame, not the document. */
-  private class PlayerDisabled(name: String) : IllegalStateException("$name disabled the View player")
+  private class PlayerDisabled(name: String, reason: String?) :
+    IllegalStateException("$name disabled the View player: $reason")
 
-  /** RemoteComposePlayer whose inner view's private failure flag, `mDisable`, can be read. */
+  /** RemoteComposePlayer whose inner view's private failure flag and message can be read. */
   private class InspectablePlayer(context: Context) : RemoteComposePlayer(context) {
     val isDisabled: Boolean
       get() = disabledField.getBoolean(mInner)
+
+    val errorMessage: String?
+      get() = errorMessageField.get(mInner) as String?
   }
 
   /** The bitmap with the rows of `name`'s frame its golden keeps; throws if the player failed. */
@@ -125,15 +130,17 @@ class ModifierChainViewCapture {
       player.width == width && player.height == height
     }
     lateinit var kept: Bitmap
+    var disabledReason: String? = null
     var disabled = false
     scenario.onActivity {
       val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
       player.draw(Canvas(bitmap))
       // Read after the draw: a failure inside it leaves a partial frame and only sets the flag.
       disabled = player.isDisabled
+      disabledReason = player.errorMessage
       kept = Bitmap.createBitmap(bitmap, 0, firstRow, width, rowCount)
     }
-    if (disabled) throw PlayerDisabled(name)
+    if (disabled) throw PlayerDisabled(name = name, reason = disabledReason)
     return kept
   }
 
@@ -160,10 +167,14 @@ class ModifierChainViewCapture {
   private companion object {
     /** setDocument disables the player when the document's bitmap memory exceeds the limit. */
     const val belowEveryDocumentsBitmapMemory = -1
-    // RemoteComposeView sets it on any failure (RemoteComposeView.java:308, 333, 1281, 1444 at
-    // the pinned revision) and has no getter for it.
-    val disabledField =
-      RemoteComposeView::class.java.getDeclaredField("mDisable").apply { isAccessible = true }
+    // RemoteComposeView sets these when setDocument, measure, draw, an update or a touch fails
+    // (RemoteComposeView.java:308-334, 794, 1102-1165, 1281, 1444-1449 at the pinned revision)
+    // and has no getter for them.
+    val disabledField = privateField(name = "mDisable")
+    val errorMessageField = privateField(name = "mErrorMessage")
+
+    fun privateField(name: String) =
+      RemoteComposeView::class.java.getDeclaredField(name).apply { isAccessible = true }
   }
 
   private fun chainName(key: String): String =
