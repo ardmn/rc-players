@@ -7,68 +7,55 @@ import Testing
 /// change (CoreDocument.java:2276-2281, 2445-2462 @eea249910d72).
 @Suite struct NativeSwiftGeometryRefinementTests {
   private let boxID = 7
-  /// The frame work of one pass, where a test does not count it.
-  private let passWork = 1
+  /// A host size, and another one.
+  private let hostSize = NativeSwiftMeasuredSize(width: 200, height: 60)
+  private let otherHostSize = NativeSwiftMeasuredSize(width: 260, height: 60)
 
   /// What a layout measured of the bound box, `width` wide.
   private func box(width: Float) -> NativeSwiftGeometryRefinement.Measurements {
     [boxID: NativeSwiftMeasuredSize(width: width, height: 1)]
   }
 
-  @Test func aFrameResolvedWithoutMeasurementsRefinesWithWhatItsLayoutMeasured() {
+  @Test func theFirstFrameRefinesWithWhatItsLayoutMeasured() {
     var refinement = NativeSwiftGeometryRefinement()
-    refinement.frameInstalled(usesApplied: false)
 
-    let needsPass = refinement.beginLayout(measured: [:])
+    let needsPass = refinement.needsPass(measured: box(width: 100), at: hostSize)
 
     #expect(needsPass)
   }
 
-  @Test func aPassWhoseLayoutMeasuresWhatItAppliedSettles() {
+  /// A pass, or any later frame resolved with what it applied, whose layout measures that again
+  /// is final.
+  @Test func aFrameWhoseLayoutMeasuresWhatWasAppliedNeedsNoPass() {
     var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100), work: passWork)
+    refinement.passInstalled(measured: box(width: 100))
+
+    let needsAnother = refinement.needsPass(measured: box(width: 100), at: hostSize)
+
+    #expect(!needsAnother)
+  }
+
+  /// A pass leaves the frame owed, so a display refresh comes to check it; the layout that measures
+  /// what the pass applied settles it.
+  @Test func aPassIsOwedUntilALayoutMeasuresWhatItApplied() {
+    var refinement = NativeSwiftGeometryRefinement()
+    refinement.passInstalled(measured: box(width: 100))
     let owedAfterThePass = refinement.passIsOwed
 
-    let needsAnother = refinement.beginLayout(measured: box(width: 100))
+    _ = refinement.needsPass(measured: box(width: 100), at: hostSize)
 
     #expect(owedAfterThePass)
-    #expect(!needsAnother)
     #expect(!refinement.passIsOwed)
   }
 
-  /// A layout that finds a pass needed and does not take it leaves the pass owed, so a display
-  /// refresh takes it.
-  @Test func aNeededPassALayoutDoesNotTakeStaysOwed() {
-    var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100), work: passWork)
-
-    let needsAnother = refinement.beginLayout(measured: box(width: 120))
-
-    #expect(needsAnother)
-    #expect(refinement.passIsOwed)
-  }
-
-  /// A refused pass is not owed: the installed frame stays until a new frame or host size.
+  /// A refused pass is not owed: no display refresh comes for it.
   @Test func aRefusedPassIsNotOwed() {
     var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100), work: passWork)
-    _ = refinement.beginLayout(measured: box(width: 120))
+    refinement.passInstalled(measured: box(width: 100))
 
-    refinement.passRefused()
+    refinement.passRefused(measured: box(width: 300), at: hostSize)
 
     #expect(!refinement.passIsOwed)
-  }
-
-  /// A new frame (a tick or an input) resolved with the applied measurements, whose layout measures
-  /// them again, is already final.
-  @Test func aNewFrameResolvedWithWhatItsLayoutMeasuresNeedsNoPass() {
-    var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100), work: passWork)
-
-    refinement.frameInstalled(usesApplied: true)
-    let needsPass = refinement.beginLayout(measured: box(width: 100))
-
-    #expect(!needsPass)
   }
 
   /// Widths a layout measures pass after pass, for geometry that never settles.
@@ -79,7 +66,7 @@ import Testing
     func width(atPass pass: Int) -> Float {
       let step: Float = 20
       return switch self {
-      case .growing: Float(pass) * step
+      case .growing: Float(pass + 1) * step
       case .alternating: pass.isMultiple(of: 2) ? step : 2 * step
       }
     }
@@ -95,74 +82,44 @@ import Testing
 
     for pass in 0..<passes {
       let measured = box(width: geometry.width(atPass: pass))
-      guard refinement.beginLayout(measured: measured) else { break }
-      refinement.passInstalled(measured: measured, work: passWork)
+      guard refinement.needsPass(measured: measured, at: hostSize) else { break }
+      refinement.passInstalled(measured: measured)
       refinedPasses += 1
     }
 
     #expect(refinedPasses == passes)
   }
 
-  /// A host size, and another one.
-  private let hostSize = NativeSwiftMeasuredSize(width: 200, height: 60)
-  private let otherHostSize = NativeSwiftMeasuredSize(width: 260, height: 60)
-
-  @Test func aRefusedPassIsNotTriedAgainUntilANewFrame() {
+  /// A refused pass is not tried again while layouts measure the same at the same host size,
+  /// however many new frames (animation ticks, inputs) are installed meanwhile: each would be
+  /// refused again.
+  @Test func aRefusedPassIsNotTriedAgainForTheSameMeasurementsAndSize() {
     var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100), work: passWork)
-    _ = refinement.beginLayout(measured: box(width: 300))
-    refinement.passRefused()
+    refinement.passInstalled(measured: box(width: 100))
+    refinement.passRefused(measured: box(width: 300), at: hostSize)
 
-    let retriedForTheSameFrame = refinement.beginLayout(measured: box(width: 300))
-    refinement.frameInstalled(usesApplied: true)
-    let retriedForANewFrame = refinement.beginLayout(measured: box(width: 300))
+    let retried = refinement.needsPass(measured: box(width: 300), at: hostSize)
 
-    #expect(!retriedForTheSameFrame)
-    #expect(retriedForANewFrame)
+    #expect(!retried)
     #expect(refinement.applied == box(width: 100))
   }
 
-  @Test func aRefusedPassIsTriedAgainOnlyAtAnotherHostSize() {
+  /// What a later layout changes after a refused pass.
+  enum LayoutChange: CaseIterable { case hostSize, measurements }
+
+  /// A refused pass is tried again once a layout runs at another host size or measures something
+  /// else: it was refused for those inputs only.
+  @Test(arguments: LayoutChange.allCases)
+  func aRefusedPassIsTriedAgainWhenItsInputsChange(change: LayoutChange) {
     var refinement = NativeSwiftGeometryRefinement()
-    refinement.layingOut(at: hostSize)
-    _ = refinement.beginLayout(measured: box(width: 300))
-    refinement.passRefused()
+    refinement.passRefused(measured: box(width: 300), at: hostSize)
 
-    refinement.layingOut(at: hostSize)
-    let retriedAtTheSameSize = refinement.beginLayout(measured: box(width: 300))
-    refinement.layingOut(at: otherHostSize)
-    let retriedAtAnotherSize = refinement.beginLayout(measured: box(width: 300))
+    let retried =
+      switch change {
+      case .hostSize: refinement.needsPass(measured: box(width: 300), at: otherHostSize)
+      case .measurements: refinement.needsPass(measured: box(width: 280), at: hostSize)
+      }
 
-    #expect(!retriedAtTheSameSize)
-    #expect(retriedAtAnotherSize)
-  }
-
-  /// What starts a frame over: its frame-work count and its owed pass.
-  enum FrameStart: CaseIterable { case newFrame, layoutAtAnotherSize }
-
-  /// The passes of a frame add up their work and owe the next pass; a new frame or a layout at
-  /// another host size counts from zero and refines at once, so each frame a capture renders
-  /// spends its own frame work.
-  @Test(arguments: FrameStart.allCases)
-  func aFramesPassesAddUpTheirWorkUntilTheFrameStartsOver(start: FrameStart) {
-    let firstPassWork = 30
-    let secondPassWork = 12
-    var refinement = NativeSwiftGeometryRefinement()
-    refinement.layingOut(at: hostSize)
-    refinement.passInstalled(measured: box(width: 100), work: firstPassWork)
-    refinement.passInstalled(measured: box(width: 50), work: secondPassWork)
-    refinement.layingOut(at: hostSize)
-    let workBeforeTheStart = refinement.frameWorkSpent
-    let owedBeforeTheStart = refinement.passIsOwed
-
-    switch start {
-    case .newFrame: refinement.frameInstalled(usesApplied: true)
-    case .layoutAtAnotherSize: refinement.layingOut(at: otherHostSize)
-    }
-
-    #expect(workBeforeTheStart == firstPassWork + secondPassWork)
-    #expect(owedBeforeTheStart)
-    #expect(refinement.frameWorkSpent == 0)
-    #expect(!refinement.passIsOwed)
+    #expect(retried)
   }
 }

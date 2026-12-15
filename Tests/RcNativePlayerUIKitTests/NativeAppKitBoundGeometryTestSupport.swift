@@ -89,17 +89,6 @@
       (limit / Float(passes + 2)).rounded(.up)
     }
 
-    /// Limits whose frame work pays for the document's `passes` refinement passes and no more.
-    static func limits(payingFor passes: Int, passesOf geometry: Geometry) throws
-      -> RemoteComposeNativeExecutionLimits
-    {
-      let session = try NativeSwiftDocumentSession.open(data: data(geometry))
-      let snapshot = try session.snapshot(timeSeconds: 0, wallClock: .capture)
-      let report = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
-      return try RemoteComposeNativeExecutionLimits().copy(
-        maximumFrameWork: passes * report.budget.work)
-    }
-
     /// The `WAKE_IN` a document asks its host for.
     enum Wake {
       /// A fixed number of seconds, in every frame.
