@@ -7,10 +7,9 @@
   @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
-  /// A frame's first layout, and a layout at a new size, refine until the geometry settles, a pass
-  /// is refused or the frame's deadline, the player's own bound; the rest of the passes run one per
-  /// display refresh while the geometry changes, as AndroidX repaints each frame while values
-  /// change (CoreDocument.java:2276-2281, 2445-2462 @eea249910d72).
+  /// A frame's first layout and a resize refine until settled, refused or the frame's deadline;
+  /// later passes run one per refresh while geometry changes, as AndroidX repaints per frame
+  /// (CoreDocument.java:2276-2281, 2445-2462 @eea249910d72).
   extension NativeAppKitBoundGeometryTests {
     /// Geometry that reaches a fixed width after a known number of changing passes.
     enum SettlingGeometry: CaseIterable {
@@ -61,9 +60,8 @@
       }
     }
 
-    /// Geometry that repeats never settles, so it refines once per display refresh after the first
-    /// layout and keeps the refreshes running: no repeat stops it, as AndroidX repaints once per
-    /// vsync while values change (CoreDocument.java:2276-2281, 2445-2462;
+    /// Repeating geometry never settles, so no repeat stops it: one pass per refresh, as AndroidX
+    /// repaints per vsync while values change (CoreDocument.java:2276-2281, 2445-2462;
     /// RemoteComposeView.java:1362-1372 @eea249910d72).
     @Test(arguments: RepeatingGeometry.allCases)
     func geometryThatRepeatsRefinesOncePerDisplayRefresh(repeating: RepeatingGeometry) throws {
