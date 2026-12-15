@@ -6,12 +6,13 @@
   @testable import RcNativePlayerUIKit
 
   /// The document's clock pauses while the app is inactive: no animation frame and no wake draws
-  /// until the app is active again, and the wake's countdown resumes where it paused.
+  /// until the app is active again, and the wake's countdown resumes where it paused. A refinement
+  /// pass's wake may bring the pending wake forward, never postpone it.
   @MainActor @Suite struct NativeAppKitFrameDriverTests {
     nonisolated private static let refreshesPerSecond = ManualDisplayFrames.refreshesPerSecond
 
-    /// A wake shorter than one second, in refreshes.
-    nonisolated private static let refreshesBeforeTheEarlierWake = refreshesPerSecond / 4
+    /// When a refinement pass of the frame installs, in refreshes after the frame.
+    nonisolated private static let refreshesBeforeThePass = refreshesPerSecond / 4
 
     /// The wake, in seconds, that is due `refreshes` refreshes from now.
     private static func wakeAfter(refreshes: Int) -> TimeInterval {
@@ -36,12 +37,56 @@
     @Test func aNewFramesWakeReplacesThePendingOne() {
       let host = FrameDriverHost(animates: false)
       host.driver.frameInstalled(
-        wakeAfter: Self.wakeAfter(refreshes: Self.refreshesBeforeTheEarlierWake))
+        wakeAfter: Self.wakeAfter(refreshes: Self.refreshesBeforeThePass), isRefinementPass: false)
       host.driver.update()
 
-      host.driver.frameInstalled(wakeAfter: 1)
+      host.driver.frameInstalled(wakeAfter: 1, isRefinementPass: false)
       host.driver.update()
       host.refresh(times: Self.refreshesPerSecond - 1)
+      let framesBeforeTheWakeIsDue = host.drawnFrames
+      host.refresh(times: 1)
+
+      #expect(framesBeforeTheWakeIsDue.isEmpty)
+      #expect(host.drawnFrames == [.wake])
+    }
+
+    /// Wakes, in refreshes, longer than the time left a quarter second into a one-second wake:
+    /// the frame's own wake, and one shorter than it by half the time passed.
+    nonisolated static let wakesLaterThanTheTimeLeft = [
+      refreshesPerSecond, refreshesPerSecond - refreshesBeforeThePass / 2,
+    ]
+
+    /// A refinement pass that asks, a quarter second after the frame, for a wake later than the
+    /// time left leaves the wake due one second after the frame.
+    @Test(arguments: wakesLaterThanTheTimeLeft)
+    func aRefinementPassAskingForALaterWakeDoesNotPostponeIt(wakeRefreshes: Int) {
+      let host = FrameDriverHost(animates: false)
+      host.driver.frameInstalled(wakeAfter: 1, isRefinementPass: false)
+      host.driver.update()
+      host.refresh(times: Self.refreshesBeforeThePass)
+
+      host.driver.frameInstalled(
+        wakeAfter: Self.wakeAfter(refreshes: wakeRefreshes), isRefinementPass: true)
+      host.refresh(times: Self.refreshesPerSecond - Self.refreshesBeforeThePass - 1)
+      let framesBeforeTheWakeIsDue = host.drawnFrames
+      host.refresh(times: 1)
+
+      #expect(framesBeforeTheWakeIsDue.isEmpty)
+      #expect(host.drawnFrames == [.wake])
+    }
+
+    /// A refinement pass that asks for an earlier wake than the one pending brings it forward,
+    /// with no further update of the driver.
+    @Test func aRefinementPassAskingForAnEarlierWakeBringsItForward() {
+      let host = FrameDriverHost(animates: false)
+      let earlierWakeRefreshes = Self.refreshesBeforeThePass
+      host.driver.frameInstalled(wakeAfter: 1, isRefinementPass: false)
+      host.driver.update()
+      host.refresh(times: Self.refreshesBeforeThePass)
+
+      host.driver.frameInstalled(
+        wakeAfter: Self.wakeAfter(refreshes: earlierWakeRefreshes), isRefinementPass: true)
+      host.refresh(times: earlierWakeRefreshes - 1)
       let framesBeforeTheWakeIsDue = host.drawnFrames
       host.refresh(times: 1)
 
@@ -66,7 +111,7 @@
 
     @Test func aWakeThatComesDueAfterTheAppResignedDrawsOnlyOnceItIsActive() {
       let host = FrameDriverHost(animates: false)
-      host.driver.frameInstalled(wakeAfter: 1)
+      host.driver.frameInstalled(wakeAfter: 1, isRefinementPass: false)
       host.driver.update()
       // The app resigns before its notification reaches the player.
       host.isActive = false
@@ -84,7 +129,7 @@
     @Test func aWakeCountdownPausesWhileTheAppIsInactive() {
       let host = FrameDriverHost(animates: false)
       let refreshesBeforeResigning = Self.refreshesPerSecond / 2
-      host.driver.frameInstalled(wakeAfter: 1)
+      host.driver.frameInstalled(wakeAfter: 1, isRefinementPass: false)
       host.driver.update()
       host.refresh(times: refreshesBeforeResigning)
 
@@ -155,7 +200,7 @@
     @Test(arguments: wakesAlreadyDue)
     func aWakeAlreadyDueDrawsOnTheNextRefresh(wakeAfter: TimeInterval) {
       let host = FrameDriverHost(animates: false)
-      host.driver.frameInstalled(wakeAfter: wakeAfter)
+      host.driver.frameInstalled(wakeAfter: wakeAfter, isRefinementPass: false)
       host.driver.update()
 
       host.refresh(times: 1)
@@ -164,6 +209,19 @@
 
       #expect(framesAtTheNextRefresh == [.animation])
       #expect(host.drawnFrames == [.animation])
+    }
+
+    /// A pass's frame can start an animation with no update; the next refresh draws it and the
+    /// passes, as AndroidX paints both (RemoteComposeView.java:1362-1372 @eea249910d72).
+    @Test func aRefreshWhileAPassIsOwedDrawsTheAnimationFrameAndThePasses() {
+      let host = FrameDriverHost(animates: false)
+      host.refinementPassIsOwed = true
+      host.driver.update()
+
+      host.animates = true
+      host.refresh(times: 1)
+
+      #expect(host.drawnFrames == [.animation, .refinementPasses])
     }
 
     /// A failed frame stops the frames, as on the base player (NativeAppKitPlayer.swift:2318-2320
@@ -188,7 +246,7 @@
     @Test func aWakePostedBeforeAStopDrawsNothing() {
       let host = FrameDriverHost(animates: false)
       host.isActive = true
-      host.driver.frameInstalled(wakeAfter: 1)
+      host.driver.frameInstalled(wakeAfter: 1, isRefinementPass: false)
       host.driver.update()
 
       host.driver.stop()
@@ -201,10 +259,10 @@
     @Test func aWakePostedBeforeANewFrameDrawsNothing() {
       let host = FrameDriverHost(animates: false)
       host.isActive = true
-      host.driver.frameInstalled(wakeAfter: 1)
+      host.driver.frameInstalled(wakeAfter: 1, isRefinementPass: false)
       host.driver.update()
 
-      host.driver.frameInstalled(wakeAfter: 1)
+      host.driver.frameInstalled(wakeAfter: 1, isRefinementPass: false)
       host.driver.update()
       host.runTheFirstScheduledWakeCallback()
 
@@ -278,7 +336,7 @@
   /// wake clock the test refreshes by hand, in an app whose activity and Reduce Motion setting the
   /// test sets.
   @MainActor final class FrameDriverHost {
-    enum DrawnFrame: Equatable { case animation, wake }
+    enum DrawnFrame: Equatable { case animation, wake, refinementPasses }
 
     /// The frames a player drew, kept when the player is released, and how often the driver read
     /// whether the player animates (a walk of the component tree in the AppKit player).
@@ -290,7 +348,8 @@
     /// A player that records what it is asked to draw; each frame it draws asks for no wake. A
     /// frame it fails to draw stops the driver and installs nothing, as the AppKit player does.
     final class Player: NSView, NativeMacFrameDriverOwner {
-      private let animates: Bool
+      var animates: Bool
+      var refinementPassIsOwed = false
       weak var driver: NativeMacFrameDriver?
       private let log: DrawnFrameLog
       var failsFrames = false
@@ -308,7 +367,10 @@
 
       @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-      func drawAnimationFrame(dueAt targetTimestamp: TimeInterval) { draw(.animation) }
+      func paint(animationFrameDueAt targetTimestamp: TimeInterval?) {
+        if targetTimestamp != nil { draw(.animation) }
+        if refinementPassIsOwed { log.frames.append(.refinementPasses) }
+      }
 
       func drawWakeFrame() { draw(.wake) }
 
@@ -316,7 +378,7 @@
         guard !failsFrames else { return driver?.stop() ?? () }
 
         log.frames.append(frame)
-        driver?.frameInstalled(wakeAfter: nil)
+        driver?.frameInstalled(wakeAfter: nil, isRefinementPass: false)
         driver?.update()
       }
     }
@@ -383,6 +445,18 @@
       if let player { window.contentView?.addSubview(player) }
     }
 
+    /// Whether the player's document animates; a change reaches the driver only through its reads.
+    var animates: Bool {
+      get { player?.animates ?? false }
+      set { player?.animates = newValue }
+    }
+
+    /// Whether the player owes a refinement pass, as its latest pass left it.
+    var refinementPassIsOwed: Bool {
+      get { player?.refinementPassIsOwed ?? false }
+      set { player?.refinementPassIsOwed = newValue }
+    }
+
     /// The player fails every frame it is asked to draw from now on.
     func failEveryFrame() { player?.failsFrames = true }
 
@@ -399,55 +473,6 @@
         player = nil
       }
       return released == nil
-    }
-  }
-
-  /// A display the test refreshes by hand: one refresh per `refresh()` while the driver runs it.
-  /// It is also the wake clock, which moves only by refreshes, and fires a wake that is due at a
-  /// refresh.
-  @MainActor final class ManualDisplayFrames: NativeMacDisplayFrames, NativeMacWakeClock {
-    /// A refresh rate near the common 60 Hz that is a power of two, so the clock's sums are exact.
-    nonisolated static let refreshesPerSecond = 64
-    /// The step of each refresh's target time.
-    private static let refreshInterval = 1 / TimeInterval(refreshesPerSecond)
-    private var onRefresh: (@MainActor (TimeInterval) -> Void)?
-    /// When the latest refresh started; the frame drawn now is due one interval later.
-    private var refreshTime: TimeInterval = 0
-    private var wake: (dueTime: TimeInterval, fire: @MainActor () -> Void)?
-
-    func start(onRefresh: @escaping @MainActor (TimeInterval) -> Void) {
-      self.onRefresh = onRefresh
-    }
-
-    func stop() { onRefresh = nil }
-
-    /// Whether the driver started the refreshes and has not stopped them.
-    var isRunning: Bool { onRefresh != nil }
-
-    var time: TimeInterval { refreshTime }
-
-    func scheduleWake(
-      after delay: TimeInterval, _ fire: @escaping @MainActor @Sendable () -> Void
-    ) {
-      wake = (refreshTime + delay, fire)
-      scheduledWakeCallbacks.append(fire)
-    }
-
-    func cancelWake() { wake = nil }
-
-    /// Every scheduled wake's callback, in order; each outlives a cancel, as a wake the real clock
-    /// already posted to the main queue does.
-    private(set) var scheduledWakeCallbacks: [@MainActor () -> Void] = []
-
-    /// Fires the wake if it is due, then delivers one display refresh if the driver is running its
-    /// frames.
-    func refresh() {
-      refreshTime += Self.refreshInterval
-      if let wake, wake.dueTime <= refreshTime {
-        self.wake = nil
-        wake.fire()
-      }
-      onRefresh?(refreshTime + Self.refreshInterval)
     }
   }
 #endif
