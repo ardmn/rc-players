@@ -337,9 +337,8 @@ import Testing
     #expect(errorFrames.isEmpty)
   }
 
-  /// Generated cells no known difference touches: two seeds, and on UIKit the tall cell, whose golden
-  /// holds only rows from the middle of its document. AppKit refuses a document over 16,384
-  /// points (`canvasTooLarge`), so it cannot open the tall cell.
+  /// Generated cells no known difference touches: two seeds, and on UIKit the tall cell, whose
+  /// golden holds only rows from the middle of its document; AppKit cannot open the tall cell.
   static let cellsWithNoKnownDifference: [ChainCell] = {
     // Measured: the cells that need the most flat (seed 43, UIKit) and edge (seed 65) slack.
     let seeds = [43, 65].map(ChainCell.seed)  // lint-ok: R13 measured cells
