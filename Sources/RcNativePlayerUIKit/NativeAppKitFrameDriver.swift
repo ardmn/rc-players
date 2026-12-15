@@ -167,6 +167,8 @@
     }
 
     private func wakeDidFire() {
+      // The real clock may deliver a wake it posted before a stop.
+      guard !isStopped else { return }
       guard let owner, owner.window != nil, applicationIsActive() else { return update() }
 
       remainingWake = nil

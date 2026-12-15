@@ -184,6 +184,19 @@
       #expect(!host.displayIsRunning)
     }
 
+    /// A wake the clock posted before a failed frame stopped the driver draws nothing.
+    @Test func aWakePostedBeforeAStopDrawsNothing() {
+      let host = FrameDriverHost(animates: false)
+      host.isActive = true
+      host.driver.frameInstalled(wakeAfter: 1)
+      host.driver.update()
+
+      host.driver.stop()
+      host.runTheLatestWakeCallback()
+
+      #expect(host.drawnFrames.isEmpty)
+    }
+
     /// A released player stops its display at the next refresh, as the base player's link target
     /// invalidated its link once its owner was gone (NativeAppKitPlayer.swift:2405-2408
     /// @da02bd517).
@@ -359,6 +372,9 @@
     /// The player fails every frame it is asked to draw from now on.
     func failEveryFrame() { player?.failsFrames = true }
 
+    /// Runs the latest scheduled wake's callback, cancelled or not.
+    func runTheLatestWakeCallback() { frames.latestWakeCallback?() }
+
     /// Takes the player out of its window and drops the last reference to it; returns whether it
     /// was deallocated.
     func releasePlayer() -> Bool {
@@ -400,9 +416,14 @@
       after delay: TimeInterval, _ fire: @escaping @MainActor @Sendable () -> Void
     ) {
       wake = (refreshTime + delay, fire)
+      latestWakeCallback = fire
     }
 
     func cancelWake() { wake = nil }
+
+    /// The latest scheduled wake's callback; it outlives a cancel, as a wake the real clock already
+    /// posted to the main queue does.
+    private(set) var latestWakeCallback: (@MainActor () -> Void)?
 
     /// Fires the wake if it is due, then delivers one display refresh if the driver is running its
     /// frames.
