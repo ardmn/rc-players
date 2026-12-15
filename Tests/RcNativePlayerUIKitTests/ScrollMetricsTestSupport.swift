@@ -450,7 +450,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     let view = NativeDocumentView(
       document: model, resources: try resourceStore(of: model), customComponents: customComponents,
       contentSizing: contentSizing, onGesture: { _, _, _ in }, onClickArea: { _, _ in },
-      onCustomReturn: { _, _, _ in }, onScrollLayout: onScrollLayout)
+      onCustomReturn: { _, _, _ in }, onScrollLayout: onScrollLayout, onAccessibilityElementsChange: {})
     view.frame = CGRect(origin: .zero, size: try document.size)
     return view
   }

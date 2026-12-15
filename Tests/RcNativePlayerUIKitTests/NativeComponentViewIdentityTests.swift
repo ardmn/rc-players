@@ -434,10 +434,12 @@
       #expect(announcements.count == 1, "VoiceOver was not told an element appeared")
     }
 
-    @Test func aComponentLosingSemanticsKeepsItsViewAndDropsItsElement() async throws {
+    @Test func aComponentLosingSemanticsKeepsItsViewDropsItsElementAndAnnouncesIt() async throws {
       let registry = RemoteComposeNativeCustomComponentRegistry()
+      let announcements = AnnouncementLog()
       let view = try await Self.documentView(
-        showing: Self.box(isDescribed: true), customComponents: registry)
+        showing: Self.box(isDescribed: true), customComponents: registry,
+        announcements: announcements)
       try #require(Self.accessibilityLabels(of: view).contains(Self.boxLabel))
       let viewsBefore = try Self.componentViews(in: view)
 
@@ -447,6 +449,7 @@
       #expect(accepted, "a same-tree document that drops semantics was refused")
       #expect(try Self.componentViews(in: view) == viewsBefore)
       #expect(!Self.accessibilityLabels(of: view).contains(Self.boxLabel))
+      #expect(announcements.count == 1, "VoiceOver was not told an element went away")
     }
 
     /// A root holding the ``boxSide`` box ``tappableBoxID``, with a tap action when `isTappable`.
@@ -687,6 +690,92 @@
 
       let canvas = try #require(canvasIndex, "the drawing is not shown")
       #expect(canvas < (childIndex ?? Int.max), "the canvas is drawn over the child")
+    }
+
+    // MARK: - Round 2
+
+    static let fitBoxID = 50
+    static let tooWideBoxID = 51
+    static let fittingBoxID = 52
+
+    /// A FitBox whose first alternative, a tappable box wider than the document, never fits, so
+    /// layout hides it and shows the second; beside it the canvas that draws in the impulse window.
+    static func fitBoxHidingATappableAlternativeBesideAnImpulseCanvas() -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      wire.header(width: documentSide, height: documentSide)
+      wire.u8(Op.dataFloat).int(tappedFloatID).float(0)
+      wire.beginRoot()
+      wire.beginCanvas(
+        id: impulseCanvasID, side: boxSide, contentID: impulseCanvasContentID)
+      impulse(into: wire) { wire in
+        wire.u8(Op.drawRect)
+        for edge in impulseRect { wire.float(edge) }
+      }
+      // Closes the canvas content and the canvas.
+      wire.end(2)
+      wire.u8(Op.layoutFitBox).int(fitBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)
+      wire.u8(Op.layoutContent).int(fitBoxID + contentIDOffset)
+      wire.u8(Op.layoutBox).int(tooWideBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)
+      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(Float(documentSide * 2))
+      wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxSide)
+      wire.u8(Op.modifierClick)
+      wire.u8(Op.valueFloatChangeAction).int(tappedFloatID).float(1)
+      wire.end()
+      wire.u8(Op.layoutContent).int(tooWideBoxID + contentIDOffset)
+      // Closes the content and the too-wide box.
+      wire.end(2)
+      wire.box(id: fittingBoxID, size: boxSide, content: fittingBoxID + contentIDOffset)
+      // Closes the FitBox content, the FitBox and the root.
+      wire.end(3)
+      return wire.data
+    }
+
+    @Test func aDrawingOnlyFrameAnnouncesNothingWhileLayoutHidesAnElement() async throws {
+      let shown = try await Self.engineAndView(
+        showing: Self.fitBoxHidingATappableAlternativeBesideAnImpulseCanvas(),
+        frameAt: Self.beforeTheImpulse)
+      let hidden = try Self.componentView(Self.tooWideBoxID, in: shown.view)
+      try #require(hidden.isHidden, "the FitBox shows the alternative that does not fit")
+
+      _ = try await shown.update(toFrameAt: Self.insideTheImpulse)
+      _ = try await shown.update(toFrameAt: Self.afterTheImpulse)
+
+      #expect(shown.announcements.count == 0, "VoiceOver was told a drawing-only frame changed")
+    }
+
+    /// A text component (``textComponentID``) showing ``boxLabel`` that also draws a rectangle
+    /// inside the impulse window, so its text's command index moves while its label count stays.
+    static func textDrawingARectangleInTheImpulse() -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      wire.header(width: documentSide, height: documentSide)
+      wire.u8(Op.dataText).int(labelTextID).utf8(boxLabel)
+      wire.beginRoot()
+      // TextLayout: component, animation, text, colour, size, style, weight, family, alignment,
+      // overflow, maximum lines (as `NativeTestWire.text(id:reading:)` writes it).
+      wire.u8(Op.layoutText).int(textComponentID).int(0).int(labelTextID)
+        .int(NativeTestDocuments.opaqueBlack)
+      wire.float(textSize).int(0).float(normalFontWeight).int(-1).int(1).int(1).int(1)
+      impulse(into: wire) { wire in
+        wire.u8(Op.drawRect)
+        for edge in impulseRect { wire.float(edge) }
+      }
+      // Closes the text component and the root.
+      wire.end(2)
+      return wire.data
+    }
+
+    @Test func aLabelsIdentifierFollowsItsCommandIndex() async throws {
+      let shown = try await Self.engineAndView(
+        showing: Self.textDrawingARectangleInTheImpulse(), frameAt: Self.beforeTheImpulse)
+      let component = try Self.componentView(Self.textComponentID, in: shown.view)
+
+      _ = try await shown.update(toFrameAt: Self.insideTheImpulse)
+      let labels = component.subviews.compactMap { $0 as? NativeTextLabel }
+
+      // The rectangle is the component's first command, so its text is the second.
+      #expect(labels.map(\.accessibilityIdentifier) == ["rc-native-text-\(Self.textComponentID)-1"])
     }
   }
 

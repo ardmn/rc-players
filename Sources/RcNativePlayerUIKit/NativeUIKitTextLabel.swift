@@ -18,6 +18,7 @@
   /// itself.
   final class NativeTextLabel: UILabel {
     private var command: NativeDrawCommand
+    private let componentID: Int
     private var fontNames: [Int: String]
     private var documentScale: CGFloat = 1
     /// The owner's dp-typed geometry scale, which a dp-typed font size resolves with.
@@ -49,6 +50,7 @@
       fontNames: [Int: String]
     ) {
       self.command = command
+      self.componentID = componentID
       self.fontNames = fontNames
       super.init(frame: .zero)
       text = command.text
@@ -57,7 +59,13 @@
       configureParagraph(layoutDirection: .leftToRight)
       adjustsFontForContentSizeCategory = true
       isAccessibilityElement = true
-      accessibilityIdentifier = "rc-native-text-\(componentID)-\(commandIndex)"
+      accessibilityIdentifier = Self.identifier(
+        componentID: componentID, commandIndex: commandIndex)
+    }
+
+    /// The label's identifier: its component and the index of its command in that component's.
+    private static func identifier(componentID: Int, commandIndex: Int) -> String {
+      "rc-native-text-\(componentID)-\(commandIndex)"
     }
 
     @available(*, unavailable)
@@ -65,7 +73,9 @@
       fatalError("init(coder:) is not supported")
     }
 
-    func update(command: NativeDrawCommand, fontNames: [Int: String]) {
+    func update(command: NativeDrawCommand, commandIndex: Int, fontNames: [Int: String]) {
+      accessibilityIdentifier = Self.identifier(
+        componentID: componentID, commandIndex: commandIndex)
       let fontID = command.textStyle.fontFamilyID
       if self.command == command, self.fontNames[fontID] == fontNames[fontID] {
         self.fontNames = fontNames
