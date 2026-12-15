@@ -177,8 +177,16 @@ impl HeadlessConformanceRunner {
                 .add_fonts(vec![Cow::Owned(bytes)])
                 .is_ok()
         {
+            // The corpus font was renamed Ahem -> RcTestBlock upstream; the family name follows the
+            // file, so an older corpus still resolves.
+            let family = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .filter(|s| *s == "RcTestBlock")
+                .unwrap_or("Ahem")
+                .to_string();
             self.loaded_fonts.insert(path);
-            self.ahem_family = Some("Ahem".to_string());
+            self.ahem_family = Some(family);
         }
     }
 

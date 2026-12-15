@@ -91,6 +91,56 @@ import Testing
     #expect(try shownTexts(session) == ["Items", "Clear"])
   }
 
+  /// A switch over no states adds no view, as a SwiftUI `ForEach` over an empty range: AndroidX's
+  /// player throws measuring a `StateLayout` with no children (AndroidX eea249910d72,
+  /// remote-core `managers/StateLayout.java:465`).
+  @Test func anEmptyRangeDoesNotWriteAnUnplayableStateLayout() throws {
+    let empty = RemoteSwitch(RemoteInt(0), in: 0..<0) { _ in RemoteText("Unused") }
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteZStack {
+        empty
+        RemoteText("Sibling")
+      }
+    }
+
+    let operations = try WireDocument.load(from: document.encode()).operations
+    #expect(!operations.contains { $0.opCode == .stateLayout })
+    #expect(try shownTexts(open(document)) == ["Sibling"])
+  }
+
+  /// An empty switch's padding, background and row gap go nowhere: a SwiftUI `HStack` lays out an
+  /// empty `ForEach` with padding and a background exactly as if it were not there.
+  @Test func anEmptySwitchLeavesItsRowAsIfItWereNotThere() throws {
+    let gap = 10.0
+    let padding: RemoteFloat = 5
+    func document(includingEmptySwitch: Bool) -> RemoteDocument {
+      RemoteDocument(width: 200, height: 100) {
+        RemoteHStack(spacing: gap) {
+          RemoteText("Leading")
+          if includingEmptySwitch {
+            RemoteSwitch(RemoteInt(0), in: 0..<0) { _ in RemoteText("Unused") }
+              .padding(padding).background(.red)
+          }
+          RemoteText("Trailing").flexWeight(1)
+        }
+      }
+    }
+
+    #expect(
+      try document(includingEmptySwitch: true).encode()
+        == document(includingEmptySwitch: false).encode())
+  }
+
+  /// An empty switch writes nothing, so a selection no other view reads is not in the document.
+  @Test func anEmptySwitchDoesNotDeclareASelectionNothingElseReads() throws {
+    let selection = RemoteVariable("selection", default: 0)
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteSwitch(RemoteInt(selection), in: 0..<0) { _ in RemoteText("Unused") }
+    }
+
+    #expect(try !open(document).setInteger(1, for: selection.name))
+  }
+
   /// One `StateLayout` with one child per state, each its own box, as AndroidX writes it.
   @Test func writesAStateLayoutWithOneChildPerState() throws {
     let document = RemoteDocument(width: 200, height: 100) {
