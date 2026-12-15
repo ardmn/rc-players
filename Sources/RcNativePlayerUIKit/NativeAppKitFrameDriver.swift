@@ -82,6 +82,9 @@
     /// Whether `stop()` ended the frames for good: a failed frame would fail again, so nothing
     /// restarts them until a new document gets a new driver.
     private var isStopped = false
+    /// Counts the wakes scheduled or cancelled; a callback the clock posted for an earlier one is
+    /// stale, as a cancel cannot recall a callback already posted to the main queue.
+    private var wakeGeneration = 0
     /// The display's refresh callback, made once.
     private lazy var onRefresh: @MainActor (TimeInterval) -> Void = { [weak self] targetTime in
       self?.displayDidRefresh(targetTimestamp: targetTime)
@@ -141,7 +144,7 @@
     func stop() {
       isStopped = true
       displayFrames.stop()
-      wakeClock.cancelWake()
+      cancelWake()
     }
 
     private func animationMode(of owner: any NativeMacFrameDriverOwner) -> NativeMacFrameDriverMode
@@ -166,9 +169,8 @@
       owner.drawAnimationFrame(dueAt: targetTimestamp)
     }
 
-    private func wakeDidFire() {
-      // The real clock may deliver a wake it posted before a stop.
-      guard !isStopped else { return }
+    private func wakeDidFire(generation: Int) {
+      guard generation == wakeGeneration else { return }
       guard let owner, owner.window != nil, applicationIsActive() else { return update() }
 
       remainingWake = nil
@@ -179,11 +181,19 @@
     /// Schedules the pending wake on the wake clock while the owner's clock waits for it; else
     /// drops the scheduled one, keeping the time left.
     private func resumeWakeCountdown() {
-      wakeClock.cancelWake()
+      cancelWake()
       guard case .wake(let delay) = mode else { return }
 
       wakeStartedAt = wakeClock.time
-      wakeClock.scheduleWake(after: max(delay, 0)) { [weak self] in self?.wakeDidFire() }
+      let generation = wakeGeneration
+      wakeClock.scheduleWake(after: max(delay, 0)) { [weak self] in
+        self?.wakeDidFire(generation: generation)
+      }
+    }
+
+    private func cancelWake() {
+      wakeGeneration += 1
+      wakeClock.cancelWake()
     }
 
     private func pauseWakeCountdown() {

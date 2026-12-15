@@ -192,7 +192,21 @@
       host.driver.update()
 
       host.driver.stop()
-      host.runTheLatestWakeCallback()
+      host.runTheFirstScheduledWakeCallback()
+
+      #expect(host.drawnFrames.isEmpty)
+    }
+
+    /// A wake the clock posted before a new frame's wake replaced it draws nothing.
+    @Test func aWakePostedBeforeANewFrameDrawsNothing() {
+      let host = FrameDriverHost(animates: false)
+      host.isActive = true
+      host.driver.frameInstalled(wakeAfter: 1)
+      host.driver.update()
+
+      host.driver.frameInstalled(wakeAfter: 1)
+      host.driver.update()
+      host.runTheFirstScheduledWakeCallback()
 
       #expect(host.drawnFrames.isEmpty)
     }
@@ -372,8 +386,8 @@
     /// The player fails every frame it is asked to draw from now on.
     func failEveryFrame() { player?.failsFrames = true }
 
-    /// Runs the latest scheduled wake's callback, cancelled or not.
-    func runTheLatestWakeCallback() { frames.latestWakeCallback?() }
+    /// Runs the first wake callback the driver scheduled, cancelled or not.
+    func runTheFirstScheduledWakeCallback() { frames.scheduledWakeCallbacks.first?() }
 
     /// Takes the player out of its window and drops the last reference to it; returns whether it
     /// was deallocated.
@@ -416,14 +430,14 @@
       after delay: TimeInterval, _ fire: @escaping @MainActor @Sendable () -> Void
     ) {
       wake = (refreshTime + delay, fire)
-      latestWakeCallback = fire
+      scheduledWakeCallbacks.append(fire)
     }
 
     func cancelWake() { wake = nil }
 
-    /// The latest scheduled wake's callback; it outlives a cancel, as a wake the real clock already
-    /// posted to the main queue does.
-    private(set) var latestWakeCallback: (@MainActor () -> Void)?
+    /// Every scheduled wake's callback, in order; each outlives a cancel, as a wake the real clock
+    /// already posted to the main queue does.
+    private(set) var scheduledWakeCallbacks: [@MainActor () -> Void] = []
 
     /// Fires the wake if it is due, then delivers one display refresh if the driver is running its
     /// frames.
