@@ -187,6 +187,8 @@
     /// Box 10 carries a measure `LayoutCompute` that leaves its size as it is, with this
     /// `animateChanges`; nil: no compute.
     var layoutComputeAnimates: Bool?
+    /// Component 3 is a Box, a container that runs its children's layout computes, not a column.
+    var parentIsBox = false
     /// Padding on box 10's content wrapper, which keeps the wrapper a view of its own.
     var contentPadding: Float = 0
 
@@ -201,8 +203,12 @@
       wire.named(
         Self.visibilityVariableID, NativeTestWire.NamedType.int, "USER:\(Self.visibilityName)")
       wire.beginRoot()
-      wire.u8(Op.layoutColumn).int(Self.columnID).int(NativeTestWire.noAnimationID)
-        .int(Self.horizontalPositioning).int(Self.verticalPositioning).float(0)
+      if parentIsBox {
+        Self.beginBox(wire, id: Self.columnID)
+      } else {
+        wire.u8(Op.layoutColumn).int(Self.columnID).int(NativeTestWire.noAnimationID)
+          .int(Self.horizontalPositioning).int(Self.verticalPositioning).float(0)
+      }
       Self.fill(wire)
       wire.u8(Op.layoutContent).int(Self.columnID + Self.contentIDOffset)
       box(wire)
@@ -263,7 +269,7 @@
     }
 
     /// The header width.rc starts with: size and measure version 5.
-    private static func compositionalHeader(_ wire: NativeTestWire) {
+    static func compositionalHeader(_ wire: NativeTestWire) {
       wire.u8(Op.header).int(headerMagic | 1).int(headerMinorVersion).int(0)
         .int(headerPropertyCount)
       for (key, value) in [

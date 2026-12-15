@@ -7,7 +7,8 @@
 
   @testable import RcNativePlayerUIKit
 
-  /// What a layout motion tick costs when many components move at once.
+  /// What a layout motion tick costs when many components move at once: printed, not asserted,
+  /// since a wall-clock budget depends on the machine's load.
   @MainActor @Suite struct NativeLayoutMotionCostTests {
     typealias Op = NativeSwiftWireOpcode
     typealias Document = LayoutMotionDocument
@@ -15,18 +16,17 @@
     /// Boxes in the column, every one moving: a long list resizing at once.
     static let movingBoxCount = 500
     static let firstBoxID = 1_000
+    /// Content ids follow every box id, so none collides with a box.
+    static let firstContentID = firstBoxID + movingBoxCount
     static let boxHeight: Float = 1
     static let targetWidth: Float = 80
     /// Ticks measured, 10 ms apart inside the 300 ms default motion.
     static let measuredTicks = 20
     static let tickStepMilliseconds: Double = 10
-    /// One display frame at 60 Hz: a tick must leave the rest of the frame to the app.
-    static let frameBudgetSeconds: TimeInterval = 1.0 / 60
-
     /// A column of `movingBoxCount` boxes whose widths all read `USER:v`.
     static func columnOfMovingBoxes() -> Data {
       let wire = NativeTestWire()
-      wire.header(width: Document.side, height: Document.side)
+      Document.compositionalHeader(wire)
       wire.u8(Op.dataFloat).int(Document.widthVariableID).float(0)
       wire.named(
         Document.widthVariableID, NativeTestWire.NamedType.float, "USER:\(Document.widthName)")
@@ -41,7 +41,7 @@
         wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
           .int(NativeTestWire.reference(Document.widthVariableID))
         wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
-        wire.u8(Op.layoutContent).int(boxID + Document.contentIDOffset)
+        wire.u8(Op.layoutContent).int(firstContentID + index)
         // Closes the box content and the box.
         wire.end(2)
       }
@@ -50,7 +50,7 @@
       return wire.data
     }
 
-    @Test func aTickMovingFiveHundredBoxesFitsInOneFrame() async throws {
+    @Test func aTickMovingFiveHundredBoxesIsMeasured() async throws {
       let driver = try await LayoutMotionPlayer(data: Self.columnOfMovingBoxes())
       try await driver.writeWidth(Self.targetWidth)
       try await driver.showFrame(atMilliseconds: 0)
@@ -67,7 +67,6 @@
       let slowestMilliseconds = slowest * 1_000
       print("layout motion tick, \(Self.movingBoxCount) boxes: slowest \(slowestMilliseconds) ms")
       #expect(driver.player.hasLayoutMotion)
-      #expect(slowest < Self.frameBudgetSeconds, "slowest tick \(slowestMilliseconds) ms")
     }
   }
 #endif

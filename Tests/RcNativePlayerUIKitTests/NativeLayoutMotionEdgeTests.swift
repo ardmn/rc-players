@@ -7,6 +7,7 @@
 
   @testable import RcNativePlayerUIKit
 
+  // Cell -> test map of the input matrix: in the pull request description.
   /// Layout motion cells the oracle tables do not cover, through the real native player.
   /// Expected values come from the `width-step100` table or AndroidX source at 2aaa8d5aa2cf.
   @MainActor @Suite struct NativeLayoutMotionEdgeTests {
@@ -167,10 +168,11 @@
 
     // MARK: - Components that never move
 
-    /// LayoutComputeOperation.java:274 sets `allowsAnimation` from `animateChanges`, and
-    /// Component.java:1282 then shows the layout at once.
+    /// BoxLayout.java:140 runs the compute, LayoutComputeOperation.java:274 sets `allowsAnimation`
+    /// from `animateChanges`, and Component.java:1282 then shows the layout at once.
     @Test func aLayoutComputeThatDoesNotAnimateChangesShowsTheLayoutAtOnce() async throws {
       var document = Document()
+      document.parentIsBox = true
       document.layoutComputeAnimates = false
 
       let driver = try await Self.playerMovingTheBox(in: document)
@@ -247,7 +249,13 @@
         widths.append(try Self.shownWidth(driver))
       }
 
-      #expect(widths.contains { $0 > CGFloat(Self.firstTarget) }, "\(widths)")
+      let peak = try #require(widths.max())
+      let peakIndex = try #require(widths.firstIndex(of: peak))
+
+      #expect(peak > CGFloat(Self.firstTarget), "never passed the target: \(widths)")
+      #expect(
+        widths[(peakIndex + 1)...].contains { $0 < peak && $0 > CGFloat(Self.firstTarget) },
+        "did not keep moving back towards the target: \(widths)")
     }
 
     // MARK: - Visibility
