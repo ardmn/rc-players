@@ -9,6 +9,7 @@
  "manifestFields": {
   "androidxRevision": "androidxRevision",
   "documents": "documents",
+  "pngSha256": "pngSha256",
   "rowCount": "rowCount",
   "rowOffset": "rowOffset",
   "sha256": "sha256"
