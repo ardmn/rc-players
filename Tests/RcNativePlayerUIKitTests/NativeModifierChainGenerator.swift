@@ -79,6 +79,8 @@ indirect enum ChainNode {
   /// hash does not depend on a platform's PNG encoder.
   static let imageBitmapID = 800
   static let imageSide = 16
+  /// The colour of every pixel of `imagePNG`.
+  static let imageColor = ModifierChainDocument.Color.red
   static let imagePNG: Data = {
     let base64 =
       "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mP4z8DwnxLMMGrAqAGjBgwXAwAwxP4QisZM5QAAAABJRU5ErkJggg=="
