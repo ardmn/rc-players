@@ -234,8 +234,10 @@
       host.failEveryFrame()
       host.refresh(times: 1)
       host.driver.update()
+      let runsAfterAnUpdate = host.displayIsRunning
       host.refresh(times: Self.refreshesPerSecond)
 
+      #expect(!runsAfterAnUpdate)
       #expect(host.drawnFrames == [.animation])
       #expect(!host.displayIsRunning)
     }
