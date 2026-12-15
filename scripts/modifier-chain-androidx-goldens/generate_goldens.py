@@ -67,6 +67,7 @@ MANIFEST = NAMES["manifest"]
 # The PNG format, https://www.w3.org/TR/png-3/: the file signature (5.2), a chunk's length and
 # type fields and CRC (5.3), and the channels of each colour type (Table 8).
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PNG_HEADER_CHUNK, PNG_DATA_CHUNK, PNG_END_CHUNK = b"IHDR", b"IDAT", b"IEND"
 PNG_CHUNK_HEAD = struct.Struct(">I4s")
 PNG_CRC = struct.Struct(">I")
 PNG_HEADER = struct.Struct(">IIBBBBB")
@@ -164,9 +165,9 @@ def png_problem(png, height):
             return f"PNG {kind!r} chunk fails its CRC"
         chunks.append((kind, data))
         position = data_end + PNG_CRC.size
-        if kind == b"IEND":
+        if kind == PNG_END_CHUNK:
             break
-    if not chunks or chunks[0][0] != b"IHDR" or chunks[-1][0] != b"IEND":
+    if not chunks or chunks[0][0] != PNG_HEADER_CHUNK or chunks[-1][0] != PNG_END_CHUNK:
         return "PNG without its IHDR and IEND chunks"
     if len(chunks[0][1]) != PNG_HEADER.size:
         return f"PNG IHDR of {len(chunks[0][1])} bytes, {PNG_HEADER.size} expected"
@@ -178,7 +179,7 @@ def png_problem(png, height):
     if colour_type not in PNG_CHANNELS or interlace:
         return f"PNG colour type {colour_type}, interlace {interlace}: not checked here"
     try:
-        pixels = zlib.decompress(b"".join(data for kind, data in chunks if kind == b"IDAT"))
+        pixels = zlib.decompress(b"".join(data for kind, data in chunks if kind == PNG_DATA_CHUNK))
     except zlib.error as error:
         return f"PNG pixel data does not inflate: {error}"
     bits_per_row = width * PNG_CHANNELS[colour_type] * bit_depth
