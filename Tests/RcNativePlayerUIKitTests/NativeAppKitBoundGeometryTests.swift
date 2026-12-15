@@ -94,5 +94,137 @@
       }
       return nil
     }
+
+    /// Geometry whose passes repeat with a period, never reaching a fixed width.
+    enum RepeatingGeometry: CaseIterable {
+      case everyTwoPasses, everyThreePasses
+
+      var geometry: BoundGeometryDocument.Geometry {
+        self == .everyTwoPasses ? .alternation : .threePassCycle
+      }
+    }
+
+    /// Layouts each test here drives: more than any of its documents needs to settle, at one pass
+    /// per layout.
+    private static let layoutCount = 12
+
+    /// Geometry that never settles refines once per layout, without stopping at a repeat, as
+    /// AndroidX repaints once per frame while values change (CoreDocument.java:2276-2281,
+    /// 2445-2462; RemoteComposeView.java:1362-1372 @eea249910d72).
+    @Test(arguments: RepeatingGeometry.allCases)
+    func geometryThatRepeatsRefinesOncePerLayout(repeating: RepeatingGeometry) throws {
+      let geometry = repeating.geometry
+      let host = try LaidOutPlayer(BoundGeometryDocument.data(geometry))
+
+      let widths = try host.boxWidths(afterLayouts: Self.layoutCount)
+
+      for (previous, next) in zip(widths, widths.dropFirst()) {
+        #expect(next == geometry.nextWidth(measuring: previous))
+      }
+      #expect(host.errors.isEmpty)
+    }
+
+    /// A measurement that comes back after another while the document's values still change is no
+    /// cycle: the layouts refine until the values settle, as AndroidX repaints until nothing changes.
+    @Test func anEarlierMeasurementComingBackKeepsRefiningUntilTheValuesSettle() throws {
+      let widthsBeforeSettling = BoundGeometryDocument.widthsRepeatingBeforeTheySettle
+      let host = try LaidOutPlayer(
+        BoundGeometryDocument.data(widthsBeforeSettling: widthsBeforeSettling))
+
+      let widths = try host.boxWidths(afterLayouts: Self.layoutCount)
+
+      #expect(widths.last == widthsBeforeSettling.last.map { CGFloat($0) })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// A coordinate magnitude limit the never-settling box reaches within a few layouts.
+    private static let magnitudeLimit: Double = 300
+
+    /// A pass the policy refuses is not installed: the last good frame stays, and later layouts
+    /// of the same frame do not try the pass again, so the error is reported once.
+    @Test func aRefusedPassKeepsTheLastGoodFrameAndIsNotRetried() throws {
+      let host = try LaidOutPlayer(
+        BoundGeometryDocument.data(.growthWithoutLimit),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumCoordinateMagnitude: Self.magnitudeLimit))
+      let layoutsPastTheLimit =
+        Int(Self.magnitudeLimit / Double(BoundGeometryDocument.step)) + Self.layoutCount
+
+      let widths = try host.boxWidths(afterLayouts: layoutsPastTheLimit)
+
+      #expect(host.errors.count == 1)
+      #expect(
+        host.errors.first?.contains("the magnitude limit is \(Self.magnitudeLimit)") == true)
+      let lastGoodWidth = try #require(widths.last)
+      #expect(lastGoodWidth <= CGFloat(Self.magnitudeLimit))
+      #expect(widths.suffix(Self.layoutCount).allSatisfy { $0 == lastGoodWidth })
+    }
+
+    /// How a host changes the size AppKit lays the player out at.
+    enum SizeChange: CaseIterable {
+      case frame, bounds
+
+      func apply(width: CGFloat, to player: NSView) {
+        switch self {
+        case .frame: player.setFrameSize(NSSize(width: width, height: player.frame.height))
+        case .bounds: player.setBoundsSize(NSSize(width: width, height: player.bounds.height))
+        }
+      }
+    }
+
+    /// A limit between twice the document's width and twice `refusedPlayerWidth`.
+    private static let playerWidthMagnitudeLimit: Double = 500
+    /// A player width whose box, at twice it, is past `playerWidthMagnitudeLimit`.
+    private static let refusedPlayerWidth: CGFloat = 300
+    /// A player width whose box, at twice it, is within `playerWidthMagnitudeLimit`.
+    private static let shrunkPlayerWidth: CGFloat = 100
+
+    /// A refused pass stays refused only for the size it was refused at: shrinking the player,
+    /// by frame or by bounds (AppKit lays out by bounds), refines again, as AndroidX re-measures on
+    /// any size change (CoreDocument.java:2415-2418 @eea249910d72).
+    @Test(arguments: SizeChange.allCases)
+    func aSizeChangeAfterARefusedPassRefinesAgain(change: SizeChange) throws {
+      let geometry = BoundGeometryDocument.Geometry.twiceThePlayerWidth
+      let host = try LaidOutPlayer(
+        BoundGeometryDocument.data(geometry),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumCoordinateMagnitude: Self.playerWidthMagnitudeLimit))
+      _ = try host.boxWidths(afterLayouts: Self.layoutCount)
+      SizeChange.frame.apply(width: Self.refusedPlayerWidth, to: host.player)
+      _ = try host.boxWidths(afterLayouts: Self.layoutCount)
+
+      change.apply(width: Self.shrunkPlayerWidth, to: host.player)
+      let widths = try host.boxWidths(afterLayouts: Self.layoutCount)
+
+      #expect(host.errors.count == 1)
+      #expect(widths.last == geometry.nextWidth(measuring: Self.shrunkPlayerWidth))
+    }
+  }
+
+  /// A player laid out by hand, without a window: one refinement pass at most per layout.
+  @MainActor final class LaidOutPlayer {
+    let player: NSView
+    private let log = ErrorLog()
+    /// The errors the player reported, in order.
+    var errors: [String] { log.errors }
+
+    init(_ data: Data, executionLimits: RemoteComposeNativeExecutionLimits = .init()) throws {
+      let log = log
+      player = try NativeAppKitWindowController.makeView(
+        data: data, executionLimits: executionLimits, onError: { log.errors.append($0) })
+    }
+
+    func boxWidth() throws -> CGFloat {
+      try #require(player.componentView(withID: BoundGeometryDocument.boxID)).frame.width
+    }
+
+    /// The box's width after each of `count` layouts.
+    func boxWidths(afterLayouts count: Int) throws -> [CGFloat] {
+      try (0..<count).map { _ in
+        player.needsLayout = true
+        player.layoutSubtreeIfNeeded()
+        return try boxWidth()
+      }
+    }
   }
 #endif
