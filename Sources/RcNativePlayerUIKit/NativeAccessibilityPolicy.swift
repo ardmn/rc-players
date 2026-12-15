@@ -36,6 +36,12 @@ enum NativeAccessibilityElementKind: Equatable, Sendable {
   case generic
 }
 
+/// The accessibility identifier of the view that draws the document component `componentID`, on
+/// both hosts; UI and unit tests find a component's view by it.
+func nativeComponentAccessibilityIdentifier(componentID: Int) -> String {
+  "rc-native-component-\(componentID)"
+}
+
 struct NativeAccessibilityDescriptor: Equatable, Sendable {
   let role: NativeAccessibilityRole?
   let mode: NativeAccessibilityMode
