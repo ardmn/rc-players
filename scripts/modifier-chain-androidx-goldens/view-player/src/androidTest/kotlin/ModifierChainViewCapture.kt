@@ -53,9 +53,11 @@ class ModifierChainViewCapture {
         documentNames().joinToString(separator = "") { name ->
           val outcome = runCatching {
             val kept = paint(scenario = scenario, name = name)
-            File(output, name + pngSuffix).outputStream().use {
-              kept.compress(Bitmap.CompressFormat.PNG, losslessQuality, it)
-            }
+            val written =
+              File(output, name + pngSuffix).outputStream().use {
+                kept.compress(Bitmap.CompressFormat.PNG, losslessQuality, it)
+              }
+            check(written) { "Bitmap.compress wrote no PNG" }
           }
           val text =
             outcome.exceptionOrNull()?.let {
