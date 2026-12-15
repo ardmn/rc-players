@@ -33,6 +33,23 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// The first pass of a layout measures the children as laid out for it: AppKit lays a parent's
+    /// children out only after its `layout()`, so geometry that settles in one pass is final after
+    /// the first layout, and later refreshes change nothing.
+    @Test func aTextSizedBoxIsFinalAfterItsFirstLayout() throws {
+      let host = try RefinementHost(data: TextSizedBoxDocument.data())
+
+      let textWidth = try host.width(ofComponent: TextSizedBoxDocument.textID)
+      let boxWidth = try host.width(ofComponent: TextSizedBoxDocument.boxID)
+      _ = try host.displayCycles(RefinementHost.refreshesWatched)
+
+      #expect(textWidth > 0)
+      #expect(boxWidth == textWidth)
+      #expect(try host.width(ofComponent: TextSizedBoxDocument.boxID) == boxWidth)
+      #expect(!host.frames.isRunning)
+      #expect(host.errors.isEmpty)
+    }
+
     /// Geometry whose passes repeat with a period, never reaching a fixed width.
     enum RepeatingGeometry: CaseIterable {
       case everyTwoPasses, everyThreePasses
@@ -296,7 +313,7 @@
       host.frameDriver.stop()
       host.player.needsLayout = true
       host.player.layoutSubtreeIfNeeded()
-      host.resizePlayer(width: Self.resizedPlayerWidth)
+      host.resizePlayer(width: BoundGeometryDocument.resizedPlayerWidth)
 
       #expect(!host.frames.isRunning)
     }
@@ -499,9 +516,6 @@
       #expect(!timer.isValid)
     }
 
-    /// A player width other than the document's.
-    private static let resizedPlayerWidth: CGFloat = 260
-
     /// A layout at a new size refines at once, with a paint's passes, instead of waiting for the
     /// next display refresh; then two passes per refresh again.
     @Test func aResizeRefinesInItsOwnLayout() throws {
@@ -510,7 +524,7 @@
       let host = try RefinementHost(.growthWithoutLimit)
       let widthBeforeTheResize = try #require(try host.displayCycles(refreshes).last)
 
-      host.resizePlayer(width: Self.resizedPlayerWidth)
+      host.resizePlayer(width: BoundGeometryDocument.resizedPlayerWidth)
       let widthAfterTheResize = try host.boxWidth()
       let laterWidths = try host.displayCycles(refreshes)
 
