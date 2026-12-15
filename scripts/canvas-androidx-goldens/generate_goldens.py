@@ -50,6 +50,7 @@ ANDROIDX_GROUP = "androidx"
 NAME_FIELD = "name"
 DOCUMENTS_FIELD = "documents"
 VARIES_FIELD = "variesBetweenRuns"
+ERROR_FIELD = "error"
 # The probe plays every document this many times; mark_varying compares the two runs.
 PROBE_RUNS = 2
 NATIVE_ONLY_VARIABLE = "RC_COMPOSE_PLAYER_NATIVE_ONLY"  # lint-ok: R13 the variable Package.swift reads
@@ -122,7 +123,7 @@ def write_goldens(documents, played_results):
         header = json.dumps({"androidxRevision": ANDROIDX_REVISION,
                              "generator": str(Path(__file__).resolve().relative_to(REPOSITORY))})
         (GOLDENS / f"{writer}.json").write_text(f'{header[:-1]}, "{DOCUMENTS_FIELD}": [\n{lines}\n]}}\n')
-    refused = [result[NAME_FIELD] for results in by_writer.values() for result in results if result["error"]]
+    refused = [result[NAME_FIELD] for result in played_results if result[ERROR_FIELD]]
     varying = [result[NAME_FIELD] for result in played_results if result[VARIES_FIELD]]
     print(f"{len(played_results)} documents, {len(by_writer)} golden files, "
           f"{len(refused)} refused by remote-core, {len(varying)} varying between runs: {varying}")
