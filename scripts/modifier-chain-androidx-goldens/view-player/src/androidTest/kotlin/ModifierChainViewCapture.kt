@@ -15,7 +15,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
-import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -28,15 +27,14 @@ class ModifierChainViewCapture {
   private val losslessQuality = 100
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
   private val assets = instrumentation.context.assets
-  /** The names shared with generate_goldens.py and the Swift tests, copied in as an asset. */
-  private val chainNames =
-    JSONObject(assets.open("androidx-chain-names.json").use { it.readBytes().decodeToString() })
-  private val documentSuffix = chainNames.getString("documentSuffix")
+  /** The names shared with generate_goldens.py and the Swift tests, passed by the Gradle build. */
+  private val chainNames = InstrumentationRegistry.getArguments()
+  private val documentSuffix = chainName(key = "documentSuffix")
   /** Each `<name><rowsSuffix>` asset ("first count") names the rows its golden keeps. */
-  private val rowsSuffix = chainNames.getString("rowsSuffix")
-  private val pngSuffix = chainNames.getString("pngSuffix")
-  private val outcomesFile = chainNames.getString("outcomes")
-  private val playedOutcome = chainNames.getString("playedOutcome")
+  private val rowsSuffix = chainName(key = "rowsSuffix")
+  private val pngSuffix = chainName(key = "pngSuffix")
+  private val outcomesFile = chainName(key = "outcomes")
+  private val playedOutcome = chainName(key = "playedOutcome")
   private val output: File =
     File(
         InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
@@ -116,6 +114,9 @@ class ModifierChainViewCapture {
     }
     check(done) { "$name was not laid out in $layoutTimeoutMillis ms" }
   }
+
+  private fun chainName(key: String): String =
+    requireNotNull(chainNames.getString(key)) { "the Gradle build passed no $key" }
 
   private fun rows(name: String): Pair<Int, Int> {
     val rowsRecord = assets.open(name + rowsSuffix).use { it.readBytes().decodeToString() }.trim()

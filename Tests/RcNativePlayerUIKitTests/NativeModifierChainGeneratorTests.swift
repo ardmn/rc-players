@@ -119,7 +119,12 @@ import Testing
   enum ChainFeature: CaseIterable {
     case padding, negativePadding, width, height, background, clipRect, roundedClip
     case asymmetricClip, rectangleBorder, circleBorder, roundedBorder
-    case nestedBox, canvasInContent, canvasInCanvasContent, canvasSizedRect
+    case nestedBox, canvasInContent, canvasInCanvasContent, canvasSizedRect, canvasWithoutSizedRect
+    /// A node's chain lacking an optional modifier: the other variant of each modifier's chance.
+    case unsized, unpadded, noBackground, noBorder, noClipRect, noRoundedClip
+    /// A generated box holding only its nested child, one more (a leading leaf or a trailing
+    /// child), or both.
+    case oneChild, twoChildren, threeChildren
   }
 
   /// The kinds of node a seed's document holds: the page's root box, a generated box with its
@@ -131,17 +136,25 @@ import Testing
     let shuffledChain: Set<ChainFeature> = [
       .width, .height, .padding, .background, .clipRect, .roundedClip, .asymmetricClip,
       .rectangleBorder, .circleBorder, .roundedBorder,
+      .unpadded, .noBackground, .noBorder, .noClipRect, .noRoundedClip,
     ]
     return [
       .root: [.width, .height, .background],
-      .generatedBox: shuffledChain.union([.negativePadding, .nestedBox]),
-      .canvas: shuffledChain.union([.canvasInContent, .canvasInCanvasContent, .canvasSizedRect]),
-      .leaf: [.width, .height, .background, .padding],
+      .generatedBox: shuffledChain.union([
+        .unsized, .negativePadding, .nestedBox, .oneChild, .twoChildren, .threeChildren,
+      ]),
+      // A canvas is always sized (`canvasSizeChance` is 100).
+      .canvas: shuffledChain.union([
+        .canvasInContent, .canvasInCanvasContent, .canvasSizedRect, .canvasWithoutSizedRect,
+      ]),
+      .leaf: [
+        .width, .height, .background, .padding, .unpadded, .noBorder, .noClipRect, .noRoundedClip,
+      ],
     ]
   }()
 
-  /// The seeds hold every feature the generator places on each kind of node and nothing else, so
-  /// a change to its chances that drops one from one kind fails here and not only by goldens.
+  /// The seeds hold every feature the generator places on each kind of node, each option in both
+  /// variants, and nothing else, so a chance set to 0 or 100 fails here and not only by goldens.
   @Test func theSeedsCoverEveryFeatureOfTheGenerator() {
     let covered = (0..<ChainCell.seedCount).reduce(into: [NodeKind: Set<ChainFeature>]()) {
       $0.merge(Self.features(of: ChainCell.seed($1).document.root)) { $0.union($1) }
@@ -151,7 +164,8 @@ import Testing
   }
 
   /// The features each kind of node in `node`'s tree holds, `node` being the page's root when
-  /// `isRoot`; a generated box holding a box with children is nested.
+  /// `isRoot`; a generated box also holds its child count, and is nested when it holds a box with
+  /// children.
   private static func features(
     of node: ChainNode, isRoot: Bool = true
   ) -> [NodeKind: Set<ChainFeature>] {
@@ -166,21 +180,46 @@ import Testing
       let holdsABoxWithChildren = children.contains {
         if case .box(_, _, let grandChildren) = $0 { !grandChildren.isEmpty } else { false }
       }
+      let missing = kind == .root ? [] : missingFeatures(of: modifiers)
+      let childCount: Set<ChainFeature> =
+        kind == .generatedBox ? [Self.childCountFeatures[children.count - 1]] : []
       let nested: Set<ChainFeature> =
         kind == .generatedBox && holdsABoxWithChildren ? [.nestedBox] : []
-      return children.reduce([kind: features(of: modifiers).union(nested)]) {
+      let own = features(of: modifiers).union(missing).union(childCount).union(nested)
+      return children.reduce([kind: own]) {
         $0.merging(features(of: $1, isRoot: false)) { $0.union($1) }
       }
     case .canvas(_, let modifiers, let wrapsDrawing, let sizedRectColor, _):
-      let variants: Set<ChainFeature> = [wrapsDrawing ? .canvasInCanvasContent : .canvasInContent]
+      let variants: Set<ChainFeature> = [
+        wrapsDrawing ? .canvasInCanvasContent : .canvasInContent,
+        sizedRectColor == nil ? .canvasWithoutSizedRect : .canvasSizedRect,
+      ]
       return [
-        .canvas: features(of: modifiers).union(variants)
-          .union(sizedRectColor == nil ? [] : [.canvasSizedRect])
+        .canvas: features(of: modifiers).union(variants).union(missingFeatures(of: modifiers))
       ]
     case .image, .text:
       // The seeds draw neither; only the fixed cells do.
       return [:]
     }
+  }
+
+  /// A generated box's child-count feature, indexed by its child count minus one.
+  static let childCountFeatures: [ChainFeature] = [.oneChild, .twoChildren, .threeChildren]
+
+  /// The optional modifiers `modifiers` lacks, as the features that name each absence.
+  private static func missingFeatures(
+    of modifiers: [ModifierChainDocument.Modifier]
+  ) -> Set<ChainFeature> {
+    let present = features(of: modifiers)
+    let absences: [ChainFeature: Bool] = [
+      .unsized: !present.isSuperset(of: [.width, .height]),
+      .unpadded: present.isDisjoint(with: [.padding, .negativePadding]),
+      .noBackground: !present.contains(.background),
+      .noBorder: present.isDisjoint(with: [.rectangleBorder, .circleBorder, .roundedBorder]),
+      .noClipRect: !present.contains(.clipRect),
+      .noRoundedClip: present.isDisjoint(with: [.roundedClip, .asymmetricClip]),
+    ]
+    return Set(absences.filter(\.value).keys)
   }
 
   private static func features(of modifiers: [ModifierChainDocument.Modifier]) -> Set<ChainFeature>

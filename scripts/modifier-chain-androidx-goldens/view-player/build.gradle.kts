@@ -23,12 +23,16 @@ android {
   defaultConfig {
     minSdk = 26
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" // lint-ok: R13 per module
+    // The capture reads the shared names (suffixes, outcome words) as instrumentation arguments.
+    chainNames.forEach { (key, value) ->
+      if (value is String) testInstrumentationRunnerArguments[key as String] = value
+    }
   }
   sourceSets {
     getByName("main") {
       java.srcDirs( // lint-ok: R22 the source set's java property, not a package
-        listOf("remote-core", "remote-player-core", "remote-player-view").map {
-          androidxSources.resolve("compose/remote/$it/src/main/java")
+        (chainNames["playerModules"] as List<*>).map {
+          androidxSources.resolve("${chainNames["playerModuleDirectory"]}/$it/src/main/java")
         }
       )
     }

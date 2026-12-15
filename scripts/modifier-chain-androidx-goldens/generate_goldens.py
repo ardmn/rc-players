@@ -18,7 +18,8 @@ Steps, each judged by exit code:
 
 The names this script shares with the Swift tests and the Kotlin capture (file suffixes, the
 dump test, Gradle properties, outcome words, manifest fields) come from
-Fixtures/androidx-chain-names.json, which all three read.
+Fixtures/androidx-chain-names.json: this script and view-player's Gradle build read it, and the
+build passes the capture its names as instrumentation arguments.
 
 Usage: scripts/modifier-chain-androidx-goldens/generate_goldens.py
     --androidx ~/AndroidStudioProjects/androidx --serial emulator-5604
@@ -36,8 +37,6 @@ import tempfile
 from pathlib import Path
 
 ANDROIDX_REVISION = "eea249910d72"
-PLAYER_MODULES = [f"compose/remote/{module}"
-                  for module in ("remote-core", "remote-player-core", "remote-player-view")]
 REPOSITORY = Path(__file__).resolve().parents[2]
 FIXTURES = REPOSITORY / "Tests/RcNativePlayerUIKitTests/Fixtures"
 TEXT_ENCODING = "utf-8"
@@ -45,6 +44,7 @@ NAMES_FILE = FIXTURES / "androidx-chain-names.json"
 NAMES = json.loads(NAMES_FILE.read_text(encoding=TEXT_ENCODING))
 FIELDS = NAMES["manifestFields"]
 GOLDENS = FIXTURES / NAMES["goldensDirectory"]
+PLAYER_MODULES = [f"{NAMES['playerModuleDirectory']}/{module}" for module in NAMES["playerModules"]]
 VIEW_PLAYER = Path(__file__).resolve().parent / "view-player"
 # Where AGP leaves the files the androidTest writes to `additionalTestOutputDir`, one directory
 # per device.
@@ -108,7 +108,7 @@ def stage_goldens(documents, frames, fingerprint, staging):
             refused[name] = outcome
             continue
         row_offset, row_count = (int(rows_field) for rows_field in
-                                 document.with_suffix(ROWS_SUFFIX).read_text().split())
+                                 document.with_suffix(ROWS_SUFFIX).read_text(encoding=TEXT_ENCODING).split())
         entries[name] = {FIELDS["sha256"]: hashlib.sha256(document.read_bytes()).hexdigest(),
                          FIELDS["rowOffset"]: row_offset, FIELDS["rowCount"]: row_count}
         golden = f"{name}{PNG_SUFFIX}"
@@ -117,7 +117,8 @@ def stage_goldens(documents, frames, fingerprint, staging):
                 "device": fingerprint,
                 "generator": str(Path(__file__).resolve().relative_to(REPOSITORY)),
                 FIELDS["documents"]: entries}
-    (staging / MANIFEST).write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+    (staging / MANIFEST).write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n",
+                                   encoding=TEXT_ENCODING)
     print(f"{len(documents)} documents, {len(refused)} refused by the View player: {refused}")
     return refused
 
@@ -150,7 +151,7 @@ def main():
                      "fixtures left unchanged")
         assets = work / "assets"
         assets.mkdir()
-        for played in [*dumped, *documents.glob(f"*{ROWS_SUFFIX}"), NAMES_FILE]:
+        for played in [*dumped, *documents.glob(f"*{ROWS_SUFFIX}")]:
             shutil.copyfile(played, assets / played.name)
         player_sources = work / "androidx"
         export_player(arguments.androidx.expanduser(), player_sources)

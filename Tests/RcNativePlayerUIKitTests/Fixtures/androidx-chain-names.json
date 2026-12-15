@@ -14,6 +14,12 @@
  },
  "outcomes": "outcomes.txt",
  "playedOutcome": "ok",
+ "playerModuleDirectory": "compose/remote",
+ "playerModules": [
+  "remote-core",
+  "remote-player-core",
+  "remote-player-view"
+ ],
  "pngSuffix": ".png",
  "rowsSuffix": ".rows"
 }
