@@ -116,7 +116,7 @@
 
     /// A pass the policy refuses is not installed: the last good frame stays through later
     /// layouts, and the error is reported once.
-    @Test func aRefusedPassKeepsTheLastGoodFrameAndIsNotRetried() throws {
+    @Test func aRefusedPassKeepsTheLastGoodFrameThroughLaterLayouts() throws {
       let host = try LaidOutPlayer(
         BoundGeometryDocument.data(.growthWithoutLimit),
         executionLimits: RemoteComposeNativeExecutionLimits().copy(
@@ -206,19 +206,19 @@
     /// Each document reports its own first refused pass: one player's report does not silence
     /// the next document's.
     @Test func eachNewDocumentReportsItsFirstRefusedPass() throws {
-      let documents = try (1...2).map { _ in
+      let players = try (1...2).map { _ in
         try LaidOutPlayer(
           BoundGeometryDocument.data(.twiceThePlayerWidth),
           executionLimits: RemoteComposeNativeExecutionLimits().copy(
             maximumCoordinateMagnitude: Self.playerWidthMagnitudeLimit))
       }
 
-      for host in documents {
+      for host in players {
         SizeChange.frame.apply(width: Self.refusedPlayerWidth, to: host.player)
         _ = try host.boxWidths(afterLayouts: Self.layoutCount)
       }
 
-      #expect(documents.map(\.errors.count) == [1, 1])
+      #expect(players.map(\.errors.count) == [1, 1])
     }
   }
 

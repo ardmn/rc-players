@@ -288,7 +288,7 @@
 
     /// Later animation frames, resolved with the measurements the refused pass kept, keep the last
     /// good width, and the error is reported once, not once per frame.
-    @Test func aRefusedPassIsNotRetriedByLaterAnimationFrames() throws {
+    @Test func aRefusedPassKeepsTheLastGoodWidthThroughLaterAnimationFrames() throws {
       let host = try RefinementHost(
         .growthWithoutLimit,
         executionLimits: RemoteComposeNativeExecutionLimits().copy(
