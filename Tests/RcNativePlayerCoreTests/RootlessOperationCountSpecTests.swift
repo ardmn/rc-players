@@ -1,4 +1,3 @@
-import Foundation
 import Testing
 
 @testable @_spi(RemoteComposeController) @_spi(Conformance) import RcNativePlayerCore
@@ -85,15 +84,16 @@ import Testing
     ("rootless-2-boxes.rc", "more than one root component"),
   ])
   func aStrictOpenStillRefusesARootlessLayout(fixture: String, refusal: String) throws {
-    let data = try NativeTestFixtures.data(fixture)
+    let reason = try Self.strictRefusal(of: fixture)
 
-    #expect(Self.strictRefusal(data)?.contains(refusal) == true)
+    #expect(reason?.contains(refusal) == true)
   }
 
-  /// Why a strict open refuses `data`, or nil when it opens.
-  private static func strictRefusal(_ data: Data) -> String? {
+  /// Why a strict open refuses `fixture`, or nil when it opens.
+  private static func strictRefusal(of fixture: String) throws -> String? {
+    let document = try NativeTestFixtures.data(fixture)
     do {
-      _ = try NativeSwiftDocumentSession.open(data: data)
+      _ = try NativeSwiftDocumentSession.open(data: document)
       return nil
     } catch {
       return String(describing: error)
