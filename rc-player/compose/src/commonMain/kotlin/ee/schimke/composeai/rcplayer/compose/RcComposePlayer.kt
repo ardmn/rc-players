@@ -6467,8 +6467,10 @@ private class RcDrawTargetState(
       offscreen += Offscreen(target, canvas, size, clipped = true)
       return
     }
-    val source =
-      requireNotNull(images[bitmapId]) { "DrawToBitmap references missing bitmap $bitmapId" }
+    // A bitmap id the document never defined has no pixels to back a canvas. The AndroidX player
+    // redirects only when the id resolves to a bitmap, so the stream keeps drawing to the target it
+    // was already on rather than failing the document.
+    val source = images[bitmapId] ?: return
     val canvas = offscreenTargets.canvasFor(bitmapId, source, images)
     val size = Size(source.width.toFloat(), source.height.toFloat())
     if (byComponent) offscreen += Offscreen(target, canvas, size, clipped = false)

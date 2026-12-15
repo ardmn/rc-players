@@ -111,6 +111,32 @@ class RcParticleRuntimeTest {
   }
 
   @Test
+  fun loopsAndComparisonsOverAnUndefinedSystemDrawNothing() {
+    // `ParticlesLoop.paint` and `ParticlesCompare.paint` return when the id resolves to no
+    // `ParticlesCreate`; neither runs its children nor fails the document.
+    val state = state(definition(2, listOf(indexExpression())))
+    val loop = RcParticleLoop(UNDEFINED, emptyList(), listOf(listOf(literal(1f))))
+    val comparison =
+      RcParticleCompare(
+        UNDEFINED,
+        0,
+        literal(0f),
+        literal(100f),
+        listOf(literal(1f)),
+        listOf(listOf(literal(2f))),
+        listOf(listOf(literal(3f))),
+      )
+
+    var visits = 0
+    state.forEachParticle(loop) { visits++ }
+    state.compareParticles(comparison) { visits++ }
+
+    assertEquals(0, visits)
+    assertEquals(emptyList(), state.particleSnapshot(UNDEFINED))
+    assertEquals(listOf(listOf(0f), listOf(1f)), state.particleSnapshot(50))
+  }
+
+  @Test
   fun particleLifetimeCeilingFreezesInsteadOfInventingARestart() {
     val state =
       state(
@@ -223,5 +249,6 @@ class RcParticleRuntimeTest {
 
   private companion object {
     const val VARIABLE = 100
+    const val UNDEFINED = 2
   }
 }
