@@ -2185,11 +2185,12 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   /// computations at most twice (CoreDocument.java:2421-2432 @eea249910d72); a pass still needed
   /// is left owed to the next display refresh.
   private static let passesPerPaint = 2
-  /// Refinement passes the first layout of a settled frame's successor or of a host size runs
-  /// while Reduce Motion is on: a captured frame's, so converging geometry lands with no motion.
+  /// Passes a layout runs under Reduce Motion the first time it lays out a host size, or a frame
+  /// installed after the previous one settled: a captured frame's, so geometry lands without
+  /// motion.
   private static let passesWithReduceMotion = paintsPerCapture * passesPerPaint
-  /// The host size the Reduce Motion settle last ran at; nil once a frame installs after the
-  /// previous one settled.
+  /// The host size the Reduce Motion settle last ran at. Nil at first and whenever a frame is
+  /// installed with no pass owed, so that frame's first layout settles again.
   private var reduceMotionSettleSize: NativeSwiftMeasuredSize?
 
   /// Re-resolves bindings that reference a component's measured size, and loads measured scroll

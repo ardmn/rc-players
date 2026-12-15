@@ -476,7 +476,8 @@
     /// the click's layout, and the rest on the next refresh.
     @Test func aNewFrameAfterSettledGeometryTakesOneSettleUnderReduceMotion() throws {
       let step = BoundGeometryDocument.step
-      let settledWidth = step * Float(Self.androidXEvaluationsPerPaint + 1)
+      // The first frame's own step, then the first layout's passes.
+      let settledWidth = step + step * Float(Self.androidXEvaluationsPerPaint)
       let widthOfTheClicksFrame = settledWidth + step
       let limitAfterTheClick = widthOfTheClicksFrame + step * Float(Self.passesAfterTheClick)
       let host = try RefinementHost(
