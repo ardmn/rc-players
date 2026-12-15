@@ -15,24 +15,28 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Writes `<name>.png` for each `<name>.rc` asset and one "name ok|error" line per document. */
+/** Writes a PNG for each document asset and one "name <playedOutcome>|error ..." line each. */
 @RunWith(AndroidJUnit4::class)
 class ModifierChainViewCapture {
   /** How long the player may take to lay out one document before it is reported as an error. */
   private val layoutTimeoutMillis = 10_000L
   /** PNG ignores the quality argument; 100 states that the capture is lossless. */
   private val losslessQuality = 100
-  private val documentSuffix = ".rc"
-  /** Each `<name>.rows` asset ("first count") names the rows of the frame its golden keeps. */
-  private val rowsSuffix = ".rows"
-  private val pngSuffix = ".png"
-  private val outcomesFile = "outcomes.txt"
-
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
   private val assets = instrumentation.context.assets
+  /** The names shared with generate_goldens.py and the Swift tests, copied in as an asset. */
+  private val chainNames =
+    JSONObject(assets.open("androidx-chain-names.json").use { it.readBytes().decodeToString() })
+  private val documentSuffix = chainNames.getString("documentSuffix")
+  /** Each `<name><rowsSuffix>` asset ("first count") names the rows its golden keeps. */
+  private val rowsSuffix = chainNames.getString("rowsSuffix")
+  private val pngSuffix = chainNames.getString("pngSuffix")
+  private val outcomesFile = chainNames.getString("outcomes")
+  private val playedOutcome = chainNames.getString("playedOutcome")
   private val output: File =
     File(
         InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
@@ -54,7 +58,7 @@ class ModifierChainViewCapture {
             outcome.exceptionOrNull()?.let {
               "error ${it.toString().replace(oldChar = '\n', newChar = ' ')}"
             }
-          "$name ${text ?: "ok"}\n"
+          "$name ${text ?: playedOutcome}\n"
         }
       File(output, outcomesFile).writeText(outcomes)
     }

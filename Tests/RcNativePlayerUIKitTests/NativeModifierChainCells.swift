@@ -275,26 +275,43 @@ enum ChainImageSizing: String, CaseIterable, Sendable {
   case sizeThenPadding = "size-then-padding"
 }
 
-/// The file names the golden scripts share with these tests; `theGoldenScriptsUseTheTestsNames`
-/// checks that `generate_goldens.py` and `ModifierChainViewCapture.kt` spell them the same.
-enum ChainGoldenFiles {
-  /// A cell's document, `<name>.rc`.
-  static let documentSuffix = ".rc"
-  /// A cell's crop record ("first count"), `<name>.rows`.
-  static let rowsSuffix = ".rows"
-  /// A cell's golden, `<name>.png`.
-  static let pngSuffix = ".png"
-  static let manifest = "manifest.json"
-  /// The capture's per-document result, which the script reads.
-  static let outcomes = "outcomes.txt"
+/// The names the Swift tests, `generate_goldens.py` and `ModifierChainViewCapture.kt` share; all
+/// three read them from `Fixtures/androidx-chain-names.json`.
+struct ChainGoldenNames: Decodable {
+  /// The keys of a manifest and of each of its golden records.
+  struct ManifestFields: Decodable {
+    let documents: String
+    let sha256: String
+    let rowOffset: String
+    let rowCount: String
+  }
+
+  /// The fixtures directory holding the goldens and their manifest.
+  let goldensDirectory: String
+  /// The environment variable naming the directory `writeDocumentsForTheGoldenGenerator` writes to.
+  let documentsVariable: String
+  /// A cell's document, `<name><documentSuffix>`.
+  let documentSuffix: String
+  /// A cell's crop record ("first count"), `<name><rowsSuffix>`.
+  let rowsSuffix: String
+  /// A cell's golden, `<name><pngSuffix>`.
+  let pngSuffix: String
+  let manifest: String
+  let manifestFields: ManifestFields
+
+  static let file = "androidx-chain-names.json"
+
+  /// The names, decoded once.
+  static let shared = Result {
+    try JSONDecoder().decode(ChainGoldenNames.self, from: NativeTestFixtures.data(file))
+  }
 }
 
-/// `Fixtures/androidx-chain-goldens/manifest.json`, written by
-/// `scripts/modifier-chain-androidx-goldens/generate_goldens.py`.
-struct ChainGoldenManifest: Decodable {
+/// The goldens' manifest, written by `scripts/modifier-chain-androidx-goldens/generate_goldens.py`.
+struct ChainGoldenManifest {
   /// A golden's crop record: the SHA-256 of the document it was painted from, and the document
   /// rows it holds, from `rowOffset`.
-  struct Entry: Decodable, Equatable {
+  struct Entry: Equatable {
     let sha256: String
     let rowOffset: Int
     let rowCount: Int
@@ -310,15 +327,23 @@ struct ChainGoldenManifest: Decodable {
 
   let documents: [String: Entry]
 
-  static let directory = "androidx-chain-goldens"
-
   /// The manifest, decoded once.
   static let shared = Result { try load() }
 
+  /// Reads the manifest's records under the shared field names.
   private static func load() throws -> ChainGoldenManifest {
-    try JSONDecoder().decode(
-      ChainGoldenManifest.self,
-      from: NativeTestFixtures.data("\(directory)/\(ChainGoldenFiles.manifest)"))
+    let names = try ChainGoldenNames.shared.get()
+    let fields = names.manifestFields
+    let manifest = try NativeTestFixtures.data("\(names.goldensDirectory)/\(names.manifest)")
+    let root = try #require(JSONSerialization.jsonObject(with: manifest) as? [String: Any])
+    let records = try #require(root[fields.documents] as? [String: [String: Any]])
+    return ChainGoldenManifest(
+      documents: try records.mapValues { record in
+        Entry(
+          sha256: try #require(record[fields.sha256] as? String),
+          rowOffset: try #require(record[fields.rowOffset] as? Int),
+          rowCount: try #require(record[fields.rowCount] as? Int))
+      })
   }
 
   /// `cell`'s entry, refused unless it is the whole record the generator writes for the cell's
@@ -347,7 +372,9 @@ struct ChainGoldenManifest: Decodable {
 
   /// The golden PNG `name` decoded.
   static func goldenImage(_ name: String) throws -> CGImage {
-    try decodePNG(NativeTestFixtures.data("\(directory)/\(name)\(ChainGoldenFiles.pngSuffix)"))
+    let names = try ChainGoldenNames.shared.get()
+    return try decodePNG(
+      NativeTestFixtures.data("\(names.goldensDirectory)/\(name)\(names.pngSuffix)"))
   }
 
   /// The first image of `png`.

@@ -3,9 +3,18 @@
 // document with it.
 plugins { id("com.android.library") version "9.5.3" }
 
+/** The names this build shares with generate_goldens.py and the Swift tests. */
+val chainNamesFile =
+  rootDir.resolve("../../../Tests/RcNativePlayerUIKitTests/Fixtures/androidx-chain-names.json")
+val chainNames = groovy.json.JsonSlurper().parse(chainNamesFile) as Map<*, *>
+
+/** The Gradle property generate_goldens.py passes `chainNames[key]` as, read as a file. */
+fun chainPropertyFile(key: String) =
+  file(providers.gradleProperty(chainNames[key] as String).get())
+
 /** The exported AndroidX tree and the documents directory, both passed by generate_goldens.py. */
-val androidxSources = file(providers.gradleProperty("chain.androidxSources").get())
-val chainDocuments = file(providers.gradleProperty("chain.documents").get())
+val androidxSources = chainPropertyFile(key = "androidxSourcesProperty")
+val chainDocuments = chainPropertyFile(key = "documentsProperty")
 
 android {
   namespace = "rcplayers.chaingoldens"

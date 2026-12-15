@@ -1,0 +1,19 @@
+{
+ "androidxSourcesProperty": "chain.androidxSources",
+ "documentSuffix": ".rc",
+ "documentsProperty": "chain.documents",
+ "documentsVariable": "RC_CHAIN_ANDROIDX_DOCUMENTS",
+ "dumpTest": "NativeModifierChainGeneratorTests/writeDocumentsForTheGoldenGenerator",
+ "goldensDirectory": "androidx-chain-goldens",
+ "manifest": "manifest.json",
+ "manifestFields": {
+  "documents": "documents",
+  "rowCount": "rowCount",
+  "rowOffset": "rowOffset",
+  "sha256": "sha256"
+ },
+ "outcomes": "outcomes.txt",
+ "playedOutcome": "ok",
+ "pngSuffix": ".png",
+ "rowsSuffix": ".rows"
+}

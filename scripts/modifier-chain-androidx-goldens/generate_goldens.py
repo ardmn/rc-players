@@ -11,9 +11,14 @@ Steps, each judged by exit code:
 3. view-player/ compiles their main sources as one Android library; its androidTest
    ModifierChainViewCapture plays each document in RemoteComposePlayer at density 1 on the given
    device, draws it into a software Canvas and writes a PNG.
-4. Only when every document played are the PNGs swapped into the fixtures. manifest.json records
-   the revision, the device's build fingerprint (the frames depend on its Skia) and each
-   document's SHA-256 and kept rows, so a test notices a stale golden.
+4. Only when every document played are the PNGs swapped into the fixtures. The manifest records
+   each document's SHA-256 and kept rows, which the Swift tests compare with today's documents,
+   and, for provenance only, the revision and the device's build fingerprint (the frames depend
+   on its Skia).
+
+The names this script shares with the Swift tests and the Kotlin capture (file suffixes, the
+dump test, Gradle properties, outcome words, manifest fields) come from
+Fixtures/androidx-chain-names.json, which all three read.
 
 Usage: scripts/modifier-chain-androidx-goldens/generate_goldens.py
     --androidx ~/AndroidStudioProjects/androidx --serial emulator-5604
@@ -34,21 +39,22 @@ ANDROIDX_REVISION = "eea249910d72"
 PLAYER_MODULES = [f"compose/remote/{module}"
                   for module in ("remote-core", "remote-player-core", "remote-player-view")]
 REPOSITORY = Path(__file__).resolve().parents[2]
-GOLDENS = REPOSITORY / "Tests/RcNativePlayerUIKitTests/Fixtures/androidx-chain-goldens"
+FIXTURES = REPOSITORY / "Tests/RcNativePlayerUIKitTests/Fixtures"
+NAMES_FILE = FIXTURES / "androidx-chain-names.json"
+NAMES = json.loads(NAMES_FILE.read_text(encoding="utf-8"))
+FIELDS = NAMES["manifestFields"]
+GOLDENS = FIXTURES / NAMES["goldensDirectory"]
 VIEW_PLAYER = Path(__file__).resolve().parent / "view-player"
 # Where AGP leaves the files the androidTest writes to `additionalTestOutputDir`, one directory
 # per device.
 CAPTURE_OUTPUT = VIEW_PLAYER / "build/outputs/connected_android_test_additional_output"
-DOCUMENTS_VARIABLE = "RC_CHAIN_ANDROIDX_DOCUMENTS"
-DUMP_TEST = "NativeModifierChainGeneratorTests/writeDocumentsForTheGoldenGenerator"
 ANDROID_HOME_VARIABLE = "ANDROID_HOME"  # lint-ok: R13 the Android SDK's own variable
 NATIVE_ONLY_VARIABLE = "RC_COMPOSE_PLAYER_NATIVE_ONLY"  # lint-ok: R13 read by Package.swift
-DOCUMENT_SUFFIX = ".rc"
-DOCUMENTS_GLOB = f"*{DOCUMENT_SUFFIX}"
-ROWS_SUFFIX = ".rows"
-PNG_SUFFIX = ".png"  # the capture's frames and the goldens: `<name>.png`
-OUTCOMES = "outcomes.txt"  # lint-ok: R13 the file ModifierChainViewCapture writes
-MANIFEST = "manifest.json"  # lint-ok: R13 the file name ChainGoldenManifest reads in Swift
+DOCUMENT_SUFFIX = NAMES["documentSuffix"]
+ROWS_SUFFIX = NAMES["rowsSuffix"]
+PNG_SUFFIX = NAMES["pngSuffix"]
+OUTCOMES = NAMES["outcomes"]
+MANIFEST = NAMES["manifest"]
 
 
 def run(command, **kwargs):
@@ -56,19 +62,24 @@ def run(command, **kwargs):
     return subprocess.run(command, check=True, **kwargs)
 
 
+def output_of(command, **kwargs):
+    """`command`'s stdout; its stderr reaches the terminal, so a failure shows its reason."""
+    return run(command, stdout=subprocess.PIPE, **kwargs).stdout
+
+
 def export_player(androidx, target):
     """Writes the three player modules' sources at ANDROIDX_REVISION under `target`."""
     target.mkdir()
-    archive = run(["git", "-C", str(androidx), "archive", ANDROIDX_REVISION, *PLAYER_MODULES],
-                  capture_output=True).stdout
+    archive = output_of(["git", "-C", str(androidx), "archive", ANDROIDX_REVISION, *PLAYER_MODULES])
     run(["tar", "-x", "-C", str(target)], input=archive)
 
 
 def capture(player_sources, assets, serial):
     """Runs the View-player capture on `serial`; returns the directory holding its PNGs."""
     shutil.rmtree(CAPTURE_OUTPUT, ignore_errors=True)
-    run([str(REPOSITORY / "gradlew"), "--quiet", f"-Pchain.androidxSources={player_sources}",
-         f"-Pchain.documents={assets}", "connectedDebugAndroidTest"],
+    run([str(REPOSITORY / "gradlew"), "--quiet",
+         f"-P{NAMES['androidxSourcesProperty']}={player_sources}",
+         f"-P{NAMES['documentsProperty']}={assets}", "connectedDebugAndroidTest"],
         cwd=VIEW_PLAYER, env={**os.environ, "ANDROID_SERIAL": serial})
     device_outputs = list(CAPTURE_OUTPUT.glob(f"*/connected/*/{OUTCOMES}"))
     if len(device_outputs) != 1:
@@ -78,8 +89,8 @@ def capture(player_sources, assets, serial):
 
 def device_fingerprint(serial):
     adb = Path(os.environ[ANDROID_HOME_VARIABLE]) / "platform-tools/adb"
-    return run([str(adb), "-s", serial, "shell", "getprop", "ro.build.fingerprint"],
-               capture_output=True, text=True).stdout.strip()
+    return output_of([str(adb), "-s", serial, "shell", "getprop", "ro.build.fingerprint"],
+                     text=True).strip()
 
 
 def stage_goldens(documents, frames, fingerprint, staging):
@@ -92,19 +103,19 @@ def stage_goldens(documents, frames, fingerprint, staging):
     for document in documents:
         name = document.stem
         outcome = outcomes.get(name, "error not played")
-        if outcome != "ok":
+        if outcome != NAMES["playedOutcome"]:
             refused[name] = outcome
             continue
         row_offset, row_count = (int(rows_field) for rows_field in
                                  document.with_suffix(ROWS_SUFFIX).read_text().split())
-        entries[name] = {"sha256": hashlib.sha256(document.read_bytes()).hexdigest(),
-                         "rowOffset": row_offset, "rowCount": row_count}
+        entries[name] = {FIELDS["sha256"]: hashlib.sha256(document.read_bytes()).hexdigest(),
+                         FIELDS["rowOffset"]: row_offset, FIELDS["rowCount"]: row_count}
         golden = f"{name}{PNG_SUFFIX}"
         shutil.copyfile(frames / golden, staging / golden)
     manifest = {"androidxRevision": ANDROIDX_REVISION,
                 "device": fingerprint,
                 "generator": str(Path(__file__).resolve().relative_to(REPOSITORY)),
-                "documents": entries}
+                FIELDS["documents"]: entries}
     (staging / MANIFEST).write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     print(f"{len(documents)} documents, {len(refused)} refused by the View player: {refused}")
     return refused
@@ -128,14 +139,17 @@ def main():
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
         documents = work / "cells"
-        run(["swift", "test", "--filter", DUMP_TEST], cwd=REPOSITORY,  # lint-ok: R13 swift CLI flag
-            env={**os.environ, DOCUMENTS_VARIABLE: str(documents), NATIVE_ONLY_VARIABLE: "1"})
-        dumped = sorted(documents.glob(DOCUMENTS_GLOB))  # lint-ok: R15 manifest order
+        run(["swift", "test", "--filter", NAMES["dumpTest"]],  # lint-ok: R13 swift CLI flag
+            cwd=REPOSITORY,
+            env={**os.environ, NAMES["documentsVariable"]: str(documents),
+                 NATIVE_ONLY_VARIABLE: "1"})
+        dumped = sorted(documents.glob(f"*{DOCUMENT_SUFFIX}"))  # lint-ok: R15 manifest order
         if not dumped:
-            sys.exit(f"{DUMP_TEST} wrote no document to {documents}; fixtures left unchanged")
+            sys.exit(f"{NAMES['dumpTest']} wrote no document to {documents}; "
+                     "fixtures left unchanged")
         assets = work / "assets"
         assets.mkdir()
-        for played in [*dumped, *documents.glob(f"*{ROWS_SUFFIX}")]:
+        for played in [*dumped, *documents.glob(f"*{ROWS_SUFFIX}"), NAMES_FILE]:
             shutil.copyfile(played, assets / played.name)
         player_sources = work / "androidx"
         export_player(arguments.androidx.expanduser(), player_sources)
