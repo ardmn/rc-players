@@ -616,6 +616,9 @@
     private let onClickArea: (Float, Float) -> Void
     /// Called when an in-place update changes the elements the components list to VoiceOver.
     private let onAccessibilityElementsChange: () -> Void
+    /// The published click areas' elements, in order; an area unchanged since the last publish
+    /// keeps its element, so VoiceOver's focus stays on it.
+    private var clickAreaElements: [NativeClickAreaElement] = []
     private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
@@ -743,20 +746,24 @@
       for case let element as NativeSemanticElement in elements {
         element.accessibilityContainer = self
       }
-      for area in document.clickAreas where area.right > area.left && area.bottom > area.top {
+      let shownAreas = document.clickAreas.filter { $0.right > $0.left && $0.bottom > $0.top }
+      clickAreaElements = shownAreas.enumerated().map { index, area in
+        if index < clickAreaElements.count, clickAreaElements[index].area == area {
+          return clickAreaElements[index]
+        }
         let element = NativeClickAreaElement(owner: componentView, area: area) { [weak self] in
           guard let self else { return }
           self.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
         }
         element.accessibilityContainer = self
-        elements.append(element)
+        return element
       }
-      accessibilityElements = elements
+      accessibilityElements = elements + clickAreaElements
     }
 
     private final class NativeClickAreaElement: UIAccessibilityElement {
       private weak var owner: UIView?
-      private let area: NativeSwiftClickAreaSnapshot
+      let area: NativeSwiftClickAreaSnapshot
       private let activate: () -> Void
 
       init(owner: UIView, area: NativeSwiftClickAreaSnapshot, activate: @escaping () -> Void) {

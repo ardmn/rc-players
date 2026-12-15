@@ -209,6 +209,57 @@
 
       #expect(shown.announcements.count == 0, "VoiceOver was told a drawing-only frame changed")
     }
+    /// The document-level click area beside the impulse canvas, and its description.
+    static let clickAreaID = 70
+    static let clickAreaLabelID = 71
+    static let clickAreaLabel = "Door"
+    /// The click area's square, `[left, top, right, bottom]`, clear of the impulse rectangle.
+    static let clickAreaRect: [Float] = [150, 150, 170, 170]
+    /// `ClickArea`'s metadata text id when there is none.
+    static let noClickAreaMetadataID = 0
+
+    /// A root holding the impulse canvas, with a fixed document-level click area.
+    static func canvasWithAnImpulseAndAClickArea() -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      wire.header(width: documentSide, height: documentSide)
+      wire.u8(Op.dataText).int(clickAreaLabelID).utf8(clickAreaLabel)
+      wire.u8(Op.clickArea).int(clickAreaID).int(clickAreaLabelID)
+      for edge in clickAreaRect { wire.float(edge) }
+      wire.int(noClickAreaMetadataID)
+      wire.beginRoot()
+      wire.beginCanvas(
+        id: impulseCanvasID, side: Float(documentSide / 2), contentID: impulseCanvasContentID)
+      impulse(into: wire) { wire in
+        wire.u8(Op.drawRect)
+        for edge in impulseRect { wire.float(edge) }
+      }
+      // Closes the canvas content, the canvas and the root.
+      wire.end(3)
+      return wire.data
+    }
+
+    /// The click-area element `view` lists to VoiceOver.
+    static func clickAreaElement(in view: NativeDocumentView) throws -> NSObject {
+      try #require(
+        (view.accessibilityElements ?? []).lazy.compactMap { $0 as? NSObject }
+          .first { $0.accessibilityLabel == clickAreaLabel })
+    }
+
+    @Test func aClickAreaKeepsItsElementThroughDrawingOnlyFrames() async throws {
+      let shown = try await Self.engineAndView(
+        showing: Self.canvasWithAnImpulseAndAClickArea(), frameAt: Self.beforeTheImpulse)
+      let element = try Self.clickAreaElement(in: shown.view)
+
+      var elements: [NSObject] = []
+      for time in [Self.insideTheImpulse, Self.afterTheImpulse] {
+        try #require(try await shown.update(toFrameAt: time))
+        elements.append(try Self.clickAreaElement(in: shown.view))
+      }
+
+      #expect(elements.allSatisfy { $0 === element }, "a drawing-only frame replaced the element")
+      #expect(shown.announcements.count == 0)
+    }
 
     // MARK: - Helpers follow the frame
 
