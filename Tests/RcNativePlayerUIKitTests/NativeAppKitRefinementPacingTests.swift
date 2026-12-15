@@ -467,6 +467,37 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// Passes the box needs after the click's frame: one more than a settle runs, so the click's
+    /// layout shows whether it ran exactly one settle.
+    nonisolated private static let passesAfterTheClick = passesPerCapturedFrame + 1
+
+    /// Under Reduce Motion a new frame after the geometry settled takes exactly one settle: a
+    /// click that raises the box's limit at the same player size lands all but one step of it in
+    /// the click's layout, and the rest on the next refresh.
+    @Test func aNewFrameAfterSettledGeometryTakesOneSettleUnderReduceMotion() throws {
+      let step = BoundGeometryDocument.step
+      let settledWidth = step * Float(Self.androidXEvaluationsPerPaint + 1)
+      let widthOfTheClicksFrame = settledWidth + step
+      let limitAfterTheClick = widthOfTheClicksFrame + step * Float(Self.passesAfterTheClick)
+      let host = try RefinementHost(
+        data: BoundGeometryDocument.data(
+          limitBeforeTheClick: settledWidth, limitAfterTheClick: limitAfterTheClick))
+      host.turnOnReduceMotion()
+      _ = try host.displayCycles(RefinementHost.refreshesWatched)
+      try #require(try host.boxWidth() == CGFloat(settledWidth))
+      try #require(!host.frames.isRunning)
+
+      try host.pressTheBox()
+      let widthAfterTheClick = try host.boxWidth()
+      let laterWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(
+        widthAfterTheClick
+          == CGFloat(widthOfTheClicksFrame + step * Float(Self.passesPerCapturedFrame)))
+      #expect(laterWidths.allSatisfy { $0 == CGFloat(limitAfterTheClick) })
+      #expect(host.errors.isEmpty)
+    }
+
     /// Wakes whose frames arrive while geometry that never settles still has a pass owed: one on
     /// every refresh, and one every `wakeSeconds`.
     nonisolated static let wakesDuringRefinement: [BoundGeometryDocument.Wake] = [
@@ -854,6 +885,24 @@
       case .removedFromItsWindow: player.removeFromSuperview()
       case .swappedForAnotherView:
         container.replaceSubview(player, with: NSView(frame: player.frame))
+      }
+    }
+
+    /// Presses the box through its accessibility element, as VoiceOver's press does, and lays the
+    /// player out.
+    func pressTheBox() throws {
+      let box = try #require(player.componentView(withID: BoundGeometryDocument.boxID))
+      try #require(Self.pressFirstPressable(in: [box] + (player.accessibilityChildren() ?? [])))
+      player.layoutSubtreeIfNeeded()
+    }
+
+    /// Presses the first element in `elements`, or under them, that has a press action.
+    private static func pressFirstPressable(in elements: [Any]) -> Bool {
+      elements.contains { element in
+        guard let element = element as? NSAccessibilityProtocol else { return false }
+
+        return element.accessibilityPerformPress()
+          || pressFirstPressable(in: element.accessibilityChildren() ?? [])
       }
     }
 
