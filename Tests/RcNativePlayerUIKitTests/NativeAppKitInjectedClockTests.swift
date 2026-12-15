@@ -48,6 +48,8 @@
     private static let clickAreaID = 44
     private static let labelDigitsBefore = 10
     private static let labelDigitsAfter = 3
+    /// TEXT_FROM_FLOAT packs digits-before into the high half of its digits word.
+    private static let digitsBeforeShift = 16
 
     /// One click area over the whole document, described by the variable `variableID` as text.
     private static func clickAreaDescribedBy(variableID: Int) -> Data {
@@ -56,7 +58,7 @@
       let side = Float(documentSize)
       wire.header(width: documentSize, height: documentSize)
       wire.u8(Op.textFromFloat).int(labelTextID).int(NativeTestWire.reference(variableID))
-        .int((labelDigitsBefore << 16) | labelDigitsAfter).int(0)
+        .int((labelDigitsBefore << digitsBeforeShift) | labelDigitsAfter).int(0)
       wire.u8(Op.dataText).int(metadataTextID).utf8("clock")
       wire.u8(Op.clickArea).int(clickAreaID).int(labelTextID)
         .float(0).float(0).float(side).float(side).int(metadataTextID)
