@@ -142,10 +142,8 @@
       case reduceMotionOn, appInactive
     }
 
-    /// While Reduce Motion is on or the app is inactive, geometry that never settles stops
-    /// refining on display refreshes and its last frame stays; once the pause ends it refines two
-    /// passes per refresh again. AndroidX repaints regardless; the player honours the user's
-    /// motion setting.
+    /// Never-settling geometry keeps its last frame while paused, then refines two passes per
+    /// refresh again; AndroidX repaints regardless, the player honours the user's setting.
     @Test(arguments: RefinementPause.allCases)
     func geometryThatNeverSettlesStopsRefiningOnRefreshesWhilePaused(
       pause: RefinementPause
@@ -166,6 +164,25 @@
       #expect(pausedWidths.allSatisfy { $0 == widthWhenPaused })
       #expect(
         resumedWidths == (1...refreshes).map { widthWhenPaused + CGFloat($0) * stepPerRefresh })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Refreshes stay paused until both Reduce Motion is off and the app is active.
+    @Test func refreshesResumeOnlyOnceEveryPauseHasEnded() throws {
+      let host = try RefinementHost(.growthWithoutLimit)
+      host.pause(.reduceMotionOn)
+      host.pause(.appInactive)
+      let widthWhenPaused = try host.boxWidth()
+
+      host.resume(.reduceMotionOn)
+      let refreshesRunWithOnePauseLeft = host.frames.isRunning
+      let widthsWithOnePauseLeft = try host.displayCycles(RefinementHost.refreshesPerPhase)
+      host.resume(.appInactive)
+      let refreshesRunWithNoPauseLeft = host.frames.isRunning
+
+      #expect(!refreshesRunWithOnePauseLeft)
+      #expect(widthsWithOnePauseLeft.allSatisfy { $0 == widthWhenPaused })
+      #expect(refreshesRunWithNoPauseLeft)
       #expect(host.errors.isEmpty)
     }
 

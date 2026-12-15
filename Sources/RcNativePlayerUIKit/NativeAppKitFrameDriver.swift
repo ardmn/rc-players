@@ -183,8 +183,8 @@
     var refinementRefreshesWillCome: Bool { !isStopped && owner?.window?.isVisible == true }
 
     /// Whether display refreshes run for an owed refinement pass: while the player is in a window
-    /// and not hidden, the app is active and Reduce Motion is off, so geometry that never settles
-    /// stops changing on screen; an ordered-out window's refreshes resume once it is ordered in.
+    /// and not hidden, the app is active and Reduce Motion is off. A paused pass waits; a new frame
+    /// (a wake, an input) still refines. An ordered-out window's refreshes resume once ordered in.
     private func refinementWantsDisplayFrames(_ owner: any NativeMacFrameDriverOwner) -> Bool {
       owner.refinementPassIsOwed && owner.window != nil && !owner.isHiddenOrHasHiddenAncestor
         && applicationIsActive() && !reduceMotionIsOn()
