@@ -509,6 +509,11 @@
     private var frameSchedule = NativeFrameSchedule.idle
     private var displayLink: CADisplayLink?
     private lazy var displayLinkTarget = NativeDisplayLinkTarget(owner: self)
+    private lazy var layoutMotionFrames = NativeLayoutMotionFrames { [weak self] in
+      guard let self else { return false }
+      self.advanceLayoutMotions()
+      return true
+    }
     private var delayedWakeTask: Task<Void, Never>?
     private var wakeCountdown = NativeWakeCountdown()
     private var resourceCache: NativeImageCache
@@ -1687,7 +1692,10 @@
           onScrollLayout: { [weak self] handOff in
             self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
           },
-          onAccessibilityElementsChange: Self.announceLayoutChange)
+          onAccessibilityElementsChange: Self.announceLayoutChange,
+          clock: { [clock] in clock.now() },
+          onLayoutMotionStart: { [weak self] in self?.updateLayoutMotionLink() })
+        nextView.layoutAnimationsEnabled = !UIAccessibility.isReduceMotionEnabled
         replaceDocumentView(with: nextView)
       }
       invalidateIntrinsicContentSize()
@@ -1786,6 +1794,7 @@
 
     private func replaceDocumentView(with nextView: NativeDocumentView) {
       documentView?.removeFromSuperview()
+      layoutMotionFrames.run(false)
       insertSubview(nextView, belowSubview: errorLabel)
       documentView = nextView
       setNeedsLayout()
@@ -1819,6 +1828,7 @@
     // MARK: - Frame driver
 
     private func updateFrameDriver() {
+      updateLayoutMotionLink()
       let now = clock.now()
       wakeCountdown.pause(at: now)
       delayedWakeTask?.cancel()
@@ -1866,6 +1876,22 @@
       delayedWakeTask = nil
       displayLink?.invalidate()
       displayLink = nil
+      layoutMotionFrames.run(false)
+    }
+
+    /// Whether a component is mid-motion.
+    var hasLayoutMotion: Bool { documentView?.hasLayoutMotion ?? false }
+
+    /// One layout motion frame: moves the components mid-motion.
+    func advanceLayoutMotions() {
+      documentView?.advanceLayoutMotions()
+      updateLayoutMotionLink()
+    }
+
+    /// Asks for display frames while a component moves on screen; a motion left off screen ends on
+    /// the first frame back, since the host clock kept going.
+    private func updateLayoutMotionLink() {
+      layoutMotionFrames.run(hasLayoutMotion && isSceneActive && window != nil)
     }
 
     fileprivate func displayLinkDidFire() {
@@ -1896,6 +1922,7 @@
     // MARK: - Lifecycle
 
     @objc private func reduceMotionStatusDidChange() {
+      documentView?.layoutAnimationsEnabled = !UIAccessibility.isReduceMotionEnabled
       if UIAccessibility.isReduceMotionEnabled {
         animationTimeline.pause(at: clock.now())
       } else if isSceneActive, window != nil {

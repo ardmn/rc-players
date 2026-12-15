@@ -300,6 +300,10 @@
     let layout: NativeLayoutNode
     /// The custom visibility animation the component is playing; its parent draws it in its place.
     let visibilityTransition: NativeSwiftVisibilityTransitionSnapshot?
+    /// The spec a layout change moves this component by: its own `AnimationSpec` or AndroidX's
+    /// default; nil for `AnimationSpec.DISABLED` (AnimationSpec.java:144-146) and for a content
+    /// wrapper other than a canvas content, which never moves (Component.java:1283).
+    let layoutMotionSpec: NativeSwiftAnimationSpec?
     /// The opacity the component draws at when shown: its graphics layer's alpha.
     var shownOpacity: Float {
       graphicsLayer.map { max(0, min(1, $0.alpha)) } ?? 1
@@ -308,6 +312,10 @@
     init(swiftSnapshot snapshot: NativeSwiftNodeSnapshot, densityBehavior: Int) {
       layout = NativeLayoutNode(snapshot: snapshot)
       visibilityTransition = snapshot.visibilityTransition
+      let neverMoves =
+        snapshot.animationSpecID == Self.disabledAnimationSpecID
+        || (snapshot.kind == .content && !snapshot.isCanvasContent)
+      layoutMotionSpec = neverMoves ? nil : snapshot.animationSpec ?? .default
       switch snapshot.kind {
       case .root: kind = .root
       case .content: kind = .content
@@ -365,6 +373,9 @@
     var firstText: String? {
       commands.lazy.compactMap(\.text).first ?? children.lazy.compactMap(\.firstText).first
     }
+
+    /// AndroidX `AnimationSpec.DISABLED`'s id (AnimationSpec.java:41).
+    private static let disabledAnimationSpecID = 0
   }
 
   /// The document as it was written. The component views resolve from what they display instead;
@@ -625,6 +636,16 @@
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
+    /// The host clock layout motion reads: the player's injected clock.
+    private let clock: () -> TimeInterval
+    private let motionContext = NativeLayoutMotionContext()
+    /// AndroidX `RemoteContext.isAnimationEnabled()`: whether a layout change may move a component.
+    var layoutAnimationsEnabled: Bool {
+      get { motionContext.animationsEnabled }
+      set { motionContext.animationsEnabled = newValue }
+    }
+    /// Whether a component is mid-motion; the player asks for display frames while it is.
+    var hasLayoutMotion: Bool { motionContext.hasMotion }
     /// The document's `DrawToBitmap` targets, shared by every canvas in the component tree so a
     /// bitmap id is one target for the whole document, as the core's resource budget counts it.
     private let offscreenTargets: NativeOffscreenTargets
@@ -655,9 +676,12 @@
       onClickArea: @escaping (Float, Float) -> Void,
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void,
       onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool,
-      onAccessibilityElementsChange: @escaping () -> Void
+      onAccessibilityElementsChange: @escaping () -> Void,
+      clock: @escaping () -> TimeInterval = { RemoteComposeNativeSystemClock().now() },
+      onLayoutMotionStart: @escaping () -> Void = {}
     ) {
       self.document = document
+      self.clock = clock
       self.onAccessibilityElementsChange = onAccessibilityElementsChange
       self.resources = resources
       self.customComponents = customComponents
@@ -674,8 +698,10 @@
         fontNames: resources.fontNames,
         offscreenTargets: offscreenTargets,
         customComponents: customComponents,
+        motionContext: motionContext,
         onGesture: onGesture,
         onCustomReturn: onCustomReturn)
+      motionContext.onMotionStart = onLayoutMotionStart
       componentView.fontCompatibility = fontCompatibility
       super.init(frame: .zero)
       isOpaque = false
@@ -813,8 +839,15 @@
       }
     }
 
+    /// Moves every component that is mid-motion to where it is now: one display frame.
+    func advanceLayoutMotions() {
+      motionContext.advance(componentView, at: clock())
+    }
+
     override func layoutSubviews() {
       super.layoutSubviews()
+      // One clock reading for the whole pass, as AndroidX reads `currentTime` once per frame.
+      motionContext.now = clock()
       guard document.size.width > 0, document.size.height > 0 else {
         componentView.transform = .identity
         componentView.frame = bounds
@@ -937,14 +970,14 @@
   final class NativeComponentView: UIView, UIGestureRecognizerDelegate,
     @preconcurrency NativeLayoutItem
   {
-    private var node: NativeNode
+    private(set) var node: NativeNode
     // The helpers: what the component shows this frame. Rebuilt in place when a frame changes
     // their shape; the view itself lives as long as its component (AndroidX `Component`).
     private var canvasView: NativeCanvasView?
     private var textLabels: [NativeTextLabel] = []
     private var imageViews: [NativeImageView] = []
     private var customView: NativeCustomComponentView?
-    private var componentChildren: [NativeComponentView]
+    private(set) var componentChildren: [NativeComponentView]
     private var semanticElement: NativeSemanticElement?
     /// The document's offscreen targets and resources, for the canvases this view adds while a
     /// child plays a custom visibility animation.
@@ -953,6 +986,14 @@
     private var fontNames: [Int: String]
     /// Those canvases, by the child each draws in its place.
     private var visibilityOverlays: [ObjectIdentifier: NativeCanvasView] = [:]
+    /// The document's clock and animation switch, shared by all its component views.
+    let motionContext: NativeLayoutMotionContext
+    /// The frame its container's layout last gave it, offset modifier removed; nil before its first
+    /// layout and while gone (AndroidX `mLayoutX/Y/Width/Height` and `mFirstLayout`).
+    var laidOutFrame: CGRect?
+    /// The move to `laidOutFrame` it is playing (AndroidX `mComponentAnimation`); `frame` is what it
+    /// shows.
+    var layoutMotion: NativeSwiftLayoutMotion?
     /// Set on an exiting child while its parent works out where it would sit if it were still
     /// visible: its layout node then reads as visible.
     private var arrangesAsVisible = false
@@ -1015,10 +1056,12 @@
       fontNames: [Int: String],
       offscreenTargets: NativeOffscreenTargets,
       customComponents: RemoteComposeNativeCustomComponentRegistry,
+      motionContext: NativeLayoutMotionContext = NativeLayoutMotionContext(),
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void
     ) {
       self.node = node
+      self.motionContext = motionContext
       self.onGesture = onGesture
       self.offscreenTargets = offscreenTargets
       self.images = images
@@ -1029,7 +1072,7 @@
         NativeComponentView(
           node: $0, images: images, fontNames: fontNames,
           offscreenTargets: offscreenTargets,
-          customComponents: customComponents, onGesture: onGesture,
+          customComponents: customComponents, motionContext: motionContext, onGesture: onGesture,
           onCustomReturn: onCustomReturn)
       }
       super.init(frame: .zero)
@@ -1203,6 +1246,7 @@
       }
       backgroundColor = next.backgroundColor ?? .clear
       isHidden = next.visibility == NativeSwiftVisibility.gone
+      if isHidden { forgetLayoutPlacement() }
       alpha = next.visibility == NativeSwiftVisibility.invisible ? 0 : 1
       clipsToBounds =
         next.cornerRadius > 0 || next.clipsToBounds || next.scrollDirection != nil
@@ -1452,7 +1496,8 @@
     /// structural or not: distrusting them cost twelve exact matches when tried, because plenty of
     /// structural views are sized perfectly well and only the unsized ones need an ancestor's size.
     private var laidOutSize: CGSize? {
-      bounds.isEmpty ? nil : bounds.size
+      let size = arrangementBounds.size
+      return size.width > 0 && size.height > 0 ? size : nil
     }
 
     /// Prints this subtree's laid-out geometry, for comparing against the reference player's.
@@ -1531,7 +1576,7 @@
       // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, this view
       // only writes the result onto its children.
       default:
-        apply(layoutEngine.arrange(self, in: bounds))
+        apply(layoutEngine.arrange(self, in: arrangementBounds))
         placeUnplacedExits()
       }
       semanticElement?.frameInOwner = bounds
@@ -1552,7 +1597,7 @@
       guard !exits.isEmpty else { return }
       for child in exits { child.arrangesAsVisible = true }
       defer { for child in exits { child.arrangesAsVisible = false } }
-      let visible = layoutEngine.arrange(self, in: bounds)
+      let visible = layoutEngine.arrange(self, in: arrangementBounds)
       for placement in visible.placements where exits.contains(where: { $0 === placement.item }) {
         placement.item.frame = placement.frame
       }
@@ -1775,6 +1820,7 @@
           change.item.isHidden = change.isHidden
           changed = true
         }
+        if change.isHidden { change.item.forgetLayoutPlacement() }
         if change.resetsAlpha { change.item.alpha = 1 }
         if change.isFitBoxAlternative, !change.item.ignoresOwnVisibility {
           change.item.ignoresOwnVisibility = true
@@ -1787,7 +1833,10 @@
         isHidden = containerIsHidden
         containerChanged = true
       }
-      for placement in arrangement.placements { placement.item.frame = placement.frame }
+      let layoutComputesRan = NativeLayoutEngine.runsLayoutComputes(node.layout)
+      for placement in arrangement.placements {
+        placement.item.place(at: placement.frame, layoutComputesRan: layoutComputesRan)
+      }
       guard !changedItems.isEmpty || containerChanged else { return }
       // An arranged item can sit below a structural wrapper, whose own element also resolves from
       // it, so the path from each changed item up to this container is refreshed too.
