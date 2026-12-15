@@ -597,9 +597,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     firstPaintTime: TimeInterval? = nil
   ) throws -> NativeMacRenderedFrame {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
-    // A *data-only* document declares values and nothing to draw. A conformance capture still has to
-    // answer the probes those documents assert, so the batch tolerates one; the window path below
-    // does not, and a host that is about to show a document is still told it has nothing to paint.
+    // A conformance capture has to answer the probes of documents with no RootLayout, data-only or
+    // with top-level layouts, so the batch tolerates them; the window path below does not.
     let session = try NativeSwiftDocumentSession.open(
       data: data, toleratingRootlessData: true)
     session.setRequestedTheme(theme)
@@ -880,7 +879,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     NativeSwiftWireOpcode.dynamicFloatList: ["DataDynamicListFloat", "DynamicFloatList"],
     NativeSwiftWireOpcode.updateDynamicFloatList: ["UpdateDynamicFloatList"],
     NativeSwiftWireOpcode.textTransform: ["TextTransform"],
-    NativeSwiftWireOpcode.layoutRoot: ["RootLayoutComponent", "LayoutRoot"],
+    NativeSwiftWireOpcode.layoutRoot: [NativeSwiftComponentKind.root, "LayoutRoot"],
     NativeSwiftWireOpcode.layoutContent: ["LayoutComponentContent", "LayoutContent"],
     NativeSwiftWireOpcode.layoutBox: [NativeSwiftComponentKind.box, "LayoutBox"],
     NativeSwiftWireOpcode.layoutRow: ["RowLayout", "LayoutRow"],
