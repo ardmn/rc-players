@@ -63,6 +63,7 @@ public enum NativeSwiftWireOpcode {
   public static let drawOval = 56
   public static let modifierPadding = 58
   public static let modifierClick = 59
+  public static let layoutTextInput = 60
   public static let theme = 63
   public static let clickArea = 64
   public static let rootContentBehavior = 65

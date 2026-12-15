@@ -114,7 +114,8 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
 
   /// One view for each integer in `range`: the integer, less the range's start, is the index.
   /// An index outside the states shows the first state on both the CMP and native players; use
-  /// `clamped(to:)` to choose another.
+  /// `clamped(to:)` to choose another. An empty range writes nothing, as a SwiftUI `ForEach` adds
+  /// no view: the switch itself declares nothing from `selection`.
   public init(
     _ selection: RemoteInt, in range: Range<Int>, alignment: RemoteAlignment = .topLeading,
     @RemoteViewBuilder content: (Int) -> Content
@@ -127,8 +128,16 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
   /// The modifiers go on a box around the `StateLayout`: the CMP player lays a `StateLayout` out
   /// without its padding and size modifiers.
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    guard !states.isEmpty else { return }
     try writer.writeInOuterBox(
       alignment: alignment, content: StateLayoutContent(switch: self))
+  }
+}
+
+extension RemoteSwitch: RemoteFlexWeightReporting {
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
+    let counts = states.map { state in RcCreation.flexibleMembers(state, alongWidth: alongWidth) }
+    return FlexibleMembers(weighted: 0, sharing: counts.map(\.sharing).max() ?? 0)
   }
 }
 
@@ -146,10 +155,22 @@ private struct StateLayoutContent<Content: RemoteView>: RemoteView, RemotePrimit
       verticalPositioning: alignment.vertical.wire,
       indexId: try writer.intID(`switch`.index.node))
     try writer.writeLayout(
-      .stateLayout(layout), kind: .zStack,
+      .stateLayout(layout), kind: .wrapper,
       content: RemoteForEach(`switch`.states) { state in
-        RemoteZStack(alignment: alignment) { state }
+        StateBox(alignment: alignment, content: state)
       })
+  }
+}
+
+/// One state of a ``RemoteSwitch``: a box SwiftUI's `if` and `switch` do not have.
+private struct StateBox<Content: RemoteView>: RemoteView, RemotePrimitive {
+  typealias Body = Never
+
+  let alignment: RemoteAlignment
+  let content: Content
+
+  func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    try writer.writeAlignedBox(alignment: alignment, kind: .wrapper, content: content)
   }
 }
 

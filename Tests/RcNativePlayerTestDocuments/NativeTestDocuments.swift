@@ -121,6 +121,26 @@ public enum NativeTestDocuments {
     return wire.data
   }
 
+  /// The component id of the container ``labelInside(text:_:)`` writes.
+  public static let labelContainerID = 30
+
+  /// A 200×100 document whose root holds one container, which `opening` writes, around a text
+  /// showing `text`.
+  public static func labelInside(text: String = labelInitial, _ opening: (NativeTestWire) -> Void)
+    -> Data
+  {
+    typealias Op = NativeSwiftWireOpcode
+    let wire = NativeTestWire()
+    wire.header(width: 200, height: 100)
+    wire.u8(Op.dataText).int(labelDocumentLabelStringID).utf8(text)
+    wire.u8(Op.layoutRoot).int(1)
+    opening(wire)
+    wire.text(id: labelID, reading: labelDocumentLabelStringID)
+    wire.u8(Op.containerEnd)
+    wire.u8(Op.containerEnd)
+    return wire.data
+  }
+
   /// The string variable ``hostStringTexts(count:text:)`` declares as ``hostStringName``.
   public static let hostStringVariableID = 700
   /// The name of the string the texts of ``hostStringTexts(count:text:)`` read.
@@ -440,6 +460,13 @@ public final class NativeTestWire {
   @discardableResult
   public func u8(_ value: Int) -> Self {
     data.append(UInt8(truncatingIfNeeded: value))
+    return self
+  }
+
+  @discardableResult
+  public func u16(_ value: Int) -> Self {
+    let raw = UInt16(truncatingIfNeeded: value)
+    data.append(contentsOf: [UInt8(truncatingIfNeeded: raw >> 8), UInt8(truncatingIfNeeded: raw)])
     return self
   }
 
