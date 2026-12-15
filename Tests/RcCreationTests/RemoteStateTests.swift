@@ -109,6 +109,40 @@ import Testing
     #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
   }
 
+  /// A Swift value in an interpolation is the text Swift prints for the same interpolation,
+  /// whether it is an untyped literal, a typed value or a generic one.
+  @Test(arguments: [
+    // 16_777_217 is 2^24 + 1, the first integer a Float cannot hold.
+    SwiftValueCase(
+      "untyped literals", text: "Value \(1.5) \(16_777_217)",
+      swiftText: "Value \(1.5) \(16_777_217)"),
+    SwiftValueCase(
+      "an untyped Bool literal", text: "\(true)", swiftText: "\(true)"),
+    SwiftValueCase(
+      "an untyped String literal", text: "\("quoted")", swiftText: "\("quoted")"),
+    SwiftValueCase(
+      "typed values", text: "\(SwiftValues.double) \(SwiftValues.float) \(SwiftValues.int)",
+      swiftText: "\(SwiftValues.double) \(SwiftValues.float) \(SwiftValues.int)"),
+    SwiftValueCase(
+      "a typed Bool and String", text: "\(SwiftValues.bool) \(SwiftValues.string)",
+      swiftText: "\(SwiftValues.bool) \(SwiftValues.string)"),
+    SwiftValueCase(
+      "a generic BinaryInteger", text: interpolated(SwiftValues.largeInt64),
+      swiftText: "\(SwiftValues.largeInt64)"),
+    SwiftValueCase(
+      "a generic unsigned BinaryInteger", text: interpolated(SwiftValues.byte),
+      swiftText: "\(SwiftValues.byte)"),
+  ])
+  func setWritesSwiftValuesAsSwiftPrintsThem(_ value: SwiftValueCase) throws {
+    let session = try open(
+      Self.textSetterDocument(
+        showing: RemoteString(Tapped.status), actions: [.set(Tapped.status, to: value.text)]))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == value.swiftText)
+  }
+
   @Test(arguments: [
     TapCase(
       "a direct copy of a written variable",
@@ -187,6 +221,33 @@ import Testing
     static let writtenSource = "after"
     static let writtenCount = 7
     static let writtenLevel = 1.5
+  }
+
+  /// Swift values of each kind, with digits a Float would round.
+  private enum SwiftValues {
+    static let double = 0.1
+    static let float: Float = 16_777_217
+    static let int = 16_777_217
+    static let bool = true
+    static let string = "text"
+    static let largeInt64 = Int64.max
+    static let byte = UInt8.max
+  }
+
+  /// `value` interpolated by a function that knows only that it is a `BinaryInteger`.
+  private static func interpolated<Integer: BinaryInteger>(_ value: Integer) -> RemoteString {
+    "\(value)"
+  }
+
+  /// An interpolation of Swift values, and the text Swift's own `String` makes of it.
+  struct SwiftValueCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let text: RemoteString
+    let swiftText: String
+
+    init(_ testDescription: String, text: RemoteString, swiftText: String) {
+      (self.testDescription, self.text, self.swiftText) = (testDescription, text, swiftText)
+    }
   }
 
   /// A write, then a text setter that computes `text` in the same tap.

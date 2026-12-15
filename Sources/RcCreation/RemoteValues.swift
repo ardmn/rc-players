@@ -351,9 +351,6 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendInterpolation(RemoteInt(variable))
     }
 
-    /// A Swift string, as a constant.
-    public mutating func appendInterpolation(_ text: String) { parts.append(RemoteString(text)) }
-
     /// A condition as Swift prints a `Bool`, `true` or `false`, read while the document plays.
     public mutating func appendInterpolation(_ condition: RemoteBool) {
       parts.append(
@@ -365,10 +362,12 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendInterpolation(RemoteBool(variable))
     }
 
-    /// A Swift value, such as an `Int` or a `Double`, as a constant in the text Swift prints.
-    @_disfavoredOverload
-    public mutating func appendInterpolation(_ value: some LosslessStringConvertible) {
-      parts.append(RemoteString(value.description))
+    /// A Swift value, typed, generic or a literal, as the constant text Swift's own `"\(value)"`
+    /// makes. Not disfavoured: Swift then gives `\(1.5)` its default type, `Double`, rather than
+    /// ``RemoteFloat``.
+    public mutating func appendInterpolation(_ value: some CustomStringConvertible) {
+      let swiftText: String = "\(value)"
+      parts.append(RemoteString(swiftText))
     }
   }
 }
