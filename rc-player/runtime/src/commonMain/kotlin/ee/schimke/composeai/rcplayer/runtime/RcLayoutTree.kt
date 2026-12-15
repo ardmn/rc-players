@@ -318,12 +318,12 @@ public object RcLayoutTree {
       document.operations.filterIsInstance<RcLinkedNode.Container>().filter {
         it.operation is RcRootLayout
       }
-    if (roots.isEmpty()) {
-      if (document.operations.any { it.containsLayoutComponent() }) {
-        throw RcLayoutException("Layout component appears outside a RootLayoutComponent")
-      }
-      return null
-    }
+    // AndroidX measures and lays out only a `RootLayoutComponent` (`CoreDocument.paint` runs its
+    // layout pass through `mRootLayoutComponent`, and touch reaches components only through it).
+    // A layout component with no root around it is never measured, laid out or hit-tested: it
+    // stays in the operation list at zero size, so the document still plays — its values, its
+    // canvas operations — with no layout tree.
+    if (roots.isEmpty()) return null
     if (roots.size != 1) throw RcLayoutException("Document has ${roots.size} layout roots")
     val styles =
       document.source.operations.filterIsInstance<RcTextStyle>().mapNotNull { style ->
@@ -472,11 +472,24 @@ public object RcLayoutTree {
           )
         else -> throw RcLayoutException("Opcode ${operation.opcode} is not a layout component")
       }
-    if (!seenIds.add(node.componentId)) {
+    if (!registerId(node, seenIds)) {
       throw RcLayoutException("Duplicate layout component id ${node.componentId}")
     }
     return node
   }
+
+  /**
+   * AndroidX's writer stamps every `LayoutComponentContent` with -1, its "no id" (the same value
+   * `Component` uses for an unset animation id), and never looks a component up by it; nor does
+   * AndroidX check ids for uniqueness. So any number of content wrappers may share -1, while every
+   * id a document can name stays unique, which keeps the id-keyed state behind ComponentValue
+   * outputs unambiguous.
+   */
+  private fun registerId(node: RcLayoutNode, seenIds: MutableSet<Int>): Boolean =
+    (node is RcLayoutNode.Content && node.componentId == UNSET_COMPONENT_ID) ||
+      seenIds.add(node.componentId)
+
+  private const val UNSET_COMPONENT_ID = -1
 
   private fun childComponents(
     container: RcLinkedNode.Container,
@@ -580,7 +593,9 @@ public object RcLayoutTree {
     }
     return contents.singleOrNull()?.let { content ->
       val id = (content.operation as RcLayoutContent).componentId
-      if (!seenIds.add(id)) throw RcLayoutException("Duplicate layout component id $id")
+      if (id != UNSET_COMPONENT_ID && !seenIds.add(id)) {
+        throw RcLayoutException("Duplicate layout component id $id")
+      }
       id
     }
   }
@@ -756,8 +771,4 @@ public object RcLayoutTree {
       this is RcDocLayout ||
       this is RcTextLayout ||
       this is RcCoreText
-
-  private fun RcLinkedNode.containsLayoutComponent(): Boolean =
-    this is RcLinkedNode.Container &&
-      (operation.isLayoutComponent() || children.any { it.containsLayoutComponent() })
 }

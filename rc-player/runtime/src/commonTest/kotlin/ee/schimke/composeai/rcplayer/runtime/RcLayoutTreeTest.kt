@@ -589,6 +589,54 @@ class RcLayoutTreeTest {
     }
   }
 
+  /**
+   * AndroidX writes every `LayoutComponentContent` with -1, its "no id", and never checks ids for
+   * uniqueness: `interactivity_click_before_and_after_offset` has three content wrappers at -1. Ids
+   * a document can name stay unique.
+   */
+  @Test
+  fun contentWrappersMayShareTheUnsetIdWhileNamedIdsStayUnique() {
+    val root =
+      requireNotNull(
+        treeOf(
+          RcRootLayout(-2),
+          RcColumnLayout(-3, -1, 0, 0, RcFloatWord.literal(0f)),
+          RcLayoutContent(-1),
+          RcBoxLayout(-4, -1, 1, 4),
+          RcLayoutContent(-1),
+          RcNoArg(RcOpcodes.CONTAINER_END),
+          RcNoArg(RcOpcodes.CONTAINER_END),
+          RcBoxLayout(-5, -1, 1, 4),
+          RcLayoutContent(-1),
+          ends = 5,
+        ),
+      )
+    val column = assertIs<RcLayoutNode.Column>(root.children.single())
+    assertEquals(listOf(-4, -5), column.content.children.map { it.componentId })
+
+    assertFailsWith<RcLayoutException> {
+      treeOf(
+        RcRootLayout(1),
+        RcLayoutContent(2),
+        RcBoxLayout(3, -1, 1, 4),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcBoxLayout(3, -1, 1, 4),
+        ends = 3,
+      )
+    }
+  }
+
+  /**
+   * AndroidX lays out only a `RootLayoutComponent`. A component with no root around it is never
+   * measured, so the document has no layout tree but still plays (`text_style_and_layout_text`,
+   * `wire_component_value_and_custom_layout`).
+   */
+  @Test
+  fun aLayoutComponentOutsideARootLeavesTheDocumentWithoutALayoutTree() {
+    assertNull(treeOf(RcCustomLayout(30, 0, 1, emptyList()), RcRippleModifier, ends = 1))
+    assertNull(treeOf(RcBoxLayout(2, -1, 1, 4), RcLayoutContent(3), ends = 2))
+  }
+
   @Test
   fun retainsLeafLayoutContentIdsForComponentValues() {
     val coreText =
