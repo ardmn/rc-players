@@ -1,8 +1,10 @@
 import CoreGraphics
 import CryptoKit
 import Foundation
+import ImageIO
 import RcNativePlayerTestDocuments
 import Testing
+import UniformTypeIdentifiers
 
 @testable import RcNativePlayerCore
 
@@ -38,43 +40,61 @@ import Testing
     #expect(Set(manifest.documents.keys) == Set(ChainCell.all.map(\.name)))
   }
 
-  /// What a golden can get wrong against its cell: one field of its manifest record, or its PNG.
+  /// What a golden can get wrong against its cell: one field of its manifest record, or its PNG
+  /// (`otherPNG`: a PNG of the right size that is not the one the manifest records).
   enum GoldenDefect: CaseIterable {
-    case none, otherDocument, otherFirstRow, otherRowCount, noPNG, otherWidth, otherHeight
+    case none, otherDocument, otherFirstRow, otherRowCount, noPNG, otherPNG, otherWidth,
+      otherHeight
   }
 
-  /// A golden is accepted only with the whole record the generator writes and a PNG of the
-  /// document's width and the record's row count, for a cell from row 0 and one cropped lower.
+  /// A golden is accepted only with the whole record the generator writes and the PNG the record
+  /// names, of the document's width and the record's row count, for a cell from row 0 and one
+  /// cropped lower.
   @Test(arguments: [ChainCell.seed(0), .tallInsetClip], GoldenDefect.allCases)
   func aGoldenIsRefusedForAnyDefect(cell: ChainCell, defect: GoldenDefect) throws {
     let (expected, width) = cell.expectedGolden
-    let recorded = ChainGoldenManifest.Entry(
-      sha256: defect == .otherDocument
-        ? ChainGoldenManifest.hex(SHA256.hash(data: Data())) : expected.sha256,
-      rowOffset: expected.rowOffset + (defect == .otherFirstRow ? 1 : 0),
-      rowCount: expected.rowCount + (defect == .otherRowCount ? 1 : 0))
-    let manifest = ChainGoldenManifest(documents: [cell.name: recorded])
     let pngWidth = width + (defect == .otherWidth ? 1 : 0)
     let pngHeight = expected.rowCount + (defect == .otherHeight ? 1 : 0)
-    let goldenImage: (String) throws -> CGImage = { name in
-      guard defect != .noPNG else { throw NativeTestFixtures.Missing(name: name) }
-
-      return try Self.blankImage(width: pngWidth, height: pngHeight)
+    let png = try Self.blankPNG(width: pngWidth, height: pngHeight, opaque: false)
+    let otherPNG = try Self.blankPNG(width: pngWidth, height: pngHeight, opaque: true)
+    let recorded = ChainGoldenManifest.Record(
+      entry: ChainGoldenManifest.Entry(
+        sha256: defect == .otherDocument
+          ? ChainGoldenManifest.hex(SHA256.hash(data: Data())) : expected.sha256,
+        rowOffset: expected.rowOffset + (defect == .otherFirstRow ? 1 : 0),
+        rowCount: expected.rowCount + (defect == .otherRowCount ? 1 : 0)),
+      pngSha256: ChainGoldenManifest.hex(SHA256.hash(data: png)))
+    let manifest = ChainGoldenManifest(documents: [cell.name: recorded])
+    let goldenPNG: (String) throws -> Data = { name in
+      switch defect {
+      case .noPNG: throw NativeTestFixtures.Missing(name: name)
+      case .otherPNG: otherPNG
+      default: png
+      }
     }
 
-    let entry = Result { try manifest.entry(for: cell, goldenImage: goldenImage) }
+    let entry = Result { try manifest.entry(for: cell, goldenPNG: goldenPNG) }
 
     #expect((try? entry.get()) == (defect == .none ? expected : nil))
   }
 
-  /// A transparent `width`×`height` image.
-  private static func blankImage(width: Int, height: Int) throws -> CGImage {
+  /// A PNG of a `width`×`height` image, transparent or, when `opaque`, black.
+  private static func blankPNG(width: Int, height: Int, opaque: Bool) throws -> Data {
     let colorSpace = try #require(CGColorSpace(name: CGColorSpace.sRGB))
     let context = try #require(
       CGContext(
         data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
         space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    return try #require(context.makeImage())
+    if opaque {
+      context.setFillColor(CGColor(gray: 0, alpha: 1))
+      context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    }
+    let png = NSMutableData()
+    let destination = try #require(
+      CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
+    try #require(CGImageDestinationFinalize(destination))
+    return png as Data
   }
 
   /// Each write path declares the ids it writes: the root, boxes with and without children,

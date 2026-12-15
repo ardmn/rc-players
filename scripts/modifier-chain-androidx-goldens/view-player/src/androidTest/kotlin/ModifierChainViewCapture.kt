@@ -3,6 +3,7 @@
 package rcplayers.chaingoldens
 
 import android.app.Activity
+import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -10,11 +11,14 @@ import android.util.DisplayMetrics
 import android.view.ContextThemeWrapper
 import android.view.ViewGroup.LayoutParams
 import android.widget.FrameLayout
+import androidx.compose.remote.core.Limits
 import androidx.compose.remote.player.view.RemoteComposePlayer
+import androidx.compose.remote.player.view.platform.RemoteComposeView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -44,14 +48,15 @@ class ModifierChainViewCapture {
 
   @Test
   fun paintEveryDocument() {
-    val names =
-      requireNotNull(assets.list("")).filter { it.endsWith(documentSuffix) }.map {
-        it.removeSuffix(documentSuffix)
-      }
     ActivityScenario.launch(Activity::class.java).use { scenario ->
       val outcomes =
-        names.sorted().joinToString(separator = "") { name ->
-          val outcome = runCatching { paint(scenario = scenario, name = name) }
+        documentNames().joinToString(separator = "") { name ->
+          val outcome = runCatching {
+            val kept = paint(scenario = scenario, name = name)
+            File(output, name + pngSuffix).outputStream().use {
+              kept.compress(Bitmap.CompressFormat.PNG, losslessQuality, it)
+            }
+          }
           val text =
             outcome.exceptionOrNull()?.let {
               "error ${it.toString().replace(oldChar = '\n', newChar = ' ')}"
@@ -62,10 +67,38 @@ class ModifierChainViewCapture {
     }
   }
 
-  private fun paint(scenario: ActivityScenario<Activity>, name: String) {
+  /**
+   * A document the player cannot hold (here: any bitmap memory over a limit below every
+   * document's) disables the player, which then paints its error frame; that frame is refused.
+   */
+  @Test
+  fun aPlayerThatDisabledItselfIsRefused() {
+    val name = documentNames().first()
+    val documentLimit = Limits.MAX_BITMAP_MEMORY
+    ActivityScenario.launch(Activity::class.java).use { scenario ->
+      try {
+        Limits.MAX_BITMAP_MEMORY = belowEveryDocumentsBitmapMemory
+        assertThrows(PlayerDisabled::class.java) { paint(scenario = scenario, name = name) }
+      } finally {
+        Limits.MAX_BITMAP_MEMORY = documentLimit
+      }
+    }
+  }
+
+  /** The player disabled itself, so its frame is AndroidX's error frame, not the document. */
+  private class PlayerDisabled(name: String) : IllegalStateException("$name disabled the View player")
+
+  /** RemoteComposePlayer whose inner view's private failure flag, `mDisable`, can be read. */
+  private class InspectablePlayer(context: Context) : RemoteComposePlayer(context) {
+    val isDisabled: Boolean
+      get() = disabledField.getBoolean(mInner)
+  }
+
+  /** The bitmap with the rows of `name`'s frame its golden keeps; throws if the player failed. */
+  private fun paint(scenario: ActivityScenario<Activity>, name: String): Bitmap {
     val bytes = assets.open(name + documentSuffix).use { it.readBytes() }
     val (firstRow, rowCount) = rows(name)
-    lateinit var player: RemoteComposePlayer
+    lateinit var player: InspectablePlayer
     var width = 0
     var height = 0
     scenario.onActivity { activity ->
@@ -79,7 +112,7 @@ class ModifierChainViewCapture {
           applyOverrideConfiguration(configuration)
         }
       val frame = FrameLayout(activity)
-      player = RemoteComposePlayer(context)
+      player = InspectablePlayer(context)
       player.setDocument(bytes)
       // The header's size is known once the player has initialised the document.
       width = player.document.document.width
@@ -91,15 +124,24 @@ class ModifierChainViewCapture {
     awaitLayout(scenario = scenario, name = name) {
       player.width == width && player.height == height
     }
+    lateinit var kept: Bitmap
+    var disabled = false
     scenario.onActivity {
       val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
       player.draw(Canvas(bitmap))
-      val kept = Bitmap.createBitmap(bitmap, 0, firstRow, width, rowCount)
-      File(output, name + pngSuffix).outputStream().use {
-        kept.compress(Bitmap.CompressFormat.PNG, losslessQuality, it)
-      }
+      // Read after the draw: a failure inside it leaves a partial frame and only sets the flag.
+      disabled = player.isDisabled
+      kept = Bitmap.createBitmap(bitmap, 0, firstRow, width, rowCount)
     }
+    if (disabled) throw PlayerDisabled(name)
+    return kept
   }
+
+  /** The documents' names, sorted. */
+  private fun documentNames(): List<String> =
+    requireNotNull(assets.list("")).filter { it.endsWith(documentSuffix) }.map {
+      it.removeSuffix(documentSuffix)
+    }.sorted()
 
   private fun awaitLayout(
     scenario: ActivityScenario<Activity>,
@@ -113,6 +155,15 @@ class ModifierChainViewCapture {
       scenario.onActivity { done = laidOut() }
     }
     check(done) { "$name was not laid out in $layoutTimeoutMillis ms" }
+  }
+
+  private companion object {
+    /** setDocument disables the player when the document's bitmap memory exceeds the limit. */
+    const val belowEveryDocumentsBitmapMemory = -1
+    // RemoteComposeView sets it on any failure (RemoteComposeView.java:308, 333, 1281, 1444 at
+    // the pinned revision) and has no getter for it.
+    val disabledField =
+      RemoteComposeView::class.java.getDeclaredField("mDisable").apply { isAccessible = true }
   }
 
   private fun chainName(key: String): String =

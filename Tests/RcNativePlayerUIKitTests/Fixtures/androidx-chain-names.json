@@ -8,6 +8,7 @@
  "manifest": "manifest.json",
  "manifestFields": {
   "documents": "documents",
+  "pngSha256": "pngSha256",
   "rowCount": "rowCount",
   "rowOffset": "rowOffset",
   "sha256": "sha256"

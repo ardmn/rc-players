@@ -282,6 +282,7 @@ struct ChainGoldenNames: Decodable {
   struct ManifestFields: Decodable {
     let documents: String
     let sha256: String
+    let pngSha256: String
     let rowOffset: String
     let rowCount: String
   }
@@ -317,6 +318,13 @@ struct ChainGoldenManifest {
     let rowCount: Int
   }
 
+  /// A manifest record: the crop record the generator decides, and the SHA-256 of the PNG the
+  /// View player painted for it.
+  struct Record {
+    let entry: Entry
+    let pngSha256: String
+  }
+
   /// A golden that does not belong to its cell's current document.
   struct GoldenRefused: Error, CustomStringConvertible {
     let cellName: String
@@ -325,7 +333,7 @@ struct ChainGoldenManifest {
     var description: String { "the golden for \(cellName) \(reason): regenerate the goldens" }
   }
 
-  let documents: [String: Entry]
+  let documents: [String: Record]
 
   /// The manifest, decoded once.
   static let shared = Result { try load() }
@@ -339,29 +347,41 @@ struct ChainGoldenManifest {
     let records = try #require(root[fields.documents] as? [String: [String: Any]])
     return ChainGoldenManifest(
       documents: try records.mapValues { record in
-        Entry(
-          sha256: try #require(record[fields.sha256] as? String),
-          rowOffset: try #require(record[fields.rowOffset] as? Int),
-          rowCount: try #require(record[fields.rowCount] as? Int))
+        Record(
+          entry: Entry(
+            sha256: try #require(record[fields.sha256] as? String),
+            rowOffset: try #require(record[fields.rowOffset] as? Int),
+            rowCount: try #require(record[fields.rowCount] as? Int)),
+          pngSha256: try #require(record[fields.pngSha256] as? String))
       })
   }
 
   /// `cell`'s entry, refused unless it is the whole record the generator writes for the cell's
-  /// document today and `goldenImage` reads a PNG of the document's width and the record's rows.
+  /// document today and `goldenPNG` reads the PNG the record names, of the document's width and
+  /// the record's rows.
   func entry(
-    for cell: ChainCell, goldenImage: (String) throws -> CGImage = ChainGoldenManifest.goldenImage
+    for cell: ChainCell, goldenPNG: (String) throws -> Data = ChainGoldenManifest.goldenPNG
   ) throws -> Entry {
     let expected = cell.expectedGolden
-    guard let entry = documents[cell.name] else {
+    guard let record = documents[cell.name] else {
       throw GoldenRefused(cellName: cell.name, reason: "is missing from the manifest")
     }
+    let entry = record.entry
     guard entry == expected.entry else {
       throw GoldenRefused(
         cellName: cell.name,
         reason: "is recorded as \(entry), the generator writes \(expected.entry)")
     }
 
-    let golden = try goldenImage(cell.name)
+    let png = try goldenPNG(cell.name)
+    let pngSha256 = Self.hex(SHA256.hash(data: png))
+    guard pngSha256 == record.pngSha256 else {
+      throw GoldenRefused(
+        cellName: cell.name,
+        reason: "PNG hashes to \(pngSha256), the manifest records \(record.pngSha256)")
+    }
+
+    let golden = try Self.decodePNG(png)
     guard golden.width == expected.width, golden.height == entry.rowCount else {
       throw GoldenRefused(
         cellName: cell.name,
@@ -370,16 +390,15 @@ struct ChainGoldenManifest {
     return entry
   }
 
-  /// The golden PNG `name` decoded.
-  static func goldenImage(_ name: String) throws -> CGImage {
+  /// The golden PNG `name`'s bytes.
+  static func goldenPNG(_ name: String) throws -> Data {
     let names = try ChainGoldenNames.shared.get()
-    return try decodePNG(
-      NativeTestFixtures.data("\(names.goldensDirectory)/\(name)\(names.pngSuffix)"))
+    return try NativeTestFixtures.data("\(names.goldensDirectory)/\(name)\(names.pngSuffix)")
   }
 
   /// The golden PNG `name` as RGBA pixels.
   static func golden(_ name: String) throws -> RGBAImage {
-    try RGBAImage(goldenImage(name))
+    try RGBAImage(decodePNG(goldenPNG(name)))
   }
 
   /// The first image of `png`.
