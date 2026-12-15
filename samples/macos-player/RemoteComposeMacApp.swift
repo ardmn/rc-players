@@ -751,11 +751,18 @@ struct RemoteComposeMacApplication {
         }
         let conformanceFontName: String?
         if let fontPath = job.fontPath {
+          // The corpus font is RcTestBlock from patch set 3 of Gerrit 4302372 and Ahem before it;
+          // take the name from the file rather than assuming either.
           let fontURL = URL(fileURLWithPath: fontPath)
           guard CTFontManagerRegisterFontsForURL(fontURL as CFURL, .process, nil),
-            NSFont(name: "Ahem", size: 12) != nil
+            let descriptors = CTFontManagerCreateFontDescriptorsFromURL(fontURL as CFURL)
+              as? [CTFontDescriptor],
+            let descriptor = descriptors.first,
+            let fontName = CTFontDescriptorCopyAttribute(descriptor, kCTFontNameAttribute)
+              as? String,
+            NSFont(name: fontName, size: 12) != nil
           else { throw NativeConformanceJobError.malformed }
-          conformanceFontName = "Ahem"
+          conformanceFontName = fontName
         } else {
           conformanceFontName = nil
         }
