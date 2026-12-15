@@ -63,6 +63,7 @@ const compareLink = fs.existsSync(path.join(options.out, "compare", "index.html"
 const CHANNELS = {
   cmp: "every probe",
   "native-appkit": "tree + scalar values + raster",
+  gpui: "every probe",
   typescript: "reported by upstream",
 };
 
