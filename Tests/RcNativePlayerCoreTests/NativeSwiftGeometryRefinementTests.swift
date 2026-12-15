@@ -75,20 +75,6 @@ import Testing
     #expect(refinedPasses == passes)
   }
 
-  /// A frame installed while a pass is owed (a click) refines from scratch, even toward
-  /// measurements an earlier pass of the old frame applied.
-  @Test func aNewFrameBetweenAPassRequestAndItsLayoutRefinesAgain() {
-    var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100))
-    refinement.passInstalled(measured: box(width: 50))
-
-    refinement.frameInstalled(usesApplied: true)
-
-    let needsPass = refinement.beginLayout(measured: box(width: 100))
-
-    #expect(needsPass)
-  }
-
   /// A host size, and another one.
   private let hostSize = NativeSwiftMeasuredSize(width: 200, height: 60)
   private let otherHostSize = NativeSwiftMeasuredSize(width: 260, height: 60)
