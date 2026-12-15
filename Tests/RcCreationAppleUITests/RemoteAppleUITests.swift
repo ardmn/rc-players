@@ -10,7 +10,7 @@ import Testing
 /// The Apple component libraries, read back through the native player: what a tap does, what a
 /// widget's document declares, and the colours a theme gives.
 @Suite struct RemoteAppleUITests {
-  /// An iPhone's width in points, as the other documents here use.
+  /// An iPhone's width in points, for the documents that lay out a screen of controls.
   private static let phoneWidth = 390.0
   /// Tall enough for one control row.
   private static let controlRowHeight = 100.0
@@ -65,26 +65,8 @@ import Testing
     try shownNodes(session).compactMap(\.text?.value)
   }
 
-  @Test func toggleFlipsWhenItsRowIsTapped() throws {
-    let wifi = RemoteVariable("wifi", default: false)
-    let session = try open(
-      RemoteDocument(width: 390, height: 100) { RemoteToggle("Wi-Fi", isOn: wifi) })
-    func row() throws -> NativeSwiftNodeSnapshot {
-      try #require(try shownNodes(session).first { $0.isClickable })
-    }
-    // The on state's green track is shown only while the switch is on, and VoiceOver reads the
-    // state as the toggle's value.
-    let green: UInt32 = 0xFF34_C759
-    #expect(try shown(green, in: session) == [false])
-    #expect(try row().accessibility?.stateDescription == "Off")
-    _ = try session.click(componentID: try row().componentID, timeSeconds: 0)
-    #expect(try shown(green, in: session) == [true])
-    #expect(try row().accessibility?.stateDescription == "On")
-    #expect(session.writtenNamedValues().contains { $0.name == wifi.name })
-  }
-
-  /// Each way to make a toggle starts from its variable, flips it on a tap and follows a host
-  /// write, reading the value as On or Off.
+  /// Each way to make a toggle starts from its variable, flips it on a tap and tells the host, and
+  /// follows a host write, reading the value as On or Off.
   @Test(arguments: ToggleForm.allCases, [false, true])
   func toggleFlipsAndFollowsItsVariable(form: ToggleForm, initiallyOn: Bool) throws {
     let wifi = RemoteVariable("wifi", default: initiallyOn)
@@ -102,6 +84,7 @@ import Testing
     let row = try #require(try shownNodes(session).first { $0.isClickable })
     _ = try session.click(componentID: row.componentID, timeSeconds: 0)
     #expect(try state() == expected(!initiallyOn))
+    #expect(session.writtenNamedValues().contains { $0.name == wifi.name })
     #expect(session.setInteger(initiallyOn ? 1 : 0, for: wifi.name))
     #expect(try state() == expected(initiallyOn))
   }
@@ -174,7 +157,7 @@ import Testing
 
   /// A disabled section's controls take no taps and draw dimmed.
   @Test func disabledControlsTakeNoTaps() throws {
-    let document = RemoteDocument(width: 390, height: 400) {
+    let document = RemoteDocument(width: Self.phoneWidth, height: 400) {
       RemoteList {
         RemoteSection("Locked") {
           RemoteToggle("Wi-Fi", isOn: RemoteVariable("wifi", default: true))
@@ -190,13 +173,13 @@ import Testing
     let session = try open(document)
     #expect(try nodes(session).filter(\.isClickable).isEmpty)
     // The toggle's on track is not the green it draws when enabled.
-    #expect(try shown(0xFF34_C759, in: session).allSatisfy { !$0 })
+    #expect(try shown(Self.systemGreen, in: session).allSatisfy { !$0 })
   }
 
   @Test func segmentedPickerSelectsTheTappedSegment() throws {
     let selection = RemoteVariable("range", default: 0)
     let session = try open(
-      RemoteDocument(width: 390, height: 100) {
+      RemoteDocument(width: Self.phoneWidth, height: Self.controlRowHeight) {
         RemoteSegmentedPicker(selection: selection, options: ["Day", "Week", "Month"])
       })
     // The white selection behind exactly one segment.
@@ -211,7 +194,7 @@ import Testing
   @Test func stepperStaysInItsRange() throws {
     let guests = RemoteVariable("guests", default: 7.0)
     let session = try open(
-      RemoteDocument(width: 390, height: 100) {
+      RemoteDocument(width: Self.phoneWidth, height: Self.controlRowHeight) {
         RemoteStepper("Guests: \(guests)", value: guests, in: 1...8)
       })
     let buttons = try nodes(session).filter(\.isClickable)
@@ -225,7 +208,7 @@ import Testing
   }
 
   @Test func buttonRunsItsActionUnlessDisabled() throws {
-    let document = RemoteDocument(width: 390, height: 100) {
+    let document = RemoteDocument(width: Self.phoneWidth, height: Self.controlRowHeight) {
       RemoteVStack {
         RemoteButton("Play", symbol: .playFill, action: .host(id: 4))
           .buttonStyle(.borderedProminent)
@@ -243,7 +226,7 @@ import Testing
   }
 
   @Test func sectionSeparatesItsRows() throws {
-    let document = RemoteDocument(width: 390, height: 400) {
+    let document = RemoteDocument(width: Self.phoneWidth, height: 400) {
       RemoteList {
         RemoteSection("Network", footer: "Footer") {
           RemoteToggle("Wi-Fi", isOn: RemoteVariable("wifi", default: true))
@@ -260,7 +243,7 @@ import Testing
   }
 
   @Test func aListScrollsVertically() throws {
-    let document = RemoteDocument(width: 390, height: 200) {
+    let document = RemoteDocument(width: Self.phoneWidth, height: 200) {
       RemoteList {
         RemoteSection("Rows") {
           for index in 1...20 { RemoteNavigationRow("Row \(index)", action: .host("r")) }
@@ -272,7 +255,7 @@ import Testing
   }
 
   @Test func themeAndTintReachTheControls() throws {
-    let document = RemoteDocument(width: 390, height: 100) {
+    let document = RemoteDocument(width: Self.phoneWidth, height: Self.controlRowHeight) {
       RemoteButton("Go", action: .host("go"))
         .buttonStyle(.borderedProminent)
         .tint(.hex(0x123456))
