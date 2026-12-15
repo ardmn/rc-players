@@ -114,8 +114,8 @@
     /// A coordinate magnitude limit the never-settling box reaches within a few layouts.
     private static let magnitudeLimit: Double = 300
 
-    /// A pass the policy refuses is not installed: the last good frame stays, and later layouts
-    /// of the same frame do not try the pass again, so the error is reported once.
+    /// A pass the policy refuses is not installed: the last good frame stays through later
+    /// layouts, and the error is reported once.
     @Test func aRefusedPassKeepsTheLastGoodFrameAndIsNotRetried() throws {
       let host = try LaidOutPlayer(
         BoundGeometryDocument.data(.growthWithoutLimit),
@@ -172,6 +172,49 @@
 
       #expect(host.errors.count == 1)
       #expect(widths.last == geometry.nextWidth(measuring: Self.shrunkPlayerWidth))
+    }
+
+    /// The steps of a live resize: each refuses the pass except the `shrunkPlayerWidth` one.
+    private static let liveResizeWidths: [CGFloat] = [
+      refusedPlayerWidth, refusedPlayerWidth + 10, shrunkPlayerWidth, refusedPlayerWidth + 20,
+    ]
+
+    /// A live resize tries the pass again at every size, but the document reports a refused pass
+    /// once, not once per resize step.
+    @Test func aRefusalAtEveryStepOfALiveResizeIsReportedOnce() throws {
+      let geometry = BoundGeometryDocument.Geometry.twiceThePlayerWidth
+      let host = try LaidOutPlayer(
+        BoundGeometryDocument.data(geometry),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumCoordinateMagnitude: Self.playerWidthMagnitudeLimit))
+      let firstWidth = try #require(try host.boxWidths(afterLayouts: Self.layoutCount).last)
+
+      let widthsAfterEachStep = try Self.liveResizeWidths.map { playerWidth in
+        SizeChange.frame.apply(width: playerWidth, to: host.player)
+        return try #require(try host.boxWidths(afterLayouts: Self.layoutCount).last)
+      }
+
+      #expect(host.errors.count == 1)
+      let shrunkWidth = geometry.nextWidth(measuring: Self.shrunkPlayerWidth)
+      #expect(widthsAfterEachStep == [firstWidth, firstWidth, shrunkWidth, shrunkWidth])
+    }
+
+    /// Each document reports its own first refused pass: one player's report does not silence
+    /// the next document's.
+    @Test func eachNewDocumentReportsItsFirstRefusedPass() throws {
+      let documents = try (1...2).map { _ in
+        try LaidOutPlayer(
+          BoundGeometryDocument.data(.twiceThePlayerWidth),
+          executionLimits: RemoteComposeNativeExecutionLimits().copy(
+            maximumCoordinateMagnitude: Self.playerWidthMagnitudeLimit))
+      }
+
+      for host in documents {
+        SizeChange.frame.apply(width: Self.refusedPlayerWidth, to: host.player)
+        _ = try host.boxWidths(afterLayouts: Self.layoutCount)
+      }
+
+      #expect(documents.map(\.errors.count) == [1, 1])
     }
   }
 
