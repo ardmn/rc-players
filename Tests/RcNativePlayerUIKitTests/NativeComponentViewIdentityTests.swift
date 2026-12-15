@@ -213,6 +213,7 @@
         shown.announcements.count == announcedWhenShown,
         "VoiceOver was told a drawing-only frame changed")
     }
+
     /// The document-level click area beside the impulse canvas, and its description.
     static let clickAreaID = 70
     static let clickAreaLabelID = 71

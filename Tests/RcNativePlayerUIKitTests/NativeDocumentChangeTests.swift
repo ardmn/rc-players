@@ -29,9 +29,12 @@
     /// Opaque red, as an RGBA pixel.
     static let redPixel: [UInt8] = [255, 0, 0, 255]
 
-    /// `RcGraphicsLayerModifier`'s ROTATION_Z attribute id, tagged as a float (data type 1 in bits
-    /// 10-11 of the tag).
-    static let rotationZFloatTag = 4 | (1 << 10)
+    /// `RcGraphicsLayerModifier`'s ROTATION_Z attribute id (the low 10 bits of a tag).
+    static let rotationZAttributeID = 4
+    /// A tag's data type for a float, in bits 10-11.
+    static let floatDataType = 1
+    static let dataTypeShift = 10
+    static let rotationZFloatTag = rotationZAttributeID | floatDataType << dataTypeShift
     static let rotationDegrees: Float = 30
 
     // MARK: - Documents
