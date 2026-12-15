@@ -2665,7 +2665,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     wantsLayer = true
     applyLayerStyle()
     applyVisibility()
-    setAccessibilityIdentifier("rc-native-component-\(node.componentId)")
+    setAccessibilityIdentifier(
+      nativeComponentAccessibilityIdentifier(componentID: node.componentId))
     if let custom = node.custom, NativeSwiftInput.configs.contains(custom.config) {
       let input = NativeMacInputView(componentID: Int(node.componentId), snapshot: custom)
       inputView = input; addSubview(input)

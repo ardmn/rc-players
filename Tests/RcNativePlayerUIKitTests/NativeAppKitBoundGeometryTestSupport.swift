@@ -11,7 +11,8 @@
   extension NSView {
     /// The view of the document component `componentID` in this view's subtree.
     func componentView(withID componentID: Int) -> NSView? {
-      if accessibilityIdentifier() == "rc-native-component-\(componentID)" { return self }
+      let identifier = nativeComponentAccessibilityIdentifier(componentID: componentID)
+      if accessibilityIdentifier() == identifier { return self }
       return subviews.lazy.compactMap { $0.componentView(withID: componentID) }.first
     }
   }
