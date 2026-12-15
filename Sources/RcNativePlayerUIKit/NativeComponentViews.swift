@@ -1067,7 +1067,8 @@
       clipsToBounds =
         node.cornerRadius > 0 || node.clipsToBounds || node.scrollDirection != nil
         || node.layout.marquee
-      accessibilityIdentifier = "rc-native-component-\(node.componentID)"
+      accessibilityIdentifier = nativeComponentAccessibilityIdentifier(
+        componentID: node.componentID)
       canvasView?.owner = self
       if let canvasView { addSubview(canvasView) }
       textLabels.forEach(addSubview)
