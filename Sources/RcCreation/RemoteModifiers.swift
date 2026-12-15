@@ -169,8 +169,13 @@ public struct RemoteAction: Hashable, Sendable {
 }
 
 extension RemoteAction {
-  /// AndroidX copies the last computed text. A direct copy reads a written value immediately,
-  /// while text expressions are resolved outside the action list.
+  /// Throws ``RemoteEncodingError/textSetterReadsEarlierWrite`` when a computed text setter in
+  /// `actions` reads a value that an earlier action in `actions` writes.
+  ///
+  /// AndroidX's text setter copies the source text as last computed
+  /// (`ValueStringChangeActionOperation.java:91` at androidx eea249910d72), and computed text is
+  /// only recomputed at the next frame (`CoreDocument.java:2402-2408`). A direct copy of a
+  /// variable reads its written value.
   static func validateTap(_ actions: [RemoteAction]) throws(RemoteEncodingError) {
     var written: Set<TapOperand> = []
     for action in actions {
@@ -182,9 +187,7 @@ extension RemoteAction {
         while let input = inputs.popLast() {
           let dependencies = input.inputs
           if dependencies.isEmpty, written.contains(input) {
-            throw .unsupportedContent(
-              "A text setter reads a value written earlier in the same tap. "
-                + "Update the value in a separate tap or display the computed text directly.")
+            throw .textSetterReadsEarlierWrite
           }
           inputs.append(contentsOf: dependencies)
         }

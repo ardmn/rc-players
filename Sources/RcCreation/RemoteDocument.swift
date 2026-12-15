@@ -34,10 +34,14 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   case integerOutOfRange(Int)
   /// An image's pixel size is outside 1 to 65,535 on either axis.
   case invalidImageSize(width: Int, height: Int)
-  /// A view or stack child the writer cannot encode. The message names the unsupported content.
+  /// Stack content that is neither a view nor one of this package's own types.
   case unsupportedContent(String)
   /// A canvas's size was used outside that canvas's own drawing.
   case canvasSizeOutsideCanvas
+  /// A computed text setter reads a value that an earlier action of the same tap writes. The
+  /// player would copy the text from before that write; write the value in a separate tap, or
+  /// show the computed text directly.
+  case textSetterReadsEarlierWrite
   /// The bindings refused an operation.
   case wire(WireError)
 }

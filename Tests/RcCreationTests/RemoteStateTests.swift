@@ -78,12 +78,9 @@ import Testing
       (.set(level, to: 1.5), "\(RemoteInt(truncating: RemoteFloat(level)))"),
       (.set(source, to: "after"), "Value \(source)"),
     ]
-    let expected = RemoteEncodingError.unsupportedContent(
-      "A text setter reads a value written earlier in the same tap. "
-        + "Update the value in a separate tap or display the computed text directly.")
     for (write, text) in cases {
       let document = Self.textSetterDocument(status, actions: [write, .set(status, to: text)])
-      #expect(throws: expected) { _ = try document.encode() }
+      #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
     }
   }
 
