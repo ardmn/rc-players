@@ -112,9 +112,11 @@ extension RemoteState: RemoteStateProperty {
   {
     let state = field.assumingMemoryBound(to: Self.self)
     let declaredAt = state.pointee.read.declaredAt
-    let slot = RemoteStateRead.Slot(
-      wireID: try writer.declareStateSlot(state.pointee.initial, declaredAt: declaredAt),
-      owner: writer.stateOwner)
+    let initial = state.pointee.initial
+    let wireID = try writer.declareStateSlot { (id) throws(RemoteEncodingError) in
+      try initial.declaration(id: id, declaredAt: declaredAt)
+    }
+    let slot = RemoteStateRead.Slot(wireID: wireID, owner: writer.stateOwner)
     state.pointee = Self(
       state.pointee.initial, read: RemoteStateRead(declaredAt: declaredAt, slot: slot),
       makeValue: state.pointee.makeValue)
@@ -132,31 +134,13 @@ extension RemoteWriter {
   /// installs a view's state: by field offset, so two fields holding copies of one wrapper stay
   /// two states, and a custom `Mirror` plays no part.
   func installStates<Owner>(in owner: inout Owner) throws(RemoteEncodingError) {
-    let fields = stateFields(of: Owner.self)
+    let fields = stateFieldCache.fields(of: Owner.self)
     if fields.isEmpty { return }
     try withUnsafeMutablePointer(to: &owner) { (owner) throws(RemoteEncodingError) in
       for field in fields {
         try field.type.install(at: UnsafeMutableRawPointer(owner) + field.offset, by: self)
       }
     }
-  }
-
-  /// A new ``RemoteState`` slot holding `initial`, for one insertion of the view that declares it.
-  func declareStateSlot(_ initial: RemoteStateInitial, declaredAt: String)
-    throws(RemoteEncodingError) -> Int32
-  {
-    let slotID = newDataID()
-    switch initial {
-    case .integer(let integer):
-      declare(.integerConstant(IntegerConstant(id: slotID, value: try Self.int32(integer))))
-    case .float(let float):
-      declare(.floatConstant(FloatConstant(id: slotID, value: try Self.finite(float))))
-    case .string(let text):
-      declare(.textData(TextData(textId: slotID, text: text)))
-    case .notConstant:
-      throw RemoteEncodingError.nonConstantInitialState(declaredAt: declaredAt)
-    }
-    return slotID
   }
 
   /// The id of the slot `read` reads, refused unless this writer declared it.
@@ -167,16 +151,22 @@ extension RemoteWriter {
     return slot.wireID
   }
 
-  /// The ``RemoteState`` fields of `type`, read once per writer from its type metadata.
-  private func stateFields(of type: Any.Type) -> [RemoteStateField] {
+}
+
+/// The ``RemoteState`` fields of each view type one writer has written, read once from metadata.
+final class RemoteStateFieldCache {
+  private var fieldsByViewType: [ObjectIdentifier: [RemoteStateField]] = [:]
+
+  /// The ``RemoteState`` fields of `type`.
+  func fields(of type: Any.Type) -> [RemoteStateField] {
     let key = ObjectIdentifier(type)
-    if let cached = stateFieldsByViewType[key] { return cached }
+    if let cached = fieldsByViewType[key] { return cached }
     let fields = RemoteTypeLayout.storedFields(of: type).compactMap { field in
       (field.type as? any RemoteStateProperty.Type).map {
         RemoteStateField(offset: field.offset, type: $0)
       }
     }
-    stateFieldsByViewType[key] = fields
+    fieldsByViewType[key] = fields
     return fields
   }
 }
@@ -191,6 +181,18 @@ enum RemoteStateInitial: Sendable {
 
   init(_ value: RemoteInt) {
     self = if case .constant(let integer) = value.node { .integer(integer) } else { .notConstant }
+  }
+
+  /// The wire declaration of slot `id` holding this value, refused if it is not a constant.
+  func declaration(id: Int32, declaredAt: String) throws(RemoteEncodingError) -> WireOperation {
+    switch self {
+    case .integer(let integer):
+      .integerConstant(IntegerConstant(id: id, value: try RemoteWriter.int32(integer)))
+    case .float(let float):
+      .floatConstant(FloatConstant(id: id, value: try RemoteWriter.finite(float)))
+    case .string(let text): .textData(TextData(textId: id, text: text))
+    case .notConstant: throw RemoteEncodingError.nonConstantInitialState(declaredAt: declaredAt)
+    }
   }
 }
 

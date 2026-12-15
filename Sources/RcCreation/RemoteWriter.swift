@@ -27,7 +27,7 @@ package final class RemoteWriter {
   /// This writer's identity in the ``RemoteState`` slots it declares, which other writers refuse.
   let stateOwner = RemoteStateOwner()
   /// The ``RemoteState`` fields of each view type written so far.
-  var stateFieldsByViewType: [ObjectIdentifier: [RemoteStateField]] = [:]
+  let stateFieldCache = RemoteStateFieldCache()
   /// Each variable's declared id, by name, and the type and value it was declared with.
   private var variables: [String: (id: Int32, declaration: VariableDeclaration)] = [:]
 
@@ -75,12 +75,21 @@ package final class RemoteWriter {
     return nextComponentID
   }
 
-  func newDataID() -> Int32 {
+  private func newDataID() -> Int32 {
     defer { nextDataID += 1 }
     return nextDataID
   }
 
-  func declare(_ operation: WireOperation) { declarations.append(operation) }
+  private func declare(_ operation: WireOperation) { declarations.append(operation) }
+
+  /// The id of a new unnamed ``RemoteState`` slot, declared as `declaration` makes it for that id.
+  func declareStateSlot(
+    _ declaration: (Int32) throws(RemoteEncodingError) -> WireOperation
+  ) throws(RemoteEncodingError) -> Int32 {
+    let slotID = newDataID()
+    declare(try declaration(slotID))
+    return slotID
+  }
 
   private func emit(_ operation: WireOperation) { body.append(operation) }
 
