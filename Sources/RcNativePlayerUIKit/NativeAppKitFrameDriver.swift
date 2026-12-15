@@ -22,6 +22,40 @@
     }
   }
 
+  /// What draws the AppKit player's next frame: the one state its frame driver decides by.
+  enum NativeMacFrameSource: Equatable {
+    /// Refinement runs; the document's clock draws as the mode says.
+    case running(NativeMacFrameDriverMode)
+    /// Refinement is paused and has not painted on a shown player; a timed wake still counts down.
+    case pauseSettling(wakeAfter: TimeInterval?)
+    /// The pause has painted on a shown player and holds; only a timed wake draws.
+    case pauseHolding(wakeAfter: TimeInterval?)
+    /// The pause holds, and the next display refresh draws a zero wake a pass asked for, once.
+    case pauseDeliveringZeroWake
+
+    /// The wake the wake clock fires, in seconds.
+    var timedWake: TimeInterval? {
+      switch self {
+      case .running(.wake(let delay)): delay
+      case .pauseSettling(let delay), .pauseHolding(let delay): delay
+      case .running, .pauseDeliveringZeroWake: nil
+      }
+    }
+
+    /// Whether each display refresh draws a frame of the document's clock.
+    var drawsOnDisplayRefresh: Bool {
+      self == .running(.displayLink) || self == .pauseDeliveringZeroWake
+    }
+
+    /// Whether the pause has painted on a shown player.
+    var pauseHasPainted: Bool {
+      switch self {
+      case .pauseHolding, .pauseDeliveringZeroWake: true
+      case .running, .pauseSettling: false
+      }
+    }
+  }
+
   /// The clock a document's wake (a wall-clock second, a `WAKE_IN`) is counted down and fired on.
   @MainActor protocol NativeMacWakeClock: AnyObject {
     /// The current time, in seconds.
@@ -71,7 +105,7 @@
   /// Chooses when the AppKit player draws: on display refreshes while the document animates or a
   /// refinement pass is owed, else at its wake. Animation and the wake pause with the document's
   /// clock (app inactive, no window); an owed refinement pass runs while the player is shown in an
-  /// active app with Reduce Motion off.
+  /// active app with Reduce Motion off. Under Reduce Motion a zero wake draws once, then holds.
   @MainActor final class NativeMacFrameDriver {
     /// The display whose refreshes pace animation frames and owed refinement passes.
     private let displayFrames: any NativeMacDisplayFrames
@@ -82,10 +116,8 @@
     /// The time left until the document's wake, counted down on `wakeClock` from `wakeStartedAt`.
     private var remainingWake: TimeInterval?
     private var wakeStartedAt: TimeInterval?
-    /// The mode the latest `update()` resolved; display refreshes draw by it.
-    private var mode = NativeMacFrameDriverMode.idle
-    /// Whether the current refinement pause has painted on a shown player; it paints once.
-    private var pauseIsSettled = false
+    /// What draws the next frame, as the latest `update()` or installed pass resolved it.
+    private var source = NativeMacFrameSource.running(.idle)
     /// Whether `stop()` ended the frames for good: a failed frame would fail again, so nothing
     /// restarts them until a new document gets a new driver.
     private var isStopped = false
@@ -127,14 +159,16 @@
       }
       guard !isStopped, let owner else { return }
 
-      // A pass changed the frame: a display refresh checks it.
-      if refinementWantsDisplayFrames(owner) { displayFrames.start(onRefresh: onRefresh) }
-      guard let delay, delay < timeLeftUntilWake ?? .infinity else { return }
+      guard let delay, delay < timeLeftUntilWake ?? .infinity else {
+        // A pass changed the frame: a display refresh checks it.
+        if refinementWantsDisplayFrames(owner) { displayFrames.start(onRefresh: onRefresh) }
+        return
+      }
 
       remainingWake = delay
       wakeStartedAt = nil
-      mode = animationMode(of: owner)
-      resumeWakeCountdown()
+      source = nextSource(of: owner, passAskedForAZeroWake: delay <= 0)
+      applySource(to: owner)
     }
 
     /// The time left until the pending wake, nil when none is pending.
@@ -153,15 +187,9 @@
       pauseWakeCountdown()
       guard let owner else { return stop() }
 
-      if !refinementIsPaused { pauseIsSettled = false }
+      source = nextSource(of: owner)
       settleForPause(owner)
-      mode = animationMode(of: owner)
-      resumeWakeCountdown()
-      if mode == .displayLink || refinementWantsDisplayFrames(owner) {
-        displayFrames.start(onRefresh: onRefresh)
-      } else {
-        displayFrames.stop()
-      }
+      applySource(to: owner)
     }
 
     /// Stops the display refreshes and drops the wake, for good.
@@ -171,15 +199,40 @@
       cancelWake()
     }
 
-    private func animationMode(of owner: any NativeMacFrameDriverOwner) -> NativeMacFrameDriverMode
-    {
-      NativeMacFrameDriverMode.resolve(
-        needsContinuousFrames: owner.needsContinuousFrames,
-        requestsNextFrame: false,
-        wakeAfter: remainingWake,
-        isActive: applicationIsActive(),
-        isVisible: owner.window != nil,
-        reduceMotion: reduceMotionIsOn())
+    /// The source for the owner's current state: the document's clock while refinement runs;
+    /// while it is paused, a timed wake, and a zero wake only when a pass asked for it after the
+    /// pause painted (`passAskedForAZeroWake`), so a document asking one per frame draws once.
+    private func nextSource(
+      of owner: any NativeMacFrameDriverOwner, passAskedForAZeroWake: Bool = false
+    ) -> NativeMacFrameSource {
+      let clockRuns = applicationIsActive() && owner.window != nil
+      guard refinementIsPaused else {
+        return .running(
+          NativeMacFrameDriverMode.resolve(
+            needsContinuousFrames: owner.needsContinuousFrames,
+            requestsNextFrame: false,
+            wakeAfter: remainingWake,
+            isActive: applicationIsActive(),
+            isVisible: owner.window != nil,
+            reduceMotion: reduceMotionIsOn()))
+      }
+
+      let timedWake = clockRuns ? remainingWake.flatMap { $0 > 0 ? $0 : nil } : nil
+      guard source.pauseHasPainted else { return .pauseSettling(wakeAfter: timedWake) }
+
+      let deliversZeroWake = source == .pauseDeliveringZeroWake || passAskedForAZeroWake
+      return deliversZeroWake && clockRuns
+        ? .pauseDeliveringZeroWake : .pauseHolding(wakeAfter: timedWake)
+    }
+
+    /// Schedules the source's wake and runs the display refreshes it, or an owed pass, needs.
+    private func applySource(to owner: any NativeMacFrameDriverOwner) {
+      resumeWakeCountdown()
+      if source.drawsOnDisplayRefresh || refinementWantsDisplayFrames(owner) {
+        displayFrames.start(onRefresh: onRefresh)
+      } else {
+        displayFrames.stop()
+      }
     }
 
     /// Whether display refreshes will paint an owed refinement pass: in a visible window they run
@@ -195,16 +248,30 @@
     /// no pause has settled; a layout (a resize) still refines while paused.
     private func refinementWantsDisplayFrames(_ owner: any NativeMacFrameDriverOwner) -> Bool {
       owner.refinementPassIsOwed && owner.window != nil && !owner.isHiddenOrHasHiddenAncestor
-        && !(refinementIsPaused && pauseIsSettled)
+        && !source.pauseHasPainted
     }
 
     /// Paints a pause's owed passes once the player is shown, so they settle within a captured
-    /// frame's passes instead of half-way; the refreshes then stop until the pause ends.
+    /// frame's passes instead of half-way, drawing a zero wake due first; then the pause holds.
     private func settleForPause(_ owner: any NativeMacFrameDriverOwner) {
-      guard refinementIsPaused, !pauseIsSettled, owner.isShown else { return }
+      guard case .pauseSettling(let timedWake) = source, owner.isShown else { return }
 
-      pauseIsSettled = true
-      if owner.refinementPassIsOwed { owner.paint(animationFrameDueAt: nil) }
+      source = .pauseHolding(wakeAfter: timedWake)
+      if remainingWake == 0, applicationIsActive() {
+        drawZeroWakeFrame(owner)
+      } else if owner.refinementPassIsOwed {
+        owner.paint(animationFrameDueAt: nil)
+      }
+    }
+
+    /// Draws the zero wake's frame and its layout's passes; the wake that frame asks for holds.
+    private func drawZeroWakeFrame(_ owner: any NativeMacFrameDriverOwner) {
+      remainingWake = nil
+      wakeStartedAt = nil
+      owner.drawWakeFrame()
+      guard !isStopped else { return }
+
+      owner.paint(animationFrameDueAt: nil)
     }
 
     /// One refresh paints the animation frame (window and active app, as the base link checked)
@@ -213,13 +280,19 @@
       guard let owner else { return stop() }
 
       // A pass may have made the document animate since the latest update.
-      if mode != .displayLink { mode = animationMode(of: owner) }
-      let animates = mode == .displayLink && owner.window != nil && applicationIsActive()
+      if source != .running(.displayLink) { source = nextSource(of: owner) }
+      if source == .pauseDeliveringZeroWake {
+        source = .pauseHolding(wakeAfter: nil)
+        drawZeroWakeFrame(owner)
+        return update()
+      }
+      let animates =
+        source == .running(.displayLink) && owner.window != nil && applicationIsActive()
       guard animates || refinementWantsDisplayFrames(owner) else { return update() }
       // A pause not yet settled keeps the refreshes only until its player is shown.
       guard animates || !refinementIsPaused else {
         settleForPause(owner)
-        if pauseIsSettled { update() }
+        if source.pauseHasPainted { update() }
         return
       }
 
@@ -239,7 +312,7 @@
     /// drops the scheduled one, keeping the time left.
     private func resumeWakeCountdown() {
       cancelWake()
-      guard case .wake(let delay) = mode else { return }
+      guard let delay = source.timedWake else { return }
 
       wakeStartedAt = wakeClock.time
       let generation = wakeGeneration

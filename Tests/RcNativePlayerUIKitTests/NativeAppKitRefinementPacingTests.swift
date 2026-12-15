@@ -294,6 +294,38 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// A zero wake that a paused resize's pass asks for first starts the refreshes; one draws it.
+    @Test func aZeroWakeAPausedResizeAsksForStartsTheRefreshes() throws {
+      let width = BoundGeometryDocument.resizedPlayerWidth
+      let host = try RefinementHost(
+        .twiceThePlayerWidth, wake: .onceTheBoxIsAt(width: Float(width), seconds: 0))
+      host.pause(.reduceMotionOn)
+      try #require(!host.frames.isRunning)
+
+      host.resizePlayer(width: width)
+      let refreshesRunForTheWake = host.frames.isRunning
+      _ = try host.displayCycle()
+
+      #expect(refreshesRunForTheWake)
+      #expect(!host.frames.isRunning)
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Never-settling geometry whose every frame asks for a zero wake stops changing once Reduce
+    /// Motion pauses it: the one wake frame the pause draws is part of the pause's paint.
+    @Test func aPerFrameZeroWakeKeepsPausedGeometryStill() throws {
+      let host = try RefinementHost(.growthWithoutLimit, wake: .after(seconds: 0))
+      try #require(host.frames.isRunning)
+
+      host.pause(.reduceMotionOn)
+      let widthWhenPaused = try host.boxWidth()
+      let pausedWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(pausedWidths.allSatisfy { $0 == widthWhenPaused })
+      #expect(!host.frames.isRunning)
+      #expect(host.errors.isEmpty)
+    }
+
     /// A player hidden in a shown window stops its refreshes at the next one and refines nothing
     /// on them; they resume once it is shown again.
     @Test(arguments: [PlayerShowing.playerHidden, .ancestorHidden])
