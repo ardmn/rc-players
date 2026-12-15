@@ -94,17 +94,33 @@ final class NativeAccessibilityUITests: XCTestCase {
 
     let level = app.sliders["swift-demo-level"]
     let levelValue = app.staticTexts["swift-demo-level-value"]
+    let percentBeforeDrag = try XCTUnwrap(Self.percent(in: levelValue))
     level.adjust(toNormalizedSliderPosition: 0.25)
-    // The label shows the control's own value, so it reads near where the drag ended (15–35%, with
-    // whatever spacing the locale puts before "%"; the drag lands within a few percent of 25) at
-    // once. The values the drag passed through come back one latency later; an adopted one moves
-    // the label out of that range (to 47% in a failing run).
-    let draggedTo = NSPredicate(format: "label MATCHES %@", "^(1[5-9]|2[0-9]|3[0-5])\\D*%$")
-    wait(for: [expectation(for: draggedTo, evaluatedWith: levelValue)], timeout: uiWaitTimeout)
-    let echoMovedIt = expectation(
-      for: NSCompoundPredicate(notPredicateWithSubpredicate: draggedTo), evaluatedWith: levelValue)
-    echoMovedIt.isInverted = true
-    wait(for: [echoMovedIt], timeout: echoWindow)
+    // Where the drag ends is not asserted: the iOS 26 thumb trails the finger, so on a loaded
+    // simulator the value stops short of 25% (41% in a CI run). The drag only moves it down.
+    let movedDown = Self.percentLabel { $0.map { $0 < percentBeforeDrag } ?? false }
+    wait(for: [expectation(for: movedDown, evaluatedWith: levelValue)], timeout: uiWaitTimeout)
+    // The values the drag passed through are all above where it ends and come back one latency
+    // later; an adopted one moves the label back up (to 47% in a failing run).
+    let percentAfterDrag = try XCTUnwrap(Self.percent(in: levelValue))
+    let echoMovedItUp = expectation(
+      for: Self.percentLabel { $0.map { $0 > percentAfterDrag } ?? false },
+      evaluatedWith: levelValue)
+    echoMovedItUp.isInverted = true
+    wait(for: [echoMovedItUp], timeout: echoWindow)
+  }
+
+  /// The whole percent a value label shows, whatever spacing the locale puts before "%".
+  private static func percent(in label: XCUIElement) -> Int? {
+    Int(label.label.prefix(while: \.isNumber))
+  }
+
+  /// A predicate on the percent a value label shows, `nil` when it shows none. XCTest evaluates an
+  /// element's predicate on the main thread.
+  private static func percentLabel(_ holds: @escaping @Sendable (Int?) -> Bool) -> NSPredicate {
+    NSPredicate { element, _ in
+      MainActor.assumeIsolated { holds((element as? XCUIElement).flatMap(percent(in:))) }
+    }
   }
 
   func testSwiftChartWritesItsSelectionBackToTheDocument() throws {
