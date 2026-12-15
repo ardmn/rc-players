@@ -34,7 +34,13 @@ struct Screenshot {
     return (0..<3).map { Int(bytes[offset + $0]) }
   }
 
-  func isDocumentWhite(x: Int, y: Int) -> Bool { rgb(x: x, y: y).min()! >= documentWhite }
+  /// The darkest of the pixel's three colour channels.
+  func darkestChannel(x: Int, y: Int) -> Int {
+    let offset = (y * width + x) * 4
+    return Int(min(bytes[offset], bytes[offset + 1], bytes[offset + 2]))
+  }
+
+  func isDocumentWhite(x: Int, y: Int) -> Bool { darkestChannel(x: x, y: y) >= documentWhite }
 
   /// The white document surface: the rows whose longest white run spans a quarter of the screen.
   /// Neither the host chrome nor its text has such a run, so this finds the document on every
@@ -97,7 +103,9 @@ for y in 0..<first.height {
       if isChanged(x: x, y: y) { hostChanged += 1 }
       continue
     }
-    if first.rgb(x: x, y: y).min()! < inkThreshold || second.rgb(x: x, y: y).min()! < inkThreshold {
+    if first.darkestChannel(x: x, y: y) < inkThreshold
+      || second.darkestChannel(x: x, y: y) < inkThreshold
+    {
       ink += 1
     }
     if isChanged(x: x, y: y) { changed += 1 }
