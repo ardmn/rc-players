@@ -45,6 +45,8 @@ import Testing
     static let coreGraphicsSlack = 48
     /// Blue over white at half coverage, premultiplied: an antialiased edge pixel.
     static let halfBlue: [UInt8] = [128, 128, UInt8.max, UInt8.max]
+    /// Red over white at half coverage: an antialiased outline in a colour the page does not use.
+    static let halfRed: [UInt8] = [UInt8.max, 128, 128, UInt8.max]
     /// The frame rows outside the golden: a colour no page pixel is close to.
     static let fillerRow = Array(
       repeating: ModifierChainDocument.Color.magenta.rgba, count: width)
@@ -86,8 +88,9 @@ import Testing
   }
 
   /// Pixel kind (flat, crisp edge, blended edge, translucent edge) × frame difference (same,
-  /// within and past the tolerance, a pixel and two pixels off, lone and adjacent), and the
-  /// golden's first and last rows next to frame rows outside it.
+  /// within and past the tolerance, a pixel and two pixels off, lone and adjacent, an outline only
+  /// the frame or only the golden has), and the golden's first and last rows next to frame rows
+  /// outside it.
   static let matrix: [ComparatorCell] = {
     let tolerance = Page.coreGraphicsSlack
     let plain = Page.rows(Page.row())
@@ -164,6 +167,14 @@ import Testing
         reported: []),
       blendOnFirstOrLastRow(Page.rows.lowerBound),
       blendOnFirstOrLastRow(Page.rows.upperBound - 1),
+      ComparatorCell(
+        testDescription: "extra outline in the frame beside a crisp edge", golden: plain,
+        frame: Page.rows(Page.row(pixels: [Page.blendColumn: Page.halfRed])),
+        reported: Page.everyRow([Page.blendColumn])),
+      ComparatorCell(
+        testDescription: "missing outline in the frame beside a crisp edge",
+        golden: Page.rows(Page.row(pixels: [Page.blendColumn: Page.halfRed])), frame: plain,
+        reported: Page.everyRow([Page.blendColumn])),
     ]
   }()
 
@@ -299,14 +310,29 @@ import Testing
     #expect(errorFrames.isEmpty)
   }
 
-  /// A generated cell that no known difference touches on either platform, painted by this
-  /// platform's player, matches its AndroidX golden.
-  @MainActor @Test func aSeedWithNoKnownDifferencePaintsAsAndroidX() throws {
-    let cell = ChainCell.seed(43)  // lint-ok: R13 measured: no difference on AppKit or UIKit
+  /// Generated cells no known difference touches: a seed, and on UIKit the tall cell, whose golden
+  /// holds only rows from the middle of its document. AppKit refuses a document over 16,384
+  /// points (`canvasTooLarge`), so it cannot open the tall cell.
+  static let cellsWithNoKnownDifference: [ChainCell] = {
+    let seed = ChainCell.seed(43)  // lint-ok: R13 measured: no difference on AppKit or UIKit
+    #if canImport(UIKit)
+      return [seed, .tallInsetClip]
+    #else
+      return [seed]
+    #endif
+  }()
+
+  /// A cell no known difference touches, painted by this platform's player, matches its AndroidX
+  /// golden from the golden's first row in the frame.
+  @MainActor @Test(arguments: cellsWithNoKnownDifference)
+  func aCellWithNoKnownDifferencePaintsAsAndroidX(cell: ChainCell) throws {
+    let entry = try ChainGoldenManifest.shared.get().entry(for: cell)
     let golden = try ChainGoldenManifest.golden(cell.name)
 
     let frame = try RGBAImage(ModifierChainPixels.frame(cell.document))
 
-    #expect(try ChainPixelComparison.mismatches(expected: golden, actual: frame).isEmpty)
+    let mismatches = try ChainPixelComparison.mismatches(
+      expected: golden, actual: frame, rowOffset: entry.rowOffset)
+    #expect(mismatches.isEmpty)
   }
 }

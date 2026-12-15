@@ -52,17 +52,18 @@ struct RGBAImage {
   }
 }
 
-/// Compares a platform frame with an AndroidX golden: a flat golden pixel by itself, a crisp one
-/// exactly where the frame is crisp too, any other by the frame's nearby pixels. A wrong feature
-/// one pixel in size is below what it reports.
+/// Compares a platform frame with an AndroidX golden both ways: every golden pixel needs a match
+/// in the frame and every frame pixel a match in the golden. A crisp pixel over a crisp one
+/// matches it exactly, any other a close pixel nearby; a pixel far from any edge thus matches
+/// only a close pixel at its place, since the other way finds nothing else. A wrong feature one
+/// pixel in size is below what it reports.
 enum ChainPixelComparison {
-  /// Skia and Core Graphics antialias edges differently, so a golden pixel beside an edge matches
-  /// a close frame pixel within this radius. A golden pixel with no edge within the same radius
-  /// is flat: no edge blend can reach it, so it is compared by itself.
+  /// Skia and Core Graphics antialias edges differently, so a pixel matches a close pixel of the
+  /// other image within this radius.
   static let neighbourhoodRadius = 1
-  /// Per-channel slack for flat golden pixels and frame pixels beside an edge: Core Graphics
-  /// leaves some coverage beside a rounded edge Skia paints solid (seed-079 on AppKit). Palette
-  /// colours differ by 255 in a channel, so it never accepts a wrong crisp pixel.
+  /// Per-channel slack for every match: Core Graphics leaves some coverage beside a rounded edge
+  /// Skia paints solid (seed-079 on AppKit). Palette colours differ by 255 in a channel, so it
+  /// never accepts a wrong crisp pixel.
   static let channelTolerance = 48
 
   /// A platform frame of another width than the golden, or too short to hold it from its row
@@ -78,7 +79,8 @@ enum ChainPixelComparison {
     }
   }
 
-  /// A golden pixel the frame gets wrong: `x` is the column of both, `y` the frame's row.
+  /// A position where the golden and the frame disagree: `x` is the column of both, `y` the
+  /// frame's row.
   struct Mismatch {
     let x: Int
     let y: Int
@@ -86,8 +88,16 @@ enum ChainPixelComparison {
     let actual: [UInt8]
   }
 
-  /// The golden pixels `actual` gets wrong next to another wrong one, the golden's top row being
-  /// `actual`'s row `rowOffset`; throws when `actual` cannot hold the golden there.
+  /// An image and the rows of it the comparison reads: all of the golden, and the frame's rows
+  /// that hold it. The frame paints other rows of the document around them.
+  private struct ComparedRows {
+    let image: RGBAImage
+    let rows: Range<Int>
+  }
+
+  /// The positions where `actual` and `expected` disagree next to another such position, the
+  /// golden's top row being `actual`'s row `rowOffset`; throws when `actual` cannot hold the
+  /// golden there.
   static func mismatches(expected: RGBAImage, actual: RGBAImage, rowOffset: Int = 0) throws
     -> [Mismatch]
   {
@@ -99,7 +109,9 @@ enum ChainPixelComparison {
         rowOffset: rowOffset)
     }
 
-    let differing = differingPixels(expected: expected, actual: actual, rowOffset: rowOffset)
+    let differing = differingPixels(
+      golden: ComparedRows(image: expected, rows: 0..<expected.height),
+      frame: ComparedRows(image: actual, rows: rowOffset..<(rowOffset + expected.height)))
     let positions = Set(differing.map { [$0.x, $0.y] })
     let adjacent = differing.filter { pixel in
       (-1...1).contains { dy in
@@ -111,25 +123,45 @@ enum ChainPixelComparison {
     return adjacent
   }
 
-  private static func differingPixels(expected: RGBAImage, actual: RGBAImage, rowOffset: Int)
-    -> [Mismatch]
-  {
+  private static func differingPixels(golden: ComparedRows, frame: ComparedRows) -> [Mismatch] {
     var differing: [Mismatch] = []
-    let comparedRows = rowOffset..<(rowOffset + expected.height)
-    for y in 0..<expected.height {
-      for x in 0..<expected.width {
-        let wanted = expected.pixel(x: x, y: y)
-        let actualY = y + rowOffset
-        let got = actual.pixel(x: x, y: actualY)
-        let mismatch = Mismatch(x: x, y: actualY, expected: wanted, actual: got)
-        let matches =
-          isFlat(expected, x: x, y: y)
-          ? isClose(wanted, got)
-          : matchesEdgePixel(wanted, in: actual, x: x, y: actualY, rows: comparedRows)
-        if !matches { differing.append(mismatch) }
+    for (goldenY, frameY) in zip(golden.rows, frame.rows) {
+      for x in 0..<golden.image.width {
+        let matchesBothWays =
+          hasMatch(x: x, y: goldenY, of: golden, in: frame, y: frameY)
+          && hasMatch(x: x, y: frameY, of: frame, in: golden, y: goldenY)
+        if !matchesBothWays {
+          differing.append(
+            Mismatch(
+              x: x, y: frameY, expected: golden.image.pixel(x: x, y: goldenY),
+              actual: frame.image.pixel(x: x, y: frameY)))
+        }
       }
     }
     return differing
+  }
+
+  /// Whether `source`'s pixel at `x`, `y` has a match in `target` at `x`, `targetY`: a crisp pixel
+  /// over a crisp one the same colour, any other a close pixel within `neighbourhoodRadius` inside
+  /// `target`'s rows.
+  private static func hasMatch(
+    x: Int, y: Int, of source: ComparedRows, in target: ComparedRows, y targetY: Int
+  ) -> Bool {
+    let wanted = source.image.pixel(x: x, y: y)
+    let got = target.image.pixel(x: x, y: targetY)
+    if isCrisp(wanted) && isCrisp(got) { return got == wanted }
+
+    return neighbourhood(of: target, x: x, y: targetY).contains { neighbourX, neighbourY in
+      isClose(wanted, target.image.pixel(x: neighbourX, y: neighbourY))
+    }
+  }
+
+  /// The positions within `neighbourhoodRadius` of `x`, `y` inside `image`'s compared rows.
+  private static func neighbourhood(of image: ComparedRows, x: Int, y: Int) -> [(Int, Int)] {
+    let radius = neighbourhoodRadius
+    let rows = max(image.rows.lowerBound, y - radius)...min(image.rows.upperBound - 1, y + radius)
+    let columns = max(0, x - radius)...min(image.image.width - 1, x + radius)
+    return rows.flatMap { neighbourY in columns.map { ($0, neighbourY) } }
   }
 
   private static func isClose(_ wanted: [UInt8], _ got: [UInt8]) -> Bool {
@@ -140,37 +172,6 @@ enum ChainPixelComparison {
   /// antialiased blend.
   private static func isCrisp(_ rgba: [UInt8]) -> Bool {
     rgba.allSatisfy { $0 == 0 || $0 == UInt8.max } && rgba[3] == UInt8.max
-  }
-
-  /// Whether the frame matches a golden edge pixel at `x`, `y`: exactly when both are crisp, else
-  /// by a close pixel within `neighbourhoodRadius`. Only frame rows inside the golden's `rows`
-  /// count: the frame paints other rows of the document there, which the golden does not show.
-  private static func matchesEdgePixel(
-    _ wanted: [UInt8], in image: RGBAImage, x: Int, y: Int, rows: Range<Int>
-  ) -> Bool {
-    let got = image.pixel(x: x, y: y)
-    if isCrisp(wanted) && isCrisp(got) { return got == wanted }
-
-    let radius = neighbourhoodRadius
-    return (max(rows.lowerBound, y - radius)...min(rows.upperBound - 1, y + radius)).contains {
-      neighbourY in
-      (max(0, x - radius)...min(image.width - 1, x + radius)).contains { neighbourX in
-        isClose(wanted, image.pixel(x: neighbourX, y: neighbourY))
-      }
-    }
-  }
-
-  /// Whether every in-bounds neighbour of `x`, `y` in `image` has its exact colour.
-  private static func isFlat(_ image: RGBAImage, x: Int, y: Int) -> Bool {
-    let center = image.pixel(x: x, y: y)
-    let radius = neighbourhoodRadius
-    for neighbourY in max(0, y - radius)...min(image.height - 1, y + radius) {
-      for neighbourX in max(0, x - radius)...min(image.width - 1, x + radius)
-      where image.pixel(x: neighbourX, y: neighbourY) != center {
-        return false
-      }
-    }
-    return true
   }
 }
 
