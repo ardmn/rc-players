@@ -62,10 +62,8 @@
     /// either order, so the player's paints may lead or trail the count by one.
     private static let refreshOrderTolerance = 1
 
-    /// A period-3 cycle never settles, so it refines twice per real refresh, as AndroidX evaluates
-    /// twice per paint and repaints per vsync (CoreDocument.java:2276-2281, 2421-2432, 2445-2462;
-    /// RemoteComposeView.java:1362-1372 @eea249910d72). Every pass changes the box's frame, so
-    /// frame changes count the passes.
+    /// A period-3 cycle refines twice per real refresh, as AndroidX evaluates twice per paint
+    /// (CoreDocument.java:2421-2432 @eea249910d72); each pass changes the box's frame.
     @available(macOS 14.0, *)
     @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
     func geometryThatCyclesEveryThreePassesRefinesTwicePerRefreshOnTheRealDisplay() throws {
