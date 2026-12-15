@@ -175,7 +175,7 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
     + [false, true].map(ChainCell.decoratedText)
 
   /// Nested-clip cells whose clip edge UIKit covers less: a larger inner radius, and the same
-  /// shape under any outer clip (under the same rounded clip only its four corner pixels differ).
+  /// shape under any outer clip.
   private static let nestedClipsCoveredLessOnUIKit =
     [ChainCell.nestedClip(inner: .largerRadius)]
     + ChainOuterClip.allCases.map { ChainCell.nestedClip(outer: $0, inner: .sameShape) }
@@ -227,7 +227,7 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
 /// Where and how much a listed check differs from its golden, as `writeMeasuredAreas` measured
 /// it: a regression pin that another OS's antialiasing keeps but a moved or grown difference fails.
 struct ChainMismatchArea: Codable, CustomStringConvertible {
-  /// One antialiased pixel: all 406 UIKit areas were the same on the iOS 26.4.1 and 27.2 simulators.
+  /// One antialiased pixel: all 408 UIKit areas were the same on the iOS 26.4.1 and 27.2 simulators.
   static let boundsMargin = 1
 
   /// The mismatched pixels.
