@@ -4,6 +4,7 @@
   import RcNativePlayerTestDocuments
 
   @testable import RcNativePlayerCore
+  @testable import RcNativePlayerUIKit
 
   /// The errors a player reported, in order.
   final class ErrorLog { var errors: [String] = [] }
