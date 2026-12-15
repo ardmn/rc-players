@@ -23,10 +23,12 @@ import Testing
   /// A tap writes the visibility its action names.
   @Test func setVisibilityShowsAGoneView() throws {
     let shown = RemoteVariable("shown", default: RemoteVisibility.gone)
-    let document = RemoteDocument(width: 100, height: 100) {
+    let document = RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
       RemoteVStack {
-        RemoteColor.green.frame(width: 10, height: 10).visibility(shown)
-        RemoteColor.blue.frame(width: 40, height: 20).onTapGesture(.set(shown, to: .visible))
+        RemoteColor.green.frame(width: Self.setterWidth, height: Self.setterHeight).visibility(
+          shown)
+        RemoteColor.blue.frame(width: Self.setterWidth, height: Self.setterHeight)
+          .onTapGesture(.set(shown, to: .visible))
       }
     }
     let session = try open(document)
@@ -43,7 +45,8 @@ import Testing
   @Test func setWritesATypedStringToATextVariable() throws {
     let status = RemoteVariable("status", default: "Idle")
     let running: String = "Running"
-    let session = try open(Self.textSetterDocument(status, actions: [.set(status, to: running)]))
+    let session = try open(
+      Self.textSetterDocument(showing: RemoteString(status), actions: [.set(status, to: running)]))
 
     try tapSetter(in: session)
 
@@ -55,7 +58,8 @@ import Testing
     let status = RemoteVariable("status", default: "Idle")
     let count = RemoteVariable("count", default: 3)
     let session = try open(
-      Self.textSetterDocument(status, actions: [.set(status, to: "Count \(count)")]))
+      Self.textSetterDocument(
+        showing: RemoteString(status), actions: [.set(status, to: "Count \(count)")]))
 
     try tapSetter(in: session)
 
@@ -71,7 +75,8 @@ import Testing
     let ratio = 1.5
     let session = try open(
       Self.textSetterDocument(
-        status, actions: [.set(status, to: "\(count) of \(ratio), \(isOn) \(!RemoteBool(isOn))")]))
+        showing: RemoteString(status),
+        actions: [.set(status, to: "\(count) of \(ratio), \(isOn) \(!RemoteBool(isOn))")]))
     #expect(session.setInteger(1, for: isOn.name))
 
     try tapSetter(in: session)
@@ -79,41 +84,135 @@ import Testing
     #expect(try setterText(in: session) == "\(count.defaultValue) of \(ratio), \(true) \(false)")
   }
 
-  @Test func computedTextCannotReadAnEarlierWriteInTheSameTap() {
-    let status = RemoteVariable("status", default: "Idle")
-    let count = RemoteVariable("count", default: 3)
-    let selected = RemoteVariable("selected", default: false)
-    let level = RemoteVariable("level", default: 0.5)
-    let source = RemoteVariable("source", default: "before")
-    let cases: [(RemoteAction, RemoteString)] = [
-      (.set(count, to: 7), "Count \(RemoteInt(count) + 1)"),
-      (.toggle(selected), RemoteBool(selected).select(ifTrue: "On", ifFalse: "Off")),
-      (
-        .set(source, to: "after"),
-        RemoteBool(selected).select(ifTrue: "On", ifFalse: RemoteString(source))
-      ),
-      (.set(level, to: 1.5), "\(RemoteInt(truncating: RemoteFloat(level)))"),
-      (.set(source, to: "after"), "Value \(source)"),
-    ]
-    for (write, text) in cases {
-      let document = Self.textSetterDocument(status, actions: [write, .set(status, to: text)])
-      #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
+  @Test(arguments: [
+    StaleTextSetterCase(
+      "an integer through text", write: .set(Tapped.count, to: Tapped.writtenCount),
+      text: "Count \(RemoteInt(Tapped.count) + 1)"),
+    StaleTextSetterCase(
+      "a toggle through select", write: .toggle(Tapped.selected),
+      text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: "Off")),
+    StaleTextSetterCase(
+      "a selected branch", write: .set(Tapped.source, to: Tapped.writtenSource),
+      text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: RemoteString(Tapped.source))),
+    StaleTextSetterCase(
+      "a truncated float", write: .set(Tapped.level, to: Tapped.writtenLevel),
+      text: "\(RemoteInt(truncating: RemoteFloat(Tapped.level)))"),
+    StaleTextSetterCase(
+      "a concatenation", write: .set(Tapped.source, to: Tapped.writtenSource),
+      text: "Value \(Tapped.source)"),
+  ])
+  func computedTextCannotReadAnEarlierWriteInTheSameTap(_ stale: StaleTextSetterCase) {
+    let document = Self.textSetterDocument(
+      showing: RemoteString(Tapped.status),
+      actions: [stale.write, .set(Tapped.status, to: stale.text)])
+
+    #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
+  }
+
+  @Test(arguments: [
+    TapCase(
+      "a direct copy of a written variable",
+      actions: [
+        .set(Tapped.source, to: Tapped.writtenSource),
+        .set(Tapped.status, to: RemoteString(Tapped.source)),
+      ],
+      expectedText: Tapped.writtenSource),
+    TapCase(
+      "a text that reads an unchanged variable",
+      actions: [
+        .set(Tapped.count, to: Tapped.writtenCount),
+        .set(Tapped.status, to: "Value \(Tapped.source)"),
+      ],
+      expectedText: "Value \(Tapped.source.defaultValue)"),
+    TapCase(
+      "a text that reads a variable before it is written",
+      actions: [
+        .set(Tapped.status, to: "Count \(Tapped.count)"),
+        .set(Tapped.count, to: Tapped.writtenCount),
+      ],
+      expectedText: "Count \(Tapped.count.defaultValue)"),
+  ])
+  func orderedTextSettersCanCopyVariablesAndReadUnchangedInputs(_ tap: TapCase) throws {
+    let session = try open(Self.textSetterDocument(showing: tap.shown, actions: tap.actions))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == tap.expectedText)
+  }
+
+  /// Every way to write a variable, by value type: a constant through the variable, an
+  /// expression through a ``RemoteBinding``.
+  @Test(arguments: [
+    TapCase(
+      "a constant Double", actions: [.set(Tapped.level, to: Tapped.writtenLevel)],
+      shown: "\(Tapped.level, decimals: 1)", expectedText: "\(Tapped.writtenLevel)"),
+    TapCase(
+      "a constant Int", actions: [.set(Tapped.count, to: Tapped.writtenCount)],
+      shown: "\(Tapped.count)", expectedText: "\(Tapped.writtenCount)"),
+    TapCase(
+      "a constant Bool", actions: [.set(Tapped.selected, to: true)],
+      shown: "\(Tapped.selected)", expectedText: "\(true)"),
+    TapCase(
+      "a Bool binding",
+      actions: [.set(RemoteBinding(Tapped.selected), to: !RemoteBool(Tapped.selected))],
+      shown: "\(Tapped.selected)", expectedText: "\(!Tapped.selected.defaultValue)"),
+    TapCase(
+      "an Int binding",
+      actions: [.set(RemoteBinding(Tapped.count), to: RemoteInt(Tapped.count) + 1)],
+      shown: "\(Tapped.count)", expectedText: "\(Tapped.count.defaultValue + 1)"),
+    TapCase(
+      "a Float binding",
+      actions: [.set(RemoteBinding(Tapped.level), to: RemoteFloat(Tapped.level) * 2)],
+      shown: "\(Tapped.level, decimals: 1)", expectedText: "\(Tapped.level.defaultValue * 2)"),
+    TapCase(
+      "a String binding",
+      actions: [.set(RemoteBinding(Tapped.status), to: "Count \(Tapped.count)")],
+      expectedText: "Count \(Tapped.count.defaultValue)"),
+  ])
+  func setWritesEachValueType(_ tap: TapCase) throws {
+    let session = try open(Self.textSetterDocument(showing: tap.shown, actions: tap.actions))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == tap.expectedText)
+  }
+
+  /// Variables the parameterized taps write and show, with the values they write.
+  private enum Tapped {
+    static let status = RemoteVariable("status", default: "Idle")
+    static let source = RemoteVariable("source", default: "before")
+    static let count = RemoteVariable("count", default: 3)
+    static let level = RemoteVariable("level", default: 0.5)
+    static let selected = RemoteVariable("selected", default: false)
+    static let writtenSource = "after"
+    static let writtenCount = 7
+    static let writtenLevel = 1.5
+  }
+
+  /// A write, then a text setter that computes `text` in the same tap.
+  struct StaleTextSetterCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let write: RemoteAction
+    let text: RemoteString
+
+    init(_ testDescription: String, write: RemoteAction, text: RemoteString) {
+      (self.testDescription, self.write, self.text) = (testDescription, write, text)
     }
   }
 
-  @Test func orderedTextSettersCanCopyVariablesAndReadUnchangedInputs() throws {
-    let status = RemoteVariable("status", default: "Idle")
-    let source = RemoteVariable("source", default: "before")
-    let count = RemoteVariable("count", default: 3)
-    let cases: [([RemoteAction], String)] = [
-      ([.set(source, to: "after"), .set(status, to: RemoteString(source))], "after"),
-      ([.set(count, to: 7), .set(status, to: "Value \(source)")], "Value before"),
-      ([.set(status, to: "Count \(count)"), .set(count, to: 7)], "Count 3"),
-    ]
-    for (actions, expected) in cases {
-      let session = try open(Self.textSetterDocument(status, actions: actions))
-      try tapSetter(in: session)
-      #expect(try setterText(in: session) == expected)
+  /// A tap's actions, the text the document shows and that text after the tap.
+  struct TapCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let actions: [RemoteAction]
+    let shown: RemoteString
+    let expectedText: String
+
+    init(
+      _ testDescription: String, actions: [RemoteAction],
+      shown: RemoteString = RemoteString(Tapped.status), expectedText: String
+    ) {
+      (self.testDescription, self.actions) = (testDescription, actions)
+      (self.shown, self.expectedText) = (shown, expectedText)
     }
   }
 
@@ -145,13 +244,13 @@ import Testing
     }
   }
 
-  /// A text showing `status` above a square that runs `actions` when tapped.
-  private static func textSetterDocument(
-    _ status: RemoteVariable<String>, actions: [RemoteAction]
-  ) -> RemoteDocument {
+  /// A text showing `shown` above a square that runs `actions` when tapped.
+  private static func textSetterDocument(showing shown: RemoteString, actions: [RemoteAction])
+    -> RemoteDocument
+  {
     RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
       RemoteVStack {
-        RemoteText(status)
+        RemoteText(shown)
         RemoteColor.blue.frame(width: setterWidth, height: setterHeight).onTapGesture(actions)
       }
     }
@@ -162,7 +261,7 @@ import Testing
   private static let setterWidth: RemoteFloat = 40
   private static let setterHeight: RemoteFloat = 20
 
-  /// The text and the square of a ``textSetterDocument(_:actions:)``.
+  /// The text and the square of a ``textSetterDocument(showing:actions:)``.
   private func setterRows(_ session: NativeSwiftDocumentSession) throws
     -> [NativeSwiftNodeSnapshot]
   {
