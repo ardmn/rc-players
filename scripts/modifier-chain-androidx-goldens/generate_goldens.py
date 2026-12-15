@@ -3,7 +3,8 @@
 
 Steps, each judged by exit code:
 1. `swift test` writes every cell of NativeModifierChainGeneratorTests (seeded modifier chains and
-   the fixed cells) to a directory: `<name>.rc`, and `<name>.rows` for a tall cell.
+   the fixed cells) to a directory: `<name>.rc`, and `<name>.rows`, the first row and the row
+   count of the frame its golden keeps.
 2. remote-core, remote-player-core and remote-player-view are exported from an AndroidX checkout at
    a pinned revision with `git archive` (the checkout is not modified).
 3. view-player/ compiles their main sources as one Android library; its androidTest
@@ -11,7 +12,7 @@ Steps, each judged by exit code:
    device, draws it into a software Canvas and writes a PNG.
 4. Only when every document played are the PNGs swapped into the fixtures. manifest.json records
    the revision, the device's build fingerprint (the frames depend on its Skia) and each
-   document's SHA-256, so a test notices a stale golden.
+   document's SHA-256 and kept rows, so a test notices a stale golden.
 
 Usage: scripts/modifier-chain-androidx-goldens/generate_goldens.py
     --androidx ~/AndroidStudioProjects/androidx --serial emulator-5604
@@ -93,10 +94,10 @@ def stage_goldens(documents, frames, fingerprint, staging):
         if outcome != "ok":
             refused[name] = outcome
             continue
-        rows = document.with_suffix(ROWS_SUFFIX)
-        row_offset = int(rows.read_text().split()[0]) if rows.exists() else 0
+        row_offset, row_count = (int(word) for word in
+                                 document.with_suffix(ROWS_SUFFIX).read_text().split())
         entries[name] = {"sha256": hashlib.sha256(document.read_bytes()).hexdigest(),
-                         "rowOffset": row_offset}
+                         "rowOffset": row_offset, "rowCount": row_count}
         golden = f"{name}{PNG_SUFFIX}"
         shutil.copyfile(frames / golden, staging / golden)
     manifest = {"androidxRevision": ANDROIDX_REVISION,

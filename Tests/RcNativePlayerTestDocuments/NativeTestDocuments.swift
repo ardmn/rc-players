@@ -454,6 +454,8 @@ public final class NativeTestWire {
   }
 
   public private(set) var data = Data()
+  /// The ids `id(_:)` has written, in order: every component, wrapper and data item declared.
+  public private(set) var declaredIDs: [Int] = []
 
   public init() {}
 
@@ -489,6 +491,13 @@ public final class NativeTestWire {
     return self
   }
 
+  /// Writes the operand that declares the id `value` and records it in `declaredIDs`.
+  @discardableResult
+  public func id(_ value: Int) -> Self {
+    declaredIDs.append(value)
+    return int(value)
+  }
+
   /// A float word that reads variable `id`: a NaN whose payload is the id, as
   /// `NativeSwiftFloatExpression` encodes a reference.
   public static func reference(_ id: Int) -> Int {
@@ -504,7 +513,7 @@ public final class NativeTestWire {
   /// Declares the variable `id` as the named variable `name` of wire type `type`.
   @discardableResult
   public func named(_ id: Int, _ type: Int, _ name: String) -> Self {
-    u8(NativeSwiftWireOpcode.namedVariable).int(id).int(type).utf8(name)
+    u8(NativeSwiftWireOpcode.namedVariable).id(id).int(type).utf8(name)
   }
 
   /// A text component `id` reading the string variable `textID`, 16 pt, opaque black, then its
@@ -518,7 +527,7 @@ public final class NativeTestWire {
   /// 400, left aligned, one line; `animationID` defaults to the existing documents' 0 (AndroidX
   /// writes -1). Its modifiers and container end follow.
   public func textLayout(id: Int, reading textID: Int, color: Int, animationID: Int = 0) {
-    u8(NativeSwiftWireOpcode.layoutText).int(id).int(animationID).int(textID).int(color)
+    u8(NativeSwiftWireOpcode.layoutText).id(id).int(animationID).int(textID).int(color)
     float(Self.textSize).int(NativeSwiftFontStyle.normal)
       .float(NativeSwiftTextSnapshot.normalWeight).int(Self.defaultFamilyID)
       .int(NativeSwiftTextAlignment.left.rawValue).int(NativeSwiftTextOverflow.clip)
@@ -534,12 +543,12 @@ public final class NativeTestWire {
   /// visibility read from the integer `visibility` when given.
   public func box(id: Int, size: Float, visibility: Int? = nil, content: Int? = nil) {
     typealias Op = NativeSwiftWireOpcode
-    u8(Op.layoutBox).int(id).int(-1).int(1).int(1)
+    u8(Op.layoutBox).id(id).int(-1).int(1).int(1)
     for opcode in [Op.modifierWidth, Op.modifierHeight] {
       u8(opcode).int(NativeSwiftDimensionType.exact).float(size)
     }
     if let visibility { u8(Op.modifierVisibility).int(visibility) }
-    u8(Op.layoutContent).int(content ?? id + 100)
+    u8(Op.layoutContent).id(content ?? id + 100)
     u8(Op.containerEnd)
     u8(Op.containerEnd)
   }

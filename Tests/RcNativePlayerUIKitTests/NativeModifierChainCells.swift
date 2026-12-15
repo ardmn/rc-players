@@ -1,3 +1,4 @@
+import CoreGraphics
 import CryptoKit
 import Foundation
 import ImageIO
@@ -30,7 +31,10 @@ enum ChainCell: Sendable, Equatable {
   /// again as `inner` says: the compact buttons' Box and Row.
   case nestedClip(outer: ChainOuterClip = .rounded, inner: ChainInnerClip)
 
+  /// Seeds with a golden; the goldens hold exactly these, so a new count needs a regeneration.
+  /// 320 keeps the platform chain suite near half a minute on macOS (33 s measured).
   static let seedCount = 320
+  /// The first seeds again, centred: the sample UIKit also paints right to left.
   static let centredSeedCount = 40
   /// Every cell with a golden.
   static let all: [ChainCell] =
@@ -71,6 +75,8 @@ enum ChainCell: Sendable, Equatable {
   static let tallInset: Float = 8
   static let tallClipRadius: Float = 4
   static let tallRowColors: [ModifierChainDocument.Color] = [.green, .blue]
+  /// The first row's id; the rows take the ids after it, above every other id a document writes.
+  static let firstTallRowID = 2_000
   /// The largest texture side Core Animation and Metal draw (16,384).
   static let textureLimit = 16_384
   /// Rows the golden keeps above and below the texture limit: enough to show both sides of it.
@@ -116,10 +122,9 @@ enum ChainCell: Sendable, Equatable {
       return generator.document(
         horizontal: NativeSwiftPositioning.center, vertical: NativeSwiftPositioning.center)
     case .tallInsetClip, .tallInsetClipShiftedUp:
-      let firstRowID = 2_000
       let rows = (0..<Self.tallRowCount).map { index in
         ChainNode.box(
-          componentID: firstRowID + index,
+          componentID: Self.firstTallRowID + index,
           modifiers: [
             .width(Self.tallRowWidth), .height(Self.tallRowHeight),
             .background(Self.tallRowColors[index % Self.tallRowColors.count]),
@@ -213,9 +218,16 @@ enum ChainCell: Sendable, Equatable {
       children: [component])
   }
 
-  /// The document rows the golden holds, from its first row.
-  var goldenRowOffset: Int { self == .tallInsetClip ? Self.tallGoldenRows.lowerBound : 0 }
-  var goldenRowCount: Int? { self == .tallInsetClip ? Self.tallGoldenRows.count : nil }
+  /// The golden this cell's document must have: the manifest record the generator writes for it
+  /// (the tall cell keeps only `tallGoldenRows`, every other cell all its rows) and its width.
+  var expectedGolden: (entry: ChainGoldenManifest.Entry, width: Int) {
+    let document = document
+    let rows = self == .tallInsetClip ? Self.tallGoldenRows : 0..<document.height
+    let entry = ChainGoldenManifest.Entry(
+      sha256: ChainGoldenManifest.hex(SHA256.hash(data: document.wireBytes)),
+      rowOffset: rows.lowerBound, rowCount: rows.count)
+    return (entry, document.width)
+  }
 }
 
 /// The clip a nested-clip cell's box cuts its padded content with.
@@ -265,10 +277,20 @@ enum ChainImageSizing: String, CaseIterable, Sendable {
 /// `Fixtures/androidx-chain-goldens/manifest.json`, written by
 /// `scripts/modifier-chain-androidx-goldens/generate_goldens.py`.
 struct ChainGoldenManifest: Decodable {
-  struct Entry: Decodable {
+  /// A golden's crop record: the SHA-256 of the document it was painted from, and the document
+  /// rows it holds, from `rowOffset`.
+  struct Entry: Decodable, Equatable {
     let sha256: String
-    /// The document row the golden's first row shows.
     let rowOffset: Int
+    let rowCount: Int
+  }
+
+  /// A golden that does not belong to its cell's current document.
+  struct GoldenRefused: Error, CustomStringConvertible {
+    let cellName: String
+    let reason: String
+
+    var description: String { "the golden for \(cellName) \(reason): regenerate the goldens" }
   }
 
   let documents: [String: Entry]
@@ -283,28 +305,39 @@ struct ChainGoldenManifest: Decodable {
       ChainGoldenManifest.self, from: NativeTestFixtures.data("\(directory)/manifest.json"))
   }
 
-  /// `cell`'s entry, refused when the cell has no golden, or its golden was painted from another
-  /// document or holds other rows than the cell names.
-  func entry(for cell: ChainCell) throws -> Entry {
-    let entry = try #require(
-      documents[cell.name], "no golden for \(cell.name): regenerate the goldens")
-    let hash = Self.hex(SHA256.hash(data: cell.document.wireBytes))
-    try #require(
-      entry.sha256 == hash,
-      "the golden for \(cell.name) is stale (the generator changed): regenerate the goldens")
-    try #require(
-      entry.rowOffset == cell.goldenRowOffset,
-      "the golden for \(cell.name) starts at another row: regenerate the goldens")
-    if let rowCount = cell.goldenRowCount {
-      let png = try NativeTestFixtures.data("\(Self.directory)/\(cell.name).png")
-      let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
-      let golden = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
-      try #require(
-        golden.height == rowCount,
-        "the golden for \(cell.name) holds another number of rows: regenerate the goldens")
+  /// `cell`'s entry, refused unless it is the whole record the generator writes for the cell's
+  /// document today and `goldenImage` reads a PNG of the document's width and the record's rows.
+  func entry(
+    for cell: ChainCell, goldenImage: (String) throws -> CGImage = ChainGoldenManifest.goldenImage
+  ) throws -> Entry {
+    let expected = cell.expectedGolden
+    guard let entry = documents[cell.name] else {
+      throw GoldenRefused(cellName: cell.name, reason: "is missing from the manifest")
+    }
+    guard entry == expected.entry else {
+      throw GoldenRefused(
+        cellName: cell.name,
+        reason: "is recorded as \(entry), the generator writes \(expected.entry)")
     }
 
+    let golden = try goldenImage(cell.name)
+    guard golden.width == expected.width, golden.height == entry.rowCount else {
+      throw GoldenRefused(
+        cellName: cell.name,
+        reason: "is \(golden.width)×\(golden.height), not \(expected.width)×\(entry.rowCount)")
+    }
     return entry
+  }
+
+  /// The golden PNG `name` decoded.
+  static func goldenImage(_ name: String) throws -> CGImage {
+    try decodePNG(NativeTestFixtures.data("\(directory)/\(name).png"))
+  }
+
+  /// The first image of `png`.
+  static func decodePNG(_ png: Data) throws -> CGImage {
+    let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+    return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
   }
 
   /// `bytes` as lowercase hexadecimal, two digits per byte.

@@ -54,7 +54,7 @@ struct SplitMix64 {
   }
 }
 
-/// A component of a generated document, which the wire writer and the failure report both read.
+/// A component of a generated document, which the wire writer reads.
 indirect enum ChainNode {
   typealias Modifier = ModifierChainDocument.Modifier
   typealias Color = ModifierChainDocument.Color
@@ -105,50 +105,15 @@ indirect enum ChainNode {
     case .canvas, .image, .text: isMatch(self)
     }
   }
-
-  /// One line per component, indented by depth, for failure reports.
-  func describe(depth: Int = 0) -> [String] {
-    let indent = String(repeating: "  ", count: depth)
-    switch self {
-    case .box(let componentID, let modifiers, let children):
-      return ["\(indent)box \(componentID) \(modifiers.authorNotation)"]
-        + children.flatMap { $0.describe(depth: depth + 1) }
-    case .canvas(
-      let componentID, let modifiers, let wrapsDrawing, let sizedRectColor, let markColor):
-      let sized = sizedRectColor.map { ", rect(0, 0, componentWidth, componentHeight) \($0)" } ?? ""
-      let wrapper = wrapsDrawing ? "CanvasContent" : "LayoutContent"
-      return [
-        "\(indent)canvas \(componentID) \(modifiers.authorNotation) in \(wrapper)\(sized), "
-          + "rect(0, 0, \(Int(Self.markSide)), \(Int(Self.markSide))) \(markColor)"
-      ]
-    case .column(let componentID, let modifiers, let children):
-      return [
-        "\(indent)column \(componentID) \(modifiers.authorNotation) of \(children.count) children"
-      ]
-    case .image(let componentID, let modifiers):
-      return [
-        "\(indent)image \(componentID) \(modifiers.authorNotation), \(Self.imageColor) bitmap"
-      ]
-    case .text(let componentID, let modifiers):
-      return ["\(indent)text \(componentID) \(modifiers.authorNotation) in \(Self.textColor)"]
-    }
-  }
 }
 
-/// A generated document: its wire bytes, its size and its component tree.
-struct ChainDocument: CustomStringConvertible {
+/// A generated document: its wire bytes and its size.
+struct ChainDocument {
   let width: Int
   let height: Int
-  let root: ChainNode
   let wireBytes: Data
-  /// Every id the document writes: components, their wrappers, data and component values.
+  /// Every id the document declares: components, their wrappers, data and component values.
   let writtenIDs: [Int]
-
-  /// The ids the writer hands out and has written so far.
-  private struct IDLedger {
-    var nextValueID = ChainDocument.firstComponentValueID
-    var written: [Int] = []
-  }
 
   /// The id of the root box under `RootLayoutComponent`.
   static let rootBoxID = 2
@@ -164,83 +129,71 @@ struct ChainDocument: CustomStringConvertible {
       children: children)
     let wire = NativeTestWire()
     wire.header(width: width, height: height)
-    var idLedger = IDLedger()
     if root.contains(where: { if case .image = $0 { true } else { false } }) {
-      idLedger.written.append(ChainNode.imageBitmapID)
       wire.inlinePNG(
         id: ChainNode.imageBitmapID, ChainNode.imagePNG, width: ChainNode.imageSide,
         height: ChainNode.imageSide)
     }
     if root.contains(where: { if case .text = $0 { true } else { false } }) {
-      idLedger.written.append(ChainNode.textID)
-      wire.u8(NativeSwiftWireOpcode.dataText).int(ChainNode.textID).utf8(ChainNode.shownString)
+      wire.u8(NativeSwiftWireOpcode.dataText).id(ChainNode.textID).utf8(ChainNode.shownString)
     }
-    idLedger.written.append(NativeTestWire.rootComponentID)
     wire.beginRoot()
-    Self.write(root, to: wire, horizontal: horizontal, vertical: vertical, idLedger: &idLedger)
+    var nextValueID = Self.firstComponentValueID
+    Self.write(
+      root, to: wire, horizontal: horizontal, vertical: vertical, nextValueID: &nextValueID)
     wire.end()
     self.width = width
     self.height = height
-    self.root = root
     self.wireBytes = wire.data
-    self.writtenIDs = idLedger.written
+    self.writtenIDs = wire.declaredIDs
   }
 
-  var description: String { root.describe().joined(separator: "\n") }
-
+  /// Writes `node` and its children; `nextValueID` is the next free `ComponentValue` id.
   private static func write(
     _ node: ChainNode, to wire: NativeTestWire, horizontal: Int, vertical: Int,
-    idLedger: inout IDLedger
+    nextValueID: inout Int
   ) {
     typealias Op = NativeSwiftWireOpcode
     switch node {
     case .box(let componentID, let modifiers, let children):
       // A leaf has no content wrapper, so the tall column's hundreds of rows need no wrapper ids.
-      idLedger.written.append(componentID)
-      if !children.isEmpty {
-        idLedger.written.append(componentID + ModifierChainDocument.contentIDOffset)
-      }
       wire.chainBox(
         componentID, modifiers, wrapsContent: !children.isEmpty, horizontal: horizontal,
         vertical: vertical
       ) {
         for child in children {
           write(
-            child, to: wire, horizontal: horizontal, vertical: vertical, idLedger: &idLedger)
+            child, to: wire, horizontal: horizontal, vertical: vertical, nextValueID: &nextValueID)
         }
       }
     case .column(let componentID, let modifiers, let children):
-      idLedger.written += [componentID, componentID + ModifierChainDocument.contentIDOffset]
-      wire.u8(Op.layoutColumn).int(componentID).int(NativeTestWire.noAnimationID)
+      wire.u8(Op.layoutColumn).id(componentID).int(NativeTestWire.noAnimationID)
         .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
         .float(ChainNode.columnSpacing)
       for modifier in modifiers { wire.modifier(modifier) }
-      wire.u8(Op.layoutContent).int(componentID + ModifierChainDocument.contentIDOffset)
+      wire.u8(Op.layoutContent).id(componentID + ModifierChainDocument.contentIDOffset)
       for child in children {
         write(
-          child, to: wire, horizontal: horizontal, vertical: vertical, idLedger: &idLedger)
+          child, to: wire, horizontal: horizontal, vertical: vertical, nextValueID: &nextValueID)
       }
       wire.end(ModifierChainDocument.wrappedComponentContainers)
     case .canvas(
       let componentID, let modifiers, let wrapsDrawing, let sizedRectColor, let markColor):
-      wire.u8(Op.layoutCanvas).int(componentID).int(NativeTestWire.noAnimationID)
+      wire.u8(Op.layoutCanvas).id(componentID).int(NativeTestWire.noAnimationID)
       for modifier in modifiers { wire.modifier(modifier) }
       let contentID = componentID + ModifierChainDocument.contentIDOffset
-      idLedger.written += [componentID, contentID]
-      wire.u8(Op.layoutContent).int(contentID)
+      wire.u8(Op.layoutContent).id(contentID)
       if wrapsDrawing {
         let drawingID = contentID + ModifierChainDocument.canvasDrawingIDOffset
-        idLedger.written.append(drawingID)
-        wire.u8(Op.layoutCanvasContent).int(drawingID)
+        wire.u8(Op.layoutCanvasContent).id(drawingID)
       }
       if let sizedRectColor {
-        let (widthID, heightID) = (idLedger.nextValueID, idLedger.nextValueID + 1)
-        idLedger.nextValueID += 2
-        idLedger.written += [widthID, heightID]
+        let (widthID, heightID) = (nextValueID, nextValueID + 1)
+        nextValueID += 2
         wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(componentID)
-          .int(widthID)
+          .id(widthID)
         wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.height).int(componentID)
-          .int(heightID)
+          .id(heightID)
         paintColor(sizedRectColor, wire)
         wire.u8(Op.drawRect).float(0).float(0)
           .int(NativeTestWire.reference(widthID)).int(NativeTestWire.reference(heightID))
@@ -250,14 +203,12 @@ struct ChainDocument: CustomStringConvertible {
       // The drawing wrapper is one more container inside the content wrapper.
       wire.end(ModifierChainDocument.wrappedComponentContainers + (wrapsDrawing ? 1 : 0))
     case .image(let componentID, let modifiers):
-      idLedger.written.append(componentID)
-      wire.u8(Op.layoutImage).int(componentID).int(NativeTestWire.noAnimationID)
+      wire.u8(Op.layoutImage).id(componentID).int(NativeTestWire.noAnimationID)
         .int(ChainNode.imageBitmapID).int(NativeSwiftImageScaleType.fillBounds)
         .float(ChainNode.imageAlpha)
       for modifier in modifiers { wire.modifier(modifier) }
       wire.end()
     case .text(let componentID, let modifiers):
-      idLedger.written.append(componentID)
       wire.textLayout(
         id: componentID, reading: ChainNode.textID,
         color: opaqueARGBWord(ChainNode.textColor),
@@ -430,33 +381,4 @@ struct ChainGenerator {
       bottomStart: random.float(in: Self.asymmetricCornerRadii),
       bottomEnd: random.float(in: Self.asymmetricCornerRadii))
   }
-}
-
-extension ModifierChainDocument.Modifier {
-  /// The modifier as a document author writes it, e.g. `padding(0, 11, 0, 12)`.
-  var authorNotation: String {
-    func number(_ value: Float) -> String { String(Int(value)) }
-    return switch self {
-    case .padding(let left, let top, let right, let bottom):
-      "padding(\([left, top, right, bottom].map(number).joined(separator: ", ")))"
-    case .width(let side): "width(\(number(side)))"
-    case .height(let side): "height(\(number(side)))"
-    case .background(let color): "background(\(color))"
-    case .border(let width, let color, let shape):
-      switch shape {
-      case .rectangle: "border(\(number(width)), \(color))"
-      case .circle: "border(\(number(width)), \(color), circle)"
-      case .rounded(let radius): "border(\(number(width)), \(color), rounded \(number(radius)))"
-      }
-    case .roundedClip(let radius): "roundedClip(\(number(radius)))"
-    case .asymmetricClip(let topStart, let topEnd, let bottomStart, let bottomEnd):
-      "roundedClip("
-        + [topStart, topEnd, bottomStart, bottomEnd].map(number).joined(separator: ", ") + ")"
-    case .clipRect: "clipRect"
-    }
-  }
-}
-
-extension [ModifierChainDocument.Modifier] {
-  var authorNotation: String { map(\.authorNotation).joined(separator: ".") }
 }

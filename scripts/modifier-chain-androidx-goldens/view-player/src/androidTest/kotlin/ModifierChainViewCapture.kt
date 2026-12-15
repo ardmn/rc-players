@@ -26,7 +26,7 @@ class ModifierChainViewCapture {
   /** PNG ignores the quality argument; 100 states that the capture is lossless. */
   private val losslessQuality = 100
   private val documentSuffix = ".rc"
-  /** A `<name>.rows` asset ("first count") keeps only those rows of a tall document's frame. */
+  /** Each `<name>.rows` asset ("first count") names the rows of the frame its golden keeps. */
   private val rowsSuffix = ".rows"
   private val outcomesFile = "outcomes.txt"
 
@@ -58,6 +58,7 @@ class ModifierChainViewCapture {
 
   private fun paint(scenario: ActivityScenario<Activity>, name: String) {
     val bytes = assets.open(name + documentSuffix).use { it.readBytes() }
+    val (firstRow, rowCount) = rows(name)
     lateinit var player: RemoteComposePlayer
     var width = 0
     var height = 0
@@ -85,10 +86,9 @@ class ModifierChainViewCapture {
     scenario.onActivity {
       val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
       player.draw(Canvas(bitmap))
-      val kept =
-        rows(name)?.let { (first, count) -> Bitmap.createBitmap(bitmap, 0, first, width, count) }
+      val kept = Bitmap.createBitmap(bitmap, 0, firstRow, width, rowCount)
       File(output, "$name.png").outputStream().use {
-        (kept ?: bitmap).compress(Bitmap.CompressFormat.PNG, losslessQuality, it)
+        kept.compress(Bitmap.CompressFormat.PNG, losslessQuality, it)
       }
     }
   }
@@ -107,10 +107,9 @@ class ModifierChainViewCapture {
     check(done) { "$name was not laid out in $layoutTimeoutMillis ms" }
   }
 
-  private fun rows(name: String): Pair<Int, Int>? =
-    runCatching { assets.open(name + rowsSuffix).use { it.readBytes().decodeToString() } }
-      .getOrNull()
-      ?.trim()
-      ?.split(" ")
-      ?.let { (first, count) -> first.toInt() to count.toInt() }
+  private fun rows(name: String): Pair<Int, Int> {
+    val words = assets.open(name + rowsSuffix).use { it.readBytes().decodeToString() }.trim()
+    val (first, count) = words.split(" ").map { it.toInt() }
+    return first to count
+  }
 }

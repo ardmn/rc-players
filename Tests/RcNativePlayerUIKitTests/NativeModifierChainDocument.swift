@@ -62,9 +62,9 @@ extension NativeTestWire {
     _ boxID: Int, _ modifiers: [ModifierChainDocument.Modifier], wrapsContent: Bool,
     horizontal: Int, vertical: Int, content: () -> Void
   ) {
-    u8(Op.layoutBox).int(boxID).int(Self.noAnimationID).int(horizontal).int(vertical)
+    u8(Op.layoutBox).id(boxID).int(Self.noAnimationID).int(horizontal).int(vertical)
     for modifier in modifiers { self.modifier(modifier) }
-    if wrapsContent { u8(Op.layoutContent).int(boxID + ModifierChainDocument.contentIDOffset) }
+    if wrapsContent { u8(Op.layoutContent).id(boxID + ModifierChainDocument.contentIDOffset) }
     content()
     end(wrapsContent ? ModifierChainDocument.wrappedComponentContainers : 1)
   }
@@ -72,11 +72,6 @@ extension NativeTestWire {
   /// `BackgroundModifierOperation` and `BorderModifierOperation`: flags, color id and two
   /// reserved words, all 0 for a literal color.
   private static let literalColorHeader = [0, 0, 0, 0]
-  /// AndroidX `ShapeType.ROUNDED_RECTANGLE` (`BorderModifierOperation.roundedRectangle` in
-  /// RcWireOperations, which this test target does not import):
-  /// https://cs.android.com/androidx/platform/frameworks/support/+/eea249910d72:compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/modifiers/ShapeType.java;l=28
-  private static let roundedRectangleShape = 2
-
   func modifier(_ modifier: ModifierChainDocument.Modifier) {
     switch modifier {
     case .padding(let left, let top, let right, let bottom):
@@ -94,7 +89,7 @@ extension NativeTestWire {
         switch shape {
         case .rectangle: (NativeSwiftBackgroundShape.rectangle, 0)
         case .circle: (NativeSwiftBackgroundShape.circle, 0)
-        case .rounded(let radius): (Self.roundedRectangleShape, radius)
+        case .rounded(let radius): (NativeSwiftBackgroundShape.roundedRectangle, radius)
         }
       u8(Op.modifierBorder)
       for headerWord in Self.literalColorHeader { int(headerWord) }

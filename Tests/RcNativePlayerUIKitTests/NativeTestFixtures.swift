@@ -43,16 +43,16 @@ extension NativeTestWire {
   /// Where a packed wire word's high half starts: `BitmapData`'s type and encoding.
   static let highHalfShift = 16
 
-  func beginRoot() { u8(Op.layoutRoot).int(Self.rootComponentID) }
+  func beginRoot() { u8(Op.layoutRoot).id(Self.rootComponentID) }
 
   /// A `CanvasLayout` `id` of exactly `side`×`side`, opening its `CanvasContent` `contentID`;
   /// closed by `end(2)`.
   func beginCanvas(id: Int, side: Float, contentID: Int) {
-    u8(Op.layoutCanvas).int(id).int(Self.noAnimationID)
+    u8(Op.layoutCanvas).id(id).int(Self.noAnimationID)
     for opcode in [Op.modifierWidth, Op.modifierHeight] {
       u8(opcode).int(NativeSwiftDimensionType.exact).float(side)
     }
-    u8(Op.layoutCanvasContent).int(contentID)
+    u8(Op.layoutCanvasContent).id(contentID)
   }
 
   /// Closes the `count` innermost containers.
@@ -64,7 +64,7 @@ extension NativeTestWire {
   func inlinePNG(id: Int, _ png: Data, width: Int, height: Int) {
     let typeAndWidth = NativeSwiftBitmapType.pngARGB8888 << Self.highHalfShift | width
     let encodingAndHeight = NativeSwiftBitmapEncoding.inline << Self.highHalfShift | height
-    u8(Op.dataBitmap).int(id).int(typeAndWidth).int(encodingAndHeight).int(png.count)
+    u8(Op.dataBitmap).id(id).int(typeAndWidth).int(encodingAndHeight).int(png.count)
     for byte in png { u8(Int(byte)) }
   }
 
