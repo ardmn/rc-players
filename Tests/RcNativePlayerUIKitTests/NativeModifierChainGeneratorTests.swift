@@ -18,12 +18,49 @@ import Testing
     let directory = URL(fileURLWithPath: try #require(Self.documentsDirectory))
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     for cell in ChainCell.all {
-      try cell.document.wireBytes.write(to: directory.appendingPathComponent("\(cell.name).rc"))
+      try cell.document.wireBytes.write(
+        to: directory.appendingPathComponent(cell.name + ChainGoldenFiles.documentSuffix))
       let entry = cell.expectedGolden.entry
       try "\(entry.rowOffset) \(entry.rowCount)\n".write(
-        to: directory.appendingPathComponent("\(cell.name).rows"), atomically: true,
+        to: directory.appendingPathComponent(cell.name + ChainGoldenFiles.rowsSuffix),
+        atomically: true,
         encoding: .utf8)
     }
+  }
+
+  /// The golden scripts spell the dump's variable and test and the shared file names as these
+  /// tests do, so a rename on one side fails here and not at the next capture.
+  @Test func theGoldenScriptsUseTheTestsNames() throws {
+    let scripts = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../../scripts/modifier-chain-androidx-goldens").standardized
+    let python = try String(
+      contentsOf: scripts.appendingPathComponent("generate_goldens.py"), encoding: .utf8)
+    let kotlin = try String(
+      contentsOf: scripts.appendingPathComponent(
+        "view-player/src/androidTest/kotlin/ModifierChainViewCapture.kt"),
+      encoding: .utf8)
+    let pythonNames = [
+      "DOCUMENTS_VARIABLE": Self.documentsVariable,
+      "DUMP_TEST": "\(Self.self)/writeDocumentsForTheGoldenGenerator",
+      "DOCUMENT_SUFFIX": ChainGoldenFiles.documentSuffix,
+      "ROWS_SUFFIX": ChainGoldenFiles.rowsSuffix,
+      "PNG_SUFFIX": ChainGoldenFiles.pngSuffix,
+      "MANIFEST": ChainGoldenFiles.manifest,
+      "OUTCOMES": ChainGoldenFiles.outcomes,
+    ]
+    let kotlinNames = [
+      "documentSuffix": ChainGoldenFiles.documentSuffix,
+      "rowsSuffix": ChainGoldenFiles.rowsSuffix,
+      "pngSuffix": ChainGoldenFiles.pngSuffix,
+      "outcomesFile": ChainGoldenFiles.outcomes,
+    ]
+
+    let pythonMismatches = pythonNames.filter { !python.contains("\n\($0.key) = \"\($0.value)\"") }
+    let kotlinMismatches = kotlinNames.filter {
+      !kotlin.contains("val \($0.key) = \"\($0.value)\"")
+    }
+    #expect(pythonMismatches.keys.sorted() == [])
+    #expect(kotlinMismatches.keys.sorted() == [])
   }
 
   /// Every cell has a golden painted from the document the generator writes today, and the

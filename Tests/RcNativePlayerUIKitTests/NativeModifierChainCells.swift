@@ -275,6 +275,20 @@ enum ChainImageSizing: String, CaseIterable, Sendable {
   case sizeThenPadding = "size-then-padding"
 }
 
+/// The file names the golden scripts share with these tests; `theGoldenScriptsUseTheTestsNames`
+/// checks that `generate_goldens.py` and `ModifierChainViewCapture.kt` spell them the same.
+enum ChainGoldenFiles {
+  /// A cell's document, `<name>.rc`.
+  static let documentSuffix = ".rc"
+  /// A cell's crop record ("first count"), `<name>.rows`.
+  static let rowsSuffix = ".rows"
+  /// A cell's golden, `<name>.png`.
+  static let pngSuffix = ".png"
+  static let manifest = "manifest.json"
+  /// The capture's per-document result, which the script reads.
+  static let outcomes = "outcomes.txt"
+}
+
 /// `Fixtures/androidx-chain-goldens/manifest.json`, written by
 /// `scripts/modifier-chain-androidx-goldens/generate_goldens.py`.
 struct ChainGoldenManifest: Decodable {
@@ -303,7 +317,8 @@ struct ChainGoldenManifest: Decodable {
 
   private static func load() throws -> ChainGoldenManifest {
     try JSONDecoder().decode(
-      ChainGoldenManifest.self, from: NativeTestFixtures.data("\(directory)/manifest.json"))
+      ChainGoldenManifest.self,
+      from: NativeTestFixtures.data("\(directory)/\(ChainGoldenFiles.manifest)"))
   }
 
   /// `cell`'s entry, refused unless it is the whole record the generator writes for the cell's
@@ -332,7 +347,7 @@ struct ChainGoldenManifest: Decodable {
 
   /// The golden PNG `name` decoded.
   static func goldenImage(_ name: String) throws -> CGImage {
-    try decodePNG(NativeTestFixtures.data("\(directory)/\(name).png"))
+    try decodePNG(NativeTestFixtures.data("\(directory)/\(name)\(ChainGoldenFiles.pngSuffix)"))
   }
 
   /// The first image of `png`.

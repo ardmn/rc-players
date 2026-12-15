@@ -50,7 +50,10 @@ class ModifierChainViewCapture {
       val outcomes =
         names.sorted().joinToString(separator = "") { name ->
           val outcome = runCatching { paint(scenario = scenario, name = name) }
-          val text = outcome.exceptionOrNull()?.let { "error ${it.toString().replace('\n', ' ')}" }
+          val text =
+            outcome.exceptionOrNull()?.let {
+              "error ${it.toString().replace(oldChar = '\n', newChar = ' ')}"
+            }
           "$name ${text ?: "ok"}\n"
         }
       File(output, outcomesFile).writeText(outcomes)
