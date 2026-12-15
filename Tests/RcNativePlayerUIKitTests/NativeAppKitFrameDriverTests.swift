@@ -166,14 +166,18 @@
       #expect(host.drawnFrames == [.animation])
     }
 
-    /// A frame the player fails to draw stops its frames: the base player stopped its display on
-    /// a failed frame (NativeAppKitPlayer.swift:2318-2320 @da02bd517).
-    @Test func aFailedFrameStopsTheFrames() {
+    /// A frame the player fails to draw stops its frames, as the base player stopped its display on
+    /// a failed frame (NativeAppKitPlayer.swift:2318-2320 @da02bd517), and they stay stopped
+    /// through later updates (an install, a layout, the app becoming active): each new frame would
+    /// fail again.
+    @Test func aFailedFrameStopsTheFramesForGood() {
       let host = FrameDriverHost(animates: true)
       host.driver.update()
       host.refresh(times: 1)
 
       host.failEveryFrame()
+      host.refresh(times: 1)
+      host.driver.update()
       host.refresh(times: Self.refreshesPerSecond)
 
       #expect(host.drawnFrames == [.animation])

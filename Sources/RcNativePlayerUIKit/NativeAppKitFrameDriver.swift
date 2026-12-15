@@ -79,6 +79,9 @@
     private var wakeStartedAt: TimeInterval?
     /// The mode the latest `update()` resolved; display refreshes draw by it.
     private var mode = NativeMacFrameDriverMode.idle
+    /// Whether `stop()` ended the frames for good: a failed frame would fail again, so nothing
+    /// restarts them until a new document gets a new driver.
+    private var isStopped = false
     /// The display's refresh callback, made once.
     private lazy var onRefresh: @MainActor (TimeInterval) -> Void = { [weak self] targetTime in
       self?.displayDidRefresh(targetTimestamp: targetTime)
@@ -120,6 +123,8 @@
 
     /// Starts or stops the display refreshes and the wake for the owner's current state.
     func update() {
+      guard !isStopped else { return }
+
       pauseWakeCountdown()
       guard let owner else { return stop() }
 
@@ -132,8 +137,9 @@
       }
     }
 
-    /// Stops the display refreshes and drops the wake.
+    /// Stops the display refreshes and drops the wake, for good.
     func stop() {
+      isStopped = true
       displayFrames.stop()
       wakeClock.cancelWake()
     }
