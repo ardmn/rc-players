@@ -77,6 +77,9 @@
         target: placement.offsetBy(dx: -offset.x, dy: -offset.y), laidOut: laidOutFrame,
         motion: layoutMotion, canAnimate: canAnimate, spec: spec ?? .default,
         now: motionContext.now)
+      // A size change starts at the shown size, so UIKit would not re-arrange the children yet;
+      // AndroidX measures them against the new layout at once (Component.java:1262-1268).
+      if placed.laidOut.size != laidOutFrame?.size { setNeedsLayout() }
       laidOutFrame = placed.laidOut
       layoutMotion = placed.motion
       frame = placed.shown.offsetBy(dx: offset.x, dy: offset.y)
