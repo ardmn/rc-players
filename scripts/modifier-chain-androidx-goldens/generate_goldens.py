@@ -122,6 +122,8 @@ def main():
     parser.add_argument("--androidx", type=Path, required=True, help="an AndroidX git checkout")
     parser.add_argument("--serial", required=True, help="the adb serial of a booted device")
     arguments = parser.parse_args()
+    if ANDROID_HOME_VARIABLE not in os.environ:
+        sys.exit(f"set {ANDROID_HOME_VARIABLE} to the Android SDK; fixtures left unchanged")
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
         documents = work / "cells"

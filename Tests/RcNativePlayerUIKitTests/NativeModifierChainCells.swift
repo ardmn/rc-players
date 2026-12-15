@@ -5,10 +5,11 @@ import Testing
 @testable import RcNativePlayerCore
 
 /// A test cell: a seeded document, its centred twin, or a fixed document.
-enum ChainCell: Sendable, Hashable {
-  /// Children at start/top, as the remaining cases of the generator.
+enum ChainCell: Sendable, Equatable {
+  /// A generated document whose boxes place their children at the start and top.
   case seed(Int)
-  /// The same generator with every box centring its children, for the right-to-left check.
+  /// The same seed with every box centring its children, which a right-to-left host must paint
+  /// the same, as AndroidX lays out without a direction.
   case centred(Int)
   /// A column taller than 16,384 points under `padding(8).roundedClip(4)`, in a document of its
   /// height.
@@ -69,7 +70,7 @@ enum ChainCell: Sendable, Hashable {
   static let tallInset: Float = 8
   static let tallClipRadius: Float = 4
   static let tallRowColors: [ModifierChainDocument.Color] = [.green, .blue]
-  /// The largest texture side Core Animation and Metal draw (16,384): rows past it were lost.
+  /// The largest texture side Core Animation and Metal draw (16,384).
   static let textureLimit = 16_384
   /// Rows the golden keeps above and below the texture limit: enough to show both sides of it.
   static let tallGoldenRowsAboveLimit = 128
@@ -265,10 +266,8 @@ enum ChainImageSizing: String, CaseIterable, Sendable {
 struct ChainGoldenManifest: Decodable {
   struct Entry: Decodable {
     let sha256: String
-    let rowOffset: Int
   }
 
-  let androidxRevision: String
   let documents: [String: Entry]
 
   static let directory = "androidx-chain-goldens"

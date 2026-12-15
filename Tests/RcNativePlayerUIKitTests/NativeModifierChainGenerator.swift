@@ -389,10 +389,10 @@ struct ChainGenerator {
       return .roundedClip(radius: random.float(in: Self.cornerRadii))
     }
     return .asymmetricClip(
-      topLeft: random.float(in: Self.asymmetricCornerRadii),
-      topRight: random.float(in: Self.asymmetricCornerRadii),
-      bottomLeft: random.float(in: Self.asymmetricCornerRadii),
-      bottomRight: random.float(in: Self.asymmetricCornerRadii))
+      topStart: random.float(in: Self.asymmetricCornerRadii),
+      topEnd: random.float(in: Self.asymmetricCornerRadii),
+      bottomStart: random.float(in: Self.asymmetricCornerRadii),
+      bottomEnd: random.float(in: Self.asymmetricCornerRadii))
   }
 }
 
@@ -413,9 +413,9 @@ extension ModifierChainDocument.Modifier {
       case .rounded(let radius): "border(\(number(width)), \(color), rounded \(number(radius)))"
       }
     case .roundedClip(let radius): "roundedClip(\(number(radius)))"
-    case .asymmetricClip(let topLeft, let topRight, let bottomLeft, let bottomRight):
+    case .asymmetricClip(let topStart, let topEnd, let bottomStart, let bottomEnd):
       "roundedClip("
-        + [topLeft, topRight, bottomLeft, bottomRight].map(number).joined(separator: ", ") + ")"
+        + [topStart, topEnd, bottomStart, bottomEnd].map(number).joined(separator: ", ") + ")"
     case .clipRect: "clipRect"
     }
   }

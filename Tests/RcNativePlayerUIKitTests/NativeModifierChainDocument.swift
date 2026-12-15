@@ -39,7 +39,7 @@ enum ModifierChainDocument {
     case background(Color)
     case border(width: Float, Color, shape: BorderShape = .rectangle)
     case roundedClip(radius: Float)
-    case asymmetricClip(topLeft: Float, topRight: Float, bottomLeft: Float, bottomRight: Float)
+    case asymmetricClip(topStart: Float, topEnd: Float, bottomStart: Float, bottomEnd: Float)
     /// A clip to the box's own bounds: AndroidX `ClipRectModifierOperation`.
     case clipRect
 
@@ -51,9 +51,9 @@ enum ModifierChainDocument {
 }
 
 extension NativeTestWire {
-  /// A box `boxID` with `modifiers`, then its children, which `content` writes in a content
-  /// wrapper or, as AndroidX `LayoutComponent.inflate` also reads them, straight in the box; the
-  /// children are placed at `horizontal` and `vertical` (`NativeSwiftPositioning`).
+  /// A box `boxID` with `modifiers`, then the children `content` writes, in a content wrapper
+  /// when `wrapsContent` (a leaf has none), placed at `horizontal` and `vertical`
+  /// (`NativeSwiftPositioning`).
   func box(
     _ boxID: Int, _ modifiers: [ModifierChainDocument.Modifier], wrapsContent: Bool,
     horizontal: Int, vertical: Int, content: () -> Void
@@ -97,9 +97,9 @@ extension NativeTestWire {
       opaque(color).int(shapeType)
     case .roundedClip(let radius):
       u8(Op.modifierRoundedClipRect).float(radius).float(radius).float(radius).float(radius)
-    case .asymmetricClip(let topLeft, let topRight, let bottomLeft, let bottomRight):
-      u8(Op.modifierRoundedClipRect).float(topLeft).float(topRight).float(bottomLeft)
-        .float(bottomRight)
+    case .asymmetricClip(let topStart, let topEnd, let bottomStart, let bottomEnd):
+      u8(Op.modifierRoundedClipRect).float(topStart).float(topEnd).float(bottomStart)
+        .float(bottomEnd)
     case .clipRect:
       u8(Op.modifierClipRect)
     }
