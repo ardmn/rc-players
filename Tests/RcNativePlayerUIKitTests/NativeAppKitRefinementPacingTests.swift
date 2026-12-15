@@ -195,11 +195,12 @@
       #expect(host.errors.isEmpty)
     }
 
-    /// Under Reduce Motion a player hidden while it is resized refines again on the refreshes
-    /// after it is shown, a paint's passes each.
+    /// Under Reduce Motion a player hidden while it is resized takes the new size's settle in
+    /// that layout, then refines on the refreshes after it is shown, a paint's passes each.
     @Test func aPlayerResizedWhileHiddenUnderReduceMotionRefinesOnceShown() throws {
       let host = try RefinementHost(.growthWithoutLimit)
       host.turnOnReduceMotion()
+      let widthBeforeTheResize = try host.boxWidth()
       host.conceal(.playerHidden)
       host.resizePlayer(width: BoundGeometryDocument.resizedPlayerWidth)
 
@@ -207,6 +208,7 @@
       let widthWhenShown = try host.boxWidth()
       let widths = try host.displayCycles(RefinementHost.refreshesPerPhase)
 
+      #expect(widthWhenShown == widthBeforeTheResize + Self.stepPerCapturedFrame)
       #expect(
         widths == (1...widths.count).map { widthWhenShown + CGFloat($0) * Self.stepPerPaint })
       #expect(host.errors.isEmpty)
@@ -447,7 +449,7 @@
     }
 
     /// The seconds a test document's `WAKE_IN` asks for.
-    private static let wakeSeconds: Float = 0.5
+    nonisolated private static let wakeSeconds: Float = 0.5
 
     /// Geometry that never settles refines on every display refresh, and each refined frame asks
     /// for the same wake; the passes never postpone it, so it fires at the refresh it is due.
@@ -465,25 +467,29 @@
       #expect(host.errors.isEmpty)
     }
 
-    /// Under Reduce Motion each new frame takes one settle: the refresh after Reduce Motion turns
-    /// on and the refresh that installs the wake's frame take a captured frame's passes, every
-    /// other refresh a paint's.
-    @Test func eachNewFrameTakesOneSettleUnderReduceMotion() throws {
-      let host = try RefinementHost(.growthWithoutLimit, wake: .after(seconds: Self.wakeSeconds))
-      let dueRefresh = Int(Self.wakeSeconds * Float(ManualDisplayFrames.refreshesPerSecond))
+    /// Wakes whose frames arrive while geometry that never settles still has a pass owed: one on
+    /// every refresh, and one every `wakeSeconds`.
+    nonisolated static let wakesDuringRefinement: [BoundGeometryDocument.Wake] = [
+      .after(seconds: 0), .after(seconds: wakeSeconds),
+    ]
+
+    /// Under Reduce Motion a wake's new frame does not restart the settle while a pass is still
+    /// owed: geometry that never settles takes one settle, then a paint's passes per refresh, as
+    /// AndroidX.
+    @Test(arguments: wakesDuringRefinement)
+    func wakeFramesKeepAndroidXsRateUnderReduceMotion(wake: BoundGeometryDocument.Wake) throws {
+      let host = try RefinementHost(.growthWithoutLimit, wake: wake)
+      let refreshes = Int(Self.wakeSeconds * Float(ManualDisplayFrames.refreshesPerSecond))
       let widthBeforeReduceMotion = try host.boxWidth()
       host.turnOnReduceMotion()
 
-      let widths = try [widthBeforeReduceMotion] + host.displayCycles(dueRefresh)
+      let widths = try [widthBeforeReduceMotion] + host.displayCycles(refreshes)
 
       let growthByRefresh = zip(widths, widths.dropFirst()).map { $1 - $0 }
-      let refreshesBetweenTheSettles = dueRefresh - 2
       #expect(
         growthByRefresh
           == [Self.stepPerCapturedFrame]
-          + Array(repeating: Self.stepPerPaint, count: refreshesBetweenTheSettles)
-          + [Self.stepPerCapturedFrame])
-      #expect(host.frames.firedWakes == 1)
+          + Array(repeating: Self.stepPerPaint, count: refreshes - 1))
       #expect(host.errors.isEmpty)
     }
 
