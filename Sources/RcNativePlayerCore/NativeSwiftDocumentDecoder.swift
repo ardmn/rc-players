@@ -1011,7 +1011,8 @@ enum NativeSwiftDocumentDecoder {
         case NativeSwiftWireOpcode.layoutContent...NativeSwiftWireOpcode.layoutCanvas,
           NativeSwiftWireOpcode.layoutCanvasContent, NativeSwiftWireOpcode.layoutText,
           NativeSwiftWireOpcode.layoutState, NativeSwiftWireOpcode.layoutCollapsibleColumn,
-          NativeSwiftWireOpcode.layoutFlow, NativeSwiftWireOpcode.macroDefine,
+          NativeSwiftWireOpcode.layoutFlow, NativeSwiftWireOpcode.layoutTextInput,
+          NativeSwiftWireOpcode.macroDefine,
           NativeSwiftWireOpcode.macroCall, NativeSwiftWireOpcode.macroBlock,
           NativeSwiftWireOpcode.containerEnd:
           break
@@ -2153,10 +2154,19 @@ enum NativeSwiftDocumentDecoder {
         try begin(ParsedNode(kind: .content, componentID: try input.int("content component id")))
       case NativeSwiftWireOpcode.layoutBox:  // Box
         let node = ParsedNode(kind: .box, componentID: try input.int("box component id"))
-        node.componentKind = "BoxLayout"
+        node.componentKind = NativeSwiftComponentKind.box
         node.animationID = try input.int("box animation id")
         node.horizontalPositioning = try input.int("box horizontal positioning")
         node.verticalPositioning = try input.int("box vertical positioning")
+        try begin(node)
+      case NativeSwiftWireOpcode.layoutTextInput:
+        // AndroidX's input is a BoxLayout at START/TOP (the node's default). Nothing here edits
+        // the text, so the data id an editor would write is read and dropped.
+        let node = ParsedNode(kind: .box, componentID: try input.int("text input component id"))
+        node.componentKind = NativeSwiftComponentKind.textInput
+        node.animationID = try input.int("text input animation id")
+        _ = try input.int("text input data id")
+        try readPlainSingleLineTextInputAttributes(&input, opcode: opcode, offset: opcodeOffset)
         try begin(node)
       case NativeSwiftWireOpcode.layoutRow:  // Row
         let node = ParsedNode(kind: .row, componentID: try input.int("row component id"))
