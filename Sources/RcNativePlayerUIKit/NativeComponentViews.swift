@@ -926,7 +926,7 @@
       appliedMeasurements = measured
       appliedMeasurementsAreShown = true
       document = refined
-      // Layout republishes the list anyway; VoiceOver is told only when elements came or went.
+      // Republished, and VoiceOver told, only when an element was created or dropped.
       if componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
         == .updatedElements
