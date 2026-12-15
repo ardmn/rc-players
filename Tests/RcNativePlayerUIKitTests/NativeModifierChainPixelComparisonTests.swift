@@ -119,6 +119,17 @@ import Testing
         testDescription: "blended edge, \(name)", golden: blended,
         frame: Page.rows(Page.row(pixels: [Page.blendColumn + offset: pixel])), reported: reported)
     }
+    let duplicatedBlend = [Page.blendColumn: Page.halfBlue, Page.blendColumn + 1: Page.halfBlue]
+    // A blend step past the flat tolerance and within the edge one.
+    let step = (flatSlack + edgeSlack) / 2
+    let blendSteps = [
+      Page.blendColumn: Page.halfBlue, Page.blendColumn + 1: Page.darkerWhite(by: 2 * step),
+    ]
+    let blendStepsOneOver = [
+      Page.blendColumn: Page.lighter(Page.halfBlue, by: step),
+      Page.blendColumn + 1: Page.lighter(Page.halfBlue, by: step),
+      Page.blendColumn + 2: Page.darkerWhite(by: step),
+    ]
     let outsideBlend = Page.row(
       pixels: Dictionary(uniqueKeysWithValues: Page.outsideBlendColumns.map { ($0, Page.halfBlue) })
     )
@@ -174,13 +185,25 @@ import Testing
         Page.lighter(Page.halfBlue, by: edgeSlack + 1), movedBy: 0,
         reported: Page.everyRow([Page.blendColumn]), "off by one level more"),
       ComparatorCell(
-        testDescription: "translucent edge, bar a pixel wider",
+        testDescription: "transparent page, bar a pixel wider",
         golden: Page.rows(Page.row(background: Page.transparent)),
         frame: Page.rows(
           Page.row(
             background: Page.transparent,
             bar: Page.barColumns.lowerBound..<Page.barColumns.upperBound + 1)),
-        reported: []),
+        reported: Page.everyRow([Page.barColumns.upperBound])),
+      ComparatorCell(
+        testDescription: "blended edge duplicated beside itself", golden: blended,
+        frame: Page.rows(Page.row(pixels: duplicatedBlend)),
+        reported: Page.everyRow([Page.blendColumn + 1])),
+      ComparatorCell(
+        testDescription: "blended edge's steps a pixel over, each within the edge tolerance",
+        golden: Page.rows(Page.row(pixels: blendSteps)),
+        frame: Page.rows(Page.row(pixels: blendStepsOneOver)), reported: []),
+      ComparatorCell(
+        testDescription: "blended edge's duplicate missing",
+        golden: Page.rows(Page.row(pixels: duplicatedBlend)),
+        frame: blended, reported: Page.everyRow([Page.blendColumn + 1])),
       blendOnFirstOrLastRow(Page.rows.lowerBound),
       blendOnFirstOrLastRow(Page.rows.upperBound - 1),
       ComparatorCell(
@@ -297,6 +320,26 @@ import Testing
     let mismatches = try ChainPixelComparison.mismatches(expected: golden, actual: withoutBorder)
 
     #expect(Set(mismatches.map { Position(x: $0.x, y: $0.y) }) == Set(borderPixels))
+  }
+
+  /// Seed 7's blended border line copied onto the page beside it, the original kept: one golden
+  /// pixel of the line cannot match both, so exactly the copy is reported.
+  @Test func theComparatorFailsADuplicatedBorderLine() throws {
+    let cell = ChainCell.seed(7)
+    let box = try Self.firstChildBoxWithAOnePixelRedBorder(cell.document.root)
+    let golden = try ChainGoldenManifest.golden(cell.name)
+    let page = ModifierChainDocument.Color.white.rgba
+    let outsideRight = (0...box.height).map { Position(x: box.width, y: $0) }
+    let copies = outsideRight.map { Position(x: $0.x + 1, y: $0.y) }
+    try #require(copies.allSatisfy { golden.pixel(x: $0.x, y: $0.y) == page })
+
+    var duplicated = golden
+    for (line, copy) in zip(outsideRight, copies) {
+      duplicated.setPixel(x: copy.x, y: copy.y, golden.pixel(x: line.x, y: line.y))
+    }
+    let mismatches = try ChainPixelComparison.mismatches(expected: golden, actual: duplicated)
+
+    #expect(Set(mismatches.map { Position(x: $0.x, y: $0.y) }) == Set(copies))
   }
 
   /// The width and height of `page`'s first child, a box whose chain starts with a 1 px red

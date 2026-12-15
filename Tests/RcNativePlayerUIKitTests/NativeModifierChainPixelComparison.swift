@@ -52,8 +52,8 @@ struct RGBAImage {
   }
 }
 
-/// Compares a platform frame with an AndroidX golden both ways, so neither may add or lose a
-/// feature; a single differing pixel with no differing neighbour is not reported.
+/// Compares a platform frame with an AndroidX golden both ways, so neither may add, lose or
+/// duplicate a feature; a single differing pixel with no differing neighbour is not reported.
 enum ChainPixelComparison {
   /// Skia and Core Graphics antialias edges differently, so a pixel matches a close pixel of the
   /// other image within this radius.
@@ -143,7 +143,7 @@ enum ChainPixelComparison {
 
   /// Whether `source`'s pixel at `x`, `y` has a match in `target` at `x`, `targetY`: a crisp pixel
   /// over a crisp one the same colour, any other a pixel within `tolerance` per channel and
-  /// `neighbourhoodRadius` inside `target`'s rows.
+  /// `neighbourhoodRadius` inside `target`'s rows that is not held in place.
   private static func hasMatch(
     x: Int, y: Int, of source: ComparedRows, in target: ComparedRows, y targetY: Int,
     tolerance: Int
@@ -153,8 +153,21 @@ enum ChainPixelComparison {
     if isCrisp(wanted) && isCrisp(got) { return got == wanted }
 
     return neighbourhood(of: target, x: x, y: targetY).contains { neighbourX, neighbourY in
-      isClose(wanted, target.image.pixel(x: neighbourX, y: neighbourY), tolerance: tolerance)
+      let isInPlace = (neighbourX, neighbourY) == (x, targetY)
+      return isClose(wanted, target.image.pixel(x: neighbourX, y: neighbourY), tolerance: tolerance)
+        && (isInPlace || !isHeldInPlace(x: neighbourX, y: neighbourY, of: target, by: source))
     }
+  }
+
+  /// Whether `image`'s pixel at `x`, `y` already matches `other`'s pixel at its place within
+  /// `flatTolerance`; such a pixel stands for that pixel alone, so it cannot also match a
+  /// neighbour (a line copied beside itself would match the original twice).
+  private static func isHeldInPlace(
+    x: Int, y: Int, of image: ComparedRows, by other: ComparedRows
+  ) -> Bool {
+    let otherY = y - image.rows.lowerBound + other.rows.lowerBound
+    return isClose(
+      image.image.pixel(x: x, y: y), other.image.pixel(x: x, y: otherY), tolerance: flatTolerance)
   }
 
   /// The positions within `neighbourhoodRadius` of `x`, `y` inside `image`'s compared rows.
