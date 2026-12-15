@@ -68,7 +68,10 @@ import Testing
 
     /// `view`, when it is a component view, and every component view in its subview tree.
     static func componentViews(under view: UIView) -> [NativeComponentView] {
-      [view as? NativeComponentView].compactMap { $0 } + view.subviews.flatMap(componentViews)
+      let below = view.subviews.flatMap(componentViews)
+      guard let componentView = view as? NativeComponentView else { return below }
+
+      return [componentView] + below
     }
 
     private static func drawAtOnePixelPerPoint(_ view: UIView) {

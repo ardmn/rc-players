@@ -40,16 +40,33 @@ import UniformTypeIdentifiers
     /// A right-to-left check whose views were never told the direction fails, although its
     /// centred cell paints the same pixels left to right.
     @Test func aRightToLeftCheckWhoseDirectionWasLostFails() throws {
-      let document = try #require(ChainCell.rightToLeftChecked.first).document
-      let viewLeftToRight = try ModifierChainPixels.componentView(document)
-      viewLeftToRight.frame = CGRect(x: 0, y: 0, width: document.width, height: document.height)
-      viewLeftToRight.layoutIfNeeded()
+      let viewLeftToRight = try Self.laidOutRightToLeftCheckedView()
 
       try withKnownIssue("the views lay out left to right") {
         try ModifierChainPixels.requireEveryView(under: viewLeftToRight, toLayOut: .rightToLeft)
       } matching: { issue in
         issue.comments.contains { $0.rawValue.contains(ModifierChainPixels.directionNotApplied) }
       }
+    }
+
+    /// The direction set on the root reaches every component view under it, so the requirement
+    /// checks the children the checks paint and not the root alone.
+    @Test func theRootsDirectionReachesEveryComponentViewUnderIt() throws {
+      let view = try Self.laidOutRightToLeftCheckedView()
+
+      view.layoutDirection = .rightToLeft
+
+      #expect(ModifierChainPixels.componentViews(under: view).count > 1)
+      try ModifierChainPixels.requireEveryView(under: view, toLayOut: .rightToLeft)
+    }
+
+    /// The first right-to-left checked cell's view, laid out at its document's size.
+    private static func laidOutRightToLeftCheckedView() throws -> NativeComponentView {
+      let document = try #require(ChainCell.rightToLeftChecked.first).document
+      let view = try ModifierChainPixels.componentView(document)
+      view.frame = CGRect(x: 0, y: 0, width: document.width, height: document.height)
+      view.layoutIfNeeded()
+      return view
     }
   #endif
 
