@@ -81,6 +81,12 @@ public data class RcLayoutModifiers(
   val marquee: RcMarqueeModifier? = null,
   val visibility: RcVisibilityModifier? = null,
   val graphicsLayer: RcGraphicsLayerModifier? = null,
+  /**
+   * Number of direct operation modifiers preceding the first of [clicks] and [touchActions] in wire
+   * order, or null when the component has neither. An offset written before the handler moves where
+   * it is pressed; one written after it does not.
+   */
+  val pressHandlerPosition: Int? = null,
 )
 
 public data class RcLayoutComputeBlock(
@@ -650,6 +656,18 @@ public object RcLayoutTree {
     val scrollPosition = scrollContainer?.let { target ->
       container.children.takeWhile { it !== target }.count { it is RcLinkedNode.Operation }
     }
+    val pressHandlerPosition =
+      container.children
+        .indexOfFirst {
+          it is RcLinkedNode.Container &&
+            (it.operation == RcClickModifier ||
+              it.operation is RcMultiClickModifier ||
+              it.operation == RcTouchDownModifier ||
+              it.operation == RcTouchUpModifier ||
+              it.operation == RcTouchCancelModifier)
+        }
+        .takeIf { it >= 0 }
+        ?.let { handler -> container.children.take(handler).count { it is RcLinkedNode.Operation } }
     return RcLayoutModifiers(
       ordered = operations,
       animationSpec = operations.singleModifier<RcAnimationSpec>(container.operation),
@@ -712,6 +730,7 @@ public object RcLayoutTree {
       scroll = scroll,
       scrollPosition = scrollPosition,
       marquee = operations.singleModifier<RcMarqueeModifier>(container.operation),
+      pressHandlerPosition = pressHandlerPosition,
     )
   }
 
