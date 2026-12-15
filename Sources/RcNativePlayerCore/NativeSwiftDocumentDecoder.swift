@@ -261,6 +261,10 @@ enum NativeSwiftDocumentDecoder {
     struct MacroExpansionFrame {
       let input: WireReader
       let blocks: [Int: Data]
+      /// Whether AndroidX replaces the expanding operation by the body in its operation list
+      /// (`materialize` of a pattern call, for-each, argument or include), rather than keeping a
+      /// container that holds the body (a conditional, a loop).
+      let splicesIntoEnclosingList: Bool
     }
     var macroDefinitions: [Int: MacroDefinition] = [:]
     var referencedOperations: [Int: Data] = [:]
@@ -286,6 +290,27 @@ enum NativeSwiftDocumentDecoder {
     var nextMacroGeneratedID = NativeSwiftLoomID.lastMacroLocal + 1
     /// Bytes unrolled by loop and for-each expansions so far; see `maximumExpandedBytes`.
     var expandedBytes = 0
+
+    /// Whether `opcode`, about to be read, is one operation of AndroidX's top-level list after
+    /// `expandMacros` (eea249910d72 CoreDocument.java:1348): read outside every container, or
+    /// only inside bodies spliced in place of the operation that expanded them. Pattern
+    /// definitions, calls, for-each, arguments and includes are replaced by their bodies, and
+    /// `nestContainers` drops every ContainerEnd (CoreDocument.java:1486-1513).
+    func isTopLevelOperation(_ opcode: Int) -> Bool {
+      guard stack.isEmpty, modifierContainers.isEmpty,
+        suspendedInputs.allSatisfy(\.splicesIntoEnclosingList)
+      else { return false }
+
+      switch opcode {
+      case NativeSwiftWireOpcode.macroDefine, NativeSwiftWireOpcode.macroCall,
+        NativeSwiftWireOpcode.macroBlock, NativeSwiftWireOpcode.macroForEach,
+        NativeSwiftWireOpcode.macroArgument, NativeSwiftWireOpcode.includeReferencedOperations,
+        NativeSwiftWireOpcode.containerEnd:
+        return false
+      default:
+        return true
+      }
+    }
 
     func begin(_ node: ParsedNode) throws {
       guard nodes.count < maximumNodes else {
@@ -1012,18 +1037,7 @@ enum NativeSwiftDocumentDecoder {
           opcode: opcode, offset: opcodeOffset,
           reason: "operation inside a FloatFunctionDefine body is not migrated")
       }
-      // `ops:count` counts each top-level operation once, every container included, as AndroidX
-      // `CoreDocument.nestContainers` keeps them (eea249910d72 CoreDocument.java:1346); macro
-      // opcodes expand into others, and template bytes (`suspendedInputs`) are not top level.
-      if stack.isEmpty, modifierContainers.isEmpty, suspendedInputs.isEmpty {
-        switch opcode {
-        case NativeSwiftWireOpcode.macroDefine, NativeSwiftWireOpcode.macroCall,
-          NativeSwiftWireOpcode.macroBlock, NativeSwiftWireOpcode.containerEnd:
-          break
-        default:
-          linkedTopLevelOperationCount += 1
-        }
-      }
+      if isTopLevelOperation(opcode) { linkedTopLevelOperationCount += 1 }
       switch opcode {
       case NativeSwiftWireOpcode.conditionalOperations:
         let type = Int(try input.u8(NativeSwiftWireField.conditionalType))
@@ -1065,7 +1079,8 @@ enum NativeSwiftDocumentDecoder {
           guard suspendedInputs.count < maximumNestingDepth else {
             throw input.malformed("Conditional nesting exceeds \(maximumNestingDepth)")
           }
-          suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+          suspendedInputs.append(
+            MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: false))
           input = WireReader(body)
           conditionalScopes.append(
             ConditionalScope(path: path, next: 0, depth: suspendedInputs.count))
@@ -1111,7 +1126,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("Structural expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: true))
         input = WireReader(body)
       case NativeSwiftWireOpcode.macroForEach:
         // Expand a template body once for each ID in a DataListIds collection.
@@ -1133,7 +1149,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("LOOM expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: true))
         input = WireReader(expanded)
       case NativeSwiftWireOpcode.loopStart:
         // AndroidX's ascending loop: `index < until`, stepping by `step`, with the index variable
@@ -1198,7 +1215,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("LOOM expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: false))
         input = WireReader(expanded)
       case NativeSwiftWireOpcode.macroArgument:
         // Insert the block supplied to the enclosing MacroCall.
@@ -1209,7 +1227,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("LOOM expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: true))
         input = WireReader(block)
       case NativeSwiftWireOpcode.macroDefine:
         // Macro definition. Definitions are structural and do not execute their body.
@@ -1236,7 +1255,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("LOOM expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: true))
         input = WireReader(try remappedMacroBody(definition, arguments: arguments))
         macroBlocks = callBlocks
       case NativeSwiftWireOpcode.paintValues:  // Paint data

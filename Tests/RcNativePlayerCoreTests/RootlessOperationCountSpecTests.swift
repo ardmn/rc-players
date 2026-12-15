@@ -46,6 +46,23 @@ import Testing
     AndroidXCount(fixture: "rootless-canvas-zero-id.rc", operations: 3),
   ]
 
+  /// One document per top-level operation kind. AndroidX counts the list `expandMacros` returns
+  /// (CoreDocument.java:1348): containers (conditional, loop, ReferencedOperations, a box) are one
+  /// operation each, while pattern calls, for-each and IncludeReferencedOperations are replaced by
+  /// the operations they expand into.
+  static let topLevelKinds = [
+    AndroidXCount(fixture: "rootless-foreach-2-boxes.rc", operations: 4),
+    AndroidXCount(fixture: "rootless-pattern-2-boxes.rc", operations: 3),
+    AndroidXCount(fixture: "toplevel-conditional-box.rc", operations: 2),
+    AndroidXCount(fixture: "toplevel-loop-draw.rc", operations: 2),
+    AndroidXCount(fixture: "toplevel-include-referenced-box.rc", operations: 3),
+    AndroidXCount(fixture: "toplevel-foreach-2-items-draw.rc", operations: 4),
+    AndroidXCount(fixture: "toplevel-pattern-block-argument-box.rc", operations: 2),
+    AndroidXCount(fixture: "toplevel-nested-pattern-box.rc", operations: 2),
+    AndroidXCount(fixture: "toplevel-box-holding-pattern.rc", operations: 2),
+    AndroidXCount(fixture: "toplevel-conditional-holding-pattern.rc", operations: 2),
+  ]
+
   /// Control: a RootLayout holding a box and an input is Header + RootLayoutComponent.
   static let rooted = AndroidXCount(fixture: "rooted-box-and-input.rc", operations: 2)
 
@@ -76,6 +93,13 @@ import Testing
 
   @Test(arguments: zeroIDLayouts)
   func aTopLevelLayoutMayUseComponentIDZero(_ expected: AndroidXCount) throws {
+    let count = try Self.linkedOperationCount(expected.fixture)
+
+    #expect(count == expected.operations)
+  }
+
+  @Test(arguments: topLevelKinds)
+  func eachOperationOfTheExpandedTopLevelListCountsOnce(_ expected: AndroidXCount) throws {
     let count = try Self.linkedOperationCount(expected.fixture)
 
     #expect(count == expected.operations)

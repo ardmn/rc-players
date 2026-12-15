@@ -9,14 +9,20 @@ import androidx.compose.remote.core.CoreDocument;
 import androidx.compose.remote.core.RcProfiles;
 import androidx.compose.remote.core.RemoteComposeBuffer;
 import androidx.compose.remote.core.WireBuffer;
+import androidx.compose.remote.core.operations.ConditionalOperations;
 import androidx.compose.remote.core.operations.DataListIds;
 import androidx.compose.remote.core.operations.DrawRect;
 import androidx.compose.remote.core.operations.Header;
+import androidx.compose.remote.core.operations.IncludeReferencedOperations;
+import androidx.compose.remote.core.operations.ReferencedOperations;
 import androidx.compose.remote.core.operations.layout.ContainerEnd;
 import androidx.compose.remote.core.operations.layout.LayoutComponentContent;
+import androidx.compose.remote.core.operations.layout.LoopOperation;
 import androidx.compose.remote.core.operations.layout.RootLayoutComponent;
 import androidx.compose.remote.core.operations.layout.managers.BoxLayout;
 import androidx.compose.remote.core.operations.layout.managers.TextInputLayout;
+import androidx.compose.remote.core.operations.loom.PatternArgument;
+import androidx.compose.remote.core.operations.loom.PatternBlock;
 import androidx.compose.remote.core.operations.loom.PatternDefine;
 import androidx.compose.remote.core.operations.loom.PatternForEach;
 import androidx.compose.remote.core.operations.loom.PatternInflation;
@@ -129,6 +135,84 @@ public final class AndroidXRootlessOperationCounts {
     return w;
   }
 
+  /** Defines pattern `id` whose body is one empty box. */
+  private static void defineBoxPattern(WireBuffer w, int id) {
+    PatternDefine.apply(w, id, new int[] {});
+    open(w, 'b');
+    ContainerEnd.apply(w);
+    ContainerEnd.apply(w);
+  }
+
+  private static void inflate(WireBuffer w, int id) {
+    PatternInflation.apply(w, id, new int[] {});
+    ContainerEnd.apply(w);
+  }
+
+  /** One document per top-level operation kind that holds or expands into a box or a draw. */
+  private static void writeTopLevelKinds() throws Exception {
+    WireBuffer conditional = header();
+    ConditionalOperations.apply(conditional, ConditionalOperations.TYPE_EQ, 1f, 1f);
+    open(conditional, 'b');
+    ContainerEnd.apply(conditional);
+    ContainerEnd.apply(conditional);
+    write("toplevel-conditional-box", conditional);
+
+    WireBuffer loop = header();
+    LoopOperation.apply(loop, 0, 0f, 1f, 2f);
+    DrawRect.apply(loop, 0, 0, 10, 10);
+    ContainerEnd.apply(loop);
+    write("toplevel-loop-draw", loop);
+
+    WireBuffer referenced = header();
+    ReferencedOperations.apply(referenced, 7);
+    open(referenced, 'b');
+    ContainerEnd.apply(referenced);
+    ContainerEnd.apply(referenced);
+    IncludeReferencedOperations.apply(referenced, 7);
+    write("toplevel-include-referenced-box", referenced);
+
+    WireBuffer forEach = header();
+    DataListIds.apply(forEach, 42, new int[] {50, 51});
+    PatternForEach.apply(forEach, 42, 43);
+    DrawRect.apply(forEach, 0, 0, 10, 10);
+    ContainerEnd.apply(forEach);
+    write("toplevel-foreach-2-items-draw", forEach);
+
+    WireBuffer argument = header();
+    PatternDefine.apply(argument, 42, new int[] {});
+    PatternArgument.apply(argument, 0);
+    ContainerEnd.apply(argument);
+    PatternInflation.apply(argument, 42, new int[] {});
+    PatternBlock.apply(argument, 0);
+    open(argument, 'b');
+    ContainerEnd.apply(argument);
+    ContainerEnd.apply(argument);
+    ContainerEnd.apply(argument);
+    write("toplevel-pattern-block-argument-box", argument);
+
+    WireBuffer nested = header();
+    defineBoxPattern(nested, 41);
+    PatternDefine.apply(nested, 42, new int[] {});
+    inflate(nested, 41);
+    ContainerEnd.apply(nested);
+    inflate(nested, 42);
+    write("toplevel-nested-pattern-box", nested);
+
+    WireBuffer inBox = header();
+    defineBoxPattern(inBox, 42);
+    open(inBox, 'b');
+    inflate(inBox, 42);
+    ContainerEnd.apply(inBox);
+    write("toplevel-box-holding-pattern", inBox);
+
+    WireBuffer inConditional = header();
+    defineBoxPattern(inConditional, 42);
+    ConditionalOperations.apply(inConditional, ConditionalOperations.TYPE_EQ, 1f, 1f);
+    inflate(inConditional, 42);
+    ContainerEnd.apply(inConditional);
+    write("toplevel-conditional-holding-pattern", inConditional);
+  }
+
   /** A RootLayout holding a box and an input. */
   private static WireBuffer rooted() {
     WireBuffer w = header();
@@ -171,5 +255,6 @@ public final class AndroidXRootlessOperationCounts {
     write("rootless-canvas-zero-id", canvasThenZeroIdBox());
     write("rootless-foreach-2-boxes", forEachTwoBoxes());
     write("rootless-pattern-2-boxes", patternOfTwoBoxes());
+    writeTopLevelKinds();
   }
 }
