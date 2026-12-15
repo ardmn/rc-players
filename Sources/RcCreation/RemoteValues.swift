@@ -400,50 +400,52 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     /// A Swift optional integer, or `defaultText` when it is `nil`, as constant text: Swift's
     /// `"\(value, default: "none")"`.
     public mutating func appendInterpolation(
-      _ value: (some BinaryInteger)?, default defaultText: @autoclosure () -> some StringProtocol
+      _ optionalInteger: (some BinaryInteger)?,
+      default defaultText: @autoclosure () -> some StringProtocol
     ) {
-      if let value { appendInterpolation(value) } else { appendSwiftText(String(defaultText())) }
+      appendSwiftText(optionalInteger.map(String.init(describing:)) ?? String(defaultText()))
     }
 
     /// The same for an optional floating-point number.
     public mutating func appendInterpolation(
-      _ value: (some BinaryFloatingPoint)?,
+      _ optionalNumber: (some BinaryFloatingPoint)?,
       default defaultText: @autoclosure () -> some StringProtocol
     ) {
-      if let value { appendInterpolation(value) } else { appendSwiftText(String(defaultText())) }
+      appendSwiftText(optionalNumber.map(String.init(describing:)) ?? String(defaultText()))
     }
 
     /// The same for an optional `Bool`.
     public mutating func appendInterpolation(
-      _ value: Bool?, default defaultText: @autoclosure () -> some StringProtocol
+      _ optionalBool: Bool?, default defaultText: @autoclosure () -> some StringProtocol
     ) {
-      if let value { appendInterpolation(value) } else { appendSwiftText(String(defaultText())) }
+      appendSwiftText(optionalBool.map(String.init(describing:)) ?? String(defaultText()))
     }
 
     /// The same for an optional text.
     public mutating func appendInterpolation(
-      _ value: (some StringProtocol)?, default defaultText: @autoclosure () -> some StringProtocol
+      _ optionalText: (some StringProtocol)?,
+      default defaultText: @autoclosure () -> some StringProtocol
     ) {
-      if let value { appendInterpolation(value) } else { appendSwiftText(String(defaultText())) }
+      appendSwiftText(optionalText.map(String.init(describing:)) ?? String(defaultText()))
     }
 
     /// The same for an optional `Character`.
     public mutating func appendInterpolation(
-      _ value: Character?, default defaultText: @autoclosure () -> some StringProtocol
+      _ optionalCharacter: Character?, default defaultText: @autoclosure () -> some StringProtocol
     ) {
-      if let value { appendInterpolation(value) } else { appendSwiftText(String(defaultText())) }
+      appendSwiftText(optionalCharacter.map(String.init(describing:)) ?? String(defaultText()))
     }
 
     /// The same for an optional `Unicode.Scalar`.
     public mutating func appendInterpolation(
-      _ value: Unicode.Scalar?, default defaultText: @autoclosure () -> some StringProtocol
+      _ optionalScalar: Unicode.Scalar?, default defaultText: @autoclosure () -> some StringProtocol
     ) {
-      if let value { appendInterpolation(value) } else { appendSwiftText(String(defaultText())) }
+      appendSwiftText(optionalScalar.map(String.init(describing:)) ?? String(defaultText()))
     }
 
     /// Any other optional has no text form, as below; taken so the literal stays remote.
     public mutating func appendInterpolation<Value>(
-      _ value: Value?, default defaultText: @autoclosure () -> some StringProtocol
+      _: Value?, default defaultText: @autoclosure () -> some StringProtocol
     ) {
       parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value?.self))))
     }
