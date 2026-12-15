@@ -83,7 +83,9 @@ class ModifierChainViewCapture {
       frame.addView(player)
       activity.setContentView(frame)
     }
-    awaitLayout(scenario = scenario, name = name) { player.width == width && player.height == height }
+    awaitLayout(scenario = scenario, name = name) {
+      player.width == width && player.height == height
+    }
     scenario.onActivity {
       val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
       player.draw(Canvas(bitmap))

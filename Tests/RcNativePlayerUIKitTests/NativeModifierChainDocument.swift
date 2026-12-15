@@ -40,7 +40,7 @@ enum ModifierChainDocument {
     case width(Float)
     case height(Float)
     case background(Color)
-    case border(width: Float, Color, shape: BorderShape = .rectangle)
+    case border(width: Float, Color, shape: BorderShape)
     case roundedClip(radius: Float)
     case asymmetricClip(topStart: Float, topEnd: Float, bottomStart: Float, bottomEnd: Float)
     /// A clip to the box's own bounds: AndroidX `ClipRectModifierOperation`.

@@ -25,7 +25,8 @@ enum ChainCell: Sendable, Equatable {
   /// An image with padding 10 around its bitmap's own size, or with a 40×30 size and padding 10
   /// written before or after it.
   case paddedImage(ChainImageSizing)
-  /// A 40×20 text with padding 6 and a blue background, the padding written first or last.
+  /// A 40×20 text with padding 6 and a blue background, the padding written before or after
+  /// the background.
   case decoratedText(paddingFirst: Bool)
   /// A box with `padding(6)` and `outer`'s clip around a blue box that fills its content and clips
   /// again as `inner` says: the compact buttons' Box and Row.
@@ -76,7 +77,8 @@ enum ChainCell: Sendable, Equatable {
   static let tallRowColors: [ModifierChainDocument.Color] = [.green, .blue]
   /// The first row's id; the rows take the ids after it, above every other id a document writes.
   static let firstTallRowID = 2_000
-  /// The largest texture side Metal draws (Apple GPU family 3+, https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf).
+  /// The largest texture side Metal draws (Apple GPU family 3+):
+  /// https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf
   static let textureLimit = 16_384
   /// Rows the golden keeps above and below the texture limit: enough to show both sides of it.
   static let tallGoldenRowsAboveLimit = 128

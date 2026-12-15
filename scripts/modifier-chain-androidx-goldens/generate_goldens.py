@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Regenerate Tests/RcNativePlayerUIKitTests/Fixtures/androidx-chain-goldens with AndroidX's View player.
+"""Regenerate Tests/RcNativePlayerUIKitTests/Fixtures/androidx-chain-goldens with AndroidX's
+View player.
 
 Steps, each judged by exit code:
 1. `swift test` writes every cell of NativeModifierChainGeneratorTests (seeded modifier chains and
@@ -41,7 +42,7 @@ CAPTURE_OUTPUT = VIEW_PLAYER / "build/outputs/connected_android_test_additional_
 DOCUMENTS_VARIABLE = "RC_CHAIN_ANDROIDX_DOCUMENTS"
 DUMP_TEST = "NativeModifierChainGeneratorTests/writeDocumentsForTheGoldenGenerator"
 ANDROID_HOME_VARIABLE = "ANDROID_HOME"  # lint-ok: R13 the Android SDK's own variable
-NATIVE_ONLY_VARIABLE = "RC_COMPOSE_PLAYER_NATIVE_ONLY"  # lint-ok: R13 the variable Package.swift reads
+NATIVE_ONLY_VARIABLE = "RC_COMPOSE_PLAYER_NATIVE_ONLY"  # lint-ok: R13 read by Package.swift
 DOCUMENT_SUFFIX = ".rc"
 DOCUMENTS_GLOB = f"*{DOCUMENT_SUFFIX}"
 ROWS_SUFFIX = ".rows"
@@ -127,7 +128,7 @@ def main():
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
         documents = work / "cells"
-        run(["swift", "test", "--filter", DUMP_TEST], cwd=REPOSITORY,  # lint-ok: R13 a swift CLI flag
+        run(["swift", "test", "--filter", DUMP_TEST], cwd=REPOSITORY,  # lint-ok: R13 swift CLI flag
             env={**os.environ, DOCUMENTS_VARIABLE: str(documents), NATIVE_ONLY_VARIABLE: "1"})
         dumped = sorted(documents.glob(DOCUMENTS_GLOB))  # lint-ok: R15 manifest order
         if not dumped:

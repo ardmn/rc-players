@@ -119,34 +119,64 @@ import Testing
     case nestedBox, canvasInContent, canvasInCanvasContent, canvasSizedRect
   }
 
-  /// The seeds hold every feature the generator can draw, so a change to its chances that drops
-  /// one fails here and not only by regenerated goldens.
-  @Test func theSeedsCoverEveryFeatureOfTheGenerator() {
-    let covered = Set(
-      (0..<ChainCell.seedCount).flatMap { Self.features(of: ChainCell.seed($0).document.root) })
+  /// The kinds of node a seed's document holds: the page's root box, a generated box with its
+  /// shuffled chain, a canvas with its shuffled chain, and a childless leaf box.
+  enum NodeKind { case root, generatedBox, canvas, leaf }
 
-    #expect(Set(ChainFeature.allCases).subtracting(covered).isEmpty)
+  /// Every feature the generator places, by the kind of node it places it on.
+  static let featuresByKind: [NodeKind: Set<ChainFeature>] = {
+    let shuffledChain: Set<ChainFeature> = [
+      .width, .height, .padding, .background, .clipRect, .roundedClip, .asymmetricClip,
+      .rectangleBorder, .circleBorder, .roundedBorder,
+    ]
+    return [
+      .root: [.width, .height, .background],
+      .generatedBox: shuffledChain.union([.negativePadding, .nestedBox]),
+      .canvas: shuffledChain.union([.canvasInContent, .canvasInCanvasContent, .canvasSizedRect]),
+      .leaf: [.width, .height, .background, .padding],
+    ]
+  }()
+
+  /// The seeds hold every feature the generator places on each kind of node and nothing else, so
+  /// a change to its chances that drops one from one kind fails here and not only by goldens.
+  @Test func theSeedsCoverEveryFeatureOfTheGenerator() {
+    let covered = (0..<ChainCell.seedCount).reduce(into: [NodeKind: Set<ChainFeature>]()) {
+      $0.merge(Self.features(of: ChainCell.seed($1).document.root)) { $0.union($1) }
+    }
+
+    #expect(covered == Self.featuresByKind)
   }
 
-  /// The features `node`, `depth` levels below the page, and the nodes below it hold; a generated
-  /// box (depth 1 or more) holding a box with children is nested.
-  private static func features(of node: ChainNode, depth: Int = 0) -> Set<ChainFeature> {
+  /// The features each kind of node in `node`'s tree holds, `node` being the page's root when
+  /// `isRoot`; a generated box holding a box with children is nested.
+  private static func features(
+    of node: ChainNode, isRoot: Bool = true
+  ) -> [NodeKind: Set<ChainFeature>] {
     switch node {
     case .box(_, let modifiers, let children), .column(_, let modifiers, let children):
+      let kind: NodeKind =
+        switch (isRoot, children.isEmpty) {
+        case (true, _): .root
+        case (false, true): .leaf
+        case (false, false): .generatedBox
+        }
       let holdsABoxWithChildren = children.contains {
         if case .box(_, _, let grandChildren) = $0 { !grandChildren.isEmpty } else { false }
       }
-      let nested: Set<ChainFeature> = depth >= 1 && holdsABoxWithChildren ? [.nestedBox] : []
-      return children.reduce(features(of: modifiers).union(nested)) {
-        $0.union(features(of: $1, depth: depth + 1))
+      let nested: Set<ChainFeature> =
+        kind == .generatedBox && holdsABoxWithChildren ? [.nestedBox] : []
+      return children.reduce([kind: features(of: modifiers).union(nested)]) {
+        $0.merging(features(of: $1, isRoot: false)) { $0.union($1) }
       }
     case .canvas(_, let modifiers, let wrapsDrawing, let sizedRectColor, _):
-      return features(of: modifiers).union([
-        wrapsDrawing ? .canvasInCanvasContent : .canvasInContent
-      ])
-      .union(sizedRectColor == nil ? [] : [.canvasSizedRect])
-    case .image(_, let modifiers), .text(_, let modifiers):
-      return features(of: modifiers)
+      let variants: Set<ChainFeature> = [wrapsDrawing ? .canvasInCanvasContent : .canvasInContent]
+      return [
+        .canvas: features(of: modifiers).union(variants)
+          .union(sizedRectColor == nil ? [] : [.canvasSizedRect])
+      ]
+    case .image, .text:
+      // The seeds draw neither; only the fixed cells do.
+      return [:]
     }
   }
 
