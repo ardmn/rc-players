@@ -37,22 +37,28 @@ struct Screenshot {
 
   func isDocumentWhite(x: Int, y: Int) -> Bool { darkestChannel(x: x, y: y) >= documentWhite }
 
-  /// The white document surface: the rows whose longest white run spans a quarter of the screen.
-  /// Neither the host chrome nor its text has such a run, so this finds the document on every
-  /// iPad layout and runtime instead of assuming where the host places it.
+  /// The longest run of document-white pixels in row `y`.
+  func longestWhiteRun(y: Int) -> (start: Int, length: Int) {
+    var runStart = 0
+    var longest = (start: 0, length: 0)
+    for x in 0...width {
+      // `x == width` closes a run that reaches the right edge.
+      if x < width, isDocumentWhite(x: x, y: y) { continue }
+      if x - runStart > longest.length { longest = (runStart, x - runStart) }
+      runStart = x + 1
+    }
+    return longest
+  }
+
+  /// The white document surface: the box around the rows with a white run of at least
+  /// `minimumDocumentRunShare` of the screen, so no iPad layout or runtime is assumed.
   func documentBounds() -> DocumentBounds? {
-    let minimumRun = width / 4
+    let minimumRun = Int(Double(width) * minimumDocumentRunShare)
     var minX = width
     var maxX = 0
     var rows: [Int] = []
     for y in 0..<height {
-      var runStart = 0
-      var longest = (start: 0, length: 0)
-      for x in 0...width {
-        if x < width, isDocumentWhite(x: x, y: y) { continue }
-        if x - runStart > longest.length { longest = (runStart, x - runStart) }
-        runStart = x + 1
-      }
+      let longest = longestWhiteRun(y: y)
       guard longest.length >= minimumRun else { continue }
       rows.append(y)
       minX = min(minX, longest.start)
@@ -75,10 +81,16 @@ struct Screenshot {
 struct DocumentBounds: Equatable {
   let x: Range<Int>
   let y: Range<Int>
+
+  var area: Int { x.count * y.count }
 }
 
 /// The lowest channel value of the document's own white background.
 let documentWhite = 245
+/// The share of the screen width a white run must span to be document, not host chrome or text.
+let minimumDocumentRunShare = 0.25
+/// The most of the document box that ink may cover; more means the box also took in host chrome.
+let maximumInkShare = 0.1
 /// A pixel darker than this in any channel is document ink (the progress arc), not background.
 let inkThreshold = 238
 /// The summed RGB difference above which a pixel counts as changed, past compression noise.
@@ -117,7 +129,13 @@ for y in 0..<first.height {
 }
 
 let counts =
-  "ink=\(firstInk)/\(secondInk), changed=\(changed), host chrome changed=\(hostChanged)"
+  "ink=\(firstInk)/\(secondInk), changed=\(changed), host chrome changed=\(hostChanged), "
+  + "document=\(document.x)x\(document.y)"
+// Two white host regions would give one box that spans the animated backdrop between them.
+guard Double(max(firstInk, secondInk)) <= Double(document.area) * maximumInkShare else {
+  fputs("native animation not visible: the document box is not one white surface (\(counts))\n", stderr)
+  exit(1)
+}
 guard min(firstInk, secondInk) > minimumInk, changed > minimumChanged else {
   fputs("native animation not visible or not moving (\(counts))\n", stderr)
   exit(1)
