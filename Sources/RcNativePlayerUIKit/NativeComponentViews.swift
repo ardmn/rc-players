@@ -616,7 +616,7 @@
     private let onClickArea: (Float, Float) -> Void
     /// Called when a layout lists other elements than the last one did, the first layout included.
     private let onAccessibilityElementsChange: () -> Void
-    /// The click areas' elements, kept while the document's click areas stay the same.
+    /// The click areas' elements: one per area id, kept while the area moves or is relabelled.
     private var clickAreaElements: [NativeClickAreaElement] = []
     private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
@@ -738,17 +738,22 @@
       for case let element as NativeSemanticElement in elements {
         element.accessibilityContainer = self
       }
-      let areas = document.clickAreas.filter { $0.right > $0.left && $0.bottom > $0.top }
-      if clickAreaElements.map(\.area) != areas {
-        clickAreaElements = areas.map { area in
-          let element = NativeClickAreaElement(owner: componentView, area: area) { [weak self] in
-            guard let self else { return }
-            self.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
+      var reusable = Dictionary(
+        clickAreaElements.map { ($0.area.id, $0) }, uniquingKeysWith: { first, _ in first })
+      clickAreaElements = document.clickAreas
+        .filter { $0.right > $0.left && $0.bottom > $0.top }
+        .map { area in
+          if let element = reusable.removeValue(forKey: area.id) {
+            element.area = area
+            return element
+          }
+          let element = NativeClickAreaElement(owner: componentView, area: area) {
+            [weak self] area in
+            self?.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
           }
           element.accessibilityContainer = self
           return element
         }
-      }
       elements += clickAreaElements
       let previous = accessibilityElements
       accessibilityElements = elements
@@ -763,16 +768,25 @@
 
     private final class NativeClickAreaElement: UIAccessibilityElement {
       private weak var owner: UIView?
-      let area: NativeSwiftClickAreaSnapshot
-      private let activate: () -> Void
+      var area: NativeSwiftClickAreaSnapshot {
+        didSet { accessibilityLabel = Self.label(of: area) }
+      }
+      private let activate: (NativeSwiftClickAreaSnapshot) -> Void
 
-      init(owner: UIView, area: NativeSwiftClickAreaSnapshot, activate: @escaping () -> Void) {
+      init(
+        owner: UIView, area: NativeSwiftClickAreaSnapshot,
+        activate: @escaping (NativeSwiftClickAreaSnapshot) -> Void
+      ) {
         self.owner = owner
         self.area = area
         self.activate = activate
         super.init(accessibilityContainer: owner)
-        accessibilityLabel = area.contentDescription ?? area.metadata ?? "Action"
+        accessibilityLabel = Self.label(of: area)
         accessibilityTraits = .button
+      }
+
+      private static func label(of area: NativeSwiftClickAreaSnapshot) -> String {
+        area.contentDescription ?? area.metadata ?? "Action"
       }
 
       override var accessibilityFrame: CGRect {
@@ -787,7 +801,7 @@
       }
 
       override func accessibilityActivate() -> Bool {
-        activate()
+        activate(area)
         return true
       }
     }

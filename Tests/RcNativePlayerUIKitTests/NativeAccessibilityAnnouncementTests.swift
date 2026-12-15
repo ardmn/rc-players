@@ -45,6 +45,8 @@
     static let noMetadataID = 0
     static let doorArea = (id: doorAreaID, labelID: doorLabelID, label: doorLabel)
     static let windowArea = (id: windowAreaID, labelID: windowLabelID, label: windowLabel)
+    /// The door's area relabelled with the window's description.
+    static let doorAreaReadingWindow = (id: doorAreaID, labelID: windowLabelID, label: windowLabel)
 
     /// The integer the described box's visibility reads.
     static let visibilityVariableID = 74
@@ -130,13 +132,16 @@
       return wire.data
     }
 
-    /// A plain box and the document-level click areas `areas`, side by side in this order.
-    static func clickAreas(_ areas: [(id: Int, labelID: Int, label: String)]) -> Data {
+    /// A plain box and the document-level click areas `areas`, side by side in this order from
+    /// slot `firstSlot` (slots are ``clickAreaSide`` wide).
+    static func clickAreas(
+      _ areas: [(id: Int, labelID: Int, label: String)], firstSlot: Int = 0
+    ) -> Data {
       let wire = NativeTestWire()
       wire.header(width: Identity.documentSide, height: Identity.documentSide)
       for (index, area) in areas.enumerated() {
         wire.u8(Op.dataText).int(area.labelID).utf8(area.label)
-        let left = Float(index) * clickAreaSide
+        let left = Float(firstSlot + index) * clickAreaSide
         // ClickArea: id, description, left, top, right, bottom, metadata.
         wire.u8(Op.clickArea).int(area.id).int(area.labelID).float(left).float(0)
           .float(left + clickAreaSide).float(clickAreaSide).int(noMetadataID)
@@ -482,6 +487,59 @@
       #expect(shown.announcementsSinceConstruction == 1)
     }
 
+    @Test func aMovingClickAreaKeepsItsElementAndAnnouncesNothing() async throws {
+      let shown = try await Self.show(Self.clickAreas([Self.doorArea]))
+      let before = Self.published(shown.view)
+      try #require(Self.labels(shown.view) == [Self.doorLabel])
+
+      let accepted = try await shown.update(to: Self.clickAreas([Self.doorArea], firstSlot: 1))
+
+      #expect(accepted)
+      #expect(Self.isSameList(Self.published(shown.view), before))
+      #expect(shown.announcementsSinceConstruction == 0)
+    }
+
+    @Test func aRelabelledClickAreaKeepsItsElementReadsItsNewLabelAndAnnouncesNothing()
+      async throws
+    {
+      let shown = try await Self.show(Self.clickAreas([Self.doorArea]))
+      let before = Self.published(shown.view)
+      try #require(Self.labels(shown.view) == [Self.doorLabel])
+
+      let accepted = try await shown.update(
+        to: Self.clickAreas([Self.doorAreaReadingWindow]))
+
+      #expect(accepted)
+      #expect(Self.isSameList(Self.published(shown.view), before))
+      #expect(Self.labels(shown.view) == [Self.windowLabel])
+      #expect(shown.announcementsSinceConstruction == 0)
+    }
+
+    @Test func aMovedClickAreaElementActivatesAtItsNewCentre() async throws {
+      var clicks: [CGPoint] = []
+      let registry = RemoteComposeNativeCustomComponentRegistry()
+      let document = try await Identity.firstFrameModel(of: Self.clickAreas([Self.doorArea]))
+      let view = NativeDocumentView(
+        document: document, resources: try resourceStore(of: document),
+        customComponents: registry, onGesture: { _, _, _ in },
+        onClickArea: { x, y in clicks.append(CGPoint(x: CGFloat(x), y: CGFloat(y))) },
+        onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
+        onAccessibilityElementsChange: {})
+      view.frame = CGRect(x: 0, y: 0, width: Identity.documentSide, height: Identity.documentSide)
+      view.layoutIfNeeded()
+      let element = try #require(Self.published(view).last)
+
+      _ = try await Identity.update(
+        view, toBytes: Self.clickAreas([Self.doorArea], firstSlot: 1), customComponents: registry)
+      let activated = element.accessibilityActivate()
+
+      // The second slot's centre: one and a half slots across, half a slot down.
+      let centre = CGPoint(
+        x: CGFloat(Self.clickAreaSide * 1.5), y: CGFloat(Self.clickAreaSide / 2))
+      #expect(activated)
+      #expect(clicks == [centre])
+    }
+
     // MARK: - I. Visibility
 
     @Test func aDescribedComponentGoingGoneAnnouncesOnce() async throws {
@@ -529,6 +587,28 @@
 
       #expect(try Identity.componentView(Identity.tooWideBoxID, in: shown.view).isHidden)
       #expect(shown.announcements.count == 1)
+    }
+
+    @Test func aFirstLayoutThatRefinesItsBoundGeometryAnnouncesOnce() async throws {
+      let document = ScrollMetricsDocument.paged
+      let (_, frame) = try await NativePlayerEngine.open(
+        data: document.encodedBytes,
+        maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
+      let announcements = Identity.AnnouncementLog()
+      var handOffs: [NativeScrollLayoutHandOff] = []
+      let view = try documentView(
+        of: frame, sizedAs: document,
+        onAccessibilityElementsChange: { announcements.count += 1 },
+        onScrollLayout: { handOff in
+          handOffs.append(handOff)
+          return true
+        })
+
+      view.layoutIfNeeded()
+      view.layoutIfNeeded()
+
+      try #require(handOffs.map(\.isShown) == [true], "the first layout was not refined")
+      #expect(announcements.count == 1)
     }
 
     // MARK: - J. Repeat publishes
