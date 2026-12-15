@@ -1,7 +1,5 @@
-/// When a host re-resolves its installed frame from the bound geometry a layout measured: whenever
-/// the frame was not resolved with what the layout measured, as AndroidX repaints while values
-/// change (CoreDocument.java:2276-2281, 2445-2462 @eea249910d72). Every frame the host installs is
-/// resolved with `applied`.
+/// When a host re-resolves its frame from measured bound geometry: while layouts measure other than
+/// `applied`, as AndroidX repaints while values change (CoreDocument.java:2276-2281 @eea249910d72).
 @_spi(RemoteComposeController)
 public struct NativeSwiftGeometryRefinement: Sendable {
   public typealias Measurements = [Int: NativeSwiftMeasuredSize]
