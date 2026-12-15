@@ -133,7 +133,9 @@ let counts =
   + "document=\(document.x)x\(document.y)"
 // Two white host regions would give one box that spans the animated backdrop between them.
 guard Double(max(firstInk, secondInk)) <= Double(document.area) * maximumInkShare else {
-  fputs("native animation not visible: the document box is not one white surface (\(counts))\n", stderr)
+  fputs(
+    "native animation not visible: the document box is not one white surface (\(counts))\n",
+    stderr)
   exit(1)
 }
 guard min(firstInk, secondInk) > minimumInk, changed > minimumChanged else {
