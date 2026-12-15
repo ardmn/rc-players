@@ -170,10 +170,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// Opens a document.
   ///
-  /// - Parameter toleratingRootlessData: decode a *data-only* document — one that declares values
-  ///   and nothing to draw — instead of refusing it. The conformance lane asks for this so its value
-  ///   probes can be answered; a host that is about to render keeps the default and is told the
-  ///   document has nothing to paint.
+  /// - Parameter toleratingRootlessData: decode a document with no RootLayout instead of refusing
+  ///   it: a data-only one, or one whose top-level layouts (even a single one) then hang under a
+  ///   synthetic root. The conformance lane asks for this so its probes can be answered; a host that
+  ///   is about to render keeps the default and is told the document has no root to lay out.
   public static func open(
     data: Data, toleratingRootlessData: Bool = false
   ) throws -> NativeSwiftDocumentSession {
@@ -194,8 +194,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// The operation spans of a document the decoder accepts, for structure-aware mutation.
   ///
-  /// Data-only documents remain strict by default. The conformance value lane can deliberately
-  /// opt into the same rootless mode as ``open(data:toleratingRootlessData:)``.
+  /// Documents with no RootLayout are refused by default. The conformance value lane can opt into
+  /// the same rootless mode as ``open(data:toleratingRootlessData:)``.
   @_spi(Conformance) public static func operationSpans(
     in data: Data, toleratingRootlessData: Bool = false
   ) throws -> [NativeSwiftOperationSpan] {
