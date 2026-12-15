@@ -101,10 +101,7 @@
 
     /// How the player is or is not shown while its geometry refines.
     enum PlayerShowing: CaseIterable {
-      case shown, playerHidden, ancestorHidden, windowOrderedOut, appInactive
-
-      /// Whether the player is still drawn: an inactive app's windows are.
-      var isShown: Bool { self == .shown || self == .appInactive }
+      case shown, playerHidden, ancestorHidden, windowOrderedOut
     }
 
     /// Geometry that never settles takes a layout's passes in the first layout, then grows
@@ -130,13 +127,66 @@
 
       #expect(start == CGFloat(geometry.width(afterPasses: Self.androidXEvaluationsPerPaint)))
       #expect(shownWidths == (1...refreshes).map { start + CGFloat($0) * stepPerRefresh })
-      let refreshesThatRefineWhileConcealed = showing.isShown ? refreshes : 0
+      let refreshesThatRefineWhileConcealed = showing == .shown ? refreshes : 0
       #expect(
         concealedWidths.last
           == widthWhenConcealed + CGFloat(refreshesThatRefineWhileConcealed) * stepPerRefresh)
       let widthWhenRevealed = try #require(concealedWidths.last)
       #expect(
         revealedWidths == (1...refreshes).map { widthWhenRevealed + CGFloat($0) * stepPerRefresh })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// What pauses the refreshes that refine a shown player.
+    enum RefinementPause: CaseIterable {
+      case reduceMotionOn, appInactive
+    }
+
+    /// While Reduce Motion is on or the app is inactive, geometry that never settles stops
+    /// refining on display refreshes and its last frame stays; once the pause ends it refines two
+    /// passes per refresh again. AndroidX repaints regardless; the player honours the user's
+    /// motion setting.
+    @Test(arguments: RefinementPause.allCases)
+    func geometryThatNeverSettlesStopsRefiningOnRefreshesWhilePaused(
+      pause: RefinementPause
+    ) throws {
+      let stepPerRefresh = CGFloat(
+        BoundGeometryDocument.step * Float(Self.androidXEvaluationsPerPaint))
+      let refreshes = RefinementHost.refreshesPerPhase
+      let host = try RefinementHost(.growthWithoutLimit)
+      let widthWhenPaused = try #require(try host.displayCycles(refreshes).last)
+
+      host.pause(pause)
+      let refreshesRunWhenPaused = host.frames.isRunning
+      let pausedWidths = try host.displayCycles(refreshes)
+      host.resume(pause)
+      let resumedWidths = try host.displayCycles(refreshes)
+
+      #expect(!refreshesRunWhenPaused)
+      #expect(pausedWidths.allSatisfy { $0 == widthWhenPaused })
+      #expect(
+        resumedWidths == (1...refreshes).map { widthWhenPaused + CGFloat($0) * stepPerRefresh })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// A resize while paused refines a paint's passes in its own layout, then waits: the pass
+    /// it leaves owed starts no refreshes.
+    @Test(arguments: RefinementPause.allCases)
+    func aResizeWhilePausedRefinesOnlyInItsOwnLayout(pause: RefinementPause) throws {
+      let stepPerPaint = CGFloat(
+        BoundGeometryDocument.step * Float(Self.androidXEvaluationsPerPaint))
+      let host = try RefinementHost(.growthWithoutLimit)
+      let widthBeforeTheResize = try host.boxWidth()
+      host.pause(pause)
+
+      host.resizePlayer(width: BoundGeometryDocument.resizedPlayerWidth)
+      let refreshesRunAfterTheResize = host.frames.isRunning
+      let widthAfterTheResize = try host.boxWidth()
+      let laterWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(widthAfterTheResize == widthBeforeTheResize + stepPerPaint)
+      #expect(!refreshesRunAfterTheResize)
+      #expect(laterWidths.allSatisfy { $0 == widthAfterTheResize })
       #expect(host.errors.isEmpty)
     }
 
@@ -607,8 +657,8 @@
 
     let frames: ManualDisplayFrames
     let frameDriver: NativeMacFrameDriver
-    /// Whether the player sees its app as active; a test process never is.
-    private let activity = AppActivity()
+    /// The app activity and Reduce Motion setting the player sees; a test sets them.
+    private let settings = SystemSettings()
     let window: NSWindow
     let container: NSView
     let player: NSView
@@ -616,7 +666,10 @@
     /// The errors the player reported, in order.
     var errors: [String] { log.errors }
 
-    private final class AppActivity { var isActive = true }
+    private final class SystemSettings {
+      var appIsActive = true
+      var reduceMotionIsOn = false
+    }
 
     convenience init(
       _ geometry: BoundGeometryDocument.Geometry,
@@ -633,12 +686,12 @@
 
     init(data: Data, executionLimits: RemoteComposeNativeExecutionLimits = .init()) throws {
       let log = log
-      let activity = activity
+      let settings = settings
       let frames = ManualDisplayFrames()
       self.frames = frames
       let frameDriver = NativeMacFrameDriver(
-        displayFrames: frames, wakeClock: frames, applicationIsActive: { activity.isActive },
-        reduceMotionIsOn: { false })
+        displayFrames: frames, wakeClock: frames, applicationIsActive: { settings.appIsActive },
+        reduceMotionIsOn: { settings.reduceMotionIsOn })
       self.frameDriver = frameDriver
       player = try NativeAppKitWindowController.makeView(
         data: data, executionLimits: executionLimits, frameDriver: frameDriver,
@@ -690,10 +743,6 @@
       case .playerHidden: player.isHidden = true
       case .ancestorHidden: container.isHidden = true
       case .windowOrderedOut: window.orderOut(nil)
-      case .appInactive:
-        activity.isActive = false
-        NotificationCenter.default.post(
-          name: NSApplication.didResignActiveNotification, object: NSApplication.shared)
       }
     }
 
@@ -703,10 +752,31 @@
       case .playerHidden: player.isHidden = false
       case .ancestorHidden: container.isHidden = false
       case .windowOrderedOut: window.orderFrontRegardless()
+      }
+    }
+
+    func pause(_ pause: NativeAppKitBoundGeometryTests.RefinementPause) {
+      set(pause, isOn: true)
+    }
+
+    func resume(_ pause: NativeAppKitBoundGeometryTests.RefinementPause) {
+      set(pause, isOn: false)
+    }
+
+    /// Turns `pause` on or off and posts the notification the system posts for it.
+    private func set(_ pause: NativeAppKitBoundGeometryTests.RefinementPause, isOn: Bool) {
+      switch pause {
+      case .reduceMotionOn:
+        settings.reduceMotionIsOn = isOn
+        NSWorkspace.shared.notificationCenter.post(
+          name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+          object: NSWorkspace.shared)
       case .appInactive:
-        activity.isActive = true
+        settings.appIsActive = !isOn
         NotificationCenter.default.post(
-          name: NSApplication.didBecomeActiveNotification, object: NSApplication.shared)
+          name: isOn
+            ? NSApplication.didResignActiveNotification : NSApplication.didBecomeActiveNotification,
+          object: NSApplication.shared)
       }
     }
 

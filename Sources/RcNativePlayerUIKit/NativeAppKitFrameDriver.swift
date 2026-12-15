@@ -70,7 +70,8 @@
 
   /// Chooses when the AppKit player draws: on display refreshes while the document animates or a
   /// refinement pass is owed, else at its wake. Animation and the wake pause with the document's
-  /// clock (app inactive, no window); an owed refinement pass runs whenever the player is shown.
+  /// clock (app inactive, no window); an owed refinement pass runs while the player is shown in an
+  /// active app with Reduce Motion off.
   @MainActor final class NativeMacFrameDriver {
     /// The display whose refreshes pace animation frames and owed refinement passes.
     private let displayFrames: any NativeMacDisplayFrames
@@ -177,13 +178,16 @@
     }
 
     /// Whether display refreshes will paint an owed refinement pass: in a visible window they run
-    /// while the player is shown and resume when it is shown again, until the driver stops.
+    /// while the player is shown and resume when it is shown again, the app is active again or
+    /// Reduce Motion goes off, until the driver stops.
     var refinementRefreshesWillCome: Bool { !isStopped && owner?.window?.isVisible == true }
 
     /// Whether display refreshes run for an owed refinement pass: while the player is in a window
-    /// and not hidden; an ordered-out window's refreshes resume once it is ordered in.
+    /// and not hidden, the app is active and Reduce Motion is off, so geometry that never settles
+    /// stops changing on screen; an ordered-out window's refreshes resume once it is ordered in.
     private func refinementWantsDisplayFrames(_ owner: any NativeMacFrameDriverOwner) -> Bool {
       owner.refinementPassIsOwed && owner.window != nil && !owner.isHiddenOrHasHiddenAncestor
+        && applicationIsActive() && !reduceMotionIsOn()
     }
 
     /// One refresh paints the animation frame (window and active app, as the base link checked)

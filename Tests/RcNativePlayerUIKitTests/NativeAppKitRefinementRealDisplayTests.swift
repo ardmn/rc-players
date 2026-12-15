@@ -157,7 +157,8 @@
 
   /// The public AppKit player in a borderless, transparent window on the main screen that ignores
   /// the mouse, ordered in and never key, and a display link of the player view that counts real
-  /// display refreshes. A window off every screen gets no refreshes.
+  /// display refreshes. A window off every screen gets no refreshes. The player sees an active app
+  /// with Reduce Motion off, which pause its refinement refreshes otherwise.
   @available(macOS 14.0, *)
   @MainActor final class RealDisplayHost: NSObject {
     /// The longest one run-loop turn waits, so the deadline is checked between refreshes.
@@ -176,8 +177,13 @@
 
     init(data: Data) throws {
       let log = log
+      let display = NativeMacViewDisplayFrames()
       player = try NativeAppKitWindowController.makeView(
-        data: data, onError: { log.errors.append($0) })
+        data: data,
+        frameDriver: NativeMacFrameDriver(
+          displayFrames: display, applicationIsActive: { true }, reduceMotionIsOn: { false }),
+        onError: { log.errors.append($0) })
+      display.view = player
       window = NSWindow(
         contentRect: player.bounds, styleMask: .borderless, backing: .buffered, defer: false)
       super.init()
