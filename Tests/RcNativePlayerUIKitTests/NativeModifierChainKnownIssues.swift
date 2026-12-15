@@ -1,7 +1,7 @@
 import Foundation
 
 /// A pre-existing difference from AndroidX, tracked separately. A failing cell is listed under
-/// each cause it has, else chain order; fixing one fails its pinned area until remeasured.
+/// each cause it has; fixing one fails its pinned area until remeasured.
 enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   /// AndroidX strokes a legacy `border` centred on the component's edge
   /// (BorderModifierOperation.java:330-339 at eea249910d72); the native views stroke it inside.
@@ -20,6 +20,12 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   /// The native hosts fold the modifier chain; AndroidX applies each modifier in order
   /// (ComponentModifiers.java:148-191 at eea249910d72).
   case notYetInChainOrder
+  /// The UIKit host draws a canvas at its frame's origin; AndroidX draws it inside the canvas's
+  /// own padding. Measured: the canvas's 10-pixel mark moves by exactly that padding.
+  case canvasDrawnWithoutItsPadding
+  /// Not diagnosed yet. Ruled out on UIKit: AppKit's whole-document canvas size (the sized rect
+  /// never covers the document) and the canvas padding alone (the mark moves by another offset).
+  case undiagnosed
 
   var description: String {
     switch self {
@@ -29,6 +35,8 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
     case .borderNotPainted: "UIKit paints no border"
     case .roundedClipCornerCoverage: "a rounded clip's corner antialiased unlike AndroidX"
     case .notYetInChainOrder: "the modifier chain is not applied in order yet"
+    case .canvasDrawnWithoutItsPadding: "UIKit draws a canvas without its padding"
+    case .undiagnosed: "not diagnosed yet"
     }
   }
 
@@ -140,16 +148,23 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
     .roundedClipCornerCoverage: [79],  // lint-ok: R13 measured cells
     .negativeContentBox: negativeContentBoxSeeds,
     .notYetInChainOrder: [
-      0, 1, 2, 3, 10, 14, 22, 24, 25, 28, 29, 37, 39,  // lint-ok: R13 measured cells
-      40, 41, 42, 44, 45, 47, 48, 49, 50, 53, 57, 58,  // lint-ok: R13 measured cells
-      60, 63, 71, 75, 77, 86, 94, 96, 98, 99, 102, 104,  // lint-ok: R13 measured cells
-      105, 106, 108, 113, 118, 121, 125, 129, 130, 133,  // lint-ok: R13 measured cells
-      143, 148, 149, 150, 151, 152, 153, 158, 160, 161,  // lint-ok: R13 measured cells
-      162, 163, 164, 166, 168, 169, 173, 174, 177, 178,  // lint-ok: R13 measured cells
-      186, 190, 199, 209, 210, 213, 215, 216, 219, 221,  // lint-ok: R13 measured cells
-      223, 228, 230, 232, 238, 239, 241, 243, 245, 247,  // lint-ok: R13 measured cells
-      258, 259, 263, 264, 266, 267, 273, 277, 280, 286,  // lint-ok: R13 measured cells
-      288, 289, 296, 297, 302, 305, 308, 309, 311, 318,  // lint-ok: R13 measured cells
+      1, 2, 10, 24, 28, 29, 37, 40, 41, 42, 45, 47, 48,  // lint-ok: R13 measured cells
+      49, 50, 60, 63, 71, 75, 77, 86, 94, 96, 98, 102,  // lint-ok: R13 measured cells
+      104, 105, 108, 121, 130, 143, 148, 149, 150, 151,  // lint-ok: R13 measured cells
+      152, 153, 160, 161, 163, 164, 169, 173, 174, 178,  // lint-ok: R13 measured cells
+      190, 213, 215, 216, 219, 221, 223, 228, 230, 232,  // lint-ok: R13 measured cells
+      238, 239, 243, 247, 258, 259, 263, 266, 267, 273,  // lint-ok: R13 measured cells
+      277, 286, 288, 289, 296, 297, 302, 305, 308, 309,  // lint-ok: R13 measured cells
+      318,  // lint-ok: R13 measured cells
+    ],
+    // The mark moves by the canvas's leading padding: on both axes, or on x only (3 and 209).
+    .canvasDrawnWithoutItsPadding: [
+      3, 39, 44, 53, 162, 177, 209, 245,  // lint-ok: R13 measured cells
+    ],
+    .undiagnosed: [
+      0, 3, 14, 22, 25, 57, 58, 99, 106, 113, 118, 125, 129,  // lint-ok: R13 measured cells
+      133, 158, 166, 168, 186, 199, 209, 210, 241, 264, 280,  // lint-ok: R13 measured cells
+      311,  // lint-ok: R13 measured cells
     ],
   ]
   /// Fixed cells neither host paints in chain order yet: an inset clip, a padded image and a
@@ -181,8 +196,12 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
     let measured = Self.names(seeds: seeds)
       .union(Self.centredCells(seeds: seeds).map(\.rightToLeftName))
     return switch self {
-    case .notYetInChainOrder:
-      measured.union(Self.fixedCellsNotYetInChainOrder.map(\.name)).union(Self.paddedCanvasNames)
+    case .notYetInChainOrder: measured.union(Self.fixedCellsNotYetInChainOrder.map(\.name))
+    case .canvasDrawnWithoutItsPadding: measured.union(Self.paddedCanvasNames)
+    // Padding before the size also gives AndroidX a canvas that measures its padding.
+    case .undiagnosed:
+      measured.union(
+        [false, true].map { ChainCell.paddedCanvas(paddingFirst: true, wrapsDrawing: $0).name })
     case .roundedClipCornerCoverage:
       measured.union(Self.nestedClipsCoveredLessOnUIKit.map(\.name))
     default: measured
