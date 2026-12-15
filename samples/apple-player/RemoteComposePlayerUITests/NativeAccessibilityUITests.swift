@@ -94,40 +94,56 @@ final class NativeAccessibilityUITests: XCTestCase {
 
     let level = app.sliders["swift-demo-level"]
     let levelValue = app.staticTexts["swift-demo-level-value"]
+    XCTAssertTrue(levelValue.waitForExistence(timeout: uiWaitTimeout), app.debugDescription)
     let percentBeforeDrag = try XCTUnwrap(Self.percent(in: levelValue))
-    level.adjust(toNormalizedSliderPosition: 0.25)
+    let dragTarget = 0.25
+    XCTAssertGreaterThan(
+      percentBeforeDrag, Int(dragTarget * 100) + minimumDragTravel,
+      "The drag must move the level down")
+    let readings = LevelReadings(startingAt: percentBeforeDrag)
+    level.adjust(toNormalizedSliderPosition: dragTarget)
     // Where the drag ends is not asserted: the iOS 26 thumb trails the finger, so on a loaded
-    // simulator the value stops short of 25% (41% in a CI run). The drag only moves it down.
-    let movedDown = Self.percentLabel { $0 < percentBeforeDrag }
-    wait(for: [expectation(for: movedDown, evaluatedWith: levelValue)], timeout: uiWaitTimeout)
-    // The thumb may still be settling lower. Every value the drag passed through is above where it
-    // ends and comes back one latency later, so an adopted one moves the label back up.
-    let lowestPercent = RunningMinimum(try XCTUnwrap(Self.percent(in: levelValue)))
+    // simulator the value stops short of the target (41% in a CI run). It only moves down.
+    let movedFar = Self.percentLabel { percent in
+      readings.record(percent)
+      return readings.lowest <= percentBeforeDrag - self.minimumDragTravel
+    }
+    wait(for: [expectation(for: movedFar, evaluatedWith: levelValue)], timeout: uiWaitTimeout)
+    // Every value the drag passed through is above where it ends and comes back one latency
+    // later, so an adopted one moves the label back up.
     let echoMovedItUp = expectation(
-      for: Self.percentLabel { lowestPercent.isExceeded(by: $0) }, evaluatedWith: levelValue)
+      for: Self.percentLabel { percent in
+        readings.record(percent)
+        return readings.rose
+      },
+      evaluatedWith: levelValue)
     echoMovedItUp.isInverted = true
     wait(for: [echoMovedItUp], timeout: echoWindow)
+    XCTAssertFalse(readings.rose, "An echo moved the level back up while the drag settled")
   }
 
-  /// The lowest of a series of readings so far, to tell a value moving back up from one settling.
-  private final class RunningMinimum {
-    private var lowest: Int
+  /// How far below its start the drag must take the level, in percent, so that several of its
+  /// edits are in flight when their echoes come back.
+  private let minimumDragTravel = 10
 
-    init(_ first: Int) {
-      lowest = first
+  /// The level label's readings since the drag began: the lowest so far, and whether one rose
+  /// above an earlier one.
+  private final class LevelReadings {
+    private(set) var lowest: Int
+    private(set) var rose = false
+
+    init(startingAt start: Int) {
+      lowest = start
     }
 
-    /// Whether `reading` is above every earlier reading; otherwise it becomes the new lowest.
-    func isExceeded(by reading: Int) -> Bool {
-      if reading > lowest { return true }
-      lowest = reading
-      return false
+    func record(_ reading: Int) {
+      if reading > lowest { rose = true } else { lowest = reading }
     }
   }
 
-  /// The whole percent a value label shows, whatever spacing the locale puts before "%".
+  /// The whole percent a value label shows, wherever the locale puts "%".
   private static func percent(in label: XCUIElement) -> Int? {
-    Int(label.label.prefix(while: \.isNumber))
+    Int(String(label.label.filter(\.isNumber)))
   }
 
   /// A predicate that holds while a value label shows a percent satisfying `holds`. XCTest
