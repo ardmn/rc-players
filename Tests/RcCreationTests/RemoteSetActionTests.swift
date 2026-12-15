@@ -178,8 +178,16 @@ import Testing
         .set(Tapped.count, to: Tapped.writtenCount),
       ],
       expectedText: "Count \(Tapped.count.defaultValue)"),
+    // A number expression is evaluated when its action runs, so it reads the earlier write.
+    TapCase(
+      "an integer expression that reads an earlier write",
+      actions: [
+        .set(Tapped.count, to: Tapped.writtenCount),
+        .set(RemoteBinding(Tapped.count), to: RemoteInt(Tapped.count) + 1),
+      ],
+      shown: "\(Tapped.count)", expectedText: "\(Tapped.writtenCount + 1)"),
   ])
-  func orderedTextSettersCanCopyVariablesAndReadUnchangedInputs(_ tap: TapCase) throws {
+  func settersAllowedInOneTapReadTheValuesTheyShould(_ tap: TapCase) throws {
     let session = try open(Self.textSetterDocument(showing: tap.shown, actions: tap.actions))
 
     try tapSetter(in: session)

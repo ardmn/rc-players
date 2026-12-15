@@ -396,8 +396,8 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendSwiftText(String(scalar))
     }
 
-    /// Any other value, a colour variable or a Swift enum say, has no text form: encoding throws
-    /// ``RemoteEncodingError/interpolationWithoutText(_:)``. Taken here so the literal never
+    /// Any other value, a colour variable or a Swift enum say, has no text form: writing the text
+    /// throws ``RemoteEncodingError/interpolationWithoutText(_:)``. Taken here so the literal never
     /// falls back to a `String` overload, which would print remote values' descriptions.
     public mutating func appendInterpolation<Value>(_ value: Value) {
       parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value.self))))
