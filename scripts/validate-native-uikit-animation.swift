@@ -29,11 +29,6 @@ struct Screenshot {
     self.bytes = bytes
   }
 
-  func rgb(x: Int, y: Int) -> [Int] {
-    let offset = (y * width + x) * 4
-    return (0..<3).map { Int(bytes[offset + $0]) }
-  }
-
   /// The darkest of the pixel's three colour channels.
   func darkestChannel(x: Int, y: Int) -> Int {
     let offset = (y * width + x) * 4
@@ -45,7 +40,7 @@ struct Screenshot {
   /// The white document surface: the rows whose longest white run spans a quarter of the screen.
   /// Neither the host chrome nor its text has such a run, so this finds the document on every
   /// iPad layout and runtime instead of assuming where the host places it.
-  func documentBounds() -> (x: Range<Int>, y: Range<Int>)? {
+  func documentBounds() -> DocumentBounds? {
     let minimumRun = width / 4
     var minX = width
     var maxX = 0
@@ -64,8 +59,22 @@ struct Screenshot {
       maxX = max(maxX, longest.start + longest.length)
     }
     guard let top = rows.first, let bottom = rows.last else { return nil }
-    return (minX..<maxX, top..<(bottom + 1))
+    return DocumentBounds(x: minX..<maxX, y: top..<(bottom + 1))
   }
+
+  /// Whether the pixel's summed channel difference from `other` is past compression noise.
+  func differs(from other: Screenshot, x: Int, y: Int) -> Bool {
+    let offset = (y * width + x) * 4
+    let difference = (0..<3).reduce(0) {
+      $0 + abs(Int(bytes[offset + $1]) - Int(other.bytes[offset + $1]))
+    }
+    return difference > changeThreshold
+  }
+}
+
+struct DocumentBounds: Equatable {
+  let x: Range<Int>
+  let y: Range<Int>
 }
 
 /// The lowest channel value of the document's own white background.
@@ -74,7 +83,7 @@ let documentWhite = 245
 let inkThreshold = 238
 /// The summed RGB difference above which a pixel counts as changed, past compression noise.
 let changeThreshold = 30
-/// The fewest ink pixels that mean the progress indicator is on screen.
+/// The fewest ink pixels in each capture that mean the progress indicator is on screen.
 let minimumInk = 100
 /// The fewest changed document pixels that mean the indicator moved between the captures.
 let minimumChanged = 25
@@ -84,36 +93,32 @@ let second = Screenshot(path: CommandLine.arguments[2])
 guard first.width == second.width, first.height == second.height else {
   fatalError("animation screenshots have different dimensions")
 }
-guard let document = first.documentBounds() else {
-  fputs("native animation not visible: no document surface in the first capture\n", stderr)
+// A pair across the launch screen or a host reflow changes pixels without any animation, so motion
+// counts only when both captures show the same document surface.
+guard let document = first.documentBounds(), document == second.documentBounds() else {
+  fputs("native animation not visible: no document surface at one place in both captures\n", stderr)
   exit(1)
 }
 
-func isChanged(x: Int, y: Int) -> Bool {
-  zip(first.rgb(x: x, y: y), second.rgb(x: x, y: y)).reduce(0) { $0 + abs($1.0 - $1.1) }
-    > changeThreshold
-}
-
-var ink = 0
+var firstInk = 0
+var secondInk = 0
 var changed = 0
 var hostChanged = 0
 for y in 0..<first.height {
   for x in 0..<first.width {
     guard document.x.contains(x), document.y.contains(y) else {
-      if isChanged(x: x, y: y) { hostChanged += 1 }
+      if first.differs(from: second, x: x, y: y) { hostChanged += 1 }
       continue
     }
-    if first.darkestChannel(x: x, y: y) < inkThreshold
-      || second.darkestChannel(x: x, y: y) < inkThreshold
-    {
-      ink += 1
-    }
-    if isChanged(x: x, y: y) { changed += 1 }
+    if first.darkestChannel(x: x, y: y) < inkThreshold { firstInk += 1 }
+    if second.darkestChannel(x: x, y: y) < inkThreshold { secondInk += 1 }
+    if first.differs(from: second, x: x, y: y) { changed += 1 }
   }
 }
 
-let counts = "ink=\(ink), changed=\(changed), host chrome changed=\(hostChanged)"
-guard ink > minimumInk, changed > minimumChanged else {
+let counts =
+  "ink=\(firstInk)/\(secondInk), changed=\(changed), host chrome changed=\(hostChanged)"
+guard min(firstInk, secondInk) > minimumInk, changed > minimumChanged else {
   fputs("native animation not visible or not moving (\(counts))\n", stderr)
   exit(1)
 }

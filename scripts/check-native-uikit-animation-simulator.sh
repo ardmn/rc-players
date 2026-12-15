@@ -40,6 +40,8 @@ if [ "$state" != "Booted" ]; then
   trap 'rm -rf "$devices_json" "$validator"; xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true' EXIT
 fi
 rc_await_boot "$udid"
+# The validator finds the document by its white surface, which only the light appearance draws.
+rc_run_bounded 120 xcrun simctl ui "$udid" appearance light
 rc_run_bounded 300 xcrun simctl install "$udid" "$app"
 rc_run_bounded 120 xcrun simctl launch --terminate-running-process "$udid" "$bundle_id" \
   --native-player '--fixture=Progress'
