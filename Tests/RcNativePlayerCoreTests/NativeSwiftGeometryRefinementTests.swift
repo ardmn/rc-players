@@ -7,40 +7,32 @@ import Testing
 /// change (CoreDocument.java:2276-2281, 2445-2462 @eea249910d72).
 @Suite struct NativeSwiftGeometryRefinementTests {
   private let boxID = 7
+  /// A host size, and another one.
+  private let hostSize = NativeSwiftMeasuredSize(width: 200, height: 60)
+  private let otherHostSize = NativeSwiftMeasuredSize(width: 260, height: 60)
 
   /// What a layout measured of the bound box, `width` wide.
   private func box(width: Float) -> NativeSwiftGeometryRefinement.Measurements {
     [boxID: NativeSwiftMeasuredSize(width: width, height: 1)]
   }
 
-  @Test func aFrameResolvedWithoutMeasurementsRefinesWithWhatItsLayoutMeasured() {
-    var refinement = NativeSwiftGeometryRefinement()
-    refinement.frameInstalled(usesApplied: false)
+  @Test func theFirstFrameRefinesWithWhatItsLayoutMeasured() {
+    let refinement = NativeSwiftGeometryRefinement()
 
-    let needsPass = refinement.beginLayout(measured: [:])
+    let needsPass = refinement.needsPass(measured: box(width: 100), at: hostSize)
 
     #expect(needsPass)
   }
 
-  @Test func aPassWhoseLayoutMeasuresWhatItAppliedSettles() {
+  /// A pass, or any later frame resolved with what it applied, whose layout measures that again
+  /// is final.
+  @Test func aFrameWhoseLayoutMeasuresWhatWasAppliedNeedsNoPass() {
     var refinement = NativeSwiftGeometryRefinement()
     refinement.passInstalled(measured: box(width: 100))
 
-    let needsAnother = refinement.beginLayout(measured: box(width: 100))
+    let needsAnother = refinement.needsPass(measured: box(width: 100), at: hostSize)
 
     #expect(!needsAnother)
-  }
-
-  /// A new frame (a tick or an input) resolved with the applied measurements, whose layout measures
-  /// them again, is already final.
-  @Test func aNewFrameResolvedWithWhatItsLayoutMeasuresNeedsNoPass() {
-    var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100))
-
-    refinement.frameInstalled(usesApplied: true)
-    let needsPass = refinement.beginLayout(measured: box(width: 100))
-
-    #expect(!needsPass)
   }
 
   /// Widths a layout measures pass after pass, for geometry that never settles.
@@ -51,7 +43,7 @@ import Testing
     func width(atPass pass: Int) -> Float {
       let step: Float = 20
       return switch self {
-      case .growing: Float(pass) * step
+      case .growing: Float(pass + 1) * step
       case .alternating: pass.isMultiple(of: 2) ? step : 2 * step
       }
     }
@@ -67,7 +59,7 @@ import Testing
 
     for pass in 0..<passes {
       let measured = box(width: geometry.width(atPass: pass))
-      guard refinement.beginLayout(measured: measured) else { break }
+      guard refinement.needsPass(measured: measured, at: hostSize) else { break }
       refinement.passInstalled(measured: measured)
       refinedPasses += 1
     }
@@ -75,37 +67,36 @@ import Testing
     #expect(refinedPasses == passes)
   }
 
-  /// A host size, and another one.
-  private let hostSize = NativeSwiftMeasuredSize(width: 200, height: 60)
-  private let otherHostSize = NativeSwiftMeasuredSize(width: 260, height: 60)
-
-  @Test func aRefusedPassIsNotTriedAgainUntilANewFrame() {
+  /// A refused pass is not tried again while layouts measure the same at the same host size,
+  /// however many new frames (animation ticks, inputs) are installed meanwhile: each would be
+  /// refused again.
+  @Test func aRefusedPassIsNotTriedAgainForTheSameMeasurementsAndSize() {
     var refinement = NativeSwiftGeometryRefinement()
     refinement.passInstalled(measured: box(width: 100))
-    _ = refinement.beginLayout(measured: box(width: 300))
-    refinement.passRefused()
+    refinement.passRefused(measured: box(width: 300), at: hostSize)
 
-    let retriedForTheSameFrame = refinement.beginLayout(measured: box(width: 300))
-    refinement.frameInstalled(usesApplied: true)
-    let retriedForANewFrame = refinement.beginLayout(measured: box(width: 300))
+    let retried = refinement.needsPass(measured: box(width: 300), at: hostSize)
 
-    #expect(!retriedForTheSameFrame)
-    #expect(retriedForANewFrame)
+    #expect(!retried)
     #expect(refinement.applied == box(width: 100))
   }
 
-  @Test func aRefusedPassIsTriedAgainOnlyAtAnotherHostSize() {
+  /// What a later layout changes after a refused pass.
+  enum LayoutChange: CaseIterable { case hostSize, measurements }
+
+  /// A refused pass is tried again once a layout runs at another host size or measures something
+  /// else: it was refused for those inputs only.
+  @Test(arguments: LayoutChange.allCases)
+  func aRefusedPassIsTriedAgainWhenItsInputsChange(change: LayoutChange) {
     var refinement = NativeSwiftGeometryRefinement()
-    refinement.layingOut(at: hostSize)
-    _ = refinement.beginLayout(measured: box(width: 300))
-    refinement.passRefused()
+    refinement.passRefused(measured: box(width: 300), at: hostSize)
 
-    refinement.layingOut(at: hostSize)
-    let retriedAtTheSameSize = refinement.beginLayout(measured: box(width: 300))
-    refinement.layingOut(at: otherHostSize)
-    let retriedAtAnotherSize = refinement.beginLayout(measured: box(width: 300))
+    let retried =
+      switch change {
+      case .hostSize: refinement.needsPass(measured: box(width: 300), at: otherHostSize)
+      case .measurements: refinement.needsPass(measured: box(width: 280), at: hostSize)
+      }
 
-    #expect(!retriedAtTheSameSize)
-    #expect(retriedAtAnotherSize)
+    #expect(retried)
   }
 }
