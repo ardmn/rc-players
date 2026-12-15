@@ -149,6 +149,46 @@
       #expect(widths.suffix(Self.layoutsToStop).allSatisfy { $0 == lastGoodWidth })
     }
 
+    /// How a host changes the size AppKit lays the player out at.
+    enum SizeChange: CaseIterable {
+      case frame, bounds
+
+      func apply(width: CGFloat, to player: NSView) {
+        switch self {
+        case .frame: player.setFrameSize(NSSize(width: width, height: player.frame.height))
+        case .bounds: player.setBoundsSize(NSSize(width: width, height: player.bounds.height))
+        }
+      }
+    }
+
+    /// A limit between twice the document's width and twice `refusedPlayerWidth`.
+    private static let playerWidthMagnitudeLimit: Double = 500
+    /// A player width whose box, at twice it, is past `playerWidthMagnitudeLimit`.
+    private static let refusedPlayerWidth: CGFloat = 300
+    /// A player width whose box, at twice it, is within `playerWidthMagnitudeLimit`.
+    private static let shrunkPlayerWidth: CGFloat = 100
+
+    /// A refused pass stays refused only for the size it was refused at: shrinking the player,
+    /// by frame or by bounds (AppKit lays out by bounds), refines again, as AndroidX re-measures on
+    /// any size change (CoreDocument.java:2415-2418 @eea249910d72).
+    @Test(arguments: SizeChange.allCases)
+    func aSizeChangeAfterARefusedPassRefinesAgain(change: SizeChange) throws {
+      let geometry = BoundGeometryDocument.Geometry.twiceThePlayerWidth
+      let host = try LaidOutPlayer(
+        BoundGeometryDocument.data(geometry),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumCoordinateMagnitude: Self.playerWidthMagnitudeLimit))
+      _ = try host.boxWidths(afterLayouts: Self.layoutsToStop)
+      SizeChange.frame.apply(width: Self.refusedPlayerWidth, to: host.player)
+      _ = try host.boxWidths(afterLayouts: Self.layoutsToStop)
+
+      change.apply(width: Self.shrunkPlayerWidth, to: host.player)
+      let widths = try host.boxWidths(afterLayouts: Self.layoutsToStop)
+
+      #expect(host.errors.count == 1)
+      #expect(widths.last == geometry.nextWidth(measuring: Self.shrunkPlayerWidth))
+    }
+
     /// A player width other than the document's.
     private static let resizedPlayerWidth: CGFloat = 260
 

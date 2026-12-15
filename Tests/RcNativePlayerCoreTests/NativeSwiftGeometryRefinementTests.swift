@@ -118,15 +118,20 @@ import Testing
     #expect(needsPass)
   }
 
+  /// A host size, and another one.
+  private let hostSize = NativeSwiftMeasuredSize(width: 200, height: 60)
+  private let otherHostSize = NativeSwiftMeasuredSize(width: 260, height: 60)
+
   @Test func aResizeStartsTheCycleCheckOver() {
     var refinement = NativeSwiftGeometryRefinement()
+    refinement.layingOut(at: hostSize)
     refinement.passInstalled(measured: box(width: 100))
     _ = refinement.beginLayout(measured: box(width: 50))
     refinement.passInstalled(measured: box(width: 50))
     let cycleRefines = refinement.beginLayout(measured: box(width: 100))
     let laterLayoutRefines = refinement.beginLayout(measured: box(width: 100))
 
-    refinement.resized()
+    refinement.layingOut(at: otherHostSize)
     let resizedLayoutRefines = refinement.beginLayout(measured: box(width: 100))
 
     #expect(!cycleRefines)
@@ -147,5 +152,20 @@ import Testing
     #expect(!retriedForTheSameFrame)
     #expect(retriedForANewFrame)
     #expect(refinement.applied == box(width: 100))
+  }
+
+  @Test func aRefusedPassIsTriedAgainOnlyAtAnotherHostSize() {
+    var refinement = NativeSwiftGeometryRefinement()
+    refinement.layingOut(at: hostSize)
+    _ = refinement.beginLayout(measured: box(width: 300))
+    refinement.passRefused()
+
+    refinement.layingOut(at: hostSize)
+    let retriedAtTheSameSize = refinement.beginLayout(measured: box(width: 300))
+    refinement.layingOut(at: otherHostSize)
+    let retriedAtAnotherSize = refinement.beginLayout(measured: box(width: 300))
+
+    #expect(!retriedAtTheSameSize)
+    #expect(retriedAtAnotherSize)
   }
 }

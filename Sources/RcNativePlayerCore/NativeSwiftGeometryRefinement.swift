@@ -17,6 +17,8 @@ public struct NativeSwiftGeometryRefinement: Sendable {
   private var passesSinceCycleCandidate = 0
   /// Whether the host refused a pass for the installed frame, so it is reported once.
   private var passWasRefused = false
+  /// The host size the latest layout ran at.
+  private var layoutSize: NativeSwiftMeasuredSize?
 
   public init() {}
 
@@ -27,8 +29,17 @@ public struct NativeSwiftGeometryRefinement: Sendable {
     resized()
   }
 
-  /// The host was resized: what earlier passes applied is no longer a cycle.
-  public mutating func resized() {
+  /// A host layout at `size` begins. A size other than the latest layout's, however the host got
+  /// it (frame, bounds), starts the refinement over: what earlier passes applied or refused was
+  /// for another size.
+  public mutating func layingOut(at size: NativeSwiftMeasuredSize) {
+    guard size != layoutSize else { return }
+
+    layoutSize = size
+    resized()
+  }
+
+  private mutating func resized() {
     cycleCandidate = nil
     cycleSearchLength = 1
     passesSinceCycleCandidate = 0

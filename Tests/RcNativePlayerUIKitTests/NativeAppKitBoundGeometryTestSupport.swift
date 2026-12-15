@@ -17,7 +17,7 @@
   }
 
   /// A box in a horizontally scrolling row, so its parent never clamps it, whose width the
-  /// document computes from the box's own measured width.
+  /// document computes from the box's own measured width (or the player's, `twiceThePlayerWidth`).
   enum BoundGeometryDocument {
     static let boxID = 10
     /// The step a growing box adds per pass.
@@ -44,6 +44,8 @@
       case threePassCycle
       /// width = m + step.
       case growthWithoutLimit
+      /// width = 2 × the player's measured width, so it follows the player's size.
+      case twiceThePlayerWidth
 
       /// The width the document resolves after measuring the box at `measured`.
       func nextWidth(measuring measured: CGFloat) -> CGFloat {
@@ -53,6 +55,7 @@
         case .alternation: CGFloat(alternationTotal - measured)
         case .threePassCycle: CGFloat(measured.truncatingRemainder(dividingBy: cycleLength) + step)
         case .growthWithoutLimit: CGFloat(measured + step)
+        case .twiceThePlayerWidth: CGFloat(measured * 2)
         }
       }
 
@@ -71,7 +74,7 @@
         switch self {
         case .alternation: 2
         case .threePassCycle: threePassPeriod
-        case .growthWithoutLimit: 1
+        case .growthWithoutLimit, .twiceThePlayerWidth: 1
         }
       }
     }
@@ -82,7 +85,8 @@
       let wire = NativeTestWire()
       wire.header(width: documentSize.width, height: documentSize.height)
       for floatID in scrollFloatIDs { wire.u8(Op.dataFloat).int(floatID).float(0) }
-      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(boxID)
+      let measuredID = geometry == .twiceThePlayerWidth ? NativeTestWire.rootComponentID : boxID
+      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(measuredID)
         .int(measuredWidthID)
       let words = expression(geometry)
       wire.u8(Op.animatedFloat).int(widthID).int(words.count)
@@ -129,6 +133,7 @@
           math(Math.add),
         ]
       case .growthWithoutLimit: [measured, literal(step), math(Math.add)]
+      case .twiceThePlayerWidth: [measured, literal(2), math(Math.mul)]
       }
     }
   }

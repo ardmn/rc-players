@@ -2137,11 +2137,6 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     return nil
   }
 
-  override func setFrameSize(_ newSize: NSSize) {
-    if newSize != frame.size { refinement.resized() }
-    super.setFrameSize(newSize)
-  }
-
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     if window == nil {
@@ -2166,6 +2161,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// second session. A pass the policy refuses is not installed: the last good frame stays.
   private func refineBoundGeometry() {
     guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return }
+    refinement.layingOut(
+      at: NativeSwiftMeasuredSize(width: Float(bounds.width), height: Float(bounds.height)))
     var measured: [Int: NativeSwiftMeasuredSize] = [:]
     component.collectMeasuredSizes(of: snapshot.boundComponents, into: &measured)
     guard refinement.beginLayout(measured: measured) else { return }
