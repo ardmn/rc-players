@@ -51,15 +51,14 @@ import Testing
         density: 1, densityBehavior: 0, androidCompatibility: .enabled, componentID: 1
       ).isEmpty)
 
-    // Pixel behavior is not converted by either mode, so it stays visible in both.
+    // Both modes resolve a pixel document's `DimensionIn` bounds in document units: no warning.
     for compatibility in [
       RemoteComposeNativePlayerAndroidCompatibility.disabled, .enabled,
     ] {
       let pixels = NativeDensityPolicy.diagnostics(
         density: 2, densityBehavior: NativeDensityPolicy.pixelBehavior,
         androidCompatibility: compatibility, componentID: 7)
-      try #require(pixels.count == 1, "pixel-typed constraints are unimplemented in both modes")
-      #expect(pixels[0].componentID == 7 && pixels[0].severity == .warning)
+      #expect(pixels.isEmpty)
     }
 
     // A non-finite declared density is still reportable rather than interpolated into the message.
@@ -67,14 +66,6 @@ import Testing
       density: .nan, densityBehavior: NativeDensityPolicy.dpBehavior,
       androidCompatibility: .disabled, componentID: 1)
     #expect(invalid.count == 1 && invalid[0].reason.contains("an invalid density"))
-
-    #expect(
-      NativeDensityPolicy.usesDensityTypedGeometry(
-        densityBehavior: NativeDensityPolicy.dpBehavior))
-    #expect(
-      NativeDensityPolicy.usesDensityTypedGeometry(
-        densityBehavior: NativeDensityPolicy.pixelBehavior))
-    #expect(!NativeDensityPolicy.usesDensityTypedGeometry(densityBehavior: 0))
 
     // Default native rendering resolves dp geometry at density 1.0 whatever the viewport fit is.
     for scale in [CGFloat(0.5), 1, 2, 3.75] {

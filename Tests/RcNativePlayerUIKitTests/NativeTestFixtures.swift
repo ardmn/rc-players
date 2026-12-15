@@ -5,7 +5,7 @@ import RcNativePlayerTestDocuments
 
 /// The platform tests' fixtures, copied into this test bundle by the manifest's `.copy("Fixtures")`.
 ///
-/// The fonts live here, and a copy of the one document `NativePlayerEngineTests` drives. The other
+/// The fonts live here, with the `.rc` documents the platform suites lay out or draw. The other
 /// `.rc` documents belong to `RcNativePlayerCoreTests`, which has its own copy of this helper
 /// reading its own bundle, so the core suite can run without the platform targets.
 enum NativeTestFixtures {

@@ -257,8 +257,16 @@ struct NativeLayoutEngine {
   /// content and never runs the computations. No other layout manager calls
   /// `applyComputedLayout`, so a computation under a row or column is inert.
   static func runsLayoutComputes(_ container: NativeLayoutNode) -> Bool {
-    if container.componentKind == "BoxLayout" { return true }
+    if laysOutAsBox(container) { return true }
     return container.componentKind == "CanvasLayout" && !container.hasCanvasContent
+  }
+
+  /// Whether a node is AndroidX `BoxLayout` or `TextInputLayout`, which extends it without
+  /// overriding a measure or layout pass (TextInputLayout.java:70 at eea249910d72). A
+  /// `CanvasLayout` without a `CanvasContent` also delegates to `BoxLayout`; its callers check it.
+  static func laysOutAsBox(_ node: NativeLayoutNode) -> Bool {
+    node.componentKind == NativeSwiftComponentKind.box
+      || node.componentKind == NativeSwiftComponentKind.textInput
   }
 
   /// The components a container lays out: its non-GONE children, looking through structural ones.
