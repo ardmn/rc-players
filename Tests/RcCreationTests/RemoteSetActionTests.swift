@@ -1,0 +1,477 @@
+import Foundation
+@_spi(RemoteComposeController) import RcNativePlayerCore
+import Testing
+
+@testable import RcCreation
+
+/// Actions that write variables and bindings, and the text a setter or a view interpolates,
+/// read back through the native player.
+@Suite struct RemoteSetActionTests {
+  private func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
+    node.children.flatMap { child in child.kind == .content ? components(child) : [child] }
+  }
+
+  private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
+    try NativeSwiftDocumentSession.open(data: document.encodedData())
+  }
+
+  /// A tap writes the visibility its action names.
+  @Test func setVisibilityShowsAGoneView() throws {
+    let shown = RemoteVariable("shown", default: RemoteVisibility.gone)
+    let document = RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
+      RemoteVStack {
+        RemoteColor.green.frame(width: Self.setterWidth, height: Self.setterHeight).visibility(
+          shown)
+        RemoteColor.blue.frame(width: Self.setterWidth, height: Self.setterHeight)
+          .onTapGesture(.set(shown, to: .visible))
+      }
+    }
+    let session = try open(document)
+    let stack = try #require(components(try session.snapshot().root).first)
+    let button = try #require(components(stack).last)
+
+    _ = try session.click(componentID: button.componentID, timeSeconds: 0)
+
+    let shownStack = try #require(components(try session.snapshot().root).first)
+    #expect(components(shownStack).first?.visibility == NativeSwiftVisibility.visible)
+  }
+
+  /// A tap writes a Swift `String` the author holds to a text variable, as main's API did.
+  @Test func setWritesATypedStringToATextVariable() throws {
+    let status = RemoteVariable("status", default: "Idle")
+    let running: String = "Running"
+    let session = try open(
+      Self.textSetterDocument(showing: RemoteString(status), actions: [.set(status, to: running)]))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == running)
+  }
+
+  /// An interpolated remote value is read when the action runs, not printed as Swift text.
+  @Test func setWritesInterpolatedRemoteValuesAtPlayTime() throws {
+    let status = RemoteVariable("status", default: "Idle")
+    let count = RemoteVariable("count", default: 3)
+    let session = try open(
+      Self.textSetterDocument(
+        showing: RemoteString(status), actions: [.set(status, to: "Count \(count)")]))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == "Count 3")
+  }
+
+  /// A Swift value in an interpolation is written as Swift prints it, and a remote `Bool` as
+  /// `true` or `false` when the tap runs, instead of Swift's description of the whole text.
+  @Test func setWritesSwiftValuesAndRemoteBoolsInAnInterpolation() throws {
+    let status = RemoteVariable("status", default: "Idle")
+    let count = RemoteVariable("count", default: 3)
+    let isOn = RemoteVariable("isOn", default: false)
+    let ratio = 1.5
+    let session = try open(
+      Self.textSetterDocument(
+        showing: RemoteString(status),
+        actions: [.set(status, to: "\(count) of \(ratio), \(isOn) \(!RemoteBool(isOn))")]))
+    #expect(session.setInteger(1, for: isOn.name))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == "\(count.defaultValue) of \(ratio), \(true) \(false)")
+  }
+
+  @Test(arguments: StaleTextSetterCase.all)
+  func computedTextCannotReadAnEarlierWriteInTheSameTap(_ stale: StaleTextSetterCase) {
+    let document = Self.textSetterDocument(
+      showing: RemoteString(Tapped.status),
+      actions: [stale.write, .set(Tapped.status, to: stale.text)])
+
+    #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
+  }
+
+  /// AndroidX runs every click modifier of a component on one tap, the first one chained first
+  /// (`ComponentModifiers.java:270` at eea249910d72), so a write in one stales text in the next.
+  @Test(arguments: StaleTextSetterCase.all)
+  func computedTextCannotReadAWriteFromAnEarlierTapModifier(_ stale: StaleTextSetterCase) {
+    let document = Self.textSetterDocument { square in
+      square.onTapGesture(stale.write).onTapGesture(.set(Tapped.status, to: stale.text))
+    }
+
+    #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
+  }
+
+  /// AndroidX runs this text before the write, so the writer accepts it. Encoding only: the native
+  /// player runs stacked tap modifiers in the other order, tracked separately.
+  @Test(arguments: StaleTextSetterCase.all)
+  func computedTextBeforeAWriteInALaterTapModifierEncodes(_ stale: StaleTextSetterCase) throws {
+    let document = Self.textSetterDocument { square in
+      square.onTapGesture(.set(Tapped.status, to: stale.text)).onTapGesture(stale.write)
+    }
+
+    _ = try document.encode()
+  }
+
+  /// A Swift value in an interpolation is the text Swift prints for the same interpolation,
+  /// whether it is an untyped literal, a typed value or a generic one.
+  @Test(arguments: [
+    // Untyped on purpose: 16_777_217 is `SwiftValues.firstIntegerAFloatRounds`.
+    SwiftValueCase(
+      "untyped literals", text: "Value \(1.5) \(16_777_217)",
+      swiftText: "Value \(1.5) \(16_777_217)"),
+    SwiftValueCase(
+      "an untyped Bool literal", text: "\(true)", swiftText: "\(true)"),
+    SwiftValueCase(
+      "an untyped String literal", text: "\("quoted")", swiftText: "\("quoted")"),
+    SwiftValueCase(
+      "typed values", text: "\(SwiftValues.double) \(SwiftValues.float) \(SwiftValues.int)",
+      swiftText: "\(SwiftValues.double) \(SwiftValues.float) \(SwiftValues.int)"),
+    SwiftValueCase(
+      "a typed Bool and String", text: "\(SwiftValues.bool) \(SwiftValues.string)",
+      swiftText: "\(SwiftValues.bool) \(SwiftValues.string)"),
+    SwiftValueCase(
+      "a generic BinaryInteger", text: interpolated(SwiftValues.largeInt64),
+      swiftText: "\(SwiftValues.largeInt64)"),
+    SwiftValueCase(
+      "a generic unsigned BinaryInteger", text: interpolated(SwiftValues.byte),
+      swiftText: "\(SwiftValues.byte)"),
+    SwiftValueCase(
+      "a generic BinaryFloatingPoint", text: interpolatedNumber(Float(SwiftValues.double)),
+      swiftText: "\(Float(SwiftValues.double))"),
+    SwiftValueCase(
+      "a Substring", text: "\(SwiftValues.substring)", swiftText: "\(SwiftValues.substring)"),
+    SwiftValueCase(
+      "a generic StringProtocol", text: interpolatedText(SwiftValues.substring),
+      swiftText: "\(SwiftValues.substring)"),
+  ])
+  func setWritesSwiftValuesAsSwiftPrintsThem(_ value: SwiftValueCase) throws {
+    let session = try open(
+      Self.textSetterDocument(
+        showing: RemoteString(Tapped.status), actions: [.set(Tapped.status, to: value.text)]))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == value.swiftText)
+  }
+
+  @Test(arguments: [
+    TapCase(
+      "a direct copy of a written variable",
+      actions: [
+        .set(Tapped.source, to: Tapped.writtenSource),
+        .set(Tapped.status, to: RemoteString(Tapped.source)),
+      ],
+      expectedText: Tapped.writtenSource),
+    TapCase(
+      "a text that reads an unchanged variable",
+      actions: [
+        .set(Tapped.count, to: Tapped.writtenCount),
+        .set(Tapped.status, to: "Value \(Tapped.source)"),
+      ],
+      expectedText: "Value \(Tapped.source.defaultValue)"),
+    TapCase(
+      "a text that reads a variable before it is written",
+      actions: [
+        .set(Tapped.status, to: "Count \(Tapped.count)"),
+        .set(Tapped.count, to: Tapped.writtenCount),
+      ],
+      expectedText: "Count \(Tapped.count.defaultValue)"),
+  ])
+  func orderedTextSettersCanCopyVariablesAndReadUnchangedInputs(_ tap: TapCase) throws {
+    let session = try open(Self.textSetterDocument(showing: tap.shown, actions: tap.actions))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == tap.expectedText)
+  }
+
+  /// Every way to write a variable, by value type: a constant through the variable, an
+  /// expression through a ``RemoteBinding``.
+  @Test(arguments: [
+    TapCase(
+      "a constant Double", actions: [.set(Tapped.level, to: Tapped.writtenLevel)],
+      shown: "\(Tapped.level, decimals: 1)", expectedText: "\(Tapped.writtenLevel)"),
+    TapCase(
+      "a constant Int", actions: [.set(Tapped.count, to: Tapped.writtenCount)],
+      shown: "\(Tapped.count)", expectedText: "\(Tapped.writtenCount)"),
+    TapCase(
+      "a constant Bool", actions: [.set(Tapped.selected, to: true)],
+      shown: "\(Tapped.selected)", expectedText: "\(true)"),
+    TapCase(
+      "a Bool binding",
+      actions: [.set(RemoteBinding(Tapped.selected), to: !RemoteBool(Tapped.selected))],
+      shown: "\(Tapped.selected)", expectedText: "\(!Tapped.selected.defaultValue)"),
+    TapCase(
+      "an Int binding",
+      actions: [.set(RemoteBinding(Tapped.count), to: RemoteInt(Tapped.count) + 1)],
+      shown: "\(Tapped.count)", expectedText: "\(Tapped.count.defaultValue + 1)"),
+    TapCase(
+      "a Float binding",
+      actions: [.set(RemoteBinding(Tapped.level), to: RemoteFloat(Tapped.level) * 2)],
+      shown: "\(Tapped.level, decimals: 1)", expectedText: "\(Tapped.level.defaultValue * 2)"),
+    TapCase(
+      "a String binding",
+      actions: [.set(RemoteBinding(Tapped.status), to: "Count \(Tapped.count)")],
+      expectedText: "Count \(Tapped.count.defaultValue)"),
+  ])
+  func setWritesEachValueType(_ tap: TapCase) throws {
+    let session = try open(Self.textSetterDocument(showing: tap.shown, actions: tap.actions))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == tap.expectedText)
+  }
+
+  /// Variables the parameterized taps write and show, with the values they write.
+  private enum Tapped {
+    static let status = RemoteVariable("status", default: "Idle")
+    static let source = RemoteVariable("source", default: "before")
+    static let count = RemoteVariable("count", default: 3)
+    static let level = RemoteVariable("level", default: 0.5)
+    static let selected = RemoteVariable("selected", default: false)
+    static let writtenSource = "after"
+    static let writtenCount = 7
+    static let writtenLevel = 1.5
+  }
+
+  /// Swift values of each kind, with digits a Float would round.
+  private enum SwiftValues {
+    /// 2^24 + 1, the first integer a Float cannot hold.
+    static let firstIntegerAFloatRounds = 16_777_217
+    static let double = 0.1
+    static let float = Float(firstIntegerAFloatRounds)
+    static let int = firstIntegerAFloatRounds
+    static let bool = true
+    static let string = "text"
+    static let substring = string.dropFirst()
+    static let largeInt64 = Int64.max
+    static let byte = UInt8.max
+  }
+
+  /// `value` interpolated by a function that knows only that it is a `BinaryInteger`.
+  private static func interpolated<Integer: BinaryInteger>(_ value: Integer) -> RemoteString {
+    "\(value)"
+  }
+
+  /// `value` interpolated by a function that knows only that it is a `BinaryFloatingPoint`.
+  private static func interpolatedNumber<Number: BinaryFloatingPoint>(_ value: Number)
+    -> RemoteString
+  {
+    "\(value)"
+  }
+
+  /// `value` interpolated by a function that knows only that it is a `StringProtocol`.
+  private static func interpolatedText<Text: StringProtocol>(_ value: Text) -> RemoteString {
+    "\(value)"
+  }
+
+  /// An interpolation of Swift values, and the text Swift's own `String` makes of it.
+  struct SwiftValueCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let text: RemoteString
+    let swiftText: String
+
+    init(_ testDescription: String, text: RemoteString, swiftText: String) {
+      (self.testDescription, self.text, self.swiftText) = (testDescription, text, swiftText)
+    }
+  }
+
+  /// A write, then a text setter that computes `text` in the same tap.
+  struct StaleTextSetterCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let write: RemoteAction
+    let text: RemoteString
+
+    init(_ testDescription: String, write: RemoteAction, text: RemoteString) {
+      (self.testDescription, self.write, self.text) = (testDescription, write, text)
+    }
+
+    /// Each way a text can read a value: through text, a select, a float and a concatenation.
+    static let all = [
+      StaleTextSetterCase(
+        "an integer through text", write: .set(Tapped.count, to: Tapped.writtenCount),
+        text: "Count \(RemoteInt(Tapped.count) + 1)"),
+      StaleTextSetterCase(
+        "a toggle through select", write: .toggle(Tapped.selected),
+        text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: "Off")),
+      StaleTextSetterCase(
+        "a selected branch", write: .set(Tapped.source, to: Tapped.writtenSource),
+        text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: RemoteString(Tapped.source))
+      ),
+      StaleTextSetterCase(
+        "a truncated float", write: .set(Tapped.level, to: Tapped.writtenLevel),
+        text: "\(RemoteInt(truncating: RemoteFloat(Tapped.level)))"),
+      StaleTextSetterCase(
+        "a concatenation", write: .set(Tapped.source, to: Tapped.writtenSource),
+        text: "Value \(Tapped.source)"),
+    ]
+  }
+
+  /// A tap's actions, the text the document shows and that text after the tap.
+  struct TapCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let actions: [RemoteAction]
+    let shown: RemoteString
+    let expectedText: String
+
+    init(
+      _ testDescription: String, actions: [RemoteAction],
+      shown: RemoteString = RemoteString(Tapped.status), expectedText: String
+    ) {
+      (self.testDescription, self.actions) = (testDescription, actions)
+      (self.shown, self.expectedText) = (shown, expectedText)
+    }
+  }
+
+  /// A child view given a host variable's binding writes it through `$isOn` and reads it back,
+  /// as a SwiftUI view does with a `Binding`.
+  @Test func bindingPropertyWritesAndReadsTheVariableItWasGiven() throws {
+    let wifi = RemoteVariable("wifi", default: false)
+    let session = try open(
+      RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
+        BoundSwitch(isOn: RemoteBinding(wifi))
+      })
+
+    try tapSetter(in: session)
+    #expect(try setterText(in: session) == "On")
+    #expect(session.setInteger(0, for: wifi.name))
+    #expect(try setterText(in: session) == "Off")
+  }
+
+  /// Shows its binding as "On" or "Off" above a square that flips it.
+  private struct BoundSwitch: RemoteView {
+    @RemoteBinding var isOn: RemoteBool
+
+    var body: some RemoteView {
+      RemoteVStack {
+        RemoteText(isOn.select(ifTrue: "On", ifFalse: "Off"))
+        RemoteColor.blue.frame(width: setterWidth, height: setterHeight)
+          .onTapGesture(.toggle($isOn))
+      }
+    }
+  }
+
+  /// A text showing `shown` above a square that runs `actions` when tapped.
+  private static func textSetterDocument(showing shown: RemoteString, actions: [RemoteAction])
+    -> RemoteDocument
+  {
+    textSetterDocument(showing: shown) { square in square.onTapGesture(actions) }
+  }
+
+  /// A text showing `shown` above a square given its tap modifiers by `tapping`.
+  private static func textSetterDocument(
+    showing shown: RemoteString = RemoteString(Tapped.status),
+    tapping: (RemoteModifiedContent<RemoteColor>) -> some RemoteView
+  ) -> RemoteDocument {
+    let square = tapping(RemoteColor.blue.frame(width: setterWidth, height: setterHeight))
+    return RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
+      RemoteVStack {
+        RemoteText(shown)
+        square
+      }
+    }
+  }
+
+  /// Any size that fits the text and the square; the tests tap the square by its id.
+  private static let setterDocumentSide = 100.0
+  private static let setterWidth: RemoteFloat = 40
+  private static let setterHeight: RemoteFloat = 20
+
+  /// The text and the square of a ``textSetterDocument(showing:actions:)``.
+  private func setterRows(_ session: NativeSwiftDocumentSession) throws
+    -> [NativeSwiftNodeSnapshot]
+  {
+    components(try #require(components(try session.snapshot().root).first))
+  }
+
+  private func tapSetter(in session: NativeSwiftDocumentSession) throws {
+    let square = try #require(try setterRows(session).last)
+    _ = try session.click(componentID: square.componentID, timeSeconds: 0)
+  }
+
+  private func setterText(in session: NativeSwiftDocumentSession) throws -> String? {
+    try setterRows(session).first?.text?.value
+  }
+
+  /// A state the interpolation tests store in a variable.
+  enum Phase: RemoteStateValue { case idle, busy }
+
+  /// One remote value with no text form, interpolated straight into a setter and a text, so each
+  /// call picks its overload from the literal, as an author's code does.
+  struct NoTextCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let write: RemoteAction
+    let shown: RemoteText
+
+    static let colorVariable = RemoteVariable("accent", default: RemoteColorValue.blue)
+    static let visibilityVariable = RemoteVariable("shown", default: RemoteVisibility.gone)
+    static let stateVariable = RemoteVariable("phase", default: Phase.idle)
+    static let color = RemoteColor.blue
+    static let binding = RemoteBinding(Tapped.selected)
+
+    static let all = [
+      NoTextCase(
+        testDescription: "a colour variable",
+        write: .set(Tapped.status, to: "Shown \(colorVariable)"),
+        shown: RemoteText("Shown \(colorVariable)")),
+      NoTextCase(
+        testDescription: "a visibility variable",
+        write: .set(Tapped.status, to: "Shown \(visibilityVariable)"),
+        shown: RemoteText("Shown \(visibilityVariable)")),
+      NoTextCase(
+        testDescription: "a state-enum variable",
+        write: .set(Tapped.status, to: "Shown \(stateVariable)"),
+        shown: RemoteText("Shown \(stateVariable)")),
+      NoTextCase(
+        testDescription: "a RemoteColor", write: .set(Tapped.status, to: "Shown \(color)"),
+        shown: RemoteText("Shown \(color)")),
+      NoTextCase(
+        testDescription: "a RemoteBinding", write: .set(Tapped.status, to: "Shown \(binding)"),
+        shown: RemoteText("Shown \(binding)")),
+    ]
+  }
+
+  private func expectInterpolationWithoutText(_ document: RemoteDocument) {
+    #expect {
+      try document.encode()
+    } throws: { error in
+      if case RemoteEncodingError.interpolationWithoutText = error { true } else { false }
+    }
+  }
+
+  /// A remote value with no text form fails encoding in a tap's text setter, instead of the
+  /// `String` overload storing Swift's description of the value.
+  @Test(arguments: NoTextCase.all)
+  func interpolatingAValueWithoutATextFormIntoASetterFailsToEncode(_ value: NoTextCase) {
+    let document = Self.textSetterDocument(
+      showing: RemoteString(Tapped.status), actions: [value.write])
+
+    expectInterpolationWithoutText(document)
+  }
+
+  /// The same holds for a text the document shows.
+  @Test(arguments: NoTextCase.all)
+  func interpolatingAValueWithoutATextFormIntoARemoteTextFailsToEncode(_ value: NoTextCase) {
+    let document = RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
+      RemoteVStack { value.shown }
+    }
+
+    expectInterpolationWithoutText(document)
+  }
+
+  /// A `Double` variable takes its own overload, not the one that throws for variables without
+  /// text: its default, a whole number, shows with no decimals.
+  @Test func aDoubleVariableInAnInterpolationShowsItsDefault() throws {
+    let level = RemoteVariable("level", default: 3.0)
+    let session = try open(
+      Self.textSetterDocument(showing: "\(level)", actions: []))
+
+    #expect(try setterText(in: session) == "\(Int(level.defaultValue))")
+  }
+
+  /// A `String` variable takes its own overload and shows its default.
+  @Test func aStringVariableInAnInterpolationShowsItsDefault() throws {
+    let session = try open(
+      Self.textSetterDocument(showing: "Status \(Tapped.status)", actions: []))
+
+    #expect(try setterText(in: session) == "Status \(Tapped.status.defaultValue)")
+  }
+}
