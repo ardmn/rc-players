@@ -786,7 +786,6 @@
       }
     }
 
-    /// Resizes the player as the app's layout does, and lays it out.
     /// Turns Reduce Motion on and posts the notification the system posts for it.
     func turnOnReduceMotion() {
       activity.reduceMotionIsOn = true
@@ -795,6 +794,7 @@
         object: NSWorkspace.shared)
     }
 
+    /// Resizes the player as the app's layout does, and lays it out.
     func resizePlayer(width: CGFloat) {
       player.setFrameSize(NSSize(width: width, height: player.frame.height))
       player.layoutSubtreeIfNeeded()

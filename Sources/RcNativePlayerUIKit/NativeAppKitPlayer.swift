@@ -482,7 +482,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let player = try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: timeSeconds, wallClock: wallClock, session: session,
       compatibility: .compatible, executionLimits: executionLimits, report: report,
-      fonts: fonts,
+      fonts: fonts, paintsAsTheReferenceHarness: true,
       onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
     let points = NSSize(
       width: CGFloat(pixelWidth) / scale, height: CGFloat(pixelHeight) / scale)
@@ -625,7 +625,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       snapshot: snapshot, resolvedAt: start, wallClock: wallClock, session: session,
       compatibility: .compatible, executionLimits: executionLimits, report: report,
       fonts: fonts,
-      conformanceFontName: conformanceFontName,
+      conformanceFontName: conformanceFontName, paintsAsTheReferenceHarness: true,
       onEvent: { hostActionSummaries.append(nativeEventSummary($0)) }, onDiagnostics: { _ in }, onError: { _ in })
     let captureSize = viewport ?? CGSize(width: snapshot.width, height: snapshot.height)
     let initialSize = steps.first?.viewport ?? captureSize
@@ -1794,6 +1794,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
     hapticHandler: ((Int) -> Void)? = nil,
     frameDriver: NativeMacFrameDriver? = nil,
+    paintsAsTheReferenceHarness: Bool = false,
     onEvent: @escaping (NativeSwiftEvent) -> Void,
     onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void,
     onError: @escaping (String) -> Void
@@ -1831,7 +1832,12 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     self.onDiagnostics = onDiagnostics
     self.onError = onError
     let ownDisplay = NativeMacViewDisplayFrames()
-    self.frameDriver = frameDriver ?? NativeMacFrameDriver(displayFrames: ownDisplay)
+    // The reference harness has no Reduce Motion, so a capture ignores the machine's setting.
+    self.frameDriver =
+      frameDriver
+      ?? (paintsAsTheReferenceHarness
+        ? NativeMacFrameDriver(displayFrames: ownDisplay, reduceMotionIsOn: { false })
+        : NativeMacFrameDriver(displayFrames: ownDisplay))
     super.init(
       frame: NSRect(
         x: 0, y: 0, width: CGFloat(snapshot.width),
