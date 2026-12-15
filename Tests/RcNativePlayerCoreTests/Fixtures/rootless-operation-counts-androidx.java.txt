@@ -100,11 +100,11 @@ public final class AndroidXRootlessOperationCounts {
     return w;
   }
 
-  /** A draw command (the implicit canvas), then a top-level box with component id 0. */
-  private static WireBuffer canvasThenZeroIdBox() {
+  /** A draw command (the implicit canvas), then a top-level box with component id `id`. */
+  private static WireBuffer canvasThenBox(int id) {
     WireBuffer w = header();
     DrawRect.apply(w, 0, 0, 10, 10);
-    BoxLayout.apply(w, 0, -1, BoxLayout.START, BoxLayout.TOP);
+    BoxLayout.apply(w, id, -1, BoxLayout.START, BoxLayout.TOP);
     ContainerEnd.apply(w);
     return w;
   }
@@ -266,7 +266,8 @@ public final class AndroidXRootlessOperationCounts {
     write("rooted-box-and-input", rooted());
     write("rootless-zero-id-first", boxesWithIds(0, -5));
     write("rootless-zero-id-second", boxesWithIds(-4, 0));
-    write("rootless-canvas-zero-id", canvasThenZeroIdBox());
+    write("rootless-canvas-zero-id", canvasThenBox(0));
+    write("rootless-canvas-min-id", canvasThenBox(Integer.MIN_VALUE));
     write("rootless-foreach-2-boxes", forEachTwoBoxes());
     write("rootless-pattern-2-boxes", patternOfTwoBoxes());
     writeTopLevelKinds();

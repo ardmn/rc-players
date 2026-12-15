@@ -38,12 +38,13 @@ import Testing
   /// AndroidX's list, so it counts Header + DrawRect + 2.
   static let canvasThenBoxes = AndroidXCount(fixture: "rootless-canvas-2-boxes.rc", operations: 4)
 
-  /// A top-level box with the document's own component id 0: first or second of two boxes, or
-  /// after a draw command (Header + DrawRect + box).
-  static let zeroIDLayouts = [
+  /// A top-level box with component id 0 (first or second of two boxes, or after a draw command)
+  /// or the smallest 32-bit id, what a decoder-made id on 32-bit `Int` could equal.
+  static let edgeIDLayouts = [
     AndroidXCount(fixture: "rootless-zero-id-first.rc", operations: 3),
     AndroidXCount(fixture: "rootless-zero-id-second.rc", operations: 3),
     AndroidXCount(fixture: "rootless-canvas-zero-id.rc", operations: 3),
+    AndroidXCount(fixture: "rootless-canvas-min-id.rc", operations: 3),
   ]
 
   /// One document per top-level operation kind: containers count once, while pattern calls,
@@ -91,11 +92,23 @@ import Testing
     #expect(count == Self.canvasThenBoxes.operations)
   }
 
-  @Test(arguments: zeroIDLayouts)
-  func aTopLevelLayoutMayUseComponentIDZero(_ expected: AndroidXCount) throws {
+  @Test(arguments: edgeIDLayouts)
+  func aTopLevelLayoutMayUseAnyComponentID(_ expected: AndroidXCount) throws {
     let count = try Self.linkedOperationCount(expected.fixture)
 
     #expect(count == expected.operations)
+  }
+
+  /// AndroidX makes no root here (`getComponent(0)` is null), so the root the probes read is not
+  /// the document's component 0, which stays the first box.
+  @Test func theDecoderMadeRootIsNotTheDocumentsComponentZero() throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: NativeTestFixtures.data("rootless-zero-id-first.rc"), toleratingRootlessData: true)
+
+    let root = try session.snapshot(timeSeconds: 0).root
+
+    #expect(root.componentID != 0)
+    #expect(root.children.first?.componentID == 0)
   }
 
   @Test(arguments: topLevelKinds)
