@@ -1089,7 +1089,8 @@
       clipsToBounds =
         node.cornerRadius > 0 || node.clipsToBounds || node.scrollDirection != nil
         || node.layout.marquee
-      accessibilityIdentifier = "rc-native-component-\(node.componentID)"
+      accessibilityIdentifier = nativeComponentAccessibilityIdentifier(
+        componentID: node.componentID)
       componentChildren.forEach(addSubview)
       componentChildren.forEach { $0.layer.zPosition = $0.node.zIndex }
       installGestureRecognizers()

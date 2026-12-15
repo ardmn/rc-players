@@ -725,8 +725,9 @@ Current checks are:
 - `scripts/check-native-uikit-accessibility-ui.sh` queries the simulator accessibility server
   through XCUITest, verifies the native Title Card button owns its descendant labels, and runs
   Apple's element, trait, description, and hit-region audits;
-- `scripts/check-native-uikit-animation-simulator.sh` captures two native Progress frames and
-  requires both visible ink and changing pixels within the document surface;
+- `scripts/check-native-uikit-animation-simulator.sh` captures native Progress frames, up to
+  seven, and requires visible ink and changing pixels within the document surface between two
+  consecutive frames;
 - `scripts/check-native-uikit-comparison.sh` renders Title Card, indeterminate and determinate
   progress, arc progress, and a texture-backed button through CMP JVM and the packaged UIKit player,
   validates the shared manifest contract, and records pairwise pixel scores;
