@@ -87,10 +87,8 @@ import Testing
       width: rows.first?.count ?? 0, height: rows.count, bytes: rows.flatMap { $0.flatMap { $0 } })
   }
 
-  /// Pixel kind (flat, crisp edge, blended edge, translucent edge) × frame difference (same,
-  /// within and past the tolerance, a pixel and two pixels off, lone and adjacent, an outline only
-  /// the frame or only the golden has), and the golden's first and last rows next to frame rows
-  /// outside it.
+  /// Pixel kind × frame difference (tolerance, offset, lone, an outline in one image only), and
+  /// the golden's first and last rows next to frame rows outside it.
   static let matrix: [ComparatorCell] = {
     let tolerance = Page.coreGraphicsSlack
     let plain = Page.rows(Page.row())

@@ -52,11 +52,8 @@ struct RGBAImage {
   }
 }
 
-/// Compares a platform frame with an AndroidX golden both ways: every golden pixel needs a match
-/// in the frame and every frame pixel a match in the golden. A crisp pixel over a crisp one
-/// matches it exactly, any other a close pixel nearby; a pixel far from any edge thus matches
-/// only a close pixel at its place, since the other way finds nothing else. A wrong feature one
-/// pixel in size is below what it reports.
+/// Compares a platform frame with an AndroidX golden both ways, so neither may add or lose a
+/// feature; a wrong feature one pixel in size is below what it reports.
 enum ChainPixelComparison {
   /// Skia and Core Graphics antialias edges differently, so a pixel matches a close pixel of the
   /// other image within this radius.
