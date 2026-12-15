@@ -38,6 +38,14 @@ import Testing
   /// AndroidX's list, so it counts Header + DrawRect + 2.
   static let canvasThenBoxes = AndroidXCount(fixture: "rootless-canvas-2-boxes.rc", operations: 4)
 
+  /// A top-level box with the document's own component id 0: first or second of two boxes, or
+  /// after a draw command (Header + DrawRect + box).
+  static let zeroIDLayouts = [
+    AndroidXCount(fixture: "rootless-zero-id-first.rc", operations: 3),
+    AndroidXCount(fixture: "rootless-zero-id-second.rc", operations: 3),
+    AndroidXCount(fixture: "rootless-canvas-zero-id.rc", operations: 3),
+  ]
+
   /// Control: a RootLayout holding a box and an input is Header + RootLayoutComponent.
   static let rooted = AndroidXCount(fixture: "rooted-box-and-input.rc", operations: 2)
 
@@ -64,6 +72,13 @@ import Testing
     let count = try Self.linkedOperationCount(Self.canvasThenBoxes.fixture)
 
     #expect(count == Self.canvasThenBoxes.operations)
+  }
+
+  @Test(arguments: zeroIDLayouts)
+  func aTopLevelLayoutMayUseComponentIDZero(_ expected: AndroidXCount) throws {
+    let count = try Self.linkedOperationCount(expected.fixture)
+
+    #expect(count == expected.operations)
   }
 
   /// AndroidX keeps the three boxes as siblings in its top-level list, so the tree the probes read

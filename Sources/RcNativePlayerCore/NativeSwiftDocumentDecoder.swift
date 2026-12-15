@@ -15,8 +15,9 @@ enum NativeSwiftDocumentDecoder {
   static let maximumFloatListValues = 2_000
   private static let maximumNodes = 20_000
   private static let maximumNestingDepth = 256
-  /// The component id of a root the decoder makes itself (implicit canvas, rootless or empty root).
-  private static let decoderMadeRootID = 0
+  /// The component id of a root the decoder makes itself (implicit canvas, rootless or empty root):
+  /// below every 32-bit wire id, so no component of the document can share it.
+  private static let decoderMadeRootID = Int(Int32.min) - 1
   /// AndroidX's own bound on one loop's passes.
   private static let maximumLoopPasses = 10_000
   /// Why a loop of more than `maximumLoopPasses` passes is refused.

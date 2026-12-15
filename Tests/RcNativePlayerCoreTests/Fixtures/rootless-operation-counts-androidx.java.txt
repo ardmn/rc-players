@@ -9,6 +9,7 @@ import androidx.compose.remote.core.CoreDocument;
 import androidx.compose.remote.core.RcProfiles;
 import androidx.compose.remote.core.RemoteComposeBuffer;
 import androidx.compose.remote.core.WireBuffer;
+import androidx.compose.remote.core.operations.DataListIds;
 import androidx.compose.remote.core.operations.DrawRect;
 import androidx.compose.remote.core.operations.Header;
 import androidx.compose.remote.core.operations.layout.ContainerEnd;
@@ -16,6 +17,9 @@ import androidx.compose.remote.core.operations.layout.LayoutComponentContent;
 import androidx.compose.remote.core.operations.layout.RootLayoutComponent;
 import androidx.compose.remote.core.operations.layout.managers.BoxLayout;
 import androidx.compose.remote.core.operations.layout.managers.TextInputLayout;
+import androidx.compose.remote.core.operations.loom.PatternDefine;
+import androidx.compose.remote.core.operations.loom.PatternForEach;
+import androidx.compose.remote.core.operations.loom.PatternInflation;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -79,6 +83,52 @@ public final class AndroidXRootlessOperationCounts {
     return w;
   }
 
+  /** Two empty top-level boxes with the given component ids. */
+  private static WireBuffer boxesWithIds(int first, int second) {
+    WireBuffer w = header();
+    for (int id : new int[] {first, second}) {
+      BoxLayout.apply(w, id, -1, BoxLayout.START, BoxLayout.TOP);
+      ContainerEnd.apply(w);
+    }
+    return w;
+  }
+
+  /** A draw command (the implicit canvas), then a top-level box with component id 0. */
+  private static WireBuffer canvasThenZeroIdBox() {
+    WireBuffer w = header();
+    DrawRect.apply(w, 0, 0, 10, 10);
+    BoxLayout.apply(w, 0, -1, BoxLayout.START, BoxLayout.TOP);
+    ContainerEnd.apply(w);
+    return w;
+  }
+
+  /** A one-item list and a top-level for-each whose body is two boxes. */
+  private static WireBuffer forEachTwoBoxes() {
+    WireBuffer w = header();
+    DataListIds.apply(w, 42, new int[] {50});
+    PatternForEach.apply(w, 42, 43);
+    open(w, 'b');
+    ContainerEnd.apply(w);
+    open(w, 'b');
+    ContainerEnd.apply(w);
+    ContainerEnd.apply(w);
+    return w;
+  }
+
+  /** A pattern of two boxes, defined, then inflated once at the top level. */
+  private static WireBuffer patternOfTwoBoxes() {
+    WireBuffer w = header();
+    PatternDefine.apply(w, 42, new int[] {});
+    open(w, 'b');
+    ContainerEnd.apply(w);
+    open(w, 'b');
+    ContainerEnd.apply(w);
+    ContainerEnd.apply(w);
+    PatternInflation.apply(w, 42, new int[] {});
+    ContainerEnd.apply(w);
+    return w;
+  }
+
   /** A RootLayout holding a box and an input. */
   private static WireBuffer rooted() {
     WireBuffer w = header();
@@ -116,5 +166,10 @@ public final class AndroidXRootlessOperationCounts {
     write("rootless-2-nested", nested());
     write("rootless-canvas-2-boxes", canvasThenBoxes());
     write("rooted-box-and-input", rooted());
+    write("rootless-zero-id-first", boxesWithIds(0, -5));
+    write("rootless-zero-id-second", boxesWithIds(-4, 0));
+    write("rootless-canvas-zero-id", canvasThenZeroIdBox());
+    write("rootless-foreach-2-boxes", forEachTwoBoxes());
+    write("rootless-pattern-2-boxes", patternOfTwoBoxes());
   }
 }
