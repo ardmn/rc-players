@@ -29,7 +29,6 @@ import androidx.compose.remote.core.VariableSupport;
 import androidx.compose.remote.core.operations.FloatExpression;
 import androidx.compose.remote.core.operations.Theme;
 import androidx.compose.remote.core.operations.layout.Component;
-import androidx.compose.remote.core.operations.matrix.MatrixVectorMath;
 import androidx.compose.remote.core.operations.paint.PaintBundle;
 import androidx.compose.remote.core.operations.paint.PaintChangeAdapter;
 
@@ -57,24 +56,20 @@ public class CanvasGoldenProbe {
     static final int PAINTS = 28, RESIZE_FRAME = 6, FIRST_WIDTH = 100, SECOND_WIDTH = 200;
     static final String JSON_NULL = "null";
     static final int VIEW_HEIGHT = 40, FRAME_MS = 16, START_MS = 1000;
+    static final long NANOS_PER_MILLI = 1_000_000L, NANOS_PER_SECOND = 1_000_000_000L;
+    static final int STAMP_FRAMES_PER_SECOND = 60;
     /** RemoteComposeView.mLastAnimationTime's initial value (:1293). */
     static final float FIRST_LAST_ANIMATION_TIME = 0.1f;
 
     /** HeadlessRemoteContext with AndroidRemoteContext's bodies for floats, listeners and names. */
     static class AndroidLikeContext extends HeadlessRemoteContext {
         final HashMap<String, List<Integer>> varNames = new HashMap<>();
-        /** A MatrixVectorMath listens to a matrix id, whose value MatrixExpression sets to
-         * System.nanoTime() (MatrixExpression.java:212): the document's paints follow wall time. */
-        boolean readsMatrixStamp;
 
         @Override public void loadFloat(int id, float value) { mRemoteComposeState.updateFloat(id, value); }
         @Override public void overrideFloat(int id, float value) { mRemoteComposeState.overrideFloat(id, value); }
         @Override public float getFloat(int id) { return (float) mRemoteComposeState.getFloat(id); }
         @Override public void loadAnimatedFloat(int id, FloatExpression f) { mRemoteComposeState.cacheData(id, f); }
-        @Override public void listensTo(int id, VariableSupport v) {
-            readsMatrixStamp |= v instanceof MatrixVectorMath && ((MatrixVectorMath) v).mMatrixId == id;
-            mRemoteComposeState.listenToVar(id, v);
-        }
+        @Override public void listensTo(int id, VariableSupport v) { mRemoteComposeState.listenToVar(id, v); }
         @Override public int updateOps() { return mRemoteComposeState.getOpsToUpdate(this, currentTime); }
 
         @Override public void loadVariableName(String name, int id, int type) {
@@ -91,8 +86,12 @@ public class CanvasGoldenProbe {
     /** millis() follows the probe's frames, so a click ripple ends as on a device. */
     static class FrameClock implements RemoteClock {
         long now = START_MS;
+        int frame = 1;
         @Override public long millis() { return now; }
-        @Override public long nanoTime() { return now * 1_000_000L; }
+        /** Frames at exactly 60 fps; only matrix-expression-frame-clock.patch's stamp reads it. */
+        @Override public long nanoTime() {
+            return START_MS * NANOS_PER_MILLI + (frame - 1) * NANOS_PER_SECOND / STAMP_FRAMES_PER_SECOND;
+        }
         @Override public String getZoneId() { return SYSTEM.getZoneId(); }
         @Override public TimeSnapshot snapshot(Long millis) { return SYSTEM.snapshot(millis == null ? now : millis); }
     }
@@ -162,23 +161,21 @@ public class CanvasGoldenProbe {
         }
         StringBuilder paints = new StringBuilder();
         String error = null;
-        AndroidLikeContext ctx = new AndroidLikeContext();
         try {
-            play(Files.readAllBytes(file.toPath()), events, paints, ctx);
+            play(Files.readAllBytes(file.toPath()), events, paints);
         } catch (Throwable thrown) {
             error = thrown.toString();
         }
         return "{\"name\":\"" + name + "\",\"error\":"
                 + (error == null ? JSON_NULL : jsonString(error.replace("\"", "'")))
-                + ",\"readsMatrixStamp\":" + ctx.readsMatrixStamp
                 + ",\"paints\":[" + paints + "]}";
     }
 
     /** RemoteComposeView.setDocument, then onDraw once per frame. */
-    static void play(byte[] bytes, HashMap<Integer, List<String>> events, StringBuilder paints,
-            AndroidLikeContext ctx) {
+    static void play(byte[] bytes, HashMap<Integer, List<String>> events, StringBuilder paints) {
         CoreDocument doc = new CoreDocument();
         doc.initFromBuffer(RemoteComposeBuffer.fromInputStream(new ByteArrayInputStream(bytes)));
+        AndroidLikeContext ctx = new AndroidLikeContext();
         FrameClock clock = new FrameClock();
         ctx.setClock(clock);
         doc.initializeContext(ctx, null);
@@ -200,6 +197,7 @@ public class CanvasGoldenProbe {
         for (int frame = 1; frame <= PAINTS; frame++) {
             long now = START_MS + (long) (frame - 1) * FRAME_MS;
             clock.now = now;
+            clock.frame = frame;
             for (String event : events.getOrDefault(frame, List.of())) {
                 if (event.equals("click")) {
                     doc.onClick(ctx, CLICK_X, CLICK_Y);

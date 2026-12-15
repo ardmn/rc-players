@@ -1,0 +1,13 @@
+MatrixExpression stamps its matrix id with System.nanoTime(), so a MatrixVectorMath listener
+recomputes by wall time; the probe's goldens read the probe's 60 fps frame clock instead.
+--- a/src/main/java/androidx/compose/remote/core/operations/matrix/MatrixExpression.java
++++ b/src/main/java/androidx/compose/remote/core/operations/matrix/MatrixExpression.java
+@@ -209,7 +209,7 @@
+         Matrix m = mMatrixOperations.eval(mOutExpression);
+         m.putValues(mValues);
+         context.putObject(mMatrixId, this);
+-        context.loadFloat(mMatrixId, System.nanoTime() * 1E9f);
++        context.loadFloat(mMatrixId, context.getClock().nanoTime() * 1E9f);
+     }
+ 
+     @NonNull

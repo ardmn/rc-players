@@ -30,9 +30,6 @@ import Testing
     /// What remote-core threw, if it refused the document.
     let error: String?
     let paints: [GoldenPaint]
-    /// Whether AndroidX paints the document by wall time: a MatrixVectorMath reads a matrix id that
-    /// MatrixExpression sets to `System.nanoTime()` (MatrixExpression.java:212@eea249910d72).
-    let intermittent: Bool
   }
 
   struct Goldens: Decodable {
@@ -151,102 +148,17 @@ import Testing
       "the document changed since the goldens were recorded: regenerate")
     try #require(golden.error == nil, "AndroidX refused the document: \(golden.error ?? "")")
 
-    try Self.expectPaintsMatch(cell, golden)
-  }
-
-  /// The reason an intermittent golden is not compared.
-  static let intermittentReason: Comment = "AndroidX paints this document by wall time"
-
-  /// Expects `cell` to paint `golden`'s rects in each phase, or that phase's known issue; a golden
-  /// that is intermittent is not compared, and says so as a known issue.
-  static func expectPaintsMatch(_ cell: Matrix.Cell, _ golden: GoldenDocument) throws {
-    guard !golden.intermittent else {
-      withKnownIssue(intermittentReason) { Issue.record(intermittentReason) }
-      return
-    }
     let differences: Differences
     do {
       differences = try Self.differences(cell, golden)
-    } catch where cell.shape == .functionBody {
-      differences = Differences(atRest: "refused: \(error)", midMotion: "refused: \(error)")
+    } catch let refusal where cell.shape == .functionBody {
+      differences = Differences(atRest: "refused: \(refusal)", midMotion: "refused: \(refusal)")
     }
 
-    expectNoDifference(differences.atRest, knownIssue: CanvasAndroidXKnownIssues.atRest(cell))
-    expectNoDifference(
+    Self.expectNoDifference(
+      differences.atRest, knownIssue: CanvasAndroidXKnownIssues.atRest(cell))
+    Self.expectNoDifference(
       differences.midMotion, knownIssue: CanvasAndroidXKnownIssues.midMotion(cell))
-  }
-
-  /// A matching cell's golden with every right edge moved by `offset`, marked intermittent or not.
-  static func shiftedGolden(
-    of cell: Matrix.Cell, byRightEdge offset: Float, intermittent: Bool
-  ) throws -> GoldenDocument {
-    let rightEdgeIndex = 2
-    let golden = try #require(try goldens.get()[cell.name])
-    let paints = golden.paints.map { paint in
-      GoldenPaint(
-        frame: paint.frame, timeMs: paint.timeMs, layoutWidth: paint.layoutWidth,
-        shownWidth: paint.shownWidth,
-        rects: paint.rects.map { rect in
-          rect.enumerated().map { index, value in
-            index == rightEdgeIndex ? value.map { $0 + offset } : value
-          }
-        })
-    }
-    return GoldenDocument(
-      name: golden.name, document: golden.document, error: golden.error, paints: paints,
-      intermittent: intermittent)
-  }
-
-  /// A cell that matches AndroidX on every frame.
-  static let matchingCell = Matrix.Cell(
-    writer: .plainStep, other: .none, reader: .drawAfter, shape: .drawingAtRoot)
-  static let wrongRightEdgeOffset: Float = 1
-
-  @Test func anIntermittentGoldenIsNotCompared() throws {
-    let wrongGolden = try Self.shiftedGolden(
-      of: Self.matchingCell, byRightEdge: Self.wrongRightEdgeOffset, intermittent: true)
-
-    try Self.expectPaintsMatch(Self.matchingCell, wrongGolden)
-  }
-
-  @Test func aSteadyGoldenIsCompared() throws {
-    let wrongGolden = try Self.shiftedGolden(
-      of: Self.matchingCell, byRightEdge: Self.wrongRightEdgeOffset, intermittent: false)
-
-    withKnownIssue("the shifted golden must not match") {
-      try Self.expectPaintsMatch(Self.matchingCell, wrongGolden)
-    }
-  }
-
-  /// Rootless cells whose MatrixVectorMath reads a matrix stamp; six AndroidX runs painted each of
-  /// them 2 to 6 ways, while two runs often agreed.
-  static let rootlessStampCells = [
-    Matrix.Cell(writer: .cycle, other: .none, reader: .matrixProductBefore, shape: .drawingAtRoot),
-    Matrix.Cell(writer: .selfCounter, other: .none, reader: .matrixProductAfter, shape: .drawingAtRoot),
-    Matrix.Cell(
-      writer: .selfCounter, other: .none, reader: .matrixProductBefore, shape: .drawingAtRoot),
-    Matrix.Cell(writer: .plainStep, other: .none, reader: .matrixProductBefore, shape: .drawingAtRoot),
-  ]
-
-  @Test(arguments: rootlessStampCells)
-  func aCellThatReadsAMatrixStampIsIntermittent(_ cell: Matrix.Cell) throws {
-    let golden = try #require(try Self.goldens.get()[cell.name])
-
-    #expect(golden.intermittent)
-  }
-
-  /// An intermittent cell is never compared, so a cause listed for it would be dead.
-  @Test func anIntermittentCellHasNoKnownIssue() throws {
-    let goldens = try Self.goldens.get()
-    let intermittentCells = Matrix.cells.filter { cell in
-      cell.shape != .functionBody && goldens[cell.name]?.intermittent == true
-    }
-
-    #expect(!intermittentCells.isEmpty)
-    for cell in intermittentCells {
-      #expect(CanvasAndroidXKnownIssues.atRest(cell) == nil, "\(cell.name)")
-      #expect(CanvasAndroidXKnownIssues.midMotion(cell) == nil, "\(cell.name)")
-    }
   }
 
   @Test func everyKnownIssueRowCodesEachReaderOfAMatrixRow() {
