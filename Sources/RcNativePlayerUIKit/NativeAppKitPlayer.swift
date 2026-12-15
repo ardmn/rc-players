@@ -2666,13 +2666,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     installGestureRecognizers()
   }
 
-  /// Whether `next` is this view's component, so it is applied in place rather than by building
-  /// a new view: true for every frame of a session.
-  ///
-  /// Only identity is compared: the component ID, kind and class, the custom config, the gestures
-  /// (so the installed recognizers stay right), and what is fixed per component (its text label
-  /// and whether it has semantics). What it shows this frame (canvas, images) is rebuilt inside
-  /// this view by `update(node:…)`; children are reconciled one by one there too.
+  /// Whether `next` is this view's component (true for every frame of a session), so `update`
+  /// applies it here and rebuilds only what it shows this frame (canvas, images) inside this view.
   func canUpdate(with next: NativeMacNode) -> Bool {
     node.componentID == next.componentID
       && node.kind == next.kind
@@ -2752,7 +2747,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         Self.viewShape(of: $0.draw) == Self.viewShape(of: $1.draw)
       }
     guard fits else {
-      imageViews.forEach { $0.removeFromSuperview() }
+      for view in imageViews { view.removeFromSuperview() }
       imageViews = items.map { Self.makeImageView($0.image, draw: $0.draw, alpha: $0.alpha) }
       for view in imageViews { addHelper(view, below: componentChildren.first) }
       return

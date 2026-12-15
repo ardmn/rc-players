@@ -263,7 +263,7 @@
       let view = try NativeAppKitWindowController.makeView(
         data: data,
         onEvent: { [events] event in
-          if case .action(let id) = event { events.actionIDs.append(id) }
+          if case .action(let actionID) = event { events.actionIDs.append(actionID) }
         })
       let documentView = try #require(view as? NativeMacDocumentView)
       documentView.frame.size = CGSize(width: documentSide, height: documentSide)
