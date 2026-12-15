@@ -76,7 +76,7 @@ enum ChainCell: Sendable, Equatable {
   static let tallRowColors: [ModifierChainDocument.Color] = [.green, .blue]
   /// The first row's id; the rows take the ids after it, above every other id a document writes.
   static let firstTallRowID = 2_000
-  /// The largest texture side Core Animation and Metal draw (16,384).
+  /// The largest texture side Metal draws (Apple GPU family 3+, https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf).
   static let textureLimit = 16_384
   /// Rows the golden keeps above and below the texture limit: enough to show both sides of it.
   static let tallGoldenRowsAboveLimit = 128

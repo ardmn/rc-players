@@ -96,6 +96,9 @@ indirect enum ChainNode {
   static let shownString = "Hi"
   static let textColor = ModifierChainDocument.Color.blue
 
+  var isImage: Bool { if case .image = self { true } else { false } }
+  var isText: Bool { if case .text = self { true } else { false } }
+
   /// Whether this node or one below it matches `isMatch`.
   func contains(where isMatch: (ChainNode) -> Bool) -> Bool {
     switch self {
@@ -113,7 +116,7 @@ struct ChainDocument {
   let root: ChainNode
   let wireBytes: Data
   /// Every id the document declares: components, their wrappers, data and component values.
-  let writtenIDs: [Int]
+  let declaredIDs: [Int]
 
   /// The id of the root box under `RootLayoutComponent`.
   static let rootBoxID = 2
@@ -129,13 +132,13 @@ struct ChainDocument {
       children: children)
     let wire = NativeTestWire()
     wire.header(width: width, height: height)
-    if root.contains(where: { if case .image = $0 { true } else { false } }) {
+    if root.contains(where: \.isImage) {
       wire.inlinePNG(
         id: ChainNode.imageBitmapID, ChainNode.imagePNG, width: ChainNode.imageSide,
         height: ChainNode.imageSide)
     }
-    if root.contains(where: { if case .text = $0 { true } else { false } }) {
-      wire.u8(NativeSwiftWireOpcode.dataText).id(ChainNode.textID).utf8(ChainNode.shownString)
+    if root.contains(where: \.isText) {
+      wire.u8(NativeSwiftWireOpcode.dataText).declare(ChainNode.textID).utf8(ChainNode.shownString)
     }
     wire.beginRoot()
     var nextValueID = Self.firstComponentValueID
@@ -146,7 +149,7 @@ struct ChainDocument {
     self.height = height
     self.root = root
     self.wireBytes = wire.data
-    self.writtenIDs = wire.declaredIDs
+    self.declaredIDs = wire.declaredIDs
   }
 
   /// Writes `node` and its children; `nextValueID` is the next free `ComponentValue` id.
@@ -168,11 +171,11 @@ struct ChainDocument {
         }
       }
     case .column(let componentID, let modifiers, let children):
-      wire.u8(Op.layoutColumn).id(componentID).int(NativeTestWire.noAnimationID)
+      wire.u8(Op.layoutColumn).declare(componentID).int(NativeTestWire.noAnimationID)
         .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
         .float(ChainNode.columnSpacing)
       for modifier in modifiers { wire.modifier(modifier) }
-      wire.u8(Op.layoutContent).id(componentID + NativeTestWire.contentIDOffset)
+      wire.u8(Op.layoutContent).declare(componentID + NativeTestWire.contentIDOffset)
       for child in children {
         write(
           child, to: wire, horizontal: horizontal, vertical: vertical, nextValueID: &nextValueID)
@@ -180,21 +183,21 @@ struct ChainDocument {
       wire.end(ModifierChainDocument.wrappedComponentContainers)
     case .canvas(
       let componentID, let modifiers, let wrapsDrawing, let sizedRectColor, let markColor):
-      wire.u8(Op.layoutCanvas).id(componentID).int(NativeTestWire.noAnimationID)
+      wire.u8(Op.layoutCanvas).declare(componentID).int(NativeTestWire.noAnimationID)
       for modifier in modifiers { wire.modifier(modifier) }
       let contentID = componentID + NativeTestWire.contentIDOffset
-      wire.u8(Op.layoutContent).id(contentID)
+      wire.u8(Op.layoutContent).declare(contentID)
       if wrapsDrawing {
         let drawingID = contentID + ModifierChainDocument.canvasDrawingIDOffset
-        wire.u8(Op.layoutCanvasContent).id(drawingID)
+        wire.u8(Op.layoutCanvasContent).declare(drawingID)
       }
       if let sizedRectColor {
         let (widthID, heightID) = (nextValueID, nextValueID + 1)
         nextValueID += 2
         wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(componentID)
-          .id(widthID)
+          .declare(widthID)
         wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.height).int(componentID)
-          .id(heightID)
+          .declare(heightID)
         paintColor(sizedRectColor, wire)
         wire.u8(Op.drawRect).float(0).float(0)
           .int(NativeTestWire.reference(widthID)).int(NativeTestWire.reference(heightID))
@@ -204,7 +207,7 @@ struct ChainDocument {
       // The drawing wrapper is one more container inside the content wrapper.
       wire.end(ModifierChainDocument.wrappedComponentContainers + (wrapsDrawing ? 1 : 0))
     case .image(let componentID, let modifiers):
-      wire.u8(Op.layoutImage).id(componentID).int(NativeTestWire.noAnimationID)
+      wire.u8(Op.layoutImage).declare(componentID).int(NativeTestWire.noAnimationID)
         .int(ChainNode.imageBitmapID).int(NativeSwiftImageScaleType.fillBounds)
         .float(ChainNode.imageAlpha)
       for modifier in modifiers { wire.modifier(modifier) }
@@ -251,6 +254,8 @@ struct ChainGenerator {
   static let leafSides = 6...40
   static let canvasSides = 12...60
   static let paddings = 0...12
+  /// A padding's left, top, right and bottom.
+  static let paddingEdges = 4
   /// How many paddings and backgrounds a chain has.
   static let paddingCounts = 0...2
   static let backgroundCounts = 0...2
@@ -359,7 +364,7 @@ struct ChainGenerator {
   /// Per edge: mostly 0–12, one edge in five −8–0 when negatives are allowed.
   private mutating func padding(allowsNegative: Bool) -> Modifier {
     var edges: [Float] = []
-    for _ in 0..<4 {
+    for _ in 0..<Self.paddingEdges {
       let negative = allowsNegative && random.chance(Self.negativePaddingChance)
       edges.append(random.float(in: negative ? Self.negativePaddings : Self.paddings))
     }

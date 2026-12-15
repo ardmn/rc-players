@@ -454,7 +454,7 @@ public final class NativeTestWire {
   }
 
   public private(set) var data = Data()
-  /// The ids written through `id(_:)`, in order: the components, wrappers and data items those
+  /// The ids written through `declare(_:)`, in order: the components, wrappers and data items those
   /// writers declare.
   public private(set) var declaredIDs: [Int] = []
 
@@ -492,11 +492,11 @@ public final class NativeTestWire {
     return self
   }
 
-  /// Writes the operand that declares the id `value` and records it in `declaredIDs`.
+  /// Writes the operand that declares `id` and records it in `declaredIDs`.
   @discardableResult
-  public func id(_ value: Int) -> Self {
-    declaredIDs.append(value)
-    return int(value)
+  public func declare(_ id: Int) -> Self {
+    declaredIDs.append(id)
+    return int(id)
   }
 
   /// A float word that reads variable `id`: a NaN whose payload is the id, as
@@ -528,7 +528,7 @@ public final class NativeTestWire {
   /// 400, left aligned, one line; `animationID` defaults to the existing documents' 0 (AndroidX
   /// writes -1). Its modifiers and container end follow.
   public func textLayout(id: Int, reading textID: Int, color: Int, animationID: Int = 0) {
-    u8(NativeSwiftWireOpcode.layoutText).id(id).int(animationID).int(textID).int(color)
+    u8(NativeSwiftWireOpcode.layoutText).declare(id).int(animationID).int(textID).int(color)
     float(Self.textSize).int(NativeSwiftFontStyle.normal)
       .float(NativeSwiftTextSnapshot.normalWeight).int(Self.defaultFamilyID)
       .int(NativeSwiftTextAlignment.left.rawValue).int(NativeSwiftTextOverflow.clip)
@@ -547,12 +547,12 @@ public final class NativeTestWire {
   /// visibility read from the integer `visibility` when given.
   public func box(id: Int, size: Float, visibility: Int? = nil, content: Int? = nil) {
     typealias Op = NativeSwiftWireOpcode
-    u8(Op.layoutBox).id(id).int(-1).int(1).int(1)
+    u8(Op.layoutBox).declare(id).int(-1).int(1).int(1)
     for opcode in [Op.modifierWidth, Op.modifierHeight] {
       u8(opcode).int(NativeSwiftDimensionType.exact).float(size)
     }
     if let visibility { u8(Op.modifierVisibility).int(visibility) }
-    u8(Op.layoutContent).id(content ?? id + Self.contentIDOffset)
+    u8(Op.layoutContent).declare(content ?? id + Self.contentIDOffset)
     u8(Op.containerEnd)
     u8(Op.containerEnd)
   }

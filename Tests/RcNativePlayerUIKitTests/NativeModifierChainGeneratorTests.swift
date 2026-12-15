@@ -77,34 +77,35 @@ import Testing
   /// Each write path declares the ids it writes: the root, boxes with and without children,
   /// a column, a canvas with its drawing wrapper and component values, an image's bitmap and a
   /// text's string.
-  @Test(arguments: [
-    ChainCell.nestedClip(inner: .none), .tallInsetClip,
-    .paddedCanvas(paddingFirst: true, wrapsDrawing: true), .paddedImage(.bitmapSize),
-    .decoratedText(paddingFirst: true),
-  ])
-  func aDocumentRecordsEveryIDItDeclares(_ cell: ChainCell) {
+  @Test(arguments: idCases)
+  func aDocumentRecordsEveryIDItDeclares(_ cell: ChainCell, expected: [Int]) {
+    #expect(cell.document.declaredIDs == expected)
+  }
+
+  /// Cells of every write path and the ids each declares, in wire order.
+  static let idCases: [(ChainCell, [Int])] = {
     let rootBoxWrapper = ChainDocument.rootBoxID + NativeTestWire.contentIDOffset
     let root = [NativeTestWire.rootComponentID, ChainDocument.rootBoxID, rootBoxWrapper]
     let first = ChainGenerator.firstID
     let firstWrapper = first + NativeTestWire.contentIDOffset
-    let expected: [Int] =
-      switch cell {
-      case .nestedClip: root + [first, firstWrapper, first + ChainGenerator.idStep]
-      case .tallInsetClip:
+    return [
+      (.nestedClip(inner: .none), root + [first, firstWrapper, first + ChainGenerator.idStep]),
+      (
+        .tallInsetClip,
         root + [first, firstWrapper]
           + (0..<ChainCell.tallRowCount).map { ChainCell.firstTallRowID + $0 }
-      case .paddedCanvas:
+      ),
+      (
+        .paddedCanvas(paddingFirst: true, wrapsDrawing: true),
         root + [
           first, firstWrapper, firstWrapper + ModifierChainDocument.canvasDrawingIDOffset,
           ChainDocument.firstComponentValueID, ChainDocument.firstComponentValueID + 1,
         ]
-      case .paddedImage: [ChainNode.imageBitmapID] + root + [first]
-      case .decoratedText: [ChainNode.textID] + root + [first]
-      default: []
-      }
-
-    #expect(cell.document.writtenIDs == expected)
-  }
+      ),
+      (.paddedImage(.bitmapSize), [ChainNode.imageBitmapID] + root + [first]),
+      (.decoratedText(paddingFirst: true), [ChainNode.textID] + root + [first]),
+    ]
+  }()
 
   /// What a generated document can hold: each modifier kind and border shape, and each canvas
   /// variant the generator draws.
@@ -167,8 +168,8 @@ import Testing
   /// native players resolve every id to the one item the generator meant.
   @Test func noDocumentWritesAnIdTwice() {
     let cellsWithARepeatedID = ChainCell.all.filter { cell in
-      let writtenIDs = cell.document.writtenIDs
-      return Set(writtenIDs).count != writtenIDs.count
+      let declaredIDs = cell.document.declaredIDs
+      return Set(declaredIDs).count != declaredIDs.count
     }
 
     #expect(cellsWithARepeatedID.map(\.name) == [])

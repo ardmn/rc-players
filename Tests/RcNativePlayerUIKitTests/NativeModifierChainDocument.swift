@@ -61,9 +61,9 @@ extension NativeTestWire {
     _ boxID: Int, _ modifiers: [ModifierChainDocument.Modifier], wrapsContent: Bool,
     horizontal: Int, vertical: Int, content: () -> Void
   ) {
-    u8(Op.layoutBox).id(boxID).int(Self.noAnimationID).int(horizontal).int(vertical)
+    u8(Op.layoutBox).declare(boxID).int(Self.noAnimationID).int(horizontal).int(vertical)
     for modifier in modifiers { self.modifier(modifier) }
-    if wrapsContent { u8(Op.layoutContent).id(boxID + Self.contentIDOffset) }
+    if wrapsContent { u8(Op.layoutContent).declare(boxID + Self.contentIDOffset) }
     content()
     end(wrapsContent ? ModifierChainDocument.wrappedComponentContainers : 1)
   }
