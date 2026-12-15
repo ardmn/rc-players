@@ -297,6 +297,16 @@ package final class RemoteWriter {
       let second = try stringID(RemoteString(node: rhs))
       id = newDataID()
       declare(.textMerge(TextMerge(textId: id, srcId1: first, srcId2: second)))
+    case .lookup(let index, let texts):
+      let textIDs = try texts.map { (text) throws(RemoteEncodingError) in
+        try stringID(RemoteString(node: text))
+      }
+      let listID = newDataID()
+      declare(.idListData(IdListData(id: listID, ids: textIDs)))
+      id = newDataID()
+      // The float-index lookup listens to both the selector and the list entries in AndroidX.
+      let indexWord = try floatWord(RemoteFloat(RemoteInt(node: index)))
+      declare(.textLookup(TextLookup(textId: id, dataSetId: listID, index: indexWord)))
     }
     stringIDs[value.node] = id
     return id

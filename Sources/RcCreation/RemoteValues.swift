@@ -259,6 +259,9 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     case variable(name: String, defaultValue: String)
     case number(RemoteFloat.Node, integerDigits: Int, decimals: Int, zeroPadded: Bool)
     case concatenation(Node, Node)
+    /// The text at the index's value, counting from 0: ``RemoteBool/select(ifTrue:ifFalse:)`` is
+    /// `[ifFalse, ifTrue]` indexed by the condition.
+    case lookup(RemoteInt.Node, in: [Node])
   }
 
   let node: Node
