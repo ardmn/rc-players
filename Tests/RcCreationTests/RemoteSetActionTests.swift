@@ -36,7 +36,7 @@ import Testing
     #expect(components(shownStack).first?.visibility == NativeSwiftVisibility.visible)
   }
 
-  /// A tap writes a Swift `String` the author holds to a text variable, as main's API did.
+  /// A tap writes a Swift `String` the author holds to a text variable.
   @Test func setWritesATypedStringToATextVariable() throws {
     let status = RemoteVariable("status", default: "Idle")
     let running: String = "Running"
@@ -178,7 +178,8 @@ import Testing
         .set(Tapped.count, to: Tapped.writtenCount),
       ],
       expectedText: "Count \(Tapped.count.defaultValue)"),
-    // A number expression is evaluated when its action runs, so it reads the earlier write.
+    // A flat number expression runs with its action (CoreDocument.java:683-711), so it reads the
+    // earlier write; a nested one reads its last frame, a known limitation.
     TapCase(
       "an integer expression that reads an earlier write",
       actions: [
