@@ -60,7 +60,6 @@ enum RemoteTypeLayout {
 
   /// The type of the field `record` describes in its owner's generic context, as Compute resolves
   /// it (Metadata.cpp:380-383); `nil` when the runtime cannot.
-  @inline(never)  // Swift 6.4's LLVM verifier rejects this lookup inlined beside the compiler's.
   private static func fieldType(
     record: UnsafeRawPointer, metadata: UnsafeRawPointer, descriptor: UnsafeRawPointer
   ) -> Any.Type? {
