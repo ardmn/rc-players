@@ -620,10 +620,8 @@ enum NativeSwiftHeaderKey {
   static let densityBehavior = 27
 }
 
-/// `BackgroundModifierOperation`'s `shapeType`: every value AndroidX `ShapeType` defines
-/// (https://cs.android.com/androidx/platform/frameworks/support/+/eea249910d72:compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/modifiers/ShapeType.java;l=26).
-/// A background decodes only as the rectangle and reports the others as unsupported; a border's
-/// shape is read and not used yet.
+/// Every AndroidX `ShapeType` (https://cs.android.com/androidx/platform/frameworks/support/+/eea249910d72:compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/modifiers/ShapeType.java;l=26).
+/// Backgrounds decode only the rectangle; a border's shape is read and not used yet.
 enum NativeSwiftBackgroundShape {
   static let rectangle = 0
   static let circle = 1
