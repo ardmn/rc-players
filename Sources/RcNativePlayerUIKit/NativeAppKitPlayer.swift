@@ -497,6 +497,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       snapshot: snapshot, downloadedFonts: downloadedFonts)
     let player = try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: timeSeconds, wallClock: wallClock, session: session,
+      clock: RemoteComposeNativeSystemClock(),
       compatibility: .compatible, executionLimits: executionLimits, report: report,
       fonts: fonts,
       onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
@@ -570,7 +571,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       snapshot, compatibility: compatibility, executionLimits: executionLimits)
     let fonts = try NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:])
     return try NativeMacDocumentView(
-      snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, clock: clock, session: session,
+      snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session, clock: clock,
       compatibility: compatibility, executionLimits: executionLimits, report: report,
       fonts: fonts, inputs: inputs, soundPlayer: soundPlayer, hapticHandler: hapticHandler,
       onEvent: { event in
@@ -619,6 +620,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     var hostActionSummaries: [String] = []
     let player = try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: start, wallClock: wallClock, session: session,
+      clock: RemoteComposeNativeSystemClock(),
       compatibility: .compatible, executionLimits: executionLimits, report: report,
       fonts: fonts,
       conformanceFontName: conformanceFontName,
@@ -1211,6 +1213,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       let fonts = try NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:])
       let player = try NativeMacDocumentView(
         snapshot: snapshot, resolvedAt: 0, wallClock: .capture, session: session,
+        clock: RemoteComposeNativeSystemClock(),
         compatibility: .compatible, executionLimits: executionLimits, report: report,
         fonts: fonts, onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
       let bounds = NSRect(x: 0, y: 0, width: snapshot.width, height: snapshot.height)
@@ -1249,6 +1252,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: .capture)
     let steadyPlayer = try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: 0, wallClock: .capture, session: session,
+      clock: RemoteComposeNativeSystemClock(),
       compatibility: .compatible, executionLimits: executionLimits,
       report: try NativeMacPolicy.evaluate(
         snapshot, compatibility: .compatible, executionLimits: executionLimits),
@@ -1295,6 +1299,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
           snapshot: cardSnapshot, downloadedFonts: [:])
         let cardView = try NativeMacDocumentView(
           snapshot: cardSnapshot, resolvedAt: 0, wallClock: .capture, session: cardSession,
+          clock: RemoteComposeNativeSystemClock(),
           compatibility: .compatible, executionLimits: executionLimits,
           report: cardReport, fonts: cardFonts,
           onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
@@ -1411,6 +1416,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     title: String,
     compatibility: NativeMacCompatibility,
     executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    clock: any RemoteComposeNativePlayerClock = RemoteComposeNativeSystemClock(),
     width: CGFloat? = nil,
     height: CGFloat? = nil,
     opaque: Bool = true,
@@ -1426,7 +1432,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   ) async throws {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     let session = try NativeSwiftDocumentSession.open(data: data)
-    let wallClock = RemoteComposeNativeSystemClock().wallClock()
+    let wallClock = clock.wallClock()
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     let report = try NativeMacPolicy.evaluate(
       snapshot, compatibility: compatibility, executionLimits: executionLimits)
@@ -1463,7 +1469,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     }
     try Task.checkCancellation()
     let player = try NativeMacDocumentView(
-      snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session,
+      snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session, clock: clock,
       compatibility: compatibility, executionLimits: executionLimits, report: report,
       fonts: fonts,
       resolvedImages: resolvedImages, inputs: inputs, soundPlayer: soundPlayer,
@@ -1647,7 +1653,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   }
 
   private let session: NativeSwiftDocumentSession
-  /// The host's time source for document time, wall-clock variables and cross-fades.
+  /// The host's time source for document time, wall-clock variables, wakes and cross-fades.
   private let clock: any RemoteComposeNativePlayerClock
   private let compatibility: NativeMacCompatibility
   private let executionLimits: RemoteComposeNativeExecutionLimits
@@ -1783,8 +1789,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     snapshot: NativeSwiftDocumentSnapshot,
     resolvedAt timeSeconds: TimeInterval,
     wallClock: NativeSwiftWallClock?,
-    clock: any RemoteComposeNativePlayerClock = RemoteComposeNativeSystemClock(),
     session: NativeSwiftDocumentSession,
+    clock: any RemoteComposeNativePlayerClock,
     compatibility: NativeMacCompatibility,
     executionLimits: RemoteComposeNativeExecutionLimits,
     report: NativeMacPolicyReport,
