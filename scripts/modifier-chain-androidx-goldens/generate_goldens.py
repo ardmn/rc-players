@@ -115,19 +115,21 @@ def stage_goldens(documents, frames, fingerprint, staging):
     """Copies the played frames and the manifest into `staging`; returns the refused names and
     their outcomes."""
     outcome_lines = (frames / OUTCOMES).read_text(encoding=TEXT_ENCODING).splitlines()
-    outcomes = dict(line.split(" ", 1) for line in outcome_lines if line.strip())
+    outcomes = {name: outcome for name, _, outcome in
+                (line.partition(" ") for line in outcome_lines) if name}
     entries = {}
     refused = {}
     for document in documents:
         name = document.stem
-        outcome = outcomes.get(name, "error not played")
+        outcome = outcomes.get(name) or "error not played"
         if outcome != PLAYED_OUTCOME:
             refused[name] = outcome
             continue
         row_offset, row_count = (int(rows_field) for rows_field in
                                  document.with_suffix(ROWS_SUFFIX).read_text(encoding=TEXT_ENCODING).split())
         golden = f"{name}{PNG_SUFFIX}"
-        png = (frames / golden).read_bytes()
+        captured = frames / golden
+        png = captured.read_bytes() if captured.is_file() else b""
         problem = png_problem(png, row_count)
         if problem:
             refused[name] = f"error {problem}"
