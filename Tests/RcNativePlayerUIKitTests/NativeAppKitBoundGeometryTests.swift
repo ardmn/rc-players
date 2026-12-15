@@ -174,9 +174,13 @@
       #expect(widths.last == geometry.nextWidth(measuring: Self.shrunkPlayerWidth))
     }
 
+    /// How much a live resize widens the player per step; any width past `refusedPlayerWidth`
+    /// refuses.
+    private static let liveResizeStep: CGFloat = 10
     /// The steps of a live resize: each refuses the pass except the `shrunkPlayerWidth` one.
     private static let liveResizeWidths: [CGFloat] = [
-      refusedPlayerWidth, refusedPlayerWidth + 10, shrunkPlayerWidth, refusedPlayerWidth + 20,
+      refusedPlayerWidth, refusedPlayerWidth + liveResizeStep, shrunkPlayerWidth,
+      refusedPlayerWidth + 2 * liveResizeStep,
     ]
 
     /// A live resize tries the pass again at every size, but the document reports a refused pass
