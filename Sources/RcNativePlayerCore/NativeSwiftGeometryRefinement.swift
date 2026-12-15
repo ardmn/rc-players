@@ -42,12 +42,13 @@ public struct NativeSwiftGeometryRefinement: Sendable {
     frameWorkSpent = 0
   }
 
-  /// Starts a layout that `measured` the bound components: the owed pass is taken by it. Returns
-  /// whether the installed frame needs a pass with those measurements.
+  /// Starts a layout that `measured` the bound components. Returns whether the installed frame
+  /// needs a pass with those measurements; that pass stays owed until the host installs or refuses
+  /// it.
   public mutating func beginLayout(measured: Measurements) -> Bool {
-    passIsOwed = false
     let settled = frameUsesApplied && measured == applied
-    return !settled && !passWasRefused
+    passIsOwed = !settled && !passWasRefused
+    return passIsOwed
   }
 
   /// The host installed the pass resolved with `measured`, which cost `work`; the next one is owed.
@@ -59,5 +60,8 @@ public struct NativeSwiftGeometryRefinement: Sendable {
   }
 
   /// The host refused a pass; the installed frame stays.
-  public mutating func passRefused() { passWasRefused = true }
+  public mutating func passRefused() {
+    passWasRefused = true
+    passIsOwed = false
+  }
 }

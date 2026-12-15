@@ -42,6 +42,7 @@
     private static let scrollFloatIDs = [50, 51, 52]
     private static let scrollNotchMaximumID = scrollFloatIDs[2]
     private static let wallClockTextID = 60
+    private static let continuousClockTextID = 61
     private static let wakeSecondsID = 70
 
     enum Geometry: Equatable {
@@ -108,14 +109,16 @@
     }
 
     /// The document for `geometry`; one that `readsTheWallClock` also formats the wall clock's
-    /// seconds, so it asks its host for a wake once a second.
+    /// seconds, so it asks its host for a wake once a second, and one that `animates` formats the
+    /// continuous clock, so it asks for a new frame on every display refresh.
     static func data(
-      _ geometry: Geometry, readsTheWallClock: Bool = false, wake: Wake? = nil
+      _ geometry: Geometry, readsTheWallClock: Bool = false, animates: Bool = false,
+      wake: Wake? = nil
     ) -> Data {
       let measuredID = geometry == .twiceThePlayerWidth ? NativeTestWire.rootComponentID : boxID
       return document(
         measuring: measuredID, widthWords: expression(geometry),
-        readsTheWallClock: readsTheWallClock, wake: wake)
+        readsTheWallClock: readsTheWallClock, animates: animates, wake: wake)
     }
 
     /// Widths the box takes pass after pass before it settles on the last, repeating some on the
@@ -154,10 +157,11 @@
 
     /// The box document whose width is `widthWords` and whose measured float reads the width of
     /// `measuredID`, with the floats `beforeWidth` and `afterWidth` write around the width's; one
-    /// that `readsTheWallClock` also formats the wall clock's seconds, and `wake` its `WAKE_IN`.
+    /// that `readsTheWallClock` also formats the wall clock's seconds, one that `animates` the
+    /// continuous clock's, and `wake` its `WAKE_IN`.
     private static func document(
       measuring measuredID: Int, widthWords: [Int],
-      readsTheWallClock: Bool = false, wake: Wake? = nil,
+      readsTheWallClock: Bool = false, animates: Bool = false, wake: Wake? = nil,
       beforeWidth: (NativeTestWire) -> Void = { _ in },
       afterWidth: (NativeTestWire) -> Void = { _ in }
     ) -> Data {
@@ -167,6 +171,10 @@
       if readsTheWallClock {
         wire.u8(Op.textFromFloat).int(wallClockTextID)
           .int(NativeTestWire.reference(NativeSwiftSystemVariables.timeInSeconds)).int(0).int(0)
+      }
+      if animates {
+        wire.u8(Op.textFromFloat).int(continuousClockTextID)
+          .int(NativeTestWire.reference(NativeSwiftSystemVariables.continuousSeconds)).int(0).int(0)
       }
       for floatID in scrollFloatIDs { wire.u8(Op.dataFloat).int(floatID).float(0) }
       wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(measuredID)

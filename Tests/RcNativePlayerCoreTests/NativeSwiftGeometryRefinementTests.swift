@@ -36,6 +36,29 @@ import Testing
     #expect(!refinement.passIsOwed)
   }
 
+  /// A layout that finds a pass needed and does not take it leaves the pass owed, so a display
+  /// refresh takes it.
+  @Test func aNeededPassALayoutDoesNotTakeStaysOwed() {
+    var refinement = NativeSwiftGeometryRefinement()
+    refinement.passInstalled(measured: box(width: 100), work: passWork)
+
+    let needsAnother = refinement.beginLayout(measured: box(width: 120))
+
+    #expect(needsAnother)
+    #expect(refinement.passIsOwed)
+  }
+
+  /// A refused pass is not owed: the installed frame stays until a new frame or host size.
+  @Test func aRefusedPassIsNotOwed() {
+    var refinement = NativeSwiftGeometryRefinement()
+    refinement.passInstalled(measured: box(width: 100), work: passWork)
+    _ = refinement.beginLayout(measured: box(width: 120))
+
+    refinement.passRefused()
+
+    #expect(!refinement.passIsOwed)
+  }
+
   /// A new frame (a tick or an input) resolved with the applied measurements, whose layout measures
   /// them again, is already final.
   @Test func aNewFrameResolvedWithWhatItsLayoutMeasuresNeedsNoPass() {

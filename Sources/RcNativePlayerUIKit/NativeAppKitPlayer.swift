@@ -2170,31 +2170,47 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     }
   }
 
-  /// Runs refinement passes back to back until the geometry settles, a pass is refused, or the
-  /// display frame is due; an owed pass is left to the next display refresh.
-  private func refineUntilFrameDeadline() {
-    let deadline = frameDriver.displayFrames.frameDeadline
-    guard refineBoundGeometry() else { return }
+  /// Passes a live layout runs back to back, the player's own pacing: AndroidX has no deadline
+  /// loop and evaluates a paint's layout computations at most twice (CoreDocument.java:2421-2432
+  /// @eea249910d72). A capture's passes are bounded by its frame work instead.
+  private static let maximumLivePassesPerLayout = 2
 
-    while frameDriver.displayFrames.now() < deadline {
-      component.frame = bounds
-      component.layoutSubtreeIfNeeded()
-      guard refineBoundGeometry() else { break }
+  /// Runs refinement passes back to back until the geometry settles, a pass is refused, a live
+  /// layout ran `maximumLivePassesPerLayout`, or the display frame is due; a pass still needed is
+  /// left owed to the next display refresh.
+  private func refineUntilFrameDeadline() {
+    let displayFrames = frameDriver.displayFrames
+    let deadline = displayFrames.frameDeadline
+    let maximumPasses =
+      displayFrames.refinementSharesFrameWork ? Int.max : Self.maximumLivePassesPerLayout
+    var passes = 0
+    while let measured = measurementsNeedingAPass() {
+      guard passes < maximumPasses, passes == 0 || displayFrames.now() < deadline else { break }
+      guard installPass(measured: measured) else { break }
+
+      passes += 1
     }
     // Starts the refreshes for an owed pass, or stops them once the geometry settled.
     frameDriver.update()
   }
 
-  /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
-  /// extents, after AppKit has assigned real frames: the UIKit host's two-pass layout, without a
-  /// second session. A pass the policy refuses is not installed: the last good frame stays.
-  /// Returns whether a pass was installed.
-  @discardableResult private func refineBoundGeometry() -> Bool {
-    guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return false }
+  /// Lays the document out and measures the bound components: the measurements when the installed
+  /// frame needs a pass with them, else nil.
+  private func measurementsNeedingAPass() -> [Int: NativeSwiftMeasuredSize]? {
+    guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return nil }
+
+    component.frame = bounds
+    component.layoutSubtreeIfNeeded()
     var measured: [Int: NativeSwiftMeasuredSize] = [:]
     component.collectMeasuredSizes(of: snapshot.boundComponents, into: &measured)
-    guard refinement.beginLayout(measured: measured) else { return false }
+    return refinement.beginLayout(measured: measured) ? measured : nil
+  }
 
+  /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
+  /// extents, with what AppKit `measured` after assigning real frames: the UIKit host's two-pass
+  /// layout, without a second session. A pass the policy refuses is not installed: the last good
+  /// frame stays. Returns whether the pass was installed.
+  @discardableResult private func installPass(measured: [Int: NativeSwiftMeasuredSize]) -> Bool {
     isRefiningBoundGeometry = true
     defer { isRefiningBoundGeometry = false }
     do {
@@ -2327,7 +2343,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
 
   func runOwedRefinementPass() {
     layoutSubtreeIfNeeded()
-    refineBoundGeometry()
+    if let measured = measurementsNeedingAPass() { installPass(measured: measured) }
   }
 
   private func sampleTime() -> TimeInterval {
