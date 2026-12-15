@@ -631,7 +631,6 @@
     private let componentView: NativeComponentView
     /// The document's `DrawToBitmap` targets, shared by every canvas in the component tree so a
     /// bitmap id is one target for the whole document, as the core's resource budget counts it.
-    /// Emptied when another document is shown in place.
     private let offscreenTargets: NativeOffscreenTargets
     /// `RC_NATIVE_DUMP_TREE`, read once per process: `environment` rebuilds the whole dictionary on
     /// every access, and `layoutSubviews` runs every frame.
@@ -711,16 +710,12 @@
       else { return false }
       guard componentView.canUpdate(with: document.root) else { return false }
       componentView.update(
-        node: document.root, images: resources.images, fontNames: resources.fontNames,
-        startsNewDocument: sessionChanged)
+        node: document.root, images: resources.images, fontNames: resources.fontNames)
       self.document = document
       self.resources = resources
       appliedMeasurements = [:]
       appliedMeasurementsAreShown = true
-      if sessionChanged {
-        scrollLayoutHandOver.forget()
-        offscreenTargets.removeAll()
-      }
+      if sessionChanged { scrollLayoutHandOver.forget() }
       setNeedsLayout()
       return true
     }
@@ -974,8 +969,7 @@
       appliedMeasurementsAreShown = true
       document = refined
       componentView.update(
-        node: refined.root, images: resources.images, fontNames: resources.fontNames,
-        startsNewDocument: false)
+        node: refined.root, images: resources.images, fontNames: resources.fontNames)
       setNeedsLayout()
     }
   }
@@ -1199,23 +1193,16 @@
     ///
     /// Callers check `canUpdate` first; a node it rejects changes nothing (a bug, but not one worth
     /// terminating a release build over).
-    /// - Parameter startsNewDocument: `next` comes from another document, so nothing drawn or held
-    ///   for the previous one may show: every canvas redraws and every custom view is rebuilt.
-    func update(
-      node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String],
-      startsNewDocument: Bool
-    ) {
+    func update(node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String]) {
       guard canUpdate(with: next) else {
         assertionFailure("update(node:) called with a node canUpdate(with:) rejects")
         return
       }
-      applyUpdate(
-        node: next, images: images, fontNames: fontNames, startsNewDocument: startsNewDocument)
+      applyUpdate(node: next, images: images, fontNames: fontNames)
     }
 
     private func applyUpdate(
-      node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String],
-      startsNewDocument: Bool
+      node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String]
     ) {
       let customConfigChanged = node.custom?.config != next.custom?.config
       // Layout sets a transform only while a graphics layer turns, scales or moves the view.
@@ -1229,14 +1216,9 @@
       ignoresOwnVisibility = false
       invalidatePreferredSizes()
       reconcileHelpers(
-        with: Self.localContent(for: next, images: images),
-        rebuildsCustomView: customConfigChanged || startsNewDocument)
-      // Same commands and images can still have drawn the previous document's offscreen bitmaps.
-      if startsNewDocument { canvasView?.setNeedsDisplay() }
+        with: Self.localContent(for: next, images: images), rebuildsCustomView: customConfigChanged)
       for (child, childNode) in zip(componentChildren, next.children) {
-        child.applyUpdate(
-          node: childNode, images: images, fontNames: fontNames,
-          startsNewDocument: startsNewDocument)
+        child.applyUpdate(node: childNode, images: images, fontNames: fontNames)
         child.layer.zPosition = childNode.zIndex
       }
       // After the children: a merging or unlabeled node resolves its label, role and action from

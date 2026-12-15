@@ -205,8 +205,8 @@
         announcements.count - announcementsAtConstruction
       }
 
-      /// Updates the view in place to `data`'s first frame, as new bytes; returns whether the
-      /// view accepted it.
+      /// Updates the view in place to `data`'s first frame, standing for a later frame of the shown
+      /// document; returns whether the view accepted it.
       func update(to data: Data) async throws -> Bool {
         try await Identity.update(view, toBytes: data, customComponents: registry)
       }
@@ -444,7 +444,7 @@
       #expect(shown.announcements.count == 1)
     }
 
-    @Test func newBytesWithTheSameElementsAnnounceNothing() async throws {
+    @Test func aFrameWithTheSameElementsAnnouncesNothing() async throws {
       let shown = try await Self.show(Identity.box(isDescribed: true))
       let before = Self.published(shown.view)
 

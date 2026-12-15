@@ -429,6 +429,10 @@
     public private(set) var downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)?
     private var documentView: NativeDocumentView?
     private var documentData: Data?
+    /// Whether the document view still shows other bytes than `documentData`: set when `load(_:)`
+    /// takes another document, cleared once a frame of it is installed. Another document gets new
+    /// views, as AndroidX builds a new component tree for it; a reopen of the same bytes keeps them.
+    private var documentViewShowsAnotherDocument = false
     /// The resources behind the frame on screen, whose fonts stay registered until replaced.
     private var installedResources: NativeResourceStore?
     private var state = State.idle
@@ -630,6 +634,7 @@
           active: isSceneActive && window != nil && !UIAccessibility.isReduceMotionEnabled)
       }
       documentData = data
+      if !isSameDocument { documentViewShowsAnotherDocument = true }
       render(data, carryingNamedValues: isSameDocument)
     }
 
@@ -1660,10 +1665,13 @@
       state = .presenting(presentation)
       // The session renders again with every value it holds, so none of them still fails it.
       presentation.failedWrites = [:]
-      if documentView?.update(
-        document: model, resources: presentation.resources, customComponents: customComponents,
-        sessionChanged: sessionChanged) != true
-      {
+      let updatedInPlace =
+        !documentViewShowsAnotherDocument
+        && documentView?.update(
+          document: model, resources: presentation.resources, customComponents: customComponents,
+          sessionChanged: sessionChanged) == true
+      documentViewShowsAnotherDocument = false
+      if !updatedInPlace {
         let nextView = NativeDocumentView(
           document: model,
           resources: presentation.resources,

@@ -89,13 +89,6 @@ final class NativeOffscreenTargets {
     return .offscreen(context)
   }
 
-  /// Drops every target and buffer, so a new document starts from its own declared bitmaps.
-  func removeAll() {
-    contexts = [:]
-    bufferScopes = [[:]]
-    pixels = 0
-  }
-
   /// Opens a scope for the component buffers a custom visibility animation's call binds.
   func pushScope() {
     bufferScopes.append([:])

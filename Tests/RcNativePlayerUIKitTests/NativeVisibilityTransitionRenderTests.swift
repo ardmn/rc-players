@@ -206,7 +206,7 @@
       let ended = try session.snapshot(timeSeconds: 1.5)
       let endedNode = NativeNode(swiftSnapshot: ended.root, densityBehavior: ended.densityBehavior)
       #expect(view.canUpdate(with: endedNode))
-      view.update(node: endedNode, images: [:], fontNames: [:], startsNewDocument: false)
+      view.update(node: endedNode, images: [:], fontNames: [:])
       view.layoutIfNeeded()
       #expect(overlay(in: view) == nil)
       #expect(box.isHidden)
