@@ -4,8 +4,9 @@
 
   /// What paces the AppKit player's frames: one callback per display refresh while started.
   @MainActor protocol NativeMacDisplayFrames: AnyObject {
-    /// Starts calling `onRefresh` once per display refresh with the refresh's target time; a call
-    /// while started keeps the running refreshes.
+    /// Starts calling `onRefresh` once per display refresh with the time its frame is due: the
+    /// link's target time, or the timer's fire time before macOS 14. A call while started keeps
+    /// the running refreshes.
     func start(onRefresh: @escaping @MainActor (TimeInterval) -> Void)
     /// Stops the callbacks; the player is idle.
     func stop()
