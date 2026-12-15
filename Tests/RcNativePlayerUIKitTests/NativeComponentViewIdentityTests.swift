@@ -505,6 +505,9 @@
     // MARK: - One kind of helper changes, the others stay
 
     static let textComponentID = 20
+    static let textSize: Float = 16
+    /// CSS / Android font weight of regular text.
+    static let normalFontWeight: Float = 400
     /// The rectangle drawn inside the impulse window, `[left, top, right, bottom]`.
     static let impulseRect: [Float] = [0, 0, 10, 10]
 
@@ -551,7 +554,7 @@
       // overflow, maximum lines (as `NativeTestWire.text(id:reading:)` writes it).
       wire.u8(Op.layoutText).int(textComponentID).int(0).int(labelTextID)
         .int(NativeTestDocuments.opaqueBlack)
-      wire.float(16).int(0).float(400).int(-1).int(1).int(1).int(1)
+      wire.float(textSize).int(0).float(normalFontWeight).int(-1).int(1).int(1).int(1)
       impulse(into: wire) { wire in
         // DrawText: text, start, end, context start, context end, x, y, right to left.
         wire.u8(Op.drawText).int(labelTextID).int(0).int(boxLabel.utf16.count).int(0)
