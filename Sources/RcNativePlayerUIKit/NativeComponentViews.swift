@@ -616,7 +616,8 @@
     private let onClickArea: (Float, Float) -> Void
     /// Called when a layout lists other elements than the last one did, the first layout included.
     private let onAccessibilityElementsChange: () -> Void
-    /// The click areas' elements: one per area id, kept while the area moves or is relabelled.
+    /// The click areas' elements, kept while an area moves or is relabelled: the k-th area with an
+    /// id keeps the k-th element with that id.
     private var clickAreaElements: [NativeClickAreaElement] = []
     private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
@@ -738,12 +739,12 @@
       for case let element as NativeSemanticElement in elements {
         element.accessibilityContainer = self
       }
-      var reusable = Dictionary(
-        clickAreaElements.map { ($0.area.id, $0) }, uniquingKeysWith: { first, _ in first })
+      var reusable = Dictionary(grouping: clickAreaElements, by: \.area.id)
       clickAreaElements = document.clickAreas
         .filter { $0.right > $0.left && $0.bottom > $0.top }
         .map { area in
-          if let element = reusable.removeValue(forKey: area.id) {
+          if let element = reusable[area.id]?.first {
+            reusable[area.id]?.removeFirst()
             element.area = area
             return element
           }
