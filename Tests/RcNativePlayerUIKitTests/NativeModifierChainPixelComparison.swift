@@ -143,7 +143,7 @@ enum ChainPixelComparison {
 
   /// Whether `source`'s pixel at `x`, `y` has a match in `target` at `x`, `targetY`: a crisp pixel
   /// over a crisp one the same colour, any other a pixel within `tolerance` per channel and
-  /// `neighbourhoodRadius` inside `target`'s rows that is not held in place.
+  /// `neighbourhoodRadius` inside `target`'s rows: its own place, or a neighbour not held in place.
   private static func hasMatch(
     x: Int, y: Int, of source: ComparedRows, in target: ComparedRows, y targetY: Int,
     tolerance: Int
