@@ -379,9 +379,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   public static let shared = NativeAppKitWindowController()
   private var windows: [NSWindow] = []
 
-  /// Renders the document at `timeSeconds` as PNG data. Bound geometry is refined until it settles
-  /// or the budget refuses a pass, all passes within the frame-work limit and with no time limit,
-  /// so every machine captures the same picture.
+  /// Renders the document at `timeSeconds` as PNG data, painted as the reference harness paints a
+  /// step: two layouts of at most two refinement passes each, on every machine alike.
   ///
   /// - Parameter viewport: the size to lay the document out in, when that differs from the size the
   ///   document declares. The conformance corpus needs it: `resize` is its most common step kind,
@@ -423,7 +422,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   /// bitmap. The bitmap's size is stated rather than inherited from a screen, so the output does
   /// not depend on the backing scale of whichever display the process happens to see — a headless
   /// runner and a Retina laptop produce the same pixels. Bound geometry is refined as in every
-  /// capture: all passes within the frame-work limit, with no time limit.
+  /// capture: two layouts of at most two passes each.
   ///
   /// - Parameter namedValues: host-set values, applied before the first snapshot. A name the
   ///   document does not declare, or declares with another type, is ignored: a seed the document
@@ -483,7 +482,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let player = try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: timeSeconds, wallClock: wallClock, session: session,
       compatibility: .compatible, executionLimits: executionLimits, report: report,
-      fonts: fonts, frameDriver: NativeMacFrameDriver(displayFrames: NativeMacCaptureFrames()),
+      fonts: fonts,
       onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
     let points = NSSize(
       width: CGFloat(pixelWidth) / scale, height: CGFloat(pixelHeight) / scale)
@@ -498,7 +497,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     }
     window.contentView = player
     player.frame = frame
-    player.layoutSubtreeIfNeeded()
+    player.paintForCapture()
     guard
       let bitmap = NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: pixelWidth, pixelsHigh: pixelHeight,
@@ -586,9 +585,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   ///
   /// The tree is what the conformance corpus's `tree` probe reads: the laid-out geometry of every
   /// component, in the vocabulary the golds use. It comes from the same view the pixels do, so the
-  /// two channels cannot disagree about what was rendered. Bound geometry is refined until it
-  /// settles or the budget refuses a pass, with no time limit, each frame a replay renders within
-  /// its own frame-work limit, so every machine captures the same frame.
+  /// two channels cannot disagree about what was rendered. Each frame a replay renders refines bound
+  /// geometry as every capture does: two layouts of at most two passes each.
   static func renderFrame(
     data: Data,
     timeSeconds: TimeInterval = 0,
@@ -628,7 +626,6 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       compatibility: .compatible, executionLimits: executionLimits, report: report,
       fonts: fonts,
       conformanceFontName: conformanceFontName,
-      frameDriver: NativeMacFrameDriver(displayFrames: NativeMacCaptureFrames()),
       onEvent: { hostActionSummaries.append(nativeEventSummary($0)) }, onDiagnostics: { _ in }, onError: { _ in })
     let captureSize = viewport ?? CGSize(width: snapshot.width, height: snapshot.height)
     let initialSize = steps.first?.viewport ?? captureSize
@@ -637,14 +634,14 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
     window.contentView = player
     player.frame = frame
-    player.layoutSubtreeIfNeeded()
+    player.paintForCapture()
     var replay = NativeMacInputReplay()
     var inputHandled: Bool?
     for step in steps {
       if let viewport = step.viewport, player.frame.size != viewport {
         window.setContentSize(viewport)
         player.frame = NSRect(origin: .zero, size: viewport)
-        player.layoutSubtreeIfNeeded()
+        player.paintForCapture()
       }
       // A replayed gesture's events reach the host-action record the live view's would.
       inputHandled = try replay.consume(
@@ -654,7 +651,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       // switches a StateLayout before the next gesture, and also keeps the scroll tree current while
       // a multi-sample drag is replayed.
       try player.refresh(timeSeconds: step.captureAt, wallClock: wallClock)
-      player.layoutSubtreeIfNeeded()
+      player.paintForCapture()
     }
     replay.finish(at: timeSeconds, session: session)
     if player.frame.size != captureSize {
@@ -665,7 +662,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       // Re-resolve after the gestures and lay out again: a gesture changes the document's state, and
       // the frame a check is bound to has to show the result rather than the state it started in.
       try player.refresh(timeSeconds: timeSeconds, wallClock: wallClock)
-      player.layoutSubtreeIfNeeded()
+      player.paintForCapture()
     }
     guard let bitmap = player.bitmapImageRepForCachingDisplay(in: player.bounds) else {
       throw NativeSwiftCoreError.malformed(offset: 0, reason: "Could not allocate AppKit capture")
@@ -1839,7 +1836,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     ownDisplay.view = self
     self.frameDriver.owner = self
     timeline.resume(at: Self.now)
-    installNewFrame(snapshot, report: report)
+    install(snapshot, report: report)
     for event in session.takeFrameEffects() { deliver(event) }
     let click = NSClickGestureRecognizer(target: self, action: #selector(handleClickArea(_:)))
     addGestureRecognizer(click)
@@ -1873,14 +1870,13 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     NotificationCenter.default.removeObserver(self)
   }
 
-  /// Re-resolves the document at a later instant and lays it out again.
+  /// Re-resolves the document at a later instant; the capture then paints it.
   ///
   /// The conformance lane drives gestures between the frame it hit-tested against and the frame it
   /// captures, and this is the step between them: the document's own state has changed, so the view
   /// has to be re-resolved from a fresh snapshot and reconciled onto the native tree, not redrawn.
   func refresh(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock) throws {
     try resolveAndInstall(timeSeconds: timeSeconds, wallClock: wallClock)
-    layoutSubtreeIfNeeded()
   }
 
   @objc private func handleClickArea(_ recognizer: NSClickGestureRecognizer) {
@@ -1938,7 +1934,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     let report = try validateFrame(next, events: events + effects)
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
-    installNewFrame(next, report: report)
+    install(next, report: report)
     for event in effects { deliver(event) }
   }
 
@@ -1986,15 +1982,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     return report
   }
 
-  /// Installs a new frame, not a refinement pass (load, tick, input): its refinement starts over.
-  private func installNewFrame(
-    _ next: NativeSwiftDocumentSnapshot, report: NativeMacPolicyReport
-  ) {
-    refinement.frameInstalled(usesApplied: !refinement.applied.isEmpty)
-    installValidated(next, report: report)
-  }
-
-  private func installValidated(
+  private func install(
     _ next: NativeSwiftDocumentSnapshot, report: NativeMacPolicyReport
   ) {
     let outgoing = component
@@ -2066,9 +2054,27 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     // A discrete wall-clock field or a WAKE_IN needs its frame on time, or the document freezes.
     frameDriver.frameInstalled(
       wakeAfter: snapshot.hostWakeAfter, isRefinementPass: isRefiningBoundGeometry)
+    // A pass is laid out by the layout that runs it.
+    guard !isRefiningBoundGeometry else { return }
+
+    refinement.paintBegan()
     needsLayout = true
-    // Refinement passes update the frame driver once, after the last of them.
-    if !isRefiningBoundGeometry { frameDriver.update() }
+    frameDriver.update()
+  }
+
+  /// The paints the reference harness runs for a captured step: its `frames`, 2 by default
+  /// (ConformanceGoldGeneratorTest.java:1256, vendor/androidx-rc-conformance @9709e0bac).
+  private static let paintsPerCapture = 2
+
+  /// Lays a capture out as the reference harness paints it: `paintsPerCapture` layouts of at most
+  /// `passesPerPaint` refinement passes each, so any geometry costs a capture a bounded number of
+  /// passes.
+  fileprivate func paintForCapture() {
+    for _ in 0..<Self.paintsPerCapture {
+      refinement.paintBegan()
+      needsLayout = true
+      layoutSubtreeIfNeeded()
+    }
   }
 
   /// One complete AppKit frame for the evidence run: a driven frame's resolve and install, then
@@ -2162,53 +2168,43 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     // AppKit lays the children out only after this method; measured sizes and scroll extents
     // need them laid out now.
     component.layoutSubtreeIfNeeded()
-    refinement.layingOut(
-      at: NativeSwiftMeasuredSize(width: Float(bounds.width), height: Float(bounds.height)))
-    // A pass left owed at a frame's deadline waits for a display refresh, unless none can come.
-    if !refinement.passIsOwed || refreshPlacement.layoutTakesOwedPass {
-      refineUntilFrameDeadline()
+    refineBoundGeometry()
+  }
+
+  /// Refinement passes one layout runs at most, as AndroidX evaluates a paint's layout
+  /// computations at most twice (CoreDocument.java:2421-2432 @eea249910d72); a pass still needed
+  /// is left owed to the next display refresh.
+  private static let passesPerPaint = 2
+
+  /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
+  /// extents, after AppKit has assigned real frames: the UIKit host's two-pass layout, without a
+  /// second session, at most `passesPerPaint` times, each pass laid out before the next measures.
+  private func refineBoundGeometry() {
+    let size = NativeSwiftMeasuredSize(width: Float(bounds.width), height: Float(bounds.height))
+    // AppKit lays a window's views out again on its own; while refreshes can come, a pass a
+    // layout leaves owed waits for the next one.
+    let waitsForPaint = refinement.waitsForPaint(at: size) && window?.isVisible == true
+    guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty, !waitsForPaint else {
+      return
+    }
+
+    for _ in 0..<Self.passesPerPaint {
+      var measured: [Int: NativeSwiftMeasuredSize] = [:]
+      component.collectMeasuredSizes(of: snapshot.boundComponents, into: &measured)
+      guard refinement.needsPass(measured: measured, at: size),
+        installPass(measured: measured, at: size)
+      else { return }
+
+      component.frame = bounds
+      component.layoutSubtreeIfNeeded()
     }
   }
 
-  /// Passes a live layout runs back to back, the player's own pacing: AndroidX has no deadline
-  /// loop and evaluates a paint's layout computations at most twice (CoreDocument.java:2421-2432
-  /// @eea249910d72). A capture's passes are bounded by its frame work instead.
-  private static let maximumLivePassesPerLayout = 2
-
-  /// Runs refinement passes back to back until the geometry settles, a pass is refused, a live
-  /// layout ran `maximumLivePassesPerLayout`, or the display frame is due; a pass still needed is
-  /// left owed to the next display refresh.
-  private func refineUntilFrameDeadline() {
-    let displayFrames = frameDriver.displayFrames
-    let deadline = displayFrames.frameDeadline
-    let maximumPasses =
-      displayFrames.refinementSharesFrameWork ? Int.max : Self.maximumLivePassesPerLayout
-    var passes = 0
-    while let measured = measurementsNeedingAPass() {
-      guard passes < maximumPasses, passes == 0 || displayFrames.now() < deadline else { break }
-      guard installPass(measured: measured) else { break }
-
-      passes += 1
-    }
-    // Starts the refreshes for an owed pass, or stops them once the geometry settled.
-    frameDriver.update()
-  }
-
-  /// Lays the document out and measures the bound components: the measurements when the installed
-  /// frame needs a pass with them, else nil.
-  private func measurementsNeedingAPass() -> [Int: NativeSwiftMeasuredSize]? {
-    guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return nil }
-
-    component.frame = bounds
-    component.layoutSubtreeIfNeeded()
-    var measured: [Int: NativeSwiftMeasuredSize] = [:]
-    component.collectMeasuredSizes(of: snapshot.boundComponents, into: &measured)
-    return refinement.beginLayout(measured: measured) ? measured : nil
-  }
-
-  /// Re-resolves the measured-size bindings and scroll extents with what AppKit `measured`; a pass
-  /// the policy refuses is not installed, so the last good frame stays. Returns whether it was.
-  @discardableResult private func installPass(measured: [Int: NativeSwiftMeasuredSize]) -> Bool {
+  /// Re-resolves the frame with what AppKit `measured` at host `size`; a pass the policy refuses
+  /// is not installed, so the last good frame stays. Returns whether it was installed.
+  private func installPass(
+    measured: [Int: NativeSwiftMeasuredSize], at size: NativeSwiftMeasuredSize
+  ) -> Bool {
     isRefiningBoundGeometry = true
     defer { isRefiningBoundGeometry = false }
     do {
@@ -2216,26 +2212,13 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
         timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
         measuredComponents: measured)
       let report = try validateFrame(refined, events: [])
-      try checkRefinementFrameWork(work: report.budget.work)
-      refinement.passInstalled(measured: measured, work: report.budget.work)
-      installValidated(refined, report: report)
+      refinement.passInstalled(measured: measured, at: size)
+      install(refined, report: report)
       return true
     } catch {
-      refinement.passRefused()
+      refinement.passRefused(measured: measured, at: size)
       onError("Native geometry refinement failed: \(error.localizedDescription)")
       return false
-    }
-  }
-
-  /// Refuses a capture's pass that takes the frame's refinement work past the limit: each frame a
-  /// capture renders is one frame. A live player checks each pass on its own.
-  private func checkRefinementFrameWork(work: Int) throws {
-    guard frameDriver.displayFrames.refinementSharesFrameWork else { return }
-
-    let spent = refinement.frameWorkSpent + work
-    guard spent <= executionLimits.maximumFrameWork else {
-      throw RemoteComposeNativeLimitError.frameWorkExceeded(
-        actual: spent, maximum: executionLimits.maximumFrameWork)
     }
   }
 
@@ -2329,19 +2312,21 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     }
   }
 
-  func drawAnimationFrame(dueAt targetTimestamp: TimeInterval) {
-    do {
-      let targetTime = sampleTime(at: targetTimestamp)
-      try resolveAndInstall(timeSeconds: targetTime, wallClock: nativeSystemWallClock())
-    } catch {
-      frameDriver.stop()
-      onError("Native display frame failed: \(error.localizedDescription)")
+  func paint(animationFrameDueAt targetTimestamp: TimeInterval?) {
+    if let targetTimestamp {
+      do {
+        try resolveAndInstall(
+          timeSeconds: sampleTime(at: targetTimestamp), wallClock: nativeSystemWallClock())
+      } catch {
+        frameDriver.stop()
+        return onError("Native display frame failed: \(error.localizedDescription)")
+      }
     }
-  }
+    guard isShown else { return }
 
-  func runOwedRefinementPass() {
+    refinement.paintBegan()
+    needsLayout = true
     layoutSubtreeIfNeeded()
-    if let measured = measurementsNeedingAPass() { installPass(measured: measured) }
   }
 
   private func sampleTime() -> TimeInterval {

@@ -211,14 +211,33 @@
       #expect(host.drawnFrames == [.animation])
     }
 
-    /// A frame the player fails to draw stops its frames: the base player stopped its display on
-    /// a failed frame (NativeAppKitPlayer.swift:2318-2320 @da02bd517).
-    @Test func aFailedFrameStopsTheFrames() {
+    /// A refresh while a refinement pass is owed draws the animation frame too, once the document
+    /// animates, though no update told the driver: a pass's frame can start an animation, and
+    /// AndroidX draws each frame and evaluates its layout in the same paint
+    /// (RemoteComposeView.java:1362-1372, CoreDocument.java:2421-2432 @eea249910d72).
+    @Test func aRefreshWhileAPassIsOwedDrawsTheAnimationFrameAndThePasses() {
+      let host = FrameDriverHost(animates: false)
+      host.refinementPassIsOwed = true
+      host.driver.update()
+
+      host.animates = true
+      host.refresh(times: 1)
+
+      #expect(host.drawnFrames == [.animation, .refinementPasses])
+    }
+
+    /// A frame the player fails to draw stops its frames, as the base player stopped its display on
+    /// a failed frame (NativeAppKitPlayer.swift:2318-2320 @da02bd517), and they stay stopped
+    /// through later updates (an install, a layout, the app becoming active): each new frame would
+    /// fail again.
+    @Test func aFailedFrameStopsTheFramesForGood() {
       let host = FrameDriverHost(animates: true)
       host.driver.update()
       host.refresh(times: 1)
 
       host.failEveryFrame()
+      host.refresh(times: 1)
+      host.driver.update()
       host.refresh(times: Self.refreshesPerSecond)
 
       #expect(host.drawnFrames == [.animation])
@@ -292,7 +311,7 @@
   /// wake clock the test refreshes by hand, in an app whose activity and Reduce Motion setting the
   /// test sets.
   @MainActor final class FrameDriverHost {
-    enum DrawnFrame: Equatable { case animation, wake }
+    enum DrawnFrame: Equatable { case animation, wake, refinementPasses }
 
     /// The frames a player drew, kept when the player is released, and how often the driver read
     /// whether the player animates (a walk of the component tree in the AppKit player).
@@ -304,8 +323,8 @@
     /// A player that records what it is asked to draw; each frame it draws asks for no wake. A
     /// frame it fails to draw stops the driver and installs nothing, as the AppKit player does.
     final class Player: NSView, NativeMacFrameDriverOwner {
-      private let animates: Bool
-      let refinementPassIsOwed = false
+      var animates: Bool
+      var refinementPassIsOwed = false
       weak var driver: NativeMacFrameDriver?
       private let log: DrawnFrameLog
       var failsFrames = false
@@ -323,9 +342,10 @@
 
       @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-      func drawAnimationFrame(dueAt targetTimestamp: TimeInterval) { draw(.animation) }
-
-      func runOwedRefinementPass() {}
+      func paint(animationFrameDueAt targetTimestamp: TimeInterval?) {
+        if targetTimestamp != nil { draw(.animation) }
+        if refinementPassIsOwed { log.frames.append(.refinementPasses) }
+      }
 
       func drawWakeFrame() { draw(.wake) }
 
@@ -345,7 +365,7 @@
     }
 
     let driver: NativeMacFrameDriver
-    private let frames = ManualDisplayFrames(passesPerFrame: 1)
+    private let frames = ManualDisplayFrames()
     private let machine = Machine()
     private let log = DrawnFrameLog()
     private var player: Player?
@@ -398,6 +418,18 @@
 
     func returnToWindow() {
       if let player { window.contentView?.addSubview(player) }
+    }
+
+    /// Whether the player's document animates; a change reaches the driver only through its reads.
+    var animates: Bool {
+      get { player?.animates ?? false }
+      set { player?.animates = newValue }
+    }
+
+    /// Whether the player owes a refinement pass, as its latest pass left it.
+    var refinementPassIsOwed: Bool {
+      get { player?.refinementPassIsOwed ?? false }
+      set { player?.refinementPassIsOwed = newValue }
     }
 
     /// The player fails every frame it is asked to draw from now on.

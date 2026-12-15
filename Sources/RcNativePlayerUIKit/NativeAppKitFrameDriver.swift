@@ -59,12 +59,11 @@
   @MainActor protocol NativeMacFrameDriverOwner: NSView {
     /// Whether the document animates on every display refresh: its clock or a moving marquee.
     var needsContinuousFrames: Bool { get }
-    /// Whether the installed frame waits for a refinement pass.
+    /// Whether a refinement pass changed the installed frame and no paint has checked it since.
     var refinementPassIsOwed: Bool { get }
-    /// Resolves and installs the animation frame due on screen at `targetTimestamp`.
-    func drawAnimationFrame(dueAt targetTimestamp: TimeInterval)
-    /// Runs the owed refinement pass.
-    func runOwedRefinementPass()
+    /// One display refresh's paint: the animation frame due on screen at `targetTimestamp` when
+    /// given, then, while the player is shown, at most two refinement passes.
+    func paint(animationFrameDueAt targetTimestamp: TimeInterval?)
     /// Resolves and installs the frame the document's wake asked for.
     func drawWakeFrame()
   }
@@ -74,7 +73,7 @@
   /// clock (app inactive, no window); an owed refinement pass runs whenever the player is shown.
   @MainActor final class NativeMacFrameDriver {
     /// The display whose refreshes pace animation frames and owed refinement passes.
-    let displayFrames: any NativeMacDisplayFrames
+    private let displayFrames: any NativeMacDisplayFrames
     private let wakeClock: any NativeMacWakeClock
     private let applicationIsActive: @MainActor () -> Bool
     private let reduceMotionIsOn: @MainActor () -> Bool
@@ -84,6 +83,9 @@
     private var wakeStartedAt: TimeInterval?
     /// The mode the latest `update()` resolved; display refreshes draw by it.
     private var mode = NativeMacFrameDriverMode.idle
+    /// Whether `stop()` ended the frames for good: a failed frame would fail again, so nothing
+    /// restarts them until a new document gets a new driver.
+    private var isStopped = false
     /// The display's refresh callback, made once.
     private lazy var onRefresh: @MainActor (TimeInterval) -> Void = { [weak self] targetTime in
       self?.displayDidRefresh(targetTimestamp: targetTime)
@@ -117,11 +119,15 @@
         wakeStartedAt = nil
         return
       }
+      guard !isStopped, let owner else { return }
+
+      // A pass changed the frame: a display refresh checks it.
+      if refinementWantsDisplayFrames(owner) { displayFrames.start(onRefresh: onRefresh) }
       guard let delay, delay < timeLeftUntilWake ?? .infinity else { return }
 
       remainingWake = delay
       wakeStartedAt = nil
-      if let owner { mode = animationMode(of: owner) }
+      mode = animationMode(of: owner)
       resumeWakeCountdown()
     }
 
@@ -135,6 +141,8 @@
 
     /// Starts or stops the display refreshes and the wake for the owner's current state.
     func update() {
+      guard !isStopped else { return }
+
       pauseWakeCountdown()
       guard let owner else { return stop() }
 
@@ -147,8 +155,9 @@
       }
     }
 
-    /// Stops the display refreshes and drops the wake.
+    /// Stops the display refreshes and drops the wake, for good.
     func stop() {
+      isStopped = true
       displayFrames.stop()
       wakeClock.cancelWake()
     }
@@ -164,24 +173,25 @@
         reduceMotion: reduceMotionIsOn())
     }
 
-    /// Whether display refreshes run for an owed refinement pass.
+    /// Whether display refreshes run for an owed refinement pass: while the player is in a window
+    /// and not hidden; an ordered-out window's refreshes resume once it is ordered in.
     private func refinementWantsDisplayFrames(_ owner: any NativeMacFrameDriverOwner) -> Bool {
-      owner.refinementPassIsOwed && owner.refreshPlacement.refreshesWaitForOwedPass
+      owner.refinementPassIsOwed && owner.window != nil && !owner.isHiddenOrHasHiddenAncestor
     }
 
-    /// One display refresh: an animation frame while the player is in a window of an active app,
-    /// as the base player's link checked; else the owed refinement pass of a shown player. A
+    /// One display refresh paints the animation frame while the player is in a window of an active
+    /// app, as the base player's link checked, and the owed refinement passes, in the same refresh
+    /// (AndroidX `RemoteComposeView.onDraw`, RemoteComposeView.java:1362-1372 @eea249910d72). A
     /// refresh that finds neither re-resolves the refreshes.
     private func displayDidRefresh(targetTimestamp: TimeInterval) {
       guard let owner else { return stop() }
 
-      if mode == .displayLink, owner.window != nil, applicationIsActive() {
-        owner.drawAnimationFrame(dueAt: targetTimestamp)
-      } else if !refinementWantsDisplayFrames(owner) {
-        update()
-      } else if owner.isShown {
-        owner.runOwedRefinementPass()
-      }
+      // A pass may have made the document animate since the latest update.
+      if mode != .displayLink { mode = animationMode(of: owner) }
+      let animates = mode == .displayLink && owner.window != nil && applicationIsActive()
+      guard animates || refinementWantsDisplayFrames(owner) else { return update() }
+
+      owner.paint(animationFrameDueAt: animates ? targetTimestamp : nil)
     }
 
     private func wakeDidFire() {
