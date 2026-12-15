@@ -94,7 +94,7 @@ def stage_goldens(documents, frames, fingerprint, staging):
         if outcome != "ok":
             refused[name] = outcome
             continue
-        row_offset, row_count = (int(word) for word in
+        row_offset, row_count = (int(rows_field) for rows_field in
                                  document.with_suffix(ROWS_SUFFIX).read_text().split())
         entries[name] = {"sha256": hashlib.sha256(document.read_bytes()).hexdigest(),
                          "rowOffset": row_offset, "rowCount": row_count}

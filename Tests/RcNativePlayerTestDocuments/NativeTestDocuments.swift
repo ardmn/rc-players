@@ -539,6 +539,9 @@ public final class NativeTestWire {
   private static let defaultFamilyID = -1
   private static let oneLine = 1
 
+  /// Added to a box's id to give its content component an id when `box` is given none.
+  private static let defaultContentIDOffset = 100
+
   /// A `size`×`size` box with empty content (component `content`, `id + 100` by default), its
   /// visibility read from the integer `visibility` when given.
   public func box(id: Int, size: Float, visibility: Int? = nil, content: Int? = nil) {
@@ -548,7 +551,7 @@ public final class NativeTestWire {
       u8(opcode).int(NativeSwiftDimensionType.exact).float(size)
     }
     if let visibility { u8(Op.modifierVisibility).int(visibility) }
-    u8(Op.layoutContent).id(content ?? id + 100)
+    u8(Op.layoutContent).id(content ?? id + Self.defaultContentIDOffset)
     u8(Op.containerEnd)
     u8(Op.containerEnd)
   }
