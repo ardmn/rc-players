@@ -86,24 +86,28 @@ import Testing
   static let idCases: [(ChainCell, [Int])] = {
     let rootBoxWrapper = ChainDocument.rootBoxID + NativeTestWire.contentIDOffset
     let root = [NativeTestWire.rootComponentID, ChainDocument.rootBoxID, rootBoxWrapper]
-    let first = ChainGenerator.firstID
-    let firstWrapper = first + NativeTestWire.contentIDOffset
+    let firstComponentID = ChainGenerator.firstID
+    let firstWrapper = firstComponentID + NativeTestWire.contentIDOffset
     return [
-      (.nestedClip(inner: .none), root + [first, firstWrapper, first + ChainGenerator.idStep]),
+      (
+        .nestedClip(inner: .none),
+        root + [firstComponentID, firstWrapper, firstComponentID + ChainGenerator.idStep]
+      ),
       (
         .tallInsetClip,
-        root + [first, firstWrapper]
+        root + [firstComponentID, firstWrapper]
           + (0..<ChainCell.tallRowCount).map { ChainCell.firstTallRowID + $0 }
       ),
       (
         .paddedCanvas(paddingFirst: true, wrapsDrawing: true),
         root + [
-          first, firstWrapper, firstWrapper + ModifierChainDocument.canvasDrawingIDOffset,
+          firstComponentID, firstWrapper,
+          firstWrapper + ModifierChainDocument.canvasDrawingIDOffset,
           ChainDocument.firstComponentValueID, ChainDocument.firstComponentValueID + 1,
         ]
       ),
-      (.paddedImage(.bitmapSize), [ChainNode.imageBitmapID] + root + [first]),
-      (.decoratedText(paddingFirst: true), [ChainNode.textID] + root + [first]),
+      (.paddedImage(.bitmapSize), [ChainNode.imageBitmapID] + root + [firstComponentID]),
+      (.decoratedText(paddingFirst: true), [ChainNode.textID] + root + [firstComponentID]),
     ]
   }()
 
@@ -124,16 +128,18 @@ import Testing
     #expect(Set(ChainFeature.allCases).subtracting(covered).isEmpty)
   }
 
-  /// The features `node` and the nodes below it hold.
-  private static func features(of node: ChainNode) -> Set<ChainFeature> {
+  /// The features `node`, `depth` levels below the page, and the nodes below it hold; a generated
+  /// box (depth 1 or more) holding a box with children is nested.
+  private static func features(of node: ChainNode, depth: Int = 0) -> Set<ChainFeature> {
     switch node {
     case .box(_, let modifiers, let children), .column(_, let modifiers, let children):
-      let nested: Set<ChainFeature> =
-        children.contains {
-          if case .box(_, _, let grandChildren) = $0 { !grandChildren.isEmpty } else { false }
-        }
-        ? [.nestedBox] : []
-      return children.reduce(features(of: modifiers).union(nested)) { $0.union(features(of: $1)) }
+      let holdsABoxWithChildren = children.contains {
+        if case .box(_, _, let grandChildren) = $0 { !grandChildren.isEmpty } else { false }
+      }
+      let nested: Set<ChainFeature> = depth >= 1 && holdsABoxWithChildren ? [.nestedBox] : []
+      return children.reduce(features(of: modifiers).union(nested)) {
+        $0.union(features(of: $1, depth: depth + 1))
+      }
     case .canvas(_, let modifiers, let wrapsDrawing, let sizedRectColor, _):
       return features(of: modifiers).union([
         wrapsDrawing ? .canvasInCanvasContent : .canvasInContent

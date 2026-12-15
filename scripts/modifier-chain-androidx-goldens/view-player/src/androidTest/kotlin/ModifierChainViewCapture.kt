@@ -28,6 +28,7 @@ class ModifierChainViewCapture {
   private val documentSuffix = ".rc"
   /** Each `<name>.rows` asset ("first count") names the rows of the frame its golden keeps. */
   private val rowsSuffix = ".rows"
+  private val pngSuffix = ".png"
   private val outcomesFile = "outcomes.txt"
 
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -48,7 +49,7 @@ class ModifierChainViewCapture {
     ActivityScenario.launch(Activity::class.java).use { scenario ->
       val outcomes =
         names.sorted().joinToString(separator = "") { name ->
-          val outcome = runCatching { paint(scenario, name) }
+          val outcome = runCatching { paint(scenario = scenario, name = name) }
           val text = outcome.exceptionOrNull()?.let { "error ${it.toString().replace('\n', ' ')}" }
           "$name ${text ?: "ok"}\n"
         }
@@ -82,12 +83,12 @@ class ModifierChainViewCapture {
       frame.addView(player)
       activity.setContentView(frame)
     }
-    awaitLayout(scenario, name) { player.width == width && player.height == height }
+    awaitLayout(scenario = scenario, name = name) { player.width == width && player.height == height }
     scenario.onActivity {
       val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
       player.draw(Canvas(bitmap))
       val kept = Bitmap.createBitmap(bitmap, 0, firstRow, width, rowCount)
-      File(output, "$name.png").outputStream().use {
+      File(output, name + pngSuffix).outputStream().use {
         kept.compress(Bitmap.CompressFormat.PNG, losslessQuality, it)
       }
     }
@@ -108,8 +109,8 @@ class ModifierChainViewCapture {
   }
 
   private fun rows(name: String): Pair<Int, Int> {
-    val words = assets.open(name + rowsSuffix).use { it.readBytes().decodeToString() }.trim()
-    val (first, count) = words.split(" ").map { it.toInt() }
+    val rowsRecord = assets.open(name + rowsSuffix).use { it.readBytes().decodeToString() }.trim()
+    val (first, count) = rowsRecord.split(" ").map { it.toInt() }
     return first to count
   }
 }

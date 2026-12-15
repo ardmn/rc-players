@@ -543,7 +543,7 @@ public final class NativeTestWire {
   /// Added to a component's id to give its content wrapper an id no other component has.
   public static let contentIDOffset = 100
 
-  /// A `size`×`size` box with empty content (component `content`, `id + 100` by default), its
+  /// A `size`×`size` box with empty content (component `content`, `id + contentIDOffset` by default), its
   /// visibility read from the integer `visibility` when given.
   public func box(id: Int, size: Float, visibility: Int? = nil, content: Int? = nil) {
     typealias Op = NativeSwiftWireOpcode
