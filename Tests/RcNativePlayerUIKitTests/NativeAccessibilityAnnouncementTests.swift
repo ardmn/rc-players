@@ -199,6 +199,7 @@
       let view: NativeDocumentView
       let registry: RemoteComposeNativeCustomComponentRegistry
       let announcements: Identity.AnnouncementLog
+      let clicks: Identity.ClickLog
       /// The announcements the construction and first layout made.
       let announcementsAtConstruction: Int
 
@@ -211,15 +212,25 @@
       func update(to data: Data) async throws -> Bool {
         try await Identity.update(view, toBytes: data, customComponents: registry)
       }
+
+      /// Updates the view in place to `data`'s first frame and leaves it waiting for its next
+      /// layout, as a frame the player installs does; returns whether the view accepted it.
+      func updateBeforeLayout(to data: Data) async throws -> Bool {
+        let document = try await Identity.firstFrameModel(of: data)
+        return view.update(
+          document: document, resources: try resourceStore(of: document),
+          customComponents: registry)
+      }
     }
 
     static func show(_ data: Data) async throws -> Shown {
       let registry = RemoteComposeNativeCustomComponentRegistry()
       let announcements = Identity.AnnouncementLog()
+      let clicks = Identity.ClickLog()
       let view = try await Identity.documentView(
-        showing: data, customComponents: registry, announcements: announcements)
+        showing: data, customComponents: registry, announcements: announcements, clicks: clicks)
       return Shown(
-        view: view, registry: registry, announcements: announcements,
+        view: view, registry: registry, announcements: announcements, clicks: clicks,
         announcementsAtConstruction: announcements.count)
     }
 
@@ -552,6 +563,49 @@
       #expect(Self.isSameList(whileCollapsed, [before[1]]))
       #expect(Self.isSameList(Self.published(shown.view), before))
       #expect(Self.labels(shown.view) == [Self.doorLabel, Self.windowLabel])
+    }
+
+    @Test func aMovedClickAreaActivatedBeforeTheNextLayoutClicksItsNewCentre() async throws {
+      let shown = try await Self.show(Self.clickAreas([Self.doorArea]))
+      let door = try #require(Self.published(shown.view).last)
+
+      let moved = Self.clickAreas([Self.doorArea], firstSlot: 1)
+      try #require(try await shown.updateBeforeLayout(to: moved))
+      let activated = door.accessibilityActivate()
+
+      #expect(activated)
+      let secondSlotCentre = CGPoint(
+        x: Double(Self.clickAreaSide) * 1.5, y: Double(Self.clickAreaSide) / 2)
+      #expect(shown.clicks.points == [secondSlotCentre])
+    }
+
+    @Test func theSecondAreaSharingAnIdActivatedBeforeTheNextLayoutClicksItsOwnNewCentre()
+      async throws
+    {
+      let areas = [Self.doorArea, Self.doorAreaReadingWindow]
+      let shown = try await Self.show(Self.clickAreas(areas))
+      let second = try #require(Self.published(shown.view).last)
+      try #require(second.accessibilityLabel == Self.windowLabel)
+
+      try #require(try await shown.updateBeforeLayout(to: Self.clickAreas(areas, firstSlot: 1)))
+      let activated = second.accessibilityActivate()
+
+      #expect(activated)
+      let thirdSlotCentre = CGPoint(
+        x: Double(Self.clickAreaSide) * 2.5, y: Double(Self.clickAreaSide) / 2)
+      #expect(shown.clicks.points == [thirdSlotCentre])
+    }
+
+    @Test func aRemovedClickAreaActivatedBeforeTheNextLayoutClicksNothing() async throws {
+      let shown = try await Self.show(Self.clickAreas([Self.doorArea, Self.windowArea]))
+      let window = try #require(Self.published(shown.view).last)
+      try #require(window.accessibilityLabel == Self.windowLabel)
+
+      try #require(try await shown.updateBeforeLayout(to: Self.clickAreas([Self.doorArea])))
+      let activated = window.accessibilityActivate()
+
+      #expect(!activated)
+      #expect(shown.clicks.points.isEmpty)
     }
 
     @Test func pairingClickAreasSharingAnIDReadsEachPreviousElementOnce() {

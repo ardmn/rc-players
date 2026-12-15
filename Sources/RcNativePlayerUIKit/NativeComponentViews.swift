@@ -743,8 +743,7 @@
       let areas = document.clickAreas
       let paired = Self.pairedElements(for: areas, previous: clickAreaElements) { area in
         let element = NativeClickAreaElement(owner: componentView, area: area) {
-          [weak self] area in
-          self?.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
+          [weak self] element in self?.activate(element) ?? false
         }
         element.accessibilityContainer = self
         return element
@@ -778,6 +777,20 @@
       }
     }
 
+    /// Clicks `element`'s area where the shown document has it now: an update changes the document
+    /// before the next layout republishes the elements. As AndroidX clicks an area by its id
+    /// (CoreDocument.performClick), an area the document no longer shows is refused.
+    private func activate(_ element: NativeClickAreaElement) -> Bool {
+      let id = element.area.id
+      guard
+        let occurrence = clickAreaElements[id]?.firstIndex(where: { $0 === element }),
+        let area = document.clickAreas.lazy.filter({ $0.id == id }).dropFirst(occurrence).first,
+        area.right > area.left, area.bottom > area.top
+      else { return false }
+      onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
+      return true
+    }
+
     /// Whether `previous`, the list published before (nil if none was), holds `elements` in order.
     private static func listsTheSameObjects(_ previous: [Any]?, _ elements: [Any]) -> Bool {
       guard let previous, previous.count == elements.count else { return false }
@@ -789,11 +802,11 @@
       var area: NativeSwiftClickAreaSnapshot {
         didSet { accessibilityLabel = Self.label(of: area) }
       }
-      private let activate: (NativeSwiftClickAreaSnapshot) -> Void
+      private let activate: (NativeClickAreaElement) -> Bool
 
       init(
         owner: UIView, area: NativeSwiftClickAreaSnapshot,
-        activate: @escaping (NativeSwiftClickAreaSnapshot) -> Void
+        activate: @escaping (NativeClickAreaElement) -> Bool
       ) {
         self.owner = owner
         self.area = area
@@ -819,8 +832,7 @@
       }
 
       override func accessibilityActivate() -> Bool {
-        activate(area)
-        return true
+        activate(self)
       }
     }
 

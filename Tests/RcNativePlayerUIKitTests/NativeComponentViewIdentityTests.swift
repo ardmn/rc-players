@@ -511,12 +511,16 @@
     static func documentView(
       showing data: Data,
       customComponents: RemoteComposeNativeCustomComponentRegistry = .init(),
-      announcements: AnnouncementLog = AnnouncementLog()
+      announcements: AnnouncementLog = AnnouncementLog(),
+      clicks: ClickLog = ClickLog()
     ) async throws -> NativeDocumentView {
       let document = try await firstFrameModel(of: data)
       let view = NativeDocumentView(
         document: document, resources: try resourceStore(of: document),
-        customComponents: customComponents, onGesture: { _, _, _ in }, onClickArea: { _, _ in },
+        customComponents: customComponents, onGesture: { _, _, _ in },
+        onClickArea: { [clicks] x, y in
+          clicks.points.append(CGPoint(x: CGFloat(x), y: CGFloat(y)))
+        },
         onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
         onAccessibilityElementsChange: { [announcements] in announcements.count += 1 })
       view.frame = CGRect(x: 0, y: 0, width: documentSide, height: documentSide)
