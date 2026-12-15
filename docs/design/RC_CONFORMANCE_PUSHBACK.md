@@ -407,3 +407,41 @@ what `iterations`, `repeatDelayMillis` and `spacing` mean for it) so that Compos
 to implement it; if it is host behaviour, tag the gold `host-specific` or reduce it to "the content
 moves and stays clipped".
 **Settled by:** a spec statement either way.
+
+## 26. Eight particle golds accumulate where remote-core re-seeds
+
+`particle_boundary_bounce`, `particle_deterministic_seeding`, `particle_drag_damping`,
+`particle_gravity_fountain`, `particle_lifetime_decay`, `particle_linear_drift`,
+`particle_radial_burst` and `particle_restart_threshold` each put a `ParticlesCreate` and its
+`ParticlesLoop` inside one canvas (`Root > Canvas > Content > [ParticlesCreate, ParticlesLoop]`),
+and expect the simulation to advance one step per frame: `particle_linear_drift`'s first particle at
+x = 22.5, 25, 27.5, … for `frame_0`, `frame_1`, `frame_2`, ….
+
+remote-core does not do that. `ParticlesCreate.paint` re-initializes every particle, and
+`Component.paintingComponent` paints every operation in the canvas on every frame, so each frame
+re-seeds and then steps once: 22.5 on every frame. The CMP player follows the View player here
+(`RcPlayerState.seedParticles`; see the October upstream review), and reports exactly that: every
+`frame_0` check passes, and every later frame repeats it.
+
+This was checked against AndroidX itself rather than inferred. Taking `HeadlessRemoteContext`,
+`HeadlessPaintContext` and the particle frame loop verbatim from the corpus's own
+`ConformanceGoldGeneratorTest.generateParticleConformanceGoldFiles` (patch set 9), compiling
+`remote-core/src/main` from androidx-main (`c5e4529`, 2026-12-15) and running each gold's
+`document_base64` through it reproduces the CMP values for all eight golds — `frame_0` equal to the
+gold, every later frame equal to `frame_0`. The published `remote-core:1.0.0-alpha25` gives the same
+answer. The golds therefore came from a remote-core whose `ParticlesCreate` seeded once, and the
+current generator would no longer write them. The TypeScript reference (`ParticlesCreateOp.apply`
+guarded by `mInitialized`) and the GPUI player (only a second create of the same id re-seeds) seed
+once, which is why both pass.
+
+Seeding once would pass all eight, but it would make an in-stream create behave differently from
+the View player and from AndroidX's embedded Compose player, which made the same re-seeding change
+upstream. `RcParticleRuntimeTest.aCreateBeforeItsLoopHoldsTheSimulationOneStepPastItsSeedEveryFrame`
+pins the AndroidX behaviour.
+
+**Ask:** regenerate the particle golds with current remote-core, or, if a create in the draw stream
+is meant to seed once, change `ParticlesCreate.paint` and say so in AREA-11 §3.1 (which today only
+says the create "initializes"). To keep the golds as simulations, move each create out of the
+canvas or into an impulse's initial pass, where every player seeds once.
+**Settled by:** either regenerated golds (they would then match the CMP player) or an upstream
+`ParticlesCreate` change, which the CMP player would follow.

@@ -50,6 +50,38 @@ class RcParticleRuntimeTest {
     assertEquals(listOf(listOf(0f), listOf(1f), listOf(2f)), state.particleSnapshot(50))
   }
 
+  /**
+   * A create and a loop in the same draw stream, painted frame after frame, as the corpus's
+   * `particle_linear_drift` lays them out: `x = 20 + i * 25`, stepped by `vx = 2.5`.
+   *
+   * AndroidX's `CoreDocument.paint` paints the create before the loop on every frame, so each frame
+   * shows the particles one step past their seed — 22.5, 47.5, … — and never further. That is what
+   * remote-core at androidx-main produces when the corpus's own gold generator (its
+   * `HeadlessRemoteContext` and paint loop) runs these documents; the corpus's particle golds,
+   * which accumulate a step per frame, do not match it (`RC_CONFORMANCE_PUSHBACK.md` §26).
+   */
+  @Test
+  fun aCreateBeforeItsLoopHoldsTheSimulationOneStepPastItsSeedEveryFrame() {
+    val definition =
+      definition(
+        3,
+        listOf(listOf(literal(20f), operator(70), literal(25f), operator(3), operator(1))),
+      )
+    val state = state(definition)
+    val loop =
+      RcParticleLoop(
+        50,
+        emptyList(),
+        listOf(listOf(reference(VARIABLE), literal(2.5f), operator(1))),
+      )
+
+    repeat(5) {
+      state.seedParticles(definition)
+      state.forEachParticle(loop) {}
+      assertEquals(listOf(listOf(22.5f), listOf(47.5f), listOf(72.5f)), state.particleSnapshot(50))
+    }
+  }
+
   @Test
   fun identicalSeedsAndFrameTimesProduceIdenticalRandomTraces() {
     val random = listOf(operator(39))
