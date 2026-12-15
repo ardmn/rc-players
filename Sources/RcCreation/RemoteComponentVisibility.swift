@@ -41,7 +41,8 @@ enum RemoteComponentVisibility {
     // A host may write any integer into a Bool; AndroidX selects only on `> 0`
     // (IntegerExpressionEvaluator.java:258 at eea249910d72).
     let shown = RemoteInt.max(condition.int.signum(), 0)
-    // `visible` is `gone` + 1 (Component.java:548-549); skip adding `gone` while it is 0.
+    // `visible` is `gone` + 1 (Component.java:548-549 at eea249910d72); skip adding `gone` while
+    // it is 0.
     return ComponentVisibility.gone == 0 ? shown : gone + shown
   }
 }

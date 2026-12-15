@@ -5,7 +5,8 @@ import Testing
 @testable import RcCreation
 
 /// `.visible(if:)` on a Bool a host wrote as any integer: positive shows the view, zero or
-/// negative removes it with its space (AndroidX IntegerExpressionEvaluator.java:257).
+/// negative removes it with its space (AndroidX `IntegerExpressionEvaluator.java:258` at
+/// eea249910d72).
 @Suite struct VisibleIfBoolSpecTests {
   /// Integers a host may write into a Bool variable: false, the canonical true, the wire value
   /// of INVISIBLE (`Component.java:550` at eea249910d72), and the sign and range extremes.
@@ -88,7 +89,8 @@ import Testing
   /// SwiftUI's `if flag { view }` with `flag` true when the written integer is positive:
   /// removed (gone) when false, else visible, or invisible when `.hidden()` is also applied.
   private func expectedVisibility(written: Int, modifiers: VisibilityModifiers) -> Int {
-    // AndroidX's select reads only `> 0` as true: IntegerExpressionEvaluator.java:257.
+    // AndroidX's select reads only `> 0` as true:
+    // IntegerExpressionEvaluator.java:258 at eea249910d72.
     let flagIsTrue = written > 0
     return switch (flagIsTrue, modifiers.includesHidden) {
     case (false, _): NativeSwiftVisibility.gone
