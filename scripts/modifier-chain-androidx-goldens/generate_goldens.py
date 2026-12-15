@@ -40,8 +40,9 @@ PLAYER_MODULES = [f"compose/remote/{module}"
                   for module in ("remote-core", "remote-player-core", "remote-player-view")]
 REPOSITORY = Path(__file__).resolve().parents[2]
 FIXTURES = REPOSITORY / "Tests/RcNativePlayerUIKitTests/Fixtures"
+TEXT_ENCODING = "utf-8"
 NAMES_FILE = FIXTURES / "androidx-chain-names.json"
-NAMES = json.loads(NAMES_FILE.read_text(encoding="utf-8"))
+NAMES = json.loads(NAMES_FILE.read_text(encoding=TEXT_ENCODING))
 FIELDS = NAMES["manifestFields"]
 GOLDENS = FIXTURES / NAMES["goldensDirectory"]
 VIEW_PLAYER = Path(__file__).resolve().parent / "view-player"
@@ -96,7 +97,7 @@ def device_fingerprint(serial):
 def stage_goldens(documents, frames, fingerprint, staging):
     """Copies the played frames and the manifest into `staging`; returns the refused names and
     their outcomes."""
-    outcome_lines = (frames / OUTCOMES).read_text(encoding="utf-8").splitlines()
+    outcome_lines = (frames / OUTCOMES).read_text(encoding=TEXT_ENCODING).splitlines()
     outcomes = dict(line.split(" ", 1) for line in outcome_lines if line.strip())
     entries = {}
     refused = {}
