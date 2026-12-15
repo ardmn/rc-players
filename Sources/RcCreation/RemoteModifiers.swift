@@ -170,28 +170,78 @@ public struct RemoteAction: Hashable, Sendable {
 }
 
 extension RemoteAction {
-  /// Throws ``RemoteEncodingError/textSetterReadsEarlierWrite`` when a text setter in a tap's
-  /// `actions` reads an earlier write: AndroidX copies text as last computed, recomputed next frame
-  /// (`ValueStringChangeActionOperation.java:91`, `CoreDocument.java:2402-2408` at eea249910d72).
-  static func validateTap(_ actions: [RemoteAction]) throws(RemoteEncodingError) {
-    var written: Set<TapOperand> = []
-    for action in actions {
-      switch action.kind {
-      case .setIntTo(let target, _): written.insert(.integer(target))
-      case .setFloatTo(let target, _): written.insert(.float(target))
-      case .setString(let target, let newText):
-        var inputs = written.isEmpty ? [] : TapOperand.text(newText.node).inputs
-        while let input = inputs.popLast() {
-          let dependencies = input.inputs
-          if dependencies.isEmpty, written.contains(input) {
-            throw .textSetterReadsEarlierWrite
-          }
-          inputs.append(contentsOf: dependencies)
-        }
-        written.insert(.text(target))
-      case .host, .hostNamed: break
+  /// Checks the actions of a view's tap modifiers, `actionsByModifier` holding one list per
+  /// modifier: the result of a tap must not depend on the order players run them in.
+  ///
+  /// - Throws: ``RemoteEncodingError/tapModifiersShareVariable`` when one modifier writes a value
+  ///   another one reads or writes: AndroidX runs them last first (`ComponentModifiers.java:270`
+  ///   at eea249910d72), the native player in wire order.
+  ///   ``RemoteEncodingError/textSetterReadsEarlierWrite`` when a text setter reads an earlier
+  ///   write of its own modifier: AndroidX copies text as last computed, recomputed next frame
+  ///   (`ValueStringChangeActionOperation.java:91`, `CoreDocument.java:2402-2408`).
+  static func validateTap(_ actionsByModifier: [[RemoteAction]]) throws(RemoteEncodingError) {
+    let accesses = actionsByModifier.map(TapAccess.init)
+    for (index, access) in accesses.enumerated() {
+      for other in accesses[(index + 1)...] where access.conflicts(with: other) {
+        throw .tapModifiersShareVariable
       }
     }
+    for actions in actionsByModifier { try validateOrderWithinModifier(actions) }
+  }
+
+  private static func validateOrderWithinModifier(
+    _ actions: [RemoteAction]
+  ) throws(RemoteEncodingError) {
+    var written: Set<TapOperand> = []
+    for action in actions {
+      if case .setString(_, let newText) = action.kind,
+        !written.isDisjoint(with: TapOperand.text(newText.node).computedInputs)
+      {
+        throw .textSetterReadsEarlierWrite
+      }
+      written.formUnion(action.writes)
+    }
+  }
+
+  /// The values one tap modifier's actions write and read.
+  private struct TapAccess {
+    let writes: Set<TapOperand>
+    let reads: Set<TapOperand>
+
+    init(_ actions: [RemoteAction]) {
+      writes = Set(actions.flatMap(\.writes))
+      reads = Set(actions.flatMap(\.reads))
+    }
+
+    func conflicts(with other: Self) -> Bool {
+      !writes.isDisjoint(with: other.writes.union(other.reads))
+        || !other.writes.isDisjoint(with: reads)
+    }
+  }
+
+  /// The values this action writes.
+  private var writes: [TapOperand] {
+    switch kind {
+    case .setIntTo(let target, _): [.integer(target)]
+    case .setFloatTo(let target, _): [.float(target)]
+    case .setString(let target, _): [.text(target)]
+    case .host, .hostNamed: []
+    }
+  }
+
+  /// The variables and system values this action reads.
+  private var reads: [TapOperand] {
+    let operand: TapOperand? =
+      switch kind {
+      case .setIntTo(_, let newInt): .integer(newInt.node)
+      case .setFloatTo(_, let newFloat): .float(newFloat.node)
+      case .setString(_, let newText): .text(newText.node)
+      case .hostNamed(_, .float(let float)): .float(float.node)
+      case .hostNamed(_, .int(let variable)): .integer(RemoteInt(variable).node)
+      case .hostNamed(_, .string(let string)): .text(string.node)
+      case .host, .hostNamed(_, .none): nil
+      }
+    return operand?.leaves ?? []
   }
 
   /// The operands of a text expression, including both numeric views of a variable.
@@ -199,6 +249,16 @@ extension RemoteAction {
     case text(RemoteString.Node)
     case integer(RemoteInt.Node)
     case float(RemoteFloat.Node)
+
+    /// The leaves this operand reads: itself when it has no inputs.
+    var leaves: [Self] {
+      let inputs = inputs
+      return inputs.isEmpty ? [self] : inputs.flatMap(\.leaves)
+    }
+
+    /// The leaves read through a computed text: none for a direct copy of a variable, which
+    /// AndroidX reads when the action runs (`AndroidRemoteContext.overrideText`).
+    var computedInputs: Set<Self> { Set(inputs.flatMap(\.leaves)) }
 
     var inputs: [Self] {
       switch self {

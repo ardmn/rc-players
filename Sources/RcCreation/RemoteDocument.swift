@@ -45,6 +45,9 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// player would copy the text from before that write; write the value in a separate tap, or
   /// show the computed text directly.
   case textSetterReadsEarlierWrite
+  /// Two tap modifiers of one view share a value one of them writes. Players run stacked tap
+  /// modifiers in different orders, so put the actions in one modifier, in the order to run them.
+  case tapModifiersShareVariable
   /// Text interpolates a value with no text form, named here by its type: a colour, visibility
   /// or state variable, a binding, or a Swift value other than a number, `Bool`, string,
   /// `Character` or `Unicode.Scalar`. Interpolate `String(describing:)` to show a description.

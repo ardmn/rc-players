@@ -343,7 +343,8 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
         RemoteString(RemoteFloat(variable), decimals: decimals, integerDigits: integerDigits))
     }
 
-    /// An integer, as its digits: `"\(page + 1) of \(count)"`.
+    /// An integer, as its digits: `"\(page + 1) of \(count)"`. Exact up to 2^24 = 16 777 216; past
+    /// it the digits are a float's, as AndroidX prints them too (`RemoteInt.kt:594` at eea249910d72).
     public mutating func appendInterpolation(_ number: RemoteInt) {
       // Ten digits: every Int32, so none is cut to the formatter's default nine.
       parts.append(RemoteString(RemoteFloat(number), decimals: 0, integerDigits: 10))
@@ -394,6 +395,57 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     /// A Swift `Unicode.Scalar`, as a constant.
     public mutating func appendInterpolation(_ scalar: Unicode.Scalar) {
       appendSwiftText(String(scalar))
+    }
+
+    /// A Swift optional integer, or `defaultText` when it is `nil`, as constant text: Swift's
+    /// `"\(value, default: "none")"`.
+    public mutating func appendInterpolation(
+      _ value: (some BinaryInteger)?, default defaultText: @autoclosure () -> some StringProtocol
+    ) {
+      if let value { appendInterpolation(value) } else { appendSwiftText(String(defaultText())) }
+    }
+
+    /// The same for an optional floating-point number.
+    public mutating func appendInterpolation(
+      _ value: (some BinaryFloatingPoint)?,
+      default defaultText: @autoclosure () -> some StringProtocol
+    ) {
+      if let value { appendInterpolation(value) } else { appendSwiftText(String(defaultText())) }
+    }
+
+    /// The same for an optional `Bool`.
+    public mutating func appendInterpolation(
+      _ value: Bool?, default defaultText: @autoclosure () -> some StringProtocol
+    ) {
+      if let value { appendInterpolation(value) } else { appendSwiftText(String(defaultText())) }
+    }
+
+    /// The same for an optional text.
+    public mutating func appendInterpolation(
+      _ value: (some StringProtocol)?, default defaultText: @autoclosure () -> some StringProtocol
+    ) {
+      if let value { appendInterpolation(value) } else { appendSwiftText(String(defaultText())) }
+    }
+
+    /// The same for an optional `Character`.
+    public mutating func appendInterpolation(
+      _ value: Character?, default defaultText: @autoclosure () -> some StringProtocol
+    ) {
+      if let value { appendInterpolation(value) } else { appendSwiftText(String(defaultText())) }
+    }
+
+    /// The same for an optional `Unicode.Scalar`.
+    public mutating func appendInterpolation(
+      _ value: Unicode.Scalar?, default defaultText: @autoclosure () -> some StringProtocol
+    ) {
+      if let value { appendInterpolation(value) } else { appendSwiftText(String(defaultText())) }
+    }
+
+    /// Any other optional has no text form, as below; taken so the literal stays remote.
+    public mutating func appendInterpolation<Value>(
+      _ value: Value?, default defaultText: @autoclosure () -> some StringProtocol
+    ) {
+      parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value?.self))))
     }
 
     /// Any other value, a colour variable or a Swift enum say, has no text form: writing the text

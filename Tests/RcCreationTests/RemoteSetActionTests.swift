@@ -1,5 +1,6 @@
 import Foundation
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcWireOperations
 import Testing
 
 @testable import RcCreation
@@ -88,26 +89,28 @@ import Testing
     #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
   }
 
-  /// AndroidX runs every click modifier of a component on one tap, the first one chained first
-  /// (`ComponentModifiers.java:270` at eea249910d72), so a write in one stales text in the next.
-  @Test(arguments: StaleTextSetterCase.all)
-  func computedTextCannotReadAWriteFromAnEarlierTapModifier(_ stale: StaleTextSetterCase) {
+  /// Players run a view's tap modifiers in different orders, so two that share a value one of
+  /// them writes fail to encode, in either order.
+  @Test(arguments: StackedTapCase.all)
+  func tapModifiersSharingAWrittenValueFailToEncode(_ stacked: StackedTapCase) {
     let document = Self.textSetterDocument { square in
-      square.onTapGesture(stale.write).onTapGesture(.set(Tapped.status, to: stale.text))
+      square.onTapGesture(stacked.first).onTapGesture(stacked.second)
     }
 
-    #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
+    #expect(throws: RemoteEncodingError.tapModifiersShareVariable) { _ = try document.encode() }
   }
 
-  /// AndroidX runs this text before the write, so the writer accepts it. Encoding only: the native
-  /// player runs stacked tap modifiers in the other order, tracked separately.
-  @Test(arguments: StaleTextSetterCase.all)
-  func computedTextBeforeAWriteInALaterTapModifierEncodes(_ stale: StaleTextSetterCase) throws {
-    let document = Self.textSetterDocument { square in
-      square.onTapGesture(.set(Tapped.status, to: stale.text)).onTapGesture(stale.write)
-    }
+  /// Tap modifiers over separate values encode and all run on one tap.
+  @Test func tapModifiersOverSeparateValuesAllRun() throws {
+    let session = try open(
+      Self.textSetterDocument(showing: "\(Tapped.count) \(Tapped.level)") { square in
+        square.onTapGesture(.set(Tapped.count, to: Tapped.writtenCount))
+          .onTapGesture(.set(Tapped.level, to: Tapped.writtenLevel))
+      })
 
-    _ = try document.encode()
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == AndroidX.separateValuesText)
   }
 
   /// A Swift value in an interpolation is the text Swift prints for the same interpolation,
@@ -320,6 +323,39 @@ import Testing
     ]
   }
 
+  /// Two tap modifiers' actions that share a value one of them writes.
+  struct StackedTapCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let first: RemoteAction
+    let second: RemoteAction
+
+    init(_ testDescription: String, _ first: RemoteAction, then second: RemoteAction) {
+      (self.testDescription, self.first, self.second) = (testDescription, first, second)
+    }
+
+    static let all = [
+      StackedTapCase(
+        "a computed text, then a write it reads", .set(Tapped.status, to: "Count \(Tapped.count)"),
+        then: .set(Tapped.count, to: Tapped.writtenCount)),
+      StackedTapCase(
+        "a write, then a computed text that reads it",
+        .set(Tapped.count, to: Tapped.writtenCount),
+        then: .set(Tapped.status, to: "Count \(Tapped.count)")),
+      StackedTapCase(
+        "a write, then a direct copy of it", .set(Tapped.source, to: Tapped.writtenSource),
+        then: .set(Tapped.status, to: RemoteString(Tapped.source))),
+      StackedTapCase(
+        "a number expression reading a write", .set(Tapped.count, to: Tapped.writtenCount),
+        then: .set(RemoteBinding(Tapped.count), to: RemoteInt(Tapped.count) + 1)),
+      StackedTapCase(
+        "a host value reading a write", .set(Tapped.count, to: Tapped.writtenCount),
+        then: .host("report", value: Tapped.count)),
+      StackedTapCase(
+        "two writes of one variable", .set(Tapped.count, to: Tapped.writtenCount),
+        then: .set(Tapped.count, to: Tapped.writtenCount + 1)),
+    ]
+  }
+
   /// A tap's actions, the text the document shows and that text after the tap.
   struct TapCase: Sendable, CustomTestStringConvertible {
     let testDescription: String
@@ -380,6 +416,11 @@ import Testing
         shown: RemoteText("Shown \(binding)"), of: type(of: binding)),
       // Beside a remote value: one segment with no text form must not send the whole literal to
       // the `String` overload, which would print the remote value's description.
+      NoTextCase(
+        "an optional remote variable with a default",
+        write: .set(Tapped.status, to: "\(Optional(Tapped.count), default: "none")"),
+        shown: RemoteText("\(Optional(Tapped.count), default: "none")"),
+        of: RemoteVariable<Int>?.self),
       NoTextCase(
         "a Swift enum beside a remote variable",
         write: .set(Tapped.status, to: "\(Tapped.count) \(Unit.percent)"),
@@ -446,6 +487,118 @@ import Testing
   }
 
   /// Shows its binding as "On" or "Off" above a square that flips it.
+  /// Swift's `\(value, default:)` beside a remote value keeps the remote value live in a setter,
+  /// printing the Swift value or its default as Swift does.
+  @Test func aSetterInterpolationWithADefaultKeepsRemoteValuesLive() throws {
+    let presentCount: Int? = Tapped.writtenCount
+    let missingLabel: String? = nil
+    let session = try open(
+      Self.textSetterDocument(
+        actions: [
+          .set(
+            Tapped.status,
+            to: "\(Tapped.count) \(presentCount, default: "none") \(missingLabel, default: "none")")
+        ]))
+    #expect(session.setInteger(Self.hostWrittenCount, for: Tapped.count.name))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == "\(Self.hostWrittenCount) \(Tapped.writtenCount) none")
+  }
+
+  /// The same holds for a text the document shows.
+  @Test func aTextInterpolationWithADefaultKeepsRemoteValuesLive() throws {
+    let missingLabel: String? = nil
+    let session = try open(
+      Self.textSetterDocument(showing: "\(Tapped.count) \(missingLabel, default: "none")") {
+        square in square
+      })
+
+    #expect(session.setInteger(Self.hostWrittenCount, for: Tapped.count.name))
+
+    #expect(try setterText(in: session) == "\(Self.hostWrittenCount) none")
+  }
+
+  /// A remote integer prints as a float's digits, as AndroidX prints it: 2^24 + 1 shows as 2^24.
+  @Test func aRemoteIntegerPastTwoToThe24PrintsAsAFloat() throws {
+    let count = RemoteVariable("count", default: SwiftValues.firstIntegerAFloatRounds)
+    let session = try open(
+      Self.textSetterDocument(actions: [.set(Tapped.status, to: "Count \(count)")]))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == AndroidX.largeCountText)
+  }
+
+  /// A host can write any integer to a Bool variable; a `select` on it shows a branch for every
+  /// value, as AndroidX does once the writer clamps the index.
+  @Test(arguments: [
+    (written: 2, expected: AndroidX.selectAfterTwo),
+    (written: -1, expected: AndroidX.selectAfterMinusOne),
+  ])
+  func aSelectOnABoolVariableHoldingAnyIntegerShowsABranch(written: Int, expected: String) throws {
+    let session = try open(
+      Self.textSetterDocument(
+        showing: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: "Off"), actions: []))
+
+    #expect(session.setInteger(written, for: Tapped.selected.name))
+
+    #expect(try setterText(in: session) == expected)
+  }
+
+  /// The writer clamps a `select`'s index instead of reading the Bool variable straight: AndroidX
+  /// throws on an index past the list (`DataListIds.java:148`), where the native player clamps.
+  @Test func aSelectReadsItsBoolVariableThroughAClampedIndex() throws {
+    let document = Self.textSetterDocument(
+      showing: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: "Off"), actions: [])
+    let operations = try WireDocument.load(from: document.encode()).operations
+
+    let variableID = try #require(
+      operations.lazy.compactMap { operation -> Int32? in
+        if case .namedVariable(let variable) = operation, variable.name == Tapped.selected.name {
+          variable.varId
+        } else {
+          nil
+        }
+      }.first)
+    let lookup = try #require(
+      operations.lazy.compactMap { operation -> TextLookup? in
+        if case .textLookup(let lookup) = operation { lookup } else { nil }
+      }.first)
+    #expect(IdEncoding.idFromNanBits(Int32(bitPattern: lookup.index.bitPattern)) != variableID)
+  }
+
+  /// `false && x` is `false`, so a `select` on it folds and a write to its other branch is not a
+  /// stale read.
+  @Test func aWriteToABranchAConstantConditionNeverSelectsIsAllowed() throws {
+    let unreachable = (RemoteBool(false) && RemoteBool(Tapped.selected))
+      .select(
+        ifTrue: RemoteString(Tapped.source), ifFalse: RemoteString(AndroidX.unreachableBranchText))
+    let session = try open(
+      Self.textSetterDocument(
+        showing: RemoteString(Tapped.status),
+        actions: [
+          .set(Tapped.source, to: Tapped.writtenSource), .set(Tapped.status, to: unreachable),
+        ]))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == AndroidX.unreachableBranchText)
+  }
+
+  /// The integer a host writes to `Tapped.count` before a tap.
+  private static let hostWrittenCount = 8
+
+  /// Texts AndroidX's CoreDocument showed for the same documents at eea249910d72.
+  private enum AndroidX {
+    static let largeCountText = "Count 16777216"
+    /// `writtenCount` and `writtenLevel`, the level with no decimals.
+    static let separateValuesText = "7 1"
+    static let selectAfterTwo = "On"
+    static let selectAfterMinusOne = "Off"
+    static let unreachableBranchText = "Off"
+  }
+
   private struct BoundSwitch: RemoteView {
     @RemoteBinding var isOn: RemoteBool
 
@@ -459,7 +612,9 @@ import Testing
   }
 
   /// A text showing `shown` above a square that runs `actions` when tapped.
-  private static func textSetterDocument(showing shown: RemoteString, actions: [RemoteAction])
+  private static func textSetterDocument(
+    showing shown: RemoteString = RemoteString(Tapped.status), actions: [RemoteAction]
+  )
     -> RemoteDocument
   {
     textSetterDocument(showing: shown) { square in square.onTapGesture(actions) }

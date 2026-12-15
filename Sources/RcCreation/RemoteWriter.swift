@@ -309,7 +309,9 @@ package final class RemoteWriter {
       id = newDataID()
       // AndroidX's select writes TextLookupInt (RemoteBoolean.kt:350), which ignores entry changes;
       // TextLookup also listens to the entries (TextLookup.java:84-95), both at eea249910d72.
-      let indexWord = try floatWord(RemoteFloat(RemoteInt(node: index)))
+      // Clamped as the native player clamps; AndroidX throws past the list (DataListIds.java:148).
+      let clampedIndex = RemoteInt(node: index).clamped(to: 0...(texts.count - 1))
+      let indexWord = try floatWord(RemoteFloat(clampedIndex))
       declare(.textLookup(TextLookup(textId: id, dataSetId: listID, index: indexWord)))
     case .withoutText(let typeName):
       throw RemoteEncodingError.interpolationWithoutText(typeName)
@@ -411,10 +413,6 @@ package final class RemoteWriter {
       try appendIntegerRPN(rhs, to: &words)
       words.append((operation.code, true))
     }
-  }
-
-  func intID(_ variable: RemoteVariable<Int>) throws(RemoteEncodingError) -> Int32 {
-    try intID(RemoteInt(variable).node)
   }
 
   /// An integer id's long form, as the integer actions take it (`IdEncoding.longIdOffset` + id).
@@ -1058,12 +1056,10 @@ package final class RemoteWriter {
   // MARK: - Modifiers
 
   private func writeModifiers(_ modifiers: [RemoteModifierElement]) throws(RemoteEncodingError) {
-    // One tap runs every click modifier, innermost first (ComponentModifiers.java:270 at
-    // eea249910d72), so the check reads all their actions in that order.
-    let tapActions = modifiers.reversed().flatMap { modifier -> [RemoteAction] in
-      if case .tap(let actions) = modifier { actions } else { [] }
-    }
-    try RemoteAction.validateTap(tapActions)
+    try RemoteAction.validateTap(
+      modifiers.compactMap { modifier in
+        if case .tap(let actions) = modifier { actions } else { nil }
+      })
     // One operation for all of them: AndroidX applies each ComponentVisibility's value when its
     // variable changes (ComponentVisibilityOperation.java:131-145 at AndroidX eea249910d72), so
     // the latest would win.
@@ -1273,7 +1269,8 @@ package final class RemoteWriter {
       switch value {
       case .none: (type, valueID) = (HostNamedAction.noneType, IdEncoding.noId)
       case .float(let float): (type, valueID) = (HostNamedAction.floatType, try floatID(float))
-      case .int(let int): (type, valueID) = (HostNamedAction.intType, try intID(int))
+      case .int(let int):
+        (type, valueID) = (HostNamedAction.intType, try intID(RemoteInt(int).node))
       case .string(let string):
         (type, valueID) = (HostNamedAction.stringType, try stringID(string))
       }
