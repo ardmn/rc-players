@@ -170,8 +170,8 @@ public struct RemoteAction: Hashable, Sendable {
 }
 
 extension RemoteAction {
-  /// Throws ``RemoteEncodingError/textSetterReadsEarlierWrite`` when a computed text setter reads
-  /// a value an earlier action writes: AndroidX copies text as last computed, recomputed next frame
+  /// Throws ``RemoteEncodingError/textSetterReadsEarlierWrite`` when a text setter in a tap's
+  /// `actions` reads an earlier write: AndroidX copies text as last computed, recomputed next frame
   /// (`ValueStringChangeActionOperation.java:91`, `CoreDocument.java:2402-2408` at eea249910d72).
   static func validateTap(_ actions: [RemoteAction]) throws(RemoteEncodingError) {
     var written: Set<TapOperand> = []
@@ -266,6 +266,9 @@ enum RemoteModifierElement: Sendable {
   }
 
   case frame(width: Length?, height: Length?)
+  /// The least length the view takes on each axis, in points, even when offered less; `nil`
+  /// leaves that axis free.
+  case minimumSize(width: Double?, height: Double?)
   case padding(RemoteEdgeInsets)
   case background(RemoteColor, RemoteShape)
   case border(RemoteColor, width: Double, cornerRadius: Double)
@@ -317,6 +320,19 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
   }
 }
 
+extension RemoteModifiedContent: RemoteFlexWeightReporting {
+  /// An exact frame along the stack fixes the length, so the view shares none of the space, as
+  /// SwiftUI's `frame(width:height:)`; a spacer under it still writes its weight.
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
+    let members = RcCreation.flexibleMembers(content, alongWidth: alongWidth)
+    switch (modifier, alongWidth) {
+    case (.frame(width: .exact?, _), true), (.frame(_, height: .exact?), false):
+      return FlexibleMembers(weighted: members.weighted, sharing: 0)
+    default: return members
+    }
+  }
+}
+
 /// The box a rounded background draws on: its content is its only child.
 struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
   typealias Body = Never
@@ -326,7 +342,7 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.writeLayout(
-      .boxLayout(writer.centeredBox()), kind: .zStack, content: content, drawBehind: drawBehind)
+      .boxLayout(writer.centeredBox()), kind: .wrapper, content: content, drawBehind: drawBehind)
   }
 }
 
@@ -335,7 +351,7 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
 public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent, RemotePrimitive,
   RemoteFlexWeightReporting
 {
-  package var containsFlexWeight: Bool { true }
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers { .one }
 
   let content: Content
   let weight: Double

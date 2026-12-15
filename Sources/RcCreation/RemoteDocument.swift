@@ -21,6 +21,9 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   case invalidFlexWeight(Double)
   /// A scroll view's initial offset that is negative or not finite.
   case invalidScrollOffset(Double)
+  /// A spacer's minimum length that is negative or not finite, as no `WidthIn` or `HeightIn`
+  /// minimum can be.
+  case invalidSpacerMinLength(Double)
   /// A scroll view's page count that is not 1 or more, or more than a touch expression's stops.
   case invalidPageCount(Int)
   /// One ``RemoteScrollPosition`` given to two scroll views: a position belongs to one.
@@ -117,6 +120,20 @@ public struct RemoteDocument: Sendable {
       WireHeaderProperty(
         key: HeaderProperty.docDensityAtGeneration, value: .float(Float(displayScale))),
     ]
+    // Sizes are written in pixels, but AndroidX reads a `DimensionIn` bound as dp unless the
+    // document declares pixels (`DimensionInModifierOperation.java:56` at eea249910d72).
+    let writesDimensionIn = writer.body.contains { operation in
+      switch operation {
+      case .widthInModifierOperation, .heightInModifierOperation: true
+      default: false
+      }
+    }
+    if writesDimensionIn {
+      properties.append(
+        WireHeaderProperty(
+          key: HeaderProperty.docDensityBehavior, value: .int(HeaderConstants.densityBehaviorPixels)
+        ))
+    }
     if let accessibilityLabel {
       properties.append(
         WireHeaderProperty(

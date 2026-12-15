@@ -84,29 +84,69 @@ import Testing
     #expect(try setterText(in: session) == "\(count.defaultValue) of \(ratio), \(true) \(false)")
   }
 
-  @Test(arguments: [
-    StaleTextSetterCase(
-      "an integer through text", write: .set(Tapped.count, to: Tapped.writtenCount),
-      text: "Count \(RemoteInt(Tapped.count) + 1)"),
-    StaleTextSetterCase(
-      "a toggle through select", write: .toggle(Tapped.selected),
-      text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: "Off")),
-    StaleTextSetterCase(
-      "a selected branch", write: .set(Tapped.source, to: Tapped.writtenSource),
-      text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: RemoteString(Tapped.source))),
-    StaleTextSetterCase(
-      "a truncated float", write: .set(Tapped.level, to: Tapped.writtenLevel),
-      text: "\(RemoteInt(truncating: RemoteFloat(Tapped.level)))"),
-    StaleTextSetterCase(
-      "a concatenation", write: .set(Tapped.source, to: Tapped.writtenSource),
-      text: "Value \(Tapped.source)"),
-  ])
+  @Test(arguments: StaleTextSetterCase.all)
   func computedTextCannotReadAnEarlierWriteInTheSameTap(_ stale: StaleTextSetterCase) {
     let document = Self.textSetterDocument(
       showing: RemoteString(Tapped.status),
       actions: [stale.write, .set(Tapped.status, to: stale.text)])
 
     #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
+  }
+
+  /// AndroidX runs every click modifier of a component on one tap, the first one chained first
+  /// (`ComponentModifiers.java:270` at eea249910d72), so a write in one stales text in the next.
+  @Test(arguments: StaleTextSetterCase.all)
+  func computedTextCannotReadAWriteFromAnEarlierTapModifier(_ stale: StaleTextSetterCase) {
+    let document = Self.textSetterDocument { square in
+      square.onTapGesture(stale.write).onTapGesture(.set(Tapped.status, to: stale.text))
+    }
+
+    #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
+  }
+
+  /// AndroidX runs this text before the write, so the writer accepts it. Encoding only: the native
+  /// player runs stacked tap modifiers in the other order, tracked separately.
+  @Test(arguments: StaleTextSetterCase.all)
+  func computedTextBeforeAWriteInALaterTapModifierEncodes(_ stale: StaleTextSetterCase) throws {
+    let document = Self.textSetterDocument { square in
+      square.onTapGesture(.set(Tapped.status, to: stale.text)).onTapGesture(stale.write)
+    }
+
+    _ = try document.encode()
+  }
+
+  /// A Swift value in an interpolation is the text Swift prints for the same interpolation,
+  /// whether it is an untyped literal, a typed value or a generic one.
+  @Test(arguments: [
+    // Untyped on purpose: 16_777_217 is `SwiftValues.firstIntegerAFloatRounds`.
+    SwiftValueCase(
+      "untyped literals", text: "Value \(1.5) \(16_777_217)",
+      swiftText: "Value \(1.5) \(16_777_217)"),
+    SwiftValueCase(
+      "an untyped Bool literal", text: "\(true)", swiftText: "\(true)"),
+    SwiftValueCase(
+      "an untyped String literal", text: "\("quoted")", swiftText: "\("quoted")"),
+    SwiftValueCase(
+      "typed values", text: "\(SwiftValues.double) \(SwiftValues.float) \(SwiftValues.int)",
+      swiftText: "\(SwiftValues.double) \(SwiftValues.float) \(SwiftValues.int)"),
+    SwiftValueCase(
+      "a typed Bool and String", text: "\(SwiftValues.bool) \(SwiftValues.string)",
+      swiftText: "\(SwiftValues.bool) \(SwiftValues.string)"),
+    SwiftValueCase(
+      "a generic BinaryInteger", text: interpolated(SwiftValues.largeInt64),
+      swiftText: "\(SwiftValues.largeInt64)"),
+    SwiftValueCase(
+      "a generic unsigned BinaryInteger", text: interpolated(SwiftValues.byte),
+      swiftText: "\(SwiftValues.byte)"),
+  ])
+  func setWritesSwiftValuesAsSwiftPrintsThem(_ value: SwiftValueCase) throws {
+    let session = try open(
+      Self.textSetterDocument(
+        showing: RemoteString(Tapped.status), actions: [.set(Tapped.status, to: value.text)]))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == value.swiftText)
   }
 
   @Test(arguments: [
@@ -189,6 +229,35 @@ import Testing
     static let writtenLevel = 1.5
   }
 
+  /// Swift values of each kind, with digits a Float would round.
+  private enum SwiftValues {
+    /// 2^24 + 1, the first integer a Float cannot hold.
+    static let firstIntegerAFloatRounds = 16_777_217
+    static let double = 0.1
+    static let float = Float(firstIntegerAFloatRounds)
+    static let int = firstIntegerAFloatRounds
+    static let bool = true
+    static let string = "text"
+    static let largeInt64 = Int64.max
+    static let byte = UInt8.max
+  }
+
+  /// `value` interpolated by a function that knows only that it is a `BinaryInteger`.
+  private static func interpolated<Integer: BinaryInteger>(_ value: Integer) -> RemoteString {
+    "\(value)"
+  }
+
+  /// An interpolation of Swift values, and the text Swift's own `String` makes of it.
+  struct SwiftValueCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let text: RemoteString
+    let swiftText: String
+
+    init(_ testDescription: String, text: RemoteString, swiftText: String) {
+      (self.testDescription, self.text, self.swiftText) = (testDescription, text, swiftText)
+    }
+  }
+
   /// A write, then a text setter that computes `text` in the same tap.
   struct StaleTextSetterCase: Sendable, CustomTestStringConvertible {
     let testDescription: String
@@ -198,6 +267,26 @@ import Testing
     init(_ testDescription: String, write: RemoteAction, text: RemoteString) {
       (self.testDescription, self.write, self.text) = (testDescription, write, text)
     }
+
+    /// Each way a text can read a value: through text, a select, a float and a concatenation.
+    static let all = [
+      StaleTextSetterCase(
+        "an integer through text", write: .set(Tapped.count, to: Tapped.writtenCount),
+        text: "Count \(RemoteInt(Tapped.count) + 1)"),
+      StaleTextSetterCase(
+        "a toggle through select", write: .toggle(Tapped.selected),
+        text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: "Off")),
+      StaleTextSetterCase(
+        "a selected branch", write: .set(Tapped.source, to: Tapped.writtenSource),
+        text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: RemoteString(Tapped.source))
+      ),
+      StaleTextSetterCase(
+        "a truncated float", write: .set(Tapped.level, to: Tapped.writtenLevel),
+        text: "\(RemoteInt(truncating: RemoteFloat(Tapped.level)))"),
+      StaleTextSetterCase(
+        "a concatenation", write: .set(Tapped.source, to: Tapped.writtenSource),
+        text: "Value \(Tapped.source)"),
+    ]
   }
 
   /// A tap's actions, the text the document shows and that text after the tap.
@@ -248,10 +337,19 @@ import Testing
   private static func textSetterDocument(showing shown: RemoteString, actions: [RemoteAction])
     -> RemoteDocument
   {
-    RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
+    textSetterDocument(showing: shown) { square in square.onTapGesture(actions) }
+  }
+
+  /// A text showing `shown` above a square given its tap modifiers by `tapping`.
+  private static func textSetterDocument(
+    showing shown: RemoteString = RemoteString(Tapped.status),
+    tapping: (RemoteModifiedContent<RemoteColor>) -> some RemoteView
+  ) -> RemoteDocument {
+    let square = tapping(RemoteColor.blue.frame(width: setterWidth, height: setterHeight))
+    return RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
       RemoteVStack {
         RemoteText(shown)
-        RemoteColor.blue.frame(width: setterWidth, height: setterHeight).onTapGesture(actions)
+        square
       }
     }
   }
