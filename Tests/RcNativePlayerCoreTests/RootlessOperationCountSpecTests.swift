@@ -35,6 +35,10 @@ import Testing
   /// layouts stay inside the box, so AndroidX counts Header + 2.
   static let nestedRootless = AndroidXCount(fixture: "rootless-2-nested.rc", operations: 3)
 
+  /// A draw command, which opens the implicit canvas, then two boxes: the boxes stay top level in
+  /// AndroidX's list, so it counts Header + DrawRect + 2.
+  static let canvasThenBoxes = AndroidXCount(fixture: "rootless-canvas-2-boxes.rc", operations: 4)
+
   /// Control: a RootLayout holding a box and an input is Header + RootLayoutComponent.
   static let rooted = AndroidXCount(fixture: "rooted-box-and-input.rc", operations: 2)
 
@@ -55,6 +59,12 @@ import Testing
     let count = try Self.linkedOperationCount(Self.nestedRootless.fixture)
 
     #expect(count == Self.nestedRootless.operations)
+  }
+
+  @Test func layoutsAfterTheImplicitCanvasAreTopLevelOperations() throws {
+    let count = try Self.linkedOperationCount(Self.canvasThenBoxes.fixture)
+
+    #expect(count == Self.canvasThenBoxes.operations)
   }
 
   /// AndroidX keeps the three boxes as siblings in its top-level list, so the tree the probes read

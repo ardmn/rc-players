@@ -9,6 +9,7 @@ import androidx.compose.remote.core.CoreDocument;
 import androidx.compose.remote.core.RcProfiles;
 import androidx.compose.remote.core.RemoteComposeBuffer;
 import androidx.compose.remote.core.WireBuffer;
+import androidx.compose.remote.core.operations.DrawRect;
 import androidx.compose.remote.core.operations.Header;
 import androidx.compose.remote.core.operations.layout.ContainerEnd;
 import androidx.compose.remote.core.operations.layout.LayoutComponentContent;
@@ -67,6 +68,17 @@ public final class AndroidXRootlessOperationCounts {
     return w;
   }
 
+  /** A draw command (the implicit canvas), then two top-level boxes. */
+  private static WireBuffer canvasThenBoxes() {
+    WireBuffer w = header();
+    DrawRect.apply(w, 0, 0, 10, 10);
+    open(w, 'b');
+    ContainerEnd.apply(w);
+    open(w, 'b');
+    ContainerEnd.apply(w);
+    return w;
+  }
+
   /** A RootLayout holding a box and an input. */
   private static WireBuffer rooted() {
     WireBuffer w = header();
@@ -102,6 +114,7 @@ public final class AndroidXRootlessOperationCounts {
     write("rootless-3-with-input", flat("bbi"));
     write("rootless-3-mixed", flat("ibi"));
     write("rootless-2-nested", nested());
+    write("rootless-canvas-2-boxes", canvasThenBoxes());
     write("rooted-box-and-input", rooted());
   }
 }
