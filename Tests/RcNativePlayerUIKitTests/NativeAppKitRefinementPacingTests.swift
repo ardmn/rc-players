@@ -158,7 +158,104 @@
 
     /// The paints a capture runs (the reference harness's default `frames`) times AndroidX's
     /// evaluations per paint: the most passes a captured frame refines.
-    private static let passesPerCapturedFrame = 2 * androidXEvaluationsPerPaint
+    nonisolated private static let passesPerCapturedFrame = 2 * androidXEvaluationsPerPaint
+
+    /// Passes from the first frame that converging geometry needs: more than the first layout
+    /// runs, at most that layout's and one Reduce Motion layout's (a captured frame's) passes.
+    nonisolated static let passesToConverge = Array(
+      (androidXEvaluationsPerPaint + 1)...(androidXEvaluationsPerPaint + passesPerCapturedFrame))
+
+    /// Geometry still converging when Reduce Motion turns on lands at its final width on the next
+    /// refresh, with no motion, then goes idle.
+    @Test(arguments: passesToConverge)
+    func convergingGeometryLandsAtOnceWhenReduceMotionTurnsOn(passes: Int) throws {
+      let host = try RefinementHost(.settles(inPasses: passes))
+
+      host.turnOnReduceMotion()
+      let widths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(widths.allSatisfy { $0 == CGFloat(BoundGeometryDocument.limit) })
+      #expect(!host.frames.isRunning)
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Under Reduce Motion a zero wake that a resize's pass asks for first starts the refreshes
+    /// that draw it.
+    @Test func aZeroWakeAResizeAsksForUnderReduceMotionStartsTheRefreshes() throws {
+      let width = BoundGeometryDocument.resizedPlayerWidth
+      let host = try RefinementHost(
+        .twiceThePlayerWidth, wake: .onceTheBoxIsAt(width: Float(width), seconds: 0))
+      host.turnOnReduceMotion()
+      _ = try host.displayCycles(RefinementHost.refreshesWatched)
+      try #require(!host.frames.isRunning)
+
+      host.resizePlayer(width: width)
+
+      #expect(host.frames.isRunning)
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Under Reduce Motion a player hidden while it is resized takes the new size's settle in
+    /// that layout, then refines on the refreshes after it is shown, a paint's passes each.
+    @Test func aPlayerResizedWhileHiddenUnderReduceMotionRefinesOnceShown() throws {
+      let host = try RefinementHost(.growthWithoutLimit)
+      host.turnOnReduceMotion()
+      let widthBeforeTheResize = try host.boxWidth()
+      host.conceal(.playerHidden)
+      host.resizePlayer(width: BoundGeometryDocument.resizedPlayerWidth)
+
+      host.reveal(.playerHidden)
+      let widthWhenShown = try host.boxWidth()
+      let widths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(widthWhenShown == widthBeforeTheResize + Self.stepPerCapturedFrame)
+      #expect(
+        widths == (1...widths.count).map { widthWhenShown + CGFloat($0) * Self.stepPerPaint })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Under Reduce Motion geometry that never settles takes one captured frame's passes, then
+    /// changes at AndroidX's rate: a paint's passes per display refresh.
+    @Test func geometryThatNeverSettlesChangesAtAndroidXsRateUnderReduceMotion() throws {
+      let host = try RefinementHost(.growthWithoutLimit)
+      let widthBeforeReduceMotion = try host.boxWidth()
+      host.turnOnReduceMotion()
+
+      let widthAfterTheSettle = try host.displayCycle()
+      let laterWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(widthAfterTheSettle == widthBeforeReduceMotion + Self.stepPerCapturedFrame)
+      #expect(
+        laterWidths
+          == (1...laterWidths.count).map { widthAfterTheSettle + CGFloat($0) * Self.stepPerPaint })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Under Reduce Motion a new player size takes exactly one captured frame's passes, in its
+    /// own layout; the refreshes after it take a paint's passes each.
+    @Test func aNewSizeTakesOneSettleUnderReduceMotion() throws {
+      let refreshes = RefinementHost.refreshesPerPhase
+      let host = try RefinementHost(.growthWithoutLimit)
+      host.turnOnReduceMotion()
+      let widthBeforeTheResize = try #require(try host.displayCycles(refreshes).last)
+
+      host.resizePlayer(width: BoundGeometryDocument.resizedPlayerWidth)
+      let widthAfterTheResize = try host.boxWidth()
+      let laterWidths = try host.displayCycles(refreshes)
+
+      #expect(widthAfterTheResize == widthBeforeTheResize + Self.stepPerCapturedFrame)
+      #expect(
+        laterWidths
+          == (1...refreshes).map { widthAfterTheResize + CGFloat($0) * Self.stepPerPaint })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// How far geometry that never settles grows in a paint's passes.
+    private static let stepPerPaint = CGFloat(
+      BoundGeometryDocument.step * Float(androidXEvaluationsPerPaint))
+    /// How far geometry that never settles grows in a captured frame's passes.
+    private static let stepPerCapturedFrame = CGFloat(
+      BoundGeometryDocument.step * Float(passesPerCapturedFrame))
 
     /// A capture paints as the reference harness does: geometry that never settles takes the
     /// passes of two paints, however generous the budget, on any machine.
@@ -352,7 +449,7 @@
     }
 
     /// The seconds a test document's `WAKE_IN` asks for.
-    private static let wakeSeconds: Float = 0.5
+    nonisolated private static let wakeSeconds: Float = 0.5
 
     /// Geometry that never settles refines on every display refresh, and each refined frame asks
     /// for the same wake; the passes never postpone it, so it fires at the refresh it is due.
@@ -367,6 +464,64 @@
 
       #expect(firedWakesByRefresh.dropLast().allSatisfy { $0 == 0 })
       #expect(firedWakesByRefresh.last == 1)
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Passes the box needs after the click's frame: one more than a settle runs, so the click's
+    /// layout shows whether it ran exactly one settle.
+    nonisolated private static let passesAfterTheClick = passesPerCapturedFrame + 1
+
+    /// Under Reduce Motion a new frame after the geometry settled takes exactly one settle: a
+    /// click that raises the box's limit at the same player size lands all but one step of it in
+    /// the click's layout, and the rest on the next refresh.
+    @Test func aNewFrameAfterSettledGeometryTakesOneSettleUnderReduceMotion() throws {
+      let step = BoundGeometryDocument.step
+      // The first frame's own step, then the first layout's passes.
+      let settledWidth = step + step * Float(Self.androidXEvaluationsPerPaint)
+      let widthOfTheClicksFrame = settledWidth + step
+      let limitAfterTheClick = widthOfTheClicksFrame + step * Float(Self.passesAfterTheClick)
+      let host = try RefinementHost(
+        data: BoundGeometryDocument.data(
+          limitBeforeTheClick: settledWidth, limitAfterTheClick: limitAfterTheClick))
+      host.turnOnReduceMotion()
+      _ = try host.displayCycles(RefinementHost.refreshesWatched)
+      try #require(try host.boxWidth() == CGFloat(settledWidth))
+      try #require(!host.frames.isRunning)
+
+      try host.pressTheBox()
+      let widthAfterTheClick = try host.boxWidth()
+      let laterWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(
+        widthAfterTheClick
+          == CGFloat(widthOfTheClicksFrame + step * Float(Self.passesPerCapturedFrame)))
+      #expect(laterWidths.allSatisfy { $0 == CGFloat(limitAfterTheClick) })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Wakes whose frames arrive while geometry that never settles still has a pass owed: one on
+    /// every refresh, and one every `wakeSeconds`.
+    nonisolated static let wakesDuringRefinement: [BoundGeometryDocument.Wake] = [
+      .after(seconds: 0), .after(seconds: wakeSeconds),
+    ]
+
+    /// Under Reduce Motion a wake's new frame does not restart the settle while a pass is still
+    /// owed: geometry that never settles takes one settle, then a paint's passes per refresh, as
+    /// AndroidX.
+    @Test(arguments: wakesDuringRefinement)
+    func wakeFramesKeepAndroidXsRateUnderReduceMotion(wake: BoundGeometryDocument.Wake) throws {
+      let host = try RefinementHost(.growthWithoutLimit, wake: wake)
+      let refreshes = Int(Self.wakeSeconds * Float(ManualDisplayFrames.refreshesPerSecond))
+      let widthBeforeReduceMotion = try host.boxWidth()
+      host.turnOnReduceMotion()
+
+      let widths = try [widthBeforeReduceMotion] + host.displayCycles(refreshes)
+
+      let growthByRefresh = zip(widths, widths.dropFirst()).map { $1 - $0 }
+      #expect(
+        growthByRefresh
+          == [Self.stepPerCapturedFrame]
+          + Array(repeating: Self.stepPerPaint, count: refreshes - 1))
       #expect(host.errors.isEmpty)
     }
 
@@ -580,6 +735,19 @@
     /// already posted to the main queue does.
     private(set) var scheduledWakeCallbacks: [@MainActor () -> Void] = []
 
+    /// Whether a wake that comes due waits in `postedWakes`, as the real clock's posts to the main
+    /// queue wait for the run loop.
+    var postsDueWakes = false
+    private var postedWakes: [@MainActor () -> Void] = []
+
+    /// Runs the wakes that came due while `postsDueWakes`, then fires due wakes at once again.
+    func runPostedWakes() {
+      postsDueWakes = false
+      let posted = postedWakes
+      postedWakes = []
+      for fire in posted { fire() }
+    }
+
     /// Fires the wake if it is due, then delivers one display refresh if the player is running its
     /// frames.
     func refresh() {
@@ -587,7 +755,7 @@
       if let wake, wake.dueTime <= refreshTime {
         self.wake = nil
         firedWakes += 1
-        wake.fire()
+        if postsDueWakes { postedWakes.append(wake.fire) } else { wake.fire() }
       }
       onRefresh?(refreshTime + Self.refreshInterval)
     }
@@ -607,7 +775,7 @@
 
     let frames: ManualDisplayFrames
     let frameDriver: NativeMacFrameDriver
-    /// Whether the player sees its app as active; a test process never is.
+    /// The app activity and Reduce Motion setting the player sees; a test sets them.
     private let activity = AppActivity()
     let window: NSWindow
     let container: NSView
@@ -616,7 +784,10 @@
     /// The errors the player reported, in order.
     var errors: [String] { log.errors }
 
-    private final class AppActivity { var isActive = true }
+    private final class AppActivity {
+      var isActive = true
+      var reduceMotionIsOn = false
+    }
 
     convenience init(
       _ geometry: BoundGeometryDocument.Geometry,
@@ -638,7 +809,7 @@
       self.frames = frames
       let frameDriver = NativeMacFrameDriver(
         displayFrames: frames, wakeClock: frames, applicationIsActive: { activity.isActive },
-        reduceMotionIsOn: { false })
+        reduceMotionIsOn: { activity.reduceMotionIsOn })
       self.frameDriver = frameDriver
       player = try NativeAppKitWindowController.makeView(
         data: data, executionLimits: executionLimits, frameDriver: frameDriver,
@@ -716,6 +887,32 @@
       case .swappedForAnotherView:
         container.replaceSubview(player, with: NSView(frame: player.frame))
       }
+    }
+
+    /// Presses the box through its accessibility element, as VoiceOver's press does, and lays the
+    /// player out.
+    func pressTheBox() throws {
+      let box = try #require(player.componentView(withID: BoundGeometryDocument.boxID))
+      try #require(Self.pressFirstPressable(in: [box] + (player.accessibilityChildren() ?? [])))
+      player.layoutSubtreeIfNeeded()
+    }
+
+    /// Presses the first element in `elements`, or under them, that has a press action.
+    private static func pressFirstPressable(in elements: [Any]) -> Bool {
+      elements.contains { element in
+        guard let element = element as? NSAccessibilityProtocol else { return false }
+
+        return element.accessibilityPerformPress()
+          || pressFirstPressable(in: element.accessibilityChildren() ?? [])
+      }
+    }
+
+    /// Turns Reduce Motion on and posts the notification the system posts for it.
+    func turnOnReduceMotion() {
+      activity.reduceMotionIsOn = true
+      NSWorkspace.shared.notificationCenter.post(
+        name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+        object: NSWorkspace.shared)
     }
 
     /// Resizes the player as the app's layout does, and lays it out.

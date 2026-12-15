@@ -269,6 +269,39 @@
       #expect(host.drawnFrames.isEmpty)
     }
 
+    /// A document whose every frame asks for a zero wake draws on every refresh under Reduce
+    /// Motion, as AndroidX delivers requested frames with animations off.
+    @Test func aPerFrameZeroWakeDrawsOnEveryRefreshUnderReduceMotion() {
+      let host = FrameDriverHost(animates: false, reduceMotionIsOn: true)
+      host.wakeAfterEachFrame = 0
+      host.driver.frameInstalled(wakeAfter: 0, isRefinementPass: false)
+      host.driver.update()
+
+      host.refresh(times: Self.refreshesPerSecond)
+
+      #expect(host.drawnFrames == Array(repeating: .animation, count: Self.refreshesPerSecond))
+    }
+
+    /// Under Reduce Motion a timed wake that came due while its posted callback waited, across an
+    /// app resign and return, still draws one frame once the app is active.
+    @Test func aDueWakeAcrossAResignStillDrawsUnderReduceMotion() {
+      let host = FrameDriverHost(animates: false, reduceMotionIsOn: true)
+      host.driver.frameInstalled(
+        wakeAfter: Self.wakeAfter(refreshes: Self.refreshesBeforeThePass), isRefinementPass: false)
+      host.driver.update()
+      host.postDueWakes()
+      host.refresh(times: Self.refreshesBeforeThePass)
+
+      host.isActive = false
+      host.driver.update()
+      host.runPostedWakes()
+      host.isActive = true
+      host.driver.update()
+      host.refresh(times: Self.refreshesPerSecond)
+
+      #expect(host.drawnFrames.count == 1)
+    }
+
     /// A released player stops its display at the next refresh, as the base player's link target
     /// invalidated its link once its owner was gone (NativeAppKitPlayer.swift:2405-2408
     /// @da02bd517).
@@ -345,11 +378,13 @@
       var animationReads = 0
     }
 
-    /// A player that records what it is asked to draw; each frame it draws asks for no wake. A
-    /// frame it fails to draw stops the driver and installs nothing, as the AppKit player does.
+    /// A player that records what it is asked to draw; each frame it draws asks for
+    /// `wakeAfterEachFrame`. A frame it fails to draw stops the driver and installs nothing, as the
+    /// AppKit player does.
     final class Player: NSView, NativeMacFrameDriverOwner {
       var animates: Bool
       var refinementPassIsOwed = false
+      var wakeAfterEachFrame: TimeInterval?
       weak var driver: NativeMacFrameDriver?
       private let log: DrawnFrameLog
       var failsFrames = false
@@ -378,7 +413,7 @@
         guard !failsFrames else { return driver?.stop() ?? () }
 
         log.frames.append(frame)
-        driver?.frameInstalled(wakeAfter: nil, isRefinementPass: false)
+        driver?.frameInstalled(wakeAfter: wakeAfterEachFrame, isRefinementPass: false)
         driver?.update()
       }
     }
@@ -456,6 +491,17 @@
       get { player?.refinementPassIsOwed ?? false }
       set { player?.refinementPassIsOwed = newValue }
     }
+
+    /// The wake each frame the player draws asks for.
+    var wakeAfterEachFrame: TimeInterval? {
+      get { player?.wakeAfterEachFrame }
+      set { player?.wakeAfterEachFrame = newValue }
+    }
+
+    /// Holds each wake that comes due until `runPostedWakes()`, as the main queue holds a post.
+    func postDueWakes() { frames.postsDueWakes = true }
+
+    func runPostedWakes() { frames.runPostedWakes() }
 
     /// The player fails every frame it is asked to draw from now on.
     func failEveryFrame() { player?.failsFrames = true }

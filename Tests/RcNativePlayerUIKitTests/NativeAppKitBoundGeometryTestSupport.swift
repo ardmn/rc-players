@@ -147,15 +147,40 @@
 
     private static let firstChainFloatID = 101
 
+    /// A box that grows a `step` per pass up to a limit that starts at `limitBeforeTheClick` and
+    /// that a click on the box raises to `limitAfterTheClick`: geometry that settles, then needs
+    /// settling again in the click's new frame at the same player size.
+    static func data(limitBeforeTheClick: Float, limitAfterTheClick: Float) -> Data {
+      let widthWords = [
+        NativeTestWire.reference(measuredWidthID), literal(step),
+        math(NativeSwiftFloatOperator.add), NativeTestWire.reference(clickedLimitID),
+        math(NativeSwiftFloatOperator.min),
+      ]
+      return document(
+        measuring: boxID, widthWords: widthWords,
+        beforeWidth: { wire in
+          wire.u8(NativeSwiftWireOpcode.dataFloat).int(clickedLimitID).float(limitBeforeTheClick)
+        },
+        boxClick: { wire in
+          wire.u8(NativeSwiftWireOpcode.modifierClick)
+          wire.u8(NativeSwiftWireOpcode.valueFloatChangeAction).int(clickedLimitID)
+            .float(limitAfterTheClick)
+          wire.u8(NativeSwiftWireOpcode.containerEnd)
+        })
+    }
+
+    private static let clickedLimitID = 80
+
     /// The box document whose width is `widthWords` and whose measured float reads the width of
-    /// `measuredID`, with the floats `beforeWidth` and `afterWidth` write around the width's; one
-    /// that `readsTheWallClock` also formats the wall clock's seconds, one that `animates` the
-    /// continuous clock's, and `wake` its `WAKE_IN`.
+    /// `measuredID`, with the floats `beforeWidth` and `afterWidth` write around the width's and
+    /// the box modifiers `boxClick` writes; one that `readsTheWallClock` also formats the wall
+    /// clock's seconds, one that `animates` the continuous clock's, and `wake` its `WAKE_IN`.
     private static func document(
       measuring measuredID: Int, widthWords: [Int],
       readsTheWallClock: Bool = false, animates: Bool = false, wake: Wake? = nil,
       beforeWidth: (NativeTestWire) -> Void = { _ in },
-      afterWidth: (NativeTestWire) -> Void = { _ in }
+      afterWidth: (NativeTestWire) -> Void = { _ in },
+      boxClick: (NativeTestWire) -> Void = { _ in }
     ) -> Data {
       typealias Op = NativeSwiftWireOpcode
       let wire = NativeTestWire()
@@ -198,6 +223,7 @@
         .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
         .int(NativeTestWire.reference(widthID))
         .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
+      boxClick(wire)
       paintBox(on: wire)
       // Closes the box, the row's content, the row and the root.
       wire.end(4)
