@@ -1,8 +1,7 @@
 import Foundation
 
 /// A pre-existing difference from AndroidX, tracked separately. A failing cell is listed under
-/// each cause it has (border, self-sized canvas, padding past a size, rounded clip corner), else
-/// chain order, until all are fixed; fixing one fails its pinned area until remeasured.
+/// each cause it has, else chain order; fixing one fails its pinned area until remeasured.
 enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   /// AndroidX strokes a legacy `border` centred on the component's edge
   /// (BorderModifierOperation.java:330-339 at eea249910d72); the native views stroke it inside.
@@ -208,14 +207,10 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   }
 }
 
-/// Where and how much a listed check differs from its golden on this platform, as
-/// `writeMeasuredAreas` measured it. Another OS release antialiases a few edge pixels differently,
-/// so a check keeps its area within the margins; a difference that moves or grows past them fails
-/// until remeasured. A regression pin, not an expected value.
-struct ChainMismatchArea: Codable, Equatable, CustomStringConvertible {
-  /// Pixels by which each side of the bounds may move: one antialiased pixel. Every UIKit check
-  /// measured the same area on the iOS 26.4.1 and 27.2 simulators, so the margin is only what a
-  /// one-pixel antialiasing change needs.
+/// Where and how much a listed check differs from its golden, as `writeMeasuredAreas` measured
+/// it: a regression pin that another OS's antialiasing keeps but a moved or grown difference fails.
+struct ChainMismatchArea: Codable, CustomStringConvertible {
+  /// One antialiased pixel: all 406 UIKit areas were the same on the iOS 26.4.1 and 27.2 simulators.
   static let boundsMargin = 1
 
   /// The mismatched pixels.
@@ -226,9 +221,8 @@ struct ChainMismatchArea: Codable, Equatable, CustomStringConvertible {
   let right: Int
   let bottom: Int
 
-  /// Whether this area is `pinned` within the margins: each side within `boundsMargin` pixels,
-  /// and the count within one pixel per pixel of the pinned bounds' longer side, as when an
-  /// antialiased edge along that side moves by a pixel.
+  /// Whether each side is within `boundsMargin` of `pinned`'s and the count within its longer
+  /// side, the pixels an antialiased edge along that side gains or loses by moving one pixel.
   func isWithinMargin(of pinned: ChainMismatchArea) -> Bool {
     let sides = [
       (left, pinned.left), (top, pinned.top), (right, pinned.right), (bottom, pinned.bottom),

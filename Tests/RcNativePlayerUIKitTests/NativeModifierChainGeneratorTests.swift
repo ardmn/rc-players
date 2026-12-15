@@ -15,9 +15,8 @@ import UniformTypeIdentifiers
   nonisolated static let documentsDirectory = (try? ChainGoldenNames.shared.get()).flatMap {
     ProcessInfo.processInfo.environment[$0.documentsVariable]
   }
-  /// When set, a failing cell's platform frame and report are written there as
-  /// `<cell>[-rtl].png` and `.txt` (on a simulator, pass it as
-  /// `TEST_RUNNER_RC_CHAIN_FAILED_FRAMES`).
+  /// When set, a failing check's frame and report go there as `<check>.png` and `.txt`; on a
+  /// simulator, pass it as `TEST_RUNNER_RC_CHAIN_FAILED_FRAMES`.
   nonisolated static let failedFramesVariable = "RC_CHAIN_FAILED_FRAMES"
 
   @Test(arguments: ChainCell.onThisPlatform)
@@ -393,9 +392,8 @@ import UniformTypeIdentifiers
       """
   }
 
-  /// When set, `writeMeasuredAreas` writes there the area of every check that differs on this
-  /// platform, listed as a known issue or not, and each one's frame to `failedFramesVariable`.
-  /// On a simulator, pass it as `TEST_RUNNER_RC_CHAIN_MEASURED_AREAS`.
+  /// When set, `writeMeasuredAreas` writes there the area of every check that differs here; on a
+  /// simulator, pass it as `TEST_RUNNER_RC_CHAIN_MEASURED_AREAS`.
   nonisolated static let measuredAreasVariable = "RC_CHAIN_MEASURED_AREAS"
 
   @Test(.enabled(if: ProcessInfo.processInfo.environment[measuredAreasVariable] != nil))
@@ -509,6 +507,7 @@ import UniformTypeIdentifiers
     Issue.record(Comment(rawValue: failure.report))
     try writeFailure(failure.frame, report: failure.report, name: comparison.name)
   }
+
   private static func writeFailure(_ frame: CGImage, report: String, name: String) throws {
     guard let directory = ProcessInfo.processInfo.environment[failedFramesVariable] else { return }
 
