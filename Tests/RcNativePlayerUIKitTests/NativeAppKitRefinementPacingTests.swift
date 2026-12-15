@@ -179,11 +179,11 @@
       let refreshesRunWithOnePauseLeft = host.frames.isRunning
       let widthsWithOnePauseLeft = try host.displayCycles(RefinementHost.refreshesPerPhase)
       host.resume(.appInactive)
-      let refreshesRunWithNoPauseLeft = host.frames.isRunning
+      let widthAfterTheLastResume = try host.displayCycle()
 
       #expect(!refreshesRunWithOnePauseLeft)
       #expect(widthsWithOnePauseLeft.allSatisfy { $0 == widthWhenPaused })
-      #expect(refreshesRunWithNoPauseLeft)
+      #expect(widthAfterTheLastResume == widthWhenPaused + Self.growthPerPaint)
       #expect(host.errors.isEmpty)
     }
 
