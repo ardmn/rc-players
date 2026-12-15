@@ -510,7 +510,8 @@
       #expect(try Self.componentViews(in: view) == viewsBefore)
       #expect(!Self.accessibilityLabels(of: view).contains(Self.boxLabel))
       #expect(
-        announcements.count == announcedWhenShown + 1, "VoiceOver was not told an element went away")
+        announcements.count == announcedWhenShown + 1,
+        "VoiceOver was not told an element went away")
     }
 
     /// A root holding the ``boxSide`` box ``tappableBoxID``, with a tap action when `isTappable`.
