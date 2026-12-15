@@ -197,6 +197,21 @@ import Testing
       !(try WireDocument.load(from: bytes).operations.contains { $0.opCode == .namedVariable }))
   }
 
+  /// A row looks for a spacer in a stateful view's body before that view's state is installed,
+  /// and writes it as the same spacer written in place: the gap as padding (AndroidX
+  /// RowLayout.java:395-404 at eea249910d72 shares leftover space without it), one slot.
+  @Test func rowFindsASpacerInAStatefulBody() throws {
+    let spacerInChild = RemoteDocument.stateTestScreen {
+      RemoteHStack(spacing: RowWithShownSpacer.gap) {
+        ShownSpacer()
+        RemoteText("Fixed")
+      }
+    }
+
+    #expect(
+      try spacerInChild.encode() == RemoteDocument.stateTestScreen { RowWithShownSpacer() }.encode())
+  }
+
   /// SwiftUI: a removed branch's state is destroyed, so the reinserted child starts fresh.
   @Test func branchReinsertedAtPlayTimeStartsFresh() throws {
     let probe = try ControlSessionProbe(RemoteDocument.stateTestScreen { BranchingScreen() })
@@ -341,6 +356,28 @@ private struct TwoCountersFromOneWrapper: RemoteView {
     RemoteVStack(spacing: 0) {
       RemoteButton("First \(first)", action: .set($first, to: first + 1))
       RemoteButton("Second \(second)", action: .set($second, to: second + 1))
+    }
+  }
+}
+
+/// A flexible spacer shown while its own state is on.
+private struct ShownSpacer: RemoteView {
+  @RemoteState private var isShown = true
+
+  var body: some RemoteView { RemoteSpacer().visible(if: isShown) }
+}
+
+/// A ``ShownSpacer`` written in place, with its state on the row's owner.
+private struct RowWithShownSpacer: RemoteView {
+  /// A nonzero gap, which a row with a flexible child writes as padding.
+  static let gap = 8.0
+
+  @RemoteState private var isShown = true
+
+  var body: some RemoteView {
+    RemoteHStack(spacing: Self.gap) {
+      RemoteSpacer().visible(if: isShown)
+      RemoteText("Fixed")
     }
   }
 }
