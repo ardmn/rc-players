@@ -119,6 +119,20 @@
       #expect(host.drawnFrames == Array(repeating: .animation, count: Self.refreshesPerSecond))
     }
 
+    /// Each animation frame reads whether the player animates once, as the base player resolved its
+    /// frames once per installed frame (updateFrameDriver, NativeAppKitPlayer.swift:2249) and its
+    /// display link checked only window and activity before drawing (:2310-2313 @da02bd517).
+    @Test func eachAnimationFrameReadsWhetherThePlayerAnimatesOnce() {
+      let host = FrameDriverHost(animates: true)
+      host.driver.update()
+      let readsBeforeTheFrames = host.animationReads
+
+      host.refresh(times: Self.refreshesPerSecond)
+
+      #expect(host.drawnFrames.count == Self.refreshesPerSecond)
+      #expect(host.animationReads - readsBeforeTheFrames == Self.refreshesPerSecond)
+    }
+
     /// Reduce Motion turned on while the document animates stops its frames, as the base player
     /// re-resolved its frames on the change (NativeAppKitPlayer.swift:2369-2375 @da02bd517).
     @Test func reduceMotionTurnedOnWhileAnimatingStopsTheFrames() {
@@ -235,19 +249,28 @@
   @MainActor final class FrameDriverHost {
     enum DrawnFrame: Equatable { case animation, wake }
 
-    /// The frames a player drew, kept when the player is released.
-    final class DrawnFrameLog { var frames: [DrawnFrame] = [] }
+    /// The frames a player drew, kept when the player is released, and how often the driver read
+    /// whether the player animates (a walk of the component tree in the AppKit player).
+    final class DrawnFrameLog {
+      var frames: [DrawnFrame] = []
+      var animationReads = 0
+    }
 
     /// A player that records what it is asked to draw; each frame it draws asks for no wake. A
     /// frame it fails to draw stops the driver and installs nothing, as the AppKit player does.
     final class Player: NSView, NativeMacFrameDriverOwner {
-      let needsContinuousFrames: Bool
+      private let animates: Bool
       weak var driver: NativeMacFrameDriver?
       private let log: DrawnFrameLog
       var failsFrames = false
 
+      var needsContinuousFrames: Bool {
+        log.animationReads += 1
+        return animates
+      }
+
       init(animates: Bool, log: DrawnFrameLog) {
-        needsContinuousFrames = animates
+        self.animates = animates
         self.log = log
         super.init(frame: .zero)
       }
@@ -294,6 +317,9 @@
     }
 
     var drawnFrames: [DrawnFrame] { log.frames }
+
+    /// How often the driver has read whether the player animates.
+    var animationReads: Int { log.animationReads }
 
     /// Whether the driver has the display refreshing.
     var displayIsRunning: Bool { frames.isRunning }

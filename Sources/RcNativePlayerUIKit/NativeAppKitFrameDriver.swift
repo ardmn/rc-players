@@ -77,6 +77,12 @@
     /// The time left until the document's wake, counted down on `wakeClock` from `wakeStartedAt`.
     private var remainingWake: TimeInterval?
     private var wakeStartedAt: TimeInterval?
+    /// The mode the latest `update()` resolved; display refreshes draw by it.
+    private var mode = NativeMacFrameDriverMode.idle
+    /// The display's refresh callback, made once.
+    private lazy var onRefresh: @MainActor (TimeInterval) -> Void = { [weak self] targetTime in
+      self?.displayDidRefresh(targetTimestamp: targetTime)
+    }
 
     init(
       displayFrames: any NativeMacDisplayFrames,
@@ -117,11 +123,10 @@
       pauseWakeCountdown()
       guard let owner else { return stop() }
 
+      mode = animationMode(of: owner)
       resumeWakeCountdown()
-      if animationMode(of: owner) == .displayLink {
-        displayFrames.start { [weak self] targetTime in
-          self?.displayDidRefresh(targetTimestamp: targetTime)
-        }
+      if mode == .displayLink {
+        displayFrames.start(onRefresh: onRefresh)
       } else {
         displayFrames.stop()
       }
@@ -144,15 +149,15 @@
         reduceMotion: reduceMotionIsOn())
     }
 
-    /// One display refresh: an animation frame. A refresh that finds none stops the refreshes.
+    /// One display refresh: an animation frame while the player is in a window of an active app,
+    /// as the base player's link checked; otherwise the refreshes are re-resolved.
     private func displayDidRefresh(targetTimestamp: TimeInterval) {
       guard let owner else { return stop() }
-
-      if animationMode(of: owner) == .displayLink {
-        owner.drawAnimationFrame(dueAt: targetTimestamp)
-      } else {
-        update()
+      guard mode == .displayLink, owner.window != nil, applicationIsActive() else {
+        return update()
       }
+
+      owner.drawAnimationFrame(dueAt: targetTimestamp)
     }
 
     private func wakeDidFire() {
@@ -167,7 +172,7 @@
     /// drops the scheduled one, keeping the time left.
     private func resumeWakeCountdown() {
       wakeClock.cancelWake()
-      guard let owner, case .wake(let delay) = animationMode(of: owner) else { return }
+      guard case .wake(let delay) = mode else { return }
 
       wakeStartedAt = wakeClock.time
       wakeClock.scheduleWake(after: max(delay, 0)) { [weak self] in self?.wakeDidFire() }
