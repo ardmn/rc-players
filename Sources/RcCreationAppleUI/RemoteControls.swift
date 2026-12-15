@@ -135,9 +135,8 @@ public struct RemoteToggle: RemoteView {
   let label: AnyRemoteView
   let isOn: RemoteBinding<RemoteBool>
 
-  /// A switch labelled by any views. The row is one accessibility element that combines its
-  /// children's labels; on the Compose player a control inside the label, such as a button, stays
-  /// its own element.
+  /// A switch labelled by any views. A button in the label keeps its action; the native and
+  /// AndroidX View players merge it into the switch element, the Compose player does not.
   public init(isOn: RemoteBinding<RemoteBool>, @RemoteViewBuilder label: () -> some RemoteView) {
     self.label = AnyRemoteView(label())
     self.isOn = isOn
