@@ -123,6 +123,10 @@ import Testing
         })
     },
     RefusedState(
+      testDescription: "state in a plain struct field, which SwiftUI does not install either",
+      error: .stateOutsideView(declaredAt: CounterModel.declaredAt)
+    ) { AnyRemoteView(CounterInModel()) },
+    RefusedState(
       testDescription: "state in an enum view's payload, not installed yet",
       error: .stateOutsideView(declaredAt: StateFields.declaredAt)
     ) { AnyRemoteView(CounterCase.counter(StateFields.counter)) },
@@ -130,6 +134,10 @@ import Testing
       testDescription: "state in a view modifier, not installed yet",
       error: .stateOutsideView(declaredAt: SwitchBelow.declaredAt)
     ) { AnyRemoteView(RemoteText("A").modifier(SwitchBelow())) },
+    RefusedState(
+      testDescription: "state in a button style, which SwiftUI installs: not installed yet",
+      error: .stateOutsideView(declaredAt: CountingButtonStyle.declaredAt)
+    ) { AnyRemoteView(RemoteButton("Styled").buttonStyle(CountingButtonStyle())) },
     RefusedState(
       testDescription: "a wrapper's initial value computed while the document plays",
       error: .nonConstantInitialState(declaredAt: ComputedInitial.declaredAt)
@@ -393,6 +401,18 @@ private struct CounterInside<Field: Sendable>: RemoteView {
 
 private enum CounterHolder { case counter(RemoteState<RemoteInt>) }
 
+/// A plain struct, not a view, holding a counter.
+private struct CounterModel {
+  static let declaredAt = "\(#fileID):\(#line + 1)"
+  @RemoteState var count = 0
+}
+
+private struct CounterInModel: RemoteView {
+  let model = CounterModel()
+
+  var body: some RemoteView { RemoteText("\(model.count)") }
+}
+
 /// A view whose only case holds a counter.
 private enum CounterCase: RemoteView {
   case counter(RemoteState<RemoteInt>)
@@ -412,6 +432,19 @@ private struct SwitchBelow: RemoteViewModifier {
     RemoteVStack(spacing: 0) {
       content
       RemoteToggle("Modifier", isOn: $isOn)
+    }
+  }
+}
+
+/// A style that counts the taps on each button it draws.
+private struct CountingButtonStyle: RemoteButtonStyle {
+  static let declaredAt = "\(#fileID):\(#line + 1)"
+  @RemoteState private var taps = 0
+
+  func makeBody(configuration: Configuration) -> some RemoteView {
+    RemoteVStack(spacing: 0) {
+      configuration.label
+      RemoteText("\(taps)")
     }
   }
 }

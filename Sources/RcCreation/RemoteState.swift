@@ -16,14 +16,18 @@ import RcWireOperations
 /// ```
 ///
 /// Each insertion of a struct view gets its own storage per stored `RemoteState` property, as in
-/// SwiftUI. Read the value in a remote condition or expression; pass `$isOn` to
-/// ``RemoteAction``s, a toggle or a child's ``RemoteBinding``. The storage has no name, so hosts
-/// cannot see it: share host values through ``RemoteVariable``.
+/// SwiftUI. One difference: a view the player hides and shows again under ``RemoteIf`` or
+/// ``RemoteSwitch`` keeps its value, where SwiftUI resets a removed branch's state. Read the value
+/// in a remote condition or expression; pass `$isOn` to ``RemoteAction``s, a toggle or a child's
+/// ``RemoteBinding``. The storage has no name, so hosts cannot see it: share host values through
+/// ``RemoteVariable``.
 ///
 /// The writer finds state as SwiftUI does, in a struct's stored properties. State it does not
-/// find is refused with ``RemoteEncodingError/stateOutsideView(declaredAt:)`` when read: state in
-/// an enum view's payload, in a ``RemoteViewModifier``, in a class, inside an optional, tuple or
-/// enum field, or in a module built with `-disable-reflection-metadata`.
+/// find is refused with ``RemoteEncodingError/stateOutsideView(declaredAt:)`` when read. As in
+/// SwiftUI, that is state in a class, or inside an optional, tuple, enum or plain struct field.
+/// For now, though SwiftUI installs them, it is also state in an enum view's payload, a
+/// ``RemoteViewModifier``, a ``RemoteButtonStyle`` or a module built with
+/// `-disable-reflection-metadata`.
 @propertyWrapper
 public struct RemoteState<Value: RemoteBindingValue>: Sendable {
   private let initial: RemoteStateInitial

@@ -163,11 +163,12 @@ name.
   does, the writer finds state from the type's field metadata, not from `Mirror`: each stored
   property is its own state, found by its offset, and a custom mirror changes nothing. State it
   does not install throws `RemoteEncodingError.stateOutsideView` with the declaration's
-  `file:line` when read: a read outside `body` or in another document, a class, an optional,
-  tuple or enum field, and for now an enum view's payload, a `RemoteViewModifier` and a module
-  built with `-disable-reflection-metadata`. Known limitation: SwiftUI resets a removed branch's
-  state, but a slot under a `RemoteSwitch` state keeps its value when the player leaves that state
-  and comes back.
+  `file:line` when read: as in SwiftUI, a read outside `body` or in another document, a class,
+  an optional, tuple or enum field and a plain struct field holding state; and for now, though
+  SwiftUI installs them, an enum view's payload, a `RemoteViewModifier`, a `RemoteButtonStyle`
+  and a module built with `-disable-reflection-metadata`. Known limitation: SwiftUI resets a
+  removed branch's state, but a slot under a `RemoteSwitch` state keeps its value when the player
+  leaves that state and comes back.
 - **Computed text in a tap.** A text setter can copy a text variable that an earlier action in
   the same list wrote. AndroidX resolves text expressions between frames, so the writer refuses a
   computed text setter that depends on a value written earlier in that action list. Update the
