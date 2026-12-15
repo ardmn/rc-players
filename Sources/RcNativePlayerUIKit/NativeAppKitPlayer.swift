@@ -1416,7 +1416,6 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     title: String,
     compatibility: NativeMacCompatibility,
     executionLimits: RemoteComposeNativeExecutionLimits = .init(),
-    clock: any RemoteComposeNativePlayerClock = RemoteComposeNativeSystemClock(),
     width: CGFloat? = nil,
     height: CGFloat? = nil,
     opaque: Bool = true,
@@ -1432,6 +1431,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   ) async throws {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     let session = try NativeSwiftDocumentSession.open(data: data)
+    let clock = RemoteComposeNativeSystemClock()
     let wallClock = clock.wallClock()
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     let report = try NativeMacPolicy.evaluate(
