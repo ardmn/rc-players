@@ -246,7 +246,7 @@
     @Test func aWakePostedBeforeAStopDrawsNothing() {
       let host = FrameDriverHost(animates: false)
       host.isActive = true
-      host.driver.frameInstalled(wakeAfter: 1)
+      host.driver.frameInstalled(wakeAfter: 1, isRefinementPass: false)
       host.driver.update()
 
       host.driver.stop()
