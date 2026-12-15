@@ -85,26 +85,6 @@ extension NativeSwiftWallClock {
   public static let capture = NativeSwiftWallClock(epochMillis: 1_767_225_600_000)
 }
 
-enum NativeMacFrameDriverMode: Equatable {
-  case idle
-  case displayLink
-  case wake(after: TimeInterval)
-
-  static func resolve(
-    needsContinuousFrames: Bool,
-    requestsNextFrame: Bool,
-    wakeAfter: TimeInterval?,
-    isActive: Bool,
-    isVisible: Bool,
-    reduceMotion: Bool
-  ) -> NativeMacFrameDriverMode {
-    guard isActive, isVisible else { return .idle }
-    if requestsNextFrame || (needsContinuousFrames && !reduceMotion) { return .displayLink }
-    if let wakeAfter { return wakeAfter <= 0 ? .displayLink : .wake(after: wakeAfter) }
-    return .idle
-  }
-}
-
 /// One input step the conformance lane drove before a capture.
 ///
 /// The corpus's timeline is a sequence of gestures and clock moves, and a check bound to a step
@@ -1632,7 +1612,9 @@ private struct MacInsets: Equatable {
   static let zero = MacInsets(top: 0, left: 0, bottom: 0, right: 0)
 }
 
-private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
+private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
+  NativeMacFrameDriverOwner
+{
   private(set) var inputConfiguration: NativeSwiftInputConfiguration
   func returnInput(_ value: String, componentID: Int) -> Bool {
     guard inputConfiguration.editable,
@@ -1657,7 +1639,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// A marquee started or stopped overflowing. Re-decided after the layout pass that noticed, so the
   /// frame driver is not rebuilt from inside it.
   func marqueeDemandChanged() {
-    DispatchQueue.main.async { [weak self] in self?.updateFrameDriver() }
+    DispatchQueue.main.async { [weak self] in self?.frameDriver.update() }
   }
   private let images: [Int: NSImage]
   private let fonts: NativeMacFontRegistry
@@ -1762,11 +1744,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     // §4.3: nodes are sorted by component id ascending, which puts a node after all its descendants.
     return nodes.sorted { ($0["id"] as? Int ?? 0) < ($1["id"] as? Int ?? 0) }
   }
-  private var displayLinkDriver: AnyObject?
-  private var fallbackFrameTimer: Timer?
-  private var delayedWakeTimer: Timer?
-  private var remainingWake: TimeInterval?
-  private var wakeStartedAt: TimeInterval?
+  private let frameDriver: NativeMacFrameDriver
   /// Active animation time, shared with the UIKit host so both clocks accumulate identically.
   private var timeline = NativeAnimationTimeline()
 
@@ -1822,10 +1800,14 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     self.onEvent = onEvent
     self.onDiagnostics = onDiagnostics
     self.onError = onError
+    let ownDisplay = NativeMacViewDisplayFrames()
+    self.frameDriver = NativeMacFrameDriver(displayFrames: ownDisplay)
     super.init(
       frame: NSRect(
         x: 0, y: 0, width: CGFloat(snapshot.width),
         height: CGFloat(snapshot.height)))
+    ownDisplay.view = self
+    self.frameDriver.owner = self
     timeline.resume(at: Self.now)
     install(snapshot, report: report)
     for event in session.takeFrameEffects() { deliver(event) }
@@ -1850,16 +1832,11 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
   deinit {
-    // `deinit` is nonisolated, and the frame driver and timers are main-actor state. AppKit
-    // releases its views on the main thread, and there they are stopped synchronously, as they
-    // always were. A view released anywhere else leaves them to lapse on their own: the display
-    // link invalidates itself on its next tick once its owner is gone, and a pending one-shot timer
-    // finds a nil `self`. (`MainActor.assumeIsolated` is emitted into the client and back-deploys
-    // to macOS 10.15, so this does not raise the floor.)
+    // Off the main thread the driver stops itself: its refreshes once their view is gone, its
+    // one-shot wake on finding no driver. (`assumeIsolated` back-deploys to macOS 10.15.)
     if Thread.isMainThread {
       MainActor.assumeIsolated {
-        stopDisplayFrames()
-        delayedWakeTimer?.invalidate()
+        frameDriver.stop()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
       }
     }
@@ -2048,19 +2025,14 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   }
 
   private func finishInstall() {
-    // A document that reads a discrete wall-clock field has to be re-resolved at least once a
-    // second, or its clock freezes on the first frame; one with a WAKE_IN or an impulse asks for
-    // its own time. The driver re-arms this after each wake.
-    remainingWake = snapshot.hostWakeAfter
-    wakeStartedAt = nil
+    // A discrete wall-clock field or a WAKE_IN needs its frame on time, or the document freezes.
+    frameDriver.frameInstalled(wakeAfter: snapshot.hostWakeAfter)
     needsLayout = true
-    updateFrameDriver()
+    frameDriver.update()
   }
 
-  /// One complete AppKit animation frame for the evidence run: resolve the snapshot, reconcile the
-  /// native tree, lay it out and draw it — the same work `frameTimerDidFire` does, minus the
-  /// window and activation guards a headless run cannot satisfy. Timing only the core's
-  /// `snapshot(timeSeconds:)` here would report a number the AppKit renderer never pays.
+  /// One complete AppKit frame for the evidence run: a driven frame's resolve and install, then
+  /// AppKit's layout and drawing, called directly since the driver's guards fail headless.
   fileprivate func renderEvidenceFrame(
     at timeSeconds: TimeInterval, into bitmap: NSBitmapImageRep
   ) throws {
@@ -2133,10 +2105,10 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     if window == nil {
       pauseTimeline()
       soundPlayer.stopAll()
-    } else if NSApplication.shared.isActive {
+    } else if frameDriver.isApplicationActive {
       resumeTimeline()
     }
-    updateFrameDriver()
+    frameDriver.update()
   }
 
   override func layout() {
@@ -2247,88 +2219,27 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     return newIndices.keys.sorted().filter { oldIndices[$0] != newIndices[$0] }
   }
 
-  private func updateFrameDriver() {
-    pauseWakeCountdown()
-    delayedWakeTimer?.invalidate()
-    delayedWakeTimer = nil
-    let mode = NativeMacFrameDriverMode.resolve(
-      needsContinuousFrames: snapshot.needsContinuousFrames
-        || component?.hasMovingMarquee == true,
-      requestsNextFrame: false,
-      wakeAfter: remainingWake,
-      isActive: NSApplication.shared.isActive,
-      isVisible: window != nil,
-      reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-    switch mode {
-    case .displayLink:
-      if #available(macOS 14.0, *) {
-        fallbackFrameTimer?.invalidate()
-        fallbackFrameTimer = nil
-        if displayLinkDriver == nil {
-          displayLinkDriver = NativeMacDisplayLinkDriver(view: self, owner: self)
-        }
-      } else {
-        displayLinkDriver = nil
-        fallbackFrameTimer?.invalidate()
-        fallbackFrameTimer = schedule(after: 1.0 / 60.0, repeats: false)
-      }
-    case .wake(let delay):
-      stopDisplayFrames()
-      wakeStartedAt = Self.now
-      delayedWakeTimer = schedule(after: max(delay, 0), repeats: false)
-    case .idle:
-      stopDisplayFrames()
-    }
+  var needsContinuousFrames: Bool {
+    snapshot.needsContinuousFrames || component?.hasMovingMarquee == true
   }
 
-  private func schedule(after delay: TimeInterval, repeats: Bool) -> Timer {
-    // The block is a nonisolated `@Sendable` closure, so it hops to the main queue — whose closures
-    // run on the main actor — rather than touching the view itself, re-capturing it weakly.
-    let timer = Timer(timeInterval: delay, repeats: repeats) { [weak self] _ in
-      DispatchQueue.main.async { [weak self] in self?.frameTimerDidFire() }
-    }
-    RunLoop.main.add(timer, forMode: .common)
-    return timer
-  }
-
-  private func frameTimerDidFire() {
-    guard window != nil, NSApplication.shared.isActive else {
-      updateFrameDriver()
-      return
-    }
-    remainingWake = nil
-    wakeStartedAt = nil
-    fallbackFrameTimer = nil
-    delayedWakeTimer = nil
+  func drawWakeFrame() {
     do {
       try resolveAndInstall(timeSeconds: sampleTime(), wallClock: nativeSystemWallClock())
     } catch {
-      stopDisplayFrames()
+      frameDriver.stop()
       onError("Native scheduled frame failed: \(error.localizedDescription)")
     }
   }
 
-  fileprivate func displayLinkDidFire(targetTimestamp: TimeInterval) {
-    guard window != nil, NSApplication.shared.isActive else {
-      updateFrameDriver()
-      return
-    }
+  func drawAnimationFrame(dueAt targetTimestamp: TimeInterval) {
     do {
       let targetTime = sampleTime(at: targetTimestamp)
       try resolveAndInstall(timeSeconds: targetTime, wallClock: nativeSystemWallClock())
     } catch {
-      stopDisplayFrames()
+      frameDriver.stop()
       onError("Native display frame failed: \(error.localizedDescription)")
     }
-  }
-
-  private func stopDisplayFrames() {
-    if #available(macOS 14.0, *) {
-      (displayLinkDriver as? NativeMacDisplayLinkDriver)?.invalidate()
-    }
-    displayLinkDriver = nil
-    fallbackFrameTimer?.invalidate()
-    fallbackFrameTimer = nil
   }
 
   private func sampleTime() -> TimeInterval {
@@ -2351,64 +2262,27 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     timeline.resume(at: Self.now)
   }
 
-  private func pauseWakeCountdown() {
-    guard let wakeStartedAt, let remainingWake else { return }
-    self.remainingWake = max(remainingWake - max(Self.now - wakeStartedAt, 0), 0)
-    self.wakeStartedAt = nil
-  }
-
   @objc private func applicationDidBecomeActive() {
     resumeTimeline()
-    updateFrameDriver()
+    frameDriver.update()
   }
 
   @objc private func applicationDidResignActive() {
     pauseTimeline()
-    updateFrameDriver()
+    frameDriver.update()
   }
 
   @objc private func accessibilityDisplayOptionsDidChange() {
-    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+    if frameDriver.isReduceMotionOn {
       pauseTimeline()
-    } else if NSApplication.shared.isActive, window != nil {
+    } else if frameDriver.isApplicationActive, window != nil {
       resumeTimeline()
     }
-    updateFrameDriver()
+    frameDriver.update()
   }
 
   private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
-}
-
-/// The display link's target. Main-actor isolated: it is created by the document view and its link
-/// is scheduled on the main run loop, so every callback lands where the view's state lives.
-@available(macOS 14.0, *)
-@MainActor
-private final class NativeMacDisplayLinkDriver: NSObject {
-  private weak var owner: NativeMacDocumentView?
-  private var link: CADisplayLink!
-
-  init(view: NSView, owner: NativeMacDocumentView) {
-    self.owner = owner
-    super.init()
-    link = view.displayLink(target: self, selector: #selector(fire(_:)))
-    link.add(to: .main, forMode: .common)
-  }
-
-  func invalidate() {
-    link?.invalidate()
-    link = nil
-  }
-
-  @objc private func fire(_ link: CADisplayLink) {
-    // The link retains this target, not the view. A view released without stopping it (off the
-    // main thread, where its `deinit` cannot) is noticed here, and the link stops itself.
-    guard let owner else {
-      invalidate()
-      return
-    }
-    owner.displayLinkDidFire(targetTimestamp: link.targetTimestamp)
-  }
 }
 
 private typealias NativeMacNode = NativeSwiftNodeSnapshot
