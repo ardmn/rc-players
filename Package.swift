@@ -152,7 +152,7 @@ var targets: [Target] = [
     name: "RcNativePlayerUIKitTests",
     dependencies: [
       "RcNativePlayerCore", "RcNativePlayerUIKit", "RcPlayerAppleFonts",
-      "RcNativePlayerTestDocuments", "RcWireOperations",
+      "RcNativePlayerTestDocuments", "RcWireOperations",  // lint-ok: R13 SwiftPM target names
     ],
     resources: [.copy("Fixtures")]
   ),
