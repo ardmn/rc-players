@@ -621,22 +621,38 @@ fn collect_subtree_ids(node: &RcNode, rel_depth: usize, out: &mut Vec<(i32, &'st
 }
 
 fn record_gone_subtree_now(node: &RcNode, snap: &RcFrameSnapshot) {
+    let mut entries = Vec::new();
+    collect_subtree_ids(node, 0, &mut entries);
+    record_gone_entries_now(&entries, None, snap);
+}
+
+/// Records `entries` (from [`collect_subtree_ids`]) as `GONE` under the current tracker parent.
+/// `top_size` is the measured `(width, height)` in document units to report for the subtree's
+/// top component (rel depth 0); everything else is recorded zero-sized at the origin.
+fn record_gone_entries_now(
+    entries: &[(i32, &'static str, usize)],
+    top_size: Option<(f32, f32)>,
+    snap: &RcFrameSnapshot,
+) {
     if snap.runtime.borrow().freeze_simulation {
         return;
     }
-    let mut entries = Vec::new();
-    collect_subtree_ids(node, 0, &mut entries);
     let mut tracker = snap.layout_tracker.borrow_mut();
     let (_, base_depth) = tracker.current_parent();
-    for (id, kind, rel_depth) in entries {
+    for &(id, kind, rel_depth) in entries {
+        let (width, height) = if rel_depth == 0 {
+            top_size.unwrap_or((0.0, 0.0))
+        } else {
+            (0.0, 0.0)
+        };
         tracker.record(RcLaidOutComponent {
             id,
             kind,
             depth: base_depth + rel_depth,
             x: 0.0,
             y: 0.0,
-            width: 0.0,
-            height: 0.0,
+            width,
+            height,
             root_x: 0.0,
             root_y: 0.0,
             visibility: RcVisibility::Gone,
@@ -1228,6 +1244,10 @@ struct RcFlowElement {
     max_lines: usize,
     bg_overlay: Option<AnyElement>,
     children: Rc<RefCell<Vec<AnyElement>>>,
+    /// Per child, its component subtree (see [`collect_subtree_ids`]): a child past `max_lines`
+    /// is not placed, and AndroidX reports it `GONE` at its measured size.
+    child_subtrees: Vec<Vec<(i32, &'static str, usize)>>,
+    snap: Arc<RcFrameSnapshot>,
 }
 
 impl Element for RcFlowElement {
@@ -1371,6 +1391,13 @@ impl Element for RcFlowElement {
                 placed += 1;
             }
             y_cursor += rh;
+        }
+        // Rows are filled in wire order, so the placed children are a prefix of the list.
+        let scale = self.snap.unit_scale;
+        for (idx, subtree) in self.child_subtrees.iter().enumerate().skip(placed) {
+            let s = sizes[idx];
+            let top = (f32::from(s.width) / scale, f32::from(s.height) / scale);
+            record_gone_entries_now(subtree, Some(top), &self.snap);
         }
         placed
     }
@@ -2299,6 +2326,14 @@ fn render_node(
             } else {
                 None
             };
+            let child_subtrees: Vec<Vec<(i32, &'static str, usize)>> = flattened_children(node)
+                .into_iter()
+                .map(|child| {
+                    let mut entries = Vec::new();
+                    collect_subtree_ids(child, 0, &mut entries);
+                    entries
+                })
+                .collect();
             let rendered_children: Vec<AnyElement> = flattened_children(node)
                 .into_iter()
                 .map(|child| {
@@ -2332,6 +2367,8 @@ fn render_node(
                 },
                 bg_overlay,
                 children: Rc::new(RefCell::new(rendered_children)),
+                child_subtrees,
+                snap: snap.clone(),
             }
             .into_any_element()
         }
