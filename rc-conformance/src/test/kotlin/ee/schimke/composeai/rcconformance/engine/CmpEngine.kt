@@ -754,15 +754,19 @@ private class CmpSession(
         )
       "ops:present",
       "ops:absent" -> Observation.Value(classNames().distinct().toJsonArray())
-      "ops:counts" ->
+      // "Exact per-class counts" (CONFORMANCE_FORMAT.md): a class the document does not contain
+      // has a count of 0, as the format's own `"DrawCircle": 0` example says. The census only
+      // names classes that occur, so each class the gold asks about and the census lacks is 0.
+      "ops:counts" -> {
+        val counts = classNames().groupingBy { it }.eachCount()
+        val asked = (check.expect as? JsonObject)?.keys.orEmpty()
         Observation.Value(
           buildJsonObject {
-            classNames()
-              .groupingBy { it }
-              .eachCount()
-              .forEach { (n, c) -> put(n, JsonPrimitive(c)) }
+            counts.forEach { (n, c) -> put(n, JsonPrimitive(c)) }
+            asked.filter { it !in counts }.forEach { put(it, JsonPrimitive(0)) }
           },
         )
+      }
       // The document root is the container, not one of the components in it: the reference counts
       // `loom_id_remapping_tiers`' four macro-expanded boxes and not the `RootLayoutComponent` they
       // sit in, while the tree probe does report the root.
