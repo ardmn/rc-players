@@ -2,7 +2,7 @@
 /// `@RemoteBinding var isOn: RemoteBool`, reads `isOn` and writes it with `.toggle($isOn)`. Its
 /// owner passes `RemoteBinding(wifi)` for a host variable `wifi`.
 @propertyWrapper
-public struct RemoteBinding<Value: RemoteSlotValue>: Hashable, Sendable {
+public struct RemoteBinding<Value: RemoteBindingValue>: Sendable {
   /// The owner's value, as the player reads it.
   public var wrappedValue: Value { ownerValue }
 
@@ -67,11 +67,11 @@ extension RemoteAction {
   }
 }
 
-/// A value a ``RemoteBinding`` reads and writes: ``RemoteBool``, ``RemoteInt``, ``RemoteFloat``
-/// or ``RemoteString``.
-public protocol RemoteSlotValue: Hashable, Sendable {}
+/// The play-time value types a ``RemoteBinding`` can read and write: ``RemoteBool``,
+/// ``RemoteInt``, ``RemoteFloat`` and ``RemoteString``.
+public protocol RemoteBindingValue: Sendable {}
 
-extension RemoteBool: RemoteSlotValue {}
-extension RemoteInt: RemoteSlotValue {}
-extension RemoteFloat: RemoteSlotValue {}
-extension RemoteString: RemoteSlotValue {}
+extension RemoteBool: RemoteBindingValue {}
+extension RemoteInt: RemoteBindingValue {}
+extension RemoteFloat: RemoteBindingValue {}
+extension RemoteString: RemoteBindingValue {}
