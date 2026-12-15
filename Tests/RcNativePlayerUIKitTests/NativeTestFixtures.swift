@@ -5,9 +5,9 @@ import RcNativePlayerTestDocuments
 
 /// The platform tests' fixtures, copied into this test bundle by the manifest's `.copy("Fixtures")`.
 ///
-/// The fonts live here, with the `.rc` documents the platform suites lay out or draw. The other
-/// `.rc` documents belong to `RcNativePlayerCoreTests`, which has its own copy of this helper
-/// reading its own bundle, so the core suite can run without the platform targets.
+/// Fonts, AndroidX chain goldens and the `.rc` documents the platform suites draw. The others
+/// belong to `RcNativePlayerCoreTests`, whose own copy of this helper reads its own bundle, so the
+/// core suite can run without the platform targets.
 enum NativeTestFixtures {
   struct Missing: Error, CustomStringConvertible {
     let name: String

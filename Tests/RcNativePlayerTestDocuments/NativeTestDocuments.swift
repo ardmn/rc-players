@@ -508,14 +508,27 @@ public final class NativeTestWire {
   }
 
   /// A text component `id` reading the string variable `textID`, 16 pt, opaque black, then its
-  /// container end. TextLayout: component, animation, text, colour, size, style, weight, family,
-  /// alignment, overflow, maximum lines.
+  /// container end.
   public func text(id: Int, reading textID: Int) {
-    u8(NativeSwiftWireOpcode.layoutText).int(id).int(0).int(textID)
-      .int(NativeTestDocuments.opaqueBlack)
-    float(16).int(0).float(400).int(-1).int(1).int(1).int(1)
+    textLayout(id: id, reading: textID, color: NativeTestDocuments.opaqueBlack)
     u8(NativeSwiftWireOpcode.containerEnd)
   }
+
+  /// A `TextLayout` `id` reading the string variable `textID` in the ARGB `color`: 16 pt, weight
+  /// 400, left aligned, one line; `animationID` defaults to the existing documents' 0 (AndroidX
+  /// writes -1). Its modifiers and container end follow.
+  public func textLayout(id: Int, reading textID: Int, color: Int, animationID: Int = 0) {
+    u8(NativeSwiftWireOpcode.layoutText).int(id).int(animationID).int(textID).int(color)
+    float(Self.textSize).int(NativeSwiftFontStyle.normal).float(Self.regularWeight)
+      .int(Self.defaultFamilyID).int(NativeSwiftTextAlignment.left.rawValue)
+      .int(NativeSwiftTextOverflow.clip).int(Self.oneLine)
+  }
+
+  /// `textLayout`'s size, weight, family (none: the default) and line count.
+  private static let textSize: Float = 16
+  private static let regularWeight: Float = 400
+  private static let defaultFamilyID = -1
+  private static let oneLine = 1
 
   /// A `size`×`size` box with empty content (component `content`, `id + 100` by default), its
   /// visibility read from the integer `visibility` when given.
