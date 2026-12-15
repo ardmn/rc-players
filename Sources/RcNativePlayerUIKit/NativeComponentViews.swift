@@ -931,7 +931,7 @@
       appliedMeasurements = measured
       appliedMeasurementsAreShown = true
       document = refined
-      // Republishing rebuilds the click-area elements, so only a changed list is published here.
+      // Layout republishes the list anyway; VoiceOver is told only when elements came or went.
       if componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames,
         startsNewDocument: false) == .updatedElements
