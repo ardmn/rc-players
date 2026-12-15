@@ -16,7 +16,8 @@ fi
 
 minimum_os="$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$app/Info.plist")"
 devices_json="$(mktemp "${TMPDIR:-/tmp}/rc-native-animation-devices.XXXXXX")"
-trap 'rm -f "$devices_json"' EXIT
+validator="$(mktemp -d "${TMPDIR:-/tmp}/rc-native-animation-validator.XXXXXX")"
+trap 'rm -rf "$devices_json" "$validator"' EXIT
 rc_run_bounded 120 xcrun simctl list devices available --json > "$devices_json"
 device="$(python3 -c '
 import json, re, sys
@@ -36,15 +37,31 @@ udid="${device%%$'\t'*}"
 state="${device#*$'\t'}"
 if [ "$state" != "Booted" ]; then
   rc_run_bounded 300 xcrun simctl boot "$udid"
-  trap 'rm -f "$devices_json"; xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true' EXIT
+  trap 'rm -rf "$devices_json" "$validator"; xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true' EXIT
 fi
 rc_await_boot "$udid"
 rc_run_bounded 300 xcrun simctl install "$udid" "$app"
 rc_run_bounded 120 xcrun simctl launch --terminate-running-process "$udid" "$bundle_id" \
   --native-player '--fixture=Progress'
 mkdir -p "$(dirname "$first")" "$(dirname "$second")"
-sleep 2
+xcrun swiftc -O "$repo_root/scripts/validate-native-uikit-animation.swift" \
+  -o "$validator/validate"
+
+# Motion is judged between consecutive captures, until the document moves or the attempts run out.
+# A loaded runner can present no frame at all for seconds, the host chrome included (CI jobs
+# 150692250855, 152044887658), so one pair at a fixed moment cannot tell that from a frozen player;
+# a frozen player never moves, so it still fails every attempt.
+captures_after_reference=6
 rc_capture_screenshot "$udid" "$first"
-sleep 0.35
-rc_capture_screenshot "$udid" "$second"
-xcrun swift "$repo_root/scripts/validate-native-uikit-animation.swift" "$first" "$second"
+for attempt in $(seq "$captures_after_reference"); do
+  if [ "$attempt" -gt 1 ]; then
+    mv "$second" "$first"
+  fi
+  rc_capture_screenshot "$udid" "$second"
+  if "$validator/validate" "$first" "$second"; then
+    exit 0
+  fi
+  echo "attempt $attempt of $captures_after_reference: no document motion yet" >&2
+done
+echo "native animation did not move across $((captures_after_reference + 1)) captures" >&2
+exit 1
