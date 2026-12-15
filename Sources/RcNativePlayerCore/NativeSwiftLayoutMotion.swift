@@ -39,8 +39,11 @@ public struct NativeSwiftLayoutMotion: Equatable, Sendable {
   /// or non-finite one.
   private var durationMillis: Double { Double(max(spec.motionDuration, 0)) }
 
+  /// Elapsed whole milliseconds, as AndroidX's clock counts (`RemoteClock.millis()`,
+  /// RemoteComposeView.java:135-141); rounding absorbs the error of seconds held in a `Double`.
   private func elapsedMillis(at now: TimeInterval) -> Double {
-    (now - startSeconds) * Self.millisecondsPerSecond
+    (now * Self.millisecondsPerSecond).rounded()
+      - (startSeconds * Self.millisecondsPerSecond).rounded()
   }
 
   /// `evalTrackProgress` (ComponentAnimation.java:227-244).
