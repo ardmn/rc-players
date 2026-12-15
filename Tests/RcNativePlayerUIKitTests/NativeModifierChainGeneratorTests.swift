@@ -41,8 +41,8 @@ import Testing
   /// native players resolve every id to the one item the generator meant.
   @Test func noDocumentWritesAnIdTwice() {
     let cellsWithARepeatedID = ChainCell.all.filter { cell in
-      let ids = cell.document.writtenIDs
-      return Set(ids).count != ids.count
+      let writtenIDs = cell.document.writtenIDs
+      return Set(writtenIDs).count != writtenIDs.count
     }
 
     #expect(cellsWithARepeatedID.map(\.name) == [])
