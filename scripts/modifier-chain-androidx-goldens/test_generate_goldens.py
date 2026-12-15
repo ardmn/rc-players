@@ -3,10 +3,14 @@
 Run: python3 -m unittest discover -s scripts/modifier-chain-androidx-goldens
 """
 
+import contextlib
+import errno
 import hashlib
 import json
+import struct
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -15,8 +19,43 @@ import generate_goldens as generator
 NAME = "seed-000"
 DOCUMENT_BYTES = b"a chain document"
 ROWS = (3, 5)
-PLAYED_PNG = b"the PNG the View player painted"
-PREVIOUS_PNG = b"the PNG in the fixtures before the run"
+# Any width: the rows file names only the kept height.
+PNG_WIDTH = 4
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+# IHDR for 8-bit RGBA, the format of Android's ARGB_8888 `Bitmap.compress`: bit depth, colour
+# type 6, compression, filter and interlace method (https://www.w3.org/TR/png-3/#11IHDR).
+RGBA_IHDR_TAIL = bytes([8, 6, 0, 0, 0])
+RGBA_BYTES_PER_PIXEL = 4
+DISK_FULL = OSError(errno.ENOSPC, "No space left on device")
+KEPT_FILE = "known-issue-areas-uikit.json"
+KEPT_BYTES = b"areas a later part of the stack measured"
+STALE_GOLDEN = f"seed-999{generator.PNG_SUFFIX}"
+
+
+def png_chunk(kind, data):
+    return (struct.pack(">I", len(data)) + kind + data
+            + struct.pack(">I", zlib.crc32(kind + data)))
+
+
+def rgba_header_chunk(width, height):
+    return png_chunk(b"IHDR", struct.pack(">II", width, height) + RGBA_IHDR_TAIL)
+
+
+def rgba_png(width, height, brightness=0, pixel_rows=None):
+    """An 8-bit RGBA PNG of `width`×`height` pixels of one grey; its pixel data holds
+    `pixel_rows` rows, by default `height` (a valid PNG)."""
+    scanline = bytes([0]) + bytes([brightness]) * (width * RGBA_BYTES_PER_PIXEL)
+    rows = height if pixel_rows is None else pixel_rows
+    return (PNG_SIGNATURE
+            + rgba_header_chunk(width, height)
+            + png_chunk(b"IDAT", zlib.compress(scanline * rows))
+            + png_chunk(b"IEND", b""))
+
+
+PLAYED_PNG = rgba_png(PNG_WIDTH, ROWS[1])
+# The file starts with the signature, then the IHDR chunk, which ends with its CRC.
+HEADER_CRC_LAST_BYTE = len(PNG_SIGNATURE) + len(rgba_header_chunk(PNG_WIDTH, ROWS[1])) - 1
+PREVIOUS_PNG = rgba_png(PNG_WIDTH, ROWS[1], brightness=255)
 PREVIOUS_MANIFEST = "the manifest in the fixtures before the run"
 FINGERPRINT = "a device fingerprint"
 REFUSAL = "error the View player disabled itself"
@@ -29,10 +68,11 @@ class StagingTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         work = Path(temporary.name)
+        # The goldens sit alone in their parent, so a leftover of the replacement shows there.
         self.documents, self.frames, self.staging, self.goldens = (
-            work / folder for folder in ("dumped", "frames", "staged", "fixtures"))
+            work / folder for folder in ("dumped", "frames", "staged", "fixtures/goldens"))
         for folder in (self.documents, self.frames, self.staging, self.goldens):
-            folder.mkdir()
+            folder.mkdir(parents=True)
         self.document = self.documents / f"{NAME}{generator.DOCUMENT_SUFFIX}"
         self.document.write_bytes(DOCUMENT_BYTES)
         self.document.with_suffix(generator.ROWS_SUFFIX).write_text(
@@ -54,6 +94,28 @@ class StagingTest(unittest.TestCase):
 
     def fixture_files(self):
         return {path.name: path.read_bytes() for path in self.goldens.iterdir()}
+
+    def write_frame(self, png):
+        self.write_outcome(generator.PLAYED_OUTCOME)
+        (self.frames / GOLDEN_FILE).write_bytes(png)
+
+    def assert_refused_with_fixtures_unchanged(self, png):
+        before = self.fixture_files()
+        self.write_frame(png)
+
+        refused = self.replace()
+
+        self.assertEqual(list(refused), [NAME])
+        self.assertEqual(self.fixture_files(), before)
+
+    def stage_a_new_set(self):
+        """Stages a played golden and a manifest, as `stage_goldens` leaves them."""
+        (self.staging / GOLDEN_FILE).write_bytes(PLAYED_PNG)
+        (self.staging / generator.MANIFEST).write_text("a new manifest",
+                                                       encoding=generator.TEXT_ENCODING)
+
+    def entries_beside_the_fixtures(self):
+        return sorted(path.name for path in self.goldens.parent.iterdir())
 
     def test_a_played_document_replaces_its_golden_and_records_both_hashes(self):
         self.write_outcome(generator.PLAYED_OUTCOME)
@@ -89,6 +151,107 @@ class StagingTest(unittest.TestCase):
 
         self.assertEqual(list(refused), [NAME])
         self.assertEqual(self.fixture_files(), before)
+
+    def test_an_empty_png_is_refused(self):
+        self.assert_refused_with_fixtures_unchanged(b"")
+
+    def test_a_file_without_the_png_signature_is_refused(self):
+        self.assert_refused_with_fixtures_unchanged(
+            bytes(len(PNG_SIGNATURE)) + PLAYED_PNG[len(PNG_SIGNATURE):])
+
+    def test_a_png_whose_header_fails_its_crc_is_refused(self):
+        corrupted = bytearray(PLAYED_PNG)
+        corrupted[HEADER_CRC_LAST_BYTE] ^= 1
+        self.assert_refused_with_fixtures_unchanged(bytes(corrupted))
+
+    def test_a_png_cut_inside_its_last_chunk_is_refused(self):
+        self.assert_refused_with_fixtures_unchanged(PLAYED_PNG[:-1])
+
+    def test_a_png_cut_before_its_end_chunk_is_refused(self):
+        self.assert_refused_with_fixtures_unchanged(PLAYED_PNG[:-len(png_chunk(b"IEND", b""))])
+
+    def test_a_png_whose_pixels_are_cut_short_is_refused(self):
+        self.assert_refused_with_fixtures_unchanged(
+            rgba_png(PNG_WIDTH, ROWS[1], pixel_rows=ROWS[1] - 1))
+
+    def test_a_png_of_another_height_than_the_kept_rows_is_refused(self):
+        self.assert_refused_with_fixtures_unchanged(rgba_png(PNG_WIDTH, ROWS[1] + 1))
+
+    def test_the_replacement_keeps_files_the_generator_does_not_write_and_drops_stale_goldens(self):
+        (self.goldens / KEPT_FILE).write_bytes(KEPT_BYTES)
+        (self.goldens / STALE_GOLDEN).write_bytes(PREVIOUS_PNG)
+        self.stage_a_new_set()
+
+        generator.swap_into_fixtures(self.staging)
+
+        self.assertEqual(sorted(self.fixture_files()),
+                         sorted([GOLDEN_FILE, generator.MANIFEST, KEPT_FILE]))
+        self.assertEqual((self.goldens / KEPT_FILE).read_bytes(), KEPT_BYTES)
+        self.assertEqual(self.entries_beside_the_fixtures(), [self.goldens.name])
+
+    def test_the_replacement_keeps_the_fixtures_directory_mode(self):
+        mode = 0o750
+        self.goldens.chmod(mode)
+        self.stage_a_new_set()
+
+        generator.swap_into_fixtures(self.staging)
+
+        self.assertEqual(self.goldens.stat().st_mode & 0o777, mode)
+
+    def test_a_disk_full_while_copying_leaves_every_fixture_unchanged(self):
+        before = self.fixture_files()
+        self.stage_a_new_set()
+
+        with contextlib.ExitStack() as patches:
+            for copy in ("copy2", "copyfile", "move"):
+                patches.enter_context(mock.patch.object(generator.shutil, copy,
+                                                        side_effect=DISK_FULL))
+            with self.assertRaises(OSError):
+                generator.swap_into_fixtures(self.staging)
+
+        self.assertEqual(self.fixture_files(), before)
+        self.assertEqual(self.entries_beside_the_fixtures(), [self.goldens.name])
+
+    def test_a_failed_rename_into_place_restores_the_previous_goldens(self):
+        before = self.fixture_files()
+        self.stage_a_new_set()
+        rename = generator.os.rename
+        renames_onto_the_fixtures = []
+
+        def fail_the_first_rename_onto_the_fixtures(source, target):
+            if Path(target) == self.goldens:
+                renames_onto_the_fixtures.append(source)
+                if len(renames_onto_the_fixtures) == 1:
+                    raise DISK_FULL
+            rename(source, target)
+
+        with mock.patch.object(generator.os, "rename",
+                               side_effect=fail_the_first_rename_onto_the_fixtures):
+            with self.assertRaises(OSError):
+                generator.swap_into_fixtures(self.staging)
+
+        self.assertEqual(self.fixture_files(), before)
+        self.assertEqual(self.entries_beside_the_fixtures(), [self.goldens.name])
+
+    def test_a_failed_restore_leaves_the_previous_goldens_beside_the_fixtures(self):
+        before = self.fixture_files()
+        self.stage_a_new_set()
+        rename = generator.os.rename
+
+        def fail_every_rename_onto_the_fixtures(source, target):
+            if Path(target) == self.goldens:
+                raise DISK_FULL
+            rename(source, target)
+
+        with mock.patch.object(generator.os, "rename",
+                               side_effect=fail_every_rename_onto_the_fixtures):
+            with self.assertRaises(OSError):
+                generator.swap_into_fixtures(self.staging)
+
+        folders_beside = [path for path in self.goldens.parent.rglob("*") if path.is_dir()]
+        kept_sets = [{file.name: file.read_bytes() for file in folder.iterdir()}
+                     for folder in folders_beside if all(map(Path.is_file, folder.iterdir()))]
+        self.assertIn(before, kept_sets)
 
 
 if __name__ == "__main__":  # lint-ok: R13 the Python entry-point idiom

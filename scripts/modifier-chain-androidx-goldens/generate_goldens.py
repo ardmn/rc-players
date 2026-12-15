@@ -11,11 +11,13 @@ Steps, each judged by exit code:
 3. view-player/ compiles their main sources as one Android library; its androidTest
    ModifierChainViewCapture plays each document in RemoteComposePlayer at density 1 on the given
    device, draws it into a software Canvas and writes a PNG.
-4. Only when every document played are the PNGs swapped into the fixtures; a player that disabled
-   itself (AndroidX paints an error frame then) reports an error. The manifest records each
-   document's SHA-256 and kept rows, which the Swift tests compare with today's documents, the
-   hash of its PNG, so a PNG of another cell is refused, and, for provenance only, the revision
-   and the device's build fingerprint (the frames depend on its Skia).
+4. Only when every document played and its PNG is whole and as high as its kept rows are the
+   PNGs swapped into the fixtures, by one directory rename that leaves the previous set whole on
+   a failure; a player that disabled itself (AndroidX paints an error frame then) reports an
+   error. The manifest records each document's SHA-256 and kept rows, which the Swift tests
+   compare with today's documents, the hash of its PNG, so a PNG of another cell is refused, and,
+   for provenance only, the revision and the device's build fingerprint (the frames depend on its
+   Skia).
 
 The names this script shares with the Swift tests and the Kotlin capture (file suffixes, the
 dump test, Gradle properties, outcome words, manifest fields) come from
@@ -32,9 +34,11 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 ANDROIDX_REVISION = "eea249910d72"
@@ -59,6 +63,14 @@ PNG_SUFFIX = NAMES["pngSuffix"]
 OUTCOMES = NAMES["outcomes"]
 PLAYED_OUTCOME = NAMES["playedOutcome"]
 MANIFEST = NAMES["manifest"]
+# The PNG format, https://www.w3.org/TR/png-3/: the file signature (5.2), a chunk's length and
+# type fields and CRC (5.3), and the channels of each colour type (Table 8).
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PNG_CHUNK_HEAD = struct.Struct(">I4s")
+PNG_CRC = struct.Struct(">I")
+PNG_HEADER = struct.Struct(">IIBBBBB")
+PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+BITS_PER_BYTE = 8
 
 
 def run(command, **kwargs):
@@ -113,8 +125,12 @@ def stage_goldens(documents, frames, fingerprint, staging):
         row_offset, row_count = (int(rows_field) for rows_field in
                                  document.with_suffix(ROWS_SUFFIX).read_text(encoding=TEXT_ENCODING).split())
         golden = f"{name}{PNG_SUFFIX}"
-        shutil.copyfile(frames / golden, staging / golden)
-        png = (staging / golden).read_bytes()
+        png = (frames / golden).read_bytes()
+        problem = png_problem(png, row_count)
+        if problem:
+            refused[name] = f"error {problem}"
+            continue
+        (staging / golden).write_bytes(png)
         entries[name] = {FIELDS["sha256"]: hashlib.sha256(document.read_bytes()).hexdigest(),
                          FIELDS["pngSha256"]: hashlib.sha256(png).hexdigest(),
                          FIELDS["rowOffset"]: row_offset, FIELDS["rowCount"]: row_count}
@@ -126,6 +142,45 @@ def stage_goldens(documents, frames, fingerprint, staging):
                                    encoding=TEXT_ENCODING)
     print(f"{len(documents)} documents, {len(refused)} refused by the View player: {refused}")
     return refused
+
+
+def png_problem(png, height):
+    """Why `png` is not a whole PNG `height` pixels high, or None: the capture's outcome alone
+    does not prove that its file holds the frame (an empty file once passed as `ok`)."""
+    if not png.startswith(PNG_SIGNATURE):
+        return "no PNG signature"
+    position = len(PNG_SIGNATURE)
+    chunks = []
+    while position + PNG_CHUNK_HEAD.size <= len(png):
+        length, kind = PNG_CHUNK_HEAD.unpack_from(png, position)
+        data_start = position + PNG_CHUNK_HEAD.size
+        data_end = data_start + length
+        if data_end + PNG_CRC.size > len(png):
+            return f"PNG cut short in its {kind!r} chunk"
+        (crc,) = PNG_CRC.unpack_from(png, data_end)
+        if zlib.crc32(png[data_start - len(kind):data_end]) != crc:
+            return f"PNG {kind!r} chunk fails its CRC"
+        chunks.append((kind, png[data_start:data_end]))
+        position = data_end + PNG_CRC.size
+        if kind == b"IEND":
+            break
+    if not chunks or chunks[0][0] != b"IHDR" or chunks[-1][0] != b"IEND":
+        return "PNG without its IHDR and IEND chunks"
+    width, png_height, bit_depth, colour_type, _, _, interlace = PNG_HEADER.unpack(chunks[0][1])
+    if png_height != height:
+        return f"PNG {png_height} pixels high, the cell keeps {height} rows"
+    if colour_type not in PNG_CHANNELS or interlace:
+        return f"PNG colour type {colour_type}, interlace {interlace}: not checked here"
+    try:
+        pixels = zlib.decompress(b"".join(data for kind, data in chunks if kind == b"IDAT"))
+    except zlib.error as error:
+        return f"PNG pixel data does not inflate: {error}"
+    bits_per_row = width * PNG_CHANNELS[colour_type] * bit_depth
+    # Each row is one filter-type byte, then its pixels rounded up to whole bytes.
+    row_bytes = 1 + -(-bits_per_row // BITS_PER_BYTE)
+    if len(pixels) != png_height * row_bytes:
+        return f"PNG pixel data of {len(pixels)} bytes, {png_height * row_bytes} expected"
+    return None
 
 
 def replace_goldens(documents, frames, fingerprint, staging):
@@ -140,11 +195,37 @@ def replace_goldens(documents, frames, fingerprint, staging):
 
 
 def swap_into_fixtures(staging):
-    GOLDENS.mkdir(parents=True, exist_ok=True)
-    for stale in [*GOLDENS.glob(f"*{PNG_SUFFIX}"), GOLDENS / MANIFEST]:
-        stale.unlink(missing_ok=True)
-    for staged in staging.iterdir():
-        shutil.move(staged, GOLDENS / staged.name)
+    """Replaces the fixtures' goldens and manifest with `staging`'s, keeping every other file in
+    the fixtures directory. The new set is built beside the fixtures and renamed into place, so a
+    failure leaves the previous set whole."""
+    GOLDENS.parent.mkdir(parents=True, exist_ok=True)
+    # On the fixtures' volume, so both renames below stay within one file system.
+    swap = Path(tempfile.mkdtemp(prefix=f".{GOLDENS.name}-swap-", dir=GOLDENS.parent))
+    replacement, previous = swap / "new", swap / "previous"
+    try:
+        replacement.mkdir()
+        had_goldens = GOLDENS.exists()
+        if had_goldens:
+            shutil.copymode(GOLDENS, replacement)
+            for kept in GOLDENS.iterdir():
+                if kept.suffix != PNG_SUFFIX and kept.name != MANIFEST:
+                    shutil.copy2(kept, replacement / kept.name)
+        for staged in staging.iterdir():
+            shutil.copy2(staged, replacement / staged.name)
+        if had_goldens:
+            os.rename(GOLDENS, previous)
+        try:
+            os.rename(replacement, GOLDENS)
+        except OSError:
+            if had_goldens:
+                os.rename(previous, GOLDENS)
+            raise
+    finally:
+        if previous.exists() and not GOLDENS.exists():
+            print(f"the previous goldens could not be put back; they are in {previous}",
+                  file=sys.stderr)
+        else:
+            shutil.rmtree(swap, ignore_errors=True)
 
 
 def main():
