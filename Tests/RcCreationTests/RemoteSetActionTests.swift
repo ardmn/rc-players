@@ -141,6 +141,10 @@ import Testing
     SwiftValueCase(
       "a generic StringProtocol", text: interpolatedText(SwiftValues.substring),
       swiftText: "\(SwiftValues.substring)"),
+    SwiftValueCase(
+      "a Character and a Unicode.Scalar beside a remote variable",
+      text: "\(Tapped.count)\(SwiftValues.character)\(SwiftValues.scalar)",
+      swiftText: "\(Tapped.count.defaultValue)\(SwiftValues.character)\(SwiftValues.scalar)"),
   ])
   func setWritesSwiftValuesAsSwiftPrintsThem(_ value: SwiftValueCase) throws {
     let session = try open(
@@ -242,6 +246,8 @@ import Testing
     static let bool = true
     static let string = "text"
     static let substring = string.dropFirst()
+    static let character = string.first ?? " "
+    static let scalar = string.unicodeScalars.first ?? " "
     static let largeInt64 = Int64.max
     static let byte = UInt8.max
   }
@@ -346,7 +352,6 @@ import Testing
     static let stateVariable = RemoteVariable("phase", default: Phase.idle)
     static let color = RemoteColor.blue
     static let binding = RemoteBinding(Tapped.selected)
-    static let character: Character = "%"
 
     static let all = [
       NoTextCase(
@@ -370,10 +375,6 @@ import Testing
         "a Swift enum beside a remote variable",
         write: .set(Tapped.status, to: "\(Tapped.count) \(Unit.percent)"),
         shown: RemoteText("\(Tapped.count) \(Unit.percent)"), of: Unit.self),
-      NoTextCase(
-        "a Character beside a remote variable",
-        write: .set(Tapped.status, to: "\(Tapped.count)\(character)"),
-        shown: RemoteText("\(Tapped.count)\(character)"), of: Character.self),
     ]
   }
 

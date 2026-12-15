@@ -386,6 +386,16 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendSwiftText(String(text))
     }
 
+    /// A Swift `Character`, as a constant.
+    public mutating func appendInterpolation(_ character: Character) {
+      appendSwiftText(String(character))
+    }
+
+    /// A Swift `Unicode.Scalar`, as a constant.
+    public mutating func appendInterpolation(_ scalar: Unicode.Scalar) {
+      appendSwiftText(String(scalar))
+    }
+
     /// Any other value, a colour variable or a Swift enum say, has no text form: encoding throws
     /// ``RemoteEncodingError/interpolationWithoutText(_:)``. Taken here so the literal never
     /// falls back to a `String` overload, which would print remote values' descriptions.
