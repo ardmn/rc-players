@@ -194,9 +194,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// The operation spans of a document the decoder accepts, for structure-aware mutation.
   ///
-  /// By default a document whose layouts have no RootLayout is refused, unless a draw command
-  /// opened the implicit canvas before them. The conformance value lane can opt into the same
-  /// rootless mode as ``open(data:toleratingRootlessData:)``.
+  /// By default a document needs a RootLayout, or a draw command that opens the implicit canvas
+  /// before its layouts. The conformance value lane can opt into the same rootless mode as
+  /// ``open(data:toleratingRootlessData:)``.
   @_spi(Conformance) public static func operationSpans(
     in data: Data, toleratingRootlessData: Bool = false
   ) throws -> [NativeSwiftOperationSpan] {

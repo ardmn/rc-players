@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable @_spi(RemoteComposeController) @_spi(Conformance) import RcNativePlayerCore
@@ -141,6 +142,16 @@ import Testing
     #expect(reason?.contains(refusal) == true)
   }
 
+  /// Why strict `operationSpans` refuses `document`, or nil when it accepts it.
+  private static func strictSpansRefusal(of document: Data) -> String? {
+    do {
+      _ = try NativeSwiftDocumentSession.operationSpans(in: document)
+      return nil
+    } catch {
+      return String(describing: error)
+    }
+  }
+
   /// Why a strict open refuses `fixture`, or nil when it opens.
   private static func strictRefusal(of fixture: String) throws -> String? {
     let document = try NativeTestFixtures.data(fixture)
@@ -157,12 +168,13 @@ import Testing
   @Test func strictSpansAcceptLayoutsOnlyAfterTheImplicitCanvas() throws {
     let canvasSpans = try NativeSwiftDocumentSession.operationSpans(
       in: NativeTestFixtures.data(Self.canvasThenBoxes.fixture))
-    let rootlessRefused =
-      (try? NativeSwiftDocumentSession.operationSpans(
-        in: NativeTestFixtures.data("rootless-2-boxes.rc"))) == nil
+    let rootless = try NativeTestFixtures.data("rootless-2-boxes.rc")
+
+    let dataOnly = try NativeTestFixtures.data("rootless-0.rc")
 
     #expect(!canvasSpans.isEmpty)
-    #expect(rootlessRefused)
+    #expect(Self.strictSpansRefusal(of: rootless)?.contains("more than one root component") == true)
+    #expect(Self.strictSpansRefusal(of: dataOnly)?.contains("Missing root component") == true)
   }
 
   @Test func aRootedDocumentCountsItsRootAsOneOperation() throws {
