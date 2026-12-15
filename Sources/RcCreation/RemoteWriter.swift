@@ -416,26 +416,11 @@ package final class RemoteWriter {
   }
 
   func intID(_ variable: RemoteVariable<RemoteVisibility>) throws(RemoteEncodingError) -> Int32 {
-    try intID(.visibilityVariable(variable))
+    try intID(RemoteComponentVisibility.value(of: variable).node)
   }
 
   /// An integer id's long form, as the integer actions take it (`IdEncoding.longIdOffset` + id).
   private static func longID(_ id: Int32) -> Int64 { IdEncoding.longIdOffset + Int64(id) }
-
-  /// The visibility a condition gives: `visible` while it holds, `gone` while it does not.
-  private func visibilityID(_ condition: RemoteBool) throws(RemoteEncodingError) -> Int32 {
-    let visible = ComponentVisibility.visible
-    let gone = ComponentVisibility.gone
-    // The condition is 1 or 0; scaled onto the two visibility values. With today's values (1 and
-    // 0) that is the condition itself.
-    var visibility = condition.int
-    if visible - gone != 1 {
-      var scaled = RemoteInt(0)
-      for _ in 0..<(visible - gone) { scaled = scaled + condition.int }
-      visibility = scaled
-    }
-    return try intID((visibility + RemoteInt(Int(gone))).node)
-  }
 
   enum ResolvedColor {
     case literal(Int32)
@@ -1081,11 +1066,25 @@ package final class RemoteWriter {
       if case .tap(let actions) = modifier { actions } else { [] }
     }
     try RemoteAction.validateTap(tapActions)
+    // One operation for all of them: AndroidX applies each ComponentVisibility's value when its
+    // variable changes (ComponentVisibilityOperation.java:131-145 at AndroidX eea249910d72), so
+    // the latest would win.
+    let visibilities = modifiers.map(RemoteComponentVisibility.visibility(of:))
+    var unwrittenVisibility = RemoteComponentVisibility.combining(visibilities.compactMap { $0 })
     var semantics = Semantics()
-    for modifier in modifiers {
+    for (modifier, modifierVisibility) in zip(modifiers, visibilities) {
       if semantics.absorb(modifier) { continue }
       if case .tap = modifier { semantics.isClickable = true }
-      try write(modifier)
+      guard modifierVisibility != nil else {
+        try write(modifier)
+        continue
+      }
+      if let combined = unwrittenVisibility {
+        emit(
+          .componentVisibilityOperation(
+            ComponentVisibilityOperation(visibilityId: try intID(combined.node))))
+      }
+      unwrittenVisibility = nil
     }
     if let operation = try semantics.operation(self) { emit(operation) }
   }
@@ -1225,18 +1224,8 @@ package final class RemoteWriter {
           OffsetModifierOperation(x: try pixelWord(x), y: try pixelWord(y))))
     case .zIndex(let value):
       emit(.zIndexModifierOperation(ZIndexModifierOperation(value: try Self.finite(Float(value)))))
-    case .visibility(let visibility):
-      emit(
-        .componentVisibilityOperation(
-          ComponentVisibilityOperation(visibilityId: intID(visibility.wire))))
-    case .visibilityVariable(let variable):
-      emit(
-        .componentVisibilityOperation(
-          ComponentVisibilityOperation(visibilityId: try intID(variable))))
-    case .visibleIf(let condition):
-      emit(
-        .componentVisibilityOperation(
-          ComponentVisibilityOperation(visibilityId: try visibilityID(condition))))
+    case .visibility, .visibilityVariable, .visibleIf:
+      preconditionFailure("visibility modifiers merge into one ComponentVisibility")
     case .tap(let actions):
       // Resolve every id first: a declaration never lands inside the click container, but the
       // ids it needs must exist before the actions are emitted.
