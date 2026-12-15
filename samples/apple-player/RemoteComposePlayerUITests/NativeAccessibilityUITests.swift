@@ -98,16 +98,31 @@ final class NativeAccessibilityUITests: XCTestCase {
     level.adjust(toNormalizedSliderPosition: 0.25)
     // Where the drag ends is not asserted: the iOS 26 thumb trails the finger, so on a loaded
     // simulator the value stops short of 25% (41% in a CI run). The drag only moves it down.
-    let movedDown = Self.percentLabel { $0.map { $0 < percentBeforeDrag } ?? false }
+    let movedDown = Self.percentLabel { $0 < percentBeforeDrag }
     wait(for: [expectation(for: movedDown, evaluatedWith: levelValue)], timeout: uiWaitTimeout)
-    // The values the drag passed through are all above where it ends and come back one latency
-    // later; an adopted one moves the label back up (to 47% in a failing run).
-    let percentAfterDrag = try XCTUnwrap(Self.percent(in: levelValue))
+    // The thumb may still be settling lower. Every value the drag passed through is above where it
+    // ends and comes back one latency later, so an adopted one moves the label back up.
+    let lowestPercent = RunningMinimum(try XCTUnwrap(Self.percent(in: levelValue)))
     let echoMovedItUp = expectation(
-      for: Self.percentLabel { $0.map { $0 > percentAfterDrag } ?? false },
-      evaluatedWith: levelValue)
+      for: Self.percentLabel { lowestPercent.isExceeded(by: $0) }, evaluatedWith: levelValue)
     echoMovedItUp.isInverted = true
     wait(for: [echoMovedItUp], timeout: echoWindow)
+  }
+
+  /// The lowest of a series of readings so far, to tell a value moving back up from one settling.
+  private final class RunningMinimum {
+    private var lowest: Int
+
+    init(_ first: Int) {
+      lowest = first
+    }
+
+    /// Whether `reading` is above every earlier reading; otherwise it becomes the new lowest.
+    func isExceeded(by reading: Int) -> Bool {
+      if reading > lowest { return true }
+      lowest = reading
+      return false
+    }
   }
 
   /// The whole percent a value label shows, whatever spacing the locale puts before "%".
@@ -115,11 +130,13 @@ final class NativeAccessibilityUITests: XCTestCase {
     Int(label.label.prefix(while: \.isNumber))
   }
 
-  /// A predicate on the percent a value label shows, `nil` when it shows none. XCTest evaluates an
-  /// element's predicate on the main thread.
-  private static func percentLabel(_ holds: @escaping @Sendable (Int?) -> Bool) -> NSPredicate {
+  /// A predicate that holds while a value label shows a percent satisfying `holds`. XCTest
+  /// evaluates an element's predicate on the main thread.
+  private static func percentLabel(_ holds: @escaping @MainActor (Int) -> Bool) -> NSPredicate {
     NSPredicate { element, _ in
-      MainActor.assumeIsolated { holds((element as? XCUIElement).flatMap(percent(in:))) }
+      MainActor.assumeIsolated {
+        (element as? XCUIElement).flatMap(percent(in:)).map(holds) ?? false
+      }
     }
   }
 
