@@ -101,8 +101,8 @@ name.
 
 | Area | API | Operations written |
 | --- | --- | --- |
-| Document | `RemoteDocument(width:height:displayScale:accessibilityLabel:)`, `encode() throws(RemoteEncodingError)` | modern `Header` with `DOC_WIDTH`, `DOC_HEIGHT`, `DOC_DENSITY_AT_GENERATION`, `DOC_CONTENT_DESCRIPTION` |
-| Stacks | `RemoteVStack`, `RemoteHStack` (alignment, spacing, distribution), `RemoteZStack` (alignment), `RemoteSpacer`, `RemoteForEach` | `ColumnLayout`, `RowLayout`, `BoxLayout`, `LayoutContent`, `ContainerEnd` |
+| Document | `RemoteDocument(width:height:displayScale:accessibilityLabel:)`, `encode() throws(RemoteEncodingError)` | modern `Header` with `DOC_WIDTH`, `DOC_HEIGHT`, `DOC_DENSITY_AT_GENERATION`, `DOC_CONTENT_DESCRIPTION`; `DOC_DENSITY_BEHAVIOR` pixels when it writes a minimum size |
+| Stacks | `RemoteVStack`, `RemoteHStack` (alignment, spacing, distribution), `RemoteZStack` (alignment), `RemoteSpacer` (`minLength:`, `length:`), `RemoteForEach` | `ColumnLayout`, `RowLayout`, `BoxLayout`, `LayoutContent`, `ContainerEnd`; a spacer's minimum as `WidthIn`/`HeightIn` |
 | Scrolling | `RemoteScrollView(.vertical / .horizontal, position:, initialOffset:, pageCount:)`; `RemoteScrollPosition` with `offset`, `maximumOffset` and `contentLength` to read | a `ColumnLayout` or `RowLayout` with `ClipRectModifierOperation`, `ScrollModifierOperation` and its position as a `TouchExpression`; paging as its even-notch stop |
 | State layouts | `RemoteSwitch` over a `RemoteBool`, a `Bool` variable, a `RemoteStateValue` enum variable or a `RemoteInt` range, written as a Swift `switch` or `if`; `RemoteIf(condition) { } else: { }` | `StateLayout` with one box per state |
 | Text | `RemoteText`; `font(_:)` taking a `RemoteFont` (`.body`, `.headline`, …, `.system(size:weight:)`), `fontWeight`, `bold`, `italic`, `foregroundStyle`, `multilineTextAlignment`, `lineLimit`, `truncationMode`, all environment values that reach every text inside | `TextLayout` |
@@ -122,7 +122,8 @@ name.
 
 - **Points.** Every length is in points. The document is written in pixels at `displayScale`, which
   the header records as the density at generation. A computed length is scaled by an expression,
-  so `progress * 328` stays live.
+  so `progress * 328` stays live. AndroidX reads a `WidthIn`/`HeightIn` bound as dp unless the
+  header declares pixels, so a document that writes one declares pixel density behavior.
 - **Modifiers are methods, outermost first.** As in SwiftUI, `.padding(16).background(.blue)` paints
   the padding, and modifiers apply to your own views as to built-in ones. A modifier on a view
   whose body is several views applies to each, as SwiftUI's do. They are written as Compose writes

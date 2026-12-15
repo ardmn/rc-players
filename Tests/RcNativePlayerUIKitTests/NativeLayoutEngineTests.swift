@@ -667,12 +667,17 @@ import Testing
 
   // MARK: - Layout computations
 
-  @Test func boxRunsItsChildsLayoutComputations() {
+  /// AndroidX's `BoxLayout` and `TextInputLayout`, which extends it and keeps its measure and
+  /// layout passes (TextInputLayout.java:70, BoxLayout.java:126/150/191 at eea249910d72).
+  static let boxLayoutClasses = ["BoxLayout", "TextInputLayout"]
+
+  @Test(arguments: boxLayoutClasses)
+  func boxRunsItsChildsLayoutComputations(componentKind: String) {
     let child = fixed(2, width: 20, height: 10) {
       $0.layoutComputes = [Self.halfParentWidth(), Self.endAlignedWithInset(10)]
     }
     let root = item(.box, id: 1, children: [child]) {
-      $0.componentKind = "BoxLayout"
+      $0.componentKind = componentKind
       $0.horizontalPositioning = NativeSwiftPositioning.center
       $0.verticalPositioning = NativeSwiftPositioning.center
     }
@@ -682,9 +687,10 @@ import Testing
     expectFrame(tree, 2, CGRect(x: 90, y: 45, width: 100, height: 10))
   }
 
-  @Test func wrappingBoxSizesToTheComputedChild() {
+  @Test(arguments: boxLayoutClasses)
+  func wrappingBoxSizesToTheComputedChild(componentKind: String) {
     let child = fixed(2, width: 20, height: 10) { $0.layoutComputes = [Self.halfParentWidth()] }
-    let box = item(.box, id: 1, children: [child]) { $0.componentKind = "BoxLayout" }
+    let box = item(.box, id: 1, children: [child]) { $0.componentKind = componentKind }
     let engine = NativeLayoutEngine()
     #expect(
       engine.preferredSize(of: box, in: CGSize(width: 160, height: 100))
