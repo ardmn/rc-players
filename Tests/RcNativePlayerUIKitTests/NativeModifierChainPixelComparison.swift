@@ -53,15 +53,17 @@ struct RGBAImage {
 }
 
 /// Compares a platform frame with an AndroidX golden both ways, so neither may add or lose a
-/// feature; a wrong feature one pixel in size is below what it reports.
+/// feature; a single differing pixel with no differing neighbour is not reported.
 enum ChainPixelComparison {
   /// Skia and Core Graphics antialias edges differently, so a pixel matches a close pixel of the
   /// other image within this radius.
   static let neighbourhoodRadius = 1
-  /// Per-channel slack for every match: Core Graphics leaves some coverage beside a rounded edge
-  /// Skia paints solid (seed-079 on AppKit). Palette colours differ by 255 in a channel, so it
-  /// never accepts a wrong crisp pixel.
-  static let channelTolerance = 48
+  /// Per-channel slack at a golden pixel inside a flat area: the most a cell with no known
+  /// difference needs (seed-043 on UIKit).
+  static let flatTolerance = 4
+  /// Per-channel slack at a golden pixel beside an edge, where Skia and Core Graphics blend
+  /// differently: the most a cell with no known difference needs (seed-065 on AppKit and UIKit).
+  static let edgeTolerance = 39
 
   /// A platform frame of another width than the golden, or too short to hold it from its row
   /// offset.
@@ -124,9 +126,10 @@ enum ChainPixelComparison {
     var differing: [Mismatch] = []
     for (goldenY, frameY) in zip(golden.rows, frame.rows) {
       for x in 0..<golden.image.width {
+        let tolerance = isFlat(golden, x: x, y: goldenY) ? flatTolerance : edgeTolerance
         let matchesBothWays =
-          hasMatch(x: x, y: goldenY, of: golden, in: frame, y: frameY)
-          && hasMatch(x: x, y: frameY, of: frame, in: golden, y: goldenY)
+          hasMatch(x: x, y: goldenY, of: golden, in: frame, y: frameY, tolerance: tolerance)
+          && hasMatch(x: x, y: frameY, of: frame, in: golden, y: goldenY, tolerance: tolerance)
         if !matchesBothWays {
           differing.append(
             Mismatch(
@@ -139,17 +142,18 @@ enum ChainPixelComparison {
   }
 
   /// Whether `source`'s pixel at `x`, `y` has a match in `target` at `x`, `targetY`: a crisp pixel
-  /// over a crisp one the same colour, any other a close pixel within `neighbourhoodRadius` inside
-  /// `target`'s rows.
+  /// over a crisp one the same colour, any other a pixel within `tolerance` per channel and
+  /// `neighbourhoodRadius` inside `target`'s rows.
   private static func hasMatch(
-    x: Int, y: Int, of source: ComparedRows, in target: ComparedRows, y targetY: Int
+    x: Int, y: Int, of source: ComparedRows, in target: ComparedRows, y targetY: Int,
+    tolerance: Int
   ) -> Bool {
     let wanted = source.image.pixel(x: x, y: y)
     let got = target.image.pixel(x: x, y: targetY)
     if isCrisp(wanted) && isCrisp(got) { return got == wanted }
 
     return neighbourhood(of: target, x: x, y: targetY).contains { neighbourX, neighbourY in
-      isClose(wanted, target.image.pixel(x: neighbourX, y: neighbourY))
+      isClose(wanted, target.image.pixel(x: neighbourX, y: neighbourY), tolerance: tolerance)
     }
   }
 
@@ -161,8 +165,16 @@ enum ChainPixelComparison {
     return rows.flatMap { neighbourY in columns.map { ($0, neighbourY) } }
   }
 
-  private static func isClose(_ wanted: [UInt8], _ got: [UInt8]) -> Bool {
-    !zip(wanted, got).contains { abs(Int($0) - Int($1)) > channelTolerance }
+  private static func isClose(_ wanted: [UInt8], _ got: [UInt8], tolerance: Int) -> Bool {
+    !zip(wanted, got).contains { abs(Int($0) - Int($1)) > tolerance }
+  }
+
+  /// Whether every neighbour of `x`, `y` inside `image`'s compared rows has its exact colour.
+  private static func isFlat(_ image: ComparedRows, x: Int, y: Int) -> Bool {
+    let center = image.image.pixel(x: x, y: y)
+    return neighbourhood(of: image, x: x, y: y).allSatisfy { neighbourX, neighbourY in
+      image.image.pixel(x: neighbourX, y: neighbourY) == center
+    }
   }
 
   /// Whether a pixel is a whole palette colour (opaque, each channel off or full) rather than an

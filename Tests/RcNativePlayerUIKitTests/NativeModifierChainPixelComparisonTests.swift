@@ -40,10 +40,15 @@ import Testing
     static let white = ModifierChainDocument.Color.white.rgba
     static let blue = ModifierChainDocument.Color.blue.rgba
     static let transparent: [UInt8] = [0, 0, 0, 0]
-    /// Levels by which Core Graphics leaves coverage beside a rounded edge Skia paints solid
-    /// (seed-079 on AppKit): the slack a flat or blended pixel must get, and no more.
-    static let coreGraphicsSlack = 48
-    /// Blue over white at half coverage, premultiplied: an antialiased edge pixel.
+    /// Levels a flat golden pixel must get and no more: measured on seed-043 on UIKit.
+    static let measuredFlatSlack = 4
+    /// Levels a pixel beside an edge must get and no more: measured on seed-065.
+    static let measuredEdgeSlack = 39
+    /// The first and last columns, where a pixel's neighbourhood is cut by the image's side.
+    static let sideColumns = [0, width - 1]
+    /// Two diagonal neighbours a frame changes, inside the flat area right of the bar.
+    static let diagonalPair = [(x: flatColumn, y: 1), (x: flatColumn + 1, y: 2)]
+    /// Blue over white at half coverage: an antialiased edge pixel.
     static let halfBlue: [UInt8] = [128, 128, UInt8.max, UInt8.max]
     /// Red over white at half coverage: an antialiased outline in a colour the page does not use.
     static let halfRed: [UInt8] = [UInt8.max, 128, 128, UInt8.max]
@@ -87,10 +92,10 @@ import Testing
       width: rows.first?.count ?? 0, height: rows.count, bytes: rows.flatMap { $0.flatMap { $0 } })
   }
 
-  /// Pixel kind × frame difference (tolerance, offset, lone, an outline in one image only), and
-  /// the golden's first and last rows next to frame rows outside it.
+  /// Pixel kind × frame difference (each tolerance, offset, lone or diagonal, an outline in one
+  /// image only), and the golden's first and last rows and columns.
   static let matrix: [ComparatorCell] = {
-    let tolerance = Page.coreGraphicsSlack
+    let (flatSlack, edgeSlack) = (Page.measuredFlatSlack, Page.measuredEdgeSlack)
     let plain = Page.rows(Page.row())
     let flat = Page.flatColumn
     let changedFlat = Set(Page.changedFlatRows.map { Position(x: flat, y: $0) })
@@ -130,11 +135,24 @@ import Testing
       ComparatorCell(testDescription: "same page", golden: plain, frame: plain, reported: []),
       ComparatorCell(
         testDescription: "flat, off by the tolerance", golden: plain,
-        frame: flatRows(Page.darkerWhite(by: tolerance), at: Page.changedFlatRows), reported: []),
+        frame: flatRows(Page.darkerWhite(by: flatSlack), at: Page.changedFlatRows), reported: []),
       ComparatorCell(
         testDescription: "flat, off by one level more", golden: plain,
-        frame: flatRows(Page.darkerWhite(by: tolerance + 1), at: Page.changedFlatRows),
+        frame: flatRows(Page.darkerWhite(by: flatSlack + 1), at: Page.changedFlatRows),
         reported: changedFlat),
+      ComparatorCell(
+        testDescription: "flat, off by the edge tolerance", golden: plain,
+        frame: flatRows(Page.darkerWhite(by: edgeSlack), at: Page.changedFlatRows),
+        reported: changedFlat),
+      ComparatorCell(
+        testDescription: "flat, two diagonal pixels", golden: plain,
+        frame: Page.rows(
+          Page.row(),
+          changed: Dictionary(
+            uniqueKeysWithValues: Page.diagonalPair.map {
+              ($0.y, Page.row(pixels: [$0.x: Page.blue]))
+            })),
+        reported: Set(Page.diagonalPair.map { Position(x: $0.x, y: $0.y) })),
       ComparatorCell(
         testDescription: "flat, one lone pixel", golden: plain,
         frame: flatRows(Page.blue, at: [Page.changedFlatRows[0]]), reported: []),
@@ -150,10 +168,10 @@ import Testing
         Page.halfBlue, movedBy: 2,
         reported: Page.everyRow([Page.blendColumn, Page.blendColumn + 2]), "two pixels off"),
       blend(
-        Page.lighter(Page.halfBlue, by: tolerance), movedBy: 0, reported: [],
+        Page.lighter(Page.halfBlue, by: edgeSlack), movedBy: 0, reported: [],
         "off by the tolerance"),
       blend(
-        Page.lighter(Page.halfBlue, by: tolerance + 1), movedBy: 0,
+        Page.lighter(Page.halfBlue, by: edgeSlack + 1), movedBy: 0,
         reported: Page.everyRow([Page.blendColumn]), "off by one level more"),
       ComparatorCell(
         testDescription: "translucent edge, bar a pixel wider",
@@ -173,7 +191,18 @@ import Testing
         testDescription: "missing outline in the frame beside a crisp edge",
         golden: Page.rows(Page.row(pixels: [Page.blendColumn: Page.halfRed])), frame: plain,
         reported: Page.everyRow([Page.blendColumn])),
+      ComparatorCell(
+        testDescription: "same-colour blend in the frame beside a crisp edge", golden: plain,
+        frame: Page.rows(Page.row(pixels: [Page.blendColumn: Page.halfBlue])),
+        reported: Page.everyRow([Page.blendColumn])),
     ]
+      + Page.sideColumns.map { side in
+        let inward = side == 0 ? 1 : -1
+        return ComparatorCell(
+          testDescription: "blended edge on column \(side), a pixel inward",
+          golden: Page.rows(Page.row(pixels: [side: Page.halfBlue])),
+          frame: Page.rows(Page.row(pixels: [side + inward: Page.halfBlue])), reported: [])
+      }
   }()
 
   /// Each matrix cell, with the golden at the frame's top and lower down: the comparator reports
@@ -308,15 +337,16 @@ import Testing
     #expect(errorFrames.isEmpty)
   }
 
-  /// Generated cells no known difference touches: a seed, and on UIKit the tall cell, whose golden
+  /// Generated cells no known difference touches: two seeds, and on UIKit the tall cell, whose golden
   /// holds only rows from the middle of its document. AppKit refuses a document over 16,384
   /// points (`canvasTooLarge`), so it cannot open the tall cell.
   static let cellsWithNoKnownDifference: [ChainCell] = {
-    let seed = ChainCell.seed(43)  // lint-ok: R13 measured: no difference on AppKit or UIKit
+    // Measured: the cells that need the most flat (seed 43, UIKit) and edge (seed 65) slack.
+    let seeds = [43, 65].map(ChainCell.seed)  // lint-ok: R13 measured cells
     #if canImport(UIKit)
-      return [seed, .tallInsetClip]
+      return seeds + [.tallInsetClip]
     #else
-      return [seed]
+      return seeds
     #endif
   }()
 
