@@ -170,8 +170,8 @@ public struct RemoteAction: Hashable, Sendable {
 }
 
 extension RemoteAction {
-  /// Throws ``RemoteEncodingError/textSetterReadsEarlierWrite`` when a computed text setter reads
-  /// a value an earlier action writes: AndroidX copies text as last computed, recomputed next frame
+  /// Throws ``RemoteEncodingError/textSetterReadsEarlierWrite`` when a text setter in a tap's
+  /// `actions` reads an earlier write: AndroidX copies text as last computed, recomputed next frame
   /// (`ValueStringChangeActionOperation.java:91`, `CoreDocument.java:2402-2408` at eea249910d72).
   static func validateTap(_ actions: [RemoteAction]) throws(RemoteEncodingError) {
     var written: Set<TapOperand> = []

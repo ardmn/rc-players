@@ -84,29 +84,34 @@ import Testing
     #expect(try setterText(in: session) == "\(count.defaultValue) of \(ratio), \(true) \(false)")
   }
 
-  @Test(arguments: [
-    StaleTextSetterCase(
-      "an integer through text", write: .set(Tapped.count, to: Tapped.writtenCount),
-      text: "Count \(RemoteInt(Tapped.count) + 1)"),
-    StaleTextSetterCase(
-      "a toggle through select", write: .toggle(Tapped.selected),
-      text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: "Off")),
-    StaleTextSetterCase(
-      "a selected branch", write: .set(Tapped.source, to: Tapped.writtenSource),
-      text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: RemoteString(Tapped.source))),
-    StaleTextSetterCase(
-      "a truncated float", write: .set(Tapped.level, to: Tapped.writtenLevel),
-      text: "\(RemoteInt(truncating: RemoteFloat(Tapped.level)))"),
-    StaleTextSetterCase(
-      "a concatenation", write: .set(Tapped.source, to: Tapped.writtenSource),
-      text: "Value \(Tapped.source)"),
-  ])
+  @Test(arguments: StaleTextSetterCase.all)
   func computedTextCannotReadAnEarlierWriteInTheSameTap(_ stale: StaleTextSetterCase) {
     let document = Self.textSetterDocument(
       showing: RemoteString(Tapped.status),
       actions: [stale.write, .set(Tapped.status, to: stale.text)])
 
     #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
+  }
+
+  /// AndroidX runs every click modifier of a component on one tap, the first one chained first
+  /// (`ComponentModifiers.java:270` at eea249910d72), so a write in one stales text in the next.
+  @Test(arguments: StaleTextSetterCase.all)
+  func computedTextCannotReadAWriteFromAnEarlierTapModifier(_ stale: StaleTextSetterCase) {
+    let document = Self.twoTapDocument(
+      showing: RemoteString(Tapped.status), firstTap: stale.write,
+      secondTap: .set(Tapped.status, to: stale.text))
+
+    #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
+  }
+
+  /// The text runs before the write, so it reads the value the tap started with.
+  @Test(arguments: StaleTextSetterCase.all)
+  func computedTextCanReadAWriteFromALaterTapModifier(_ stale: StaleTextSetterCase) throws {
+    let document = Self.twoTapDocument(
+      showing: RemoteString(Tapped.status), firstTap: .set(Tapped.status, to: stale.text),
+      secondTap: stale.write)
+
+    _ = try document.encode()
   }
 
   /// A Swift value in an interpolation is the text Swift prints for the same interpolation,
@@ -259,6 +264,26 @@ import Testing
     init(_ testDescription: String, write: RemoteAction, text: RemoteString) {
       (self.testDescription, self.write, self.text) = (testDescription, write, text)
     }
+
+    /// Each way a text can read a value: through text, a select, a float and a concatenation.
+    static let all = [
+      StaleTextSetterCase(
+        "an integer through text", write: .set(Tapped.count, to: Tapped.writtenCount),
+        text: "Count \(RemoteInt(Tapped.count) + 1)"),
+      StaleTextSetterCase(
+        "a toggle through select", write: .toggle(Tapped.selected),
+        text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: "Off")),
+      StaleTextSetterCase(
+        "a selected branch", write: .set(Tapped.source, to: Tapped.writtenSource),
+        text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: RemoteString(Tapped.source))
+      ),
+      StaleTextSetterCase(
+        "a truncated float", write: .set(Tapped.level, to: Tapped.writtenLevel),
+        text: "\(RemoteInt(truncating: RemoteFloat(Tapped.level)))"),
+      StaleTextSetterCase(
+        "a concatenation", write: .set(Tapped.source, to: Tapped.writtenSource),
+        text: "Value \(Tapped.source)"),
+    ]
   }
 
   /// A tap's actions, the text the document shows and that text after the tap.
@@ -313,6 +338,19 @@ import Testing
       RemoteVStack {
         RemoteText(shown)
         RemoteColor.blue.frame(width: setterWidth, height: setterHeight).onTapGesture(actions)
+      }
+    }
+  }
+
+  /// A ``textSetterDocument(showing:actions:)`` whose square has two tap modifiers.
+  private static func twoTapDocument(
+    showing shown: RemoteString, firstTap: RemoteAction, secondTap: RemoteAction
+  ) -> RemoteDocument {
+    RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
+      RemoteVStack {
+        RemoteText(shown)
+        RemoteColor.blue.frame(width: setterWidth, height: setterHeight)
+          .onTapGesture(firstTap).onTapGesture(secondTap)
       }
     }
   }

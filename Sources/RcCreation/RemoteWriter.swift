@@ -1075,6 +1075,12 @@ package final class RemoteWriter {
   // MARK: - Modifiers
 
   private func writeModifiers(_ modifiers: [RemoteModifierElement]) throws(RemoteEncodingError) {
+    // One tap runs every click modifier, innermost first (ComponentModifiers.java:270 at
+    // eea249910d72), so the check reads all their actions in that order.
+    let tapActions = modifiers.reversed().flatMap { modifier -> [RemoteAction] in
+      if case .tap(let actions) = modifier { actions } else { [] }
+    }
+    try RemoteAction.validateTap(tapActions)
     var semantics = Semantics()
     for modifier in modifiers {
       if semantics.absorb(modifier) { continue }
@@ -1237,7 +1243,6 @@ package final class RemoteWriter {
       let resolved = try actions.map { action throws(RemoteEncodingError) in
         try self.operation(action)
       }
-      try RemoteAction.validateTap(actions)
       emit(.clickModifier(ClickModifier()))
       for operation in resolved { emit(operation) }
       emit(.containerEnd(ContainerEnd()))
