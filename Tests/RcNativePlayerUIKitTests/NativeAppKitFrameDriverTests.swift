@@ -211,10 +211,8 @@
       #expect(host.drawnFrames == [.animation])
     }
 
-    /// A refresh while a refinement pass is owed draws the animation frame too, once the document
-    /// animates, though no update told the driver: a pass's frame can start an animation, and
-    /// AndroidX draws each frame and evaluates its layout in the same paint
-    /// (RemoteComposeView.java:1362-1372, CoreDocument.java:2421-2432 @eea249910d72).
+    /// A pass's frame can start an animation with no update; the next refresh draws it and the
+    /// passes, as AndroidX paints both (RemoteComposeView.java:1362-1372 @eea249910d72).
     @Test func aRefreshWhileAPassIsOwedDrawsTheAnimationFrameAndThePasses() {
       let host = FrameDriverHost(animates: false)
       host.refinementPassIsOwed = true
@@ -226,10 +224,8 @@
       #expect(host.drawnFrames == [.animation, .refinementPasses])
     }
 
-    /// A frame the player fails to draw stops its frames, as the base player stopped its display on
-    /// a failed frame (NativeAppKitPlayer.swift:2318-2320 @da02bd517), and they stay stopped
-    /// through later updates (an install, a layout, the app becoming active): each new frame would
-    /// fail again.
+    /// A failed frame stops the frames, as on the base player (NativeAppKitPlayer.swift:2318-2320
+    /// @da02bd517), and later updates keep them stopped: each new frame would fail again.
     @Test func aFailedFrameStopsTheFramesForGood() {
       let host = FrameDriverHost(animates: true)
       host.driver.update()
