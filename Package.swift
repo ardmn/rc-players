@@ -100,7 +100,10 @@ var targets: [Target] = [
   .target(name: "RcComposePlayerSwiftUI", dependencies: swiftUIDependencies),
   .target(name: "RcNativePlayerCore"),
   // Writes through the generated bindings: every operation it emits is a `WireOperation`.
-  .target(name: "RcCreation", dependencies: ["RcWireOperations"]),
+  .target(name: "RcCreation", dependencies: ["RcWireOperations", "RcSwiftRuntime"]),
+  // The one runtime call RcCreation makes to find a view's state (stripping a type descriptor's
+  // pointer authentication), in C because only clang can on arm64e.
+  .target(name: "RcSwiftRuntime"),
   .target(name: "RcCreationFoundation", dependencies: ["RcCreation"]),
   .target(name: "RcCreationAppleUI", dependencies: ["RcCreation", "RcCreationFoundation"]),
   .target(name: "RcCreationHost", dependencies: creationHostDependencies),
@@ -183,6 +186,7 @@ if coreOnly {
     "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",
+    "RcSwiftRuntime",
   ]
   products = products.filter {
     [

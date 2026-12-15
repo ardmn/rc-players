@@ -211,9 +211,10 @@ extension RemoteAction {
       case .float(.integerView(let operand)): [.integer(operand)]
       case .float(.unary(_, let operand)): [.float(operand)]
       case .float(.binary(_, let lhs, let rhs)): [.float(lhs), .float(rhs)]
-      case .text(.constant), .text(.variable), .integer(.constant), .integer(.variable),
-        .float(.constant), .float(.variable), .float(.system), .float(.declared),
-        .float(.canvasSize), .float(.canvasPixels), .float(.scroll):
+      case .text(.constant), .text(.variable), .text(.state), .integer(.constant),
+        .integer(.variable), .integer(.state), .float(.constant), .float(.variable),
+        .float(.system), .float(.declared), .float(.canvasSize), .float(.canvasPixels),
+        .float(.scroll), .float(.state):
         []
       }
     }
