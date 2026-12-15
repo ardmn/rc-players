@@ -81,12 +81,6 @@
     /// The times AndroidX evaluates a paint's layout computations at most
     /// (`CoreDocument.paint`, maxEvaluations, CoreDocument.java:2421-2432 @eea249910d72).
     nonisolated static let androidXEvaluationsPerPaint = 2
-    /// How far a paint's passes grow the never-settling box.
-    private static let growthPerPaint = CGFloat(
-      BoundGeometryDocument.step * Float(androidXEvaluationsPerPaint))
-    /// How far a captured frame's passes grow the never-settling box: the most a paused paint runs.
-    private static let growthPerCapturedFrame = CGFloat(
-      BoundGeometryDocument.step * Float(passesPerCapturedFrame))
 
     /// An animated document draws a new frame on every display refresh, then runs at most
     /// AndroidX's evaluations per paint on it in the same refresh: geometry that never settles
@@ -107,7 +101,10 @@
 
     /// How the player is or is not shown while its geometry refines.
     enum PlayerShowing: CaseIterable {
-      case shown, playerHidden, ancestorHidden, windowOrderedOut
+      case shown, playerHidden, ancestorHidden, windowOrderedOut, appInactive
+
+      /// Whether the player is still drawn: an inactive app's windows are.
+      var isShown: Bool { self == .shown || self == .appInactive }
     }
 
     /// Geometry that never settles takes a layout's passes in the first layout, then grows
@@ -117,7 +114,8 @@
     func geometryThatNeverSettlesRefinesTwicePerDisplayRefreshOnlyWhileShown(
       showing: PlayerShowing
     ) throws {
-      let stepPerRefresh = Self.growthPerPaint
+      let stepPerRefresh = CGFloat(
+        BoundGeometryDocument.step * Float(Self.androidXEvaluationsPerPaint))
       let refreshes = RefinementHost.refreshesPerPhase
       let geometry = BoundGeometryDocument.Geometry.growthWithoutLimit
       let host = try RefinementHost(geometry)
@@ -132,197 +130,13 @@
 
       #expect(start == CGFloat(geometry.width(afterPasses: Self.androidXEvaluationsPerPaint)))
       #expect(shownWidths == (1...refreshes).map { start + CGFloat($0) * stepPerRefresh })
-      let refreshesThatRefineWhileConcealed = showing == .shown ? refreshes : 0
+      let refreshesThatRefineWhileConcealed = showing.isShown ? refreshes : 0
       #expect(
         concealedWidths.last
           == widthWhenConcealed + CGFloat(refreshesThatRefineWhileConcealed) * stepPerRefresh)
       let widthWhenRevealed = try #require(concealedWidths.last)
       #expect(
         revealedWidths == (1...refreshes).map { widthWhenRevealed + CGFloat($0) * stepPerRefresh })
-      #expect(host.errors.isEmpty)
-    }
-
-    /// What pauses the refreshes that refine a shown player.
-    enum RefinementPause: CaseIterable {
-      case reduceMotionOn, appInactive
-    }
-
-    /// Never-settling geometry runs a captured frame's passes once when the pause starts, then
-    /// keeps that frame; once the pause ends it refines two passes per refresh again.
-    @Test(arguments: RefinementPause.allCases)
-    func geometryThatNeverSettlesStopsAfterACapturesPassesWhenPaused(
-      pause: RefinementPause
-    ) throws {
-      let refreshes = RefinementHost.refreshesPerPhase
-      let host = try RefinementHost(.growthWithoutLimit)
-      let widthBeforeThePause = try #require(try host.displayCycles(refreshes).last)
-
-      host.pause(pause)
-      let widthWhenPaused = try host.boxWidth()
-      let refreshesRunWhenPaused = host.frames.isRunning
-      let pausedWidths = try host.displayCycles(refreshes)
-      host.resume(pause)
-      let resumedWidths = try host.displayCycles(refreshes)
-
-      #expect(widthWhenPaused == widthBeforeThePause + Self.growthPerCapturedFrame)
-      #expect(!refreshesRunWhenPaused)
-      #expect(pausedWidths.allSatisfy { $0 == widthWhenPaused })
-      #expect(
-        resumedWidths
-          == (1...refreshes).map { widthWhenPaused + CGFloat($0) * Self.growthPerPaint })
-      #expect(host.errors.isEmpty)
-    }
-
-    /// Passes from the first frame that converging geometry needs: more than the first layout's
-    /// paint runs, at most that paint and a captured frame's passes.
-    nonisolated static let passesToConverge = Array(
-      (androidXEvaluationsPerPaint + 1)...mostPassesToConverge)
-    /// The most passes from the first frame that a pause's captured-frame paint still settles.
-    nonisolated static let mostPassesToConverge =
-      androidXEvaluationsPerPaint + passesPerCapturedFrame
-
-    /// Geometry still converging when the pause starts lands at its final width at once, without
-    /// motion, and stays there with no refreshes.
-    @Test(arguments: RefinementPause.allCases, passesToConverge)
-    func convergingGeometryLandsAtOnceWhenPaused(pause: RefinementPause, passes: Int) throws {
-      let host = try RefinementHost(.settles(inPasses: passes))
-
-      host.pause(pause)
-      let widthWhenPaused = try host.boxWidth()
-      let pausedWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
-
-      #expect(widthWhenPaused == CGFloat(BoundGeometryDocument.limit))
-      #expect(pausedWidths.allSatisfy { $0 == widthWhenPaused })
-      #expect(!host.frames.isRunning)
-      #expect(host.errors.isEmpty)
-    }
-
-    /// How a player is concealed when a pause starts.
-    nonisolated static let concealments: [PlayerShowing] = [
-      .playerHidden, .ancestorHidden, .windowOrderedOut,
-    ]
-
-    /// A player concealed when the pause starts settles converging geometry once it is shown,
-    /// then stops refreshing.
-    @Test(arguments: concealments, RefinementPause.allCases)
-    func aPlayerConcealedWhenAPauseStartsLandsOnceShown(
-      showing: PlayerShowing, pause: RefinementPause
-    ) throws {
-      let host = try RefinementHost(.settles(inPasses: Self.mostPassesToConverge))
-      host.conceal(showing)
-      host.pause(pause)
-
-      host.reveal(showing)
-      let revealedWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
-
-      #expect(revealedWidths.allSatisfy { $0 == CGFloat(BoundGeometryDocument.limit) })
-      #expect(!host.frames.isRunning)
-      #expect(host.errors.isEmpty)
-    }
-
-    /// A pause that starts again after one ended runs a captured frame's passes again.
-    @Test(arguments: RefinementPause.allCases)
-    func eachPauseRunsACapturedFramesPassesOnce(pause: RefinementPause) throws {
-      let host = try RefinementHost(.growthWithoutLimit)
-      host.pause(pause)
-      host.resume(pause)
-      let widthBeforeTheSecondPause = try host.displayCycle()
-
-      host.pause(pause)
-      let widthWhenPausedAgain = try host.boxWidth()
-
-      #expect(widthWhenPausedAgain == widthBeforeTheSecondPause + Self.growthPerCapturedFrame)
-      #expect(host.errors.isEmpty)
-    }
-
-    /// Never-settling geometry concealed when a pause starts runs a captured frame's passes once
-    /// it is shown, then keeps that frame with no refreshes.
-    @Test(arguments: concealments, RefinementPause.allCases)
-    func neverSettlingGeometryConcealedWhenAPauseStartsStopsOnceShown(
-      showing: PlayerShowing, pause: RefinementPause
-    ) throws {
-      let host = try RefinementHost(.growthWithoutLimit)
-      host.conceal(showing)
-      let widthWhenConcealed = try host.boxWidth()
-      host.pause(pause)
-
-      host.reveal(showing)
-      let revealedWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
-
-      #expect(revealedWidths.allSatisfy { $0 == widthWhenConcealed + Self.growthPerCapturedFrame })
-      #expect(!host.frames.isRunning)
-      #expect(host.errors.isEmpty)
-    }
-
-    /// Refreshes stay paused until both Reduce Motion is off and the app is active.
-    @Test func refreshesResumeOnlyOnceEveryPauseHasEnded() throws {
-      let host = try RefinementHost(.growthWithoutLimit)
-      host.pause(.reduceMotionOn)
-      let widthWhenPaused = try host.boxWidth()
-      host.pause(.appInactive)
-      let widthWhenBothPause = try host.boxWidth()
-
-      host.resume(.reduceMotionOn)
-      let refreshesRunWithOnePauseLeft = host.frames.isRunning
-      let widthsWithOnePauseLeft = try host.displayCycles(RefinementHost.refreshesPerPhase)
-      host.resume(.appInactive)
-      let widthAfterTheLastResume = try host.displayCycle()
-
-      #expect(widthWhenBothPause == widthWhenPaused)
-      #expect(!refreshesRunWithOnePauseLeft)
-      #expect(widthsWithOnePauseLeft.allSatisfy { $0 == widthWhenPaused })
-      #expect(widthAfterTheLastResume == widthWhenPaused + Self.growthPerPaint)
-      #expect(host.errors.isEmpty)
-    }
-
-    /// A resize while paused refines a captured frame's passes in its own layout, then waits:
-    /// the pass it leaves owed starts no refreshes.
-    @Test(arguments: RefinementPause.allCases)
-    func aResizeWhilePausedRefinesOnlyInItsOwnLayout(pause: RefinementPause) throws {
-      let host = try RefinementHost(.growthWithoutLimit)
-      host.pause(pause)
-      let widthBeforeTheResize = try host.boxWidth()
-
-      host.resizePlayer(width: BoundGeometryDocument.resizedPlayerWidth)
-      let refreshesRunAfterTheResize = host.frames.isRunning
-      let widthAfterTheResize = try host.boxWidth()
-      let laterWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
-
-      #expect(widthAfterTheResize == widthBeforeTheResize + Self.growthPerCapturedFrame)
-      #expect(!refreshesRunAfterTheResize)
-      #expect(laterWidths.allSatisfy { $0 == widthAfterTheResize })
-      #expect(host.errors.isEmpty)
-    }
-
-    /// A zero wake that a paused resize's pass asks for first starts the refreshes; one draws it.
-    @Test func aZeroWakeAPausedResizeAsksForStartsTheRefreshes() throws {
-      let width = BoundGeometryDocument.resizedPlayerWidth
-      let host = try RefinementHost(
-        .twiceThePlayerWidth, wake: .onceTheBoxIsAt(width: Float(width), seconds: 0))
-      host.pause(.reduceMotionOn)
-      try #require(!host.frames.isRunning)
-
-      host.resizePlayer(width: width)
-      let refreshesRunForTheWake = host.frames.isRunning
-      _ = try host.displayCycle()
-
-      #expect(refreshesRunForTheWake)
-      #expect(!host.frames.isRunning)
-      #expect(host.errors.isEmpty)
-    }
-
-    /// Never-settling geometry whose every frame asks for a zero wake stops changing once Reduce
-    /// Motion pauses it: the one wake frame the pause draws is part of the pause's paint.
-    @Test func aPerFrameZeroWakeKeepsPausedGeometryStill() throws {
-      let host = try RefinementHost(.growthWithoutLimit, wake: .after(seconds: 0))
-      try #require(host.frames.isRunning)
-
-      host.pause(.reduceMotionOn)
-      let widthWhenPaused = try host.boxWidth()
-      let pausedWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
-
-      #expect(pausedWidths.allSatisfy { $0 == widthWhenPaused })
-      #expect(!host.frames.isRunning)
       #expect(host.errors.isEmpty)
     }
 
@@ -345,6 +159,58 @@
     /// The paints a capture runs (the reference harness's default `frames`) times AndroidX's
     /// evaluations per paint: the most passes a captured frame refines.
     nonisolated private static let passesPerCapturedFrame = 2 * androidXEvaluationsPerPaint
+
+    /// Passes from the first frame that converging geometry needs: more than the first layout
+    /// runs, at most that layout's and one Reduce Motion layout's (a captured frame's) passes.
+    nonisolated static let passesToConverge = Array(
+      (androidXEvaluationsPerPaint + 1)...(androidXEvaluationsPerPaint + passesPerCapturedFrame))
+
+    /// Geometry still converging when Reduce Motion turns on lands at its final width on the next
+    /// refresh, with no motion, then goes idle.
+    @Test(arguments: passesToConverge)
+    func convergingGeometryLandsAtOnceWhenReduceMotionTurnsOn(passes: Int) throws {
+      let host = try RefinementHost(.settles(inPasses: passes))
+
+      host.turnOnReduceMotion()
+      let widths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(widths.allSatisfy { $0 == CGFloat(BoundGeometryDocument.limit) })
+      #expect(!host.frames.isRunning)
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Under Reduce Motion a zero wake that a resize's pass asks for first starts the refreshes
+    /// that draw it.
+    @Test func aZeroWakeAResizeAsksForUnderReduceMotionStartsTheRefreshes() throws {
+      let width = BoundGeometryDocument.resizedPlayerWidth
+      let host = try RefinementHost(
+        .twiceThePlayerWidth, wake: .onceTheBoxIsAt(width: Float(width), seconds: 0))
+      host.turnOnReduceMotion()
+      _ = try host.displayCycles(RefinementHost.refreshesWatched)
+      try #require(!host.frames.isRunning)
+
+      host.resizePlayer(width: width)
+
+      #expect(host.frames.isRunning)
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Under Reduce Motion a player hidden while it is resized refines again on the refreshes
+    /// after it is shown, a captured frame's passes each.
+    @Test func aPlayerResizedWhileHiddenUnderReduceMotionRefinesOnceShown() throws {
+      let growthPerRefresh = CGFloat(BoundGeometryDocument.step * Float(Self.passesPerCapturedFrame))
+      let host = try RefinementHost(.growthWithoutLimit)
+      host.turnOnReduceMotion()
+      host.conceal(.playerHidden)
+      host.resizePlayer(width: BoundGeometryDocument.resizedPlayerWidth)
+
+      host.reveal(.playerHidden)
+      let widthWhenShown = try host.boxWidth()
+      let widths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(widths == (1...widths.count).map { widthWhenShown + CGFloat($0) * growthPerRefresh })
+      #expect(host.errors.isEmpty)
+    }
 
     /// A capture paints as the reference harness does: geometry that never settles takes the
     /// passes of two paints, however generous the budget, on any machine.
@@ -807,7 +673,7 @@
     let frames: ManualDisplayFrames
     let frameDriver: NativeMacFrameDriver
     /// The app activity and Reduce Motion setting the player sees; a test sets them.
-    private let settings = SystemSettings()
+    private let activity = AppActivity()
     let window: NSWindow
     let container: NSView
     let player: NSView
@@ -815,8 +681,8 @@
     /// The errors the player reported, in order.
     var errors: [String] { log.errors }
 
-    private final class SystemSettings {
-      var appIsActive = true
+    private final class AppActivity {
+      var isActive = true
       var reduceMotionIsOn = false
     }
 
@@ -835,12 +701,12 @@
 
     init(data: Data, executionLimits: RemoteComposeNativeExecutionLimits = .init()) throws {
       let log = log
-      let settings = settings
+      let activity = activity
       let frames = ManualDisplayFrames()
       self.frames = frames
       let frameDriver = NativeMacFrameDriver(
-        displayFrames: frames, wakeClock: frames, applicationIsActive: { settings.appIsActive },
-        reduceMotionIsOn: { settings.reduceMotionIsOn })
+        displayFrames: frames, wakeClock: frames, applicationIsActive: { activity.isActive },
+        reduceMotionIsOn: { activity.reduceMotionIsOn })
       self.frameDriver = frameDriver
       player = try NativeAppKitWindowController.makeView(
         data: data, executionLimits: executionLimits, frameDriver: frameDriver,
@@ -892,6 +758,10 @@
       case .playerHidden: player.isHidden = true
       case .ancestorHidden: container.isHidden = true
       case .windowOrderedOut: window.orderOut(nil)
+      case .appInactive:
+        activity.isActive = false
+        NotificationCenter.default.post(
+          name: NSApplication.didResignActiveNotification, object: NSApplication.shared)
       }
     }
 
@@ -901,31 +771,10 @@
       case .playerHidden: player.isHidden = false
       case .ancestorHidden: container.isHidden = false
       case .windowOrderedOut: window.orderFrontRegardless()
-      }
-    }
-
-    func pause(_ pause: NativeAppKitBoundGeometryTests.RefinementPause) {
-      set(pause, isOn: true)
-    }
-
-    func resume(_ pause: NativeAppKitBoundGeometryTests.RefinementPause) {
-      set(pause, isOn: false)
-    }
-
-    /// Turns `pause` on or off and posts the notification the system posts for it.
-    private func set(_ pause: NativeAppKitBoundGeometryTests.RefinementPause, isOn: Bool) {
-      switch pause {
-      case .reduceMotionOn:
-        settings.reduceMotionIsOn = isOn
-        NSWorkspace.shared.notificationCenter.post(
-          name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
-          object: NSWorkspace.shared)
       case .appInactive:
-        settings.appIsActive = !isOn
+        activity.isActive = true
         NotificationCenter.default.post(
-          name: isOn
-            ? NSApplication.didResignActiveNotification : NSApplication.didBecomeActiveNotification,
-          object: NSApplication.shared)
+          name: NSApplication.didBecomeActiveNotification, object: NSApplication.shared)
       }
     }
 
@@ -938,6 +787,14 @@
     }
 
     /// Resizes the player as the app's layout does, and lays it out.
+    /// Turns Reduce Motion on and posts the notification the system posts for it.
+    func turnOnReduceMotion() {
+      activity.reduceMotionIsOn = true
+      NSWorkspace.shared.notificationCenter.post(
+        name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+        object: NSWorkspace.shared)
+    }
+
     func resizePlayer(width: CGFloat) {
       player.setFrameSize(NSSize(width: width, height: player.frame.height))
       player.layoutSubtreeIfNeeded()

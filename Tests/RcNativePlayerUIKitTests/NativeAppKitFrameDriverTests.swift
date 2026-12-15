@@ -269,123 +269,37 @@
       #expect(host.drawnFrames.isEmpty)
     }
 
-    /// A document asking for a zero wake on every frame draws one wake frame once Reduce Motion
-    /// pauses it, then nothing until Reduce Motion goes off.
-    @Test func aPerFrameZeroWakeDrawsOneFrameWhenReduceMotionTurnsOn() {
-      let host = FrameDriverHost(animates: false)
-      host.showWindow()
+    /// A document whose every frame asks for a zero wake draws on every refresh under Reduce
+    /// Motion, as AndroidX delivers requested frames with animations off.
+    @Test func aPerFrameZeroWakeDrawsOnEveryRefreshUnderReduceMotion() {
+      let host = FrameDriverHost(animates: false, reduceMotionIsOn: true)
       host.wakeAfterEachFrame = 0
       host.driver.frameInstalled(wakeAfter: 0, isRefinementPass: false)
       host.driver.update()
+
       host.refresh(times: Self.refreshesPerSecond)
 
-      host.isReduceMotionOn = true
-      host.driver.update()
-      host.refresh(times: Self.refreshesPerSecond)
-      let framesWhilePaused = host.drawnFrames.dropFirst(Self.refreshesPerSecond)
-      host.isReduceMotionOn = false
-      host.driver.update()
-      host.refresh(times: 1)
-
-      #expect(Array(framesWhilePaused) == [.wake])
-      #expect(host.drawnFrames.last == .animation)
+      #expect(host.drawnFrames == Array(repeating: .animation, count: Self.refreshesPerSecond))
     }
 
-    /// A zero wake a refinement pass asks for after the pause painted draws once at the next
-    /// refresh; the same wake its frame asks for again waits for the pause to end.
-    @Test func aPausedPassZeroWakeDrawsOnceAtTheNextRefresh() {
+    /// Under Reduce Motion a timed wake that came due while its posted callback waited, across an
+    /// app resign and return, still draws one frame once the app is active.
+    @Test func aDueWakeAcrossAResignStillDrawsUnderReduceMotion() {
       let host = FrameDriverHost(animates: false, reduceMotionIsOn: true)
-      host.showWindow()
-      host.wakeAfterEachFrame = 0
-      host.driver.update()
-
-      host.driver.frameInstalled(wakeAfter: 0, isRefinementPass: true)
-      let refreshesRunForTheWake = host.displayIsRunning
-      host.refresh(times: Self.refreshesPerSecond)
-      host.driver.frameInstalled(wakeAfter: 0, isRefinementPass: true)
-      host.refresh(times: Self.refreshesPerSecond)
-
-      #expect(refreshesRunForTheWake)
-      #expect(host.drawnFrames == [.wake])
-      #expect(!host.displayIsRunning)
-    }
-
-    /// A paused zero wake whose player leaves its window before the refresh draws nothing there
-    /// and waits, held, until the pause ends.
-    @Test func aPausedZeroWakeWaitsWhileItsPlayerIsOutOfItsWindow() {
-      let host = FrameDriverHost(animates: false, reduceMotionIsOn: true)
-      host.showWindow()
-      host.driver.update()
-      host.driver.frameInstalled(wakeAfter: 0, isRefinementPass: true)
-
-      host.leaveWindow()
-      host.driver.update()
-      host.returnToWindow()
-      host.driver.update()
-      host.refresh(times: Self.refreshesPerSecond)
-      let framesWhilePaused = host.drawnFrames
-      host.isReduceMotionOn = false
-      host.driver.update()
-      host.refresh(times: 1)
-
-      #expect(framesWhilePaused.isEmpty)
-      #expect(host.drawnFrames == [.animation])
-    }
-
-    /// A timed wake still fires while the pause holds, when it is due.
-    @Test func aTimedWakeFiresWhileThePauseHolds() {
-      let host = FrameDriverHost(animates: false, reduceMotionIsOn: true)
-      host.showWindow()
-      host.driver.update()
-
-      host.driver.frameInstalled(
-        wakeAfter: Self.wakeAfter(refreshes: Self.refreshesBeforeThePass), isRefinementPass: false)
-      host.driver.update()
-      host.refresh(times: Self.refreshesBeforeThePass - 1)
-      let framesBeforeTheWakeIsDue = host.drawnFrames
-      host.refresh(times: 1)
-
-      #expect(framesBeforeTheWakeIsDue.isEmpty)
-      #expect(host.drawnFrames == [.wake])
-    }
-
-    /// A timed wake that came due but whose posted callback has not run when an update comes still
-    /// draws one frame, paused or not.
-    @Test(arguments: [false, true])
-    func aDueTimedWakeAnUpdateOvertakesStillDraws(reduceMotionIsOn: Bool) {
-      let host = FrameDriverHost(animates: false, reduceMotionIsOn: reduceMotionIsOn)
-      host.showWindow()
-      host.driver.update()
       host.driver.frameInstalled(
         wakeAfter: Self.wakeAfter(refreshes: Self.refreshesBeforeThePass), isRefinementPass: false)
       host.driver.update()
       host.postDueWakes()
       host.refresh(times: Self.refreshesBeforeThePass)
 
+      host.isActive = false
       host.driver.update()
       host.runPostedWakes()
+      host.isActive = true
+      host.driver.update()
       host.refresh(times: Self.refreshesPerSecond)
 
       #expect(host.drawnFrames.count == 1)
-    }
-
-    /// A zero wake pending while an inactive app pauses a shown player draws nothing until the
-    /// app is active again, then draws on the next refresh.
-    @Test func aZeroWakeWaitsForAnInactiveAppToBecomeActive() {
-      let host = FrameDriverHost(animates: false)
-      host.showWindow()
-      host.isActive = false
-      host.driver.frameInstalled(wakeAfter: 0, isRefinementPass: false)
-      host.driver.update()
-      host.refresh(times: Self.refreshesPerSecond)
-      let framesWhileInactive = host.drawnFrames
-
-      host.isActive = true
-      host.driver.update()
-      host.refresh(times: 1)
-
-      #expect(framesWhileInactive.isEmpty)
-      #expect(host.drawnFrames == [.animation])
     }
 
     /// A released player stops its display at the next refresh, as the base player's link target
@@ -451,8 +365,8 @@
     }
   }
 
-  /// A frame driver pacing a stand-in player in a window shown only when a test asks, on a display
-  /// and wake clock the test refreshes by hand, in an app whose activity and Reduce Motion setting the
+  /// A frame driver pacing a stand-in player in a window that is never shown, on a display and
+  /// wake clock the test refreshes by hand, in an app whose activity and Reduce Motion setting the
   /// test sets.
   @MainActor final class FrameDriverHost {
     enum DrawnFrame: Equatable { case animation, wake, refinementPasses }
@@ -509,9 +423,6 @@
       var isActive = true
       var isReduceMotionOn = false
     }
-
-    /// Where a shown window sits: off screen, so no test takes the user's focus.
-    private static let offscreenOrigin = NSPoint(x: -10_000, y: -10_000)
 
     let driver: NativeMacFrameDriver
     private let frames = ManualDisplayFrames()
@@ -585,12 +496,6 @@
     var wakeAfterEachFrame: TimeInterval? {
       get { player?.wakeAfterEachFrame }
       set { player?.wakeAfterEachFrame = newValue }
-    }
-
-    /// Orders the window in, off screen and never key, so the player is shown.
-    func showWindow() {
-      window.setFrameOrigin(Self.offscreenOrigin)
-      window.orderFrontRegardless()
     }
 
     /// Holds each wake that comes due until `runPostedWakes()`, as the main queue holds a post.
