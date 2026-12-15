@@ -235,6 +235,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcColorExpression
 import ee.schimke.composeai.rcplayer.protocol.RcColorTheme
 import ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations
+import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDebugMessage
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionConstraintsModifier
@@ -273,11 +274,13 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcIdLookup
 import ee.schimke.composeai.rcplayer.protocol.RcIdOperation
 import ee.schimke.composeai.rcplayer.protocol.RcImageAttribute
+import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcImpulseProcess
 import ee.schimke.composeai.rcplayer.protocol.RcImpulseStart
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutAnimation
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutCompute
+import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcMarqueeModifier
 import ee.schimke.composeai.rcplayer.protocol.RcMatrixExpression
@@ -321,6 +324,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcTimeAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcTransform2
 import ee.schimke.composeai.rcplayer.protocol.RcUpdateDynamicFloatList
+import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
@@ -6695,49 +6699,232 @@ private val UNROOTED_INERT_CONTAINERS: Set<Int> =
 
 /**
  * Paints a component that has no `RootLayoutComponent` around it the way AndroidX's
- * `LayoutComponent.internalPaintingComponent` does when no layout pass ever placed it:
+ * `Component.paint` and `LayoutComponent.paintingComponent` do when no layout pass ever placed it
+ * (remote-core 1.0.0-alpha25):
+ * - A component its visibility modifier makes anything but visible paints nothing.
  * - The canvas is saved, and restored once the whole component has painted, so nothing its
  *   modifiers or content do to the canvas leaks out.
  * - It sits at its origin, (0, 0), at the size `inflate()` gives it from its own modifiers
- *   ([rcUnrootedSize]).
+ *   ([rcUnrootedSize]). A graphics layer of that size wraps the rest ([withUnrootedGraphicsLayer]).
  * - Its modifiers paint in wire order ([drawUnrootedModifiers]), as `ComponentModifiers.paint`
  *   paints them, against that size.
- * - Its content operations, child components and `CanvasOperations` then apply in wire order, inset
- *   by its padding except for a `CanvasOperations` block, which AndroidX draws at the component's
- *   full bounds.
+ * - A `CanvasOperations` block draws next, at the component's full bounds, and the component's
+ *   content draws where the block's `DrawContent` does. AndroidX's writer attaches the block to the
+ *   component whether it sits among the component's own operations or inside its
+ *   `LayoutComponentContent` ([rcUnrootedCanvasOperations], the same choice the layout tree makes).
+ *   With no block, the content draws after the modifiers.
+ * - The content is the component's own content operations and child components, inset by its
+ *   padding. An `ImageLayout` draws its bitmap instead, scaled into its padded size as
+ *   `ImageLayout.paintingComponent` scales it. A text draws no glyphs: AndroidX only takes up its
+ *   string in a measure pass, which never ran.
  *
  * A clip clips pixels, not execution, so content under an empty clip still runs: a paint change
- * inside it carries over to later drawing. The leaf kinds' own drawing (a text's glyphs, an image)
- * is laid out by a measure pass, which never ran, so it is not drawn; only their content operations
- * are.
+ * inside it carries over to later drawing.
  */
 private fun DrawScope.drawUnrootedComponent(
   node: RcLinkedNode.Container,
   state: RcPlayerState,
-  draw: DrawScope.(List<RcLinkedNode>) -> Unit,
+  images: Map<Int, ImageBitmap>,
+  draw: DrawScope.(List<RcLinkedNode>, (() -> Unit)?) -> Unit,
 ) {
+  val operation = node.operation
   val children = node.children
   val modifiers = children.mapNotNull { (it as? RcLinkedNode.Operation)?.operation }
+  val visibility = modifiers.lastOrNull { it is RcVisibilityModifier } as RcVisibilityModifier?
+  if (visibility != null && androidXVisibility(state.integer(visibility.visibilityId) ?: 0) != 1) {
+    return
+  }
   val paddings = modifiers.filterIsInstance<RcPaddingModifier>()
-  val left = paddings.sumOf { state.dpTypedPixels(state.resolve(it.left), this).toDouble() }
-  val top = paddings.sumOf { state.dpTypedPixels(state.resolve(it.top), this).toDouble() }
+  fun px(word: RcFloatWord) = state.dpTypedPixels(state.resolve(word), this)
+  val left = paddings.sumOf { px(it.left).toDouble() }.toFloat()
+  val top = paddings.sumOf { px(it.top).toDouble() }.toFloat()
+  val right = paddings.sumOf { px(it.right).toDouble() }.toFloat()
+  val bottom = paddings.sumOf { px(it.bottom).toDouble() }.toFloat()
+  val size = rcUnrootedSize(modifiers, state)
   // Saved on the canvas the component starts on: content may redirect into an offscreen target,
   // but the component's own save belongs to the canvas it was painted on.
   val canvas = drawContext.canvas
   canvas.save()
   try {
-    drawUnrootedModifiers(modifiers, rcUnrootedSize(modifiers, state), state)
-    // Runs of content drawn together, so a theme marker keeps governing what follows it.
-    var start = 0
-    while (start < children.size) {
-      val decoration = children[start].isCanvasOperations()
-      var end = start + 1
-      while (end < children.size && children[end].isCanvasOperations() == decoration) end++
-      val run = children.subList(start, end)
-      if (decoration || (left == 0.0 && top == 0.0)) draw(run)
-      else translate(left.toFloat(), top.toFloat()) { draw(run) }
-      start = end
+    withUnrootedGraphicsLayer(modifiers, size, state) {
+      drawUnrootedModifiers(modifiers, size, state)
+      val content: () -> Unit = {
+        translate(left, top) {
+          when (operation) {
+            is RcImageLayout ->
+              drawUnrootedImage(
+                operation,
+                images,
+                state,
+                Size(size.width - left - right, size.height - top - bottom),
+              )
+            // `TextLayout.paintingComponent` and `CoreText`'s stop at a string no measure pass took
+            // up; their modifiers have painted.
+            is RcTextLayout,
+            is RcCoreText -> Unit
+            else -> draw(rcUnrootedContent(node), null)
+          }
+        }
+      }
+      // The leaf kinds paint themselves and draw no `CanvasOperations` block.
+      val canvasOperations =
+        if (operation is RcImageLayout || operation is RcTextLayout || operation is RcCoreText) null
+        else rcUnrootedCanvasOperations(node)
+      if (canvasOperations != null) draw(canvasOperations.children, content) else content()
     }
+  } finally {
+    canvas.restore()
+  }
+}
+
+/**
+ * The `CanvasOperations` block AndroidX attaches to a component as its draw-content operations: the
+ * last one among its own operations or inside its `LayoutComponentContent`, as the layout tree's
+ * `canvasOperations` chooses it.
+ */
+private fun rcUnrootedCanvasOperations(node: RcLinkedNode.Container): RcLinkedNode.Container? {
+  val own = node.children.filterIsInstance<RcLinkedNode.Container>()
+  val wrapped =
+    own
+      .filter { it.operation is RcLayoutContent }
+      .flatMap { it.children.filterIsInstance<RcLinkedNode.Container>() }
+  return (own + wrapped).lastOrNull { it.operation.opcode == RcOpcodes.CANVAS_OPERATIONS }
+}
+
+/**
+ * A component's content, in wire order: the operations it holds that are not modifiers (so a
+ * `CanvasContent` met on its own is all content), its `LayoutComponentContent` wrappers flattened
+ * into their operations and child components, and the child components it holds directly. The
+ * modifiers have painted, and the `CanvasOperations` block is drawn around the content, not in it.
+ */
+private fun rcUnrootedContent(node: RcLinkedNode.Container): List<RcLinkedNode> =
+  node.children.flatMap { child ->
+    when {
+      child is RcLinkedNode.Operation ->
+        if (child.operation.opcode in UNROOTED_MODIFIER_OPCODES) emptyList() else listOf(child)
+      child !is RcLinkedNode.Container -> listOf(child)
+      child.operation is RcLayoutContent -> child.children.filterNot { it.isCanvasOperations() }
+      child.isCanvasOperations() -> emptyList()
+      else -> listOf(child)
+    }
+  }
+
+/**
+ * The modifiers AndroidX keeps in `ComponentModifiers`: they paint before the content, not in it.
+ */
+private val UNROOTED_MODIFIER_OPCODES =
+  setOf(
+    RcOpcodes.MODIFIER_WIDTH,
+    RcOpcodes.MODIFIER_HEIGHT,
+    RcOpcodes.MODIFIER_PADDING,
+    RcOpcodes.MODIFIER_CLIP_RECT,
+    RcOpcodes.MODIFIER_ROUNDED_CLIP_RECT,
+    RcOpcodes.MODIFIER_BACKGROUND,
+    RcOpcodes.MODIFIER_BORDER,
+    RcOpcodes.MODIFIER_OFFSET,
+    RcOpcodes.MODIFIER_ZINDEX,
+    RcOpcodes.MODIFIER_WIDTH_IN,
+    RcOpcodes.MODIFIER_HEIGHT_IN,
+    RcOpcodes.MODIFIER_DIMENSION_CONSTRAINTS,
+    RcOpcodes.MODIFIER_COLLAPSIBLE_PRIORITY,
+    RcOpcodes.MODIFIER_ALIGN_BY,
+    RcOpcodes.MODIFIER_CLICK,
+    RcOpcodes.MODIFIER_MULTI_CLICK,
+    RcOpcodes.MODIFIER_TOUCH_DOWN,
+    RcOpcodes.MODIFIER_TOUCH_UP,
+    RcOpcodes.MODIFIER_TOUCH_CANCEL,
+    RcOpcodes.MODIFIER_RIPPLE,
+    RcOpcodes.MODIFIER_MARQUEE,
+    RcOpcodes.MODIFIER_SCROLL,
+    RcOpcodes.MODIFIER_VISIBILITY,
+    RcOpcodes.MODIFIER_GRAPHICS_LAYER,
+  )
+
+/**
+ * `ImageLayout.paintingComponent`: the bitmap scaled into the component's padded size by AndroidX's
+ * `ImageScaling` ([computeImageScaling]), clipped to that size, at the layout's alpha.
+ */
+private fun DrawScope.drawUnrootedImage(
+  operation: RcImageLayout,
+  images: Map<Int, ImageBitmap>,
+  state: RcPlayerState,
+  size: Size,
+) {
+  clipRect(0f, 0f, size.width, size.height) {
+    val image = images[operation.bitmapId] ?: return@clipRect
+    val scaled =
+      computeImageScaling(
+        0f,
+        0f,
+        image.width.toFloat(),
+        image.height.toFloat(),
+        0f,
+        0f,
+        size.width,
+        size.height,
+        operation.scaleType,
+        1f,
+      ) ?: return@clipRect
+    drawImage(
+      image,
+      srcOffset = IntOffset.Zero,
+      srcSize = IntSize(image.width, image.height),
+      dstOffset = IntOffset(scaled.left.toInt(), scaled.top.toInt()),
+      dstSize = IntSize((scaled.right - scaled.left).toInt(), (scaled.bottom - scaled.top).toInt()),
+      alpha = state.resolve(operation.alpha).coerceIn(0f, 1f),
+    )
+  }
+}
+
+/**
+ * AndroidX's `startGraphicsLayer(width, height)`, `setGraphicsLayer` and `endGraphicsLayer` around
+ * a component, for the attributes a canvas can apply: scale and Z rotation about the transform
+ * origin, translation, and alpha. A camera rotation about X or Y, a shadow and a blur need a render
+ * node; they are not applied.
+ */
+private fun DrawScope.withUnrootedGraphicsLayer(
+  modifiers: List<RcOperation>,
+  size: Size,
+  state: RcPlayerState,
+  block: DrawScope.() -> Unit,
+) {
+  val layer = modifiers.lastOrNull { it is RcGraphicsLayerModifier } as RcGraphicsLayerModifier?
+  if (layer == null) {
+    block()
+    return
+  }
+  val attributes = layer.attributes.associateBy { it.index }
+  fun float(index: Int, default: Float): Float =
+    when (val attribute = attributes[index]) {
+      is RcGraphicsLayerAttribute.FloatValue -> state.resolve(attribute.value)
+      else -> default
+    }
+  val scaleX = float(RcGraphicsLayerModifier.SCALE_X, 1f)
+  val scaleY = float(RcGraphicsLayerModifier.SCALE_Y, 1f)
+  val rotation = float(RcGraphicsLayerModifier.ROTATION_Z, 0f)
+  val pivotX = float(RcGraphicsLayerModifier.TRANSFORM_ORIGIN_X, 0f) * size.width
+  val pivotY = float(RcGraphicsLayerModifier.TRANSFORM_ORIGIN_Y, 0f) * size.height
+  val translationX = float(RcGraphicsLayerModifier.TRANSLATION_X, 0f)
+  val translationY = float(RcGraphicsLayerModifier.TRANSLATION_Y, 0f)
+  val alpha = float(RcGraphicsLayerModifier.ALPHA, 1f).coerceIn(0f, 1f)
+  val canvas = drawContext.canvas
+  canvas.save()
+  try {
+    canvas.translate(translationX + pivotX, translationY + pivotY)
+    canvas.rotate(rotation)
+    canvas.scale(scaleX, scaleY)
+    canvas.translate(-pivotX, -pivotY)
+    if (alpha < 1f) {
+      canvas.saveLayer(
+        androidx.compose.ui.geometry.Rect(-1e6f, -1e6f, 1e6f, 1e6f),
+        Paint().apply { this.alpha = alpha },
+      )
+      try {
+        block()
+      } finally {
+        canvas.restore()
+      }
+    } else block()
   } finally {
     canvas.restore()
   }
@@ -6751,43 +6938,63 @@ private fun DrawScope.drawUnrootedComponent(
  */
 private fun DrawScope.rcUnrootedSize(modifiers: List<RcOperation>, state: RcPlayerState): Size {
   fun px(word: RcFloatWord) = state.dpTypedPixels(state.resolve(word), this)
-  fun exact(type: Int, value: RcFloatWord): Float? =
+  fun exact(type: Int, value: RcFloatWord): Float =
     when (type) {
       RcDimensionType.EXACT -> px(value)
       RcDimensionType.EXACT_DP -> state.resolve(value) * density
-      else -> null
+      else -> 0f
     }
-  var width: Float? = null
-  var height: Float? = null
-  var sawWidth = false
-  var sawHeight = false
-  var padBeforeWidth = 0f
-  var padBeforeHeight = 0f
-  var minWidth = 0f
-  var minHeight = 0f
+  // `computeModifierDefinedWidth` reads the first width modifier and the paddings before it (all
+  // of them, with no width modifier); `inflate` hands that modifier the last `widthIn` or
+  // horizontal `DimensionConstraints` as its minimum.
+  var widthIn: Float? = null
+  var heightIn: Float? = null
   modifiers.forEach { operation ->
     when (operation) {
-      is RcPaddingModifier -> {
-        if (!sawWidth) padBeforeWidth += px(operation.left) + px(operation.right)
-        if (!sawHeight) padBeforeHeight += px(operation.top) + px(operation.bottom)
-      }
-      // AndroidX keeps an exact size over a later fill or wrap (`preferExactSize`).
-      is RcWidthModifier -> {
-        sawWidth = true
-        exact(operation.type, operation.value)?.let { if (width == null) width = it }
-      }
-      is RcHeightModifier -> {
-        sawHeight = true
-        exact(operation.type, operation.value)?.let { if (height == null) height = it }
-      }
-      is RcWidthInModifier -> minWidth = maxOf(minWidth, px(operation.minimum))
-      is RcHeightInModifier -> minHeight = maxOf(minHeight, px(operation.minimum))
+      is RcWidthInModifier -> widthIn = px(operation.minimum)
+      is RcHeightInModifier -> heightIn = px(operation.minimum)
+      is RcDimensionConstraintsModifier ->
+        when (operation.type) {
+          RcDimensionConstraintsModifier.HORIZONTAL,
+          RcDimensionConstraintsModifier.REQUIRED_HORIZONTAL -> widthIn = px(operation.minimum)
+          RcDimensionConstraintsModifier.VERTICAL,
+          RcDimensionConstraintsModifier.REQUIRED_VERTICAL -> heightIn = px(operation.minimum)
+          else -> Unit
+        }
       else -> Unit
     }
   }
-  val w = if (sawWidth) maxOf(width ?: 0f, minWidth) else 0f
-  val h = if (sawHeight) maxOf(height ?: 0f, minHeight) else 0f
-  return Size(padBeforeWidth + w, padBeforeHeight + h)
+  fun along(
+    isDimension: (RcOperation) -> Boolean,
+    value: (RcOperation) -> Float,
+    padding: (RcPaddingModifier) -> Float,
+    minimum: Float?,
+  ): Float {
+    var pad = 0f
+    for (operation in modifiers) {
+      if (isDimension(operation)) {
+        val size = value(operation)
+        return pad + if (minimum != null) maxOf(size, minimum) else size
+      }
+      if (operation is RcPaddingModifier) pad += padding(operation)
+    }
+    return pad
+  }
+  val width =
+    along(
+      { it is RcWidthModifier },
+      { (it as RcWidthModifier).let { w -> exact(w.type, w.value) } },
+      { px(it.left) + px(it.right) },
+      widthIn,
+    )
+  val height =
+    along(
+      { it is RcHeightModifier },
+      { (it as RcHeightModifier).let { h -> exact(h.type, h.value) } },
+      { px(it.top) + px(it.bottom) },
+      heightIn,
+    )
+  return Size(width, height)
 }
 
 /**
@@ -7031,7 +7238,7 @@ private fun DrawScope.drawOperationsRouted(
           // here. AndroidX still applies it in its paint loop with no layout pass: at the origin
           // and its modifier-defined size (see [drawUnrootedComponent]).
           in UNROOTED_LAYOUT_CONTAINERS ->
-            drawUnrootedComponent(node, state) { children ->
+            drawUnrootedComponent(node, state, images) { children, content ->
               drawOperations(
                 children,
                 state,
@@ -7042,7 +7249,7 @@ private fun DrawScope.drawOperationsRouted(
                 functions,
                 requestedTheme,
                 filterTheme = false,
-                drawContent = drawContent,
+                drawContent = content,
                 targets = targets,
               )
             }
