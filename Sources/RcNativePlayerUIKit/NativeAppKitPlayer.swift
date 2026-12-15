@@ -1810,7 +1810,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     ownDisplay.view = self
     self.frameDriver.owner = self
     timeline.resume(at: Self.now)
-    installNewFrame(snapshot, report: report)
+    install(snapshot, report: report)
     for event in session.takeFrameEffects() { deliver(event) }
     let click = NSClickGestureRecognizer(target: self, action: #selector(handleClickArea(_:)))
     addGestureRecognizer(click)
@@ -1909,7 +1909,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     let report = try validateFrame(next, events: events + effects)
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
-    installNewFrame(next, report: report)
+    install(next, report: report)
     for event in effects { deliver(event) }
   }
 
@@ -1957,15 +1957,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     return report
   }
 
-  /// Installs a new frame, not a refinement pass (load, tick, input): its refinement starts over.
-  private func installNewFrame(
-    _ next: NativeSwiftDocumentSnapshot, report: NativeMacPolicyReport
-  ) {
-    refinement.frameInstalled(usesApplied: !refinement.applied.isEmpty)
-    installValidated(next, report: report)
-  }
-
-  private func installValidated(
+  private func install(
     _ next: NativeSwiftDocumentSnapshot, report: NativeMacPolicyReport
   ) {
     let outgoing = component
@@ -2133,11 +2125,10 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   /// second session. A pass the policy refuses is not installed: the last good frame stays.
   private func refineBoundGeometry() {
     guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return }
-    refinement.layingOut(
-      at: NativeSwiftMeasuredSize(width: Float(bounds.width), height: Float(bounds.height)))
+    let size = NativeSwiftMeasuredSize(width: Float(bounds.width), height: Float(bounds.height))
     var measured: [Int: NativeSwiftMeasuredSize] = [:]
     component.collectMeasuredSizes(of: snapshot.boundComponents, into: &measured)
-    guard refinement.beginLayout(measured: measured) else { return }
+    guard refinement.needsPass(measured: measured, at: size) else { return }
 
     isRefiningBoundGeometry = true
     defer { isRefiningBoundGeometry = false }
@@ -2147,9 +2138,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
         measuredComponents: measured)
       let report = try validateFrame(refined, events: [])
       refinement.passInstalled(measured: measured)
-      installValidated(refined, report: report)
+      install(refined, report: report)
     } catch {
-      refinement.passRefused()
+      refinement.passRefused(measured: measured, at: size)
       onError("Native geometry refinement failed: \(error.localizedDescription)")
     }
   }
