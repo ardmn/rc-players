@@ -65,15 +65,6 @@ import Testing
     }
   }
 
-  private func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    node.children.flatMap { child in child.kind == .content ? components(child) : [child] }
-  }
-
-  private func visibilityOfTheOnlyView(in session: NativeSwiftDocumentSession) throws -> Int? {
-    let stack = try #require(components(try session.snapshot().root).first)
-    return try #require(components(stack).first).visibility
-  }
-
   @Test(arguments: hostWrittenIntegers, VisibilityModifiers.allCases)
   func boolVariableWrittenAsIntegerIsTrueWhenPositive(
     written: Int, modifiers: VisibilityModifiers

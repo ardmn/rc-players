@@ -8,12 +8,6 @@ import Testing
 /// Documents written by RcCreation and read back by the native document core: what a Swift author
 /// composes is what a player gets.
 @Suite struct RemoteDocumentRoundTripTests {
-  /// The components under `node`, looking through the content wrappers layouts put around their
-  /// children.
-  private func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    node.children.flatMap { child in child.kind == .content ? components(child) : [child] }
-  }
-
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
   }
