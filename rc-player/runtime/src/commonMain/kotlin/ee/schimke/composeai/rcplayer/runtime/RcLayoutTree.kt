@@ -626,12 +626,9 @@ public object RcLayoutTree {
       container.children.filterIsInstance<RcLinkedNode.Container>().filter {
         it.operation is RcScrollModifier
       }
-    if (scrollContainers.size > 1) {
-      throw RcLayoutException(
-        "${container.operation::class.simpleName} has ${scrollContainers.size} RcScrollModifier operations",
-      )
-    }
-    val scrollContainer = scrollContainers.singleOrNull()
+    // AndroidX keeps one scroll modifier per component: each one it meets replaces the last, so
+    // the final one in wire order owns the component's scroll state.
+    val scrollContainer = scrollContainers.lastOrNull()
     val scroll = scrollContainer?.let {
       RcScrollBlock(it.operation as RcScrollModifier, it.children)
     }

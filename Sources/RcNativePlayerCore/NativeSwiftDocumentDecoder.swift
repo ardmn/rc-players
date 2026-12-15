@@ -15,6 +15,9 @@ enum NativeSwiftDocumentDecoder {
   static let maximumFloatListValues = 2_000
   private static let maximumNodes = 20_000
   private static let maximumNestingDepth = 256
+  /// The component id of a root the decoder makes itself (implicit canvas, rootless or empty root).
+  /// Such roots stay out of the id registry, so no document id collides with one on any `Int` width.
+  private static let decoderMadeRootID = Int.min
   /// AndroidX's own bound on one loop's passes.
   private static let maximumLoopPasses = 10_000
   /// Why a loop of more than `maximumLoopPasses` passes is refused.
@@ -222,7 +225,8 @@ enum NativeSwiftDocumentDecoder {
     var implicitCanvasRoot: ParsedNode?
     var operationCount = 0
     var linkedTopLevelOperationCount = 0
-    var syntheticRootWasAdded = false
+    /// The root a tolerated rootless document's top-level layouts hang under.
+    var syntheticRoot: ParsedNode?
     /// Whether any layout component has been read yet: what a `RUN_ACTION` needs before it runs.
     var componentSeen = false
     var expressionWordCount = 0
@@ -257,6 +261,9 @@ enum NativeSwiftDocumentDecoder {
     struct MacroExpansionFrame {
       let input: WireReader
       let blocks: [Int: Data]
+      /// Whether AndroidX's `materialize` replaces the operation by this body (pattern call,
+      /// for-each, argument, include) instead of keeping a container that holds it.
+      let splicesIntoEnclosingList: Bool
     }
     var macroDefinitions: [Int: MacroDefinition] = [:]
     var referencedOperations: [Int: Data] = [:]
@@ -283,6 +290,24 @@ enum NativeSwiftDocumentDecoder {
     /// Bytes unrolled by loop and for-each expansions so far; see `maximumExpandedBytes`.
     var expandedBytes = 0
 
+    /// Whether `opcode` is one operation of AndroidX's top-level list after `expandMacros`
+    /// (eea249910d72 CoreDocument.java:1348); splicing opcodes, Skip and ContainerEnd are not.
+    func isTopLevelOperation(_ opcode: Int) -> Bool {
+      guard stack.isEmpty, modifierContainers.isEmpty,
+        suspendedInputs.allSatisfy(\.splicesIntoEnclosingList)
+      else { return false }
+
+      switch opcode {
+      case NativeSwiftWireOpcode.macroDefine, NativeSwiftWireOpcode.macroCall,
+        NativeSwiftWireOpcode.macroBlock, NativeSwiftWireOpcode.macroForEach,
+        NativeSwiftWireOpcode.macroArgument, NativeSwiftWireOpcode.includeReferencedOperations,
+        NativeSwiftWireOpcode.skip, NativeSwiftWireOpcode.containerEnd:
+        return false
+      default:
+        return true
+      }
+    }
+
     func begin(_ node: ParsedNode) throws {
       guard nodes.count < maximumNodes else {
         throw input.malformed("Node count exceeds \(maximumNodes)")
@@ -303,26 +328,33 @@ enum NativeSwiftDocumentDecoder {
       } else if let implicitCanvasRoot {
         node.parent = implicitCanvasRoot
         implicitCanvasRoot.children.append(node)
-      } else if root == nil {
+      } else if root == nil, node.kind == .root || !toleratingRootlessData {
         root = node
-      } else if toleratingRootlessData, let existingRoot = root {
-        // Conformance-only data/LOOM documents may materialise several top-level layout nodes
-        // without a RootLayoutComponent. Preserve their tree under a synthetic root rather than
-        // treating that valid structural probe as a malformed render document.
-        let syntheticRoot = ParsedNode(kind: .root, componentID: 0)
-        syntheticRoot.componentKind = "RootLayoutComponent"
-        existingRoot.parent = syntheticRoot
-        syntheticRoot.children.append(existingRoot)
-        node.parent = syntheticRoot
-        syntheticRoot.children.append(node)
-        root = syntheticRoot
-        nodes[syntheticRoot.componentID] = syntheticRoot
-        syntheticRootWasAdded = true
+      } else if toleratingRootlessData {
+        // Conformance-only data/LOOM documents may hold top-level layouts without a
+        // RootLayoutComponent, even one. Keep their tree under a synthetic root for the probes.
+        let parent = syntheticRoot ?? installSyntheticRoot()
+        node.parent = parent
+        parent.children.append(node)
       } else {
         throw input.malformed("Document has more than one root component")
       }
       nodes[node.componentID] = node
       stack.append(node)
+    }
+
+    /// Installs the synthetic root as `root`, moving the RootLayout read so far under it if there
+    /// is one, and returns it.
+    func installSyntheticRoot() -> ParsedNode {
+      let adopter = ParsedNode(kind: .root, componentID: decoderMadeRootID)
+      adopter.componentKind = NativeSwiftComponentKind.root
+      if let existingRoot = root {
+        existingRoot.parent = adopter
+        adopter.children.append(existingRoot)
+      }
+      root = adopter
+      syntheticRoot = adopter
+      return adopter
     }
 
     // AndroidX permits a document to begin with canvas commands.  LOOM fixtures use this form to
@@ -465,10 +497,9 @@ enum NativeSwiftDocumentDecoder {
         guard root == nil, nodes.count < maximumNodes else {
           throw input.malformed("Drawing operation has no active canvas")
         }
-        let canvas = ParsedNode(kind: .root, componentID: 0)
+        let canvas = ParsedNode(kind: .root, componentID: decoderMadeRootID)
         canvas.componentKind = "Canvas"
         root = canvas
-        nodes[canvas.componentID] = canvas
         implicitCanvasRoot = canvas
         return canvas
       }
@@ -1000,26 +1031,7 @@ enum NativeSwiftDocumentDecoder {
           opcode: opcode, offset: opcodeOffset,
           reason: "operation inside a FloatFunctionDefine body is not migrated")
       }
-      // `ops:count` is a census of the linked top-level tree, not decoder iterations. Containers
-      // own their children; macro definitions and calls expand into those children; neither is an
-      // independent top-level operation. Template bytes execute through `suspendedInputs` and are
-      // likewise excluded from the source document's top-level census.
-      if stack.isEmpty, modifierContainers.isEmpty, suspendedInputs.isEmpty {
-        switch opcode {
-        case NativeSwiftWireOpcode.layoutRoot:
-          linkedTopLevelOperationCount += 1
-        case NativeSwiftWireOpcode.layoutContent...NativeSwiftWireOpcode.layoutCanvas,
-          NativeSwiftWireOpcode.layoutCanvasContent, NativeSwiftWireOpcode.layoutText,
-          NativeSwiftWireOpcode.layoutState, NativeSwiftWireOpcode.layoutCollapsibleColumn,
-          NativeSwiftWireOpcode.layoutFlow, NativeSwiftWireOpcode.layoutTextInput,
-          NativeSwiftWireOpcode.macroDefine,
-          NativeSwiftWireOpcode.macroCall, NativeSwiftWireOpcode.macroBlock,
-          NativeSwiftWireOpcode.containerEnd:
-          break
-        default:
-          linkedTopLevelOperationCount += 1
-        }
-      }
+      if isTopLevelOperation(opcode) { linkedTopLevelOperationCount += 1 }
       switch opcode {
       case NativeSwiftWireOpcode.conditionalOperations:
         let type = Int(try input.u8(NativeSwiftWireField.conditionalType))
@@ -1061,7 +1073,8 @@ enum NativeSwiftDocumentDecoder {
           guard suspendedInputs.count < maximumNestingDepth else {
             throw input.malformed("Conditional nesting exceeds \(maximumNestingDepth)")
           }
-          suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+          suspendedInputs.append(
+            MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: false))
           input = WireReader(body)
           conditionalScopes.append(
             ConditionalScope(path: path, next: 0, depth: suspendedInputs.count))
@@ -1107,7 +1120,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("Structural expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: true))
         input = WireReader(body)
       case NativeSwiftWireOpcode.macroForEach:
         // Expand a template body once for each ID in a DataListIds collection.
@@ -1129,7 +1143,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("LOOM expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: true))
         input = WireReader(expanded)
       case NativeSwiftWireOpcode.loopStart:
         // AndroidX's ascending loop: `index < until`, stepping by `step`, with the index variable
@@ -1194,7 +1209,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("LOOM expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: false))
         input = WireReader(expanded)
       case NativeSwiftWireOpcode.macroArgument:
         // Insert the block supplied to the enclosing MacroCall.
@@ -1205,7 +1221,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("LOOM expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: true))
         input = WireReader(block)
       case NativeSwiftWireOpcode.macroDefine:
         // Macro definition. Definitions are structural and do not execute their body.
@@ -1232,7 +1249,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("LOOM expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: true))
         input = WireReader(try remappedMacroBody(definition, arguments: arguments))
         macroBlocks = callBlocks
       case NativeSwiftWireOpcode.paintValues:  // Paint data
@@ -2148,7 +2166,7 @@ enum NativeSwiftDocumentDecoder {
         resolutionSteps.append(.imageSize(id: outputID, value: size))
       case NativeSwiftWireOpcode.layoutRoot:  // Root
         let root = ParsedNode(kind: .root, componentID: try input.int("root component id"))
-        root.componentKind = "RootLayoutComponent"
+        root.componentKind = NativeSwiftComponentKind.root
         try begin(root)
       case NativeSwiftWireOpcode.layoutContent:  // Content
         try begin(ParsedNode(kind: .content, componentID: try input.int("content component id")))
@@ -3096,7 +3114,8 @@ enum NativeSwiftDocumentDecoder {
     if let root {
       decodedRoot = root
     } else if toleratingRootlessData {
-      decodedRoot = ParsedNode(kind: NativeSwiftNodeSnapshot.Kind.root, componentID: 0)
+      decodedRoot = ParsedNode(
+        kind: NativeSwiftNodeSnapshot.Kind.root, componentID: decoderMadeRootID)
     } else {
       decodedRoot = nil
     }
@@ -3276,7 +3295,7 @@ enum NativeSwiftDocumentDecoder {
       needsContinuousFrames: needsContinuousFrames,
       hasMarquee: hasMarquee,
       needsWallClockRefresh: needsWallClockRefresh,
-      linkedOperationCount: 1 + linkedTopLevelOperationCount + (syntheticRootWasAdded ? 1 : 0),
+      linkedOperationCount: 1 + linkedTopLevelOperationCount,
       operationCensus: operationCensus,
       // A component offscreen buffer is not an image a host loads; it is drawn into.
       imageSnapshots: images.values.filter { !$0.isComponentOffscreenBuffer }

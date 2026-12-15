@@ -146,7 +146,7 @@ public class CmpEngine(specDir: File) : ConformanceEngine {
   override val version: String =
     System.getProperty("rc.player.version")?.takeIf { it.isNotBlank() } ?: "dev"
 
-  private val typefaces = AhemTypefaces(File(specDir, "fonts/Ahem.ttf"))
+  private val typefaces = AhemTypefaces(corpusFont(specDir))
 
   @OptIn(ExperimentalTestApi::class)
   override fun <T> withSession(gold: Gold, block: (ConformanceSession) -> T): T {
@@ -1483,3 +1483,15 @@ private class FrozenOrSystem(private val current: () -> RcTimeSource) : RcTimeSo
 
   override fun snapshot(epochMillis: Long): RcTimeSnapshot = current().snapshot(epochMillis)
 }
+
+/**
+ * The corpus typeface. Upstream renamed it from Ahem to RcTestBlock in patch set 3 of Gerrit
+ * 4302372 — same metrics (1000 units/em, ascent 800, descent 200, 1em advance), so the `"ahem"`
+ * text-metrics harness value still applies. The older name is kept so a pre-rename corpus still
+ * scores.
+ */
+internal fun corpusFont(specDir: File): File =
+  listOf("fonts/RcTestBlock.ttf", "fonts/Ahem.ttf")
+    .map { File(specDir, it) }
+    .firstOrNull { it.isFile }
+    ?: error("no corpus font (fonts/RcTestBlock.ttf or fonts/Ahem.ttf) under $specDir")
