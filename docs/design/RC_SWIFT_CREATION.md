@@ -160,11 +160,12 @@ name.
   another tap modifier of the same view: AndroidX runs them all, innermost first. Update the value
   in a separate tap, or pass the expression directly to `RemoteText` to display it.
 - **Interpolation takes only values it can write.** A Swift integer, floating-point number,
-  `Bool` or string is constant text, as Swift prints it; no other Swift type is taken, so a remote
-  value never becomes Swift's description of it. A colour, visibility or state variable, a
-  `RemoteColor` and a `RemoteBinding` have no text form: encoding throws
-  `interpolationWithoutText`. A compile error is not possible there, because the text setter and
-  `RemoteText` keep a `String` overload that would take the interpolation instead.
+  `Bool` or string is constant text, as Swift prints it. Any other value, such as a colour,
+  visibility or state variable, a `RemoteColor`, a `RemoteBinding` or a Swift enum, makes encoding
+  throw `interpolationWithoutText`, naming its type. Taking every value keeps the whole literal a
+  `RemoteString`: one segment it refused would send the literal to the text setter's or
+  `RemoteText`'s `String` overload, which prints Swift's description of every remote value in it.
+  For the same reason it cannot be a compile error.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `RemoteBinding`s only, so an
   expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only

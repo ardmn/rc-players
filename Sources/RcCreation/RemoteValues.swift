@@ -262,7 +262,7 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     /// The text at the index's value, counting from 0: ``RemoteBool/select(ifTrue:ifFalse:)`` is
     /// `[ifFalse, ifTrue]` indexed by the condition.
     case lookup(RemoteInt.Node, in: [Node])
-    /// An interpolated remote value with no text form, named by its type: encoding throws
+    /// An interpolated value with no text form, named by its type: encoding throws
     /// ``RemoteEncodingError/interpolationWithoutText(_:)``.
     case withoutText(typeName: String)
   }
@@ -365,9 +365,8 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendInterpolation(RemoteBool(variable))
     }
 
-    // The Swift values below are constants, as Swift's own `"\(value)"` prints them. They take
-    // only standard types, so no remote value can become constant text. Not disfavoured: Swift
-    // then gives `\(1.5)` its default type, `Double`, rather than ``RemoteFloat``.
+    // Swift values print as constants, as Swift's own `"\(value)"` does, for the standard types
+    // only. Not disfavoured: Swift then gives `\(1.5)` its default type, `Double`, not RemoteFloat.
 
     /// A Swift integer, typed, generic or a literal, as constant text.
     public mutating func appendInterpolation(_ value: some BinaryInteger) {
@@ -387,31 +386,17 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendSwiftText(String(text))
     }
 
-    // A remote value with no text form makes encoding throw: without these overloads the
-    // interpolation would fall back to a `String` overload and store Swift's description.
-
-    /// A colour, visibility or state variable has no text form: encoding throws
-    /// ``RemoteEncodingError/interpolationWithoutText(_:)``.
-    public mutating func appendInterpolation<Value>(_ variable: RemoteVariable<Value>) {
-      appendWithoutText(variable)
-    }
-
-    /// A colour has no text form: encoding throws
-    /// ``RemoteEncodingError/interpolationWithoutText(_:)``.
-    public mutating func appendInterpolation(_ color: RemoteColor) { appendWithoutText(color) }
-
-    /// A binding has no text form; interpolate its value (`isOn`, not `$isOn`). Encoding throws
-    /// ``RemoteEncodingError/interpolationWithoutText(_:)``.
-    public mutating func appendInterpolation<Value>(_ binding: RemoteBinding<Value>) {
-      appendWithoutText(binding)
+    /// Any other value, such as a colour, visibility or state variable, a ``RemoteColor``, a
+    /// ``RemoteBinding`` or a Swift enum: encoding throws
+    /// ``RemoteEncodingError/interpolationWithoutText(_:)`` naming its type. Taking it here keeps
+    /// the whole literal a ``RemoteString``; a `String` overload would print every value's
+    /// description, remote ones included. Use `String(describing:)` for a Swift value's text.
+    public mutating func appendInterpolation<Value>(_ value: Value) {
+      parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value.self))))
     }
 
     private mutating func appendSwiftText(_ swiftText: String) {
       parts.append(RemoteString(swiftText))
-    }
-
-    private mutating func appendWithoutText<Value>(_ value: Value) {
-      parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value.self))))
     }
   }
 }

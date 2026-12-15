@@ -323,6 +323,103 @@ import Testing
 
   /// A child view given a host variable's binding writes it through `$isOn` and reads it back,
   /// as a SwiftUI view does with a `Binding`.
+  /// A state the interpolation tests store in a variable.
+  enum Phase: RemoteStateValue { case idle, busy }
+
+  /// A Swift value of a type the interpolation does not print.
+  enum Unit { case percent }
+
+  /// An interpolation holding a value with no text form, written straight into a setter and a
+  /// text, so each call picks its overload from the literal as an author's code does.
+  struct NoTextCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let write: RemoteAction
+    let shown: RemoteText
+    /// The type the error names.
+    let typeName: String
+
+    init(_ testDescription: String, write: RemoteAction, shown: RemoteText, of type: Any.Type) {
+      (self.testDescription, self.write, self.shown) = (testDescription, write, shown)
+      typeName = String(describing: type)
+    }
+
+    static let colorVariable = RemoteVariable("accent", default: RemoteColorValue.blue)
+    static let visibilityVariable = RemoteVariable("shown", default: RemoteVisibility.gone)
+    static let stateVariable = RemoteVariable("phase", default: Phase.idle)
+    static let color = RemoteColor.blue
+    static let binding = RemoteBinding(Tapped.selected)
+    static let character: Character = "%"
+
+    static let all = [
+      NoTextCase(
+        "a colour variable", write: .set(Tapped.status, to: "Shown \(colorVariable)"),
+        shown: RemoteText("Shown \(colorVariable)"), of: type(of: colorVariable)),
+      NoTextCase(
+        "a visibility variable", write: .set(Tapped.status, to: "Shown \(visibilityVariable)"),
+        shown: RemoteText("Shown \(visibilityVariable)"), of: type(of: visibilityVariable)),
+      NoTextCase(
+        "a state-enum variable", write: .set(Tapped.status, to: "Shown \(stateVariable)"),
+        shown: RemoteText("Shown \(stateVariable)"), of: type(of: stateVariable)),
+      NoTextCase(
+        "a RemoteColor", write: .set(Tapped.status, to: "Shown \(color)"),
+        shown: RemoteText("Shown \(color)"), of: RemoteColor.self),
+      NoTextCase(
+        "a RemoteBinding", write: .set(Tapped.status, to: "Shown \(binding)"),
+        shown: RemoteText("Shown \(binding)"), of: type(of: binding)),
+      // Beside a remote value: one segment with no text form must not send the whole literal to
+      // the `String` overload, which would print the remote value's description.
+      NoTextCase(
+        "a Swift enum beside a remote variable",
+        write: .set(Tapped.status, to: "\(Tapped.count) \(Unit.percent)"),
+        shown: RemoteText("\(Tapped.count) \(Unit.percent)"), of: Unit.self),
+      NoTextCase(
+        "a Character beside a remote variable",
+        write: .set(Tapped.status, to: "\(Tapped.count)\(character)"),
+        shown: RemoteText("\(Tapped.count)\(character)"), of: Character.self),
+    ]
+  }
+
+  /// A value with no text form fails encoding in a tap's text setter, naming its type, instead
+  /// of the `String` overload storing Swift's description of the text.
+  @Test(arguments: NoTextCase.all)
+  func interpolatingAValueWithoutATextFormIntoASetterFailsToEncode(_ value: NoTextCase) {
+    let document = Self.textSetterDocument(
+      showing: RemoteString(Tapped.status), actions: [value.write])
+
+    #expect(throws: RemoteEncodingError.interpolationWithoutText(value.typeName)) {
+      _ = try document.encode()
+    }
+  }
+
+  /// The same holds for a text the document shows.
+  @Test(arguments: NoTextCase.all)
+  func interpolatingAValueWithoutATextFormIntoARemoteTextFailsToEncode(_ value: NoTextCase) {
+    let document = RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
+      RemoteVStack { value.shown }
+    }
+
+    #expect(throws: RemoteEncodingError.interpolationWithoutText(value.typeName)) {
+      _ = try document.encode()
+    }
+  }
+
+  /// A `Double` variable takes its own overload, not the one that throws for values without
+  /// text: its default, a whole number, shows with no decimals.
+  @Test func aDoubleVariableInAnInterpolationShowsItsDefault() throws {
+    let level = RemoteVariable("level", default: 3.0)
+    let session = try open(Self.textSetterDocument(showing: "\(level)", actions: []))
+
+    #expect(try setterText(in: session) == "\(Int(level.defaultValue))")
+  }
+
+  /// A `String` variable takes its own overload and shows its default.
+  @Test func aStringVariableInAnInterpolationShowsItsDefault() throws {
+    let session = try open(
+      Self.textSetterDocument(showing: "Status \(Tapped.status)", actions: []))
+
+    #expect(try setterText(in: session) == "Status \(Tapped.status.defaultValue)")
+  }
+
   @Test func bindingPropertyWritesAndReadsTheVariableItWasGiven() throws {
     let wifi = RemoteVariable("wifi", default: false)
     let session = try open(
@@ -391,87 +488,4 @@ import Testing
     try setterRows(session).first?.text?.value
   }
 
-  /// A state the interpolation tests store in a variable.
-  enum Phase: RemoteStateValue { case idle, busy }
-
-  /// One remote value with no text form, interpolated straight into a setter and a text, so each
-  /// call picks its overload from the literal, as an author's code does.
-  struct NoTextCase: Sendable, CustomTestStringConvertible {
-    let testDescription: String
-    let write: RemoteAction
-    let shown: RemoteText
-
-    static let colorVariable = RemoteVariable("accent", default: RemoteColorValue.blue)
-    static let visibilityVariable = RemoteVariable("shown", default: RemoteVisibility.gone)
-    static let stateVariable = RemoteVariable("phase", default: Phase.idle)
-    static let color = RemoteColor.blue
-    static let binding = RemoteBinding(Tapped.selected)
-
-    static let all = [
-      NoTextCase(
-        testDescription: "a colour variable",
-        write: .set(Tapped.status, to: "Shown \(colorVariable)"),
-        shown: RemoteText("Shown \(colorVariable)")),
-      NoTextCase(
-        testDescription: "a visibility variable",
-        write: .set(Tapped.status, to: "Shown \(visibilityVariable)"),
-        shown: RemoteText("Shown \(visibilityVariable)")),
-      NoTextCase(
-        testDescription: "a state-enum variable",
-        write: .set(Tapped.status, to: "Shown \(stateVariable)"),
-        shown: RemoteText("Shown \(stateVariable)")),
-      NoTextCase(
-        testDescription: "a RemoteColor", write: .set(Tapped.status, to: "Shown \(color)"),
-        shown: RemoteText("Shown \(color)")),
-      NoTextCase(
-        testDescription: "a RemoteBinding", write: .set(Tapped.status, to: "Shown \(binding)"),
-        shown: RemoteText("Shown \(binding)")),
-    ]
-  }
-
-  private func expectInterpolationWithoutText(_ document: RemoteDocument) {
-    #expect {
-      try document.encode()
-    } throws: { error in
-      if case RemoteEncodingError.interpolationWithoutText = error { true } else { false }
-    }
-  }
-
-  /// A remote value with no text form fails encoding in a tap's text setter, instead of the
-  /// `String` overload storing Swift's description of the value.
-  @Test(arguments: NoTextCase.all)
-  func interpolatingAValueWithoutATextFormIntoASetterFailsToEncode(_ value: NoTextCase) {
-    let document = Self.textSetterDocument(
-      showing: RemoteString(Tapped.status), actions: [value.write])
-
-    expectInterpolationWithoutText(document)
-  }
-
-  /// The same holds for a text the document shows.
-  @Test(arguments: NoTextCase.all)
-  func interpolatingAValueWithoutATextFormIntoARemoteTextFailsToEncode(_ value: NoTextCase) {
-    let document = RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
-      RemoteVStack { value.shown }
-    }
-
-    expectInterpolationWithoutText(document)
-  }
-
-  /// A `Double` variable takes its own overload, not the one that throws for variables without
-  /// text: its default, a whole number, shows with no decimals.
-  @Test func aDoubleVariableInAnInterpolationShowsItsDefault() throws {
-    let level = RemoteVariable("level", default: 3.0)
-    let session = try open(
-      Self.textSetterDocument(showing: "\(level)", actions: []))
-
-    #expect(try setterText(in: session) == "\(Int(level.defaultValue))")
-  }
-
-  /// A `String` variable takes its own overload and shows its default.
-  @Test func aStringVariableInAnInterpolationShowsItsDefault() throws {
-    let session = try open(
-      Self.textSetterDocument(showing: "Status \(Tapped.status)", actions: []))
-
-    #expect(try setterText(in: session) == "Status \(Tapped.status.defaultValue)")
-  }
 }
