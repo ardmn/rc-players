@@ -1256,6 +1256,7 @@ internal fun RcComposePlayerResolved(
     if (latestOnStateChanged != null) {
       SideEffect { latestOnStateChanged?.invoke(state) }
     }
+    val hostMinimum = remember { RcHostMinimum() }
     val content: @Composable (scope: LookaheadScope?, probe: RcGeometryProbe?) -> Unit =
       { scope, probe ->
         CompositionLocalProvider(
@@ -1281,11 +1282,14 @@ internal fun RcComposePlayerResolved(
           LocalRcComponentCaptures provides captures,
           LocalRcExtensionSessions provides extensionSessions,
           LocalRcEmbeddedHost provides embeddedHost,
+          LocalRcHostMinimum provides hostMinimum,
         ) {
           // The root sits at the window's origin at its own size. A root smaller than the window's
           // minimum — one still animating toward a resize, or one the document sizes below the
-          // host — would otherwise be coerced up and centred in the difference.
-          Box(if (settles) Modifier else redrawModifier) {
+          // host — would otherwise be coerced up and centred in the difference. The minimum is
+          // handed to the root instead, which takes it back inside its bounds animation (see
+          // [RcHostMinimum]).
+          RcRootHost(if (settles) Modifier else redrawModifier, hostMinimum) {
             RenderLayoutNode(
               node = layout,
               // When the tree settles, the host's modifier and the player's own hooks sit on the
@@ -1770,25 +1774,33 @@ private fun RenderLayoutNodeContent(
       when (node) {
         is RcLayoutNode.Root ->
           Box(
-            effectiveModifier.applyComponentModifiers(
-              node.modifiers,
-              state,
-              geometryIds,
-              // A root with no size of its own wraps its content within the host's constraints, as
-              // the View player does under `wrap_content`; a host that pins a dimension (`min ==
-              // max`, e.g. `fillMaxSize()`) still gets it filled, because Compose coerces the
-              // wrapped
-              // size up to the minimum. Filling here made a player in a `Column`, a `Row` or a lazy
-              // list item take every pixel it was offered, so wrapping needed the host to measure
-              // it
-              // with unbounded constraints.
-              fillMissingDimensions = false,
-              node.canvasOperations,
-              textMeasurer,
-              images,
-              theme,
-              nodeModulateAlphaLayer,
-            ),
+            effectiveModifier
+              // AndroidX's root is the size of its view: a root that sizes neither axis itself
+              // fills a host that pins it, whatever its content measures — a pass-through
+              // `StateLayout`'s active state, or a collapsible layout that kept nothing.
+              .fillRcHostMinimum(
+                LocalRcHostMinimum.current,
+                fillWidth = node.modifiers.width == null,
+                fillHeight = node.modifiers.height == null,
+              )
+              .applyComponentModifiers(
+                node.modifiers,
+                state,
+                geometryIds,
+                // A root with no size of its own wraps its content within the host's constraints,
+                // as
+                // the View player does under `wrap_content`; a host that pins a dimension (`min ==
+                // max`, e.g. `fillMaxSize()`) still gets it filled, through `fillRcHostMinimum`
+                // above. Filling here made a player in a `Column`, a `Row` or a lazy list item take
+                // every pixel it was offered, so wrapping needed the host to measure it with
+                // unbounded constraints.
+                fillMissingDimensions = false,
+                node.canvasOperations,
+                textMeasurer,
+                images,
+                theme,
+                nodeModulateAlphaLayer,
+              ),
           ) {
             node.children.forEach {
               key(rcStableKey(it.componentId)) {

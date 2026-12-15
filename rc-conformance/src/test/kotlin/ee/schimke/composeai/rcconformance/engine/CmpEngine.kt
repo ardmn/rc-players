@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -155,6 +156,7 @@ public class CmpEngine(specDir: File) : ConformanceEngine {
       SkikoComposeUiTest(
         width = surface.width,
         height = surface.height,
+        effectContext = SixtyHertzFrames,
         density = Density(gold.parameters.floatOr("density", 1f)),
       )
     // `runTest` owns the composition for the duration of the block and closes the scene after it,
@@ -1499,3 +1501,19 @@ internal fun corpusFont(specDir: File): File =
     .map { File(specDir, it) }
     .firstOrNull { it.isFile }
     ?: error("no corpus font (fonts/RcTestBlock.ttf or fonts/Ahem.ttf) under $specDir")
+
+/**
+ * Plays the test clock's frames as the reference's sixtieths of a second.
+ *
+ * `SkikoComposeUiTest`'s frame clock ticks in whole 16 ms frames, and the reference harness draws a
+ * frame every 1/60 s (16.67 ms). Compose animations — every layout bounds animation the player runs
+ * on its frame clock — therefore saw 96 ms where the reference saw 100 ms by frame 6, which put a
+ * 300 ms `CUBIC_STANDARD` resize 7 px behind the gold (`animation_measure_transition`). Compose
+ * scales an animation's play time by the [MotionDurationScale] in its context — the hook Android's
+ * animator duration scale uses — so a scale of 16 / (1000 / 60) makes one test frame advance an
+ * animation by exactly one reference frame. The frame clock itself, and with it every timeout the
+ * player reads from it, is unchanged.
+ */
+private object SixtyHertzFrames : MotionDurationScale {
+  override val scaleFactor: Float = (16.0 * 60.0 / 1_000.0).toFloat()
+}
