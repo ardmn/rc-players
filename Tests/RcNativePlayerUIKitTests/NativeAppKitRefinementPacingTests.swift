@@ -556,15 +556,15 @@
       after delay: TimeInterval, _ fire: @escaping @MainActor @Sendable () -> Void
     ) {
       wake = (refreshTime + delay, fire)
-      latestWakeCallback = fire
+      scheduledWakeCallbacks.append(fire)
       scheduledWakes += 1
     }
 
     func cancelWake() { wake = nil }
 
-    /// The latest scheduled wake's callback; it outlives a cancel, as a wake the real clock already
-    /// posted to the main queue does.
-    private(set) var latestWakeCallback: (@MainActor () -> Void)?
+    /// Every scheduled wake's callback, in order; each outlives a cancel, as a wake the real clock
+    /// already posted to the main queue does.
+    private(set) var scheduledWakeCallbacks: [@MainActor () -> Void] = []
 
     /// Fires the wake if it is due, then delivers one display refresh if the player is running its
     /// frames.
