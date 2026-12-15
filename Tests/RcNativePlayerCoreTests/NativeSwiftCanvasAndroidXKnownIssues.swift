@@ -2,6 +2,8 @@ import Testing
 
 /// The cells whose Swift paints differ from the AndroidX goldens on main, each phase with its
 /// cause. A listed phase that starts to match AndroidX fails the suite, so a fix updates `outcomes`.
+/// The reference is AndroidX's View player (the probe drives `RemoteComposeView`'s measure and draw
+/// order); a cause that comes from its pass count is checked against AndroidX's intent before a fix.
 enum CanvasAndroidXKnownIssues {
   typealias Matrix = CanvasWireOrderMatrix
 
@@ -24,7 +26,7 @@ enum CanvasAndroidXKnownIssues {
     /// action or `RUN_ACTION` override; AndroidX keeps the override.
     case overrideLosesToCanvasWrite = "o"
     /// The View player applies a rootless document's operations once at load; Swift runs them in
-    /// wire order every frame, which AndroidX intends (b618c2fa5d64).
+    /// wire order every frame.
     case rootAppliedOnceAtLoad = "r"
     /// A click during a size animation reads the value the last paint computed at the shown width;
     /// Swift's was computed at the laid-out width.
@@ -32,9 +34,9 @@ enum CanvasAndroidXKnownIssues {
     /// Mid-motion AndroidX paints at the box's shown width; the Swift core lays out and paints at
     /// the target width (painting at shown sizes is the layout-animation redo's job).
     case paintsAtLaidOutWidth = "s"
-    /// AndroidX stamps a matrix's id with `System.nanoTime() * 1E9f` (MatrixExpression.java:212),
-    /// so whether its readers re-run differs between runs: the golden is not reproducible.
-    case goldenVariesWithAndroidXNanoTime = "n"
+    /// A rootless counter that feeds a matrix paints differently between AndroidX runs, even with
+    /// the probe's matrix stamp made deterministic: the golden is not reproducible.
+    case goldenVariesBetweenAndroidXRuns = "n"
 
     var reason: Comment {
       switch self {
@@ -46,7 +48,7 @@ enum CanvasAndroidXKnownIssues {
       case .rootAppliedOnceAtLoad: "the View player applies rootless operations once at load"
       case .clickReadsLaidOutWidth: "a click mid-motion reads the laid-out width's value"
       case .paintsAtLaidOutWidth: "mid-motion Swift paints at the laid-out width"
-      case .goldenVariesWithAndroidXNanoTime: "AndroidX's golden varies with System.nanoTime"
+      case .goldenVariesBetweenAndroidXRuns: "the AndroidX golden varies between runs"
       }
     }
   }
@@ -121,9 +123,10 @@ enum CanvasAndroidXKnownIssues {
     if cell.shape == .functionBody { return .functionBodyRefused }
     let row = "\(cell.shape.rawValue)-\(cell.writer.rawValue)-\(cell.other.rawValue)"
     guard let readerIndex = Matrix.Reader.allCases.firstIndex(of: cell.reader),
-      let codes = outcomes[row]?.split(separator: " ")[safe: readerIndex]
+      let codes = outcomes[row]?.split(separator: " ")[safe: readerIndex].map(Array.init),
+      let code = codes[safe: phase]
     else { return nil }
-    return Group(rawValue: Array(codes)[phase])
+    return Group(rawValue: code)
   }
 }
 

@@ -231,8 +231,8 @@ enum CanvasWireOrderMatrix {
   /// The layout every in-layout document shares: `prelude`, then a root holding the box `boxID`
   /// (whose content reads its width into `widthID`), the canvas `canvasID` drawing `canvas`, and
   /// `afterCanvas`.
-  static func layoutDocument(
-    prelude: (Writer) -> Void, canvas: (Writer) -> Void, afterCanvas: (Writer) -> Void = { _ in }
+  private static func layoutDocument(
+    prelude: (Writer) -> Void, canvas: (Writer) -> Void, afterCanvas: (Writer) -> Void
   ) -> Data {
     let document = Writer()
     document.apiLevel8Header(
@@ -347,7 +347,7 @@ enum CanvasWireOrderMatrix {
     case .inCanvasConstant: steps.floatConstant(targetID, otherStepValue)
     case .matrixProduct:
       steps.matrixTranslate(widthMatrixID, x: .variable(widthID), y: .literal(noTranslationY))
-      steps.multiply(widthMatrixID, by: matrixInput, into: [targetID, spareProductID])
+      steps.matrixMultiply(widthMatrixID, by: matrixInput, into: [targetID, spareProductID])
     case .paintDataField:
       steps.paintValues([
         NativeSwiftPaintCommand.strokeWidth, FloatWord.variable(widthID).wireWord,
@@ -370,7 +370,7 @@ enum CanvasWireOrderMatrix {
       ])
     case (.matrixProductBefore, true), (.matrixProductAfter, false):
       canvas.matrixTranslate(readerMatrixID, x: .variable(targetID), y: .literal(noTranslationY))
-      canvas.multiply(readerMatrixID, by: matrixInput, into: [productID, spareProductID])
+      canvas.matrixMultiply(readerMatrixID, by: matrixInput, into: [productID, spareProductID])
     case (.conditionAfter, false):
       canvas.conditional(
         NativeSwiftConditionalType.greaterThan, .variable(targetID), .literal(conditionThreshold)

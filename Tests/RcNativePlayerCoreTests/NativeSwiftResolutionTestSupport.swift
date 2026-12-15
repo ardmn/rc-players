@@ -374,6 +374,41 @@ extension Writer {
     u8(NativeSwiftWireOpcode.attributeImage).int(outputID).int(bitmapID)
       .u16(NativeSwiftImageAttributeType.width).u16(noArguments)
   }
+
+  /// A `MatrixExpression` translating by (`x`, `y`).
+  func matrixTranslate(_ matrixID: Int, x: FloatWord, y: FloatWord) {
+    let matrixType = 0
+    let words = [
+      x.wireWord, y.wireWord, Writer.matrixOperator(NativeSwiftMatrixOperator.translate2),
+    ]
+    u8(NativeSwiftWireOpcode.matrixExpression).int(matrixID).int(matrixType).int(words.count)
+    for channelWord in words { int(channelWord) }
+  }
+
+  /// `MatrixVectorMath` multiply: type, matrix, the outputs, then the inputs, each counted
+  /// (AndroidX `MatrixVectorMath.java:156-173`).
+  func matrixMultiply(_ matrixID: Int, by input: [Float], into outputIDs: [Int]) {
+    u8(NativeSwiftWireOpcode.matrixVectorMath).u16(NativeSwiftMatrixVectorMathType.multiply)
+      .int(matrixID).int(outputIDs.count)
+    for outputID in outputIDs { int(outputID) }
+    int(input.count)
+    for component in input { float(component) }
+  }
+
+  /// `FloatFunctionDefine` of one argument: `functionID`, `argumentID`, then `body`.
+  func floatFunction(_ functionID: Int, argumentID: Int, _ body: (Writer) -> Void) {
+    let argumentCount = 1
+    container(body) {
+      $0.u8(NativeSwiftWireOpcode.functionDefine).int(functionID).int(argumentCount)
+        .int(argumentID)
+    }
+  }
+
+  /// `FloatFunctionCall` of `functionID` with one argument.
+  func callFloatFunction(_ functionID: Int, _ argument: Float) {
+    let argumentCount = 1
+    u8(NativeSwiftWireOpcode.functionCall).int(functionID).int(argumentCount).float(argument)
+  }
 }
 
 extension NativeSwiftDocumentSnapshot {

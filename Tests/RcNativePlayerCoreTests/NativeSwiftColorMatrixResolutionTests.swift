@@ -155,7 +155,7 @@ import Testing
     ]
     let values = try ResolutionTestDocument.sessionWithEmptyRoot { document in
       document.matrixConstant(matrixID, translate)
-      document.multiply(matrixID, by: input, into: outputIDs)
+      document.matrixMultiply(matrixID, by: input, into: outputIDs)
     }.probeValues(timeSeconds: 0)
 
     let output = outputIDs.map { values.floats[$0] ?? .nan }
@@ -170,7 +170,7 @@ import Testing
     let values = try ResolutionTestDocument.sessionWithEmptyRoot { document in
       document.floatConstant(translateXID, translation[0])
       document.matrixTranslate(matrixID, x: .variable(translateXID), y: .literal(translation[1]))
-      document.multiply(matrixID, by: input, into: outputIDs)
+      document.matrixMultiply(matrixID, by: input, into: outputIDs)
     }.probeValues(timeSeconds: 0)
 
     let output = outputIDs.map { values.floats[$0] ?? .nan }
@@ -197,25 +197,5 @@ extension Writer {
     let matrixType = 0
     u8(NativeSwiftWireOpcode.matrixConstant).int(matrixID).int(matrixType).int(entries.count)
     for entry in entries { float(entry) }
-  }
-
-  /// A `MatrixExpression` translating by (`x`, `y`).
-  func matrixTranslate(_ matrixID: Int, x: FloatWord, y: FloatWord) {
-    let matrixType = 0
-    let words = [
-      x.wireWord, y.wireWord, Writer.matrixOperator(NativeSwiftMatrixOperator.translate2),
-    ]
-    u8(NativeSwiftWireOpcode.matrixExpression).int(matrixID).int(matrixType).int(words.count)
-    for channelWord in words { int(channelWord) }
-  }
-
-  /// `MatrixVectorMath` multiply: type, matrix, the outputs, then the inputs, each counted
-  /// (AndroidX `MatrixVectorMath.java:156-173`).
-  func multiply(_ matrixID: Int, by input: [Float], into outputIDs: [Int]) {
-    u8(NativeSwiftWireOpcode.matrixVectorMath).u16(NativeSwiftMatrixVectorMathType.multiply)
-      .int(matrixID).int(outputIDs.count)
-    for outputID in outputIDs { int(outputID) }
-    int(input.count)
-    for component in input { float(component) }
   }
 }

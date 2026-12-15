@@ -7,9 +7,8 @@ Steps, each judged by exit code:
 2. remote-core's main sources and its test utilities (HeadlessRemoteContext,
    SoftwareRasterPaintContext) are exported from an AndroidX checkout at a pinned revision with
    `git archive` (the checkout is not modified) and compiled with javac, with CanvasGoldenProbe.
-3. The probe plays every document; the goldens are written, one JSON file per writer kind plus
-   with the revision and each document's bytes, so a test can tell when a document
-   changed.
+3. The probe plays every document; the goldens are written, one JSON file per writer kind, with
+   the revision and each document's bytes, so a test can tell when a document changed.
 
 Usage: scripts/canvas-androidx-goldens/generate_goldens.py --androidx ~/AndroidStudioProjects/androidx
 Needs JDK 17+ and the two annotation jars remote-core compiles against (found in the Gradle cache
@@ -103,7 +102,7 @@ def write_goldens(documents, played):
     GOLDENS.mkdir(parents=True, exist_ok=True)
     for stale in GOLDENS.glob("*.json"):
         stale.unlink()
-    for writer, results in sorted(by_writer.items()):  # lint-ok: R15 one file per writer kind, 9
+    for writer, results in sorted(by_writer.items()):  # lint-ok: R15 one file per writer kind, 8
         # Compact, one document per line, so a regeneration diffs by document.
         lines = ",\n".join(json.dumps(result, separators=(",", ":")) for result in results)
         header = json.dumps({"androidxRevision": ANDROIDX_REVISION,

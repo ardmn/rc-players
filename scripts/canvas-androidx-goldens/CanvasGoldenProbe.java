@@ -2,7 +2,8 @@
  * Copyright (C) 2026 The rc-players authors
  *
  * Portions (AndroidLikeContext's method bodies) are copied from AndroidX
- * compose/remote/remote-player-view/.../AndroidRemoteContext.java at eea249910d72:
+ * compose/remote/remote-player-core/src/main/java/androidx/compose/remote/player/core/platform/
+ * AndroidRemoteContext.java at eea249910d72:
  * Copyright (C) 2023 The Android Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -27,6 +28,7 @@ import androidx.compose.remote.core.RemoteContext;
 import androidx.compose.remote.core.VariableSupport;
 import androidx.compose.remote.core.operations.FloatExpression;
 import androidx.compose.remote.core.operations.Theme;
+import androidx.compose.remote.core.operations.matrix.MatrixExpression;
 import androidx.compose.remote.core.operations.layout.Component;
 import androidx.compose.remote.core.operations.paint.PaintBundle;
 import androidx.compose.remote.core.operations.paint.PaintChangeAdapter;
@@ -45,7 +47,8 @@ import java.util.List;
 // Usage: CanvasGoldenProbe <documents directory> <output .jsonl>; <name>.events lines are
 // "<frame> write <value>" (USER:t) or "<frame> click".
 public class CanvasGoldenProbe {
-    /** The component whose width the documents read and the host resizes. */
+    /** The component whose width the documents read and the host resizes; CanvasWireOrderMatrix's
+     * boxID, hostVariableName and a point inside its click box (a test holds them equal). */
     static final int BOX_ID = 5;
     static final String HOST_NAME = "USER:t";
     static final float CLICK_X = 5f, CLICK_Y = 5f;
@@ -61,7 +64,16 @@ public class CanvasGoldenProbe {
     static class AndroidLikeContext extends HeadlessRemoteContext {
         final HashMap<String, List<Integer>> varNames = new HashMap<>();
 
-        @Override public void loadFloat(int id, float value) { mRemoteComposeState.updateFloat(id, value); }
+        int matrixStamp = 0;
+
+        /** MatrixExpression.apply (:212) stamps its id with System.nanoTime() * 1E9f, which rounds
+         * to the same float for applies a few milliseconds apart, so whether readers re-run varied
+         * between runs; a counter makes every apply a change, as the stamp intends. */
+        @Override public void loadFloat(int id, float value) {
+            float stamped = mRemoteComposeState.getObject(id) instanceof MatrixExpression
+                    ? ++matrixStamp : value;
+            mRemoteComposeState.updateFloat(id, stamped);
+        }
         @Override public void overrideFloat(int id, float value) { mRemoteComposeState.overrideFloat(id, value); }
         @Override public float getFloat(int id) { return (float) mRemoteComposeState.getFloat(id); }
         @Override public void loadAnimatedFloat(int id, FloatExpression f) { mRemoteComposeState.cacheData(id, f); }
@@ -181,6 +193,7 @@ public class CanvasGoldenProbe {
 
         boolean hasLayout = doc.getRootLayoutComponent() != null;
         int viewWidth = FIRST_WIDTH;
+        // A raster wider than the widest view, so no rect a document draws is clipped.
         RecordingPaint paint = new RecordingPaint(ctx, SECOND_WIDTH * 2, VIEW_HEIGHT);
         ctx.setPaintContext(paint);
         int measuredRequests = 0;
@@ -224,7 +237,6 @@ public class CanvasGoldenProbe {
             ctx.mWidth = viewWidth;
             ctx.mHeight = VIEW_HEIGHT;
             doc.paint(ctx, Theme.LIGHT);
-            doc.needsRepaint();
             String layoutWidth = JSON_NULL, shownWidth = JSON_NULL;
             Component box = hasLayout ? doc.getComponent(BOX_ID) : null;
             if (box != null) {

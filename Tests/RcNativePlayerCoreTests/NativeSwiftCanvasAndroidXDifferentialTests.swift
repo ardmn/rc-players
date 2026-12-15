@@ -44,6 +44,7 @@ import Testing
   /// for the golden generator.
   static let documentsDirectoryVariable = "RC_CANVAS_ANDROIDX_DOCUMENTS"
   private static let millisecondsPerSecond: Double = 1_000
+  private static let probePath = "scripts/canvas-androidx-goldens/CanvasGoldenProbe.java"
   private static let strokeWidthIndex = 4
 
   /// The goldens of every writer kind, by cell name.
@@ -87,8 +88,10 @@ import Testing
       let timeSeconds = Double(paint.timeMs) / millisecondsPerSecond
       for event in Matrix.events(of: cell, beforeFrame: paint.frame) {
         switch event {
-        case .write(let written): _ = session.setFloat(written, for: Matrix.hostVariableName)
-        case .click: _ = try session.click(componentID: Matrix.clickBoxID, timeSeconds: timeSeconds)
+        case .write(let written):
+          try #require(session.setFloat(written, for: Matrix.hostVariableName))
+        case .click:
+          try #require(try session.click(componentID: Matrix.clickBoxID, timeSeconds: timeSeconds))
         }
       }
       let drawn = try rects(frameCommands(session, paint, timeSeconds: timeSeconds))
@@ -130,7 +133,7 @@ import Testing
       #expect(difference == nil, "\(difference ?? "")")
       return
     }
-    withKnownIssue(group.reason, isIntermittent: group == .goldenVariesWithAndroidXNanoTime) {
+    withKnownIssue(group.reason, isIntermittent: group == .goldenVariesBetweenAndroidXRuns) {
       #expect(difference == nil, "\(difference ?? "")")
     }
   }
@@ -146,7 +149,7 @@ import Testing
     let differences: Differences
     do {
       differences = try Self.differences(cell, golden)
-    } catch {
+    } catch where cell.shape == .functionBody {
       differences = Differences(atRest: "refused: \(error)", midMotion: "refused: \(error)")
     }
 
@@ -159,19 +162,33 @@ import Testing
   @Test func everyKnownIssueRowCodesEachReaderOfAMatrixRow() {
     typealias KnownIssues = CanvasAndroidXKnownIssues
     let cellNames = Set(Matrix.cells.map(\.name))
-    let validCodes = [KnownIssues.matchCode, KnownIssues.absentCode]
+    let absentPair = String(repeating: KnownIssues.absentCode, count: 2)
 
     for (row, codes) in KnownIssues.outcomes {
       let pairs = codes.split(separator: " ")
       #expect(pairs.count == Matrix.Reader.allCases.count, "\(row)")
+      #expect(pairs.contains { $0.contains { KnownIssues.Group(rawValue: $0) != nil } }, "\(row)")
       for (reader, pair) in zip(Matrix.Reader.allCases, pairs) {
         let isCell = cellNames.contains("\(row)-\(reader.rawValue)")
-        #expect(pair.count == 2 && pair.contains(KnownIssues.absentCode) != isCell, "\(row) \(reader)")
-        #expect(
-          pair.allSatisfy { validCodes.contains($0) || KnownIssues.Group(rawValue: $0) != nil },
-          "\(row) \(reader)")
+        let isCode = { (code: Character) in
+          code == KnownIssues.matchCode || KnownIssues.Group(rawValue: code) != nil
+        }
+        let isValid = isCell ? pair.count == 2 && pair.allSatisfy(isCode) : pair == absentPair
+        #expect(isValid, "\(row) \(reader): \(pair)")
       }
     }
+  }
+
+  /// The probe plays the documents with its own copies of the matrix's box id, host name and
+  /// click point; a drift would show up as a player difference.
+  @Test func theProbeUsesTheMatrixBoxHostNameAndClickBox() throws {
+    let probe = try RepositorySource.text(Self.probePath)
+    let clickPoint = try #require(
+      try RepositorySource.integer(in: probe, matching: #"CLICK_X = (\d+)f, CLICK_Y = \1f"#))
+
+    #expect(try RepositorySource.integer(in: probe, matching: #"BOX_ID = (\d+);"#) == Matrix.boxID)
+    #expect(probe.contains(#"HOST_NAME = "\#(Matrix.hostVariableName)";"#))
+    #expect((0..<Int(Matrix.clickBoxSide)).contains(clickPoint))
   }
 
   @Test func everyGoldenIsACellOfTheMatrix() throws {
