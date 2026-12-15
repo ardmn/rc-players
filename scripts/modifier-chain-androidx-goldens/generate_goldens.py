@@ -12,9 +12,10 @@ Steps, each judged by exit code:
    ModifierChainViewCapture plays each document in RemoteComposePlayer at density 1 on the given
    device, draws it into a software Canvas and writes a PNG.
 4. Only when every document played and its PNG is whole and as high as its kept rows are the
-   PNGs swapped into the fixtures, by one directory rename that leaves the previous set whole on
-   a failure; a player that disabled itself (AndroidX paints an error frame then) reports an
-   error. The manifest records each document's SHA-256 and kept rows, which the Swift tests
+   PNGs swapped into the fixtures, by renaming a complete new set into place, which leaves the
+   previous set whole when a step raises (a killed process can leave it beside the fixtures in
+   `.<goldens>-swap-*`); a player that disabled itself (AndroidX paints an error frame then)
+   reports an error. The manifest records each document's SHA-256 and kept rows, which the Swift tests
    compare with today's documents, the hash of its PNG, so a PNG of another cell is refused, and,
    for provenance only, the revision and the device's build fingerprint (the frames depend on its
    Skia).
@@ -158,15 +159,20 @@ def png_problem(png, height):
         if data_end + PNG_CRC.size > len(png):
             return f"PNG cut short in its {kind!r} chunk"
         (crc,) = PNG_CRC.unpack_from(png, data_end)
-        if zlib.crc32(png[data_start - len(kind):data_end]) != crc:
+        data = png[data_start:data_end]
+        if zlib.crc32(kind + data) != crc:
             return f"PNG {kind!r} chunk fails its CRC"
-        chunks.append((kind, png[data_start:data_end]))
+        chunks.append((kind, data))
         position = data_end + PNG_CRC.size
         if kind == b"IEND":
             break
     if not chunks or chunks[0][0] != b"IHDR" or chunks[-1][0] != b"IEND":
         return "PNG without its IHDR and IEND chunks"
+    if len(chunks[0][1]) != PNG_HEADER.size:
+        return f"PNG IHDR of {len(chunks[0][1])} bytes, {PNG_HEADER.size} expected"
     width, png_height, bit_depth, colour_type, _, _, interlace = PNG_HEADER.unpack(chunks[0][1])
+    if width == 0:
+        return "PNG 0 pixels wide"
     if png_height != height:
         return f"PNG {png_height} pixels high, the cell keeps {height} rows"
     if colour_type not in PNG_CHANNELS or interlace:
@@ -225,7 +231,7 @@ def swap_into_fixtures(staging):
             print(f"the previous goldens could not be put back; they are in {previous}",
                   file=sys.stderr)
         else:
-            shutil.rmtree(swap, ignore_errors=True)
+            shutil.rmtree(swap)
 
 
 def main():

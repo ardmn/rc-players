@@ -3,7 +3,6 @@
 Run: python3 -m unittest discover -s scripts/modifier-chain-androidx-goldens
 """
 
-import contextlib
 import errno
 import hashlib
 import json
@@ -164,6 +163,15 @@ class StagingTest(unittest.TestCase):
         corrupted[HEADER_CRC_LAST_BYTE] ^= 1
         self.assert_refused_with_fixtures_unchanged(bytes(corrupted))
 
+    def test_a_png_whose_header_is_too_short_is_refused(self):
+        short_header = png_chunk(b"IHDR", struct.pack(">II", PNG_WIDTH, ROWS[1]))
+        header_end = len(PNG_SIGNATURE) + len(rgba_header_chunk(PNG_WIDTH, ROWS[1]))
+        self.assert_refused_with_fixtures_unchanged(
+            PNG_SIGNATURE + short_header + PLAYED_PNG[header_end:])
+
+    def test_a_png_zero_pixels_wide_is_refused(self):
+        self.assert_refused_with_fixtures_unchanged(rgba_png(0, ROWS[1]))
+
     def test_a_png_cut_inside_its_last_chunk_is_refused(self):
         self.assert_refused_with_fixtures_unchanged(PLAYED_PNG[:-1])
 
@@ -202,10 +210,7 @@ class StagingTest(unittest.TestCase):
         before = self.fixture_files()
         self.stage_a_new_set()
 
-        with contextlib.ExitStack() as patches:
-            for copy in ("copy2", "copyfile", "move"):
-                patches.enter_context(mock.patch.object(generator.shutil, copy,
-                                                        side_effect=DISK_FULL))
+        with mock.patch.object(generator.shutil, "copy2", side_effect=DISK_FULL):
             with self.assertRaises(OSError):
                 generator.swap_into_fixtures(self.staging)
 
