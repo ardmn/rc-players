@@ -311,6 +311,8 @@ package final class RemoteWriter {
       // TextLookup also listens to the entries (TextLookup.java:84-95), both at eea249910d72.
       let indexWord = try floatWord(RemoteFloat(RemoteInt(node: index)))
       declare(.textLookup(TextLookup(textId: id, dataSetId: listID, index: indexWord)))
+    case .withoutText(let typeName):
+      throw RemoteEncodingError.interpolationWithoutText(typeName)
     }
     stringIDs[value.node] = id
     return id

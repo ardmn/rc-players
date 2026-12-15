@@ -159,6 +159,12 @@ name.
   computed text setter that depends on a value written earlier in the same tap, including in
   another tap modifier of the same view: AndroidX runs them all, innermost first. Update the value
   in a separate tap, or pass the expression directly to `RemoteText` to display it.
+- **Interpolation takes only values it can write.** A Swift integer, floating-point number,
+  `Bool` or string is constant text, as Swift prints it; no other Swift type is taken, so a remote
+  value never becomes Swift's description of it. A colour, visibility or state variable, a
+  `RemoteColor` and a `RemoteBinding` have no text form: encoding throws
+  `interpolationWithoutText`. A compile error is not possible there, because the text setter and
+  `RemoteText` keep a `String` overload that would take the interpolation instead.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `RemoteBinding`s only, so an
   expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only
