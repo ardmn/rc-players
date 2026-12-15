@@ -919,10 +919,14 @@
       appliedMeasurements = measured
       appliedMeasurementsAreShown = true
       document = refined
-      let outcome = componentView.update(
+      // Republishing rebuilds the click-area elements, so only a changed list is published here.
+      if componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
-      publishAccessibilityElements()
-      if outcome == .updatedElements { onAccessibilityElementsChange() }
+        == .updatedElements
+      {
+        publishAccessibilityElements()
+        onAccessibilityElementsChange()
+      }
       setNeedsLayout()
     }
   }
@@ -1214,9 +1218,11 @@
     @discardableResult
     private func reconcileHelpers(with local: LocalContent, rebuildsCustomView: Bool) -> Bool {
       var elementsChanged = false
+      var rebuiltHelper = false
       if (canvasView != nil) == !local.drawing.isEmpty {
         canvasView?.update(commands: local.drawing, images: images, fontNames: fontNames)
       } else {
+        rebuiltHelper = true
         canvasView?.removeFromSuperview()
         canvasView =
           local.drawing.isEmpty
@@ -1234,6 +1240,7 @@
         }
       } else {
         elementsChanged = textLabels.contains(where: \.isAccessibilityElement)
+        rebuiltHelper = true
         for label in textLabels { label.removeFromSuperview() }
         textLabels = local.text.map {
           NativeTextLabel(
@@ -1252,6 +1259,7 @@
         }
       } else {
         let hadElements = imageViews.contains(where: \.isAccessibilityElement)
+        rebuiltHelper = true
         for imageView in imageViews { imageView.removeFromSuperview() }
         imageViews = local.images.map {
           NativeImageView(
@@ -1264,6 +1272,7 @@
         if let custom = node.custom { customView?.update(custom) }
       } else {
         elementsChanged = elementsChanged || customView != nil
+        rebuiltHelper = true
         customView?.removeFromSuperview()
         customView = node.custom.flatMap {
           NativeCustomComponentView(
@@ -1272,9 +1281,11 @@
         }
         elementsChanged = elementsChanged || customView != nil
       }
-      for (index, helper) in helpers.enumerated()
-      where index >= subviews.count || subviews[index] !== helper {
-        insertSubview(helper, at: index)
+      if rebuiltHelper {
+        for (index, helper) in helpers.enumerated()
+        where index >= subviews.count || subviews[index] !== helper {
+          insertSubview(helper, at: index)
+        }
       }
       return elementsChanged
     }
