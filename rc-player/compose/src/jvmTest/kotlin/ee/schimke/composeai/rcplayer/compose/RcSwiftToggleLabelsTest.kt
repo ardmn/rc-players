@@ -31,6 +31,11 @@ class RcSwiftToggleLabelsTest {
       it.readBytes()
     }
   private val viewport = Size(width = 200f, height = 100f)
+  /** The fixture is encoded at display scale 1, so one dp is one pixel. */
+  private val oneDpPerPixel = Density(density = 1f)
+  /** The titles the fixture's Swift source gives the titled toggle and the label's button. */
+  private val plainTitle = "Plain"
+  private val innerTitle = "Inner"
   /** The host action id of the "Inner" button in the fixture's custom label. */
   private val innerActionId = 87
   private val switchRole =
@@ -44,29 +49,46 @@ class RcSwiftToggleLabelsTest {
 
   @Test
   fun titledToggleIsOneSwitchThatFlipsOnClick() =
-    runSkikoComposeUiTest(size = viewport, density = Density(1f)) {
+    runSkikoComposeUiTest(size = viewport, density = oneDpPerPixel) {
       playFixture(hostActions = mutableListOf())
-      val plain = onNode(switchRole and hasText("Plain") and hasClickAction())
+      val plain = onNode(switchRole and hasText(plainTitle) and hasClickAction())
 
       plain.assert(off).performSemanticsAction(SemanticsActions.OnClick)
       plain.assert(on)
     }
 
   @Test
-  fun buttonInACustomLabelKeepsItsOwnActionAndLeavesTheToggle() =
-    runSkikoComposeUiTest(size = viewport, density = Density(1f)) {
-      val hostActions = mutableListOf<RcPlayerEvent.HostAction>()
-      playFixture(hostActions = hostActions)
-      val custom = onNode(switchRole and !hasText("Plain") and hasClickAction())
-      val inner = onNode(buttonRole and hasText("Inner") and hasClickAction())
-      val innerAction = RcPlayerEvent.HostAction(actionId = innerActionId)
+  fun customLabelToggleFlipsOnClick() =
+    runSkikoComposeUiTest(size = viewport, density = oneDpPerPixel) {
+      playFixture(hostActions = mutableListOf())
+      val custom = onNode(switchRole and !hasText(plainTitle) and hasClickAction())
 
-      onAllNodes(hasClickAction()).assertCountEquals(3)
-      inner.performClick()
-      inner.performSemanticsAction(SemanticsActions.OnClick)
-      runOnIdle { assertEquals(expected = listOf(innerAction, innerAction), actual = hostActions) }
       custom.assert(off).performSemanticsAction(SemanticsActions.OnClick)
       custom.assert(on)
+    }
+
+  @Test
+  fun buttonInACustomLabelIsItsOwnButtonElement() =
+    runSkikoComposeUiTest(size = viewport, density = oneDpPerPixel) {
+      playFixture(hostActions = mutableListOf())
+
+      onAllNodes(hasClickAction()).assertCountEquals(3)
+      onNode(buttonRole and hasText(innerTitle) and hasClickAction()).assertExists()
+    }
+
+  @Test
+  fun buttonInACustomLabelRunsItsOwnActionAndLeavesTheToggle() =
+    runSkikoComposeUiTest(size = viewport, density = oneDpPerPixel) {
+      val hostActions = mutableListOf<RcPlayerEvent.HostAction>()
+      playFixture(hostActions = hostActions)
+      val inner = onNode(buttonRole and hasText(innerTitle) and hasClickAction())
+      val innerAction = RcPlayerEvent.HostAction(actionId = innerActionId)
+
+      inner.performClick()
+      inner.performSemanticsAction(SemanticsActions.OnClick)
+
+      runOnIdle { assertEquals(expected = listOf(innerAction, innerAction), actual = hostActions) }
+      onNode(switchRole and !hasText(plainTitle) and hasClickAction()).assert(off)
     }
 
   private fun ComposeUiTest.playFixture(hostActions: MutableList<RcPlayerEvent.HostAction>) {
