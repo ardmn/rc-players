@@ -3271,21 +3271,23 @@ internal fun androidXTextAlign(alignmentAndFlags: Int): TextAlign =
     // AndroidPaintContext maps this alignment field to ALIGN_NORMAL. CoreText's property 17 is
     // the independent switch that enables inter-word/inter-character justification.
     RcTextLayout.ALIGN_JUSTIFY -> TextAlign.Start
-    RcTextLayout.ALIGN_START -> TextAlign.Start
     RcTextLayout.ALIGN_END -> TextAlign.End
-    else -> error("Unknown AndroidX text alignment $alignment (word $alignmentAndFlags)")
+    // ALIGN_START, and any value AndroidX does not name (the Lean oracle golds write 0): CoreText's
+    // alignment switch falls through to its default, which places the run at the start.
+    else -> TextAlign.Start
   }
 
 private fun RcTextLayout.composeTextOverflow(): TextOverflow = androidXTextOverflow(overflow)
 
 internal fun androidXTextOverflow(value: Int): TextOverflow =
   when (value) {
-    RcTextLayout.OVERFLOW_CLIP -> TextOverflow.Clip
     RcTextLayout.OVERFLOW_VISIBLE -> TextOverflow.Visible
     RcTextLayout.OVERFLOW_ELLIPSIS -> TextOverflow.Ellipsis
     RcTextLayout.OVERFLOW_START_ELLIPSIS -> TextOverflow.StartEllipsis
     RcTextLayout.OVERFLOW_MIDDLE_ELLIPSIS -> TextOverflow.MiddleEllipsis
-    else -> error("Unsupported AndroidX text overflow $value")
+    // OVERFLOW_CLIP, and any value AndroidX does not name (the Lean oracle golds write 0):
+    // CoreText clips whatever is not VISIBLE or an ellipsis.
+    else -> TextOverflow.Clip
   }
 
 internal fun androidXMaxLines(overflow: Int, maxLines: Int): Int =

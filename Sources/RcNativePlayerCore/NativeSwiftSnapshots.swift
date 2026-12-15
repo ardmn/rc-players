@@ -538,6 +538,7 @@ public struct NativeSwiftNodeSnapshot: Sendable {
 
 /// AndroidX class names in `componentKind`: set by the decoder, read by the box rule and census.
 public enum NativeSwiftComponentKind {
+  public static let root = "RootLayoutComponent"
   public static let box = "BoxLayout"
   public static let textInput = "TextInputLayout"
 }
