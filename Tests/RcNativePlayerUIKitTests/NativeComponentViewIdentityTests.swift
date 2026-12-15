@@ -90,6 +90,13 @@
     /// The document points a document view reported clicks at, in order.
     @MainActor final class ClickLog {
       var points: [CGPoint] = []
+      /// The click-area ids a document view notified without a point, with their metadata.
+      var areaActions: [AreaAction] = []
+    }
+
+    struct AreaAction: Equatable {
+      let areaID: Int
+      let metadata: String
     }
 
     /// A document view on its own engine, with the registry its updates must reuse.
@@ -137,6 +144,9 @@
         },
         onClickArea: { [clicks] x, y in
           clicks.points.append(CGPoint(x: CGFloat(x), y: CGFloat(y)))
+        },
+        onClickAreaAction: { [clicks] areaID, metadata in
+          clicks.areaActions.append(AreaAction(areaID: areaID, metadata: metadata))
         },
         onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
         onAccessibilityElementsChange: { [announcements] in announcements.count += 1 })
@@ -520,6 +530,9 @@
         customComponents: customComponents, onGesture: { _, _, _ in },
         onClickArea: { [clicks] x, y in
           clicks.points.append(CGPoint(x: CGFloat(x), y: CGFloat(y)))
+        },
+        onClickAreaAction: { [clicks] areaID, metadata in
+          clicks.areaActions.append(AreaAction(areaID: areaID, metadata: metadata))
         },
         onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
         onAccessibilityElementsChange: { [announcements] in announcements.count += 1 })

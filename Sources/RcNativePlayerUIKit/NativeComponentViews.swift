@@ -614,6 +614,9 @@
     private var document: NativeDocument
     private var resources: NativeResourceStore
     private let onClickArea: (Float, Float) -> Void
+    /// Reports a click on an area id with its metadata, when the shown document has no area to
+    /// click at a point.
+    private let onClickAreaAction: (Int, String) -> Void
     /// Called when a layout lists other elements than the last one did, the first layout included.
     private let onAccessibilityElementsChange: () -> Void
     /// Every click area's element by area id, in wire order, collapsed areas included: the k-th
@@ -657,6 +660,7 @@
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onClickArea: @escaping (Float, Float) -> Void,
+      onClickAreaAction: @escaping (Int, String) -> Void,
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void,
       onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool,
       onAccessibilityElementsChange: @escaping () -> Void
@@ -668,6 +672,7 @@
       self.contentSizing = contentSizing
       self.fontCompatibility = fontCompatibility
       self.onClickArea = onClickArea
+      self.onClickAreaAction = onClickAreaAction
       scrollLayoutHandOver = NativeScrollLayoutHandOver(deliver: onScrollLayout)
       customComponentsRevision = customComponents.revision
       let offscreenTargets = NativeOffscreenTargets()
@@ -743,7 +748,7 @@
       let areas = document.clickAreas
       let paired = Self.pairedElements(for: areas, previous: clickAreaElements) { area in
         let element = NativeClickAreaElement(owner: componentView, area: area) {
-          [weak self] element in self?.activate(element) ?? false
+          [weak self] element in self?.activate(element)
         }
         element.accessibilityContainer = self
         return element
@@ -777,18 +782,20 @@
       }
     }
 
-    /// Clicks `element`'s area where the shown document has it now, found by id as AndroidX's
-    /// `ClickAreaView` does (CoreDocument.performClick), since an update changes the document before
-    /// layout republishes the elements. An area the document no longer shows has no centre: refused.
-    private func activate(_ element: NativeClickAreaElement) -> Bool {
+    /// Clicks `element`'s area at its centre in the shown document, which updates before layout
+    /// republishes the elements. With no such area at a size it reports the id, as AndroidX's
+    /// `ClickAreaView` does (CoreDocument.performClick, CoreDocument.java:1843-1866).
+    private func activate(_ element: NativeClickAreaElement) {
       let areaID = element.area.id
-      guard
-        let occurrence = clickAreaElements[areaID]?.firstIndex(where: { $0 === element }),
-        let area = document.clickAreas.lazy.filter({ $0.id == areaID }).dropFirst(occurrence).first,
-        area.right > area.left, area.bottom > area.top
-      else { return false }
+      let occurrence = clickAreaElements[areaID]?.firstIndex { $0 === element }
+      let shownArea = occurrence.flatMap { occurrence in
+        document.clickAreas.lazy.filter { $0.id == areaID }.dropFirst(occurrence).first
+      }
+      guard let area = shownArea, area.right > area.left, area.bottom > area.top else {
+        onClickAreaAction(areaID, (shownArea ?? element.area).metadata ?? "")
+        return
+      }
       onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
-      return true
     }
 
     /// Whether `previous`, the list published before (nil if none was), holds `elements` in order.
@@ -802,11 +809,11 @@
       var area: NativeSwiftClickAreaSnapshot {
         didSet { accessibilityLabel = Self.label(of: area) }
       }
-      private let activate: (NativeClickAreaElement) -> Bool
+      private let activate: (NativeClickAreaElement) -> Void
 
       init(
         owner: UIView, area: NativeSwiftClickAreaSnapshot,
-        activate: @escaping (NativeClickAreaElement) -> Bool
+        activate: @escaping (NativeClickAreaElement) -> Void
       ) {
         self.owner = owner
         self.area = area
@@ -833,6 +840,7 @@
 
       override func accessibilityActivate() -> Bool {
         activate(self)
+        return true
       }
     }
 

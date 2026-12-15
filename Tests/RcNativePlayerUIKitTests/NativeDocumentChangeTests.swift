@@ -139,13 +139,14 @@
     /// A player in a key window showing `data`, opened and settled.
     static func player(
       showing data: Data, customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
-      executionLimits: RemoteComposeNativeExecutionLimits = .init()
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+      onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in }
     ) async throws -> (player: RemoteComposeNativePlayerView, window: UIWindow) {
       let frame = CGRect(x: 0, y: 0, width: Identity.documentSide, height: Identity.documentSide)
       let window = UIWindow(frame: frame)
       let player = RemoteComposeNativePlayerView(
         data: data, executionLimits: executionLimits, customComponents: customComponents,
-        resourceResolver: nil, onError: { _ in })
+        resourceResolver: nil, onEvent: onEvent, onError: { _ in })
       player.frame = frame
       window.addSubview(player)
       window.makeKeyAndVisible()

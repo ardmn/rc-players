@@ -44,6 +44,8 @@
     static let clickAreaSide: Float = 20
     /// `ClickArea`'s metadata text id when there is none.
     static let noMetadataID = 0
+    /// The metadata a click reports for an area with ``noMetadataID``.
+    static let noMetadata = ""
     static let doorArea = (id: doorAreaID, labelID: doorLabelID, label: doorLabel)
     static let windowArea = (id: windowAreaID, labelID: windowLabelID, label: windowLabel)
     /// How many frames a test moves its click areas for.
@@ -596,17 +598,55 @@
       #expect(shown.clicks.points == [thirdSlotCentre])
     }
 
-    @Test func aRemovedClickAreaActivatedBeforeTheNextLayoutClicksNothing() async throws {
+    // AndroidX's ClickAreaView calls CoreDocument.performClick(id, metadata), which notifies the
+    // host of the id even when no area has it (CoreDocument.java:1843-1866 at 4cd983e99fe1).
+    @Test(arguments: [AreaChange.removed, .collapsed])
+    func aClickAreaWithNoSizeBeforeTheNextLayoutNotifiesItsIdWhenActivated(
+      change: AreaChange
+    ) async throws {
       let shown = try await Self.show(Self.clickAreas([Self.doorArea, Self.windowArea]))
       let window = try #require(Self.published(shown.view).last)
       try #require(window.accessibilityLabel == Self.windowLabel)
 
-      try #require(try await shown.updateBeforeLayout(to: Self.clickAreas([Self.doorArea])))
+      let next =
+        switch change {
+        case .removed: Self.clickAreas([Self.doorArea])
+        case .collapsed: Self.clickAreas([Self.doorArea, Self.windowArea], collapsed: [1])
+        }
+      try #require(try await shown.updateBeforeLayout(to: next))
       let activated = window.accessibilityActivate()
 
-      #expect(!activated)
+      #expect(activated)
       #expect(shown.clicks.points.isEmpty)
+      #expect(
+        shown.clicks.areaActions
+          == [Identity.AreaAction(areaID: Self.windowAreaID, metadata: Self.noMetadata)])
     }
+
+    @Test func aCollapsedClickAreaActivatedInThePlayerReachesTheHostAsItsAction() async throws {
+      var events: [RemoteComposeNativePlayerEvent] = []
+      let shown = try await NativeDocumentChangeTests.player(
+        showing: Identity.canvasWithAnImpulse(clickArea: .leftEdgeAtTheAnimationTime),
+        onEvent: { events.append($0) })
+      let door = try Identity.clickAreaElement(
+        in: NativeDocumentChangeTests.documentView(of: shown.player))
+
+      // The area's left edge is the animation time, past its right edge by then.
+      shown.player.renderFrame(at: Self.pastTheMovingAreasRightEdge)
+      try await NativeDocumentChangeTests.settle(shown.player)
+      #expect(door.accessibilityActivate())
+      try await NativeDocumentChangeTests.settle(shown.player)
+
+      #expect(
+        events == [.actionWithMetadata(id: Identity.clickAreaID, metadata: Self.noMetadata)])
+    }
+
+    /// A time past ``Identity/clickAreaRect``'s right edge, so an area whose left edge is the
+    /// animation time has collapsed.
+    static let pastTheMovingAreasRightEdge = TimeInterval(Identity.clickAreaRect[2] + 10)
+
+    /// How an update leaves a click area with no size to click.
+    enum AreaChange { case removed, collapsed }
 
     @Test func pairingClickAreasSharingAnIDReadsEachPreviousElementOnce() {
       /// Element storage that counts the reads and the moves made in it.
@@ -651,6 +691,7 @@
         document: document, resources: try resourceStore(of: document),
         customComponents: registry, onGesture: { _, _, _ in },
         onClickArea: { x, y in clicks.append(CGPoint(x: CGFloat(x), y: CGFloat(y))) },
+        onClickAreaAction: { _, _ in },
         onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
         onAccessibilityElementsChange: {})
       view.frame = CGRect(x: 0, y: 0, width: Identity.documentSide, height: Identity.documentSide)

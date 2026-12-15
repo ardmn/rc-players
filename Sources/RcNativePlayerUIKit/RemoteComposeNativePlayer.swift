@@ -1686,6 +1686,9 @@
           onClickArea: { [weak self] x, y in
             self?.enqueue(.clickAreas(x: x, y: y), reply: nil)
           },
+          onClickAreaAction: { [weak self] areaID, metadata in
+            self?.enqueue(.clickAreaAction(areaID: areaID, metadata: metadata), reply: nil)
+          },
           onCustomReturn: { [weak self] componentID, propertyID, value in
             guard let self else {
               if case .acknowledgedText(_, let completion) = value { completion(false) }
