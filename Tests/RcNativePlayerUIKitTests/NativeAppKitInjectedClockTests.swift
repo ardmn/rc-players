@@ -46,6 +46,8 @@
     private static let labelTextID = 42
     private static let metadataTextID = 43
     private static let clickAreaID = 44
+    /// Any component, so the document has a layout to resolve.
+    private static let contentBoxID = 10
     private static let labelDigitsBefore = 10
     private static let labelDigitsAfter = 3
     /// TEXT_FROM_FLOAT packs digits-before into the high half of its digits word.
@@ -63,7 +65,7 @@
       wire.u8(Op.clickArea).int(clickAreaID).int(labelTextID)
         .float(0).float(0).float(side).float(side).int(metadataTextID)
       wire.u8(Op.layoutRoot).int(1)
-      wire.box(id: 10, size: side)
+      wire.box(id: contentBoxID, size: side)
       wire.u8(Op.containerEnd)
       return wire.data
     }
