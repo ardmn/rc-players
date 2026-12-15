@@ -142,8 +142,9 @@ import Testing
   @Test func strictSpansAcceptLayoutsOnlyAfterTheImplicitCanvas() throws {
     let canvasSpans = try NativeSwiftDocumentSession.operationSpans(
       in: NativeTestFixtures.data(Self.canvasThenBoxes.fixture))
-    let rootlessRefused = (try? NativeSwiftDocumentSession.operationSpans(
-      in: NativeTestFixtures.data("rootless-2-boxes.rc"))) == nil
+    let rootlessRefused =
+      (try? NativeSwiftDocumentSession.operationSpans(
+        in: NativeTestFixtures.data("rootless-2-boxes.rc"))) == nil
 
     #expect(!canvasSpans.isEmpty)
     #expect(rootlessRefused)
