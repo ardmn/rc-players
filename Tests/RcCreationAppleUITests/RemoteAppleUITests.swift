@@ -10,6 +10,13 @@ import Testing
 /// The Apple component libraries, read back through the native player: what a tap does, what a
 /// widget's document declares, and the colours a theme gives.
 @Suite struct RemoteAppleUITests {
+  /// An iPhone's width in points, as the other documents here use.
+  private static let phoneWidth = 390.0
+  /// Tall enough for one control row.
+  private static let controlRowHeight = 100.0
+  /// iOS `systemGreen` in light mode, the theme's default on-track colour (HIG "Color").
+  private static let systemGreen: UInt32 = 0xFF34_C759
+
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
   }
@@ -74,6 +81,95 @@ import Testing
     #expect(try shown(green, in: session) == [true])
     #expect(try row().accessibility?.stateDescription == "On")
     #expect(session.writtenNamedValues().contains { $0.name == wifi.name })
+  }
+
+  /// Each way to make a toggle starts from its variable, flips it on a tap and follows a host
+  /// write, reading the value as On or Off.
+  @Test(arguments: ToggleForm.allCases, [false, true])
+  func toggleFlipsAndFollowsItsVariable(form: ToggleForm, initiallyOn: Bool) throws {
+    let wifi = RemoteVariable("wifi", default: initiallyOn)
+    let session = try open(
+      RemoteDocument(width: Self.phoneWidth, height: Self.controlRowHeight) { form.make(wifi) })
+    func state() throws -> (isOnTrackShown: [Bool], value: String?) {
+      let row = try #require(try shownNodes(session).first { $0.isClickable })
+      return (try shown(Self.systemGreen, in: session), row.accessibility?.stateDescription)
+    }
+    func expected(_ isOn: Bool) -> (isOnTrackShown: [Bool], value: String?) {
+      ([isOn], isOn ? "On" : "Off")
+    }
+
+    #expect(try state() == expected(initiallyOn))
+    let row = try #require(try shownNodes(session).first { $0.isClickable })
+    _ = try session.click(componentID: row.componentID, timeSeconds: 0)
+    #expect(try state() == expected(!initiallyOn))
+    #expect(session.setInteger(initiallyOn ? 1 : 0, for: wifi.name))
+    #expect(try state() == expected(initiallyOn))
+  }
+
+  /// The row is one switch element that merges its label, as AndroidX's RemoteSwitchButton
+  /// (RemoteSelectionButton.kt:123-128, androidx-main eea249910d72).
+  @Test(arguments: ToggleForm.allCases)
+  func toggleRowIsOneSwitchElementMergingItsLabel(form: ToggleForm) throws {
+    let session = try open(
+      RemoteDocument(width: Self.phoneWidth, height: Self.controlRowHeight) {
+        form.make(RemoteVariable("wifi", default: false))
+      })
+
+    let clickable = try nodes(session).filter(\.isClickable)
+    #expect(clickable.count == 1)
+    #expect(clickable.first?.accessibility?.mode == Int(CoreSemantics.modeMerge))
+    #expect(clickable.first?.accessibility?.role == Int(CoreSemantics.roleSwitch))
+  }
+
+  /// The label is written once, not once per state, so only the track switches.
+  @Test(arguments: ToggleForm.allCases)
+  func toggleWritesItsLabelOnce(form: ToggleForm) throws {
+    let session = try open(
+      RemoteDocument(width: Self.phoneWidth, height: Self.controlRowHeight) {
+        form.make(RemoteVariable("wifi", default: false))
+      })
+
+    #expect(try nodes(session).compactMap(\.text?.value) == [ToggleForm.title])
+  }
+
+  /// A function declared to return `RemoteToggle` can return one with any label.
+  @Test func aCustomLabelKeepsTheTypeRemoteToggle() throws {
+    func wifiToggle() -> RemoteToggle {
+      RemoteToggle(isOn: RemoteBinding(RemoteVariable("wifi", default: true))) {
+        RemoteText("Wi-Fi")
+        RemoteText("Home")
+      }
+    }
+
+    let session = try open(
+      RemoteDocument(width: Self.phoneWidth, height: Self.controlRowHeight) { wifiToggle() })
+
+    #expect(try texts(session) == ["Wi-Fi", "Home"])
+  }
+
+  /// The three `RemoteToggle` initializers, each titled ``title``.
+  enum ToggleForm: CaseIterable, CustomTestStringConvertible, Sendable {
+    case titleAndVariable
+    case titleAndBinding
+    case customLabel
+
+    static let title = "Wi-Fi"
+
+    func make(_ isOn: RemoteVariable<Bool>) -> RemoteToggle {
+      switch self {
+      case .titleAndVariable: RemoteToggle(RemoteString(Self.title), isOn: isOn)
+      case .titleAndBinding: RemoteToggle(RemoteString(Self.title), isOn: RemoteBinding(isOn))
+      case .customLabel: RemoteToggle(isOn: RemoteBinding(isOn)) { RemoteText(Self.title) }
+      }
+    }
+
+    var testDescription: String {
+      switch self {
+      case .titleAndVariable: "RemoteToggle(_:isOn: RemoteVariable)"
+      case .titleAndBinding: "RemoteToggle(_:isOn: RemoteBinding)"
+      case .customLabel: "RemoteToggle(isOn:label:)"
+      }
+    }
   }
 
   /// A disabled section's controls take no taps and draw dimmed.
