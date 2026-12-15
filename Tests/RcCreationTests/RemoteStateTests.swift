@@ -8,10 +8,6 @@ import Testing
 /// The building blocks component libraries are made from: conditions, actions that compute
 /// their value, the environment, paths and system values, read back through the native player.
 @Suite struct RemoteStateTests {
-  private func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    node.children.flatMap { child in child.kind == .content ? components(child) : [child] }
-  }
-
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
   }
@@ -41,12 +37,6 @@ import Testing
     #expect(try visibilities() == [NativeSwiftVisibility.visible, NativeSwiftVisibility.gone])
     _ = try session.click(componentID: button.componentID, timeSeconds: 1)
     #expect(try visibilities() == [NativeSwiftVisibility.gone, NativeSwiftVisibility.visible])
-  }
-
-  /// The visibility the player gives the one view inside the document's root stack.
-  private func visibilityOfTheOnlyView(in session: NativeSwiftDocumentSession) throws -> Int? {
-    let stack = try #require(components(try session.snapshot().root).first)
-    return try #require(components(stack).first).visibility
   }
 
   /// Writes `value` as the host would, through its integer host value.
