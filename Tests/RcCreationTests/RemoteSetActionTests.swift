@@ -321,8 +321,6 @@ import Testing
     }
   }
 
-  /// A child view given a host variable's binding writes it through `$isOn` and reads it back,
-  /// as a SwiftUI view does with a `Binding`.
   /// A state the interpolation tests store in a variable.
   enum Phase: RemoteStateValue { case idle, busy }
 
@@ -403,13 +401,15 @@ import Testing
     }
   }
 
-  /// A `Double` variable takes its own overload, not the one that throws for values without
-  /// text: its default, a whole number, shows with no decimals.
-  @Test func aDoubleVariableInAnInterpolationShowsItsDefault() throws {
+  /// A `Double` variable and a float expression take their own overloads, not the one that
+  /// throws for values without text: whole numbers show with no decimals.
+  @Test func aDoubleVariableAndAFloatExpressionInAnInterpolationShowTheirValues() throws {
     let level = RemoteVariable("level", default: 3.0)
-    let session = try open(Self.textSetterDocument(showing: "\(level)", actions: []))
+    let session = try open(
+      Self.textSetterDocument(showing: "\(level) \(RemoteFloat(level) * 2)", actions: []))
 
-    #expect(try setterText(in: session) == "\(Int(level.defaultValue))")
+    #expect(
+      try setterText(in: session) == "\(Int(level.defaultValue)) \(Int(level.defaultValue * 2))")
   }
 
   /// A `String` variable takes its own overload and shows its default.
@@ -420,6 +420,8 @@ import Testing
     #expect(try setterText(in: session) == "Status \(Tapped.status.defaultValue)")
   }
 
+  /// A child view given a host variable's binding writes it through `$isOn` and reads it back,
+  /// as a SwiftUI view does with a `Binding`.
   @Test func bindingPropertyWritesAndReadsTheVariableItWasGiven() throws {
     let wifi = RemoteVariable("wifi", default: false)
     let session = try open(
@@ -487,5 +489,4 @@ import Testing
   private func setterText(in session: NativeSwiftDocumentSession) throws -> String? {
     try setterRows(session).first?.text?.value
   }
-
 }

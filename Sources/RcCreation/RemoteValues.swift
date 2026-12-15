@@ -386,11 +386,9 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendSwiftText(String(text))
     }
 
-    /// Any other value, such as a colour, visibility or state variable, a ``RemoteColor``, a
-    /// ``RemoteBinding`` or a Swift enum: encoding throws
-    /// ``RemoteEncodingError/interpolationWithoutText(_:)`` naming its type. Taking it here keeps
-    /// the whole literal a ``RemoteString``; a `String` overload would print every value's
-    /// description, remote ones included. Use `String(describing:)` for a Swift value's text.
+    /// Any other value, a colour variable or a Swift enum say, has no text form: encoding throws
+    /// ``RemoteEncodingError/interpolationWithoutText(_:)``. Taken here so the literal never
+    /// falls back to a `String` overload, which would print remote values' descriptions.
     public mutating func appendInterpolation<Value>(_ value: Value) {
       parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value.self))))
     }
