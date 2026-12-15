@@ -402,7 +402,7 @@ private class GpuiSession(
     val job = buildJsonObject {
       put("document", gold.documentBase64)
       put("output", workingDirectory.absolutePath)
-      put("fontPath", File(specDir, "fonts/Ahem.ttf").absolutePath)
+      put("fontPath", corpusFont(specDir).absolutePath)
       put("textMetrics", gold.textMetrics)
       put("density", density)
       put("animationsEnabled", animationsEnabled)

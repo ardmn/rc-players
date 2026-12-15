@@ -204,15 +204,19 @@ fn main() -> ExitCode {
             });
             let (w, h) = state.read(cx).logical_size();
             let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
-            cx.open_window(
+            let opened = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     titlebar: None,
                     ..Default::default()
                 },
                 move |_, cx| cx.new(|cx| RcPlayerView::new(state, cx)),
-            )
-            .expect("open bare GPUI window");
+            );
+            // gpui-pre 0.3.16 opens windows asynchronously: await the result to keep the panic.
+            cx.spawn(async move |_| {
+                opened.await.expect("open bare GPUI window");
+            })
+            .detach();
         } else {
             let first_state = RcDocumentState::new(loaded[0].doc.clone());
             let (doc_w, doc_h) = first_state.logical_size();
@@ -220,7 +224,7 @@ fn main() -> ExitCode {
             let win_h = (doc_h + 140.0).max(540.0);
             let bounds = Bounds::centered(None, size(px(win_w), px(win_h)), cx);
             let docs = loaded;
-            cx.open_window(
+            let opened = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     ..Default::default()
@@ -237,8 +241,12 @@ fn main() -> ExitCode {
                     window.focus(&focus_handle, cx);
                     view
                 },
-            )
-            .expect("open GPUI workbench window");
+            );
+            // gpui-pre 0.3.16 opens windows asynchronously: await the result to keep the panic.
+            cx.spawn(async move |_| {
+                opened.await.expect("open GPUI workbench window");
+            })
+            .detach();
         }
 
         cx.activate(true);
