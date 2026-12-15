@@ -27,7 +27,7 @@ import Testing
   func storedFieldsMatchTheCompiler(_ layout: StoredFieldsCase) {
     let read = RemoteTypeLayout.storedFields(of: layout.structType)
 
-    #expect(read.map(\.offset) == layout.offsets)
+    #expect(read.map { Optional($0.offset) } == layout.offsets)
     #expect(read.map { $0.type.map(ObjectIdentifier.init) } == layout.fieldTypes)
   }
 
@@ -42,7 +42,8 @@ import Testing
 struct StoredFieldsCase: Sendable, CustomTestStringConvertible {
   let testDescription: String
   let structType: Any.Type
-  let offsets: [Int]
+  /// `nil` where the compiler gives no offset, which no read offset equals.
+  let offsets: [Int?]
   let fieldTypes: [ObjectIdentifier?]
 
   init<Value>(
@@ -50,7 +51,7 @@ struct StoredFieldsCase: Sendable, CustomTestStringConvertible {
     storedProperties: [PartialKeyPath<Value>]
   ) {
     (self.testDescription, self.structType) = (testDescription, structType)
-    offsets = storedProperties.map { MemoryLayout<Value>.offset(of: $0) ?? -1 }
+    offsets = storedProperties.map { MemoryLayout<Value>.offset(of: $0) }
     fieldTypes = storedProperties.map { ObjectIdentifier(type(of: $0).valueType) }
   }
 }
