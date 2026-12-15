@@ -104,25 +104,36 @@
       }
     }
 
-    /// Layouts after which every repeating geometry here has stopped refining: Brent's detection
-    /// stops period 3 after 5 passes (NativeSwiftGeometryRefinementTests), one pass per layout.
-    private static let layoutsToStop = 12
+    /// Layouts each test here drives: more than any of its documents needs to settle, at one pass
+    /// per layout.
+    private static let layoutCount = 12
 
-    /// The layouts stop refining once the measurements repeat, and the width stays on one of the
-    /// cycle's widths: a repeat stops refinement, the player's own bound (AndroidX has none).
+    /// Geometry that never settles refines once per layout, without stopping at a repeat, as
+    /// AndroidX repaints once per frame while values change (CoreDocument.java:2276-2281,
+    /// 2445-2462; RemoteComposeView.java:1362-1372 @eea249910d72).
     @Test(arguments: RepeatingGeometry.allCases)
-    func layoutsStopRefiningGeometryThatRepeats(repeating: RepeatingGeometry) throws {
+    func geometryThatRepeatsRefinesOncePerLayout(repeating: RepeatingGeometry) throws {
       let geometry = repeating.geometry
       let host = try LaidOutPlayer(BoundGeometryDocument.data(geometry))
 
-      let widths = try host.boxWidths(afterLayouts: Self.layoutsToStop)
+      let widths = try host.boxWidths(afterLayouts: Self.layoutCount)
 
       for (previous, next) in zip(widths, widths.dropFirst()) {
-        #expect([previous, geometry.nextWidth(measuring: previous)].contains(next))
+        #expect(next == geometry.nextWidth(measuring: previous))
       }
-      let stoppedWidth = try #require(widths.last)
-      #expect(Set(widths).count == geometry.period)
-      #expect(widths.suffix(Self.layoutsToStop / 2).allSatisfy { $0 == stoppedWidth })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// A measurement that repeats while the document's other values still change is no cycle: the
+    /// layouts refine until the values settle, as AndroidX repaints until nothing changes.
+    @Test func aRepeatedMeasurementBeforeTheValuesSettleKeepsRefining() throws {
+      let widthsBeforeSettling = BoundGeometryDocument.widthsRepeatingBeforeTheySettle
+      let host = try LaidOutPlayer(
+        BoundGeometryDocument.data(widthsBeforeSettling: widthsBeforeSettling))
+
+      let widths = try host.boxWidths(afterLayouts: Self.layoutCount)
+
+      #expect(widths.last == widthsBeforeSettling.last.map { CGFloat($0) })
       #expect(host.errors.isEmpty)
     }
 
@@ -137,7 +148,7 @@
         executionLimits: RemoteComposeNativeExecutionLimits().copy(
           maximumCoordinateMagnitude: Self.magnitudeLimit))
       let layoutsPastTheLimit =
-        Int(Self.magnitudeLimit / Double(BoundGeometryDocument.step)) + Self.layoutsToStop
+        Int(Self.magnitudeLimit / Double(BoundGeometryDocument.step)) + Self.layoutCount
 
       let widths = try host.boxWidths(afterLayouts: layoutsPastTheLimit)
 
@@ -146,7 +157,7 @@
         host.errors.first?.contains("the magnitude limit is \(Self.magnitudeLimit)") == true)
       let lastGoodWidth = try #require(widths.last)
       #expect(lastGoodWidth <= CGFloat(Self.magnitudeLimit))
-      #expect(widths.suffix(Self.layoutsToStop).allSatisfy { $0 == lastGoodWidth })
+      #expect(widths.suffix(Self.layoutCount).allSatisfy { $0 == lastGoodWidth })
     }
 
     /// How a host changes the size AppKit lays the player out at.
@@ -178,72 +189,15 @@
         BoundGeometryDocument.data(geometry),
         executionLimits: RemoteComposeNativeExecutionLimits().copy(
           maximumCoordinateMagnitude: Self.playerWidthMagnitudeLimit))
-      _ = try host.boxWidths(afterLayouts: Self.layoutsToStop)
+      _ = try host.boxWidths(afterLayouts: Self.layoutCount)
       SizeChange.frame.apply(width: Self.refusedPlayerWidth, to: host.player)
-      _ = try host.boxWidths(afterLayouts: Self.layoutsToStop)
+      _ = try host.boxWidths(afterLayouts: Self.layoutCount)
 
       change.apply(width: Self.shrunkPlayerWidth, to: host.player)
-      let widths = try host.boxWidths(afterLayouts: Self.layoutsToStop)
+      let widths = try host.boxWidths(afterLayouts: Self.layoutCount)
 
       #expect(host.errors.count == 1)
       #expect(widths.last == geometry.nextWidth(measuring: Self.shrunkPlayerWidth))
-    }
-
-    /// A player width other than the document's.
-    private static let resizedPlayerWidth: CGFloat = 260
-
-    /// Measurements seen before a resize are not repeats after it: geometry that stopped at a
-    /// repeat refines again after the resize, then stops at the next repeat.
-    @Test func aResizeStartsTheRepeatCheckOver() throws {
-      let geometry = BoundGeometryDocument.Geometry.alternation
-      let host = try LaidOutPlayer(BoundGeometryDocument.data(geometry))
-      _ = try host.boxWidths(afterLayouts: Self.layoutsToStop)
-      let stoppedWidth = try host.boxWidth()
-
-      host.player.setFrameSize(
-        NSSize(width: Self.resizedPlayerWidth, height: host.player.frame.height))
-      let widths = try host.boxWidths(afterLayouts: Self.layoutsToStop)
-
-      #expect(widths.contains { $0 != stoppedWidth })
-      let restoppedWidth = try #require(widths.last)
-      #expect(widths.suffix(Self.layoutsToStop / 2).allSatisfy { $0 == restoppedWidth })
-      #expect(host.errors.isEmpty)
-    }
-
-    /// Steps of a replayed capture: clicks below the box, which nothing handles, each re-resolved
-    /// as a new frame.
-    private static let replayedClicks = 4
-    /// The interval between the replayed clicks.
-    private static let clickInterval: TimeInterval = 0.1
-
-    /// A new frame starts the repeat check over: a capture whose clicks each resolve a new frame
-    /// keeps cycling. Premise: `renderFrame` lays a step out fewer than the 5 times Brent's
-    /// detection needs for period 3, so only a restart keeps the captures' widths apart.
-    @Test func eachNewFrameStartsTheRepeatCheckOver() throws {
-      let geometry = BoundGeometryDocument.Geometry.threePassCycle
-      let captureCount = geometry.period
-      let widths = try (0..<captureCount).map { extraClicks in
-        try Self.capturedBoxWidth(geometry, clicks: Self.replayedClicks + extraClicks)
-      }
-
-      #expect(Set(widths).count == geometry.period)
-    }
-
-    /// The box's width in a capture of `geometry` after `clicks` replayed clicks.
-    private static func capturedBoxWidth(
-      _ geometry: BoundGeometryDocument.Geometry, clicks: Int
-    ) throws -> Double {
-      let belowTheBox = BoundGeometryDocument.boxHeight * 2
-      let steps: [[String: Any]] = (1...clicks).map { click in
-        ["kind": "click", "y": belowTheBox, "at": Double(click) * clickInterval]
-      }
-      let frame = try NativeAppKitWindowController.renderFrame(
-        data: BoundGeometryDocument.data(geometry), timeSeconds: Double(clicks + 1) * clickInterval,
-        executionLimits: .init(),
-        steps: JSONDecoder().decode(
-          [NativeMacInputStep].self, from: JSONSerialization.data(withJSONObject: steps)))
-      let box = try #require(frame.tree.first { $0["id"] as? Int == BoundGeometryDocument.boxID })
-      return try #require(box["width"] as? Double)
     }
   }
 

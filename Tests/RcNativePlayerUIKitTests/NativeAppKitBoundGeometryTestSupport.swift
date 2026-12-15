@@ -35,7 +35,9 @@
     private static let rowContentID = 31
     private static let widthID = 40
     private static let measuredWidthID = 41
+    /// The row's scroll position, maximum and notch maximum.
     private static let scrollFloatIDs = [50, 51, 52]
+    private static let scrollNotchMaximumID = scrollFloatIDs[2]
 
     enum Geometry: Equatable {
       /// width = alternationTotal − m.
@@ -58,39 +60,65 @@
         case .twiceThePlayerWidth: CGFloat(measured * 2)
         }
       }
-
-      /// The width after `passes` passes from the document's first frame.
-      func width(afterPasses passes: Int) -> Double {
-        Double((0..<passes).reduce(firstFrameWidth) { width, _ in nextWidth(measuring: width) })
-      }
-
-      /// The box's width before the host measures it: the measured width reads 0 until published,
-      /// and the first frame's settle pass (Kotlin `RcSettledLayout`) publishes the box's own
-      /// resolved width once.
-      private var firstFrameWidth: CGFloat { nextWidth(measuring: nextWidth(measuring: 0)) }
-
-      /// Passes after which the width repeats.
-      var period: Int {
-        switch self {
-        case .alternation: 2
-        case .threePassCycle: threePassPeriod
-        case .growthWithoutLimit, .twiceThePlayerWidth: 1
-        }
-      }
     }
 
     /// The document for `geometry`.
     static func data(_ geometry: Geometry) -> Data {
+      let measuredID = geometry == .twiceThePlayerWidth ? NativeTestWire.rootComponentID : boxID
+      return document(measuring: measuredID, widthWords: expression(geometry))
+    }
+
+    /// Widths the box takes pass after pass before it settles on the last, repeating some on the
+    /// way: no repeat of a measurement is a cycle while the document's values still change.
+    static let widthsRepeatingBeforeTheySettle: [Float] = [10, 20, 20, 40, 40, 20, 20, 60, 60, 60]
+
+    /// A box that binds its measured width but takes `widths` one resolution after another: a
+    /// chain of floats, each read before the resolution rewrites it with the next one's value.
+    static func data(widthsBeforeSettling widths: [Float]) -> Data {
+      let chainIDs = widths.indices.map { firstChainFloatID + $0 }
+      let measured = NativeTestWire.reference(measuredWidthID)
+      // The chain's head plus 0 × (the box's measured width + the row's measured scroll notch
+      // maximum): bound to both measurements, yet neither changes the width.
+      let notchMaximum = NativeTestWire.reference(scrollNotchMaximumID)
+      let widthWords = [
+        NativeTestWire.reference(chainIDs[0]), measured, notchMaximum,
+        math(NativeSwiftFloatOperator.add), literal(0), math(NativeSwiftFloatOperator.mul),
+        math(NativeSwiftFloatOperator.add),
+      ]
+      return document(
+        measuring: boxID, widthWords: widthWords,
+        beforeWidth: { wire in
+          for (floatID, width) in zip(chainIDs, widths) {
+            wire.u8(NativeSwiftWireOpcode.dataFloat).int(floatID).float(width)
+          }
+        },
+        afterWidth: { wire in
+          for (floatID, nextID) in zip(chainIDs, chainIDs.dropFirst()) {
+            wire.u8(NativeSwiftWireOpcode.animatedFloat).int(floatID).int(1)
+              .int(NativeTestWire.reference(nextID))
+          }
+        })
+    }
+
+    private static let firstChainFloatID = 101
+
+    /// The box document whose width is `widthWords` and whose measured float reads the width of
+    /// `measuredID`, with the floats `beforeWidth` and `afterWidth` write around the width's.
+    private static func document(
+      measuring measuredID: Int, widthWords: [Int],
+      beforeWidth: (NativeTestWire) -> Void = { _ in },
+      afterWidth: (NativeTestWire) -> Void = { _ in }
+    ) -> Data {
       typealias Op = NativeSwiftWireOpcode
       let wire = NativeTestWire()
       wire.header(width: documentSize.width, height: documentSize.height)
       for floatID in scrollFloatIDs { wire.u8(Op.dataFloat).int(floatID).float(0) }
-      let measuredID = geometry == .twiceThePlayerWidth ? NativeTestWire.rootComponentID : boxID
       wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(measuredID)
         .int(measuredWidthID)
-      let words = expression(geometry)
-      wire.u8(Op.animatedFloat).int(widthID).int(words.count)
-      for expressionWord in words { wire.int(expressionWord) }
+      beforeWidth(wire)
+      wire.u8(Op.animatedFloat).int(widthID).int(widthWords.count)
+      for expressionWord in widthWords { wire.int(expressionWord) }
+      afterWidth(wire)
       wire.beginRoot()
       wire.u8(Op.layoutRow).int(rowID).int(0)
         .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
