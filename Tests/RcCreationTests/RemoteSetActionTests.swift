@@ -356,6 +356,58 @@ import Testing
     ]
   }
 
+  /// A standard Swift optional, present and `nil`, beside `Tapped.count` in a `default:`
+  /// interpolation, and the text Swift prints for it after a host writes `hostWrittenCount`.
+  struct DefaultCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let text: RemoteString
+    let expectedText: String
+
+    /// `shown`: the Swift value or the default, after the host's count.
+    init(_ testDescription: String, text: RemoteString, shows shown: Any) {
+      (self.testDescription, self.text) = (testDescription, text)
+      expectedText = "\(RemoteSetActionTests.hostWrittenCount) \(shown)"
+    }
+
+    static let missing = "none"
+    static let all = [
+      DefaultCase(
+        "an Int", text: "\(Tapped.count) \(Int?(SwiftValues.int), default: missing)",
+        shows: SwiftValues.int),
+      DefaultCase(
+        "a Double", text: "\(Tapped.count) \(Double?(SwiftValues.double), default: missing)",
+        shows: SwiftValues.double),
+      DefaultCase(
+        "a Bool", text: "\(Tapped.count) \(Bool?(SwiftValues.bool), default: missing)",
+        shows: SwiftValues.bool),
+      DefaultCase(
+        "a String", text: "\(Tapped.count) \(String?(SwiftValues.string), default: missing)",
+        shows: SwiftValues.string),
+      DefaultCase(
+        "a Character",
+        text: "\(Tapped.count) \(Character?(SwiftValues.character), default: missing)",
+        shows: SwiftValues.character),
+      DefaultCase(
+        "a Unicode.Scalar",
+        text: "\(Tapped.count) \(Unicode.Scalar?(SwiftValues.scalar), default: missing)",
+        shows: SwiftValues.scalar),
+      DefaultCase(
+        "no Int", text: "\(Tapped.count) \(Int?.none, default: missing)", shows: missing),
+      DefaultCase(
+        "no Double", text: "\(Tapped.count) \(Double?.none, default: missing)", shows: missing),
+      DefaultCase(
+        "no Bool", text: "\(Tapped.count) \(Bool?.none, default: missing)", shows: missing),
+      DefaultCase(
+        "no String", text: "\(Tapped.count) \(String?.none, default: missing)", shows: missing),
+      DefaultCase(
+        "no Character", text: "\(Tapped.count) \(Character?.none, default: missing)",
+        shows: missing),
+      DefaultCase(
+        "no Unicode.Scalar", text: "\(Tapped.count) \(Unicode.Scalar?.none, default: missing)",
+        shows: missing),
+    ]
+  }
+
   /// A tap's actions, the text the document shows and that text after the tap.
   struct TapCase: Sendable, CustomTestStringConvertible {
     let testDescription: String
@@ -488,21 +540,15 @@ import Testing
 
   /// Swift's `\(value, default:)` beside a remote value keeps the remote value live in a setter,
   /// printing the Swift value or its default as Swift does.
-  @Test func aSetterInterpolationWithADefaultKeepsRemoteValuesLive() throws {
-    let presentCount: Int? = Tapped.writtenCount
-    let missingLabel: String? = nil
+  @Test(arguments: DefaultCase.all)
+  func aSetterInterpolationWithADefaultKeepsRemoteValuesLive(_ optional: DefaultCase) throws {
     let session = try open(
-      Self.textSetterDocument(
-        actions: [
-          .set(
-            Tapped.status,
-            to: "\(Tapped.count) \(presentCount, default: "none") \(missingLabel, default: "none")")
-        ]))
+      Self.textSetterDocument(actions: [.set(Tapped.status, to: optional.text)]))
     #expect(session.setInteger(Self.hostWrittenCount, for: Tapped.count.name))
 
     try tapSetter(in: session)
 
-    #expect(try setterText(in: session) == "\(Self.hostWrittenCount) \(Tapped.writtenCount) none")
+    #expect(try setterText(in: session) == optional.expectedText)
   }
 
   /// The same holds for a text the document shows.
@@ -609,10 +655,30 @@ import Testing
     #expect(try setterText(in: session) == AndroidX.unreachableBranchText)
   }
 
-  /// The integer a host writes to `Tapped.count` before a tap.
-  private static let hostWrittenCount = 8
+  /// `true || x` is `true`, so the same holds for its `false` branch.
+  @Test func aWriteToTheBranchAnAlwaysTrueConditionSkipsIsAllowed() throws {
+    let unreachable = (RemoteBool(Tapped.selected) || RemoteBool(true))
+      .select(
+        ifTrue: RemoteString(Self.alwaysPickedText), ifFalse: RemoteString(Tapped.source))
+    let session = try open(
+      Self.textSetterDocument(
+        actions: [
+          .set(Tapped.source, to: Tapped.writtenSource), .set(Tapped.status, to: unreachable),
+        ]))
 
-  /// Texts AndroidX's CoreDocument showed for the same documents at eea249910d72.
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == Self.alwaysPickedText)
+  }
+
+  /// The branch an always-true condition picks.
+  private static let alwaysPickedText = "On"
+
+  /// The integer a host writes to `Tapped.count` before a tap.
+  static let hostWrittenCount = 8
+
+  /// Texts AndroidX's CoreDocument showed for the bytes this writer encodes, select indices
+  /// clamped, at eea249910d72.
   private enum AndroidX {
     static let largeCountText = "Count 16777216"
     /// `writtenCount` and `writtenLevel`, the level with no decimals.

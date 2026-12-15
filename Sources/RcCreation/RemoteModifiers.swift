@@ -170,15 +170,12 @@ public struct RemoteAction: Hashable, Sendable {
 }
 
 extension RemoteAction {
-  /// Checks the actions of a view's tap modifiers, `actionsByModifier` holding one list per
-  /// modifier: the result of a tap must not depend on the order players run them in.
+  /// Checks the actions of a view's tap modifiers, one list per modifier, so the values a tap
+  /// writes are the same on AndroidX and the native player (see RC_SWIFT_CREATION.md).
   ///
   /// - Throws: ``RemoteEncodingError/tapModifiersShareVariable`` when one modifier writes a value
-  ///   another one reads or writes: AndroidX runs them last first (`ComponentModifiers.java:270`
-  ///   at eea249910d72), the native player in wire order.
-  ///   ``RemoteEncodingError/textSetterReadsEarlierWrite`` when a text setter reads an earlier
-  ///   write of its own modifier: AndroidX copies text as last computed, recomputed next frame
-  ///   (`ValueStringChangeActionOperation.java:91`, `CoreDocument.java:2402-2408`).
+  ///   another reads or writes; ``RemoteEncodingError/textSetterReadsEarlierWrite`` when a text
+  ///   setter reads an earlier write of its own modifier.
   static func validateTap(_ actionsByModifier: [[RemoteAction]]) throws(RemoteEncodingError) {
     let accesses = actionsByModifier.map(TapAccess.init)
     for (index, access) in accesses.enumerated() {
@@ -244,7 +241,8 @@ extension RemoteAction {
     return operand?.leaves ?? []
   }
 
-  /// The operands of a text expression, including both numeric views of a variable.
+  /// An operand of a text, integer or float expression; ``leaves`` reaches a variable through
+  /// either numeric view.
   private enum TapOperand: Hashable {
     case text(RemoteString.Node)
     case integer(RemoteInt.Node)

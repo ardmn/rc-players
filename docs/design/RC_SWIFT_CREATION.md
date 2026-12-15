@@ -160,15 +160,17 @@ name.
   the value in a separate tap, or pass the expression directly to `RemoteText` to display it.
   A number setter is not refused: AndroidX evaluates its expression when the action runs
   (`CoreDocument.java:683-711`). An expression nested in it, such as the integer sum inside
-  `RemoteFloat(RemoteInt(count) + 1)`, still holds its last-frame value; that is a known limitation.
+  `RemoteFloat(RemoteInt(count) + 1)`, still holds its last-frame value; a known limitation,
+  tracked separately.
   The check reads every branch of a `select` whose condition is not a constant. A host action's
   computed value is not checked: AndroidX sends the value stored at the last frame
   (`HostNamedActionOperation.java:98-111`), while the native player recomputes a text; a known
-  limitation.
+  limitation, tracked separately.
 - **Stacked tap modifiers share no variable.** AndroidX runs a view's tap modifiers last first
   (`ComponentModifiers.java:270`), the native player in wire order, so the writer refuses two tap
   modifiers of one view where one writes a value the other reads or writes
   (`tapModifiersShareVariable`). Put such actions in one modifier, in the order to run them.
+  Host actions in two stacked modifiers still reach the host in each player's order.
 - **A remote integer prints as a float's digits.** Interpolating a `RemoteInt` writes
   `TextFromFloat`, as AndroidX's `RemoteInt.toRemoteString` does (`RemoteInt.kt:594`): above
   2^24 the text is the nearest float, `16777217` shows as `16777216`, on both players.
