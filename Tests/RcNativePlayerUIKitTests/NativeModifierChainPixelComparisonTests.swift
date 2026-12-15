@@ -125,10 +125,17 @@ import Testing
     let blendSteps = [
       Page.blendColumn: Page.halfBlue, Page.blendColumn + 1: Page.darkerWhite(by: 2 * step),
     ]
-    let blendStepsOneOver = [
+    let blendStepsShiftedRight = [
       Page.blendColumn: Page.lighter(Page.halfBlue, by: step),
       Page.blendColumn + 1: Page.lighter(Page.halfBlue, by: step),
       Page.blendColumn + 2: Page.darkerWhite(by: step),
+    ]
+    // The duplicated blend with the page pixel past it a step or two steps darker, so only one
+    // direction of the comparison can fail the duplicate.
+    let duplicatedBlendBesideAStep = duplicatedBlend.merging(
+      [Page.blendColumn + 2: Page.darkerWhite(by: step)]) { kept, _ in kept }
+    let blendBesideTwoSteps = [
+      Page.blendColumn: Page.halfBlue, Page.blendColumn + 2: Page.darkerWhite(by: 2 * step),
     ]
     let outsideBlend = Page.row(
       pixels: Dictionary(uniqueKeysWithValues: Page.outsideBlendColumns.map { ($0, Page.halfBlue) })
@@ -199,7 +206,17 @@ import Testing
       ComparatorCell(
         testDescription: "blended edge's steps a pixel over, each within the edge tolerance",
         golden: Page.rows(Page.row(pixels: blendSteps)),
-        frame: Page.rows(Page.row(pixels: blendStepsOneOver)), reported: []),
+        frame: Page.rows(Page.row(pixels: blendStepsShiftedRight)), reported: []),
+      ComparatorCell(
+        testDescription: "blended edge duplicated beside itself, the page past it a step darker",
+        golden: Page.rows(Page.row(pixels: blendBesideTwoSteps)),
+        frame: Page.rows(Page.row(pixels: duplicatedBlendBesideAStep)),
+        reported: Page.everyRow([Page.blendColumn + 1])),
+      ComparatorCell(
+        testDescription: "blended edge's duplicate missing, the page past it a step darker",
+        golden: Page.rows(Page.row(pixels: duplicatedBlendBesideAStep)),
+        frame: Page.rows(Page.row(pixels: blendBesideTwoSteps)),
+        reported: Page.everyRow([Page.blendColumn + 1])),
       ComparatorCell(
         testDescription: "blended edge's duplicate missing",
         golden: Page.rows(Page.row(pixels: duplicatedBlend)),
@@ -303,11 +320,7 @@ import Testing
   /// edge (`legacyDrawing`, BorderModifierOperation.java:322-340 at eea249910d72), so the golden
   /// shows its outer half just outside the box; a frame painting the page there fails there.
   @Test func theComparatorFailsARemovedOnePixelBorder() throws {
-    // Seed 7's first child box, at the page's top-left corner, has a 1 px red rectangular
-    // border first in its chain.
-    let cell = ChainCell.seed(7)
-    let box = try Self.firstChildBoxWithAOnePixelRedBorder(cell.document.root)
-    let golden = try ChainGoldenManifest.golden(cell.name)
+    let (golden, box) = try Self.seed7GoldenAndBorderedBox()
     let page = ModifierChainDocument.Color.white.rgba
     let outsideRight = (0...box.height).map { Position(x: box.width, y: $0) }
     let outsideBottom = (0..<box.width).map { Position(x: $0, y: box.height) }
@@ -325,9 +338,7 @@ import Testing
   /// Seed 7's blended border line copied onto the page beside it, the original kept: one golden
   /// pixel of the line cannot match both, so exactly the copy is reported.
   @Test func theComparatorFailsADuplicatedBorderLine() throws {
-    let cell = ChainCell.seed(7)
-    let box = try Self.firstChildBoxWithAOnePixelRedBorder(cell.document.root)
-    let golden = try ChainGoldenManifest.golden(cell.name)
+    let (golden, box) = try Self.seed7GoldenAndBorderedBox()
     let page = ModifierChainDocument.Color.white.rgba
     let outsideRight = (0...box.height).map { Position(x: box.width, y: $0) }
     let copies = outsideRight.map { Position(x: $0.x + 1, y: $0.y) }
@@ -340,6 +351,16 @@ import Testing
     let mismatches = try ChainPixelComparison.mismatches(expected: golden, actual: duplicated)
 
     #expect(Set(mismatches.map { Position(x: $0.x, y: $0.y) }) == Set(copies))
+  }
+
+  /// Seed 7's golden and the size of its first child box, at the page's top-left corner, whose
+  /// chain starts with a 1 px red rectangular border.
+  private static func seed7GoldenAndBorderedBox() throws
+    -> (golden: RGBAImage, box: (width: Int, height: Int))
+  {
+    let cell = ChainCell.seed(7)
+    let box = try firstChildBoxWithAOnePixelRedBorder(cell.document.root)
+    return (try ChainGoldenManifest.golden(cell.name), box)
   }
 
   /// The width and height of `page`'s first child, a box whose chain starts with a 1 px red
@@ -360,7 +381,7 @@ import Testing
     return (width, height)
   }
 
-  /// Seed 7's document is no longer the shape `theComparatorFailsARemovedOnePixelBorder` needs.
+  /// Seed 7's document is no longer the shape the border tests need.
   private struct ChainShapeNotAsExpected: Error {}
 
   /// AndroidX's player paints a document that fails as an opaque black frame (`drawDisable`,
