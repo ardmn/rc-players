@@ -1686,7 +1686,8 @@
           },
           onScrollLayout: { [weak self] handOff in
             self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
-          })
+          },
+          onAccessibilityElementsChange: Self.announceLayoutChange)
         replaceDocumentView(with: nextView)
       }
       invalidateIntrinsicContentSize()
@@ -1789,7 +1790,11 @@
       documentView = nextView
       setNeedsLayout()
       // A replaced tree drops every element VoiceOver knew; tell it to re-read the screen. An
-      // in-place update keeps the elements, so it does not announce anything.
+      // in-place update announces only when its elements changed.
+      Self.announceLayoutChange()
+    }
+
+    private static func announceLayoutChange() {
       if UIAccessibility.isVoiceOverRunning {
         UIAccessibility.post(notification: .layoutChanged, argument: nil)
       }

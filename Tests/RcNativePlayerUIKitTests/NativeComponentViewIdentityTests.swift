@@ -7,10 +7,8 @@
 
   @testable import RcNativePlayerUIKit
 
-  /// Within one document session the component tree keeps its identity, as AndroidX keeps one
-  /// `Component` per component for the whole document (Component.java): a frame that only changes
-  /// a component's helpers (its drawing, labels, images, semantics) keeps every component view and
-  /// the document view, and replaces only those helpers.
+  /// A frame that changes only a component's helpers keeps every component view, as AndroidX
+  /// keeps one `Component` per component for the whole document (Component.java).
   @MainActor @Suite struct NativeComponentViewIdentityTests {
     /// The canvas whose content draws a rectangle only inside an impulse's time window.
     static let impulseCanvasID = 2
@@ -21,6 +19,9 @@
     /// The float the box's tap writes.
     static let tappedFloatID = 600
     static let documentSide = 200
+    static let boxSide: Float = 50
+    /// The box's content component id: the box's id plus this.
+    static let contentIDOffset = 100
 
     /// The impulse's window, in seconds on the animation clock: it opens at `impulseStart` and
     /// lasts `impulseDuration`.
@@ -34,9 +35,6 @@
     static let afterTheImpulse: TimeInterval = 2
     /// The document size limit for opening an engine directly: far above these documents.
     static let maximumDocumentBytes = 1_048_576
-
-    private static let impulseOpcode = 164
-    private static let impulseProcessOpcode = 165
 
     /// A document whose root holds a canvas, drawing a rectangle only inside the impulse window,
     /// and a tappable box: the frames before, inside and after the window differ only in drawing.
@@ -52,12 +50,10 @@
       }
       wire.u8(Op.layoutContent).int(impulseCanvasLayoutContentID)
       wire.u8(Op.layoutCanvasContent).int(impulseCanvasContentID)
-      wire.u8(impulseOpcode).float(impulseDuration).float(impulseStart)
-      wire.u8(Op.drawRect).float(0).float(0).float(10).float(10)
-      wire.u8(impulseProcessOpcode)
-      wire.u8(Op.drawRect).float(1).float(1).float(20).float(20)
-      // Closes the impulse process body and the impulse.
-      wire.end(2)
+      impulse(into: wire) { wire in
+        wire.u8(Op.drawRect)
+        for edge in impulseRect { wire.float(edge) }
+      }
       // Closes the canvas content, the layout content and the canvas.
       wire.end(3)
       tappableBox(into: wire)
@@ -66,17 +62,17 @@
       return wire.data
     }
 
-    /// A 50×50 box (``tappableBoxID``) whose tap writes 1 into ``tappedFloatID``.
+    /// A ``boxSide`` box (``tappableBoxID``) whose tap writes 1 into ``tappedFloatID``.
     private static func tappableBox(into wire: NativeTestWire) {
       typealias Op = NativeSwiftWireOpcode
       wire.u8(Op.layoutBox).int(tappableBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)
       for opcode in [Op.modifierWidth, Op.modifierHeight] {
-        wire.u8(opcode).int(NativeSwiftDimensionType.exact).float(50)
+        wire.u8(opcode).int(NativeSwiftDimensionType.exact).float(boxSide)
       }
       wire.u8(Op.modifierClick)
       wire.u8(Op.valueFloatChangeAction).int(tappedFloatID).float(1)
       wire.end()
-      wire.u8(Op.layoutContent).int(tappableBoxID + 100)
+      wire.u8(Op.layoutContent).int(tappableBoxID + contentIDOffset)
       // Closes the content and the box.
       wire.end(2)
     }
@@ -86,12 +82,18 @@
       var reports: [(componentID: Int, kind: NativeSwiftGestureKind)] = []
     }
 
+    /// Counts the times a document view reports that its accessibility elements changed.
+    @MainActor final class AnnouncementLog {
+      var count = 0
+    }
+
     /// A document view on its own engine, with the registry its updates must reuse.
     @MainActor struct EngineAndView {
       let engine: NativePlayerEngine
       let view: NativeDocumentView
       let customComponents: RemoteComposeNativeCustomComponentRegistry
       let gestures: GestureLog
+      let announcements: AnnouncementLog
 
       /// Updates the view to the engine's frame at `timeSeconds` and lays it out.
       func update(toFrameAt timeSeconds: TimeInterval) async throws -> Bool {
@@ -105,31 +107,34 @@
       }
     }
 
-    /// Opens ``canvasWithAnImpulseAndATappableBox()`` in an engine and shows its frame at
-    /// `timeSeconds` in a laid-out document view.
-    static func engineAndView(showingFrameAt timeSeconds: TimeInterval) async throws
-      -> EngineAndView
-    {
+    /// Opens `data` in an engine and shows its frame at `timeSeconds` in a laid-out document view.
+    static func engineAndView(
+      showing data: Data = canvasWithAnImpulseAndATappableBox(),
+      frameAt timeSeconds: TimeInterval,
+      customComponents: RemoteComposeNativeCustomComponentRegistry = .init()
+    ) async throws -> EngineAndView {
       let (engine, opened) = try await NativePlayerEngine.open(
-        data: canvasWithAnImpulseAndATappableBox(), maximumDocumentBytes: maximumDocumentBytes)
+        data: data, maximumDocumentBytes: maximumDocumentBytes)
       let frame =
         if timeSeconds == beforeTheImpulse { opened } else {
           try await engine.frame(at: timeSeconds, wallClock: nil)
         }
       let document = try model(of: frame, at: timeSeconds)
-      let customComponents = RemoteComposeNativeCustomComponentRegistry()
       let gestures = GestureLog()
+      let announcements = AnnouncementLog()
       let view = NativeDocumentView(
         document: document, resources: try resourceStore(of: document),
         customComponents: customComponents, contentSizing: .fitDocument,
         onGesture: { [gestures] componentID, kind, _ in
           gestures.reports.append((componentID, kind))
         },
-        onClickArea: { _, _ in }, onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true })
+        onClickArea: { _, _ in }, onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
+        onAccessibilityElementsChange: { [announcements] in announcements.count += 1 })
       view.frame = CGRect(x: 0, y: 0, width: documentSide, height: documentSide)
       view.layoutIfNeeded()
       return EngineAndView(
-        engine: engine, view: view, customComponents: customComponents, gestures: gestures)
+        engine: engine, view: view, customComponents: customComponents, gestures: gestures,
+        announcements: announcements)
     }
 
     static func model(of frame: NativePlayerEngine.Frame, at timeSeconds: TimeInterval) throws
@@ -165,30 +170,27 @@
 
     static func componentView(_ componentID: Int, in view: UIView) throws -> NativeComponentView {
       try #require(
-        componentViewList(in: view).first {
-          $0.accessibilityIdentifier == "rc-native-component-\(componentID)"
-        }, "no view for component \(componentID)")
+        componentViewList(in: view).first?.descendant(withID: componentID),
+        "no view for component \(componentID)")
     }
 
     // MARK: - Identity across frames whose drawing differs
 
     @Test func everyComponentViewSurvivesAFrameWhoseDrawingAppears() async throws {
-      let shown = try await Self.engineAndView(showingFrameAt: Self.beforeTheImpulse)
+      let shown = try await Self.engineAndView(frameAt: Self.beforeTheImpulse)
       try #require(Self.canvasCount(in: shown.view) == 0, "the frame before the impulse draws")
       let viewsBefore = try Self.componentViews(in: shown.view)
-      let documentViewBefore = ObjectIdentifier(shown.view)
 
       let accepted = try await shown.update(toFrameAt: Self.insideTheImpulse)
 
       try #require(
         Self.canvasCount(in: shown.view) > 0, "the frame inside the impulse draws nothing")
       #expect(accepted, "the update of a frame that only adds drawing was refused")
-      #expect(ObjectIdentifier(shown.view) == documentViewBefore)
       #expect(try Self.componentViews(in: shown.view) == viewsBefore)
     }
 
     @Test func everyComponentViewSurvivesAFrameWhoseDrawingDisappears() async throws {
-      let shown = try await Self.engineAndView(showingFrameAt: Self.insideTheImpulse)
+      let shown = try await Self.engineAndView(frameAt: Self.insideTheImpulse)
       try #require(
         Self.canvasCount(in: shown.view) > 0, "the frame inside the impulse draws nothing")
       let viewsBefore = try Self.componentViews(in: shown.view)
@@ -199,10 +201,19 @@
       #expect(try Self.componentViews(in: shown.view) == viewsBefore)
     }
 
+    @Test func aFrameThatOnlyChangesDrawingAnnouncesNothing() async throws {
+      let shown = try await Self.engineAndView(frameAt: Self.beforeTheImpulse)
+
+      _ = try await shown.update(toFrameAt: Self.insideTheImpulse)
+      _ = try await shown.update(toFrameAt: Self.afterTheImpulse)
+
+      #expect(shown.announcements.count == 0, "VoiceOver was told a drawing-only frame changed")
+    }
+
     // MARK: - Helpers follow the frame
 
     @Test func theCanvasFollowsTheFrameAndStaysBelowChildComponents() async throws {
-      let shown = try await Self.engineAndView(showingFrameAt: Self.beforeTheImpulse)
+      let shown = try await Self.engineAndView(frameAt: Self.beforeTheImpulse)
 
       _ = try await shown.update(toFrameAt: Self.insideTheImpulse)
       let canvasesInside = Self.canvasCount(in: shown.view)
@@ -222,7 +233,7 @@
     // MARK: - Gestures
 
     @Test func aTappableComponentKeepsItsRecognizersAcrossADrawingChange() async throws {
-      let shown = try await Self.engineAndView(showingFrameAt: Self.beforeTheImpulse)
+      let shown = try await Self.engineAndView(frameAt: Self.beforeTheImpulse)
       let boxBefore = try Self.componentView(Self.tappableBoxID, in: shown.view)
       let recognizersBefore = (boxBefore.gestureRecognizers ?? []).map(ObjectIdentifier.init)
       try #require(!recognizersBefore.isEmpty, "the tappable box has no gesture recognizer")
@@ -236,7 +247,7 @@
     }
 
     @Test func activatingTheTappableComponentAfterADrawingChangeReportsATap() async throws {
-      let shown = try await Self.engineAndView(showingFrameAt: Self.beforeTheImpulse)
+      let shown = try await Self.engineAndView(frameAt: Self.beforeTheImpulse)
       _ = try await shown.update(toFrameAt: Self.insideTheImpulse)
       let box = try Self.componentView(Self.tappableBoxID, in: shown.view)
 
@@ -259,7 +270,7 @@
     // MARK: - Rejection of another tree
 
     @Test func anUpdateToADocumentOfAnotherTreeIsRefused() async throws {
-      let shown = try await Self.engineAndView(showingFrameAt: Self.beforeTheImpulse)
+      let shown = try await Self.engineAndView(frameAt: Self.beforeTheImpulse)
       let (_, otherFrame) = try await NativePlayerEngine.open(
         data: NativeTestDocuments.shownBox(), maximumDocumentBytes: Self.maximumDocumentBytes)
       let otherDocument = try Self.model(of: otherFrame, at: Self.beforeTheImpulse)
@@ -342,7 +353,7 @@
       return wire.data
     }
 
-    /// A root holding the 50×50 box ``tappableBoxID``, described as ``boxLabel`` to VoiceOver when
+    /// A root holding the ``boxSide`` box ``tappableBoxID``, described as ``boxLabel`` to VoiceOver when
     /// `isDescribed`; the two variants have the same tree.
     static func box(isDescribed: Bool) -> Data {
       typealias Op = NativeSwiftWireOpcode
@@ -358,9 +369,9 @@
           .u8(Self.semanticModeSet).u8(1).u8(0)
       }
       for opcode in [Op.modifierWidth, Op.modifierHeight] {
-        wire.u8(opcode).int(NativeSwiftDimensionType.exact).float(50)
+        wire.u8(opcode).int(NativeSwiftDimensionType.exact).float(boxSide)
       }
-      wire.u8(Op.layoutContent).int(tappableBoxID + 100)
+      wire.u8(Op.layoutContent).int(tappableBoxID + contentIDOffset)
       // Closes the content, the box and the root.
       wire.end(3)
       return wire.data
@@ -369,13 +380,15 @@
     /// A laid-out document view showing `data`'s first frame, with its registry.
     static func documentView(
       showing data: Data,
-      customComponents: RemoteComposeNativeCustomComponentRegistry = .init()
+      customComponents: RemoteComposeNativeCustomComponentRegistry = .init(),
+      announcements: AnnouncementLog = AnnouncementLog()
     ) async throws -> NativeDocumentView {
       let document = try await firstFrameModel(of: data)
       let view = NativeDocumentView(
         document: document, resources: try resourceStore(of: document),
         customComponents: customComponents, onGesture: { _, _, _ in }, onClickArea: { _, _ in },
-        onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true })
+        onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
+        onAccessibilityElementsChange: { [announcements] in announcements.count += 1 })
       view.frame = CGRect(x: 0, y: 0, width: documentSide, height: documentSide)
       view.layoutIfNeeded()
       return view
@@ -405,10 +418,12 @@
       (view.accessibilityElements ?? []).compactMap { ($0 as? NSObject)?.accessibilityLabel }
     }
 
-    @Test func aComponentGainingSemanticsKeepsItsViewAndListsItsElement() async throws {
+    @Test func aComponentGainingSemanticsKeepsItsViewListsItsElementAndAnnouncesIt() async throws {
       let registry = RemoteComposeNativeCustomComponentRegistry()
+      let announcements = AnnouncementLog()
       let view = try await Self.documentView(
-        showing: Self.box(isDescribed: false), customComponents: registry)
+        showing: Self.box(isDescribed: false), customComponents: registry,
+        announcements: announcements)
       let viewsBefore = try Self.componentViews(in: view)
 
       let accepted = try await Self.update(
@@ -417,6 +432,7 @@
       #expect(accepted, "a same-tree document that adds semantics was refused")
       #expect(try Self.componentViews(in: view) == viewsBefore)
       #expect(Self.accessibilityLabels(of: view).contains(Self.boxLabel))
+      #expect(announcements.count == 1, "VoiceOver was not told an element appeared")
     }
 
     @Test func aComponentLosingSemanticsKeepsItsViewAndDropsItsElement() async throws {
@@ -434,7 +450,7 @@
       #expect(!Self.accessibilityLabels(of: view).contains(Self.boxLabel))
     }
 
-    /// A root holding the 50×50 box ``tappableBoxID``, with a tap action when `isTappable`.
+    /// A root holding the ``boxSide`` box ``tappableBoxID``, with a tap action when `isTappable`.
     static func boxOnly(isTappable: Bool) -> Data {
       let wire = NativeTestWire()
       wire.header(width: documentSide, height: documentSide)
@@ -443,7 +459,7 @@
       if isTappable {
         tappableBox(into: wire)
       } else {
-        wire.box(id: tappableBoxID, size: 50, content: tappableBoxID + 100)
+        wire.box(id: tappableBoxID, size: boxSide, content: tappableBoxID + contentIDOffset)
       }
       wire.end()
       return wire.data
@@ -484,6 +500,101 @@
       #expect(try Self.componentViews(in: view) == viewsBefore)
       #expect(shownConfigs == [Self.secondConfig])
       #expect(dismantledConfigs == [Self.firstConfig])
+    }
+
+    // MARK: - One kind of helper changes, the others stay
+
+    static let textComponentID = 20
+    /// The rectangle drawn inside the impulse window, `[left, top, right, bottom]`.
+    static let impulseRect: [Float] = [0, 0, 10, 10]
+
+    /// Draws with `draw` inside the impulse window: its setup on the window's first frame, its
+    /// process body on every later frame inside it.
+    private static func impulse(into wire: NativeTestWire, drawing draw: (NativeTestWire) -> Void) {
+      wire.u8(NativeSwiftWireOpcode.impulseStart).float(impulseDuration).float(impulseStart)
+      draw(wire)
+      wire.u8(NativeSwiftWireOpcode.impulseProcess)
+      draw(wire)
+      // Closes the process body and the impulse.
+      wire.end(2)
+    }
+
+    /// A custom component (``customComponentID``, config ``firstConfig``) that also draws a
+    /// rectangle inside the impulse window.
+    static func customComponentDrawingInTheImpulse() -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      wire.header(width: documentSide, height: documentSide)
+      wire.u8(Op.dataText).int(firstConfigTextID).utf8(firstConfig)
+      wire.beginRoot()
+      wire.u8(Op.layoutContent).int(NativeTestWire.rootComponentID + 1)
+      wire.u8(Op.layoutCustom).int(customComponentID).int(NativeTestWire.noAnimationID)
+        .int(firstConfigTextID).int(0)
+      impulse(into: wire) { wire in
+        wire.u8(Op.drawRect)
+        for edge in impulseRect { wire.float(edge) }
+      }
+      // Closes the custom component, the content and the root.
+      wire.end(3)
+      return wire.data
+    }
+
+    /// A text component (``textComponentID``) showing ``boxLabel``, which also draws ``boxLabel``
+    /// as a second text inside the impulse window.
+    static func textDrawingASecondTextInTheImpulse() -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      wire.header(width: documentSide, height: documentSide)
+      wire.u8(Op.dataText).int(labelTextID).utf8(boxLabel)
+      wire.beginRoot()
+      // TextLayout: component, animation, text, colour, size, style, weight, family, alignment,
+      // overflow, maximum lines (as `NativeTestWire.text(id:reading:)` writes it).
+      wire.u8(Op.layoutText).int(textComponentID).int(0).int(labelTextID)
+        .int(NativeTestDocuments.opaqueBlack)
+      wire.float(16).int(0).float(400).int(-1).int(1).int(1).int(1)
+      impulse(into: wire) { wire in
+        // DrawText: text, start, end, context start, context end, x, y, right to left.
+        wire.u8(Op.drawText).int(labelTextID).int(0).int(boxLabel.utf16.count).int(0)
+          .int(boxLabel.utf16.count).float(0).float(0).u8(0)
+      }
+      // Closes the text component and the root.
+      wire.end(2)
+      return wire.data
+    }
+
+    @Test func aCustomComponentKeepsItsHostViewWhenItsDrawingAppears() async throws {
+      var dismantledConfigs: [String] = []
+      let registry = RemoteComposeNativeCustomComponentRegistry()
+      registry.register(
+        Self.firstConfig, makeUIView: { _ in UIView() },
+        dismantleUIView: { _ in dismantledConfigs.append(Self.firstConfig) })
+      let shown = try await Self.engineAndView(
+        showing: Self.customComponentDrawingInTheImpulse(), frameAt: Self.beforeTheImpulse,
+        customComponents: registry)
+      let component = try Self.componentView(Self.customComponentID, in: shown.view)
+      let hostViewBefore = try #require(
+        component.subviews.first { $0 is NativeCustomComponentView })
+
+      let accepted = try await shown.update(toFrameAt: Self.insideTheImpulse)
+
+      #expect(accepted)
+      #expect(component.subviews.contains { $0 is NativeCanvasView }, "the drawing is not shown")
+      #expect(component.subviews.contains { $0 === hostViewBefore })
+      #expect(dismantledConfigs.isEmpty, "the host view was dismantled: \(dismantledConfigs)")
+    }
+
+    @Test func aTextComponentShowsALabelPerTextItDrawsThisFrame() async throws {
+      let shown = try await Self.engineAndView(
+        showing: Self.textDrawingASecondTextInTheImpulse(), frameAt: Self.beforeTheImpulse)
+      let component = try Self.componentView(Self.textComponentID, in: shown.view)
+      let labelsBefore = component.subviews.filter { $0 is NativeTextLabel }.count
+
+      let accepted = try await shown.update(toFrameAt: Self.insideTheImpulse)
+      let labelsInside = component.subviews.filter { $0 is NativeTextLabel }.count
+
+      #expect(accepted, "a frame that adds a drawn text was refused")
+      #expect(labelsBefore == 1 && labelsInside == 2, "labels: \(labelsBefore), \(labelsInside)")
+      #expect(try Self.componentView(Self.textComponentID, in: shown.view) === component)
     }
   }
 

@@ -614,6 +614,8 @@
     private var document: NativeDocument
     private var resources: NativeResourceStore
     private let onClickArea: (Float, Float) -> Void
+    /// Called when an in-place update changes the elements the components list to VoiceOver.
+    private let onAccessibilityElementsChange: () -> Void
     private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
@@ -652,9 +654,11 @@
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onClickArea: @escaping (Float, Float) -> Void,
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void,
-      onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool
+      onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool,
+      onAccessibilityElementsChange: @escaping () -> Void = {}
     ) {
       self.document = document
+      self.onAccessibilityElementsChange = onAccessibilityElementsChange
       self.resources = resources
       self.customComponents = customComponents
       self.contentSizing = contentSizing
@@ -701,6 +705,7 @@
         self.customComponents === customComponents,
         customComponentsRevision == customComponents.revision
       else { return false }
+      let elementsBefore = componentElementIDs
       guard
         componentView.canUpdate(with: document.root),
         componentView.update(
@@ -711,9 +716,23 @@
       appliedMeasurements = [:]
       appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
-      publishAccessibilityElements()
+      publishAccessibilityElements(announcingChangeFrom: elementsBefore)
       setNeedsLayout()
       return true
+    }
+
+    /// The elements the component views list to VoiceOver, by identity.
+    private var componentElementIDs: [ObjectIdentifier] {
+      componentView.accessibilityOrder.map { ObjectIdentifier($0 as AnyObject) }
+    }
+
+    /// Publishes the elements after an in-place update and reports when the components' elements
+    /// differ from `elementsBefore`: VoiceOver must re-read a screen whose elements came or went.
+    private func publishAccessibilityElements(
+      announcingChangeFrom elementsBefore: [ObjectIdentifier]
+    ) {
+      publishAccessibilityElements()
+      if componentElementIDs != elementsBefore { onAccessibilityElementsChange() }
     }
 
     @objc private func handleClickArea(_ recognizer: UITapGestureRecognizer) {
@@ -916,8 +935,10 @@
       appliedMeasurements = measured
       appliedMeasurementsAreShown = true
       document = refined
+      let elementsBefore = componentElementIDs
       componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
+      publishAccessibilityElements(announcingChangeFrom: elementsBefore)
       setNeedsLayout()
     }
   }
@@ -1024,7 +1045,7 @@
           onCustomReturn: onCustomReturn)
       }
       super.init(frame: .zero)
-      replaceHelpers(with: Self.localContent(for: node, images: images))
+      reconcileHelpers(with: Self.localContent(for: node, images: images))
       semanticElement = makeSemanticElement()
       isOpaque = false
       backgroundColor = node.backgroundColor ?? .clear
@@ -1153,30 +1174,13 @@
     private func applyUpdate(
       node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String]
     ) {
-      let local = Self.localContent(for: next, images: images)
-      let helpersFit =
-        (canvasView != nil) == !local.drawing.isEmpty && textLabels.count == local.text.count
-        && imageViews.count == local.images.count && node.custom?.config == next.custom?.config
       node = next
       self.images = images
       self.fontNames = fontNames
       // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
       ignoresOwnVisibility = false
       invalidatePreferredSizes()
-      if helpersFit {
-        canvasView?.update(commands: local.drawing, images: images, fontNames: fontNames)
-        zip(textLabels, local.text).forEach { label, text in
-          label.update(command: text.command, fontNames: fontNames)
-        }
-        zip(imageViews, local.images).forEach { imageView, item in
-          imageView.update(
-            image: item.image, draw: item.draw, alpha: item.alpha,
-            filterQuality: item.filterQuality)
-        }
-        if let custom = next.custom { customView?.update(custom) }
-      } else {
-        replaceHelpers(with: local)
-      }
+      reconcileHelpers(with: Self.localContent(for: next, images: images))
       zip(componentChildren, next.children).forEach { child, childNode in
         child.applyUpdate(node: childNode, images: images, fontNames: fontNames)
         child.layer.zPosition = childNode.zIndex
@@ -1197,35 +1201,63 @@
       setNeedsLayout()
     }
 
-    /// Replaces the helpers with ones built for `local` and the node's custom component, below
-    /// the children and in the order a fresh view adds them.
-    private func replaceHelpers(with local: LocalContent) {
-      for helper in helpers { helper.removeFromSuperview() }
-      canvasView =
-        local.drawing.isEmpty
-        ? nil
-        : NativeCanvasView(
-          commands: local.drawing, images: images, fontNames: fontNames,
-          offscreenTargets: offscreenTargets)
-      canvasView?.owner = self
-      canvasView?.documentScale = documentScale
-      canvasView?.fontCompatibility = fontCompatibility
-      textLabels = local.text.map {
-        NativeTextLabel(
-          componentID: node.componentID, commandIndex: $0.commandIndex, command: $0.command,
-          fontNames: fontNames)
+    /// Brings the helpers to `local` and the node's custom component. A kind of helper whose count
+    /// still fits is updated in place; only a kind whose count or custom config changed is rebuilt.
+    private func reconcileHelpers(with local: LocalContent) {
+      if (canvasView != nil) == !local.drawing.isEmpty {
+        canvasView?.update(commands: local.drawing, images: images, fontNames: fontNames)
+      } else {
+        canvasView?.removeFromSuperview()
+        canvasView =
+          local.drawing.isEmpty
+          ? nil
+          : NativeCanvasView(
+            commands: local.drawing, images: images, fontNames: fontNames,
+            offscreenTargets: offscreenTargets)
+        canvasView?.owner = self
+        canvasView?.documentScale = documentScale
+        canvasView?.fontCompatibility = fontCompatibility
       }
-      for label in textLabels { label.fontCompatibility = fontCompatibility }
-      imageViews = local.images.map {
-        NativeImageView(
-          image: $0.image, draw: $0.draw, alpha: $0.alpha, filterQuality: $0.filterQuality)
+      if textLabels.count == local.text.count {
+        for (label, text) in zip(textLabels, local.text) {
+          label.update(command: text.command, fontNames: fontNames)
+        }
+      } else {
+        for label in textLabels { label.removeFromSuperview() }
+        textLabels = local.text.map {
+          NativeTextLabel(
+            componentID: node.componentID, commandIndex: $0.commandIndex, command: $0.command,
+            fontNames: fontNames)
+        }
+        for label in textLabels { label.fontCompatibility = fontCompatibility }
       }
-      customView = node.custom.flatMap {
-        NativeCustomComponentView(
-          snapshot: $0, componentID: node.componentID, registry: customComponents,
-          onReturn: onCustomReturn)
+      if imageViews.count == local.images.count {
+        for (imageView, item) in zip(imageViews, local.images) {
+          imageView.update(
+            image: item.image, draw: item.draw, alpha: item.alpha,
+            filterQuality: item.filterQuality)
+        }
+      } else {
+        for imageView in imageViews { imageView.removeFromSuperview() }
+        imageViews = local.images.map {
+          NativeImageView(
+            image: $0.image, draw: $0.draw, alpha: $0.alpha, filterQuality: $0.filterQuality)
+        }
       }
-      for (index, helper) in helpers.enumerated() { insertSubview(helper, at: index) }
+      if customView?.config == node.custom?.config {
+        if let custom = node.custom { customView?.update(custom) }
+      } else {
+        customView?.removeFromSuperview()
+        customView = node.custom.flatMap {
+          NativeCustomComponentView(
+            snapshot: $0, componentID: node.componentID, registry: customComponents,
+            onReturn: onCustomReturn)
+        }
+      }
+      for (index, helper) in helpers.enumerated()
+      where index >= subviews.count || subviews[index] !== helper {
+        insertSubview(helper, at: index)
+      }
     }
 
     /// The canvas, text labels, image views and custom view, back to front.
