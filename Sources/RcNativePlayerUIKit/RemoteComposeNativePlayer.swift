@@ -1789,11 +1789,9 @@
       insertSubview(nextView, belowSubview: errorLabel)
       documentView = nextView
       setNeedsLayout()
-      // A replaced tree drops every element VoiceOver knew; tell it to re-read the screen. An
-      // in-place update announces only when its elements changed.
-      Self.announceLayoutChange()
     }
 
+    /// Tells VoiceOver to re-read the screen; the document view calls it when its elements change.
     private static func announceLayoutChange() {
       if UIAccessibility.isVoiceOverRunning {
         UIAccessibility.post(notification: .layoutChanged, argument: nil)

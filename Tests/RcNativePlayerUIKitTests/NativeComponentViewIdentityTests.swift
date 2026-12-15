@@ -204,10 +204,14 @@
     @Test func aFrameThatOnlyChangesDrawingAnnouncesNothing() async throws {
       let shown = try await Self.engineAndView(frameAt: Self.beforeTheImpulse)
 
+      let announcedWhenShown = shown.announcements.count
+
       _ = try await shown.update(toFrameAt: Self.insideTheImpulse)
       _ = try await shown.update(toFrameAt: Self.afterTheImpulse)
 
-      #expect(shown.announcements.count == 0, "VoiceOver was told a drawing-only frame changed")
+      #expect(
+        shown.announcements.count == announcedWhenShown,
+        "VoiceOver was told a drawing-only frame changed")
     }
 
     // MARK: - Helpers follow the frame
@@ -424,6 +428,7 @@
         showing: Self.box(isDescribed: false), customComponents: registry,
         announcements: announcements)
       let viewsBefore = try Self.componentViews(in: view)
+      let announcedWhenShown = announcements.count
 
       let accepted = try await Self.update(
         view, toBytes: Self.box(isDescribed: true), customComponents: registry)
@@ -431,7 +436,8 @@
       #expect(accepted, "a same-tree document that adds semantics was refused")
       #expect(try Self.componentViews(in: view) == viewsBefore)
       #expect(Self.accessibilityLabels(of: view).contains(Self.boxLabel))
-      #expect(announcements.count == 1, "VoiceOver was not told an element appeared")
+      #expect(
+        announcements.count == announcedWhenShown + 1, "VoiceOver was not told an element appeared")
     }
 
     @Test func aComponentLosingSemanticsKeepsItsViewDropsItsElementAndAnnouncesIt() async throws {
@@ -442,6 +448,7 @@
         announcements: announcements)
       try #require(Self.accessibilityLabels(of: view).contains(Self.boxLabel))
       let viewsBefore = try Self.componentViews(in: view)
+      let announcedWhenShown = announcements.count
 
       let accepted = try await Self.update(
         view, toBytes: Self.box(isDescribed: false), customComponents: registry)
@@ -449,7 +456,8 @@
       #expect(accepted, "a same-tree document that drops semantics was refused")
       #expect(try Self.componentViews(in: view) == viewsBefore)
       #expect(!Self.accessibilityLabels(of: view).contains(Self.boxLabel))
-      #expect(announcements.count == 1, "VoiceOver was not told an element went away")
+      #expect(
+        announcements.count == announcedWhenShown + 1, "VoiceOver was not told an element went away")
     }
 
     /// A root holding the ``boxSide`` box ``tappableBoxID``, with a tap action when `isTappable`.
@@ -738,10 +746,14 @@
       let hidden = try Self.componentView(Self.tooWideBoxID, in: shown.view)
       try #require(hidden.isHidden, "the FitBox shows the alternative that does not fit")
 
+      let announcedWhenShown = shown.announcements.count
+
       _ = try await shown.update(toFrameAt: Self.insideTheImpulse)
       _ = try await shown.update(toFrameAt: Self.afterTheImpulse)
 
-      #expect(shown.announcements.count == 0, "VoiceOver was told a drawing-only frame changed")
+      #expect(
+        shown.announcements.count == announcedWhenShown,
+        "VoiceOver was told a drawing-only frame changed")
     }
 
     /// A text component (``textComponentID``) showing ``boxLabel`` that also draws a rectangle

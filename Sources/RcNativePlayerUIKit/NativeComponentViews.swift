@@ -614,8 +614,10 @@
     private var document: NativeDocument
     private var resources: NativeResourceStore
     private let onClickArea: (Float, Float) -> Void
-    /// Called when an in-place update changes the elements the components list to VoiceOver.
+    /// Called when a layout lists other elements than the last one did, the first layout included.
     private let onAccessibilityElementsChange: () -> Void
+    /// The click areas' elements, kept while the document's click areas stay the same.
+    private var clickAreaElements: [NativeClickAreaElement] = []
     private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
@@ -685,7 +687,6 @@
       click.cancelsTouchesInView = false
       addGestureRecognizer(click)
       isAccessibilityElement = false
-      publishAccessibilityElements()
       accessibilityIdentifier = "rc-native-document"
     }
 
@@ -706,15 +707,13 @@
         customComponentsRevision == customComponents.revision
       else { return false }
       guard componentView.canUpdate(with: document.root) else { return false }
-      let outcome = componentView.update(
+      componentView.update(
         node: document.root, images: resources.images, fontNames: resources.fontNames)
       self.document = document
       self.resources = resources
       appliedMeasurements = [:]
       appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
-      publishAccessibilityElements()
-      if outcome == .updatedElements { onAccessibilityElementsChange() }
       setNeedsLayout()
       return true
     }
@@ -731,27 +730,40 @@
     /// The document is the one accessibility container: every semantic element it lists names it as
     /// its container, so VoiceOver and XCUITest walk the same parent chain they enumerate.
     ///
-    /// Layout republishes it too, through the component views' refresh, because a container that
-    /// hides or restores a child at layout changes which elements are listed.
-    func publishAccessibilityElements() {
+    /// Published at the end of each layout, once every container has hidden or restored its
+    /// children; VoiceOver is told to re-read the screen only when the listed objects or their
+    /// order changed.
+    private func publishAccessibilityElements() {
       var elements = componentView.accessibilityOrder
       for case let element as NativeSemanticElement in elements {
         element.accessibilityContainer = self
       }
-      for area in document.clickAreas where area.right > area.left && area.bottom > area.top {
-        let element = NativeClickAreaElement(owner: componentView, area: area) { [weak self] in
-          guard let self else { return }
-          self.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
+      let areas = document.clickAreas.filter { $0.right > $0.left && $0.bottom > $0.top }
+      if clickAreaElements.map(\.area) != areas {
+        clickAreaElements = areas.map { area in
+          let element = NativeClickAreaElement(owner: componentView, area: area) { [weak self] in
+            guard let self else { return }
+            self.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
+          }
+          element.accessibilityContainer = self
+          return element
         }
-        element.accessibilityContainer = self
-        elements.append(element)
       }
+      elements += clickAreaElements
+      let previous = accessibilityElements
       accessibilityElements = elements
+      if !Self.listsTheSameObjects(previous, elements) { onAccessibilityElementsChange() }
+    }
+
+    /// Whether `previous`, the list published before (nil if none was), holds `elements` in order.
+    private static func listsTheSameObjects(_ previous: [Any]?, _ elements: [Any]) -> Bool {
+      guard let previous, previous.count == elements.count else { return false }
+      return zip(previous, elements).allSatisfy { $0 as AnyObject === $1 as AnyObject }
     }
 
     private final class NativeClickAreaElement: UIAccessibilityElement {
       private weak var owner: UIView?
-      private let area: NativeSwiftClickAreaSnapshot
+      let area: NativeSwiftClickAreaSnapshot
       private let activate: () -> Void
 
       init(owner: UIView, area: NativeSwiftClickAreaSnapshot, activate: @escaping () -> Void) {
@@ -815,6 +827,11 @@
 
     override func layoutSubviews() {
       super.layoutSubviews()
+      // The list is read once the whole tree is laid out, so containers have settled what shows.
+      defer {
+        componentView.layoutTreeIfNeeded()
+        publishAccessibilityElements()
+      }
       guard document.size.width > 0, document.size.height > 0 else {
         componentView.transform = .identity
         componentView.frame = bounds
@@ -919,14 +936,8 @@
       appliedMeasurements = measured
       appliedMeasurementsAreShown = true
       document = refined
-      // Republishing rebuilds the click-area elements, so only a changed list is published here.
-      if componentView.update(
+      componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
-        == .updatedElements
-      {
-        publishAccessibilityElements()
-        onAccessibilityElementsChange()
-      }
       setNeedsLayout()
     }
   }
@@ -1146,35 +1157,21 @@
         && zip(componentChildren, next.children).allSatisfy { $0.canUpdate(with: $1) }
     }
 
-    /// What an in-place update did.
-    enum UpdateOutcome {
-      /// `next` is another tree; nothing changed.
-      case refused
-      /// Updated; VoiceOver lists the same elements.
-      case updated
-      /// Updated, creating or dropping an element VoiceOver lists.
-      case updatedElements
-    }
-
     /// Updates this subtree in place to `next`.
     ///
     /// Callers check `canUpdate` first; a node it rejects changes nothing (a bug, but not one worth
     /// terminating a release build over).
-    @discardableResult
-    func update(
-      node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String]
-    ) -> UpdateOutcome {
+    func update(node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String]) {
       guard canUpdate(with: next) else {
         assertionFailure("update(node:) called with a node canUpdate(with:) rejects")
-        return .refused
+        return
       }
-      let elementsChanged = applyUpdate(node: next, images: images, fontNames: fontNames)
-      return elementsChanged ? .updatedElements : .updated
+      applyUpdate(node: next, images: images, fontNames: fontNames)
     }
 
     private func applyUpdate(
       node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String]
-    ) -> Bool {
+    ) {
       let customConfigChanged = node.custom?.config != next.custom?.config
       node = next
       self.images = images
@@ -1182,12 +1179,10 @@
       // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
       ignoresOwnVisibility = false
       invalidatePreferredSizes()
-      var elementsChanged = reconcileHelpers(
+      reconcileHelpers(
         with: Self.localContent(for: next, images: images), rebuildsCustomView: customConfigChanged)
       for (child, childNode) in zip(componentChildren, next.children) {
-        if child.applyUpdate(node: childNode, images: images, fontNames: fontNames) {
-          elementsChanged = true
-        }
+        child.applyUpdate(node: childNode, images: images, fontNames: fontNames)
         child.layer.zPosition = childNode.zIndex
       }
       // After the children: a merging or unlabeled node resolves its label, role and action from
@@ -1195,11 +1190,7 @@
       if (semanticElement != nil) == (next.semanticDescriptor != nil) {
         configureSemanticElement()
       } else {
-        let dropped = semanticElement
         semanticElement = makeSemanticElement()
-        elementsChanged =
-          elementsChanged || dropped?.isAccessibilityElement == true
-          || semanticElement?.isAccessibilityElement == true
       }
       backgroundColor = next.backgroundColor ?? .clear
       isHidden = next.visibility == NativeSwiftVisibility.gone
@@ -1208,16 +1199,12 @@
         next.cornerRadius > 0 || next.clipsToBounds || next.scrollDirection != nil
         || next.layout.marquee
       setNeedsLayout()
-      return elementsChanged
     }
 
     /// Brings the helpers to `local` and the node's custom component. A kind of helper whose count
     /// still fits is updated in place; only a kind whose count changed is rebuilt, and the custom
     /// view when `rebuildsCustomView`.
-    /// - Returns: Whether a rebuilt helper was or is an element listed to VoiceOver.
-    @discardableResult
-    private func reconcileHelpers(with local: LocalContent, rebuildsCustomView: Bool) -> Bool {
-      var elementsChanged = false
+    private func reconcileHelpers(with local: LocalContent, rebuildsCustomView: Bool) {
       var rebuiltHelper = false
       if (canvasView != nil) == !local.drawing.isEmpty {
         canvasView?.update(commands: local.drawing, images: images, fontNames: fontNames)
@@ -1239,7 +1226,6 @@
           label.update(command: text.command, commandIndex: text.commandIndex, fontNames: fontNames)
         }
       } else {
-        elementsChanged = textLabels.contains(where: \.isAccessibilityElement)
         rebuiltHelper = true
         for label in textLabels { label.removeFromSuperview() }
         textLabels = local.text.map {
@@ -1248,8 +1234,6 @@
             fontNames: fontNames)
         }
         for label in textLabels { label.fontCompatibility = fontCompatibility }
-        elementsChanged =
-          elementsChanged || textLabels.contains(where: \.isAccessibilityElement)
       }
       if imageViews.count == local.images.count {
         for (imageView, item) in zip(imageViews, local.images) {
@@ -1258,20 +1242,16 @@
             filterQuality: item.filterQuality)
         }
       } else {
-        let hadElements = imageViews.contains(where: \.isAccessibilityElement)
         rebuiltHelper = true
         for imageView in imageViews { imageView.removeFromSuperview() }
         imageViews = local.images.map {
           NativeImageView(
             image: $0.image, draw: $0.draw, alpha: $0.alpha, filterQuality: $0.filterQuality)
         }
-        elementsChanged =
-          elementsChanged || hadElements || imageViews.contains(where: \.isAccessibilityElement)
       }
       if !rebuildsCustomView {
         if let custom = node.custom { customView?.update(custom) }
       } else {
-        elementsChanged = elementsChanged || customView != nil
         rebuiltHelper = true
         customView?.removeFromSuperview()
         customView = node.custom.flatMap {
@@ -1279,7 +1259,6 @@
             snapshot: $0, componentID: node.componentID, registry: customComponents,
             onReturn: onCustomReturn)
         }
-        elementsChanged = elementsChanged || customView != nil
       }
       if rebuiltHelper {
         for (index, helper) in helpers.enumerated()
@@ -1287,7 +1266,6 @@
           insertSubview(helper, at: index)
         }
       }
-      return elementsChanged
     }
 
     /// The canvas, text labels, image views and custom view, back to front.
@@ -1806,16 +1784,23 @@
       refreshSemanticElements()
     }
 
+    /// Lays out this view, then each component below it: a frame a container sets while laying out
+    /// leaves that child needing layout after this view's own `layoutIfNeeded` returns.
+    func layoutTreeIfNeeded() {
+      layoutIfNeeded()
+      for child in componentChildren { child.layoutTreeIfNeeded() }
+    }
+
     /// Re-resolves every semantic element from here up: a merging ancestor's label, role and
-    /// action come from its displayed descendants. The document then republishes the elements it
-    /// lists, since what is displayed decides that too.
+    /// action come from its displayed descendants. The document then lays out again to republish
+    /// the elements it lists, since what is displayed decides that too.
     func refreshSemanticElements() {
       var view: UIView? = self
       while let current = view {
         if let component = current as? NativeComponentView {
           component.configureSemanticElement()
         } else if let document = current as? NativeDocumentView {
-          document.publishAccessibilityElements()
+          document.setNeedsLayout()
           return
         }
         view = current.superview

@@ -508,6 +508,29 @@
       #expect(shown.announcementsSinceConstruction == 1)
     }
 
+    @Test func aComponentHiddenOutsideADocumentUpdateAnnouncesAtTheNextLayout() async throws {
+      let shown = try await Self.show(Identity.box(isDescribed: true))
+      let box = try Identity.componentView(Identity.tappableBoxID, in: shown.view)
+      try #require(Self.labels(shown.view) == [Identity.boxLabel])
+
+      // As a container does when only it lays out again (a text size change, say).
+      box.isHidden = true
+      box.refreshSemanticElements()
+      shown.view.layoutIfNeeded()
+
+      #expect(Self.published(shown.view).isEmpty)
+      #expect(shown.announcementsSinceConstruction == 1)
+    }
+
+    @Test func aNewDocumentViewWhoseLayoutHidesAnElementAnnouncesOnce() async throws {
+      let shown = try await Identity.engineAndView(
+        showing: Identity.fitBoxHidingATappableAlternativeBesideAnImpulseCanvas(),
+        frameAt: Identity.beforeTheImpulse)
+
+      #expect(try Identity.componentView(Identity.tooWideBoxID, in: shown.view).isHidden)
+      #expect(shown.announcements.count == 1)
+    }
+
     // MARK: - J. Repeat publishes
 
     @Test func repeatedIdenticalUpdatesAndLayoutPassesAnnounceNothing() async throws {
