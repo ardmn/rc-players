@@ -1,7 +1,8 @@
 import RcSwiftRuntime
 
 /// A struct's stored fields from its field records, as SwiftUI finds dynamic properties.
-// ABI at swift-6.4.2-RELEASE; the walk of jcmosc/Compute a2e67d1c Swift/Metadata.cpp:520-538.
+// Written from the Swift ABI at swift-6.4.2-RELEASE; it follows, without copying, the walk in
+// https://github.com/jcmosc/Compute/blob/a2e67d1c/Sources/ComputeCxx/Swift/Metadata.cpp#L520-L538.
 enum RemoteTypeLayout {
   /// The offset and type of each stored field of `type`, in declaration order. Empty for a type
   /// that is not a struct, or a struct built with `-disable-reflection-metadata`: its descriptor
