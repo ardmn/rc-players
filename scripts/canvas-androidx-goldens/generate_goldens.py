@@ -7,8 +7,9 @@ Steps, each judged by exit code:
 2. remote-core's main sources and its test utilities (HeadlessRemoteContext,
    SoftwareRasterPaintContext) are exported from an AndroidX checkout at a pinned revision with
    `git archive` (the checkout is not modified) and compiled with javac, with CanvasGoldenProbe.
-3. The probe plays every document; the goldens are written, one JSON file per writer kind, with
-   the revision and each document's bytes, so a test can tell when a document changed.
+3. The probe plays every document twice; the goldens are written, one JSON file per writer kind,
+   with the revision, each document's bytes (so a test can tell when a document changed) and
+   whether the two runs painted it differently.
 
 Usage: scripts/canvas-androidx-goldens/generate_goldens.py --androidx ~/AndroidStudioProjects/androidx
 Needs JDK 17+ and the two annotation jars remote-core compiles against (found in the Gradle cache
@@ -48,6 +49,9 @@ WRITER_KIND_FIELD = 1
 ANDROIDX_GROUP = "androidx"
 NAME_FIELD = "name"
 DOCUMENTS_FIELD = "documents"
+VARIES_FIELD = "variesBetweenRuns"
+# The probe plays every document this many times; mark_varying compares the two runs.
+PROBE_RUNS = 2
 NATIVE_ONLY_VARIABLE = "RC_COMPOSE_PLAYER_NATIVE_ONLY"  # lint-ok: R13 the variable Package.swift reads
 
 
@@ -90,10 +94,20 @@ def build_probe(androidx, work):
     return os.pathsep.join([str(classes)] + jars)
 
 
-def write_goldens(documents, played):
+def mark_varying(first_run, second_run):
+    """The first run's results, each with VARIES_FIELD true when the second run painted it otherwise.
+
+    AndroidX stamps a matrix expression's id with System.nanoTime() (MatrixExpression.java:212), so
+    some documents paint differently between runs; the suite does not compare those.
+    """
+    second_by_name = {result[NAME_FIELD]: result for result in second_run}
+    return [{**result, VARIES_FIELD: result != second_by_name[result[NAME_FIELD]]}
+            for result in first_run]
+
+
+def write_goldens(documents, played_results):
     by_writer = {}
-    for line in played.read_text().splitlines():
-        result = json.loads(line)
+    for result in played_results:
         cell_name = result[NAME_FIELD]
         rc_bytes = (documents / f"{cell_name}.rc").read_bytes()
         result["document"] = base64.b64encode(rc_bytes).decode("ascii")
@@ -109,8 +123,9 @@ def write_goldens(documents, played):
                              "generator": str(Path(__file__).resolve().relative_to(REPOSITORY))})
         (GOLDENS / f"{writer}.json").write_text(f'{header[:-1]}, "{DOCUMENTS_FIELD}": [\n{lines}\n]}}\n')
     refused = [result[NAME_FIELD] for results in by_writer.values() for result in results if result["error"]]
-    print(f"{sum(len(results) for results in by_writer.values())} documents, "
-          f"{len(by_writer)} golden files, {len(refused)} refused by remote-core")
+    varying = [result[NAME_FIELD] for result in played_results if result[VARIES_FIELD]]
+    print(f"{len(played_results)} documents, {len(by_writer)} golden files, "
+          f"{len(refused)} refused by remote-core, {len(varying)} varying between runs: {varying}")
 
 
 def main():
@@ -123,10 +138,13 @@ def main():
         run(["swift", "test", "--filter", DUMP_TEST], cwd=REPOSITORY,  # lint-ok: R13 a swift CLI flag
             env={**os.environ, DOCUMENTS_VARIABLE: str(documents), NATIVE_ONLY_VARIABLE: "1"})
         classpath = build_probe(arguments.androidx.expanduser(), work)
-        played = work / "played.jsonl"
-        run(["java", "-Djava.awt.headless=true", "-cp", classpath,
-             "androidx.compose.remote.core.testing.CanvasGoldenProbe", str(documents), str(played)])
-        write_goldens(documents, played)
+        runs = []
+        for run_index in range(PROBE_RUNS):
+            played = work / f"played-{run_index}.jsonl"
+            run(["java", "-Djava.awt.headless=true", "-cp", classpath,
+                 "androidx.compose.remote.core.testing.CanvasGoldenProbe", str(documents), str(played)])
+            runs.append([json.loads(line) for line in played.read_text().splitlines()])
+        write_goldens(documents, mark_varying(*runs))
 
 
 if __name__ == "__main__":  # lint-ok: R13 the Python entry-point idiom

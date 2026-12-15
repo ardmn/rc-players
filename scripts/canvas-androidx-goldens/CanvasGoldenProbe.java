@@ -28,7 +28,6 @@ import androidx.compose.remote.core.RemoteContext;
 import androidx.compose.remote.core.VariableSupport;
 import androidx.compose.remote.core.operations.FloatExpression;
 import androidx.compose.remote.core.operations.Theme;
-import androidx.compose.remote.core.operations.matrix.MatrixExpression;
 import androidx.compose.remote.core.operations.layout.Component;
 import androidx.compose.remote.core.operations.paint.PaintBundle;
 import androidx.compose.remote.core.operations.paint.PaintChangeAdapter;
@@ -64,16 +63,7 @@ public class CanvasGoldenProbe {
     static class AndroidLikeContext extends HeadlessRemoteContext {
         final HashMap<String, List<Integer>> varNames = new HashMap<>();
 
-        int matrixStamp = 0;
-
-        /** MatrixExpression.apply (:212) stamps its id with System.nanoTime() * 1E9f, which rounds
-         * to the same float for applies a few milliseconds apart, so whether readers re-run varied
-         * between runs; a counter makes every apply a change, as the stamp intends. */
-        @Override public void loadFloat(int id, float value) {
-            float stamped = mRemoteComposeState.getObject(id) instanceof MatrixExpression
-                    ? ++matrixStamp : value;
-            mRemoteComposeState.updateFloat(id, stamped);
-        }
+        @Override public void loadFloat(int id, float value) { mRemoteComposeState.updateFloat(id, value); }
         @Override public void overrideFloat(int id, float value) { mRemoteComposeState.overrideFloat(id, value); }
         @Override public float getFloat(int id) { return (float) mRemoteComposeState.getFloat(id); }
         @Override public void loadAnimatedFloat(int id, FloatExpression f) { mRemoteComposeState.cacheData(id, f); }

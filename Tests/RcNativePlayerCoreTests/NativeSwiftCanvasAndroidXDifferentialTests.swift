@@ -30,6 +30,9 @@ import Testing
     /// What remote-core threw, if it refused the document.
     let error: String?
     let paints: [GoldenPaint]
+    /// Whether AndroidX painted the document differently in the generator's two runs: it stamps a
+    /// matrix expression's id with `System.nanoTime()` (MatrixExpression.java:212@eea249910d72).
+    let variesBetweenRuns: Bool
   }
 
   struct Goldens: Decodable {
@@ -135,7 +138,7 @@ import Testing
       #expect(difference == nil, "\(difference ?? "")")
       return
     }
-    withKnownIssue(group.reason, isIntermittent: group == .goldenVariesBetweenAndroidXRuns) {
+    withKnownIssue(group.reason) {
       #expect(difference == nil, "\(difference ?? "")")
     }
   }
@@ -148,6 +151,19 @@ import Testing
       "the document changed since the goldens were recorded: regenerate")
     try #require(golden.error == nil, "AndroidX refused the document: \(golden.error ?? "")")
 
+    try Self.expectPaintsMatch(cell, golden)
+  }
+
+  /// The reason a golden AndroidX painted differently between runs is not compared.
+  static let variesBetweenRunsReason: Comment = "AndroidX paints this document differently per run"
+
+  /// Expects `cell` to paint `golden`'s rects in each phase, or that phase's known issue; a golden
+  /// that varies between AndroidX runs is not compared, and says so as a known issue.
+  static func expectPaintsMatch(_ cell: Matrix.Cell, _ golden: GoldenDocument) throws {
+    guard !golden.variesBetweenRuns else {
+      withKnownIssue(variesBetweenRunsReason) { Issue.record(variesBetweenRunsReason) }
+      return
+    }
     let differences: Differences
     do {
       differences = try Self.differences(cell, golden)
@@ -155,10 +171,51 @@ import Testing
       differences = Differences(atRest: "refused: \(error)", midMotion: "refused: \(error)")
     }
 
-    Self.expectNoDifference(
-      differences.atRest, knownIssue: CanvasAndroidXKnownIssues.atRest(cell))
-    Self.expectNoDifference(
+    expectNoDifference(differences.atRest, knownIssue: CanvasAndroidXKnownIssues.atRest(cell))
+    expectNoDifference(
       differences.midMotion, knownIssue: CanvasAndroidXKnownIssues.midMotion(cell))
+  }
+
+  /// A matching cell's golden with every right edge moved by `offset`, marked as varying or not.
+  static func shiftedGolden(
+    of cell: Matrix.Cell, byRightEdge offset: Float, variesBetweenRuns: Bool
+  ) throws -> GoldenDocument {
+    let rightEdgeIndex = 2
+    let golden = try #require(try goldens.get()[cell.name])
+    let paints = golden.paints.map { paint in
+      GoldenPaint(
+        frame: paint.frame, timeMs: paint.timeMs, layoutWidth: paint.layoutWidth,
+        shownWidth: paint.shownWidth,
+        rects: paint.rects.map { rect in
+          rect.enumerated().map { index, value in
+            index == rightEdgeIndex ? value.map { $0 + offset } : value
+          }
+        })
+    }
+    return GoldenDocument(
+      name: golden.name, document: golden.document, error: golden.error, paints: paints,
+      variesBetweenRuns: variesBetweenRuns)
+  }
+
+  /// A cell that matches AndroidX on every frame.
+  static let matchingCell = Matrix.Cell(
+    writer: .plainStep, other: .none, reader: .drawAfter, shape: .drawingAtRoot)
+  static let wrongRightEdgeOffset: Float = 1
+
+  @Test func aGoldenThatVariesBetweenRunsIsNotCompared() throws {
+    let wrongGolden = try Self.shiftedGolden(
+      of: Self.matchingCell, byRightEdge: Self.wrongRightEdgeOffset, variesBetweenRuns: true)
+
+    try Self.expectPaintsMatch(Self.matchingCell, wrongGolden)
+  }
+
+  @Test func aSteadyGoldenIsCompared() throws {
+    let wrongGolden = try Self.shiftedGolden(
+      of: Self.matchingCell, byRightEdge: Self.wrongRightEdgeOffset, variesBetweenRuns: false)
+
+    withKnownIssue("the shifted golden must not match") {
+      try Self.expectPaintsMatch(Self.matchingCell, wrongGolden)
+    }
   }
 
   @Test func everyKnownIssueRowCodesEachReaderOfAMatrixRow() {

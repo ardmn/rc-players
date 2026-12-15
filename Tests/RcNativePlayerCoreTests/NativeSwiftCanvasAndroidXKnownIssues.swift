@@ -33,9 +33,6 @@ enum CanvasAndroidXKnownIssues {
     /// Mid-motion AndroidX paints at the box's shown width; the Swift core lays out and paints at
     /// the target width (painting at shown sizes is the layout-animation redo's job).
     case paintsAtLaidOutWidth = "s"
-    /// A rootless counter that feeds a matrix paints differently between AndroidX runs, even with
-    /// the probe's matrix stamp made deterministic: the golden is not reproducible.
-    case goldenVariesBetweenAndroidXRuns = "n"
 
     var reason: Comment {
       switch self {
@@ -47,7 +44,6 @@ enum CanvasAndroidXKnownIssues {
       case .rootAppliedOnceAtLoad: "the View player applies rootless operations once at load"
       case .clickReadsLaidOutWidth: "a click mid-motion reads the laid-out width's value"
       case .paintsAtLaidOutWidth: "mid-motion Swift paints at the laid-out width"
-      case .goldenVariesBetweenAndroidXRuns: "the AndroidX golden varies between runs"
       }
     }
   }
@@ -106,8 +102,8 @@ enum CanvasAndroidXKnownIssues {
     "canvasInLayout-imageAttribute-stepReadingUnsetID": "ww .. ww .. .. .. .. .. .. ..",
     "drawingAtRoot-plainStep-none": ".. .. .. .. .. .. .. -- f. ..",
     "drawingAtRoot-forwardChain-none": "f. f. r. f. .. .. .. -- f. f.",
-    "drawingAtRoot-selfCounter-none": "c. c. c. c. n. .. .. -- c. c.",
-    "drawingAtRoot-cycle-none": "c. c. c. c. n. .. c. -- c. c.",
+    "drawingAtRoot-selfCounter-none": "c. c. c. c. .. .. .. -- c. c.",
+    "drawingAtRoot-cycle-none": "c. c. c. c. .. .. c. -- c. c.",
     "drawingAtRoot-inCanvasConstant-none": ".. .. .. .. r. .. .. -- .. ..",
     "drawingAtRoot-matrixProduct-none": ".. .. .. .. .. .. .. -- f. ..",
     "drawingAtRoot-imageAttribute-none": "f. .. r. .. .. r. .. -- f. ..",
