@@ -2349,11 +2349,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     sampleTime(at: clock.now())
   }
 
-  /// A display-link frame may sample at its future `targetTimestamp` (`nativeMacFrameTime`); a
-  /// later sample at an earlier `now` must neither move time backwards nor rewind the anchor, or
-  /// the gap is counted twice.
-  /// `NativeAnimationTimeline.sample` keeps `max(now, lastActiveTime)` as the anchor. While paused,
-  /// time does not advance — and sampling must not quietly resume it.
+  /// Document time at `now`; a display-link frame may pass a future target, so the timeline keeps
+  /// the later anchor, and a paused timeline is read without resuming it.
   private func sampleTime(at now: TimeInterval) -> TimeInterval {
     timeline.isRunning ? timeline.sample(at: now) : timeline.elapsed
   }
