@@ -192,7 +192,7 @@
     var refinementIsPaused: Bool { !applicationIsActive() || reduceMotionIsOn() }
 
     /// Whether display refreshes run for an owed pass: the player is in a window, not hidden, and
-    /// no pause has settled; a new frame (a wake, an input) still refines while paused.
+    /// no pause has settled; a layout (a resize) still refines while paused.
     private func refinementWantsDisplayFrames(_ owner: any NativeMacFrameDriverOwner) -> Bool {
       owner.refinementPassIsOwed && owner.window != nil && !owner.isHiddenOrHasHiddenAncestor
         && !(refinementIsPaused && pauseIsSettled)

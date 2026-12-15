@@ -175,9 +175,11 @@
 
     /// Passes from the first frame that converging geometry needs: more than the first layout's
     /// paint runs, at most that paint and a captured frame's passes.
-    nonisolated static let passesToConverge = [3, 4, mostPassesToConverge]
-    /// The most passes from the first frame that a captured frame still settles after a paint.
-    nonisolated static let mostPassesToConverge = 5
+    nonisolated static let passesToConverge = Array(
+      (androidXEvaluationsPerPaint + 1)...mostPassesToConverge)
+    /// The most passes from the first frame that a pause's captured-frame paint still settles.
+    nonisolated static let mostPassesToConverge =
+      androidXEvaluationsPerPaint + passesPerCapturedFrame
 
     /// Geometry still converging when the pause starts lands at its final width at once, without
     /// motion, and stays there with no refreshes.
@@ -230,6 +232,25 @@
       let widthWhenPausedAgain = try host.boxWidth()
 
       #expect(widthWhenPausedAgain == widthBeforeTheSecondPause + Self.growthPerCapturedFrame)
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Never-settling geometry concealed when a pause starts runs a captured frame's passes once
+    /// it is shown, then keeps that frame with no refreshes.
+    @Test(arguments: concealments, RefinementPause.allCases)
+    func neverSettlingGeometryConcealedWhenAPauseStartsStopsOnceShown(
+      showing: PlayerShowing, pause: RefinementPause
+    ) throws {
+      let host = try RefinementHost(.growthWithoutLimit)
+      host.conceal(showing)
+      let widthWhenConcealed = try host.boxWidth()
+      host.pause(pause)
+
+      host.reveal(showing)
+      let revealedWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(revealedWidths.allSatisfy { $0 == widthWhenConcealed + Self.growthPerCapturedFrame })
+      #expect(!host.frames.isRunning)
       #expect(host.errors.isEmpty)
     }
 
@@ -291,7 +312,7 @@
 
     /// The paints a capture runs (the reference harness's default `frames`) times AndroidX's
     /// evaluations per paint: the most passes a captured frame refines.
-    private static let passesPerCapturedFrame = 2 * androidXEvaluationsPerPaint
+    nonisolated private static let passesPerCapturedFrame = 2 * androidXEvaluationsPerPaint
 
     /// A capture paints as the reference harness does: geometry that never settles takes the
     /// passes of two paints, however generous the budget, on any machine.
