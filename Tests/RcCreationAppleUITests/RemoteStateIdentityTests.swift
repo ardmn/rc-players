@@ -21,7 +21,7 @@ import Testing
         })
     },
     StateScenario(
-      "children given $isOn through init(projectedValue:) write the owner's state for every reader",
+      "children called with `$isOn:` write the owner's state for every reader",
       taps: [("Second", 0)], controls: ["First: On", "Second: On"],
       texts: ["First", "Second", "Owner sees on"]
     ) { AnyRemoteView(SharedSwitchRows()) },
@@ -266,14 +266,14 @@ private struct SwitchRow: RemoteView {
   }
 }
 
-/// A child given its owner's `$isOn` as `init(projectedValue:)`.
+/// A child taking a wrapped parameter (SE-0293), so `$isOn:` calls `init(projectedValue:)`.
 private struct BoundSwitch: RemoteView {
   let title: RemoteString
   @RemoteBinding private var isOn: RemoteBool
 
-  init(title: RemoteString, isOn: RemoteBinding<RemoteBool>) {
+  init(title: RemoteString, @RemoteBinding isOn: RemoteBool) {
     self.title = title
-    _isOn = RemoteBinding(projectedValue: isOn)
+    self._isOn = _isOn
   }
 
   var body: some RemoteView { RemoteToggle(title, isOn: $isOn) }
@@ -284,8 +284,8 @@ private struct SharedSwitchRows: RemoteView {
 
   var body: some RemoteView {
     RemoteVStack(spacing: 0) {
-      BoundSwitch(title: "First", isOn: $isOn)
-      BoundSwitch(title: "Second", isOn: $isOn)
+      BoundSwitch(title: "First", $isOn: $isOn)
+      BoundSwitch(title: "Second", $isOn: $isOn)
       RemoteIf(isOn) { RemoteText("Owner sees on") }
     }
   }
