@@ -777,14 +777,14 @@
       }
     }
 
-    /// Clicks `element`'s area where the shown document has it now: an update changes the document
-    /// before the next layout republishes the elements. As AndroidX clicks an area by its id
-    /// (CoreDocument.performClick), an area the document no longer shows is refused.
+    /// Clicks `element`'s area where the shown document has it now, found by id as AndroidX's
+    /// `ClickAreaView` does (CoreDocument.performClick), since an update changes the document before
+    /// layout republishes the elements. An area the document no longer shows has no centre: refused.
     private func activate(_ element: NativeClickAreaElement) -> Bool {
-      let id = element.area.id
+      let areaID = element.area.id
       guard
-        let occurrence = clickAreaElements[id]?.firstIndex(where: { $0 === element }),
-        let area = document.clickAreas.lazy.filter({ $0.id == id }).dropFirst(occurrence).first,
+        let occurrence = clickAreaElements[areaID]?.firstIndex(where: { $0 === element }),
+        let area = document.clickAreas.lazy.filter({ $0.id == areaID }).dropFirst(occurrence).first,
         area.right > area.left, area.bottom > area.top
       else { return false }
       onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
