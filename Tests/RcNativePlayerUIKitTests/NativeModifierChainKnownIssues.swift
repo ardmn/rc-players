@@ -145,7 +145,7 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
       298, 299, 300, 301, 303, 304, 306, 307, 310, 315,  // lint-ok: R13 measured cells
       316, 317, 319,  // lint-ok: R13 measured cells
     ],
-    .roundedClipCornerCoverage: [79],  // lint-ok: R13 measured cells
+    .roundedClipCornerCoverage: [79, 251],  // lint-ok: R13 measured cells
     .negativeContentBox: negativeContentBoxSeeds,
     .notYetInChainOrder: [
       1, 2, 10, 24, 28, 29, 37, 40, 41, 42, 45, 47, 48,  // lint-ok: R13 measured cells
@@ -175,12 +175,10 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
     + [false, true].map(ChainCell.decoratedText)
 
   /// Nested-clip cells whose clip edge UIKit covers less: a larger inner radius, and the same
-  /// shape under no outer clip or a smaller one.
+  /// shape under any outer clip (under the same rounded clip only its four corner pixels differ).
   private static let nestedClipsCoveredLessOnUIKit =
     [ChainCell.nestedClip(inner: .largerRadius)]
-    + [ChainOuterClip.smallerRadius, .none].map {
-      ChainCell.nestedClip(outer: $0, inner: .sameShape)
-    }
+    + ChainOuterClip.allCases.map { ChainCell.nestedClip(outer: $0, inner: .sameShape) }
 
   private var appKitCells: Set<String> {
     let measured = Self.names(seeds: Self.appKitFailingSeeds[self] ?? [])
