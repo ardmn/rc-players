@@ -161,8 +161,8 @@ name.
   in a separate tap, or pass the expression directly to `RemoteText` to display it.
 - **Interpolation takes only values it can write.** A Swift integer, floating-point number,
   `Bool` or string is constant text, as Swift prints it. Any other value, such as a colour,
-  visibility or state variable, a `RemoteColor`, a `RemoteBinding` or a Swift enum, makes encoding
-  throw `interpolationWithoutText`, naming its type. Taking every value keeps the whole literal a
+  visibility or state variable, a `RemoteColor`, a `RemoteBinding`, a Swift enum or a
+  `Character`, makes encoding throw `interpolationWithoutText`, naming its type. Taking every value keeps the whole literal a
   `RemoteString`: one segment it refused would send the literal to the text setter's or
   `RemoteText`'s `String` overload, which prints Swift's description of every remote value in it.
   For the same reason it cannot be a compile error.

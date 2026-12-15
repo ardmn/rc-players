@@ -48,18 +48,21 @@ extension RemoteAction {
     RemoteAction(kind: .setIntTo(binding.wrappedValue.int.node, value.int))
   }
 
+  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
   public static func set(_ binding: RemoteBinding<RemoteInt>, to value: RemoteInt)
     -> RemoteAction
   {
     RemoteAction(kind: .setIntTo(binding.wrappedValue.node, value))
   }
 
+  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
   public static func set(_ binding: RemoteBinding<RemoteFloat>, to value: RemoteFloat)
     -> RemoteAction
   {
     RemoteAction(kind: .setFloatTo(binding.wrappedValue.node, value))
   }
 
+  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
   public static func set(_ binding: RemoteBinding<RemoteString>, to value: RemoteString)
     -> RemoteAction
   {

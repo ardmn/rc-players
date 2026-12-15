@@ -321,12 +321,6 @@ import Testing
     }
   }
 
-  /// A state the interpolation tests store in a variable.
-  enum Phase: RemoteStateValue { case idle, busy }
-
-  /// A Swift value of a type the interpolation does not print.
-  enum Unit { case percent }
-
   /// An interpolation holding a value with no text form, written straight into a setter and a
   /// text, so each call picks its overload from the literal as an author's code does.
   struct NoTextCase: Sendable, CustomTestStringConvertible {
@@ -335,6 +329,12 @@ import Testing
     let shown: RemoteText
     /// The type the error names.
     let typeName: String
+
+    /// A state stored in a variable.
+    enum Phase: RemoteStateValue { case idle, busy }
+
+    /// A Swift value of a type the interpolation does not print.
+    enum Unit { case percent }
 
     init(_ testDescription: String, write: RemoteAction, shown: RemoteText, of type: Any.Type) {
       (self.testDescription, self.write, self.shown) = (testDescription, write, shown)
