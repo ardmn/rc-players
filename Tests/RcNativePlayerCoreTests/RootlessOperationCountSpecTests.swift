@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable @_spi(RemoteComposeController) @_spi(Conformance) import RcNativePlayerCore
@@ -65,6 +66,28 @@ import Testing
     let root = try session.snapshot(timeSeconds: 0).root
 
     #expect(root.children.map(\.componentKind) == ["BoxLayout", "BoxLayout", "BoxLayout"])
+  }
+
+  /// A strict open (playback) still refuses a rootless document with layouts, one or several.
+  /// AndroidX's View player plays them; that playback change is tracked separately and flips this.
+  @Test(arguments: [
+    ("rootless-1-boxes.rc", "Missing root component"),
+    ("rootless-2-boxes.rc", "more than one root component"),
+  ])
+  func aStrictOpenStillRefusesARootlessLayout(fixture: String, refusal: String) throws {
+    let data = try NativeTestFixtures.data(fixture)
+
+    #expect(Self.strictRefusal(data)?.contains(refusal) == true)
+  }
+
+  /// Why a strict open refuses `data`, or nil when it opens.
+  private static func strictRefusal(_ data: Data) -> String? {
+    do {
+      _ = try NativeSwiftDocumentSession.open(data: data)
+      return nil
+    } catch {
+      return String(describing: error)
+    }
   }
 
   @Test func aRootedDocumentCountsItsRootAsOneOperation() throws {
