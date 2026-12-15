@@ -55,7 +55,7 @@ import Testing
   }
 
   private func texts(_ session: NativeSwiftDocumentSession) throws -> [String] {
-    try session.snapshot().root.shownNodes.compactMap(\.text?.value)
+    try session.snapshot().root.shownTexts
   }
 
   /// Each way to make a toggle starts from its variable, flips it on a tap and tells the host, and

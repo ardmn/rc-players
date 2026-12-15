@@ -6,4 +6,7 @@ extension NativeSwiftNodeSnapshot {
   var shownNodes: [NativeSwiftNodeSnapshot] {
     visibility == NativeSwiftVisibility.gone ? [] : [self] + children.flatMap(\.shownNodes)
   }
+
+  /// The text runs among ``shownNodes``, in the same order.
+  var shownTexts: [String] { shownNodes.compactMap(\.text?.value) }
 }

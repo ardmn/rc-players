@@ -19,7 +19,7 @@ struct ControlSessionProbe {
 
   /// The shown text runs, top to bottom.
   func texts() throws -> [String] {
-    try session.snapshot().root.shownNodes.compactMap(\.text?.value)
+    try session.snapshot().root.shownTexts
   }
 
   /// Taps the `occurrence`th shown control titled `title`, counting from 0.
