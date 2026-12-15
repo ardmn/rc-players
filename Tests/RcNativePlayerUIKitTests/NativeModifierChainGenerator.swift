@@ -69,8 +69,8 @@ indirect enum ChainNode {
   case column(componentID: Int, modifiers: [Modifier], children: [ChainNode])
   /// An `ImageLayout` stretching the `imageSide` square of `imageColor` over its content box.
   case image(componentID: Int, modifiers: [Modifier])
-  /// A `TextLayout` in `textColor`, the background its cells paint behind it, so its glyphs do
-  /// not show inside that background: AndroidX and the Apple hosts draw different fonts.
+  /// A `TextLayout` whose glyphs have the colour of the background its cells paint, so the font
+  /// (which differs between AndroidX and the Apple hosts) never shows.
   case text(componentID: Int, modifiers: [Modifier])
 
   /// The side of the square every canvas draws at its local origin.
@@ -80,11 +80,18 @@ indirect enum ChainNode {
   static let imageBitmapID = 800
   static let imageSide = 16
   static let imageColor = ModifierChainDocument.Color.red
-  static let imagePNG =
-    Data(
-      base64Encoded:
-        "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mP4z8DwnxLMMGrAqAGjBgwXAwAwxP4QisZM5QAAAABJRU5ErkJggg=="
-    ) ?? Data()
+  static let imagePNG: Data = {
+    let base64 =
+      "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mP4z8DwnxLMMGrAqAGjBgwXAwAwxP4QisZM5QAAAABJRU5ErkJggg=="
+    guard let png = Data(base64Encoded: base64) else {
+      preconditionFailure("ChainNode.imagePNG is not valid base64")
+    }
+    return png
+  }()
+  /// The image's alpha: fully opaque.
+  static let imageAlpha: Float = 1
+  /// The column's spacing between its children: none.
+  static let columnSpacing: Float = 0
   /// The string every text shows, its id and its colour.
   static let textID = 801
   static let shownString = "Hi"
@@ -134,6 +141,14 @@ struct ChainDocument {
   let height: Int
   let root: ChainNode
   let wireBytes: Data
+  /// Every id the document writes: components, their wrappers, data and component values.
+  let writtenIDs: [Int]
+
+  /// The ids the writer hands out and has written so far.
+  private struct IDs {
+    var nextValueID = ChainDocument.firstComponentValueID
+    var written: [Int] = []
+  }
 
   /// The id of the root box under `RootLayoutComponent`.
   static let rootBoxID = 2
@@ -149,64 +164,78 @@ struct ChainDocument {
       children: children)
     let wire = NativeTestWire()
     wire.header(width: width, height: height)
+    var ids = IDs()
     if root.contains(where: { if case .image = $0 { true } else { false } }) {
+      ids.written.append(ChainNode.imageBitmapID)
       wire.inlinePNG(
         id: ChainNode.imageBitmapID, ChainNode.imagePNG, width: ChainNode.imageSide,
         height: ChainNode.imageSide)
     }
     if root.contains(where: { if case .text = $0 { true } else { false } }) {
+      ids.written.append(ChainNode.textID)
       wire.u8(NativeSwiftWireOpcode.dataText).int(ChainNode.textID).utf8(ChainNode.shownString)
     }
     wire.beginRoot()
-    var nextValueID = Self.firstComponentValueID
-    Self.write(
-      root, to: wire, horizontal: horizontal, vertical: vertical, nextValueID: &nextValueID)
+    Self.write(root, to: wire, horizontal: horizontal, vertical: vertical, ids: &ids)
     wire.end()
     self.width = width
     self.height = height
     self.root = root
     self.wireBytes = wire.data
+    self.writtenIDs = ids.written
   }
 
   var description: String { root.describe().joined(separator: "\n") }
 
   private static func write(
     _ node: ChainNode, to wire: NativeTestWire, horizontal: Int, vertical: Int,
-    nextValueID: inout Int
+    ids: inout IDs
   ) {
     typealias Op = NativeSwiftWireOpcode
     switch node {
     case .box(let componentID, let modifiers, let children):
       // A leaf has no content wrapper, so the tall column's hundreds of rows need no wrapper ids.
-      wire.box(
+      ids.written.append(componentID)
+      if !children.isEmpty {
+        ids.written.append(componentID + ModifierChainDocument.contentIDOffset)
+      }
+      wire.chainBox(
         componentID, modifiers, wrapsContent: !children.isEmpty, horizontal: horizontal,
         vertical: vertical
       ) {
         for child in children {
           write(
-            child, to: wire, horizontal: horizontal, vertical: vertical, nextValueID: &nextValueID)
+            child, to: wire, horizontal: horizontal, vertical: vertical, ids: &ids)
         }
       }
     case .column(let componentID, let modifiers, let children):
+      ids.written += [componentID, componentID + ModifierChainDocument.contentIDOffset]
       wire.u8(Op.layoutColumn).int(componentID).int(NativeTestWire.noAnimationID)
-        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
+        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
+        .float(ChainNode.columnSpacing)
       for modifier in modifiers { wire.modifier(modifier) }
       wire.u8(Op.layoutContent).int(componentID + ModifierChainDocument.contentIDOffset)
       for child in children {
         write(
-          child, to: wire, horizontal: horizontal, vertical: vertical, nextValueID: &nextValueID)
+          child, to: wire, horizontal: horizontal, vertical: vertical, ids: &ids)
       }
-      wire.end(2)
+      wire.end(ModifierChainDocument.wrappedComponentContainers)
     case .canvas(
       let componentID, let modifiers, let wrapsDrawing, let sizedRectColor, let markColor):
       wire.u8(Op.layoutCanvas).int(componentID).int(NativeTestWire.noAnimationID)
       for modifier in modifiers { wire.modifier(modifier) }
       let contentID = componentID + ModifierChainDocument.contentIDOffset
+      ids.written += [componentID, contentID]
       wire.u8(Op.layoutContent).int(contentID)
-      if wrapsDrawing { wire.u8(Op.layoutCanvasContent).int(contentID + 1) }
+      if wrapsDrawing {
+        let drawingID = contentID + ModifierChainDocument.canvasDrawingIDOffset
+        ids.written.append(drawingID)
+        wire.u8(Op.layoutCanvasContent).int(drawingID)
+      }
       if let sizedRectColor {
-        let (widthID, heightID) = (nextValueID, nextValueID + 1)
-        nextValueID += 2
+        let (widthID, heightID) = (ids.nextValueID, ids.nextValueID + 1)
+        ids.nextValueID += 2
+        ids.written += [widthID, heightID]
         wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(componentID)
           .int(widthID)
         wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.height).int(componentID)
@@ -217,16 +246,20 @@ struct ChainDocument {
       }
       paintColor(markColor, wire)
       wire.u8(Op.drawRect).float(0).float(0).float(ChainNode.markSide).float(ChainNode.markSide)
-      wire.end(wrapsDrawing ? 3 : 2)
+      // The drawing wrapper is one more container inside the content wrapper.
+      wire.end(ModifierChainDocument.wrappedComponentContainers + (wrapsDrawing ? 1 : 0))
     case .image(let componentID, let modifiers):
+      ids.written.append(componentID)
       wire.u8(Op.layoutImage).int(componentID).int(NativeTestWire.noAnimationID)
-        .int(ChainNode.imageBitmapID).int(NativeSwiftImageScaleType.fillBounds).float(1)
+        .int(ChainNode.imageBitmapID).int(NativeSwiftImageScaleType.fillBounds)
+        .float(ChainNode.imageAlpha)
       for modifier in modifiers { wire.modifier(modifier) }
       wire.end()
     case .text(let componentID, let modifiers):
+      ids.written.append(componentID)
       wire.textLayout(
         id: componentID, reading: ChainNode.textID,
-        color: Int(Int32(bitPattern: opaqueARGB(ChainNode.textColor))),
+        color: opaqueARGBWord(ChainNode.textColor),
         animationID: NativeTestWire.noAnimationID)
       for modifier in modifiers { wire.modifier(modifier) }
       wire.end()
@@ -239,12 +272,14 @@ struct ChainDocument {
   /// A `PaintData` that sets only the colour, opaque.
   private static func paintColor(_ color: ChainNode.Color, _ wire: NativeTestWire) {
     wire.u8(NativeSwiftWireOpcode.paintValues).int(colorPaintWords)
-      .int(NativeSwiftPaintCommand.color).int(Int(Int32(bitPattern: opaqueARGB(color))))
+      .int(NativeSwiftPaintCommand.color).int(opaqueARGBWord(color))
   }
 
-  private static func opaqueARGB(_ color: ChainNode.Color) -> UInt32 {
-    NativeSwiftColorMath.argbColor(
+  /// `color`, opaque, as the signed ARGB word the wire carries.
+  private static func opaqueARGBWord(_ color: ChainNode.Color) -> Int {
+    let argb = NativeSwiftColorMath.argbColor(
       alpha: 1, red: color.channels[0], green: color.channels[1], blue: color.channels[2])
+    return Int(Int32(bitPattern: argb))
   }
 }
 

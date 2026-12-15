@@ -37,6 +37,17 @@ import Testing
     #expect(Set(manifest.documents.keys) == Set(ChainCell.all.map(\.name)))
   }
 
+  /// No two components, wrappers or data items of a document share an id, so AndroidX and the
+  /// native players resolve every id to the one item the generator meant.
+  @Test func noDocumentWritesAnIdTwice() {
+    let cellsWithARepeatedID = ChainCell.all.filter { cell in
+      let ids = cell.document.writtenIDs
+      return Set(ids).count != ids.count
+    }
+
+    #expect(cellsWithARepeatedID.map(\.name) == [])
+  }
+
   /// The generator draws what JDK 17 `new SplittableRandom(42).nextLong()` returns, so it is the
   /// reference SplitMix64 and not a near copy of it.
   @Test func theGeneratorDrawsTheJdkSplittableRandomSequence() {

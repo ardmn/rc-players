@@ -7,6 +7,10 @@ import RcNativePlayerTestDocuments
 enum ModifierChainDocument {
   /// Added to a component's id to give its content wrapper an id no other component has.
   static let contentIDOffset = 100
+  /// Added to a canvas's content wrapper id to give its drawing wrapper an id.
+  static let canvasDrawingIDOffset = 1
+  /// The containers a component with a content wrapper closes: itself and the wrapper.
+  static let wrappedComponentContainers = 2
 
   /// An opaque color a decoration or a child paints, as red, green and blue channels.
   enum Color {
@@ -54,7 +58,7 @@ extension NativeTestWire {
   /// A box `boxID` with `modifiers`, then the children `content` writes, in a content wrapper
   /// when `wrapsContent` (a leaf has none), placed at `horizontal` and `vertical`
   /// (`NativeSwiftPositioning`).
-  func box(
+  func chainBox(
     _ boxID: Int, _ modifiers: [ModifierChainDocument.Modifier], wrapsContent: Bool,
     horizontal: Int, vertical: Int, content: () -> Void
   ) {
@@ -62,7 +66,7 @@ extension NativeTestWire {
     for modifier in modifiers { self.modifier(modifier) }
     if wrapsContent { u8(Op.layoutContent).int(boxID + ModifierChainDocument.contentIDOffset) }
     content()
-    end(wrapsContent ? 2 : 1)
+    end(wrapsContent ? ModifierChainDocument.wrappedComponentContainers : 1)
   }
 
   /// `BackgroundModifierOperation` and `BorderModifierOperation`: flags, color id and two

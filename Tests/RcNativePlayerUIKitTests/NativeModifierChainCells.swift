@@ -78,11 +78,11 @@ enum ChainCell: Sendable, Equatable {
   /// The golden keeps only these rows of the tall document, across the texture limit.
   static let tallGoldenRows =
     (textureLimit - tallGoldenRowsAboveLimit)..<(textureLimit + tallGoldenRowsBelowLimit)
-  /// How far the shifted column moves up: the texture limit lands `tallGoldenRows`' first rows
-  /// further down, at `shiftedLimitRow` of the short document.
+  /// The shifted cell moves the column up by `tallShift`, so its row 16,000 is the document's
+  /// row 0 and the texture limit falls at row `shiftedLimitRow`, mid-document.
   static let shiftedLimitRow = 384
   static let tallShift = Float(textureLimit - shiftedLimitRow)
-  static let shiftedTallHeight = 768
+  static let shiftedTallHeight = 2 * shiftedLimitRow
 
   static let paddedCanvasGeometry: (width: Float, height: Float, padding: Float) = (
     width: 100, height: 60, padding: 10
@@ -266,6 +266,8 @@ enum ChainImageSizing: String, CaseIterable, Sendable {
 struct ChainGoldenManifest: Decodable {
   struct Entry: Decodable {
     let sha256: String
+    /// The document row the golden's first row shows.
+    let rowOffset: Int
   }
 
   let documents: [String: Entry]
@@ -289,6 +291,9 @@ struct ChainGoldenManifest: Decodable {
     try #require(
       entry.sha256 == hash,
       "the golden for \(cell.name) is stale (the generator changed): regenerate the goldens")
+    try #require(
+      entry.rowOffset == cell.goldenRowOffset,
+      "the golden for \(cell.name) starts at another row: regenerate the goldens")
 
     return entry
   }
