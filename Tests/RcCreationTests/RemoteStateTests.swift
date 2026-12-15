@@ -62,6 +62,23 @@ import Testing
     #expect(try setterText(in: session) == "Count 3")
   }
 
+  /// A Swift value in an interpolation is written as Swift prints it, and a remote `Bool` as
+  /// `true` or `false` when the tap runs, instead of Swift's description of the whole text.
+  @Test func setWritesSwiftValuesAndRemoteBoolsInAnInterpolation() throws {
+    let status = RemoteVariable("status", default: "Idle")
+    let count = RemoteVariable("count", default: 3)
+    let isOn = RemoteVariable("isOn", default: false)
+    let ratio = 1.5
+    let session = try open(
+      Self.textSetterDocument(
+        status, actions: [.set(status, to: "\(count) of \(ratio), \(isOn) \(!RemoteBool(isOn))")]))
+    #expect(session.setInteger(1, for: isOn.name))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == "\(count.defaultValue) of \(ratio), \(true) \(false)")
+  }
+
   @Test func computedTextCannotReadAnEarlierWriteInTheSameTap() {
     let status = RemoteVariable("status", default: "Idle")
     let count = RemoteVariable("count", default: 3)

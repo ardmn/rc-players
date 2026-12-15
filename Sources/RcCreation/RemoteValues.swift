@@ -354,10 +354,21 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     /// A Swift string, as a constant.
     public mutating func appendInterpolation(_ text: String) { parts.append(RemoteString(text)) }
 
-    /// A Swift integer, as a constant.
+    /// A condition as Swift prints a `Bool`, `true` or `false`, read while the document plays.
+    public mutating func appendInterpolation(_ condition: RemoteBool) {
+      parts.append(
+        condition.select(ifTrue: RemoteString(String(true)), ifFalse: RemoteString(String(false))))
+    }
+
+    /// A `Bool` variable's live value, as `true` or `false`.
+    public mutating func appendInterpolation(_ variable: RemoteVariable<Bool>) {
+      appendInterpolation(RemoteBool(variable))
+    }
+
+    /// A Swift value, such as an `Int` or a `Double`, as a constant in the text Swift prints.
     @_disfavoredOverload
-    public mutating func appendInterpolation(_ value: some BinaryInteger) {
-      parts.append(RemoteString(String(value)))
+    public mutating func appendInterpolation(_ value: some LosslessStringConvertible) {
+      parts.append(RemoteString(value.description))
     }
   }
 }
