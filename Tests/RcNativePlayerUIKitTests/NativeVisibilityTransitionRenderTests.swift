@@ -207,7 +207,7 @@
       #expect(
         view.update(
           node: NativeNode(swiftSnapshot: ended.root, densityBehavior: ended.densityBehavior),
-          images: [:], fontNames: [:]) != .refused)
+          images: [:], fontNames: [:], startsNewDocument: false) != .refused)
       view.layoutIfNeeded()
       #expect(overlay(in: view) == nil)
       #expect(box.isHidden)
