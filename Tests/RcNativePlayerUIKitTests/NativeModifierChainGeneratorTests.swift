@@ -45,7 +45,7 @@ import UniformTypeIdentifiers
       viewLeftToRight.frame = CGRect(x: 0, y: 0, width: document.width, height: document.height)
       viewLeftToRight.layoutIfNeeded()
 
-      withKnownIssue("the views lay out left to right") {
+      try withKnownIssue("the views lay out left to right") {
         try ModifierChainPixels.requireEveryView(under: viewLeftToRight, toLayOut: .rightToLeft)
       } matching: { issue in
         issue.comments.contains { $0.rawValue.contains(ModifierChainPixels.directionNotApplied) }
