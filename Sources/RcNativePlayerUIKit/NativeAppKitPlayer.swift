@@ -880,7 +880,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     NativeSwiftWireOpcode.dynamicFloatList: ["DataDynamicListFloat", "DynamicFloatList"],
     NativeSwiftWireOpcode.updateDynamicFloatList: ["UpdateDynamicFloatList"],
     NativeSwiftWireOpcode.textTransform: ["TextTransform"],
-    NativeSwiftWireOpcode.layoutRoot: ["RootLayoutComponent", "LayoutRoot"],
+    NativeSwiftWireOpcode.layoutRoot: [NativeSwiftComponentKind.root, "LayoutRoot"],
     NativeSwiftWireOpcode.layoutContent: ["LayoutComponentContent", "LayoutContent"],
     NativeSwiftWireOpcode.layoutBox: [NativeSwiftComponentKind.box, "LayoutBox"],
     NativeSwiftWireOpcode.layoutRow: ["RowLayout", "LayoutRow"],

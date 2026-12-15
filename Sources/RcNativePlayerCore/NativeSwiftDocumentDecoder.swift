@@ -222,7 +222,8 @@ enum NativeSwiftDocumentDecoder {
     var implicitCanvasRoot: ParsedNode?
     var operationCount = 0
     var linkedTopLevelOperationCount = 0
-    var syntheticRootWasAdded = false
+    /// The root a tolerated rootless document's top-level layouts hang under.
+    var syntheticRoot: ParsedNode?
     /// Whether any layout component has been read yet: what a `RUN_ACTION` needs before it runs.
     var componentSeen = false
     var expressionWordCount = 0
@@ -303,26 +304,33 @@ enum NativeSwiftDocumentDecoder {
       } else if let implicitCanvasRoot {
         node.parent = implicitCanvasRoot
         implicitCanvasRoot.children.append(node)
-      } else if root == nil {
+      } else if root == nil, node.kind == .root || !toleratingRootlessData {
         root = node
-      } else if toleratingRootlessData, let existingRoot = root {
-        // Conformance-only data/LOOM documents may materialise several top-level layout nodes
-        // without a RootLayoutComponent. Preserve their tree under a synthetic root rather than
-        // treating that valid structural probe as a malformed render document.
-        let syntheticRoot = ParsedNode(kind: .root, componentID: 0)
-        syntheticRoot.componentKind = "RootLayoutComponent"
-        existingRoot.parent = syntheticRoot
-        syntheticRoot.children.append(existingRoot)
-        node.parent = syntheticRoot
-        syntheticRoot.children.append(node)
-        root = syntheticRoot
-        nodes[syntheticRoot.componentID] = syntheticRoot
-        syntheticRootWasAdded = true
+      } else if toleratingRootlessData {
+        // Conformance-only data/LOOM documents may hold top-level layouts without a
+        // RootLayoutComponent, even one. Keep their tree under a synthetic root for the probes.
+        let parent = syntheticRoot ?? adoptingRoot()
+        node.parent = parent
+        parent.children.append(node)
       } else {
         throw input.malformed("Document has more than one root component")
       }
       nodes[node.componentID] = node
       stack.append(node)
+    }
+
+    /// Makes the synthetic root, holding the RootLayout read so far if there is one.
+    func adoptingRoot() -> ParsedNode {
+      let adopter = ParsedNode(kind: .root, componentID: 0)
+      adopter.componentKind = NativeSwiftComponentKind.root
+      if let existingRoot = root {
+        existingRoot.parent = adopter
+        adopter.children.append(existingRoot)
+      }
+      root = adopter
+      syntheticRoot = adopter
+      nodes[adopter.componentID] = adopter
+      return adopter
     }
 
     // AndroidX permits a document to begin with canvas commands.  LOOM fixtures use this form to
@@ -1000,21 +1008,13 @@ enum NativeSwiftDocumentDecoder {
           opcode: opcode, offset: opcodeOffset,
           reason: "operation inside a FloatFunctionDefine body is not migrated")
       }
-      // `ops:count` is a census of the linked top-level tree, not decoder iterations. Containers
-      // own their children; macro definitions and calls expand into those children; neither is an
-      // independent top-level operation. Template bytes execute through `suspendedInputs` and are
-      // likewise excluded from the source document's top-level census.
+      // `ops:count` counts each top-level operation once, every container included, as AndroidX
+      // `CoreDocument.nestContainers` keeps them (eea249910d72 CoreDocument.java:1346); macro
+      // opcodes expand into others, and template bytes (`suspendedInputs`) are not top level.
       if stack.isEmpty, modifierContainers.isEmpty, suspendedInputs.isEmpty {
         switch opcode {
-        case NativeSwiftWireOpcode.layoutRoot:
-          linkedTopLevelOperationCount += 1
-        case NativeSwiftWireOpcode.layoutContent...NativeSwiftWireOpcode.layoutCanvas,
-          NativeSwiftWireOpcode.layoutCanvasContent, NativeSwiftWireOpcode.layoutText,
-          NativeSwiftWireOpcode.layoutState, NativeSwiftWireOpcode.layoutCollapsibleColumn,
-          NativeSwiftWireOpcode.layoutFlow, NativeSwiftWireOpcode.layoutTextInput,
-          NativeSwiftWireOpcode.macroDefine,
-          NativeSwiftWireOpcode.macroCall, NativeSwiftWireOpcode.macroBlock,
-          NativeSwiftWireOpcode.containerEnd:
+        case NativeSwiftWireOpcode.macroDefine, NativeSwiftWireOpcode.macroCall,
+          NativeSwiftWireOpcode.macroBlock, NativeSwiftWireOpcode.containerEnd:
           break
         default:
           linkedTopLevelOperationCount += 1
@@ -2148,7 +2148,7 @@ enum NativeSwiftDocumentDecoder {
         resolutionSteps.append(.imageSize(id: outputID, value: size))
       case NativeSwiftWireOpcode.layoutRoot:  // Root
         let root = ParsedNode(kind: .root, componentID: try input.int("root component id"))
-        root.componentKind = "RootLayoutComponent"
+        root.componentKind = NativeSwiftComponentKind.root
         try begin(root)
       case NativeSwiftWireOpcode.layoutContent:  // Content
         try begin(ParsedNode(kind: .content, componentID: try input.int("content component id")))
@@ -3276,7 +3276,7 @@ enum NativeSwiftDocumentDecoder {
       needsContinuousFrames: needsContinuousFrames,
       hasMarquee: hasMarquee,
       needsWallClockRefresh: needsWallClockRefresh,
-      linkedOperationCount: 1 + linkedTopLevelOperationCount + (syntheticRootWasAdded ? 1 : 0),
+      linkedOperationCount: 1 + linkedTopLevelOperationCount,
       operationCensus: operationCensus,
       // A component offscreen buffer is not an image a host loads; it is drawn into.
       imageSnapshots: images.values.filter { !$0.isComponentOffscreenBuffer }

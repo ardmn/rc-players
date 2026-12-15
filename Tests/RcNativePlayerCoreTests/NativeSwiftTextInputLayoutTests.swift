@@ -137,11 +137,7 @@ import Testing
     }
 
     #expect(counts[1] == counts[0], "the input counts as the box it replaces")
-    withKnownIssue(
-      "a rootless document counts its top-level layouts as one root, tracked separately"
-    ) {
-      #expect(counts == [androidXOperationCount, androidXOperationCount])
-    }
+    #expect(counts == [androidXOperationCount, androidXOperationCount])
   }
 
   /// What a plain input's text holds when the document opens.

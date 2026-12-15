@@ -1,0 +1,107 @@
+// Writes the rootless operation-count fixtures with AndroidX remote-core at eea249910d72 and prints
+// the count AndroidX's CoreDocument holds after initFromBuffer (`getOperations().size()`).
+// Compile remote-core/src/main/java (git archive eea249910d72) with androidx.annotation + jspecify,
+// then run `java -cp <classes> androidx.compose.remote.core.testing.AndroidXRootlessOperationCounts`
+// in Tests/RcNativePlayerCoreTests/Fixtures.
+package androidx.compose.remote.core.testing;
+
+import androidx.compose.remote.core.CoreDocument;
+import androidx.compose.remote.core.RcProfiles;
+import androidx.compose.remote.core.RemoteComposeBuffer;
+import androidx.compose.remote.core.WireBuffer;
+import androidx.compose.remote.core.operations.Header;
+import androidx.compose.remote.core.operations.layout.ContainerEnd;
+import androidx.compose.remote.core.operations.layout.LayoutComponentContent;
+import androidx.compose.remote.core.operations.layout.RootLayoutComponent;
+import androidx.compose.remote.core.operations.layout.managers.BoxLayout;
+import androidx.compose.remote.core.operations.layout.managers.TextInputLayout;
+import java.io.ByteArrayInputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+
+public final class AndroidXRootlessOperationCounts {
+  private static int nextId = -4;
+
+  private static WireBuffer header() {
+    nextId = -4;
+    WireBuffer w = new WireBuffer();
+    Header.apply(w, 7, new short[] {Header.DOC_WIDTH, Header.DOC_HEIGHT, Header.DOC_PROFILES},
+        new Object[] {240, 60, RcProfiles.PROFILE_ANDROIDX | RcProfiles.PROFILE_EXPERIMENTAL});
+    return w;
+  }
+
+  /** Opens a layout of `kind` ('b' box, 'i' input); the caller closes it with ContainerEnd. */
+  private static void open(WireBuffer w, char kind) {
+    int id = nextId--;
+    if (kind == 'i') {
+      TextInputLayout.apply(w, id, -1, 20, 0, 0, TextInputLayout.FLAG_SINGLE_LINE, 0, 0, 0, 0);
+    } else {
+      BoxLayout.apply(w, id, -1, BoxLayout.START, BoxLayout.TOP);
+    }
+  }
+
+  /** Top-level layouts of `kinds`, each empty. */
+  private static WireBuffer flat(String kinds) {
+    WireBuffer w = header();
+    for (char kind : kinds.toCharArray()) {
+      open(w, kind);
+      ContainerEnd.apply(w);
+    }
+    return w;
+  }
+
+  /** A top-level box whose content holds a box and an input, then a top-level input. */
+  private static WireBuffer nested() {
+    WireBuffer w = header();
+    open(w, 'b');
+    LayoutComponentContent.apply(w, nextId--);
+    open(w, 'b');
+    ContainerEnd.apply(w);
+    open(w, 'i');
+    ContainerEnd.apply(w);
+    ContainerEnd.apply(w);
+    ContainerEnd.apply(w);
+    open(w, 'i');
+    ContainerEnd.apply(w);
+    return w;
+  }
+
+  /** A RootLayout holding a box and an input. */
+  private static WireBuffer rooted() {
+    WireBuffer w = header();
+    RootLayoutComponent.apply(w, -2);
+    open(w, 'b');
+    ContainerEnd.apply(w);
+    open(w, 'i');
+    ContainerEnd.apply(w);
+    ContainerEnd.apply(w);
+    return w;
+  }
+
+  private static void write(String name, WireBuffer w) throws Exception {
+    byte[] bytes = Arrays.copyOf(w.getBuffer(), w.getSize());
+    Files.write(Path.of(name + ".rc"), bytes);
+    CoreDocument doc = new CoreDocument();
+    try (ByteArrayInputStream in = new ByteArrayInputStream(bytes)) {
+      doc.initFromBuffer(RemoteComposeBuffer.fromInputStream(in));
+    }
+    System.out.printf("%s ops=%d %s%n", name, doc.getOperations().size(),
+        doc.getOperations().stream().map(op -> op.getClass().getSimpleName()).toList());
+  }
+
+  public static void main(String[] args) throws Exception {
+    write("rootless-0", flat(""));
+    write("rootless-1-boxes", flat("b"));
+    write("rootless-1-with-input", flat("i"));
+    write("rootless-2-boxes", flat("bb"));
+    write("rootless-2-with-input", flat("bi"));
+    write("rootless-2-input-first", flat("ib"));
+    write("rootless-2-inputs", flat("ii"));
+    write("rootless-3-boxes", flat("bbb"));
+    write("rootless-3-with-input", flat("bbi"));
+    write("rootless-3-mixed", flat("ibi"));
+    write("rootless-2-nested", nested());
+    write("rooted-box-and-input", rooted());
+  }
+}
