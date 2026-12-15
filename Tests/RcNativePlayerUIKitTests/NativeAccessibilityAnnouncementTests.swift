@@ -1,10 +1,10 @@
 #if canImport(UIKit)
   import Foundation
-  import RcNativePlayerCore
   import RcNativePlayerTestDocuments
   import Testing
   import UIKit
 
+  @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
   /// A document view tells VoiceOver its elements changed exactly when the list it publishes as
@@ -135,18 +135,21 @@
     }
 
     /// A plain box and the document-level click areas `areas`, side by side in this order from
-    /// slot `firstSlot` (slots are ``clickAreaSide`` wide).
+    /// slot `firstSlot` (slots are ``clickAreaSide`` wide); the areas at the indices in `collapsed`
+    /// have no width.
     static func clickAreas(
-      _ areas: [(id: Int, labelID: Int, label: String)], firstSlot: Int = 0
+      _ areas: [(id: Int, labelID: Int, label: String)], firstSlot: Int = 0,
+      collapsed: Set<Int> = []
     ) -> Data {
       let wire = NativeTestWire()
       wire.header(width: Identity.documentSide, height: Identity.documentSide)
       for (index, area) in areas.enumerated() {
         wire.u8(Op.dataText).int(area.labelID).utf8(area.label)
         let left = Float(firstSlot + index) * clickAreaSide
+        let width = collapsed.contains(index) ? 0 : clickAreaSide
         // ClickArea: id, description, left, top, right, bottom, metadata.
         wire.u8(Op.clickArea).int(area.id).int(area.labelID).float(left).float(0)
-          .float(left + clickAreaSide).float(clickAreaSide).int(noMetadataID)
+          .float(left + width).float(clickAreaSide).int(noMetadataID)
       }
       wire.beginRoot()
       wire.box(id: plainBoxID, size: Identity.boxSide)
@@ -533,6 +536,56 @@
       #expect(Self.isSameList(Self.published(shown.view), before))
       #expect(Self.labels(shown.view) == [Self.windowLabel])
       #expect(shown.announcementsSinceConstruction == 0)
+    }
+
+    @Test func aClickAreaThatCollapsesKeepsItsElementFromASiblingWithItsID() async throws {
+      let areas = [Self.doorArea, Self.doorAreaReadingWindow]
+      let shown = try await Self.show(Self.clickAreas(areas))
+      let before = Self.published(shown.view)
+      try #require(Self.labels(shown.view) == [Self.doorLabel, Self.windowLabel])
+
+      try #require(try await shown.update(to: Self.clickAreas(areas, collapsed: [0])))
+      let whileCollapsed = Self.published(shown.view)
+      try #require(try await shown.update(to: Self.clickAreas(areas)))
+
+      #expect(Self.isSameList(whileCollapsed, [before[1]]))
+      #expect(Self.isSameList(Self.published(shown.view), before))
+      #expect(Self.labels(shown.view) == [Self.doorLabel, Self.windowLabel])
+    }
+
+    @Test func pairingClickAreasSharingAnIDReadsEachPreviousElementOnce() {
+      /// Element storage that counts the reads and the moves made in it.
+      struct CountingElements: RandomAccessCollection, RangeReplaceableCollection {
+        final class Log { var operations = 0 }
+        var elements: [Int] = []
+        var log = Log()
+
+        var startIndex: Int { elements.startIndex }
+        var endIndex: Int { elements.endIndex }
+        subscript(position: Int) -> Int {
+          log.operations += 1
+          return elements[position]
+        }
+        mutating func replaceSubrange<C: Collection>(_ subrange: Range<Int>, with new: C)
+        where C.Element == Int {
+          // Every element after the range moves.
+          log.operations += new.count + elements.count - subrange.upperBound
+          elements.replaceSubrange(subrange, with: new)
+        }
+      }
+      let areaCount = 1_000
+      let area = NativeSwiftClickAreaSnapshot(
+        id: Self.doorAreaID, contentDescription: nil, left: 0, top: 0, right: Self.clickAreaSide,
+        bottom: Self.clickAreaSide, metadata: nil)
+      let previous = CountingElements(elements: Array(0..<areaCount))
+      let newElement = -1
+
+      let paired = NativeDocumentView.pairedElements(
+        for: Array(repeating: area, count: areaCount), previous: [Self.doorAreaID: previous]
+      ) { _ in newElement }
+
+      #expect(paired == Array(0..<areaCount))
+      #expect(previous.log.operations == areaCount, "pairing is not linear in the areas")
     }
 
     @Test func aMovedClickAreaElementActivatesAtItsNewCentre() async throws {

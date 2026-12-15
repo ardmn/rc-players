@@ -616,9 +616,10 @@
     private let onClickArea: (Float, Float) -> Void
     /// Called when a layout lists other elements than the last one did, the first layout included.
     private let onAccessibilityElementsChange: () -> Void
-    /// The click areas' elements, kept while an area moves or is relabelled: the k-th area with an
-    /// id keeps the k-th element with that id.
-    private var clickAreaElements: [NativeClickAreaElement] = []
+    /// Every click area's element by area id, in wire order, collapsed areas included: the k-th
+    /// area with an id keeps the k-th element with that id while it moves, is relabelled or
+    /// collapses.
+    private var clickAreaElements: [Int: [NativeClickAreaElement]] = [:]
     private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
@@ -744,26 +745,42 @@
       for case let element as NativeSemanticElement in elements {
         element.accessibilityContainer = self
       }
-      var reusable = Dictionary(grouping: clickAreaElements, by: \.area.id)
-      clickAreaElements = document.clickAreas
-        .filter { $0.right > $0.left && $0.bottom > $0.top }
-        .map { area in
-          if let element = reusable[area.id]?.first {
-            reusable[area.id]?.removeFirst()
-            element.area = area
-            return element
-          }
-          let element = NativeClickAreaElement(owner: componentView, area: area) {
-            [weak self] area in
-            self?.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
-          }
-          element.accessibilityContainer = self
-          return element
+      let areas = document.clickAreas
+      let paired = Self.pairedElements(for: areas, previous: clickAreaElements) { area in
+        let element = NativeClickAreaElement(owner: componentView, area: area) {
+          [weak self] area in
+          self?.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
         }
-      elements += clickAreaElements
+        element.accessibilityContainer = self
+        return element
+      }
+      for (element, area) in zip(paired, areas) { element.area = area }
+      clickAreaElements = Dictionary(grouping: paired, by: \.area.id)
+      for (area, element) in zip(areas, paired)
+      where area.right > area.left && area.bottom > area.top {
+        elements.append(element)
+      }
       let previous = accessibilityElements
       accessibilityElements = elements
       if !Self.listsTheSameObjects(previous, elements) { onAccessibilityElementsChange() }
+    }
+
+    /// Pairs each area with the element the same occurrence of its id had in `previous`, or with a
+    /// new one from `make`. Reads each previous element at most once, never moving one, so the
+    /// cost is linear in the areas however many share an id.
+    static func pairedElements<Elements: RandomAccessCollection>(
+      for areas: [NativeSwiftClickAreaSnapshot], previous: [Int: Elements],
+      make: (NativeSwiftClickAreaSnapshot) -> Elements.Element
+    ) -> [Elements.Element] {
+      var occurrences: [Int: Int] = [:]
+      return areas.map { area in
+        let occurrence = occurrences[area.id, default: 0]
+        occurrences[area.id] = occurrence + 1
+        guard let elements = previous[area.id], occurrence < elements.count else {
+          return make(area)
+        }
+        return elements[elements.index(elements.startIndex, offsetBy: occurrence)]
+      }
     }
 
     /// Whether `previous`, the list published before (nil if none was), holds `elements` in order.
