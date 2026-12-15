@@ -377,6 +377,11 @@ struct ChainGoldenManifest {
       NativeTestFixtures.data("\(names.goldensDirectory)/\(name)\(names.pngSuffix)"))
   }
 
+  /// The golden PNG `name` as RGBA pixels.
+  static func golden(_ name: String) throws -> RGBAImage {
+    try RGBAImage(goldenImage(name))
+  }
+
   /// The first image of `png`.
   static func decodePNG(_ png: Data) throws -> CGImage {
     let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))

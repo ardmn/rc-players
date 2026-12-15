@@ -268,4 +268,17 @@ import Testing
 
     #expect(drawn == jdkFirstThreeLongs)
   }
+
+  /// The image cells' bitmap literal decodes to the square of one colour their documents declare;
+  /// a broken literal would otherwise become an empty bitmap.
+  @Test func theImageBitmapIsASquareOfItsColour() throws {
+    let bitmap = try RGBAImage(ChainGoldenManifest.decodePNG(ChainNode.imagePNG))
+
+    let side = ChainNode.imageSide
+    #expect(bitmap.width == side && bitmap.height == side)
+    let pixelCount = side * side
+    #expect(
+      bitmap.bytes
+        == Array([[UInt8]](repeating: ChainNode.imageColor.rgba, count: pixelCount).joined()))
+  }
 }
