@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import Testing
 
@@ -239,8 +238,9 @@ import Testing
     #expect(Set(mismatches.map { Position(x: $0.x, y: $0.y) }) == before.symmetricDifference(after))
   }
 
-  /// AndroidX centres a 1 px border on the edge, so the golden shows its outer half as a blend
-  /// just outside the box; a frame painting the page there instead fails at each of those pixels.
+  /// AndroidX centres a legacy 1 px border (reserved word 0, as the generator writes it) on the
+  /// edge (`legacyDrawing`, BorderModifierOperation.java:322-340 at eea249910d72), so the golden
+  /// shows its outer half just outside the box; a frame painting the page there fails there.
   @Test func theComparatorFailsARemovedOnePixelBorder() throws {
     // Seed 7's first child box, at the page's top-left corner, has a 1 px red rectangular
     // border first in its chain.

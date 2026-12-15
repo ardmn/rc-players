@@ -275,10 +275,11 @@ import Testing
     let bitmap = try RGBAImage(ChainGoldenManifest.decodePNG(ChainNode.imagePNG))
 
     let side = ChainNode.imageSide
-    #expect(bitmap.width == side && bitmap.height == side)
-    let pixelCount = side * side
-    #expect(
-      bitmap.bytes
-        == Array([[UInt8]](repeating: ChainNode.imageColor.rgba, count: pixelCount).joined()))
+    let everyPixelInTheImageColor = Array(
+      repeating: ChainNode.imageColor.rgba, count: side * side
+    ).flatMap { $0 }
+    #expect(bitmap.width == side)
+    #expect(bitmap.height == side)
+    #expect(bitmap.bytes == everyPixelInTheImageColor)
   }
 }
