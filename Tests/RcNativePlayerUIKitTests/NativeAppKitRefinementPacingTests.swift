@@ -81,6 +81,9 @@
     /// The times AndroidX evaluates a paint's layout computations at most
     /// (`CoreDocument.paint`, maxEvaluations, CoreDocument.java:2421-2432 @eea249910d72).
     nonisolated static let androidXEvaluationsPerPaint = 2
+    /// How far a paint's passes grow the never-settling box.
+    private static let growthPerPaint = CGFloat(
+      BoundGeometryDocument.step * Float(androidXEvaluationsPerPaint))
 
     /// An animated document draws a new frame on every display refresh, then runs at most
     /// AndroidX's evaluations per paint on it in the same refresh: geometry that never settles
@@ -111,8 +114,7 @@
     func geometryThatNeverSettlesRefinesTwicePerDisplayRefreshOnlyWhileShown(
       showing: PlayerShowing
     ) throws {
-      let stepPerRefresh = CGFloat(
-        BoundGeometryDocument.step * Float(Self.androidXEvaluationsPerPaint))
+      let stepPerRefresh = Self.growthPerPaint
       let refreshes = RefinementHost.refreshesPerPhase
       let geometry = BoundGeometryDocument.Geometry.growthWithoutLimit
       let host = try RefinementHost(geometry)
@@ -148,8 +150,7 @@
     func geometryThatNeverSettlesStopsRefiningOnRefreshesWhilePaused(
       pause: RefinementPause
     ) throws {
-      let stepPerRefresh = CGFloat(
-        BoundGeometryDocument.step * Float(Self.androidXEvaluationsPerPaint))
+      let stepPerRefresh = Self.growthPerPaint
       let refreshes = RefinementHost.refreshesPerPhase
       let host = try RefinementHost(.growthWithoutLimit)
       let widthWhenPaused = try #require(try host.displayCycles(refreshes).last)
@@ -190,8 +191,7 @@
     /// it leaves owed starts no refreshes.
     @Test(arguments: RefinementPause.allCases)
     func aResizeWhilePausedRefinesOnlyInItsOwnLayout(pause: RefinementPause) throws {
-      let stepPerPaint = CGFloat(
-        BoundGeometryDocument.step * Float(Self.androidXEvaluationsPerPaint))
+      let stepPerPaint = Self.growthPerPaint
       let host = try RefinementHost(.growthWithoutLimit)
       let widthBeforeTheResize = try host.boxWidth()
       host.pause(pause)
