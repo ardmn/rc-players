@@ -68,15 +68,6 @@ extension NativeTestWire {
     for byte in png { u8(Int(byte)) }
   }
 
-  /// A `BitmapData` `id` declared by `url`, a `width`×`height` PNG the host resolves.
-  func urlBitmap(id: Int, _ url: String, width: Int, height: Int) {
-    let typeAndWidth = NativeSwiftBitmapType.pngARGB8888 << Self.highHalfShift | width
-    let encodingAndHeight = NativeSwiftBitmapEncoding.url << Self.highHalfShift | height
-    let reference = Array(url.utf8)
-    u8(Op.dataBitmap).int(id).int(typeAndWidth).int(encodingAndHeight).int(reference.count)
-    for byte in reference { u8(Int(byte)) }
-  }
-
   /// A `DrawBitmapScaled` of bitmap `imageID`'s `source` rectangle into `destination`, each
   /// `[left, top, right, bottom]`, without a content description.
   func drawBitmapScaled(

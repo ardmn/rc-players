@@ -7,9 +7,8 @@
 
   @testable import RcNativePlayerUIKit
 
-  /// A new document shown in the previous one's views shows what a freshly built view shows: none
-  /// of the previous document's state survives, as AndroidX builds a new component tree for each
-  /// document it loads.
+  /// The player shows another document in new views, as AndroidX builds a new component tree for
+  /// each document it loads, and keeps its views when it reopens the same bytes.
   @MainActor @Suite struct NativeDocumentChangeTests {
     typealias Identity = NativeComponentViewIdentityTests
     typealias Op = NativeSwiftWireOpcode
@@ -24,8 +23,6 @@
     static let erasesTarget = 0
     /// `DrawToBitmap`'s target id that sends later draws back to the node's own canvas.
     static let backToCanvas = 0
-    /// The URL a cached bitmap is declared with.
-    static let bitmapURL = "https://example.invalid/red.png"
     /// Opaque red, as an RGBA pixel.
     static let redPixel: [UInt8] = [255, 0, 0, 255]
 
@@ -39,31 +36,14 @@
 
     // MARK: - Documents
 
-    /// How the documents below declare their ``Identity/bitmapID`` bitmap.
-    enum BitmapDeclaration {
-      /// The red PNG inline: each document decodes its own image.
-      case inline
-      /// ``bitmapURL``: the player's image cache hands every document the same image.
-      case url
-    }
-
-    /// A ``Identity/boxSide`` canvas drawing ``Identity/bitmapID`` over its whole area; when
+    /// A ``Identity/boxSide`` canvas drawing the red ``Identity/bitmapID`` over its whole area; when
     /// `writesGreen`, the root first draws opaque green into that bitmap.
-    static func canvasReadingTheBitmap(
-      declaredAs declaration: BitmapDeclaration, writesGreen: Bool
-    ) throws -> Data {
+    static func canvasReadingTheBitmap(writesGreen: Bool) throws -> Data {
       let wire = NativeTestWire()
       wire.header(width: Identity.documentSide, height: Identity.documentSide)
-      switch declaration {
-      case .inline:
-        wire.inlinePNG(
-          id: Identity.bitmapID, try Identity.redPNG(), width: Identity.bitmapSide,
-          height: Identity.bitmapSide)
-      case .url:
-        wire.urlBitmap(
-          id: Identity.bitmapID, bitmapURL, width: Identity.bitmapSide,
-          height: Identity.bitmapSide)
-      }
+      wire.inlinePNG(
+        id: Identity.bitmapID, try Identity.redPNG(), width: Identity.bitmapSide,
+        height: Identity.bitmapSide)
       wire.beginRoot()
       if writesGreen {
         wire.u8(Op.drawToBitmap).int(Identity.bitmapID).int(erasesTarget).int(greenARGB)
@@ -108,64 +88,80 @@
 
     enum Rotation { case turned, zero }
 
+    /// A root holding the custom component ``Identity/customComponentID`` with
+    /// ``Identity/firstConfig``; `declaresAFloat` adds an unused float, so the bytes differ while the
+    /// tree is the same.
+    static func customComponent(declaresAFloat: Bool) -> Data {
+      let wire = NativeTestWire()
+      wire.header(width: Identity.documentSide, height: Identity.documentSide)
+      wire.u8(Op.dataText).int(Identity.firstConfigTextID).utf8(Identity.firstConfig)
+      if declaresAFloat { wire.u8(Op.dataFloat).int(Identity.tappedFloatID).float(0) }
+      wire.beginRoot()
+      wire.u8(Op.layoutContent).int(NativeTestWire.rootComponentID + 1)
+      wire.u8(Op.layoutCustom).int(Identity.customComponentID).int(NativeTestWire.noAnimationID)
+        .int(Identity.firstConfigTextID).int(0)
+      // Closes the custom component, the content and the root.
+      wire.end(3)
+      return wire.data
+    }
+
     // MARK: - Helpers
 
-    /// The custom-component registry every document view and update here shares: an update with
-    /// another registry is refused.
-    static let registry = RemoteComposeNativeCustomComponentRegistry()
+    /// Records which host views a registry made and dismantled for ``Identity/firstConfig``.
+    @MainActor final class HostViewLog {
+      var made: [UITextField] = []
+      var dismantled: [UIView] = []
 
-    /// A document view showing `data`'s first frame, with its images resolved through `cache`.
-    static func documentView(showing data: Data, cache: NativeImageCache) async throws
+      /// A registry whose ``Identity/firstConfig`` host view is a text field logged here.
+      func registry() -> RemoteComposeNativeCustomComponentRegistry {
+        let registry = RemoteComposeNativeCustomComponentRegistry()
+        registry.register(
+          Identity.firstConfig,
+          makeUIView: { [self] _ in
+            let field = UITextField()
+            made.append(field)
+            return field
+          },
+          dismantleUIView: { [self] view in dismantled.append(view) })
+        return registry
+      }
+    }
+
+    /// A player in a key window showing `data`, opened and settled.
+    static func player(
+      showing data: Data, customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init()
+    ) async throws -> (player: RemoteComposeNativePlayerView, window: UIWindow) {
+      let frame = CGRect(x: 0, y: 0, width: Identity.documentSide, height: Identity.documentSide)
+      let window = UIWindow(frame: frame)
+      let player = RemoteComposeNativePlayerView(
+        data: data, executionLimits: executionLimits, customComponents: customComponents,
+        resourceResolver: nil, onError: { _ in })
+      player.frame = frame
+      window.addSubview(player)
+      window.makeKeyAndVisible()
+      try await settle(player)
+      return (player, window)
+    }
+
+    /// Lays `player` out until it has opened its document and has no work left.
+    static func settle(_ player: RemoteComposeNativePlayerView) async throws {
+      try await waitUntil("the player settles", within: 60) {
+        for subview in player.subviews { subview.setNeedsLayout() }
+        player.layoutIfNeeded()
+        return !player.isOpeningDocument && !player.isBusy
+      }
+    }
+
+    /// The document view `player` shows.
+    static func documentView(of player: RemoteComposeNativePlayerView) throws
       -> NativeDocumentView
     {
-      let document = try await Identity.firstFrameModel(of: data)
-      let view = NativeDocumentView(
-        document: document, resources: try resourceStore(of: document, cache: cache),
-        customComponents: registry, onGesture: { _, _, _ in }, onClickArea: { _, _ in },
-        onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
-        onAccessibilityElementsChange: {})
-      view.frame = CGRect(x: 0, y: 0, width: Identity.documentSide, height: Identity.documentSide)
-      view.layoutIfNeeded()
-      return view
-    }
-
-    /// Shows `data`'s first frame in `view` as a new document, as the player does for new bytes.
-    static func show(_ data: Data, in view: NativeDocumentView, cache: NativeImageCache)
-      async throws -> Bool
-    {
-      let document = try await Identity.firstFrameModel(of: data)
-      let accepted = view.update(
-        document: document, resources: try resourceStore(of: document, cache: cache),
-        customComponents: registry, sessionChanged: true)
-      view.layoutIfNeeded()
-      return accepted
-    }
-
-    /// A resource store resolving `model`'s images through `cache`, which already holds the red
-    /// bitmap for ``bitmapURL``.
-    static func resourceStore(of model: NativeDocument, cache: NativeImageCache) throws
-      -> NativeResourceStore
-    {
-      try NativeResourceStore(
-        resources: model.images, fonts: model.fonts, limits: .default, cache: cache)
-    }
-
-    /// An image cache holding the red bitmap under ``bitmapURL``, as the player's cache does once a
-    /// document has resolved it.
-    static func cacheHoldingTheRedBitmap() throws -> NativeImageCache {
-      let cache = NativeImageCache(countLimit: 1, totalCostLimit: .max)
-      let image = try #require(UIImage(data: try Identity.redPNG()))
-      cache.insert(
-        image,
-        for: RemoteComposeNativeResourceRequest(
-          id: Identity.bitmapID, reference: bitmapURL, declaredWidth: Identity.bitmapSide,
-          declaredHeight: Identity.bitmapSide, type: NativeSwiftBitmapType.pngARGB8888,
-          encoding: NativeSwiftBitmapEncoding.url))
-      return cache
+      try #require(player.subviews.lazy.compactMap { $0 as? NativeDocumentView }.first)
     }
 
     /// The canvas drawn inside the reading canvas component.
-    static func readingCanvas(in view: NativeDocumentView) throws -> NativeCanvasView {
+    static func readingCanvas(in view: UIView) throws -> NativeCanvasView {
       let component = try Identity.componentView(readingCanvasID, in: view)
       return try #require(
         Identity.componentViewList(in: component).lazy.flatMap(\.subviews)
@@ -174,7 +170,7 @@
 
     /// Draws every canvas in `view` back to front, as a display pass does, so the root's
     /// `DrawToBitmap` runs before the reading canvas reads the bitmap.
-    static func drawCanvases(in view: NativeDocumentView) {
+    static func drawCanvases(in view: UIView) {
       for component in Identity.componentViewList(in: view) {
         for case let canvas as NativeCanvasView in component.subviews {
           canvas.layer.displayIfNeeded()
@@ -206,59 +202,88 @@
       return pixel
     }
 
-    // MARK: - Offscreen bitmaps
+    // MARK: - Another document
 
-    @Test func aNewDocumentReadsItsOwnBitmapNotOneThePreviousDocumentDrewInto() async throws {
-      let cache = try Self.cacheHoldingTheRedBitmap()
-      let view = try await Self.documentView(
-        showing: Self.canvasReadingTheBitmap(declaredAs: .inline, writesGreen: true), cache: cache)
-      Self.drawCanvases(in: view)
+    @Test func anotherDocumentReadsItsOwnBitmapNotOneThePreviousDocumentDrewInto() async throws {
+      let shown = try await Self.player(showing: Self.canvasReadingTheBitmap(writesGreen: true))
+      Self.drawCanvases(in: shown.player)
+      let documentViewBefore = try Self.documentView(of: shown.player)
 
-      let accepted = try await Self.show(
-        Self.canvasReadingTheBitmap(declaredAs: .inline, writesGreen: false), in: view,
-        cache: cache)
+      shown.player.load(try Self.canvasReadingTheBitmap(writesGreen: false))
+      try await Self.settle(shown.player)
+      Self.drawCanvases(in: shown.player)
 
-      #expect(accepted)
-      #expect(try Self.firstPixel(of: Self.readingCanvas(in: view)) == Self.redPixel)
+      #expect(try Self.documentView(of: shown.player) !== documentViewBefore)
+      #expect(try Self.firstPixel(of: Self.readingCanvas(in: shown.player)) == Self.redPixel)
     }
 
-    @Test func aNewDocumentRedrawsACanvasWhoseCommandsAndImageAreUnchanged() async throws {
-      let cache = try Self.cacheHoldingTheRedBitmap()
-      let view = try await Self.documentView(
-        showing: Self.canvasReadingTheBitmap(declaredAs: .url, writesGreen: true), cache: cache)
-      Self.drawCanvases(in: view)
-      let canvas = try Self.readingCanvas(in: view)
-      try #require(!canvas.layer.needsDisplay(), "the first document's canvas was not drawn")
+    @Test func anotherDocumentOfTheSameTreeGetsNewViews() async throws {
+      let log = HostViewLog()
+      let shown = try await Self.player(
+        showing: Self.customComponent(declaresAFloat: false), customComponents: log.registry())
+      let documentViewBefore = try Self.documentView(of: shown.player)
 
-      let accepted = try await Self.show(
-        Self.canvasReadingTheBitmap(declaredAs: .url, writesGreen: false), in: view, cache: cache)
+      shown.player.load(Self.customComponent(declaresAFloat: true))
+      try await Self.settle(shown.player)
 
-      #expect(accepted)
-      #expect(try Self.readingCanvas(in: view) === canvas)
-      #expect(canvas.layer.needsDisplay(), "the canvas keeps the first document's pixels")
+      #expect(try Self.documentView(of: shown.player) !== documentViewBefore)
+      #expect(log.made.count == 2)
     }
 
-    // MARK: - Custom components
+    @Test func anotherDocumentReopenedBeforeItsFirstFrameStillGetsNewViews() async throws {
+      let log = HostViewLog()
+      let shown = try await Self.player(
+        showing: Self.customComponent(declaresAFloat: false), customComponents: log.registry())
+      let documentViewBefore = try Self.documentView(of: shown.player)
 
-    @Test func aNewDocumentGetsANewHostViewForASameConfigCustomComponent() async throws {
-      var dismantledConfigs: [String] = []
-      let registry = RemoteComposeNativeCustomComponentRegistry()
-      registry.register(
-        Identity.firstConfig, makeUIView: { _ in UIView() },
-        dismantleUIView: { _ in dismantledConfigs.append(Identity.firstConfig) })
-      let bytes = Identity.customComponent(config: Identity.firstConfig)
-      let view = try await Identity.documentView(showing: bytes, customComponents: registry)
-      let component = try Identity.componentView(Identity.customComponentID, in: view)
-      let hostViewBefore = try #require(
-        component.subviews.first { $0 is NativeCustomComponentView })
+      shown.player.load(Self.customComponent(declaresAFloat: true))
+      // Another Android compatibility reopens the new bytes before their first frame is shown.
+      shown.player.androidCompatibility = .enabled
+      try await Self.settle(shown.player)
 
-      let accepted = try await Identity.update(view, toBytes: bytes, customComponents: registry)
-      let hostViews = component.subviews.filter { $0 is NativeCustomComponentView }
+      #expect(try Self.documentView(of: shown.player) !== documentViewBefore)
+      #expect(log.made.count == 2)
+    }
 
-      #expect(accepted)
-      #expect(try Identity.componentView(Identity.customComponentID, in: view) === component)
-      #expect(hostViews.count == 1 && hostViews.first !== hostViewBefore)
-      #expect(dismantledConfigs == [Identity.firstConfig])
+    @Test func anotherDocumentThatFailedToOpenGetsNewViewsWhenItOpensOnRetry() async throws {
+      let log = HostViewLog()
+      let firstDocument = Self.customComponent(declaresAFloat: false)
+      let secondDocument = Self.customComponent(declaresAFloat: true)
+      let shown = try await Self.player(
+        showing: firstDocument, customComponents: log.registry(),
+        executionLimits: try RemoteComposeNativeExecutionLimits(
+          maximumDocumentBytes: firstDocument.count))
+      let documentViewBefore = try Self.documentView(of: shown.player)
+      shown.player.load(secondDocument)
+      try await Self.settle(shown.player)
+      try #require(log.made.count == 1, "the second document opened despite its size limit")
+
+      shown.player.configureExecutionLimits(
+        try RemoteComposeNativeExecutionLimits(maximumDocumentBytes: secondDocument.count))
+      try await Self.settle(shown.player)
+
+      #expect(try Self.documentView(of: shown.player) !== documentViewBefore)
+      #expect(log.made.count == 2)
+    }
+
+    // MARK: - The same document reopened
+
+    @Test func aReopenOfTheSameDocumentKeepsItsViewsAndTheEditInProgress() async throws {
+      let log = HostViewLog()
+      let shown = try await Self.player(
+        showing: Self.customComponent(declaresAFloat: false), customComponents: log.registry())
+      let documentViewBefore = try Self.documentView(of: shown.player)
+      let field = try #require(log.made.first)
+      try #require(field.becomeFirstResponder(), "the host text field cannot take focus")
+
+      // Another Android compatibility reopens the same bytes in a new session.
+      shown.player.androidCompatibility = .enabled
+      try await Self.settle(shown.player)
+
+      #expect(try Self.documentView(of: shown.player) === documentViewBefore)
+      #expect(log.made.count == 1)
+      #expect(log.dismantled.isEmpty)
+      #expect(field.isFirstResponder)
     }
 
     // MARK: - Graphics layers

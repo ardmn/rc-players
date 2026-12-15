@@ -375,7 +375,7 @@
         "the player shows no document view")
     }
 
-    // MARK: - New bytes with the same tree
+    // MARK: - Frames with the same tree
 
     /// The text ids the same-tree documents below declare.
     static let firstConfigTextID = 40
@@ -451,7 +451,8 @@
       return try model(of: frame, at: beforeTheImpulse)
     }
 
-    /// Updates `view` to `data`'s first frame and lays it out; returns whether it was accepted.
+    /// Updates `view` in place to `data`'s first frame, standing for a later frame of the shown
+    /// document with the same tree, and lays it out; returns whether it was accepted.
     static func update(
       _ view: NativeDocumentView, toBytes data: Data,
       customComponents: RemoteComposeNativeCustomComponentRegistry
@@ -459,7 +460,7 @@
       let document = try await firstFrameModel(of: data)
       let accepted = view.update(
         document: document, resources: try resourceStore(of: document),
-        customComponents: customComponents, sessionChanged: true)
+        customComponents: customComponents)
       view.layoutIfNeeded()
       return accepted
     }
