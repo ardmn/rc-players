@@ -12,7 +12,8 @@
   extension NSView {
     /// The view of the document component `componentID` in this view's subtree.
     func componentView(withID componentID: Int) -> NSView? {
-      if accessibilityIdentifier() == "rc-native-component-\(componentID)" { return self }
+      let identifier = nativeComponentAccessibilityIdentifier(componentID: componentID)
+      if accessibilityIdentifier() == identifier { return self }
       return subviews.lazy.compactMap { $0.componentView(withID: componentID) }.first
     }
   }
@@ -123,8 +124,8 @@
         readsTheWallClock: readsTheWallClock, animates: animates, wake: wake)
     }
 
-    /// Widths the box takes pass after pass before it settles on the last, repeating some on the
-    /// way: no repeat of a measurement is a cycle while the document's values still change.
+    /// Widths the box takes before it settles on the last, coming back to an earlier width on the
+    /// way: a measurement seen before is no cycle while the document's values still change.
     static let widthsRepeatingBeforeTheySettle: [Float] = [10, 20, 20, 40, 40, 20, 20, 60, 60, 60]
 
     /// A box that binds its measured width but takes `widths` one resolution after another: a
