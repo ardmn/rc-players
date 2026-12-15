@@ -2,6 +2,7 @@
   import AppKit
   import Foundation
   import RcNativePlayerCore
+  import RcNativePlayerTestDocuments
   import Testing
 
   @testable import RcNativePlayerUIKit
@@ -53,17 +54,10 @@
       let image = try #require(NSBitmapImageRep(data: png))
       let redThreshold: CGFloat = 0.75
       let otherChannelLimit: CGFloat = 0.37
-      var redPixels = 0
-      for y in 0..<image.pixelsHigh {
-        for x in 0..<image.pixelsWide {
-          let color = try #require(image.colorAt(x: x, y: y))
-          if color.redComponent > redThreshold && color.greenComponent < otherChannelLimit
-            && color.blueComponent < otherChannelLimit && color.alphaComponent > 0.5
-          {
-            redPixels += 1
-          }
-        }
-      }
+      let redPixels = image.pixelPositions { color in
+        color.redComponent > redThreshold && color.greenComponent < otherChannelLimit
+          && color.blueComponent < otherChannelLimit && color.alphaComponent > 0.5
+      }.count
       // SwiftUI's circular rectangle and AndroidX both paint about 3,100 red pixels.
       #expect((3_075...3_135).contains(redPixels))
     }

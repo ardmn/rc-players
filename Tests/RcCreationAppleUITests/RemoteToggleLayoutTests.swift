@@ -2,6 +2,7 @@
   import AppKit
   import RcCreation
   import RcCreationAppleUI
+  import RcNativePlayerTestDocuments
   import RcNativePlayerUIKit
   import Testing
 
@@ -68,14 +69,12 @@
 
     /// The bounding box, in pixels, of the opaque pixels `matches` accepts.
     private func bounds(in image: NSBitmapImageRep, matches: (NSColor) -> Bool) -> CGRect? {
-      var bounds = CGRect.null
-      for y in 0..<image.pixelsHigh {
-        for x in 0..<image.pixelsWide {
-          guard let pixel = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
-            pixel.alphaComponent > Self.opaqueAlpha, matches(pixel)
-          else { continue }
-          bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
-        }
+      let positions = image.pixelPositions { color in
+        guard let pixel = color.usingColorSpace(.deviceRGB) else { return false }
+        return pixel.alphaComponent > Self.opaqueAlpha && matches(pixel)
+      }
+      let bounds = positions.reduce(CGRect.null) {
+        $0.union(CGRect(x: $1.x, y: $1.y, width: 1, height: 1))
       }
       return bounds.isNull ? nil : bounds
     }
