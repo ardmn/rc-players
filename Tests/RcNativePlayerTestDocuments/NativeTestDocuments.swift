@@ -454,7 +454,8 @@ public final class NativeTestWire {
   }
 
   public private(set) var data = Data()
-  /// The ids `id(_:)` has written, in order: every component, wrapper and data item declared.
+  /// The ids written through `id(_:)`, in order: the components, wrappers and data items those
+  /// writers declare.
   public private(set) var declaredIDs: [Int] = []
 
   public init() {}
@@ -513,7 +514,7 @@ public final class NativeTestWire {
   /// Declares the variable `id` as the named variable `name` of wire type `type`.
   @discardableResult
   public func named(_ id: Int, _ type: Int, _ name: String) -> Self {
-    u8(NativeSwiftWireOpcode.namedVariable).id(id).int(type).utf8(name)
+    u8(NativeSwiftWireOpcode.namedVariable).int(id).int(type).utf8(name)
   }
 
   /// A text component `id` reading the string variable `textID`, 16 pt, opaque black, then its

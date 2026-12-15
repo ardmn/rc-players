@@ -32,9 +32,8 @@ enum ChainCell: Sendable, Equatable {
   case nestedClip(outer: ChainOuterClip = .rounded, inner: ChainInnerClip)
 
   /// Seeds with a golden; the goldens hold exactly these, so a new count needs a regeneration.
-  /// 320 keeps the platform chain suite near half a minute on macOS (33 s measured).
   static let seedCount = 320
-  /// The first seeds again, centred: the sample UIKit also paints right to left.
+  /// The first seeds again, centred: the sample checked right to left.
   static let centredSeedCount = 40
   /// Every cell with a golden.
   static let all: [ChainCell] =

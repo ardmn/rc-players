@@ -67,7 +67,7 @@ indirect enum ChainNode {
     markColor: Color)
   /// A `ColumnLayout` of `children`, which wraps them.
   case column(componentID: Int, modifiers: [Modifier], children: [ChainNode])
-  /// An `ImageLayout` stretching the `imageSide` square of `imageColor` over its content box.
+  /// An `ImageLayout` stretching the bitmap, a red `imageSide` square, over its content box.
   case image(componentID: Int, modifiers: [Modifier])
   /// A `TextLayout` whose glyphs have the colour of the background its cells paint, so the font
   /// (which differs between AndroidX and the Apple hosts) never shows.
@@ -75,11 +75,10 @@ indirect enum ChainNode {
 
   /// The side of the square every canvas draws at its local origin.
   static let markSide: Float = 10
-  /// The bitmap every image shows: its id, side and colour, and its PNG bytes, fixed so the
-  /// document's hash does not depend on a platform's PNG encoder.
+  /// The bitmap every image shows: its id and side, and its PNG bytes, fixed so the document's
+  /// hash does not depend on a platform's PNG encoder.
   static let imageBitmapID = 800
   static let imageSide = 16
-  static let imageColor = ModifierChainDocument.Color.red
   static let imagePNG: Data = {
     let base64 =
       "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mP4z8DwnxLMMGrAqAGjBgwXAwAwxP4QisZM5QAAAABJRU5ErkJggg=="
@@ -250,6 +249,9 @@ struct ChainGenerator {
   static let leafSides = 6...40
   static let canvasSides = 12...60
   static let paddings = 0...12
+  /// How many paddings and backgrounds a chain has.
+  static let paddingCounts = 0...2
+  static let backgroundCounts = 0...2
   static let negativePaddings = -8...0
   static let borderWidths = 1...4
   static let cornerRadii = 2...16
@@ -340,10 +342,10 @@ struct ChainGenerator {
     var modifiers: [Modifier] = []
     if random.chance(sizeChance) { modifiers.append(.width(random.float(in: sizes))) }
     if random.chance(sizeChance) { modifiers.append(.height(random.float(in: sizes))) }
-    for _ in 0..<random.int(in: 0...2) {
+    for _ in 0..<random.int(in: Self.paddingCounts) {
       modifiers.append(padding(allowsNegative: allowsNegativePadding))
     }
-    for _ in 0..<random.int(in: 0...2) {
+    for _ in 0..<random.int(in: Self.backgroundCounts) {
       modifiers.append(.background(random.element(of: Self.palette)))
     }
     if random.chance(Self.borderChance) { modifiers.append(border()) }
