@@ -8,7 +8,7 @@
   @testable import RcNativePlayerUIKit
 
   /// A frame that changes only what a component shows keeps every component view, as AndroidX
-  /// keeps one `Component` per component for the whole document (Component.java:96).
+  /// builds its `Component`s once per document (CoreDocument.java:1296-1357 at 2aaa8d5aa2cf).
   @MainActor @Suite struct NativeAppKitComponentViewIdentityTests {
     static let documentSide = 200
     static let boxSide: Float = 50
@@ -27,6 +27,9 @@
     static let textComponentID = 20
     static let labelTextID = 50
     static let label = "Play"
+    /// The text component's font size and weight, as the wire's TextLayout writes them.
+    static let textSize: Float = 16
+    static let textWeight: Float = 400
 
     /// The impulse's window, in seconds of document time: it opens at `impulseStart` and lasts
     /// `impulseDuration`.
@@ -616,6 +619,34 @@
 
       #expect(Self.canvasCount(in: view) == 1)
       #expect(try Self.componentViews(in: view) == viewsBefore)
+    }
+
+    /// A text component that also draws a rectangle inside the impulse.
+    static func textDrawingARectangleInTheImpulse() -> Data {
+      let wire = NativeTestWire()
+      wire.header(width: documentSide, height: documentSide)
+      wire.u8(NativeSwiftWireOpcode.dataText).int(labelTextID).utf8(label)
+      wire.beginRoot()
+      wire.u8(NativeSwiftWireOpcode.layoutText).int(textComponentID)
+        .int(NativeTestWire.noAnimationID).int(labelTextID).int(NativeTestDocuments.opaqueBlack)
+      wire.float(textSize).int(0).float(textWeight).int(-1).int(1).int(1).int(1)
+      impulse(into: wire, drawing: drawImpulseRect)
+      // Closes the text component and the root.
+      wire.end(2)
+      return wire.data
+    }
+
+    @Test func aCanvasAddedToATextComponentIsBehindItsLabel() throws {
+      let view = try Self.documentView(showing: Self.textDrawingARectangleInTheImpulse())
+
+      try Self.show(view, at: Self.insideTheImpulse)
+      let component = try Self.componentView(Self.textComponentID, in: view)
+      let canvasIndex = try #require(
+        component.subviews.firstIndex { $0 is NativeMacCanvasView }, "the rectangle is not shown")
+      let labelIndex = try #require(
+        component.subviews.firstIndex { $0 is NSTextField }, "the text is not shown")
+
+      #expect(canvasIndex < labelIndex)
     }
   }
 #endif
