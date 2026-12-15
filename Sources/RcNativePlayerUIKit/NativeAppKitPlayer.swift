@@ -554,6 +554,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     data: Data,
     compatibility: NativeMacCompatibility = .compatible,
     executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    clock: any RemoteComposeNativePlayerClock = RemoteComposeNativeSystemClock(),
     soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
     hapticHandler: ((Int) -> Void)? = nil,
     inputs: NativeSwiftInputConfiguration? = nil,
@@ -563,13 +564,13 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   ) throws -> NSView {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     let session = try NativeSwiftDocumentSession.open(data: data)
-    let wallClock = nativeSystemWallClock()
+    let wallClock = clock.wallClock()
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     let report = try NativeMacPolicy.evaluate(
       snapshot, compatibility: compatibility, executionLimits: executionLimits)
     let fonts = try NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:])
     return try NativeMacDocumentView(
-      snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session,
+      snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, clock: clock, session: session,
       compatibility: compatibility, executionLimits: executionLimits, report: report,
       fonts: fonts, inputs: inputs, soundPlayer: soundPlayer, hapticHandler: hapticHandler,
       onEvent: { event in
@@ -1331,7 +1332,9 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     let session = try NativeSwiftDocumentSession.open(data: data)
     return NativeMacFontRegistry.requests(
-      in: try session.snapshot(timeSeconds: 0, wallClock: nativeSystemWallClock()).root
+      in: try session.snapshot(
+        timeSeconds: 0, wallClock: RemoteComposeNativeSystemClock().wallClock()
+      ).root
     ).map(\.family)
   }
 
@@ -1423,7 +1426,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   ) async throws {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     let session = try NativeSwiftDocumentSession.open(data: data)
-    let wallClock = nativeSystemWallClock()
+    let wallClock = RemoteComposeNativeSystemClock().wallClock()
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     let report = try NativeMacPolicy.evaluate(
       snapshot, compatibility: compatibility, executionLimits: executionLimits)
@@ -1638,12 +1641,14 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   func returnInput(_ value: String, componentID: Int) -> Bool {
     guard inputConfiguration.editable,
       session.returnCustomText(value, componentID: componentID, propertyID: NativeSwiftInput.valueReturn) else { return false }
-    do { try resolveAndInstall(timeSeconds: sampleTime(), wallClock: nativeSystemWallClock()) }
+    do { try resolveAndInstall(timeSeconds: sampleTime(), wallClock: clock.wallClock()) }
     catch { onError("Native input failed: \(error.localizedDescription)") }
     return true
   }
 
   private let session: NativeSwiftDocumentSession
+  /// The host's time source for document time, wall-clock variables and cross-fades.
+  private let clock: any RemoteComposeNativePlayerClock
   private let compatibility: NativeMacCompatibility
   private let executionLimits: RemoteComposeNativeExecutionLimits
   private let onEvent: (NativeSwiftEvent) -> Void
@@ -1778,6 +1783,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     snapshot: NativeSwiftDocumentSnapshot,
     resolvedAt timeSeconds: TimeInterval,
     wallClock: NativeSwiftWallClock?,
+    clock: any RemoteComposeNativePlayerClock = RemoteComposeNativeSystemClock(),
     session: NativeSwiftDocumentSession,
     compatibility: NativeMacCompatibility,
     executionLimits: RemoteComposeNativeExecutionLimits,
@@ -1817,6 +1823,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
         return (resource.id, image)
       })
     self.session = session
+    self.clock = clock
     self.compatibility = compatibility
     self.executionLimits = executionLimits
     self.soundPlayer = soundPlayer
@@ -1828,7 +1835,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       frame: NSRect(
         x: 0, y: 0, width: CGFloat(snapshot.width),
         height: CGFloat(snapshot.height)))
-    timeline.resume(at: Self.now)
+    timeline.resume(at: clock.now())
     try install(snapshot, report: report)
     for event in session.takeFrameEffects() { deliver(event) }
     let click = NSClickGestureRecognizer(target: self, action: #selector(handleClickArea(_:)))
@@ -1888,7 +1895,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       guard let events = try session.clickAreas(x: x, y: y, timeSeconds: sampleTime()) else {
         return
       }
-      try resolveAndInstall(timeSeconds: sampleTime(), wallClock: nativeSystemWallClock(), events: events)
+      try resolveAndInstall(timeSeconds: sampleTime(), wallClock: clock.wallClock(), events: events)
       for event in events { deliver(event) }
     } catch {
       onError("Native click area failed: \(error.localizedDescription)")
@@ -1902,7 +1909,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       guard let events = try session.clickAreas(x: x, y: y, timeSeconds: sampleTime()) else {
         return
       }
-      try resolveAndInstall(timeSeconds: sampleTime(), wallClock: nativeSystemWallClock(), events: events)
+      try resolveAndInstall(timeSeconds: sampleTime(), wallClock: clock.wallClock(), events: events)
       for event in events { deliver(event) }
     } catch {
       onError("Native click area failed: \(error.localizedDescription)")
@@ -2081,7 +2088,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
           gesture, componentID: componentID, sample: sample, timeSeconds: sampleTime())
       else { return }
       try resolveAndInstall(
-        timeSeconds: sampleTime(), wallClock: nativeSystemWallClock(), events: events)
+        timeSeconds: sampleTime(), wallClock: clock.wallClock(), events: events)
       for event in events { deliver(event) }
     } catch {
       onError("Native input failed: \(error.localizedDescription)")
@@ -2201,7 +2208,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   private func animateIncomingState(
     _ incoming: NativeMacComponentView, transition: NativeMacStateTransition
   ) {
-    let elapsed = ProcessInfo.processInfo.systemUptime - transition.startedAt
+    let elapsed = clock.now() - transition.startedAt
     let remaining = max(transition.duration - elapsed, 0)
     guard remaining > 0 else {
       incoming.alphaValue = 1
@@ -2226,7 +2233,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     return NativeMacStateTransition(
       stateLayoutID: stateLayoutID, duration: duration,
       timingFunction: NativeMacStateTransition.timingFunction(for: spec?.motionEasingType),
-      startedAt: ProcessInfo.processInfo.systemUptime)
+      startedAt: clock.now())
   }
 
   private func snapshotStateLayoutIndices(_ node: NativeSwiftNodeSnapshot) -> [Int: Int] {
@@ -2274,7 +2281,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       }
     case .wake(let delay):
       stopDisplayFrames()
-      wakeStartedAt = Self.now
+      wakeStartedAt = clock.now()
       delayedWakeTimer = schedule(after: max(delay, 0), repeats: false)
     case .idle:
       stopDisplayFrames()
@@ -2301,7 +2308,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     fallbackFrameTimer = nil
     delayedWakeTimer = nil
     do {
-      try resolveAndInstall(timeSeconds: sampleTime(), wallClock: nativeSystemWallClock())
+      try resolveAndInstall(timeSeconds: sampleTime(), wallClock: clock.wallClock())
     } catch {
       stopDisplayFrames()
       onError("Native scheduled frame failed: \(error.localizedDescription)")
@@ -2314,8 +2321,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       return
     }
     do {
-      let targetTime = sampleTime(at: targetTimestamp)
-      try resolveAndInstall(timeSeconds: targetTime, wallClock: nativeSystemWallClock())
+      let targetTime = sampleTime(
+        at: nativeMacFrameTime(displayLinkTarget: targetTimestamp, clock: clock))
+      try resolveAndInstall(timeSeconds: targetTime, wallClock: clock.wallClock())
     } catch {
       stopDisplayFrames()
       onError("Native display frame failed: \(error.localizedDescription)")
@@ -2332,7 +2340,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   }
 
   private func sampleTime() -> TimeInterval {
-    sampleTime(at: Self.now)
+    sampleTime(at: clock.now())
   }
 
   /// A display-link frame samples at its future `targetTimestamp`; a later sample at an earlier
@@ -2344,16 +2352,16 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   }
 
   private func pauseTimeline() {
-    timeline.pause(at: Self.now)
+    timeline.pause(at: clock.now())
   }
 
   private func resumeTimeline() {
-    timeline.resume(at: Self.now)
+    timeline.resume(at: clock.now())
   }
 
   private func pauseWakeCountdown() {
     guard let wakeStartedAt, let remainingWake else { return }
-    self.remainingWake = max(remainingWake - max(Self.now - wakeStartedAt, 0), 0)
+    self.remainingWake = max(remainingWake - max(clock.now() - wakeStartedAt, 0), 0)
     self.wakeStartedAt = nil
   }
 
@@ -2376,8 +2384,15 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     updateFrameDriver()
   }
 
-  private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+}
 
+/// The time a display-link frame is resolved at: the frame's target on the system clock, whose time
+/// base display-link timestamps share; otherwise the injected clock's now, as AndroidX uses the
+/// Choreographer frame time only with `RemoteClock.SYSTEM` (RemoteComposeView.java:1337-1341).
+func nativeMacFrameTime(
+  displayLinkTarget: TimeInterval, clock: any RemoteComposeNativePlayerClock
+) -> TimeInterval {
+  clock is RemoteComposeNativeSystemClock ? displayLinkTarget : clock.now()
 }
 
 /// The display link's target. Main-actor isolated: it is created by the document view and its link
@@ -3658,17 +3673,5 @@ private func nativeAppKitResidentBytes() -> UInt64 {
     }
   }
   return result == KERN_SUCCESS ? UInt64(information.phys_footprint) : 0
-}
-
-
-/// The system wall clock for a document that reads a calendar or time-of-day variable.
-///
-/// The AppKit host plays in real time, so it publishes the real instant; a test or a capture that
-/// needs a frozen clock supplies its own `NativeSwiftWallClock` instead.
-private func nativeSystemWallClock() -> NativeSwiftWallClock {
-  let date = Date()
-  return NativeSwiftWallClock(
-    epochMillis: Int64((date.timeIntervalSince1970 * 1000).rounded()),
-    offsetSeconds: TimeZone.current.secondsFromGMT(for: date), timeZone: .current)
 }
 #endif
