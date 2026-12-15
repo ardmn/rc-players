@@ -2206,10 +2206,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     return refinement.beginLayout(measured: measured) ? measured : nil
   }
 
-  /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
-  /// extents, with what AppKit `measured` after assigning real frames: the UIKit host's two-pass
-  /// layout, without a second session. A pass the policy refuses is not installed: the last good
-  /// frame stays. Returns whether the pass was installed.
+  /// Re-resolves the measured-size bindings and scroll extents with what AppKit `measured`; a pass
+  /// the policy refuses is not installed, so the last good frame stays. Returns whether it was.
   @discardableResult private func installPass(measured: [Int: NativeSwiftMeasuredSize]) -> Bool {
     isRefiningBoundGeometry = true
     defer { isRefiningBoundGeometry = false }
