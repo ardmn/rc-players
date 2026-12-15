@@ -107,6 +107,28 @@ def differing_documents(runs):
             if any(result != by_name[result[NAME_FIELD]] for by_name in other_by_name)]
 
 
+# FNV-1a 64-bit parameters (http://www.isthe.com/chongo/tech/comp/fnv/#FNV-param).
+FNV_OFFSET_BASIS = 0xCBF29CE484222325
+FNV_PRIME = 0x100000001B3
+UINT64_MASK = (1 << 64) - 1
+EVENTS_SUFFIX = ".events"
+
+
+def fingerprint(data):
+    """The FNV-1a 64-bit hash of `data` as 16 hex digits, as the Swift suite's `fingerprint(of:)`."""
+    hash_value = FNV_OFFSET_BASIS
+    for byte in data:
+        hash_value = ((hash_value ^ byte) * FNV_PRIME) & UINT64_MASK
+    return f"{hash_value:016x}"
+
+
+def host_events_script(documents):
+    """Every document's name and `.events` text, by name, as the Swift suite's `hostEventsScript`."""
+    event_files = sorted(documents.glob(f"*{EVENTS_SUFFIX}"))  # lint-ok: R15 a stable order, 632 files
+    return b"".join(f"{path.name[:-len(EVENTS_SUFFIX)]}\n".encode() + path.read_bytes()
+                    for path in event_files)
+
+
 def write_goldens(documents, played_results):
     by_writer = {}
     for result in played_results:
@@ -118,12 +140,15 @@ def write_goldens(documents, played_results):
     GOLDENS.mkdir(parents=True, exist_ok=True)
     for stale in GOLDENS.glob("*.json"):
         stale.unlink()
+    header = json.dumps({"androidxRevision": ANDROIDX_REVISION,
+                         "androidxPatch": str(STAMP_PATCH.relative_to(REPOSITORY)),
+                         "probeFingerprint": fingerprint(PROBE.read_bytes()),
+                         "patchFingerprint": fingerprint(STAMP_PATCH.read_bytes()),
+                         "hostEventsFingerprint": fingerprint(host_events_script(documents)),
+                         "generator": str(Path(__file__).resolve().relative_to(REPOSITORY))})
     for writer, results in sorted(by_writer.items()):  # lint-ok: R15 one file per writer kind, 8
         # Compact, one document per line, so a regeneration diffs by document.
         lines = ",\n".join(json.dumps(result, separators=(",", ":")) for result in results)
-        header = json.dumps({"androidxRevision": ANDROIDX_REVISION,
-                             "androidxPatch": str(STAMP_PATCH.relative_to(REPOSITORY)),
-                             "generator": str(Path(__file__).resolve().relative_to(REPOSITORY))})
         (GOLDENS / f"{writer}.json").write_text(f'{header[:-1]}, "{DOCUMENTS_FIELD}": [\n{lines}\n]}}\n')
     refused = [result[NAME_FIELD] for result in played_results if result[ERROR_FIELD]]
     print(f"{len(played_results)} documents, {len(by_writer)} golden files, "

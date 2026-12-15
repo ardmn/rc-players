@@ -32,8 +32,13 @@ import Testing
     let paints: [GoldenPaint]
   }
 
+  /// One golden file: its documents and what produced them. Each fingerprint is `fingerprint(of:)`
+  /// of the probe source, the AndroidX patch and `hostEventsScript`, as the generator read them.
   struct Goldens: Decodable {
     let androidxRevision: String
+    let probeFingerprint: String
+    let patchFingerprint: String
+    let hostEventsFingerprint: String
     let documents: [GoldenDocument]
   }
 
@@ -51,6 +56,13 @@ import Testing
   static let pinsFixture = "canvas-androidx-swift-pins.json"
   private static let millisecondsPerSecond: Double = 1_000
   private static let probePath = "scripts/canvas-androidx-goldens/CanvasGoldenProbe.java"
+  private static let patchPath =
+    "scripts/canvas-androidx-goldens/matrix-expression-frame-clock.patch"
+  /// FNV-1a 64-bit parameters (http://www.isthe.com/chongo/tech/comp/fnv/#FNV-param).
+  private static let fnvOffsetBasis: UInt64 = 0xcbf2_9ce4_8422_2325
+  private static let fnvPrime: UInt64 = 0x0000_0100_0000_01b3
+  /// Hex digits of a 64-bit hash.
+  private static let fingerprintHexDigits = 16
   private static let strokeWidthIndex = 4
 
   /// The goldens of every writer kind, by cell name.
@@ -271,6 +283,51 @@ import Testing
     #expect(Set(try Self.goldens.get().keys) == cellNames)
   }
 
+  /// The FNV-1a 64-bit hash of `bytes` as 16 hex digits, as generate_goldens.py's `fingerprint`.
+  static func fingerprint(of bytes: some Sequence<UInt8>) -> String {
+    let hash = bytes.reduce(fnvOffsetBasis) { hash, byte in (hash ^ UInt64(byte)) &* fnvPrime }
+    let hex = String(hash, radix: 16)
+    return String(repeating: "0", count: fingerprintHexDigits - hex.count) + hex
+  }
+
+  /// A cell's host events as the generator's `<name>.events` file: `<frame> write <value>` or
+  /// `<frame> click` lines.
+  static func hostEvents(of cell: Matrix.Cell) -> String {
+    let lines = Matrix.eventFrames.flatMap { frame in
+      Matrix.events(of: cell, beforeFrame: frame).map { event in
+        switch event {
+        case .write(let written): "\(frame) write \(written)"
+        case .click: "\(frame) click"
+        }
+      }
+    }
+    return lines.map { $0 + "\n" }.joined()
+  }
+
+  /// Every cell's name and events, by name, as the generator fingerprints the events it played.
+  static var hostEventsScript: String {
+    // lint-ok: R15 the generator's sorted file order; 632 cells, once per test
+    Matrix.cells.sorted { $0.name < $1.name }.map { "\($0.name)\n" + hostEvents(of: $0) }.joined()
+  }
+
+  /// Goldens recorded with another probe, patch or host events are stale even when the documents
+  /// are the same.
+  @Test func everyGoldenFileRecordsTheCurrentProbePatchAndHostEvents() throws {
+    let probe = Self.fingerprint(of: Array(try RepositorySource.text(Self.probePath).utf8))
+    let patch = Self.fingerprint(of: Array(try RepositorySource.text(Self.patchPath).utf8))
+    let hostEvents = Self.fingerprint(of: Array(Self.hostEventsScript.utf8))
+
+    for writer in Matrix.WriterKind.allCases {
+      let json = try NativeTestFixtures.data("androidx-goldens/\(writer.rawValue).json")
+      let goldens = try JSONDecoder().decode(Goldens.self, from: json)
+      #expect(goldens.probeFingerprint == probe, "\(writer): the probe changed: regenerate")
+      #expect(goldens.patchFingerprint == patch, "\(writer): the patch changed: regenerate")
+      #expect(
+        goldens.hostEventsFingerprint == hostEvents,
+        "\(writer): the host events changed: regenerate")
+    }
+  }
+
   @Test func everyGoldenComesFromTheSameAndroidXRevision() throws {
     let revisions = try Matrix.WriterKind.allCases.map { writer in
       let json = try NativeTestFixtures.data("androidx-goldens/\(writer.rawValue).json")
@@ -313,16 +370,8 @@ import Testing
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     for cell in Matrix.cells {
       try Matrix.document(cell).write(to: directory.appendingPathComponent("\(cell.name).rc"))
-      let lines = Matrix.eventFrames.flatMap { frame in
-        Matrix.events(of: cell, beforeFrame: frame).map { event in
-          switch event {
-          case .write(let written): "\(frame) write \(written)"
-          case .click: "\(frame) click"
-          }
-        }
-      }
-      let events = lines.map { $0 + "\n" }.joined()
-      try Data(events.utf8).write(to: directory.appendingPathComponent("\(cell.name).events"))
+      try Data(Self.hostEvents(of: cell).utf8).write(
+        to: directory.appendingPathComponent("\(cell.name).events"))
     }
   }
 }

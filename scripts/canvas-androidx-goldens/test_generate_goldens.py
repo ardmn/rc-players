@@ -2,13 +2,16 @@
 
 import unittest
 
-from generate_goldens import ERROR_FIELD, NAME_FIELD, differing_documents
+from generate_goldens import ERROR_FIELD, NAME_FIELD, differing_documents, fingerprint
 
 # The probe's field holding a document's paints (CanvasGoldenProbe.play).
 PAINTS_FIELD = "paints"
 STEADY_CELL = "canvasInLayout-plainStep-none-drawAfter"
 DIFFERING_CELL = "drawingAtRoot-cycle-none-matrixProductBefore"
 STEADY_RIGHT_EDGE = 200.5
+# FNV-1a 64-bit test vectors for "" and "a" (http://www.isthe.com/chongo/src/fnv/test_fnv.c).
+EMPTY_FINGERPRINT = "cbf29ce484222325"
+LETTER_A_FINGERPRINT = "af63dc4c8601ec8c"
 # The right edges two unpatched AndroidX runs painted for one rootless matrix cell.
 FIRST_RUN_RIGHT_EDGE = 1004
 SECOND_RUN_RIGHT_EDGE = 61
@@ -31,6 +34,11 @@ class DifferingDocumentsTest(unittest.TestCase):
         run = [played(STEADY_CELL, STEADY_RIGHT_EDGE), played(DIFFERING_CELL, FIRST_RUN_RIGHT_EDGE)]
 
         self.assertEqual(differing_documents([run, run]), [])
+
+
+class FingerprintTest(unittest.TestCase):
+    def test_the_fingerprint_is_fnv1a_64(self):
+        self.assertEqual((fingerprint(b""), fingerprint(b"a")), (EMPTY_FINGERPRINT, LETTER_A_FINGERPRINT))
 
 
 if __name__ == "__main__":  # lint-ok: R13 the Python entry-point idiom
