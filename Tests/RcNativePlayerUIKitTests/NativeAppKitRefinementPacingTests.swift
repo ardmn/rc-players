@@ -196,10 +196,8 @@
     }
 
     /// Under Reduce Motion a player hidden while it is resized refines again on the refreshes
-    /// after it is shown, a captured frame's passes each.
+    /// after it is shown, a paint's passes each.
     @Test func aPlayerResizedWhileHiddenUnderReduceMotionRefinesOnceShown() throws {
-      let growthPerRefresh = CGFloat(
-        BoundGeometryDocument.step * Float(Self.passesPerCapturedFrame))
       let host = try RefinementHost(.growthWithoutLimit)
       host.turnOnReduceMotion()
       host.conceal(.playerHidden)
@@ -209,9 +207,53 @@
       let widthWhenShown = try host.boxWidth()
       let widths = try host.displayCycles(RefinementHost.refreshesPerPhase)
 
-      #expect(widths == (1...widths.count).map { widthWhenShown + CGFloat($0) * growthPerRefresh })
+      #expect(
+        widths == (1...widths.count).map { widthWhenShown + CGFloat($0) * Self.stepPerPaint })
       #expect(host.errors.isEmpty)
     }
+
+    /// Under Reduce Motion geometry that never settles takes one captured frame's passes, then
+    /// changes at AndroidX's rate: a paint's passes per display refresh.
+    @Test func geometryThatNeverSettlesChangesAtAndroidXsRateUnderReduceMotion() throws {
+      let host = try RefinementHost(.growthWithoutLimit)
+      let widthBeforeReduceMotion = try host.boxWidth()
+      host.turnOnReduceMotion()
+
+      let widthAfterTheSettle = try host.displayCycle()
+      let laterWidths = try host.displayCycles(RefinementHost.refreshesPerPhase)
+
+      #expect(widthAfterTheSettle == widthBeforeReduceMotion + Self.stepPerCapturedFrame)
+      #expect(
+        laterWidths
+          == (1...laterWidths.count).map { widthAfterTheSettle + CGFloat($0) * Self.stepPerPaint })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// Under Reduce Motion a new player size takes exactly one captured frame's passes, in its
+    /// own layout; the refreshes after it take a paint's passes each.
+    @Test func aNewSizeTakesOneSettleUnderReduceMotion() throws {
+      let refreshes = RefinementHost.refreshesPerPhase
+      let host = try RefinementHost(.growthWithoutLimit)
+      host.turnOnReduceMotion()
+      let widthBeforeTheResize = try #require(try host.displayCycles(refreshes).last)
+
+      host.resizePlayer(width: BoundGeometryDocument.resizedPlayerWidth)
+      let widthAfterTheResize = try host.boxWidth()
+      let laterWidths = try host.displayCycles(refreshes)
+
+      #expect(widthAfterTheResize == widthBeforeTheResize + Self.stepPerCapturedFrame)
+      #expect(
+        laterWidths
+          == (1...refreshes).map { widthAfterTheResize + CGFloat($0) * Self.stepPerPaint })
+      #expect(host.errors.isEmpty)
+    }
+
+    /// How far geometry that never settles grows in a paint's passes.
+    private static let stepPerPaint = CGFloat(
+      BoundGeometryDocument.step * Float(androidXEvaluationsPerPaint))
+    /// How far geometry that never settles grows in a captured frame's passes.
+    private static let stepPerCapturedFrame = CGFloat(
+      BoundGeometryDocument.step * Float(passesPerCapturedFrame))
 
     /// A capture paints as the reference harness does: geometry that never settles takes the
     /// passes of two paints, however generous the budget, on any machine.

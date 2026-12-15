@@ -2066,6 +2066,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     guard !isRefiningBoundGeometry else { return }
 
     refinement.paintBegan()
+    reduceMotionSettleSize = nil
     needsLayout = true
     frameDriver.update()
   }
@@ -2183,14 +2184,16 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   /// computations at most twice (CoreDocument.java:2421-2432 @eea249910d72); a pass still needed
   /// is left owed to the next display refresh.
   private static let passesPerPaint = 2
-  /// Refinement passes one layout runs while Reduce Motion is on: a captured frame's, so geometry
-  /// that converges within them lands in one layout, with no motion.
+  /// Refinement passes the first layout of a frame or host size runs while Reduce Motion is on: a
+  /// captured frame's, so geometry that converges within them lands in one layout, with no motion.
   private static let passesWithReduceMotion = paintsPerCapture * passesPerPaint
+  /// The host size the installed frame ran its Reduce Motion settle at; nil until it runs one.
+  private var reduceMotionSettleSize: NativeSwiftMeasuredSize?
 
   /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
   /// extents, after AppKit has assigned real frames: the UIKit host's two-pass layout, without a
-  /// second session, at most `passesPerPaint` times (`passesWithReduceMotion` with Reduce Motion
-  /// on), each pass laid out before the next measures.
+  /// second session, at most `passesPerPaint` times (`passesWithReduceMotion` once per frame and
+  /// size with Reduce Motion on), each pass laid out before the next measures.
   private func refineBoundGeometry() {
     let size = NativeSwiftMeasuredSize(width: Float(bounds.width), height: Float(bounds.height))
     // AppKit lays a window's views out again on its own; while a refresh will come, a pass a
@@ -2201,7 +2204,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
       return
     }
 
-    let passes = frameDriver.isReduceMotionOn ? Self.passesWithReduceMotion : Self.passesPerPaint
+    let settles = frameDriver.isReduceMotionOn && reduceMotionSettleSize != size
+    if settles { reduceMotionSettleSize = size }
+    let passes = settles ? Self.passesWithReduceMotion : Self.passesPerPaint
     for _ in 0..<passes {
       var measured: [Int: NativeSwiftMeasuredSize] = [:]
       component.collectMeasuredSizes(of: snapshot.boundComponents, into: &measured)
