@@ -201,10 +201,8 @@
       cancelWake()
     }
 
-    /// The source for the owner's current state: the document's clock while refinement runs;
-    /// while it is paused, a timed wake (one the clock was counting down even once due), and a
-    /// zero wake only when a pass asked for it after the pause painted, so a document whose frames
-    /// ask for one each draws once.
+    /// The document's clock while refinement runs; while paused, a timed wake (even one due) and
+    /// a zero wake only from a pass after the pause painted, so per-frame zero wakes draw once.
     private func nextSource(
       of owner: any NativeMacFrameDriverOwner, passAskedForAZeroWake: Bool = false,
       wakeWasCounting: Bool = false
