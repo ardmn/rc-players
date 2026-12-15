@@ -336,30 +336,4 @@ import Testing
 
     #expect(errorFrames.isEmpty)
   }
-
-  /// Generated cells no known difference touches: two seeds, and on UIKit the tall cell, whose
-  /// golden holds only rows from the middle of its document; AppKit cannot open the tall cell.
-  static let cellsWithNoKnownDifference: [ChainCell] = {
-    // Measured: the cells that need the most flat (seed 43, UIKit) and edge (seed 65) slack.
-    let seeds = [43, 65].map(ChainCell.seed)  // lint-ok: R13 measured cells
-    #if canImport(UIKit)
-      return seeds + [.tallInsetClip]
-    #else
-      return seeds
-    #endif
-  }()
-
-  /// A cell no known difference touches, painted by this platform's player, matches its AndroidX
-  /// golden from the golden's first row in the frame.
-  @MainActor @Test(arguments: cellsWithNoKnownDifference)
-  func aCellWithNoKnownDifferencePaintsAsAndroidX(cell: ChainCell) throws {
-    let entry = try ChainGoldenManifest.shared.get().entry(for: cell)
-    let golden = try ChainGoldenManifest.golden(cell.name)
-
-    let frame = try RGBAImage(ModifierChainPixels.frame(cell.document))
-
-    let mismatches = try ChainPixelComparison.mismatches(
-      expected: golden, actual: frame, rowOffset: entry.rowOffset)
-    #expect(mismatches.isEmpty)
-  }
 }

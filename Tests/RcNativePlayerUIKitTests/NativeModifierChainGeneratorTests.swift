@@ -1,18 +1,39 @@
 import CoreGraphics
 import CryptoKit
 import Foundation
+import ImageIO
 import RcNativePlayerTestDocuments
 import Testing
+import UniformTypeIdentifiers
 
 @testable import RcNativePlayerCore
 
-/// Seeded random modifier chains and the frames AndroidX's View player paints of them
-/// (`scripts/modifier-chain-androidx-goldens`).
-@Suite struct NativeModifierChainGeneratorTests {
+/// Seeded random modifier chains, painted by the platform's own player, against frames of
+/// AndroidX's View player (`scripts/modifier-chain-androidx-goldens`).
+@MainActor @Suite struct NativeModifierChainGeneratorTests {
   /// The directory `writeDocumentsForTheGoldenGenerator` writes every cell's document to.
-  static let documentsDirectory = (try? ChainGoldenNames.shared.get()).flatMap {
+  nonisolated static let documentsDirectory = (try? ChainGoldenNames.shared.get()).flatMap {
     ProcessInfo.processInfo.environment[$0.documentsVariable]
   }
+  /// When set, a failing cell's platform frame and report are written there as
+  /// `<cell>[-rtl].png` and `.txt` (on a simulator, pass it as
+  /// `TEST_RUNNER_RC_CHAIN_FAILED_FRAMES`).
+  nonisolated static let failedFramesVariable = "RC_CHAIN_FAILED_FRAMES"
+
+  @Test(arguments: ChainCell.onThisPlatform)
+  func matchesAndroidX(_ cell: ChainCell) throws {
+    try expectMatchesGolden(cell, rightToLeft: false, knownIssues: ChainKnownIssue.of(cell.name))
+  }
+
+  #if canImport(UIKit)
+    /// AndroidX remote-core lays out without a direction (`BoxLayout.java:176-186` at
+    /// eea249910d72 places START at 0 always), so a right-to-left host paints the same pixels.
+    @Test(arguments: ChainCell.rightToLeftChecked)
+    func rightToLeftMatchesAndroidX(_ cell: ChainCell) throws {
+      try expectMatchesGolden(
+        cell, rightToLeft: true, knownIssues: ChainKnownIssue.of(cell.rightToLeftName))
+    }
+  #endif
 
   @Test(.enabled(if: documentsDirectory != nil))
   func writeDocumentsForTheGoldenGenerator() throws {
@@ -53,7 +74,8 @@ import Testing
         ? ChainGoldenManifest.hex(SHA256.hash(data: Data())) : expected.sha256,
       rowOffset: expected.rowOffset + (defect == .otherFirstRow ? 1 : 0),
       rowCount: expected.rowCount + (defect == .otherRowCount ? 1 : 0))
-    let manifest = ChainGoldenManifest(documents: [cell.name: recorded])
+    let manifest = ChainGoldenManifest(
+      androidxRevision: Self.anyRevision, documents: [cell.name: recorded])
     let pngWidth = width + (defect == .otherWidth ? 1 : 0)
     let pngHeight = expected.rowCount + (defect == .otherHeight ? 1 : 0)
     let goldenImage: (String) throws -> CGImage = { name in
@@ -66,6 +88,9 @@ import Testing
 
     #expect((try? entry.get()) == (defect == .none ? expected : nil))
   }
+
+  /// The revision of a made-up manifest: `entry(for:)` does not read it.
+  private static let anyRevision = "any revision"
 
   /// A transparent `width`×`height` image.
   private static func blankImage(width: Int, height: Int) throws -> CGImage {
@@ -253,6 +278,38 @@ import Testing
     #expect(cellsWithARepeatedID.map(\.name) == [])
   }
 
+  /// A second clip of the same rounded rect thins the shared antialiased edge in AndroidX's View
+  /// player too (each clip is its own mask); the platform must thin it by as much. The golden
+  /// comparison matches an edge pixel by a close neighbour, so only the covered area shows it.
+  @Test func aSecondClipOfTheSameShapeThinsTheEdgeAsMuchAsInAndroidX() throws {
+    // Pixels by which Core Graphics and Skia may round the coverage of one antialiased clip
+    // differently: a pixel per clip.
+    let clipCoverageTolerance = 2.0
+    // The pixels a colour without red covers on a white page, an edge pixel counting by its share.
+    func redlessCoverageOnWhite(_ image: RGBAImage) -> Double {
+      let fullChannel = Double(UInt8.max)
+      return stride(from: 0, to: image.bytes.count, by: RGBAImage.bytesPerPixel).reduce(0) {
+        sum, redOffset in
+        sum + (fullChannel - Double(image.bytes[redOffset])) / fullChannel
+      }
+    }
+    let once = ChainCell.nestedClip(inner: .none)
+    let twice = ChainCell.nestedClip(inner: .sameShape)
+    let goldenChange =
+      try redlessCoverageOnWhite(ChainGoldenManifest.golden(twice.name))
+      - redlessCoverageOnWhite(ChainGoldenManifest.golden(once.name))
+
+    let paintedChange =
+      try redlessCoverageOnWhite(RGBAImage(Self.frame(twice.document, rightToLeft: false)))
+      - redlessCoverageOnWhite(RGBAImage(Self.frame(once.document, rightToLeft: false)))
+
+    withKnownIssue("nested masks thin a shared clip edge more than AndroidX, tracked separately") {
+      #expect(
+        abs(paintedChange - goldenChange) <= clipCoverageTolerance,
+        "painted change \(paintedChange), AndroidX \(goldenChange)")
+    }
+  }
+
   /// The generator draws what JDK 17 `new SplittableRandom(42).nextLong()` returns (three calls
   /// printed by `jshell` 17.0.21), so it is the reference SplitMix64 and not a near copy of it.
   @Test func theGeneratorDrawsTheJdkSplittableRandomSequence() {
@@ -270,7 +327,7 @@ import Testing
   }
 
   /// The image cells' bitmap literal decodes to the square of one colour their documents declare;
-  /// a broken literal would otherwise become an empty bitmap.
+  /// a literal that decodes to another image fails here.
   @Test func theImageBitmapIsASquareOfItsColour() throws {
     let bitmap = try RGBAImage(ChainGoldenManifest.decodePNG(ChainNode.imagePNG))
 
@@ -281,5 +338,168 @@ import Testing
     #expect(bitmap.width == side)
     #expect(bitmap.height == side)
     #expect(bitmap.bytes == everyPixelInTheImageColor)
+  }
+
+  /// Compares `cell` with its golden. A cell with `knownIssues` must keep its fingerprint, so any
+  /// repaint fails until remeasured.
+  private func expectMatchesGolden(
+    _ cell: ChainCell, rightToLeft: Bool, knownIssues: [ChainKnownIssue]
+  ) throws {
+    let comparison = try Self.compareWithGolden(cell, rightToLeft: rightToLeft)
+    guard !knownIssues.isEmpty else { return try Self.recordIfDiffers(comparison) }
+
+    let measured = try ChainMeasuredFingerprints.onThisPlatform.get()
+    let pinned = try #require(
+      measured.cells[comparison.name],
+      """
+      \(comparison.name) is a known issue with no fingerprint: record it with \
+      \(Self.reRecordCommand)
+      """)
+    #expect(
+      comparison.fingerprint == pinned,
+      """
+      \(comparison.name) was repainted: \(comparison.fingerprint) differ, pinned \(pinned); \
+      re-record with \(Self.reRecordCommand) and update the known issues
+      """)
+    let causes = knownIssues.map(\.description).joined(separator: "; ")
+    try withKnownIssue("\(comparison.name): \(causes), tracked separately") {
+      try Self.recordIfDiffers(comparison)
+    } matching: { issue in
+      issue.comments.contains { $0.rawValue.contains(Self.differsFromAndroidX) }
+    }
+  }
+
+  /// The words a pixel mismatch report carries, which a known issue must match.
+  private nonisolated static let differsFromAndroidX = "differs from AndroidX"
+
+  /// How to re-record this platform's fingerprints file in the source tree.
+  private nonisolated static let reRecordCommand: String = {
+    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("Fixtures/\(ChainMeasuredFingerprints.fixturePath)").path
+    return """
+      \(measuredFingerprintsVariable)=\(file) (on a simulator with the TEST_RUNNER_ prefix), \
+      running only writeMeasuredFingerprints from the package root
+      """
+  }()
+
+  /// When set, `writeMeasuredFingerprints` writes there the fingerprint of every check that differs
+  /// on this platform, listed as a known issue or not. It also writes each one's frame to
+  /// `failedFramesVariable`. On a simulator, pass it as `TEST_RUNNER_RC_CHAIN_MEASURED_FINGERPRINTS`.
+  nonisolated static let measuredFingerprintsVariable = "RC_CHAIN_MEASURED_FINGERPRINTS"
+
+  @Test(.enabled(if: ProcessInfo.processInfo.environment[measuredFingerprintsVariable] != nil))
+  func writeMeasuredFingerprints() throws {
+    let path = try #require(ProcessInfo.processInfo.environment[Self.measuredFingerprintsVariable])
+    var cells: [String: ChainMismatchFingerprint] = [:]
+    for (cell, rightToLeft) in ChainCell.checksOnThisPlatform {
+      let comparison = try Self.compareWithGolden(cell, rightToLeft: rightToLeft)
+      guard let failure = comparison.failure else { continue }
+      cells[comparison.name] = comparison.fingerprint
+      try Self.writeFailure(failure.frame, report: failure.report, name: comparison.name)
+    }
+
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    let measured = ChainMeasuredFingerprints(cells: cells)
+    try encoder.encode(measured).write(to: URL(fileURLWithPath: path))
+  }
+
+  /// Every listed cell is a check this platform runs and has a fingerprint, and every fingerprint
+  /// belongs to a listed cell.
+  @Test func theFingerprintsCoverExactlyTheListedCells() throws {
+    let checkedNames = Set(ChainCell.checksOnThisPlatform.map(ChainCell.checkName))
+    let listed = ChainKnownIssue.listedCellNames
+
+    #expect(listed.subtracting(checkedNames).isEmpty)
+    #expect(Set(try ChainMeasuredFingerprints.onThisPlatform.get().cells.keys) == listed)
+  }
+
+  /// The same number of mismatches one pixel to the right, or painted another wrong colour, is
+  /// another fingerprint; the order the comparator reports them in is not.
+  @Test func aFingerprintPinsPositionsAndColoursNotOnlyTheCount() {
+    let (red, white, blue) = (
+      ModifierChainDocument.Color.red.rgba, ModifierChainDocument.Color.white.rgba,
+      ModifierChainDocument.Color.blue.rgba
+    )
+    let mismatches = [(3, 4), (4, 4), (3, 5)].map { x, y in
+      ChainPixelComparison.Mismatch(x: x, y: y, expected: red, actual: white)
+    }
+    let movedRight = mismatches.map {
+      ChainPixelComparison.Mismatch(x: $0.x + 1, y: $0.y, expected: red, actual: white)
+    }
+    let repaintedBlue = mismatches.map {
+      ChainPixelComparison.Mismatch(x: $0.x, y: $0.y, expected: red, actual: blue)
+    }
+
+    #expect(ChainMismatchFingerprint(mismatches) == ChainMismatchFingerprint(mismatches.reversed()))
+    #expect(ChainMismatchFingerprint(mismatches) != ChainMismatchFingerprint(movedRight))
+    #expect(ChainMismatchFingerprint(mismatches) != ChainMismatchFingerprint(repaintedBlue))
+  }
+
+  /// A cell painted by this platform and compared with its golden.
+  private struct GoldenComparison {
+    /// The cell's name, `-rtl` when painted right to left.
+    let name: String
+    let fingerprint: ChainMismatchFingerprint
+    /// The pixel report and the frame, when any pixel differs.
+    let failure: (report: String, frame: CGImage)?
+  }
+
+  private static func compareWithGolden(_ cell: ChainCell, rightToLeft: Bool) throws
+    -> GoldenComparison
+  {
+    let document = cell.document
+    let manifest = try ChainGoldenManifest.shared.get()
+    let entry = try manifest.entry(for: cell)
+    let golden = try ChainGoldenManifest.golden(cell.name)
+    let frame = try Self.frame(document, rightToLeft: rightToLeft)
+    let name = ChainCell.checkName((cell: cell, rightToLeft: rightToLeft))
+
+    let mismatches = try ChainPixelComparison.mismatches(
+      expected: golden, actual: RGBAImage(frame), rowOffset: entry.rowOffset)
+
+    let fingerprint = ChainMismatchFingerprint(mismatches)
+    guard !mismatches.isEmpty else {
+      return GoldenComparison(name: name, fingerprint: fingerprint, failure: nil)
+    }
+
+    let direction = rightToLeft ? " right to left" : ""
+    let report = """
+      \(cell.name)\(direction) \(Self.differsFromAndroidX) \(manifest.androidxRevision): \
+      \(ChainPixelComparison.summary(mismatches, of: golden.width * golden.height))
+      document \(document.width)×\(document.height):
+      \(document.description)
+      """
+    return GoldenComparison(
+      name: name, fingerprint: fingerprint, failure: (report, frame))
+  }
+
+  private static func recordIfDiffers(_ comparison: GoldenComparison) throws {
+    guard let failure = comparison.failure else { return }
+
+    Issue.record(Comment(rawValue: failure.report))
+    try writeFailure(failure.frame, report: failure.report, name: comparison.name)
+  }
+
+  private static func writeFailure(_ frame: CGImage, report: String, name: String) throws {
+    guard let directory = ProcessInfo.processInfo.environment[failedFramesVariable] else { return }
+
+    let base = URL(fileURLWithPath: directory)
+    try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+    try report.write(
+      to: base.appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)
+    let url = base.appendingPathComponent("\(name).png")
+    let destination = try #require(
+      CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, frame, nil)
+    try #require(CGImageDestinationFinalize(destination))
+  }
+
+  private static func frame(_ document: ChainDocument, rightToLeft: Bool) throws -> CGImage {
+    #if canImport(UIKit)
+      try ModifierChainPixels.frame(document, rightToLeft: rightToLeft)
+    #else
+      try ModifierChainPixels.frame(document)
+    #endif
   }
 }

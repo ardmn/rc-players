@@ -7,7 +7,7 @@ import Testing
 @testable import RcNativePlayerCore
 
 /// A test cell: a seeded document, its centred twin, or a fixed document.
-enum ChainCell: Sendable, Equatable {
+enum ChainCell: Sendable, Equatable, CustomTestStringConvertible {
   /// A generated document whose boxes place their children at the start and top.
   case seed(Int)
   /// The same seed with every box centring its children, which a right-to-left host must paint
@@ -33,6 +33,7 @@ enum ChainCell: Sendable, Equatable {
   case nestedClip(outer: ChainOuterClip = .rounded, inner: ChainInnerClip)
 
   /// Seeds with a golden; the goldens hold exactly these, so a new count needs a regeneration.
+  /// 320 keeps the platform chain suites near 40 s on macOS (39 s measured).
   static let seedCount = 320
   /// The first seeds again, centred: the sample checked right to left.
   static let centredSeedCount = 40
@@ -49,6 +50,38 @@ enum ChainCell: Sendable, Equatable {
     + [ChainOuterClip.smallerRadius, .none].map {
       ChainCell.nestedClip(outer: $0, inner: .sameShape)
     }
+  /// The cells UIKit also checks right to left. Not checked: start-aligned seeds (the UIKit host
+  /// mirrors START where AndroidX's BoxLayout does not) and AppKit (its renderer takes no layout
+  /// direction); both are tracked separately.
+  static let rightToLeftChecked = (0..<centredSeedCount).map(ChainCell.centred)
+  /// The cells this platform's player can open: AppKit refuses a document over 16,384 points
+  /// (`canvasTooLarge` from `makeView`), so there the tall column is only `tallInsetClipShiftedUp`,
+  /// a known issue whose fingerprint alone is enforced.
+  static var onThisPlatform: [ChainCell] {
+    #if canImport(UIKit)
+      all
+    #else
+      all.filter { $0 != .tallInsetClip }
+    #endif
+  }
+
+  /// Every check this platform runs: each cell it can open, and on UIKit the right-to-left cells.
+  static var checksOnThisPlatform: [(cell: ChainCell, rightToLeft: Bool)] {
+    let leftToRight = onThisPlatform.map { (cell: $0, rightToLeft: false) }
+    #if canImport(UIKit)
+      return leftToRight + rightToLeftChecked.map { (cell: $0, rightToLeft: true) }
+    #else
+      return leftToRight
+    #endif
+  }
+
+  /// A check's name in reports and in the fingerprint files.
+  static func checkName(_ check: (cell: ChainCell, rightToLeft: Bool)) -> String {
+    check.rightToLeft ? check.cell.rightToLeftName : check.cell.name
+  }
+
+  /// The name of this cell's right-to-left check, which shares the cell's golden.
+  var rightToLeftName: String { name + "-rtl" }
 
   /// The golden's file name, without extension.
   var name: String {
@@ -229,6 +262,9 @@ enum ChainCell: Sendable, Equatable {
       rowOffset: rows.lowerBound, rowCount: rows.count)
     return (entry, document.width)
   }
+
+  /// The cell's name in test reports.
+  var testDescription: String { name }
 }
 
 /// The clip a nested-clip cell's box cuts its padded content with.
@@ -325,6 +361,8 @@ struct ChainGoldenManifest {
     var description: String { "the golden for \(cellName) \(reason): regenerate the goldens" }
   }
 
+  /// The AndroidX revision whose View player painted the goldens.
+  let androidxRevision: String
   let documents: [String: Entry]
 
   /// The manifest, decoded once.

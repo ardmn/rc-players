@@ -54,7 +54,7 @@ struct SplitMix64 {
   }
 }
 
-/// A component of a generated document, which the wire writer reads.
+/// A component of a generated document, which the wire writer and the failure report both read.
 indirect enum ChainNode {
   typealias Modifier = ModifierChainDocument.Modifier
   typealias Color = ModifierChainDocument.Color
@@ -109,10 +109,38 @@ indirect enum ChainNode {
     case .canvas, .image, .text: isMatch(self)
     }
   }
+
+  /// One line per component, indented by depth, for failure reports.
+  func describe(depth: Int = 0) -> [String] {
+    let indent = String(repeating: "  ", count: depth)
+    switch self {
+    case .box(let componentID, let modifiers, let children):
+      return ["\(indent)box \(componentID) \(modifiers.authorNotation)"]
+        + children.flatMap { $0.describe(depth: depth + 1) }
+    case .canvas(
+      let componentID, let modifiers, let wrapsDrawing, let sizedRectColor, let markColor):
+      let sized = sizedRectColor.map { ", rect(0, 0, componentWidth, componentHeight) \($0)" } ?? ""
+      let wrapper = wrapsDrawing ? "CanvasContent" : "LayoutContent"
+      return [
+        "\(indent)canvas \(componentID) \(modifiers.authorNotation) in \(wrapper)\(sized), "
+          + "rect(0, 0, \(Int(Self.markSide)), \(Int(Self.markSide))) \(markColor)"
+      ]
+    case .column(let componentID, let modifiers, let children):
+      return [
+        "\(indent)column \(componentID) \(modifiers.authorNotation) of \(children.count) children"
+      ]
+    case .image(let componentID, let modifiers):
+      return [
+        "\(indent)image \(componentID) \(modifiers.authorNotation), \(Self.imageColor) bitmap"
+      ]
+    case .text(let componentID, let modifiers):
+      return ["\(indent)text \(componentID) \(modifiers.authorNotation) in \(Self.textColor)"]
+    }
+  }
 }
 
 /// A generated document: its wire bytes, its size and its component tree.
-struct ChainDocument {
+struct ChainDocument: CustomStringConvertible {
   let width: Int
   let height: Int
   let root: ChainNode
@@ -124,6 +152,8 @@ struct ChainDocument {
   static let rootBoxID = 2
   /// Float ids the canvases' `ComponentValue`s write: two per canvas from here.
   static let firstComponentValueID = 900
+
+  var description: String { root.describe().joined(separator: "\n") }
 
   /// A `width`×`height` document whose root box, of that size with a white background, places
   /// `children` at `horizontal` and `vertical`.
@@ -392,4 +422,33 @@ struct ChainGenerator {
       bottomStart: random.float(in: Self.asymmetricCornerRadii),
       bottomEnd: random.float(in: Self.asymmetricCornerRadii))
   }
+}
+
+extension ModifierChainDocument.Modifier {
+  /// The modifier as a document author writes it, e.g. `padding(0, 11, 0, 12)`.
+  var authorNotation: String {
+    func number(_ value: Float) -> String { String(Int(value)) }
+    return switch self {
+    case .padding(let left, let top, let right, let bottom):
+      "padding(\([left, top, right, bottom].map(number).joined(separator: ", ")))"
+    case .width(let side): "width(\(number(side)))"
+    case .height(let side): "height(\(number(side)))"
+    case .background(let color): "background(\(color))"
+    case .border(let width, let color, let shape):
+      switch shape {
+      case .rectangle: "border(\(number(width)), \(color))"
+      case .circle: "border(\(number(width)), \(color), circle)"
+      case .rounded(let radius): "border(\(number(width)), \(color), rounded \(number(radius)))"
+      }
+    case .roundedClip(let radius): "roundedClip(\(number(radius)))"
+    case .asymmetricClip(let topStart, let topEnd, let bottomStart, let bottomEnd):
+      "roundedClip("
+        + [topStart, topEnd, bottomStart, bottomEnd].map(number).joined(separator: ", ") + ")"
+    case .clipRect: "clipRect"
+    }
+  }
+}
+
+extension [ModifierChainDocument.Modifier] {
+  var authorNotation: String { map(\.authorNotation).joined(separator: ".") }
 }

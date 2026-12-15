@@ -182,6 +182,31 @@ enum ChainPixelComparison {
   private static func isCrisp(_ rgba: [UInt8]) -> Bool {
     rgba.allSatisfy { $0 == 0 || $0 == UInt8.max } && rgba[3] == UInt8.max
   }
+
+  /// The mismatch count out of `pixelCount`, their bounds, the most frequent expected → actual
+  /// colour pairs and the first few pixels.
+  static func summary(_ mismatches: [Mismatch], of pixelCount: Int) -> String {
+    let shownPixels = 6
+    let shownPairs = 4
+    let hex: ([UInt8]) -> String = ChainGoldenManifest.hex
+    let mismatchColumns = mismatches.map(\.x)
+    let mismatchRows = mismatches.map(\.y)
+    let bounds =
+      "x \(mismatchColumns.min() ?? 0)...\(mismatchColumns.max() ?? 0), "
+      + "y \(mismatchRows.min() ?? 0)...\(mismatchRows.max() ?? 0)"
+    var pairCounts: [String: Int] = [:]
+    for mismatch in mismatches {
+      pairCounts["\(hex(mismatch.expected)) → \(hex(mismatch.actual))", default: 0] += 1
+    }
+    // lint-ok: R15 one sort of a failing cell's colour pairs, ties by name so reports repeat
+    let pairs = pairCounts.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.prefix(shownPairs)
+      .map { "\($0.key) ×\($0.value)" }.joined(separator: ", ")
+    let first = mismatches.prefix(shownPixels)
+      .map { "(\($0.x),\($0.y)) expected \(hex($0.expected)) actual \(hex($0.actual))" }
+      .joined(separator: "; ")
+    return "\(mismatches.count) of \(pixelCount) pixels differ in \(bounds); "
+      + "pairs: \(pairs); first: \(first)"
+  }
 }
 
 extension ModifierChainDocument.Color {

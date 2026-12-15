@@ -12,8 +12,9 @@ import Testing
 /// A chain document painted at one pixel per point by the platform's own player.
 @MainActor enum ModifierChainPixels {
   #if canImport(UIKit)
-    /// `document` laid out in a frame of its size, painted at one pixel per point.
-    static func frame(_ document: ChainDocument) throws -> CGImage {
+    /// `document` laid out in a frame of its size, right to left when `rightToLeft`, painted at
+    /// one pixel per point.
+    static func frame(_ document: ChainDocument, rightToLeft: Bool) throws -> CGImage {
       let snapshot = try NativeSwiftDocumentSession.open(data: document.wireBytes).snapshot()
       let images = snapshot.images.map {
         NativeImageResource(
@@ -28,6 +29,7 @@ import Testing
         images: resources.images, fontNames: [:], offscreenTargets: NativeOffscreenTargets(),
         customComponents: RemoteComposeNativeCustomComponentRegistry(),
         onGesture: { _, _, _ in }, onCustomReturn: { _, _, _ in })
+      if rightToLeft { view.layoutDirection = .rightToLeft }
       view.frame = CGRect(x: 0, y: 0, width: document.width, height: document.height)
       view.layoutIfNeeded()
       // A view outside a window draws at the screen's scale; shrinking that drawing to one pixel
