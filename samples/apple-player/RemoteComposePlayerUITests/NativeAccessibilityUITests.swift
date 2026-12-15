@@ -110,7 +110,7 @@ final class NativeAccessibilityUITests: XCTestCase {
     }
     wait(for: [expectation(for: movedFar, evaluatedWith: levelValue)], timeout: uiWaitTimeout)
     // Every value the drag passed through is above where it ends and comes back one latency
-    // later, so an adopted one moves the label back up.
+    // later, so an adopted one moves the label back up; a rise already seen fails at once.
     let echoMovedItUp = expectation(
       for: Self.percentLabel { percent in
         readings.record(percent)
@@ -119,7 +119,6 @@ final class NativeAccessibilityUITests: XCTestCase {
       evaluatedWith: levelValue)
     echoMovedItUp.isInverted = true
     wait(for: [echoMovedItUp], timeout: echoWindow)
-    XCTAssertFalse(readings.rose, "An echo moved the level back up while the drag settled")
   }
 
   /// How far below its start the drag must take the level, in percent, so that several of its
@@ -147,7 +146,7 @@ final class NativeAccessibilityUITests: XCTestCase {
   }
 
   /// A predicate that holds while a value label shows a percent satisfying `holds`. XCTest
-  /// evaluates an element's predicate on the main thread.
+  /// evaluates an element's predicate on the main thread, the only one XCUIElement may be read on.
   private static func percentLabel(_ holds: @escaping @MainActor (Int) -> Bool) -> NSPredicate {
     NSPredicate { element, _ in
       MainActor.assumeIsolated {
