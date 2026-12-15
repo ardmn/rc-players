@@ -44,7 +44,8 @@ NAMES_FILE = FIXTURES / "androidx-chain-names.json"
 NAMES = json.loads(NAMES_FILE.read_text(encoding=TEXT_ENCODING))
 FIELDS = NAMES["manifestFields"]
 GOLDENS = FIXTURES / NAMES["goldensDirectory"]
-PLAYER_MODULES = [f"{NAMES['playerModuleDirectory']}/{module}" for module in NAMES["playerModules"]]
+PLAYER_MODULES = [f"{NAMES['playerModuleDirectory']}/{module}"
+                  for module in NAMES["playerModules"]]
 VIEW_PLAYER = Path(__file__).resolve().parent / "view-player"
 # Where AGP leaves the files the androidTest writes to `additionalTestOutputDir`, one directory
 # per device.
