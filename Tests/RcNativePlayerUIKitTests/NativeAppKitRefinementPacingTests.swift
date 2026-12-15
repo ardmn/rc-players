@@ -198,7 +198,8 @@
     /// Under Reduce Motion a player hidden while it is resized refines again on the refreshes
     /// after it is shown, a captured frame's passes each.
     @Test func aPlayerResizedWhileHiddenUnderReduceMotionRefinesOnceShown() throws {
-      let growthPerRefresh = CGFloat(BoundGeometryDocument.step * Float(Self.passesPerCapturedFrame))
+      let growthPerRefresh = CGFloat(
+        BoundGeometryDocument.step * Float(Self.passesPerCapturedFrame))
       let host = try RefinementHost(.growthWithoutLimit)
       host.turnOnReduceMotion()
       host.conceal(.playerHidden)
