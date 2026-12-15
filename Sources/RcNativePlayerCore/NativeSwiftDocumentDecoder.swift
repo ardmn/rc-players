@@ -291,7 +291,7 @@ enum NativeSwiftDocumentDecoder {
     var expandedBytes = 0
 
     /// Whether `opcode` is one operation of AndroidX's top-level list after `expandMacros`
-    /// (eea249910d72 CoreDocument.java:1348), where splicing opcodes and ContainerEnd vanish.
+    /// (eea249910d72 CoreDocument.java:1348); splicing opcodes, Skip and ContainerEnd are not.
     func isTopLevelOperation(_ opcode: Int) -> Bool {
       guard stack.isEmpty, modifierContainers.isEmpty,
         suspendedInputs.allSatisfy(\.splicesIntoEnclosingList)
@@ -301,7 +301,7 @@ enum NativeSwiftDocumentDecoder {
       case NativeSwiftWireOpcode.macroDefine, NativeSwiftWireOpcode.macroCall,
         NativeSwiftWireOpcode.macroBlock, NativeSwiftWireOpcode.macroForEach,
         NativeSwiftWireOpcode.macroArgument, NativeSwiftWireOpcode.includeReferencedOperations,
-        NativeSwiftWireOpcode.containerEnd:
+        NativeSwiftWireOpcode.skip, NativeSwiftWireOpcode.containerEnd:
         return false
       default:
         return true

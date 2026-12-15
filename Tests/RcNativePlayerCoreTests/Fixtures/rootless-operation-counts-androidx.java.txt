@@ -15,6 +15,7 @@ import androidx.compose.remote.core.operations.DrawRect;
 import androidx.compose.remote.core.operations.Header;
 import androidx.compose.remote.core.operations.IncludeReferencedOperations;
 import androidx.compose.remote.core.operations.ReferencedOperations;
+import androidx.compose.remote.core.operations.Skip;
 import androidx.compose.remote.core.operations.layout.ContainerEnd;
 import androidx.compose.remote.core.operations.layout.LayoutComponentContent;
 import androidx.compose.remote.core.operations.layout.LoopOperation;
@@ -211,6 +212,19 @@ public final class AndroidXRootlessOperationCounts {
     inflate(inConditional, 42);
     ContainerEnd.apply(inConditional);
     write("toplevel-conditional-holding-pattern", inConditional);
+
+    WireBuffer kept = header();
+    int keptEnd = Skip.apply(kept, Skip.SKIP_IF_API_LESS_THAN, 0, 0);
+    DrawRect.apply(kept, 0, 0, 10, 10);
+    Skip.applyEndSkip(kept, keptEnd);
+    write("toplevel-skip-not-taken-draw", kept);
+
+    WireBuffer skipped = header();
+    int skippedEnd = Skip.apply(skipped, Skip.SKIP_IF_API_GREATER_THAN, 0, 0);
+    DrawRect.apply(skipped, 0, 0, 10, 10);
+    Skip.applyEndSkip(skipped, skippedEnd);
+    DrawRect.apply(skipped, 0, 0, 20, 20);
+    write("toplevel-skip-taken-draw", skipped);
   }
 
   /** A RootLayout holding a box and an input. */

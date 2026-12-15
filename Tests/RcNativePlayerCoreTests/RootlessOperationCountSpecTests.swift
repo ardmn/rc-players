@@ -59,6 +59,8 @@ import Testing
     AndroidXCount(fixture: "toplevel-nested-pattern-box.rc", operations: 2),
     AndroidXCount(fixture: "toplevel-box-holding-pattern.rc", operations: 2),
     AndroidXCount(fixture: "toplevel-conditional-holding-pattern.rc", operations: 2),
+    AndroidXCount(fixture: "toplevel-skip-not-taken-draw.rc", operations: 2),
+    AndroidXCount(fixture: "toplevel-skip-taken-draw.rc", operations: 2),
   ]
 
   /// Control: a RootLayout holding a box and an input is Header + RootLayoutComponent.
