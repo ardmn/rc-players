@@ -124,9 +124,9 @@
       #expect(host.errors.isEmpty)
     }
 
-    /// A measurement that repeats while the document's other values still change is no cycle: the
-    /// layouts refine until the values settle, as AndroidX repaints until nothing changes.
-    @Test func aRepeatedMeasurementBeforeTheValuesSettleKeepsRefining() throws {
+    /// A measurement that comes back after another while the document's values still change is no
+    /// cycle: the layouts refine until the values settle, as AndroidX repaints until nothing changes.
+    @Test func anEarlierMeasurementComingBackKeepsRefiningUntilTheValuesSettle() throws {
       let widthsBeforeSettling = BoundGeometryDocument.widthsRepeatingBeforeTheySettle
       let host = try LaidOutPlayer(
         BoundGeometryDocument.data(widthsBeforeSettling: widthsBeforeSettling))

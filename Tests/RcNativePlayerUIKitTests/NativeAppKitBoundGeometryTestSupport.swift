@@ -69,8 +69,8 @@
       return document(measuring: measuredID, widthWords: expression(geometry))
     }
 
-    /// Widths the box takes pass after pass before it settles on the last, repeating some on the
-    /// way: no repeat of a measurement is a cycle while the document's values still change.
+    /// Widths the box takes before it settles on the last, coming back to an earlier width on the
+    /// way: a measurement seen before is no cycle while the document's values still change.
     static let widthsRepeatingBeforeTheySettle: [Float] = [10, 20, 20, 40, 40, 20, 20, 60, 60, 60]
 
     /// A box that binds its measured width but takes `widths` one resolution after another: a
