@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
@@ -39,6 +40,20 @@ class RcPackedTextAlignmentTest {
   @Test
   fun aPackedAlignmentWordAlignsAsItsLowHalf() {
     assertEquals(TextAlign.Center, androidXTextAlign(PACKED_CENTER))
+  }
+
+  @Test
+  fun anAlignmentAndroidXDoesNotNameFallsBackToStart() {
+    // CoreText's alignment switch places the run at the start for any value it does not name; the
+    // Lean oracle golds write 0.
+    assertEquals(TextAlign.Start, androidXTextAlign(0))
+    assertEquals(TextAlign.Start, androidXTextAlign(0x7f))
+  }
+
+  @Test
+  fun anOverflowAndroidXDoesNotNameClips() {
+    assertEquals(TextOverflow.Clip, androidXTextOverflow(0))
+    assertEquals(TextOverflow.Clip, androidXTextOverflow(RcTextLayout.OVERFLOW_CLIP))
   }
 
   @Test

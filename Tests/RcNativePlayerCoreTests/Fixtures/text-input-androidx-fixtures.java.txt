@@ -1,7 +1,7 @@
 // Writes the text-input fixtures with AndroidX remote-core at eea249910d72. Compile remote-core
 // with androidx.annotation + jspecify; run `java ...AndroidXTextInputFrames` in the fixture dir.
-// rootless-2-*.rc live in Tests/RcNativePlayerCoreTests/Fixtures, compute-*.rc in
-// Tests/RcNativePlayerUIKitTests/Fixtures.
+// compute-*.rc live in Tests/RcNativePlayerUIKitTests/Fixtures; the rootless-*.rc fixtures come
+// from rootless-operation-counts-androidx.java.txt.
 package androidx.compose.remote.core.testing;
 
 import androidx.compose.remote.core.RcProfiles;
@@ -35,16 +35,6 @@ public final class AndroidXTextInputFrames {
     TextInputLayout.apply(w, id, -1, 20, 0, 0, TextInputLayout.FLAG_SINGLE_LINE, 0, 0, 0, 0);
   }
 
-  /// Two top-level layouts and no root: a box, then a box or an input.
-  private static void rootless(String name, boolean useInput) throws Exception {
-    WireBuffer w = header();
-    BoxLayout.apply(w, -4, -1, BoxLayout.START, BoxLayout.TOP);
-    ContainerEnd.apply(w);
-    if (useInput) input(w, -5); else BoxLayout.apply(w, -5, -1, BoxLayout.START, BoxLayout.TOP);
-    ContainerEnd.apply(w);
-    save(w, name);
-  }
-
   /// A 100x40 input holding a 10x5 red box whose LayoutCompute sets its width to 36 when `computes`.
   private static void measuredChild(String name, boolean computes) throws Exception {
     WireBuffer w = header();
@@ -71,8 +61,6 @@ public final class AndroidXTextInputFrames {
   }
 
   public static void main(String[] args) throws Exception {
-    rootless("rootless-2-boxes", false);
-    rootless("rootless-2-with-input", true);
     measuredChild("compute-input", true);
     measuredChild("compute-off", false);
   }
