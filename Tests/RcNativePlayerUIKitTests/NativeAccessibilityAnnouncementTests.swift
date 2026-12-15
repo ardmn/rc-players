@@ -1,5 +1,6 @@
 #if canImport(UIKit)
   import Foundation
+  import ObjectiveC
   import RcNativePlayerTestDocuments
   import Testing
   import UIKit
@@ -684,6 +685,23 @@
       #expect(announcements.count == 1)
     }
 
+    @Test func aFrameOfAFitBoxDocumentIsLaidOutInOnePass() async throws {
+      let shown = try await Identity.engineAndView(
+        showing: Identity.fitBoxHidingATappableAlternativeBesideAnImpulseCanvas(),
+        frameAt: Identity.beforeTheImpulse)
+      let frame = try await shown.engine.frame(at: Identity.insideTheImpulse, wallClock: nil)
+      let document = try Identity.model(of: frame, at: Identity.insideTheImpulse)
+      let resources = try resourceStore(of: document)
+
+      let passes = try DocumentLayoutPasses.count(of: shown.view) {
+        _ = shown.view.update(
+          document: document, resources: resources, customComponents: shown.customComponents)
+        shown.view.layoutIfNeeded()
+      }
+
+      #expect(passes == 1)
+    }
+
     // MARK: - J. Repeat publishes
 
     @Test func repeatedIdenticalUpdatesAndLayoutPassesAnnounceNothing() async throws {
@@ -701,6 +719,27 @@
       #expect(firstAccepted && secondAccepted)
       #expect(Self.isSameList(Self.published(shown.view), before))
       #expect(shown.announcementsSinceConstruction == 0)
+    }
+  }
+
+  /// Counts the layout passes of one document view, as UIKit runs them.
+  @MainActor enum DocumentLayoutPasses {
+    /// The number of times `view` lays out while `body` runs.
+    static func count(of view: NativeDocumentView, during body: () throws -> Void) throws -> Int {
+      typealias LayoutSubviews = @convention(c) (AnyObject, Selector) -> Void
+      let selector = #selector(UIView.layoutSubviews)
+      let method = try #require(class_getInstanceMethod(NativeDocumentView.self, selector))
+      let original = method_getImplementation(method)
+      let callOriginal = unsafeBitCast(original, to: LayoutSubviews.self)
+      var passes = 0
+      let counting: @convention(block) (AnyObject) -> Void = { laidOut in
+        if laidOut === view { passes += 1 }
+        callOriginal(laidOut, selector)
+      }
+      method_setImplementation(method, imp_implementationWithBlock(counting))
+      defer { method_setImplementation(method, original) }
+      try body()
+      return passes
     }
   }
 #endif

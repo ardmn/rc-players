@@ -857,12 +857,17 @@
       }
     }
 
+    /// Whether its own layout pass is running, which publishes the accessibility list at its end.
+    private(set) var isLayingOut = false
+
     override func layoutSubviews() {
       super.layoutSubviews()
+      isLayingOut = true
       // The list is read once the whole tree is laid out, so containers have settled what shows.
       defer {
         componentView.layoutTreeIfNeeded()
         publishAccessibilityElements()
+        isLayingOut = false
       }
       guard document.size.width > 0, document.size.height > 0 else {
         componentView.transform = .identity
@@ -1834,15 +1839,17 @@
     }
 
     /// Re-resolves every semantic element from here up: a merging ancestor's label, role and
-    /// action come from its displayed descendants. The document then lays out again to republish
-    /// the elements it lists, since what is displayed decides that too.
+    /// action come from its displayed descendants. The document republishes the elements it
+    /// lists, since what is displayed decides that too: at the end of its pass when it is laying
+    /// out, else in a new layout.
     func refreshSemanticElements() {
       var view: UIView? = self
       while let current = view {
         if let component = current as? NativeComponentView {
           component.configureSemanticElement()
         } else if let document = current as? NativeDocumentView {
-          document.setNeedsLayout()
+          // Inside the document's pass, its end publishes; another pass would repeat the whole layout.
+          if !document.isLayingOut { document.setNeedsLayout() }
           return
         }
         view = current.superview
