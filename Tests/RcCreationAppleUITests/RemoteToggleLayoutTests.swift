@@ -11,6 +11,9 @@
     private static let toggleWidth = 160.0
     /// The iOS minimum touch target height (HIG "Layout"), taller than the 31-point track.
     private static let toggleHeight = 44.0
+    /// A fixed capture scale, so the pixels do not depend on the display the test runs on. At 2,
+    /// the label's centred offset in the 31-point track row (10.5 points) is a whole pixel.
+    private static let captureDensity = 2.0
     /// A label view much narrower than the leftover width.
     private static let labelSize = CGSize(width: 20, height: 10)
     /// How much one channel must exceed the others for a pixel to count as that colour; the off
@@ -37,16 +40,18 @@
         }
       }
 
-      let image = try #require(
-        NSBitmapImageRep(
-          data: try NativeAppKitWindowController.renderPNG(data: document.encodedData())))
-      let scale = CGFloat(image.pixelsWide) / Self.toggleWidth
+      let png = try NativeAppKitWindowController.renderPNG(
+        data: document.encodedData(), pixelWidth: Int(Self.toggleWidth * Self.captureDensity),
+        pixelHeight: Int(Self.toggleHeight * Self.captureDensity), density: Self.captureDensity)
+      let image = try #require(NSBitmapImageRep(data: png))
       let red = try #require(
         bounds(in: image) { dominant($0.redComponent, $0.greenComponent, $0.blueComponent) })
 
       #expect(
         red.size
-          == CGSize(width: Self.labelSize.width * scale, height: Self.labelSize.height * scale))
+          == CGSize(
+            width: Self.labelSize.width * Self.captureDensity,
+            height: Self.labelSize.height * Self.captureDensity))
       if secondView {
         let green = try #require(
           bounds(in: image) { dominant($0.greenComponent, $0.redComponent, $0.blueComponent) })
