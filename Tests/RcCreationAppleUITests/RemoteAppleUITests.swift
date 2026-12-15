@@ -54,18 +54,8 @@ import Testing
     }
   }
 
-  /// The nodes the player shows: none under a gone node, as a switch's other states are.
-  private func shownNodes(_ session: NativeSwiftDocumentSession) throws
-    -> [NativeSwiftNodeSnapshot]
-  {
-    func walk(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-      node.visibility == NativeSwiftVisibility.gone ? [] : [node] + node.children.flatMap(walk)
-    }
-    return walk(try session.snapshot().root)
-  }
-
   private func texts(_ session: NativeSwiftDocumentSession) throws -> [String] {
-    try shownNodes(session).compactMap(\.text?.value)
+    try session.snapshot().root.shownNodes.compactMap(\.text?.value)
   }
 
   /// Each way to make a toggle starts from its variable, flips it on a tap and tells the host, and
@@ -76,7 +66,7 @@ import Testing
     let session = try open(
       RemoteDocument(width: Self.phoneWidth, height: Self.controlRowHeight) { form.make(wifi) })
     func state() throws -> (isOnTrackShown: [Bool], value: String?) {
-      let row = try #require(try shownNodes(session).first { $0.isClickable })
+      let row = try #require(try session.snapshot().root.shownNodes.first { $0.isClickable })
       return (try shown(Self.systemGreen, in: session), row.accessibility?.stateDescription)
     }
     func expected(_ isOn: Bool) -> (isOnTrackShown: [Bool], value: String?) {
@@ -84,7 +74,7 @@ import Testing
     }
 
     #expect(try state() == expected(initiallyOn))
-    let row = try #require(try shownNodes(session).first { $0.isClickable })
+    let row = try #require(try session.snapshot().root.shownNodes.first { $0.isClickable })
     _ = try session.click(componentID: row.componentID, timeSeconds: 0)
     #expect(try state() == expected(!initiallyOn))
     #expect(session.writtenNamedValues().contains { $0.name == wifi.name })
@@ -144,7 +134,7 @@ import Testing
         }
       })
     let inner = try #require(
-      try shownNodes(session).first {
+      try session.snapshot().root.shownNodes.first {
         $0.isClickable && $0.accessibility?.role != Int(CoreSemantics.roleSwitch)
       })
 
