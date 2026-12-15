@@ -45,6 +45,8 @@
     static let noMetadataID = 0
     static let doorArea = (id: doorAreaID, labelID: doorLabelID, label: doorLabel)
     static let windowArea = (id: windowAreaID, labelID: windowLabelID, label: windowLabel)
+    /// How many frames a test moves its click areas for.
+    static let framesOfMotion = 3
     /// The door's area relabelled with the window's description.
     static let doorAreaReadingWindow = (id: doorAreaID, labelID: windowLabelID, label: windowLabel)
 
@@ -485,6 +487,24 @@
       #expect(accepted)
       #expect(Self.labels(shown.view) == [Self.doorLabel])
       #expect(shown.announcementsSinceConstruction == 1)
+    }
+
+    @Test func twoClickAreasSharingAnIdKeepTheirElementsAndAnnounceNothingOverFrames()
+      async throws
+    {
+      let shown = try await Self.show(Self.clickAreas([Self.doorArea, Self.doorAreaReadingWindow]))
+      let before = Self.published(shown.view)
+      try #require(Self.labels(shown.view) == [Self.doorLabel, Self.windowLabel])
+
+      for slot in 1...Self.framesOfMotion {
+        let accepted = try await shown.update(
+          to: Self.clickAreas([Self.doorArea, Self.doorAreaReadingWindow], firstSlot: slot))
+        try #require(accepted)
+      }
+
+      #expect(Self.isSameList(Self.published(shown.view), before))
+      #expect(Self.labels(shown.view) == [Self.doorLabel, Self.windowLabel])
+      #expect(shown.announcementsSinceConstruction == 0)
     }
 
     @Test func aMovingClickAreaKeepsItsElementAndAnnouncesNothing() async throws {
