@@ -441,17 +441,18 @@ import UniformTypeIdentifiers
     #expect(onePixelWider.isWithinMargin(of: band))
   }
 
-  /// The same band moved right past the bounds margin no longer matches its pin.
-  @Test func anAreaMovedPastTheMarginLosesItsPin() {
-    let moved = Self.pinnedBand.offset(columns: ChainMismatchArea.boundsMargin + 1)
+  /// The same band moved two pixels right, one more than an antialiased edge pixel, no longer
+  /// matches its pin.
+  @Test func anAreaMovedTwoPixelsLosesItsPin() {
+    let moved = Self.pinnedBand.offset(columns: 2)
 
     #expect(!moved.isWithinMargin(of: Self.pinnedBand))
   }
 
-  /// The band grown down past the bounds margin, its count grown with it, no longer matches.
-  @Test func anAreaGrownPastTheMarginLosesItsPin() {
+  /// The band grown two rows down, its count grown with it, no longer matches its pin.
+  @Test func anAreaGrownTwoRowsLosesItsPin() {
     let band = Self.pinnedBand
-    let extraRows = ChainMismatchArea.boundsMargin + 1
+    let extraRows = 2
     let bandWidth = band.right - band.left + 1
     let grown = ChainMismatchArea(
       count: band.count + extraRows * bandWidth, left: band.left, top: band.top,
