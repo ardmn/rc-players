@@ -159,6 +159,9 @@ name.
   computed text setter that depends on a value written earlier in the same tap, including in
   another tap modifier of the same view: AndroidX runs them all, innermost first. Update the value
   in a separate tap, or pass the expression directly to `RemoteText` to display it.
+  A number setter is not refused: AndroidX evaluates its expression when the action runs
+  (`CoreDocument.java:683-711`). An expression nested in it, such as the integer sum inside
+  `RemoteFloat(RemoteInt(count) + 1)`, still holds its last-frame value; that is a known limitation.
 - **Interpolation takes only values it can write.** A Swift integer, floating-point number,
   `Bool`, string, `Character` or `Unicode.Scalar` is constant text, as Swift prints it. Any other
   value, such as a colour, visibility or state variable, a `RemoteColor`, a `RemoteBinding` or a
