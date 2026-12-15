@@ -302,8 +302,7 @@ import Testing
   /// A generated cell that no known difference touches on either platform, painted by this
   /// platform's player, matches its AndroidX golden.
   @MainActor @Test func aSeedWithNoKnownDifferencePaintsAsAndroidX() throws {
-    // Seed 43 shows no listed difference on AppKit or UIKit.
-    let cell = ChainCell.seed(43)
+    let cell = ChainCell.seed(43)  // lint-ok: R13 measured: no difference on AppKit or UIKit
     let golden = try ChainGoldenManifest.golden(cell.name)
 
     let frame = try RGBAImage(ModifierChainPixels.frame(cell.document))
