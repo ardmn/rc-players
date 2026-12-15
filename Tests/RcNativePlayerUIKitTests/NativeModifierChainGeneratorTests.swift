@@ -300,7 +300,7 @@ import UniformTypeIdentifiers
 
   /// A second clip of the same rounded rect thins the shared antialiased edge in AndroidX's View
   /// player too (each clip is its own mask); the platform must thin it by as much. The golden
-  /// comparison matches an edge pixel by a close neighbour, so only the covered area shows it.
+  /// comparison reports only corner pixels past the edge tolerance; the covered area shows it all.
   @Test func aSecondClipOfTheSameShapeThinsTheEdgeAsMuchAsInAndroidX() throws {
     // Pixels by which Core Graphics and Skia may round the coverage of one antialiased clip
     // differently: a pixel per clip.
