@@ -161,7 +161,10 @@ name.
   A number setter is not refused: AndroidX evaluates its expression when the action runs
   (`CoreDocument.java:683-711`). An expression nested in it, such as the integer sum inside
   `RemoteFloat(RemoteInt(count) + 1)`, still holds its last-frame value; that is a known limitation.
-  The check reads every branch of a `select` whose condition is not a constant.
+  The check reads every branch of a `select` whose condition is not a constant. A host action's
+  computed value is not checked: AndroidX sends the value stored at the last frame
+  (`HostNamedActionOperation.java:98-111`), while the native player recomputes a text; a known
+  limitation.
 - **Stacked tap modifiers share no variable.** AndroidX runs a view's tap modifiers last first
   (`ComponentModifiers.java:270`), the native player in wire order, so the writer refuses two tap
   modifiers of one view where one writes a value the other reads or writes
@@ -180,7 +183,9 @@ name.
   text setter's or `RemoteText`'s `String` overload, which prints Swift's description of every
   remote value in it. For the same reason it cannot be a compile error.
   Swift's `\(value, default: "none")` is taken the same way. An interpolation extension an app
-  adds to `DefaultStringInterpolation` with its own labels still sends the literal to `String`.
+  adds to `DefaultStringInterpolation` with its own labels still sends the literal to `String`,
+  as does any parameter that takes only a Swift `String`: a variable's default or a host action's
+  name stores Swift's description of a remote value interpolated into it.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `RemoteBinding`s only, so an
   expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only

@@ -1,9 +1,9 @@
 import Foundation
-@_spi(RemoteComposeController) import RcNativePlayerCore
 import RcWireOperations
 import Testing
 
 @testable import RcCreation
+@_spi(RemoteComposeController) @testable import RcNativePlayerCore
 
 /// Actions that write variables and bindings, and the text a setter or a view interpolates,
 /// read back through the native player.
@@ -486,7 +486,6 @@ import Testing
     #expect(try setterText(in: session) == "Off")
   }
 
-  /// Shows its binding as "On" or "Off" above a square that flips it.
   /// Swift's `\(value, default:)` beside a remote value keeps the remote value live in a setter,
   /// printing the Swift value or its default as Swift does.
   @Test func aSetterInterpolationWithADefaultKeepsRemoteValuesLive() throws {
@@ -546,26 +545,50 @@ import Testing
     #expect(try setterText(in: session) == expected)
   }
 
-  /// The writer clamps a `select`'s index instead of reading the Bool variable straight: AndroidX
-  /// throws on an index past the list (`DataListIds.java:148`), where the native player clamps.
-  @Test func aSelectReadsItsBoolVariableThroughAClampedIndex() throws {
+  /// A `select`'s index on the wire stays in its two-entry list for any integer a host writes to
+  /// the Bool variable: AndroidX throws past the list (`DataListIds.java:148`); the native player
+  /// clamps on its own, so the expression is evaluated here.
+  @Test(arguments: [(written: 2, index: 1), (written: -1, index: 0)])
+  func aSelectsIndexExpressionStaysInItsList(written: Int, index: Int) throws {
     let document = Self.textSetterDocument(
       showing: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: "Off"), actions: [])
     let operations = try WireDocument.load(from: document.encode()).operations
+    let variableID = try #require(namedVariableID(Tapped.selected.name, in: operations))
+    let indexExpression = try #require(lookupIndexExpression(in: operations))
 
-    let variableID = try #require(
-      operations.lazy.compactMap { operation -> Int32? in
-        if case .namedVariable(let variable) = operation, variable.name == Tapped.selected.name {
-          variable.varId
-        } else {
-          nil
-        }
-      }.first)
-    let lookup = try #require(
-      operations.lazy.compactMap { operation -> TextLookup? in
-        if case .textLookup(let lookup) = operation { lookup } else { nil }
-      }.first)
-    #expect(IdEncoding.idFromNanBits(Int32(bitPattern: lookup.index.bitPattern)) != variableID)
+    let evaluated = try NativeSwiftIntegerExpression.evaluate(
+      mask: Int(indexExpression.mask), tokens: indexExpression.values.map(Int.init),
+      values: [Int(variableID): written], offset: 0)
+
+    #expect(evaluated == index)
+  }
+
+  private func namedVariableID(_ name: String, in operations: [WireOperation]) -> Int32? {
+    operations.lazy.compactMap { operation -> Int32? in
+      if case .namedVariable(let variable) = operation, variable.name == name {
+        variable.varId
+      } else {
+        nil
+      }
+    }.first
+  }
+
+  /// The integer expression a document's first `TextLookup` reads its index from.
+  private func lookupIndexExpression(in operations: [WireOperation]) -> IntegerExpression? {
+    let indexIDs = operations.compactMap { operation -> Int32? in
+      if case .textLookup(let lookup) = operation {
+        IdEncoding.idFromNanBits(Int32(bitPattern: lookup.index.bitPattern))
+      } else {
+        nil
+      }
+    }
+    return operations.lazy.compactMap { operation -> IntegerExpression? in
+      if case .integerExpression(let expression) = operation, expression.id == indexIDs.first {
+        expression
+      } else {
+        nil
+      }
+    }.first
   }
 
   /// `false && x` is `false`, so a `select` on it folds and a write to its other branch is not a
@@ -599,6 +622,7 @@ import Testing
     static let unreachableBranchText = "Off"
   }
 
+  /// Shows its binding as "On" or "Off" above a square that flips it.
   private struct BoundSwitch: RemoteView {
     @RemoteBinding var isOn: RemoteBool
 
