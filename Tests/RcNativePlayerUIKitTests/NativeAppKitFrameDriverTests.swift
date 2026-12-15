@@ -250,7 +250,21 @@
       host.driver.update()
 
       host.driver.stop()
-      host.runTheLatestWakeCallback()
+      host.runTheFirstScheduledWakeCallback()
+
+      #expect(host.drawnFrames.isEmpty)
+    }
+
+    /// A wake the clock posted before a new frame's wake replaced it draws nothing.
+    @Test func aWakePostedBeforeANewFrameDrawsNothing() {
+      let host = FrameDriverHost(animates: false)
+      host.isActive = true
+      host.driver.frameInstalled(wakeAfter: 1, isRefinementPass: false)
+      host.driver.update()
+
+      host.driver.frameInstalled(wakeAfter: 1, isRefinementPass: false)
+      host.driver.update()
+      host.runTheFirstScheduledWakeCallback()
 
       #expect(host.drawnFrames.isEmpty)
     }
@@ -446,8 +460,8 @@
     /// The player fails every frame it is asked to draw from now on.
     func failEveryFrame() { player?.failsFrames = true }
 
-    /// Runs the latest scheduled wake's callback, cancelled or not.
-    func runTheLatestWakeCallback() { frames.latestWakeCallback?() }
+    /// Runs the first wake callback the driver scheduled, cancelled or not.
+    func runTheFirstScheduledWakeCallback() { frames.scheduledWakeCallbacks.first?() }
 
     /// Takes the player out of its window and drops the last reference to it; returns whether it
     /// was deallocated.
