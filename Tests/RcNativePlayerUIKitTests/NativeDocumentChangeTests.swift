@@ -29,6 +29,11 @@
     /// Opaque red, as an RGBA pixel.
     static let redPixel: [UInt8] = [255, 0, 0, 255]
 
+    /// `RcGraphicsLayerModifier`'s ROTATION_Z attribute id, tagged as a float (data type 1 in bits
+    /// 10-11 of the tag).
+    static let rotationZFloatTag = 4 | (1 << 10)
+    static let rotationDegrees: Float = 30
+
     // MARK: - Documents
 
     /// How the documents below declare their ``Identity/bitmapID`` bitmap.
@@ -76,6 +81,29 @@
       wire.end(4)
       return wire.data
     }
+
+    /// The box ``Identity/tappableBoxID``, turned by a ``rotationDegrees`` graphics layer when
+    /// `rotation` is `.turned`, by a zero-degree one when `.zero`, and without one when nil.
+    static func box(rotation: Rotation?) -> Data {
+      let wire = NativeTestWire()
+      wire.header(width: Identity.documentSide, height: Identity.documentSide)
+      wire.beginRoot()
+      wire.u8(Op.layoutBox).int(Identity.tappableBoxID).int(NativeTestWire.noAnimationID).int(1)
+        .int(1)
+      if let rotation {
+        wire.u8(Op.modifierGraphicsLayer).int(1)
+        wire.int(rotationZFloatTag).float(rotation == .turned ? rotationDegrees : 0)
+      }
+      for opcode in [Op.modifierWidth, Op.modifierHeight] {
+        wire.u8(opcode).int(NativeSwiftDimensionType.exact).float(Identity.boxSide)
+      }
+      wire.u8(Op.layoutContent).int(Identity.tappableBoxID + Identity.contentIDOffset)
+      // Closes the content, the box and the root.
+      wire.end(3)
+      return wire.data
+    }
+
+    enum Rotation { case turned, zero }
 
     // MARK: - Helpers
 
@@ -228,6 +256,24 @@
       #expect(try Identity.componentView(Identity.customComponentID, in: view) === component)
       #expect(hostViews.count == 1 && hostViews.first !== hostViewBefore)
       #expect(dismantledConfigs == [Identity.firstConfig])
+    }
+
+    // MARK: - Graphics layers
+
+    @Test(arguments: [nil, Rotation.zero])
+    func aBoxWhoseGraphicsLayerTurnsNothingIsNotTurned(next: Rotation?) async throws {
+      let registry = RemoteComposeNativeCustomComponentRegistry()
+      let view = try await Identity.documentView(
+        showing: Self.box(rotation: .turned), customComponents: registry)
+      let box = try Identity.componentView(Identity.tappableBoxID, in: view)
+      try #require(!CATransform3DIsIdentity(box.layer.transform), "the box was never turned")
+
+      let accepted = try await Identity.update(
+        view, toBytes: Self.box(rotation: next), customComponents: registry)
+
+      #expect(accepted)
+      #expect(try Identity.componentView(Identity.tappableBoxID, in: view) === box)
+      #expect(CATransform3DIsIdentity(box.layer.transform))
     }
   }
 #endif

@@ -1186,6 +1186,10 @@
       startsNewDocument: Bool
     ) -> Bool {
       let customConfigChanged = node.custom?.config != next.custom?.config
+      // Layout sets a transform only while a graphics layer turns, scales or moves the view.
+      if Self.transforms(node.graphicsLayer), !Self.transforms(next.graphicsLayer) {
+        layer.transform = CATransform3DIdentity
+      }
       node = next
       self.images = images
       self.fontNames = fontNames
@@ -1421,6 +1425,11 @@
       CGPoint(
         x: CGFloat(graphicsLayer.transformOriginX) * size.width,
         y: CGFloat(graphicsLayer.transformOriginY) * size.height)
+    }
+
+    /// Whether `graphicsLayer` gives the view a transform at layout.
+    private static func transforms(_ graphicsLayer: NativeSwiftGraphicsLayerSnapshot?) -> Bool {
+      graphicsLayer.map { !$0.isIdentity } ?? false
     }
 
     private func applyGraphicsLayer() {
