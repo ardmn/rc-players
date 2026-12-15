@@ -918,8 +918,6 @@
       document = refined
       componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
-      // The refined frame may have replaced labels or elements that VoiceOver lists.
-      publishAccessibilityElements()
       setNeedsLayout()
     }
   }
