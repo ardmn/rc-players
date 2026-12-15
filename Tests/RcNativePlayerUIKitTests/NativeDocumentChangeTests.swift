@@ -23,6 +23,8 @@
     static let erasesTarget = 0
     /// `DrawToBitmap`'s target id that sends later draws back to the node's own canvas.
     static let backToCanvas = 0
+    /// A frame time after the first frame, so rendering it installs another frame.
+    static let aLaterFrame: TimeInterval = 1
     /// Opaque red, as an RGBA pixel.
     static let redPixel: [UInt8] = [255, 0, 0, 255]
 
@@ -111,6 +113,8 @@
     @MainActor final class HostViewLog {
       var made: [UITextField] = []
       var dismantled: [UIView] = []
+      /// Run once, by the next update of a host view, then cleared.
+      var onNextUpdate: (() -> Void)?
 
       /// A registry whose ``Identity/firstConfig`` host view is a text field logged here.
       func registry() -> RemoteComposeNativeCustomComponentRegistry {
@@ -121,6 +125,11 @@
             let field = UITextField()
             made.append(field)
             return field
+          },
+          updateUIView: { [self] _, _ in
+            let action = onNextUpdate
+            onNextUpdate = nil
+            action?()
           },
           dismantleUIView: { [self] view in dismantled.append(view) })
         return registry
@@ -262,6 +271,23 @@
         try RemoteComposeNativeExecutionLimits(maximumDocumentBytes: secondDocument.count))
       try await Self.settle(shown.player)
 
+      #expect(try Self.documentView(of: shown.player) !== documentViewBefore)
+      #expect(log.made.count == 2)
+    }
+
+    @Test func anotherDocumentLoadedWhileAFrameInstallsGetsNewViews() async throws {
+      let log = HostViewLog()
+      let shown = try await Self.player(
+        showing: Self.customComponent(declaresAFloat: false), customComponents: log.registry())
+      let documentViewBefore = try Self.documentView(of: shown.player)
+      let secondDocument = Self.customComponent(declaresAFloat: true)
+      log.onNextUpdate = { [weak player = shown.player] in player?.load(secondDocument) }
+
+      // The host view's update, raised while this frame installs, loads the second document.
+      shown.player.renderFrame(at: Self.aLaterFrame)
+      try await Self.settle(shown.player)
+
+      try #require(log.onNextUpdate == nil, "no frame updated the host view")
       #expect(try Self.documentView(of: shown.player) !== documentViewBefore)
       #expect(log.made.count == 2)
     }
