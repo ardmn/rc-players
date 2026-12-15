@@ -182,8 +182,7 @@ package final class RemoteWriter {
     switch node {
     case .declared(let declared), .system(let declared):
       return declared
-    case .state(let read):
-      return try stateSlotID(read)
+    case .state(let read): return try stateSlotID(read)
     case .canvasSize, .canvasPixels:
       throw RemoteEncodingError.canvasSizeOutsideCanvas
     case .scroll(let position, let value):
@@ -285,8 +284,7 @@ package final class RemoteWriter {
     switch value.node {
     case .constant(let literal):
       return textID(literal)
-    case .state(let read):
-      return try stateSlotID(read)
+    case .state(let read): return try stateSlotID(read)
     case .variable(let name, let defaultValue):
       // A variable's text needs a definition of its own: a constant shared with another view
       // would change both when the host writes the name.
@@ -364,8 +362,7 @@ package final class RemoteWriter {
       id = try variableID(name, declared, type: NamedVariable.int) { id in
         declare(.integerConstant(IntegerConstant(id: id, value: value)))
       }
-    case .state(let read):
-      return try stateSlotID(read)
+    case .state(let read): return try stateSlotID(read)
     case .floatView(let float):
       // An integer reader reads a float's id through its integer view.
       id = try floatID(float)
