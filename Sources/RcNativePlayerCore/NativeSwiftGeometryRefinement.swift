@@ -1,6 +1,6 @@
 /// When a host re-resolves its installed frame from the bound geometry a layout measured: while the
-/// measurements change and do not cycle, as AndroidX `CoreDocument.paint` refines each painted frame
-/// (CoreDocument.java:2445-2462 @eea249910d72).
+/// measurements change, as AndroidX `CoreDocument.paint` refines each painted frame
+/// (CoreDocument.java:2445-2462 @eea249910d72), and until they cycle, the player's own bound.
 @_spi(RemoteComposeController)
 public struct NativeSwiftGeometryRefinement: Sendable {
   public typealias Measurements = [Int: NativeSwiftMeasuredSize]
