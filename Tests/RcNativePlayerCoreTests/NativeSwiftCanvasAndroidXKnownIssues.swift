@@ -1,9 +1,7 @@
 import Testing
 
-/// The cells whose Swift paints differ from the AndroidX goldens on main, each phase with its
-/// cause. A listed phase that starts to match AndroidX fails the suite, so a fix updates `outcomes`.
-/// The reference is AndroidX's View player (the probe drives `RemoteComposeView`'s measure and draw
-/// order); a cause that comes from its pass count is checked against AndroidX's intent before a fix.
+/// The cells whose Swift paints differ from AndroidX View-player goldens, each phase with its cause.
+/// A listed phase that starts to match fails the suite, so a fix updates `outcomes`.
 enum CanvasAndroidXKnownIssues {
   typealias Matrix = CanvasWireOrderMatrix
 
@@ -12,7 +10,8 @@ enum CanvasAndroidXKnownIssues {
 
   /// Why a cell differs from AndroidX; the raw value is its code in `outcomes`.
   enum Group: Character {
-    /// The Swift decoder refuses a `FloatFunctionDefine` (opcode 166) in a canvas.
+    /// The Swift decoder refuses a function body: the `FloatFunctionCall` (opcode 166) in a canvas,
+    /// or a matrix or image operation inside the `FloatFunctionDefine` body.
     case functionBodyRefused = "x"
     /// A read sees the canvas's last write of the id, not the write before it in wire order.
     case readsLastWriteNotWireOrder = "w"
@@ -40,7 +39,7 @@ enum CanvasAndroidXKnownIssues {
 
     var reason: Comment {
       switch self {
-      case .functionBodyRefused: "a FloatFunctionDefine in a canvas is refused"
+      case .functionBodyRefused: "the decoder refuses a function body"
       case .readsLastWriteNotWireOrder: "a read sees the canvas's last write, not wire order"
       case .forwardReadSeesFirstPass: "a forward read sees the first pass, not the layout pass"
       case .counterStepsPerPass: "AndroidX steps a canvas counter once per pass"

@@ -64,11 +64,13 @@ import Testing
     }
   }
 
-  /// Whether `drawn` matches the golden rect `expected`; a nil stroke width is not compared.
+  /// Whether `drawn` matches the golden rect `expected`; a nil stroke width (no PaintData yet) is
+  /// not compared, and a nil edge matches nothing.
   static func matches(_ drawn: [Float], _ expected: [Float?]) -> Bool {
     drawn.count == expected.count
-      && zip(drawn, expected).allSatisfy { drawnNumber, golden in
-        golden.map { abs(drawnNumber - $0) <= tolerance } ?? true
+      && zip(drawn, expected).enumerated().allSatisfy { index, pair in
+        guard let golden = pair.1 else { return index == strokeWidthIndex }
+        return abs(pair.0 - golden) <= tolerance
       }
   }
 
