@@ -304,7 +304,8 @@ package final class RemoteWriter {
       let listID = newDataID()
       declare(.idListData(IdListData(id: listID, ids: choiceTextIDs)))
       id = newDataID()
-      // The float-index lookup listens to both the selector and the list entries in AndroidX.
+      // AndroidX's select writes TextLookupInt (RemoteBoolean.kt:350), which ignores entry changes;
+      // TextLookup also listens to the entries (TextLookup.java:84-95), both at eea249910d72.
       let indexWord = try floatWord(RemoteFloat(RemoteInt(node: index)))
       declare(.textLookup(TextLookup(textId: id, dataSetId: listID, index: indexWord)))
     }

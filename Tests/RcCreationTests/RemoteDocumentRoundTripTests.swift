@@ -185,7 +185,8 @@ import Testing
         RemoteBool(isOn).select(ifTrue: RemoteString(enabled), ifFalse: RemoteString(disabled)))
     }
     let session = try open(document)
-    // AndroidX only registers listeners for list entries with TextLookup (opcode 151).
+    // In AndroidX only TextLookup, not TextLookupInt, listens to its list entries
+    // (TextLookup.java:84-95, TextLookupInt.java:85-88 at eea249910d72).
     #expect(try operations(document).contains { $0.opCode == .textLookup })
 
     #expect(components(try session.snapshot().root).first?.text?.value == "Disabled")
@@ -198,7 +199,7 @@ import Testing
   }
 
   /// A constant condition's text is picked when writing: AndroidX RemoteBooleanTest
-  /// `stringSelect_true` / `stringSelect_false` (remote-creation-expression, androidx-main 63b65cc).
+  /// `stringSelect_true` / `stringSelect_false` (`RemoteBooleanTest.kt:33`, `:43` at eea249910d72).
   @Test(arguments: [(true, "true"), (false, "false")])
   func aConstantConditionSelectsItsTextWhenWritten(condition: Bool, expectedText: String) throws {
     let document = RemoteDocument(width: Self.oneLineWidth, height: Self.oneLineHeight) {
@@ -211,7 +212,8 @@ import Testing
     #expect(try first(document).text?.value == expectedText)
   }
 
-  /// Equal branches write one text: AndroidX RemoteBooleanTest `peepholeOptimization_sameBranch`.
+  /// Equal branches write one text: AndroidX RemoteBooleanTest `peepholeOptimization_sameBranch`
+  /// (`RemoteBooleanTest.kt:165` at eea249910d72).
   @Test func equalBranchesSelectTheirTextWhenWritten() throws {
     let isOn = RemoteVariable("isOn", default: false)
     let document = RemoteDocument(width: Self.oneLineWidth, height: Self.oneLineHeight) {
