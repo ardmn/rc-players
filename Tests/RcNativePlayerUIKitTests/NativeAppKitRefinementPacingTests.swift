@@ -94,7 +94,7 @@
     /// two steps per display refresh while the player is shown, none while it is not, and two per
     /// refresh again once it is shown.
     @Test(arguments: PlayerShowing.allCases)
-    func geometryThatNeverSettlesRefinesOncePerDisplayRefreshOnlyWhileShown(
+    func geometryThatNeverSettlesRefinesTwicePerDisplayRefreshOnlyWhileShown(
       showing: PlayerShowing
     ) throws {
       let stepPerRefresh = CGFloat(
@@ -356,6 +356,40 @@
     /// Where a player sits when no display refresh can reach it.
     enum PlayerWithoutRefreshes: CaseIterable {
       case outsideAnyWindow, inAWindowNeverShown
+    }
+
+    /// A layout at the size a pass is owed at leaves it to the next display refresh, which runs a
+    /// paint's two passes: AppKit lays a shown window out on its own between refreshes.
+    @Test func anOwedPassWaitsThroughALayoutForTheNextRefresh() throws {
+      let host = try RefinementHost(.growthWithoutLimit)
+      let geometry = BoundGeometryDocument.Geometry.growthWithoutLimit
+      let widthBefore = try host.boxWidth()
+
+      host.player.needsLayout = true
+      host.player.layoutSubtreeIfNeeded()
+      let widthAfterALayout = try host.boxWidth()
+      host.frames.refresh()
+      let widthAfterARefresh = try host.boxWidth()
+
+      #expect(widthAfterALayout == widthBefore)
+      #expect(
+        widthAfterARefresh
+          == geometry.nextWidth(measuring: geometry.nextWidth(measuring: widthBefore)))
+    }
+
+    /// A stopped frame driver brings no refresh, so a layout runs an owed pass itself.
+    @Test func aStoppedDriversOwedPassRunsInTheNextLayout() throws {
+      let host = try RefinementHost(.growthWithoutLimit)
+      let geometry = BoundGeometryDocument.Geometry.growthWithoutLimit
+      let widthBefore = try host.boxWidth()
+
+      host.frameDriver.stop()
+      host.player.needsLayout = true
+      host.player.layoutSubtreeIfNeeded()
+
+      #expect(
+        try host.boxWidth()
+          == geometry.nextWidth(measuring: geometry.nextWidth(measuring: widthBefore)))
     }
 
     /// A wall-clock document's wake is scheduled once, when the player enters its window: the

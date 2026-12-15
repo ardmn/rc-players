@@ -2181,9 +2181,10 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   /// second session, at most `passesPerPaint` times, each pass laid out before the next measures.
   private func refineBoundGeometry() {
     let size = NativeSwiftMeasuredSize(width: Float(bounds.width), height: Float(bounds.height))
-    // AppKit lays a window's views out again on its own; while refreshes can come, a pass a
-    // layout leaves owed waits for the next one.
-    let waitsForPaint = refinement.waitsForPaint(at: size) && window?.isVisible == true
+    // AppKit lays a window's views out again on its own; while a refresh will come, a pass a
+    // layout leaves owed waits for it.
+    let waitsForPaint =
+      refinement.waitsForPaint(at: size) && frameDriver.refinementRefreshesWillCome
     guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty, !waitsForPaint else {
       return
     }

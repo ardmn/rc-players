@@ -173,6 +173,10 @@
         reduceMotion: reduceMotionIsOn())
     }
 
+    /// Whether display refreshes will paint an owed refinement pass: in a visible window they run
+    /// while the player is shown and resume when it is shown again, until the driver stops.
+    var refinementRefreshesWillCome: Bool { !isStopped && owner?.window?.isVisible == true }
+
     /// Whether display refreshes run for an owed refinement pass: while the player is in a window
     /// and not hidden; an ordered-out window's refreshes resume once it is ordered in.
     private func refinementWantsDisplayFrames(_ owner: any NativeMacFrameDriverOwner) -> Bool {
