@@ -4,6 +4,7 @@
       "bottom" : 70,
       "count" : 482,
       "left" : 36,
+      "perimeter" : 219,
       "right" : 53,
       "top" : 33
     },
@@ -11,6 +12,7 @@
       "bottom" : 60,
       "count" : 216,
       "left" : 29,
+      "perimeter" : 132,
       "right" : 56,
       "top" : 44
     },
@@ -18,6 +20,7 @@
       "bottom" : 70,
       "count" : 2056,
       "left" : 18,
+      "perimeter" : 572,
       "right" : 76,
       "top" : 0
     },
@@ -25,6 +28,7 @@
       "bottom" : 64,
       "count" : 1010,
       "left" : 33,
+      "perimeter" : 396,
       "right" : 66,
       "top" : 7
     },
@@ -32,6 +36,7 @@
       "bottom" : 78,
       "count" : 1557,
       "left" : 31,
+      "perimeter" : 638,
       "right" : 70,
       "top" : 27
     },
@@ -39,6 +44,7 @@
       "bottom" : 45,
       "count" : 614,
       "left" : 24,
+      "perimeter" : 176,
       "right" : 54,
       "top" : 20
     },
@@ -46,6 +52,7 @@
       "bottom" : 81,
       "count" : 643,
       "left" : 45,
+      "perimeter" : 257,
       "right" : 62,
       "top" : 26
     },
@@ -53,6 +60,7 @@
       "bottom" : 118,
       "count" : 3642,
       "left" : 33,
+      "perimeter" : 494,
       "right" : 96,
       "top" : 25
     },
@@ -60,6 +68,7 @@
       "bottom" : 81,
       "count" : 545,
       "left" : 26,
+      "perimeter" : 161,
       "right" : 36,
       "top" : 26
     },
@@ -67,6 +76,7 @@
       "bottom" : 59,
       "count" : 805,
       "left" : 8,
+      "perimeter" : 445,
       "right" : 72,
       "top" : 31
     },
@@ -74,6 +84,7 @@
       "bottom" : 81,
       "count" : 1096,
       "left" : 26,
+      "perimeter" : 468,
       "right" : 74,
       "top" : 36
     },
@@ -81,6 +92,7 @@
       "bottom" : 52,
       "count" : 181,
       "left" : 40,
+      "perimeter" : 71,
       "right" : 49,
       "top" : 30
     },
@@ -88,6 +100,7 @@
       "bottom" : 57,
       "count" : 387,
       "left" : 50,
+      "perimeter" : 190,
       "right" : 68,
       "top" : 7
     },
@@ -95,6 +108,7 @@
       "bottom" : 88,
       "count" : 2338,
       "left" : 17,
+      "perimeter" : 620,
       "right" : 72,
       "top" : 26
     },
@@ -102,6 +116,7 @@
       "bottom" : 62,
       "count" : 533,
       "left" : 26,
+      "perimeter" : 198,
       "right" : 37,
       "top" : 8
     },
@@ -109,6 +124,7 @@
       "bottom" : 86,
       "count" : 1566,
       "left" : 23,
+      "perimeter" : 658,
       "right" : 84,
       "top" : 33
     },
@@ -116,6 +132,7 @@
       "bottom" : 57,
       "count" : 614,
       "left" : 32,
+      "perimeter" : 179,
       "right" : 46,
       "top" : 8
     },
@@ -123,6 +140,7 @@
       "bottom" : 57,
       "count" : 572,
       "left" : 17,
+      "perimeter" : 212,
       "right" : 43,
       "top" : 26
     },
@@ -130,6 +148,7 @@
       "bottom" : 62,
       "count" : 702,
       "left" : 39,
+      "perimeter" : 404,
       "right" : 65,
       "top" : 17
     },
@@ -137,6 +156,7 @@
       "bottom" : 75,
       "count" : 581,
       "left" : 43,
+      "perimeter" : 169,
       "right" : 72,
       "top" : 51
     },
@@ -144,6 +164,7 @@
       "bottom" : 62,
       "count" : 684,
       "left" : 49,
+      "perimeter" : 292,
       "right" : 66,
       "top" : 5
     },
@@ -151,6 +172,7 @@
       "bottom" : 62,
       "count" : 1042,
       "left" : 9,
+      "perimeter" : 468,
       "right" : 68,
       "top" : 32
     },
@@ -158,6 +180,7 @@
       "bottom" : 40,
       "count" : 274,
       "left" : 50,
+      "perimeter" : 120,
       "right" : 68,
       "top" : 22
     },
@@ -165,6 +188,7 @@
       "bottom" : 87,
       "count" : 725,
       "left" : 27,
+      "perimeter" : 323,
       "right" : 45,
       "top" : 25
     },
@@ -172,6 +196,7 @@
       "bottom" : 76,
       "count" : 1346,
       "left" : 5,
+      "perimeter" : 322,
       "right" : 57,
       "top" : 40
     },
@@ -179,6 +204,7 @@
       "bottom" : 62,
       "count" : 519,
       "left" : 46,
+      "perimeter" : 261,
       "right" : 78,
       "top" : 32
     },
@@ -186,6 +212,7 @@
       "bottom" : 53,
       "count" : 327,
       "left" : 23,
+      "perimeter" : 176,
       "right" : 57,
       "top" : 34
     },
@@ -193,6 +220,7 @@
       "bottom" : 63,
       "count" : 693,
       "left" : 38,
+      "perimeter" : 313,
       "right" : 62,
       "top" : 15
     },
@@ -200,6 +228,7 @@
       "bottom" : 62,
       "count" : 1415,
       "left" : 1,
+      "perimeter" : 915,
       "right" : 62,
       "top" : 0
     },
@@ -207,6 +236,7 @@
       "bottom" : 98,
       "count" : 2487,
       "left" : 6,
+      "perimeter" : 554,
       "right" : 63,
       "top" : 10
     },
@@ -214,6 +244,7 @@
       "bottom" : 57,
       "count" : 591,
       "left" : 30,
+      "perimeter" : 355,
       "right" : 66,
       "top" : 1
     },
@@ -221,6 +252,7 @@
       "bottom" : 63,
       "count" : 2020,
       "left" : 13,
+      "perimeter" : 317,
       "right" : 76,
       "top" : 7
     },
@@ -228,6 +260,7 @@
       "bottom" : 72,
       "count" : 869,
       "left" : 20,
+      "perimeter" : 393,
       "right" : 50,
       "top" : 15
     },
@@ -235,6 +268,7 @@
       "bottom" : 90,
       "count" : 2549,
       "left" : 19,
+      "perimeter" : 566,
       "right" : 77,
       "top" : 17
     },
@@ -242,6 +276,7 @@
       "bottom" : 80,
       "count" : 650,
       "left" : 26,
+      "perimeter" : 258,
       "right" : 43,
       "top" : 23
     },
@@ -249,6 +284,7 @@
       "bottom" : 62,
       "count" : 312,
       "left" : 35,
+      "perimeter" : 102,
       "right" : 50,
       "top" : 38
     },
@@ -256,6 +292,7 @@
       "bottom" : 59,
       "count" : 153,
       "left" : 31,
+      "perimeter" : 54,
       "right" : 52,
       "top" : 50
     },
@@ -263,6 +300,7 @@
       "bottom" : 82,
       "count" : 2330,
       "left" : 9,
+      "perimeter" : 435,
       "right" : 62,
       "top" : 28
     },
@@ -270,6 +308,7 @@
       "bottom" : 79,
       "count" : 1229,
       "left" : 33,
+      "perimeter" : 281,
       "right" : 73,
       "top" : 35
     },
@@ -277,6 +316,7 @@
       "bottom" : 113,
       "count" : 3064,
       "left" : 20,
+      "perimeter" : 255,
       "right" : 66,
       "top" : 42
     },
@@ -284,6 +324,7 @@
       "bottom" : 33,
       "count" : 140,
       "left" : 6,
+      "perimeter" : 100,
       "right" : 53,
       "top" : 6
     },
@@ -291,6 +332,7 @@
       "bottom" : 139,
       "count" : 10100,
       "left" : 0,
+      "perimeter" : 955,
       "right" : 139,
       "top" : 0
     },
@@ -298,6 +340,7 @@
       "bottom" : 139,
       "count" : 10100,
       "left" : 0,
+      "perimeter" : 955,
       "right" : 139,
       "top" : 0
     },
@@ -305,6 +348,7 @@
       "bottom" : 139,
       "count" : 13700,
       "left" : 0,
+      "perimeter" : 875,
       "right" : 139,
       "top" : 0
     },
@@ -312,6 +356,7 @@
       "bottom" : 139,
       "count" : 13700,
       "left" : 0,
+      "perimeter" : 875,
       "right" : 139,
       "top" : 0
     },
@@ -319,6 +364,7 @@
       "bottom" : 35,
       "count" : 1040,
       "left" : 0,
+      "perimeter" : 204,
       "right" : 35,
       "top" : 0
     },
@@ -326,6 +372,7 @@
       "bottom" : 39,
       "count" : 1200,
       "left" : 0,
+      "perimeter" : 270,
       "right" : 49,
       "top" : 0
     },
@@ -333,6 +380,7 @@
       "bottom" : 29,
       "count" : 1000,
       "left" : 0,
+      "perimeter" : 196,
       "right" : 39,
       "top" : 0
     },
@@ -340,6 +388,7 @@
       "bottom" : 36,
       "count" : 345,
       "left" : 0,
+      "perimeter" : 118,
       "right" : 16,
       "top" : 0
     },
@@ -347,6 +396,7 @@
       "bottom" : 17,
       "count" : 288,
       "left" : 0,
+      "perimeter" : 146,
       "right" : 27,
       "top" : 0
     },
@@ -354,6 +404,7 @@
       "bottom" : 69,
       "count" : 851,
       "left" : 0,
+      "perimeter" : 456,
       "right" : 51,
       "top" : 0
     },
@@ -361,6 +412,7 @@
       "bottom" : 55,
       "count" : 1910,
       "left" : 0,
+      "perimeter" : 226,
       "right" : 39,
       "top" : 0
     },
@@ -368,6 +420,7 @@
       "bottom" : 51,
       "count" : 1589,
       "left" : 0,
+      "perimeter" : 628,
       "right" : 39,
       "top" : 0
     },
@@ -375,6 +428,7 @@
       "bottom" : 25,
       "count" : 474,
       "left" : 0,
+      "perimeter" : 205,
       "right" : 29,
       "top" : 0
     },
@@ -382,6 +436,7 @@
       "bottom" : 54,
       "count" : 560,
       "left" : 0,
+      "perimeter" : 256,
       "right" : 16,
       "top" : 0
     },
@@ -389,6 +444,7 @@
       "bottom" : 118,
       "count" : 9788,
       "left" : 0,
+      "perimeter" : 520,
       "right" : 96,
       "top" : 0
     },
@@ -396,6 +452,7 @@
       "bottom" : 54,
       "count" : 545,
       "left" : 0,
+      "perimeter" : 167,
       "right" : 10,
       "top" : 0
     },
@@ -403,6 +460,7 @@
       "bottom" : 26,
       "count" : 376,
       "left" : 0,
+      "perimeter" : 235,
       "right" : 61,
       "top" : 0
     },
@@ -410,6 +468,7 @@
       "bottom" : 42,
       "count" : 887,
       "left" : 0,
+      "perimeter" : 263,
       "right" : 47,
       "top" : 10
     },
@@ -417,6 +476,7 @@
       "bottom" : 37,
       "count" : 178,
       "left" : 8,
+      "perimeter" : 91,
       "right" : 17,
       "top" : 9
     },
@@ -424,6 +484,7 @@
       "bottom" : 50,
       "count" : 305,
       "left" : 0,
+      "perimeter" : 155,
       "right" : 17,
       "top" : 0
     },
@@ -431,6 +492,7 @@
       "bottom" : 67,
       "count" : 3064,
       "left" : 0,
+      "perimeter" : 537,
       "right" : 62,
       "top" : 0
     },
@@ -438,6 +500,7 @@
       "bottom" : 61,
       "count" : 539,
       "left" : 3,
+      "perimeter" : 204,
       "right" : 14,
       "top" : 8
     },
@@ -445,6 +508,7 @@
       "bottom" : 52,
       "count" : 1424,
       "left" : 0,
+      "perimeter" : 457,
       "right" : 60,
       "top" : 0
     },
@@ -452,6 +516,7 @@
       "bottom" : 50,
       "count" : 594,
       "left" : 0,
+      "perimeter" : 172,
       "right" : 13,
       "top" : 0
     },
@@ -459,6 +524,7 @@
       "bottom" : 30,
       "count" : 641,
       "left" : 1,
+      "perimeter" : 152,
       "right" : 27,
       "top" : 3
     },
@@ -466,6 +532,7 @@
       "bottom" : 40,
       "count" : 1132,
       "left" : 0,
+      "perimeter" : 265,
       "right" : 33,
       "top" : 0
     },
@@ -473,6 +540,7 @@
       "bottom" : 36,
       "count" : 497,
       "left" : 5,
+      "perimeter" : 104,
       "right" : 34,
       "top" : 12
     },
@@ -480,6 +548,7 @@
       "bottom" : 60,
       "count" : 678,
       "left" : 3,
+      "perimeter" : 278,
       "right" : 20,
       "top" : 4
     },
@@ -487,6 +556,7 @@
       "bottom" : 28,
       "count" : 944,
       "left" : 0,
+      "perimeter" : 385,
       "right" : 58,
       "top" : 0
     },
@@ -494,6 +564,7 @@
       "bottom" : 15,
       "count" : 294,
       "left" : 0,
+      "perimeter" : 109,
       "right" : 24,
       "top" : 0
     },
@@ -501,6 +572,7 @@
       "bottom" : 67,
       "count" : 1331,
       "left" : 0,
+      "perimeter" : 226,
       "right" : 23,
       "top" : 0
     },
@@ -508,6 +580,7 @@
       "bottom" : 35,
       "count" : 1329,
       "left" : 0,
+      "perimeter" : 304,
       "right" : 52,
       "top" : 0
     },
@@ -515,6 +588,7 @@
       "bottom" : 39,
       "count" : 1175,
       "left" : 8,
+      "perimeter" : 246,
       "right" : 49,
       "top" : 0
     },
@@ -522,6 +596,7 @@
       "bottom" : 18,
       "count" : 301,
       "left" : 0,
+      "perimeter" : 159,
       "right" : 33,
       "top" : 0
     },
@@ -529,6 +604,7 @@
       "bottom" : 43,
       "count" : 412,
       "left" : 0,
+      "perimeter" : 289,
       "right" : 22,
       "top" : 0
     },
@@ -536,6 +612,7 @@
       "bottom" : 58,
       "count" : 137,
       "left" : 0,
+      "perimeter" : 137,
       "right" : 46,
       "top" : 0
     },
@@ -543,6 +620,7 @@
       "bottom" : 88,
       "count" : 2707,
       "left" : 0,
+      "perimeter" : 352,
       "right" : 56,
       "top" : 16
     },
@@ -550,6 +628,7 @@
       "bottom" : 57,
       "count" : 591,
       "left" : 11,
+      "perimeter" : 364,
       "right" : 55,
       "top" : 1
     },
@@ -557,6 +636,7 @@
       "bottom" : 63,
       "count" : 4324,
       "left" : 0,
+      "perimeter" : 288,
       "right" : 76,
       "top" : 0
     },
@@ -564,6 +644,7 @@
       "bottom" : 53,
       "count" : 657,
       "left" : 0,
+      "perimeter" : 346,
       "right" : 30,
       "top" : 0
     },
@@ -571,6 +652,7 @@
       "bottom" : 78,
       "count" : 2325,
       "left" : 0,
+      "perimeter" : 387,
       "right" : 46,
       "top" : 0
     },
@@ -578,6 +660,7 @@
       "bottom" : 57,
       "count" : 511,
       "left" : 0,
+      "perimeter" : 254,
       "right" : 16,
       "top" : 0
     },
@@ -585,6 +668,7 @@
       "bottom" : 15,
       "count" : 180,
       "left" : 0,
+      "perimeter" : 103,
       "right" : 38,
       "top" : 0
     },
@@ -592,6 +676,7 @@
       "bottom" : 9,
       "count" : 160,
       "left" : 0,
+      "perimeter" : 54,
       "right" : 21,
       "top" : 0
     },
@@ -599,6 +684,7 @@
       "bottom" : 53,
       "count" : 2254,
       "left" : 0,
+      "perimeter" : 366,
       "right" : 53,
       "top" : 0
     },
@@ -606,6 +692,7 @@
       "bottom" : 43,
       "count" : 1013,
       "left" : 8,
+      "perimeter" : 290,
       "right" : 45,
       "top" : 0
     },
@@ -613,6 +700,7 @@
       "bottom" : 113,
       "count" : 7603,
       "left" : 0,
+      "perimeter" : 382,
       "right" : 66,
       "top" : 0
     },
@@ -620,6 +708,7 @@
       "bottom" : 24,
       "count" : 469,
       "left" : 0,
+      "perimeter" : 178,
       "right" : 30,
       "top" : 0
     },
@@ -627,6 +716,7 @@
       "bottom" : 18,
       "count" : 451,
       "left" : 0,
+      "perimeter" : 160,
       "right" : 30,
       "top" : 0
     },
@@ -634,6 +724,7 @@
       "bottom" : 26,
       "count" : 1078,
       "left" : 0,
+      "perimeter" : 270,
       "right" : 49,
       "top" : 0
     },
@@ -641,6 +732,7 @@
       "bottom" : 97,
       "count" : 8934,
       "left" : 0,
+      "perimeter" : 514,
       "right" : 102,
       "top" : 0
     },
@@ -648,6 +740,7 @@
       "bottom" : 62,
       "count" : 1744,
       "left" : 0,
+      "perimeter" : 767,
       "right" : 54,
       "top" : 0
     },
@@ -655,6 +748,7 @@
       "bottom" : 76,
       "count" : 2665,
       "left" : 0,
+      "perimeter" : 433,
       "right" : 60,
       "top" : 0
     },
@@ -662,6 +756,7 @@
       "bottom" : 22,
       "count" : 569,
       "left" : 8,
+      "perimeter" : 172,
       "right" : 37,
       "top" : 0
     },
@@ -669,6 +764,7 @@
       "bottom" : 67,
       "count" : 845,
       "left" : 0,
+      "perimeter" : 316,
       "right" : 35,
       "top" : 0
     },
@@ -676,6 +772,7 @@
       "bottom" : 61,
       "count" : 591,
       "left" : 0,
+      "perimeter" : 371,
       "right" : 45,
       "top" : 0
     },
@@ -683,6 +780,7 @@
       "bottom" : 60,
       "count" : 74,
       "left" : 0,
+      "perimeter" : 74,
       "right" : 31,
       "top" : 0
     },
@@ -690,6 +788,7 @@
       "bottom" : 62,
       "count" : 249,
       "left" : 0,
+      "perimeter" : 225,
       "right" : 33,
       "top" : 0
     },
@@ -697,6 +796,7 @@
       "bottom" : 11,
       "count" : 616,
       "left" : 0,
+      "perimeter" : 294,
       "right" : 67,
       "top" : 0
     },
@@ -704,6 +804,7 @@
       "bottom" : 119,
       "count" : 6357,
       "left" : 6,
+      "perimeter" : 418,
       "right" : 60,
       "top" : 0
     },
@@ -711,6 +812,7 @@
       "bottom" : 109,
       "count" : 8942,
       "left" : 0,
+      "perimeter" : 558,
       "right" : 83,
       "top" : 0
     },
@@ -718,6 +820,7 @@
       "bottom" : 46,
       "count" : 1458,
       "left" : 0,
+      "perimeter" : 458,
       "right" : 58,
       "top" : 0
     },
@@ -725,6 +828,7 @@
       "bottom" : 27,
       "count" : 668,
       "left" : 0,
+      "perimeter" : 118,
       "right" : 37,
       "top" : 0
     },
@@ -732,6 +836,7 @@
       "bottom" : 60,
       "count" : 2031,
       "left" : 0,
+      "perimeter" : 442,
       "right" : 47,
       "top" : 0
     },
@@ -739,6 +844,7 @@
       "bottom" : 44,
       "count" : 1241,
       "left" : 0,
+      "perimeter" : 232,
       "right" : 36,
       "top" : 0
     },
@@ -746,6 +852,7 @@
       "bottom" : 26,
       "count" : 720,
       "left" : 0,
+      "perimeter" : 500,
       "right" : 61,
       "top" : 0
     },
@@ -753,6 +860,7 @@
       "bottom" : 13,
       "count" : 82,
       "left" : 11,
+      "perimeter" : 44,
       "right" : 25,
       "top" : 6
     },
@@ -760,6 +868,7 @@
       "bottom" : 37,
       "count" : 294,
       "left" : 0,
+      "perimeter" : 278,
       "right" : 39,
       "top" : 0
     },
@@ -767,6 +876,7 @@
       "bottom" : 58,
       "count" : 1842,
       "left" : 0,
+      "perimeter" : 261,
       "right" : 37,
       "top" : 0
     },
@@ -774,6 +884,7 @@
       "bottom" : 69,
       "count" : 1484,
       "left" : 0,
+      "perimeter" : 283,
       "right" : 73,
       "top" : 0
     },
@@ -781,6 +892,7 @@
       "bottom" : 44,
       "count" : 969,
       "left" : 0,
+      "perimeter" : 384,
       "right" : 41,
       "top" : 0
     },
@@ -788,6 +900,7 @@
       "bottom" : 93,
       "count" : 9603,
       "left" : 0,
+      "perimeter" : 586,
       "right" : 112,
       "top" : 0
     },
@@ -795,6 +908,7 @@
       "bottom" : 41,
       "count" : 286,
       "left" : 0,
+      "perimeter" : 101,
       "right" : 19,
       "top" : 0
     },
@@ -802,6 +916,7 @@
       "bottom" : 37,
       "count" : 10,
       "left" : 18,
+      "perimeter" : 10,
       "right" : 19,
       "top" : 33
     },
@@ -809,6 +924,7 @@
       "bottom" : 5,
       "count" : 189,
       "left" : 1,
+      "perimeter" : 82,
       "right" : 45,
       "top" : 0
     },
@@ -816,6 +932,7 @@
       "bottom" : 29,
       "count" : 309,
       "left" : 0,
+      "perimeter" : 149,
       "right" : 21,
       "top" : 0
     },
@@ -823,6 +940,7 @@
       "bottom" : 28,
       "count" : 225,
       "left" : 0,
+      "perimeter" : 102,
       "right" : 22,
       "top" : 0
     },
@@ -830,6 +948,7 @@
       "bottom" : 45,
       "count" : 1815,
       "left" : 4,
+      "perimeter" : 284,
       "right" : 59,
       "top" : 9
     },
@@ -837,6 +956,7 @@
       "bottom" : 61,
       "count" : 1027,
       "left" : 0,
+      "perimeter" : 285,
       "right" : 40,
       "top" : 0
     },
@@ -844,6 +964,7 @@
       "bottom" : 54,
       "count" : 1209,
       "left" : 0,
+      "perimeter" : 575,
       "right" : 41,
       "top" : 0
     },
@@ -851,6 +972,7 @@
       "bottom" : 53,
       "count" : 1820,
       "left" : 0,
+      "perimeter" : 299,
       "right" : 55,
       "top" : 12
     },
@@ -858,6 +980,7 @@
       "bottom" : 41,
       "count" : 515,
       "left" : 0,
+      "perimeter" : 244,
       "right" : 19,
       "top" : 0
     },
@@ -865,6 +988,7 @@
       "bottom" : 68,
       "count" : 16,
       "left" : 0,
+      "perimeter" : 16,
       "right" : 6,
       "top" : 0
     },
@@ -872,6 +996,7 @@
       "bottom" : 44,
       "count" : 1027,
       "left" : 0,
+      "perimeter" : 298,
       "right" : 28,
       "top" : 0
     },
@@ -879,6 +1004,7 @@
       "bottom" : 14,
       "count" : 20,
       "left" : 0,
+      "perimeter" : 20,
       "right" : 14,
       "top" : 0
     },
@@ -886,6 +1012,7 @@
       "bottom" : 28,
       "count" : 231,
       "left" : 0,
+      "perimeter" : 167,
       "right" : 27,
       "top" : 0
     },
@@ -893,6 +1020,7 @@
       "bottom" : 73,
       "count" : 3073,
       "left" : 0,
+      "perimeter" : 411,
       "right" : 55,
       "top" : 0
     },
@@ -900,6 +1028,7 @@
       "bottom" : 26,
       "count" : 345,
       "left" : 0,
+      "perimeter" : 92,
       "right" : 17,
       "top" : 0
     },
@@ -907,6 +1036,7 @@
       "bottom" : 60,
       "count" : 1452,
       "left" : 0,
+      "perimeter" : 375,
       "right" : 38,
       "top" : 0
     },
@@ -914,6 +1044,7 @@
       "bottom" : 20,
       "count" : 149,
       "left" : 0,
+      "perimeter" : 148,
       "right" : 27,
       "top" : 0
     },
@@ -921,6 +1052,7 @@
       "bottom" : 84,
       "count" : 2737,
       "left" : 0,
+      "perimeter" : 495,
       "right" : 47,
       "top" : 0
     },
@@ -928,6 +1060,7 @@
       "bottom" : 52,
       "count" : 1712,
       "left" : 9,
+      "perimeter" : 284,
       "right" : 59,
       "top" : 0
     },
@@ -935,6 +1068,7 @@
       "bottom" : 71,
       "count" : 1700,
       "left" : 0,
+      "perimeter" : 257,
       "right" : 26,
       "top" : 0
     },
@@ -942,6 +1076,7 @@
       "bottom" : 60,
       "count" : 698,
       "left" : 0,
+      "perimeter" : 399,
       "right" : 22,
       "top" : 0
     },
@@ -949,6 +1084,7 @@
       "bottom" : 54,
       "count" : 1540,
       "left" : 0,
+      "perimeter" : 369,
       "right" : 35,
       "top" : 0
     },
@@ -956,6 +1092,7 @@
       "bottom" : 69,
       "count" : 3162,
       "left" : 3,
+      "perimeter" : 343,
       "right" : 70,
       "top" : 12
     },
@@ -963,6 +1100,7 @@
       "bottom" : 41,
       "count" : 588,
       "left" : 0,
+      "perimeter" : 108,
       "right" : 13,
       "top" : 0
     },
@@ -970,6 +1108,7 @@
       "bottom" : 55,
       "count" : 756,
       "left" : 0,
+      "perimeter" : 551,
       "right" : 62,
       "top" : 0
     },
@@ -977,6 +1116,7 @@
       "bottom" : 53,
       "count" : 1295,
       "left" : 0,
+      "perimeter" : 381,
       "right" : 46,
       "top" : 0
     },
@@ -984,6 +1124,7 @@
       "bottom" : 57,
       "count" : 841,
       "left" : 0,
+      "perimeter" : 314,
       "right" : 47,
       "top" : 0
     },
@@ -991,6 +1132,7 @@
       "bottom" : 33,
       "count" : 326,
       "left" : 0,
+      "perimeter" : 290,
       "right" : 44,
       "top" : 0
     },
@@ -998,6 +1140,7 @@
       "bottom" : 19,
       "count" : 494,
       "left" : 2,
+      "perimeter" : 181,
       "right" : 44,
       "top" : 2
     },
@@ -1005,6 +1148,7 @@
       "bottom" : 69,
       "count" : 424,
       "left" : 0,
+      "perimeter" : 150,
       "right" : 10,
       "top" : 0
     },
@@ -1012,6 +1156,7 @@
       "bottom" : 15,
       "count" : 106,
       "left" : 0,
+      "perimeter" : 77,
       "right" : 22,
       "top" : 1
     },
@@ -1019,6 +1164,7 @@
       "bottom" : 64,
       "count" : 5275,
       "left" : 0,
+      "perimeter" : 362,
       "right" : 99,
       "top" : 0
     },
@@ -1026,6 +1172,7 @@
       "bottom" : 21,
       "count" : 306,
       "left" : 6,
+      "perimeter" : 110,
       "right" : 40,
       "top" : 9
     },
@@ -1033,6 +1180,7 @@
       "bottom" : 69,
       "count" : 66,
       "left" : 0,
+      "perimeter" : 66,
       "right" : 32,
       "top" : 68
     },
@@ -1040,6 +1188,7 @@
       "bottom" : 31,
       "count" : 700,
       "left" : 9,
+      "perimeter" : 324,
       "right" : 43,
       "top" : 2
     },
@@ -1047,6 +1196,7 @@
       "bottom" : 35,
       "count" : 570,
       "left" : 0,
+      "perimeter" : 218,
       "right" : 29,
       "top" : 0
     },
@@ -1054,6 +1204,7 @@
       "bottom" : 63,
       "count" : 1925,
       "left" : 0,
+      "perimeter" : 311,
       "right" : 32,
       "top" : 0
     },
@@ -1061,6 +1212,7 @@
       "bottom" : 58,
       "count" : 1755,
       "left" : 0,
+      "perimeter" : 542,
       "right" : 51,
       "top" : 0
     },
@@ -1068,6 +1220,7 @@
       "bottom" : 65,
       "count" : 2482,
       "left" : 0,
+      "perimeter" : 617,
       "right" : 66,
       "top" : 0
     },
@@ -1075,6 +1228,7 @@
       "bottom" : 48,
       "count" : 2134,
       "left" : 0,
+      "perimeter" : 306,
       "right" : 64,
       "top" : 0
     },
@@ -1082,6 +1236,7 @@
       "bottom" : 29,
       "count" : 859,
       "left" : 0,
+      "perimeter" : 198,
       "right" : 36,
       "top" : 0
     },
@@ -1089,6 +1244,7 @@
       "bottom" : 43,
       "count" : 703,
       "left" : 0,
+      "perimeter" : 389,
       "right" : 46,
       "top" : 0
     },
@@ -1096,6 +1252,7 @@
       "bottom" : 34,
       "count" : 514,
       "left" : 1,
+      "perimeter" : 137,
       "right" : 19,
       "top" : 2
     },
@@ -1103,6 +1260,7 @@
       "bottom" : 46,
       "count" : 744,
       "left" : 0,
+      "perimeter" : 431,
       "right" : 65,
       "top" : 0
     },
@@ -1110,6 +1268,7 @@
       "bottom" : 64,
       "count" : 1899,
       "left" : 0,
+      "perimeter" : 502,
       "right" : 71,
       "top" : 0
     },
@@ -1117,6 +1276,7 @@
       "bottom" : 55,
       "count" : 616,
       "left" : 0,
+      "perimeter" : 312,
       "right" : 22,
       "top" : 0
     },
@@ -1124,6 +1284,7 @@
       "bottom" : 67,
       "count" : 6994,
       "left" : 0,
+      "perimeter" : 573,
       "right" : 118,
       "top" : 0
     },
@@ -1131,6 +1292,7 @@
       "bottom" : 10,
       "count" : 146,
       "left" : 0,
+      "perimeter" : 75,
       "right" : 45,
       "top" : 0
     },
@@ -1138,6 +1300,7 @@
       "bottom" : 92,
       "count" : 1759,
       "left" : 0,
+      "perimeter" : 599,
       "right" : 29,
       "top" : 0
     },
@@ -1145,6 +1308,7 @@
       "bottom" : 24,
       "count" : 792,
       "left" : 0,
+      "perimeter" : 126,
       "right" : 31,
       "top" : 0
     },
@@ -1152,6 +1316,7 @@
       "bottom" : 44,
       "count" : 1265,
       "left" : 0,
+      "perimeter" : 916,
       "right" : 74,
       "top" : 0
     },
@@ -1159,6 +1324,7 @@
       "bottom" : 46,
       "count" : 1505,
       "left" : 0,
+      "perimeter" : 625,
       "right" : 68,
       "top" : 0
     },
@@ -1166,6 +1332,7 @@
       "bottom" : 23,
       "count" : 721,
       "left" : 0,
+      "perimeter" : 189,
       "right" : 58,
       "top" : 0
     },
@@ -1173,6 +1340,7 @@
       "bottom" : 37,
       "count" : 1168,
       "left" : 0,
+      "perimeter" : 244,
       "right" : 36,
       "top" : 0
     },
@@ -1180,6 +1348,7 @@
       "bottom" : 62,
       "count" : 1051,
       "left" : 0,
+      "perimeter" : 485,
       "right" : 36,
       "top" : 0
     },
@@ -1187,6 +1356,7 @@
       "bottom" : 66,
       "count" : 717,
       "left" : 0,
+      "perimeter" : 328,
       "right" : 26,
       "top" : 0
     },
@@ -1194,6 +1364,7 @@
       "bottom" : 55,
       "count" : 1925,
       "left" : 0,
+      "perimeter" : 264,
       "right" : 38,
       "top" : 0
     },
@@ -1201,6 +1372,7 @@
       "bottom" : 32,
       "count" : 473,
       "left" : 0,
+      "perimeter" : 128,
       "right" : 15,
       "top" : 0
     },
@@ -1208,6 +1380,7 @@
       "bottom" : 91,
       "count" : 4572,
       "left" : 0,
+      "perimeter" : 513,
       "right" : 59,
       "top" : 0
     },
@@ -1215,6 +1388,7 @@
       "bottom" : 22,
       "count" : 516,
       "left" : 0,
+      "perimeter" : 241,
       "right" : 39,
       "top" : 0
     },
@@ -1222,6 +1396,7 @@
       "bottom" : 25,
       "count" : 1027,
       "left" : 12,
+      "perimeter" : 181,
       "right" : 69,
       "top" : 7
     },
@@ -1229,6 +1404,7 @@
       "bottom" : 68,
       "count" : 770,
       "left" : 0,
+      "perimeter" : 299,
       "right" : 16,
       "top" : 0
     },
@@ -1236,6 +1412,7 @@
       "bottom" : 19,
       "count" : 857,
       "left" : 1,
+      "perimeter" : 148,
       "right" : 62,
       "top" : 6
     },
@@ -1243,6 +1420,7 @@
       "bottom" : 41,
       "count" : 827,
       "left" : 0,
+      "perimeter" : 354,
       "right" : 45,
       "top" : 0
     },
@@ -1250,6 +1428,7 @@
       "bottom" : 56,
       "count" : 616,
       "left" : 0,
+      "perimeter" : 266,
       "right" : 47,
       "top" : 0
     },
@@ -1257,6 +1436,7 @@
       "bottom" : 18,
       "count" : 390,
       "left" : 0,
+      "perimeter" : 182,
       "right" : 40,
       "top" : 0
     },
@@ -1264,6 +1444,7 @@
       "bottom" : 11,
       "count" : 156,
       "left" : 0,
+      "perimeter" : 62,
       "right" : 19,
       "top" : 0
     },
@@ -1271,6 +1452,7 @@
       "bottom" : 12,
       "count" : 391,
       "left" : 0,
+      "perimeter" : 96,
       "right" : 35,
       "top" : 0
     },
@@ -1278,6 +1460,7 @@
       "bottom" : 42,
       "count" : 1094,
       "left" : 0,
+      "perimeter" : 444,
       "right" : 39,
       "top" : 0
     },
@@ -1285,6 +1468,7 @@
       "bottom" : 62,
       "count" : 1766,
       "left" : 7,
+      "perimeter" : 252,
       "right" : 45,
       "top" : 5
     },
@@ -1292,6 +1476,7 @@
       "bottom" : 44,
       "count" : 856,
       "left" : 0,
+      "perimeter" : 292,
       "right" : 45,
       "top" : 0
     },
@@ -1299,6 +1484,7 @@
       "bottom" : 70,
       "count" : 1352,
       "left" : 0,
+      "perimeter" : 330,
       "right" : 33,
       "top" : 0
     },
@@ -1306,6 +1492,7 @@
       "bottom" : 69,
       "count" : 2736,
       "left" : 0,
+      "perimeter" : 408,
       "right" : 61,
       "top" : 0
     },
@@ -1313,6 +1500,7 @@
       "bottom" : 58,
       "count" : 1952,
       "left" : 0,
+      "perimeter" : 468,
       "right" : 56,
       "top" : 0
     },
@@ -1320,6 +1508,7 @@
       "bottom" : 32,
       "count" : 322,
       "left" : 0,
+      "perimeter" : 170,
       "right" : 15,
       "top" : 0
     },
@@ -1327,6 +1516,7 @@
       "bottom" : 44,
       "count" : 594,
       "left" : 0,
+      "perimeter" : 208,
       "right" : 29,
       "top" : 6
     },
@@ -1334,6 +1524,7 @@
       "bottom" : 19,
       "count" : 257,
       "left" : 5,
+      "perimeter" : 58,
       "right" : 19,
       "top" : 2
     },
@@ -1341,6 +1532,7 @@
       "bottom" : 67,
       "count" : 524,
       "left" : 1,
+      "perimeter" : 520,
       "right" : 68,
       "top" : 1
     },
@@ -1348,6 +1540,7 @@
       "bottom" : 18,
       "count" : 644,
       "left" : 0,
+      "perimeter" : 177,
       "right" : 43,
       "top" : 0
     },
@@ -1355,6 +1548,7 @@
       "bottom" : 56,
       "count" : 3571,
       "left" : 0,
+      "perimeter" : 349,
       "right" : 69,
       "top" : 0
     },
@@ -1362,6 +1556,7 @@
       "bottom" : 19,
       "count" : 585,
       "left" : 0,
+      "perimeter" : 164,
       "right" : 42,
       "top" : 1
     },
@@ -1369,6 +1564,7 @@
       "bottom" : 55,
       "count" : 794,
       "left" : 7,
+      "perimeter" : 316,
       "right" : 53,
       "top" : 0
     },
@@ -1376,6 +1572,7 @@
       "bottom" : 13,
       "count" : 96,
       "left" : 0,
+      "perimeter" : 48,
       "right" : 16,
       "top" : 0
     },
@@ -1383,6 +1580,7 @@
       "bottom" : 46,
       "count" : 1007,
       "left" : 1,
+      "perimeter" : 290,
       "right" : 47,
       "top" : 1
     },
@@ -1390,6 +1588,7 @@
       "bottom" : 50,
       "count" : 346,
       "left" : 0,
+      "perimeter" : 154,
       "right" : 18,
       "top" : 0
     },
@@ -1397,6 +1596,7 @@
       "bottom" : 96,
       "count" : 10298,
       "left" : 7,
+      "perimeter" : 527,
       "right" : 117,
       "top" : 1
     },
@@ -1404,6 +1604,7 @@
       "bottom" : 64,
       "count" : 723,
       "left" : 0,
+      "perimeter" : 384,
       "right" : 19,
       "top" : 0
     },
@@ -1411,6 +1612,7 @@
       "bottom" : 60,
       "count" : 2138,
       "left" : 0,
+      "perimeter" : 438,
       "right" : 69,
       "top" : 0
     },
@@ -1418,6 +1620,7 @@
       "bottom" : 53,
       "count" : 3707,
       "left" : 0,
+      "perimeter" : 351,
       "right" : 75,
       "top" : 0
     },
@@ -1425,6 +1628,7 @@
       "bottom" : 40,
       "count" : 152,
       "left" : 0,
+      "perimeter" : 115,
       "right" : 25,
       "top" : 0
     },
@@ -1432,6 +1636,7 @@
       "bottom" : 30,
       "count" : 940,
       "left" : 0,
+      "perimeter" : 216,
       "right" : 38,
       "top" : 3
     },
@@ -1439,6 +1644,7 @@
       "bottom" : 18,
       "count" : 244,
       "left" : 8,
+      "perimeter" : 92,
       "right" : 26,
       "top" : 0
     },
@@ -1446,6 +1652,7 @@
       "bottom" : 37,
       "count" : 965,
       "left" : 0,
+      "perimeter" : 222,
       "right" : 55,
       "top" : 0
     },
@@ -1453,6 +1660,7 @@
       "bottom" : 96,
       "count" : 8412,
       "left" : 0,
+      "perimeter" : 511,
       "right" : 95,
       "top" : 0
     },
@@ -1460,6 +1668,7 @@
       "bottom" : 13,
       "count" : 162,
       "left" : 6,
+      "perimeter" : 50,
       "right" : 23,
       "top" : 5
     },
@@ -1467,6 +1676,7 @@
       "bottom" : 29,
       "count" : 696,
       "left" : 0,
+      "perimeter" : 163,
       "right" : 56,
       "top" : 0
     },
@@ -1474,6 +1684,7 @@
       "bottom" : 16,
       "count" : 166,
       "left" : 0,
+      "perimeter" : 93,
       "right" : 16,
       "top" : 0
     },
@@ -1481,6 +1692,7 @@
       "bottom" : 61,
       "count" : 768,
       "left" : 0,
+      "perimeter" : 200,
       "right" : 17,
       "top" : 0
     },
@@ -1488,6 +1700,7 @@
       "bottom" : 24,
       "count" : 238,
       "left" : 0,
+      "perimeter" : 121,
       "right" : 39,
       "top" : 0
     },
@@ -1495,6 +1708,7 @@
       "bottom" : 58,
       "count" : 844,
       "left" : 0,
+      "perimeter" : 190,
       "right" : 17,
       "top" : 0
     },
@@ -1502,6 +1716,7 @@
       "bottom" : 59,
       "count" : 1293,
       "left" : 0,
+      "perimeter" : 325,
       "right" : 35,
       "top" : 0
     },
@@ -1509,6 +1724,7 @@
       "bottom" : 33,
       "count" : 561,
       "left" : 0,
+      "perimeter" : 346,
       "right" : 56,
       "top" : 0
     },
@@ -1516,6 +1732,7 @@
       "bottom" : 14,
       "count" : 393,
       "left" : 0,
+      "perimeter" : 142,
       "right" : 34,
       "top" : 0
     },
@@ -1523,6 +1740,7 @@
       "bottom" : 24,
       "count" : 239,
       "left" : 0,
+      "perimeter" : 141,
       "right" : 15,
       "top" : 0
     },
@@ -1530,6 +1748,7 @@
       "bottom" : 55,
       "count" : 1570,
       "left" : 4,
+      "perimeter" : 340,
       "right" : 39,
       "top" : 0
     },
@@ -1537,6 +1756,7 @@
       "bottom" : 29,
       "count" : 411,
       "left" : 11,
+      "perimeter" : 180,
       "right" : 37,
       "top" : 0
     },
@@ -1544,6 +1764,7 @@
       "bottom" : 21,
       "count" : 452,
       "left" : 0,
+      "perimeter" : 399,
       "right" : 62,
       "top" : 0
     },
@@ -1551,6 +1772,7 @@
       "bottom" : 51,
       "count" : 670,
       "left" : 0,
+      "perimeter" : 256,
       "right" : 21,
       "top" : 0
     },
@@ -1558,6 +1780,7 @@
       "bottom" : 78,
       "count" : 4273,
       "left" : 0,
+      "perimeter" : 391,
       "right" : 90,
       "top" : 0
     },
@@ -1565,6 +1788,7 @@
       "bottom" : 63,
       "count" : 1799,
       "left" : 0,
+      "perimeter" : 452,
       "right" : 54,
       "top" : 0
     },
@@ -1572,6 +1796,7 @@
       "bottom" : 18,
       "count" : 456,
       "left" : 0,
+      "perimeter" : 371,
       "right" : 59,
       "top" : 0
     },
@@ -1579,6 +1804,7 @@
       "bottom" : 36,
       "count" : 672,
       "left" : 0,
+      "perimeter" : 335,
       "right" : 55,
       "top" : 0
     },
@@ -1586,6 +1812,7 @@
       "bottom" : 27,
       "count" : 748,
       "left" : 0,
+      "perimeter" : 207,
       "right" : 30,
       "top" : 0
     },
@@ -1593,6 +1820,7 @@
       "bottom" : 43,
       "count" : 1912,
       "left" : 0,
+      "perimeter" : 383,
       "right" : 59,
       "top" : 0
     },
@@ -1600,6 +1828,7 @@
       "bottom" : 33,
       "count" : 745,
       "left" : 0,
+      "perimeter" : 284,
       "right" : 65,
       "top" : 0
     },
@@ -1607,6 +1836,7 @@
       "bottom" : 38,
       "count" : 936,
       "left" : 0,
+      "perimeter" : 148,
       "right" : 39,
       "top" : 4
     },
@@ -1614,6 +1844,7 @@
       "bottom" : 27,
       "count" : 302,
       "left" : 0,
+      "perimeter" : 192,
       "right" : 36,
       "top" : 10
     },
@@ -1621,6 +1852,7 @@
       "bottom" : 18,
       "count" : 625,
       "left" : 0,
+      "perimeter" : 298,
       "right" : 62,
       "top" : 0
     },
@@ -1628,6 +1860,7 @@
       "bottom" : 39,
       "count" : 2191,
       "left" : 0,
+      "perimeter" : 583,
       "right" : 73,
       "top" : 0
     },
@@ -1635,6 +1868,7 @@
       "bottom" : 77,
       "count" : 881,
       "left" : 0,
+      "perimeter" : 277,
       "right" : 13,
       "top" : 0
     },
@@ -1642,6 +1876,7 @@
       "bottom" : 32,
       "count" : 881,
       "left" : 0,
+      "perimeter" : 257,
       "right" : 75,
       "top" : 0
     },
@@ -1649,6 +1884,7 @@
       "bottom" : 46,
       "count" : 3012,
       "left" : 0,
+      "perimeter" : 579,
       "right" : 83,
       "top" : 0
     },
@@ -1656,6 +1892,7 @@
       "bottom" : 60,
       "count" : 3171,
       "left" : 0,
+      "perimeter" : 767,
       "right" : 75,
       "top" : 0
     },
@@ -1663,6 +1900,7 @@
       "bottom" : 45,
       "count" : 249,
       "left" : 0,
+      "perimeter" : 215,
       "right" : 15,
       "top" : 0
     },
@@ -1670,6 +1908,7 @@
       "bottom" : 35,
       "count" : 929,
       "left" : 0,
+      "perimeter" : 228,
       "right" : 35,
       "top" : 0
     },
@@ -1677,6 +1916,7 @@
       "bottom" : 66,
       "count" : 1368,
       "left" : 0,
+      "perimeter" : 548,
       "right" : 45,
       "top" : 0
     },
@@ -1684,6 +1924,7 @@
       "bottom" : 64,
       "count" : 2745,
       "left" : 0,
+      "perimeter" : 464,
       "right" : 55,
       "top" : 6
     },
@@ -1691,6 +1932,7 @@
       "bottom" : 108,
       "count" : 5643,
       "left" : 0,
+      "perimeter" : 395,
       "right" : 60,
       "top" : 8
     },
@@ -1698,6 +1940,7 @@
       "bottom" : 59,
       "count" : 2275,
       "left" : 0,
+      "perimeter" : 395,
       "right" : 56,
       "top" : 0
     },
@@ -1705,6 +1948,7 @@
       "bottom" : 18,
       "count" : 554,
       "left" : 13,
+      "perimeter" : 156,
       "right" : 59,
       "top" : 4
     },
@@ -1712,6 +1956,7 @@
       "bottom" : 11,
       "count" : 128,
       "left" : 4,
+      "perimeter" : 36,
       "right" : 15,
       "top" : 0
     },
@@ -1719,6 +1964,7 @@
       "bottom" : 21,
       "count" : 714,
       "left" : 0,
+      "perimeter" : 104,
       "right" : 35,
       "top" : 0
     },
@@ -1726,6 +1972,7 @@
       "bottom" : 33,
       "count" : 1040,
       "left" : 0,
+      "perimeter" : 420,
       "right" : 65,
       "top" : 0
     },
@@ -1733,6 +1980,7 @@
       "bottom" : 106,
       "count" : 8326,
       "left" : 0,
+      "perimeter" : 507,
       "right" : 82,
       "top" : 0
     },
@@ -1740,6 +1988,7 @@
       "bottom" : 45,
       "count" : 1218,
       "left" : 0,
+      "perimeter" : 515,
       "right" : 44,
       "top" : 0
     },
@@ -1747,6 +1996,7 @@
       "bottom" : 65,
       "count" : 592,
       "left" : 0,
+      "perimeter" : 309,
       "right" : 13,
       "top" : 0
     },
@@ -1754,6 +2004,7 @@
       "bottom" : 69,
       "count" : 2097,
       "left" : 0,
+      "perimeter" : 471,
       "right" : 43,
       "top" : 0
     },
@@ -1761,6 +2012,7 @@
       "bottom" : 32,
       "count" : 675,
       "left" : 0,
+      "perimeter" : 483,
       "right" : 68,
       "top" : 0
     },
@@ -1768,6 +2020,7 @@
       "bottom" : 68,
       "count" : 5568,
       "left" : 0,
+      "perimeter" : 381,
       "right" : 86,
       "top" : 2
     },
@@ -1775,6 +2028,7 @@
       "bottom" : 43,
       "count" : 266,
       "left" : 1,
+      "perimeter" : 67,
       "right" : 10,
       "top" : 17
     },
@@ -1782,6 +2036,7 @@
       "bottom" : 57,
       "count" : 2661,
       "left" : 1,
+      "perimeter" : 366,
       "right" : 66,
       "top" : 0
     },
@@ -1789,6 +2044,7 @@
       "bottom" : 70,
       "count" : 1637,
       "left" : 0,
+      "perimeter" : 404,
       "right" : 36,
       "top" : 0
     },
@@ -1796,6 +2052,7 @@
       "bottom" : 25,
       "count" : 254,
       "left" : 0,
+      "perimeter" : 76,
       "right" : 12,
       "top" : 6
     },
@@ -1803,6 +2060,7 @@
       "bottom" : 16,
       "count" : 741,
       "left" : 0,
+      "perimeter" : 286,
       "right" : 73,
       "top" : 0
     },
@@ -1810,6 +2068,7 @@
       "bottom" : 40,
       "count" : 625,
       "left" : 9,
+      "perimeter" : 250,
       "right" : 35,
       "top" : 0
     },
@@ -1817,6 +2076,7 @@
       "bottom" : 17,
       "count" : 71,
       "left" : 9,
+      "perimeter" : 47,
       "right" : 15,
       "top" : 0
     },
@@ -1824,6 +2084,7 @@
       "bottom" : 20,
       "count" : 675,
       "left" : 0,
+      "perimeter" : 122,
       "right" : 36,
       "top" : 0
     },
@@ -1831,6 +2092,7 @@
       "bottom" : 16,
       "count" : 139,
       "left" : 0,
+      "perimeter" : 95,
       "right" : 18,
       "top" : 0
     },
@@ -1838,6 +2100,7 @@
       "bottom" : 39,
       "count" : 2335,
       "left" : 0,
+      "perimeter" : 393,
       "right" : 69,
       "top" : 0
     },
@@ -1845,6 +2108,7 @@
       "bottom" : 16,
       "count" : 324,
       "left" : 6,
+      "perimeter" : 114,
       "right" : 27,
       "top" : 0
     },
@@ -1852,6 +2116,7 @@
       "bottom" : 14,
       "count" : 461,
       "left" : 0,
+      "perimeter" : 160,
       "right" : 40,
       "top" : 0
     },
@@ -1859,6 +2124,7 @@
       "bottom" : 29,
       "count" : 1050,
       "left" : 0,
+      "perimeter" : 201,
       "right" : 40,
       "top" : 0
     },
@@ -1866,6 +2132,7 @@
       "bottom" : 50,
       "count" : 512,
       "left" : 0,
+      "perimeter" : 292,
       "right" : 42,
       "top" : 0
     },
@@ -1873,6 +2140,7 @@
       "bottom" : 54,
       "count" : 1946,
       "left" : 0,
+      "perimeter" : 268,
       "right" : 50,
       "top" : 0
     },
@@ -1880,6 +2148,7 @@
       "bottom" : 44,
       "count" : 1696,
       "left" : 0,
+      "perimeter" : 601,
       "right" : 47,
       "top" : 0
     },
@@ -1887,6 +2156,7 @@
       "bottom" : 16,
       "count" : 998,
       "left" : 0,
+      "perimeter" : 284,
       "right" : 66,
       "top" : 0
     },
@@ -1894,6 +2164,7 @@
       "bottom" : 30,
       "count" : 997,
       "left" : 0,
+      "perimeter" : 346,
       "right" : 74,
       "top" : 0
     },
@@ -1901,6 +2172,7 @@
       "bottom" : 63,
       "count" : 811,
       "left" : 0,
+      "perimeter" : 147,
       "right" : 12,
       "top" : 0
     },
@@ -1908,6 +2180,7 @@
       "bottom" : 81,
       "count" : 2572,
       "left" : 0,
+      "perimeter" : 370,
       "right" : 36,
       "top" : 0
     },
@@ -1915,6 +2188,7 @@
       "bottom" : 57,
       "count" : 1204,
       "left" : 0,
+      "perimeter" : 400,
       "right" : 26,
       "top" : 0
     },
@@ -1922,6 +2196,7 @@
       "bottom" : 18,
       "count" : 92,
       "left" : 0,
+      "perimeter" : 77,
       "right" : 21,
       "top" : 0
     },
@@ -1929,6 +2204,7 @@
       "bottom" : 29,
       "count" : 280,
       "left" : 0,
+      "perimeter" : 277,
       "right" : 51,
       "top" : 0
     },
@@ -1936,6 +2212,7 @@
       "bottom" : 10,
       "count" : 153,
       "left" : 0,
+      "perimeter" : 62,
       "right" : 28,
       "top" : 2
     },
@@ -1943,6 +2220,7 @@
       "bottom" : 62,
       "count" : 1629,
       "left" : 0,
+      "perimeter" : 267,
       "right" : 34,
       "top" : 0
     },
@@ -1950,6 +2228,7 @@
       "bottom" : 60,
       "count" : 472,
       "left" : 0,
+      "perimeter" : 296,
       "right" : 18,
       "top" : 0
     },
@@ -1957,6 +2236,7 @@
       "bottom" : 25,
       "count" : 1636,
       "left" : 0,
+      "perimeter" : 305,
       "right" : 69,
       "top" : 0
     },
@@ -1964,6 +2244,7 @@
       "bottom" : 54,
       "count" : 1299,
       "left" : 0,
+      "perimeter" : 597,
       "right" : 64,
       "top" : 0
     },
@@ -1971,6 +2252,7 @@
       "bottom" : 55,
       "count" : 509,
       "left" : 0,
+      "perimeter" : 155,
       "right" : 18,
       "top" : 0
     },
@@ -1978,6 +2260,7 @@
       "bottom" : 48,
       "count" : 1264,
       "left" : 11,
+      "perimeter" : 214,
       "right" : 52,
       "top" : 5
     },
@@ -1985,6 +2268,7 @@
       "bottom" : 22,
       "count" : 445,
       "left" : 0,
+      "perimeter" : 222,
       "right" : 49,
       "top" : 0
     },
@@ -1992,6 +2276,7 @@
       "bottom" : 106,
       "count" : 7746,
       "left" : 0,
+      "perimeter" : 399,
       "right" : 95,
       "top" : 0
     },
@@ -1999,6 +2284,7 @@
       "bottom" : 46,
       "count" : 950,
       "left" : 0,
+      "perimeter" : 212,
       "right" : 24,
       "top" : 0
     },
@@ -2006,6 +2292,7 @@
       "bottom" : 6,
       "count" : 49,
       "left" : 13,
+      "perimeter" : 24,
       "right" : 19,
       "top" : 0
     },
@@ -2013,6 +2300,7 @@
       "bottom" : 58,
       "count" : 2163,
       "left" : 0,
+      "perimeter" : 558,
       "right" : 72,
       "top" : 0
     },
@@ -2020,6 +2308,7 @@
       "bottom" : 27,
       "count" : 346,
       "left" : 0,
+      "perimeter" : 106,
       "right" : 12,
       "top" : 0
     },
@@ -2027,6 +2316,7 @@
       "bottom" : 32,
       "count" : 43,
       "left" : 0,
+      "perimeter" : 39,
       "right" : 10,
       "top" : 0
     },
@@ -2034,6 +2324,7 @@
       "bottom" : 83,
       "count" : 4322,
       "left" : 0,
+      "perimeter" : 554,
       "right" : 74,
       "top" : 0
     },
@@ -2041,6 +2332,7 @@
       "bottom" : 43,
       "count" : 798,
       "left" : 0,
+      "perimeter" : 370,
       "right" : 47,
       "top" : 0
     },
@@ -2048,6 +2340,7 @@
       "bottom" : 59,
       "count" : 1245,
       "left" : 0,
+      "perimeter" : 220,
       "right" : 28,
       "top" : 0
     },
@@ -2055,6 +2348,7 @@
       "bottom" : 43,
       "count" : 724,
       "left" : 0,
+      "perimeter" : 150,
       "right" : 24,
       "top" : 3
     },
@@ -2062,6 +2356,7 @@
       "bottom" : 38,
       "count" : 83,
       "left" : 0,
+      "perimeter" : 83,
       "right" : 10,
       "top" : 0
     },
@@ -2069,6 +2364,7 @@
       "bottom" : 57,
       "count" : 2437,
       "left" : 0,
+      "perimeter" : 697,
       "right" : 68,
       "top" : 0
     },
@@ -2076,6 +2372,7 @@
       "bottom" : 63,
       "count" : 1040,
       "left" : 0,
+      "perimeter" : 361,
       "right" : 23,
       "top" : 0
     },
@@ -2083,6 +2380,7 @@
       "bottom" : 15,
       "count" : 281,
       "left" : 0,
+      "perimeter" : 115,
       "right" : 42,
       "top" : 0
     },
@@ -2090,6 +2388,7 @@
       "bottom" : 16,
       "count" : 316,
       "left" : 0,
+      "perimeter" : 181,
       "right" : 26,
       "top" : 0
     },
@@ -2097,6 +2396,7 @@
       "bottom" : 67,
       "count" : 280,
       "left" : 0,
+      "perimeter" : 258,
       "right" : 15,
       "top" : 0
     },
@@ -2104,6 +2404,7 @@
       "bottom" : 39,
       "count" : 485,
       "left" : 0,
+      "perimeter" : 227,
       "right" : 30,
       "top" : 0
     },
@@ -2111,6 +2412,7 @@
       "bottom" : 28,
       "count" : 72,
       "left" : 4,
+      "perimeter" : 59,
       "right" : 6,
       "top" : 0
     },
@@ -2118,6 +2420,7 @@
       "bottom" : 34,
       "count" : 1519,
       "left" : 0,
+      "perimeter" : 422,
       "right" : 66,
       "top" : 0
     },
@@ -2125,6 +2428,7 @@
       "bottom" : 21,
       "count" : 252,
       "left" : 0,
+      "perimeter" : 218,
       "right" : 39,
       "top" : 0
     },
@@ -2132,6 +2436,7 @@
       "bottom" : 100,
       "count" : 5921,
       "left" : 0,
+      "perimeter" : 582,
       "right" : 72,
       "top" : 7
     },
@@ -2139,6 +2444,7 @@
       "bottom" : 18,
       "count" : 311,
       "left" : 17,
+      "perimeter" : 148,
       "right" : 57,
       "top" : 8
     },
@@ -2146,6 +2452,7 @@
       "bottom" : 43,
       "count" : 841,
       "left" : 0,
+      "perimeter" : 349,
       "right" : 60,
       "top" : 0
     },
@@ -2153,6 +2460,7 @@
       "bottom" : 20,
       "count" : 470,
       "left" : 8,
+      "perimeter" : 189,
       "right" : 48,
       "top" : 1
     },
@@ -2160,6 +2468,7 @@
       "bottom" : 49,
       "count" : 780,
       "left" : 0,
+      "perimeter" : 346,
       "right" : 61,
       "top" : 0
     },
@@ -2167,6 +2476,7 @@
       "bottom" : 43,
       "count" : 2593,
       "left" : 0,
+      "perimeter" : 508,
       "right" : 82,
       "top" : 0
     },
@@ -2174,6 +2484,7 @@
       "bottom" : 60,
       "count" : 900,
       "left" : 0,
+      "perimeter" : 341,
       "right" : 23,
       "top" : 0
     },
@@ -2181,6 +2492,7 @@
       "bottom" : 20,
       "count" : 564,
       "left" : 0,
+      "perimeter" : 182,
       "right" : 40,
       "top" : 0
     },
@@ -2188,6 +2500,7 @@
       "bottom" : 40,
       "count" : 597,
       "left" : 0,
+      "perimeter" : 280,
       "right" : 35,
       "top" : 0
     },
@@ -2195,6 +2508,7 @@
       "bottom" : 66,
       "count" : 5526,
       "left" : 0,
+      "perimeter" : 639,
       "right" : 100,
       "top" : 0
     },
@@ -2202,6 +2516,7 @@
       "bottom" : 51,
       "count" : 399,
       "left" : 0,
+      "perimeter" : 376,
       "right" : 48,
       "top" : 0
     },
@@ -2209,6 +2524,7 @@
       "bottom" : 24,
       "count" : 51,
       "left" : 0,
+      "perimeter" : 51,
       "right" : 33,
       "top" : 0
     },
@@ -2216,6 +2532,7 @@
       "bottom" : 56,
       "count" : 859,
       "left" : 0,
+      "perimeter" : 201,
       "right" : 25,
       "top" : 0
     },
@@ -2223,6 +2540,7 @@
       "bottom" : 50,
       "count" : 854,
       "left" : 0,
+      "perimeter" : 714,
       "right" : 66,
       "top" : 0
     },
@@ -2230,6 +2548,7 @@
       "bottom" : 46,
       "count" : 962,
       "left" : 0,
+      "perimeter" : 219,
       "right" : 27,
       "top" : 0
     },
@@ -2237,6 +2556,7 @@
       "bottom" : 113,
       "count" : 7472,
       "left" : 0,
+      "perimeter" : 465,
       "right" : 70,
       "top" : 0
     },
@@ -2244,6 +2564,7 @@
       "bottom" : 46,
       "count" : 1357,
       "left" : 6,
+      "perimeter" : 238,
       "right" : 50,
       "top" : 4
     },
@@ -2251,6 +2572,7 @@
       "bottom" : 87,
       "count" : 4960,
       "left" : 0,
+      "perimeter" : 573,
       "right" : 88,
       "top" : 0
     },
@@ -2258,6 +2580,7 @@
       "bottom" : 35,
       "count" : 236,
       "left" : 0,
+      "perimeter" : 138,
       "right" : 15,
       "top" : 5
     },
@@ -2265,6 +2588,7 @@
       "bottom" : 69,
       "count" : 2037,
       "left" : 0,
+      "perimeter" : 321,
       "right" : 40,
       "top" : 0
     },
@@ -2272,6 +2596,7 @@
       "bottom" : 48,
       "count" : 1674,
       "left" : 0,
+      "perimeter" : 400,
       "right" : 61,
       "top" : 0
     },
@@ -2279,6 +2604,7 @@
       "bottom" : 22,
       "count" : 172,
       "left" : 0,
+      "perimeter" : 120,
       "right" : 10,
       "top" : 0
     },
@@ -2286,6 +2612,7 @@
       "bottom" : 38,
       "count" : 903,
       "left" : 17,
+      "perimeter" : 138,
       "right" : 54,
       "top" : 10
     },
@@ -2293,6 +2620,7 @@
       "bottom" : 47,
       "count" : 1595,
       "left" : 0,
+      "perimeter" : 357,
       "right" : 61,
       "top" : 0
     },
@@ -2300,6 +2628,7 @@
       "bottom" : 15,
       "count" : 1072,
       "left" : 0,
+      "perimeter" : 162,
       "right" : 66,
       "top" : 0
     },
@@ -2307,6 +2636,7 @@
       "bottom" : 20,
       "count" : 17,
       "left" : 15,
+      "perimeter" : 17,
       "right" : 16,
       "top" : 11
     },
@@ -2314,6 +2644,7 @@
       "bottom" : 9,
       "count" : 116,
       "left" : 0,
+      "perimeter" : 81,
       "right" : 35,
       "top" : 0
     },
@@ -2321,6 +2652,7 @@
       "bottom" : 27,
       "count" : 598,
       "left" : 0,
+      "perimeter" : 157,
       "right" : 24,
       "top" : 0
     },
@@ -2328,6 +2660,7 @@
       "bottom" : 73,
       "count" : 2852,
       "left" : 0,
+      "perimeter" : 624,
       "right" : 55,
       "top" : 0
     },
@@ -2335,6 +2668,7 @@
       "bottom" : 67,
       "count" : 2744,
       "left" : 0,
+      "perimeter" : 579,
       "right" : 74,
       "top" : 0
     },
@@ -2342,6 +2676,7 @@
       "bottom" : 79,
       "count" : 4936,
       "left" : 0,
+      "perimeter" : 554,
       "right" : 68,
       "top" : 0
     },
@@ -2349,6 +2684,7 @@
       "bottom" : 32,
       "count" : 875,
       "left" : 0,
+      "perimeter" : 226,
       "right" : 36,
       "top" : 0
     },
@@ -2356,6 +2692,7 @@
       "bottom" : 57,
       "count" : 989,
       "left" : 0,
+      "perimeter" : 274,
       "right" : 39,
       "top" : 0
     },
@@ -2363,6 +2700,7 @@
       "bottom" : 53,
       "count" : 1570,
       "left" : 0,
+      "perimeter" : 423,
       "right" : 48,
       "top" : 0
     },
@@ -2370,6 +2708,7 @@
       "bottom" : 40,
       "count" : 665,
       "left" : 0,
+      "perimeter" : 209,
       "right" : 21,
       "top" : 0
     },
@@ -2377,6 +2716,7 @@
       "bottom" : 56,
       "count" : 993,
       "left" : 0,
+      "perimeter" : 507,
       "right" : 39,
       "top" : 0
     },
@@ -2384,6 +2724,7 @@
       "bottom" : 43,
       "count" : 1841,
       "left" : 0,
+      "perimeter" : 345,
       "right" : 45,
       "top" : 0
     },
@@ -2391,6 +2732,7 @@
       "bottom" : 55,
       "count" : 454,
       "left" : 0,
+      "perimeter" : 344,
       "right" : 19,
       "top" : 0
     },
@@ -2398,6 +2740,7 @@
       "bottom" : 37,
       "count" : 633,
       "left" : 0,
+      "perimeter" : 215,
       "right" : 30,
       "top" : 0
     },
@@ -2405,6 +2748,7 @@
       "bottom" : 34,
       "count" : 937,
       "left" : 0,
+      "perimeter" : 234,
       "right" : 55,
       "top" : 0
     },
@@ -2412,6 +2756,7 @@
       "bottom" : 29,
       "count" : 630,
       "left" : 7,
+      "perimeter" : 241,
       "right" : 53,
       "top" : 0
     },
@@ -2419,6 +2764,7 @@
       "bottom" : 11,
       "count" : 270,
       "left" : 0,
+      "perimeter" : 197,
       "right" : 69,
       "top" : 0
     },
@@ -2426,6 +2772,7 @@
       "bottom" : 19,
       "count" : 200,
       "left" : 0,
+      "perimeter" : 70,
       "right" : 17,
       "top" : 0
     },
@@ -2433,6 +2780,7 @@
       "bottom" : 50,
       "count" : 846,
       "left" : 8,
+      "perimeter" : 317,
       "right" : 53,
       "top" : 0
     },
@@ -2440,6 +2788,7 @@
       "bottom" : 22,
       "count" : 622,
       "left" : 0,
+      "perimeter" : 276,
       "right" : 63,
       "top" : 0
     },
@@ -2447,6 +2796,7 @@
       "bottom" : 30,
       "count" : 255,
       "left" : 3,
+      "perimeter" : 86,
       "right" : 19,
       "top" : 11
     },
@@ -2454,6 +2804,7 @@
       "bottom" : 45,
       "count" : 924,
       "left" : 0,
+      "perimeter" : 283,
       "right" : 28,
       "top" : 0
     },
@@ -2461,6 +2812,7 @@
       "bottom" : 15,
       "count" : 325,
       "left" : 0,
+      "perimeter" : 86,
       "right" : 30,
       "top" : 0
     },
@@ -2468,6 +2820,7 @@
       "bottom" : 55,
       "count" : 586,
       "left" : 0,
+      "perimeter" : 237,
       "right" : 26,
       "top" : 0
     },
@@ -2475,6 +2828,7 @@
       "bottom" : 48,
       "count" : 555,
       "left" : 10,
+      "perimeter" : 171,
       "right" : 26,
       "top" : 3
     },
@@ -2482,6 +2836,7 @@
       "bottom" : 26,
       "count" : 1221,
       "left" : 0,
+      "perimeter" : 320,
       "right" : 58,
       "top" : 0
     },
@@ -2489,6 +2844,7 @@
       "bottom" : 33,
       "count" : 470,
       "left" : 0,
+      "perimeter" : 198,
       "right" : 25,
       "top" : 0
     },
@@ -2496,6 +2852,7 @@
       "bottom" : 37,
       "count" : 981,
       "left" : 5,
+      "perimeter" : 213,
       "right" : 42,
       "top" : 0
     },
@@ -2503,6 +2860,7 @@
       "bottom" : 31,
       "count" : 380,
       "left" : 4,
+      "perimeter" : 217,
       "right" : 25,
       "top" : 1
     },
@@ -2510,6 +2868,7 @@
       "bottom" : 46,
       "count" : 1240,
       "left" : 0,
+      "perimeter" : 538,
       "right" : 44,
       "top" : 0
     },
@@ -2517,6 +2876,7 @@
       "bottom" : 49,
       "count" : 2147,
       "left" : 0,
+      "perimeter" : 334,
       "right" : 54,
       "top" : 0
     },
@@ -2524,6 +2884,7 @@
       "bottom" : 107,
       "count" : 7023,
       "left" : 0,
+      "perimeter" : 443,
       "right" : 71,
       "top" : 0
     },
@@ -2531,6 +2892,7 @@
       "bottom" : 767,
       "count" : 10512,
       "left" : 8,
+      "perimeter" : 1404,
       "right" : 31,
       "top" : 0
     },
@@ -2538,6 +2900,7 @@
       "bottom" : 31,
       "count" : 864,
       "left" : 0,
+      "perimeter" : 163,
       "right" : 51,
       "top" : 0
     },
@@ -2545,6 +2908,7 @@
       "bottom" : 25,
       "count" : 648,
       "left" : 0,
+      "perimeter" : 230,
       "right" : 45,
       "top" : 0
     }

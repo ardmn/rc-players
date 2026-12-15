@@ -215,24 +215,27 @@ struct ChainMismatchArea: Codable, CustomStringConvertible {
 
   /// The mismatched pixels.
   let count: Int
+  /// The mismatched pixels next to a pixel that matches (or the frame's edge), up, down, left or
+  /// right: what an antialiased edge of the area gains or loses by moving one pixel.
+  let perimeter: Int
   /// The first and last mismatched column and frame row, inclusive.
   let left: Int
   let top: Int
   let right: Int
   let bottom: Int
 
-  /// Whether each side is within `boundsMargin` of `pinned`'s and the count within its longer
-  /// side, the pixels an antialiased edge along that side gains or loses by moving one pixel.
+  /// Whether each side is within `boundsMargin` of `pinned`'s and the count within its perimeter.
   func isWithinMargin(of pinned: ChainMismatchArea) -> Bool {
     let sides = [
       (left, pinned.left), (top, pinned.top), (right, pinned.right), (bottom, pinned.bottom),
     ]
-    let countMargin = max(pinned.right - pinned.left, pinned.bottom - pinned.top) + 1
     return sides.allSatisfy { abs($0 - $1) <= Self.boundsMargin }
-      && abs(count - pinned.count) <= countMargin
+      && abs(count - pinned.count) <= pinned.perimeter
   }
 
-  var description: String { "\(count) pixels in x \(left)...\(right), y \(top)...\(bottom)" }
+  var description: String {
+    "\(count) pixels (perimeter \(perimeter)) in x \(left)...\(right), y \(top)...\(bottom)"
+  }
 }
 
 extension ChainMismatchArea {
@@ -244,7 +247,14 @@ extension ChainMismatchArea {
       let bottom = rows.max()
     else { return nil }
 
-    self.init(count: mismatches.count, left: left, top: top, right: right, bottom: bottom)
+    let positions = Set(mismatches.map { SIMD2(x: $0.x, y: $0.y) })
+    let sideSteps = [SIMD2(x: 1, y: 0), SIMD2(x: -1, y: 0), SIMD2(x: 0, y: 1), SIMD2(x: 0, y: -1)]
+    let perimeter = positions.count(where: { position in
+      sideSteps.contains { !positions.contains(position &+ $0) }
+    })
+    self.init(
+      count: mismatches.count, perimeter: perimeter, left: left, top: top, right: right,
+      bottom: bottom)
   }
 }
 

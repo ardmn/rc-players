@@ -421,50 +421,78 @@ import UniformTypeIdentifiers
     #expect(Set(try ChainMeasuredAreas.onThisPlatform.get().cells.keys) == listed)
   }
 
-  /// A pinned area: a band of mismatched pixels away from the frame's edges.
-  private nonisolated static let pinnedBand: ChainMismatchArea = {
-    let (left, top, width, height) = (20, 30, 20, 5)  // lint-ok: R13 any band inside a frame
-    return ChainMismatchArea(
-      count: width * height, left: left, top: top, right: left + width - 1,
-      bottom: top + height - 1)
-  }()
+  /// The left column and top row of `pinnedBand`, any place inside a frame.
+  private nonisolated static let bandOrigin = (x: 20, y: 30)  // lint-ok: R13 any place in a frame
+  /// The size of `pinnedBand`: wider than tall, like a mismatch along an edge.
+  private nonisolated static let bandSize = (width: 20, height: 5)  // lint-ok: R13 any band
 
-  /// One more antialiased pixel past the band's right edge keeps the area.
-  @Test func anAreaOnePixelWiderWithThatPixelKeepsItsPin() {
-    let band = Self.pinnedBand
-    let onePixelWider = ChainMismatchArea(
-      count: band.count + 1, left: band.left, top: band.top, right: band.right + 1,
-      bottom: band.bottom)
-
-    #expect(onePixelWider.isWithinMargin(of: band))
+  /// A band of mismatched pixels at `bandOrigin`, `bandSize` big.
+  private nonisolated static func band(left: Int = bandOrigin.x, right: Int? = nil)
+    -> [ChainPixelComparison.Mismatch]
+  {
+    let right = right ?? bandOrigin.x + bandSize.width - 1
+    let rows = bandOrigin.y..<(bandOrigin.y + bandSize.height)
+    let (red, white) = (
+      ModifierChainDocument.Color.red.rgba, ModifierChainDocument.Color.white.rgba
+    )
+    return rows.flatMap { y in
+      (left...right).map {
+        ChainPixelComparison.Mismatch(x: $0, y: y, expected: red, actual: white)
+      }
+    }
   }
 
-  /// The same band moved two pixels right, one more than an antialiased edge pixel, no longer
-  /// matches its pin.
-  @Test func anAreaMovedTwoPixelsLosesItsPin() {
-    let moved = Self.pinnedBand.offset(columns: 2)
-
-    #expect(!moved.isWithinMargin(of: Self.pinnedBand))
+  /// The pinned area of `band()`.
+  private nonisolated static var pinnedBand: ChainMismatchArea {
+    get throws { try #require(ChainMismatchArea(band())) }
   }
 
-  /// The band grown two rows down, its count grown with it, no longer matches its pin.
-  @Test func anAreaGrownTwoRowsLosesItsPin() {
-    let band = Self.pinnedBand
+  /// The perimeter counts the pixels on the band's outline, once each.
+  @Test func anAreasPerimeterIsItsOutlinePixels() throws {
+    let outline = 2 * Self.bandSize.width + 2 * (Self.bandSize.height - 2)
+
+    #expect(try Self.pinnedBand.perimeter == outline)
+  }
+
+  /// The band one antialiased column wider keeps its pin.
+  @Test func anAreaOneColumnWiderKeepsItsPin() throws {
+    let wider = try #require(
+      ChainMismatchArea(Self.band(right: Self.bandOrigin.x + Self.bandSize.width)))
+
+    #expect(wider.isWithinMargin(of: try Self.pinnedBand))
+  }
+
+  /// The band moved two pixels right, one more than an antialiased pixel, loses its pin.
+  @Test func anAreaMovedTwoPixelsLosesItsPin() throws {
+    let moved = try Self.pinnedBand.offset(columns: 2)
+
+    #expect(!moved.isWithinMargin(of: try Self.pinnedBand))
+  }
+
+  /// The band with only its left edge two pixels further left loses its pin.
+  @Test func anAreaWhoseLeftEdgeMovedTwoPixelsLosesItsPin() throws {
+    let widenedLeft = try #require(ChainMismatchArea(Self.band(left: Self.bandOrigin.x - 2)))
+
+    #expect(!widenedLeft.isWithinMargin(of: try Self.pinnedBand))
+  }
+
+  /// The band grown two rows down, its count grown with it, loses its pin.
+  @Test func anAreaGrownTwoRowsLosesItsPin() throws {
+    let band = try Self.pinnedBand
     let extraRows = 2
-    let bandWidth = band.right - band.left + 1
     let grown = ChainMismatchArea(
-      count: band.count + extraRows * bandWidth, left: band.left, top: band.top,
-      right: band.right, bottom: band.bottom + extraRows)
+      count: band.count + extraRows * Self.bandSize.width, perimeter: band.perimeter,
+      left: band.left, top: band.top, right: band.right, bottom: band.bottom + extraRows)
 
     #expect(!grown.isWithinMargin(of: band))
   }
 
-  /// Half the pixels inside the same bounds no longer match the pin.
-  @Test func anAreaWithHalfThePixelsLosesItsPin() {
-    let band = Self.pinnedBand
+  /// Half the pixels inside the same bounds, more than the band's outline, lose the pin.
+  @Test func anAreaWithHalfThePixelsLosesItsPin() throws {
+    let band = try Self.pinnedBand
     let sparser = ChainMismatchArea(
-      count: band.count / 2, left: band.left, top: band.top, right: band.right,
-      bottom: band.bottom)
+      count: band.count / 2, perimeter: band.perimeter, left: band.left, top: band.top,
+      right: band.right, bottom: band.bottom)
 
     #expect(!sparser.isWithinMargin(of: band))
   }
@@ -535,6 +563,7 @@ extension ChainMismatchArea {
   /// The same area `columns` pixels to the right.
   fileprivate func offset(columns: Int) -> ChainMismatchArea {
     ChainMismatchArea(
-      count: count, left: left + columns, top: top, right: right + columns, bottom: bottom)
+      count: count, perimeter: perimeter, left: left + columns, top: top, right: right + columns,
+      bottom: bottom)
   }
 }
