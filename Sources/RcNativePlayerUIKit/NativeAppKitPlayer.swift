@@ -1682,6 +1682,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   private var stateTransition: NativeMacStateTransition?
   private var refinement = NativeSwiftGeometryRefinement()
   private var isRefiningBoundGeometry = false
+  /// Whether the host heard of a refused pass: a document reports only its first, as every step
+  /// of a live resize may refuse again.
+  private var refusedPassWasReported = false
   /// The instant and wall clock the installed snapshot was resolved at. A refinement re-resolves
   /// the session against real geometry at this same instant, as the UIKit host does: resolving at
   /// the live clock instead would replace a conformance capture's frame, and a `.capture` wall
@@ -2217,7 +2220,10 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
       return true
     } catch {
       refinement.passRefused(measured: measured, at: size)
-      onError("Native geometry refinement failed: \(error.localizedDescription)")
+      if !refusedPassWasReported {
+        refusedPassWasReported = true
+        onError("Native geometry refinement failed: \(error.localizedDescription)")
+      }
       return false
     }
   }
