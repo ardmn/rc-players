@@ -431,6 +431,32 @@
       #expect(!Self.accessibilityLabels(of: view).contains(Self.boxLabel))
     }
 
+    /// A root holding the 50×50 box ``tappableBoxID``, with a tap action when `isTappable`.
+    static func boxOnly(isTappable: Bool) -> Data {
+      let wire = NativeTestWire()
+      wire.header(width: documentSide, height: documentSide)
+      wire.u8(NativeSwiftWireOpcode.dataFloat).int(tappedFloatID).float(0)
+      wire.beginRoot()
+      if isTappable {
+        tappableBox(into: wire)
+      } else {
+        wire.box(id: tappableBoxID, size: 50, content: tappableBoxID + 100)
+      }
+      wire.end()
+      return wire.data
+    }
+
+    @Test func anUpdateToTheSameTreeWithOtherGesturesIsRefused() async throws {
+      let registry = RemoteComposeNativeCustomComponentRegistry()
+      let view = try await Self.documentView(
+        showing: Self.boxOnly(isTappable: false), customComponents: registry)
+
+      let accepted = try await Self.update(
+        view, toBytes: Self.boxOnly(isTappable: true), customComponents: registry)
+
+      #expect(!accepted, "a component whose gestures changed kept its recognizers")
+    }
+
     @Test func aCustomComponentNamingAnotherConfigIsRebuiltInsideTheSameView() async throws {
       var dismantledConfigs: [String] = []
       let registry = RemoteComposeNativeCustomComponentRegistry()
