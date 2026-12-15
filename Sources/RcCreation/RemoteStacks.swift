@@ -131,14 +131,15 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     // the writer's `takeModifiers`): the reference players measure weighted children without a
     // row's `spacedBy`, so the gaps would push the last child out. Any other row uses
     // `spacedBy`, which leaves no gap beside a gone child.
-    let weighted = containsFlexWeight(content)
+    let members = flexibleMembers(content, alongWidth: true)
+    let weighted = members.weighted > 0
     let layout = RowLayout(
       componentId: componentID, animationId: IdEncoding.noId,
       horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
       spacedBy: weighted ? 0 : try writer.pixels(spacing))
     try writer.writeLayout(
       .rowLayout(layout), kind: .horizontalStack, content: content,
-      rowGap: weighted ? spacing : 0)
+      rowGap: weighted ? spacing : 0, flexibleMembers: members)
   }
 }
 
@@ -191,12 +192,7 @@ public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive {
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    let componentID = writer.newComponentID()
-    let layout = BoxLayout(
-      componentId: componentID, animationId: IdEncoding.noId,
-      horizontalPositioning: alignment.horizontal.wire,
-      verticalPositioning: alignment.vertical.wire)
-    try writer.writeLayout(.boxLayout(layout), kind: .zStack, content: content)
+    try writer.writeAlignedBox(alignment: alignment, kind: .zStack, content: content)
   }
 }
 
@@ -206,17 +202,35 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   public typealias Body = Never
 
   /// A flexible spacer shares a stack's leftover space, as a flex-weighted child does.
-  package var containsFlexWeight: Bool { length == nil }
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers { length == nil ? .one : .zero }
 
   let length: RemoteFloat?
+  /// The least length a flexible spacer takes along its stack, in points.
+  let minLength: Double
+  /// A `Spacer()`'s minimum length along its stack when `minLength` is `nil`: the system's default
+  /// spacing (Apple, `Spacer.init(minLength:)`), 8 points in a rendered SwiftUI `HStack` on iOS and
+  /// macOS.
+  static let defaultMinLength = 8.0
 
-  /// Flexible space.
-  public init() { length = nil }
+  /// Flexible space, at least SwiftUI's default minimum (8 points) along its stack (on both axes
+  /// outside a row or column).
+  public init() { self.init(minLength: nil) }
+
+  /// Flexible space, at least `minLength` points (SwiftUI's 8 when `nil`) along its stack (both
+  /// axes outside one) unless an exact `frame` fixes the axis or the stack has another flexible
+  /// child. A negative or non-finite `minLength` makes `encode()` throw.
+  public init(minLength: Double?) {
+    length = nil
+    self.minLength = minLength ?? Self.defaultMinLength
+  }
 
   /// A gap of `length` points along the enclosing stack.
-  public init(length: RemoteFloat) { self.length = length }
+  public init(length: RemoteFloat) {
+    self.length = length
+    minLength = 0
+  }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    try writer.writeSpacer(length: length)
+    try writer.writeSpacer(length: length, minLength: minLength)
   }
 }
