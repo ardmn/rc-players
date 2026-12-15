@@ -30,10 +30,14 @@ expectations.
 `path_tween_morph_interpolation`, `text_style_and_layout_text`,
 `wire_component_value_and_custom_layout`, `wire_id_lookup_table`.
 
-The rest of the corpus bears the difference out. The TypeScript run passes all twenty. The CMP player
-refuses every document. AndroidX's own JVM player refuses 13 and fails the other 7. The native Swift
-player loads all twenty and still fails 19 of them on the value check. Several documents are not
-valid by AndroidX's wire format:
+The rest of the corpus bears the difference out. The TypeScript run passes all twenty. The CMP
+player refused every document. It now plays `path_draw_tween_path_render`,
+`path_tween_morph_interpolation`, `canvas_clip_path_and_skew` and `matrix_from_path_tangent_frame`
+the way AndroidPaintContext would: their paths are not valid AndroidX path data, and AndroidX tweens
+them word by word, never gets past the first path command it does not know, and draws an undefined
+path id as an empty path. AndroidX's own JVM player refuses 13 and fails the other 7. The native
+Swift player loads all twenty and still fails 19 of them on the value check. Several documents are
+not valid by AndroidX's wire format:
 
 | gold | defect | evidence |
 | --- | --- | --- |

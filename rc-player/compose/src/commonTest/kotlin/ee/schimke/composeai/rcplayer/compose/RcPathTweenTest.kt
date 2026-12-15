@@ -31,6 +31,34 @@ class RcPathTweenTest {
     assertEquals(done.bits, result.words[3].bits)
   }
 
+  /**
+   * AndroidPaintContext.getPathArray tweens word by word and never parses the commands, so paths of
+   * plain numbers tween rather than failing the document.
+   */
+  @Test
+  fun tweensPathsWhoseWordsAreNotCommandsWordByWord() {
+    val first = RcPathData(1, List(3) { RcFloatWord.literal(0f) })
+    val second = RcPathData(2, listOf(0f, 20f, 20f).map(RcFloatWord::literal))
+    val state = RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), listOf(first, second)))
+
+    val result = requireNotNull(tweenPathData(3, 1, 2, 0.5f, state))
+
+    assertEquals(listOf(0f, 10f, 10f), result.words.map { it.value })
+  }
+
+  /** A NaN marker on either side keeps the first path's word, as `getPathArray` does. */
+  @Test
+  fun aCommandWordInTheSecondPathKeepsTheFirstPathsWord() {
+    val move = RcFloatWord(0x7fc00000 or RcPathCommands.MOVE)
+    val first = RcPathData(1, listOf(RcFloatWord.literal(4f), RcFloatWord.literal(8f)))
+    val second = RcPathData(2, listOf(move, RcFloatWord.literal(16f)))
+    val state = RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), listOf(first, second)))
+
+    val result = requireNotNull(tweenPathData(3, 1, 2, 0.5f, state))
+
+    assertEquals(listOf(4f, 12f), result.words.map { it.value })
+  }
+
   @Test
   fun aTweenWithMissingSourcesResolvesToNothingRatherThanThrowing() {
     val state = RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), emptyList()))
