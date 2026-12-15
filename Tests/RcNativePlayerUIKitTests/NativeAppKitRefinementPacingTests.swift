@@ -465,6 +465,28 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// Under Reduce Motion each new frame takes one settle: the refresh after Reduce Motion turns
+    /// on and the refresh that installs the wake's frame take a captured frame's passes, every
+    /// other refresh a paint's.
+    @Test func eachNewFrameTakesOneSettleUnderReduceMotion() throws {
+      let host = try RefinementHost(.growthWithoutLimit, wake: .after(seconds: Self.wakeSeconds))
+      let dueRefresh = Int(Self.wakeSeconds * Float(ManualDisplayFrames.refreshesPerSecond))
+      let widthBeforeReduceMotion = try host.boxWidth()
+      host.turnOnReduceMotion()
+
+      let widths = try [widthBeforeReduceMotion] + host.displayCycles(dueRefresh)
+
+      let growthByRefresh = zip(widths, widths.dropFirst()).map { $1 - $0 }
+      let refreshesBetweenTheSettles = dueRefresh - 2
+      #expect(
+        growthByRefresh
+          == [Self.stepPerCapturedFrame]
+          + Array(repeating: Self.stepPerPaint, count: refreshesBetweenTheSettles)
+          + [Self.stepPerCapturedFrame])
+      #expect(host.frames.firedWakes == 1)
+      #expect(host.errors.isEmpty)
+    }
+
     /// Where a player sits when no display refresh can reach it.
     enum PlayerWithoutRefreshes: CaseIterable {
       case outsideAnyWindow, inAWindowNeverShown
