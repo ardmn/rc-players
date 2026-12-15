@@ -118,7 +118,7 @@ import Testing
   /// A Swift value in an interpolation is the text Swift prints for the same interpolation,
   /// whether it is an untyped literal, a typed value or a generic one.
   @Test(arguments: [
-    // 16_777_217 is 2^24 + 1, the first integer a Float cannot hold.
+    // Untyped on purpose: 16_777_217 is `SwiftValues.firstIntegerAFloatRounds`.
     SwiftValueCase(
       "untyped literals", text: "Value \(1.5) \(16_777_217)",
       swiftText: "Value \(1.5) \(16_777_217)"),
@@ -231,9 +231,11 @@ import Testing
 
   /// Swift values of each kind, with digits a Float would round.
   private enum SwiftValues {
+    /// 2^24 + 1, the first integer a Float cannot hold.
+    static let firstIntegerAFloatRounds = 16_777_217
     static let double = 0.1
-    static let float: Float = 16_777_217
-    static let int = 16_777_217
+    static let float = Float(firstIntegerAFloatRounds)
+    static let int = firstIntegerAFloatRounds
     static let bool = true
     static let string = "text"
     static let largeInt64 = Int64.max
