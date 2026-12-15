@@ -105,7 +105,7 @@
   /// Chooses when the AppKit player draws: on display refreshes while the document animates or a
   /// refinement pass is owed, else at its wake. Animation and the wake pause with the document's
   /// clock (app inactive, no window); an owed refinement pass runs while the player is shown in an
-  /// active app with Reduce Motion off. Under Reduce Motion a zero wake draws once, then holds.
+  /// active app with Reduce Motion off. Under Reduce Motion the zero wake its frames ask for draws once.
   @MainActor final class NativeMacFrameDriver {
     /// The display whose refreshes pace animation frames and owed refinement passes.
     private let displayFrames: any NativeMacDisplayFrames
@@ -184,10 +184,12 @@
     func update() {
       guard !isStopped else { return }
 
+      // A wake the clock was counting down that is due now stays a timed wake, not a zero one.
+      let wakeWasCounting = wakeStartedAt != nil
       pauseWakeCountdown()
       guard let owner else { return stop() }
 
-      source = nextSource(of: owner)
+      source = nextSource(of: owner, wakeWasCounting: wakeWasCounting)
       settleForPause(owner)
       applySource(to: owner)
     }
@@ -200,10 +202,12 @@
     }
 
     /// The source for the owner's current state: the document's clock while refinement runs;
-    /// while it is paused, a timed wake, and a zero wake only when a pass asked for it after the
-    /// pause painted (`passAskedForAZeroWake`), so a document asking one per frame draws once.
+    /// while it is paused, a timed wake (one the clock was counting down even once due), and a
+    /// zero wake only when a pass asked for it after the pause painted, so a document whose frames
+    /// ask for one each draws once.
     private func nextSource(
-      of owner: any NativeMacFrameDriverOwner, passAskedForAZeroWake: Bool = false
+      of owner: any NativeMacFrameDriverOwner, passAskedForAZeroWake: Bool = false,
+      wakeWasCounting: Bool = false
     ) -> NativeMacFrameSource {
       let clockRuns = applicationIsActive() && owner.window != nil
       guard refinementIsPaused else {
@@ -217,7 +221,8 @@
             reduceMotion: reduceMotionIsOn()))
       }
 
-      let timedWake = clockRuns ? remainingWake.flatMap { $0 > 0 ? $0 : nil } : nil
+      let timedWake =
+        clockRuns ? remainingWake.flatMap { $0 > 0 || wakeWasCounting ? $0 : nil } : nil
       guard source.pauseHasPainted else { return .pauseSettling(wakeAfter: timedWake) }
 
       let deliversZeroWake = source == .pauseDeliveringZeroWake || passAskedForAZeroWake

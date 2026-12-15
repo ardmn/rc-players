@@ -349,6 +349,26 @@
       #expect(host.drawnFrames == [.wake])
     }
 
+    /// A timed wake that came due but whose posted callback has not run when an update comes still
+    /// draws one frame, paused or not.
+    @Test(arguments: [false, true])
+    func aDueTimedWakeAnUpdateOvertakesStillDraws(reduceMotionIsOn: Bool) {
+      let host = FrameDriverHost(animates: false, reduceMotionIsOn: reduceMotionIsOn)
+      host.showWindow()
+      host.driver.update()
+      host.driver.frameInstalled(
+        wakeAfter: Self.wakeAfter(refreshes: Self.refreshesBeforeThePass), isRefinementPass: false)
+      host.driver.update()
+      host.postDueWakes()
+      host.refresh(times: Self.refreshesBeforeThePass)
+
+      host.driver.update()
+      host.runPostedWakes()
+      host.refresh(times: Self.refreshesPerSecond)
+
+      #expect(host.drawnFrames.count == 1)
+    }
+
     /// A zero wake pending while an inactive app pauses a shown player draws nothing until the
     /// app is active again, then draws on the next refresh.
     @Test func aZeroWakeWaitsForAnInactiveAppToBecomeActive() {
@@ -431,8 +451,8 @@
     }
   }
 
-  /// A frame driver pacing a stand-in player in a window that is never shown, on a display and
-  /// wake clock the test refreshes by hand, in an app whose activity and Reduce Motion setting the
+  /// A frame driver pacing a stand-in player in a window shown only when a test asks, on a display
+  /// and wake clock the test refreshes by hand, in an app whose activity and Reduce Motion setting the
   /// test sets.
   @MainActor final class FrameDriverHost {
     enum DrawnFrame: Equatable { case animation, wake, refinementPasses }
@@ -572,6 +592,11 @@
       window.setFrameOrigin(Self.offscreenOrigin)
       window.orderFrontRegardless()
     }
+
+    /// Holds each wake that comes due until `runPostedWakes()`, as the main queue holds a post.
+    func postDueWakes() { frames.postsDueWakes = true }
+
+    func runPostedWakes() { frames.runPostedWakes() }
 
     /// The player fails every frame it is asked to draw from now on.
     func failEveryFrame() { player?.failsFrames = true }

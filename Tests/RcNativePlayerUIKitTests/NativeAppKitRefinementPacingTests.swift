@@ -766,6 +766,19 @@
     /// already posted to the main queue does.
     private(set) var scheduledWakeCallbacks: [@MainActor () -> Void] = []
 
+    /// Whether a wake that comes due waits in `postedWakes`, as the real clock's posts to the main
+    /// queue wait for the run loop.
+    var postsDueWakes = false
+    private var postedWakes: [@MainActor () -> Void] = []
+
+    /// Runs the wakes that came due while `postsDueWakes`, then fires due wakes at once again.
+    func runPostedWakes() {
+      postsDueWakes = false
+      let posted = postedWakes
+      postedWakes = []
+      for fire in posted { fire() }
+    }
+
     /// Fires the wake if it is due, then delivers one display refresh if the player is running its
     /// frames.
     func refresh() {
@@ -773,7 +786,7 @@
       if let wake, wake.dueTime <= refreshTime {
         self.wake = nil
         firedWakes += 1
-        wake.fire()
+        if postsDueWakes { postedWakes.append(wake.fire) } else { wake.fire() }
       }
       onRefresh?(refreshTime + Self.refreshInterval)
     }
