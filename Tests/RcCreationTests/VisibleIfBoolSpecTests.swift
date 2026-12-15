@@ -53,6 +53,38 @@ import Testing
     }
   }
 
+  /// A condition derived from the host-written `flag` with `!`, `&&` or `||`.
+  enum ConditionsOverFlag: CaseIterable, Sendable, CustomTestStringConvertible {
+    case not
+    case andTrue
+    case orFalse
+
+    var testDescription: String {
+      switch self {
+      case .not: "!flag"
+      case .andTrue: "flag && true"
+      case .orFalse: "flag || false"
+      }
+    }
+
+    func condition(flag: RemoteBool) -> RemoteBool {
+      switch self {
+      case .not: !flag
+      case .andTrue: flag && true
+      case .orFalse: flag || false
+      }
+    }
+
+    /// The condition as Swift evaluates it over `flag`.
+    func holds(flagIsTrue: Bool) -> Bool {
+      switch self {
+      case .not: !flagIsTrue
+      case .andTrue: flagIsTrue && true
+      case .orFalse: flagIsTrue || false
+      }
+    }
+  }
+
   /// SwiftUI's `if flag { view }` with `flag` true when the written integer is positive:
   /// removed (gone) when false, else visible, or invisible when `.hidden()` is also applied.
   private func expectedVisibility(written: Int, modifiers: VisibilityModifiers) -> Int {
@@ -83,5 +115,31 @@ import Testing
     #expect(
       try visibilityOfTheOnlyView(in: session)
         == expectedVisibility(written: written, modifiers: modifiers))
+  }
+
+  @Test(arguments: hostWrittenIntegers, ConditionsOverFlag.allCases)
+  func conditionOverBoolWrittenAsIntegerReadsTheFlagAsPositive(
+    written: Int, conditionOverFlag: ConditionsOverFlag
+  ) throws {
+    let flag = RemoteVariable("flag", default: false)
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteVStack {
+        RemoteColor.red.frame(width: 10, height: 10)
+          .visible(if: conditionOverFlag.condition(flag: RemoteBool(flag)))
+      }
+    }
+    let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
+    let expected =
+      conditionOverFlag.holds(flagIsTrue: written > 0)
+      ? NativeSwiftVisibility.visible : NativeSwiftVisibility.gone
+
+    #expect(session.setInteger(written, for: flag.name))
+    let visibility = try visibilityOfTheOnlyView(in: session)
+
+    withKnownIssue("`!` writes 1 - x, which wraps at Int32.min; tracked separately") {
+      #expect(visibility == expected)
+    } when: {
+      conditionOverFlag == .not && written == Int(Int32.min)
+    }
   }
 }
