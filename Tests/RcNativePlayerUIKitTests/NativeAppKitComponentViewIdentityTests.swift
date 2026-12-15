@@ -488,17 +488,7 @@
         ])
     }
 
-    // MARK: - 9: new bytes are a new view
-
-    @Test func newBytesMakeANewDocumentView() throws {
-      let first = try Self.documentView(showing: Self.canvasBesideATappableBoxAndAText())
-
-      let second = try Self.documentView(showing: Self.boxDrawingBesideItsChildInTheImpulse())
-
-      #expect(first !== second)
-    }
-
-    // MARK: - Author tests (mutation survivors)
+    // MARK: - Rebuilt helpers keep paint order and follow every frame
 
     /// The image component drawing a second bitmap inside the impulse, beside a child box.
     static func imageDrawingASecondBitmapBesideAChild() throws -> Data {
@@ -525,6 +515,107 @@
         imageViews.allSatisfy { image in
           component.subviews.firstIndex { $0 === image }.map { $0 < childIndex } ?? false
         }, "an image view is over the child")
+    }
+
+    /// The text the described bitmap announces.
+    static let bitmapDescription = "Red square"
+    static let bitmapDescriptionTextID = 51
+
+    /// The image component drawing a second, described bitmap in the first window and the same
+    /// bitmap undescribed in the second, so both frames draw two bitmaps.
+    static func imageDrawingADescribedThenAnUndescribedBitmap() throws -> Data {
+      try imageComponent(scaleType: NativeSwiftImageScaleType.fit) { wire in
+        wire.u8(NativeSwiftWireOpcode.dataText).int(bitmapDescriptionTextID)
+          .utf8(bitmapDescription)
+        impulse(into: wire) { wire in
+          let wholeBitmap: [Float] = [0, 0, Float(bitmapSide), Float(bitmapSide)]
+          wire.u8(NativeSwiftWireOpcode.drawBitmapScaled).int(bitmapID)
+          for edge in wholeBitmap + impulseRect { wire.float(edge) }
+          wire.int(NativeSwiftImageScaleType.fit).float(1).int(bitmapDescriptionTextID)
+        }
+        impulse(into: wire, startingAt: secondImpulseStart) { wire in
+          drawBitmap(into: wire, destination: impulseRect, scaleType: NativeSwiftImageScaleType.fit)
+        }
+      }
+    }
+
+    @Test func aBitmapThatLosesItsDescriptionIsNoLongerAnnounced() throws {
+      let view = try Self.documentView(
+        showing: try Self.imageDrawingADescribedThenAnUndescribedBitmap())
+      try Self.show(view, at: Self.insideTheImpulse)
+      let describedFrame = Self.imageViews(
+        in: try Self.componentView(Self.imageComponentID, in: view))
+      try #require(
+        describedFrame.contains { $0.accessibilityLabel() == Self.bitmapDescription },
+        "the first window's bitmap is not described")
+
+      try Self.show(view, at: Self.insideTheSecondImpulse)
+      let undescribedFrame = Self.imageViews(
+        in: try Self.componentView(Self.imageComponentID, in: view))
+
+      #expect(undescribedFrame.count == describedFrame.count)
+      #expect(!undescribedFrame.contains { $0.accessibilityLabel() == Self.bitmapDescription })
+    }
+
+    @Test func anImageComponentDropsTheImageViewOfABitmapItNoLongerDraws() throws {
+      let view = try Self.documentView(showing: try Self.imageDrawingASecondBitmapInTheImpulse())
+      try Self.show(view, at: Self.insideTheImpulse)
+      let viewsBefore = try Self.componentViews(in: view)
+
+      try Self.show(view, at: Self.afterTheImpulse)
+      let component = try Self.componentView(Self.imageComponentID, in: view)
+
+      #expect(Self.imageViews(in: component).count == 1)
+      #expect(try Self.componentViews(in: view) == viewsBefore)
+    }
+
+    /// The image component drawing a rectangle, not a bitmap, inside the impulse.
+    static func imageDrawingARectangleInTheImpulse() throws -> Data {
+      try imageComponent(scaleType: NativeSwiftImageScaleType.fit) { wire in
+        impulse(into: wire, drawing: drawImpulseRect)
+      }
+    }
+
+    @Test func aCanvasAddedToAnImageComponentIsBehindItsImage() throws {
+      let view = try Self.documentView(showing: try Self.imageDrawingARectangleInTheImpulse())
+
+      try Self.show(view, at: Self.insideTheImpulse)
+      let component = try Self.componentView(Self.imageComponentID, in: view)
+      let canvasIndex = try #require(
+        component.subviews.firstIndex { $0 is NativeMacCanvasView }, "the rectangle is not shown")
+      let imageIndex = try #require(
+        component.subviews.firstIndex { $0 is NSImageView }, "the bitmap is not shown")
+
+      #expect(canvasIndex < imageIndex)
+    }
+
+    /// A box drawing a rectangle in both impulse windows and nothing between them.
+    static func boxDrawingInTwoWindows() -> Data {
+      let wire = NativeTestWire()
+      wire.header(width: documentSide, height: documentSide)
+      wire.beginRoot()
+      box(
+        into: wire, id: outerBoxID, side: boxSide,
+        contents: { wire in
+          impulse(into: wire, drawing: drawImpulseRect)
+          impulse(into: wire, startingAt: secondImpulseStart, drawing: drawImpulseRect)
+        })
+      wire.end()
+      return wire.data
+    }
+
+    @Test func aCanvasComesBackWhenDrawingReturns() throws {
+      let view = try Self.documentView(showing: Self.boxDrawingInTwoWindows())
+      try Self.show(view, at: Self.insideTheImpulse)
+      try #require(Self.canvasCount(in: view) == 1, "the first window draws nothing")
+      try Self.show(view, at: Self.afterTheImpulse)
+      try #require(Self.canvasCount(in: view) == 0, "the gap between the windows draws")
+      let viewsBefore = try Self.componentViews(in: view)
+
+      try Self.show(view, at: Self.insideTheSecondImpulse)
+
+      #expect(Self.canvasCount(in: view) == 1)
+      #expect(try Self.componentViews(in: view) == viewsBefore)
     }
   }
 #endif

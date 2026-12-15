@@ -2593,10 +2593,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var marqueeMoves = false
   private(set) var componentChildren: [NativeMacComponentView]
   private var inputView: NativeMacInputView?
-  // The helpers: what the component shows this frame. Rebuilt inside this view when a frame
-  // changes their shape; the view itself lives as long as its component (AndroidX `Component`).
-  private var canvas: NativeMacCanvasView?
   private let labels: [NSTextField]
+  // What the component draws this frame. Rebuilt inside this view when a frame changes their
+  // shape; the view itself lives as long as its component (AndroidX `Component`).
+  private var canvas: NativeMacCanvasView?
   private var imageViews: [NSImageView]
   /// This component's VoiceOver identity, when the node has semantics of its own. It is not a
   /// view: the document view publishes it, and this view only supplies its frame and activation.
