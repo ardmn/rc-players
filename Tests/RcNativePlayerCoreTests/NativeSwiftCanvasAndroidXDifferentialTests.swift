@@ -43,6 +43,12 @@ import Testing
   /// The environment variable naming a directory to write every cell's document and events into,
   /// for the golden generator.
   static let documentsDirectoryVariable = "RC_CANVAS_ANDROIDX_DOCUMENTS"
+  /// The environment variable naming the file to write the pins into (`pinsFixture`):
+  /// `RC_CANVAS_SWIFT_PINS=<repo>/Tests/RcNativePlayerCoreTests/Fixtures/<pinsFixture> swift test
+  /// --filter writePinsOfTheKnownIssues`.
+  static let pinsFileVariable = "RC_CANVAS_SWIFT_PINS"
+  /// What Swift paints today in each listed phase, by cell name and phase.
+  static let pinsFixture = "canvas-androidx-swift-pins.json"
   private static let millisecondsPerSecond: Double = 1_000
   private static let probePath = "scripts/canvas-androidx-goldens/CanvasGoldenProbe.java"
   private static let strokeWidthIndex = 4
@@ -74,18 +80,41 @@ import Testing
       }
   }
 
-  /// The first frame at rest and the first frame mid-motion where Swift draws other rects than
-  /// AndroidX, each nil when every such frame matches.
-  struct Differences {
-    var atRest: String?
-    var midMotion: String?
+  /// One phase of a cell as Swift plays it: what each frame draws, and the first frame that
+  /// differs from AndroidX (nil when every frame matches).
+  struct Phase {
+    var frames: [String] = []
+    var firstDifference: String?
+
+    /// The phase's output as its pin records it.
+    var pinned: String { frames.joined(separator: "; ") }
   }
 
+  /// The pins of the listed phases, by cell name; a phase that is not listed has none.
+  typealias Pins = [String: [String: String]]
+  static let atRestKey = "atRest"
+  static let midMotionKey = "midMotion"
+
   /// Replays `cell` as the golden's frames: the host events, then a frame laid out at the golden's
-  /// laid-out width, compared with the rects AndroidX painted.
-  static func differences(_ cell: Matrix.Cell, _ golden: GoldenDocument) throws -> Differences {
+  /// laid-out width, compared with the rects AndroidX painted. A function body the decoder refuses
+  /// is one refused frame in each phase.
+  static func phases(_ cell: Matrix.Cell, _ golden: GoldenDocument) throws -> (
+    atRest: Phase, midMotion: Phase
+  ) {
+    do {
+      return try play(cell, golden)
+    } catch let refusal where cell.shape == .functionBody {
+      let refused = Phase(frames: ["refused: \(refusal)"], firstDifference: "refused: \(refusal)")
+      return (refused, refused)
+    }
+  }
+
+  private static func play(_ cell: Matrix.Cell, _ golden: GoldenDocument) throws -> (
+    atRest: Phase, midMotion: Phase
+  ) {
     let session = try NativeSwiftDocumentSession.open(data: Matrix.document(cell))
-    var differences = Differences()
+    var atRest = Phase()
+    var midMotion = Phase()
     for paint in golden.paints {
       let timeSeconds = Double(paint.timeMs) / millisecondsPerSecond
       for event in Matrix.events(of: cell, beforeFrame: paint.frame) {
@@ -97,19 +126,16 @@ import Testing
         }
       }
       let drawn = try rects(frameCommands(session, paint, timeSeconds: timeSeconds))
-      guard drawn.count != paint.rects.count || !zip(drawn, paint.rects).allSatisfy(matches) else {
-        continue
-      }
+      let isMatch = drawn.count == paint.rects.count && zip(drawn, paint.rects).allSatisfy(matches)
       let difference =
         "frame \(paint.frame) (layout \(paint.layoutWidth.map { "\($0)" } ?? "-"), shown "
         + "\(paint.shownWidth.map { "\($0)" } ?? "-")): AndroidX \(paint.rects), Swift \(drawn)"
-      if paint.isAtRest {
-        differences.atRest = differences.atRest ?? difference
-      } else {
-        differences.midMotion = differences.midMotion ?? difference
-      }
+      var phase = paint.isAtRest ? atRest : midMotion
+      phase.frames.append("\(paint.frame) \(drawn)")
+      if !isMatch { phase.firstDifference = phase.firstDifference ?? difference }
+      if paint.isAtRest { atRest = phase } else { midMotion = phase }
     }
-    return differences
+    return (atRest, midMotion)
   }
 
   /// What the frame of `paint` draws in the canvas: a snapshot laid out at its laid-out width, or
@@ -127,17 +153,26 @@ import Testing
     return try #require(laidOut.root.node(withComponentID: Matrix.canvasID)).subtreeCommands
   }
 
-  /// Expects `difference` to be nil, as a known issue of `group` when the cell has one there.
-  static func expectNoDifference(
-    _ difference: String?, knownIssue group: CanvasAndroidXKnownIssues.Group?
+  /// Expects `phase` to match AndroidX, or, when the cell lists `group` there, to differ and draw
+  /// exactly `pin`: a listed phase that changes in either direction fails.
+  static func expectPhase(
+    _ phase: Phase, of cell: Matrix.Cell, _ phaseKey: String,
+    knownIssue group: CanvasAndroidXKnownIssues.Group?, pin: String?
   ) {
     guard let group else {
-      #expect(difference == nil, "\(difference ?? "")")
+      #expect(phase.firstDifference == nil, "\(phase.firstDifference ?? "")")
       return
     }
-    withKnownIssue(group.reason) {
-      #expect(difference == nil, "\(difference ?? "")")
-    }
+    #expect(
+      phase.firstDifference != nil,
+      "\(cell.name) \(phaseKey) is listed (\(group.reason)) but matches AndroidX: update outcomes")
+    #expect(
+      phase.pinned == pin,
+      "\(cell.name) \(phaseKey) (\(group.reason)) changed; if intended, regenerate the pins")
+  }
+
+  static let pins: Result<Pins, any Error> = Result {
+    try JSONDecoder().decode(Pins.self, from: NativeTestFixtures.data(pinsFixture))
   }
 
   @Test(arguments: Matrix.cells)
@@ -147,18 +182,55 @@ import Testing
       golden.document == Matrix.document(cell).base64EncodedString(),
       "the document changed since the goldens were recorded: regenerate")
     try #require(golden.error == nil, "AndroidX refused the document: \(golden.error ?? "")")
+    let pins = try Self.pins.get()[cell.name] ?? [:]
 
-    let differences: Differences
-    do {
-      differences = try Self.differences(cell, golden)
-    } catch let refusal where cell.shape == .functionBody {
-      differences = Differences(atRest: "refused: \(refusal)", midMotion: "refused: \(refusal)")
+    let phases = try Self.phases(cell, golden)
+
+    Self.expectPhase(
+      phases.atRest, of: cell, Self.atRestKey, knownIssue: CanvasAndroidXKnownIssues.atRest(cell),
+      pin: pins[Self.atRestKey])
+    Self.expectPhase(
+      phases.midMotion, of: cell, Self.midMotionKey,
+      knownIssue: CanvasAndroidXKnownIssues.midMotion(cell), pin: pins[Self.midMotionKey])
+  }
+
+  /// A listed cell whose output changes to another wrong value.
+  static let listedCell = Matrix.Cell(
+    writer: .cycle, other: .none, reader: .drawBefore, shape: .canvasInLayout)
+
+  @Test func aListedPhaseThatDrawsAnotherWrongValueFails() throws {
+    let golden = try #require(try Self.goldens.get()[Self.listedCell.name])
+    let group = try #require(CanvasAndroidXKnownIssues.atRest(Self.listedCell))
+    var phase = try Self.phases(Self.listedCell, golden).atRest
+    let pin = phase.pinned
+    phase.frames[0] += " changed"
+
+    withKnownIssue("the phase no longer draws its pin") {
+      Self.expectPhase(phase, of: Self.listedCell, Self.atRestKey, knownIssue: group, pin: pin)
     }
+  }
 
-    Self.expectNoDifference(
-      differences.atRest, knownIssue: CanvasAndroidXKnownIssues.atRest(cell))
-    Self.expectNoDifference(
-      differences.midMotion, knownIssue: CanvasAndroidXKnownIssues.midMotion(cell))
+  @Test func aListedPhaseThatMatchesAndroidXFails() throws {
+    let golden = try #require(try Self.goldens.get()[Self.listedCell.name])
+    let group = try #require(CanvasAndroidXKnownIssues.atRest(Self.listedCell))
+    var phase = try Self.phases(Self.listedCell, golden).atRest
+    let pin = phase.pinned
+    phase.firstDifference = nil
+
+    withKnownIssue("the phase is listed but matches") {
+      Self.expectPhase(phase, of: Self.listedCell, Self.atRestKey, knownIssue: group, pin: pin)
+    }
+  }
+
+  /// Every pin belongs to a listed phase, so a pin left after its issue is fixed is dead.
+  @Test func everyPinIsOfAListedPhase() throws {
+    let cells = Dictionary(uniqueKeysWithValues: Matrix.cells.map { ($0.name, $0) })
+
+    for (name, phases) in try Self.pins.get() {
+      let cell = try #require(cells[name], "\(name)")
+      #expect(phases[Self.atRestKey] == nil || CanvasAndroidXKnownIssues.atRest(cell) != nil)
+      #expect(phases[Self.midMotionKey] == nil || CanvasAndroidXKnownIssues.midMotion(cell) != nil)
+    }
   }
 
   @Test func everyKnownIssueRowCodesEachReaderOfAMatrixRow() {
@@ -206,6 +278,29 @@ import Testing
     }
 
     #expect(Set(revisions) == [CanvasAndroidXKnownIssues.androidxRevision])
+  }
+
+  /// Not a check: writes what Swift paints today in each listed phase to the file
+  /// `pinsFileVariable` names.
+  @Test(.enabled(if: ProcessInfo.processInfo.environment[pinsFileVariable] != nil))
+  func writePinsOfTheKnownIssues() throws {
+    let file = try #require(ProcessInfo.processInfo.environment[Self.pinsFileVariable])
+    var pins = Pins()
+    for cell in Matrix.cells {
+      let golden = try #require(try Self.goldens.get()[cell.name])
+      let phases = try Self.phases(cell, golden)
+      var cellPins = [String: String]()
+      if CanvasAndroidXKnownIssues.atRest(cell) != nil {
+        cellPins[Self.atRestKey] = phases.atRest.pinned
+      }
+      if CanvasAndroidXKnownIssues.midMotion(cell) != nil {
+        cellPins[Self.midMotionKey] = phases.midMotion.pinned
+      }
+      if !cellPins.isEmpty { pins[cell.name] = cellPins }
+    }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+    try encoder.encode(pins).write(to: URL(fileURLWithPath: file))
   }
 
   /// Not a check: writes each cell's `<name>.rc` and `<name>.events` (lines `<frame> write

@@ -83,12 +83,14 @@ public class CanvasGoldenProbe {
         }
     }
 
-    /** millis() follows the probe's frames, so a click ripple ends as on a device. */
+    /** millis() follows the probe's frames, so a click ripple ends as on a device. Its rate is
+     * FRAME_MS, whole milliseconds as timeMs records; nanoTime()'s is exactly 60 fps. */
     static class FrameClock implements RemoteClock {
         long now = START_MS;
         int frame = 1;
         @Override public long millis() { return now; }
-        /** Frames at exactly 60 fps; only matrix-expression-frame-clock.patch's stamp reads it. */
+        /** Only matrix-expression-frame-clock.patch's stamp reads it, and needs one value per frame,
+         * so its rate never meets millis()'s. */
         @Override public long nanoTime() {
             return START_MS * NANOS_PER_MILLI + (frame - 1) * NANOS_PER_SECOND / STAMP_FRAMES_PER_SECOND;
         }
