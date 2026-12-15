@@ -415,10 +415,6 @@ package final class RemoteWriter {
     try intID(RemoteInt(variable).node)
   }
 
-  func intID(_ variable: RemoteVariable<RemoteVisibility>) throws(RemoteEncodingError) -> Int32 {
-    try intID(RemoteComponentVisibility.value(of: variable).node)
-  }
-
   /// An integer id's long form, as the integer actions take it (`IdEncoding.longIdOffset` + id).
   private static func longID(_ id: Int32) -> Int64 { IdEncoding.longIdOffset + Int64(id) }
 

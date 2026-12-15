@@ -131,8 +131,7 @@ public struct RemoteAction: Hashable, Sendable {
   ) -> RemoteAction {
     RemoteAction(
       kind: .setIntTo(
-        .visibilityVariable(variable),
-        RemoteInt(Int(value.wire))))
+        RemoteComponentVisibility.value(of: variable).node, RemoteInt(Int(value.wire))))
   }
 
   public static func set(_ variable: RemoteVariable<Bool>, to value: Bool) -> RemoteAction {
