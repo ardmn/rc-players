@@ -1,9 +1,8 @@
-import CryptoKit
 import Foundation
 
 /// A pre-existing difference from AndroidX, tracked separately. A failing cell is listed under
 /// each cause it has (border, self-sized canvas, padding past a size, rounded clip corner), else
-/// chain order, until all are fixed; fixing one fails its fingerprint until remeasured.
+/// chain order, until all are fixed; fixing one fails its pinned area until remeasured.
 enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   /// AndroidX strokes a legacy `border` centred on the component's edge
   /// (BorderModifierOperation.java:330-339 at eea249910d72); the native views stroke it inside.
@@ -165,7 +164,9 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   /// shape under no outer clip or a smaller one.
   private static let nestedClipsCoveredLessOnUIKit =
     [ChainCell.nestedClip(inner: .largerRadius)]
-    + [ChainOuterClip.smallerRadius, .none].map { ChainCell.nestedClip(outer: $0, inner: .sameShape) }
+    + [ChainOuterClip.smallerRadius, .none].map {
+      ChainCell.nestedClip(outer: $0, inner: .sameShape)
+    }
 
   private var appKitCells: Set<String> {
     let measured = Self.names(seeds: Self.appKitFailingSeeds[self] ?? [])
@@ -207,31 +208,56 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   }
 }
 
-/// What a listed cell gets wrong on this platform, as `writeMeasuredFingerprints` measured it: a
-/// repaint that changes which pixels the comparator reports, or their colours, changes it and fails
-/// until the file is rewritten. A regression pin, not an expected value.
-struct ChainMismatchFingerprint: Codable, Equatable, CustomStringConvertible {
-  let count: Int
-  /// SHA-256 of the mismatched pixels as `x,y,<frame RGBA in hex>` lines, sorted by row then
-  /// column; the golden side is fixed by the golden itself.
-  let sha256: String
+/// Where and how much a listed check differs from its golden on this platform, as
+/// `writeMeasuredAreas` measured it. Another OS release antialiases a few edge pixels differently,
+/// so a check keeps its area within the margins; a difference that moves or grows past them fails
+/// until remeasured. A regression pin, not an expected value.
+struct ChainMismatchArea: Codable, Equatable, CustomStringConvertible {
+  /// Pixels by which each side of the bounds may move: one antialiased pixel. Every UIKit check
+  /// measured the same area on the iOS 26.4.1 and 27.2 simulators, so the margin is only what a
+  /// one-pixel antialiasing change needs.
+  static let boundsMargin = 1
 
-  init(_ mismatches: [ChainPixelComparison.Mismatch]) {
-    // lint-ok: R15 one sort of a cell's mismatches, so the hash ignores the comparator's order
-    let pixels = mismatches.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
-      .map { "\($0.x),\($0.y),\(ChainGoldenManifest.hex($0.actual))\n" }.joined()
-    count = mismatches.count
-    sha256 = ChainGoldenManifest.hex(SHA256.hash(data: Data(pixels.utf8)))
+  /// The mismatched pixels.
+  let count: Int
+  /// The first and last mismatched column and frame row, inclusive.
+  let left: Int
+  let top: Int
+  let right: Int
+  let bottom: Int
+
+  /// Whether this area is `pinned` within the margins: each side within `boundsMargin` pixels,
+  /// and the count within one pixel per pixel of the pinned bounds' longer side, as when an
+  /// antialiased edge along that side moves by a pixel.
+  func isWithinMargin(of pinned: ChainMismatchArea) -> Bool {
+    let sides = [
+      (left, pinned.left), (top, pinned.top), (right, pinned.right), (bottom, pinned.bottom),
+    ]
+    let countMargin = max(pinned.right - pinned.left, pinned.bottom - pinned.top) + 1
+    return sides.allSatisfy { abs($0 - $1) <= Self.boundsMargin }
+      && abs(count - pinned.count) <= countMargin
   }
 
-  var description: String { "\(count) pixels at \(sha256)" }
+  var description: String { "\(count) pixels in x \(left)...\(right), y \(top)...\(bottom)" }
 }
 
-/// The fingerprints of this platform's listed cells, required exactly on every machine: a release
-/// that changes the comparator's mismatches of a listed cell fails and is re-recorded.
-struct ChainMeasuredFingerprints: Codable {
-  /// By cell name, `-rtl` for a right-to-left check.
-  let cells: [String: ChainMismatchFingerprint]
+extension ChainMismatchArea {
+  /// The area of `mismatches`; nil when there are none.
+  init?(_ mismatches: [ChainPixelComparison.Mismatch]) {
+    let columns = mismatches.map(\.x)
+    let rows = mismatches.map(\.y)
+    guard let left = columns.min(), let right = columns.max(), let top = rows.min(),
+      let bottom = rows.max()
+    else { return nil }
+
+    self.init(count: mismatches.count, left: left, top: top, right: right, bottom: bottom)
+  }
+}
+
+/// The areas of this platform's listed checks.
+struct ChainMeasuredAreas: Codable {
+  /// By check name, `-rtl` for a right-to-left check.
+  let cells: [String: ChainMismatchArea]
 
   /// This platform's file, relative to the test fixtures.
   static let fixturePath = Result {
@@ -241,7 +267,7 @@ struct ChainMeasuredFingerprints: Codable {
       let platform = "appkit"
     #endif
     let goldensDirectory = try ChainGoldenNames.shared.get().goldensDirectory
-    return "\(goldensDirectory)/known-issue-fingerprints-\(platform).json"
+    return "\(goldensDirectory)/known-issue-areas-\(platform).json"
   }
 
   /// This platform's file, decoded once.

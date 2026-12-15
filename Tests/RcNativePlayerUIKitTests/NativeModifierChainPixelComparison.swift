@@ -198,14 +198,22 @@ enum ChainPixelComparison {
     for mismatch in mismatches {
       pairCounts["\(hex(mismatch.expected)) → \(hex(mismatch.actual))", default: 0] += 1
     }
-    // lint-ok: R15 one sort of a failing cell's colour pairs, ties by name so reports repeat
-    let pairs = pairCounts.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.prefix(shownPairs)
+    // lint-ok: R15 one sort of a failing cell's colour pairs
+    let pairs = pairCounts.sorted(by: mostFrequentFirst).prefix(shownPairs)
       .map { "\($0.key) ×\($0.value)" }.joined(separator: ", ")
     let first = mismatches.prefix(shownPixels)
       .map { "(\($0.x),\($0.y)) expected \(hex($0.expected)) actual \(hex($0.actual))" }
       .joined(separator: "; ")
     return "\(mismatches.count) of \(pixelCount) pixels differ in \(bounds); "
       + "pairs: \(pairs); first: \(first)"
+  }
+
+  /// Orders colour pairs by count, most frequent first, and equal counts by pair, so a report
+  /// repeats.
+  private static func mostFrequentFirst(
+    _ pair: (key: String, value: Int), _ other: (key: String, value: Int)
+  ) -> Bool {
+    pair.value == other.value ? pair.key < other.key : pair.value > other.value
   }
 }
 

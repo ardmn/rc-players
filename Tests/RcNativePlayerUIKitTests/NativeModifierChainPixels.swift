@@ -58,3 +58,13 @@ import Testing
     }
   #endif
 }
+
+extension RGBAImage {
+  /// The pixels a colour without red covers on a white page, an edge pixel counting by its share.
+  var redlessCoverageOnWhite: Double {
+    let fullChannel = Double(UInt8.max)
+    return stride(from: 0, to: bytes.count, by: Self.bytesPerPixel).reduce(0) { sum, redOffset in
+      sum + (fullChannel - Double(bytes[redOffset])) / fullChannel
+    }
+  }
+}

@@ -56,28 +56,13 @@ enum ChainCell: Sendable, Equatable, CustomTestStringConvertible {
   static let rightToLeftChecked = (0..<centredSeedCount).map(ChainCell.centred)
   /// The cells this platform's player can open: AppKit refuses a document over 16,384 points
   /// (`canvasTooLarge` from `makeView`), so there the tall column is only `tallInsetClipShiftedUp`,
-  /// a known issue whose fingerprint alone is enforced.
+  /// a known issue whose pinned area alone is enforced.
   static var onThisPlatform: [ChainCell] {
     #if canImport(UIKit)
       all
     #else
       all.filter { $0 != .tallInsetClip }
     #endif
-  }
-
-  /// Every check this platform runs: each cell it can open, and on UIKit the right-to-left cells.
-  static var checksOnThisPlatform: [(cell: ChainCell, rightToLeft: Bool)] {
-    let leftToRight = onThisPlatform.map { (cell: $0, rightToLeft: false) }
-    #if canImport(UIKit)
-      return leftToRight + rightToLeftChecked.map { (cell: $0, rightToLeft: true) }
-    #else
-      return leftToRight
-    #endif
-  }
-
-  /// A check's name in reports and in the fingerprint files.
-  static func checkName(_ check: (cell: ChainCell, rightToLeft: Bool)) -> String {
-    check.rightToLeft ? check.cell.rightToLeftName : check.cell.name
   }
 
   /// The name of this cell's right-to-left check, which shares the cell's golden.
@@ -265,6 +250,26 @@ enum ChainCell: Sendable, Equatable, CustomTestStringConvertible {
 
   /// The cell's name in test reports.
   var testDescription: String { name }
+}
+
+/// A comparison a platform runs: a cell painted left to right or right to left.
+struct ChainCheck: Sendable {
+  let cell: ChainCell
+  let rightToLeft: Bool
+
+  /// Every check this platform runs: each cell it can open, and on UIKit the right-to-left cells.
+  static var onThisPlatform: [ChainCheck] {
+    let leftToRight = ChainCell.onThisPlatform.map { ChainCheck(cell: $0, rightToLeft: false) }
+    #if canImport(UIKit)
+      return leftToRight
+        + ChainCell.rightToLeftChecked.map { ChainCheck(cell: $0, rightToLeft: true) }
+    #else
+      return leftToRight
+    #endif
+  }
+
+  /// The check's name in reports and in the known-issue areas files.
+  var name: String { rightToLeft ? cell.rightToLeftName : cell.name }
 }
 
 /// The clip a nested-clip cell's box cuts its padded content with.

@@ -23,8 +23,8 @@ import UniformTypeIdentifiers
   @Test(arguments: ChainCell.onThisPlatform)
   func matchesAndroidX(_ cell: ChainCell) throws {
     try expectMatchesGolden(
-      cell, rightToLeft: false, knownIssues: ChainKnownIssue.of(cell.name),
-      pinned: ChainMeasuredFingerprints.onThisPlatform.get().cells)
+      ChainCheck(cell: cell, rightToLeft: false),
+      pinned: ChainMeasuredAreas.onThisPlatform.get().cells)
   }
 
   #if canImport(UIKit)
@@ -33,8 +33,8 @@ import UniformTypeIdentifiers
     @Test(arguments: ChainCell.rightToLeftChecked)
     func rightToLeftMatchesAndroidX(_ cell: ChainCell) throws {
       try expectMatchesGolden(
-        cell, rightToLeft: true, knownIssues: ChainKnownIssue.of(cell.rightToLeftName),
-        pinned: ChainMeasuredFingerprints.onThisPlatform.get().cells)
+        ChainCheck(cell: cell, rightToLeft: true),
+        pinned: ChainMeasuredAreas.onThisPlatform.get().cells)
     }
   #endif
 
@@ -288,23 +288,15 @@ import UniformTypeIdentifiers
     // Pixels by which Core Graphics and Skia may round the coverage of one antialiased clip
     // differently: a pixel per clip.
     let clipCoverageTolerance = 2.0
-    // The pixels a colour without red covers on a white page, an edge pixel counting by its share.
-    func redlessCoverageOnWhite(_ image: RGBAImage) -> Double {
-      let fullChannel = Double(UInt8.max)
-      return stride(from: 0, to: image.bytes.count, by: RGBAImage.bytesPerPixel).reduce(0) {
-        sum, redOffset in
-        sum + (fullChannel - Double(image.bytes[redOffset])) / fullChannel
-      }
-    }
     let once = ChainCell.nestedClip(inner: .none)
     let twice = ChainCell.nestedClip(inner: .sameShape)
     let goldenChange =
-      try redlessCoverageOnWhite(ChainGoldenManifest.golden(twice.name))
-      - redlessCoverageOnWhite(ChainGoldenManifest.golden(once.name))
+      try ChainGoldenManifest.golden(twice.name).redlessCoverageOnWhite
+      - ChainGoldenManifest.golden(once.name).redlessCoverageOnWhite
 
     let paintedChange =
-      try redlessCoverageOnWhite(RGBAImage(Self.frame(twice.document, rightToLeft: false)))
-      - redlessCoverageOnWhite(RGBAImage(Self.frame(once.document, rightToLeft: false)))
+      try RGBAImage(Self.frame(twice.document, rightToLeft: false)).redlessCoverageOnWhite
+      - RGBAImage(Self.frame(once.document, rightToLeft: false)).redlessCoverageOnWhite
 
     withKnownIssue("nested masks thin a shared clip edge more than AndroidX, tracked separately") {
       #expect(
@@ -343,30 +335,28 @@ import UniformTypeIdentifiers
     #expect(bitmap.bytes == everyPixelInTheImageColor)
   }
 
-  /// Compares `cell` with its golden. A cell with `knownIssues` must keep its fingerprint in
-  /// `pinned`, so any repaint fails until remeasured.
+  /// Compares `check` with its golden. A listed check must keep its area in `pinned`, so a
+  /// repaint that moves or grows what differs fails until remeasured.
   private func expectMatchesGolden(
-    _ cell: ChainCell, rightToLeft: Bool, knownIssues: [ChainKnownIssue],
-    pinned: [String: ChainMismatchFingerprint]
+    _ check: ChainCheck, pinned: [String: ChainMismatchArea]
   ) throws {
-    let comparison = try Self.compareWithGolden(cell, rightToLeft: rightToLeft)
+    let comparison = try Self.compareWithGolden(check)
+    let knownIssues = ChainKnownIssue.of(check.name)
     guard !knownIssues.isEmpty else { return try Self.recordIfDiffers(comparison) }
 
     let reRecordCommand = try Self.reRecordCommand()
-    let pinnedFingerprint = try #require(
-      pinned[comparison.name],
-      """
-      \(comparison.name) is a known issue with no fingerprint: record it with \
-      \(reRecordCommand)
-      """)
+    let pinnedArea = try #require(
+      pinned[check.name],
+      "\(check.name) is a known issue with no area: record it with \(reRecordCommand)")
+    let area = comparison.failure?.area
     #expect(
-      comparison.fingerprint == pinnedFingerprint,
+      area?.isWithinMargin(of: pinnedArea) == true,
       """
-      \(comparison.name) \(Self.repaintedSincePinned): \(comparison.fingerprint) differ, pinned \
-      \(pinnedFingerprint); re-record with \(reRecordCommand) and update the known issues
+      \(check.name) \(Self.repaintedSincePinned): \(area.map(String.init(describing:)) ?? "none") \
+      differ, pinned \(pinnedArea); re-record with \(reRecordCommand) and update the known issues
       """)
     let causes = knownIssues.map(\.description).joined(separator: "; ")
-    try withKnownIssue("\(comparison.name): \(causes), tracked separately") {
+    try withKnownIssue("\(check.name): \(causes), tracked separately") {
       try Self.recordIfDiffers(comparison)
     } matching: { issue in
       issue.comments.contains { $0.rawValue.contains(Self.differsFromAndroidX) }
@@ -375,125 +365,141 @@ import UniformTypeIdentifiers
 
   /// The words a pixel mismatch report carries, which a known issue must match.
   private nonisolated static let differsFromAndroidX = "differs from AndroidX"
-  /// The words the report of a listed cell whose fingerprint changed carries.
-  private nonisolated static let repaintedSincePinned = "was repainted since its fingerprint"
+  /// The words the report of a listed check whose area changed carries.
+  private nonisolated static let repaintedSincePinned = "was repainted since its area was measured"
 
-  /// A listed cell whose mismatches differ from its pinned fingerprint fails, even though the
-  /// cell is a known issue.
-  @Test func aListedCellRepaintedSinceItsFingerprintFails() throws {
-    let listed = try #require(
-      ChainCell.onThisPlatform.first { ChainKnownIssue.listedCellNames.contains($0.name) })
-    let pinnedAsIfMatching = [listed.name: ChainMismatchFingerprint([])]
+  /// A listed check whose differing pixels sit past the margin from its pinned area fails, even
+  /// though the check is a known issue.
+  @Test func aListedCheckWhoseAreaMovedFails() throws {
+    let check = try #require(
+      ChainCheck.onThisPlatform.first { ChainKnownIssue.listedCellNames.contains($0.name) })
+    let measured = try #require(ChainMeasuredAreas.onThisPlatform.get().cells[check.name])
+    let movedPastTheMargin = measured.offset(columns: ChainMismatchArea.boundsMargin + 1)
 
-    try withKnownIssue("the pinned fingerprint is not this cell's") {
-      try expectMatchesGolden(
-        listed, rightToLeft: false, knownIssues: ChainKnownIssue.of(listed.name),
-        pinned: pinnedAsIfMatching)
+    try withKnownIssue("the pinned area is not where this check differs") {
+      try expectMatchesGolden(check, pinned: [check.name: movedPastTheMargin])
     } matching: { issue in
       issue.comments.contains { $0.rawValue.contains(Self.repaintedSincePinned) }
     }
   }
 
-  /// How to re-record this platform's fingerprints file in the source tree.
+  /// How to re-record this platform's areas file in the source tree.
   private static func reRecordCommand() throws -> String {
     let file = try URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-      .appendingPathComponent("Fixtures/\(ChainMeasuredFingerprints.fixturePath.get())").path
+      .appendingPathComponent("Fixtures/\(ChainMeasuredAreas.fixturePath.get())").path
     return """
-      \(measuredFingerprintsVariable)=\(file) (on a simulator with the TEST_RUNNER_ prefix), \
-      running only writeMeasuredFingerprints from the package root
+      \(measuredAreasVariable)=\(file) (on a simulator with the TEST_RUNNER_ prefix), \
+      running only writeMeasuredAreas from the package root
       """
   }
 
-  /// When set, `writeMeasuredFingerprints` writes there the fingerprint of every check that differs
-  /// on this platform, listed as a known issue or not. It also writes each one's frame to
-  /// `failedFramesVariable`. On a simulator, pass it as `TEST_RUNNER_RC_CHAIN_MEASURED_FINGERPRINTS`.
-  nonisolated static let measuredFingerprintsVariable = "RC_CHAIN_MEASURED_FINGERPRINTS"
+  /// When set, `writeMeasuredAreas` writes there the area of every check that differs on this
+  /// platform, listed as a known issue or not, and each one's frame to `failedFramesVariable`.
+  /// On a simulator, pass it as `TEST_RUNNER_RC_CHAIN_MEASURED_AREAS`.
+  nonisolated static let measuredAreasVariable = "RC_CHAIN_MEASURED_AREAS"
 
-  @Test(.enabled(if: ProcessInfo.processInfo.environment[measuredFingerprintsVariable] != nil))
-  func writeMeasuredFingerprints() throws {
-    let path = try #require(ProcessInfo.processInfo.environment[Self.measuredFingerprintsVariable])
-    var cells: [String: ChainMismatchFingerprint] = [:]
-    for (cell, rightToLeft) in ChainCell.checksOnThisPlatform {
-      let comparison = try Self.compareWithGolden(cell, rightToLeft: rightToLeft)
-      guard let failure = comparison.failure else { continue }
-      cells[comparison.name] = comparison.fingerprint
-      try Self.writeFailure(failure.frame, report: failure.report, name: comparison.name)
+  @Test(.enabled(if: ProcessInfo.processInfo.environment[measuredAreasVariable] != nil))
+  func writeMeasuredAreas() throws {
+    let path = try #require(ProcessInfo.processInfo.environment[Self.measuredAreasVariable])
+    var cells: [String: ChainMismatchArea] = [:]
+    for check in ChainCheck.onThisPlatform {
+      guard let failure = try Self.compareWithGolden(check).failure else { continue }
+      cells[check.name] = failure.area
+      try Self.writeFailure(failure.frame, report: failure.report, name: check.name)
     }
 
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    let measured = ChainMeasuredFingerprints(cells: cells)
-    try encoder.encode(measured).write(to: URL(fileURLWithPath: path))
+    try encoder.encode(ChainMeasuredAreas(cells: cells)).write(to: URL(fileURLWithPath: path))
   }
 
-  /// Every listed cell is a check this platform runs and has a fingerprint, and every fingerprint
-  /// belongs to a listed cell.
-  @Test func theFingerprintsCoverExactlyTheListedCells() throws {
-    let checkedNames = Set(ChainCell.checksOnThisPlatform.map(ChainCell.checkName))
+  /// Every listed cell is a check this platform runs and has an area, and every area belongs to a
+  /// listed cell.
+  @Test func theAreasCoverExactlyTheListedCells() throws {
+    let checkedNames = Set(ChainCheck.onThisPlatform.map(\.name))
     let listed = ChainKnownIssue.listedCellNames
 
     #expect(listed.subtracting(checkedNames).isEmpty)
-    #expect(Set(try ChainMeasuredFingerprints.onThisPlatform.get().cells.keys) == listed)
+    #expect(Set(try ChainMeasuredAreas.onThisPlatform.get().cells.keys) == listed)
   }
 
-  /// The same number of mismatches one pixel to the right, or painted another wrong colour, is
-  /// another fingerprint; the order the comparator reports them in is not.
-  @Test func aFingerprintPinsPositionsAndColoursNotOnlyTheCount() {
-    let (red, white, blue) = (
-      ModifierChainDocument.Color.red.rgba, ModifierChainDocument.Color.white.rgba,
-      ModifierChainDocument.Color.blue.rgba
-    )
-    let mismatches = [(3, 4), (4, 4), (3, 5)].map { x, y in
-      ChainPixelComparison.Mismatch(x: x, y: y, expected: red, actual: white)
-    }
-    let movedRight = mismatches.map {
-      ChainPixelComparison.Mismatch(x: $0.x + 1, y: $0.y, expected: red, actual: white)
-    }
-    let repaintedBlue = mismatches.map {
-      ChainPixelComparison.Mismatch(x: $0.x, y: $0.y, expected: red, actual: blue)
-    }
+  /// A pinned area: a band of mismatched pixels away from the frame's edges.
+  private nonisolated static let pinnedBand: ChainMismatchArea = {
+    let (left, top, width, height) = (20, 30, 20, 5)  // lint-ok: R13 any band inside a frame
+    return ChainMismatchArea(
+      count: width * height, left: left, top: top, right: left + width - 1,
+      bottom: top + height - 1)
+  }()
 
-    #expect(ChainMismatchFingerprint(mismatches) == ChainMismatchFingerprint(mismatches.reversed()))
-    #expect(ChainMismatchFingerprint(mismatches) != ChainMismatchFingerprint(movedRight))
-    #expect(ChainMismatchFingerprint(mismatches) != ChainMismatchFingerprint(repaintedBlue))
+  /// One more antialiased pixel past the band's right edge keeps the area.
+  @Test func anAreaOnePixelWiderWithThatPixelKeepsItsPin() {
+    let band = Self.pinnedBand
+    let onePixelWider = ChainMismatchArea(
+      count: band.count + 1, left: band.left, top: band.top, right: band.right + 1,
+      bottom: band.bottom)
+
+    #expect(onePixelWider.isWithinMargin(of: band))
   }
 
-  /// A cell painted by this platform and compared with its golden.
+  /// The same band moved right past the bounds margin no longer matches its pin.
+  @Test func anAreaMovedPastTheMarginLosesItsPin() {
+    let moved = Self.pinnedBand.offset(columns: ChainMismatchArea.boundsMargin + 1)
+
+    #expect(!moved.isWithinMargin(of: Self.pinnedBand))
+  }
+
+  /// The band grown down past the bounds margin, its count grown with it, no longer matches.
+  @Test func anAreaGrownPastTheMarginLosesItsPin() {
+    let band = Self.pinnedBand
+    let extraRows = ChainMismatchArea.boundsMargin + 1
+    let bandWidth = band.right - band.left + 1
+    let grown = ChainMismatchArea(
+      count: band.count + extraRows * bandWidth, left: band.left, top: band.top,
+      right: band.right, bottom: band.bottom + extraRows)
+
+    #expect(!grown.isWithinMargin(of: band))
+  }
+
+  /// Half the pixels inside the same bounds no longer match the pin.
+  @Test func anAreaWithHalfThePixelsLosesItsPin() {
+    let band = Self.pinnedBand
+    let sparser = ChainMismatchArea(
+      count: band.count / 2, left: band.left, top: band.top, right: band.right,
+      bottom: band.bottom)
+
+    #expect(!sparser.isWithinMargin(of: band))
+  }
+
+  /// A check painted by this platform and compared with its golden.
   private struct GoldenComparison {
-    /// The cell's name, `-rtl` when painted right to left.
+    /// The check's name, `-rtl` when painted right to left.
     let name: String
-    let fingerprint: ChainMismatchFingerprint
-    /// The pixel report and the frame, when any pixel differs.
-    let failure: (report: String, frame: CGImage)?
+    /// What differs, its report and the frame; nil when the frame matches the golden.
+    let failure: (area: ChainMismatchArea, report: String, frame: CGImage)?
   }
 
-  private static func compareWithGolden(_ cell: ChainCell, rightToLeft: Bool) throws
-    -> GoldenComparison
-  {
+  private static func compareWithGolden(_ check: ChainCheck) throws -> GoldenComparison {
+    let cell = check.cell
     let document = cell.document
     let manifest = try ChainGoldenManifest.shared.get()
     let entry = try manifest.entry(for: cell)
     let golden = try ChainGoldenManifest.golden(cell.name)
-    let frame = try Self.frame(document, rightToLeft: rightToLeft)
-    let name = ChainCell.checkName((cell: cell, rightToLeft: rightToLeft))
+    let frame = try Self.frame(document, rightToLeft: check.rightToLeft)
 
     let mismatches = try ChainPixelComparison.mismatches(
       expected: golden, actual: RGBAImage(frame), rowOffset: entry.rowOffset)
 
-    let fingerprint = ChainMismatchFingerprint(mismatches)
-    guard !mismatches.isEmpty else {
-      return GoldenComparison(name: name, fingerprint: fingerprint, failure: nil)
+    guard let area = ChainMismatchArea(mismatches) else {
+      return GoldenComparison(name: check.name, failure: nil)
     }
-
-    let direction = rightToLeft ? " right to left" : ""
+    let direction = check.rightToLeft ? " right to left" : ""
     let report = """
       \(cell.name)\(direction) \(Self.differsFromAndroidX) \(manifest.androidxRevision): \
       \(ChainPixelComparison.summary(mismatches, of: golden.width * golden.height))
       document \(document.width)×\(document.height):
       \(document.description)
       """
-    return GoldenComparison(
-      name: name, fingerprint: fingerprint, failure: (report, frame))
+    return GoldenComparison(name: check.name, failure: (area, report, frame))
   }
 
   private static func recordIfDiffers(_ comparison: GoldenComparison) throws {
@@ -502,7 +508,6 @@ import UniformTypeIdentifiers
     Issue.record(Comment(rawValue: failure.report))
     try writeFailure(failure.frame, report: failure.report, name: comparison.name)
   }
-
   private static func writeFailure(_ frame: CGImage, report: String, name: String) throws {
     guard let directory = ProcessInfo.processInfo.environment[failedFramesVariable] else { return }
 
@@ -523,5 +528,13 @@ import UniformTypeIdentifiers
     #else
       try ModifierChainPixels.frame(document)
     #endif
+  }
+}
+
+extension ChainMismatchArea {
+  /// The same area `columns` pixels to the right.
+  fileprivate func offset(columns: Int) -> ChainMismatchArea {
+    ChainMismatchArea(
+      count: count, left: left + columns, top: top, right: right + columns, bottom: bottom)
   }
 }
