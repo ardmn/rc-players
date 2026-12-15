@@ -87,6 +87,11 @@
       var count = 0
     }
 
+    /// The document points a document view reported clicks at, in order.
+    @MainActor final class ClickLog {
+      var points: [CGPoint] = []
+    }
+
     /// A document view on its own engine, with the registry its updates must reuse.
     @MainActor struct EngineAndView {
       let engine: NativePlayerEngine
@@ -94,6 +99,7 @@
       let customComponents: RemoteComposeNativeCustomComponentRegistry
       let gestures: GestureLog
       let announcements: AnnouncementLog
+      let clicks: ClickLog
 
       /// Updates the view to the engine's frame at `timeSeconds` and lays it out.
       func update(toFrameAt timeSeconds: TimeInterval) async throws -> Bool {
@@ -122,19 +128,23 @@
       let document = try model(of: frame, at: timeSeconds)
       let gestures = GestureLog()
       let announcements = AnnouncementLog()
+      let clicks = ClickLog()
       let view = NativeDocumentView(
         document: document, resources: try resourceStore(of: document),
         customComponents: customComponents, contentSizing: .fitDocument,
         onGesture: { [gestures] componentID, kind, _ in
           gestures.reports.append((componentID, kind))
         },
-        onClickArea: { _, _ in }, onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
+        onClickArea: { [clicks] x, y in
+          clicks.points.append(CGPoint(x: CGFloat(x), y: CGFloat(y)))
+        },
+        onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
         onAccessibilityElementsChange: { [announcements] in announcements.count += 1 })
       view.frame = CGRect(x: 0, y: 0, width: documentSide, height: documentSide)
       view.layoutIfNeeded()
       return EngineAndView(
         engine: engine, view: view, customComponents: customComponents, gestures: gestures,
-        announcements: announcements)
+        announcements: announcements, clicks: clicks)
     }
 
     static func model(of frame: NativePlayerEngine.Frame, at timeSeconds: TimeInterval) throws
@@ -219,15 +229,34 @@
     /// `ClickArea`'s metadata text id when there is none.
     static let noClickAreaMetadataID = 0
 
-    /// A root holding the impulse canvas, with a fixed document-level click area.
-    static func canvasWithAnImpulseAndAClickArea() -> Data {
+    /// The document-level click area a test document declares.
+    enum ClickArea {
+      case none
+      /// At `clickAreaRect`.
+      case fixed
+      /// At `clickAreaRect` with the animation time as its left edge, so it moves every frame.
+      case leftEdgeAtTheAnimationTime
+    }
+
+    /// A root holding the impulse canvas, with `clickArea`.
+    static func canvasWithAnImpulse(clickArea: ClickArea) -> Data {
       typealias Op = NativeSwiftWireOpcode
       let wire = NativeTestWire()
       wire.header(width: documentSide, height: documentSide)
       wire.u8(Op.dataText).int(clickAreaLabelID).utf8(clickAreaLabel)
-      wire.u8(Op.clickArea).int(clickAreaID).int(clickAreaLabelID)
-      for edge in clickAreaRect { wire.float(edge) }
-      wire.int(noClickAreaMetadataID)
+      switch clickArea {
+      case .none:
+        break
+      case .fixed:
+        wire.u8(Op.clickArea).int(clickAreaID).int(clickAreaLabelID)
+        for edge in clickAreaRect { wire.float(edge) }
+        wire.int(noClickAreaMetadataID)
+      case .leftEdgeAtTheAnimationTime:
+        wire.u8(Op.clickArea).int(clickAreaID).int(clickAreaLabelID)
+        wire.int(NativeTestWire.reference(NativeSwiftSystemVariables.animationTime))
+        for edge in clickAreaRect.dropFirst() { wire.float(edge) }
+        wire.int(noClickAreaMetadataID)
+      }
       wire.beginRoot()
       wire.beginCanvas(
         id: impulseCanvasID, side: Float(documentSide / 2), contentID: impulseCanvasContentID)
@@ -249,7 +278,7 @@
 
     @Test func aClickAreaKeepsItsElementThroughDrawingOnlyFrames() async throws {
       let shown = try await Self.engineAndView(
-        showing: Self.canvasWithAnImpulseAndAClickArea(), frameAt: Self.beforeTheImpulse)
+        showing: Self.canvasWithAnImpulse(clickArea: .fixed), frameAt: Self.beforeTheImpulse)
       let element = try Self.clickAreaElement(in: shown.view)
 
       var elements: [NSObject] = []
@@ -260,6 +289,49 @@
 
       #expect(elements.allSatisfy { $0 === element }, "a drawing-only frame replaced the element")
       #expect(shown.announcements.count == 0)
+    }
+
+    @Test func aClickAreaThatMovesInAFrameThatDrawsKeepsItsElementAndClicksWhereItIsNow()
+      async throws
+    {
+      let shown = try await Self.engineAndView(
+        showing: Self.canvasWithAnImpulse(clickArea: .leftEdgeAtTheAnimationTime),
+        frameAt: Self.beforeTheImpulse)
+      let element = try Self.clickAreaElement(in: shown.view)
+
+      try #require(try await shown.update(toFrameAt: Self.insideTheImpulse))
+      try #require(
+        Self.canvasCount(in: shown.view) > 0, "the frame inside the impulse draws nothing")
+      let elementAfter = try Self.clickAreaElement(in: shown.view)
+      let activated = elementAfter.accessibilityActivate()
+
+      #expect(elementAfter === element, "the moved area's element was replaced")
+      #expect(shown.announcements.count == 0)
+      #expect(activated)
+      let edges = Self.clickAreaRect
+      let (top, right, bottom) = (edges[1], edges[2], edges[3])
+      // The wire carries the animation time as a Float.
+      let movedCentre = CGPoint(
+        x: CGFloat((Float(Self.insideTheImpulse) + right) / 2), y: CGFloat((top + bottom) / 2))
+      #expect(shown.clicks.points == [movedCentre])
+    }
+
+    @Test(arguments: [(ClickArea.none, ClickArea.fixed), (ClickArea.fixed, ClickArea.none)])
+    func aClickAreaThatAppearsOrGoesInAnUpdateTellsVoiceOver(
+      before: ClickArea, after: ClickArea
+    ) async throws {
+      let registry = RemoteComposeNativeCustomComponentRegistry()
+      let announcements = AnnouncementLog()
+      let view = try await Self.documentView(
+        showing: Self.canvasWithAnImpulse(clickArea: before), customComponents: registry,
+        announcements: announcements)
+
+      let accepted = try await Self.update(
+        view, toBytes: Self.canvasWithAnImpulse(clickArea: after), customComponents: registry)
+
+      #expect(accepted)
+      #expect(Self.accessibilityLabels(of: view).contains(Self.clickAreaLabel) == (after == .fixed))
+      #expect(announcements.count == 1)
     }
 
     // MARK: - Helpers follow the frame

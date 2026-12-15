@@ -616,9 +616,12 @@
     private let onClickArea: (Float, Float) -> Void
     /// Called when an in-place update changes the elements the components list to VoiceOver.
     private let onAccessibilityElementsChange: () -> Void
-    /// The published click areas' elements, in order; an area unchanged since the last publish
-    /// keeps its element, so VoiceOver's focus stays on it.
-    private var clickAreaElements: [NativeClickAreaElement] = []
+    /// Every click area's element by area id, in wire order, collapsed areas included: the k-th
+    /// area with an id keeps the k-th element with that id while it moves, is relabelled or
+    /// collapses, so VoiceOver's focus stays on it.
+    private var clickAreaElements: [Int: [NativeClickAreaElement]] = [:]
+    /// The click-area elements listed to VoiceOver, in order.
+    private var listedClickAreaElements: [NativeClickAreaElement] = []
     private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
@@ -716,8 +719,8 @@
       appliedMeasurements = [:]
       appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
-      publishAccessibilityElements()
-      if outcome == .updatedElements { onAccessibilityElementsChange() }
+      let listedClickAreasChanged = publishAccessibilityElements()
+      if outcome == .updatedElements || listedClickAreasChanged { onAccessibilityElementsChange() }
       setNeedsLayout()
       return true
     }
@@ -736,38 +739,72 @@
     ///
     /// Layout republishes it too, through the component views' refresh, because a container that
     /// hides or restores a child at layout changes which elements are listed.
-    func publishAccessibilityElements() {
-      var elements = componentView.accessibilityOrder
+    /// - Returns: Whether a click-area element was listed or unlisted.
+    @discardableResult
+    func publishAccessibilityElements() -> Bool {
+      let elements = componentView.accessibilityOrder
       for case let element as NativeSemanticElement in elements {
         element.accessibilityContainer = self
       }
-      let shownAreas = document.clickAreas.filter { $0.right > $0.left && $0.bottom > $0.top }
-      clickAreaElements = shownAreas.enumerated().map { index, area in
-        if index < clickAreaElements.count, clickAreaElements[index].area == area {
-          return clickAreaElements[index]
-        }
-        let element = NativeClickAreaElement(owner: componentView, area: area) { [weak self] in
-          guard let self else { return }
-          self.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
+      let areas = document.clickAreas
+      let paired = Self.pairedElements(for: areas, previous: clickAreaElements) { area in
+        let element = NativeClickAreaElement(owner: componentView, area: area) {
+          [weak self] area in
+          self?.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
         }
         element.accessibilityContainer = self
         return element
       }
-      accessibilityElements = elements + clickAreaElements
+      for (element, area) in zip(paired, areas) { element.area = area }
+      clickAreaElements = Dictionary(grouping: paired, by: \.area.id)
+      let listed = zip(areas, paired).filter { area, _ in
+        area.right > area.left && area.bottom > area.top
+      }.map(\.1)
+      let listedChanged = !listed.elementsEqual(listedClickAreaElements, by: ===)
+      listedClickAreaElements = listed
+      accessibilityElements = elements + listed
+      return listedChanged
+    }
+
+    /// Pairs each area with the element the same occurrence of its id had in `previous`, or with a
+    /// new one from `make`. Reads each previous element at most once, never moving one, so the
+    /// cost is linear in the areas however many share an id.
+    private static func pairedElements<Elements: RandomAccessCollection>(
+      for areas: [NativeSwiftClickAreaSnapshot], previous: [Int: Elements],
+      make: (NativeSwiftClickAreaSnapshot) -> Elements.Element
+    ) -> [Elements.Element] {
+      var occurrences: [Int: Int] = [:]
+      return areas.map { area in
+        let occurrence = occurrences[area.id, default: 0]
+        occurrences[area.id] = occurrence + 1
+        guard let elements = previous[area.id], occurrence < elements.count else {
+          return make(area)
+        }
+        return elements[elements.index(elements.startIndex, offsetBy: occurrence)]
+      }
     }
 
     private final class NativeClickAreaElement: UIAccessibilityElement {
       private weak var owner: UIView?
-      let area: NativeSwiftClickAreaSnapshot
-      private let activate: () -> Void
+      var area: NativeSwiftClickAreaSnapshot {
+        didSet { accessibilityLabel = Self.label(of: area) }
+      }
+      private let activate: (NativeSwiftClickAreaSnapshot) -> Void
 
-      init(owner: UIView, area: NativeSwiftClickAreaSnapshot, activate: @escaping () -> Void) {
+      init(
+        owner: UIView, area: NativeSwiftClickAreaSnapshot,
+        activate: @escaping (NativeSwiftClickAreaSnapshot) -> Void
+      ) {
         self.owner = owner
         self.area = area
         self.activate = activate
         super.init(accessibilityContainer: owner)
-        accessibilityLabel = area.contentDescription ?? area.metadata ?? "Action"
+        accessibilityLabel = Self.label(of: area)
         accessibilityTraits = .button
+      }
+
+      private static func label(of area: NativeSwiftClickAreaSnapshot) -> String {
+        area.contentDescription ?? area.metadata ?? "Action"
       }
 
       override var accessibilityFrame: CGRect {
@@ -782,7 +819,7 @@
       }
 
       override func accessibilityActivate() -> Bool {
-        activate()
+        activate(area)
         return true
       }
     }
