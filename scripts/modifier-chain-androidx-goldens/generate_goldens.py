@@ -14,7 +14,7 @@ Steps, each judged by exit code:
 4. Only when every document played are the PNGs swapped into the fixtures; a player that disabled
    itself (AndroidX paints an error frame then) reports an error. The manifest records each
    document's SHA-256 and kept rows, which the Swift tests compare with today's documents, the
-   SHA-256 of its PNG, so a PNG of another cell is refused, and, for provenance only, the revision
+   hash of its PNG, so a PNG of another cell is refused, and, for provenance only, the revision
    and the device's build fingerprint (the frames depend on its Skia).
 
 The names this script shares with the Swift tests and the Kotlin capture (file suffixes, the
@@ -57,6 +57,7 @@ DOCUMENT_SUFFIX = NAMES["documentSuffix"]
 ROWS_SUFFIX = NAMES["rowsSuffix"]
 PNG_SUFFIX = NAMES["pngSuffix"]
 OUTCOMES = NAMES["outcomes"]
+PLAYED_OUTCOME = NAMES["playedOutcome"]
 MANIFEST = NAMES["manifest"]
 
 
@@ -106,7 +107,7 @@ def stage_goldens(documents, frames, fingerprint, staging):
     for document in documents:
         name = document.stem
         outcome = outcomes.get(name, "error not played")
-        if outcome != NAMES["playedOutcome"]:
+        if outcome != PLAYED_OUTCOME:
             refused[name] = outcome
             continue
         row_offset, row_count = (int(rows_field) for rows_field in

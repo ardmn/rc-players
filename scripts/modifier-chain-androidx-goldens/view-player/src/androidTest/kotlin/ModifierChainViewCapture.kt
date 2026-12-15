@@ -88,12 +88,7 @@ class ModifierChainViewCapture {
   /** The player disabled itself, so its frame is AndroidX's error frame, not the document. */
   private class PlayerDisabled(name: String) : IllegalStateException("$name disabled the View player")
 
-  /**
-   * The View player that exposes its inner view: RemoteComposeView catches every failure of
-   * setDocument, measure, draw and touch and only records it in its private `mDisable`
-   * (RemoteComposeView.java:308, 333, 1281, 1444 at the pinned revision), which it has no getter
-   * for.
-   */
+  /** RemoteComposePlayer whose inner view's private failure flag, `mDisable`, can be read. */
   private class InspectablePlayer(context: Context) : RemoteComposePlayer(context) {
     val isDisabled: Boolean
       get() = disabledField.getBoolean(mInner)
@@ -165,6 +160,8 @@ class ModifierChainViewCapture {
   private companion object {
     /** setDocument disables the player when the document's bitmap memory exceeds the limit. */
     const val belowEveryDocumentsBitmapMemory = -1
+    // RemoteComposeView sets it on any failure (RemoteComposeView.java:308, 333, 1281, 1444 at
+    // the pinned revision) and has no getter for it.
     val disabledField =
       RemoteComposeView::class.java.getDeclaredField("mDisable").apply { isAccessible = true }
   }

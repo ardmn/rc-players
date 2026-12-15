@@ -19,6 +19,9 @@ PLAYED_PNG = b"the PNG the View player painted"
 PREVIOUS_PNG = b"the PNG in the fixtures before the run"
 PREVIOUS_MANIFEST = "the manifest in the fixtures before the run"
 FINGERPRINT = "a device fingerprint"
+REFUSAL = "error the View player disabled itself"
+GOLDEN_FILE = f"{NAME}{generator.PNG_SUFFIX}"
+FIELDS = generator.FIELDS
 
 
 class StagingTest(unittest.TestCase):
@@ -27,15 +30,15 @@ class StagingTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         work = Path(temporary.name)
         self.documents, self.frames, self.staging, self.goldens = (
-            work / folder for folder in ("documents", "frames", "staging", "goldens"))
+            work / folder for folder in ("dumped", "frames", "staged", "fixtures"))
         for folder in (self.documents, self.frames, self.staging, self.goldens):
             folder.mkdir()
         self.document = self.documents / f"{NAME}{generator.DOCUMENT_SUFFIX}"
         self.document.write_bytes(DOCUMENT_BYTES)
         self.document.with_suffix(generator.ROWS_SUFFIX).write_text(
             f"{ROWS[0]} {ROWS[1]}\n", encoding=generator.TEXT_ENCODING)
-        (self.frames / f"{NAME}{generator.PNG_SUFFIX}").write_bytes(PLAYED_PNG)
-        (self.goldens / f"{NAME}{generator.PNG_SUFFIX}").write_bytes(PREVIOUS_PNG)
+        (self.frames / GOLDEN_FILE).write_bytes(PLAYED_PNG)
+        (self.goldens / GOLDEN_FILE).write_bytes(PREVIOUS_PNG)
         (self.goldens / generator.MANIFEST).write_text(PREVIOUS_MANIFEST,
                                                        encoding=generator.TEXT_ENCODING)
         goldens = mock.patch.object(generator, "GOLDENS", self.goldens)
@@ -53,28 +56,29 @@ class StagingTest(unittest.TestCase):
         return {path.name: path.read_bytes() for path in self.goldens.iterdir()}
 
     def test_a_played_document_replaces_its_golden_and_records_both_hashes(self):
-        self.write_outcome(generator.NAMES["playedOutcome"])
+        self.write_outcome(generator.PLAYED_OUTCOME)
 
         refused = self.replace()
 
         self.assertEqual(refused, {})
-        self.assertEqual((self.goldens / f"{NAME}{generator.PNG_SUFFIX}").read_bytes(), PLAYED_PNG)
+        self.assertEqual((self.goldens / GOLDEN_FILE).read_bytes(), PLAYED_PNG)
         manifest = json.loads((self.goldens / generator.MANIFEST).read_text(
             encoding=generator.TEXT_ENCODING))
-        self.assertEqual(manifest[generator.FIELDS["documents"]][NAME], {
-            generator.FIELDS["sha256"]: hashlib.sha256(DOCUMENT_BYTES).hexdigest(),
-            generator.FIELDS["pngSha256"]: hashlib.sha256(PLAYED_PNG).hexdigest(),
-            generator.FIELDS["rowOffset"]: ROWS[0],
-            generator.FIELDS["rowCount"]: ROWS[1],
+        # The keys come from the shared names file, which the script reads too.
+        self.assertEqual(manifest[FIELDS["documents"]][NAME], {  # lint-ok: R13 names-file key
+            FIELDS["sha256"]: hashlib.sha256(DOCUMENT_BYTES).hexdigest(),  # lint-ok: R13 same
+            FIELDS["pngSha256"]: hashlib.sha256(PLAYED_PNG).hexdigest(),  # lint-ok: R13 same
+            FIELDS["rowOffset"]: ROWS[0],  # lint-ok: R13 a key of the shared names file
+            FIELDS["rowCount"]: ROWS[1],  # lint-ok: R13 a key of the shared names file
         })
 
     def test_a_document_the_player_refused_leaves_every_fixture_unchanged(self):
         before = self.fixture_files()
-        self.write_outcome("error the View player disabled itself")
+        self.write_outcome(REFUSAL)
 
         refused = self.replace()
 
-        self.assertEqual(refused, {NAME: "error the View player disabled itself"})
+        self.assertEqual(refused, {NAME: REFUSAL})
         self.assertEqual(self.fixture_files(), before)
 
     def test_a_document_with_no_outcome_leaves_every_fixture_unchanged(self):
