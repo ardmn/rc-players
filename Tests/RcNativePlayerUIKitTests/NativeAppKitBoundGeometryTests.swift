@@ -95,8 +95,21 @@
       return nil
     }
 
-    /// Layouts a test runs after its geometry could have stopped refining.
-    private static let layoutsToStop = 12
+    /// Layouts each test here drives: more than any of its documents needs to settle.
+    private static let layoutCount = 12
+
+    /// A measurement that repeats while the document's other values still change is no cycle: the
+    /// layouts refine until the values settle, as AndroidX repaints until nothing changes.
+    @Test func aRepeatedMeasurementBeforeTheValuesSettleKeepsRefining() throws {
+      let widthsBeforeSettling = BoundGeometryDocument.widthsRepeatingBeforeTheySettle
+      let host = try LaidOutPlayer(
+        BoundGeometryDocument.data(widthsBeforeSettling: widthsBeforeSettling))
+
+      let widths = try host.boxWidths(afterLayouts: Self.layoutCount)
+
+      #expect(widths.last == widthsBeforeSettling.last.map { CGFloat($0) })
+      #expect(host.errors.isEmpty)
+    }
 
     /// A coordinate magnitude limit the never-settling box reaches within a few layouts.
     private static let magnitudeLimit: Double = 300
@@ -109,7 +122,7 @@
         executionLimits: RemoteComposeNativeExecutionLimits().copy(
           maximumCoordinateMagnitude: Self.magnitudeLimit))
       let layoutsPastTheLimit =
-        Int(Self.magnitudeLimit / Double(BoundGeometryDocument.step)) + Self.layoutsToStop
+        Int(Self.magnitudeLimit / Double(BoundGeometryDocument.step)) + Self.layoutCount
 
       let widths = try host.boxWidths(afterLayouts: layoutsPastTheLimit)
 
@@ -118,7 +131,47 @@
         host.errors.first?.contains("the magnitude limit is \(Self.magnitudeLimit)") == true)
       let lastGoodWidth = try #require(widths.last)
       #expect(lastGoodWidth <= CGFloat(Self.magnitudeLimit))
-      #expect(widths.suffix(Self.layoutsToStop).allSatisfy { $0 == lastGoodWidth })
+      #expect(widths.suffix(Self.layoutCount).allSatisfy { $0 == lastGoodWidth })
+    }
+
+    /// How a host changes the size AppKit lays the player out at.
+    enum SizeChange: CaseIterable {
+      case frame, bounds
+
+      func apply(width: CGFloat, to player: NSView) {
+        switch self {
+        case .frame: player.setFrameSize(NSSize(width: width, height: player.frame.height))
+        case .bounds: player.setBoundsSize(NSSize(width: width, height: player.bounds.height))
+        }
+      }
+    }
+
+    /// A limit between twice the document's width and twice `refusedPlayerWidth`.
+    private static let playerWidthMagnitudeLimit: Double = 500
+    /// A player width whose box, at twice it, is past `playerWidthMagnitudeLimit`.
+    private static let refusedPlayerWidth: CGFloat = 300
+    /// A player width whose box, at twice it, is within `playerWidthMagnitudeLimit`.
+    private static let shrunkPlayerWidth: CGFloat = 100
+
+    /// A refused pass stays refused only for the size it was refused at: shrinking the player,
+    /// by frame or by bounds (AppKit lays out by bounds), refines again, as AndroidX re-measures on
+    /// any size change (CoreDocument.java:2415-2418 @eea249910d72).
+    @Test(arguments: SizeChange.allCases)
+    func aSizeChangeAfterARefusedPassRefinesAgain(change: SizeChange) throws {
+      let geometry = BoundGeometryDocument.Geometry.twiceThePlayerWidth
+      let host = try LaidOutPlayer(
+        BoundGeometryDocument.data(geometry),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumCoordinateMagnitude: Self.playerWidthMagnitudeLimit))
+      _ = try host.boxWidths(afterLayouts: Self.layoutCount)
+      SizeChange.frame.apply(width: Self.refusedPlayerWidth, to: host.player)
+      _ = try host.boxWidths(afterLayouts: Self.layoutCount)
+
+      change.apply(width: Self.shrunkPlayerWidth, to: host.player)
+      let widths = try host.boxWidths(afterLayouts: Self.layoutCount)
+
+      #expect(host.errors.count == 1)
+      #expect(widths.last == geometry.nextWidth(measuring: Self.shrunkPlayerWidth))
     }
   }
 

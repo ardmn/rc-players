@@ -7,9 +7,10 @@
   @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
-  /// A frame's first layout refines until a repeat, a refusal or its deadline, the player's own
-  /// bound; the rest of the passes run one per display refresh, as AndroidX refines each painted
-  /// frame (CoreDocument.java:2445-2462 @eea249910d72).
+  /// A frame's first layout, and a layout at a new size, refine until the geometry settles, a pass
+  /// is refused or the frame's deadline, the player's own bound; the rest of the passes run one per
+  /// display refresh while the geometry changes, as AndroidX repaints each frame while values
+  /// change (CoreDocument.java:2276-2281, 2445-2462 @eea249910d72).
   extension NativeAppKitBoundGeometryTests {
     /// Geometry that reaches a fixed width after a known number of changing passes.
     enum SettlingGeometry: CaseIterable {
@@ -26,7 +27,7 @@
 
       let firstWidth = try host.boxWidth()
       let refreshesRunAfterTheFirstLayout = host.frames.isRunning
-      let laterWidths = try host.displayCycles(RefinementHost.refreshesToSettle)
+      let laterWidths = try host.displayCycles(RefinementHost.refreshesWatched)
 
       #expect(firstWidth == CGFloat(BoundGeometryDocument.limit))
       #expect(!refreshesRunAfterTheFirstLayout)
@@ -42,7 +43,7 @@
 
       let textWidth = try host.width(ofComponent: TextSizedBoxDocument.textID)
       let boxWidth = try host.width(ofComponent: TextSizedBoxDocument.boxID)
-      _ = try host.displayCycles(RefinementHost.refreshesToSettle)
+      _ = try host.displayCycles(RefinementHost.refreshesWatched)
 
       #expect(textWidth > 0)
       #expect(boxWidth == textWidth)
@@ -60,23 +61,22 @@
       }
     }
 
-    /// The passes stop once the measurements repeat, one pass per refresh after the first layout's
-    /// deadline, and the width stays on one of the cycle's widths.
+    /// Geometry that repeats never settles, so it refines once per display refresh after the first
+    /// layout and keeps the refreshes running: no repeat stops it, as AndroidX repaints once per
+    /// vsync while values change (CoreDocument.java:2276-2281, 2445-2462;
+    /// RemoteComposeView.java:1362-1372 @eea249910d72).
     @Test(arguments: RepeatingGeometry.allCases)
-    func geometryThatRepeatsStopsAtTheRepeat(repeating: RepeatingGeometry) throws {
+    func geometryThatRepeatsRefinesOncePerDisplayRefresh(repeating: RepeatingGeometry) throws {
       let geometry = repeating.geometry
       let host = try RefinementHost(geometry, passesPerFrame: 1)
       var widths = [try host.boxWidth()]
 
-      widths += try host.displayCycles(RefinementHost.refreshesToSettle)
+      widths += try host.displayCycles(RefinementHost.refreshesWatched)
 
       for (previous, next) in zip(widths, widths.dropFirst()) {
-        #expect([previous, geometry.nextWidth(measuring: previous)].contains(next))
+        #expect(next == geometry.nextWidth(measuring: previous))
       }
-      let settledWidth = try #require(widths.last)
-      #expect(Set(widths).count == geometry.period)
-      #expect(widths.suffix(RefinementHost.refreshesToSettle / 2).allSatisfy { $0 == settledWidth })
-      #expect(!host.frames.isRunning)
+      #expect(host.frames.isRunning)
       #expect(host.errors.isEmpty)
     }
 
@@ -487,24 +487,22 @@
       #expect(interval == NativeMacViewDisplayFrames.refreshInterval(refreshesPerSecond: nil))
     }
 
-    /// Measurements seen before a resize are not repeats after it: geometry that went idle at a
-    /// repeat refines again in the resize's layout, then goes idle at the next repeat.
-    @Test func aResizeStartsTheRepeatCheckOver() throws {
-      let geometry = BoundGeometryDocument.Geometry.alternation
-      let host = try RefinementHost(geometry, passesPerFrame: 1)
-      _ = try host.displayCycles(RefinementHost.refreshesToSettle)
-      try #require(!host.frames.isRunning)
-      let idleWidth = try host.boxWidth()
+    /// A layout at a new size refines at once, a frame's worth of passes before its deadline, as a
+    /// frame's first layout does, instead of waiting for the next display refresh; then one pass
+    /// per refresh again.
+    @Test func aResizeRefinesInItsOwnLayout() throws {
+      let step = CGFloat(BoundGeometryDocument.step)
+      let refreshes = RefinementHost.refreshesPerPhase
+      let host = try RefinementHost(.growthWithoutLimit)
+      let widthBeforeTheResize = try #require(try host.displayCycles(refreshes).last)
 
       host.resizePlayer(width: BoundGeometryDocument.resizedPlayerWidth)
       let widthAfterTheResize = try host.boxWidth()
-      let widths = try host.displayCycles(RefinementHost.refreshesToSettle)
+      let laterWidths = try host.displayCycles(refreshes)
 
-      #expect(([widthAfterTheResize] + widths).contains { $0 != idleWidth })
-      let settledWidth = try #require(widths.last)
-      let refreshesAfterTheRepeat = RefinementHost.refreshesToSettle - geometry.period - 1
-      #expect(widths.suffix(refreshesAfterTheRepeat).allSatisfy { $0 == settledWidth })
-      #expect(!host.frames.isRunning)
+      let passesInTheResizesLayout = CGFloat(RefinementHost.passesPerFrame)
+      #expect(widthAfterTheResize == widthBeforeTheResize + passesInTheResizesLayout * step)
+      #expect(laterWidths == (1...refreshes).map { widthAfterTheResize + CGFloat($0) * step })
       #expect(host.errors.isEmpty)
     }
   }
@@ -584,8 +582,9 @@
   /// A player in a container in a borderless window far off screen, ordered in and never key:
   /// no test takes the user's focus. Its display refreshes only when the test says so.
   @MainActor final class RefinementHost {
-    /// Refreshes after which every settling or repeating geometry here has gone idle.
-    static let refreshesToSettle = 8
+    /// Refreshes a test watches after the first layout: more than any settling geometry here needs
+    /// to go idle.
+    static let refreshesWatched = 8
     /// Passes a layout runs before the frame's deadline, unless a test chooses another number.
     static let passesPerFrame = 4
     /// Refreshes the never-settling geometry gets in each shown or concealed phase.

@@ -143,8 +143,8 @@
   }
 
   /// The display of a capture: it never refreshes and its frame is never due, so a layout refines
-  /// until the geometry settles or repeats or the budget refuses a pass, its passes together within
-  /// the frame-work limit, whatever the machine's speed.
+  /// until the geometry settles or the budget refuses a pass, its passes together within the
+  /// frame-work limit, whatever the machine's speed.
   @MainActor
   final class NativeMacCaptureFrames: NativeMacDisplayFrames {
     let frameDeadline = TimeInterval.infinity

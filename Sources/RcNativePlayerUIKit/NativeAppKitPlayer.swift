@@ -380,8 +380,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   private var windows: [NSWindow] = []
 
   /// Renders the document at `timeSeconds` as PNG data. Bound geometry is refined until it settles
-  /// or repeats or the budget refuses a pass, all passes within the frame-work limit and with no
-  /// time limit, so every machine captures the same picture.
+  /// or the budget refuses a pass, all passes within the frame-work limit and with no time limit,
+  /// so every machine captures the same picture.
   ///
   /// - Parameter viewport: the size to lay the document out in, when that differs from the size the
   ///   document declares. The conformance corpus needs it: `resize` is its most common step kind,
@@ -587,8 +587,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   /// The tree is what the conformance corpus's `tree` probe reads: the laid-out geometry of every
   /// component, in the vocabulary the golds use. It comes from the same view the pixels do, so the
   /// two channels cannot disagree about what was rendered. Bound geometry is refined until it
-  /// settles or repeats or the budget refuses a pass, with no time limit, each frame a replay renders
-  /// within its own frame-work limit, so every machine captures the same frame.
+  /// settles or the budget refuses a pass, with no time limit, each frame a replay renders within
+  /// its own frame-work limit, so every machine captures the same frame.
   static func renderFrame(
     data: Data,
     timeSeconds: TimeInterval = 0,
@@ -2145,11 +2145,6 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     frameDriver.update()
   }
 
-  override func setFrameSize(_ newSize: NSSize) {
-    if newSize != frame.size { refinement.resized() }
-    super.setFrameSize(newSize)
-  }
-
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     if window == nil {
@@ -2167,14 +2162,16 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     // AppKit lays the children out only after this method; measured sizes and scroll extents
     // need them laid out now.
     component.layoutSubtreeIfNeeded()
+    refinement.layingOut(
+      at: NativeSwiftMeasuredSize(width: Float(bounds.width), height: Float(bounds.height)))
     // A pass left owed at a frame's deadline waits for a display refresh, unless none can come.
     if !refinement.passIsOwed || refreshPlacement.layoutTakesOwedPass {
       refineUntilFrameDeadline()
     }
   }
 
-  /// Runs refinement passes back to back until the geometry settles or repeats, a pass is refused,
-  /// or the display frame is due; an owed pass is left to the next display refresh.
+  /// Runs refinement passes back to back until the geometry settles, a pass is refused, or the
+  /// display frame is due; an owed pass is left to the next display refresh.
   private func refineUntilFrameDeadline() {
     let deadline = frameDriver.displayFrames.frameDeadline
     guard refineBoundGeometry() else { return }

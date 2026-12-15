@@ -2,9 +2,9 @@ import Testing
 
 @testable @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// When a host refines bound geometry: one pass at a time while the measurements change, as
-/// AndroidX `CoreDocument.paint` refines each painted frame (CoreDocument.java:2445-2462
-/// @eea249910d72), and going idle once a measurement repeats, the player's own bound.
+/// When a host refines bound geometry: one pass at a time while the installed frame was not
+/// resolved with what its layout measured, as AndroidX `CoreDocument.paint` repaints while values
+/// change (CoreDocument.java:2276-2281, 2445-2462 @eea249910d72).
 @Suite struct NativeSwiftGeometryRefinementTests {
   private let boxID = 7
   /// The frame work of one pass, where a test does not count it.
@@ -48,59 +48,30 @@ import Testing
     #expect(!needsPass)
   }
 
-  /// Passes a new frame refines geometry that repeats with `period` until it goes idle, at most
-  /// `limit` passes.
-  private func passesUntilIdle(period: Int, limit: Int) -> Int {
-    let step: Float = 10
-    var refinement = NativeSwiftGeometryRefinement()
-    refinement.frameInstalled(usesApplied: false)
-    var passes = 0
+  /// Widths a layout measures pass after pass, for geometry that never settles.
+  enum UnsettledGeometry: CaseIterable {
+    case growing, alternating
 
-    while passes <= limit {
-      let measured = box(width: Float(passes % period + 1) * step)
-      guard refinement.beginLayout(measured: measured) else { break }
-      refinement.passInstalled(measured: measured, work: passWork)
-      passes += 1
+    /// The box's width the layout of pass `pass` measures.
+    func width(atPass pass: Int) -> Float {
+      let step: Float = 20
+      return switch self {
+      case .growing: Float(pass) * step
+      case .alternating: pass.isMultiple(of: 2) ? step : 2 * step
+      }
     }
-    return passes
   }
 
-  /// Passes before each period goes idle by Brent's algorithm (BIT 20, 1980), whose cycle
-  /// candidate is the measurement after 1, 3, 7… passes.
-  static let passesBeforeIdleByPeriod: [(period: Int, passes: Int)] = [(1, 1), (2, 2), (3, 5)]
-
-  @Test(arguments: passesBeforeIdleByPeriod)
-  func geometryThatRepeatsGoesIdleWhenItRepeatsTheCandidate(period: Int, passes: Int) {
-    let limit = 100
-
-    let passesBeforeIdle = passesUntilIdle(period: period, limit: limit)
-
-    #expect(passesBeforeIdle == passes)
-  }
-
-  /// Periods of geometry that repeats without settling.
-  static let cyclePeriods = Array(1...8)
-
-  /// Geometry that repeats from its first pass goes idle within three times its period, without
-  /// remembering every measurement; a cycle reached later takes longer, by its start offset.
-  @Test(arguments: cyclePeriods)
-  func geometryThatRepeatsGoesIdleWithinThreeTimesItsPeriod(period: Int) {
-    let bound = 3 * period
-
-    let passesBeforeIdle = passesUntilIdle(period: period, limit: bound)
-
-    #expect(passesBeforeIdle < bound)
-  }
-
-  /// Growth with no limit refines on every pass: no measurement repeats.
-  @Test func geometryThatKeepsGrowingRefinesEveryPass() {
+  /// Geometry that never settles refines on every pass, a repeated measurement included, as
+  /// AndroidX repaints while values change (CoreDocument.java:2276-2281 @eea249910d72).
+  @Test(arguments: UnsettledGeometry.allCases)
+  func geometryThatNeverSettlesRefinesEveryPass(geometry: UnsettledGeometry) {
     let passes = 1_000
-    let step: Float = 20
     var refinement = NativeSwiftGeometryRefinement()
     var refinedPasses = 0
 
     for pass in 0..<passes {
-      let measured = box(width: Float(pass) * step)
+      let measured = box(width: geometry.width(atPass: pass))
       guard refinement.beginLayout(measured: measured) else { break }
       refinement.passInstalled(measured: measured, work: passWork)
       refinedPasses += 1
@@ -109,36 +80,9 @@ import Testing
     #expect(refinedPasses == passes)
   }
 
-  /// A frame installed while a pass is owed (a click) refines from scratch, even toward
-  /// measurements an earlier pass of the old frame applied.
-  @Test func aNewFrameBetweenAPassRequestAndItsLayoutRefinesAgain() {
-    var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100), work: passWork)
-    refinement.passInstalled(measured: box(width: 50), work: passWork)
-
-    refinement.frameInstalled(usesApplied: true)
-
-    let needsPass = refinement.beginLayout(measured: box(width: 100))
-
-    #expect(needsPass)
-    #expect(!refinement.passIsOwed)
-  }
-
-  @Test func aResizeStartsTheCycleCheckOver() {
-    var refinement = NativeSwiftGeometryRefinement()
-    refinement.passInstalled(measured: box(width: 100), work: passWork)
-    _ = refinement.beginLayout(measured: box(width: 50))
-    refinement.passInstalled(measured: box(width: 50), work: passWork)
-    let cycleRefines = refinement.beginLayout(measured: box(width: 100))
-    let laterLayoutRefines = refinement.beginLayout(measured: box(width: 100))
-
-    refinement.resized()
-    let resizedLayoutRefines = refinement.beginLayout(measured: box(width: 100))
-
-    #expect(!cycleRefines)
-    #expect(!laterLayoutRefines)
-    #expect(resizedLayoutRefines)
-  }
+  /// A host size, and another one.
+  private let hostSize = NativeSwiftMeasuredSize(width: 200, height: 60)
+  private let otherHostSize = NativeSwiftMeasuredSize(width: 260, height: 60)
 
   @Test func aRefusedPassIsNotTriedAgainUntilANewFrame() {
     var refinement = NativeSwiftGeometryRefinement()
@@ -155,26 +99,47 @@ import Testing
     #expect(refinement.applied == box(width: 100))
   }
 
-  /// What starts a frame over for its frame-work count.
-  enum FrameStart: CaseIterable { case newFrame, resize }
+  @Test func aRefusedPassIsTriedAgainOnlyAtAnotherHostSize() {
+    var refinement = NativeSwiftGeometryRefinement()
+    refinement.layingOut(at: hostSize)
+    _ = refinement.beginLayout(measured: box(width: 300))
+    refinement.passRefused()
 
-  /// The passes of a frame add up their work; a new frame or a resize counts from zero, so each
-  /// frame a capture renders spends its own frame work.
+    refinement.layingOut(at: hostSize)
+    let retriedAtTheSameSize = refinement.beginLayout(measured: box(width: 300))
+    refinement.layingOut(at: otherHostSize)
+    let retriedAtAnotherSize = refinement.beginLayout(measured: box(width: 300))
+
+    #expect(!retriedAtTheSameSize)
+    #expect(retriedAtAnotherSize)
+  }
+
+  /// What starts a frame over: its frame-work count and its owed pass.
+  enum FrameStart: CaseIterable { case newFrame, layoutAtAnotherSize }
+
+  /// The passes of a frame add up their work and owe the next pass; a new frame or a layout at
+  /// another host size counts from zero and refines at once, so each frame a capture renders
+  /// spends its own frame work.
   @Test(arguments: FrameStart.allCases)
   func aFramesPassesAddUpTheirWorkUntilTheFrameStartsOver(start: FrameStart) {
     let firstPassWork = 30
     let secondPassWork = 12
     var refinement = NativeSwiftGeometryRefinement()
+    refinement.layingOut(at: hostSize)
     refinement.passInstalled(measured: box(width: 100), work: firstPassWork)
     refinement.passInstalled(measured: box(width: 50), work: secondPassWork)
+    refinement.layingOut(at: hostSize)
     let workBeforeTheStart = refinement.frameWorkSpent
+    let owedBeforeTheStart = refinement.passIsOwed
 
     switch start {
     case .newFrame: refinement.frameInstalled(usesApplied: true)
-    case .resize: refinement.resized()
+    case .layoutAtAnotherSize: refinement.layingOut(at: otherHostSize)
     }
 
     #expect(workBeforeTheStart == firstPassWork + secondPassWork)
+    #expect(owedBeforeTheStart)
     #expect(refinement.frameWorkSpent == 0)
+    #expect(!refinement.passIsOwed)
   }
 }

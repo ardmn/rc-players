@@ -11,7 +11,7 @@
   /// Refinement paced by the real display: the public player in a real window, with its own display
   /// link, no injected display frames.
   extension NativeAppKitBoundGeometryTests {
-    /// Real display refreshes the cycle check watches for passes that should no longer run.
+    /// Real display refreshes a test watches the player through.
     private static let watchedDisplayRefreshes = 30
     /// The longest a test waits for those refreshes before it fails.
     private static let refreshDeadline: TimeInterval = 10
@@ -58,25 +58,32 @@
       #expect(NSApplication.shared.isActive == host.appWasActive)
     }
 
-    /// A period-3 cycle stops refining: over the next real display refreshes the box's view keeps
-    /// its frame (every pass of this cycle changes it, so no frame change means no pass ran).
+    /// Real display refreshes in which the player's display link and the counting one may fire in
+    /// either order, so the player's passes may lead or trail the count by one.
+    private static let refreshOrderTolerance = 1
+
+    /// A period-3 cycle never settles, so it refines once per real display refresh while shown:
+    /// every pass changes the box's frame, so its frame changes count the passes. As AndroidX
+    /// repaints once per vsync while values change (CoreDocument.java:2276-2281, 2445-2462;
+    /// RemoteComposeView.java:1362-1372 @eea249910d72).
     @available(macOS 14.0, *)
     @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
-    func geometryThatCyclesEveryThreePassesStopsRefiningOnTheRealDisplay() throws {
+    func geometryThatCyclesEveryThreePassesRefinesOncePerRefreshOnTheRealDisplay() throws {
       let geometry = BoundGeometryDocument.Geometry.threePassCycle
       let host = try RealDisplayHost(data: BoundGeometryDocument.data(geometry))
       defer { host.close() }
       host.window.displayIfNeeded()
-      // Brent's check may leave passes to the first refreshes; let them run before watching.
       try host.waitForDisplayRefreshes(
-        RefinementHost.refreshesToSettle, deadline: Self.refreshDeadline)
+        RefinementHost.refreshesWatched, deadline: Self.refreshDeadline)
       let box = try #require(host.player.componentView(withID: BoundGeometryDocument.boxID))
       let boxFrameChanges = FrameChangeCounter(watching: box)
 
       try host.waitForDisplayRefreshes(Self.watchedDisplayRefreshes, deadline: Self.refreshDeadline)
 
       #expect(host.player.componentView(withID: BoundGeometryDocument.boxID) === box)
-      #expect(boxFrameChanges.count == 0)
+      let onePassPerRefresh = Self.watchedDisplayRefreshes
+      let passes = boxFrameChanges.count
+      #expect(abs(passes - onePassPerRefresh) <= Self.refreshOrderTolerance, "\(passes) passes")
       #expect(host.errors.isEmpty)
       #expect(NSApplication.shared.isActive == host.appWasActive)
     }
