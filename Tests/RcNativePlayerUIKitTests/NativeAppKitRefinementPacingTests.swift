@@ -7,19 +7,27 @@
   @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
-  /// A frame's first layout and a resize refine until settled, refused or the frame's deadline;
-  /// later passes run one per refresh while geometry changes, as AndroidX repaints per frame
-  /// (CoreDocument.java:2276-2281, 2445-2462 @eea249910d72).
+  /// A frame's first layout and a resize run passes back to back, the player's own rule, until
+  /// settled, refused, two passes or the frame's deadline; later passes run one per refresh while
+  /// geometry changes, as AndroidX repaints per frame (CoreDocument.java:2276-2281, 2445-2462
+  /// @eea249910d72).
   extension NativeAppKitBoundGeometryTests {
     /// Geometry that reaches a fixed width after a known number of changing passes.
     enum SettlingGeometry: CaseIterable {
       case inOnePass, inTwoPasses
 
       var passes: Int { self == .inOnePass ? 1 : 2 }
+
+      /// Whether the pass that finds the width settled is left to a display refresh: a layout's
+      /// two passes are both changing ones.
+      var confirmsOnARefresh: Bool {
+        passes == NativeAppKitBoundGeometryTests.androidXEvaluationsPerPaint
+      }
     }
 
-    /// Geometry that settles within a frame's deadline is final in its first layout, as the base
-    /// player draws it, and nothing waits for a display refresh.
+    /// Geometry that settles within a layout's passes is final in its first layout, as the base
+    /// player draws it; the pass that confirms it runs in that layout or on the next refresh, and
+    /// then nothing waits for a display refresh.
     @Test(arguments: SettlingGeometry.allCases)
     func geometryThatSettlesIsFinalInTheFirstLayoutAndGoesIdle(settling: SettlingGeometry) throws {
       let host = try RefinementHost(.settles(inPasses: settling.passes))
@@ -29,7 +37,8 @@
       let laterWidths = try host.displayCycles(RefinementHost.refreshesWatched)
 
       #expect(firstWidth == CGFloat(BoundGeometryDocument.limit))
-      #expect(!refreshesRunAfterTheFirstLayout)
+      #expect(refreshesRunAfterTheFirstLayout == settling.confirmsOnARefresh)
+      #expect(!host.frames.isRunning)
       #expect(laterWidths.allSatisfy { $0 == firstWidth })
       #expect(host.errors.isEmpty)
     }
@@ -78,6 +87,30 @@
       #expect(host.errors.isEmpty)
     }
 
+    /// The times AndroidX evaluates a paint's layout computations at most
+    /// (`CoreDocument.paint`, maxEvaluations, CoreDocument.java:2421-2432 @eea249910d72).
+    nonisolated static let androidXEvaluationsPerPaint = 2
+    /// A frame deadline far beyond the passes any layout may run back to back.
+    private static let passesBeforeAFarDeadline = 64
+
+    /// An animated document draws a new frame on every display refresh, and each new frame's
+    /// layout runs at most AndroidX's evaluations per paint, however far the frame's deadline is:
+    /// geometry that never settles costs a bounded number of passes per refresh.
+    @Test func anAnimatedFrameRunsAtMostAndroidXsEvaluationsPerPaint() throws {
+      let step = CGFloat(BoundGeometryDocument.step)
+      let refreshes = RefinementHost.refreshesPerPhase
+      let host = try RefinementHost(
+        .growthWithoutLimit, passesPerFrame: Self.passesBeforeAFarDeadline, animates: true)
+      let start = try host.boxWidth()
+
+      let widths = try host.displayCycles(refreshes)
+
+      let stepsPerRefresh = CGFloat(Self.androidXEvaluationsPerPaint)
+      #expect(widths == (1...refreshes).map { start + CGFloat($0) * stepsPerRefresh * step })
+      #expect(host.frames.isRunning)
+      #expect(host.errors.isEmpty)
+    }
+
     /// How the player is or is not shown while its geometry refines.
     enum PlayerShowing: CaseIterable {
       case shown, playerHidden, ancestorHidden, windowOrderedOut, appInactive
@@ -86,7 +119,7 @@
       var isShown: Bool { self == .shown || self == .appInactive }
     }
 
-    /// Geometry that never settles takes a frame's worth of passes in the first layout, then grows
+    /// Geometry that never settles takes a layout's passes in the first layout, then grows
     /// one step per display refresh while the player is shown, none while it is not, and one per
     /// refresh again once it is shown.
     @Test(arguments: PlayerShowing.allCases)
@@ -106,10 +139,11 @@
       host.reveal(showing)
       let revealedWidths = try host.displayCycles(refreshes)
 
-      // The first layout ran a frame's passes, as many as one pass per frame would take refreshes.
+      // The first layout ran AndroidX's evaluations per paint, fewer than its deadline allows; a
+      // deadline after one pass stops it after that pass.
       let onePassPerFrame = try RefinementHost(geometry, passesPerFrame: 1)
       let passesBeyondTheFirst = (start - (try onePassPerFrame.boxWidth())) / step
-      #expect(passesBeyondTheFirst == CGFloat(RefinementHost.passesPerFrame - 1))
+      #expect(passesBeyondTheFirst == CGFloat(Self.androidXEvaluationsPerPaint - 1))
       #expect(shownWidths == (1...refreshes).map { start + CGFloat($0) * step })
       let refreshesThatRefineWhileConcealed = showing.isShown ? refreshes : 0
       #expect(
@@ -332,7 +366,7 @@
     @Test func aWakeThatOnlyARefinedFrameAsksForFires() throws {
       let wake = BoundGeometryDocument.Wake.onceTheBoxIsAt(
         width: BoundGeometryDocument.limit, seconds: Self.wakeSeconds)
-      let host = try RefinementHost(.settles(inPasses: 2), wake: wake)
+      let host = try RefinementHost(.settles(inPasses: 1), wake: wake)
       let dueRefresh = Int(Self.wakeSeconds * Float(ManualDisplayFrames.refreshesPerSecond))
 
       let firedWakesByRefresh = try (1...dueRefresh).map { _ in
@@ -485,7 +519,7 @@
       #expect(interval == NativeMacViewDisplayFrames.refreshInterval(refreshesPerSecond: nil))
     }
 
-    /// A layout at a new size refines at once, a frame's worth of passes before its deadline, as a
+    /// A layout at a new size refines at once, a layout's passes before its deadline, as a
     /// frame's first layout does, instead of waiting for the next display refresh; then one pass
     /// per refresh again.
     @Test func aResizeRefinesInItsOwnLayout() throws {
@@ -498,7 +532,7 @@
       let widthAfterTheResize = try host.boxWidth()
       let laterWidths = try host.displayCycles(refreshes)
 
-      let passesInTheResizesLayout = CGFloat(RefinementHost.passesPerFrame)
+      let passesInTheResizesLayout = CGFloat(Self.androidXEvaluationsPerPaint)
       #expect(widthAfterTheResize == widthBeforeTheResize + passesInTheResizesLayout * step)
       #expect(laterWidths == (1...refreshes).map { widthAfterTheResize + CGFloat($0) * step })
       #expect(host.errors.isEmpty)
@@ -583,7 +617,8 @@
     /// Refreshes a test watches after the first layout: more than any settling geometry here needs
     /// to go idle.
     static let refreshesWatched = 8
-    /// Passes a layout runs before the frame's deadline, unless a test chooses another number.
+    /// Passes that fit before the frame's deadline, more than a layout runs, unless a test chooses
+    /// another number.
     static let passesPerFrame = 4
     /// Refreshes the never-settling geometry gets in each shown or concealed phase.
     static let refreshesPerPhase = 3
@@ -608,11 +643,12 @@
       executionLimits: RemoteComposeNativeExecutionLimits = .init(),
       passesPerFrame: Int = passesPerFrame,
       readsTheWallClock: Bool = false,
+      animates: Bool = false,
       wake: BoundGeometryDocument.Wake? = nil
     ) throws {
       try self.init(
         data: BoundGeometryDocument.data(
-          geometry, readsTheWallClock: readsTheWallClock, wake: wake),
+          geometry, readsTheWallClock: readsTheWallClock, animates: animates, wake: wake),
         executionLimits: executionLimits, passesPerFrame: passesPerFrame)
     }
 

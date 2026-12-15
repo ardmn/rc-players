@@ -187,8 +187,8 @@
       #expect(callbacks == 0)
     }
 
-    /// A resize laid out before the display link's first refresh still runs passes back to back
-    /// until the frame is due, not a single pass.
+    /// A resize laid out before the display link's first refresh still runs a layout's passes back
+    /// to back, up to two before the frame is due, not a single pass.
     @available(macOS 14.0, *)
     @Test(.enabled(if: realDisplayIsActive, "needs an active display"))
     func aResizeBeforeTheFirstDisplayRefreshRefinesBackToBack() throws {
