@@ -1660,6 +1660,8 @@ private fun RenderLayoutNodeContent(
     }
   val geometryIds = node.geometryComponentIds()
   val inspecting = LocalRcInspection.current
+  // Under inspection, whether an enclosing component is INVISIBLE: see [LocalRcInvisibleAncestor].
+  val invisibleAncestor = inspecting && LocalRcInvisibleAncestor.current
   val componentCoordinates = LocalRcComponentCoordinates.current
   // The modifiers a `StateLayout` actually applies — it drops its own fill and padding, see its
   // branch below. Derived here rather than in the branch so the reported content inset describes
@@ -1748,7 +1750,11 @@ private fun RenderLayoutNodeContent(
         )
         .inspectComponent(
           node,
-          if (collapse?.collapsed == true) 0 else visibility,
+          when {
+            collapse?.collapsed == true -> 0
+            invisibleAncestor && visibility == 1 -> 2
+            else -> visibility
+          },
           inspecting,
           contentInset,
           insetProbe,
@@ -2849,6 +2855,7 @@ private fun RenderLayoutNodeContent(
     CompositionLocalProvider(
       LocalRcContentInsetProbe provides insetProbe,
       LocalRcViewport provides (ownViewport ?: LocalRcViewport.current),
+      LocalRcInvisibleAncestor provides (inspecting && (invisibleAncestor || visibility == 2)),
     ) {
       bodyContent(visibleModifier)
     }
@@ -5818,6 +5825,15 @@ private fun RcGoneDescendantsReport(node: RcLayoutNode) {
     }
   }
 }
+
+/**
+ * Under inspection, whether a component encloses this one that is INVISIBLE. AndroidX reports every
+ * component inside an INVISIBLE one as INVISIBLE, whatever its own visibility short of GONE, as it
+ * reports those inside a GONE one GONE ([RcGoneDescendantsReport]). This player draws nothing of
+ * them either way, through the INVISIBLE component's own alpha; only what the tree reports changes.
+ * Always false outside inspection.
+ */
+private val LocalRcInvisibleAncestor = compositionLocalOf { false }
 
 /** The children a GONE component's subtree holds, its content nodes included. */
 private fun RcLayoutNode.goneSubtreeChildren(): List<RcLayoutNode> =
