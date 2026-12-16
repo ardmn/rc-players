@@ -566,6 +566,63 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// 5 (`getAlignValue`): the line for a text, 0 for anything else. Nil without the modifier, and
   /// for a text aligned by a baseline, which this core does not measure.
   public internal(set) var alignBy: Float?
+  /// Where each of the component's press handlers answers, in wire order. Empty for a component
+  /// with none.
+  public internal(set) var pressRegions: [NativeSwiftPressRegion] = []
+}
+
+/// Where one press handler (a click, multi-click or touch modifier) answers, as Compose UI's
+/// `clickable` and `pointerInput` do: within the box the modifier chain has at the handler's own
+/// position. A padding written before the handler is outside it; one written after it is inside
+/// it. An offset written before it moves it and one written after it does not. A clip written
+/// before it cuts it to the box the chain had at the clip. remote-core instead tests the whole
+/// layout box; the project follows Compose here (`RC_CONFORMANCE_PUSHBACK.md` §27).
+///
+/// Every length is in document units, relative to the component's layout box before any offset.
+public struct NativeSwiftPressRegion: Sendable, Equatable {
+  /// The chain's box at one position: the layout box inset by the padding before it, moved by the
+  /// offsets before it.
+  public struct Box: Sendable, Equatable {
+    public var left: Float = 0
+    public var top: Float = 0
+    public var right: Float = 0
+    public var bottom: Float = 0
+    public var offsetX: Float = 0
+    public var offsetY: Float = 0
+
+    /// Whether (`x`, `y`), relative to the top left of a `width` by `height` layout box and in the
+    /// same units scaled by `scale`, is in this box.
+    public func contains(x: Float, y: Float, width: Float, height: Float, scale: Float) -> Bool {
+      let minX = (left + offsetX) * scale
+      let minY = (top + offsetY) * scale
+      let maxX = width - (right - offsetX) * scale
+      let maxY = height - (bottom - offsetY) * scale
+      return x >= minX && x < maxX && y >= minY && y < maxY
+    }
+
+    /// The part of the layout box both this box and `other` cover, whatever offsets moved each:
+    /// a box's edges are its insets moved by its offset, so the overlap's are the larger of each.
+    func intersection(_ other: Box) -> Box {
+      Box(
+        left: max(left + offsetX, other.left + other.offsetX),
+        top: max(top + offsetY, other.top + other.offsetY),
+        right: max(right - offsetX, other.right - other.offsetX),
+        bottom: max(bottom - offsetY, other.bottom - other.offsetY))
+    }
+  }
+
+  public let gesture: NativeSwiftGestureKind
+  /// The box at the handler.
+  public let box: Box
+  /// What every clip written before the handler leaves, if any clip is: the intersection of the
+  /// boxes at each, as nested clips cut a canvas. The handler answers only where both contain the
+  /// point.
+  public let clip: Box?
+
+  public func contains(x: Float, y: Float, width: Float, height: Float, scale: Float) -> Bool {
+    box.contains(x: x, y: y, width: width, height: height, scale: scale)
+      && clip?.contains(x: x, y: y, width: width, height: height, scale: scale) ?? true
+  }
 }
 
 /// One modifier of a component's chain under measure version 5, in document units.

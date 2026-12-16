@@ -305,7 +305,39 @@ extension NativeSwiftDocumentSession {
       if case .scroll = modifier { return true }
       return false
     }.map { resolvedLayoutModifier($0, values: values) }
+    snapshot.pressRegions = resolvedPressRegions(node.pressSteps, values: values)
     return snapshot
+  }
+
+  /// `NativeSwiftPressRegion`s from a component's press steps, with the frame's values. A value
+  /// that is not a finite number moves nothing, as a padding or offset that does not resolve.
+  private func resolvedPressRegions(
+    _ steps: [ParsedPressStep], values: [Int: Float]
+  ) -> [NativeSwiftPressRegion] {
+    func finite(_ word: UInt32) -> Float {
+      let value = NativeSwiftFloatExpression.resolve(word, values: values)
+      return value.isFinite ? value : 0
+    }
+    var box = NativeSwiftPressRegion.Box()
+    var clip: NativeSwiftPressRegion.Box?
+    var regions: [NativeSwiftPressRegion] = []
+    for step in steps {
+      switch step {
+      case .padding(let words):
+        box.left += finite(words.left)
+        box.top += finite(words.top)
+        box.right += finite(words.right)
+        box.bottom += finite(words.bottom)
+      case .offset(let x, let y):
+        box.offsetX += finite(x)
+        box.offsetY += finite(y)
+      case .clip:
+        clip = clip?.intersection(box) ?? box
+      case .handler(let gesture):
+        regions.append(NativeSwiftPressRegion(gesture: gesture, box: box, clip: clip))
+      }
+    }
+    return regions
   }
 
   /// A chain modifier with the frame's values. A value that does not resolve to a finite number is

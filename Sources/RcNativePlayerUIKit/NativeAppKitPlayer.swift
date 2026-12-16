@@ -1976,23 +1976,12 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
 
   /// The component a point lands on, for the conformance lane's input steps.
   ///
-  /// Walks outwards from the deepest view under the point: the first component that *accepts* this
-  /// gesture is the one the reference would have delivered to, and one that merely contains the point
-  /// is not.
+  /// The topmost component whose handler for this gesture answers at the point, children before
+  /// their parent: one that merely contains the point, or answers another gesture there, is not the
+  /// one the reference would have delivered to.
   func gestureTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
-    // `point` is in this view's (document) coordinates; `hitTest` wants its superview's, and the
-    // flip between them is the difference between a click landing and missing by a mirrored y.
-    let hitPoint = superview.map { convert(point, to: $0) } ?? point
-    var view: NSView? = hitTest(hitPoint)
-    while let current = view {
-      if let component = current as? NativeMacComponentView,
-        component.node.supportedGestures.contains(kind)
-      {
-        return component.node.componentID
-      }
-      view = current.superview
-    }
-    return nil
+    // The root component's superview is this view, so the point is already in its terms.
+    component?.pressTarget(at: point, for: kind)
   }
 
   /// The innermost scrolled component under a document-space point. Scroll handling belongs to the
@@ -3245,11 +3234,57 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // offset. Convert once, here, and hand the children a point in *this* view's coordinates, which
     // is what their own hit test expects.
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) else { return nil }
-    for child in componentChildren.reversed() {
+    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
+    else { return nil }
+    for child in childrenInHitOrder.reversed() {
       if let hit = child.hitTest(local) { return hit }
     }
-    return node.supportedGestures.isEmpty ? nil : self
+    return answersPress(nil, at: local) ? self : nil
+  }
+
+  /// The component whose `kind` handler a press at `point`, in the superview's coordinates, goes
+  /// to: the topmost child that takes it, else this component when one of its own `kind` handlers
+  /// answers there (`NativeSwiftPressRegion`). A component is entered where its box or any of its
+  /// handlers' regions is, since an offset before a handler can carry it outside the box.
+  func pressTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
+    let local = superview.map { convert(point, from: $0) } ?? point
+    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
+    else { return nil }
+    for child in childrenInHitOrder.reversed() {
+      if let target = child.pressTarget(at: local, for: kind) { return target }
+    }
+    return answersPress(kind, at: local) ? node.componentID : nil
+  }
+
+  /// Children in the order they are pressed through, last first: by `zIndex`, declaration order
+  /// breaking ties (`LayoutComponent.stableSortByZIndex`).
+  private var childrenInHitOrder: [NativeMacComponentView] {
+    guard componentChildren.contains(where: { $0.node.zIndex != 0 }) else {
+      return componentChildren
+    }
+    return componentChildren.enumerated().sorted {
+      ($0.element.node.zIndex, $0.offset) < ($1.element.node.zIndex, $1.offset)
+    }.map(\.element)
+  }
+
+  /// Whether a handler of `kind` this component has, or any of its handlers when `kind` is nil,
+  /// answers at `local`, a point in this view's coordinates. The regions are relative to the layout
+  /// box, which this view's frame has moved by the placed offset.
+  private func answersPress(_ kind: NativeSwiftGestureKind?, at local: CGPoint) -> Bool {
+    let supported = node.supportedGestures
+    guard !supported.isEmpty else { return false }
+    let offset = placedOffset
+    let scale =
+      NativeLayoutEngine(context: layoutContext).usesCompositionalMeasure(layoutNode)
+      ? layoutContext.layoutUnitScale : layoutContext.documentScale
+    let x = Float(local.x + offset.x)
+    let y = Float(local.y + offset.y)
+    return node.pressRegions.contains { region in
+      (kind.map { region.gesture == $0 } ?? true) && supported.contains(region.gesture)
+        && region.contains(
+          x: x, y: y, width: Float(bounds.width), height: Float(bounds.height),
+          scale: Float(scale))
+    }
   }
 
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
