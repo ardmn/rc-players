@@ -165,6 +165,35 @@ import Testing
     #expect(events == [expected], "\(events as Any)")
   }
 
+  /// An alias after a THEME is scoped as any number the theme writes, so it reads as last drawn.
+  @Test func anActionLeavesAnAliasAThemeWritesAsTheLastFrameLeftIt() throws {
+    let (writtenID, aliasID, formattedID) = (2, 3, 5)
+    let writtenName = "written"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.namedVariable(
+        id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+      document.u8(NativeSwiftWireOpcode.theme).int(NativeSwiftTheme.light)
+      document.u8(NativeSwiftWireOpcode.dataFloat).int(aliasID)
+        .int(FloatWord.variable(writtenID).wireWord)
+      document.u8(NativeSwiftWireOpcode.theme).int(NativeSwiftTheme.unspecified)
+      document.textFromFloat(formattedID, .variable(aliasID))
+      document.root { root in
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    let drawnValue = try #require(session.floats[aliasID])
+    #expect(session.setFloat(Float(Self.writtenTicks), for: writtenName))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Int(drawnValue))"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
   /// A DATA_FLOAT naming another id does not stop expressions over it recomputing. The Kotlin
   /// player keeps such a word as raw NaN bits, so it has no counterpart.
   @Test func anActionSendsTheTextOfAnExpressionOverAnAliasFromCurrentValues() throws {

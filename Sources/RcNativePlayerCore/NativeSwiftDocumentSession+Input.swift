@@ -178,8 +178,8 @@ extension NativeSwiftDocumentSession {
   /// are stored, as the next frame stores the same.
   private func currentText(_ id: Int) -> String? {
     var numbers = NativeSwiftScratchNumbers()
-    for producerID in actionProducersInDependencyOrder(computing: id) {
-      switch document.actionProducers[producerID] {
+    for (producerID, producer) in actionProducersInDependencyOrder(computing: id) {
+      switch producer {
       case .text(let operation):
         let numberIDs = operation.numberInputs
         applyTextOperation(
@@ -200,7 +200,6 @@ extension NativeSwiftDocumentSession {
             expression.words, values: values, opcode: expression.opcode, offset: expression.offset)
         else { continue }
         numbers.store(float: floatResult, at: producerID)
-      case nil: continue
       }
     }
     return texts[id]
@@ -217,20 +216,22 @@ extension NativeSwiftDocumentSession {
 
   /// The replayable operations `textID` depends on and its own, each after its inputs; a written
   /// id has none, as the write replaces the computation. Iterative, O(the ids `textID` reads).
-  private func actionProducersInDependencyOrder(computing textID: Int) -> [Int] {
-    func inputs(of id: Int) -> [Int]? {
+  private func actionProducersInDependencyOrder(
+    computing textID: Int
+  ) -> [(producerID: Int, producer: ParsedActionProducer)] {
+    func node(_ id: Int) -> (producer: ParsedActionProducer, reads: [Int])? {
       guard let producer = document.actionProducers[id], textOverrides[id] == nil,
         !overriddenIntegers.contains(id), !overriddenFloats.contains(id)
       else { return nil }
-      return producer.inputIDs(idLists: document.idLists, withNumbers: true)
+      return (producer, producer.inputIDs(idLists: document.idLists, withNumbers: true))
     }
-    var order: [Int] = []
+    var order: [(producerID: Int, producer: ParsedActionProducer)] = []
     var visited: Set<Int> = []
     var pending: [(producerID: Int, inputsQueued: Bool)] = [(textID, false)]
     while let (pendingID, inputsQueued) = pending.popLast() {
-      guard let reads = inputs(of: pendingID) else { continue }
+      guard let (producer, reads) = node(pendingID) else { continue }
       if inputsQueued {
-        order.append(pendingID)
+        order.append((pendingID, producer))
       } else if visited.insert(pendingID).inserted {
         pending.append((pendingID, true))
         pending += reads.filter { !visited.contains($0) }.map { ($0, false) }

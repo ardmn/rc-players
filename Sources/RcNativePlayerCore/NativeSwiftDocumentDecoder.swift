@@ -1648,8 +1648,10 @@ enum NativeSwiftDocumentDecoder {
             functionScope?.expressions.append(alias)
             let position = functionScope?.body.commands.count ?? 0
             functionScope?.expressionPositions.append(position)
+            noteOutput(floatID)
           } else {
             expressions.append(alias)
+            noteNumberExpression(floatID)
             floatExpressions[floatID] = alias
             resolutionSteps.append(.floatExpression(alias))
           }

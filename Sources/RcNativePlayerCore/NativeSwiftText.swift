@@ -160,8 +160,9 @@ struct NativeSwiftScratchNumbers {
 }
 
 /// The graph an action computes a copied text over (`RcActionReplay`): one node per output id. A
-/// node is replayable when it is its id's sole writer, runs every frame, is not animated, is in
-/// no cycle and reads only unwritten or replayable ids; others keep the frame's value.
+/// node is replayable when it is its id's sole writer, runs every frame, is pure
+/// (`NativeSwiftFloatExpression.isPure`), is in no cycle and reads only unwritten or replayable
+/// ids; others keep the frame's value.
 enum NativeSwiftActionReplay {
   /// The replayable producers by the id they write.
   ///
@@ -173,7 +174,12 @@ enum NativeSwiftActionReplay {
   ) -> [Int: ParsedActionProducer] {
     let textWriters = Dictionary(grouping: texts, by: \.outputID)
     func producer(of id: Int) -> ParsedActionProducer? {
-      if let writers = textWriters[id] { return writers.count == 1 ? .text(writers[0]) : nil }
+      let textWriterCount = textWriters[id]?.count ?? 0
+      let numberWriterCount = [integerExpressions[id] as Any?, floatExpressions[id]].count {
+        $0 != nil
+      }
+      guard textWriterCount + numberWriterCount == 1 else { return nil }
+      if let operation = textWriters[id]?.first { return .text(operation) }
       if let expression = integerExpressions[id] { return .integer(expression) }
       if let expression = floatExpressions[id], expression.animationWords == nil,
         NativeSwiftFloatExpression.isPure(expression.words)
