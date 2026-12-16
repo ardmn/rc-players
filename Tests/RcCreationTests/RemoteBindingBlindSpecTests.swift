@@ -64,7 +64,7 @@ private struct BoolDirectChild: RemoteView {
 
 private struct BoolSetChild: RemoteView {
   @RemoteBinding var isOn: RemoteBool
-  let value: RemoteBool
+  let value: Bool
 
   var body: some RemoteView { Tile(shown: isOn, tap: $isOn.set(to: value)) }
 }
@@ -143,7 +143,6 @@ private struct StringDirectChild: RemoteView {
 @Suite struct RemoteBindingBlindSpecTests {
   private static let documentSide = 100.0
   private let flag = RemoteVariable("flag", default: false)
-  private let otherFlag = RemoteVariable("otherFlag", default: true)
   private let count = RemoteVariable("count", default: 1)
   private let otherCount = RemoteVariable("otherCount", default: 5)
   private let width = RemoteVariable("width", default: 20.0)
@@ -190,25 +189,6 @@ private struct StringDirectChild: RemoteView {
     #expect(child.$isOn.toggle() == RemoteAction.toggle(flag))
   }
 
-  /// The Bool setter writes `setIntTo`, so the action is not the variable's `setBool`.
-  @Test func boolSetToAConstantWritesSetIntToNotSetBool() {
-    let child = BoolToggleChild(isOn: RemoteBinding(flag))
-
-    let action = child.$isOn.set(to: true)
-
-    #expect(action == RemoteAction(kind: .setIntTo(RemoteBool(flag).int.node, RemoteBool(true).int)))
-    #expect(action != RemoteAction.set(flag, to: true))
-  }
-
-  @Test func boolSetToAnExpressionWritesSetIntToTheExpression() {
-    let child = BoolToggleChild(isOn: RemoteBinding(flag))
-    let negatedOther = !otherFlag
-
-    #expect(
-      child.$isOn.set(to: negatedOther)
-        == RemoteAction(kind: .setIntTo(RemoteBool(flag).int.node, negatedOther.int)))
-  }
-
   @Test func intSetToAConstantIsTheVariablesSet() {
     let child = IntChild(count: RemoteBinding(count), value: 0)
 
@@ -249,24 +229,12 @@ private struct StringDirectChild: RemoteView {
     #expect(try bytes { BoolToggleChild(isOn: RemoteBinding(flag)) } == expected)
   }
 
-  /// `setIntTo` with a constant writes the same bytes as `setBool`.
   @Test(arguments: [true, false])
   func boolSetToAConstantDocumentEqualsSetBoolDocument(value: Bool) throws {
     let expected = try bytes { BoolDirectChild(variable: flag, tap: .set(flag, to: value)) }
 
     #expect(
-      try bytes { BoolSetChild(isOn: RemoteBinding(flag), value: RemoteBool(value)) } == expected)
-  }
-
-  @Test func boolSetToAnExpressionDocumentEqualsSetIntToDocument() throws {
-    let expression = !otherFlag
-    let expected = try bytes {
-      BoolDirectChild(
-        variable: flag,
-        tap: RemoteAction(kind: .setIntTo(RemoteBool(flag).int.node, expression.int)))
-    }
-
-    #expect(try bytes { BoolSetChild(isOn: RemoteBinding(flag), value: expression) } == expected)
+      try bytes { BoolSetChild(isOn: RemoteBinding(flag), value: value) } == expected)
   }
 
   @Test func intDocumentsEqualTheVariablesDocuments() throws {

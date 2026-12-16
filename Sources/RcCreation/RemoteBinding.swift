@@ -28,11 +28,8 @@ extension RemoteBinding where Value == RemoteBool {
   /// Flips the owner: what a switch does when tapped.
   public func toggle() -> RemoteAction { .toggle(variable) }
 
-  /// Writes `value`, evaluated when the action runs, to the owner as its integer, since main has
-  /// no `RemoteBool` setter on a variable.
-  public func set(to value: RemoteBool) -> RemoteAction {
-    RemoteAction(kind: .setIntTo(RemoteBool(variable).int.node, value.int))
-  }
+  /// Writes the Swift constant `value` to the owner.
+  public func set(to value: Bool) -> RemoteAction { .set(variable, to: value) }
 }
 
 extension RemoteBinding where Value == RemoteInt {
