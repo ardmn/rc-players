@@ -614,9 +614,9 @@
     private var document: NativeDocument
     private var resources: NativeResourceStore
     private let onClickArea: (Float, Float) -> Void
-    /// Clicks a click area by its id, with the metadata its element last showed: a VoiceOver
-    /// activation, as AndroidX's `ClickAreaView` calls `CoreDocument.performClick`.
-    private let onClickAreaAction: (Int, String) -> Void
+    /// Clicks a click area by its id and its occurrence among the areas with that id: a
+    /// VoiceOver activation, as AndroidX's `ClickAreaView` calls `CoreDocument.performClick`.
+    private let onClickAreaAction: (Int, Int) -> Void
     /// Called when a layout lists other elements than the last one did, the first layout included.
     private let onAccessibilityElementsChange: () -> Void
     /// Every click area's element by area id, in wire order, collapsed areas included: the k-th
@@ -660,7 +660,7 @@
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onClickArea: @escaping (Float, Float) -> Void,
-      onClickAreaAction: @escaping (Int, String) -> Void,
+      onClickAreaAction: @escaping (Int, Int) -> Void,
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void,
       onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool,
       onAccessibilityElementsChange: @escaping () -> Void
@@ -737,6 +737,16 @@
     /// The document is the one accessibility container: every semantic element it lists names it as
     /// its container, so VoiceOver and XCUITest walk the same parent chain they enumerate.
     ///
+    /// Reports `element`'s area by id and occurrence; every element ever made stays in
+    /// ``clickAreaElements``, as the document's click areas are fixed.
+    private func activate(_ element: NativeClickAreaElement) {
+      let areaID = element.area.id
+      guard let occurrence = clickAreaElements[areaID]?.firstIndex(where: { $0 === element })
+      else { return }
+
+      onClickAreaAction(areaID, occurrence)
+    }
+
     /// Published at the end of each layout, once every container has hidden or restored its
     /// children; VoiceOver is told to re-read the screen only when the listed objects or their
     /// order changed.
@@ -748,8 +758,7 @@
       let areas = document.clickAreas
       let paired = Self.pairedElements(for: areas, previous: clickAreaElements) { area in
         let element = NativeClickAreaElement(owner: componentView, area: area) {
-          [weak self] element in
-          self?.onClickAreaAction(element.area.id, element.area.metadata ?? "")
+          [weak self] element in self?.activate(element)
         }
         element.accessibilityContainer = self
         return element

@@ -42,22 +42,22 @@ extension NativeSwiftDocumentSession {
     return events.isEmpty ? nil : events
   }
 
-  /// Clicks the click area `areaID` as AndroidX's `CoreDocument.performClick` does
-  /// (CoreDocument.java:1843-1866): the first area with that id is reported with its own metadata;
-  /// with none, `areaID` is reported with `metadata` and a component with that id is tapped.
+  /// Clicks a click area by its id, as AndroidX's `CoreDocument.performClick` does
+  /// (CoreDocument.java:1843-1866): the host is told the id and the area's current metadata.
   ///
-  /// - Parameter timeSeconds: Unused; input acts on the last resolved values.
-  public func performClick(areaID: Int, metadata: String, timeSeconds: TimeInterval) throws
-    -> [NativeSwiftEvent]
-  {
+  /// AndroidX reports whichever area with the id its set yields first; this reports the
+  /// `occurrence`-th one in wire order, the one the activated element stands for.
+  ///
+  /// - Parameters:
+  ///   - areaID: The click area's id.
+  ///   - occurrence: Which of the areas with `areaID`, counted from 0 in wire order.
+  /// - Returns: The host action, or none when the document has no such area.
+  public func performClick(areaID: Int, occurrence: Int) -> [NativeSwiftEvent] {
     stateLock.lock()
     defer { stateLock.unlock() }
-    if let area = document.clickAreas.first(where: { $0.id == areaID }) {
-      return [.actionWithMetadata(id: areaID, metadata: texts[area.metadataID] ?? "")]
-    }
-    let reported = NativeSwiftEvent.actionWithMetadata(id: areaID, metadata: metadata)
-    let componentEvents = try gesture(.tap, componentID: areaID, timeSeconds: timeSeconds) ?? []
-    return [reported] + componentEvents
+    let area = document.clickAreas.lazy.filter { $0.id == areaID }.dropFirst(occurrence).first
+    return area.map { [.actionWithMetadata(id: areaID, metadata: texts[$0.metadataID] ?? "")] }
+      ?? []
   }
 
   /// Runs the component's actions for `kind` on the last resolved values, without resolving again

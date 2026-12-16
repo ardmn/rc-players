@@ -94,9 +94,10 @@
       var areaActions: [AreaAction] = []
     }
 
+    /// A click area reported by id: which of the areas with `areaID`, counted in wire order.
     struct AreaAction: Equatable {
       let areaID: Int
-      let metadata: String
+      let occurrence: Int
     }
 
     /// A document view on its own engine, with the registry its updates must reuse.
@@ -145,8 +146,8 @@
         onClickArea: { [clicks] x, y in
           clicks.points.append(CGPoint(x: CGFloat(x), y: CGFloat(y)))
         },
-        onClickAreaAction: { [clicks] areaID, metadata in
-          clicks.areaActions.append(AreaAction(areaID: areaID, metadata: metadata))
+        onClickAreaAction: { [clicks] areaID, occurrence in
+          clicks.areaActions.append(AreaAction(areaID: areaID, occurrence: occurrence))
         },
         onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
         onAccessibilityElementsChange: { [announcements] in announcements.count += 1 })
@@ -242,8 +243,6 @@
     static let clickAreaRect: [Float] = [150, 150, 170, 170]
     /// `ClickArea`'s metadata text id when there is none.
     static let noClickAreaMetadataID = 0
-    /// The metadata a click reports for an area with ``noClickAreaMetadataID``.
-    static let noClickAreaMetadata = ""
 
     /// The document-level click area a test document declares.
     enum ClickArea {
@@ -329,7 +328,7 @@
       #expect(shown.clicks.points.isEmpty)
       #expect(
         shown.clicks.areaActions
-          == [AreaAction(areaID: Self.clickAreaID, metadata: Self.noClickAreaMetadata)])
+          == [AreaAction(areaID: Self.clickAreaID, occurrence: 0)])
     }
 
     @Test(arguments: [(ClickArea.none, ClickArea.fixed), (ClickArea.fixed, ClickArea.none)])
@@ -531,8 +530,8 @@
         onClickArea: { [clicks] x, y in
           clicks.points.append(CGPoint(x: CGFloat(x), y: CGFloat(y)))
         },
-        onClickAreaAction: { [clicks] areaID, metadata in
-          clicks.areaActions.append(AreaAction(areaID: areaID, metadata: metadata))
+        onClickAreaAction: { [clicks] areaID, occurrence in
+          clicks.areaActions.append(AreaAction(areaID: areaID, occurrence: occurrence))
         },
         onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
         onAccessibilityElementsChange: { [announcements] in announcements.count += 1 })

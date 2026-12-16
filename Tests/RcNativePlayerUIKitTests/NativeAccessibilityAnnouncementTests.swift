@@ -191,8 +191,8 @@
     static let buttonMetadata = "open://button"
 
     /// A card area (``doorAreaID``) over the whole document and, inside it, a button area
-    /// (``windowAreaID``) one slot from the corner, so the button's centre is also on the card.
-    static func buttonAreaOnACardArea() -> Data {
+    /// (`buttonAreaID`) one slot from the corner, so the button's centre is also on the card.
+    static func buttonAreaOnACardArea(buttonAreaID: Int = windowAreaID) -> Data {
       let side = Float(Identity.documentSide)
       let wire = NativeTestWire()
       wire.header(width: Identity.documentSide, height: Identity.documentSide)
@@ -206,7 +206,7 @@
       wire.u8(Op.clickArea).int(doorAreaID).int(doorLabelID).float(0).float(0).float(side)
         .float(side).int(cardMetadataID)
       let (near, far) = (clickAreaSide, clickAreaSide * 2)
-      wire.u8(Op.clickArea).int(windowAreaID).int(windowLabelID).float(near).float(near)
+      wire.u8(Op.clickArea).int(buttonAreaID).int(windowLabelID).float(near).float(near)
         .float(far).float(far).int(buttonMetadataID)
       wire.beginRoot()
       wire.box(id: plainBoxID, size: Identity.boxSide)
@@ -611,20 +611,25 @@
       #expect(shown.clicks.points.isEmpty)
       #expect(
         shown.clicks.areaActions
-          == [Identity.AreaAction(areaID: Self.doorAreaID, metadata: Self.noMetadata)])
+          == [Identity.AreaAction(areaID: Self.doorAreaID, occurrence: 0)])
     }
 
-    @Test func aGoneClickAreaActivatedBeforeTheNextLayoutReportsTheMetadataItShowed() async throws {
-      let shown = try await Self.show(Self.buttonAreaOnACardArea())
+    // AndroidX keeps both areas (ClickAreaRepresentation.equals compares the metadata too,
+    // CoreDocument.java:1137-1151) and reports whichever its HashSet yields first; we report the
+    // activated one.
+    @Test func activatingTheSecondAreaSharingAnIdReportsItsOwnMetadata() async throws {
+      var events: [RemoteComposeNativePlayerEvent] = []
+      let shown = try await NativeDocumentChangeTests.player(
+        showing: Self.buttonAreaOnACardArea(buttonAreaID: Self.doorAreaID),
+        onEvent: { events.append($0) })
+      let view = try NativeDocumentChangeTests.documentView(of: shown.player)
       let button = try #require(
-        Self.published(shown.view).first { $0.accessibilityLabel == Self.windowLabel })
+        Self.published(view).first { $0.accessibilityLabel == Self.windowLabel })
 
-      try #require(try await shown.updateBeforeLayout(to: Self.clickAreas([Self.doorArea])))
       #expect(button.accessibilityActivate())
+      try await NativeDocumentChangeTests.settle(shown.player)
 
-      #expect(
-        shown.clicks.areaActions
-          == [Identity.AreaAction(areaID: Self.windowAreaID, metadata: Self.buttonMetadata)])
+      #expect(events == [.actionWithMetadata(id: Self.doorAreaID, metadata: Self.buttonMetadata)])
     }
 
     @Test func activatingAButtonAreaOnACardAreaReportsOnlyTheButton() async throws {
@@ -639,31 +644,6 @@
       try await NativeDocumentChangeTests.settle(shown.player)
 
       #expect(events == [.actionWithMetadata(id: Self.windowAreaID, metadata: Self.buttonMetadata)])
-    }
-
-    // AndroidX's ClickAreaView calls CoreDocument.performClick(id, metadata), which notifies the
-    // host of the id even when no area has it (CoreDocument.java:1843-1866 at 4cd983e99fe1).
-    @Test(arguments: [AreaChange.removed, .collapsed])
-    func aClickAreaWithNoSizeBeforeTheNextLayoutNotifiesItsIdWhenActivated(
-      change: AreaChange
-    ) async throws {
-      let shown = try await Self.show(Self.clickAreas([Self.doorArea, Self.windowArea]))
-      let window = try #require(Self.published(shown.view).last)
-      try #require(window.accessibilityLabel == Self.windowLabel)
-
-      let next =
-        switch change {
-        case .removed: Self.clickAreas([Self.doorArea])
-        case .collapsed: Self.clickAreas([Self.doorArea, Self.windowArea], collapsed: [1])
-        }
-      try #require(try await shown.updateBeforeLayout(to: next))
-      let activated = window.accessibilityActivate()
-
-      #expect(activated)
-      #expect(shown.clicks.points.isEmpty)
-      #expect(
-        shown.clicks.areaActions
-          == [Identity.AreaAction(areaID: Self.windowAreaID, metadata: Self.noMetadata)])
     }
 
     @Test func aCollapsedClickAreaActivatedInThePlayerReachesTheHostAsItsAction() async throws {
@@ -687,9 +667,6 @@
     /// A time as large as the document's width, past every area's right edge, so an area whose
     /// left edge is the animation time has collapsed.
     static let pastTheMovingAreasRightEdge = TimeInterval(Identity.documentSide)
-
-    /// How an update leaves a click area with no size to click.
-    enum AreaChange { case removed, collapsed }
 
     @Test func pairingClickAreasSharingAnIDReadsEachPreviousElementOnce() {
       /// Element storage that counts the reads and the moves made in it.
