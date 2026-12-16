@@ -43,7 +43,7 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Runs the component's actions for `kind` on the last resolved values, without resolving again
-  /// (`RcPlayerState.executeClick`).
+  /// unless nothing was resolved yet (`RcPlayerState.executeClick`).
   ///
   /// - Parameter timeSeconds: Unused; input acts on the last resolved values.
   public func gesture(

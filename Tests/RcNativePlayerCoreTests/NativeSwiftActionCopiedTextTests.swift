@@ -118,17 +118,21 @@ import Testing
     #expect(try Self.copiedTexts(session)[0] == Self.twoDecimals(count))
   }
 
-  /// A refused first snapshot leaves nothing resolved, so the tap resolves the document first
-  /// (the host fixed the refused value without a frame).
+  /// A first snapshot refused after its resolution (a text sized 0) leaves nothing resolved, so
+  /// the tap resolves the document first.
   @Test func aTapAfterARefusedFirstSnapshotCopiesTheTextsTheDocumentOpensWith() throws {
-    let countID = Self.firstNumberID
+    let (countID, sizeID) = (Self.firstNumberID, Self.firstNumberID + 1)
     let count: Float = 3
     let session = try ResolutionTestDocument.session { document in
-      Self.document(document) { $0.floatConstant(countID, count) }
+      Self.document(document) { block in
+        block.floatConstant(countID, count)
+        block.textLayout(
+          id: Self.sizedTextID, textID: Self.actionNameID, color: Self.black,
+          sizeWord: Writer.nanReference(sizeID))
+      }
     }
-    #expect(session.setFloat(0, forID: Self.divisorID))
+    #expect(session.setFloat(0, forID: sizeID))
     #expect(throws: NativeSwiftCoreError.self) { try session.snapshot(timeSeconds: 0) }
-    #expect(session.setFloat(1, forID: Self.divisorID))
 
     let copied = try Self.copiedTexts(session)
 
@@ -165,6 +169,9 @@ import Testing
   private static let divisorID = 205
   private static let paddingID = 206
   private static let paddedBoxID = 207
+  /// A text whose size a host can write 0, which a snapshot refuses after resolving.
+  private static let sizedTextID = 208
+  private static let black: UInt32 = 0xFF00_0000
   fileprivate static let listID = 203
   /// Frame times after settling, in seconds: the clock moves while the document stays put.
   private static let clockFrameTimes: [TimeInterval] = [1, 2]
