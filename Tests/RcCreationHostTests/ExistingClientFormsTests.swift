@@ -154,9 +154,10 @@ import Testing
   @Test func anInterpolatedLiteralIsSwiftText() {
     let binding = RemoteBinding(Self.status)
 
-    // `1 << 24 + 1` is the first integer a `Float` rounds.
+    // The first integer a `Float` rounds.
     #expect(
-      RemoteAction.set(Self.status, to: "Outer \("Inner \(1.5) \(1 << 24 + 1)")")
+      RemoteAction.set(
+        Self.status, to: "Outer \("Inner \(1.5) \(1 << (Float.significandBitCount + 1) + 1)")")
         == .set(Self.status, to: "Outer Inner 1.5 16777217" as String))
     #expect(
       binding.set(to: "Flag \(Self.flag)") == .set(Self.status, to: "Flag \(Self.flag)"))
