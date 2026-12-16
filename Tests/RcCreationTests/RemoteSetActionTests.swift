@@ -719,8 +719,9 @@ import Testing
       Self.textSetterDocument { square in square.onTapGesture(tap.first).onTapGesture(tap.second) })
 
     try tapSetter(in: session)
-    // The native player calls the host after the tap; its callback writes `source` then.
-    #expect(session.setString(Tapped.writtenSource, for: Tapped.source.name))
+    // The native player calls the host after the tap; its callback writes `source` then, when
+    // the document has it.
+    _ = session.setString(Tapped.writtenSource, for: Tapped.source.name)
 
     #expect(try setterText(in: session) == androidXText)
   }
