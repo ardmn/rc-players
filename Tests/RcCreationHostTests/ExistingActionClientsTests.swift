@@ -52,18 +52,6 @@ import Testing
     { target in set(target, "written") }
   }
 
-  /// Whether `error` is the `wire` case, by a `switch` over main's cases.
-  private static func isWire(_ error: RemoteEncodingError) -> Bool {
-    switch error {
-    case .wire: true
-    case .conflictingVariable, .expressionTooLong, .invalidDisplayScale, .invalidDocumentSize,
-      .invalidFontWeight, .invalidFlexWeight, .invalidScrollOffset, .invalidSpacerMinLength,
-      .invalidPageCount, .scrollPositionReused, .invalidNumberFormat, .nonFiniteValue,
-      .integerOutOfRange, .invalidImageSize, .unsupportedContent, .canvasSizeOutsideCanvas:
-      false
-    }
-  }
-
   /// A `String` from a typed value, a return-type overload or a generic writes the constant.
   @Test func aSwiftStringFromAnyExpressionWritesTheConstantSetter() {
     let text: String = Self.written
@@ -144,33 +132,12 @@ import Testing
         == .set(Self.status, to: Self.written as String))
   }
 
-  /// `set(_:toText:)` as a function value, new with this API, names the variable's setter once the
-  /// result's type is stated.
-  @Test func theToTextReferenceNamesTheVariableSetterByItsType() {
-    let text = RemoteSetterText(stringLiteral: Self.written)
-
-    let write: (RemoteVariable<String>) -> RemoteAction = Self.setting(
-      RemoteAction.set(_:toText:), text)
-
-    #expect(write(Self.status) == .set(Self.status, toText: text))
-  }
-
-  /// The computed text setters' refusals are values of the `wire` case, so a `switch` over main's
-  /// cases stays exhaustive.
-  @Test func setterRefusalsAreWireErrors() {
-    #expect(Self.isWire(.textSetterReadsEarlierWrite))
-    #expect(Self.isWire(.textSetterReadsItsTarget))
-  }
-
   /// A constant and an expression of the same value are different actions, and so are two
   /// `Double`s a `Float` cannot tell apart.
   @Test func actionsKeepTheValueTheyWereGiven() {
     let roundedAlike = (1.000_000_01, 1.000_000_02)
 
     #expect(RemoteAction.set(Self.count, to: 7 as Int) != .set(Self.count, to: RemoteInt(7)))
-    #expect(
-      RemoteAction.set(Self.status, to: Self.written as String)
-        != .set(Self.status, to: RemoteString(Self.written)))
     #expect(Float(roundedAlike.0) == Float(roundedAlike.1))
     #expect(
       RemoteAction.set(Self.level, to: roundedAlike.0) != .set(Self.level, to: roundedAlike.1))

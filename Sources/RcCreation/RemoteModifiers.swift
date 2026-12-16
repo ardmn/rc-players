@@ -75,10 +75,6 @@ public struct RemoteAction: Hashable, Sendable {
     case setDoubleTo(RemoteVariable<Double>, RemoteFloat)
     /// Writes an integer variable (an `Int`, a `Bool` or a state enum's case) from an expression.
     case setIntTo(RemoteInt.Node, RemoteInt)
-    /// Writes a ``RemoteBinding``'s float from an expression.
-    case setFloatTo(RemoteFloat.Node, RemoteFloat)
-    /// Writes a text variable from a text computed when the tap runs.
-    case setStringTo(RemoteString.Node, RemoteString)
   }
 
   enum HostValue: Hashable, Sendable {
@@ -125,24 +121,6 @@ public struct RemoteAction: Hashable, Sendable {
     RemoteAction(kind: .setString(variable, value))
   }
 
-  /// Writes `value`, evaluated when the action runs, to `variable`:
-  /// `.set(status, toText: "Count \(count)")`. Disfavoured, so `RemoteAction.set` as a function
-  /// value still names a main setter.
-  @_disfavoredOverload
-  public static func set(_ variable: RemoteVariable<String>, toText value: RemoteSetterText)
-    -> RemoteAction
-  {
-    .set(variable, to: value.text)
-  }
-
-  /// Writes `value`, evaluated when the action runs, to `variable`. Disfavoured, so a `String`
-  /// literal or `.init(stringLiteral:)` still writes a constant.
-  @_disfavoredOverload
-  public static func set(_ variable: RemoteVariable<String>, to value: RemoteString) -> RemoteAction
-  {
-    .set(RemoteBinding(variable), toRemoteString: value)
-  }
-
   public static func set(
     _ variable: RemoteVariable<RemoteVisibility>, to value: RemoteVisibility
   ) -> RemoteAction {
@@ -180,75 +158,6 @@ public struct RemoteAction: Hashable, Sendable {
     _ variable: RemoteVariable<Int>, by step: Int = 1, in range: ClosedRange<Int>
   ) -> RemoteAction {
     .set(variable, to: (RemoteInt(variable) + RemoteInt(step)).clamped(to: range))
-  }
-}
-
-extension RemoteAction {
-  /// Throws ``RemoteEncodingError/textSetterReadsEarlierWrite`` when a text setter in a tap's
-  /// `actions` reads an earlier write: AndroidX copies text as last computed, recomputed next frame
-  /// (`ValueStringChangeActionOperation.java:91`, `CoreDocument.java:2402-2408` at eea249910d72).
-  /// Throws ``RemoteEncodingError/textSetterReadsItsTarget`` when a computed text reads the
-  /// variable it writes.
-  static func validateTap(_ actions: [RemoteAction]) throws(RemoteEncodingError) {
-    var written: Set<TapOperand> = []
-    for action in actions {
-      if case .setStringTo(let target, let newText) = action.kind {
-        // A direct copy has no inputs: it copies the variable itself, never a stale text.
-        var inputs = TapOperand.text(newText.node).inputs
-        while let input = inputs.popLast() {
-          let dependencies = input.inputs
-          if dependencies.isEmpty, input == .text(target) {
-            throw .textSetterReadsItsTarget
-          }
-          if dependencies.isEmpty, written.contains(input) {
-            throw .textSetterReadsEarlierWrite
-          }
-          inputs.append(contentsOf: dependencies)
-        }
-      }
-      if let target = action.writtenOperand { written.insert(target) }
-    }
-  }
-
-  /// The value this action writes, as a text setter would read it.
-  private var writtenOperand: TapOperand? {
-    switch kind {
-    case .setDouble(let variable, _), .setDoubleTo(let variable, _):
-      .float(RemoteFloat(variable).node)
-    case .setInt(let variable, _): .integer(RemoteInt(variable).node)
-    case .setString(let variable, _): .text(RemoteString(variable).node)
-    case .setBool(let variable, _), .toggle(let variable): .integer(RemoteBool(variable).int.node)
-    case .setIntTo(let target, _): .integer(target)
-    case .setFloatTo(let target, _): .float(target)
-    case .setStringTo(let target, _): .text(target)
-    // No text can read a visibility.
-    case .setVisibility, .host, .hostNamed: nil
-    }
-  }
-
-  /// The operands of a text expression, including both numeric views of a variable.
-  private enum TapOperand: Hashable {
-    case text(RemoteString.Node)
-    case integer(RemoteInt.Node)
-    case float(RemoteFloat.Node)
-
-    var inputs: [Self] {
-      switch self {
-      case .text(.number(let number, _, _, _)): [.float(number)]
-      case .text(.concatenation(let lhs, let rhs)): [.text(lhs), .text(rhs)]
-      case .text(.lookup(let index, let choices)): [.integer(index)] + choices.map(Self.text)
-      case .integer(.floatView(let operand)): [.float(operand)]
-      case .integer(.unary(_, let operand)): [.integer(operand)]
-      case .integer(.binary(_, let lhs, let rhs)): [.integer(lhs), .integer(rhs)]
-      case .float(.integerView(let operand)): [.integer(operand)]
-      case .float(.unary(_, let operand)): [.float(operand)]
-      case .float(.binary(_, let lhs, let rhs)): [.float(lhs), .float(rhs)]
-      case .text(.constant), .text(.variable), .integer(.constant),
-        .integer(.variable), .float(.constant), .float(.variable), .float(.system),
-        .float(.declared), .float(.canvasSize), .float(.canvasPixels), .float(.scroll):
-        []
-      }
-    }
   }
 }
 

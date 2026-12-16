@@ -8,10 +8,6 @@ import Testing
 /// Documents written by RcCreation and read back by the native document core: what a Swift author
 /// composes is what a player gets.
 @Suite struct RemoteDocumentRoundTripTests {
-  /// A document that fits one line of text.
-  private static let oneLineWidth = 200.0
-  private static let oneLineHeight = 50.0
-
   /// The components under `node`, looking through the content wrappers layouts put around their
   /// children.
   private func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
@@ -194,69 +190,6 @@ import Testing
     #expect(components(try session.snapshot().root).first?.text?.value == "Items: 3 of 10")
     #expect(session.setFloat(12, for: count.name))
     #expect(components(try session.snapshot().root).first?.text?.value == "Items: 12 of 10")
-  }
-
-  @Test func selectedTextFollowsItsCondition() throws {
-    let isOn = RemoteVariable("isOn", default: false)
-    let document = RemoteDocument(width: Self.oneLineWidth, height: Self.oneLineHeight) {
-      RemoteText(RemoteBool(isOn).select(ifTrue: "On", ifFalse: "Off"))
-    }
-    let session = try open(document)
-
-    #expect(components(try session.snapshot().root).first?.text?.value == "Off")
-    #expect(session.setInteger(1, for: isOn.name))
-    #expect(components(try session.snapshot().root).first?.text?.value == "On")
-  }
-
-  @Test func selectedTextFollowsChangesInTheSelectedBranch() throws {
-    let isOn = RemoteVariable("isOn", default: false)
-    let enabled = RemoteVariable("enabled", default: "Enabled")
-    let disabled = RemoteVariable("disabled", default: "Disabled")
-    let document = RemoteDocument(width: Self.oneLineWidth, height: Self.oneLineHeight) {
-      RemoteText(
-        RemoteBool(isOn).select(ifTrue: RemoteString(enabled), ifFalse: RemoteString(disabled)))
-    }
-    let session = try open(document)
-
-    // In AndroidX only TextLookup, not TextLookupInt, listens to its list entries
-    // (TextLookup.java:84-95, TextLookupInt.java:85-88 at eea249910d72).
-    #expect(try operations(document).contains { $0.opCode == .textLookup })
-
-    #expect(components(try session.snapshot().root).first?.text?.value == "Disabled")
-    #expect(session.setString("Unavailable", for: disabled.name))
-    #expect(components(try session.snapshot().root).first?.text?.value == "Unavailable")
-    #expect(session.setString("Available", for: enabled.name))
-    #expect(components(try session.snapshot().root).first?.text?.value == "Unavailable")
-    #expect(session.setInteger(1, for: isOn.name))
-    #expect(components(try session.snapshot().root).first?.text?.value == "Available")
-  }
-
-  /// A constant condition's text is picked when writing: AndroidX RemoteBooleanTest
-  /// `stringSelect_true` / `stringSelect_false` (`RemoteBooleanTest.kt:33`, `:43` at eea249910d72).
-  @Test(arguments: [(true, "true"), (false, "false")])
-  func aConstantConditionSelectsItsTextWhenWritten(condition: Bool, expectedText: String) throws {
-    let document = RemoteDocument(width: Self.oneLineWidth, height: Self.oneLineHeight) {
-      RemoteText(RemoteBool(condition).select(ifTrue: "true", ifFalse: "false"))
-    }
-
-    #expect(
-      try !operations(document).contains { $0.opCode == .textLookup || $0.opCode == .textLookupInt }
-    )
-    #expect(try first(document).text?.value == expectedText)
-  }
-
-  /// Equal branches write one text: AndroidX RemoteBooleanTest `peepholeOptimization_sameBranch`
-  /// (`RemoteBooleanTest.kt:165` at eea249910d72).
-  @Test func equalBranchesSelectTheirTextWhenWritten() throws {
-    let isOn = RemoteVariable("isOn", default: false)
-    let document = RemoteDocument(width: Self.oneLineWidth, height: Self.oneLineHeight) {
-      RemoteText(RemoteBool(isOn).select(ifTrue: "Same", ifFalse: "Same"))
-    }
-
-    #expect(
-      try !operations(document).contains { $0.opCode == .textLookup || $0.opCode == .textLookupInt }
-    )
-    #expect(try first(document).text?.value == "Same")
   }
 
   @Test func decimalsAreZeroPadded() throws {

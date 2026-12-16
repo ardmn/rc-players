@@ -9,121 +9,105 @@ public struct RemoteBinding<Value: RemoteBindingValue>: Sendable {
   /// This binding, as `$isOn` in a view that received it.
   public var projectedValue: RemoteBinding<Value> { self }
 
+  /// The host variable the binding reads and writes.
+  let variable: RemoteVariable<Value.VariableValue>
   private let ownerValue: Value
 
-  init(ownerValue: Value) { self.ownerValue = ownerValue }
+  private init(_ variable: RemoteVariable<Value.VariableValue>, ownerValue: Value) {
+    self.variable = variable
+    self.ownerValue = ownerValue
+  }
 }
 
 extension RemoteBinding where Value == RemoteBool {
   /// A binding to a host's named variable.
-  public init(_ variable: RemoteVariable<Bool>) { self.init(ownerValue: RemoteBool(variable)) }
+  public init(_ variable: RemoteVariable<Bool>) {
+    self.init(variable, ownerValue: RemoteBool(variable))
+  }
 }
 
 extension RemoteBinding where Value == RemoteInt {
   /// A binding to a host's named variable.
-  public init(_ variable: RemoteVariable<Int>) { self.init(ownerValue: RemoteInt(variable)) }
+  public init(_ variable: RemoteVariable<Int>) {
+    self.init(variable, ownerValue: RemoteInt(variable))
+  }
 }
 
 extension RemoteBinding where Value == RemoteFloat {
   /// A binding to a host's named variable.
-  public init(_ variable: RemoteVariable<Double>) { self.init(ownerValue: RemoteFloat(variable)) }
+  public init(_ variable: RemoteVariable<Double>) {
+    self.init(variable, ownerValue: RemoteFloat(variable))
+  }
 }
 
 extension RemoteBinding where Value == RemoteString {
   /// A binding to a host's named variable.
-  public init(_ variable: RemoteVariable<String>) { self.init(ownerValue: RemoteString(variable)) }
+  public init(_ variable: RemoteVariable<String>) {
+    self.init(variable, ownerValue: RemoteString(variable))
+  }
 }
 
+// Each binding action is the owner variable's own action. Each is disfavoured, so a call or a
+// function value that main resolved to a variable's action still does.
 extension RemoteAction {
-  /// Flips `binding`: what a switch does when tapped. Disfavoured, so `RemoteAction.toggle` still
-  /// names the variable's toggle.
+  /// Flips `binding`'s owner: what a switch does when tapped.
   @_disfavoredOverload
   public static func toggle(_ binding: RemoteBinding<RemoteBool>) -> RemoteAction {
-    let current = binding.wrappedValue
-    return RemoteAction(kind: .setIntTo(current.int.node, (!current).int))
+    .toggle(binding.variable)
   }
 
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner. Disfavoured, so
-  /// `RemoteAction.set` as a function value still names a main setter.
+  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
   @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteBool>, to value: RemoteBool)
     -> RemoteAction
   {
-    RemoteAction(kind: .setIntTo(binding.wrappedValue.int.node, value.int))
+    RemoteAction(kind: .setIntTo(RemoteBool(binding.variable).int.node, value.int))
   }
 
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner. Disfavoured, so
-  /// `RemoteAction.set` as a function value typed by its value still names the variable's setter.
+  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
   @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteInt>, to value: RemoteInt)
     -> RemoteAction
   {
-    RemoteAction(kind: .setIntTo(binding.wrappedValue.node, value))
+    .set(binding.variable, to: value)
   }
 
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner. Disfavoured, so
-  /// `RemoteAction.set` as a function value typed by its value still names the variable's setter.
+  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
   @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteFloat>, to value: RemoteFloat)
     -> RemoteAction
   {
-    RemoteAction(kind: .setFloatTo(binding.wrappedValue.node, value))
+    .set(binding.variable, to: value)
   }
 
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner. Disfavoured, so
-  /// `RemoteAction.set` as a function value typed by its value still names the variable's setter.
-  @_disfavoredOverload
-  public static func set(_ binding: RemoteBinding<RemoteString>, toText value: RemoteSetterText)
-    -> RemoteAction
-  {
-    .set(binding, toRemoteString: value.text)
-  }
-
-  /// Writes the Swift string `value` to `binding`'s owner. Disfavoured, so
-  /// `RemoteAction.set` as a function value typed by its value still names the variable's setter.
+  /// Writes the Swift string `value` to `binding`'s owner.
   @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteString>, to value: String)
     -> RemoteAction
   {
-    .set(binding, toRemoteString: RemoteString(value))
-  }
-
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner. Its own label, so a
-  /// `String` expression in `to:` still writes a constant; disfavoured, so `RemoteAction.set` as a
-  /// function value still names a main setter.
-  @_disfavoredOverload
-  public static func set(
-    _ binding: RemoteBinding<RemoteString>, toRemoteString value: RemoteString
-  )
-    -> RemoteAction
-  {
-    RemoteAction(kind: .setStringTo(binding.wrappedValue.node, value))
+    .set(binding.variable, to: value)
   }
 }
 
 /// The play-time value types a ``RemoteBinding`` can read and write: ``RemoteBool``,
-/// ``RemoteInt``, ``RemoteFloat`` and ``RemoteString``. Another type may conform by giving its
-/// own `remoteText`.
+/// ``RemoteInt``, ``RemoteFloat`` and ``RemoteString``.
 public protocol RemoteBindingValue: Sendable {
-  /// The value as text, as ``RemoteSetterText`` shows it.
-  var remoteText: RemoteString { get }
+  /// The Swift type of the host variable a binding of this type wraps.
+  associatedtype VariableValue: RemoteVariableValue
 }
 
 extension RemoteBool: RemoteBindingValue {
-  /// `true` or `false`.
-  public var remoteText: RemoteString {
-    select(ifTrue: RemoteString(String(true)), ifFalse: RemoteString(String(false)))
-  }
+  public typealias VariableValue = Bool
 }
 
 extension RemoteInt: RemoteBindingValue {
-  public var remoteText: RemoteString { "\(self)" }
+  public typealias VariableValue = Int
 }
 
 extension RemoteFloat: RemoteBindingValue {
-  public var remoteText: RemoteString { "\(self)" }
+  public typealias VariableValue = Double
 }
 
 extension RemoteString: RemoteBindingValue {
-  public var remoteText: RemoteString { self }
+  public typealias VariableValue = String
 }

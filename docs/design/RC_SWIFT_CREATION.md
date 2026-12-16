@@ -115,8 +115,8 @@ name.
 | State | `RemoteVariable<Double / Int / Bool / String / RemoteColorValue / RemoteVisibility / some RemoteStateValue>` | `FloatConstant`, `IntegerConstant`, `TextData`, `ColorConstant`, `NamedVariable` |
 | Conditions | `RemoteBool` and `RemoteInt`: `== != < <= > >=`, `&&`, `\|\|`, `!`, `+ - * / %` over variables; `RemoteInt(.hour)` and the other player values; `RemoteInt(truncating:)` a float; `< <= > >=` on `RemoteFloat` | `IntegerExpression`, a float read through its integer view |
 | Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | one `FloatExpression` per expression, in reverse-Polish order |
-| Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `.set(text, toText: "Count \(count)")` computes a setter's text from remote values (a `RemoteBool` or `Bool` variable as `true`/`false`, nested literals; a typed Swift value does not compile, and literal arithmetic such as `\(1.5 + 0.25)` is a `RemoteFloat` shown without decimals, `1`, as in a `RemoteText`; an app's own `RemoteBindingValue` shows the `remoteText` it gives), while `to:` takes a Swift `String` and a binding's typed `RemoteString` goes through `toRemoteString:`; `RemoteFloat(_:)` of a `RemoteInt`; `isOn.select(ifTrue: "On", ifFalse: "Off")` | `TextFromFloat` (an integer through its float view), `TextMerge`; `IdListData` + `TextLookup`, which follows the condition and the selected text (AndroidX's `select` writes `TextLookupInt`, which follows only the condition) |
-| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` and `.toggle(_:)` on a variable or a `RemoteBinding`, `.increment(_:by:in:)` on a variable | `HostAction`, `HostNamedAction`, value-change actions |
+| Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt` | `TextFromFloat` (an integer through its float view), `TextMerge` |
+| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)`; `.set(_:to:)` and `.toggle(_:)` on a `RemoteBinding`, which write its variable as the variable's own actions do | `HostAction`, `HostNamedAction`, value-change actions |
 
 ## Decisions
 
@@ -154,26 +154,13 @@ name.
   | Clipped (before) | Drawn behind (now) |
   | --- | --- |
   | ![](../../renders/swift-creation/background-before-cmp-jvm.png) | ![](../../renders/swift-creation/background-cmp-jvm.png) |
-- **A `select` index stays in its list.** The writer clamps the condition to 0 or 1 before the
-  lookup: a host can write any integer to a Bool variable, and AndroidX throws on an index past
-  the list (`DataListIds.java:148`).
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
-  stack's builder accepts it. Actions write `RemoteVariable`s or `RemoteBinding`s only, so an
-  expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only
-  one with `opacity(_:)`. Visibility is an enum. What only encoding can check (two variables with
-  one name and different defaults, a font weight outside 1...1000, a non-positive flex weight, an
-  expression longer than a `FloatExpression` holds, a computed text setter that reads a value an
-  earlier action of the same tap writes or the variable it writes) throws `RemoteEncodingError`;
-  nothing traps. The setter refusals are values of the existing `wire` case
-  (`.textSetterReadsEarlierWrite`, `.textSetterReadsItsTarget`), so a `switch` over the enum
-  needs no new case.
-- **Text AndroidX can load.** AndroidX refuses a merged text over 16,384 UTF-16 units, and merges
-  every branch of a `select` when the document loads (`TextMerge.java:41,139-140`). A computed
-  setter text, and any text that reads a `select`, is refused at encode when it could exceed that:
-  each text counts its declared default, each number its format's widest, each `select` its
-  longest branch, so a text near the limit may be refused although its first value is shorter.
-  A text without a `select` is written as before. A host write after load, or two setters that
-  copy each other's text (`a` from `b`, `b` from `a`), can still make a text longer.
+  stack's builder accepts it. Actions write `RemoteVariable`s, directly or through a
+  `RemoteBinding`, so an expression or a constant cannot be a target. A literal colour
+  (`RemoteColorValue`) is the only one with `opacity(_:)`.
+  Visibility is an enum. What only encoding can check (two variables with one name and different
+  defaults, a font weight outside 1...1000, a non-positive flex weight, an expression longer than a
+  `FloatExpression` holds) throws `RemoteEncodingError`; nothing traps.
 - **HIG defaults.** Text defaults to the `body` style in the `primary` colour, so it follows the
   reader's text size and appearance. A text style's size is an expression over the player's font
   size (`RemoteContextIds.idFontSize` over `idDensity` and AndroidX's base size of 14), so it scales

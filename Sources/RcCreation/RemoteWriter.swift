@@ -16,9 +16,9 @@ package final class RemoteWriter {
   private var nextDataID = IdEncoding.startId
   private var nextComponentID: Int32 = 0
 
-  private var textIDs: [String: DeclaredText] = [:]
+  private var textIDs: [String: Int32] = [:]
   private var floatIDs: [RemoteFloat.Node: Int32] = [:]
-  private var stringIDs: [RemoteString.Node: DeclaredText] = [:]
+  private var stringIDs: [RemoteString.Node: Int32] = [:]
   private var intIDs: [Int32: Int32] = [:]
   private var colorIDs: [RemoteColor.Storage: Int32] = [:]
   /// Each scroll position's ids, and the positions a scroll view has been written with.
@@ -122,40 +122,13 @@ package final class RemoteWriter {
         | (UInt32(bitPattern: id) & UInt32(bitPattern: IdEncoding.payloadMask)))
   }
 
-  /// The longest text AndroidX merges, in UTF-16 units; longer fails the document's load
-  /// (TextMerge.java:41,139-140 at eea249910d72).
-  private static let maxMergedTextLength = 16 * 1024
-
-  /// A text the writer declared: its id, the most UTF-16 units it holds before a host write, and
-  /// whether it reads a `select`.
-  struct DeclaredText {
-    let textID: Int32
-    let longestUTF16Count: Int
-    let readsSelect: Bool
-  }
-
-  /// Throws when a text that may hold `longestUTF16Count` units has a `TextMerge` AndroidX could
-  /// refuse: each merge in it, a select's every branch included, is at most as long as the whole.
-  private static func checkMergedLength(_ longestUTF16Count: Int) throws(RemoteEncodingError) {
-    guard longestUTF16Count <= maxMergedTextLength else {
-      throw .wire(
-        .lengthOutOfRange(
-          field: "utf16", length: longestUTF16Count, min: nil, max: maxMergedTextLength))
-    }
-  }
-
   /// The id of the text constant `value`, declared on first use.
-  func textID(_ value: String) -> Int32 { declaredConstant(value).textID }
-
-  /// The constant `value` as declared: by the first text equal to it, whose bytes may differ
-  /// (`é` and `e\u{301}` are equal Swift strings).
-  private func declaredConstant(_ value: String) -> DeclaredText {
-    if let declared = textIDs[value] { return declared }
-    let declared = DeclaredText(
-      textID: newDataID(), longestUTF16Count: value.utf16.count, readsSelect: false)
-    declare(.textData(TextData(textId: declared.textID, text: value)))
-    textIDs[value] = declared
-    return declared
+  func textID(_ value: String) -> Int32 {
+    if let id = textIDs[value] { return id }
+    let id = newDataID()
+    declare(.textData(TextData(textId: id, text: value)))
+    textIDs[value] = id
+    return id
   }
 
   /// The id of `name`, declared by `declaration` the first time. A name is one variable: a second
@@ -294,26 +267,18 @@ package final class RemoteWriter {
 
   /// The id of the text `value` reads.
   func stringID(_ value: RemoteString) throws(RemoteEncodingError) -> Int32 {
-    try declaredText(value.node).textID
-  }
-
-  /// The text `node` reads, declared on first use.
-  private func declaredText(_ node: RemoteString.Node) throws(RemoteEncodingError) -> DeclaredText {
-    if let declared = stringIDs[node] { return declared }
+    if case .constant(let literal) = value.node { return textID(literal) }
+    if let id = stringIDs[value.node] { return id }
     let id: Int32
-    let longestUTF16Count: Int
-    let readsSelect: Bool
-    switch node {
+    switch value.node {
     case .constant(let literal):
-      return declaredConstant(literal)
+      return textID(literal)
     case .variable(let name, let defaultValue):
       // A variable's text needs a definition of its own: a constant shared with another view
       // would change both when the host writes the name.
       id = try variableID(name, .string(defaultValue), type: NamedVariable.string) { id in
         declare(.textData(TextData(textId: id, text: defaultValue)))
       }
-      longestUTF16Count = defaultValue.utf16.count
-      readsSelect = false
     case .number(let number, let integerDigits, let decimals, let zeroPadded):
       guard (0...16).contains(integerDigits), (0...16).contains(decimals) else {
         throw RemoteEncodingError.invalidNumberFormat(
@@ -330,38 +295,14 @@ package final class RemoteWriter {
             digitsAfter: Int16(decimals),
             flags: (zeroPadded ? TextFromFloat.padPreZero : TextFromFloat.padPreNone)
               | TextFromFloat.padAfterZero)))
-      // A sign, at most `integerDigits` digits, then the point and `decimals` digits
-      // (StringUtils.java:131-226,265-310 at eea249910d72).
-      longestUTF16Count = 1 + integerDigits + (decimals > 0 ? 1 + decimals : 0)
-      readsSelect = false
     case .concatenation(let lhs, let rhs):
-      let first = try declaredText(lhs)
-      let second = try declaredText(rhs)
+      let first = try stringID(RemoteString(node: lhs))
+      let second = try stringID(RemoteString(node: rhs))
       id = newDataID()
-      declare(.textMerge(TextMerge(textId: id, srcId1: first.textID, srcId2: second.textID)))
-      longestUTF16Count = first.longestUTF16Count + second.longestUTF16Count
-      readsSelect = first.readsSelect || second.readsSelect
-    case .lookup(let index, let texts):
-      let choices = try texts.map { (text) throws(RemoteEncodingError) in try declaredText(text) }
-      let listID = newDataID()
-      declare(.idListData(IdListData(id: listID, ids: choices.map(\.textID))))
-      id = newDataID()
-      // AndroidX's select writes TextLookupInt (RemoteBoolean.kt:350), which ignores entry changes;
-      // TextLookup also listens to the entries (TextLookup.java:84-95), both at eea249910d72.
-      // Clamped as the native player clamps; AndroidX throws past the list (DataListIds.java:148).
-      let clampedIndex = RemoteInt(node: index).clamped(to: 0...(texts.count - 1))
-      let indexWord = try floatWord(RemoteFloat(clampedIndex))
-      declare(.textLookup(TextLookup(textId: id, dataSetId: listID, index: indexWord)))
-      longestUTF16Count = choices.map(\.longestUTF16Count).reduce(0, max)
-      readsSelect = true
+      declare(.textMerge(TextMerge(textId: id, srcId1: first, srcId2: second)))
     }
-    // AndroidX merges every branch of a `select` at load, the unselected ones included. A text
-    // without one is written as before, whatever its length.
-    if readsSelect { try Self.checkMergedLength(longestUTF16Count) }
-    let declared = DeclaredText(
-      textID: id, longestUTF16Count: longestUTF16Count, readsSelect: readsSelect)
-    stringIDs[node] = declared
-    return declared
+    stringIDs[value.node] = id
+    return id
   }
 
   /// The id of an integer constant holding `value`.
@@ -1113,12 +1054,6 @@ package final class RemoteWriter {
     // the latest would win.
     let visibilities = modifiers.map(RemoteComponentVisibility.visibility(of:))
     var unwrittenVisibility = RemoteComponentVisibility.combining(visibilities.compactMap { $0 })
-    // One tap runs every click modifier, innermost first (ComponentModifiers.java:270 at
-    // eea249910d72), so the check reads all their actions in that order.
-    try RemoteAction.validateTap(
-      modifiers.reversed().flatMap { modifier -> [RemoteAction] in
-        if case .tap(let actions) = modifier { actions } else { [] }
-      })
     var semantics = Semantics()
     for (modifier, modifierVisibility) in zip(modifiers, visibilities) {
       if semantics.absorb(modifier) { continue }
@@ -1351,7 +1286,14 @@ package final class RemoteWriter {
           targetValueId: Self.longID(try intID(current.int.node)),
           valueExpressionId: Self.longID(try intID((!current).int.node))))
     case .setDoubleTo(let variable, let value):
-      return try operation(RemoteAction(kind: .setFloatTo(RemoteFloat(variable).node, value)))
+      let target = try floatID(RemoteFloat(variable).node)
+      if let constant = value.constant {
+        return .valueFloatChangeActionOperation(
+          ValueFloatChangeActionOperation(targetValueId: target, value: try Self.finite(constant)))
+      }
+      return .valueFloatExpressionChangeActionOperation(
+        ValueFloatExpressionChangeActionOperation(
+          targetValueId: target, valueExpressionId: try floatExpressionID(value.node)))
     case .setIntTo(let variable, let value):
       let target = try intID(variable)
       if case .constant(let constant) = value.node {
@@ -1367,21 +1309,6 @@ package final class RemoteWriter {
       let target = try stringID(RemoteString(variable))
       return .valueStringChangeActionOperation(
         ValueStringChangeActionOperation(targetValueId: target, valueId: textID(value)))
-    case .setFloatTo(let targetNode, let newFloat):
-      let target = try floatID(targetNode)
-      if let constant = newFloat.constant {
-        return .valueFloatChangeActionOperation(
-          ValueFloatChangeActionOperation(targetValueId: target, value: try Self.finite(constant)))
-      }
-      return .valueFloatExpressionChangeActionOperation(
-        ValueFloatExpressionChangeActionOperation(
-          targetValueId: target, valueExpressionId: try floatExpressionID(newFloat.node)))
-    case .setStringTo(let targetNode, let newText):
-      let target = try stringID(RemoteString(node: targetNode))
-      let computed = try declaredText(newText.node)
-      try Self.checkMergedLength(computed.longestUTF16Count)
-      return .valueStringChangeActionOperation(
-        ValueStringChangeActionOperation(targetValueId: target, valueId: computed.textID))
     }
   }
 

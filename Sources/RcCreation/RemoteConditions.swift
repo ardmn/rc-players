@@ -210,14 +210,6 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
   public static func || (lhs: RemoteBool, rhs: RemoteBool) -> RemoteBool {
     RemoteBool(int: .max(lhs.int, rhs.int))
   }
-
-  /// `ifTrue` while this is true (any value above 0), `ifFalse` otherwise. The result updates
-  /// when the condition or the selected text changes.
-  public func select(ifTrue: RemoteString, ifFalse: RemoteString) -> RemoteString {
-    if case .constant(let constant) = int.node { return constant > 0 ? ifTrue : ifFalse }
-    if ifTrue == ifFalse { return ifTrue }
-    return RemoteString(node: .lookup(int.node, in: [ifFalse.node, ifTrue.node]))
-  }
 }
 
 extension RemoteVariable where Value == Bool {

@@ -45,24 +45,6 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   case wire(WireError)
 }
 
-// Refusals of the computed text setters. They are values of the existing `wire` case, not new
-// cases, so a client's exhaustive `switch` over `RemoteEncodingError` compiles as before.
-extension RemoteEncodingError {
-  /// A computed text setter reads a value that an earlier action of the same tap writes. The
-  /// player would copy the text from before that write; write the value in a separate tap, or
-  /// show the computed text directly.
-  public static let textSetterReadsEarlierWrite = RemoteEncodingError.wire(
-    .invalidFieldValue(
-      owner: "RemoteAction", field: "toText",
-      detail: "reads a value an earlier action of the same tap writes"))
-
-  /// A computed text setter reads the variable it writes, so each tap would make the text longer
-  /// until AndroidX refuses it (`TextMerge.java:139-140` at eea249910d72).
-  public static let textSetterReadsItsTarget = RemoteEncodingError.wire(
-    .invalidFieldValue(
-      owner: "RemoteAction", field: "toText", detail: "reads the variable it writes"))
-}
-
 /// A Remote Compose document, composed in Swift and encoded as the `.rc` bytes any player reads.
 ///
 /// ```swift
