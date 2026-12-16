@@ -143,7 +143,82 @@ class RcActionReplayFrameTest {
 
     assertEquals("$initialValue", player.copied(writtenId))
   }
+
+  @Test
+  fun aTapKeepsWhatAProducerTheLatestFrameDidNotRunLeft() {
+    // A conditional's body ran in an earlier frame's draw and not in the latest one: the frame
+    // paints what it left, so a tap must not compute it again from the host's write.
+    val (countId, computedId) = Pair(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1)
+    val (initialCount, writtenCount) = Pair(3f, 7f)
+    val computed =
+      RcFloatExpression(
+        computedId,
+        listOf(reference(countId), RcFloatWord.literal(1f), operator(ADD_OPERATOR)),
+        null,
+      )
+    val player =
+      FramePlayer(
+        listOf(
+          RcFloatConstant(countId, RcFloatWord.literal(initialCount)),
+          RcConditionalOperations(
+            RcConditionalOperations.EQUAL,
+            RcFloatWord.literal(0f),
+            RcFloatWord.literal(0f),
+          ),
+          computed,
+          CONTAINER_END,
+        ),
+      )
+    player.state.beginFrame()
+    player.state.applyFloatExpression(computed)
+    player.frame()
+    player.state.setFloat(countId, writtenCount)
+
+    assertEquals("${initialCount + 1}", player.copied(computedId))
+  }
+
+  @Test
+  fun aTapKeepsAValueTheFrameComputedBeforeItsInputWasWritten() {
+    // y = x + 1 runs before x = count + 1, so the frame's y read the last frame's x.
+    val (countId, readerId, writtenId) =
+      Triple(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1, FIRST_NUMBER_ID + 2)
+    val player =
+      FramePlayer(
+        listOf(
+          RcFloatConstant(countId, RcFloatWord.literal(3f)),
+          plusOne(readerId, inputId = writtenId),
+          plusOne(writtenId, inputId = countId),
+        ),
+      )
+    player.frame()
+    val painted = player.painted(readerId)
+
+    assertEquals(painted, player.copied(readerId))
+  }
+
+  @Test
+  fun aTapKeepsATextTheFrameFormattedBeforeItsNumberWasWritten() {
+    // The texts run before x = count + 1, so the frame's text formatted the last frame's x.
+    val (countId, writtenId) = Pair(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1)
+    val player =
+      FramePlayer(
+        listOf(RcFloatConstant(countId, RcFloatWord.literal(3f))),
+        afterTexts = listOf(plusOne(writtenId, inputId = countId)),
+      )
+    player.frame()
+    val painted = player.painted(writtenId)
+
+    assertEquals(painted, player.copied(writtenId))
+  }
 }
+
+/** `id = input + 1`. */
+private fun plusOne(id: Int, inputId: Int) =
+  RcFloatExpression(
+    id,
+    listOf(reference(inputId), RcFloatWord.literal(1f), operator(ADD_OPERATOR)),
+    null,
+  )
 
 /**
  * A player over [numbers] plus a whole-number text of each number id, framed by the state walk the
@@ -152,6 +227,7 @@ class RcActionReplayFrameTest {
 private class FramePlayer(
   numbers: List<RcOperation>,
   val requestedTheme: Int = RcTheme.UNSPECIFIED,
+  afterTexts: List<RcOperation> = emptyList(),
 ) {
   private val events = mutableListOf<RcPlayerEvent>()
   private val document =
@@ -172,7 +248,8 @@ private class FramePlayer(
             digitsAfter = 2,
             flags = 517,
           )
-        },
+        } +
+        afterTexts,
     )
   val state = RcPlayerState(document, eventSink = events::add)
   private val linked = RcDocumentLinker.link(document).operations
@@ -185,14 +262,17 @@ private class FramePlayer(
   fun painted(numberId: Int): String? = state.text(textId(numberId))
 
   /** The text a tap that sends number [numberId]'s text sends. */
-  fun copied(numberId: Int): String? {
+  fun copied(numberId: Int): String? = copiedText(textId(numberId))
+
+  /** The text a tap that sends text [textId] sends. */
+  private fun copiedText(textId: Int): String? {
     events.clear()
     state.executeTouch(
       RcTouchActionBlock(
         RcTouchActionType.UP,
         listOf(
           RcLinkedNode.Operation(
-            RcHostNamedAction(ACTION_NAME_ID, RcHostNamedActionValue.TextValue(textId(numberId))),
+            RcHostNamedAction(ACTION_NAME_ID, RcHostNamedActionValue.TextValue(textId)),
           ),
         ),
       ),

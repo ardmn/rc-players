@@ -43,39 +43,52 @@ internal class RcScratchNumbers(private val stored: RcNumberViews) : RcNumberVie
 }
 
 /**
- * The producer that wrote each id in the frames so far, and when it last ran; an id two producers
- * wrote has none. An action runs again only what a frame runs.
+ * The producer that wrote each id, and when it last ran. An action runs again only a producer the
+ * latest frame ran, as the frame ran it; an id two producers wrote has none.
  */
 internal class RcFrameWriters {
-  private val writers = mutableMapOf<Int, RcOperation?>()
-  private val lastRuns = mutableMapOf<Int, Long>()
+  /** [operation] is null once a second producer wrote the id. */
+  private class Writer(var operation: RcOperation?, var lastRun: Long, var lastFrame: Int)
+
+  private val writers = mutableMapOf<Int, Writer>()
   private var runs = 0L
+  private var frame = 0
 
   val ids: Set<Int>
     get() = writers.keys
 
-  /** Notes that [operation] just wrote [id]. */
-  fun record(id: Int, operation: RcOperation) {
-    lastRuns[id] = ++runs
-    if (!writers.containsKey(id)) writers[id] = operation
-    else if (writers[id] != operation) writers[id] = null
+  /** Starts a frame: only what runs from here on counts as the latest frame's. */
+  fun beginFrame() {
+    frame++
   }
 
-  /** The one producer that wrote [id], or null when none or several did. */
-  fun sole(id: Int): RcOperation? = writers[id]
+  /** Notes that [operation] just wrote [id]. */
+  fun record(id: Int, operation: RcOperation) {
+    runs++
+    val writer = writers[id]
+    if (writer == null) {
+      writers[id] = Writer(operation, lastRun = runs, lastFrame = frame)
+      return
+    }
+    if (writer.operation != operation) writer.operation = null
+    writer.lastRun = runs
+    writer.lastFrame = frame
+  }
+
+  /** The one producer that wrote [id] and ran in the latest frame, or null. */
+  fun sole(id: Int): RcOperation? = writers[id]?.takeIf { it.lastFrame == frame }?.operation
 
   /**
    * Whether [id]'s producer read each of [inputs] as it stands: none was written since, or by it,
    * as a frame that reads a value a later operation writes reads the last frame's.
    */
   fun readCurrent(id: Int, inputs: List<Int>): Boolean {
-    val ran = lastRuns[id] ?: return false
-    return inputs.none { (lastRuns[it] ?: return@none false) >= ran }
+    val ran = writers[id]?.lastRun ?: return false
+    return inputs.none { (writers[it]?.lastRun ?: return@none false) >= ran }
   }
 
   fun clear() {
     writers.clear()
-    lastRuns.clear()
   }
 }
 

@@ -70,6 +70,43 @@ import Testing
     #expect(copied[1] == Self.twoDecimals(writtenCount + 1))
   }
 
+  /// `RcActionReplayFrameTest.aTapKeepsAValueTheFrameComputedBeforeItsInputWasWritten`.
+  @Test func aTapKeepsAValueTheFrameComputedBeforeItsInputWasWritten() throws {
+    let (countID, readerID, writtenID) = (
+      Self.firstNumberID, Self.firstNumberID + 1, Self.firstNumberID + 2
+    )
+    let session = try ResolutionTestDocument.session { document in
+      Self.document(document) { block in
+        block.floatConstant(countID, 3)
+        block.floatExpression(readerID, [.variable(writtenID), .literal(1), .add])
+        block.floatExpression(writtenID, [.variable(countID), .literal(1), .add])
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    let painted = session.texts[Self.textID(of: readerID)]
+
+    let copied = try Self.copiedTexts(session)
+
+    #expect(copied[1] == painted)
+  }
+
+  /// `RcActionReplayFrameTest.aTapKeepsATextTheFrameFormattedBeforeItsNumberWasWritten`.
+  @Test func aTapKeepsATextTheFrameFormattedBeforeItsNumberWasWritten() throws {
+    let (countID, writtenID) = (Self.firstNumberID, Self.firstNumberID + 1)
+    let session = try ResolutionTestDocument.session { document in
+      Self.document(
+        document,
+        afterTexts: { $0.floatExpression(writtenID, [.variable(countID), .literal(1), .add]) }
+      ) { $0.floatConstant(countID, 3) }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    let painted = session.texts[Self.textID(of: writtenID)]
+
+    let copied = try Self.copiedTexts(session)
+
+    #expect(copied[1] == painted)
+  }
+
   // MARK: - Document
 
   private static let actionNameID = 1
@@ -91,7 +128,9 @@ import Testing
 
   /// A document whose root holds what `numbers` writes, then a text of each number id with two
   /// decimals and a box whose click sends them all.
-  private static func document(_ document: Writer, numbers: (Writer) -> Void) {
+  private static func document(
+    _ document: Writer, afterTexts: (Writer) -> Void = { _ in }, numbers: (Writer) -> Void
+  ) {
     document.text(id: actionNameID, actionName)
     for numberID in numberIDs { document.floatConstant(numberID, 0) }
     document.root { root in
@@ -100,6 +139,7 @@ import Testing
         root.textFromFloat(
           textID(of: numberID), .variable(numberID), digits: textDigits(before: 255, after: 2))
       }
+      afterTexts(root)
       root.clickableBox { actions in
         for numberID in numberIDs {
           actions.sendText(textID(of: numberID), asActionNamed: actionNameID)

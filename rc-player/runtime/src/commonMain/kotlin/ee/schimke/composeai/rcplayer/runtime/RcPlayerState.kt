@@ -1039,6 +1039,7 @@ private constructor(
       computedMatrices.clear()
       loadSystemVariables()
       particleRuntime.beginFrame()
+      frameWriters.beginFrame()
     }
 
   /**
