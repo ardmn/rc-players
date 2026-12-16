@@ -408,7 +408,7 @@ import Testing
 
   /// An integer write leaves a float expression's value when it changes nothing: the action after
   /// it reads the float, as Kotlin's no-op `setInteger` leaves `floats[id]`. The first click
-  /// resolves the document first, as AndroidX does at load, so the integer is already 3.
+  /// writes 3 to the expression's id; on the second the integer is already 3.
   @Test func anUnchangedActionIntegerWriteLeavesAFloatExpressionsValue() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -424,7 +424,7 @@ import Testing
     document.u8(Op.containerEnd).u8(Op.containerEnd)
     let session = try NativeSwiftDocumentSession.open(data: document.data)
     _ = try session.click(componentID: 3, timeSeconds: 0)
-    #expect(try session.probeValues(timeSeconds: 0.1).floats[80] == 3.7)
+    #expect(try session.probeValues(timeSeconds: 0.1).floats[80] == 3)
     _ = try session.click(componentID: 3, timeSeconds: 0.2)
     let values = try session.probeValues(timeSeconds: 0.2)
     #expect(values.floats[80] == 3.7, "\(values.floats[80] as Any)")
