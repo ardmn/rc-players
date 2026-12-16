@@ -124,7 +124,7 @@ package final class RemoteWriter {
 
   /// The longest text AndroidX merges, in UTF-16 units; longer fails the document's load
   /// (TextMerge.java:41,139-140 at eea249910d72).
-  static let maxMergedTextLength = 16 * 1024
+  private static let maxMergedTextLength = 16 * 1024
 
   /// A text the writer declared: its id, and the most UTF-16 units it holds before a host write.
   struct DeclaredText {

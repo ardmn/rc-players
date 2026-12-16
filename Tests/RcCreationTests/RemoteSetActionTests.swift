@@ -245,8 +245,7 @@ import Testing
     let tooLong: RemoteSetterText = "\(first)\(second)\(first)\(second)\(first)"
     let computed = Self.textSetterDocument(actions: [.set(Tapped.status, toText: tooLong)])
 
-    #expect(throws: Self.overMergeLimit(by: 5 * Self.partLength - RemoteWriter.maxMergedTextLength))
-    {
+    #expect(throws: Self.overMergeLimit(by: 5 * Self.partLength - Self.androidXMergeLimit)) {
       _ = try computed.encode()
     }
   }
@@ -262,7 +261,7 @@ import Testing
     let computed = Self.textSetterDocument(actions: [.set(Tapped.status, toText: "\(text)")])
     let typed = Self.textSetterDocument(
       actions: [.set(RemoteBinding(Tapped.status), toRemoteString: text)])
-    let overLimit = Self.overMergeLimit(by: 5 * Self.partLength - RemoteWriter.maxMergedTextLength)
+    let overLimit = Self.overMergeLimit(by: 5 * Self.partLength - Self.androidXMergeLimit)
 
     #expect(throws: overLimit) { _ = try computed.encode() }
     #expect(throws: overLimit) { _ = try typed.encode() }
@@ -290,8 +289,8 @@ import Testing
       "a text variable", "\(Tapped.source)", shows: Tapped.source.defaultValue, longest: 6),
   ])
   func aComputedTextUpToTheMergeLimitIsWritten(_ tail: BoundedTailCase) throws {
-    let fitting = Self.padding(units: RemoteWriter.maxMergedTextLength - tail.longest)
-    let overflowing = Self.padding(units: RemoteWriter.maxMergedTextLength - tail.longest + 1)
+    let fitting = Self.padding(units: Self.androidXMergeLimit - tail.longest)
+    let overflowing = Self.padding(units: Self.androidXMergeLimit - tail.longest + 1)
     let written = try open(
       Self.textSetterDocument(
         actions: [.set(Tapped.status, toText: "\(fitting.text)\(tail.text)")]))
@@ -326,7 +325,7 @@ import Testing
     let decomposed = composed.decomposedStringWithCanonicalMapping
     let firstDefault = RemoteVariable("letters", default: decomposed)
     let laterDefault = RemoteVariable("letters", default: composed)
-    let copies = RemoteWriter.maxMergedTextLength / decomposed.utf16.count + 1
+    let copies = Self.androidXMergeLimit / decomposed.utf16.count + 1
     let constant = RemoteString(composed)
     // An empty variable between copies, so `+` does not join the constants into one.
     let gap = RemoteString(RemoteVariable("gap", default: ""))
@@ -335,7 +334,7 @@ import Testing
       text + RemoteString(laterDefault)
     }
     let overLimit = Self.overMergeLimit(
-      by: copies * decomposed.utf16.count - RemoteWriter.maxMergedTextLength)
+      by: copies * decomposed.utf16.count - Self.androidXMergeLimit)
 
     let afterConstant = Self.textSetterDocument(
       showing: RemoteString(decomposed),
@@ -626,7 +625,9 @@ import Testing
   }
 
   /// Variables the parameterized taps write and show, with the values they write.
-  /// A variable's default AndroidX's merge limit spreads over five: under a constant's limit.
+  /// The most UTF-16 units AndroidX merges into one text (TextMerge.java:41 at eea249910d72).
+  private static let androidXMergeLimit = 16_384
+  /// A default length five of which merge past AndroidX's limit, each under a constant's limit.
   private static let partLength = 3300
   /// Decomposed `é`s a constant can hold: 3 UTF-8 bytes each, under `WireLimits.maxStringSize`.
   private static let lettersInAConstant = WireLimits.maxStringSize / 3
@@ -635,8 +636,8 @@ import Testing
   private static func overMergeLimit(by excess: Int) -> RemoteEncodingError {
     .wire(
       .lengthOutOfRange(
-        field: "utf16", length: RemoteWriter.maxMergedTextLength + excess, min: nil,
-        max: RemoteWriter.maxMergedTextLength))
+        field: "utf16", length: Self.androidXMergeLimit + excess, min: nil,
+        max: Self.androidXMergeLimit))
   }
 
   /// Text variables of `units` letters in all, each under a constant's limit, joined.

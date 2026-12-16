@@ -127,7 +127,6 @@ public struct RemoteAction: Hashable, Sendable {
 
   /// Writes `value`, evaluated when the action runs, to `variable`:
   /// `.set(status, toText: "Count \(count)")`.
-  @_disfavoredOverload
   public static func set(_ variable: RemoteVariable<String>, toText value: RemoteSetterText)
     -> RemoteAction
   {

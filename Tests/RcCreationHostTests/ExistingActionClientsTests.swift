@@ -75,15 +75,20 @@ import Testing
     }
     let count = 7
 
-    let written = setter(RemoteAction.set)(Self.written)
-    let intExpression = target(RemoteAction.set(_:to:), RemoteInt(count))(Self.count)
-    let floatExpression = target(RemoteAction.set(_:to:), RemoteFloat(count))(Self.level)
-    let text = target(RemoteAction.set(_:to:), Self.written)(Self.status)
+    let writeText = setter(RemoteAction.set(_:to:))
+    let setCount = target(RemoteAction.set(_:to:), RemoteInt(count))
+    let setLevel = target(RemoteAction.set(_:to:), RemoteFloat(count))
+    let setStatus = target(RemoteAction.set(_:to:), Self.written)
+    let setStatusText = target(
+      RemoteAction.set(_:toText:), RemoteSetterText(stringLiteral: Self.written))
 
-    #expect(written == .set(Self.status, to: Self.written as String))
-    #expect(intExpression == .set(Self.count, to: RemoteInt(count)))
-    #expect(floatExpression == .set(Self.level, to: RemoteFloat(count)))
-    #expect(text == .set(Self.status, to: Self.written as String))
+    #expect(writeText(Self.written) == .set(Self.status, to: Self.written as String))
+    #expect(setCount(Self.count) == .set(Self.count, to: RemoteInt(count)))
+    #expect(setLevel(Self.level) == .set(Self.level, to: RemoteFloat(count)))
+    #expect(setStatus(Self.status) == .set(Self.status, to: Self.written as String))
+    #expect(
+      setStatusText(Self.status)
+        == .set(Self.status, toText: RemoteSetterText(stringLiteral: Self.written)))
   }
 
   /// A constant and an expression of the same value are different actions, and so are two

@@ -44,14 +44,14 @@ extension RemoteAction {
   }
 
   /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
-  @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteBool>, to value: RemoteBool)
     -> RemoteAction
   {
     RemoteAction(kind: .setIntTo(binding.wrappedValue.int.node, value.int))
   }
 
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
+  /// Writes `value`, evaluated when the action runs, to `binding`'s owner. Disfavoured, so
+  /// `RemoteAction.set` as a function value typed by its value still names the variable's setter.
   @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteInt>, to value: RemoteInt)
     -> RemoteAction
@@ -59,7 +59,8 @@ extension RemoteAction {
     RemoteAction(kind: .setIntTo(binding.wrappedValue.node, value))
   }
 
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
+  /// Writes `value`, evaluated when the action runs, to `binding`'s owner. Disfavoured, so
+  /// `RemoteAction.set` as a function value typed by its value still names the variable's setter.
   @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteFloat>, to value: RemoteFloat)
     -> RemoteAction
@@ -67,7 +68,8 @@ extension RemoteAction {
     RemoteAction(kind: .setFloatTo(binding.wrappedValue.node, value))
   }
 
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
+  /// Writes `value`, evaluated when the action runs, to `binding`'s owner. Disfavoured, so
+  /// `RemoteAction.set` as a function value typed by its value still names the variable's setter.
   @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteString>, toText value: RemoteSetterText)
     -> RemoteAction
@@ -75,7 +77,8 @@ extension RemoteAction {
     .set(binding, toRemoteString: value.text)
   }
 
-  /// Writes the Swift string `value` to `binding`'s owner.
+  /// Writes the Swift string `value` to `binding`'s owner. Disfavoured, so
+  /// `RemoteAction.set` as a function value typed by its value still names the variable's setter.
   @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteString>, to value: String)
     -> RemoteAction
