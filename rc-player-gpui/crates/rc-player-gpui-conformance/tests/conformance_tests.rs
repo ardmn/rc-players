@@ -4,7 +4,7 @@ use base64::Engine as _;
 use rc_player_core::decoder::decode_document;
 use rc_player_core::wire::{dim_type, opcode};
 use rc_player_gpui_conformance::conformance::{
-    ConformanceJob, FrameRequest, HeadlessConformanceRunner, ValueRequests,
+    ConformanceJob, FrameRequest, HeadlessConformanceRunner, InputStep, ValueRequests,
 };
 
 #[test]
@@ -412,5 +412,96 @@ fn scroll_modifier_publishes_its_range_and_content_dimension() {
         floats["101"].as_f64(),
         Some(150.0),
         "content height in {floats}"
+    );
+}
+
+/// `StateLayout.layoutPreviousTreeCompositional`: while a transition runs, every slot of a shared
+/// element the previous pane holds is laid out at the active element's box, including the slot in
+/// a third pane that is neither the old nor the new state. The document is the corpus's
+/// `animation_state_3_states` (AndroidX, Apache 2.0): Start (-9) -> Center (-12) -> End (-15), one
+/// animation id, switched from Start to Center by a click.
+#[test]
+fn a_shared_element_in_an_untouched_pane_takes_the_active_box_during_a_transition() {
+    const DOCUMENT: &[&str] = &[
+        "AASMAAEAAAABAAAAAAAAAAQABQAEAAABLAAGAAQAAADIDAkAHAAAABhhbmltYXRpb25fc3RhdGVfM19zdGF0ZXMA",
+        "DgAEAAACAYwAAAAqAAAAAMj////+zP////3/////AAAAAQAAAAQAAAAAEAAAAAE/gAAAQwAAAAE/gAAANwAAAAAA",
+        "AAAAAAAAAAAAAAA98PDxPiSkpT5s7O0/gAAAAAAAAMn////82f////v/////AAAAAAAAAAAAAAAqEAAAAAE/gAAA",
+        "QwAAAABC8AAANwAAAAAAAAAAAAAAAAAAAAA98PDxPmjo6T8Kios/gAAAAAAAAMn////6y/////n/////AAAAAQAA",
+        "AAIAAAAAEAAAAAE/gAAAQwAAAABC8AAANwAAAAAAAAAAAAAAAAAAAAA98PDxPiSkpT5s7O0/gAAAAAAAAMn////4",
+        "yv////f/////AAAAAgAAAAIQAAAAAEJwAABDAAAAAEJwAAA3AAAAAAAAAAAAAAAAAAAAAD8Tk5Q/RcXGP339/j+A",
+        "AAAAAAAADgAAAGRDlgAAAAAAAUOWAAAAAAABAAAAAAAAAAHW1tbL////9v////8AAAACAAAAAgAAAAAQAAAAAT+A",
+        "AABDAAAAAELwAAA3AAAAAAAAAAAAAAAAAAAAAD2goKE+pqanPjS0tT+AAAAAAAAAyf////XK////9P////8AAAAC",
+        "AAAAAhAAAAAAQqAAAEMAAAAAQqAAADcAAAAAAAAAAAAAAAAAAAAAPxOTlD9FxcY/ff3+P4AAAAAAAAAOAAAAZEOW",
+        "AAAAAAABQ5YAAAAAAAEAAAAAAAAAAdbW1sv////z/////wAAAAMAAAACAAAAABAAAAABP4AAAEMAAAAAQvAAADcA",
+        "AAAAAAAAAAAAAAAAAAAAPv7+/z3o6Ok96OjpP4AAAAAAAADJ////8sr////x/////wAAAAIAAAACEAAAAABCcAAA",
+        "QwAAAABCcAAANwAAAAAAAAAAAAAAAAAAAAA/E5OUP0XFxj99/f4/gAAAAAAAAA4AAABkQ5YAAAAAAAFDlgAAAAAA",
+        "AQAAAAAAAAAB1tbW1tZmAAAAKwAAAAVzdGF0Zcr////w/////wAAAAIAAAACEAAAAABDIAAAQwAAAABCQAAANwAA",
+        "AAAAAAAAAAAAAAAAAAA/E5OUP0XFxj99/f4/gAAAAAAAADvUAAAAKgAAAAHW1tbW1g==",
+    ];
+    let frame = |id: &str, steps: Vec<InputStep>| FrameRequest {
+        id: id.to_string(),
+        width: 300,
+        height: 200,
+        time: 0.0,
+        wall_clock: None,
+        theme: None,
+        reset_doc: false,
+        capture_raster: false,
+        repaint: true,
+        paint_frames: Some(if id == "initial" { 2 } else { 1 }),
+        animations_enabled: None,
+        new_steps: steps,
+    };
+    let tmp = std::env::temp_dir().join("rc_gpui_shared_third_pane");
+    let _ = std::fs::create_dir_all(&tmp);
+    let mut runner = HeadlessConformanceRunner::new().expect("headless GPUI runner");
+    let job = ConformanceJob {
+        document: DOCUMENT.concat(),
+        output: tmp.to_string_lossy().into_owned(),
+        font_path: None,
+        text_metrics: Some("ahem".to_string()),
+        density: 1.0,
+        animations_enabled: true,
+        values: ValueRequests::default(),
+        frames: vec![
+            frame("initial", Vec::new()),
+            frame(
+                "trigger",
+                vec![InputStep {
+                    kind: "click".to_string(),
+                    x: Some(80.0),
+                    y: Some(140.0),
+                    dx: None,
+                    dy: None,
+                    at: Some(0.0),
+                }],
+            ),
+            frame("frame_0", Vec::new()),
+        ],
+    };
+    let res = runner.execute_job(&job);
+    let node = |frame: usize, id: i64| {
+        let tree = res["frames"][frame]["tree"].as_array().expect("tree array");
+        tree.iter()
+            .find(|n| n["id"].as_i64() == Some(id))
+            .cloned()
+            .unwrap_or_else(|| panic!("missing node {id} in {tree:?}"))
+    };
+    let close = |v: &serde_json::Value, want: f64| (v.as_f64().unwrap() - want).abs() < 0.5;
+    // The End pane's element: never shown, laid out at Center's box.
+    let end = node(2, -15);
+    assert!(
+        close(&end["x"], 110.0)
+            && close(&end["y"], 20.0)
+            && close(&end["width"], 80.0)
+            && close(&end["height"], 80.0)
+            && end["visibility"] == "VISIBLE",
+        "-15 must take the active element's box (110, 20) 80x80, got {end:?}"
+    );
+    // The previous pane's element still animates from where it was.
+    let start = node(2, -9);
+    assert!(
+        close(&start["x"], 0.0) && close(&start["width"], 60.0),
+        "-9 must start its transition from its own box, got {start:?}"
     );
 }

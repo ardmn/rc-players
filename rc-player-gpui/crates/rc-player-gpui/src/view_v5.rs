@@ -449,13 +449,19 @@ fn state_layout_transition(node: &RcNode, index_id: i32, cx: &V5Context) {
             .get(cur)
             .filter(|l| l.measured && !l.is_gone())
             .map(|l| [l.x / scale, l.y / scale, l.w / scale, l.h / scale]);
+        // `layoutPreviousTreeCompositional` lays out every slot of a group the previous pane
+        // holds, not only the previous pane's own element: each takes the measure the recopy gave
+        // it, the active element's box.
+        let laid_out = state
+            .transition_from
+            .is_some_and(|from| matches!(group.get(from), Some(Some(_))));
         for (i, c) in group.iter().enumerate() {
             let Some(c) = c else { continue };
             if i == current || c.component_id == cur.component_id {
                 continue;
             }
-            let drive = match (state.transition_from, target) {
-                (Some(from), Some(t)) if from == i => Some((t, anim_params(c, snap, cx.prepass))),
+            let drive = match target {
+                Some(t) if laid_out => Some((t, anim_params(c, snap, cx.prepass))),
                 _ => None,
             };
             shared.insert(c.component_id, SharedReport { drive, exit: None });
