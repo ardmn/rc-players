@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 import record_frames as recorder
-from test_generate_goldens import (NAME as CELL, UNDECODABLE_LAYOUTS, UNDEFINED_ROW_FILTER,
+from test_generate_goldens import (NAME as CELL, REFUSED_LAYOUTS, UNDEFINED_ROW_FILTER,
                                    rgba_png)
 
 NEW_CELL = "seed-001"
@@ -95,7 +95,7 @@ class RecordTest(unittest.TestCase):
         self.assertEqual(self.fixture_files(), before)
 
     def test_a_frame_a_decoder_refuses_leaves_every_frame_unchanged(self):
-        for case, png in UNDECODABLE_LAYOUTS.items():
+        for case, png in REFUSED_LAYOUTS.items():
             with self.subTest(case):
                 before = self.fixture_files()
 
