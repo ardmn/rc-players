@@ -25,14 +25,24 @@ use gpui::{
 
 use crate::canvas::RcCanvasElement;
 use crate::decoder::decode_document;
-use crate::expr::pack_argb;
+use crate::expr::{pack_argb, resolve_float};
 use crate::model::*;
 use crate::runtime::wrap_ahem_text;
 use crate::state::{
     RcDocumentState, RcFrameSnapshot, RcLaidOutComponent, RcVisibility, argb_to_hsla,
     argb_with_alpha,
 };
-use crate::wire::{click_type, dim_type, positioning, visibility};
+use crate::wire::{FloatWord, click_type, dim_type, positioning, visibility};
+use rc_player_core::stack_weights::{WeightsFill, effective_stack_gap};
+
+mod layout_offer;
+mod stack_slots;
+
+use layout_offer::{LayoutOffer, content_height_limit, definite_content_width};
+use stack_slots::{
+    WeightedSlotAxis, fill_weighted_slot, flow_min_width, horizontal_minimum, in_weighted_slot,
+    is_gone, stack_children, weight_share, weights_fill, weights_sum,
+};
 
 #[derive(Debug, Default)]
 struct LongPressTracker {
@@ -126,6 +136,11 @@ impl Render for RcPlayerView {
             });
         }
 
+        let (w, h) = if self.conformance_mode {
+            (snap.viewport_width.max(1.0), snap.viewport_height.max(1.0))
+        } else {
+            self.state.read(cx).logical_size()
+        };
         let mut id_counter = 0usize;
         let root_el = render_node(
             &snap.doc.root,
@@ -133,17 +148,12 @@ impl Render for RcPlayerView {
             &self.state,
             &mut self.handles,
             &mut id_counter,
-            ParentAxis::None,
+            LayoutOffer::unweighted(Some(px(w)), Some(px(h))),
             RcVisibility::Visible,
             true,
             false,
         );
 
-        let (w, h) = if self.conformance_mode {
-            (snap.viewport_width.max(1.0), snap.viewport_height.max(1.0))
-        } else {
-            self.state.read(cx).logical_size()
-        };
         let use_3d_controls = self.interactive_3d && snap.doc.has_3d;
         let mut viewport = div()
             .id("rc-player-viewport")
@@ -235,16 +245,6 @@ impl Render for RcPlayerView {
 
         viewport.child(root_el)
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ParentAxis {
-    None,
-    Row,
-    Column,
-    CollapsibleRow,
-    CollapsibleColumn,
-    BoxOverlay,
 }
 
 fn next_id(prefix: &'static str, component_id: i32, counter: &mut usize) -> ElementId {
@@ -955,7 +955,13 @@ impl Element for RcCollapsibleElement {
                 width: AvailableSpace::MaxContent,
                 height: AvailableSpace::MaxContent,
             };
-            for (k, (el, _, _, _)) in self.children.borrow_mut().iter_mut().enumerate() {
+            for (k, (el, _, _, _)) in self
+                .children
+                .borrow_mut()
+                .iter_mut()
+                .filter(|(_, _, _, node)| resolve_visibility(node, &self.snap) != visibility::GONE)
+                .enumerate()
+            {
                 let s = el.layout_as_root(avail, window, cx);
                 if k > 0 {
                     total_main += self.gap;
@@ -1002,11 +1008,14 @@ impl Element for RcCollapsibleElement {
             bg.prepaint_at(bounds.origin, window, cx);
         }
         let mut list = self.children.borrow_mut();
-        let mut sizes = Vec::with_capacity(list.len());
-        let mut prios = Vec::with_capacity(list.len());
-        let mut weights = Vec::with_capacity(list.len());
-        for (el, prio, weight, _) in list.iter_mut() {
-            let s = if *weight > 0.0 {
+        let mut sizes = vec![size(px(0.0), px(0.0)); list.len()];
+        let mut kept = Vec::with_capacity(list.len());
+        for (idx, (el, _, weight, node)) in list.iter_mut().enumerate() {
+            if resolve_visibility(node, &self.snap) == visibility::GONE {
+                continue;
+            }
+            kept.push(idx);
+            sizes[idx] = if *weight > 0.0 {
                 // Weighted children contribute 0 unweighted main-axis size during selection,
                 // then receive their proportional share of remaining space below.
                 let cross_avail = if self.is_row {
@@ -1036,33 +1045,24 @@ impl Element for RcCollapsibleElement {
                     cx,
                 )
             };
-            sizes.push(s);
-            prios.push(*prio);
-            weights.push(*weight);
         }
         let main_bound = if self.is_row {
             bounds.size.width
         } else {
             bounds.size.height
         };
-        let kept = if self.collapsible {
-            select_collapsible_indices(&sizes, &prios, self.is_row, self.gap, Some(main_bound))
-        } else {
-            (0..list.len()).collect()
-        };
+        if self.collapsible {
+            kept =
+                select_collapsible_indices(kept, &sizes, &list, self.is_row, self.gap, main_bound);
+        }
 
-        // Distribute remaining main-axis space across retained weighted children.
-        // AndroidX non-collapsible RowLayout/ColumnLayout divides remaining space without
-        // subtracting `spacedBy` gaps first, then adds gaps when placing children.
-        let total_weight: f32 = kept.iter().map(|&idx| weights[idx].max(0.0)).sum();
+        // Distribute what the other kept children and the gaps between them leave across the
+        // weighted ones, as AndroidX remote-core does (`row-spaced-weight`: a 138 share).
+        let total_weight: f32 = kept.iter().map(|&idx| list[idx].2).sum();
         if total_weight > 0.0 {
-            let mut used_unweighted = if self.collapsible {
-                self.gap * (kept.len().saturating_sub(1) as f32)
-            } else {
-                px(0.0)
-            };
+            let mut used_unweighted = self.gap * (kept.len().saturating_sub(1) as f32);
             for &idx in &kept {
-                if weights[idx] <= 0.0 {
+                if list[idx].2 <= 0.0 {
                     used_unweighted += if self.is_row {
                         sizes[idx].width
                     } else {
@@ -1072,8 +1072,9 @@ impl Element for RcCollapsibleElement {
             }
             let remaining = (main_bound - used_unweighted).max(px(0.0));
             for &idx in &kept {
-                if weights[idx] > 0.0 {
-                    let share = remaining * (weights[idx] / total_weight);
+                let weight = list[idx].2;
+                if weight > 0.0 {
+                    let share = remaining * (weight / total_weight);
                     let w_avail = if self.is_row {
                         Size {
                             width: AvailableSpace::Definite(share),
@@ -1096,17 +1097,11 @@ impl Element for RcCollapsibleElement {
         }
 
         // Collapse container itself to GONE when no visible child survives.
-        if self.collapsible {
-            let has_visible_kept = kept
-                .iter()
-                .any(|&idx| resolve_visibility(&list[idx].3, &self.snap) != visibility::GONE);
-            let frozen = self.snap.runtime.borrow().freeze_simulation;
-            if !has_visible_kept && !frozen {
-                self.snap
-                    .layout_tracker
-                    .borrow_mut()
-                    .set_visibility(self.component_id, RcVisibility::Gone);
-            }
+        if self.collapsible && kept.is_empty() && !self.snap.runtime.borrow().freeze_simulation {
+            self.snap
+                .layout_tracker
+                .borrow_mut()
+                .set_visibility(self.component_id, RcVisibility::Gone);
         }
 
         let mut total_main = px(0.0);
@@ -1122,7 +1117,8 @@ impl Element for RcCollapsibleElement {
         }
         let main_pos = if self.is_row { self.h_pos } else { self.v_pos };
         let cross_pos = if self.is_row { self.v_pos } else { self.h_pos };
-        let mut cursor = align_offset(main_bound, total_main, main_pos);
+        let (mut cursor, gap) =
+            stack_distribution(main_bound, total_main, main_pos, self.gap, kept.len());
 
         for (idx, (el, _, _, node)) in list.iter_mut().enumerate() {
             if kept.contains(&idx) {
@@ -1130,12 +1126,12 @@ impl Element for RcCollapsibleElement {
                 let (dx, dy) = if self.is_row {
                     let cy = align_offset(bounds.size.height, s.height, cross_pos);
                     let x = cursor;
-                    cursor += s.width + self.gap;
+                    cursor += s.width + gap;
                     (x, cy)
                 } else {
                     let cx_off = align_offset(bounds.size.width, s.width, cross_pos);
                     let y = cursor;
-                    cursor += s.height + self.gap;
+                    cursor += s.height + gap;
                     (cx_off, y)
                 };
                 el.prepaint_at(
@@ -1176,17 +1172,18 @@ impl Element for RcCollapsibleElement {
 }
 
 fn select_collapsible_indices(
+    mut order: Vec<usize>,
     sizes: &[Size<Pixels>],
-    priorities: &[f32],
+    children: &[RcCollapsibleChild],
     is_row: bool,
     gap: Pixels,
-    max_main: Option<Pixels>,
+    max_main: Pixels,
 ) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..sizes.len()).collect();
     // Higher priority kept first; ties preserve original wire order.
     order.sort_by(|&a, &b| {
-        priorities[b]
-            .total_cmp(&priorities[a])
+        children[b]
+            .1
+            .total_cmp(&children[a].1)
             .then_with(|| a.cmp(&b))
     });
     let mut kept = Vec::new();
@@ -1202,9 +1199,7 @@ fn select_collapsible_indices(
         } else {
             item_main + gap
         };
-        if let Some(limit) = max_main
-            && used + extra > limit + px(0.5)
-        {
+        if used + extra > max_main + px(0.5) {
             continue;
         }
         used += extra;
@@ -1219,15 +1214,111 @@ fn select_collapsible_indices(
 // Custom GPUI Element: FlowLayout (row-wrapping without CSS align-content stretch)
 // ---------------------------------------------------------------------------
 
+fn stack_distribution(
+    available: Pixels,
+    occupied: Pixels,
+    position: i32,
+    authored_gap: Pixels,
+    count: usize,
+) -> (Pixels, Pixels) {
+    let free = (available - occupied).max(px(0.0));
+    let count = count as f32;
+    match position {
+        positioning::SPACE_BETWEEN => (px(0.0), free / (count - 1.0).max(1.0)),
+        positioning::SPACE_EVENLY => {
+            let gap = free / (count + 1.0);
+            (gap, gap)
+        }
+        positioning::SPACE_AROUND => {
+            let gap = free / count.max(1.0);
+            (gap * 0.5, gap)
+        }
+        _ => (align_offset(available, occupied, position), authored_gap),
+    }
+}
+
+struct RcFlowChild {
+    element: AnyElement,
+    weight: f32,
+    min_width: Pixels,
+    gone: bool,
+}
+
 struct RcFlowElement {
     style: Style,
+    content_width: Option<Pixels>,
+    wrap_height_offer: Option<Pixels>,
     h_pos: i32,
     v_pos: i32,
+    wrap: FlowWrap,
+    bg_overlay: Option<AnyElement>,
+    children: Vec<RcFlowChild>,
+}
+
+#[derive(Clone, Copy)]
+struct FlowWrap {
     gap: Pixels,
     max_items: usize,
     max_lines: usize,
-    bg_overlay: Option<AnyElement>,
-    children: Rc<RefCell<Vec<AnyElement>>>,
+}
+
+impl RcFlowElement {
+    fn candidate_count(&self) -> usize {
+        if self.wrap.max_items == 0 || self.wrap.max_lines == 0 {
+            0
+        } else {
+            self.children.len()
+        }
+    }
+}
+
+struct FlowRow {
+    children: Vec<usize>,
+    size: Size<Pixels>,
+}
+
+impl FlowWrap {
+    fn rows(
+        self,
+        children: impl Iterator<Item = (usize, Size<Pixels>)>,
+        available: Size<Pixels>,
+    ) -> Vec<FlowRow> {
+        let mut rows = Vec::new();
+        let new_row = || FlowRow {
+            children: Vec::new(),
+            size: size(px(0.0), px(0.0)),
+        };
+        let mut row = new_row();
+        let mut preceding_height = px(0.0);
+        for (index, child_size) in children {
+            if !row.children.is_empty()
+                && (row.size.width + self.gap + child_size.width > available.width + px(0.5)
+                    || row.children.len() >= self.max_items)
+            {
+                preceding_height += row.size.height;
+                rows.push(row);
+                if rows.len() >= self.max_lines {
+                    return rows;
+                }
+                row = new_row();
+            }
+            if row.children.is_empty() {
+                // AndroidX checks the next child's height before starting a new line.
+                if preceding_height + child_size.height > available.height {
+                    break;
+                }
+            } else {
+                row.size.width += self.gap;
+            }
+            row.children.push(index);
+            row.size.width += child_size.width;
+            row.size.height = row.size.height.max(child_size.height);
+        }
+        if !row.children.is_empty() {
+            rows.push(row);
+        }
+        rows
+    }
 }
 
 impl Element for RcFlowElement {
@@ -1249,30 +1340,75 @@ impl Element for RcFlowElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        let mut style = self.style.clone();
-        if style.size.width == Length::Auto || style.size.height == Length::Auto {
-            let mut total_w = px(0.0);
-            let mut max_h = px(0.0);
-            let avail = Size {
-                width: AvailableSpace::MaxContent,
-                height: AvailableSpace::MaxContent,
-            };
-            for (k, child) in self.children.borrow_mut().iter_mut().enumerate() {
-                let s = child.layout_as_root(avail, window, cx);
-                if k > 0 {
-                    total_w += self.gap;
-                }
-                total_w += s.width;
-                max_h = max_h.max(s.height);
-            }
-            if style.size.width == Length::Auto {
-                style.size.width = total_w.into();
-            }
-            if style.size.height == Length::Auto {
-                style.size.height = max_h.into();
-            }
+        let style = self.style.clone();
+        if style.size.width != Length::Auto && style.size.height != Length::Auto {
+            return (window.request_layout(style, [], cx), ());
         }
-        let layout_id = window.request_layout(style, [], cx);
+        let cross_space = self
+            .wrap_height_offer
+            .map_or(AvailableSpace::MaxContent, AvailableSpace::Definite);
+        let intrinsic_space = size(AvailableSpace::MaxContent, cross_space);
+        let unweighted_space = size(
+            self.content_width
+                .map_or(AvailableSpace::MaxContent, AvailableSpace::Definite),
+            cross_space,
+        );
+        let candidates = self.candidate_count();
+        // GPUI measures leaf nodes while its layout engine is borrowed. Measure the
+        // children first, then let the leaf use the available width to form its lines.
+        let children: Vec<_> = self
+            .children
+            .iter_mut()
+            .take(candidates)
+            .enumerate()
+            .filter(|(_, child)| !child.gone)
+            .map(|(index, child)| {
+                let weighted = child.weight > 0.0;
+                let available = if weighted {
+                    intrinsic_space
+                } else {
+                    unweighted_space
+                };
+                let mut child_size = child.element.layout_as_root(available, window, cx);
+                child_size.width = child_size.width.max(child.min_width);
+                (index, child_size, weighted)
+            })
+            .collect();
+        let wrap = self.wrap;
+        let layout_id = window.request_measured_layout(style, move |known, available, _, _| {
+            let limit = |known: Option<Pixels>, available| {
+                known.unwrap_or(match available {
+                    AvailableSpace::Definite(value) => value,
+                    _ => px(f32::INFINITY),
+                })
+            };
+            let available = size(
+                limit(known.width, available.width),
+                limit(known.height, available.height),
+            );
+            let children = children.iter().map(|&(index, child_size, weighted)| {
+                let child_size = if weighted {
+                    child_size
+                } else {
+                    size(
+                        child_size.width.min(available.width),
+                        child_size.height.min(available.height),
+                    )
+                };
+                (index, child_size)
+            });
+            let rows = wrap.rows(children, available);
+            let measured = rows.iter().fold(size(px(0.0), px(0.0)), |total, row| {
+                size(
+                    total.width.max(row.size.width),
+                    total.height + row.size.height,
+                )
+            });
+            size(
+                known.width.unwrap_or(measured.width),
+                known.height.unwrap_or(measured.height),
+            )
+        });
         (layout_id, ())
     }
 
@@ -1293,84 +1429,118 @@ impl Element for RcFlowElement {
             bg.layout_as_root(box_avail, window, cx);
             bg.prepaint_at(bounds.origin, window, cx);
         }
-        let mut list = self.children.borrow_mut();
-        let mut sizes = Vec::with_capacity(list.len());
-        for el in list.iter_mut() {
-            let s = el.layout_as_root(
-                Size {
-                    width: AvailableSpace::MaxContent,
-                    height: AvailableSpace::MaxContent,
-                },
-                window,
-                cx,
-            );
-            sizes.push(s);
-        }
-
-        // Partition children into wrapped rows respecting container width, gap, max_items, and max_lines.
-        let mut rows: Vec<Vec<usize>> = Vec::new();
-        let mut cur_row: Vec<usize> = Vec::new();
-        let mut cur_w = px(0.0);
-        for (idx, s) in sizes.iter().enumerate() {
-            let needed = if cur_row.is_empty() {
-                s.width
+        let candidates = self.candidate_count();
+        let list = &mut self.children;
+        let mut sizes = Vec::with_capacity(candidates);
+        let intrinsic_space = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+        let cross_space = if let Some(height) = self.wrap_height_offer {
+            AvailableSpace::Definite(height)
+        } else if self.style.size.height == Length::Auto {
+            AvailableSpace::MaxContent
+        } else {
+            box_avail.height
+        };
+        for child in list.iter_mut().take(candidates) {
+            let available = if child.weight > 0.0 {
+                size(
+                    AvailableSpace::MaxContent,
+                    self.wrap_height_offer
+                        .map_or(AvailableSpace::MaxContent, AvailableSpace::Definite),
+                )
             } else {
-                cur_w + self.gap + s.width
+                size(box_avail.width, cross_space)
             };
-            let exceeds_width = !cur_row.is_empty() && needed > bounds.size.width + px(0.5);
-            let exceeds_items = !cur_row.is_empty() && cur_row.len() >= self.max_items;
-            if exceeds_width || exceeds_items {
-                rows.push(std::mem::take(&mut cur_row));
-                if rows.len() >= self.max_lines {
-                    break;
-                }
-                cur_w = s.width;
-                cur_row.push(idx);
-            } else {
-                cur_w = needed;
-                cur_row.push(idx);
-            }
-        }
-        if !cur_row.is_empty() && rows.len() < self.max_lines {
-            rows.push(cur_row);
+            sizes.push(child.element.layout_as_root(available, window, cx));
         }
 
-        let mut row_heights = Vec::with_capacity(rows.len());
-        let mut row_widths = Vec::with_capacity(rows.len());
-        let mut total_h = px(0.0);
-        for row in &rows {
-            let mut rw = px(0.0);
-            let mut rh = px(0.0);
-            for (k, &idx) in row.iter().enumerate() {
-                if k > 0 {
-                    rw += self.gap;
+        let max_height = match cross_space {
+            AvailableSpace::Definite(height) => height,
+            _ => px(f32::INFINITY),
+        };
+        let mut rows = self.wrap.rows(
+            sizes.iter().enumerate().filter_map(|(index, child_size)| {
+                let child = &list[index];
+                (!child.gone).then_some((
+                    index,
+                    size(child_size.width.max(child.min_width), child_size.height),
+                ))
+            }),
+            size(bounds.size.width, max_height),
+        );
+        let gap = self.wrap.gap;
+        let weighted_height = self
+            .wrap_height_offer
+            .map_or(box_avail.height, AvailableSpace::Definite);
+
+        // AndroidX measures every Flow line as a Row. The weight only sizes children once
+        // the line is known, and does not make a wrapping Flow fill the parent.
+        let mut total_height = px(0.0);
+        for row in &mut rows {
+            let children = &row.children;
+            let gaps = gap * (children.len() - 1) as f32;
+            let mut available_width = bounds.size.width - gaps;
+            let mut total_weight = 0.0;
+            for &idx in children {
+                let weight = list[idx].weight;
+                if weight > 0.0 {
+                    total_weight += f64::from(weight);
+                } else {
+                    available_width -= sizes[idx].width;
                 }
-                rw += sizes[idx].width;
-                rh = rh.max(sizes[idx].height);
             }
-            total_h += rh;
-            row_widths.push(rw);
-            row_heights.push(rh);
+            let free = available_width.max(px(0.0));
+            row.size = size(gaps, px(0.0));
+            for &idx in children {
+                let child = &mut list[idx];
+                if child.weight > 0.0 {
+                    let share = free * (f64::from(child.weight) / total_weight) as f32;
+                    let measured = child.element.layout_as_root(
+                        size(AvailableSpace::Definite(share), weighted_height),
+                        window,
+                        cx,
+                    );
+                    sizes[idx] = size(share, measured.height);
+                }
+                row.size.width += sizes[idx].width;
+                row.size.height = row.size.height.max(sizes[idx].height);
+            }
+            total_height += row.size.height;
         }
 
-        let mut y_cursor = align_offset(bounds.size.height, total_h, self.v_pos);
+        let mut y_cursor = align_offset(bounds.size.height, total_height, self.v_pos);
         let mut placed = 0usize;
-        for (r_idx, row) in rows.iter().enumerate() {
-            let rw = row_widths[r_idx];
-            let rh = row_heights[r_idx];
-            let mut x_cursor = align_offset(bounds.size.width, rw, self.h_pos);
-            for &idx in row {
+        for row in &rows {
+            let (mut x_cursor, gap) = stack_distribution(
+                bounds.size.width,
+                row.size.width,
+                self.h_pos,
+                gap,
+                row.children.len(),
+            );
+            for &idx in &row.children {
+                // The skipped GONE markers still publish visibility in wire order.
+                for child in &mut list[placed..idx] {
+                    child.element.prepaint_at(bounds.origin, window, cx);
+                }
                 let s = sizes[idx];
-                let dy = align_offset(rh, s.height, self.v_pos);
-                list[idx].prepaint_at(
+                let dy = align_offset(row.size.height, s.height, self.v_pos);
+                list[idx].element.prepaint_at(
                     point(bounds.origin.x + x_cursor, bounds.origin.y + y_cursor + dy),
                     window,
                     cx,
                 );
-                x_cursor += s.width + self.gap;
-                placed += 1;
+                x_cursor += s.width + gap;
+                placed = idx + 1;
             }
-            y_cursor += rh;
+            y_cursor += row.size.height;
+        }
+        for (index, child) in list.iter_mut().enumerate().skip(placed) {
+            if child.gone {
+                if index >= candidates {
+                    child.element.layout_as_root(intrinsic_space, window, cx);
+                }
+                child.element.prepaint_at(bounds.origin, window, cx);
+            }
         }
         placed
     }
@@ -1388,9 +1558,9 @@ impl Element for RcFlowElement {
         if let Some(bg) = self.bg_overlay.as_mut() {
             bg.paint(window, cx);
         }
-        let mut list = self.children.borrow_mut();
-        for el in list.iter_mut().take(*prepaint) {
-            el.paint(window, cx);
+        let list = &mut self.children;
+        for child in list.iter_mut().take(*prepaint) {
+            child.element.paint(window, cx);
         }
     }
 }
@@ -1857,7 +2027,7 @@ fn render_node(
     state: &Entity<RcDocumentState>,
     handles: &mut ViewHandles,
     counter: &mut usize,
-    parent_axis: ParentAxis,
+    offer: LayoutOffer,
     inherited_vis: RcVisibility,
     is_root: bool,
     ignore_own_visibility: bool,
@@ -1932,7 +2102,7 @@ fn render_node(
             state,
             handles,
             counter,
-            parent_axis,
+            offer,
             effective_vis,
             false,
             ignore_own_visibility,
@@ -1951,8 +2121,17 @@ fn render_node(
             RcModifier::Height { dim_type, .. } if *dim_type != dim_type::WRAP
         )
     });
-    let needs_fill_w = has_explicit_w || (!has_explicit_w && children_request_fill_width(node));
-    let needs_fill_h = has_explicit_h || (!has_explicit_h && children_request_fill_height(node));
+    let weights_fill = weights_fill(node, snap);
+    let needs_fill_w = has_explicit_w || weights_fill.width || children_request_fill_width(node);
+    let needs_fill_h =
+        has_explicit_h || weights_fill.height || children_request_fill_height(node, snap);
+    let definite_width = match node.kind {
+        RcNodeKind::Box { .. } | RcNodeKind::Content | RcNodeKind::Flow { .. } => {
+            definite_content_width(node, snap, offer)
+        }
+        _ => None,
+    };
+    let content_width = definite_width.as_ref().map(|width| width.content);
 
     let (bg_draws, owner_ids) = collect_container_draws(node);
 
@@ -1981,7 +2160,7 @@ fn render_node(
                     state,
                     handles,
                     counter,
-                    ParentAxis::Column,
+                    offer,
                     effective_vis,
                     false,
                     false,
@@ -1992,6 +2171,10 @@ fn render_node(
 
         RcNodeKind::Content => {
             let mut el = div().relative().flex().flex_col();
+            let child_offer = LayoutOffer::unweighted(
+                content_width,
+                content_height_limit(node, snap, offer.height),
+            );
             if needs_fill_w {
                 el = el.w_full();
             }
@@ -2014,7 +2197,7 @@ fn render_node(
                     state,
                     handles,
                     counter,
-                    ParentAxis::Column,
+                    child_offer,
                     effective_vis,
                     false,
                     false,
@@ -2036,6 +2219,10 @@ fn render_node(
             handles,
             counter,
             effective_vis,
+            LayoutOffer::unweighted(
+                content_width,
+                content_height_limit(node, snap, offer.height),
+            ),
         ),
 
         RcNodeKind::FitBox { h_pos, v_pos } => {
@@ -2064,7 +2251,7 @@ fn render_node(
                         state,
                         handles,
                         counter,
-                        ParentAxis::BoxOverlay,
+                        LayoutOffer::default(),
                         effective_vis,
                         false,
                         true,
@@ -2095,7 +2282,7 @@ fn render_node(
             true,
             *h_pos,
             *v_pos,
-            *spaced_by,
+            px(effective_stack_gap(*h_pos, snap.coord(*spaced_by))),
             needs_fill_w,
             needs_fill_h,
             bg_draws,
@@ -2118,7 +2305,7 @@ fn render_node(
             true,
             *h_pos,
             *v_pos,
-            *spaced_by,
+            px(effective_stack_gap(*v_pos, snap.coord(*spaced_by))),
             needs_fill_w,
             needs_fill_h,
             bg_draws,
@@ -2136,19 +2323,12 @@ fn render_node(
             spaced_by,
             collapsible: false,
         } => {
-            let gap = snap.coord(*spaced_by).max(0.0);
-            let has_weighted_child = gap > 0.0
-                && flattened_children(node).iter().any(|c| {
-                    c.modifiers.iter().any(|m| {
-                        matches!(
-                            m,
-                            RcModifier::Width {
-                                dim_type: dim_type::WEIGHT,
-                                ..
-                            }
-                        )
-                    })
-                });
+            let raw_gap = snap.coord(*spaced_by);
+            let gap = px(effective_stack_gap(*h_pos, raw_gap));
+            let has_weighted_child = raw_gap > 0.0
+                && stack_children(node)
+                    .iter()
+                    .any(|child| child.weight(true).is_some());
             if has_weighted_child {
                 render_collapsible_container(
                     node,
@@ -2156,7 +2336,7 @@ fn render_node(
                     false,
                     *h_pos,
                     *v_pos,
-                    *spaced_by,
+                    gap,
                     needs_fill_w,
                     needs_fill_h,
                     bg_draws,
@@ -2168,7 +2348,7 @@ fn render_node(
                     effective_vis,
                 )
             } else {
-                let mut el = div().relative().flex().flex_row().gap(px(gap));
+                let mut el = div().relative().flex().flex_row().gap(gap);
                 if needs_fill_w {
                     el = el.w_full();
                 }
@@ -2186,17 +2366,26 @@ fn render_node(
                         counter,
                     ));
                 }
-                for child in flattened_children(node) {
-                    el = el.child(render_node(
+                let weights_sum = weights_sum(node, true, snap);
+                for child in stack_children(node) {
+                    let item = render_node(
                         child,
                         snap,
                         state,
                         handles,
                         counter,
-                        ParentAxis::Row,
+                        LayoutOffer::default(),
                         effective_vis,
                         false,
                         false,
+                    );
+                    el = el.child(in_weighted_slot(
+                        item,
+                        child,
+                        true,
+                        *v_pos,
+                        weights_sum,
+                        snap,
                     ));
                 }
                 el.into_any_element()
@@ -2209,19 +2398,12 @@ fn render_node(
             spaced_by,
             collapsible: false,
         } => {
-            let gap = snap.coord(*spaced_by).max(0.0);
-            let has_weighted_child = gap > 0.0
-                && flattened_children(node).iter().any(|c| {
-                    c.modifiers.iter().any(|m| {
-                        matches!(
-                            m,
-                            RcModifier::Height {
-                                dim_type: dim_type::WEIGHT,
-                                ..
-                            }
-                        )
-                    })
-                });
+            let raw_gap = snap.coord(*spaced_by);
+            let gap = px(effective_stack_gap(*v_pos, raw_gap));
+            let has_weighted_child = raw_gap > 0.0
+                && stack_children(node)
+                    .iter()
+                    .any(|child| child.weight(false).is_some());
             if has_weighted_child {
                 render_collapsible_container(
                     node,
@@ -2229,7 +2411,7 @@ fn render_node(
                     false,
                     *h_pos,
                     *v_pos,
-                    *spaced_by,
+                    gap,
                     needs_fill_w,
                     needs_fill_h,
                     bg_draws,
@@ -2241,7 +2423,7 @@ fn render_node(
                     effective_vis,
                 )
             } else {
-                let mut el = div().relative().flex().flex_col().gap(px(gap));
+                let mut el = div().relative().flex().flex_col().gap(gap);
                 if needs_fill_w {
                     el = el.w_full();
                 }
@@ -2259,17 +2441,26 @@ fn render_node(
                         counter,
                     ));
                 }
-                for child in flattened_children(node) {
-                    el = el.child(render_node(
+                let weights_sum = weights_sum(node, false, snap);
+                for child in stack_children(node) {
+                    let item = render_node(
                         child,
                         snap,
                         state,
                         handles,
                         counter,
-                        ParentAxis::Column,
+                        LayoutOffer::default(),
                         effective_vis,
                         false,
                         false,
+                    );
+                    el = el.child(in_weighted_slot(
+                        item,
+                        child,
+                        false,
+                        *h_pos,
+                        weights_sum,
+                        snap,
                     ));
                 }
                 el.into_any_element()
@@ -2283,14 +2474,20 @@ fn render_node(
             max_items_per_row,
             max_lines,
         } => {
-            let gap = px(snap.coord(*spaced_by).max(0.0));
+            let gap = px(effective_stack_gap(*h_pos, snap.coord(*spaced_by)));
             let mut style = Style::default();
             if needs_fill_w {
                 style.size.width = Length::Definite(relative(1.0));
             }
-            if needs_fill_h {
+            if has_explicit_h {
                 style.size.height = Length::Definite(relative(1.0));
             }
+            // A wrapping Flow measures children against its parent's offer before choosing its height.
+            let wrap_height_offer = if needs_fill_h && !has_explicit_h {
+                content_height_limit(node, snap, offer.height)
+            } else {
+                None
+            };
             let bg_overlay = if !bg_draws.is_empty() {
                 Some(
                     make_overlay_canvas(node.component_id, owner_ids, bg_draws, snap, counter)
@@ -2299,39 +2496,58 @@ fn render_node(
             } else {
                 None
             };
-            let rendered_children: Vec<AnyElement> = flattened_children(node)
+            let rendered_children = stack_children(node)
                 .into_iter()
                 .map(|child| {
-                    render_node(
+                    let gone = is_gone(child, snap);
+                    let weight = child
+                        .weight(true)
+                        .map(|word| snap.float(word))
+                        .filter(|weight| !gone && *weight > 0.0);
+                    let element = render_node(
                         child,
                         snap,
                         state,
                         handles,
                         counter,
-                        ParentAxis::Row,
+                        LayoutOffer {
+                            width: if weight.is_none() {
+                                content_width
+                            } else {
+                                None
+                            },
+                            height: wrap_height_offer,
+                            slot: Some(WeightedSlotAxis::Flow {
+                                weighted: weight.is_some(),
+                            }),
+                        },
                         effective_vis,
                         false,
                         false,
-                    )
+                    );
+                    RcFlowChild {
+                        element,
+                        weight: weight.unwrap_or(0.0),
+                        min_width: weight
+                            .map(|_| flow_min_width(child, snap))
+                            .unwrap_or(px(0.0)),
+                        gone,
+                    }
                 })
                 .collect();
             RcFlowElement {
                 style,
+                content_width,
+                wrap_height_offer,
                 h_pos: *h_pos,
                 v_pos: *v_pos,
-                gap,
-                max_items: if *max_items_per_row > 0 {
-                    *max_items_per_row as usize
-                } else {
-                    usize::MAX
-                },
-                max_lines: if *max_lines > 0 {
-                    *max_lines as usize
-                } else {
-                    usize::MAX
+                wrap: FlowWrap {
+                    gap,
+                    max_items: (*max_items_per_row).max(0) as usize,
+                    max_lines: (*max_lines).max(0) as usize,
                 },
                 bg_overlay,
-                children: Rc::new(RefCell::new(rendered_children)),
+                children: rendered_children,
             }
             .into_any_element()
         }
@@ -2357,7 +2573,7 @@ fn render_node(
                         state,
                         handles,
                         counter,
-                        ParentAxis::Column,
+                        LayoutOffer::default(),
                         effective_vis,
                         false,
                         true,
@@ -2417,13 +2633,26 @@ fn render_node(
     let skip_mod_wrapper = matches!(node.kind, RcNodeKind::Text(_))
         && !node.modifiers.is_empty()
         && is_inline_text_modifiers_only(&node.modifiers);
+    let weighted_slot_axis = offer.slot;
     let (wrapped, meta_summary) = if skip_mod_wrapper {
         (inner, ModifierSummary::default())
     } else {
-        apply_modifier_chain(inner, node, snap, state, handles, counter, parent_axis)
+        apply_modifier_chain(
+            inner,
+            node,
+            snap,
+            state,
+            handles,
+            counter,
+            weighted_slot_axis,
+            weights_fill,
+            definite_width.and_then(|width| width.fill_after_padding),
+        )
     };
     let visible_el = if effective_vis == RcVisibility::Invisible {
-        div().opacity(0.0).child(wrapped).into_any_element()
+        // An invisible weighted item keeps its share of the stack (AndroidX skips only gone ones).
+        let hidden = fill_weighted_slot(div().opacity(0.0), node, weighted_slot_axis);
+        hidden.child(wrapped).into_any_element()
     } else {
         wrapped
     };
@@ -2491,7 +2720,7 @@ fn render_embedded_rc_doc(
             state,
             handles,
             counter,
-            ParentAxis::Column,
+            LayoutOffer::default(),
             RcVisibility::Visible,
             false,
             false,
@@ -2508,8 +2737,15 @@ fn collect_container_draws(node: &RcNode) -> (Vec<RcDrawCommand>, Vec<i32>) {
     }
     let mut draws = node.draw_commands.clone();
     let mut owners = vec![node.component_id];
+    let is_stack = matches!(
+        node.kind,
+        RcNodeKind::Row { .. } | RcNodeKind::Column { .. } | RcNodeKind::Flow { .. }
+    );
     for child in &node.children {
-        if matches!(child.kind, RcNodeKind::Content) && child.modifiers.is_empty() {
+        if matches!(child.kind, RcNodeKind::Content)
+            && child.modifiers.is_empty()
+            && (!is_stack || child.conditional_guard.is_none())
+        {
             owners.push(child.component_id);
             draws.extend(child.draw_commands.iter().cloned());
         }
@@ -2549,6 +2785,7 @@ fn render_box_container(
     handles: &mut ViewHandles,
     counter: &mut usize,
     effective_vis: RcVisibility,
+    child_offer: LayoutOffer,
 ) -> AnyElement {
     let children = flattened_children(node);
     let has_autosize_child = children
@@ -2580,7 +2817,7 @@ fn render_box_container(
                 state,
                 handles,
                 counter,
-                ParentAxis::Column,
+                child_offer,
                 effective_vis,
                 false,
                 false,
@@ -2615,7 +2852,7 @@ fn render_box_container(
                 state,
                 handles,
                 counter,
-                ParentAxis::BoxOverlay,
+                child_offer,
                 effective_vis,
                 false,
                 false,
@@ -2639,7 +2876,7 @@ fn render_collapsible_container(
     collapsible: bool,
     h_pos: i32,
     v_pos: i32,
-    spaced_by: crate::wire::FloatWord,
+    gap: Pixels,
     has_explicit_w: bool,
     has_explicit_h: bool,
     bg_draws: Vec<RcDrawCommand>,
@@ -2650,7 +2887,6 @@ fn render_collapsible_container(
     counter: &mut usize,
     effective_vis: RcVisibility,
 ) -> AnyElement {
-    let gap = px(snap.coord(spaced_by).max(0.0));
     let mut style = Style::default();
     if has_explicit_w {
         style.size.width = Length::Definite(relative(1.0));
@@ -2666,12 +2902,13 @@ fn render_collapsible_container(
     } else {
         None
     };
-    let axis = if is_row {
-        ParentAxis::CollapsibleRow
+    let axis = Some(if is_row {
+        WeightedSlotAxis::Row
     } else {
-        ParentAxis::CollapsibleColumn
-    };
-    let children: Vec<(AnyElement, f32, f32, RcNode)> = flattened_children(node)
+        WeightedSlotAxis::Column
+    });
+    let weights_sum = weights_sum(node, is_row, snap);
+    let children: Vec<(AnyElement, f32, f32, RcNode)> = stack_children(node)
         .into_iter()
         .map(|child| {
             let prio = child
@@ -2682,34 +2919,17 @@ fn render_collapsible_container(
                     _ => None,
                 })
                 .unwrap_or(0.0);
-            let weight = child
-                .modifiers
-                .iter()
-                .find_map(|m| match (is_row, m) {
-                    (
-                        true,
-                        RcModifier::Width {
-                            dim_type: dim_type::WEIGHT,
-                            value,
-                        },
-                    )
-                    | (
-                        false,
-                        RcModifier::Height {
-                            dim_type: dim_type::WEIGHT,
-                            value,
-                        },
-                    ) => Some(snap.float(*value).max(0.0)),
-                    _ => None,
-                })
-                .unwrap_or(0.0);
+            let weight = weight_share(child, is_row, weights_sum, snap).unwrap_or(0.0);
             let el = render_node(
                 child,
                 snap,
                 state,
                 handles,
                 counter,
-                axis,
+                LayoutOffer {
+                    slot: axis,
+                    ..LayoutOffer::default()
+                },
                 effective_vis,
                 false,
                 false,
@@ -2787,7 +3007,7 @@ fn render_canvas_node(
                     state,
                     handles,
                     counter,
-                    ParentAxis::Column,
+                    LayoutOffer::default(),
                     effective_vis,
                     false,
                     false,
@@ -3000,6 +3220,7 @@ struct ModifierSummary {
 
 /// Applies Remote Compose's ordered modifier chain around `inner` using composable GPUI `div()`
 /// layers so padding/background/clip/border ordering matches Jetpack Compose semantics.
+#[allow(clippy::too_many_arguments)]
 fn apply_modifier_chain(
     inner: AnyElement,
     node: &RcNode,
@@ -3007,7 +3228,9 @@ fn apply_modifier_chain(
     state: &Entity<RcDocumentState>,
     handles: &mut ViewHandles,
     counter: &mut usize,
-    parent_axis: ParentAxis,
+    weighted_slot_axis: Option<WeightedSlotAxis>,
+    weights_fill: WeightsFill,
+    fill_after_padding: Option<Pixels>,
 ) -> (AnyElement, ModifierSummary) {
     let mut summary = ModifierSummary::default();
     if node.modifiers.is_empty() {
@@ -3023,11 +3246,32 @@ fn apply_modifier_chain(
         .modifiers
         .iter()
         .any(|m| matches!(m, RcModifier::Height { .. }));
+    let width_is_weight = node.weight(true).is_some();
+    let height_is_weight = node.weight(false).is_some();
 
     let mut layers: Vec<Vec<&RcModifier>> = vec![Vec::new()];
     let mut current_has_padding = false;
 
     for m in &node.modifiers {
+        // The stack sizes the whole item by its weight (`in_weighted_slot`, `fill_weighted_slot`),
+        // wherever padding or a clip sits. A later size on that axis cannot replace the weight.
+        let skip_size = match m {
+            RcModifier::Width { dim_type, .. } => width_is_weight || *dim_type == dim_type::WEIGHT,
+            RcModifier::Height { dim_type, .. } => {
+                height_is_weight || *dim_type == dim_type::WEIGHT
+            }
+            _ => false,
+        };
+        if skip_size {
+            continue;
+        }
+        // Flow already used the horizontal minimum to segment the lines. Width is exact
+        // when remeasuring a weighted child, as in AndroidX compositional layout.
+        if weighted_slot_axis == Some(WeightedSlotAxis::Flow { weighted: true })
+            && horizontal_minimum(m).is_some()
+        {
+            continue;
+        }
         // AndroidX `StateLayout.measure` ignores its own Width/Height/Padding modifiers and wraps
         // its active branch directly.
         if is_state_layout
@@ -3065,8 +3309,18 @@ fn apply_modifier_chain(
         let is_innermost = layer_idx + 1 == total_layers;
 
         let mut layer_div = div().flex().flex_col().items_start();
+        if is_outermost {
+            layer_div = fill_weighted_slot(layer_div, node, weighted_slot_axis);
+            if matches!(weighted_slot_axis, Some(WeightedSlotAxis::Flow { .. })) {
+                layer_div = layer_div.max_w_full().max_h_full();
+            }
+        }
         if !is_outermost {
             layer_div = layer_div.size_full();
+        } else if weights_fill.width {
+            layer_div = layer_div.w_full();
+        } else if weights_fill.height {
+            layer_div = layer_div.h_full();
         } else if let RcNodeKind::Text(props) = &node.kind {
             if !has_explicit_w {
                 layer_div = layer_div.max_w_full();
@@ -3094,24 +3348,25 @@ fn apply_modifier_chain(
                 RcModifier::Width { dim_type, value } => {
                     let v = snap.float(*value);
                     match *dim_type {
-                        dim_type::EXACT => {
+                        dim_type::EXACT | dim_type::EXACT_DP => {
+                            let size = if *dim_type == dim_type::EXACT {
+                                v * snap.unit_scale
+                            } else {
+                                v
+                            };
+                            // Earlier padding is outside the exact size, including within a shared layer.
                             layer_div = layer_div
-                                .w(px((v * snap.unit_scale).max(0.0)))
+                                .w(px(size.max(0.0) + pad_l + pad_r))
                                 .flex_shrink_0();
                         }
-                        dim_type::EXACT_DP => {
-                            layer_div = layer_div.w(px(v.max(0.0))).flex_shrink_0();
-                        }
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => {
-                            let frac = if v > 0.0 && v <= 1.0 { v } else { 1.0 };
-                            layer_div = layer_div.w(relative(frac));
-                        }
-                        dim_type::WEIGHT => {
-                            if parent_axis == ParentAxis::Row {
-                                layer_div = layer_div.flex_grow(v.max(0.0)).flex_basis(px(0.0));
+                            // The authored fraction excludes all preceding padding,
+                            // while this layer's size includes its own padding.
+                            layer_div = if let Some(width) = fill_after_padding {
+                                layer_div.w(width + px(pad_l + pad_r))
                             } else {
-                                layer_div = layer_div.w_full();
-                            }
+                                layer_div.w(relative(dim_type::fill_fraction(v)))
+                            };
                         }
                         _ => {}
                     }
@@ -3119,24 +3374,30 @@ fn apply_modifier_chain(
                 RcModifier::Height { dim_type, value } => {
                     let v = snap.float(*value);
                     match *dim_type {
-                        dim_type::EXACT => {
+                        dim_type::EXACT | dim_type::EXACT_DP => {
+                            let size = if *dim_type == dim_type::EXACT {
+                                v * snap.unit_scale
+                            } else {
+                                v
+                            };
                             layer_div = layer_div
-                                .h(px((v * snap.unit_scale).max(0.0)))
+                                .h(px(size.max(0.0) + pad_t + pad_b))
                                 .flex_shrink_0();
                         }
-                        dim_type::EXACT_DP => {
-                            layer_div = layer_div.h(px(v.max(0.0))).flex_shrink_0();
-                        }
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => {
-                            let frac = if v > 0.0 && v <= 1.0 { v } else { 1.0 };
-                            layer_div = layer_div.h(relative(frac));
-                        }
-                        dim_type::WEIGHT => {
-                            if parent_axis == ParentAxis::Column {
-                                layer_div = layer_div.flex_grow(v.max(0.0)).flex_basis(px(0.0));
+                            let fraction = if matches!(
+                                weighted_slot_axis,
+                                Some(WeightedSlotAxis::Flow { .. })
+                            ) {
+                                flow_height_fraction(*value, snap)
                             } else {
-                                layer_div = layer_div.h_full();
-                            }
+                                dim_type::fill_fraction(v)
+                            };
+                            layer_div = if fraction == 0.0 {
+                                layer_div.h(px(0.0))
+                            } else {
+                                layer_div.h(relative(fraction))
+                            };
                         }
                         _ => {}
                     }
@@ -3552,22 +3813,31 @@ fn children_request_fill_width(node: &RcNode) -> bool {
     })
 }
 
-fn children_request_fill_height(node: &RcNode) -> bool {
+fn children_request_fill_height(node: &RcNode, snap: &RcFrameSnapshot) -> bool {
     flattened_children(node).iter().any(|child| {
-        child.modifiers.iter().any(|m| {
+        child.modifiers.iter().any(|modifier| {
             matches!(
-                m,
+                modifier,
                 RcModifier::Height {
                     dim_type: dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT,
-                    ..
-                }
+                    value,
+                } if !matches!(node.kind, RcNodeKind::Flow { .. })
+                    || flow_height_fraction(*value, snap) > 0.0
             )
         }) || (!child
             .modifiers
             .iter()
             .any(|m| matches!(m, RcModifier::Height { .. }))
-            && children_request_fill_height(child))
+            && children_request_fill_height(child, snap))
     })
+}
+
+fn flow_height_fraction(word: FloatWord, snap: &RcFrameSnapshot) -> f32 {
+    if snap.doc.header.uses_compositional_measure() {
+        dim_type::flow_fill_fraction(word, resolve_float(word, &snap.floats))
+    } else {
+        dim_type::fill_fraction(snap.float(word))
+    }
 }
 
 fn flattened_children(node: &RcNode) -> Vec<&RcNode> {

@@ -6,6 +6,7 @@ pub mod dump;
 pub mod expr;
 pub mod model;
 pub mod runtime;
+pub mod stack_weights;
 pub mod state;
 pub mod three_d;
 pub mod wire;

@@ -20,3 +20,6 @@ rc-player-core.workspace = true
 rc-player-gpui.workspace = true
 gpui.workspace = true
 gpui_platform = { workspace = true, features = ["font-kit", "runtime_shaders", "x11", "wayland"] }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }

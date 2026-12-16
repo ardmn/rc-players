@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use gpui::{App, Bounds, Focusable, WindowBounds, WindowOptions, prelude::*, px, size};
+use gpui::{App, Bounds, Focusable, Task, WindowBounds, WindowOptions, prelude::*, px, size};
 
 use rc_player_gpui::{
     DecodeOptions, LoadedRcDoc, RcDocumentState, RcPlayerView, RcThemeMode, RcWorkbenchView,
@@ -119,8 +119,81 @@ fn label_for_path(path: &Path) -> String {
         .to_string()
 }
 
+fn activate_after_open<T: 'static, E: std::fmt::Display + 'static>(
+    cx: &mut App,
+    opening: Task<Result<T, E>>,
+) {
+    cx.spawn(async move |cx| match opening.await {
+        Ok(_) => cx.update(|cx| cx.activate(true)),
+        Err(error) => {
+            eprintln!("error opening GPUI window: {error}");
+            // On macOS the platform quit can terminate the process before main returns.
+            std::process::exit(1);
+        }
+    })
+    .detach();
+}
+
+fn open_viewer_window(cx: &mut App, cli: CliArgs, loaded: Vec<LoadedRcDoc>) {
+    let CliArgs {
+        bare,
+        theme: initial_theme,
+        show_inspector,
+        wireframe,
+        ..
+    } = cli;
+    bind_default_keys(cx);
+
+    if bare {
+        let first = loaded[0].doc.clone();
+        let state = cx.new(|cx| {
+            let mut s = RcDocumentState::new(first);
+            s.set_theme(initial_theme, cx);
+            s.set_wireframe_3d(wireframe);
+            s
+        });
+        let (w, h) = state.read(cx).logical_size();
+        let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
+        let opening = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: None,
+                ..Default::default()
+            },
+            move |_, cx| cx.new(|cx| RcPlayerView::new(state, cx)),
+        );
+        activate_after_open(cx, opening);
+    } else {
+        let first_state = RcDocumentState::new(loaded[0].doc.clone());
+        let (doc_w, doc_h) = first_state.logical_size();
+        let win_w = (doc_w + if show_inspector { 340.0 } else { 120.0 }).max(880.0);
+        let win_h = (doc_h + 140.0).max(540.0);
+        let bounds = Bounds::centered(None, size(px(win_w), px(win_h)), cx);
+        let docs = loaded;
+        let opening = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            },
+            move |window, cx| {
+                let view = cx.new(|cx| {
+                    let v = RcWorkbenchView::new(docs, initial_theme, show_inspector, cx);
+                    if wireframe {
+                        v.set_wireframe_3d(true, cx);
+                    }
+                    v
+                });
+                let focus_handle = view.read(cx).focus_handle(cx);
+                window.focus(&focus_handle, cx);
+                view
+            },
+        );
+        activate_after_open(cx, opening);
+    }
+}
+
 fn main() -> ExitCode {
-    let cli = match parse_args() {
+    let mut cli = match parse_args() {
         Ok(args) => args,
         Err(msg) => {
             eprintln!("error: {msg}");
@@ -137,7 +210,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     } else {
-        cli.paths
+        std::mem::take(&mut cli.paths)
     };
 
     let rc_files = match collect_rc_files(&input_paths) {
@@ -186,63 +259,58 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let bare = cli.bare;
-    let initial_theme = cli.theme;
-    let show_inspector = cli.show_inspector;
-    let wireframe = cli.wireframe;
-
-    gpui_platform::application().run(move |cx: &mut App| {
-        bind_default_keys(cx);
-
-        if bare {
-            let first = loaded[0].doc.clone();
-            let state = cx.new(|cx| {
-                let mut s = RcDocumentState::new(first);
-                s.set_theme(initial_theme, cx);
-                s.set_wireframe_3d(wireframe);
-                s
-            });
-            let (w, h) = state.read(cx).logical_size();
-            let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    titlebar: None,
-                    ..Default::default()
-                },
-                move |_, cx| cx.new(|cx| RcPlayerView::new(state, cx)),
-            )
-            .expect("open bare GPUI window");
-        } else {
-            let first_state = RcDocumentState::new(loaded[0].doc.clone());
-            let (doc_w, doc_h) = first_state.logical_size();
-            let win_w = (doc_w + if show_inspector { 340.0 } else { 120.0 }).max(880.0);
-            let win_h = (doc_h + 140.0).max(540.0);
-            let bounds = Bounds::centered(None, size(px(win_w), px(win_h)), cx);
-            let docs = loaded;
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    ..Default::default()
-                },
-                move |window, cx| {
-                    let view = cx.new(|cx| {
-                        let v = RcWorkbenchView::new(docs, initial_theme, show_inspector, cx);
-                        if wireframe {
-                            v.set_wireframe_3d(true, cx);
-                        }
-                        v
-                    });
-                    let focus_handle = view.read(cx).focus_handle(cx);
-                    window.focus(&focus_handle, cx);
-                    view
-                },
-            )
-            .expect("open GPUI workbench window");
-        }
-
-        cx.activate(true);
+    gpui_platform::application().run(move |cx| {
+        open_viewer_window(cx, cli, loaded);
     });
 
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    fn the_viewer_keeps_both_window_requests_alive(cx: &mut gpui::TestAppContext) {
+        let mut document = vec![rc_player_core::wire::opcode::HEADER];
+        // Legacy header v1.1.0, 300 x 300, no capabilities.
+        let viewport_side = 300;
+        for header_word in [1i32, 1, 0, viewport_side, viewport_side, 0, 0] {
+            document.extend_from_slice(&header_word.to_be_bytes());
+        }
+        let document = Arc::new(
+            decode_document_with_options(&document, DecodeOptions { enable_3d: false }).unwrap(),
+        );
+        let input = "viewer-launch-test.rc";
+        for bare in [true, false] {
+            let app = cx.new_app();
+            app.update(|cx| {
+                open_viewer_window(
+                    cx,
+                    CliArgs {
+                        paths: Vec::new(),
+                        dump: false,
+                        bare,
+                        show_inspector: true,
+                        enable_3d: false,
+                        wireframe: false,
+                        theme: RcThemeMode::Light,
+                    },
+                    vec![LoadedRcDoc {
+                        label: input.into(),
+                        path: input.into(),
+                        doc: Arc::clone(&document),
+                    }],
+                );
+            });
+            app.run_until_parked();
+            let windows = app.update(|cx| cx.windows());
+            assert_eq!(windows.len(), 1, "bare mode: {bare}");
+            if bare {
+                assert!(windows[0].downcast::<RcPlayerView>().is_some());
+            } else {
+                assert!(windows[0].downcast::<RcWorkbenchView>().is_some());
+            }
+        }
+    }
 }

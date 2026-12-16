@@ -1,11 +1,11 @@
+use std::io::Write;
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 use base64::Engine as _;
 use rc_player_core::decoder::decode_document;
 use rc_player_core::wire::{dim_type, opcode};
-use rc_player_gpui_conformance::conformance::{
-    ConformanceJob, FrameRequest, HeadlessConformanceRunner, ValueRequests,
-};
+use serde_json::json;
 
 #[test]
 fn decodes_all_official_conformance_golds_with_zero_unsupported_ops() {
@@ -81,12 +81,13 @@ fn decodes_all_official_conformance_golds_with_zero_unsupported_ops() {
 fn multi_child_wrapping_box_measures_to_max_child_extents_and_component_values_end_to_end() {
     let mut b = Vec::new();
     // Legacy header v1.1.0, 300x300
+    let viewport_side = 300i32;
     b.push(opcode::HEADER);
     b.extend_from_slice(&1i32.to_be_bytes());
     b.extend_from_slice(&1i32.to_be_bytes());
     b.extend_from_slice(&0i32.to_be_bytes());
-    b.extend_from_slice(&300i32.to_be_bytes());
-    b.extend_from_slice(&300i32.to_be_bytes());
+    b.extend_from_slice(&viewport_side.to_be_bytes());
+    b.extend_from_slice(&viewport_side.to_be_bytes());
     b.extend_from_slice(&0i64.to_be_bytes());
 
     let push_box = |buf: &mut Vec<u8>, id: i32| {
@@ -142,44 +143,40 @@ fn multi_child_wrapping_box_measures_to_max_child_extents_and_component_values_e
     b.push(opcode::CONTAINER_END); // end Box(-6)
     b.push(opcode::CONTAINER_END); // end Root(-2)
 
-    let doc_b64 = base64::engine::general_purpose::STANDARD.encode(&b);
-    let tmp = std::env::temp_dir().join("rc_gpui_codex_regressions");
-    let _ = std::fs::create_dir_all(&tmp);
-    let mut runner = HeadlessConformanceRunner::new().expect("headless GPUI runner");
-    let job = ConformanceJob {
-        document: doc_b64,
-        output: tmp.to_string_lossy().into_owned(),
-        font_path: None,
-        text_metrics: Some("ahem".to_string()),
-        density: 1.0,
-        animations_enabled: false,
-        values: ValueRequests {
-            floats: vec![
-                "100".to_string(),
-                "101".to_string(),
-                "102".to_string(),
-                "103".to_string(),
-            ],
-            ..Default::default()
-        },
-        frames: vec![FrameRequest {
-            id: "initial".to_string(),
-            width: 300,
-            height: 300,
-            time: 0.0,
-            wall_clock: None,
-            theme: None,
-            reset_doc: false,
-            capture_raster: false,
-            repaint: true,
-            paint_frames: Some(2),
-            animations_enabled: Some(false),
-            new_steps: Vec::new(),
+    let job = json!({
+        "document": base64::engine::general_purpose::STANDARD.encode(&b),
+        "output": std::env::temp_dir(),
+        "textMetrics": "ahem",
+        "animationsEnabled": false,
+        "values": { "floats": ["100", "101", "102", "103"] },
+        "frames": [{
+            "id": "initial", "width": viewport_side, "height": viewport_side,
+            "capture_raster": false, "paint_frames": 2,
         }],
-    };
-    let res = runner.execute_job(&job);
+    });
+    // The worker initializes GPUI on its main thread, including on macOS.
+    let mut worker = Command::new(env!("CARGO_BIN_EXE_rc-player-gpui-conformance"))
+        .arg("--conformance-daemon")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start the conformance worker");
+    writeln!(worker.stdin.take().expect("worker stdin"), "{job}").expect("send a conformance job");
+    let output = worker
+        .wait_with_output()
+        .expect("read the conformance result");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let res: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("conformance result");
     let frame = &res["frames"][0];
-    let tree = frame["tree"].as_array().expect("tree array");
+    let tree = frame["tree"]
+        .as_array()
+        .unwrap_or_else(|| panic!("conformance frame has no tree: {res}"));
     let find_node = |id: i64| {
         tree.iter()
             .find(|n| n["id"].as_i64() == Some(id))

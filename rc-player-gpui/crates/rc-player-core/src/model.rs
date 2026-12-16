@@ -13,7 +13,20 @@ pub struct RcHeader {
     pub height: i32,
     pub density_at_generation: f32,
     pub density_behavior: i32,
+    pub measure_version: i32,
     pub modern: bool,
+}
+
+impl RcHeader {
+    pub const COMPOSITIONAL_MEASURE_VERSION: i32 = 5;
+
+    pub fn uses_compositional_measure(&self) -> bool {
+        self.measure_version >= Self::COMPOSITIONAL_MEASURE_VERSION
+    }
+
+    pub fn uses_fractional_fill(&self) -> bool {
+        self.measure_version > 0
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -95,6 +108,7 @@ impl Default for RcHeader {
             height: 400,
             density_at_generation: 1.0,
             density_behavior: 0,
+            measure_version: Self::COMPOSITIONAL_MEASURE_VERSION,
             modern: true,
         }
     }

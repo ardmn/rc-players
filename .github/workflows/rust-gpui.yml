@@ -5,12 +5,14 @@ on:
     branches: [main]
     paths:
       - "rc-player-gpui/**"
+      - "renders/rust-weighted-spacer-layout/androidx/**"
       - "scripts/check-gpui-render.sh"
       - "scripts/package-gpui-render.sh"
       - ".github/workflows/rust-gpui.yml"
   pull_request:
     paths:
       - "rc-player-gpui/**"
+      - "renders/rust-weighted-spacer-layout/androidx/**"
       - "scripts/check-gpui-render.sh"
       - "scripts/package-gpui-render.sh"
       - ".github/workflows/rust-gpui.yml"
@@ -63,6 +65,7 @@ jobs:
         run: |
           cargo build --locked -p rc-player-gpui-conformance --bin rc-gpui-render
           ../scripts/check-gpui-render.sh target/debug/rc-gpui-render
+          cargo test --locked -p rc-player-gpui-conformance --test weighted_stack
 
       - name: Verify crates.io packaging
         run: cargo package --workspace --exclude rc-player-gpui-conformance --locked

@@ -3393,7 +3393,11 @@ impl DocBuilder {
         match &wop.payload {
             RawOp::ContainerEnd | RawOp::Skip | RawOp::NoOp => {}
             RawOp::Theme(t) => {
-                *theme_filter = *t;
+                // CoreDocument filters its own operations by theme. A Theme inside a layout
+                // is applied by the component without filtering its children.
+                if parent_layout.is_none() {
+                    *theme_filter = *t;
+                }
                 eval_out.push(RcEvalOp::Theme(*t));
             }
             RawOp::RootContentBehavior(b) => self.root_content_behavior = Some(b.clone()),
@@ -4236,6 +4240,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 if let Some(parent) = parent_layout {
                     parent.children.push(node);
@@ -4248,6 +4253,14 @@ impl DocBuilder {
             RawOp::LayoutContent { id } => {
                 let mut node = RcNode::new(*id, RcNodeKind::Content);
                 node.theme_filter = *theme_filter;
+                let stack_content = parent_layout.as_ref().is_some_and(|parent| {
+                    matches!(
+                        parent.kind,
+                        RcNodeKind::Row { .. }
+                            | RcNodeKind::Column { .. }
+                            | RcNodeKind::Flow { .. }
+                    )
+                });
                 self.populate_layout_node(
                     &mut node,
                     children,
@@ -4255,6 +4268,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    stack_content,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4274,6 +4288,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4301,6 +4316,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4328,6 +4344,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4357,6 +4374,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4382,6 +4400,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4401,6 +4420,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4414,6 +4434,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4427,6 +4448,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4440,6 +4462,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4454,6 +4477,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4479,6 +4503,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4497,6 +4522,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4510,6 +4536,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    false,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4916,6 +4943,7 @@ impl DocBuilder {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn populate_layout_node(
         &mut self,
         node: &mut RcNode,
@@ -4924,12 +4952,19 @@ impl DocBuilder {
         cond_prefix: &str,
         cond_sibling: &mut usize,
         parent_cond_uid: Option<usize>,
+        stack_content: bool,
     ) {
         let mut local_theme = inherited_theme;
         let mut local_eval = Vec::new();
         let mut local_draws = Vec::new();
+        let in_stack = stack_content
+            || matches!(
+                node.kind,
+                RcNodeKind::Row { .. } | RcNodeKind::Column { .. } | RcNodeKind::Flow { .. }
+            );
         for c in children {
             let prev_eval = local_eval.len();
+            let previous_hoisted_eval = self.eval_ops.len();
             self.lower_node_into(
                 c,
                 &mut local_theme,
@@ -4941,6 +4976,11 @@ impl DocBuilder {
                 &mut local_draws,
                 None,
             );
+            if in_stack && matches!(c.op().payload, RawOp::Conditional { .. }) {
+                // A stack extracts its children from direct layout operations. An excluded
+                // conditional child cannot initialize document state through its Content.
+                self.eval_ops.truncate(previous_hoisted_eval);
+            }
             // If this is a canvas/content node and we added inline eval ops alongside draws,
             // mirror them in draw order so canvas draws see updated expressions/texts.
             if matches!(
@@ -5391,6 +5431,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
             height: height.max(1),
             density_at_generation: 1.0,
             density_behavior: density_behavior::LEGACY,
+            measure_version: RcHeader::COMPOSITIONAL_MEASURE_VERSION,
             modern: false,
         })
     } else {
@@ -5406,6 +5447,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
         let mut height: Option<i32> = None;
         let mut density = 1.0f32;
         let mut density_behavior = density_behavior::LEGACY;
+        let mut measure_version = RcHeader::COMPOSITIONAL_MEASURE_VERSION;
 
         for _ in 0..prop_count {
             let tag = r.read_u16("header.prop.tag")?;
@@ -5422,6 +5464,13 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
                         header_key::DOC_WIDTH => width = Some(v),
                         header_key::DOC_HEIGHT => height = Some(v),
                         header_key::DENSITY_BEHAVIOR => density_behavior = v,
+                        header_key::MEASURE_VERSION => {
+                            measure_version = if v == -1 {
+                                RcHeader::COMPOSITIONAL_MEASURE_VERSION
+                            } else {
+                                v
+                            };
+                        }
                         _ => {}
                     }
                 }
@@ -5458,6 +5507,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
             height: height.unwrap_or(240).max(1),
             density_at_generation: density,
             density_behavior,
+            measure_version,
             modern: true,
         })
     }

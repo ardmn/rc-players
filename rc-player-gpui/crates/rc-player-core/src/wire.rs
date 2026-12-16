@@ -1088,6 +1088,7 @@ pub mod header_key {
     pub const DENSITY_AT_GENERATION: u16 = 7;
     pub const DESIRED_FPS: u16 = 8;
     pub const PROFILES: u16 = 14;
+    pub const MEASURE_VERSION: u16 = 17;
     pub const DENSITY_BEHAVIOR: u16 = 27;
 }
 
@@ -1107,6 +1108,24 @@ pub mod dim_type {
     pub const EXACT_DP: i32 = 6;
     pub const FILL_PARENT_MAX_WIDTH: i32 = 7;
     pub const FILL_PARENT_MAX_HEIGHT: i32 = 8;
+
+    /// An unspecified or out-of-range fill value uses the entire available extent.
+    pub fn fill_fraction(value: f32) -> f32 {
+        if value > 0.0 && value <= 1.0 {
+            value
+        } else {
+            1.0
+        }
+    }
+
+    /// Flow's compositional measurement clamps a numeric fraction. A plain NaN means full fill.
+    pub fn flow_fill_fraction(word: super::FloatWord, value: f32) -> f32 {
+        if word.reference_id() == Some(0) || value.is_nan() {
+            1.0
+        } else {
+            value.clamp(0.0, 1.0)
+        }
+    }
 }
 
 pub mod positioning {
