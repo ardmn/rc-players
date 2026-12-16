@@ -133,15 +133,15 @@ extension RemoteAction: TogglingAction, TextSettingAction, CountSettingAction, L
   /// A client protocol's own `VariableValue` default still decides which setter it calls, and
   /// the document that also reads that `Double` variable still encodes.
   @Test func aClientsVariableValueDefaultPicksTheSetter() throws {
-    let value = RemoteVariable("value", default: 0.0)
-    let expected = RemoteAction.set(value, to: 1.0)
+    let resetVariable = RemoteVariable("value", default: 0.0)
+    let expected = RemoteAction.set(resetVariable, to: 1.0)
 
     let action = Self.resetting(RemoteInt(0), RemoteAction.set)
     let document = RemoteDocument(width: 100, height: 80) {
-      RemoteText("\(value)").onTapGesture(action)
+      RemoteText("\(resetVariable)").onTapGesture(action)
     }
     let expectedDocument = RemoteDocument(width: 100, height: 80) {
-      RemoteText("\(value)").onTapGesture(expected)
+      RemoteText("\(resetVariable)").onTapGesture(expected)
     }
 
     #expect(action == expected)
