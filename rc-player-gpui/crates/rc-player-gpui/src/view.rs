@@ -29,8 +29,8 @@ use crate::expr::pack_argb;
 use crate::model::*;
 use crate::runtime::wrap_ahem_text;
 use crate::state::{
-    RcDocumentState, RcFrameSnapshot, RcLaidOutComponent, RcVisibility, argb_to_hsla,
-    argb_with_alpha,
+    RcDocumentState, RcFrameSnapshot, RcHitFrame, RcHitKind, RcHitNode, RcLaidOutComponent,
+    RcVisibility, argb_to_hsla, argb_with_alpha,
 };
 use crate::wire::{FloatWord, click_type, dim_type, positioning, visibility};
 use rc_player_core::layout::{COMPOSITIONAL_MEASURE, LayoutMemory, layout_document};
@@ -313,6 +313,15 @@ struct RcTrackedComponentMeta {
     layout_computes: Vec<RcLayoutCompute>,
     /// Geometry from the compositional measure engine (document units), when it laid the node out.
     v5: Option<V5Geometry>,
+    /// Hit-test data from the compositional measure engine (document units, component-local).
+    v5_hit: Option<V5Hit>,
+}
+
+/// A component's `zIndex` and interactive modifier frames, relative to its own origin.
+#[derive(Clone, Debug, Default)]
+struct V5Hit {
+    z_index: Option<f32>,
+    frames: Vec<RcHitFrame>,
 }
 
 /// A component's measured geometry in document units, relative to its parent's content box.
@@ -458,6 +467,26 @@ impl Element for RcTrackedComponent {
                 depth
             };
             tracker.push_parent((child_origin_x, child_origin_y), next_depth);
+            if let Some(hit) = &self.meta.v5_hit {
+                tracker.push_hit(RcHitNode {
+                    parent: None,
+                    x: rx,
+                    y: ry,
+                    w: bw,
+                    h: bh,
+                    visible: self.meta.visibility == RcVisibility::Visible,
+                    z_index: hit.z_index,
+                    frames: hit
+                        .frames
+                        .iter()
+                        .map(|f| RcHitFrame {
+                            x: f.x + rx,
+                            y: f.y + ry,
+                            ..f.clone()
+                        })
+                        .collect(),
+                });
+            }
             (lx, ly, rx, ry, depth, len_before)
         };
 
@@ -558,6 +587,9 @@ impl Element for RcTrackedComponent {
                 }
             }
             tracker.pop_parent();
+            if self.meta.v5_hit.is_some() {
+                tracker.pop_hit();
+            }
         }
     }
 
@@ -2614,6 +2646,7 @@ fn render_node(
                 touch_cancel_actions: meta_summary.touch_cancel_actions,
                 layout_computes: node.layout_computes.clone(),
                 v5: None,
+                v5_hit: None,
             },
             snap: snap.clone(),
             child: visible_el,

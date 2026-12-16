@@ -207,12 +207,128 @@ pub struct RcActiveScrollDrag {
     pub var_id: Option<i32>,
 }
 
+/// Which pointer gesture an interactive modifier answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RcHitKind {
+    Click,
+    LongPress,
+    DoubleClick,
+    /// Touch handlers: they widen the component's hit area but never consume a click.
+    Touch,
+}
+
+/// One interactive modifier's live frame, in root document units.
+#[derive(Debug, Clone)]
+pub struct RcHitFrame {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub kind: RcHitKind,
+    pub actions: Vec<RcAction>,
+}
+
+impl RcHitFrame {
+    fn contains(&self, x: f32, y: f32) -> bool {
+        x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
+    }
+}
+
+/// A component in the compositional (measure version 5) hit-test tree.
+#[derive(Debug, Clone)]
+pub struct RcHitNode {
+    pub parent: Option<usize>,
+    /// Box in root document units; the component's own `offset` does not move it.
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    /// `Component.isVisible()`: invisible components are hit but do not run their clicks.
+    pub visible: bool,
+    /// The `zIndex` modifier value, if the component has one.
+    pub z_index: Option<f32>,
+    /// Interactive modifiers in declaration order.
+    pub frames: Vec<RcHitFrame>,
+}
+
+/// Compositional click dispatch (`Component.onClick` with `FIX_TOUCH_EVENT`): a component
+/// that contains the point offers it to its children topmost-first (reverse z-index order when
+/// any sibling has a `zIndex`, else reverse declaration order), then runs every one of its own
+/// handlers of `kind` whose frame contains the point, last modifier first. The first component
+/// that handles the click stops the walk. Returns the actions to run, in firing order.
+pub fn hit_test_compositional(
+    nodes: &[RcHitNode],
+    x: f32,
+    y: f32,
+    kind: RcHitKind,
+) -> Vec<RcAction> {
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
+    let mut roots = Vec::new();
+    for (i, n) in nodes.iter().enumerate() {
+        match n.parent {
+            Some(p) if p < nodes.len() => children[p].push(i),
+            _ => roots.push(i),
+        }
+    }
+    let mut out = Vec::new();
+    for &r in roots.iter().rev() {
+        if hit_node(nodes, &children, r, x, y, kind, &mut out) {
+            break;
+        }
+    }
+    out
+}
+
+fn hit_node(
+    nodes: &[RcHitNode],
+    children: &[Vec<usize>],
+    i: usize,
+    x: f32,
+    y: f32,
+    kind: RcHitKind,
+    out: &mut Vec<RcAction>,
+) -> bool {
+    let n = &nodes[i];
+    // `LayoutComponent.contains`: the box, or any interactive modifier's live frame.
+    let inside_box = x >= n.x && x < n.x + n.w && y >= n.y && y < n.y + n.h;
+    if !inside_box && !n.frames.iter().any(|f| f.contains(x, y)) {
+        return false;
+    }
+    let mut order = children[i].clone();
+    if order.iter().any(|&c| nodes[c].z_index.is_some()) {
+        // `LayoutComponent.stableSortByZIndex`: ascending paint order, ties keep declaration.
+        order.sort_by(|&a, &b| {
+            let za = nodes[a].z_index.unwrap_or(0.0);
+            let zb = nodes[b].z_index.unwrap_or(0.0);
+            za.partial_cmp(&zb).unwrap_or(std::cmp::Ordering::Equal)
+        });
+    }
+    for &c in order.iter().rev() {
+        if hit_node(nodes, children, c, x, y, kind, out) {
+            return true;
+        }
+    }
+    let mut handled = false;
+    if n.visible {
+        for f in n.frames.iter().rev() {
+            if f.kind == kind && f.contains(x, y) {
+                out.extend(f.actions.iter().cloned());
+                handled = true;
+            }
+        }
+    }
+    handled
+}
+
 /// Per-frame layout tree tracker populated top-down during layout/prepaint.
 #[derive(Debug, Default)]
 pub struct RcLayoutTracker {
     pub root_origin: Option<(f32, f32)>,
     pub components: Vec<RcLaidOutComponent>,
     parent_stack: Vec<(f32, f32, usize)>,
+    /// Compositional hit-test tree; empty unless the document lays out with measure version 5.
+    pub hit_nodes: Vec<RcHitNode>,
+    hit_stack: Vec<usize>,
 }
 
 impl RcLayoutTracker {
@@ -220,6 +336,24 @@ impl RcLayoutTracker {
         self.root_origin = None;
         self.components.clear();
         self.parent_stack.clear();
+        self.hit_nodes.clear();
+        self.hit_stack.clear();
+    }
+
+    /// Records a compositional hit node under the innermost open one and opens it.
+    /// A node opened with nothing else open is the root and starts a fresh tree, so repeated
+    /// prepaints of one frame do not accumulate.
+    pub fn push_hit(&mut self, mut node: RcHitNode) {
+        if self.hit_stack.is_empty() {
+            self.hit_nodes.clear();
+        }
+        node.parent = self.hit_stack.last().copied();
+        self.hit_stack.push(self.hit_nodes.len());
+        self.hit_nodes.push(node);
+    }
+
+    pub fn pop_hit(&mut self) {
+        self.hit_stack.pop();
     }
 
     pub fn current_parent(&self) -> ((f32, f32), usize) {

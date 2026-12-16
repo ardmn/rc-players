@@ -301,11 +301,66 @@ fn render_node_v5(
                 content_h: l.content.h / scale,
                 scroll_max: scroll_max / scale,
             }),
+            v5_hit: Some(hit_info(node, l, snap)),
         },
         snap: snap.clone(),
         child: outer,
     }
     .into_any_element()
+}
+
+/// `zIndex` and the live frames of the interactive modifiers, in document units relative to the
+/// component's origin. As in `ComponentModifiers.getModifierLiveOrigin`, each frame is moved by
+/// every `offset` declared before it.
+fn hit_info(node: &RcNode, l: &NodeLayout, snap: &RcFrameSnapshot) -> V5Hit {
+    let scale = snap.unit_scale;
+    let mut hit = V5Hit {
+        z_index: z_index(node, snap),
+        frames: Vec::new(),
+    };
+    let (mut off_x, mut off_y) = (0.0, 0.0);
+    for (i, m) in node.modifiers.iter().enumerate() {
+        let (kind, actions) = match m {
+            RcModifier::Offset { x, y } => {
+                off_x += snap.float(*x);
+                off_y += snap.float(*y);
+                continue;
+            }
+            RcModifier::Click { actions } => (RcHitKind::Click, actions.clone()),
+            RcModifier::MultiClick {
+                click_type: ctype,
+                actions,
+            } => match *ctype {
+                click_type::LONG_PRESS => (RcHitKind::LongPress, actions.clone()),
+                click_type::DOUBLE_CLICK => (RcHitKind::DoubleClick, actions.clone()),
+                _ => (RcHitKind::Click, actions.clone()),
+            },
+            RcModifier::TouchDown { .. }
+            | RcModifier::TouchUp { .. }
+            | RcModifier::TouchCancel { .. } => (RcHitKind::Touch, Vec::new()),
+            _ => continue,
+        };
+        let Some(f) = l.frames.get(i) else {
+            continue;
+        };
+        hit.frames.push(RcHitFrame {
+            x: f.x / scale + off_x,
+            y: f.y / scale + off_y,
+            w: f.w / scale,
+            h: f.h / scale,
+            kind,
+            actions,
+        });
+    }
+    hit
+}
+
+/// The value of the first `zIndex` modifier, if any.
+fn z_index(node: &RcNode, snap: &RcFrameSnapshot) -> Option<f32> {
+    node.modifiers.iter().find_map(|m| match m {
+        RcModifier::ZIndex { value } => Some(snap.float(*value)),
+        _ => None,
+    })
 }
 
 /// Draw commands painted behind a container's children: its own and those of the transparent
@@ -415,10 +470,23 @@ fn fill_content(
             make_overlay_canvas(node.component_id, owners, draws, snap, counter).unclipped(),
         );
     }
-    for child in layout::layout_children(node) {
-        if matches!(child.kind, RcNodeKind::CanvasContent) {
-            continue;
-        }
+    let mut children: Vec<&RcNode> = layout::layout_children(node)
+        .into_iter()
+        .filter(|c| !matches!(c.kind, RcNodeKind::CanvasContent))
+        .collect();
+    // `LayoutComponent.getSortedZIndexChildren`: once any child has a `zIndex`, children paint in
+    // ascending z order, ties keeping declaration order.
+    let z: Vec<Option<f32>> = children.iter().map(|c| z_index(c, snap)).collect();
+    if z.iter().any(Option::is_some) {
+        let mut order: Vec<usize> = (0..children.len()).collect();
+        order.sort_by(|&a, &b| {
+            let za = z[a].unwrap_or(0.0);
+            let zb = z[b].unwrap_or(0.0);
+            za.partial_cmp(&zb).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        children = order.into_iter().map(|i| children[i]).collect();
+    }
+    for child in children {
         content = content.child(render_node_v5(
             child,
             cx,

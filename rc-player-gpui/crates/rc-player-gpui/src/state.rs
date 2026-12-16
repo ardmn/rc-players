@@ -14,10 +14,11 @@ use image::{Frame, RgbaImage};
 use smallvec::smallvec;
 
 pub use rc_player_core::state::{
-    Affine2D, RcActiveScrollDrag, RcFrameParams, RcHostActionRecord, RcHostActionValue,
-    RcHostEvent, RcLaidOutComponent, RcLayoutBoundsAnim, RcLayoutTracker, RcRuntimeStore,
-    RcScrollFling, RcTextRunRecord, RcThemeMode, RcVisibility, eval_layout_easing, find_named_var,
-    logical_doc_size, logical_unit_scale, rgba_to_3d_texture,
+    Affine2D, RcActiveScrollDrag, RcFrameParams, RcHitFrame, RcHitKind, RcHitNode,
+    RcHostActionRecord, RcHostActionValue, RcHostEvent, RcLaidOutComponent, RcLayoutBoundsAnim,
+    RcLayoutTracker, RcRuntimeStore, RcScrollFling, RcTextRunRecord, RcThemeMode, RcVisibility,
+    eval_layout_easing, find_named_var, hit_test_compositional, logical_doc_size,
+    logical_unit_scale, rgba_to_3d_texture,
 };
 
 use crate::expr::resolve_float;
@@ -760,32 +761,41 @@ impl RcDocumentState {
         let mut handled = false;
         let actions: Vec<RcAction> = {
             let tracker = self.layout_tracker.borrow();
-            let mut hits: Vec<&RcLaidOutComponent> = tracker
-                .components
-                .iter()
-                .filter(|c| {
-                    if c.visibility.is_gone() {
-                        return false;
-                    }
-                    let has = match click_kind {
-                        1 => !c.long_click_actions.is_empty(),
-                        2 => !c.double_click_actions.is_empty(),
-                        _ => !c.click_actions.is_empty(),
-                    };
-                    has && x >= c.root_x
-                        && x < c.root_x + c.width
-                        && y >= c.root_y
-                        && y < c.root_y + c.height
-                })
-                .collect();
-            hits.sort_by_key(|c| std::cmp::Reverse(c.depth));
-            hits.first()
-                .map(|c| match click_kind {
-                    1 => c.long_click_actions.clone(),
-                    2 => c.double_click_actions.clone(),
-                    _ => c.click_actions.clone(),
-                })
-                .unwrap_or_default()
+            if !tracker.hit_nodes.is_empty() {
+                let kind = match click_kind {
+                    1 => RcHitKind::LongPress,
+                    2 => RcHitKind::DoubleClick,
+                    _ => RcHitKind::Click,
+                };
+                hit_test_compositional(&tracker.hit_nodes, x, y, kind)
+            } else {
+                let mut hits: Vec<&RcLaidOutComponent> = tracker
+                    .components
+                    .iter()
+                    .filter(|c| {
+                        if c.visibility.is_gone() {
+                            return false;
+                        }
+                        let has = match click_kind {
+                            1 => !c.long_click_actions.is_empty(),
+                            2 => !c.double_click_actions.is_empty(),
+                            _ => !c.click_actions.is_empty(),
+                        };
+                        has && x >= c.root_x
+                            && x < c.root_x + c.width
+                            && y >= c.root_y
+                            && y < c.root_y + c.height
+                    })
+                    .collect();
+                hits.sort_by_key(|c| std::cmp::Reverse(c.depth));
+                hits.first()
+                    .map(|c| match click_kind {
+                        1 => c.long_click_actions.clone(),
+                        2 => c.double_click_actions.clone(),
+                        _ => c.click_actions.clone(),
+                    })
+                    .unwrap_or_default()
+            }
         };
         if !actions.is_empty() {
             self.apply_actions(&actions);
