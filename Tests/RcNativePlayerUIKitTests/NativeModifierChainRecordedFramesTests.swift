@@ -18,6 +18,19 @@ import Testing
       "\(check.name): \(difference ?? ""); re-record with \(ChainRecordedFrames.reRecordCommand)")
   }
 
+  /// The recorded frames are exactly this platform's checks: none is missing and none is left
+  /// from a removed check.
+  @Test func theRecordedFramesAreExactlyThePlatformsChecks() throws {
+    let names = try ChainGoldenNames.shared.get()
+    let directory = try NativeTestFixtures.url(
+      "\(names.framesDirectory)/\(ChainRecordedFrames.platform)")
+
+    let recorded = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+      .filter { $0.hasSuffix(names.pngSuffix) }.map { String($0.dropLast(names.pngSuffix.count)) }
+
+    #expect(Set(recorded) == Set(ChainCheck.onThisPlatform.map(\.name)))
+  }
+
   private typealias Page = NativeModifierChainPixelComparisonTests.Page
 
   /// A 2×2 frame with a blue, a half-blue, a white and a transparent pixel.
@@ -53,38 +66,35 @@ import Testing
     #expect(difference == "the frame is 2×1, recorded 2×2")
   }
 
-  /// The side of the external review's squares (round 2 of #106).
+  /// The side of each square of `aDifferenceMovedToTwoOtherSquaresDiffers`.
   private static let squareSide = 10
-  /// Where the review puts its squares: two diagonal corners of a 50×50 page, or the other two.
-  private static let squarePage = 50
+  /// The side of the page the squares sit in, two corners at a time.
+  private static let squarePageSide = 50
 
-  /// A listed check whose differing pixels moved to two other squares of the same size differs,
-  /// although its count, outline and bounds stay the same (external review round 2 of #106).
+  /// A difference that moved from two diagonal squares to the two other corners differs, although
+  /// its count, outline and bounds stay the same.
   @Test func aDifferenceMovedToTwoOtherSquaresDiffers() {
-    let far = Self.squarePage - Self.squareSide
+    let far = Self.squarePageSide - Self.squareSide
     func page(squaresAt corners: [(x: Int, y: Int)]) -> RGBAImage {
-      var page = RGBAImage(
-        width: Self.squarePage, height: Self.squarePage,
-        bytes: Array(
-          repeating: ModifierChainDocument.Color.white.rgba,
-          count: Self.squarePage * Self.squarePage
-        ).flatMap { $0 })
-      for corner in corners {
-        for y in corner.y..<corner.y + Self.squareSide {
-          for x in corner.x..<corner.x + Self.squareSide {
-            page.setPixel(x: x, y: y, ModifierChainDocument.Color.blue.rgba)
-          }
-        }
+      let side = 0..<Self.squareSide
+      func isInASquare(x: Int, y: Int) -> Bool {
+        corners.contains { side.contains(x - $0.x) && side.contains(y - $0.y) }
       }
-      return page
+      let rows = (0..<Self.squarePageSide).map { y in
+        (0..<Self.squarePageSide).map { x in isInASquare(x: x, y: y) ? Page.blue : Page.white }
+      }
+      return NativeModifierChainPixelComparisonTests.page(rows: rows)
     }
     let recorded = page(squaresAt: [(0, 0), (far, far)])
 
     let difference = ChainRecordedFrames.difference(
       of: page(squaresAt: [(far, 0), (0, far)]), from: recorded)
 
-    let movedPixels = 4 * Self.squareSide * Self.squareSide
-    #expect(difference == "\(movedPixels) of \(Self.squarePage * Self.squarePage) pixels changed")
+    // Each of the four corners changes colour: two squares left, two arrived.
+    let changedCorners = 4
+    let changed = changedCorners * Self.squareSide * Self.squareSide
+    #expect(
+      difference == "\(changed) of \(Self.squarePageSide * Self.squarePageSide) pixels changed")
   }
 
   /// A cell's frame written by the recorder decodes to the bytes it was painted with, so a
