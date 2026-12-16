@@ -264,7 +264,7 @@ class WriteGoldensTest(unittest.TestCase):
         self.assertIn(before, self.sets_beside_the_fixtures())
 
 
-@unittest.skipUnless(shutil.which("javac"), "javac is not installed")
+@unittest.skipUnless(shutil.which(generator.JAVAC), "javac is not installed")
 class JavacArgumentFileTest(unittest.TestCase):
     def test_javac_compiles_a_source_whose_path_has_a_space_a_quote_and_a_backslash(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -272,11 +272,11 @@ class JavacArgumentFileTest(unittest.TestCase):
             folder.mkdir()
             source = folder / f"{JAVA_CLASS}.java"
             source.write_text(f"class {JAVA_CLASS} {{}}\n")
-            argument_file = Path(temporary) / "sources.txt"
-            classes = Path(temporary) / "classes"
+            argument_file = Path(temporary) / generator.SOURCE_LIST
+            classes = Path(temporary) / generator.CLASSES_FOLDER
 
             generator.write_javac_argument_file([str(source)], argument_file)
-            compiled = subprocess.run(["javac", "-d", str(classes), f"@{argument_file}"], capture_output=True)
+            compiled = subprocess.run([generator.JAVAC, "-d", str(classes), f"@{argument_file}"], capture_output=True)
 
             self.assertEqual(compiled.returncode, 0, compiled.stderr.decode())
             self.assertTrue((classes / f"{JAVA_CLASS}.class").exists())

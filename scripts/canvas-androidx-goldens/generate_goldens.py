@@ -106,15 +106,18 @@ def build_probe(androidx, work):
     jars = [str(compile_jar(work, *coordinates)) for coordinates in COMPILE_JARS]
     java_files = (core / "src/main/java").rglob("*.java")
     main_sources = sorted(str(path) for path in java_files)  # lint-ok: R15 stable order, ~600 files
-    source_list = work / "sources.txt"
+    source_list = work / SOURCE_LIST
     write_javac_argument_file(main_sources + [str(core / path) for path in TEST_UTILITIES] + [str(PROBE)],
                               source_list)
-    classes = work / "classes"
-    run(["javac", "-nowarn", "-encoding", "UTF-8", "-d", str(classes),
+    classes = work / CLASSES_FOLDER
+    run([JAVAC, "-nowarn", "-encoding", "UTF-8", "-d", str(classes),
          "-cp", os.pathsep.join(jars), f"@{source_list}"])
     return os.pathsep.join([str(classes)] + jars)
 
 
+JAVAC = "javac"
+SOURCE_LIST = "sources.txt"
+CLASSES_FOLDER = "classes"
 # Escapes inside a double-quoted javac argument-file token (jdk.compiler
 # com/sun/tools/javac/main/CommandLine.java, Tokenizer.nextToken).
 JAVAC_QUOTED_ESCAPES = str.maketrans({"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r",
