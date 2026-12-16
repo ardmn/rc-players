@@ -10,7 +10,8 @@ from pathlib import Path
 from unittest import mock
 
 import record_frames as recorder
-from test_generate_goldens import NAME as CELL, UNDEFINED_ROW_FILTER, rgba_png
+from test_generate_goldens import (NAME as CELL, UNDECODABLE_LAYOUTS, UNDEFINED_ROW_FILTER,
+                                   rgba_png)
 
 NEW_CELL = "seed-001"
 KEPT_BYTES = b"a file the recorder does not write"
@@ -92,6 +93,28 @@ class RecordTest(unittest.TestCase):
 
         self.assertNotEqual(status, 0)
         self.assertEqual(self.fixture_files(), before)
+
+    def test_a_frame_a_decoder_refuses_leaves_every_frame_unchanged(self):
+        for case, png in UNDECODABLE_LAYOUTS.items():
+            with self.subTest(case):
+                before = self.fixture_files()
+
+                status = recorder.record(recorder.APPKIT, None, run=self.suite_writing(
+                    {NEW_CELL: FRAME_TODAY, CELL: png}))
+
+                self.assertNotEqual(status, 0)
+                self.assertEqual(self.fixture_files(), before)
+
+    def test_a_frame_without_pixels_leaves_every_frame_unchanged(self):
+        for case, (width, height) in {"zero wide": (0, 3), "zero high": (2, 0)}.items():
+            with self.subTest(case):
+                before = self.fixture_files()
+
+                status = recorder.record(recorder.APPKIT, None, run=self.suite_writing(
+                    {NEW_CELL: FRAME_TODAY, CELL: rgba_png(width, height)}))
+
+                self.assertNotEqual(status, 0)
+                self.assertEqual(self.fixture_files(), before)
 
     def test_uikit_records_on_the_given_simulator_through_the_test_runner(self):
         command, environment = recorder.record_command(recorder.UIKIT, "a-udid", Path(STAGED))
