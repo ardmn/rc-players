@@ -26,7 +26,7 @@ DOCUMENT_BYTES = b"a cell's wire bytes"
 # A second swept uptime: 30 h, where the stamp steps 8.4 ms.
 LATER_UPTIME_NANOS = 30 * generator.HOUR_NANOS
 PROBE_CLASSPATH = "probe.jar"
-DOCUMENTS_FOLDER = Path("documents")
+DOCUMENTS_FOLDER = Path("dumped-cells")
 WORK_FOLDER = Path("work")
 
 
