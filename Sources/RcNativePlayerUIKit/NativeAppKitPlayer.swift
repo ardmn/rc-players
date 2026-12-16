@@ -1751,8 +1751,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
           "id": view.node.componentID,
           "kind": kind,
           "x": Double(
-            frame.origin.x - parentPadding.left - CGFloat(view.node.offsetX) - parentShift),
-          "y": Double(frame.origin.y - parentPadding.top - CGFloat(view.node.offsetY)),
+            frame.origin.x - parentPadding.left - view.placedOffset.x - parentShift),
+          "y": Double(frame.origin.y - parentPadding.top - view.placedOffset.y),
           "width": Double(frame.size.width),
           "height": Double(frame.size.height),
           "depth": depth,
@@ -2637,8 +2637,27 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       guard layoutContext != oldValue else { return }
       componentChildren.forEach { $0.layoutContext = layoutContext }
       layoutCache.removeAll()
+      autosizedTexts.removeAll(keepingCapacity: true)
+      // A dp-typed literal font size scales with the density as padding does; the labels were
+      // configured before this view knew its context.
+      for (label, text) in zip(labels, Self.labelTexts(for: node)) where text.autosize == nil {
+        let size = Self.fontSize(of: text, densityScale: layoutContext.layoutUnitScale)
+        if let font = label.font, font.pointSize != size {
+          label.font = Self.resized(font, to: size)
+        }
+      }
       needsLayout = true
     }
+  }
+
+  /// The offset modifier as the parent's arrangement applied it to this view's frame: at the
+  /// density under version 5 (`OffsetModifierOperation` multiplies by it in a DP document), in
+  /// document units before that. Published positions take it back out.
+  var placedOffset: CGPoint {
+    let scale =
+      NativeLayoutEngine(context: layoutContext).usesCompositionalMeasure(layoutNode)
+      ? layoutContext.layoutUnitScale : layoutContext.documentScale
+    return CGPoint(x: CGFloat(node.offsetX) * scale, y: CGFloat(node.offsetY) * scale)
   }
   private var inputView: NativeMacInputView?
   private let canvas: NativeMacCanvasView?
@@ -2767,7 +2786,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     canvas?.update(commands: Self.canvasCommands(for: next))
     for (label, text) in zip(labels, Self.labelTexts(for: next)) {
       Self.configure(
-        label, text: text, fontNames: fontNames, conformanceFontName: conformanceFontName)
+        label, text: text, fontNames: fontNames, conformanceFontName: conformanceFontName,
+        densityScale: layoutContext.layoutUnitScale)
     }
     for (view, item) in zip(imageViews, Self.imageItems(for: next, images: images)) {
       Self.configure(view, image: item.image, draw: item.draw, alpha: item.alpha)
@@ -3027,8 +3047,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         width: Float(measurable.width), height: Float(measurable.height),
         scroll: scrollMeasurement,
         position: NativeSwiftPoint(
-          x: Float(frame.origin.x - parentPadding.left - CGFloat(node.offsetX) - parentShift),
-          y: Float(frame.origin.y - parentPadding.top - CGFloat(node.offsetY))),
+          x: Float(frame.origin.x - parentPadding.left - placedOffset.x - parentShift),
+          y: Float(frame.origin.y - parentPadding.top - placedOffset.y)),
         rootPosition: NativeSwiftPoint(x: Float(rootOrigin.x), y: Float(rootOrigin.y)))
     }
     // A structural wrapper carries no padding of its own; its children sit against the nearest
@@ -3491,18 +3511,24 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return label
   }
 
+  /// A label's point size. A dp-typed literal (`sizeIsDensityTyped`) resolves at `densityScale`,
+  /// the scale the host lays dp-typed padding out at: 1 normally, since AppKit points are this
+  /// player's dp, and the capture density for a conformance capture of a DP document.
+  private static func fontSize(of text: NativeSwiftTextSnapshot, densityScale: CGFloat) -> CGFloat
+  {
+    max(CGFloat(text.size) * (text.sizeIsDensityTyped ? densityScale : 1), 1)
+  }
+
   /// Everything a label takes from its text snapshot, for a new label and an updated one alike.
   /// Each property is written only when it differs, so an unchanged label is not redisplayed.
   private static func configure(
     _ label: NSTextField, text: NativeSwiftTextSnapshot, fontNames: [Int: String],
-    conformanceFontName: String?
+    conformanceFontName: String?, densityScale: CGFloat = 1
   ) {
     if !NativeRedrawEquality.same(label.stringValue, text.value) {
       label.stringValue = text.value
     }
-    // A dp-typed size (`sizeIsDensityTyped`) needs no scaling here: AppKit points are this
-    // player's dp, so dp-typed values resolve at density 1, as its padding does.
-    let size = max(CGFloat(text.size), 1)
+    let size = fontSize(of: text, densityScale: densityScale)
     let weight = NSFont.Weight(rawValue: min(max(CGFloat(text.weight - 400) / 500, -1), 1))
     var font = NSFont.systemFont(ofSize: size, weight: weight)
     if let name = conformanceFontName ?? fontNames[text.familyID],
