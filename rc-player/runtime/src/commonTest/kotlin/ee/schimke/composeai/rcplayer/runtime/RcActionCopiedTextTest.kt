@@ -24,7 +24,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
 import ee.schimke.composeai.rcplayer.protocol.RcTextLength
+import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
+import ee.schimke.composeai.rcplayer.protocol.RcValueStringChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.random.Random
 import kotlin.test.Test
@@ -46,7 +48,8 @@ class RcActionCopiedTextTest {
       val theme = THEMES.random(random)
       val player = FramePlayer(operations, theme, draws = draws)
 
-      val events = List(EVENTS_AFTER_OPEN) { CopiedTextEvent.entries.random(random) }
+      player.frame()
+      val events = List(EVENTS_AFTER_FIRST_FRAME) { CopiedTextEvent.entries.random(random) }
       events.forEach { event ->
         when (event) {
           CopiedTextEvent.FRAME -> player.frame()
@@ -217,8 +220,9 @@ class RcActionCopiedTextTest {
   }
 
   @Test
-  fun aTapAfterARefusedFirstFrameCopiesWhatOpeningTheDocumentComputed() {
-    // AndroidX's load pass formats a canvas's text too (CoreDocument.java:1596-1621).
+  fun aTapAfterARefusedFirstFrameComputesTheTextAgainAsMainDoes() {
+    // Until a frame computes a text, an action keeps main's path; AndroidX's load-pass value is a
+    // separate task.
     val countId = FIRST_NUMBER_ID
     val (count, refusedCount) = Pair(3f, 7f)
     val player =
@@ -233,7 +237,20 @@ class RcActionCopiedTextTest {
 
     player.refusedFrame()
 
-    assertEquals("$count", player.copiedDrawn(countId))
+    assertEquals("$refusedCount", player.copiedDrawn(countId))
+  }
+
+  @Test
+  fun aSecondTapBeforeTheFirstFrameComputesTheTextFromAWriteBetweenTheTaps() {
+    // As on main: what a tap computes is no frame's text, so the next tap computes it again.
+    val countId = FIRST_NUMBER_ID
+    val (count, writtenCount) = Pair(3f, 7f)
+    val player = FramePlayer(listOf(RcFloatConstant(countId, RcFloatWord.literal(count))))
+    player.copied(countId)
+
+    player.state.setFloat(countId, writtenCount)
+
+    assertEquals("$writtenCount", player.copied(countId))
   }
 
   @Test
@@ -259,6 +276,7 @@ class RcActionCopiedTextTest {
     val countId = FIRST_NUMBER_ID
     val (count, refusedCount) = Pair(3f, 7f)
     val player = FramePlayer(listOf(RcFloatConstant(countId, RcFloatWord.literal(count))))
+    player.frame()
 
     player.state.runFrame {
       assertFailsWith<IllegalArgumentException> {
@@ -278,6 +296,7 @@ class RcActionCopiedTextTest {
     val countId = FIRST_NUMBER_ID
     val (count, refusedCount) = Pair(3f, 7f)
     val player = FramePlayer(listOf(RcFloatConstant(countId, RcFloatWord.literal(count))))
+    player.frame()
 
     assertFailsWith<IllegalArgumentException> {
       player.state.runFrame {
@@ -290,6 +309,90 @@ class RcActionCopiedTextTest {
     }
 
     assertEquals("$count", player.copied(countId))
+  }
+
+  @Test
+  fun aFrameAroundARefusedFrameReadsTheTextsBeforeTheRefusedOne() {
+    // Codex r11 P2 1 (Nested.kt): the outer frame's merge read the refused "7".
+    val countId = FIRST_NUMBER_ID
+    val (count, refusedCount) = Pair(3f, 7f)
+    val player =
+      FramePlayer(
+        listOf(
+          RcFloatConstant(countId, RcFloatWord.literal(count)),
+          RcTextData(SUFFIX_TEXT_ID, SUFFIX),
+        ),
+      )
+    player.state.applyTextOperation(numberText(countId))
+
+    player.state.runFrame {
+      assertFailsWith<IllegalArgumentException> {
+        player.state.runFrame {
+          player.state.setFloat(countId, refusedCount)
+          player.state.applyTextOperation(numberText(countId))
+          throw IllegalArgumentException("refused")
+        }
+      }
+      player.state.applyTextOperation(
+        RcTextMerge(MERGED_TEXT_ID, countId + TEXT_ID_OFFSET, SUFFIX_TEXT_ID),
+      )
+    }
+
+    assertEquals("$count$SUFFIX", player.state.text(MERGED_TEXT_ID))
+  }
+
+  @Test
+  fun aTapAfterARefusedFrameCopiesTheTextTheHostWroteOverIt() {
+    // Codex r11 P2 1 (Nested.kt): the refused frame's "9" replaced the host's text.
+    val countId = FIRST_NUMBER_ID
+    val (count, refusedCount) = Pair(3f, 9f)
+    val written = "host"
+    val player = FramePlayer(listOf(RcFloatConstant(countId, RcFloatWord.literal(count))))
+    player.frame()
+    player.state.setText(countId + TEXT_ID_OFFSET, written)
+
+    assertFailsWith<IllegalArgumentException> {
+      player.state.runFrame {
+        player.state.setFloat(countId, refusedCount)
+        player.state.applyTextOperation(numberText(countId))
+        throw IllegalArgumentException("refused")
+      }
+    }
+
+    assertEquals(written, player.copied(countId))
+  }
+
+  @Test
+  fun aRefusedFrameLeavesNoTextItsRunActionWrote() {
+    // Codex r11 P2 2 (chain.rc), in the Kotlin player: the refused write reached the next copy.
+    val countId = FIRST_NUMBER_ID
+    val (count, refusedCount) = Pair(3f, 7f)
+    val declared = "old"
+    val player =
+      FramePlayer(
+        listOf(
+          RcFloatConstant(countId, RcFloatWord.literal(count)),
+          RcTextData(RUN_ACTION_TARGET_ID, declared),
+        ),
+      )
+    player.frame()
+
+    assertFailsWith<IllegalArgumentException> {
+      player.state.runFrame {
+        player.state.setFloat(countId, refusedCount)
+        player.state.applyTextOperation(numberText(countId))
+        player.state.executeRunAction(
+          listOf(
+            RcLinkedNode.Operation(
+              RcValueStringChangeAction(RUN_ACTION_TARGET_ID, countId + TEXT_ID_OFFSET),
+            ),
+          ),
+        )
+        throw IllegalArgumentException("refused")
+      }
+    }
+
+    assertEquals(declared, player.copiedText(RUN_ACTION_TARGET_ID))
   }
 
   @Test
@@ -364,10 +467,7 @@ private class FramePlayer(
   val requestedTheme: Int = RcTheme.UNSPECIFIED,
   private val draws: List<List<RcOperation>> = emptyList(),
 ) {
-  /**
-   * The state-walk texts of each number as the last frame that succeeded painted them; before one,
-   * as opening the document computed them, which AndroidX's load pass does.
-   */
+  /** The state-walk texts of each number as the last frame that succeeded painted them. */
   private var shownTexts = emptyMap<Int, String?>()
 
   /** What each draw read when it last ran, and so what a change to would draw it again. */
@@ -394,11 +494,6 @@ private class FramePlayer(
 
   private val document = documentOf(numbers)
   val state = RcPlayerState(RcPlayerStateSeed(document), eventSink = events::add)
-
-  init {
-    val opened = RcPlayerState(RcPlayerStateSeed(document))
-    shownTexts = numberIds.associateWith { opened.text(textId(it)) }
-  }
 
   /** Each function's definition and flat body, as [function] writes them. */
   private val functions =
@@ -531,7 +626,7 @@ private class FramePlayer(
   fun copied(numberId: Int): String? = copiedText(textId(numberId))
 
   /** The text a tap that sends text [textId] sends. */
-  private fun copiedText(textId: Int): String? {
+  fun copiedText(textId: Int): String? {
     events.clear()
     state.executeTouch(
       RcTouchActionBlock(
@@ -665,6 +760,10 @@ private const val KEY_TEXT_ID = 206
 private const val MAPPED_TEXT_ID = 207
 private const val MAP_ID = 208
 private const val KEY = "k"
+private const val SUFFIX_TEXT_ID = 209
+private const val MERGED_TEXT_ID = 210
+private const val SUFFIX = "k"
+private const val RUN_ACTION_TARGET_ID = 211
 private const val PARAMETER_ID = 70
 private const val DRAWN_TEXT_ID_OFFSET = 200
 private const val MAX_DRAWS = 2
@@ -673,8 +772,11 @@ private const val MAX_DRAWS = 2
 private const val LEAF_ITEM_KINDS = 7
 private const val ITEM_KINDS = 11
 
-/** Events from open: enough for each kind to come first and to follow each other kind. */
-private const val EVENTS_AFTER_OPEN = 10
+/**
+ * Events after the first frame, enough for each kind to follow each other kind; before it an action
+ * computes the text again, as on main.
+ */
+private const val EVENTS_AFTER_FIRST_FRAME = 10
 private const val GENERATOR_SEED = 1173
 private const val GENERATED_DOCUMENTS = 2000
 private const val MAX_DEPTH = 3

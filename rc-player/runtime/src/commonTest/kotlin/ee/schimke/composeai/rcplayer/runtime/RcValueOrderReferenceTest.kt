@@ -33,18 +33,15 @@ class RcValueOrderReferenceTest {
     val follower = floatSum(FOLLOWER_ID, floatReference(COUNTER_ID), RcFloatWord.literal(1f))
     val state = RcPlayerState(valueDocument(counter, follower))
 
-    // Opening the document is the first pass, as AndroidX's load pass (CoreDocument.java:1666).
-    val viewsAfterOpening = state.integer(COUNTER_ID) to state.float(FOLLOWER_ID)
     val viewsAfterEachPass =
-      listOf(viewsAfterOpening) +
-        List(2) {
-          state.runPass(counter, follower)
-          state.integer(COUNTER_ID) to state.float(FOLLOWER_ID)
-        }
+      List(2) {
+        state.runPass(counter, follower)
+        state.integer(COUNTER_ID) to state.float(FOLLOWER_ID)
+      }
 
     // Each pass adds one in the integer step, then one in the float step.
     val expected =
-      List(3) { pass ->
+      List(2) { pass ->
         val counterValue = 1 + 2 * pass
         counterValue to counterValue + 1f
       }

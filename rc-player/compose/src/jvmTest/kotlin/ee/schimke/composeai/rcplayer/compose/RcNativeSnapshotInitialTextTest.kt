@@ -11,20 +11,20 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * An action before the first frame copies what opening the document computed, as AndroidX computes
- * every value when it loads a document (`CoreDocument.java:1596-1666`). Expected texts are the
- * AndroidX probe's (Codex r10, earlyAX.out and additional.out) on the same bytes.
+ * An action before the first frame keeps main's path: it computes each copied text again from the
+ * current values. AndroidX copies what its load pass computed (`CoreDocument.java:1596-1666`, Codex
+ * r10 probes on the same bytes); matching it is tracked as a separate task.
  */
 class RcNativeSnapshotInitialTextTest {
   @Test
-  fun aClickOnAFreshlyOpenedDocumentCopiesWhatOpeningItComputed() {
+  fun aClickOnAFreshlyOpenedDocumentComputesTheTextFromTheDeclaredValues() {
     val copied = OPENED_TEXTS.keys.associateWith { fixture -> copiedOnClick(fixture) {} }
 
     assertEquals(OPENED_TEXTS, copied)
   }
 
   @Test
-  fun aHostWriteBeforeTheFirstClickLeavesWhatOpeningTheDocumentComputed() {
+  fun aClickAfterAHostWriteBeforeTheFirstFrameComputesTheTextFromTheWrite() {
     val copied = HOST_WRITES.mapValues { (fixture, writes) ->
       copiedOnClick(fixture) { state ->
         writes.forEach { (name, value) -> state.setNamedValue(name, value) }
@@ -45,14 +45,15 @@ class RcNativeSnapshotInitialTextTest {
   }
 
   @Test
-  fun aClickAfterARefusedFirstSnapshotSendsWhatOpeningTheDocumentComputed() {
-    // Codex r10 P2 3: the refused frame advances the accumulator; the copy is the load pass's.
+  fun aClickAfterARefusedFirstSnapshotComputesTheTextFromTheAdvancedNumber() {
+    // Codex r10 P2 3: the refused frame advanced the accumulator, which a refusal keeps (separate
+    // task); AndroidX sends its load pass's 21.
     val session = RcNativeSnapshotSession(fixtureBytes("bad-first.rc"))
     runCatching { session.setFloat(name = FONT_SIZE_NAME, value = 0f, timeSeconds = 0f) }
 
     val sent = session.click(componentId = ACCUMULATOR_BUTTON_ID, timeSeconds = 0f).events.single()
 
-    assertEquals(OPENED_ACCUMULATOR, sent.textValue)
+    assertEquals(ACCUMULATOR_AFTER_REFUSAL, sent.textValue)
   }
 
   /** What the fixture's one string-copy action copies on a click after [beforeClick]. */
@@ -76,16 +77,16 @@ class RcNativeSnapshotInitialTextTest {
 }
 
 /**
- * Setter documents written by the Swift `RcCreation` setter tests and what AndroidX copies on the
- * first click after loading each.
+ * Setter documents written by the Swift `RcCreation` setter tests and what main's path copies on
+ * the first click. AndroidX: `Count 3`, `Next 4`, `Before`, `Before`, `Count 21`.
  */
 private val OPENED_TEXTS =
   mapOf(
     "no-frame.rc" to "Count 3",
-    "arithmetic-false.rc" to "Next 4",
-    "mixed-false.rc" to "Before",
-    "select-no-frame.rc" to "Before",
-    "simple.rc" to "Count 21",
+    "arithmetic-false.rc" to "Next 0",
+    "mixed-false.rc" to "Off",
+    "select-no-frame.rc" to "Off",
+    "simple.rc" to "Count 20",
   )
 
 private val HOST_WRITES: Map<String, List<Pair<String, RcNamedValue>>> =
@@ -97,12 +98,15 @@ private val HOST_WRITES: Map<String, List<Pair<String, RcNamedValue>>> =
     "copy-host.rc" to listOf("USER:source" to RcNamedValue.Text("After")),
   )
 
-/** A computed text keeps the load pass's value; a direct copy of the written text copies it. */
+/**
+ * A computed text is computed from the write; a direct copy copies it. AndroidX: `Count 3`, `Next
+ * 4`, `Before`, `After`.
+ */
 private val TEXTS_AFTER_HOST_WRITES =
   mapOf(
-    "no-frame.rc" to "Count 3",
-    "arithmetic-false.rc" to "Next 4",
-    "select-no-frame.rc" to "Before",
+    "no-frame.rc" to "Count 7",
+    "arithmetic-false.rc" to "Next 0",
+    "select-no-frame.rc" to "Off",
     "copy-host.rc" to "After",
   )
 
@@ -110,7 +114,9 @@ private val TEXTS_AFTER_HOST_WRITES =
 private const val CANVAS_BUTTON_ID = 3
 private const val CANVAS_FORMATTED_COUNT = "3"
 
-/** bad-first.rc: `x = 20`, `x = x + 1` once at load, a text of font size [FONT_SIZE_NAME]. */
+/** bad-first.rc: `x = 20`, `x = x + 1` each frame, a text of font size [FONT_SIZE_NAME]. */
 private const val ACCUMULATOR_BUTTON_ID = 3
 private const val FONT_SIZE_NAME = "size"
-private const val OPENED_ACCUMULATOR = "21"
+
+/** What main's path sends after the refusal. */
+private const val ACCUMULATOR_AFTER_REFUSAL = "22"

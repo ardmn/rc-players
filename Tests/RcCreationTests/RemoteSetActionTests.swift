@@ -725,10 +725,9 @@ import Testing
     #expect(try setterText(in: session) == expected)
   }
 
-  /// A reopened session's first tap copies the texts the document opens with, as AndroidX computes
-  /// every value at load (`CoreDocument.java:1631-1666`; probes no-frame.rc, arithmetic-false.rc).
+  /// A reopened session's first tap computes the text from the declared values, as on main.
   @Test(arguments: InitialTextSetter.allCases)
-  func aTapBeforeTheFirstSnapshotCopiesTheTextsTheDocumentOpensWith(
+  func aTapBeforeTheFirstSnapshotComputesTheTextFromTheDeclaredValues(
     _ initial: InitialTextSetter
   ) throws {
     let prepared = try NativeSwiftPreparedDocument.decode(
@@ -746,13 +745,13 @@ import Testing
 
     _ = try reopened.click(componentID: square.componentID, timeSeconds: 0)
 
-    #expect(try setterText(in: reopened) == initial.androidXText)
+    #expect(try setterText(in: reopened) == initial.textBeforeAFrame)
   }
 
-  /// Codex r10 P2 1: a host's writes before the first tap leave the texts opening computed, and
-  /// AndroidX copies those (probes no-frame.rc, arithmetic-false.rc, select-no-frame.rc).
+  /// Codex r10 P2 1: a tap after a host's writes, before the first frame, computes the text from
+  /// the writes, as on main.
   @Test(arguments: InitialTextSetter.allCases)
-  func aHostWriteBeforeTheFirstTapLeavesTheTextsTheDocumentOpensWith(
+  func aTapAfterAHostWriteBeforeTheFirstSnapshotComputesTheTextFromTheWrite(
     _ initial: InitialTextSetter
   ) throws {
     let prepared = try NativeSwiftPreparedDocument.decode(
@@ -768,7 +767,7 @@ import Testing
 
     _ = try session.click(componentID: square.componentID, timeSeconds: 0)
 
-    #expect(try setterText(in: session) == initial.androidXText)
+    #expect(try setterText(in: session) == initial.textAfterHostWritesBeforeAFrame)
   }
 
   /// A direct copy of a variable reads the host's write before the first tap (probe
@@ -787,7 +786,7 @@ import Testing
     #expect(try setterText(in: session) == Tapped.writtenSource)
   }
 
-  /// The setters of `aTapBeforeTheFirstSnapshotCopiesTheTextsTheDocumentOpensWith`.
+  /// The setters of `aTapBeforeTheFirstSnapshotComputesTheTextFromTheDeclaredValues`.
   enum InitialTextSetter: CaseIterable, Sendable {
     case count, countPlusOne, selectedBranch, doubledLevel
 
@@ -803,14 +802,19 @@ import Testing
       }
     }
 
-    /// What AndroidX copies on a freshly loaded document.
-    var androidXText: String {
+    /// What a tap copies on a freshly loaded document.
+    var textBeforeAFrame: String {
       switch self {
-      case .count: AndroidX.initialCountText
-      case .countPlusOne: AndroidX.nextInitialCountText
+      case .count: BeforeAFrame.countText
+      case .countPlusOne: BeforeAFrame.nextCountText
       case .selectedBranch: AndroidX.unselectedBranchText
-      case .doubledLevel: AndroidX.doubledLevelText
+      case .doubledLevel: BeforeAFrame.doubledLevelText
       }
+    }
+
+    /// What a tap copies after the host's writes on a freshly loaded document.
+    var textAfterHostWritesBeforeAFrame: String {
+      self == .count ? BeforeAFrame.writtenCountText : textBeforeAFrame
     }
   }
 
@@ -1043,10 +1047,18 @@ import Testing
     static let doubledWrittenLevelText = "Level 3"
     /// `Tapped.level`'s default doubled, 1, as the frame before the host's write printed it.
     static let doubledLevelText = "Level 1"
-    /// The setters' texts on a freshly loaded document (probes no-frame.rc, arithmetic-false.rc).
-    static let initialCountText = "Count 3"
-    static let nextInitialCountText = "Count 4"
     static let selectedBranchText = "On"
+  }
+
+  /// What a tap before the first frame copies: main computes the text again from the current
+  /// values, and an expression no frame has run reads 0. AndroidX copies its load pass's texts
+  /// (`Count 3`, `Count 4`, `Off`, `Level 1`; probes no-frame.rc, arithmetic-false.rc,
+  /// select-no-frame.rc); matching it is tracked separately.
+  private enum BeforeAFrame {
+    static let countText = "Count 3"
+    static let writtenCountText = "Count \(Tapped.writtenCount)"
+    static let nextCountText = "Count 0"
+    static let doubledLevelText = "Level 0"
   }
 
   /// The host actions the tap tests send. The AndroidX probe answers `refresh` by writing

@@ -30,8 +30,7 @@ import Testing
   @Test func cycleIntFloatIntResolvesLikeOneWirePass() throws {
     let session = try NativeSwiftDocumentSession.open(
       data: Self.cycleDocument(), toleratingRootlessData: true)
-    // Opening is one wire pass, as AndroidX's load pass (CoreDocument.java:1666).
-    let first = session.currentValues()
+    let first = try session.probeValues(timeSeconds: 0)
     #expect(
       first.integers[60] == 1 && first.floats[70] == 2,
       "Kotlin 60=1 70=2: \(first.integers[60] as Any) \(first.floats[70] as Any)"
@@ -173,8 +172,7 @@ import Testing
     document.u8(Op.animatedFloat).int(82).int(1).int(Writer.literal(5))
     let session = try NativeSwiftDocumentSession.open(
       data: document.data, toleratingRootlessData: true)
-    // Opening is the first pass, as AndroidX's load pass (CoreDocument.java:1666).
-    let first = session.currentValues()
+    let first = try session.probeValues(timeSeconds: 0)
     #expect(first.integers[81] == 2, "first pass: \(String(describing: first.integers[81]))")
     let second = try session.probeValues(timeSeconds: 0.1)
     #expect(second.integers[81] == 7, "\(String(describing: second.integers[81]))")

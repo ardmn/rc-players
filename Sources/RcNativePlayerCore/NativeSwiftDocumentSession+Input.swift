@@ -72,14 +72,14 @@ extension NativeSwiftDocumentSession {
     var handledFlags: [Int] = []
     var events: [NativeSwiftEvent] = []
     for handler in document.eventHandlers where handler.type == type && handler.filter == metadata {
-      var writtenIDs: Set<Int> = []
+      var wroteData = false
       for (id, value) in zip(handler.dataIDs, data) where id != 0 && value.isFinite {
         invalidateResolution()
         overrideFloat(id, value)
-        writtenIDs.insert(id)
+        wroteData = true
       }
       // Re-derive dependent values so the condition reads them.
-      if !writtenIDs.isEmpty { try reapplyResolutionSteps(dependingOn: writtenIDs) }
+      if wroteData { try reapplyResolutionSteps() }
       if let condition = handler.condition {
         let result = try NativeSwiftFloatExpression.evaluate(
           condition, values: floats, opcode: NativeSwiftWireOpcode.eventAction,
@@ -134,7 +134,7 @@ extension NativeSwiftDocumentSession {
         let resolved = NativeSwiftFloatExpression.resolve(value, values: floats)
         if resolved.isFinite { overrideFloat(targetID, resolved) }
       case .textValue(let targetID, let textID):
-        if let text = texts[textID] {
+        if let text = currentText(textID) {
           setText(targetID, text)
           // A document write: the id is no longer the host's, even when it copies a host string.
           hostTextIDs.remove(targetID)
@@ -142,7 +142,7 @@ extension NativeSwiftDocumentSession {
       case .hostAction(let id):
         events.append(.action(id: id))
       case .hostMetadataAction(let id, let textID):
-        events.append(.actionWithMetadata(id: id, metadata: texts[textID] ?? ""))
+        events.append(.actionWithMetadata(id: id, metadata: currentText(textID) ?? ""))
       case .haptic(let type):
         if type >= 0 { events.append(.haptic(type: type)) }
       case .playSound(let id):
@@ -164,12 +164,47 @@ extension NativeSwiftDocumentSession {
         case NativeSwiftHostActionValueType.none: value = .none
         case NativeSwiftHostActionValueType.float: value = .float(floats[action.valueID] ?? 0)
         case NativeSwiftHostActionValueType.integer: value = .integer(integers[action.valueID] ?? 0)
-        case NativeSwiftHostActionValueType.string: value = .text(texts[action.valueID] ?? "")
+        case NativeSwiftHostActionValueType.string: value = .text(currentText(action.valueID) ?? "")
         default: continue
         }
         events.append(.namedAction(name: name, value: value))
       }
     }
     return events
+  }
+
+  /// Text `id` as an action copies it (`RcPlayerState.currentText`): as the last resolution left
+  /// it, as AndroidX copies the stored text (`ValueStringChangeActionOperation.java:91`). Before
+  /// one, a text with a frame-wide producer (`textProducers`) and no written override is
+  /// recomputed first, as earlier actions may have changed its inputs.
+  private func currentText(_ id: Int) -> String? {
+    if hasResolvedAFrame { return texts[id] }
+    for operation in textOperationsInDependencyOrder(computing: id) {
+      applyTextOperation(operation)
+    }
+    return texts[id]
+  }
+
+  /// The text operation that computes `textID`, preceded by the ones computing each text it reads,
+  /// so each runs after its inputs. A written text has none: the write replaces the computation.
+  /// An iterative post-order walk, O(the texts `textID` depends on).
+  private func textOperationsInDependencyOrder(computing textID: Int) -> [ParsedTextOperation] {
+    func producer(of id: Int) -> ParsedTextOperation? {
+      textOverrides[id] == nil ? document.textProducers[id] : nil
+    }
+    var order: [ParsedTextOperation] = []
+    var visited: Set<Int> = []
+    var pending: [(textID: Int, inputsQueued: Bool)] = [(textID, false)]
+    while let (pendingID, inputsQueued) = pending.popLast() {
+      guard let operation = producer(of: pendingID) else { continue }
+      if inputsQueued {
+        order.append(operation)
+      } else if visited.insert(pendingID).inserted {
+        pending.append((pendingID, true))
+        let inputs = operation.textInputs(idLists: document.idLists)
+        pending += inputs.filter { !visited.contains($0) }.map { ($0, false) }
+      }
+    }
+    return order
   }
 }

@@ -65,8 +65,7 @@ class RcExpressionMemoTest {
 
   @Test
   fun aNamedFloatOnlyPinsWhenItChangesAndClearingRestoresTheExpression() {
-    // Opening the document computed the output, as AndroidX's load pass does.
-    state.setNamedValue(OUTPUT_NAME, RcNamedValue.FloatValue(INITIAL_INPUT * 2))
+    state.setNamedValue(OUTPUT_NAME, RcNamedValue.FloatValue(0f))
     state.applyFloatExpression(doubled)
     assertEquals(INITIAL_INPUT * 2, state.float(OUT))
     state.setNamedValue(OUTPUT_NAME, RcNamedValue.FloatValue(INITIAL_INPUT * 2))

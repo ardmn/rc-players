@@ -74,8 +74,7 @@ import Testing
       document.namedVariable(id: outputID, type: NativeSwiftNamedVariableType.float, name: name)
     }
 
-    // Opening computed the output, as AndroidX's load pass does.
-    #expect(session.setFloat(initialInput * 2, for: name))
+    #expect(session.setFloat(0, for: name))
     #expect(try session.probeValues(timeSeconds: 0).floats[outputID] == initialInput * 2)
     #expect(session.setFloat(initialInput * 2, for: name))
     #expect(session.setFloat(movedInput, forID: inputID))
@@ -191,8 +190,7 @@ import Testing
         Int($0.floats[Self.cycleFloatID] ?? Float(unresolved)),
       ]
     }
-    // Opening is the first pass, as AndroidX's load pass (CoreDocument.java:1666).
-    let expected = (1...passes).map { pass in
+    let expected = (0..<passes).map { pass in
       let integer = 2 * pass + 1
       return [integer, integer + 1]
     }
@@ -211,9 +209,8 @@ import Testing
     _ = try session.probeMatrix(id: anyProbedID, timeSeconds: 0)
     _ = try session.probeFloatList(id: anyProbedID, dynamic: true, timeSeconds: 0)
     let values = session.currentValues()
-    // Opening and the probe are two passes.
     #expect(
-      values.integers[Self.cycleIntegerID] == 3 && values.floats[Self.cycleFloatID] == 4,
+      values.integers[Self.cycleIntegerID] == 1 && values.floats[Self.cycleFloatID] == 2,
       "\(values.integers[Self.cycleIntegerID] as Any)")
     #expect(values.floats[System.year] == Float(ReferenceEpochUTC.year))
   }

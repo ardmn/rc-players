@@ -115,7 +115,7 @@ class RcDrawObserverTest {
 
   @Test
   fun aRunActionOnAnotherValueLeavesWhatAnAccumulatorDraws() {
-    // Codex r10 P2 2: AndroidX draws the same number with and without the unrelated action.
+    // Codex r10 P2 2: the unrelated action changes nothing drawn.
     val drawnWithoutAction = drawnTexts(accumulatorDocument(runAction = emptyList()))
     val drawnWithAction =
       drawnTexts(
@@ -129,6 +129,7 @@ class RcDrawObserverTest {
         ),
       )
 
+    assertEquals(listOf(FIRST_FRAME_COUNT), drawnWithoutAction)
     assertEquals(drawnWithoutAction, drawnWithAction)
   }
 
@@ -178,6 +179,9 @@ private const val COUNT_ID = 61
 private const val COUNT_TEXT_ID = 72
 private const val UNRELATED_ID = 82
 private const val UNRELATED_VALUE = 7
+
+/** `3 + 1`, main's first frame; AndroidX draws 6, tracked as a separate task. */
+private const val FIRST_FRAME_COUNT = "4"
 
 /** Where the count is drawn: anywhere inside the 100 px scene. */
 private const val TEXT_ANCHOR = 25f

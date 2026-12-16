@@ -36,18 +36,7 @@ extension NativeSwiftDocumentSession {
       try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues)
     }
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
-  }
-
-  /// AndroidX's load pass (CoreDocument.java:1596-1666, TextMerge.java:146-148): every step once, a
-  /// merge twice; no animation starts, and a failing step waits for the first snapshot to report.
-  func applyLoadPass() {
-    for step in document.resolutionSteps {
-      if case .floatExpression(let expression) = step, expression.animationWords != nil {
-        continue
-      }
-      try? applyStep(step)
-      if case .text(.merge) = step { try? applyStep(step) }
-    }
+    hasResolvedAFrame = true
   }
 
   /// Resolves, then runs `RUN_ACTION` bodies and particles, each followed by a step rerun so
@@ -65,23 +54,6 @@ extension NativeSwiftDocumentSession {
   func reapplyResolutionSteps(resolveAnimatedValues: Bool = true) throws {
     for step in document.resolutionSteps {
       try applyStep(step, resolveAnimatedValues: resolveAnimatedValues)
-    }
-  }
-
-  /// `reapplyResolutionSteps` without the float expressions that read nothing written since, as
-  /// AndroidX updates only listeners of a written id: an accumulator does not step again.
-  func reapplyResolutionSteps(dependingOn writtenIDs: Set<Int>) throws {
-    var changedIDs = writtenIDs
-    for step in document.resolutionSteps {
-      if case .floatExpression(let expression) = step,
-        !expression.words.contains(where: {
-          NativeSwiftFloatExpression.referenceID($0).map(changedIDs.contains) ?? false
-        })
-      {
-        continue
-      }
-      try applyStep(step)
-      step.forEachNumericOutputID { changedIDs.insert($0) }
     }
   }
 

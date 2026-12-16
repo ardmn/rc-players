@@ -15,7 +15,8 @@ import Testing
       }
       random = generated.random
 
-      // Before a snapshot succeeds, a tap copies what opening the document computed.
+      // Before a snapshot succeeds a tap computes the text again, as on main.
+      _ = try session.snapshot(timeSeconds: 0)
       var painted = Self.shownTexts(session)
       var events: [CopiedTextEvent] = []
       // The clock moves between frames, as a document that reads it asks.
@@ -118,9 +119,9 @@ import Testing
     #expect(try Self.copiedTexts(session)[0] == Self.twoDecimals(count))
   }
 
-  /// Codex r10 P2 3: a first snapshot refused after its resolution (a text sized 0) advanced the
-  /// accumulator; the tap copies what opening the document computed, as AndroidX's load pass.
-  @Test func aTapAfterARefusedFirstSnapshotCopiesTheTextsTheDocumentOpensWith() throws {
+  /// Codex r10 P2 3: a first snapshot refused after its resolution (a text sized 0) leaves the
+  /// number it advanced, a separate task; the tap computes the text from it, as on main.
+  @Test func aTapAfterARefusedFirstSnapshotComputesTheTextFromTheNumberItLeft() throws {
     let (countID, sizeID) = (Self.firstNumberID, Self.firstNumberID + 1)
     let count: Float = 20
     let session = try ResolutionTestDocument.session { document in
@@ -140,9 +141,10 @@ import Testing
     #expect(copied[0] == Self.twoDecimals(count + 1))
   }
 
-  /// Codex r9 P1: a tap before the first snapshot copies the texts the document opens with, as
-  /// AndroidX computes every value at load (`CoreDocument.java:1596-1666`).
-  @Test func aTapBeforeTheFirstSnapshotCopiesTheTextsTheDocumentOpensWith() throws {
+  /// Codex r9 P1: a tap before the first snapshot computes the texts from the declared values, as
+  /// on main, so an expression no frame has run reads 0. AndroidX copies its load pass's `count + 1`
+  /// (`CoreDocument.java:1596-1666`); matching it is tracked separately.
+  @Test func aTapBeforeTheFirstSnapshotComputesTheTextsFromTheDeclaredValues() throws {
     let (countID, computedID) = (Self.firstNumberID, Self.firstNumberID + 1)
     let count: Float = 3
     let session = try ResolutionTestDocument.session { document in
@@ -154,17 +156,34 @@ import Testing
 
     let copied = try Self.copiedTexts(session)
 
-    #expect(copied[1] == Self.twoDecimals(count + 1))
+    #expect(copied[1] == Self.twoDecimals(0))
   }
 
-  /// AndroidX's load pass applies a merge onto its own output twice (`TextMerge.java:146-148`); its
-  /// probe copies "abb" on every tap (Codex r10 earlyAX.out).
-  @Test func aTapOnAFreshlyOpenedDocumentCopiesAMergeOfItsOwnOutputAppliedTwice() throws {
+  /// As on main (`RcActionCopiedTextTest`): a second tap before the first snapshot computes the
+  /// text from a write between the taps.
+  @Test func aSecondTapBeforeTheFirstSnapshotComputesTheTextFromAWriteBetweenTheTaps() throws {
+    let countID = Self.firstNumberID
+    let (count, writtenCount): (Float, Float) = (3, 7)
+    let session = try ResolutionTestDocument.session { document in
+      Self.document(document) { $0.floatConstant(countID, count) }
+    }
+    _ = try Self.copiedTexts(session)
+
+    #expect(session.setFloat(writtenCount, forID: countID))
+
+    #expect(try Self.copiedTexts(session)[0] == Self.twoDecimals(writtenCount))
+  }
+
+  /// A merge onto its own output is no frame-wide producer, so a tap before the first snapshot sends
+  /// its declaration, as on main. AndroidX's load pass applies it twice and sends "abb"
+  /// (`TextMerge.java:146-148`); matching it is tracked separately.
+  @Test func aTapOnAFreshlyOpenedDocumentSendsTheDeclarationOfAMergeOfItsOwnOutput() throws {
     let (suffixID, mergedID) = (3, 5)
+    let declared = "a"
     let session = try ResolutionTestDocument.session { document in
       document.text(id: Self.actionNameID, Self.actionName)
       document.text(id: suffixID, "b")
-      document.text(id: mergedID, "a")
+      document.text(id: mergedID, declared)
       document.root { root in
         root.textMerge(into: mergedID, mergedID, suffixID)
         root.clickableBox { $0.sendText(mergedID, asActionNamed: Self.actionNameID) }
@@ -173,7 +192,7 @@ import Testing
 
     let copies = try (0..<2).map { _ in try Self.sentTexts(session) }
 
-    #expect(copies == [["abb"], ["abb"]])
+    #expect(copies == [[declared], [declared]])
   }
 
   /// Codex r10 P2 6: a snapshot refused after its `RUN_ACTION` wrote 7; the tap sends the shown 3.
@@ -197,9 +216,45 @@ import Testing
     #expect(afterRetry == ["\(Int(Self.retriedRunCount))"])
   }
 
-  /// Codex r10 P2 7: the first event, with data, before any snapshot sends the accumulator as
-  /// AndroidX's load pass left it, 20 + 1 once.
-  @Test func anEventBeforeTheFirstSnapshotSendsWhatOpeningTheDocumentComputed() throws {
+  /// Codex r11 P2 2 (chain.rc): each `RUN_ACTION` sets `previous = current`, then `current` to the
+  /// count's text; a refused snapshot's `current = 7` must not reach the next frame's `previous`.
+  @Test func aRefusedSnapshotLeavesNoTextItsRunActionWrote() throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: NativeTestFixtures.data("copied-text/chain.rc"))
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setFloat(0, forID: Self.fixtureFontSizeID))
+    #expect(session.setFloat(Self.refusedRunCount, forID: Self.fixtureCountID))
+    #expect(throws: NativeSwiftCoreError.self) { try session.snapshot(timeSeconds: 1) }
+    #expect(session.setFloat(Self.fixtureFontSize, forID: Self.fixtureFontSizeID))
+    #expect(session.setFloat(Self.retriedRunCount, forID: Self.fixtureCountID))
+
+    _ = try session.snapshot(timeSeconds: 2)
+    let previous = try Self.sentTexts(session, componentID: Self.fixtureButtonID, timeSeconds: 2)
+
+    #expect(previous == ["\(Int(Self.runCount))"])
+  }
+
+  /// Codex r11 P2 2 (runbad.rc): a frame back at the last shown instant after a refusal sends the
+  /// shown 3, not the refused 7.
+  @Test func aFrameAtTheLastShownInstantAfterARefusalSendsTheShownText() throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: NativeTestFixtures.data("copied-text/runbad.rc"))
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setFloat(0, forID: Self.fixtureFontSizeID))
+    #expect(session.setFloat(Self.refusedRunCount, forID: Self.fixtureCountID))
+    #expect(throws: NativeSwiftCoreError.self) { try session.snapshot(timeSeconds: 1) }
+    #expect(session.setFloat(Self.runCount, forID: Self.fixtureCountID))
+    #expect(session.setFloat(Self.fixtureFontSize, forID: Self.fixtureFontSizeID))
+
+    _ = try session.snapshot(timeSeconds: 0)
+    let sent = try Self.sentTexts(session, componentID: Self.fixtureButtonID, timeSeconds: 0)
+
+    #expect(sent == ["\(Int(Self.runCount))"])
+  }
+
+  /// Codex r10 P2 7: the first event, with data, before any snapshot reapplies the steps once, as
+  /// on main, and sends 20 + 1, as AndroidX does.
+  @Test func anEventBeforeTheFirstSnapshotStepsTheAccumulatorOnce() throws {
     let session = try NativeSwiftDocumentSession.open(
       data: NativeTestFixtures.data("copied-text/event.rc"))
 
@@ -230,12 +285,12 @@ import Testing
   fileprivate static let listID = 203
   /// Frame times, in seconds: the clock moves while the document stays put.
   private static let clockFrameTimes: [TimeInterval] = [1, 2]
-  /// The generated sequences' event times from open: each event kind can come first.
-  private static let eventTimes: [TimeInterval] = [0, 1, 1, 2, 2, 3]
+  /// The generated sequences' event times after the first snapshot, at 0.
+  private static let eventTimes: [TimeInterval] = [1, 1, 2, 2, 3]
   private static let generatorSeed: UInt64 = 1173
   private static let generatedDocuments = 2000
-  /// Codex r10 fixtures runbad.rc and event.rc: the button, the number its `RUN_ACTION` writes and
-  /// the text's font size, which a host writes 0 to refuse a snapshot.
+  /// Codex fixtures runbad.rc, chain.rc and event.rc: the button, the number its `RUN_ACTION`
+  /// writes and the text's font size, which a host writes 0 to refuse a snapshot.
   private static let fixtureButtonID = 3
   private static let fixtureCountID = 60
   private static let fixtureFontSizeID = 88
@@ -413,7 +468,7 @@ private struct GeneratedDocument {
   }
 }
 
-/// What happens to a session between open and the tap, in the generated sequences.
+/// What happens to a session between the first snapshot and the tap, in the generated sequences.
 private enum CopiedTextEvent: CaseIterable {
   case frame, hostWrite, refusedSnapshot
 }

@@ -63,7 +63,7 @@ extension RemoteAction {
   }
 
   /// Writes `value` to `binding`'s owner: a variable directly, a computed text as the last frame
-  /// computed it, or as opening the document did before a frame, as AndroidX does.
+  /// computed it, as AndroidX does; before the first frame, computed from the current values.
   public static func set(_ binding: RemoteBinding<RemoteString>, to value: RemoteString)
     -> RemoteAction
   {

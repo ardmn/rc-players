@@ -675,9 +675,14 @@ enum NativeSwiftDocumentDecoder {
       for _ in 0..<argumentCount { _ = try input.int(NativeSwiftWireField.nestedMacroArgument) }
     }
 
+    /// Texts a conditional, function or impulse body writes; an action sends them as last written.
+    var scopedTextOutputs: Set<Int> = []
     func appendTextOperation(_ operation: ParsedTextOperation) {
       textOperations.append(operation)
       resolutionSteps.append(.text(operation))
+      let runsEveryFrame =
+        conditionalScopes.isEmpty && impulseScopes.isEmpty && functionScope == nil
+      if !runsEveryFrame { scopedTextOutputs.insert(operation.outputID) }
     }
 
     /// Reads past one captured operation's payload, returning whether it opens a container. The
@@ -3274,6 +3279,8 @@ enum NativeSwiftDocumentDecoder {
       booleanConstants: booleanConstants, timeAttributes: timeAttributes, images: images,
       sounds: sounds, clickAreas: clickAreas,
       frameEffects: frameEffects,
+      textProducers: ParsedTextOperation.producers(
+        of: textOperations, idLists: idLists, excluding: scopedTextOutputs),
       idLists: idLists, floatLists: floatLists,
       floatListUpdates: floatListUpdates, dynamicFloatLists: dynamicFloatLists,
       dataMaps: dataMaps, matrixConstants: matrixConstants, matrixExpressions: matrixExpressions,

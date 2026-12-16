@@ -102,6 +102,8 @@ struct ParsedDocument {
   let sounds: [Int: ParsedSound]
   let clickAreas: [ParsedClickArea]
   let frameEffects: [ParsedFrameEffect]
+  /// For each text an action can recompute, the one operation that produces it (`producers`).
+  let textProducers: [Int: ParsedTextOperation]
   let idLists: [Int: [Int]]
   let floatLists: [Int: [UInt32]]
   let floatListUpdates: [Int: [(index: UInt32, value: UInt32)]]
