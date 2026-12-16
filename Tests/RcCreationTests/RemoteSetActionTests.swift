@@ -146,6 +146,15 @@ import Testing
     _ = try document.encode()
   }
 
+  /// Swift values alone fold into the one constant text main wrote for the same literal.
+  @Test func swiftValuesInAnInterpolationAreOneConstantText() {
+    let swiftText: String = "Value \(1.5) \(16_777_217)"
+
+    let text: RemoteString = "Value \(1.5) \(16_777_217)"
+
+    #expect(text == RemoteString(swiftText))
+  }
+
   /// Each remote value in a setter's interpolation shows its value when the tap runs.
   @Test(arguments: [
     TapCase(
