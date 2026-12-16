@@ -65,9 +65,8 @@ class StampStepSensitiveTest(unittest.TestCase):
     def sweep(self, swept_run):
         goldens = [played(STEADY_CELL, STEADY_RIGHT_EDGE), played(DIFFERING_CELL, FIRST_RUN_RIGHT_EDGE)]
         with mock.patch.object(generator, "play", return_value=swept_run), \
-                mock.patch.object(generator, "STAMP_SWEEP_UPTIMES", [generator.HOUR_NANOS]), \
-                mock.patch.object(generator, "STAMP_SWEEP_OFFSETS", [0]):
-            return generator.stamp_step_sensitive("classpath", Path("documents"), Path("work"), goldens,
+                mock.patch.multiple(generator, STAMP_SWEEP_UPTIMES=[generator.HOUR_NANOS], STAMP_SWEEP_OFFSETS=[0]):
+            return generator.stamp_step_sensitive("classpath", Path(generator.DOCUMENTS_FIELD), Path("work"), goldens,
                                                   {STEADY_CELL, DIFFERING_CELL})
 
     def test_a_document_the_device_clock_changes_is_labelled(self):
