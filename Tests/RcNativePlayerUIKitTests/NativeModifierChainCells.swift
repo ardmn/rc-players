@@ -293,7 +293,7 @@ struct ChainGoldenNames: Decodable {
   let documentsVariable: String
   /// A cell's document, `<name><documentSuffix>`.
   let documentSuffix: String
-  /// A cell's crop record ("first count"), `<name><rowsSuffix>`.
+  /// A cell's crop record ("first count width"), `<name><rowsSuffix>`.
   let rowsSuffix: String
   /// A cell's golden, `<name><pngSuffix>`.
   let pngSuffix: String

@@ -34,7 +34,7 @@ class ModifierChainViewCapture {
   /** The names shared with generate_goldens.py and the Swift tests, passed by the Gradle build. */
   private val chainNames = InstrumentationRegistry.getArguments()
   private val documentSuffix = chainName(key = "documentSuffix")
-  /** Each `<name><rowsSuffix>` asset ("first count") names the rows its golden keeps. */
+  /** Each `<name><rowsSuffix>` asset ("first count width") names the rows its golden keeps. */
   private val rowsSuffix = chainName(key = "rowsSuffix")
   private val pngSuffix = chainName(key = "pngSuffix")
   private val outcomesFile = chainName(key = "outcomes")
