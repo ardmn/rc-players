@@ -2165,45 +2165,66 @@ private fun RenderLayoutNodeContent(
               }
             }
           }
-        is RcLayoutNode.Flow -> {
-          val density = androidx.compose.ui.platform.LocalDensity.current
-          val spacing = state.dpTypedDp(state.resolve(node.operation.spacedBy), density)
-          @OptIn(ExperimentalLayoutApi::class)
-          FlowRow(
-            effectiveModifier.applyComponentModifiers(
-              node.modifiers,
-              state,
-              geometryIds,
-              fillMissingDimensions = false,
-              node.canvasOperations,
-              textMeasurer,
-              images,
-              theme,
-              nodeModulateAlphaLayer,
-            ),
-            horizontalArrangement =
-              RcHorizontalArrangement(
-                androidXRowMainPosition(node.operation.horizontalPositioning),
-                spacing,
-              ),
-            verticalArrangement =
-              RcVerticalArrangement(
-                androidXVerticalPosition(node.operation.verticalPositioning),
-                0.dp,
-              ),
-            itemVerticalAlignment = rowAlignment(node.operation.verticalPositioning),
-            maxItemsInEachRow = node.operation.maxItemsInEachRow,
-            maxLines = node.operation.maxLines,
-          ) {
-            RenderLayoutNode(
-              node.content,
+        is RcLayoutNode.Flow ->
+          if (state.document.header.compositionalMeasure) {
+            RcCompositionalFlowLayout(
+              node,
+              modifier =
+                effectiveModifier.applyComponentModifiers(
+                  node.modifiers,
+                  state,
+                  geometryIds,
+                  fillMissingDimensions = false,
+                  node.canvasOperations,
+                  textMeasurer,
+                  images,
+                  theme,
+                  nodeModulateAlphaLayer,
+                ),
               state = state,
               textMeasurer = textMeasurer,
               images = images,
               theme = theme,
             )
+          } else {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val spacing = state.dpTypedDp(state.resolve(node.operation.spacedBy), density)
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+              effectiveModifier.applyComponentModifiers(
+                node.modifiers,
+                state,
+                geometryIds,
+                fillMissingDimensions = false,
+                node.canvasOperations,
+                textMeasurer,
+                images,
+                theme,
+                nodeModulateAlphaLayer,
+              ),
+              horizontalArrangement =
+                RcHorizontalArrangement(
+                  androidXRowMainPosition(node.operation.horizontalPositioning),
+                  spacing,
+                ),
+              verticalArrangement =
+                RcVerticalArrangement(
+                  androidXVerticalPosition(node.operation.verticalPositioning),
+                  0.dp,
+                ),
+              itemVerticalAlignment = rowAlignment(node.operation.verticalPositioning),
+              maxItemsInEachRow = node.operation.maxItemsInEachRow,
+              maxLines = node.operation.maxLines,
+            ) {
+              RenderLayoutNode(
+                node.content,
+                state = state,
+                textMeasurer = textMeasurer,
+                images = images,
+                theme = theme,
+              )
+            }
           }
-        }
         is RcLayoutNode.State -> {
           val indexId = node.operation.indexId
           // An index the document computes from the clock — refract's baked switch,
@@ -3114,6 +3135,61 @@ private fun RcCompositionalLinearLayout(
       spacing.roundHalfUpToInt(),
       specs,
       alignLine = { alignBy, placeable -> rcAlignByLine(alignBy, state) { placeable[it] } },
+    )
+  }
+}
+
+/**
+ * A measure version 5 flow: see [rcCompositionalFlow]. Each child is marked with its component id,
+ * as in [RcCompositionalLinearLayout], and sits behind a placement gate the flow's measure shuts
+ * when the child overflows its last line, so a child that is not placed also takes no taps.
+ */
+@Composable
+private fun RcCompositionalFlowLayout(
+  node: RcLayoutNode.Flow,
+  modifier: Modifier,
+  state: RcPlayerState,
+  textMeasurer: TextMeasurer,
+  images: MutableMap<Int, ImageBitmap>,
+  theme: Int,
+) {
+  val children = node.content.children
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val spacing = state.dpTypedPixels(state.resolve(node.operation.spacedBy), density).finiteOr(0f)
+  val specs = children.map { it.linearChild(true, state, density, ownVisibility = false) }
+  val parentGate = LocalRcPlacementGate.current
+  val gates =
+    remember(children.size, parentGate) { List(children.size) { RcPlacementGate(parentGate) } }
+  Layout(
+    content = {
+      children.forEachIndexed { index, child ->
+        key(rcStableKey(child.componentId)) {
+          CompositionLocalProvider(LocalRcPlacementGate provides gates[index]) {
+            RenderLayoutNode(
+              child,
+              modifier = Modifier.rcLinearChild(child.componentId),
+              state = state,
+              textMeasurer = textMeasurer,
+              images = images,
+              theme = theme,
+            )
+          }
+        }
+      }
+    },
+    modifier = modifier,
+  ) { measurables, constraints ->
+    rcCompositionalFlow(
+      measurables,
+      constraints,
+      mainPositioning = androidXRowMainPosition(node.operation.horizontalPositioning),
+      crossPositioning = androidXVerticalPosition(node.operation.verticalPositioning),
+      spacing = spacing.roundHalfUpToInt(),
+      maxItemsInEachRow = node.operation.maxItemsInEachRow,
+      maxLines = node.operation.maxLines,
+      children = specs,
+      alignLine = { alignBy, placeable -> rcAlignByLine(alignBy, state) { placeable[it] } },
+      overflowed = { index, overflowed -> gates.getOrNull(index)?.dropped = overflowed },
     )
   }
 }

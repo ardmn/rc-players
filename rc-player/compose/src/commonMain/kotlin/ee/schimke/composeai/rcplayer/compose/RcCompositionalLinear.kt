@@ -244,6 +244,39 @@ private fun MeasureScope.linear(
   alignLine: (RcAlignByModifier, Placeable) -> Float,
   placeOthers: Boolean = true,
 ): MeasureResult {
+  val line = measureLine(entries, constraints, horizontal, mainPositioning, spacing, alignLine)
+  val width = if (horizontal) line.main else line.cross
+  val height = if (horizontal) line.cross else line.main
+  val unplaced = if (placeOthers) others.map { it.measure(Constraints()) } else emptyList()
+  val rtl = layoutDirection == LayoutDirection.Rtl
+  return layout(width, height) {
+    unplaced.forEach { it.place(0, 0) }
+    placeLine(line, line.main, line.cross, 0, horizontal, mainPositioning, crossPositioning, rtl)
+  }
+}
+
+/** One measured row or column: `measureLinear`'s result, ready for `placeLinear`. */
+private class RcMeasuredLine(
+  val entries: List<RcLinearEntry>,
+  val placeables: List<Placeable>,
+  /** The line's main-axis size, gaps included, within the constraints. */
+  val main: Int,
+  /** The line's cross-axis size, within the constraints. */
+  val cross: Int,
+  val spacing: Int,
+  val lines: FloatArray,
+  val alignedBefore: Float,
+)
+
+/** `CompositionalLinearMeasure.measureLinear`. A child measured already keeps its placeable. */
+private fun measureLine(
+  entries: List<RcLinearEntry>,
+  constraints: Constraints,
+  horizontal: Boolean,
+  mainPositioning: Int,
+  spacing: Int,
+  alignLine: (RcAlignByModifier, Placeable) -> Float,
+): RcMeasuredLine {
   val sp = effectiveSpacing(mainPositioning, spacing)
   val mainMin = if (horizontal) constraints.minWidth else constraints.minHeight
   val mainMax = if (horizontal) constraints.maxWidth else constraints.maxHeight
@@ -336,33 +369,195 @@ private fun MeasureScope.linear(
   val totalGaps = if (entries.size > 1) sp * (entries.size - 1) else 0
   val alignedSpan =
     if (hasAlignBy) (alignedBefore + alignedAfter).coerceAtLeast(0f).roundHalfUpToInt() else 0
-  val main = (sumMain + totalGaps).coerceIn(mainMin, mainMax)
-  val cross = maxOf(maxUnalignedCross, alignedSpan).coerceIn(crossMin, crossMax)
-  val sizes = IntArray(entries.size) { placeables[it].main(horizontal) }
-  val rtl = layoutDirection == LayoutDirection.Rtl
+  return RcMeasuredLine(
+    entries = entries,
+    placeables = placeables,
+    main = (sumMain + totalGaps).coerceIn(mainMin, mainMax),
+    cross = maxOf(maxUnalignedCross, alignedSpan).coerceIn(crossMin, crossMax),
+    spacing = sp,
+    lines = lines,
+    alignedBefore = alignedBefore,
+  )
+}
+
+/**
+ * `CompositionalLinearMeasure.placeLinear`: [line] arranged along [main] and positioned across
+ * [cross], starting [crossOffset] down the cross axis.
+ */
+private fun Placeable.PlacementScope.placeLine(
+  line: RcMeasuredLine,
+  main: Int,
+  cross: Int,
+  crossOffset: Int,
+  horizontal: Boolean,
+  mainPositioning: Int,
+  crossPositioning: Int,
+  rtl: Boolean,
+) {
+  val placeables = line.placeables
+  val sizes = IntArray(placeables.size) { placeables[it].main(horizontal) }
   val positions =
-    arrangeCompositional(main, sizes, mainPositioning, sp, reverse = horizontal && rtl)
-  val width = if (horizontal) main else cross
-  val height = if (horizontal) cross else main
-  val unplaced = if (placeOthers) others.map { it.measure(Constraints()) } else emptyList()
+    arrangeCompositional(main, sizes, mainPositioning, line.spacing, reverse = horizontal && rtl)
+  line.entries.forEachIndexed { index, entry ->
+    val placeable = placeables[index]
+    val crossSize = placeable.cross(horizontal)
+    var crossPosition =
+      // AndroidX places at the float `alignedBefore - line`: round that delta once.
+      if (entry.child.alignBy != null) (line.alignedBefore - line.lines[index]).roundHalfUpToInt()
+      else
+        when (crossPositioning) {
+          2 -> ((cross - crossSize) / 2f).roundHalfUpToInt()
+          3,
+          5 -> cross - crossSize
+          else -> 0
+        }
+    if (!horizontal && rtl) crossPosition = cross - crossPosition - crossSize
+    crossPosition += crossOffset
+    if (horizontal) placeable.place(positions[index], crossPosition)
+    else placeable.place(crossPosition, positions[index])
+  }
+}
+
+/**
+ * A measure version 5 flow: AndroidX `FlowLayout`'s `measureInnerCompositional` and
+ * `placeChildrenCompositional`.
+ *
+ * The children are split into rows in wire order: a row wraps when the next child would overflow
+ * the width (gap included) or the row already holds `maxItemsInEachRow`. A weighted child is costed
+ * by its `widthIn` minimum or minimum intrinsic width rather than measured. Once a row would pass
+ * `maxLines` or the height, that child and every one after it are GONE: [overflowed] is told which
+ * wire children those are, and they are neither measured nor placed. Each row is then measured as a
+ * measure version 5 row, and placed across the flow's whole width.
+ */
+internal fun MeasureScope.rcCompositionalFlow(
+  measurables: List<Measurable>,
+  constraints: Constraints,
+  mainPositioning: Int,
+  crossPositioning: Int,
+  spacing: Int,
+  maxItemsInEachRow: Int,
+  maxLines: Int,
+  children: List<RcLinearChild>,
+  alignLine: (RcAlignByModifier, Placeable) -> Float,
+  overflowed: (index: Int, overflowed: Boolean) -> Unit,
+): MeasureResult {
+  val gap = effectiveSpacing(mainPositioning, spacing)
+  val maxWidth = constraints.maxWidth
+  val maxHeight = constraints.maxHeight
+  val unboundedW = maxWidth == Constraints.Infinity
+  val unboundedH = maxHeight == Constraints.Infinity
+  val others = ArrayList<Measurable>()
+  val indices = wireIndices(measurables, children)
+  val rows = ArrayList<ArrayList<RcLinearEntry>>()
+  var currentRow = ArrayList<RcLinearEntry>().also(rows::add)
+  var currentWidth = 0
+  var currentRowMaxHeight = 0
+  var currentTotalHeight = 0
+  var overflow = false
+  measurables.forEachIndexed { position, measurable ->
+    val index = indices[position]
+    val child = index?.let(children::getOrNull)
+    if (index == null || child == null || child.gone) {
+      others += measurable
+      if (index != null) overflowed(index, false)
+      return@forEachIndexed
+    }
+    if (overflow) {
+      overflowed(index, true)
+      return@forEachIndexed
+    }
+    val entry = RcLinearEntry(measurable, child, null)
+    val componentWidth: Int
+    val componentHeight: Int
+    if (child.weight > 0f) {
+      componentWidth =
+        maxOf(child.minimumCost.roundHalfUpToInt(), measurable.safeMinIntrinsicWidth())
+      componentHeight = measurable.safeMinIntrinsicHeight()
+    } else {
+      val placeable =
+        measurable.measure(
+          Constraints(
+            0,
+            maxWidth,
+            0,
+            maxHeight,
+          ),
+        )
+      entry.placeable = placeable
+      componentWidth = placeable.width
+      componentHeight = placeable.height
+    }
+    val candidateWidth =
+      if (currentRow.isEmpty()) componentWidth else currentWidth + gap + componentWidth
+    val needsWrap =
+      currentRow.isNotEmpty() &&
+        ((!unboundedW && candidateWidth > maxWidth) || currentRow.size >= maxItemsInEachRow)
+    if (needsWrap) {
+      val exceedsVertical =
+        !unboundedH && currentTotalHeight + currentRowMaxHeight + componentHeight > maxHeight
+      if (rows.size >= maxLines || exceedsVertical) {
+        overflow = true
+        overflowed(index, true)
+        return@forEachIndexed
+      }
+      currentTotalHeight += currentRowMaxHeight
+      currentRow = ArrayList<RcLinearEntry>().also(rows::add)
+      currentWidth = 0
+      currentRowMaxHeight = 0
+    } else if (
+      currentRow.isEmpty() &&
+        (maxLines <= 0 ||
+          maxItemsInEachRow <= 0 ||
+          (!unboundedH && currentTotalHeight + componentHeight > maxHeight))
+    ) {
+      overflow = true
+      overflowed(index, true)
+      return@forEachIndexed
+    }
+    currentWidth = if (currentRow.isEmpty()) componentWidth else currentWidth + gap + componentWidth
+    currentRow += entry
+    currentRowMaxHeight = maxOf(currentRowMaxHeight, componentHeight)
+    overflowed(index, false)
+  }
+  val rowConstraints = Constraints(0, maxWidth, 0, maxHeight)
+  val measured =
+    rows
+      .filter { it.isNotEmpty() }
+      .map { row -> measureLine(row, rowConstraints, true, mainPositioning, spacing, alignLine) }
+  val width = (measured.maxOfOrNull { it.main } ?: 0).coerceIn(constraints.minWidth, maxWidth)
+  val rowsHeight = measured.sumOf { it.cross }
+  val height = rowsHeight.coerceIn(constraints.minHeight, maxHeight)
+  val unplaced = others.map { it.measure(Constraints()) }
+  val rtl = layoutDirection == LayoutDirection.Rtl
   return layout(width, height) {
     unplaced.forEach { it.place(0, 0) }
-    entries.forEachIndexed { index, entry ->
-      val placeable = placeables[index]
-      val crossSize = placeable.cross(horizontal)
-      var crossPosition =
-        // AndroidX places at the float `alignedBefore - line`: round that delta once.
-        if (entry.child.alignBy != null) (alignedBefore - lines[index]).roundHalfUpToInt()
-        else
-          when (crossPositioning) {
-            2 -> ((cross - crossSize) / 2f).roundHalfUpToInt()
-            3,
-            5 -> cross - crossSize
-            else -> 0
-          }
-      if (!horizontal && rtl) crossPosition = cross - crossPosition - crossSize
-      if (horizontal) placeable.place(positions[index], crossPosition)
-      else placeable.place(crossPosition, positions[index])
+    var y =
+      when (crossPositioning) {
+        2 -> ((height - rowsHeight) * 0.5f).roundHalfUpToInt()
+        5 -> height - rowsHeight
+        else -> 0
+      }
+    measured.forEach { row ->
+      placeLine(row, width, row.cross, y, true, mainPositioning, crossPositioning, rtl)
+      y += row.cross
     }
   }
 }
+
+/**
+ * A minimum intrinsic size, or 0 from a measurable that cannot answer intrinsic queries (a
+ * `SubcomposeLayout`, such as a `FitBox`).
+ */
+private fun Measurable.safeMinIntrinsicWidth(): Int =
+  try {
+    minIntrinsicWidth(Constraints.Infinity)
+  } catch (_: IllegalStateException) {
+    0
+  }
+
+private fun Measurable.safeMinIntrinsicHeight(): Int =
+  try {
+    minIntrinsicHeight(Constraints.Infinity)
+  } catch (_: IllegalStateException) {
+    0
+  }

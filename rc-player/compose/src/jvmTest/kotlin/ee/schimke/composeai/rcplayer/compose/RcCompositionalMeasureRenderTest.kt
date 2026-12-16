@@ -21,10 +21,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFitBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcFlowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeaderProperty
 import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
@@ -33,10 +35,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
+import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import org.jetbrains.skia.Bitmap
 
 /**
@@ -235,11 +239,44 @@ class RcCompositionalMeasureRenderTest {
     }
   }
 
+  @Test
+  fun aFlowSkipsGoneChildrenWeighsItsRowsAndDropsWhatOverflows() {
+    // AndroidX `FlowLayout`: a GONE child is no item of a row, a weighted child takes what its row
+    // leaves, and a child that would open a line past the height is GONE with everything after it.
+    val children =
+      listOf(
+        RcFlowLayout(5, 50, START, TOP, RcFloatWord.literal(0f), 2, 99),
+        exactWidth(100f),
+        exactHeight(40f),
+        RcLayoutContent(51),
+      ) +
+        box(6, MAGENTA, 30f, RcVisibilityModifier(GONE_ID)) +
+        weighted(7, RED) +
+        box(8, GREEN, 50f) +
+        box(9, BLUE, 30f) +
+        box(10, YELLOW, 30f) +
+        box(11, CYAN, 30f) +
+        listOf(END_CONTAINER, END_CONTAINER)
+
+    val pixels = render(null, children, prelude = listOf(RcIntegerConstant(GONE_ID, 0)))
+    assertFalse(pixels.has(MAGENTA))
+    assertEquals(0, pixels.leftOf(RED))
+    assertEquals(50, pixels.widthOf(RED))
+    assertEquals(50, pixels.leftOf(GREEN))
+    assertEquals(0, pixels.topOf(GREEN))
+    assertEquals(0, pixels.leftOf(BLUE))
+    assertEquals(20, pixels.topOf(BLUE))
+    assertEquals(30, pixels.leftOf(YELLOW))
+    assertFalse(pixels.has(CYAN))
+  }
+
   private class Pixels(val bitmap: Bitmap, val width: Int, val height: Int) {
     private fun points(color: Int) =
       (0 until height).flatMap { y ->
         (0 until width).filter { x -> bitmap.getColor(x, y) == color }.map { x -> x to y }
       }
+
+    fun has(color: Int): Boolean = points(color).isNotEmpty()
 
     fun topOf(color: Int): Int = points(color).minOf { it.second }
 
@@ -252,7 +289,11 @@ class RcCompositionalMeasureRenderTest {
       points(color).let { p -> p.maxOf { it.second } - p.minOf { it.second } + 1 }
   }
 
-  private fun render(measureVersion: Int?, children: List<RcOperation>): Pixels {
+  private fun render(
+    measureVersion: Int?,
+    children: List<RcOperation>,
+    prelude: List<RcOperation> = emptyList(),
+  ): Pixels {
     val properties =
       listOfNotNull(
         measureVersion?.let {
@@ -268,7 +309,8 @@ class RcCompositionalMeasureRenderTest {
           legacyHeight = SIZE,
           modern = false,
         ),
-        listOf(RcRootLayout(1), RcLayoutContent(2), RcBoxLayout(3, 30, START, TOP)) +
+        prelude +
+          listOf(RcRootLayout(1), RcLayoutContent(2), RcBoxLayout(3, 30, START, TOP)) +
           listOf(exactWidth(SIZE.toFloat()), exactHeight(SIZE.toFloat()), RcLayoutContent(4)) +
           children +
           List(4) { END_CONTAINER },
@@ -292,6 +334,23 @@ class RcCompositionalMeasureRenderTest {
       exactWidth(20f),
       exactHeight(20f),
       line?.let { RcAlignByModifier(it, 0) },
+      background(color),
+      RcLayoutContent(componentId * 10 + 1),
+      END_CONTAINER,
+      END_CONTAINER,
+    )
+
+  private fun box(
+    componentId: Int,
+    color: Int,
+    width: Float,
+    vararg extra: RcOperation,
+  ): List<RcOperation> =
+    listOf(
+      RcBoxLayout(componentId, componentId * 10, START, TOP),
+      exactWidth(width),
+      exactHeight(20f),
+      *extra,
       background(color),
       RcLayoutContent(componentId * 10 + 1),
       END_CONTAINER,
@@ -336,6 +395,10 @@ class RcCompositionalMeasureRenderTest {
     const val RED = 0xffff0000.toInt()
     const val GREEN = 0xff00ff00.toInt()
     const val BLUE = 0xff0000ff.toInt()
+    const val YELLOW = 0xffffff00.toInt()
+    const val CYAN = 0xff00ffff.toInt()
+    const val MAGENTA = 0xffff00ff.toInt()
+    const val GONE_ID = 200
     val END_CONTAINER = RcNoArg(RcOpcodes.CONTAINER_END)
   }
 }
