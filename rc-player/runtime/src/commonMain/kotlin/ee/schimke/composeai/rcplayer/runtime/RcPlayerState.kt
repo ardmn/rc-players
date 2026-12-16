@@ -2195,12 +2195,8 @@ private constructor(
   }
 
   /**
-   * The operation that computes each id an action can compute again ([currentText]): a text op
-   * ([applyTextOperation]) or a number expression, by the id it writes ([RcActionReplay]). It must
-   * be its id's sole writer and run once each frame — at the top level, or in components and
-   * canvases (never inside a conditional, loop, impulse, function, state branch or theme). Whether
-   * any other op ran, or how often, is the draw's to know, so such a value is sent as the last
-   * frame left it.
+   * The ops an action runs again for [currentText], by the id each writes ([RcActionReplay]); only
+   * those outside a conditional, loop, impulse, function, state branch or theme qualify.
    */
   private var actionProducersCache: Map<Int, RcOperation>? = null
 

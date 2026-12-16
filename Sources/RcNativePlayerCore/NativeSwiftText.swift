@@ -162,8 +162,10 @@ enum NativeSwiftActionReplay {
     }
     let candidates = Set(textWriters.keys).union(integerExpressions.keys)
       .union(floatExpressions.keys)
-    let ids = replayable(candidates, isWritten: candidates.contains, required: required)
-    return ids.reduce(into: [:]) { producers, id in producers[id] = producer(of: id) }
+    let replayableIDs = replayable(candidates, isWritten: candidates.contains, required: required)
+    return replayableIDs.reduce(into: [:]) { producers, outputID in
+      producers[outputID] = producer(of: outputID)
+    }
   }
 
   /// The ids among `candidates` whose required inputs are unwritten or replayable, in no cycle.

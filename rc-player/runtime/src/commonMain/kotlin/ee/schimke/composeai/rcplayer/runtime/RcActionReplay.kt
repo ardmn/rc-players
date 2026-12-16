@@ -9,10 +9,8 @@ internal class RcScratchNumbers {
 }
 
 /**
- * The graph an action computes a copied text over: one node per output id, a text operation or a
- * number expression. A node is replayable when it is its id's sole writer, runs every frame, is
- * pure, is in no cycle and reads only unwritten or replayable ids; any other keeps the frame's
- * value, as an accumulator (`x = x + 1`) or a skipped branch must.
+ * The graph of text operations and number expressions an action runs again for a copied text; a
+ * node that is not sole, every-frame, pure and acyclic keeps the frame's value (`x = x + 1`).
  */
 internal object RcActionReplay {
   /**

@@ -173,10 +173,8 @@ extension NativeSwiftDocumentSession {
     return events
   }
 
-  /// Text `id` now (`RcPlayerState.currentText`): the replayable operations it depends on
-  /// (`actionProducers`) run again, inputs first, numbers into values kept aside and never written
-  /// back. Only a copied text recomputes: number setters and host number values read the stored
-  /// value, as AndroidX does.
+  /// Text `id` now (`RcPlayerState.currentText`): its replayable producers run again, numbers aside.
+  /// Only a copied text recomputes; number setters read stored values, as AndroidX does.
   private func currentText(_ id: Int) -> String? {
     var computedFloats: [Int: Float] = [:]
     var computedIntegers: [Int: Int] = [:]
