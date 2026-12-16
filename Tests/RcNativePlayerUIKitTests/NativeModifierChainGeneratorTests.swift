@@ -7,14 +7,64 @@ import Testing
 import UniformTypeIdentifiers
 
 @testable import RcNativePlayerCore
+@testable import RcNativePlayerUIKit
 
-/// Seeded random modifier chains and the frames AndroidX's View player paints of them
-/// (`scripts/modifier-chain-androidx-goldens`).
-@Suite struct NativeModifierChainGeneratorTests {
+/// Seeded random modifier chains, painted by the platform's own player, against frames of
+/// AndroidX's View player (`scripts/modifier-chain-androidx-goldens`).
+@MainActor @Suite struct NativeModifierChainGeneratorTests {
   /// The directory `writeDocumentsForTheGoldenGenerator` writes every cell's document to.
-  static let documentsDirectory = (try? ChainGoldenNames.shared.get()).flatMap {
+  nonisolated static let documentsDirectory = (try? ChainGoldenNames.shared.get()).flatMap {
     ProcessInfo.processInfo.environment[$0.documentsVariable]
   }
+  /// When set, a failing check's frame and report go there as `<check>.png` and `.txt`; on a
+  /// simulator, pass it as `TEST_RUNNER_RC_CHAIN_FAILED_FRAMES`.
+  nonisolated static let failedFramesVariable = "RC_CHAIN_FAILED_FRAMES"
+
+  @Test(arguments: ChainCell.onThisPlatform)
+  func matchesAndroidX(_ cell: ChainCell) throws {
+    try expectMatchesGolden(ChainCheck(cell: cell, rightToLeft: false))
+  }
+
+  #if canImport(UIKit)
+    /// AndroidX remote-core lays out without a direction (`BoxLayout.java:176-186` at
+    /// eea249910d72 places START at 0 always), so a right-to-left host paints the same pixels.
+    @Test(arguments: ChainCell.rightToLeftChecked)
+    func rightToLeftMatchesAndroidX(_ cell: ChainCell) throws {
+      try expectMatchesGolden(ChainCheck(cell: cell, rightToLeft: true))
+    }
+
+    /// A right-to-left check whose views were never told the direction fails, although its
+    /// centred cell paints the same pixels left to right.
+    @Test func aRightToLeftCheckWhoseDirectionWasLostFails() throws {
+      let viewLeftToRight = try Self.laidOutRightToLeftCheckedView()
+
+      try withKnownIssue("the views lay out left to right") {
+        try ModifierChainPixels.requireEveryView(under: viewLeftToRight, toLayOut: .rightToLeft)
+      } matching: { issue in
+        issue.comments.contains { $0.rawValue.contains(ModifierChainPixels.directionNotApplied) }
+      }
+    }
+
+    /// The direction set on the root reaches every component view under it, so the requirement
+    /// checks the children the checks paint and not the root alone.
+    @Test func theRootsDirectionReachesEveryComponentViewUnderIt() throws {
+      let view = try Self.laidOutRightToLeftCheckedView()
+
+      view.layoutDirection = .rightToLeft
+
+      #expect(ModifierChainPixels.componentViews(under: view).count > 1)
+      try ModifierChainPixels.requireEveryView(under: view, toLayOut: .rightToLeft)
+    }
+
+    /// The first right-to-left checked cell's view, laid out at its document's size.
+    private static func laidOutRightToLeftCheckedView() throws -> NativeComponentView {
+      let document = try #require(ChainCell.rightToLeftChecked.first).document
+      let view = try ModifierChainPixels.componentView(document)
+      view.frame = CGRect(x: 0, y: 0, width: document.width, height: document.height)
+      view.layoutIfNeeded()
+      return view
+    }
+  #endif
 
   @Test(.enabled(if: documentsDirectory != nil))
   func writeDocumentsForTheGoldenGenerator() throws {
@@ -65,7 +115,8 @@ import UniformTypeIdentifiers
         rowOffset: expected.rowOffset + (defect == .otherFirstRow ? 1 : 0),
         rowCount: expected.rowCount + (defect == .otherRowCount ? 1 : 0)),
       pngSha256: ChainGoldenManifest.hex(SHA256.hash(data: png)))
-    let manifest = ChainGoldenManifest(documents: [cell.name: recorded])
+    let manifest = ChainGoldenManifest(
+      androidxRevision: Self.anyRevision, documents: [cell.name: recorded])
     let goldenPNG: (String) throws -> Data = { name in
       switch defect {
       case .noPNG: throw NativeTestFixtures.Missing(name: name)
@@ -78,6 +129,9 @@ import UniformTypeIdentifiers
 
     #expect((try? entry.get()) == (defect == .none ? expected : nil))
   }
+
+  /// The revision of a made-up manifest: `entry(for:)` does not read it.
+  private static let anyRevision = "any revision"
 
   /// A PNG of a `width`×`height` image, transparent or, when `opaque`, black.
   private static func blankPNG(width: Int, height: Int, opaque: Bool) throws -> Data {
@@ -107,7 +161,7 @@ import UniformTypeIdentifiers
   }
 
   /// Cells of every write path and the ids each declares, in wire order.
-  static let idCases: [(ChainCell, [Int])] = {
+  nonisolated static let idCases: [(ChainCell, [Int])] = {
     let rootBoxWrapper = ChainDocument.rootBoxID + NativeTestWire.contentIDOffset
     let root = [NativeTestWire.rootComponentID, ChainDocument.rootBoxID, rootBoxWrapper]
     let firstComponentID = ChainGenerator.firstID
@@ -274,6 +328,32 @@ import UniformTypeIdentifiers
     #expect(cellsWithARepeatedID.map(\.name) == [])
   }
 
+  /// A second clip of the same rounded rect thins the shared antialiased edge in AndroidX's View
+  /// player too (each clip is its own mask); the platform must thin it by as much. The golden
+  /// comparison reports only corner pixels past the edge tolerance; the covered area shows it all.
+  @Test func aSecondClipOfTheSameShapeThinsTheEdgeAsMuchAsInAndroidX() throws {
+    // Pixels by which Core Graphics and Skia may round the coverage of one antialiased clip
+    // differently: a pixel per clip.
+    let clipCoverageTolerance = 2.0
+    let once = ChainCell.nestedClip(inner: .none)
+    let twice = ChainCell.nestedClip(inner: .sameShape)
+    let goldenChange =
+      try ChainGoldenManifest.golden(twice.name).redlessCoverageOnWhite
+      - ChainGoldenManifest.golden(once.name).redlessCoverageOnWhite
+
+    func paintedCoverage(_ cell: ChainCell) throws -> Double {
+      try RGBAImage(ModifierChainPixels.frame(ChainCheck(cell: cell, rightToLeft: false)))
+        .redlessCoverageOnWhite
+    }
+    let paintedChange = try paintedCoverage(twice) - paintedCoverage(once)
+
+    withKnownIssue("nested masks thin a shared clip edge more than AndroidX, tracked separately") {
+      #expect(
+        abs(paintedChange - goldenChange) <= clipCoverageTolerance,
+        "painted change \(paintedChange), AndroidX \(goldenChange)")
+    }
+  }
+
   /// The generator draws what JDK 17 `new SplittableRandom(42).nextLong()` returns (three calls
   /// printed by `jshell` 17.0.21), so it is the reference SplitMix64 and not a near copy of it.
   @Test func theGeneratorDrawsTheJdkSplittableRandomSequence() {
@@ -291,7 +371,7 @@ import UniformTypeIdentifiers
   }
 
   /// The image cells' bitmap literal decodes to the square of one colour their documents declare;
-  /// a broken literal would otherwise become an empty bitmap.
+  /// a literal that decodes to another image fails here.
   @Test func theImageBitmapIsASquareOfItsColour() throws {
     let bitmap = try RGBAImage(ChainGoldenManifest.decodePNG(ChainNode.imagePNG))
 
@@ -302,5 +382,91 @@ import UniformTypeIdentifiers
     #expect(bitmap.width == side)
     #expect(bitmap.height == side)
     #expect(bitmap.bytes == everyPixelInTheImageColor)
+  }
+
+  /// Compares `check` with its golden. A listed check must still differ, as a known issue; what it
+  /// paints is pinned by its recorded frame (`NativeModifierChainRecordedFramesTests`).
+  private func expectMatchesGolden(
+    _ check: ChainCheck, knownIssues: [ChainKnownIssue]? = nil
+  ) throws {
+    let comparison = try Self.compareWithGolden(check)
+    let knownIssues = knownIssues ?? ChainKnownIssue.of(check.name)
+    guard !knownIssues.isEmpty else { return try Self.recordIfDiffers(comparison) }
+
+    let causes = knownIssues.map(\.description).joined(separator: "; ")
+    try withKnownIssue("\(check.name): \(causes), tracked separately") {
+      try Self.recordIfDiffers(comparison)
+    } matching: { issue in
+      issue.comments.contains { $0.rawValue.contains(Self.differsFromAndroidX) }
+    }
+  }
+
+  /// The words a pixel mismatch report carries, which a known issue must match.
+  private nonisolated static let differsFromAndroidX = "differs from AndroidX"
+
+  /// A listed check that paints as AndroidX fails, so a fixed cause is unlisted.
+  @Test func aListedCheckThatMatchesAndroidXFails() throws {
+    let matching = try #require(
+      ChainCheck.onThisPlatform.first { ChainKnownIssue.of($0.name).isEmpty })
+
+    try withKnownIssue("the listed check matches AndroidX") {
+      try expectMatchesGolden(matching, knownIssues: [.undiagnosed])
+    } matching: { issue in
+      if case .knownIssueNotRecorded = issue.kind { true } else { false }
+    }
+  }
+
+  /// Every listed cell is a check this platform runs.
+  @Test func everyListedCellIsACheckThisPlatformRuns() {
+    let checkedNames = Set(ChainCheck.onThisPlatform.map(\.name))
+
+    #expect(ChainKnownIssue.listedCellNames.subtracting(checkedNames).isEmpty)
+  }
+
+  /// A check painted by this platform and compared with its golden.
+  private struct GoldenComparison {
+    /// The check's name, `-rtl` when painted right to left.
+    let name: String
+    /// The report of what differs and the frame; nil when the frame matches the golden.
+    let failure: (report: String, frame: CGImage)?
+  }
+
+  private static func compareWithGolden(_ check: ChainCheck) throws -> GoldenComparison {
+    let cell = check.cell
+    let document = cell.document
+    let manifest = try ChainGoldenManifest.shared.get()
+    let entry = try manifest.entry(for: cell)
+    let golden = try ChainGoldenManifest.golden(cell.name)
+    let frame = try ModifierChainPixels.frame(check)
+
+    let mismatches = try ChainPixelComparison.mismatches(
+      expected: golden, actual: RGBAImage(frame), rowOffset: entry.rowOffset)
+
+    guard !mismatches.isEmpty else { return GoldenComparison(name: check.name, failure: nil) }
+    let direction = check.rightToLeft ? " right to left" : ""
+    let report = """
+      \(cell.name)\(direction) \(Self.differsFromAndroidX) \(manifest.androidxRevision): \
+      \(ChainPixelComparison.summary(mismatches, of: golden.width * golden.height))
+      document \(document.width)×\(document.height):
+      \(document.description)
+      """
+    return GoldenComparison(name: check.name, failure: (report, frame))
+  }
+
+  private static func recordIfDiffers(_ comparison: GoldenComparison) throws {
+    guard let failure = comparison.failure else { return }
+
+    Issue.record(Comment(rawValue: failure.report))
+    try writeFailure(failure.frame, report: failure.report, name: comparison.name)
+  }
+
+  private static func writeFailure(_ frame: CGImage, report: String, name: String) throws {
+    guard let directory = ProcessInfo.processInfo.environment[failedFramesVariable] else { return }
+
+    let base = URL(fileURLWithPath: directory)
+    try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+    try report.write(
+      to: base.appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)
+    try ChainRecordedFrames.writePNG(frame, to: base.appendingPathComponent("\(name).png"))
   }
 }

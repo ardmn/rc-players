@@ -152,7 +152,7 @@ def stage_goldens(documents, frames, fingerprint, staging):
         entries[name] = {FIELDS["sha256"]: hashlib.sha256(document.read_bytes()).hexdigest(),
                          FIELDS["pngSha256"]: hashlib.sha256(png).hexdigest(),
                          FIELDS["rowOffset"]: row_offset, FIELDS["rowCount"]: row_count}
-    manifest = {"androidxRevision": ANDROIDX_REVISION,
+    manifest = {FIELDS["androidxRevision"]: ANDROIDX_REVISION,
                 "device": fingerprint,
                 "generator": str(Path(__file__).resolve().relative_to(REPOSITORY)),
                 FIELDS["documents"]: entries}

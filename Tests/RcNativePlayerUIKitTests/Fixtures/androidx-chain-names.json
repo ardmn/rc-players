@@ -8,6 +8,7 @@
  "goldensDirectory": "androidx-chain-goldens",
  "manifest": "manifest.json",
  "manifestFields": {
+  "androidxRevision": "androidxRevision",
   "documents": "documents",
   "pngSha256": "pngSha256",
   "rowCount": "rowCount",
