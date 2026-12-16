@@ -26,5 +26,5 @@ class RcActionReplayTest {
   }
 }
 
-/** Codex's r6 probe size: 64 references, each to a list of 64. */
+/** Large enough that reading an id per mention, not per id, shows: 64 x 64 reads. */
 private const val LIST_SIZE = 64

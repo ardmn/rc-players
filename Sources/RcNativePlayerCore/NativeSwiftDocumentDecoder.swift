@@ -7,14 +7,14 @@ enum NativeSwiftDocumentDecoder {
   /// The float-expression words one document may evaluate at decode time.
   static let maximumDecodedExpressionWords = 200_000
   private static let maximumOperations = 100_000
-  /// The components `RcPlayerState.EVERY_FRAME_CONTAINERS` names; content and canvas content have
-  /// no kind.
   /// Whether a component of `componentKind` runs its body every frame, as for the Kotlin player.
   private static func runsEveryFrame(_ componentKind: String) -> Bool {
     everyFrameComponentKinds.contains(componentKind)
       || componentKind.hasPrefix(NativeSwiftComponentKind.legacyComponentPrefix)
   }
 
+  /// The components `RcPlayerState.EVERY_FRAME_CONTAINERS` names; content and canvas content have
+  /// no kind.
   private static let everyFrameComponentKinds: Set<String> = [
     NativeSwiftComponentKind.root, NativeSwiftComponentKind.box, NativeSwiftComponentKind.row,
     NativeSwiftComponentKind.column, NativeSwiftComponentKind.canvas,
@@ -692,13 +692,20 @@ enum NativeSwiftDocumentDecoder {
     /// declare; an action sends them as last written.
     var scopedOutputs: Set<Int> = []
     var declaredNumberOutputs: Set<Int> = []
-    /// Each THEME by the component it sits in (nil: top level), and whether it names a theme. A
-    /// component inherits its parent's and leaves it as it was, as the Kotlin player's frame does.
-    var themeMarks: [(owner: ObjectIdentifier?, isThemed: Bool)] = []
+    /// The THEME set at each open container depth, shallowest first: a container inherits its
+    /// parents' and drops its own on close, as the Kotlin player's `actionProducersOf` does.
+    var themes: [(depth: Int, isThemed: Bool)] = []
     /// Whether the THEME in force names a theme other than `RcTheme.UNSPECIFIED`.
-    var isThemed: Bool {
-      let openOwners = Set(stack.map(ObjectIdentifier.init))
-      return themeMarks.last { $0.owner.map(openOwners.contains) ?? true }?.isThemed ?? false
+    var isThemed: Bool { themes.last?.isThemed ?? false }
+    /// The containers the Kotlin linker keeps open here; it splices macros, referenced operations
+    /// and legacy components into their parent.
+    var containerDepth: Int {
+      stack.count { !$0.componentKind.hasPrefix(NativeSwiftComponentKind.legacyComponentPrefix) }
+        + modifierContainers.count + suspendedInputs.count { !$0.splicesIntoEnclosingList }
+    }
+    func closeThemes() {
+      let depth = containerDepth
+      while let innermost = themes.last, innermost.depth > depth { themes.removeLast() }
     }
     func noteOutput(_ outputID: Int) {
       if !conditionalScopes.isEmpty || !impulseScopes.isEmpty || functionScope != nil || isThemed
@@ -1048,6 +1055,7 @@ enum NativeSwiftDocumentDecoder {
     while true {
       if input.isAtEnd {
         guard let suspended = suspendedInputs.popLast() else { break }
+        closeThemes()
         while let scope = conditionalScopes.last, scope.depth > suspendedInputs.count {
           conditionalScopes.removeLast()
         }
@@ -2761,11 +2769,13 @@ enum NativeSwiftDocumentDecoder {
             }
           }
           modifierContainers.removeLast()
+          closeThemes()
         } else {
           // Modern AndroidX documents carry a final document-level terminator after the root.
           if stack.isEmpty, input.isAtEnd { break }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
           stack.removeLast()
+          closeThemes()
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
         let node = try currentNode(stack, input: input)
@@ -3085,7 +3095,9 @@ enum NativeSwiftDocumentDecoder {
         // no theme — the only kind this player is today — shows every theme's operations, as the
         // reference does for THEME_UNSPECIFIED; only an action reads them as last drawn.
         let isThemed = try input.int("theme") != NativeSwiftTheme.unspecified
-        themeMarks.append((owner: stack.last.map(ObjectIdentifier.init), isThemed: isThemed))
+        let depth = containerDepth
+        if themes.last?.depth == depth { themes.removeLast() }
+        themes.append((depth: depth, isThemed: isThemed))
       case NativeSwiftWireOpcode.drawArc:  // Draw arc
         let words = try (0..<6).map { _ in try input.word("draw arc value") }
         try drawingNode().commands.append(

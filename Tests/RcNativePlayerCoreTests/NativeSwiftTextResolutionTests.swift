@@ -314,9 +314,40 @@ import Testing
     #expect(events == [expected], "\(events as Any)")
   }
 
+  /// `RcPlayerStateTest.anActionDoesNotCarryAConditionalsThemeIntoItsParent`, through a
+  /// `CanvasOperations` block: this player refuses a THEME in a conditional body.
+  @Test func anActionDoesNotCarryACanvasOperationsThemeIntoItsCanvas() throws {
+    let (writtenID, computedID, formattedID, canvasID) = (2, 3, 5, 101)
+    let writtenName = "written"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.namedVariable(
+        id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+      document.textFromFloat(formattedID, .variable(computedID))
+      document.root { root in
+        root.canvas(componentID: canvasID) { canvas in
+          canvas.canvasOperations {
+            $0.u8(NativeSwiftWireOpcode.theme).int(NativeSwiftTheme.dark)
+          }
+          canvas.floatExpression(computedID, [.variable(writtenID), .literal(1), .add])
+        }
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setFloat(Float(Self.writtenTicks), for: writtenName))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Self.writtenTicks + 1)"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
   /// `RcActionReplayTest.inputsFirstReadsAnIdOnceHoweverOftenListsNameIt`.
   @Test func inputsFirstReadsAnIdOnceHoweverOftenListsNameIt() {
-    /// Codex's r6 probe size: 64 references, each to a list of 64.
+    // Large enough that reading an id per mention, not per id, shows: 64 x 64 reads.
     let listSize = 64
     let (outerID, innerID) = (0, 1)
     let innerInputs = Array(2..<(2 + listSize))

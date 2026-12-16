@@ -1062,6 +1062,47 @@ class RcPlayerStateTest {
   }
 
   @Test
+  fun anActionDoesNotCarryAConditionalsThemeIntoItsParent() {
+    // A conditional is a container: its DARK ends with it, so the expression after recomputes.
+    val (nameId, countId, computedId, formattedId) = listOf(1, 60, 61, 5)
+    val (initialCount, writtenCount) = Pair(3f, 7f)
+    val computed =
+      RcFloatExpression(
+        computedId,
+        listOf(reference(countId), RcFloatWord.literal(1f), operator(ADD_OPERATOR)),
+        null,
+      )
+    val events = mutableListOf<RcPlayerEvent>()
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0)),
+          listOf(
+            RcTextData(nameId, "ha"),
+            RcFloatConstant(countId, RcFloatWord.literal(initialCount)),
+            RcConditionalOperations(
+              RcConditionalOperations.EQUAL,
+              RcFloatWord.literal(0f),
+              RcFloatWord.literal(0f),
+            ),
+            RcTheme(RcTheme.DARK),
+            RcNoArg(RcOpcodes.CONTAINER_END),
+            computed,
+            wholeNumberText(formattedId, computedId),
+          ),
+        ),
+        eventSink = events::add,
+      )
+    state.beginFrame()
+    state.applyFloatExpression(computed)
+    state.setFloat(countId, writtenCount)
+
+    state.executeTouch(sendTextAction(nameId, formattedId))
+
+    assertEquals(listOf(hostText("${(writtenCount + 1).toInt()}")), events)
+  }
+
+  @Test
   fun anActionLeavesNumbersInACycleAsTheLastFrameLeftThem() {
     // a = b + 1 and b = a + 1: neither has a value an action could compute again.
     val (nameId, firstId, secondId, writtenId, formattedId) = listOf(1, 2, 3, 4, 5)
