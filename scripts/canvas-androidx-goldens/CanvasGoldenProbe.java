@@ -61,6 +61,11 @@ public class CanvasGoldenProbe {
     static final int STAMP_FRAMES_PER_SECOND = 60;
     /** A device draws its first frame after setDocument (RemoteComposeView.java:330), not with it. */
     static final int LOAD_FRAME = 0;
+    /** generate_goldens.py's stamp sweep: a device's uptime at frame 1, its load-to-first-draw gap
+     * and the time between stamp calls; unset for the goldens. */
+    static final Long DEVICE_UPTIME_NANOS = Long.getLong("stampUptimeNanos");
+    static final long DEVICE_LOAD_GAP_NANOS = Long.getLong("loadGapNanos", 0L);
+    static final long DEVICE_CALL_SPREAD_NANOS = Long.getLong("callSpreadNanos", 0L);
     /** RemoteComposeView.mLastAnimationTime's initial value (:1293). */
     static final float FIRST_LAST_ANIMATION_TIME = 0.1f;
 
@@ -96,8 +101,13 @@ public class CanvasGoldenProbe {
         /** Only matrix-expression-frame-clock.patch's stamp reads it, and needs one value per frame,
          * so its rate never meets millis()'s. */
         @Override public long nanoTime() {
-            return START_MS * NANOS_PER_MILLI + (frame - 1) * NANOS_PER_SECOND / STAMP_FRAMES_PER_SECOND;
+            long frameStamp = (frame - 1) * NANOS_PER_SECOND / STAMP_FRAMES_PER_SECOND;
+            if (DEVICE_UPTIME_NANOS == null) return START_MS * NANOS_PER_MILLI + frameStamp;
+            long loadOrFrame = frame == LOAD_FRAME ? -DEVICE_LOAD_GAP_NANOS : frameStamp;
+            return DEVICE_UPTIME_NANOS + loadOrFrame + ++stampCalls * DEVICE_CALL_SPREAD_NANOS;
         }
+        /** The stamps read so far, for generate_goldens.py's device-clock sweep. */
+        long stampCalls;
         @Override public String getZoneId() { return SYSTEM.getZoneId(); }
         @Override public TimeSnapshot snapshot(Long millis) { return SYSTEM.snapshot(millis == null ? now : millis); }
     }

@@ -2,6 +2,12 @@
 
 import unittest
 
+import json
+import tempfile
+from pathlib import Path
+from unittest import mock
+
+import generate_goldens as generator
 from generate_goldens import ERROR_FIELD, NAME_FIELD, differing_documents, fingerprint
 
 # The probe's field holding a document's paints (CanvasGoldenProbe.play).
@@ -34,6 +40,43 @@ class DifferingDocumentsTest(unittest.TestCase):
         run = [played(STEADY_CELL, STEADY_RIGHT_EDGE), played(DIFFERING_CELL, FIRST_RUN_RIGHT_EDGE)]
 
         self.assertEqual(differing_documents([run, run]), [])
+
+
+class RunErrorsTest(unittest.TestCase):
+    def test_an_empty_run_beside_a_full_one_is_refused(self):
+        full_run = [played(STEADY_CELL, STEADY_RIGHT_EDGE), played(DIFFERING_CELL, FIRST_RUN_RIGHT_EDGE)]
+
+        self.assertTrue(generator.run_errors([[], full_run], {STEADY_CELL, DIFFERING_CELL}))
+
+    def test_two_equally_incomplete_runs_are_refused(self):
+        partial_run = [played(STEADY_CELL, STEADY_RIGHT_EDGE)]
+
+        self.assertTrue(generator.run_errors([partial_run, partial_run], {STEADY_CELL, DIFFERING_CELL}))
+
+    def test_complete_runs_pass(self):
+        full_run = [played(STEADY_CELL, STEADY_RIGHT_EDGE), played(DIFFERING_CELL, FIRST_RUN_RIGHT_EDGE)]
+
+        self.assertEqual(generator.run_errors([full_run, full_run], {STEADY_CELL, DIFFERING_CELL}), [])
+
+
+class WriteGoldensTest(unittest.TestCase):
+    def test_a_failed_write_keeps_the_previous_goldens(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            goldens = Path(temporary) / "goldens"
+            goldens.mkdir()
+            previous = goldens / "plainStep.json"
+            previous.write_text("the previous golden")
+            documents = Path(temporary) / "documents"
+            documents.mkdir()
+            (documents / f"{STEADY_CELL}.rc").write_bytes(b"document")
+
+            with mock.patch.object(generator, "GOLDENS", goldens), \
+                    mock.patch.object(generator.json, "dumps", side_effect=OSError("disk full")), \
+                    self.assertRaises(OSError):
+                generator.write_goldens(documents, [played(STEADY_CELL, STEADY_RIGHT_EDGE)])
+
+            self.assertEqual([path.name for path in goldens.iterdir()], [previous.name])
+            self.assertEqual(previous.read_text(), "the previous golden")
 
 
 class FingerprintTest(unittest.TestCase):

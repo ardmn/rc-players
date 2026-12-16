@@ -40,7 +40,7 @@ enum CanvasWireOrderMatrix {
     case clickAction
     /// The host writes `USER:t` before frames `eventFrames`.
     case hostWrite
-    /// target = (an id nothing writes) + 1 as the canvas's first step.
+    /// target = (an id nothing writes) + `unsetReadOffset` as the canvas's first step.
     case stepReadingUnsetID
   }
 
@@ -135,7 +135,10 @@ enum CanvasWireOrderMatrix {
   /// Unlike `otherStepValue` and above `conditionThreshold`, so every reader shows whether the
   /// constant or a competing step wrote last.
   static let inCanvasConstantValue: Float = 150
-  static let runActionValue: Float = 0
+  /// Not 0 or 1, so a stroke width it sets differs from the default paint's (width 0, a hairline).
+  static let runActionValue: Float = 3
+  /// target = (an unset id, read as 0) + this, again not a default stroke width.
+  static let unsetReadOffset: Float = 2
   static let clickWriteValue: Float = 5
   static let hostVariableName = "USER:t"
   /// The value the host writes before each of `eventFrames`.
@@ -300,7 +303,7 @@ enum CanvasWireOrderMatrix {
     case .runActionEachFrame: canvas.runAction { $0.setFloat(targetID, to: runActionValue) }
     case .earlierStep: otherStep(cell.writer, canvas)
     case .stepReadingUnsetID:
-      canvas.floatExpression(targetID, [.variable(unsetID), .literal(counterStep), .add])
+      canvas.floatExpression(targetID, [.variable(unsetID), .literal(unsetReadOffset), .add])
     default: break
     }
     reader(cell, before: true, canvas)

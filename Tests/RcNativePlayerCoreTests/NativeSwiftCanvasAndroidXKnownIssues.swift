@@ -2,6 +2,8 @@ import Testing
 
 /// The cells whose Swift paints differ from AndroidX View-player goldens, each phase with its cause.
 /// A listed phase that starts to match fails the suite, so a fix updates `outcomes`.
+/// Label `t`, a golden's `stampStepSensitive`, is separate from the cause: it marks a cell whose
+/// AndroidX output the generator's stamp sweep changed, and the cell is still compared.
 enum CanvasAndroidXKnownIssues {
   typealias Matrix = CanvasWireOrderMatrix
 
@@ -21,8 +23,8 @@ enum CanvasAndroidXKnownIssues {
     /// A canvas counter: AndroidX steps it on every pass, several on the first frame and around a
     /// resize; Swift computes it from its seed per layout, so at rest it does not advance.
     case counterStepsPerPass = "c"
-    /// A conditional, or a rootless draw, reads the canvas's own write over a host write, click
-    /// action or `RUN_ACTION` override; AndroidX keeps the override.
+    /// A conditional, a rootless draw or a read before a cycle sees the canvas's own write over a
+    /// host write, click action or `RUN_ACTION` override; AndroidX keeps the override.
     case overrideLosesToCanvasWrite = "o"
     /// The View player applies a rootless document's operations once at load; Swift runs them in
     /// wire order every frame.
@@ -33,9 +35,6 @@ enum CanvasAndroidXKnownIssues {
     /// A literal `FloatConstant` in a canvas is a value the Swift decoder seeds at load; AndroidX
     /// writes it at its wire position on every pass, after the steps before it.
     case canvasConstantSeededAtLoad = "l"
-    /// AndroidX output depends on the float stamp's step: it differs at 100 h uptime, not at the
-    /// 10 s-30 h measured (generate_goldens.py). Swift's difference is `counterStepsPerPass`'s.
-    case stampStepSensitive = "t"
     /// Mid-motion AndroidX paints at the box's shown width; the Swift core lays out and paints at
     /// the target width (painting at shown sizes is the layout-animation redo's job).
     case paintsAtLaidOutWidth = "s"
@@ -50,7 +49,6 @@ enum CanvasAndroidXKnownIssues {
       case .rootAppliedOnceAtLoad: "the View player applies rootless operations once at load"
       case .clickReadsLaidOutWidth: "a click mid-motion reads the laid-out width's value"
       case .canvasConstantSeededAtLoad: "Swift seeds a canvas constant at load, not in wire order"
-      case .stampStepSensitive: "AndroidX output depends on the stamp float step"
       case .paintsAtLaidOutWidth: "mid-motion Swift paints at the laid-out width"
       }
     }
@@ -87,7 +85,7 @@ enum CanvasAndroidXKnownIssues {
     "canvasInLayout-cycle-none": "cc cc cc cc cc cc cc cc cc cc",
     "canvasInLayout-cycle-earlierStep": "cc cc cc cc .. cc cc cc .. cc",
     "canvasInLayout-cycle-laterStep": "cc cc cc cc cc cc cc .. cc cc",
-    "canvasInLayout-cycle-runActionEachFrame": ".. .. .. .. .. .. cc .. .. ..",
+    "canvasInLayout-cycle-runActionEachFrame": "o. .. o. .. .. .. cc .. .. ..",
     "canvasInLayout-cycle-clickAction": ".. c. .. c. c. c. cc .. c. c.",
     "canvasInLayout-cycle-hostWrite": ".. c. .. c. c. c. cc .. c. c.",
     "canvasInLayout-cycle-stepReadingUnsetID": "cc cc cc cc .. cc cc cc .. cc",
@@ -115,8 +113,8 @@ enum CanvasAndroidXKnownIssues {
     "canvasInLayout-imageAttribute-stepReadingUnsetID": "ww .. ww .. .. .. .. .. .. ..",
     "drawingAtRoot-plainStep-none": ".. .. .. .. f. .. .. -- f. ..",
     "drawingAtRoot-forwardChain-none": "f. f. r. f. f. f. .. -- f. f.",
-    "drawingAtRoot-selfCounter-none": "c. c. c. c. t. t. .. -- c. c.",
-    "drawingAtRoot-cycle-none": "c. c. c. c. t. t. c. -- c. c.",
+    "drawingAtRoot-selfCounter-none": "c. c. c. c. c. c. .. -- c. c.",
+    "drawingAtRoot-cycle-none": "c. c. c. c. c. c. c. -- c. c.",
     "drawingAtRoot-matrixProduct-none": ".. .. .. .. f. .. .. -- f. ..",
     "drawingAtRoot-imageAttribute-none": "f. .. r. .. f. .. .. -- f. ..",
     "drawingAtRoot-plainStep-runActionEachFrame": "-- o. -- -- -- -- -- -- -- --",

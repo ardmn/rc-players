@@ -30,6 +30,9 @@ import Testing
     /// What remote-core threw, if it refused the document.
     let error: String?
     let paints: [GoldenPaint]
+    /// Label `t`: the generator's stamp sweep changed this cell's AndroidX output, so it depends
+    /// on the matrix stamp's float step on a device; it is still compared.
+    var stampStepSensitive = false
   }
 
   /// One golden file: its documents and what produced them. Each fingerprint is `fingerprint(of:)`
@@ -153,8 +156,9 @@ import Testing
       }
       let drawn = try rects(frameCommands(session, paint, timeSeconds: timeSeconds))
       let isMatch = drawn.count == paint.rects.count && zip(drawn, paint.rects).allSatisfy(matches)
+      let label = golden.stampStepSensitive ? "[t] " : ""
       let difference =
-        "frame \(paint.frame) (layout \(paint.layoutWidth.map { "\($0)" } ?? "-"), shown "
+        "\(label)frame \(paint.frame) (layout \(paint.layoutWidth.map { "\($0)" } ?? "-"), shown "
         + "\(paint.shownWidth.map { "\($0)" } ?? "-")): AndroidX \(paint.rects), Swift \(drawn)"
       var phase = paint.isAtRest ? atRest : midMotion
       phase.frames.append("\(paint.frame) \(drawn)")
@@ -408,6 +412,28 @@ import Testing
     }
 
     #expect(paints[0].first?.rects == paints[1].first?.rects)
+  }
+
+  /// A PaintData write of the target draws a stroke that the default paint (width 0, read as
+  /// width 1) cannot, so a lost write shows.
+  @Test func aPaintDataReadDrawsAStrokeUnlikeTheDefault() throws {
+    let defaultWidths: Set<Float> = [0, Self.hairlineWidthAtDensityOne]
+    let readers: Set<Matrix.Reader> = [.paintDataBefore, .paintDataAfter]
+
+    for cell in Matrix.cells where readers.contains(cell.reader) {
+      let golden = try #require(try Self.goldens.get()[cell.name])
+      let strokes = golden.paints.compactMap { $0.rects.last?[Self.strokeWidthIndex] }
+      #expect(strokes.allSatisfy { !defaultWidths.contains($0) }, "\(cell.name): \(strokes)")
+    }
+  }
+
+  /// The sweep labels the cell whose frame 1 changes when the load and frame 1 share a stamp
+  /// (100 h + 5 ms of uptime, a 20 ms load gap), whatever its Swift cause.
+  @Test func theStampSweepLabelsALoadAndFirstFrameCollision() throws {
+    let cell = Matrix.Cell(
+      writer: .inCanvasConstant, other: .none, reader: .matrixProductBefore, shape: .drawingAtRoot)
+
+    #expect(try #require(try Self.goldens.get()[cell.name]).stampStepSensitive)
   }
 
   /// The FNV-1a 64-bit hash of `bytes` as 16 hex digits, as generate_goldens.py's `fingerprint`.

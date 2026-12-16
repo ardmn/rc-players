@@ -10,13 +10,13 @@ Steps, each judged by exit code:
    One patch is applied first, matrix-expression-frame-clock.patch: MatrixExpression stamps its
    matrix id with System.nanoTime(), which makes a matrix product follow wall time; the patch reads
    the probe's 60 fps frame clock instead, so the goldens are "AndroidX at an ideal 60 fps".
-   The load stamps one frame before frame 1, as a device's first draw follows setDocument. A
-   60 fps device model (load 20 ms before frame 1) draws every golden at each uptime measured:
-   10 s, 1 min, 10 min, 1 h, 10 h, 30 h (the float stamp's step is at most 8.4 ms there). At
-   100 h two frames share a stamp and 4 cells, known-issue cause `t`, differ.
-3. The probe plays every document twice; the generator fails if the two runs differ. The goldens
-   are written, one JSON file per writer kind, with the revision, the patch and each document's
-   bytes (so a test can tell when a document changed).
+   The load stamps one frame before frame 1, as a device's first draw follows setDocument.
+3. The probe plays every document twice; the generator fails if a run misses a document or the
+   runs differ. A sweep then plays every document on a device clock (uptimes STAMP_SWEEP_UPTIMES
+   plus STAMP_SWEEP_OFFSETS, the load LOAD_GAP_NANOS before frame 1); a document whose output
+   changes there gets `stampStepSensitive` (label `t`). The goldens are written beside the
+   fixtures and renamed into place, one JSON file per writer kind, with the revision, the patch
+   and each document's bytes (so a test can tell when a document changed).
 
 Usage: scripts/canvas-androidx-goldens/generate_goldens.py --androidx ~/AndroidStudioProjects/androidx
 Needs JDK 17+ and the two annotation jars remote-core compiles against (found in the Gradle cache
@@ -27,6 +27,7 @@ import argparse
 import base64
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -59,6 +60,17 @@ DOCUMENTS_FIELD = "documents"
 ERROR_FIELD = "error"
 # The probe plays every document this many times; differing_documents compares the runs.
 PROBE_RUNS = 2
+STAMP_STEP_FIELD = "stampStepSensitive"
+NANOS_PER_SECOND = 1_000_000_000
+NANOS_PER_MILLI = 1_000_000
+HOUR_NANOS = 3600 * NANOS_PER_SECOND
+# A device's stamp: uptime + (n - 1) / 60 s, the load `LOAD_GAP_NANOS` before frame 1, and each
+# stamp call `CALL_SPREAD_NANOS` after the last, as calls within a frame are on a device.
+STAMP_SWEEP_UPTIMES = [10 * NANOS_PER_SECOND, HOUR_NANOS, 30 * HOUR_NANOS, 100 * HOUR_NANOS]
+# Offsets within a stamp step move the load and frame stamps across float boundaries.
+STAMP_SWEEP_OFFSETS = [0, 5 * NANOS_PER_MILLI, 10 * NANOS_PER_MILLI, 15 * NANOS_PER_MILLI]
+LOAD_GAP_NANOS = 20 * NANOS_PER_MILLI
+CALL_SPREAD_NANOS = 1_000
 STAMP_PATCH = Path(__file__).resolve().parent / "matrix-expression-frame-clock.patch"
 NATIVE_ONLY_VARIABLE = "RC_COMPOSE_PLAYER_NATIVE_ONLY"  # lint-ok: R13 the variable Package.swift reads
 
@@ -103,6 +115,16 @@ def build_probe(androidx, work):
     return os.pathsep.join([str(classes)] + jars)
 
 
+def run_errors(runs, expected_names):
+    """Why `runs` cannot be compared: a run that did not play each of `expected_names` once."""
+    errors = []
+    for index, played_run in enumerate(runs):
+        names = [result[NAME_FIELD] for result in played_run]
+        if len(names) != len(expected_names) or set(names) != set(expected_names):
+            errors.append(f"run {index} played {len(names)} documents, {len(expected_names)} expected")
+    return errors
+
+
 def differing_documents(runs):
     """The names of the documents whose results differ between any of `runs`."""
     first_run, *other_runs = runs
@@ -141,9 +163,27 @@ def write_goldens(documents, played_results):
         result["document"] = base64.b64encode(rc_bytes).decode("ascii")
         writer = cell_name.split("-")[WRITER_KIND_FIELD]
         by_writer.setdefault(writer, []).append(result)
-    GOLDENS.mkdir(parents=True, exist_ok=True)
-    for stale in GOLDENS.glob("*.json"):
-        stale.unlink()
+    GOLDENS.parent.mkdir(parents=True, exist_ok=True)
+    # Built beside the fixtures and renamed into place (as #102's swap_into_fixtures), so a failed
+    # write leaves the previous set whole.
+    swap = Path(tempfile.mkdtemp(prefix=f".{GOLDENS.name}-swap-", dir=GOLDENS.parent))
+    try:
+        staging = swap / "new"
+        staging.mkdir()
+        write_golden_files(documents, by_writer, staging)
+        previous = swap / "previous"
+        if GOLDENS.exists():
+            os.rename(GOLDENS, previous)
+        os.rename(staging, GOLDENS)
+    finally:
+        shutil.rmtree(swap)
+    refused = [result[NAME_FIELD] for result in played_results if result[ERROR_FIELD]]
+    print(f"{len(played_results)} documents, {len(by_writer)} golden files, "
+          f"{len(refused)} refused by remote-core")
+
+
+def write_golden_files(documents, by_writer, folder):
+    """Writes one golden file per writer kind into `folder`."""
     header = json.dumps({"androidxRevision": ANDROIDX_REVISION,
                          "androidxPatch": str(STAMP_PATCH.relative_to(REPOSITORY)),
                          "probeFingerprint": fingerprint(PROBE.read_bytes()),
@@ -153,10 +193,7 @@ def write_goldens(documents, played_results):
     for writer, results in sorted(by_writer.items()):  # lint-ok: R15 one file per writer kind, 8
         # Compact, one document per line, so a regeneration diffs by document.
         lines = ",\n".join(json.dumps(result, separators=(",", ":")) for result in results)
-        (GOLDENS / f"{writer}.json").write_text(f'{header[:-1]}, "{DOCUMENTS_FIELD}": [\n{lines}\n]}}\n')
-    refused = [result[NAME_FIELD] for result in played_results if result[ERROR_FIELD]]
-    print(f"{len(played_results)} documents, {len(by_writer)} golden files, "
-          f"{len(refused)} refused by remote-core")
+        (folder / f"{writer}.json").write_text(f'{header[:-1]}, "{DOCUMENTS_FIELD}": [\n{lines}\n]}}\n')
 
 
 def main():
@@ -169,16 +206,41 @@ def main():
         run(["swift", "test", "--filter", DUMP_TEST], cwd=REPOSITORY,  # lint-ok: R13 a swift CLI flag
             env={**os.environ, DOCUMENTS_VARIABLE: str(documents), NATIVE_ONLY_VARIABLE: "1"})
         classpath = build_probe(arguments.androidx.expanduser(), work)
-        runs = []
-        for run_index in range(PROBE_RUNS):
-            played = work / f"played-{run_index}.jsonl"
-            run(["java", "-Djava.awt.headless=true", "-cp", classpath,
-                 "androidx.compose.remote.core.testing.CanvasGoldenProbe", str(documents), str(played)])
-            runs.append([json.loads(line) for line in played.read_text().splitlines()])
+        expected_names = {path.stem for path in documents.glob("*.rc")}
+        runs = [play(classpath, documents, work / f"played-{index}.jsonl") for index in range(PROBE_RUNS)]
+        errors = run_errors(runs, expected_names)
+        if errors:
+            sys.exit(f"the probe runs are incomplete: {errors}")
         differing = differing_documents(runs)
         if differing:
             sys.exit(f"the probe runs painted {len(differing)} documents differently: {differing}")
+        sensitive = stamp_step_sensitive(classpath, documents, work, runs[0], expected_names)
+        for result in runs[0]:
+            result[STAMP_STEP_FIELD] = result[NAME_FIELD] in sensitive
         write_goldens(documents, runs[0])
+
+
+def play(classpath, documents, output, properties=()):
+    """Plays every document once, with Java system `properties`; returns the results."""
+    run(["java", "-Djava.awt.headless=true", *properties, "-cp", classpath,
+         "androidx.compose.remote.core.testing.CanvasGoldenProbe", str(documents), str(output)])
+    return [json.loads(line) for line in output.read_text().splitlines()]
+
+
+def stamp_step_sensitive(classpath, documents, work, goldens, expected_names):
+    """The documents whose output changes on a device clock at any swept uptime and offset."""
+    sensitive = set()
+    for uptime in STAMP_SWEEP_UPTIMES:
+        for offset in STAMP_SWEEP_OFFSETS:
+            properties = [f"-DstampUptimeNanos={uptime + offset}", f"-DloadGapNanos={LOAD_GAP_NANOS}",
+                          f"-DcallSpreadNanos={CALL_SPREAD_NANOS}"]
+            swept = play(classpath, documents, work / f"swept-{uptime + offset}.jsonl", properties)
+            errors = run_errors([swept], expected_names)
+            if errors:
+                sys.exit(f"the stamp sweep at {uptime + offset} ns is incomplete: {errors}")
+            sensitive.update(differing_documents([goldens, swept]))
+    print(f"{len(sensitive)} documents depend on the stamp step: {sorted(sensitive)}")
+    return sensitive
 
 
 if __name__ == "__main__":  # lint-ok: R13 the Python entry-point idiom
