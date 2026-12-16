@@ -129,6 +129,20 @@ import Testing
         == RemoteAction.set(Tapped.status, to: Tapped.writtenStatus))
   }
 
+  /// A binding reads its host variable, for each value type.
+  @Test func aBindingReadsItsVariable() throws {
+    let level = RemoteString(RemoteBinding(Tapped.level).wrappedValue, decimals: 1)
+    let shown: RemoteString =
+      "\(RemoteBinding(Tapped.count).wrappedValue) \(level) \(RemoteBinding(Tapped.status).wrappedValue) \(RemoteBinding(Tapped.selected).wrappedValue.int)"
+
+    let session = try open(Self.textSetterDocument(showing: shown, actions: []))
+
+    #expect(
+      try setterText(in: session)
+        == "\(Tapped.count.defaultValue) \(Tapped.level.defaultValue) \(Tapped.status.defaultValue) \(Tapped.falseText)"
+    )
+  }
+
   /// A child view given a host variable's binding writes it through `$isOn` and reads it back,
   /// as a SwiftUI view does with a `Binding`.
   @Test func bindingPropertyWritesAndReadsTheVariableItWasGiven() throws {
