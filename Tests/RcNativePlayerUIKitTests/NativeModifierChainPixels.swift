@@ -83,6 +83,8 @@ import Testing
     /// `check`'s cell painted at one pixel per point in a frame of its size; AppKit checks are
     /// left to right only.
     static func frame(_ check: ChainCheck) throws -> CGImage {
+      try #require(!check.rightToLeft, "the AppKit renderer takes no layout direction")
+
       let document = check.cell.document
       return try ChainGoldenManifest.decodePNG(
         NativeAppKitWindowController.renderPNG(
