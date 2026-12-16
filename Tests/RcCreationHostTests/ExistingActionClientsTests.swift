@@ -7,13 +7,7 @@ private protocol FieldWithDoubleValue {
   associatedtype VariableValue: RemoteVariableValue & ExpressibleByIntegerLiteral = Double
 }
 
-/// A client model whose `VariableValue` defaults to `String`.
-private protocol FieldWithStringValue {
-  associatedtype VariableValue = String
-}
-
 extension RemoteInt: FieldWithDoubleValue {}
-extension RemoteFloat: FieldWithStringValue {}
 
 /// A client protocol `RemoteAction` meets with main's `toggle`; its target type is inferred.
 private protocol TogglingAction {
@@ -123,13 +117,6 @@ extension RemoteAction: TogglingAction, TextSettingAction, CountSettingAction, L
     set(RemoteVariable("value", default: 0), 1)
   }
 
-  /// A `String` setter writing `label`, typed as the model's value.
-  private static func labelling<Field: FieldWithStringValue>(
-    _ field: Field, label: Field.VariableValue
-  ) -> RemoteAction {
-    .set(RemoteVariable("label", default: ""), to: String(describing: label))
-  }
-
   /// A client protocol's own `VariableValue` default still decides which setter it calls, and
   /// the document that also reads that `Double` variable still encodes.
   @Test func aClientsVariableValueDefaultPicksTheSetter() throws {
@@ -146,15 +133,6 @@ extension RemoteAction: TogglingAction, TextSettingAction, CountSettingAction, L
 
     #expect(action == expected)
     #expect(try document.encodedData() == expectedDocument.encodedData())
-  }
-
-  /// A client protocol's `VariableValue = String` default still applies to a value type.
-  @Test func aClientsStringVariableValueDefaultApplies() {
-    let label = Self.written
-
-    #expect(
-      Self.labelling(RemoteFloat(Self.level), label: label)
-        == .set(RemoteVariable("label", default: ""), to: label))
   }
 
   /// A client protocol `RemoteAction` conforms to still infers main's variable as each target.

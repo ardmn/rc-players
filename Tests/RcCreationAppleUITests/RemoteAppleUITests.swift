@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import RcCreationAppleUI
 import RcCreationFoundation
@@ -74,6 +75,22 @@ import Testing
     #expect(try shown(green, in: session) == [true])
     #expect(try row().accessibility?.stateDescription == "On")
     #expect(session.writtenNamedValues().contains { $0.name == wifi.name })
+  }
+
+  /// SHA-256 of the 1133-byte document main (65c8459cfd40) writes for `RemoteToggle("Wi-Fi",
+  /// isOn: flag)` on a 390 x 100 canvas.
+  private static let mainToggleDocumentSHA256 =
+    "f7059ad7472392a4788e4b9d1c1bfb6fa20242e3242e1151e185f02c46af1088"
+
+  @Test func toggleWritesMainsDocument() throws {
+    let flag = RemoteVariable("flag", default: false)
+
+    let document = try RemoteDocument(width: 390, height: 100) {
+      RemoteToggle("Wi-Fi", isOn: flag)
+    }.encodedData()
+    let digest = SHA256.hash(data: document).map { String(format: "%02x", $0) }.joined()
+
+    #expect(digest == Self.mainToggleDocumentSHA256)
   }
 
   /// A disabled section's controls take no taps and draw dimmed.

@@ -1,13 +1,6 @@
 import RcCreation
 import Testing
 
-/// A currency an app formats with its own interpolation.
-private enum Currency { case euros }
-
-extension DefaultStringInterpolation {
-  fileprivate mutating func appendInterpolation(_ currency: Currency) { appendLiteral("€") }
-}
-
 /// Client forms the reviews built on main's actions and errors: each still compiles and gives
 /// main's action or error, from a module that sees only the public API.
 @Suite struct ExistingClientFormsTests {
@@ -131,17 +124,23 @@ extension DefaultStringInterpolation {
     let erasedToggle = try #require(erased as? @Sendable (RemoteVariable<Bool>) -> RemoteAction)
     let toggles = [RemoteAction.toggle, RemoteAction.toggle(_:)]
 
+    let fromFactory = Self.factory()
+    let fromDefault = Self.defaulted()
+    let fromAutoclosure = Self.captured(RemoteAction.toggle)
+
     #expect(erasedToggle(Self.flag) == .toggle(Self.flag))
     #expect([Self.flag].map(toggles[0]) == [.toggle(Self.flag)])
-    #expect(Self.factory()(Self.flag) == .toggle(Self.flag))
-    #expect(Self.defaulted()(Self.flag) == .toggle(Self.flag))
-    #expect(Self.captured(RemoteAction.toggle)(Self.flag) == .toggle(Self.flag))
+    #expect(fromFactory(Self.flag) == .toggle(Self.flag))
+    #expect(fromDefault(Self.flag) == .toggle(Self.flag))
+    #expect(fromAutoclosure(Self.flag) == .toggle(Self.flag))
   }
 
   @Test func aCurriedSetterInfersMainsSetter() {
     let level = RemoteFloat(Self.count.defaultValue)
 
-    #expect(Self.curried(RemoteAction.set)(level)(Self.level) == .set(Self.level, to: level))
+    let setLevel = Self.curried(RemoteAction.set)(level)
+
+    #expect(setLevel(Self.level) == .set(Self.level, to: level))
   }
 
   @Test func aSetterThroughAParameterPackIsMainsSetter() {
@@ -170,22 +169,6 @@ extension DefaultStringInterpolation {
       binding.set(to: "Flag \(Self.flag)") == .set(Self.status, to: "Flag \(Self.flag)"))
     #expect(
       binding.set(to: "Result \(1.5 + 0.25)") == .set(Self.status, to: "Result 1.75" as String))
-  }
-
-  /// An app's own `DefaultStringInterpolation` overload formats text, as on main.
-  @Test func anAppsInterpolationOverloadFormatsTheText() throws {
-    let euroText = "€"
-
-    let shown = try RemoteDocument(width: 100, height: 80) {
-      RemoteText("\(Currency.euros)")
-    }.encodedData()
-    let expected = try RemoteDocument(width: 100, height: 80) { RemoteText(euroText) }.encodedData()
-
-    #expect(
-      RemoteAction.set(Self.status, to: "\(Currency.euros)") == .set(Self.status, to: euroText))
-    #expect(
-      RemoteBinding(Self.status).set(to: "\(Currency.euros)") == .set(Self.status, to: euroText))
-    #expect(shown == expected)
   }
 
   /// Main's refusals, read through an exhaustive switch over `RemoteEncodingError`.

@@ -47,6 +47,21 @@ private struct BoolToggleMiddle: RemoteView {
   var body: some RemoteView { BoolToggleChild(isOn: $isOn) }
 }
 
+/// A button, always shown, that toggles `isOn`.
+private struct BoolToggleButton: RemoteView {
+  @RemoteBinding var isOn: RemoteBool
+
+  var body: some RemoteView {
+    RemoteColor.green.frame(width: 10, height: 10).onTapGesture($isOn.toggle())
+  }
+}
+
+private struct BoolToggleButtonMiddle: RemoteView {
+  @RemoteBinding var isOn: RemoteBool
+
+  var body: some RemoteView { BoolToggleButton(isOn: $isOn) }
+}
+
 private struct BoolDirectChild: RemoteView {
   let variable: RemoteVariable<Bool>
   let tap: RemoteAction
@@ -328,7 +343,7 @@ private struct StringDirectChild: RemoteView {
     let document = RemoteDocument(width: Self.documentSide, height: Self.documentSide) {
       RemoteVStack {
         RemoteColor.red.frame(width: 10, height: 10).visible(if: RemoteBool(flag))
-        BoolToggleMiddle(isOn: RemoteBinding(flag))
+        BoolToggleButtonMiddle(isOn: RemoteBinding(flag))
       }
     }
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
@@ -338,12 +353,21 @@ private struct StringDirectChild: RemoteView {
     func stackChildren() throws -> [NativeSwiftNodeSnapshot] {
       components(try #require(components(try session.snapshot().root).first))
     }
-    let indicatorBefore = try #require(try stackChildren().first).visibility
-    let tile = try #require(try stackChildren().last)
+    func indicatorVisibility() throws -> Int {
+      try #require(try stackChildren().first).visibility
+    }
+    let button = try #require(try stackChildren().last)
+    let before = try indicatorVisibility()
 
-    _ = try session.click(componentID: tile.componentID, timeSeconds: 0)
+    _ = try session.click(componentID: button.componentID, timeSeconds: 0)
+    let afterFirstTap = try indicatorVisibility()
+    _ = try session.click(componentID: button.componentID, timeSeconds: 0)
+    let afterSecondTap = try indicatorVisibility()
 
-    #expect(indicatorBefore == NativeSwiftVisibility.gone)
-    #expect(try #require(try stackChildren().first).visibility == NativeSwiftVisibility.visible)
+    #expect(button.visibility == NativeSwiftVisibility.visible)
+    #expect(before == NativeSwiftVisibility.gone)
+    #expect(afterFirstTap == NativeSwiftVisibility.visible)
+    #expect(afterSecondTap == NativeSwiftVisibility.gone)
   }
+
 }
