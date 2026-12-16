@@ -114,24 +114,23 @@ public struct RemoteAction: Hashable, Sendable {
     .set(RemoteBinding(variable), to: RemoteInt(value))
   }
 
-  /// Writes `value`, evaluated when the action runs, to `variable`: `"Count \(count)"`.
-  public static func set(_ variable: RemoteVariable<String>, to value: RemoteSetterText)
+  /// Writes `value`, evaluated when the action runs, to `variable`:
+  /// `.set(status, toText: "Count \(count)")`.
+  public static func set(_ variable: RemoteVariable<String>, toText value: RemoteSetterText)
     -> RemoteAction
   {
     .set(variable, to: value.text)
   }
 
   /// Writes `value`, evaluated when the action runs, to `variable`. Disfavoured so that a literal
-  /// builds a ``RemoteSetterText``.
+  /// stays a Swift `String`.
   @_disfavoredOverload
   public static func set(_ variable: RemoteVariable<String>, to value: RemoteString) -> RemoteAction
   {
     .set(RemoteBinding(variable), to: value)
   }
 
-  /// Writes the Swift string `value` to `variable`. Disfavoured so that a literal of remote values
-  /// builds a ``RemoteSetterText``.
-  @_disfavoredOverload
+  /// Writes the Swift string `value` to `variable`.
   public static func set(_ variable: RemoteVariable<String>, to value: String) -> RemoteAction {
     .set(variable, to: RemoteString(value))
   }

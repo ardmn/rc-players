@@ -92,7 +92,7 @@ import Testing
     let count = RemoteVariable("count", default: 3)
     let session = try open(
       Self.textSetterDocument(
-        showing: RemoteString(status), actions: [.set(status, to: "Count \(count)")]))
+        showing: RemoteString(status), actions: [.set(status, toText: "Count \(count)")]))
 
     try tapSetter(in: session)
 
@@ -108,7 +108,7 @@ import Testing
     let session = try open(
       Self.textSetterDocument(
         showing: RemoteString(status),
-        actions: [.set(status, to: "\(count), \(isOn) \(!RemoteBool(isOn))")]))
+        actions: [.set(status, toText: "\(count), \(isOn) \(!RemoteBool(isOn))")]))
     #expect(session.setInteger(1, for: isOn.name))
 
     try tapSetter(in: session)
@@ -175,7 +175,7 @@ import Testing
     let session = try open(
       Self.textSetterDocument(
         showing: RemoteString(Tapped.status),
-        actions: [.set(Tapped.status, to: "Outer \("Inner \(Tapped.count)")")]))
+        actions: [.set(Tapped.status, toText: "Outer \("Inner \(Tapped.count)")")]))
     #expect(session.setInteger(Tapped.writtenCount, for: Tapped.count.name))
 
     try tapSetter(in: session)
@@ -204,7 +204,7 @@ import Testing
   /// the tap runs.
   @Test func aBindingValueThroughItsPublicProtocolIsReadWhenTheTapRuns() throws {
     func write<Value: RemoteBindingValue>(_ value: Value) -> RemoteAction {
-      .set(Tapped.status, to: "\(value)")
+      .set(Tapped.status, toText: "\(value)")
     }
     let writes = [
       write(RemoteInt(Tapped.count)), write(RemoteFloat(Tapped.level) * 2),
@@ -230,7 +230,7 @@ import Testing
     let shown = try open(
       Self.textSetterDocument(showingText: RemoteText("\(Tapped.level)"), actions: []))
     let written = try open(
-      Self.textSetterDocument(actions: [.set(Tapped.status, to: "\(Tapped.level)")]))
+      Self.textSetterDocument(actions: [.set(Tapped.status, toText: "\(Tapped.level)")]))
 
     try tapSetter(in: written)
 
@@ -241,34 +241,44 @@ import Testing
   @Test(arguments: [
     TapCase(
       "an Int variable and expression",
-      actions: [.set(Tapped.status, to: "\(Tapped.count) \(RemoteInt(Tapped.count) + 1)")],
+      actions: [.set(Tapped.status, toText: "\(Tapped.count) \(RemoteInt(Tapped.count) + 1)")],
       expectedText: "\(Tapped.count.defaultValue) \(Tapped.count.defaultValue + 1)"),
     TapCase(
       "a Double variable and expression",
       actions: [
-        .set(Tapped.status, to: "\(Tapped.level, decimals: 1) \(RemoteFloat(Tapped.level) * 2)")
+        .set(
+          Tapped.status,
+          toText:
+            "\(RemoteString(RemoteFloat(Tapped.level), decimals: 1)) \(RemoteFloat(Tapped.level) * 2)"
+        )
       ],
       expectedText: "\(Tapped.level.defaultValue) \(Int(Tapped.level.defaultValue * 2))"),
     TapCase(
       "a String variable and a nested text",
-      actions: [.set(Tapped.status, to: "\(Tapped.source) \(RemoteString("of \(Tapped.count)"))")],
+      actions: [
+        .set(Tapped.status, toText: "\(Tapped.source) \(RemoteString("of \(Tapped.count)"))")
+      ],
       expectedText: "\(Tapped.source.defaultValue) of \(Tapped.count.defaultValue)"),
     TapCase(
       "a Bool variable and condition",
-      actions: [.set(Tapped.status, to: "\(Tapped.selected) \(!RemoteBool(Tapped.selected))")],
+      actions: [.set(Tapped.status, toText: "\(Tapped.selected) \(!RemoteBool(Tapped.selected))")],
       expectedText: "\(Tapped.selected.defaultValue) \(!Tapped.selected.defaultValue)"),
+    TapCase(
+      "a Bool in a nested text",
+      actions: [.set(Tapped.status, toText: "Outer \("Inner \(Tapped.selected)")")],
+      expectedText: "Outer Inner \(Tapped.selected.defaultValue)"),
     TapCase(
       "a select on a play-time and a constant condition",
       actions: [
         .set(
           Tapped.status,
-          to:
+          toText:
             "\(RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: "Off")) \(RemoteBool(true).select(ifTrue: "Yes", ifFalse: "No"))"
         )
       ],
       expectedText: "Off Yes"),
     TapCase(
-      "an empty text", actions: [.set(Tapped.status, to: "[\(RemoteString(""))]")],
+      "an empty text", actions: [.set(Tapped.status, toText: "[\(RemoteString(""))]")],
       expectedText: "[]"),
   ])
   func setWritesRemoteValuesInAnInterpolationAtPlayTime(_ tap: TapCase) throws {
@@ -306,6 +316,13 @@ import Testing
         Tapped.status,
         to: "\(SwiftValues.substring)\(SwiftValues.character)\(SwiftValues.scalar)"),
       swiftText: "\(SwiftValues.substring)\(SwiftValues.character)\(SwiftValues.scalar)"),
+    SwiftValueCase(
+      "Swift arithmetic", write: .set(Tapped.status, to: "\(1.5 + 0.25)"),
+      swiftText: "\(1.5 + 0.25)"),
+    SwiftValueCase(
+      "a nested literal of Swift values",
+      write: .set(Tapped.status, to: "Value \("\(1.5) \(16_777_217)")"),
+      swiftText: "Value \("\(1.5) \(16_777_217)")"),
     SwiftValueCase("a plain literal", write: .set(Tapped.status, to: "OK"), swiftText: "OK"),
     SwiftValueCase(
       "an empty Swift string", write: .set(Tapped.status, to: "[\(SwiftValues.empty)]"),
@@ -335,13 +352,13 @@ import Testing
       "a text that reads an unchanged variable",
       actions: [
         .set(Tapped.count, to: Tapped.writtenCount),
-        .set(Tapped.status, to: "Value \(Tapped.source)"),
+        .set(Tapped.status, toText: "Value \(Tapped.source)"),
       ],
       expectedText: "Value \(Tapped.source.defaultValue)"),
     TapCase(
       "a text that reads a variable before it is written",
       actions: [
-        .set(Tapped.status, to: "Count \(Tapped.count)"),
+        .set(Tapped.status, toText: "Count \(Tapped.count)"),
         .set(Tapped.count, to: Tapped.writtenCount),
       ],
       expectedText: "Count \(Tapped.count.defaultValue)"),
@@ -380,7 +397,7 @@ import Testing
       shown: "\(Tapped.level, decimals: 1)", expectedText: "\(Tapped.level.defaultValue * 2)"),
     TapCase(
       "a String binding",
-      actions: [.set(RemoteBinding(Tapped.status), to: "Count \(Tapped.count)")],
+      actions: [.set(RemoteBinding(Tapped.status), toText: "Count \(Tapped.count)")],
       expectedText: "Count \(Tapped.count.defaultValue)"),
   ])
   func setWritesEachValueType(_ tap: TapCase) throws {

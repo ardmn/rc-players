@@ -1,5 +1,5 @@
-/// The text a tap writes to a `String` variable: `.set(status, to: "Count \(count)")` writes the
-/// count when the tap runs. It takes no Swift value, so a literal with one stays a Swift `String`.
+/// The text a tap computes for a `String` variable: `.set(status, toText: "Count \(count)")`
+/// writes the count when the tap runs. It interpolates remote values and nested texts only.
 public struct RemoteSetterText: ExpressibleByStringInterpolation, Sendable {
   let text: RemoteString
 
@@ -19,8 +19,9 @@ public struct RemoteSetterText: ExpressibleByStringInterpolation, Sendable {
 
     public mutating func appendLiteral(_ literal: String) { remoteText.appendLiteral(literal) }
 
-    public mutating func appendInterpolation(_ text: RemoteString) {
-      remoteText.appendInterpolation(text)
+    /// A nested literal, itself a play-time text.
+    public mutating func appendInterpolation(_ text: RemoteSetterText) {
+      remoteText.appendInterpolation(text.text)
     }
 
     public mutating func appendInterpolation(_ variable: RemoteVariable<String>) {

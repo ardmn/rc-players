@@ -63,6 +63,22 @@ extension RemoteAction {
   }
 
   /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
+  public static func set(_ binding: RemoteBinding<RemoteString>, toText value: RemoteSetterText)
+    -> RemoteAction
+  {
+    .set(binding, to: value.text)
+  }
+
+  /// Writes the Swift string `value` to `binding`'s owner.
+  public static func set(_ binding: RemoteBinding<RemoteString>, to value: String)
+    -> RemoteAction
+  {
+    .set(binding, to: RemoteString(value))
+  }
+
+  /// Writes `value`, evaluated when the action runs, to `binding`'s owner. Disfavoured so that a
+  /// literal stays a Swift `String`.
+  @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteString>, to value: RemoteString)
     -> RemoteAction
   {
