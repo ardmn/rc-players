@@ -400,12 +400,16 @@ import Testing
     let afterVariable = Self.textSetterDocument(
       showing: RemoteString(firstDefault),
       actions: [.set(Tapped.status, toText: "\(variableCopies)")])
-    let alone = Self.textSetterDocument(actions: [.set(Tapped.status, toText: "\(constantCopies)")])
+    let constantAlone = Self.textSetterDocument(
+      actions: [.set(Tapped.status, toText: "\(constantCopies)")])
+    let variableAlone = Self.textSetterDocument(
+      actions: [.set(Tapped.status, toText: "\(variableCopies)")])
 
     #expect(composed == decomposed)
     #expect(throws: overLimit) { _ = try afterConstant.encode() }
     #expect(throws: overLimit) { _ = try afterVariable.encode() }
-    #expect(throws: Never.self) { _ = try alone.encode() }
+    #expect(throws: Never.self) { _ = try constantAlone.encode() }
+    #expect(throws: Never.self) { _ = try variableAlone.encode() }
   }
 
   /// A number format out of range fails as it does in a `RemoteText`, before the text is measured.
