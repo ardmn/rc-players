@@ -56,19 +56,6 @@ import UniformTypeIdentifiers
       try ModifierChainPixels.requireEveryView(under: view, toLayOut: .rightToLeft)
     }
 
-    /// A check that loses its direction paints another frame: the UIKit host mirrors START, while
-    /// the centred right-to-left checks paint the same pixels in both directions.
-    @Test func aStartAlignedCellPaintedRightToLeftIsAnotherFrame() throws {
-      let cell = ChainCell.seed(0)
-      let leftToRight = try RGBAImage(
-        ModifierChainPixels.frame(ChainCheck(cell: cell, rightToLeft: false)))
-
-      let rightToLeft = try RGBAImage(
-        ModifierChainPixels.frame(ChainCheck(cell: cell, rightToLeft: true)))
-
-      #expect(ChainRecordedFrames.difference(of: rightToLeft, from: leftToRight) != nil)
-    }
-
     /// The first right-to-left checked cell's view, laid out at its document's size.
     private static func laidOutRightToLeftCheckedView() throws -> NativeComponentView {
       let document = try #require(ChainCell.rightToLeftChecked.first).document

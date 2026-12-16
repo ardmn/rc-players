@@ -12,15 +12,16 @@ import Testing
 /// A chain document painted at one pixel per point by the platform's own player.
 @MainActor enum ModifierChainPixels {
   #if canImport(UIKit)
-    /// `document` laid out in a frame of its size, right to left when `rightToLeft`, painted at
-    /// one pixel per point.
-    static func frame(_ document: ChainDocument, rightToLeft: Bool) throws -> CGImage {
+    /// `check`'s cell laid out in a frame of its size in the check's direction, painted at one
+    /// pixel per point.
+    static func frame(_ check: ChainCheck) throws -> CGImage {
+      let document = check.cell.document
       let view = try componentView(document)
-      if rightToLeft { view.layoutDirection = .rightToLeft }
+      if check.rightToLeft { view.layoutDirection = .rightToLeft }
       view.frame = CGRect(x: 0, y: 0, width: document.width, height: document.height)
       view.layoutIfNeeded()
       // A centred cell paints the same in both directions, so only the views show a lost one.
-      try requireEveryView(under: view, toLayOut: rightToLeft ? .rightToLeft : .leftToRight)
+      try requireEveryView(under: view, toLayOut: check.rightToLeft ? .rightToLeft : .leftToRight)
       // A view outside a window draws at the screen's scale; shrinking that drawing to one pixel
       // per point smears every edge by a fraction of a pixel, which the screen never does.
       drawAtOnePixelPerPoint(view)
@@ -79,23 +80,16 @@ import Testing
       view.subviews.forEach(drawAtOnePixelPerPoint)
     }
   #elseif canImport(AppKit)
-    /// `document` painted at one pixel per point in a frame of its size.
-    static func frame(_ document: ChainDocument) throws -> CGImage {
-      try ChainGoldenManifest.decodePNG(
+    /// `check`'s cell painted at one pixel per point in a frame of its size; AppKit checks are
+    /// left to right only.
+    static func frame(_ check: ChainCheck) throws -> CGImage {
+      let document = check.cell.document
+      return try ChainGoldenManifest.decodePNG(
         NativeAppKitWindowController.renderPNG(
           data: document.wireBytes, pixelWidth: document.width, pixelHeight: document.height,
           density: 1))
     }
   #endif
-
-  /// `check`'s cell painted in its direction; AppKit checks are left to right only.
-  static func frame(_ check: ChainCheck) throws -> CGImage {
-    #if canImport(UIKit)
-      try frame(check.cell.document, rightToLeft: check.rightToLeft)
-    #else
-      try frame(check.cell.document)
-    #endif
-  }
 }
 
 extension RGBAImage {
