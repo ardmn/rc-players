@@ -725,10 +725,8 @@ import Testing
     #expect(try setterText(in: session) == expected)
   }
 
-  /// A tap before a session's first snapshot copies the texts the document opens with, as AndroidX
-  /// computes every value at load (`CoreDocument.java:1631-1666`; probes no-frame.rc,
-  /// arithmetic-false.rc, select-no-frame.rc): a second session over the same document does not
-  /// see the first's writes and frame.
+  /// A reopened session's first tap copies the texts the document opens with, as AndroidX computes
+  /// every value at load (`CoreDocument.java:1631-1666`; probes no-frame.rc, arithmetic-false.rc).
   @Test(arguments: InitialTextSetter.allCases)
   func aTapBeforeTheFirstSnapshotCopiesTheTextsTheDocumentOpensWith(
     _ initial: InitialTextSetter
