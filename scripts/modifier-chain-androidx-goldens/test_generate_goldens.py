@@ -81,7 +81,8 @@ HEADER_DATA = PLAYED_PNG[len(PNG_SIGNATURE) + generator.PNG_CHUNK_HEAD.size:
                          HEADER_END - generator.PNG_CRC.size]
 # A critical chunk type no decoder knows: an uppercase first letter (PNG spec 5.4).
 UNKNOWN_CRITICAL_CHUNK = png_chunk(b"ABCD", b"x")
-ANCILLARY_CHUNK = png_chunk(b"tEXt", b"Comment\0x")
+ANCILLARY_TYPE = b"tEXt"
+ANCILLARY_CHUNK = png_chunk(ANCILLARY_TYPE, b"Comment\0x")
 
 
 def played_pixel_data():
@@ -113,7 +114,7 @@ UNDECODABLE_LAYOUTS = {
     "bytes after IEND": PLAYED_PNG + b"x",
     # An ancillary chunk holding IHDR's 13 bytes, so only the order tells them apart.
     "ancillary chunk before IHDR": PNG_SIGNATURE
-    + png_chunk(b"tEXt", HEADER_DATA) + PLAYED_PNG[len(PNG_SIGNATURE):],
+    + png_chunk(ANCILLARY_TYPE, HEADER_DATA) + PLAYED_PNG[len(PNG_SIGNATURE):],
     "chunk type with a digit": PLAYED_PNG[:HEADER_END] + png_chunk(b"t3XT", b"x")
     + PLAYED_PNG[HEADER_END:],
     "IDATs split by another chunk": split_data_chunks(PLAYED_PNG, ANCILLARY_CHUNK),
