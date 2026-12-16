@@ -2625,7 +2625,10 @@ fn remap_paint_bundle_words(words: &mut [i32], r: &mut WireReader<'_>) {
             break;
         }
         match ty {
-            paint_cmd::TEXT_SIZE | paint_cmd::STROKE_WIDTH | paint_cmd::ALPHA => {
+            paint_cmd::TEXT_SIZE
+            | paint_cmd::STROKE_WIDTH
+            | paint_cmd::STROKE_MITER
+            | paint_cmd::ALPHA => {
                 words[i] = remap_float_bits(words[i] as u32, r) as i32;
             }
             paint_cmd::COLOR_ID | paint_cmd::SHADER | paint_cmd::COLOR_FILTER_ID => {
@@ -5632,6 +5635,7 @@ fn apply_paint_bundle(words: &[i32], paint: &mut RcPaint) -> Result<(), WireErro
             paint_cmd::STROKE_WIDTH => paint.stroke_width = FloatWord(words[i] as u32),
             paint_cmd::STROKE_CAP => paint.stroke_cap = hi,
             paint_cmd::STROKE_JOIN => paint.stroke_join = hi,
+            paint_cmd::STROKE_MITER => paint.stroke_miter = FloatWord(words[i] as u32),
             paint_cmd::STYLE => paint.style = hi,
             paint_cmd::ALPHA => paint.alpha = FloatWord(words[i] as u32),
             paint_cmd::TEXTURE => {
@@ -5650,5 +5654,26 @@ fn unpack_long_id(v: i64) -> i32 {
         (u - 0x1_0000_0000) as i32
     } else {
         v as i32
+    }
+}
+
+#[cfg(test)]
+mod paint_bundle_tests {
+    use super::*;
+    use crate::wire::{stroke_cap, stroke_join};
+
+    #[test]
+    fn a_paint_bundle_carries_its_stroke_cap_join_and_miter() {
+        let words = [
+            (paint_cmd::STROKE_CAP | (stroke_cap::ROUND << 16)) as i32,
+            (paint_cmd::STROKE_JOIN | (stroke_join::BEVEL << 16)) as i32,
+            paint_cmd::STROKE_MITER as i32,
+            7.5f32.to_bits() as i32,
+        ];
+        let mut paint = RcPaint::default();
+        apply_paint_bundle(&words, &mut paint).unwrap();
+        assert_eq!(paint.stroke_cap, stroke_cap::ROUND);
+        assert_eq!(paint.stroke_join, stroke_join::BEVEL);
+        assert_eq!(paint.stroke_miter.as_literal_f32(), Some(7.5));
     }
 }

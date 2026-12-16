@@ -1161,6 +1161,20 @@ pub mod text_prop {
     pub const MAX_FONT_SIZE: u8 = 26;
 }
 
+/// `PaintBundle.setStrokeCap` values: Android's `Paint.Cap` ordinals.
+pub mod stroke_cap {
+    pub const BUTT: u32 = 0;
+    pub const ROUND: u32 = 1;
+    pub const SQUARE: u32 = 2;
+}
+
+/// `PaintBundle.setStrokeJoin` values: Android's `Paint.Join` ordinals.
+pub mod stroke_join {
+    pub const MITER: u32 = 0;
+    pub const ROUND: u32 = 1;
+    pub const BEVEL: u32 = 2;
+}
+
 pub mod paint_cmd {
     pub const TEXT_SIZE: u32 = 1;
     pub const COLOR: u32 = 4;

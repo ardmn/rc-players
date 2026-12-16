@@ -505,3 +505,54 @@ fn a_shared_element_in_an_untouched_pane_takes_the_active_box_during_a_transitio
         "-9 must start its transition from its own box, got {start:?}"
     );
 }
+
+/// `Paint.setStrokeCap(ROUND)`: a line's ends are rounded past its endpoints, as Android strokes
+/// them. The document is the corpus's `canvas_draw_primitives` (AndroidX, Apache 2.0); its pink
+/// line runs from (160, 140) to (260, 240), 6 px wide, with a round cap.
+#[test]
+fn a_round_capped_line_paints_past_its_endpoints() {
+    const DOCUMENT: &[&str] = &[
+        "AASMAAEAAAABAAAAAAAAAAIABQAEAAABLAAGAAQAAAEsyP////7N/////f////8QAAAAAX/AAABDAAAAAX/AAADJ",
+        "/////M/////7KAAAAAMAAAAE/zuC9gAAAAgqQaAAAEGgAABCyAAAQsgAACgAAAADAAAABP8QuYEAAAAILkNIAABC",
+        "cAAAQiAAACgAAAADAAAABP/1ngsAAAAIM0GgAABDDAAAQvAAAENwAABBgAAAQYAAACgAAAAGAAAABP/sSJkAAQAI",
+        "AAAABUDAAAAAAQAHL0MgAABDDAAAQ4IAAENwAAAoAAAAAwAAAAT/i1z2AAAACDhCoAAAQ1wAAENcAABDjAAA1tbW",
+        "1g==",
+    ];
+    let tmp = std::env::temp_dir().join("rc_gpui_round_cap");
+    let _ = std::fs::create_dir_all(&tmp);
+    let mut runner = HeadlessConformanceRunner::new().expect("headless GPUI runner");
+    let job = ConformanceJob {
+        document: DOCUMENT.concat(),
+        output: tmp.to_string_lossy().into_owned(),
+        font_path: None,
+        text_metrics: Some("ahem".to_string()),
+        density: 1.0,
+        animations_enabled: false,
+        values: ValueRequests::default(),
+        frames: vec![FrameRequest {
+            id: "cap".to_string(),
+            width: 300,
+            height: 300,
+            time: 0.0,
+            wall_clock: None,
+            theme: None,
+            reset_doc: false,
+            capture_raster: true,
+            repaint: true,
+            paint_frames: Some(2),
+            animations_enabled: Some(false),
+            new_steps: Vec::new(),
+        }],
+    };
+    runner.execute_job(&job);
+    let png = image::open(tmp.join("cap.png")).expect("raster").to_rgba8();
+    let pink = image::Rgba([236, 72, 153, 255]);
+    // Behind each endpoint, on the line's axis: inside the round cap, outside a butt cap.
+    for (x, y) in [(158, 139), (261, 240)] {
+        assert_eq!(
+            *png.get_pixel(x, y),
+            pink,
+            "({x}, {y}) lies in the line's round cap"
+        );
+    }
+}

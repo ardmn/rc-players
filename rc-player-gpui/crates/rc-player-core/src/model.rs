@@ -1068,6 +1068,8 @@ pub struct RcPaint {
     pub style: u32, // 0 fill, 1 stroke, 2 fill+stroke
     pub stroke_cap: u32,
     pub stroke_join: u32,
+    /// `Paint.setStrokeMiter`: the longest miter join, as a multiple of the stroke width.
+    pub stroke_miter: FloatWord,
     pub text_size: FloatWord,
     pub gradient: Option<RcGradient>,
     pub shader_id: Option<i32>,
@@ -1083,6 +1085,7 @@ impl Default for RcPaint {
             style: 0,
             stroke_cap: 0,
             stroke_join: 0,
+            stroke_miter: FloatWord::literal(4.0),
             text_size: FloatWord::literal(16.0),
             gradient: None,
             shader_id: None,
