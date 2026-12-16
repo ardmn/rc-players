@@ -135,7 +135,7 @@ def patch_rename(replacement):
 
 
 class WriteGoldensTest(unittest.TestCase):
-    """The swap cases are ported from #102's modifier-chain generator tests (head 94619bbc0,
+    """The swap cases are ported from the modifier-chain generator's tests (commit 94619bbc0,
     scripts/modifier-chain-androidx-goldens/test_generate_goldens.py:245-330)."""
 
     def setUp(self):
