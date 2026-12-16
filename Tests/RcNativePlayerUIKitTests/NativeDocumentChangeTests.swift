@@ -119,8 +119,18 @@
     // MARK: - Helpers
 
     /// Records which host views a registry made and dismantled for ``Identity/firstConfig``.
+    /// A host text field that runs ``onLeavingWindow`` when it leaves its window.
+    final class LeavingWindowField: UITextField {
+      var onLeavingWindow: (() -> Void)?
+
+      override func willMove(toWindow newWindow: UIWindow?) {
+        if newWindow == nil { onLeavingWindow?() }
+        super.willMove(toWindow: newWindow)
+      }
+    }
+
     @MainActor final class HostViewLog {
-      var made: [UITextField] = []
+      var made: [LeavingWindowField] = []
       /// The component each made view was made for, in the same order.
       var components: [RemoteComposeNativeCustomComponent] = []
       var dismantled: [UIView] = []
@@ -133,7 +143,7 @@
         registry.register(
           Identity.firstConfig,
           makeUIView: { [self] component in
-            let field = UITextField()
+            let field = LeavingWindowField()
             made.append(field)
             components.append(component)
             return field
@@ -164,6 +174,11 @@
       window.makeKeyAndVisible()
       try await settle(player)
       return (player, window)
+    }
+
+    /// Whether `player` shows an error message.
+    static func showsAnError(_ player: RemoteComposeNativePlayerView) -> Bool {
+      player.subviews.contains { ($0 as? UILabel)?.isHidden == false }
     }
 
     /// Lays `player` out until it has opened its document and has no work left.
@@ -359,6 +374,98 @@
       try await Self.settle(shown.player)
 
       #expect(queuedByTheReply == [false])
+    }
+
+    @Test func aReplyThatMovesThePlayerToTheBackgroundKeepsTheLoadForActivation() async throws {
+      let log = HostViewLog()
+      let shown = try await Self.player(
+        showing: Self.customComponent(declaresAFloat: false), customComponents: log.registry())
+      let component = try #require(log.components.first)
+      var replied = false
+      component.send(Self.draft, to: Self.draftReturn) { [weak player = shown.player] _ in
+        replied = true
+        // SwiftPM runs without a window scene, so the scene notification is delivered directly.
+        player?.perform(NSSelectorFromString("sceneDidEnterBackground"))
+      }
+
+      shown.player.load(Self.customComponent(declaresAFloat: true))
+      try await waitUntil("the dropped send is answered") { replied }
+      shown.player.perform(NSSelectorFromString("sceneDidActivate"))
+      try await Self.settle(shown.player)
+
+      #expect(log.made.count == 2, "the second document did not open on activation")
+    }
+
+    @Test func aRefusedSendOfTheReplacedTreeThatLoadsAnOversizedDocumentShowsItsError()
+      async throws
+    {
+      let log = HostViewLog()
+      let secondDocument = Self.customComponent(declaresAFloat: true)
+      let shown = try await Self.player(
+        showing: Self.customComponent(declaresAFloat: false), customComponents: log.registry(),
+        executionLimits: try RemoteComposeNativeExecutionLimits(
+          maximumDocumentBytes: secondDocument.count))
+      let field = try #require(log.made.first)
+      let component = try #require(log.components.first)
+      let oversized = NativeTestDocuments.manyIntegers(count: Self.boxesOpeningSlowly)
+      var replied = false
+      // The first document's tree leaves the window while the second one installs.
+      field.onLeavingWindow = { [weak player = shown.player] in
+        component.send(Self.draft, to: Self.draftReturn) { _ in
+          replied = true
+          player?.load(oversized)
+        }
+      }
+
+      shown.player.load(secondDocument)
+      try await waitUntil("the refused send is answered") { replied }
+      try await Self.settle(shown.player)
+
+      #expect(Self.showsAnError(shown.player))
+    }
+
+    @Test func aHostViewUpdateThatLoadsAnOversizedDocumentWhileInstallingShowsItsError()
+      async throws
+    {
+      let log = HostViewLog()
+      let secondDocument = Self.customComponent(declaresAFloat: true)
+      let shown = try await Self.player(
+        showing: Self.customComponent(declaresAFloat: false), customComponents: log.registry(),
+        executionLimits: try RemoteComposeNativeExecutionLimits(
+          maximumDocumentBytes: secondDocument.count))
+      let oversized = NativeTestDocuments.manyIntegers(count: Self.boxesOpeningSlowly)
+      // Runs while the second document's tree is made.
+      log.onNextUpdate = { [weak player = shown.player] in player?.load(oversized) }
+
+      shown.player.load(secondDocument)
+      try await Self.settle(shown.player)
+
+      #expect(Self.showsAnError(shown.player))
+    }
+
+    @Test func aFirstFrameSupersededByAHostViewLoadSendsNoEffects() async throws {
+      let log = HostViewLog()
+      var events: [RemoteComposeNativePlayerEvent] = []
+      let shown = try await Self.player(
+        showing: Self.customComponent(declaresAFloat: false), customComponents: log.registry(),
+        onEvent: { events.append($0) })
+      // Runs while the second document's tree is made.
+      log.onNextUpdate = { [weak player = shown.player] in player?.load(Self.box(rotation: nil)) }
+
+      shown.player.load(Self.withAFrameHaptic(Self.customComponent(declaresAFloat: true)))
+      try await Self.settle(shown.player)
+
+      #expect(events.isEmpty)
+    }
+
+    /// `document` with a haptic in its first frame, outside any action container.
+    static func withAFrameHaptic(_ document: Data) -> Data {
+      var withHaptic = document
+      // The root's closing CONTAINER_END goes back after it.
+      let rootEnd = withHaptic.removeLast()
+      withHaptic.append(NativeTestWire().u8(Op.hapticFeedback).int(1).data)
+      withHaptic.append(rootEnd)
+      return withHaptic
     }
 
     @Test func aCustomComponentOfTheReplacedTreeCannotWriteIntoTheNextDocument() async throws {
