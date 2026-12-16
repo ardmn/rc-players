@@ -82,7 +82,7 @@ HEADER_DATA = PLAYED_PNG[len(PNG_SIGNATURE) + generator.PNG_CHUNK_HEAD.size:
 # A critical chunk type no decoder knows: an uppercase first letter (PNG spec 5.4).
 UNKNOWN_CRITICAL_CHUNK = png_chunk(b"ABCD", b"x")
 # sRGB with rendering intent 0, an ancillary chunk every captured PNG carries.
-ANCILLARY_TYPE = b"sRGB"
+ANCILLARY_TYPE = generator.PNG_COLOUR_SPACE_CHUNK
 ANCILLARY_CHUNK = png_chunk(ANCILLARY_TYPE, bytes([0]))
 
 
@@ -122,7 +122,7 @@ def with_chunk_before_end(chunk):
 
 
 # APNG's animation chunks (PNG 3, the APNG chunks), which the decoder here does not read, at
-# their sizes: acTL 8 bytes, fcTL 26, fdAT a sequence number and data.
+# their sizes: animation control 8 bytes, frame control 26, frame data a sequence number and data.
 ANIMATION_CONTROL = png_chunk(b"acTL", bytes(8))
 FRAME_CONTROL = png_chunk(b"fcTL", bytes(26))
 FRAME_DATA = png_chunk(b"fdAT", bytes(4) + zlib.compress(b""))
@@ -131,9 +131,9 @@ REFUSED_LAYOUTS = {
     "IHDR twice": PLAYED_PNG[:HEADER_END] + PLAYED_PNG[len(PNG_SIGNATURE):],
     "unknown critical chunk": with_chunk_after_header(UNKNOWN_CRITICAL_CHUNK),
     "unknown ancillary chunk": with_chunk_after_header(png_chunk(b"quUx", b"x")),
-    "acTL": with_chunk_after_header(ANIMATION_CONTROL),
-    "fcTL": with_chunk_after_header(FRAME_CONTROL),
-    "fdAT": with_chunk_before_end(FRAME_DATA),
+    "APNG animation control": with_chunk_after_header(ANIMATION_CONTROL),
+    "APNG frame control": with_chunk_after_header(FRAME_CONTROL),
+    "APNG frame data": with_chunk_before_end(FRAME_DATA),
     # sRGB with its third letter lowercase: the reserved bit set (5.4).
     "reserved bit set": with_chunk_after_header(png_chunk(b"sRgB", bytes([0]))),
     "sRGB twice": with_chunk_after_header(ANCILLARY_CHUNK + ANCILLARY_CHUNK),
@@ -143,7 +143,7 @@ REFUSED_LAYOUTS = {
     # An allowed ancillary chunk holding IHDR's 13 bytes, so only the order tells them apart.
     "ancillary chunk before IHDR": PNG_SIGNATURE
     + png_chunk(ANCILLARY_TYPE, HEADER_DATA) + PLAYED_PNG[len(PNG_SIGNATURE):],
-    "eXIf in IHDR's place": PNG_SIGNATURE + png_chunk(b"eXIf", HEADER_DATA)
+    "eXIf in IHDR's place": PNG_SIGNATURE + png_chunk(generator.PNG_EXIF_CHUNK, HEADER_DATA)
     + PLAYED_PNG[HEADER_END:],
     "chunk type with a digit": with_chunk_after_header(png_chunk(b"t3XT", b"x")),
     "IDATs split by another chunk": split_data_chunks(ANCILLARY_CHUNK),

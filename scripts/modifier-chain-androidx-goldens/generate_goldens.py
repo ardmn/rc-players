@@ -71,7 +71,8 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PNG_HEADER_CHUNK, PNG_DATA_CHUNK, PNG_END_CHUNK = b"IHDR", b"IDAT", b"IEND"
 # The ancillary chunks the captures and recorded frames carry (all 1,167 PNGs on 2026-12-16):
 # colour space, significant bits and EXIF. Any other is refused, since a decoder may reject it.
-PNG_ANCILLARY_CHUNKS = (b"sRGB", b"sBIT", b"eXIf")
+PNG_COLOUR_SPACE_CHUNK, PNG_SIGNIFICANT_BITS_CHUNK, PNG_EXIF_CHUNK = b"sRGB", b"sBIT", b"eXIf"
+PNG_ANCILLARY_CHUNKS = (PNG_COLOUR_SPACE_CHUNK, PNG_SIGNIFICANT_BITS_CHUNK, PNG_EXIF_CHUNK)
 PNG_CHUNK_HEAD = struct.Struct(">I4s")
 PNG_CRC = struct.Struct(">I")
 PNG_HEADER = struct.Struct(">IIBBBBB")
@@ -229,8 +230,8 @@ def decoded_png_size(png):
     inflater = zlib.decompressobj()
     try:
         # One byte past the rows is enough to tell too much data, without inflating all of it.
-        pixels = inflater.decompress(b"".join(data for kind, data in chunks if kind == PNG_DATA_CHUNK),
-                                     expected_length + 1)
+        pixel_data = b"".join(data for kind, data in chunks if kind == PNG_DATA_CHUNK)
+        pixels = inflater.decompress(pixel_data, expected_length + 1)
     except zlib.error as error:
         raise UndecodablePng(f"PNG pixel data does not inflate: {error}") from error
     if len(pixels) != expected_length:
