@@ -1686,21 +1686,25 @@ private fun RenderLayoutNodeContent(
     else null
   val goneReport: @Composable () -> Unit = {
     if (inspecting) {
-      // A gone component still reports, at zero size. Dropping it would make "laid out at nothing"
-      // and "not in the tree" the same observation, and they are not: the corpus asserts `isGone`
-      // on nodes it still expects to find. The node is a child of its parent like any other, so
+      // A gone component still reports, at zero size, and so does every component inside it
+      // ([RcGoneDescendantsReport]). Dropping it would make "laid out at nothing" and "not in the
+      // tree" the same observation, and they are not: the corpus asserts `isGone` on nodes it still
+      // expects to find. The node is a child of its parent like any other, so
       // under inspection a spaced `Column` or `Row` counts it; production does not report this way.
       Layout(
-        Modifier.trackComponentGeometry(
-            geometryIds,
-            state,
-            geometryProbe,
-            playerRoot,
-            publishSizeOnMeasure,
-          )
-          .inspectComponent(node, visibility, inspecting, contentInset, insetProbe),
-      ) { _, _ ->
-        layout(0, 0) {}
+        modifier =
+          Modifier.trackComponentGeometry(
+              geometryIds,
+              state,
+              geometryProbe,
+              playerRoot,
+              publishSizeOnMeasure,
+            )
+            .inspectComponent(node, visibility, inspecting, contentInset, insetProbe),
+        content = { RcGoneDescendantsReport(node) },
+      ) { measurables, _ ->
+        val placeables = measurables.map { it.measure(Constraints.fixed(0, 0)) }
+        layout(0, 0) { placeables.forEach { it.place(0, 0) } }
       }
     } else if (geometryIds.any(state::hasComponentValues)) {
       // What the document reads of a gone component (a `ComponentValue` its own clip, size or
@@ -5706,6 +5710,46 @@ private fun reportClickAction(
   }
   return Modifier.onPlaced { placed = true }
 }
+
+/**
+ * Under inspection, the components inside a GONE one, each reported GONE where it is nested.
+ * AndroidX keeps a GONE component's subtree in its tree, unmeasured and unplaced, and reports every
+ * component in it as GONE, whatever its own visibility; this player does not compose the subtree,
+ * so it publishes the same nodes, at zero size, without rendering anything of them.
+ */
+@Composable
+private fun RcGoneDescendantsReport(node: RcLayoutNode) {
+  node.goneSubtreeChildren().forEach { child ->
+    val id = child.componentId
+    val kind = child.androidXComponentKind()
+    if (kind == null) {
+      RcGoneDescendantsReport(child)
+    } else {
+      key(rcStableKey(id)) {
+        Layout(
+          content = { RcGoneDescendantsReport(child) },
+          modifier =
+            Modifier.semantics {
+              rcComponentId = id
+              rcComponentKind = kind
+              rcComponentVisibility = 0
+            },
+        ) { measurables, _ ->
+          val placeables = measurables.map { it.measure(Constraints.fixed(0, 0)) }
+          layout(0, 0) { placeables.forEach { it.place(0, 0) } }
+        }
+      }
+    }
+  }
+}
+
+/** The children a GONE component's subtree holds, its content nodes included. */
+private fun RcLayoutNode.goneSubtreeChildren(): List<RcLayoutNode> =
+  when (this) {
+    is RcLayoutNode.Canvas -> listOfNotNull(content)
+    is RcLayoutNode.Custom -> children
+    else -> layoutChildren()
+  }
 
 private fun Modifier.inspectComponent(
   node: RcLayoutNode,
