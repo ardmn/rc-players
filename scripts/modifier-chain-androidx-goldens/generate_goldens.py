@@ -191,7 +191,8 @@ def png_chunks(png):
 
 
 def decoded_png_size(png):
-    """The width and height of `png` decoded as the PNG spec says, or raises UndecodablePng.
+    """The width and height of `png` decoded by the PNG spec's rules, or raises UndecodablePng;
+    only non-interlaced greyscale and truecolour at 8 or 16 bits, without PLTE, are decoded here.
 
     Rows are not unfiltered: every filter type 0-4 is defined for any bytes (9.2), so a row of
     the right length and a known type always unfilters."""
