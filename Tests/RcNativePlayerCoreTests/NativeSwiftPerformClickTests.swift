@@ -41,6 +41,7 @@ import Testing
       expected: [.actionWithMetadata(id: sharedAreaID, metadata: areas[1].metadata)]
     ),
     (areaID: sharedAreaID, occurrence: 2, expected: []),
+    (areaID: sharedAreaID, occurrence: -1, expected: []),
     (areaID: unknownAreaID, occurrence: 0, expected: []),
   ])
   func performClickReportsTheActivatedAreaOnce(

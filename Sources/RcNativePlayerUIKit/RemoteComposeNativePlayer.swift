@@ -1696,7 +1696,8 @@
             self.enqueue(.clickAreas(x: x, y: y), reply: nil)
           },
           onClickAreaAction: { [weak self] areaID, occurrence in
-            self?.enqueue(.clickAreaAction(areaID: areaID, occurrence: occurrence), reply: nil)
+            guard let self, self.documentNumber == installing else { return }
+            self.enqueue(.clickAreaAction(areaID: areaID, occurrence: occurrence), reply: nil)
           },
           onCustomReturn: { [weak self] componentID, propertyID, value in
             guard let self, self.documentNumber == installing else {

@@ -50,6 +50,8 @@ extension NativeSwiftDocumentSession {
   ///   - occurrence: Which of the areas with `areaID`, counted from 0 in wire order.
   /// - Returns: The host action, or none when the document has no such area.
   public func performClick(areaID: Int, occurrence: Int) -> [NativeSwiftEvent] {
+    guard occurrence >= 0 else { return [] }
+
     stateLock.lock()
     defer { stateLock.unlock() }
     let area = document.clickAreas.lazy.filter { $0.id == areaID }.dropFirst(occurrence).first

@@ -646,6 +646,48 @@
       #expect(events == [.actionWithMetadata(id: Self.windowAreaID, metadata: Self.buttonMetadata)])
     }
 
+    @Test func anAreaOfTheTreeKeptUnderAFailedDocumentDoesNotActInIt() async throws {
+      // No metadata, so its action costs one unit of work, as each haptic does.
+      let shownFirst = Self.clickAreas([Self.doorArea])
+      let failing = Self.withTwoFrameHaptics(shownFirst)
+      // One unit over the frame's work: the two haptics fail the first frame, one action fits.
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumFrameWork: try await Self.frameWork(of: failing) + 1)
+      var events: [RemoteComposeNativePlayerEvent] = []
+      let shown = try await NativeDocumentChangeTests.player(
+        showing: shownFirst, executionLimits: limits, onEvent: { events.append($0) })
+      let view = try NativeDocumentChangeTests.documentView(of: shown.player)
+      let door = try #require(Self.published(view).last)
+      try #require(door.accessibilityLabel == Self.doorLabel)
+      shown.player.load(failing)
+      try await NativeDocumentChangeTests.settle(shown.player)
+      try #require(
+        try NativeDocumentChangeTests.documentView(of: shown.player) === view,
+        "the failed document replaced the tree")
+
+      #expect(door.accessibilityActivate())
+      try await NativeDocumentChangeTests.settle(shown.player)
+
+      #expect(events.isEmpty)
+    }
+
+    /// `data` with two haptics in its first frame, outside any action container.
+    static func withTwoFrameHaptics(_ data: Data) -> Data {
+      var data = data
+      // The root's closing CONTAINER_END goes back after them.
+      let rootEnd = data.removeLast()
+      for _ in 0..<2 { data.append(NativeTestWire().u8(Op.hapticFeedback).int(1).data) }
+      data.append(rootEnd)
+      return data
+    }
+
+    /// The work of `data`'s first frame, its events not counted.
+    static func frameWork(of data: Data) async throws -> Int {
+      let (_, frame) = try await NativePlayerEngine.open(
+        data: data, maximumDocumentBytes: data.count)
+      return try NativeDocument(frame: frame, timeSeconds: 0, limits: .init()).executionBudget.work
+    }
+
     @Test func aCollapsedClickAreaActivatedInThePlayerReachesTheHostAsItsAction() async throws {
       var events: [RemoteComposeNativePlayerEvent] = []
       let shown = try await NativeDocumentChangeTests.player(
