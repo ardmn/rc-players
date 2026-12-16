@@ -61,6 +61,25 @@ class RunErrorsTest(unittest.TestCase):
         self.assertEqual(generator.run_errors([full_run, full_run], {STEADY_CELL, DIFFERING_CELL}), [])
 
 
+class StampStepSensitiveTest(unittest.TestCase):
+    def sweep(self, swept_run):
+        goldens = [played(STEADY_CELL, STEADY_RIGHT_EDGE), played(DIFFERING_CELL, FIRST_RUN_RIGHT_EDGE)]
+        with mock.patch.object(generator, "play", return_value=swept_run), \
+                mock.patch.object(generator, "STAMP_SWEEP_UPTIMES", [generator.HOUR_NANOS]), \
+                mock.patch.object(generator, "STAMP_SWEEP_OFFSETS", [0]):
+            return generator.stamp_step_sensitive("classpath", Path("documents"), Path("work"), goldens,
+                                                  {STEADY_CELL, DIFFERING_CELL})
+
+    def test_a_document_the_device_clock_changes_is_labelled(self):
+        swept_run = [played(STEADY_CELL, STEADY_RIGHT_EDGE), played(DIFFERING_CELL, SECOND_RUN_RIGHT_EDGE)]
+
+        self.assertEqual(self.sweep(swept_run), {DIFFERING_CELL})
+
+    def test_an_incomplete_sweep_run_stops_the_generator(self):
+        with self.assertRaises(SystemExit):
+            self.sweep([played(STEADY_CELL, STEADY_RIGHT_EDGE)])
+
+
 class WriteGoldensTest(unittest.TestCase):
     def test_a_failed_write_keeps_the_previous_goldens(self):
         with tempfile.TemporaryDirectory() as temporary:
