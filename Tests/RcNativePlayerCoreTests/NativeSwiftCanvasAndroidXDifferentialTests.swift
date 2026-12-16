@@ -360,7 +360,8 @@ import Testing
   @Test func theProbePlaysTheFramesTheGoldensHold() throws {
     let probe = try RepositorySource.text(Self.probePath)
 
-    #expect(try RepositorySource.integer(in: probe, matching: #"PAINTS = (\d+),"#) == Self.frameCount)
+    #expect(
+      try RepositorySource.integer(in: probe, matching: #"PAINTS = (\d+),"#) == Self.frameCount)
     #expect(
       try RepositorySource.integer(in: probe, matching: #"FRAME_MS = (\d+),"#)
         == Self.frameMilliseconds)
