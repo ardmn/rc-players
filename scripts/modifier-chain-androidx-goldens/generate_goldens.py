@@ -76,8 +76,6 @@ PNG_HEADER = struct.Struct(">IIBBBBB")
 PNG_CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}
 PNG_BIT_DEPTHS = {8, 16}
 BITS_PER_BYTE = 8
-# The largest chunk length a PNG may state (5.3).
-PNG_MAX_LENGTH = 2**31 - 1
 # libpng's default USER_WIDTH_MAX and USER_HEIGHT_MAX (scripts/pnglibconf.dfa): it refuses a
 # larger side although the spec allows 2**31 - 1 (11.2.1).
 PNG_MAX_SIDE = 1_000_000
@@ -172,8 +170,8 @@ def png_chunks(png):
         if position + PNG_CHUNK_HEAD.size > len(png):
             raise UndecodablePng("PNG cut short before its IEND chunk")
         length, kind = PNG_CHUNK_HEAD.unpack_from(png, position)
-        if length > PNG_MAX_LENGTH or not kind.isalpha():
-            raise UndecodablePng(f"PNG chunk {kind!r} of {length} bytes is not a chunk")
+        if not kind.isalpha():
+            raise UndecodablePng(f"PNG chunk type {kind!r} is not four letters")
         data_start = position + PNG_CHUNK_HEAD.size
         data_end = data_start + length
         if data_end + PNG_CRC.size > len(png):
@@ -192,7 +190,8 @@ def png_chunks(png):
 
 def decoded_png_size(png):
     """The width and height of `png` decoded by the PNG spec's rules, or raises UndecodablePng;
-    only non-interlaced greyscale and truecolour at 8 or 16 bits, without PLTE, are decoded here.
+    only non-interlaced greyscale and truecolour, with or without alpha, at 8 or 16 bits and
+    without PLTE, are decoded here.
 
     Rows are not unfiltered: every filter type 0-4 is defined for any bytes (9.2), so a row of
     the right length and a known type always unfilters."""
