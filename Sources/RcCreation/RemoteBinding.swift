@@ -72,7 +72,7 @@ extension RemoteAction {
 
 /// The play-time value types a ``RemoteBinding`` can read and write: ``RemoteBool``,
 /// ``RemoteInt``, ``RemoteFloat`` and ``RemoteString``.
-public protocol RemoteBindingValue: Sendable, RemoteValueWithoutSwiftText {}
+public protocol RemoteBindingValue: Sendable {}
 
 extension RemoteBool: RemoteBindingValue {}
 extension RemoteInt: RemoteBindingValue {}

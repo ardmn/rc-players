@@ -262,9 +262,6 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     /// The text at the index's value, counting from 0: ``RemoteBool/select(ifTrue:ifFalse:)`` is
     /// `[ifFalse, ifTrue]` indexed by the condition.
     case lookup(RemoteInt.Node, in: [Node])
-    /// An interpolated value with no text form, named by its type: encoding throws
-    /// ``RemoteEncodingError/interpolationWithoutText(_:)``.
-    case withoutText(typeName: String)
   }
 
   let node: Node
@@ -354,28 +351,6 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendInterpolation(RemoteInt(variable))
     }
 
-    /// A `RemoteBool` as Swift prints a `Bool`, `true` or `false`, read while the document plays;
-    /// the other binding values as their own overloads print them. Generic, so an untyped `true`
-    /// stays a Swift `Bool`.
-    public mutating func appendInterpolation(_ value: some RemoteBindingValue) {
-      switch value {
-      case let condition as RemoteBool: parts.append(Self.text(of: condition))
-      case let number as RemoteInt: appendInterpolation(number)
-      case let number as RemoteFloat: appendInterpolation(number)
-      case let text as RemoteString: appendInterpolation(text)
-      default: parts.append(Self.withoutText(value))
-      }
-    }
-
-    /// A `Bool` variable's live value, as `true` or `false`.
-    public mutating func appendInterpolation(_ variable: RemoteVariable<Bool>) {
-      parts.append(Self.text(of: RemoteBool(variable)))
-    }
-
-    private static func text(of condition: RemoteBool) -> RemoteString {
-      condition.select(ifTrue: RemoteString(String(true)), ifFalse: RemoteString(String(false)))
-    }
-
     /// A Swift string, as a constant.
     public mutating func appendInterpolation(_ text: String) { parts.append(RemoteString(text)) }
 
@@ -383,16 +358,6 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     @_disfavoredOverload
     public mutating func appendInterpolation(_ value: some BinaryInteger) {
       parts.append(RemoteString(String(value)))
-    }
-
-    /// A value of an RcCreation type, which has no text: writing it throws
-    /// ``RemoteEncodingError/interpolationWithoutText(_:)``.
-    public mutating func appendInterpolation(_ value: some RemoteValueWithoutSwiftText) {
-      parts.append(Self.withoutText(value))
-    }
-
-    private static func withoutText(_ value: some RemoteValueWithoutSwiftText) -> RemoteString {
-      RemoteString(node: .withoutText(typeName: String(describing: type(of: value))))
     }
   }
 }

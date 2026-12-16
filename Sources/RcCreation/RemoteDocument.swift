@@ -45,9 +45,6 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// player would copy the text from before that write; write the value in a separate tap, or
   /// show the computed text directly.
   case textSetterReadsEarlierWrite
-  /// Text interpolates a remote value with no text form, such as a colour, visibility or state
-  /// variable, named by its type.
-  case interpolationWithoutText(String)
   /// The bindings refused an operation.
   case wire(WireError)
 }

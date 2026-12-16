@@ -313,8 +313,6 @@ package final class RemoteWriter {
       let clampedIndex = RemoteInt(node: index).clamped(to: 0...(texts.count - 1))
       let indexWord = try floatWord(RemoteFloat(clampedIndex))
       declare(.textLookup(TextLookup(textId: id, dataSetId: listID, index: indexWord)))
-    case .withoutText(let typeName):
-      throw RemoteEncodingError.interpolationWithoutText(typeName)
     }
     stringIDs[value.node] = id
     return id

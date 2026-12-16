@@ -2,27 +2,44 @@ import RcCreation
 @_spi(RemoteComposeController) import RcNativePlayerCore
 import Testing
 
-/// An app's own `DefaultStringInterpolation` overloads of standard Swift types print those
-/// values in a `RemoteText` and a text setter, as Swift prints them in the app's own `String`.
-/// They live in this target so they do not reach the other creation tests.
+/// An app's own `DefaultStringInterpolation` overloads of standard Swift types apply wherever
+/// main applied them. They live in this target so they do not reach the other creation tests.
 @Suite struct AppInterpolationTests {
   private static let status = RemoteVariable("status", default: "Idle")
-  private static let character: Character = "X"
-  private static let small: UInt16 = 6
-  private static let ratio = 1.75
 
-  @Test func anAppsInterpolationOfADoubleCharacterAndUInt16Applies() throws {
-    let swiftText: String = "\(Self.ratio) \(Self.character) \(Self.small)"
+  /// A Swift value with an app overload, interpolated alone, and the texts main showed and wrote.
+  struct AppValueCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let shown: RemoteText
+    let write: RemoteAction
+    let shownText: String
+    let writtenText: String
+  }
 
-    let shown = try open(
-      RemoteText("\(Self.ratio) \(Self.character) \(Self.small)"),
-      tap: .set(Self.status, to: "\(Self.ratio) \(Self.character) \(Self.small)"))
-    let textBeforeTap = try rows(shown).first?.text?.value
-    _ = try shown.click(componentID: try #require(try rows(shown).last).componentID, timeSeconds: 0)
+  @Test(arguments: [
+    AppValueCase(
+      testDescription: "a Double", shown: RemoteText("[\(AppValues.ratio)]"),
+      write: .set(status, to: "[\(AppValues.ratio)]"), shownText: "[\(AppValues.ratio)]",
+      writtenText: "[\(AppValues.ratio)]"),
+    AppValueCase(
+      testDescription: "a Character", shown: RemoteText("[\(AppValues.character)]"),
+      write: .set(status, to: "[\(AppValues.character)]"),
+      shownText: "[\(AppValues.character)]", writtenText: "[\(AppValues.character)]"),
+    AppValueCase(
+      testDescription: "a UInt16", shown: RemoteText("[\(AppValues.small)]"),
+      write: .set(status, to: "[\(AppValues.small)]"),
+      // A `RemoteText` takes an integer through `RemoteString`'s own `BinaryInteger` overload.
+      shownText: "[" + String(AppValues.small) + "]", writtenText: "[\(AppValues.small)]"),
+  ])
+  func anAppsInterpolationOfAStandardTypeApplies(_ value: AppValueCase) throws {
+    let session = try open(value.shown, tap: value.write)
+    let textBeforeTap = try rows(session).first?.text?.value
+    _ = try session.click(
+      componentID: try #require(try rows(session).last).componentID, timeSeconds: 0)
 
-    #expect(swiftText == "\(AppText.double) \(AppText.character) \(AppText.uint16)")
-    #expect(textBeforeTap == swiftText)
-    #expect(try rows(shown).dropFirst().first?.text?.value == swiftText)
+    #expect(value.writtenText.contains(AppText.prefix))
+    #expect(textBeforeTap == value.shownText)
+    #expect(try rows(session).dropFirst().first?.text?.value == value.writtenText)
   }
 
   /// A document with `text`, the status text and a square that runs `tap`.
@@ -45,11 +62,19 @@ import Testing
   }
 }
 
-/// The text the app's own overloads below write.
+/// Swift values of the standard types the app overloads below.
+private enum AppValues {
+  static let ratio = 1.75
+  static let character: Character = "X"
+  static let small: UInt16 = 6
+}
+
+/// The text the app's own overloads write, each starting with `prefix`.
 private enum AppText {
-  static let double = "app double"
-  static let character = "app character"
-  static let uint16 = "app UInt16"
+  static let prefix = "app "
+  static let double = prefix + "Double"
+  static let character = prefix + "Character"
+  static let uint16 = prefix + "UInt16"
 }
 
 extension DefaultStringInterpolation {

@@ -32,36 +32,29 @@ public struct RemoteSetterText: ExpressibleByStringInterpolation, Sendable {
       remoteText.appendInterpolation(variable)
     }
 
-    /// A `Bool` variable's live value, as `true` or `false`.
-    public mutating func appendInterpolation(_ variable: RemoteVariable<Bool>) {
+    /// A `Double` variable's live value, with no decimals as in a ``RemoteString``.
+    public mutating func appendInterpolation(_ variable: RemoteVariable<Double>) {
       remoteText.appendInterpolation(variable)
     }
 
-    /// A `Double` variable's live value, formatted as ``RemoteString/init(_:decimals:integerDigits:)``.
-    public mutating func appendInterpolation(
-      _ variable: RemoteVariable<Double>, decimals: Int = 0, integerDigits: Int = 9
-    ) {
-      remoteText.appendInterpolation(variable, decimals: decimals, integerDigits: integerDigits)
+    /// A `Bool` variable's live value, as `true` or `false`.
+    public mutating func appendInterpolation(_ variable: RemoteVariable<Bool>) {
+      appendInterpolation(RemoteBool(variable))
     }
 
-    /// A number with the decimals given; the label keeps a Swift literal off this overload.
-    public mutating func appendInterpolation(
-      _ number: RemoteFloat, decimals: Int, integerDigits: Int = 9, zeroPadded: Bool = false
-    ) {
-      remoteText.appendInterpolation(
-        number, decimals: decimals, integerDigits: integerDigits, zeroPadded: zeroPadded)
-    }
-
-    /// A `RemoteInt`, `RemoteFloat`, `RemoteBool` or `RemoteString` expression. Generic, so a
-    /// Swift literal stays a Swift value instead of becoming one of these.
+    /// A ``RemoteBindingValue`` read when the tap runs; a `RemoteBool` as `true` or `false`.
+    /// Generic, so a Swift literal stays a Swift value.
     public mutating func appendInterpolation(_ value: some RemoteBindingValue) {
-      remoteText.appendInterpolation(value)
-    }
-
-    /// Any other RcCreation value, which has no text: writing it throws
-    /// ``RemoteEncodingError/interpolationWithoutText(_:)``.
-    public mutating func appendInterpolation(_ value: some RemoteValueWithoutSwiftText) {
-      remoteText.appendInterpolation(value)
+      switch value {
+      case let condition as RemoteBool:
+        remoteText.appendInterpolation(
+          condition.select(ifTrue: RemoteString(String(true)), ifFalse: RemoteString(String(false)))
+        )
+      case let number as RemoteInt: remoteText.appendInterpolation(number)
+      case let number as RemoteFloat: remoteText.appendInterpolation(number)
+      case let text as RemoteString: remoteText.appendInterpolation(text)
+      default: remoteText.appendInterpolation(String(describing: value))
+      }
     }
   }
 }
