@@ -365,10 +365,8 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendInterpolation(RemoteBool(variable))
     }
 
-    /// A Swift value, typed, generic or a literal, as the constant text Swift's own `"\(value)"`
-    /// makes. A remote value has no such text: writing it throws
-    /// ``RemoteEncodingError/interpolationWithoutText(_:)``. Not disfavoured: Swift then gives
-    /// `\(1.5)` its default type, `Double`, rather than ``RemoteFloat``.
+    /// A Swift value as the text Swift's `"\(value)"` makes; a remote value fails to encode.
+    /// Not disfavoured, so `\(1.5)` stays a `Double` rather than a ``RemoteFloat``.
     public mutating func appendInterpolation<Value>(_ value: Value) {
       guard !(value is any RemoteValueWithoutSwiftText) else {
         parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value.self))))
