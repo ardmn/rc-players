@@ -47,8 +47,8 @@ extension RemoteBinding where Value == RemoteString {
   }
 }
 
-// Each binding action is the owner variable's own action. Each is disfavoured, so a call or a
-// function value that main resolved to a variable's action still does.
+// Each binding action builds an existing action kind; all but the `Bool` setter are the owner
+// variable's own action. Each is disfavoured, so a call that main resolved still resolves.
 extension RemoteAction {
   /// Flips `binding`'s owner: what a switch does when tapped.
   @_disfavoredOverload
