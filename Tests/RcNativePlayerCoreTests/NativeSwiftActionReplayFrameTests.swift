@@ -11,13 +11,15 @@ import Testing
     for index in 0..<Self.generatedDocuments {
       var generated = GeneratedDocument(random: random)
       let session = try ResolutionTestDocument.session { document in
-        Self.document(document) { generated.block(into: $0, depth: 0) }
+        Self.document(document) { generated.document(into: $0) }
       }
       random = generated.random
 
-      for _ in 0..<Self.framesToSettle { _ = try session.snapshot(timeSeconds: 0) }
+      // The clock moves for the frames after settling, as a document that reads it asks.
+      let frameTimes = (0..<Self.framesToSettle).map { _ in 0 } + Self.clockFrameTimes
+      for timeSeconds in frameTimes { _ = try session.snapshot(timeSeconds: timeSeconds) }
       let painted = Self.numberIDs.map { session.texts[Self.textID(of: $0)] ?? "" }
-      let copied = try Self.copiedTexts(session)
+      let copied = try Self.copiedTexts(session, timeSeconds: frameTimes.last ?? 0)
 
       #expect(copied == painted, "document \(index): \(generated.trace.joined(separator: " "))")
     }
@@ -107,15 +109,80 @@ import Testing
     #expect(copied[1] == painted)
   }
 
+  /// `RcActionReplayFrameTest.aTapCopiesWhatACanvasTheClockGateSkippedLastDrew`: a canvas that
+  /// reads no clock beside text that does. The steps resolve every frame, as no draw gate skips
+  /// them, so a tap after the clock moved sends what the latest frame painted.
+  @Test func aTapCopiesWhatACanvasThatReadsNoClockShows() throws {
+    let (countID, computedID, timedID) = (
+      Self.firstNumberID, Self.firstNumberID + 1, Self.firstNumberID + 2
+    )
+    let count: Float = 3
+    let session = try ResolutionTestDocument.session { document in
+      Self.document(document) { block in
+        block.floatConstant(countID, count)
+        block.canvas(componentID: Self.boxID) { canvas in
+          canvas.canvasOperations {
+            $0.floatExpression(computedID, [.variable(countID), .literal(1), .add])
+          }
+        }
+        block.floatExpression(timedID, [.variable(NativeSwiftSystemVariables.animationTime)])
+      }
+    }
+    for timeSeconds in Self.clockFrameTimes { _ = try session.snapshot(timeSeconds: timeSeconds) }
+    let painted = session.texts[Self.textID(of: computedID)]
+
+    let copied = try Self.copiedTexts(session, timeSeconds: Self.clockFrameTimes.last ?? 0)
+
+    #expect(painted == Self.twoDecimals(count + 1))
+    #expect(copied[1] == painted)
+  }
+
+  /// `RcActionReplayFrameTest.aLookupThatWritesANumberAfterItsReaderKeepsTheReadersValue`.
+  @Test func aLookupThatWritesANumberAfterItsReaderKeepsTheReadersValue() throws {
+    let (writtenID, readerID) = (Self.firstNumberID, Self.firstNumberID + 1)
+    let session = try ResolutionTestDocument.session { document in
+      Self.document(document) { block in
+        block.idList(Self.listID, [Self.firstNumberID + 4])
+        block.floatExpression(readerID, [.variable(writtenID), .literal(1), .add])
+        block.idLookup(writtenID, list: Self.listID, index: 0)
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    let painted = session.texts[Self.textID(of: readerID)]
+
+    let copied = try Self.copiedTexts(session)
+
+    #expect(copied[1] == painted)
+  }
+
+  /// `RcActionReplayFrameTest.aTextLengthWrittenOverAnExpressionIsNotComputedAgain`.
+  @Test func aTextLengthWrittenOverAnExpressionIsNotComputedAgain() throws {
+    let writtenID = Self.firstNumberID
+    let session = try ResolutionTestDocument.session { document in
+      Self.document(document) { block in
+        block.floatExpression(writtenID, [.literal(20)])
+        block.textLength(writtenID, of: Self.actionNameID)
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+
+    let copied = try Self.copiedTexts(session)
+
+    #expect(copied[0] == Self.twoDecimals(Float(Self.actionName.count)))
+  }
+
   // MARK: - Document
 
   private static let actionNameID = 1
   private static let actionName = "ha"
-  private static let firstNumberID = 60
+  fileprivate static let firstNumberID = 60
   private static let numberIDs = Array(firstNumberID..<firstNumberID + 5)
-  private static let textIDOffset = 100
+  fileprivate static let textIDOffset = 100
   private static let boxID = 200
   private static let legacyComponentID = 202
+  fileprivate static let listID = 203
+  /// Frame times after settling, in seconds: the clock moves while the document stays put.
+  private static let clockFrameTimes: [TimeInterval] = [1, 2]
   private static let generatorSeed: UInt64 = 1173
   private static let generatedDocuments = 2000
   /// Enough frames for a chain of forward reads over every number id to settle.
@@ -149,8 +216,11 @@ import Testing
   }
 
   /// The texts one click sends, in number-id order.
-  private static func copiedTexts(_ session: NativeSwiftDocumentSession) throws -> [String] {
-    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+  private static func copiedTexts(
+    _ session: NativeSwiftDocumentSession, timeSeconds: TimeInterval = 0
+  ) throws -> [String] {
+    let events = try session.click(
+      componentID: ResolutionTestDocument.clickBoxID, timeSeconds: timeSeconds)
     return (events ?? []).map { event in
       guard case .namedAction(_, .text(let text)) = event else { return "\(event)" }
       return text
@@ -168,15 +238,31 @@ private struct GeneratedDocument {
   ]
   private static let maximumDepth = 3
   private static let maximumBlockItems = 5
-  private static let firstNumberID = 60
   private static let numberIDCount = 5
   private static let firstComponentID = 300
+  private static let firstNumberID = NativeSwiftActionReplayFrameTests.firstNumberID
+  private static let textIDOffset = NativeSwiftActionReplayFrameTests.textIDOffset
+  private static let listID = NativeSwiftActionReplayFrameTests.listID
+  private static let functionID = 204
+  private static let parameterID = 70
 
   private var nextComponentID = firstComponentID
   /// The items written, for a failure to name the document.
   private(set) var trace: [String] = []
 
   init(random: SeededGenerator) { self.random = random }
+
+  /// A list of the number ids, a function over them that nothing calls (the player refuses
+  /// `FloatFunctionCall`), then a random block.
+  mutating func document(into writer: Writer) {
+    writer.idList(Self.listID, Array(Self.firstNumberID..<Self.firstNumberID + Self.numberIDCount))
+    let (outputID, readID) = (numberID(), numberID())
+    trace.append("function{f\(outputID)=p+\(readID)}")
+    writer.floatFunction(Self.functionID, argumentID: Self.parameterID) { body in
+      body.floatExpression(outputID, [.variable(Self.parameterID), .variable(readID), .add])
+    }
+    block(into: writer, depth: 0)
+  }
 
   mutating func block(into writer: Writer, depth: Int) {
     for _ in 0..<Int.random(in: 1..<Self.maximumBlockItems, using: &random) {
@@ -186,7 +272,7 @@ private struct GeneratedDocument {
 
   private mutating func item(into writer: Writer, depth: Int) {
     let canNest = depth < Self.maximumDepth
-    switch Int.random(in: 0..<(canNest ? 8 : 5), using: &random) {
+    switch Int.random(in: 0..<(canNest ? 11 : 8), using: &random) {
     case 0:
       let theme = pick(Self.themes)
       trace.append("theme(\(theme))")
@@ -203,8 +289,21 @@ private struct GeneratedDocument {
       let (outputID, left, right) = (numberID(), numberID(), numberID())
       trace.append("f\(outputID)=\(left)+\(right)")
       writer.floatExpression(outputID, [.variable(left), .variable(right), .add])
-    case 5: nest("box", depth: depth) { writer.box(componentID: $0, $1) }
+    case 5:
+      let (outputID, textID) = (numberID(), numberID() + Self.textIDOffset)
+      trace.append("f\(outputID)=length(\(textID))")
+      writer.textLength(outputID, of: textID)
     case 6:
+      let (outputID, index) = (numberID(), Int.random(in: 0..<2, using: &random))
+      trace.append("int\(outputID)=list[\(index)]")
+      writer.idLookup(outputID, list: Self.listID, index: Float(index))
+    case 7:
+      let (outputID, readID) = (numberID(), numberID())
+      trace.append("f\(outputID)=clock+\(readID)")
+      writer.floatExpression(
+        outputID, [.variable(NativeSwiftSystemVariables.animationTime), .variable(readID), .add])
+    case 8: nest("box", depth: depth) { writer.box(componentID: $0, $1) }
+    case 9:
       nest("canvasOperations", depth: depth) { componentID, body in
         writer.canvas(componentID: componentID) { $0.canvasOperations(body) }
       }

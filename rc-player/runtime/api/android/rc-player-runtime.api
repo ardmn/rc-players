@@ -109,6 +109,10 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcDocumentLinker {
 	public final fun link (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcWireLimits;)Lee/schimke/composeai/rcplayer/runtime/RcLinkedDocument;
 }
 
+public final class ee/schimke/composeai/rcplayer/runtime/RcDrawBlock {
+	public fun <init> ()V
+}
+
 public final class ee/schimke/composeai/rcplayer/runtime/RcFloatExpressionEvaluator {
 	public static final field Companion Lee/schimke/composeai/rcplayer/runtime/RcFloatExpressionEvaluator$Companion;
 	public static final field DEFAULT_RANDOM_SEED J
@@ -956,6 +960,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun applyPathExpression (Lee/schimke/composeai/rcplayer/protocol/RcPathExpression;)V
 	public final fun applyTextOperation (Lee/schimke/composeai/rcplayer/protocol/RcOperation;)V
 	public final fun applyTimeAttribute (Lee/schimke/composeai/rcplayer/protocol/RcTimeAttribute;)V
+	public final fun beginDraw (Lee/schimke/composeai/rcplayer/runtime/RcDrawBlock;)V
 	public final fun beginFrame (FJ)V
 	public static synthetic fun beginFrame$default (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;FJILjava/lang/Object;)V
 	public final fun beginPaint ()V
@@ -968,6 +973,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun docVariableMappings (I)Ljava/util/List;
 	public final fun drawId (I)I
 	public final fun emitDebugMessage (Lee/schimke/composeai/rcplayer/protocol/RcDebugMessage;)V
+	public final fun endDraw ()V
 	public final fun endPaint ()V
 	public final fun evaluateConditional (Lee/schimke/composeai/rcplayer/protocol/RcConditionalOperations;)Z
 	public final fun evaluateImpulse (Lee/schimke/composeai/rcplayer/protocol/RcImpulseStart;)Lee/schimke/composeai/rcplayer/runtime/RcImpulsePhase;

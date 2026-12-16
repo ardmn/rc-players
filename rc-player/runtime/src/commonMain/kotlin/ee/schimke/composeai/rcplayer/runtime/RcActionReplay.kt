@@ -43,40 +43,83 @@ internal class RcScratchNumbers(private val stored: RcNumberViews) : RcNumberVie
 }
 
 /**
- * The producer that wrote each id, and when it last ran. An action runs again only a producer the
- * latest frame ran, as the frame ran it; an id two producers wrote has none.
+ * A draw block of the Compose player, as [RcPlayerState.beginDraw] reports its runs: one per block,
+ * kept across recompositions.
+ */
+public class RcDrawBlock {
+  /** When the block's latest run began, by [RcFrameWriters]' run count. */
+  internal var latestRun: Long = 0L
+}
+
+/**
+ * The producer that wrote each id, and in which run of which draw. An action runs again only a
+ * producer the latest run of its draw ran, as that run ran it: the frame's walk runs every frame,
+ * and a draw the clock gate skipped still shows its last run. An id two producers wrote has none.
  */
 internal class RcFrameWriters {
-  /** [operation] is null once a second producer wrote the id. */
-  private class Writer(var operation: RcOperation?, var lastRun: Long, var lastFrame: Int)
+  /**
+   * [operation] is null once a second producer, or an operation an action never runs, wrote the id;
+   * [block] and [blockRun] are the draw run that wrote it last, and [text] the text it left.
+   */
+  private class Writer(
+    var operation: RcOperation?,
+    var lastRun: Long,
+    var block: RcDrawBlock,
+    var blockRun: Long,
+  ) {
+    var text: String? = null
+  }
 
   private val writers = mutableMapOf<Int, Writer>()
   private var runs = 0L
-  private var frame = 0
+
+  /** The frame's own walk, and what runs outside any draw. */
+  private val frameWalk = RcDrawBlock()
+
+  /** The draws running now, innermost last: a canvas draws its content inside its own draw. */
+  private val drawing = ArrayDeque<RcDrawBlock>()
 
   val writtenIds: Set<Int>
     get() = writers.keys
 
-  /** Starts a frame: only what runs from here on counts as the latest frame's. */
   fun beginFrame() {
-    frame++
+    frameWalk.latestRun = ++runs
   }
 
-  /** Notes that [operation] just wrote [id]. */
-  fun record(id: Int, operation: RcOperation) {
-    runs++
+  fun beginDraw(block: RcDrawBlock) {
+    block.latestRun = ++runs
+    drawing.addLast(block)
+  }
+
+  fun endDraw() {
+    drawing.removeLast()
+  }
+
+  /**
+   * Notes that [operation] just wrote [id], and [text] if it wrote a text; null for an operation an
+   * action does not run.
+   */
+  fun record(id: Int, operation: RcOperation?, text: String? = null) {
+    val block = drawing.lastOrNull() ?: frameWalk
+    val run = ++runs
     val writer = writers[id]
     if (writer == null) {
-      writers[id] = Writer(operation, lastRun = runs, lastFrame = frame)
+      writers[id] =
+        Writer(operation, lastRun = run, block = block, blockRun = block.latestRun).also {
+          it.text = text
+        }
       return
     }
+    writer.text = text
     if (writer.operation != operation) writer.operation = null
-    writer.lastRun = runs
-    writer.lastFrame = frame
+    writer.lastRun = run
+    writer.block = block
+    writer.blockRun = block.latestRun
   }
 
-  /** The one producer that wrote [id] and ran in the latest frame, or null. */
-  fun sole(id: Int): RcOperation? = writers[id]?.takeIf { it.lastFrame == frame }?.operation
+  /** The one producer that wrote [id], if the latest run of its draw ran it. */
+  fun sole(id: Int): RcOperation? =
+    writers[id]?.takeIf { it.blockRun == it.block.latestRun }?.operation
 
   /**
    * Whether [id]'s producer read each of [inputs] as it stands: none was written since, or by it,
@@ -85,6 +128,18 @@ internal class RcFrameWriters {
   fun readCurrent(id: Int, inputs: List<Int>): Boolean {
     val ran = writers[id]?.lastRun ?: return false
     return inputs.none { (writers[it]?.lastRun ?: return@none false) >= ran }
+  }
+
+  /**
+   * The texts draws the gate skipped in the latest frame last wrote: they still show them, though
+   * the frame began from the base texts.
+   */
+  fun textsOfSkippedDraws(): Map<Int, String> = buildMap {
+    writers.forEach { (id, writer) ->
+      val text = writer.text ?: return@forEach
+      val latestOfItsDraw = writer.blockRun == writer.block.latestRun
+      if (latestOfItsDraw && writer.blockRun < frameWalk.latestRun) put(id, text)
+    }
   }
 
   fun clear() {

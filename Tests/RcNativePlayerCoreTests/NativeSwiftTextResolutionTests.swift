@@ -578,10 +578,6 @@ import Testing
 }
 
 extension Writer {
-  fileprivate func textLength(_ outputID: Int, of textID: Int) {
-    u8(NativeSwiftWireOpcode.textLength).int(outputID).int(textID)
-  }
-
   /// `length` -1 selects to the end.
   fileprivate func textSubtext(_ outputID: Int, of textID: Int, start: Float, length: Float) {
     u8(NativeSwiftWireOpcode.textSubtext).int(outputID).int(textID).float(start).float(length)
@@ -592,11 +588,6 @@ extension Writer {
     let (start, toTheEnd): (Float, Float) = (0, -1)
     u8(NativeSwiftWireOpcode.textTransform).int(outputID).int(textID).float(start).float(toTheEnd)
       .int(NativeSwiftTextTransformOperation.uppercase)
-  }
-
-  fileprivate func idList(_ listID: Int, _ entryIDs: [Int]) {
-    u8(NativeSwiftWireOpcode.idList).int(listID).int(entryIDs.count)
-    for entryID in entryIDs { int(entryID) }
   }
 
   /// `TextLookup`: the list entry at a literal `index`.
@@ -612,10 +603,5 @@ extension Writer {
   /// `TextLookupInt`: the list entry at the integer `[indexID]`.
   fileprivate func textLookupInt(_ outputID: Int, list listID: Int, indexID: Int) {
     u8(NativeSwiftWireOpcode.textLookupInt).int(outputID).int(listID).int(indexID)
-  }
-
-  /// `IdLookup`: the id the list holds at a literal `index`.
-  fileprivate func idLookup(_ outputID: Int, list listID: Int, index: Float) {
-    u8(NativeSwiftWireOpcode.idLookup).int(outputID).int(listID).float(index)
   }
 }

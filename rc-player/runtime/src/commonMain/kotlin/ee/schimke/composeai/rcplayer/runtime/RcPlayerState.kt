@@ -17,6 +17,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDynamicFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
+import ee.schimke.composeai.rcplayer.protocol.RcFloatFunctionDefine
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHapticFeedback
@@ -260,6 +261,7 @@ private constructor(
     declared = null
     // The version's frames run its own producers.
     frameWriters.clear()
+    functionBodyOutputs = null
     return true
   }
 
@@ -1043,6 +1045,15 @@ private constructor(
     }
 
   /**
+   * Notes that [block]'s draw runs from here to [endDraw]: an action runs again what the latest run
+   * of each draw ran, which for a draw the clock gate skipped is the run its pixels still show.
+   */
+  public fun beginDraw(block: RcDrawBlock): Unit = frameWriters.beginDraw(block)
+
+  /** Ends the draw the latest [beginDraw] began. */
+  public fun endDraw(): Unit = frameWriters.endDraw()
+
+  /**
    * Runs a `ParticlesCreate` the draw stream reached: it re-seeds the system's particles, as the
    * View player's `ParticlesCreate.paint` does on every paint.
    */
@@ -1209,6 +1220,7 @@ private constructor(
         else -> return
       }
     updateFloat(id = operation.outId, value = value)
+    frameWriters.record(operation.outId, operation = null)
   }
 
   /** A time attribute that measures from now reads the clock, and so needs a frame as it moves. */
@@ -1345,7 +1357,8 @@ private constructor(
   /** Runs [operation] as a frame does: an action may run it again ([currentText]). */
   public fun applyTextOperation(operation: RcOperation) {
     applyTextOperation(operation, number = ::resolve, integer = { integers[it] })
-    textOutput(operation)?.let { frameWriters.record(it, operation) }
+    textOutput(operation)?.let { frameWriters.record(it, operation, text = texts[it]) }
+    if (operation is RcTextLength) frameWriters.record(operation.outId, operation = null)
   }
 
   /**
@@ -1427,12 +1440,15 @@ private constructor(
 
   public fun applyDataOperation(operation: RcOperation) {
     when (operation) {
-      is RcIdLookup ->
+      is RcIdLookup -> {
         setInteger(
           operation.outId,
           requireNotNull(idLists[operation.listId]).ids[resolve(operation.index).toInt()],
         )
+        frameWriters.record(operation.outId, operation = null)
+      }
       is RcDataMapLookup -> {
+        frameWriters.record(operation.outId, operation = null)
         val key = requireNotNull(texts[operation.keyTextId])
         val entry =
           requireNotNull(idMaps[operation.mapId]).entries.firstOrNull { it.name == key }
@@ -1491,6 +1507,7 @@ private constructor(
   }
 
   public fun applyImageAttribute(operation: RcImageAttribute) {
+    frameWriters.record(operation.outId, operation = null)
     val bitmap =
       requireNotNull(bitmaps[operation.imageId]) { "Missing bitmap ${operation.imageId}" }
     val loaded = loadedImageSizes[operation.imageId]?.takeIf { bitmap.hasPlaceholderSize() }
@@ -1525,6 +1542,7 @@ private constructor(
         (encoding == RcBitmapData.ENCODING_URL || encoding == RcBitmapData.ENCODING_FILE))
 
   public fun applyColorAttribute(operation: RcColorAttribute) {
+    frameWriters.record(operation.outId, operation = null)
     val color = color(operation.colorId)
     val red = ((color shr 16) and 0xff) / 255f
     val green = ((color shr 8) and 0xff) / 255f
@@ -2015,7 +2033,10 @@ private constructor(
       }
       output.indices.forEach { output[it] = output4[it] / output4[3] }
     }
-    operation.outputs.forEachIndexed { index, id -> updateFloat(id = id, value = output[index]) }
+    operation.outputs.forEachIndexed { index, id ->
+      updateFloat(id = id, value = output[index])
+      frameWriters.record(id, operation = null)
+    }
   }
 
   public fun applyMatrixExpression(operation: RcMatrixExpression) {
@@ -2229,7 +2250,13 @@ private constructor(
    * computed per action, as every frame moves when each op last ran.
    */
   private fun actionProducers(): Map<Int, RcOperation> {
+    val bodyOutputs =
+      functionBodyOutputs
+        ?: functionBodyOutputs(RcDocumentLinker.link(document).operations, inBody = false).also {
+          functionBodyOutputs = it
+        }
     fun required(id: Int): List<Int>? {
+      if (id in bodyOutputs) return null
       val producer = frameWriters.sole(id) ?: return null
       val reads = producerInputs(producer) ?: return null
       return reads.takeIf { frameWriters.readCurrent(id, reads + numberInputs(producer)) }
@@ -2242,6 +2269,29 @@ private constructor(
       )
     return replayable.associateWith { requireNotNull(frameWriters.sole(it)) }
   }
+
+  /**
+   * Ids a function body writes: it runs per call, outside the frame's operations, so an action
+   * sends them as the last call left them, as the Swift player does.
+   */
+  private var functionBodyOutputs: Set<Int>? = null
+
+  private fun functionBodyOutputs(nodes: List<RcLinkedNode>, inBody: Boolean): Set<Int> =
+    nodes.flatMapTo(mutableSetOf()) { node ->
+      when (node) {
+        is RcLinkedNode.Operation ->
+          if (inBody) listOfNotNull(producerOutput(node.operation)) else emptyList()
+        is RcLinkedNode.Container ->
+          functionBodyOutputs(node.children, inBody || node.operation is RcFloatFunctionDefine)
+      }
+    }
+
+  private fun producerOutput(operation: RcOperation): Int? =
+    when (operation) {
+      is RcFloatExpression -> operation.id
+      is RcIntegerExpression -> operation.outId
+      else -> textOutput(operation)
+    }
 
   private fun textOutput(operation: RcOperation): Int? =
     when (operation) {
@@ -2276,6 +2326,9 @@ private constructor(
    * host number values read the stored value, as AndroidX does.
    */
   private fun currentText(id: Int): String? {
+    frameWriters.textsOfSkippedDraws().forEach { (textId, text) ->
+      if (textId !in textOverrides) texts[textId] = text
+    }
     val numbers = RcScratchNumbers(stored = storedNumbers)
     val producers = actionProducers()
     for (producerId in RcActionReplay.inputsFirst(id) { actionInputs(it, producers) }) {

@@ -192,28 +192,32 @@ enum NativeSwiftActionReplay {
   static func producers(
     steps: [ParsedResolutionStep], idLists: [Int: [Int]], excluding otherWriters: Set<Int>
   ) -> [Int: ParsedActionProducer] {
-    var writers: [Int: [ParsedActionProducer]] = [:]
+    /// Each id's writers: nil for a step an action does not run again, such as a lookup.
+    var writers: [Int: [ParsedActionProducer?]] = [:]
     /// The step that last writes each id: one before it reads this frame's value.
     var lastStep: [Int: Int] = [:]
     for (position, step) in steps.enumerated() {
-      let written: (outputID: Int, producer: ParsedActionProducer)
-      switch step {
-      case .text(let operation): written = (operation.outputID, .text(operation))
-      case .floatExpression(let expression): written = (expression.id, .float(expression))
-      case .integerExpression(let id, let expression): written = (id, .integer(expression))
-      default: continue
+      func note(_ outputID: Int, _ producer: ParsedActionProducer?) {
+        writers[outputID, default: []].append(producer)
+        lastStep[outputID] = position
       }
-      writers[written.outputID, default: []].append(written.producer)
-      lastStep[written.outputID] = position
+      switch step {
+      case .text(let operation): note(operation.outputID, .text(operation))
+      case .floatExpression(let expression): note(expression.id, .float(expression))
+      case .integerExpression(let id, let expression): note(id, .integer(expression))
+      default: step.forEachNumericOutputID { note($0, nil) }
+      }
     }
     func producer(of id: Int) -> ParsedActionProducer? {
-      guard !otherWriters.contains(id), let only = writers[id], only.count == 1 else { return nil }
-      if case .float(let expression) = only[0],
+      guard !otherWriters.contains(id), let only = writers[id], only.count == 1,
+        let producer = only[0]
+      else { return nil }
+      if case .float(let expression) = producer,
         expression.animationWords != nil || !NativeSwiftFloatExpression.isPure(expression.words)
       {
         return nil
       }
-      return only[0]
+      return producer
     }
     func required(_ id: Int) -> [Int]? {
       guard let producer = producer(of: id), let position = lastStep[id] else { return nil }

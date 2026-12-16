@@ -932,6 +932,10 @@ final class ee.schimke.composeai.rcplayer.runtime/RcDocumentCapabilities { // ee
     }
 }
 
+final class ee.schimke.composeai.rcplayer.runtime/RcDrawBlock { // ee.schimke.composeai.rcplayer.runtime/RcDrawBlock|null[0]
+    constructor <init>() // ee.schimke.composeai.rcplayer.runtime/RcDrawBlock.<init>|<init>(){}[0]
+}
+
 final class ee.schimke.composeai.rcplayer.runtime/RcFloatExpressionEvaluator { // ee.schimke.composeai.rcplayer.runtime/RcFloatExpressionEvaluator|null[0]
     constructor <init>(kotlin/Function1<kotlin/Int, kotlin/FloatArray?> = ...) // ee.schimke.composeai.rcplayer.runtime/RcFloatExpressionEvaluator.<init>|<init>(kotlin.Function1<kotlin.Int,kotlin.FloatArray?>){}[0]
 
@@ -1236,6 +1240,7 @@ final class ee.schimke.composeai.rcplayer.runtime/RcPlayerState { // ee.schimke.
     final fun applyPathExpression(ee.schimke.composeai.rcplayer.protocol/RcPathExpression) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.applyPathExpression|applyPathExpression(ee.schimke.composeai.rcplayer.protocol.RcPathExpression){}[0]
     final fun applyTextOperation(ee.schimke.composeai.rcplayer.protocol/RcOperation) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.applyTextOperation|applyTextOperation(ee.schimke.composeai.rcplayer.protocol.RcOperation){}[0]
     final fun applyTimeAttribute(ee.schimke.composeai.rcplayer.protocol/RcTimeAttribute) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.applyTimeAttribute|applyTimeAttribute(ee.schimke.composeai.rcplayer.protocol.RcTimeAttribute){}[0]
+    final fun beginDraw(ee.schimke.composeai.rcplayer.runtime/RcDrawBlock) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.beginDraw|beginDraw(ee.schimke.composeai.rcplayer.runtime.RcDrawBlock){}[0]
     final fun beginFrame(kotlin/Float = ..., kotlin/Long = ...) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.beginFrame|beginFrame(kotlin.Float;kotlin.Long){}[0]
     final fun beginPaint() // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.beginPaint|beginPaint(){}[0]
     final fun binaryData(kotlin/Int): ee.schimke.composeai.rcplayer.protocol/RcBinaryData? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.binaryData|binaryData(kotlin.Int){}[0]
@@ -1247,6 +1252,7 @@ final class ee.schimke.composeai.rcplayer.runtime/RcPlayerState { // ee.schimke.
     final fun docVariableMappings(kotlin/Int): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcMapRcDocVariables> // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.docVariableMappings|docVariableMappings(kotlin.Int){}[0]
     final fun drawId(kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.drawId|drawId(kotlin.Int){}[0]
     final fun emitDebugMessage(ee.schimke.composeai.rcplayer.protocol/RcDebugMessage) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.emitDebugMessage|emitDebugMessage(ee.schimke.composeai.rcplayer.protocol.RcDebugMessage){}[0]
+    final fun endDraw() // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.endDraw|endDraw(){}[0]
     final fun endPaint() // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.endPaint|endPaint(){}[0]
     final fun evaluateConditional(ee.schimke.composeai.rcplayer.protocol/RcConditionalOperations): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.evaluateConditional|evaluateConditional(ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations){}[0]
     final fun evaluateImpulse(ee.schimke.composeai.rcplayer.protocol/RcImpulseStart): ee.schimke.composeai.rcplayer.runtime/RcImpulsePhase // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.evaluateImpulse|evaluateImpulse(ee.schimke.composeai.rcplayer.protocol.RcImpulseStart){}[0]
