@@ -76,6 +76,8 @@ PNG_HEADER = struct.Struct(">IIBBBBB")
 PNG_CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}
 PNG_BIT_DEPTHS = {8, 16}
 BITS_PER_BYTE = 8
+# The largest chunk length, width and height a PNG may state (5.3, 11.2.1).
+PNG_MAX_LENGTH = 2**31 - 1
 # The row filter types a decoder knows (https://www.w3.org/TR/png-3/#9Filter-types).
 PNG_ROW_FILTERS = set(range(5))
 
@@ -153,56 +155,96 @@ def stage_goldens(documents, frames, fingerprint, staging):
     return refused
 
 
-def png_problem(png, width, height):
-    """Why `png` is not a whole, decodable PNG of `width`×`height` pixels, or None: the capture's
-    outcome alone does not prove that its file holds the frame (an empty file once passed as
-    `ok`)."""
+class UndecodablePng(ValueError):
+    """Why a PNG is not one this script decodes."""
+
+
+def png_chunks(png):
+    """`png`'s chunks as (type, data), from the first to IEND, each whole and passing its CRC."""
     if not png.startswith(PNG_SIGNATURE):
-        return "no PNG signature"
+        raise UndecodablePng("no PNG signature")
     position = len(PNG_SIGNATURE)
     chunks = []
-    while position + PNG_CHUNK_HEAD.size <= len(png):
+    while not chunks or chunks[-1][0] != PNG_END_CHUNK:
+        if position + PNG_CHUNK_HEAD.size > len(png):
+            raise UndecodablePng("PNG cut short before its IEND chunk")
         length, kind = PNG_CHUNK_HEAD.unpack_from(png, position)
+        if length > PNG_MAX_LENGTH or not kind.isalpha():
+            raise UndecodablePng(f"PNG chunk {kind!r} of {length} bytes is not a chunk")
         data_start = position + PNG_CHUNK_HEAD.size
         data_end = data_start + length
         if data_end + PNG_CRC.size > len(png):
-            return f"PNG cut short in its {kind!r} chunk"
-        (crc,) = PNG_CRC.unpack_from(png, data_end)
+            raise UndecodablePng(f"PNG cut short in its {kind!r} chunk")
         data = png[data_start:data_end]
-        if zlib.crc32(kind + data) != crc:
-            return f"PNG {kind!r} chunk fails its CRC"
+        if zlib.crc32(kind + data) != PNG_CRC.unpack_from(png, data_end)[0]:
+            raise UndecodablePng(f"PNG {kind!r} chunk fails its CRC")
         chunks.append((kind, data))
         position = data_end + PNG_CRC.size
-        if kind == PNG_END_CHUNK:
-            break
-    if not chunks or chunks[0][0] != PNG_HEADER_CHUNK or chunks[-1][0] != PNG_END_CHUNK:
-        return "PNG without its IHDR and IEND chunks"
-    if len(chunks[0][1]) != PNG_HEADER.size:
-        return f"PNG IHDR of {len(chunks[0][1])} bytes, {PNG_HEADER.size} expected"
+    if position != len(png):
+        raise UndecodablePng(f"PNG with {len(png) - position} bytes after its IEND chunk")
+    return chunks
+
+
+def decoded_png_size(png):
+    """The width and height of `png` decoded as the PNG spec says, or raises UndecodablePng.
+
+    Rows are not unfiltered: every filter type 0-4 is defined for any bytes (9.2), so a row of
+    the right length and a known type always unfilters."""
+    chunks = png_chunks(png)
+    kinds = [kind for kind, _ in chunks]
+    # A lowercase first letter marks an ancillary chunk, which a decoder may skip (5.4).
+    critical_kinds = [kind for kind in kinds if kind[:1].isupper()]
+    data_indices = [index for index, kind in enumerate(kinds) if kind == PNG_DATA_CHUNK]
+    data_consecutive = (bool(data_indices)
+                        and data_indices[-1] - data_indices[0] == len(data_indices) - 1)
+    # IHDR first, consecutive IDATs, IEND last (5.6); PLTE is not decoded here.
+    in_order = (kinds[0] == PNG_HEADER_CHUNK and data_consecutive
+                and critical_kinds[1:-1] == [PNG_DATA_CHUNK] * len(data_indices))
+    if not in_order:
+        raise UndecodablePng(f"PNG chunks {critical_kinds} out of order or not decoded here")
+    header = chunks[0][1]
+    if len(header) != PNG_HEADER.size:
+        raise UndecodablePng(f"PNG IHDR of {len(header)} bytes, {PNG_HEADER.size} expected")
     (png_width, png_height, bit_depth, colour_type, compression, filter_method,
-     interlace) = PNG_HEADER.unpack(chunks[0][1])
-    if png_width != width:
-        return f"PNG {png_width} pixels wide, the document is {width}"
-    if png_height != height:
-        return f"PNG {png_height} pixels high, the cell keeps {height} rows"
+     interlace) = PNG_HEADER.unpack(header)
+    if not (0 < png_width <= PNG_MAX_LENGTH and 0 < png_height <= PNG_MAX_LENGTH):
+        raise UndecodablePng(f"PNG of {png_width}×{png_height} pixels")
     # Compression, filter and interlace method 0 are the only ones decoded here.
     decoded_here = (colour_type in PNG_CHANNELS and bit_depth in PNG_BIT_DEPTHS
                     and not (compression or filter_method or interlace))
     if not decoded_here:
-        return (f"PNG colour type {colour_type} at bit depth {bit_depth}, methods "
-                f"{compression}/{filter_method}/{interlace}: not decoded here")
+        raise UndecodablePng(f"PNG colour type {colour_type} at bit depth {bit_depth}, methods "
+                             f"{compression}/{filter_method}/{interlace}: not decoded here")
+    inflater = zlib.decompressobj()
     try:
-        pixels = zlib.decompress(b"".join(data for kind, data in chunks if kind == PNG_DATA_CHUNK))
+        pixels = inflater.decompress(b"".join(chunks[index][1] for index in data_indices))
     except zlib.error as error:
-        return f"PNG pixel data does not inflate: {error}"
+        raise UndecodablePng(f"PNG pixel data does not inflate: {error}") from error
+    if not inflater.eof or inflater.unused_data:
+        raise UndecodablePng("PNG pixel data is not one whole zlib stream")
     bits_per_row = png_width * PNG_CHANNELS[colour_type] * bit_depth
     # Each row is one filter-type byte, then its pixels rounded up to whole bytes.
     row_bytes = 1 + -(-bits_per_row // BITS_PER_BYTE)
     if len(pixels) != png_height * row_bytes:
-        return f"PNG pixel data of {len(pixels)} bytes, {png_height * row_bytes} expected"
+        raise UndecodablePng(
+            f"PNG pixel data of {len(pixels)} bytes, {png_height * row_bytes} expected")
     undefined_filters = set(pixels[::row_bytes]) - PNG_ROW_FILTERS
     if undefined_filters:
-        return f"PNG rows with undefined filter types {undefined_filters}"
+        raise UndecodablePng(f"PNG rows with undefined filter types {undefined_filters}")
+    return png_width, png_height
+
+
+def png_problem(png, width, height):
+    """Why `png` is not a decodable PNG of `width`×`height` pixels, or None: the capture's outcome
+    alone does not prove that its file holds the frame (an empty file once passed as `ok`)."""
+    try:
+        png_width, png_height = decoded_png_size(png)
+    except UndecodablePng as refusal:
+        return str(refusal)
+    if png_width != width:
+        return f"PNG {png_width} pixels wide, the document is {width}"
+    if png_height != height:
+        return f"PNG {png_height} pixels high, the cell keeps {height} rows"
     return None
 
 

@@ -73,6 +73,52 @@ def rgba_png(width, height, brightness=0, pixel_rows=None, row_filter=NO_FILTER,
 PLAYED_PNG = rgba_png(PNG_WIDTH, ROWS[1])
 # The file starts with the signature, then the IHDR chunk, which ends with its CRC.
 HEADER_CRC_LAST_BYTE = len(PNG_SIGNATURE) + len(rgba_header_chunk(PNG_WIDTH, ROWS[1])) - 1
+# A zlib stream ends with its 4-byte Adler-32 checksum (RFC 1950, 2.2).
+ZLIB_CHECKSUM_BYTES = 4
+HEADER_END = len(PNG_SIGNATURE) + len(rgba_header_chunk(PNG_WIDTH, ROWS[1]))
+END_CHUNK = png_chunk(generator.PNG_END_CHUNK, b"")
+HEADER_DATA = PLAYED_PNG[len(PNG_SIGNATURE) + generator.PNG_CHUNK_HEAD.size:
+                         HEADER_END - generator.PNG_CRC.size]
+# A critical chunk type no decoder knows: an uppercase first letter (PNG spec 5.4).
+UNKNOWN_CRITICAL_CHUNK = png_chunk(b"ABCD", b"x")
+ANCILLARY_CHUNK = png_chunk(b"tEXt", b"Comment\0x")
+
+
+def played_pixel_data():
+    """PLAYED_PNG's compressed pixel data: unfiltered rows of black transparent pixels."""
+    return zlib.compress((bytes([NO_FILTER]) + bytes(PNG_WIDTH * RGBA_BYTES_PER_PIXEL)) * ROWS[1])
+
+
+def split_data_chunks(png, between):
+    """`png` with its one IDAT split in two, `between` placed between the halves."""
+    data = played_pixel_data()
+    half = len(data) // 2
+    return (png[:HEADER_END] + png_chunk(generator.PNG_DATA_CHUNK, data[:half]) + between
+            + png_chunk(generator.PNG_DATA_CHUNK, data[half:]) + END_CHUNK)
+
+
+def without_zlib_end(png):
+    """`png` whose pixel data stops before its zlib stream's checksum."""
+    data = played_pixel_data()
+    return (png[:HEADER_END] + png_chunk(generator.PNG_DATA_CHUNK, data[:-ZLIB_CHECKSUM_BYTES])
+            + END_CHUNK)
+
+
+# PNGs whose every chunk passes its CRC but that a decoder refuses (https://www.w3.org/TR/png-3/
+# 5.6 chunk ordering, 10 compression), each as Codex or the spec found them.
+UNDECODABLE_LAYOUTS = {
+    "IHDR twice": PLAYED_PNG[:HEADER_END] + PLAYED_PNG[len(PNG_SIGNATURE):],
+    "unknown critical chunk": PLAYED_PNG[:HEADER_END] + UNKNOWN_CRITICAL_CHUNK
+    + PLAYED_PNG[HEADER_END:],
+    "bytes after IEND": PLAYED_PNG + b"x",
+    # An ancillary chunk holding IHDR's 13 bytes, so only the order tells them apart.
+    "ancillary chunk before IHDR": PNG_SIGNATURE
+    + png_chunk(b"tEXt", HEADER_DATA) + PLAYED_PNG[len(PNG_SIGNATURE):],
+    "chunk type with a digit": PLAYED_PNG[:HEADER_END] + png_chunk(b"t3XT", b"x")
+    + PLAYED_PNG[HEADER_END:],
+    "IDATs split by another chunk": split_data_chunks(PLAYED_PNG, ANCILLARY_CHUNK),
+    "zlib stream without its checksum": without_zlib_end(PLAYED_PNG),
+}
 PREVIOUS_PNG = rgba_png(PNG_WIDTH, ROWS[1], brightness=255)
 PREVIOUS_MANIFEST = "the manifest in the fixtures before the run"
 FINGERPRINT = "a device fingerprint"
@@ -241,6 +287,17 @@ class StagingTest(unittest.TestCase):
             with self.subTest(case):
                 self.assert_refused_with_fixtures_unchanged(rgba_png(
                     PNG_WIDTH, ROWS[1], header_tail=header_tail, bytes_per_pixel=bytes_per_pixel))
+
+    def test_a_png_a_decoder_refuses_is_refused(self):
+        for case, png in UNDECODABLE_LAYOUTS.items():
+            with self.subTest(case):
+                self.assert_refused_with_fixtures_unchanged(png)
+
+    def test_a_png_with_its_data_split_in_consecutive_chunks_and_an_ancillary_chunk_is_staged(self):
+        png = split_data_chunks(PLAYED_PNG, between=b"")
+        png = png[:HEADER_END] + ANCILLARY_CHUNK + png[HEADER_END:]
+
+        self.assertIsNone(generator.png_problem(png, PNG_WIDTH, ROWS[1]))
 
     def test_the_replacement_keeps_files_the_generator_does_not_write_and_drops_stale_goldens(self):
         (self.goldens / KEPT_FILE).write_bytes(KEPT_BYTES)
