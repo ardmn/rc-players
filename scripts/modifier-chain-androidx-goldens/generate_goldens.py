@@ -81,6 +81,7 @@ PNG_HEADER = struct.Struct(">IIBBBBB")
 PNG_CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}
 PNG_BIT_DEPTHS = {8, 16}
 BITS_PER_BYTE = 8
+UNCHANGED = "fixtures left unchanged"
 # libpng's default USER_WIDTH_MAX and USER_HEIGHT_MAX (scripts/pnglibconf.dfa): it refuses a
 # larger side although the spec allows 2**31 - 1 (11.2.1).
 PNG_MAX_SIDE = 1_000_000
@@ -245,16 +246,17 @@ def decoded_png_size(png):
     return png_width, png_height
 
 
-def png_problem(png, width, height):
-    """Why `png` is not a decodable PNG of `width`×`height` pixels, or None: the capture's outcome
-    alone does not prove that its file holds the frame (an empty file once passed as `ok`)."""
+def png_problem(png, width=None, height=None):
+    """Why `png` is not a decodable PNG of `width`×`height` pixels (any size when None), or None:
+    the capture's outcome alone does not prove that its file holds the frame (an empty file once
+    passed as `ok`)."""
     try:
         png_width, png_height = decoded_png_size(png)
     except UndecodablePng as refusal:
         return str(refusal)
-    if png_width != width:
+    if width is not None and png_width != width:
         return f"PNG {png_width} pixels wide, the document is {width}"
-    if png_height != height:
+    if height is not None and png_height != height:
         return f"PNG {png_height} pixels high, the cell keeps {height} rows"
     return None
 
@@ -264,46 +266,46 @@ def replace_goldens(documents, frames, fingerprint, staging):
     refused; returns the refused names and their outcomes."""
     refused = stage_goldens(documents, frames, fingerprint, staging)
     if refused:
-        print(f"fixtures left unchanged: {GOLDENS}")
+        print(f"{UNCHANGED}: {GOLDENS}")
     else:
-        swap_into_fixtures(staging)
+        swap_into_fixtures(staging, GOLDENS)
     return refused
 
 
-def swap_into_fixtures(staging):
-    """Replaces the fixtures' goldens and manifest with `staging`'s, keeping every other file in
-    the fixtures directory. The new set is built beside the fixtures and renamed into place, so a
+def swap_into_fixtures(staging, target):
+    """Replaces the PNGs and manifest of the fixtures directory `target` with `staging`'s, keeping
+    every other file in it. The new set is built beside `target` and renamed into place, so a
     failure leaves the previous set whole."""
-    GOLDENS.parent.mkdir(parents=True, exist_ok=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
     # On the fixtures' volume, so both renames below stay within one file system.
-    swap = Path(tempfile.mkdtemp(prefix=f".{GOLDENS.name}-swap-", dir=GOLDENS.parent))
+    swap = Path(tempfile.mkdtemp(prefix=f".{target.name}-swap-", dir=target.parent))
     replacement, previous = swap / "new", swap / "previous"
     # The previous set is deleted only once the new set is in place or the previous set is back.
     installed = False
     try:
         replacement.mkdir()
-        had_goldens = GOLDENS.exists()
-        if had_goldens:
-            shutil.copymode(GOLDENS, replacement)
-            for kept in GOLDENS.iterdir():
+        had_previous_set = target.exists()
+        if had_previous_set:
+            shutil.copymode(target, replacement)
+            for kept in target.iterdir():
                 if kept.suffix != PNG_SUFFIX and kept.name != MANIFEST:
                     shutil.copy2(kept, replacement / kept.name)
         for staged in staging.iterdir():
             shutil.copy2(staged, replacement / staged.name)
-        if had_goldens:
-            os.rename(GOLDENS, previous)
+        if had_previous_set:
+            os.rename(target, previous)
         try:
-            os.rename(replacement, GOLDENS)
+            os.rename(replacement, target)
         except OSError:
-            if had_goldens:
-                os.rename(previous, GOLDENS)
+            if had_previous_set:
+                os.rename(previous, target)
             raise
         installed = True
     finally:
         if installed or not previous.exists():
             shutil.rmtree(swap)
         else:
-            print(f"the previous goldens could not be put back; they are in {previous}",
+            print(f"the previous set could not be put back; it is in {previous}",
                   file=sys.stderr)
 
 
@@ -313,7 +315,7 @@ def main():
     parser.add_argument("--serial", required=True, help="the adb serial of a booted device")
     arguments = parser.parse_args()
     if ANDROID_HOME_VARIABLE not in os.environ:
-        sys.exit(f"set {ANDROID_HOME_VARIABLE} to the Android SDK; fixtures left unchanged")
+        sys.exit(f"set {ANDROID_HOME_VARIABLE} to the Android SDK; {UNCHANGED}")
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
         documents = work / "cells"
@@ -324,7 +326,7 @@ def main():
         dumped = sorted(documents.glob(f"*{DOCUMENT_SUFFIX}"))  # lint-ok: R15 manifest order
         if not dumped:
             sys.exit(f"{NAMES['dumpTest']} wrote no document to {documents}; "
-                     "fixtures left unchanged")
+                     f"{UNCHANGED}")
         assets = work / "assets"
         assets.mkdir()
         for played in [*dumped, *documents.glob(f"*{ROWS_SUFFIX}")]:

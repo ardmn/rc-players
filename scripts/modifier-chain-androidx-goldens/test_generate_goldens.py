@@ -355,7 +355,7 @@ class StagingTest(unittest.TestCase):
         (self.goldens / STALE_GOLDEN).write_bytes(PREVIOUS_PNG)
         self.stage_a_new_set()
 
-        generator.swap_into_fixtures(self.staging)
+        generator.swap_into_fixtures(self.staging, self.goldens)
 
         self.assertEqual(set(self.fixture_files()), {GOLDEN_FILE, generator.MANIFEST, KEPT_FILE})
         self.assertEqual((self.goldens / KEPT_FILE).read_bytes(), KEPT_BYTES)
@@ -366,7 +366,7 @@ class StagingTest(unittest.TestCase):
         self.goldens.chmod(mode)
         self.stage_a_new_set()
 
-        generator.swap_into_fixtures(self.staging)
+        generator.swap_into_fixtures(self.staging, self.goldens)
 
         self.assertEqual(self.goldens.stat().st_mode & 0o777, mode)
 
@@ -376,7 +376,7 @@ class StagingTest(unittest.TestCase):
 
         with mock.patch.object(generator.shutil, "copy2", side_effect=DISK_FULL):
             with self.assertRaises(OSError):
-                generator.swap_into_fixtures(self.staging)
+                generator.swap_into_fixtures(self.staging, self.goldens)
 
         self.assertEqual(self.fixture_files(), before)
         self.assertEqual(self.entries_beside_the_fixtures(), {self.goldens.name})
@@ -396,7 +396,7 @@ class StagingTest(unittest.TestCase):
 
         with patch_rename(fail_the_first_rename_onto_the_fixtures):
             with self.assertRaises(OSError):
-                generator.swap_into_fixtures(self.staging)
+                generator.swap_into_fixtures(self.staging, self.goldens)
 
         self.assertEqual(self.fixture_files(), before)
         self.assertEqual(self.entries_beside_the_fixtures(), {self.goldens.name})
@@ -413,7 +413,7 @@ class StagingTest(unittest.TestCase):
 
         with patch_rename(fail_every_rename_onto_the_fixtures):
             with self.assertRaises(OSError):
-                generator.swap_into_fixtures(self.staging)
+                generator.swap_into_fixtures(self.staging, self.goldens)
 
         self.assertIn(before, self.sets_beside_the_fixtures())
 
@@ -430,7 +430,7 @@ class StagingTest(unittest.TestCase):
 
         with patch_rename(another_process_installs_after_the_previous_set_moves_aside):
             with self.assertRaises(OSError):
-                generator.swap_into_fixtures(self.staging)
+                generator.swap_into_fixtures(self.staging, self.goldens)
 
         self.assertIn(before, self.sets_beside_the_fixtures())
 

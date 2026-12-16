@@ -289,4 +289,18 @@ import UniformTypeIdentifiers
 
     #expect(drawn == jdkFirstThreeLongs)
   }
+
+  /// The image cells' bitmap literal decodes to the square of one colour their documents declare;
+  /// a broken literal would otherwise become an empty bitmap.
+  @Test func theImageBitmapIsASquareOfItsColour() throws {
+    let bitmap = try RGBAImage(ChainGoldenManifest.decodePNG(ChainNode.imagePNG))
+
+    let side = ChainNode.imageSide
+    let everyPixelInTheImageColor = Array(
+      repeating: ChainNode.imageColor.rgba, count: side * side
+    ).flatMap { $0 }
+    #expect(bitmap.width == side)
+    #expect(bitmap.height == side)
+    #expect(bitmap.bytes == everyPixelInTheImageColor)
+  }
 }
