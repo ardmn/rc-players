@@ -156,6 +156,7 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1686,6 +1687,13 @@ private fun RenderLayoutNodeContent(
     if (inspecting && state.document.header.compositionalMeasure && layoutModifiers.scroll == null)
       remember(layoutModifiers) { RcContentInsetProbe(layoutModifiers) }
     else null
+  val pressProbe =
+    if (
+      inspecting &&
+        (layoutModifiers.clicks.isNotEmpty() || layoutModifiers.touchActions.isNotEmpty())
+    )
+      remember(layoutModifiers) { RcPressProbe(layoutModifiers) }
+    else null
   val goneReport: @Composable () -> Unit = {
     if (inspecting) {
       // A gone component still reports, at zero size, and so does every component inside it
@@ -1702,7 +1710,7 @@ private fun RenderLayoutNodeContent(
               playerRoot,
               publishSizeOnMeasure,
             )
-            .inspectComponent(node, visibility, inspecting, contentInset, insetProbe),
+            .inspectComponent(node, visibility, inspecting, contentInset, insetProbe, pressProbe),
         content = { RcGoneDescendantsReport(node) },
       ) { measurables, _ ->
         val placeables = measurables.map { it.measure(Constraints.fixed(0, 0)) }
@@ -1758,6 +1766,7 @@ private fun RenderLayoutNodeContent(
           inspecting,
           contentInset,
           insetProbe,
+          pressProbe,
         )
         .reportComponentCoordinates(node.componentId, componentCoordinates)
         .then(reportClickAction(node, state, componentCoordinates, collapse))
@@ -2854,6 +2863,7 @@ private fun RenderLayoutNodeContent(
   val body: @Composable (Modifier) -> Unit = { visibleModifier ->
     CompositionLocalProvider(
       LocalRcContentInsetProbe provides insetProbe,
+      LocalRcPressProbe provides pressProbe,
       LocalRcViewport provides (ownViewport ?: LocalRcViewport.current),
       LocalRcInvisibleAncestor provides (inspecting && (invisibleAncestor || visibility == 2)),
     ) {
@@ -3196,7 +3206,7 @@ private fun RcCompositionalFlowLayout(
       maxLines = node.operation.maxLines,
       children = specs,
       alignLine = { alignBy, placeable -> rcAlignByLine(alignBy, state) { placeable[it] } },
-      overflowed = { index, overflowed -> gates.getOrNull(index)?.dropped = overflowed },
+      overflowed = { index, overflowed -> gates.getOrNull(index)?.drop(this, overflowed) },
     )
   }
 }
@@ -3386,8 +3396,8 @@ private fun RcCollapsibleLayout(
         spacing,
         specs,
         alignLine = { alignBy, placeable -> rcAlignByLine(alignBy, state) { placeable[it] } },
-        dropped = { index, dropped -> gates.getOrNull(index)?.dropped = dropped },
-        collapsed = { collapse.collapsed = it },
+        dropped = { index, dropped -> gates.getOrNull(index)?.drop(this, dropped) },
+        collapsed = { collapse.collapse(this, it) },
       )
     }
     val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
@@ -3443,14 +3453,17 @@ private fun RcCollapsibleLayout(
       if (orientation == RcCollapseOrientation.Horizontal) constraints.maxWidth
       else constraints.maxHeight
     val retained = selectCollapsibleChildren(mainSizes, priorities, maximumMain)
-    gates.forEachIndexed { index, gate -> gate.dropped = !retained[index] }
+    gates.forEachIndexed { index, gate -> gate.drop(this, !retained[index]) }
     val retainedIndices = retained.indices.filter { retained[it] }
     // A GONE child measures zero on the main axis, so it always "fits" and is always retained; it
     // still shows nothing. The container collapses when nothing it kept is visible.
-    collapse.collapsed = retainedIndices.none { index ->
-      val visibility = children[index].modifiers.visibility
-      visibility == null || androidXVisibility(state.integer(visibility.visibilityId) ?: 0) != 0
-    }
+    collapse.collapse(
+      this,
+      retainedIndices.none { index ->
+        val visibility = children[index].modifiers.visibility
+        visibility == null || androidXVisibility(state.integer(visibility.visibilityId) ?: 0) != 0
+      },
+    )
     // Distribute the main-axis space the retained unweighted children left, in proportion to each
     // retained weighted child's weight, and measure those children at their share.
     val totalWeight =
@@ -3558,7 +3571,29 @@ private fun RcCollapsibleLayout(
 
 /** Whether a collapsible layout kept none of its children on its last measure. */
 private class RcCollapse {
+  /** The verdict of the last measure pass that was not a lookahead: what composition reads. */
   var collapsed by mutableStateOf(false)
+    private set
+
+  /**
+   * The verdict of the last lookahead measure. A plain field: only the lookahead pass of
+   * [goneWhenCollapsed] reads it, straight after the measure that writes it.
+   */
+  var lookaheadCollapsed = false
+    private set
+
+  /**
+   * Records the verdict of a measure in [scope]'s pass. The lookahead and the approach pass measure
+   * at different sizes while the bounds animate, and can disagree: writing both into one state
+   * invalidated each pass from the other, and the two re-measured each other without end.
+   */
+  fun collapse(scope: androidx.compose.ui.layout.IntrinsicMeasureScope, collapsed: Boolean) {
+    if (scope.isLookingAhead) lookaheadCollapsed = collapsed else this.collapsed = collapsed
+  }
+
+  /** The verdict for a measure in [scope]'s pass. */
+  fun collapsedIn(scope: androidx.compose.ui.layout.IntrinsicMeasureScope): Boolean =
+    if (scope.isLookingAhead) lookaheadCollapsed else collapsed
 }
 
 /**
@@ -3567,6 +3602,15 @@ private class RcCollapse {
  */
 private class RcPlacementGate(private val parent: RcPlacementGate?) {
   var dropped by mutableStateOf(false)
+    private set
+
+  /**
+   * Records whether a measure in [scope]'s pass dropped the child. Only a pass that is not a
+   * lookahead counts: it is what is placed, and so what can be tapped (see [RcCollapse.collapse]).
+   */
+  fun drop(scope: androidx.compose.ui.layout.IntrinsicMeasureScope, dropped: Boolean) {
+    if (!scope.isLookingAhead) this.dropped = dropped
+  }
 
   /** Dropped here or by an enclosing collapsible layout. */
   val hidden: Boolean
@@ -3589,7 +3633,7 @@ private val LocalRcPlacementGate = compositionLocalOf<RcPlacementGate?> { null }
 private fun Modifier.goneWhenCollapsed(collapse: RcCollapse): Modifier =
   layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
-    if (collapse.collapsed) layout(0, 0) {}
+    if (collapse.collapsedIn(this)) layout(0, 0) {}
     else layout(placeable.width, placeable.height) { placeable.place(0, 0) }
   }
 
@@ -4136,30 +4180,30 @@ private fun Modifier.applyComponentModifiers(
   }
 
   var pressHandlersApplied = false
+  val pressProbe = LocalRcPressProbe.current?.takeIf { it.modifiers === modifiers }
 
   /**
-   * Appends the component's click and touch-action handlers, once: before its first padding, or
-   * after its last modifier when it has none.
+   * Appends the component's click and touch-action handlers, once, where the first of them is
+   * written ([RcLayoutModifiers.pressHandlerPosition]), as Compose applies a `clickable` or
+   * `pointerInput`: its hit area is the box of the chain at that point. A padding written before
+   * the handler is outside it and takes no presses, one written after it is inside it and does; an
+   * offset written before it moves where it is pressed and one written after it does not; a clip
+   * written before it cuts it.
    *
-   * `remote-core` hit-tests a gesture against the component's whole box and hands it to every
-   * handler in `ComponentModifiers`, in coordinates that leave out only the padding *preceding* the
-   * handler (androidx-main `412c1b7bb` made long press, double click and touch cancel follow click,
-   * touch down, up and drag in that). A Compose pointer node only sees what lands inside the
-   * modifiers before it, so appended after the padding, as these used to be, the handlers missed
-   * every press in the padding and reported the rest in the padded content's space: a ripple
-   * written before the padding started its wave short of the finger by the padding's width.
+   * `remote-core` differs on padding: it hit-tests the component's whole box whatever the order
+   * (`Component.onClick` / `onTouchDown` test `contains(x, y)` against the layout box), and hands
+   * the handler coordinates that leave out only the padding preceding it. This player does what
+   * Compose UI does instead (`RC_CONFORMANCE_PUSHBACK.md` §27).
    *
-   * The caller puts the graphics layer on first, and wraps the handlers so that they move with
-   * exactly the offsets written before the first handler in wire order ([pressShift]): an `offset
-   * -> onClick` component is pressed where it is drawn, an `onClick -> offset` one where it was
-   * laid out, as the conformance corpus has asked since Gerrit 4302372 patch set 9
-   * (`interactivity_click_before_and_after_offset`, `interactivity_hit_testing_bounds`).
+   * The caller puts the graphics layer on first, so a press is transformed as the component is
+   * drawn.
    */
   @Composable
   fun applyPressHandlers(modifier: Modifier): Modifier {
     if (pressHandlersApplied) return modifier
     pressHandlersApplied = true
-    var handled = modifier
+    var handled =
+      pressProbe?.let { probe -> modifier.onGloballyPositioned { probe.press = it } } ?: modifier
     // No indication on the clickable itself: AndroidX draws no press feedback unless the document
     // asks for a ripple, and Compose's default indication would wash the component on press, hover
     // and focus. When it does ask, the clickable's presses reach the ripple's `Indication` through
@@ -4184,52 +4228,9 @@ private fun Modifier.applyComponentModifiers(
     else
       modulateAlphaLayer.drawnIntoOffset(modifiers.graphicsLayer, afterLayer = graphicsLayerApplied)
 
-  /**
-   * What the handlers, appended where the chain has applied the first [at] operations, have to be
-   * moved by to sit inside exactly the offsets written before the first handler. Null when that is
-   * nothing: no offset lies between the two places.
-   */
-  fun pressShift(at: Int): (Density.() -> IntOffset)? {
-    val handler = modifiers.pressHandlerPosition ?: return null
-    val between = modifiers.ordered.subList(min(at, handler), max(at, handler))
-    if (between.none { it is RcOffsetModifier }) return null
-    return { rcOffsetPixelsBetween(modifiers.ordered, at, handler, state, density) }
-  }
-
-  /** [applyPressHandlers], moved by [pressShift] for the handlers applied after [at] operations. */
-  @Composable
-  fun applyShiftedPressHandlers(modifier: Modifier, at: Int): Modifier {
-    if (pressHandlersApplied) return modifier
-    val shift = pressShift(at) ?: return applyPressHandlers(modifier)
-    val drawnInto = offsetDrawnInto()
-    return applyPressHandlers(modifier.rcOffset(drawnInto, shift)).rcOffset(drawnInto) { -shift() }
-  }
-
-  /**
-   * Installs the handlers now, before a clip at [at], when an offset lies between the handler and
-   * that clip. Installed inside the clip, the handlers would be moved back out of the offset only
-   * to be cut by a clip that moved with it: `onClick -> offset -> clipRect` would answer only where
-   * the laid-out and the drawn frames overlap, and nowhere once the offset exceeds the size.
-   */
-  @Composable
-  fun applyPressHandlersBeforeClip(at: Int) {
-    if (pressHandlersApplied) return
-    val handler = modifiers.pressHandlerPosition ?: return
-    if (handler > at || modifiers.ordered.subList(handler, at).none { it is RcOffsetModifier }) {
-      return
-    }
-    result = applyShiftedPressHandlers(applyPendingGraphicsLayer(result), at)
-  }
-
   var scrollApplied = false
   var operationIndex = 0
   while (operationIndex < modifiers.ordered.size) {
-    val clips =
-      modifiers.scrollPosition == operationIndex && modifiers.scroll != null ||
-        modifiers.ordered[operationIndex].let {
-          it is RcClipRectModifier || it is RcRoundedClipRectModifier
-        }
-    if (clips) applyPressHandlersBeforeClip(operationIndex)
     if (modifiers.scrollPosition == operationIndex) {
       modifiers.scroll?.let {
         result = result.applyViewport(it).applyAndroidXScroll(it, state, geometryComponentIds)
@@ -4237,14 +4238,16 @@ private fun Modifier.applyComponentModifiers(
         clipLayerApplied = true
       }
     }
+    // The handlers at their wire position (see `applyPressHandlers`). Written at the same place as
+    // the scroll, they go inside it, where the chain has always put them.
+    if (modifiers.pressHandlerPosition == operationIndex) {
+      result = applyPressHandlers(applyPendingGraphicsLayer(result))
+    }
     val operation = modifiers.ordered[operationIndex]
-    if (operation is RcPaddingModifier && !pressHandlersApplied) {
-      // An offset written after this padding but before the handler moves what the component
-      // draws, and the handlers have to move with it while still covering the padding. So they go
-      // on inside the sum of those offsets (less any written after the handler but before this
-      // padding), which is then undone for the rest of the chain; each offset still applies at its
-      // own place, and none of this changes a measured size.
-      result = applyShiftedPressHandlers(applyPendingGraphicsLayer(result), operationIndex)
+    if (operation is RcPaddingModifier && modifiers.pressHandlerPosition != null) {
+      // The layer goes on outside the component's first padding when it has handlers, where it
+      // went while the handlers did: a padding written before them must not move it inside.
+      result = applyPendingGraphicsLayer(result)
     }
     result =
       when (operation) {
@@ -4295,7 +4298,7 @@ private fun Modifier.applyComponentModifiers(
           var bottom = 0f
           var next = operationIndex
           while (next < modifiers.ordered.size) {
-            if (next > operationIndex && modifiers.scrollPosition == next) break
+            if (next > operationIndex && modifiers.breaksPaddingRunAt(next)) break
             val padding = modifiers.ordered[next] as? RcPaddingModifier ?: break
             left += state.dpTypedPixels(state.resolve(padding.left), density)
             top += state.dpTypedPixels(state.resolve(padding.top), density)
@@ -4339,7 +4342,6 @@ private fun Modifier.applyComponentModifiers(
     operationIndex++
   }
   if (!scrollApplied) {
-    if (modifiers.scroll != null) applyPressHandlersBeforeClip(modifiers.ordered.size)
     modifiers.scroll?.let {
       result = result.applyViewport(it).applyAndroidXScroll(it, state, geometryComponentIds)
     }
@@ -4351,8 +4353,12 @@ private fun Modifier.applyComponentModifiers(
     // stream leaves the drawing untransformed.
     result = applyCanvasOperations(applyPendingGraphicsLayer(result))
   }
-  // After the whole chain: an offset written after the handler is undone around it.
-  result = applyShiftedPressHandlers(result, modifiers.ordered.size)
+  // Handlers written after every modifier: around the content, inside the whole chain.
+  if (
+    !pressHandlersApplied && (modifiers.clicks.isNotEmpty() || modifiers.touchActions.isNotEmpty())
+  ) {
+    result = applyPressHandlers(applyPendingGraphicsLayer(result))
+  }
   LocalRcContentInsetProbe.current
     ?.takeIf { it.modifiers === modifiers }
     ?.let { probe -> result = result.onPlaced { probe.inner = it } }
@@ -4431,26 +4437,6 @@ private class RcOffsetNode(
   }
 }
 
-/**
- * The whole pixels the offsets in [ordered] between index [from] and [to] move a component by:
- * those in `from until to`, or, when [to] comes first, those in `to until from` taken away.
- */
-private fun rcOffsetPixelsBetween(
-  ordered: List<RcOperation>,
-  from: Int,
-  to: Int,
-  state: RcPlayerState,
-  density: Density,
-): IntOffset {
-  val between =
-    rcOffsetPixels(
-      ordered.subList(min(from, to), max(from, to)).filterIsInstance<RcOffsetModifier>(),
-      state,
-      density,
-    )
-  return if (to >= from) between else -between
-}
-
 /** The whole pixels [offsets] move a component by, each rounded as its own modifier rounds it. */
 private fun rcOffsetPixels(
   offsets: List<RcOffsetModifier>,
@@ -4470,17 +4456,10 @@ private fun rcOffsetPixels(
  * How far the component's ripple sits from its press handlers, which is what a press has to be
  * moved by to land in the ripple's own space.
  *
- * The handlers are outside every padding and inside the offsets written before the first of them
- * ([applyComponentModifiers]'s `applyPressHandlers`); the ripple is at its wire position. So the
- * ripple is in by the padding written before it, out by the offsets between it and the handler, and
- * in by those between the handler and it. Sums each run of padding modifiers and each offset as the
- * chain applies them, so the two cannot disagree by a rounding.
- *
- * A press is physical and the chain is not: it applies the wire's left and right padding as start
- * and end, and `Modifier.offset` runs its x from the start edge. So under [LayoutDirection.Rtl] the
- * padding on the ripple's left is each run's *end*, and a later offset moved the handlers the other
- * way. (The offsets the handlers are wrapped in mirror with the ones they stand for, so the
- * handlers stay on the drawn box in either direction.)
+ * Both sit at their wire positions in the chain ([applyComponentModifiers]'s `applyPressHandlers`),
+ * so this is where the chain puts the ripple less where it puts the handlers ([rcChainOrigin]): in
+ * by the padding between them and moved by the offsets between them, either way round. Zero when
+ * the component has no handler, and the ripple takes its own presses.
  */
 private fun rcRippleInset(
   modifiers: RcLayoutModifiers,
@@ -4488,46 +4467,72 @@ private fun rcRippleInset(
   density: Density,
   layoutDirection: LayoutDirection,
 ): Offset {
-  val rtl = layoutDirection == LayoutDirection.Rtl
   val ripple = modifiers.ordered.indexOfFirst { it is RcRippleModifier }
-  if (ripple < 0) return Offset.Zero
+  val handler = modifiers.pressHandlerPosition
+  if (ripple < 0 || handler == null) return Offset.Zero
+  val rippleAt = rcChainOrigin(modifiers, ripple, state, density, layoutDirection)
+  val handlerAt = rcChainOrigin(modifiers, handler, state, density, layoutDirection)
+  return Offset((rippleAt.x - handlerAt.x).toFloat(), (rippleAt.y - handlerAt.y).toFloat())
+}
+
+/**
+ * Where the chain of [modifiers] puts what it applies after its first [end] operations, from the
+ * component's top left corner, in physical whole pixels: the start and top of each run of padding
+ * before it and each offset before it, summed and rounded as the chain applies them.
+ *
+ * A press is physical and the chain is not: it applies the wire's left and right padding as start
+ * and end, and `Modifier.offset` runs its x from the start edge. So under [LayoutDirection.Rtl] the
+ * padding on the left is each run's *end*, and an offset moves the other way. [end] is a place a
+ * run of padding ends at: an operation that is not padding, or where the chain breaks the run
+ * ([breaksPaddingRunAt]).
+ */
+private fun rcChainOrigin(
+  modifiers: RcLayoutModifiers,
+  end: Int,
+  state: RcPlayerState,
+  density: Density,
+  layoutDirection: LayoutDirection,
+): IntOffset {
+  val rtl = layoutDirection == LayoutDirection.Rtl
   var x = 0
   var y = 0
   var index = 0
-  while (index < ripple) {
-    var left = 0f
-    var top = 0f
-    var right = 0f
-    var run = false
-    while (index < ripple) {
-      if (run && modifiers.scrollPosition == index) break
-      val padding = modifiers.ordered[index] as? RcPaddingModifier ?: break
-      left += state.dpTypedPixels(state.resolve(padding.left), density)
-      top += state.dpTypedPixels(state.resolve(padding.top), density)
-      right += state.dpTypedPixels(state.resolve(padding.right), density)
-      run = true
-      index++
-    }
-    if (run) {
+  while (index < end) {
+    val operation = modifiers.ordered[index]
+    if (operation is RcPaddingModifier) {
+      var left = 0f
+      var top = 0f
+      var right = 0f
+      var next = index
+      while (next < end) {
+        if (next > index && modifiers.breaksPaddingRunAt(next)) break
+        val padding = modifiers.ordered[next] as? RcPaddingModifier ?: break
+        left += state.dpTypedPixels(state.resolve(padding.left), density)
+        top += state.dpTypedPixels(state.resolve(padding.top), density)
+        right += state.dpTypedPixels(state.resolve(padding.right), density)
+        next++
+      }
       x += if (rtl) rcPaddingEndPixels(left, right) else rcPaddingStartPixels(left)
       y += rcPaddingStartPixels(top)
-    } else {
-      index++
+      index = next
+      continue
     }
+    if (operation is RcOffsetModifier) {
+      val shift = rcOffsetPixels(listOf(operation), state, density)
+      x += if (rtl) -shift.x else shift.x
+      y += shift.y
+    }
+    index++
   }
-  // The offsets the handlers move with and the ripple does not: those between the ripple and the
-  // first handler, or those between the handler and the ripple taken away. Every offset after the
-  // ripple when there is no handler (the ripple's own presses then).
-  val after =
-    rcOffsetPixelsBetween(
-      modifiers.ordered,
-      ripple,
-      modifiers.pressHandlerPosition ?: modifiers.ordered.size,
-      state,
-      density,
-    )
-  return Offset((if (rtl) x + after.x else x - after.x).toFloat(), (y - after.y).toFloat())
+  return IntOffset(x, y)
 }
+
+/**
+ * Whether the chain ends a run of padding before operation [index]: where the scroll or the press
+ * handlers go on, which sit between the paddings on either side of them.
+ */
+internal fun RcLayoutModifiers.breaksPaddingRunAt(index: Int): Boolean =
+  scrollPosition == index || pressHandlerPosition == index
 
 /**
  * An interaction source whose presses reach [target] moved by [inset]: the presses of a handler in
@@ -5849,19 +5854,73 @@ private fun Modifier.inspectComponent(
   inspecting: Boolean,
   contentInset: Offset,
   insetProbe: RcContentInsetProbe? = null,
+  pressProbe: RcPressProbe? = null,
 ): Modifier {
   if (!inspecting) return this
   val id = node.componentId ?: return this
   val kind = node.androidXComponentKind() ?: return this
-  val probed = insetProbe?.let { probe -> onPlaced { probe.outer = it }.then(this) } ?: this
-  return probed.semantics {
+  val insetProbed = insetProbe?.let { probe -> onPlaced { probe.outer = it }.then(this) } ?: this
+  val probed =
+    pressProbe?.let { probe -> onGloballyPositioned { probe.outer = it }.then(insetProbed) }
+      ?: insetProbed
+  // A clickable merges what it holds, and a node that merges takes its bounds from its outermost
+  // merging modifier: the clickable's, which is inside any padding written before it. Merging here
+  // too keeps the component's reported box its outer one; the clickable merged the node already.
+  return probed.semantics(mergeDescendants = node.modifiers.clicks.isNotEmpty()) {
     rcComponentId = id
     rcComponentKind = kind
     rcComponentVisibility = visibility
     val inset = insetProbe?.inset ?: contentInset
     if (inset != Offset.Zero) rcContentInset = inset
+    pressProbe?.bounds?.let { rcPressBounds = it }
   }
 }
+
+/**
+ * Where a component's press handlers take presses, measured under inspection: the outermost
+ * modifier's coordinates and those the handlers were applied at, each time either moves on screen
+ * (an ancestor's scroll or transform included, hence `onGloballyPositioned`). See
+ * [RcPressBoundsKey].
+ */
+private class RcPressProbe(val modifiers: RcLayoutModifiers) {
+  var outer: LayoutCoordinates? = null
+    set(value) {
+      field = value
+      update()
+    }
+
+  var press: LayoutCoordinates? = null
+    set(value) {
+      field = value
+      update()
+    }
+
+  /** Null until both ends are placed, or when the handlers cover the whole component. */
+  var bounds: androidx.compose.ui.geometry.Rect? by mutableStateOf(null)
+    private set
+
+  private fun update() {
+    val outer = outer ?: return
+    val press = press ?: return
+    if (!outer.isAttached || !press.isAttached) return
+    val rect = outer.localBoundingBoxOf(press, clipBounds = false)
+    val whole =
+      androidx.compose.ui.geometry.Rect(
+        0f,
+        0f,
+        outer.size.width.toFloat(),
+        outer.size.height.toFloat(),
+      )
+    // Compared in the component's own space; published in the root's, mapped as Compose's own hit
+    // test maps a press: through every transform between the handlers and the root, and cut by
+    // every clipping layer on the way (an ancestor's clip or scroll viewport).
+    bounds =
+      if (rect == whole) null
+      else press.findRootCoordinates().localBoundingBoxOf(press, clipBounds = true)
+  }
+}
+
+private val LocalRcPressProbe = compositionLocalOf<RcPressProbe?> { null }
 
 /**
  * Where a component's content starts inside it, measured under inspection: the outermost and the
@@ -10638,16 +10697,6 @@ private class RcFlatEngine(
           }
         }
       else -> measureShown(item, constraints)
-    }?.let { measured ->
-      if (item.node.modifiers.clicks.isEmpty()) measured
-      else
-        RcFlatMeasured(measured.width, measured.height) { x, y, out ->
-          // The component's whole box: its press handler goes on before its first padding, and
-          // nothing but padding moves what a plain component lays out.
-          out.targets +=
-            RcFlatTargetBounds(item.node.componentId, x, y, measured.width, measured.height)
-          measured.place(x, y, out)
-        }
     }
   }
 
@@ -10680,8 +10729,31 @@ private class RcFlatEngine(
         }
     }
 
-  /** [node]'s modifiers from [index] on, outermost first, around [inner]. */
+  /**
+   * [node]'s modifiers from [index] on, outermost first, around [inner]; with the component's tap
+   * target at the box the chain has at its click's wire position, as the component's own clickable
+   * is (see `applyComponentModifiers`): inside the padding written before the click, around the
+   * padding written after it.
+   */
   private fun chain(
+    node: RcLayoutNode,
+    index: Int,
+    constraints: Constraints,
+    widthSet: Boolean,
+    heightSet: Boolean,
+    inner: (Constraints) -> RcFlatMeasured,
+  ): RcFlatMeasured {
+    val measured = chainFrom(node, index, constraints, widthSet, heightSet, inner)
+    val modifiers = node.modifiers
+    val handler = modifiers.pressHandlerPosition ?: return measured
+    if (modifiers.clicks.isEmpty() || index != min(handler, modifiers.ordered.size)) return measured
+    return RcFlatMeasured(measured.width, measured.height) { x, y, out ->
+      out.targets += RcFlatTargetBounds(node.componentId, x, y, measured.width, measured.height)
+      measured.place(x, y, out)
+    }
+  }
+
+  private fun chainFrom(
     node: RcLayoutNode,
     index: Int,
     constraints: Constraints,
@@ -10705,6 +10777,7 @@ private class RcFlatEngine(
         var bottom = 0f
         var next = index
         while (next < ordered.size) {
+          if (next > index && node.modifiers.breaksPaddingRunAt(next)) break
           val padding = ordered[next] as? RcPaddingModifier ?: break
           left += px(state.resolve(padding.left))
           top += px(state.resolve(padding.top))
@@ -11187,10 +11260,10 @@ private fun rcFlattensDecided(
   asGroup: Boolean,
   decided: RcFlatDecisions,
 ): Boolean {
-  // A clickable's tap target is a rectangle at its whole box, where the component's press handler
-  // sits before its first padding, inside any clip before that: a rounded clip there makes the
-  // component a real layer clip, which clips its taps, so the clickable stays a component.
-  if (asGroup && container.modifiers.clicks.isNotEmpty() && container.clipsBeforePadding()) {
+  // A clickable's tap target is a rectangle at the box its click is written at, inside any clip
+  // before that: a rounded clip there makes the component a real layer clip, which clips its taps,
+  // so the clickable stays a component.
+  if (asGroup && container.modifiers.clicks.isNotEmpty() && container.clipsBeforeClick()) {
     return false
   }
   val children = container.flatContainerChildren() ?: return true
@@ -11244,13 +11317,10 @@ private fun rcFlattensDecided(
   return true
 }
 
-/** Whether a rounded clip comes before this component's first padding. */
-private fun RcLayoutNode.clipsBeforePadding(): Boolean {
-  for (operation in modifiers.ordered) {
-    if (operation is RcPaddingModifier) return false
-    if (operation is RcRoundedClipRectModifier) return true
-  }
-  return false
+/** Whether a rounded clip comes before this component's click. */
+private fun RcLayoutNode.clipsBeforeClick(): Boolean {
+  val handler = modifiers.pressHandlerPosition ?: return false
+  return modifiers.ordered.take(handler).any { it is RcRoundedClipRectModifier }
 }
 
 /** Whether any of [children], or anything below them, has a click. */

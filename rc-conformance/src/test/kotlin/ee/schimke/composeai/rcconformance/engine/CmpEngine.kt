@@ -11,6 +11,7 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
@@ -48,6 +49,7 @@ import ee.schimke.composeai.rcplayer.compose.RcContentInsetKey
 import ee.schimke.composeai.rcplayer.compose.RcDocumentStateKey
 import ee.schimke.composeai.rcplayer.compose.RcDrawObserver
 import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
+import ee.schimke.composeai.rcplayer.compose.RcPressBoundsKey
 import ee.schimke.composeai.rcplayer.compose.RcScrollOffsetKey
 import ee.schimke.composeai.rcplayer.compose.RcTextRun
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
@@ -584,8 +586,14 @@ private class CmpSession(
       action in node.config &&
         !(action == SemanticsActions.OnClick &&
           node.config.getOrElseNullable(RcAccessibilityOnlyClickKey) { false } == true)
+    fun bounds(node: SemanticsNode): Rect =
+      handlerHitBounds(
+        action,
+        node.config.getOrElseNullable(RcPressBoundsKey) { null },
+        node.boundsInRoot,
+      )
     fun hit(node: SemanticsNode): Boolean =
-      (node.layoutInfo.isPlaced && handles(node) && node.boundsInRoot.contains(point)) ||
+      (node.layoutInfo.isPlaced && handles(node) && bounds(node).contains(point)) ||
         node.children.any(::hit)
     return semanticsRoot()?.let(::hit) ?: false
   }
@@ -1516,4 +1524,22 @@ internal fun corpusFont(specDir: File): File =
  */
 private object SixtyHertzFrames : MotionDurationScale {
   override val scaleFactor: Float = (16.0 * 60.0 / 1_000.0).toFloat()
+}
+
+/**
+ * Where a component's handler for [action] takes presses, in root coordinates, for `handlesAt`.
+ *
+ * A click or long click answers in the click handlers' own box where the player publishes one
+ * ([pressBounds], `RcPressBoundsKey`: a padding written before the handlers is outside it, though
+ * inside the component's node). The player maps it to the root itself, through ancestor transforms
+ * and clips, since only it holds the handlers' coordinates. Any other action, a scroll's included,
+ * keeps the node's bounds: `scroll -> padding -> onClick` scrolls from the whole viewport.
+ */
+internal fun handlerHitBounds(
+  action: SemanticsPropertyKey<*>,
+  pressBounds: Rect?,
+  nodeBounds: Rect,
+): Rect {
+  val clickAction = action == SemanticsActions.OnClick || action == SemanticsActions.OnLongClick
+  return if (clickAction && pressBounds != null) pressBounds else nodeBounds
 }

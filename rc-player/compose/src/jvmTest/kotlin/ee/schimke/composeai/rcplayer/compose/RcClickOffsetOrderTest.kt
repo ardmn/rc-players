@@ -50,7 +50,14 @@ class RcClickOffsetOrderTest {
   @Test
   fun aClickHitTestsTheFrameOfTheOffsetsWrittenBeforeIt() {
     for (multiClick in listOf(false, true)) for (case in Case.entries) {
-      for ((press, fires) in listOf(UN_OFFSET to !case.shifted, SHIFTED to case.shifted)) {
+      val presses =
+        listOf(
+          UN_OFFSET to (!case.shifted && !case.paddedFirst),
+          SHIFTED to (case.shifted && !case.paddedFirst),
+          UN_OFFSET_CONTENT to !case.shifted,
+          SHIFTED_CONTENT to case.shifted,
+        )
+      for ((press, fires) in presses) {
         runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
           val events = mutableListOf<RcPlayerEvent>()
           setContent { RcComposePlayer(document(case.chain(multiClick)), onEvent = events::add) }
@@ -147,16 +154,20 @@ class RcClickOffsetOrderTest {
 
   /**
    * The modifier chains tried, after the box's 100 x 100 size; [shifted] says whether the click
-   * should answer at the box moved by (40, 40) rather than where it was laid out. A padding takes
-   * the handlers' other path, installed before it so they cover it.
+   * should answer at the box moved by (40, 40) rather than where it was laid out, and [paddedFirst]
+   * whether the padding is written before it, and so is outside what it answers in.
    */
-  private enum class Case(val shifted: Boolean, val chain: (Boolean) -> List<List<RcOperation>>) {
-    CLICK_THEN_OFFSET(false, { listOf(click(it), listOf(offset())) }),
-    OFFSET_THEN_CLICK(true, { listOf(listOf(offset()), click(it)) }),
-    PADDING_CLICK_OFFSET(false, { listOf(listOf(padding()), click(it), listOf(offset())) }),
-    CLICK_OFFSET_PADDING(false, { listOf(click(it), listOf(offset()), listOf(padding())) }),
-    OFFSET_CLICK_PADDING(true, { listOf(listOf(offset()), click(it), listOf(padding())) }),
-    PADDING_OFFSET_CLICK(true, { listOf(listOf(padding()), listOf(offset()), click(it)) }),
+  private enum class Case(
+    val shifted: Boolean,
+    val paddedFirst: Boolean,
+    val chain: (Boolean) -> List<List<RcOperation>>,
+  ) {
+    CLICK_THEN_OFFSET(false, false, { listOf(click(it), listOf(offset())) }),
+    OFFSET_THEN_CLICK(true, false, { listOf(listOf(offset()), click(it)) }),
+    PADDING_CLICK_OFFSET(false, true, { listOf(listOf(padding()), click(it), listOf(offset())) }),
+    CLICK_OFFSET_PADDING(false, false, { listOf(click(it), listOf(offset()), listOf(padding())) }),
+    OFFSET_CLICK_PADDING(true, false, { listOf(listOf(offset()), click(it), listOf(padding())) }),
+    PADDING_OFFSET_CLICK(true, true, { listOf(listOf(padding()), listOf(offset()), click(it)) }),
   }
 
   private companion object {
@@ -167,6 +178,12 @@ class RcClickOffsetOrderTest {
 
     /** In the shifted box's padding, outside the laid-out one. */
     val SHIFTED = Offset(130f, 130f)
+
+    /** Inside the laid-out box's padding, outside the shifted box. */
+    val UN_OFFSET_CONTENT = Offset(30f, 30f)
+
+    /** Inside the shifted box's padding, outside the laid-out box. */
+    val SHIFTED_CONTENT = Offset(110f, 110f)
 
     val END = RcNoArg(RcOpcodes.CONTAINER_END)
 
