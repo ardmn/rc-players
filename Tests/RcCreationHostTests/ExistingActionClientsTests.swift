@@ -1,6 +1,20 @@
 import RcCreation
 import Testing
 
+/// A client model whose `VariableValue` defaults to `Double`, so `RemoteAction.set` picks the
+/// `Double` setter for it.
+private protocol FieldWithDoubleValue {
+  associatedtype VariableValue: RemoteVariableValue & ExpressibleByIntegerLiteral = Double
+}
+
+/// A client model whose `VariableValue` defaults to `String`.
+private protocol FieldWithStringValue {
+  associatedtype VariableValue = String
+}
+
+extension RemoteInt: FieldWithDoubleValue {}
+extension RemoteFloat: FieldWithStringValue {}
+
 /// Clients of the actions main had compile and build the same actions, from a module that sees
 /// only the public API.
 @Suite struct ExistingActionClientsTests {
@@ -50,6 +64,48 @@ import Testing
     _ set: @escaping (Target, Value) -> RemoteAction
   ) -> (Target) -> RemoteAction {
     { target in set(target, "written") }
+  }
+
+  /// `set` called on a variable of the model's value type, named `value`.
+  private static func resetting<Field: FieldWithDoubleValue>(
+    _ field: Field,
+    _ set: (RemoteVariable<Field.VariableValue>, Field.VariableValue) -> RemoteAction
+  ) -> RemoteAction {
+    set(RemoteVariable("value", default: 0), 1)
+  }
+
+  /// A `String` setter labelled with the model's value.
+  private static func labelling<Field: FieldWithStringValue>(
+    _ field: Field, value: Field.VariableValue
+  ) -> RemoteAction {
+    .set(RemoteVariable("label", default: ""), to: String(describing: value))
+  }
+
+  /// A client protocol's own `VariableValue` default still decides which setter it calls, and
+  /// the document that also reads that `Double` variable still encodes.
+  @Test func aClientsVariableValueDefaultPicksTheSetter() throws {
+    let value = RemoteVariable("value", default: 0.0)
+    let expected = RemoteAction.set(value, to: 1.0)
+
+    let action = Self.resetting(RemoteInt(0), RemoteAction.set)
+    let document = RemoteDocument(width: 100, height: 80) {
+      RemoteText("\(value)").onTapGesture(action)
+    }
+    let expectedDocument = RemoteDocument(width: 100, height: 80) {
+      RemoteText("\(value)").onTapGesture(expected)
+    }
+
+    #expect(action == expected)
+    #expect(try document.encodedData() == expectedDocument.encodedData())
+  }
+
+  /// A client protocol's `VariableValue = String` default still applies to a value type.
+  @Test func aClientsStringVariableValueDefaultApplies() {
+    let label = "42"
+
+    #expect(
+      Self.labelling(RemoteFloat(42), value: label)
+        == .set(RemoteVariable("label", default: ""), to: label))
   }
 
   /// A `String` from a typed value, a return-type overload or a generic writes the constant.

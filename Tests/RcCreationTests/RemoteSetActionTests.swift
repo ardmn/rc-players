@@ -112,8 +112,8 @@ import Testing
     #expect(try setterText(in: session) == tap.expectedText)
   }
 
-  /// A binding's action is its variable's own action, so it is written, compared and printed as
-  /// the variable's.
+  /// A binding's toggle and its `Int`, `Float` and `String` setters are its variable's own
+  /// actions, so they are written, compared and printed as the variable's.
   @Test func aBindingsActionIsItsVariablesAction() {
     let increment = RemoteInt(Tapped.count) + 1
     let doubled = RemoteFloat(Tapped.level) * 2
@@ -127,6 +127,22 @@ import Testing
     #expect(
       .set(RemoteBinding(Tapped.status), to: Tapped.writtenStatus)
         == RemoteAction.set(Tapped.status, to: Tapped.writtenStatus))
+  }
+
+  /// The `Bool` binding setter writes the flag's integer, as `setIntTo`. Main has no `RemoteBool`
+  /// setter on a variable, so it differs from the constant `setBool` action but writes its bytes.
+  @Test func aBoolBindingsSetterWritesTheFlagsInteger() throws {
+    let binding = RemoteBinding(Tapped.selected)
+    let flagInteger = RemoteBool(Tapped.selected).int
+
+    let action = RemoteAction.set(binding, to: RemoteBool(true))
+    let constant = RemoteAction.set(Tapped.selected, to: true)
+
+    #expect(action == RemoteAction(kind: .setIntTo(flagInteger.node, RemoteBool(true).int)))
+    #expect(action != constant)
+    #expect(
+      try Self.textSetterDocument(showing: "", actions: [action]).encodedData()
+        == Self.textSetterDocument(showing: "", actions: [constant]).encodedData())
   }
 
   /// A binding reads its host variable, for each value type.

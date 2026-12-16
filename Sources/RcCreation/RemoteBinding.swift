@@ -10,10 +10,10 @@ public struct RemoteBinding<Value: RemoteBindingValue>: Sendable {
   public var projectedValue: RemoteBinding<Value> { self }
 
   /// The host variable the binding reads and writes.
-  let variable: RemoteVariable<Value.VariableValue>
+  let variable: RemoteVariable<Value.RemoteBindingHostValue>
   private let ownerValue: Value
 
-  private init(_ variable: RemoteVariable<Value.VariableValue>, ownerValue: Value) {
+  private init(_ variable: RemoteVariable<Value.RemoteBindingHostValue>, ownerValue: Value) {
     self.variable = variable
     self.ownerValue = ownerValue
   }
@@ -92,22 +92,23 @@ extension RemoteAction {
 /// The play-time value types a ``RemoteBinding`` can read and write: ``RemoteBool``,
 /// ``RemoteInt``, ``RemoteFloat`` and ``RemoteString``.
 public protocol RemoteBindingValue: Sendable {
-  /// The Swift type of the host variable a binding of this type wraps.
-  associatedtype VariableValue: RemoteVariableValue
+  /// The Swift type of the host variable a binding of this type wraps. Its name is unique so it
+  /// cannot become the witness of a client protocol's own associated type.
+  associatedtype RemoteBindingHostValue: RemoteVariableValue
 }
 
 extension RemoteBool: RemoteBindingValue {
-  public typealias VariableValue = Bool
+  public typealias RemoteBindingHostValue = Bool
 }
 
 extension RemoteInt: RemoteBindingValue {
-  public typealias VariableValue = Int
+  public typealias RemoteBindingHostValue = Int
 }
 
 extension RemoteFloat: RemoteBindingValue {
-  public typealias VariableValue = Double
+  public typealias RemoteBindingHostValue = Double
 }
 
 extension RemoteString: RemoteBindingValue {
-  public typealias VariableValue = String
+  public typealias RemoteBindingHostValue = String
 }
