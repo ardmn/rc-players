@@ -182,7 +182,8 @@ public enum NativeSwiftTextFormatter {
     !negative ? value : parentheses ? "(\(value))" : "-\(value)"
   }
 
-  private static func characters(_ value: Float, before: Int, after: Int, rounding: Bool) -> String {
+  private static func characters(_ value: Float, before: Int, after: Int, rounding: Bool) -> String
+  {
     var adjusted = value
     // Kotlin's Long arithmetic wraps; a document asking for 19 or more places must not trap here.
     var power: Int64 = 1
@@ -541,6 +542,11 @@ public enum NativeSwiftComponentKind {
   public static let root = "RootLayoutComponent"
   public static let box = "BoxLayout"
   public static let textInput = "TextInputLayout"
+  static let row = "RowLayout"
+  static let column = "ColumnLayout"
+  static let canvas = "CanvasLayout"
+  /// The canvas a drawing outside any component opens; AndroidX has no class for it.
+  static let implicitCanvas = "Canvas"
 }
 
 /// The 2D subset of MODIFIER_GRAPHICS_LAYER this player applies. Rotation about X and Y, Z

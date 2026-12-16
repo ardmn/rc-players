@@ -7,6 +7,13 @@ enum NativeSwiftDocumentDecoder {
   /// The float-expression words one document may evaluate at decode time.
   static let maximumDecodedExpressionWords = 200_000
   private static let maximumOperations = 100_000
+  /// The components `RcPlayerState.EVERY_FRAME_CONTAINERS` names; content and canvas content have
+  /// no kind.
+  private static let everyFrameComponentKinds: Set<String> = [
+    NativeSwiftComponentKind.root, NativeSwiftComponentKind.box, NativeSwiftComponentKind.row,
+    NativeSwiftComponentKind.column, NativeSwiftComponentKind.canvas,
+    NativeSwiftComponentKind.implicitCanvas, "",
+  ]
   private static let maximumProperties = 2_000
   /// The most values a float list may hold — a document's `DataListFloat`, a `DynamicFloatList`'s
   /// length, and a host's float array: AndroidX `DataListFloat.MAX_FLOAT_ARRAY`. The Kotlin player
@@ -498,7 +505,7 @@ enum NativeSwiftDocumentDecoder {
           throw input.malformed("Drawing operation has no active canvas")
         }
         let canvas = ParsedNode(kind: .root, componentID: decoderMadeRootID)
-        canvas.componentKind = "Canvas"
+        canvas.componentKind = NativeSwiftComponentKind.implicitCanvas
         root = canvas
         implicitCanvasRoot = canvas
         return canvas
@@ -682,9 +689,19 @@ enum NativeSwiftDocumentDecoder {
     /// Whether a THEME other than `RcTheme.UNSPECIFIED` scopes what follows.
     var isThemed = false
     func noteOutput(_ outputID: Int) {
-      if !conditionalScopes.isEmpty || !impulseScopes.isEmpty || functionScope != nil || isThemed {
+      if !conditionalScopes.isEmpty || !impulseScopes.isEmpty || functionScope != nil || isThemed
+        || !runsEveryFrame
+      {
         scopedOutputs.insert(outputID)
       }
+    }
+    /// Whether every enclosing container is one `RcPlayerState.EVERY_FRAME_CONTAINERS` names: no
+    /// loop or macro expansion, modifier, canvas-operations or run-action body, or other layout.
+    var runsEveryFrame: Bool {
+      suspendedInputs.isEmpty && modifierContainers.isEmpty
+        && stack.allSatisfy {
+          NativeSwiftDocumentDecoder.everyFrameComponentKinds.contains($0.componentKind)
+        }
     }
     func noteNumberExpression(_ outputID: Int) {
       noteOutput(outputID)
@@ -2204,7 +2221,7 @@ enum NativeSwiftDocumentDecoder {
         try begin(node)
       case NativeSwiftWireOpcode.layoutRow:  // Row
         let node = ParsedNode(kind: .row, componentID: try input.int("row component id"))
-        node.componentKind = "RowLayout"
+        node.componentKind = NativeSwiftComponentKind.row
         node.animationID = try input.int("row animation id")
         node.horizontalPositioning = try input.int("row horizontal positioning")
         node.verticalPositioning = try input.int("row vertical positioning")
@@ -2212,7 +2229,7 @@ enum NativeSwiftDocumentDecoder {
         try begin(node)
       case NativeSwiftWireOpcode.layoutColumn:  // Column
         let node = ParsedNode(kind: .column, componentID: try input.int("column component id"))
-        node.componentKind = "ColumnLayout"
+        node.componentKind = NativeSwiftComponentKind.column
         node.animationID = try input.int("column animation id")
         node.horizontalPositioning = try input.int("column horizontal positioning")
         node.verticalPositioning = try input.int("column vertical positioning")
@@ -2587,7 +2604,7 @@ enum NativeSwiftDocumentDecoder {
         try begin(node)
       case NativeSwiftWireOpcode.layoutCanvas:  // Canvas
         let node = ParsedNode(kind: .canvas, componentID: try input.int("canvas component id"))
-        node.componentKind = "CanvasLayout"
+        node.componentKind = NativeSwiftComponentKind.canvas
         node.animationID = try input.int("canvas animation id")
         try begin(node)
       case NativeSwiftWireOpcode.matrixRotate:  // Matrix rotate

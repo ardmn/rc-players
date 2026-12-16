@@ -165,6 +165,39 @@ import Testing
     #expect(events == [expected], "\(events as Any)")
   }
 
+  /// `RcPlayerStateTest.anActionLeavesANumberAConditionalLoopOrThemeWritesAsTheLastFrameLeftIt`:
+  /// only the containers `RcPlayerState.EVERY_FRAME_CONTAINERS` names are replayed, so not a
+  /// canvas's `CanvasOperations`. A loop body would be one too, but this player refuses
+  /// expressions in one.
+  @Test func anActionLeavesANumberInCanvasOperationsAsTheLastFrameLeftIt() throws {
+    let (writtenID, scopedID, formattedID) = (2, 3, 5)
+    let writtenName = "written"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.namedVariable(
+        id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+      document.textFromFloat(formattedID, .variable(scopedID))
+      document.root { root in
+        root.canvas(componentID: ResolutionTestDocument.clickBoxID + 1) { canvas in
+          canvas.canvasOperations {
+            $0.floatExpression(scopedID, [.variable(writtenID), .literal(1), .add])
+          }
+        }
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    let drawnValue = try #require(session.floats[scopedID])
+    #expect(session.setFloat(Float(Self.writtenTicks), for: writtenName))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Int(drawnValue))"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
   /// An alias after a THEME is scoped as any number the theme writes, so it reads as last drawn.
   @Test func anActionLeavesAnAliasAThemeWritesAsTheLastFrameLeftIt() throws {
     let (writtenID, aliasID, formattedID) = (2, 3, 5)
