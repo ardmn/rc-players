@@ -177,9 +177,34 @@ extension NativeSwiftDocumentSession {
   /// and no written override is recomputed first, as earlier actions may have changed its inputs.
   private func currentText(_ id: Int) -> String? {
     for operation in textOperationsInDependencyOrder(computing: id) {
+      var visited: Set<Int> = []
+      for numberID in operation.numberInputs { refreshComputedNumber(numberID, visited: &visited) }
       applyTextOperation(operation)
     }
     return texts[id]
+  }
+
+  /// Recomputes the expression at `id`, inputs first, so a text reads numbers from the current
+  /// values: a host write since the last frame reaches a `select` index or a converted number.
+  /// One that fails keeps its last value, as in a frame that waits on it.
+  private func refreshComputedNumber(_ id: Int, visited: inout Set<Int>) {
+    guard visited.insert(id).inserted else { return }
+    if let expression = document.integerExpressions[id], !overriddenIntegers.contains(id) {
+      let value = try? NativeSwiftIntegerExpression.evaluate(
+        mask: expression.mask, tokens: expression.tokens, offset: expression.offset
+      ) { input in
+        refreshComputedNumber(input, visited: &visited)
+        return integerVariable(input)
+      }
+      if let value { setInteger(id, value) }
+    } else if let expression = document.floatExpressions[id], !overriddenFloats.contains(id) {
+      for word in expression.words {
+        if let input = NativeSwiftFloatExpression.referenceID(word) {
+          refreshComputedNumber(input, visited: &visited)
+        }
+      }
+      if let value = try? evaluatedFloat(expression) { writeFloatClaimingSystem(id, value) }
+    }
   }
 
   /// The text operation that computes `textID`, preceded by the ones computing each text it reads,

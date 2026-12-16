@@ -2274,8 +2274,48 @@ private constructor(
     if (id in textOverrides) return texts[id]
     val producer = textProducers[id] ?: return texts[id]
     textInputs(producer).forEach(::currentText)
+    val visited = mutableSetOf<Int>()
+    numberInputs(producer).forEach { refreshComputedNumber(it, visited) }
     runCatching { applyTextOperation(producer) }
     return texts[id]
+  }
+
+  /** The numbers [operation] reads: a lookup's index, a conversion's value, a range's bounds. */
+  private fun numberInputs(operation: RcOperation): List<Int> =
+    when (operation) {
+      is RcTextFromFloat -> listOfNotNull(operation.value.referencedId)
+      is RcTextLookup -> listOfNotNull(operation.index.referencedId)
+      is RcTextLookupInt -> listOf(operation.indexId)
+      is RcTextSubtext -> listOfNotNull(operation.start.referencedId, operation.length.referencedId)
+      is RcTextTransform ->
+        listOfNotNull(operation.start.referencedId, operation.length.referencedId)
+      else -> emptyList()
+    }
+
+  /**
+   * Recomputes the expression at [id], inputs first, so a text reads numbers from the current
+   * values: a host write since the last frame reaches a `select` index or a converted number. One
+   * that fails keeps its last value, as in a frame that waits on it.
+   */
+  private fun refreshComputedNumber(id: Int, visited: MutableSet<Int>) {
+    if (!visited.add(id)) return
+    val integerExpression = integerExpressions[id]
+    if (integerExpression != null) {
+      if (id in overriddenIntegers) return
+      runCatching {
+        RcIntegerExpressionEvaluator.evaluate(integerExpression) { input ->
+          refreshComputedNumber(input, visited)
+          integerVariable(input)
+        }
+      }
+        .onSuccess { setInteger(id, it) }
+      return
+    }
+    val floatExpression = floatExpressions[id] ?: return
+    floatExpression.expression.forEach { word ->
+      word.referencedId?.let { refreshComputedNumber(it, visited) }
+    }
+    runCatching { applyFloatExpression(floatExpression) }
   }
 
   /** Dispatches a player-local effect without exposing it as a host action callback. */

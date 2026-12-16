@@ -722,6 +722,60 @@ import Testing
     #expect(try setterText(in: session) == AndroidX.computedCountAfterAFrame)
   }
 
+  /// A `select` setter reads the condition the host wrote just before the tap, not the last
+  /// frame's, with or without a frame between; AndroidX shows the last frame's branch without
+  /// one, the same AndroidX bug. `throughAnd` puts the condition inside an expression.
+  @Test(arguments: [false, true], [false, true])
+  func aSelectSetterReadsAConditionTheHostWroteJustBeforeTheTap(
+    paintsAFrame: Bool, throughAnd: Bool
+  ) throws {
+    let selected = RemoteVariable("selected", default: true)
+    let armed = RemoteVariable("armed", default: true)
+    let condition = throughAnd ? RemoteBool(selected) && RemoteBool(armed) : RemoteBool(selected)
+    let picked = condition.select(
+      ifTrue: RemoteString(Tapped.source), ifFalse: RemoteString(AndroidX.unselectedBranchText))
+    let session = try open(Self.textSetterDocument(actions: [.set(Tapped.status, to: picked)]))
+    let square = try #require(try setterRows(session).last)
+    _ = try session.snapshot()
+    #expect(session.setInteger(0, for: selected.name))
+    #expect(session.setString(Tapped.writtenSource, for: Tapped.source.name))
+    if paintsAFrame { _ = try session.snapshot() }
+
+    _ = try session.click(componentID: square.componentID, timeSeconds: 0)
+
+    #expect(try setterText(in: session) == AndroidX.unselectedBranchText)
+  }
+
+  /// A computed number in a setter reads a host write made just before the tap, without a frame.
+  @Test func aSetterNumberExpressionReadsAHostWriteMadeJustBeforeTheTap() throws {
+    let session = try open(
+      Self.textSetterDocument(actions: [
+        .set(Tapped.status, to: "Count \(RemoteInt(Tapped.count) + 1)")
+      ]))
+    let square = try #require(try setterRows(session).last)
+    _ = try session.snapshot()
+    #expect(session.setInteger(Tapped.writtenCount, for: Tapped.count.name))
+
+    _ = try session.click(componentID: square.componentID, timeSeconds: 0)
+
+    #expect(try setterText(in: session) == "Count \(Tapped.writtenCount + 1)")
+  }
+
+  /// The same for a float expression.
+  @Test func aSetterFloatExpressionReadsAHostWriteMadeJustBeforeTheTap() throws {
+    let session = try open(
+      Self.textSetterDocument(actions: [
+        .set(Tapped.status, to: "Level \(RemoteFloat(Tapped.level) * 2)")
+      ]))
+    let square = try #require(try setterRows(session).last)
+    _ = try session.snapshot()
+    #expect(session.setFloat(Float(Tapped.writtenLevel), for: Tapped.level.name))
+
+    _ = try session.click(componentID: square.componentID, timeSeconds: 0)
+
+    #expect(try setterText(in: session) == AndroidX.doubledWrittenLevelText)
+  }
+
   /// The same holds for a text the document shows.
   @Test func aTextInterpolationWithADefaultKeepsRemoteValuesLive() throws {
     let missingLabel: String? = nil
@@ -867,6 +921,10 @@ import Testing
     static let copyBeforeHostCallbackText = "before"
     /// The host wrote `Tapped.writtenCount`, then a frame ran.
     static let computedCountAfterAFrame = "Count 7"
+    /// What `select` shows once its condition is false (probes/select-no-frame.rc).
+    static let unselectedBranchText = "Off"
+    /// `Tapped.writtenLevel` doubled, 3, which a remote float prints without decimals.
+    static let doubledWrittenLevelText = "Level 3"
   }
 
   /// The host actions the tap tests send. The AndroidX probe answers `refresh` by writing

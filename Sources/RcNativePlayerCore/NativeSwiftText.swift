@@ -119,6 +119,19 @@ enum ParsedTextOperation {
     case .transform(let transform), .subtext(let transform): [transform.textID]
     }
   }
+
+  /// The numbers the operation reads: a lookup's index, a conversion's value, a range's bounds.
+  var numberInputs: [Int] {
+    switch self {
+    case .fromFloat(let conversion):
+      [conversion.value].compactMap(NativeSwiftFloatExpression.referenceID)
+    case .merge: []
+    case .lookupInt(let lookup): [lookup.indexID]
+    case .lookup(let lookup): [lookup.index].compactMap(NativeSwiftFloatExpression.referenceID)
+    case .transform(let transform), .subtext(let transform):
+      [transform.start, transform.length].compactMap(NativeSwiftFloatExpression.referenceID)
+    }
+  }
 }
 
 /// `ID_LOOKUP`: the id at a (computed) index of an id list, published as an integer.

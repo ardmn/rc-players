@@ -648,6 +648,82 @@ class RcPlayerStateTest {
   }
 
   @Test
+  fun anActionSendsTheTextOfAnExpressionOverAnExpressionFromCurrentValues() {
+    // A host write since the last frame reaches a number a text formats through two expressions:
+    // the action computes both again, inner first, as it does the text.
+    val reference = { id: Int -> RcFloatWord(0x7fc00000 or id) }
+    val variableAndOperator = 0b101
+    val chains =
+      mapOf(
+        "integer" to
+          listOf(
+            RcIntegerConstant(2, 30),
+            RcIntegerExpression(3, variableAndOperator, listOf(2, 1, RcIntegerExpression.ADD)),
+            RcIntegerExpression(4, variableAndOperator, listOf(3, 1, RcIntegerExpression.ADD)),
+          ),
+        "float" to
+          listOf(
+            RcFloatConstant(2, RcFloatWord.literal(30f)),
+            RcFloatExpression(
+              3,
+              listOf(
+                reference(2),
+                RcFloatWord.literal(1f),
+                RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 1),
+              ),
+              null,
+            ),
+            RcFloatExpression(
+              4,
+              listOf(
+                reference(3),
+                RcFloatWord.literal(1f),
+                RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 1),
+              ),
+              null,
+            ),
+          ),
+      )
+    for ((chain, expressions) in chains) {
+      val events = mutableListOf<RcPlayerEvent>()
+      val state =
+        RcPlayerState(
+          RcDocument(
+            RcHeader(RcVersion(1, 0, 0)),
+            listOf(RcTextData(1, "ha")) +
+              expressions +
+              RcTextFromFloat(5, reference(4), 255, 0, 517),
+          ),
+          eventSink = events::add,
+        )
+      state.beginFrame()
+      expressions.forEach { expression ->
+        when (expression) {
+          is RcIntegerExpression -> state.applyIntegerExpression(expression)
+          is RcFloatExpression -> state.applyFloatExpression(expression)
+          else -> {}
+        }
+      }
+      if (chain == "integer") state.setInteger(2, 50) else state.setFloat(2, 50f)
+
+      state.executeTouch(
+        RcTouchActionBlock(
+          RcTouchActionType.UP,
+          listOf(RcLinkedNode.Operation(RcHostNamedAction(1, RcHostNamedActionValue.TextValue(5)))),
+        ),
+      )
+
+      assertEquals(
+        listOf<RcPlayerEvent>(
+          RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue("52")),
+        ),
+        events,
+        chain,
+      )
+    }
+  }
+
+  @Test
   fun anActionLeavesATextAConditionalOrLoopComputesAsTheLastFrameLeftIt() {
     // The merge runs only when its branch does, or as many times as its loop runs (here none);
     // replaying it for the action would send a text no frame computed.

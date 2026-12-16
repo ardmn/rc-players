@@ -34,6 +34,49 @@ import Testing
     #expect(events == [expected], "\(events)")
   }
 
+  /// `RcPlayerStateTest.anActionSendsTheTextOfAnExpressionOverAnExpressionFromCurrentValues`: a
+  /// host write since the last frame reaches a text formatted through two expressions, "52".
+  @Test(arguments: [true, false])
+  func anActionSendsTheTextOfAnExpressionOverAnExpressionFromCurrentValues(integerChain: Bool)
+    throws
+  {
+    let (writtenID, innerID, outerID, formattedID) = (2, 3, 4, 5)
+    let (initialValue, writtenValue, added) = (30, 50, 1)
+    let writtenName = "written"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      if integerChain {
+        document.integerConstant(writtenID, initialValue)
+        document.namedVariable(
+          id: writtenID, type: NativeSwiftNamedVariableType.int, name: writtenName)
+        document.integerExpression(innerID, [.variable(writtenID), .literal(added), .add])
+        document.integerExpression(outerID, [.variable(innerID), .literal(added), .add])
+      } else {
+        document.floatConstant(writtenID, Float(initialValue))
+        document.namedVariable(
+          id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+        document.floatExpression(innerID, [.variable(writtenID), .literal(Float(added)), .add])
+        document.floatExpression(outerID, [.variable(innerID), .literal(Float(added)), .add])
+      }
+      document.textFromFloat(formattedID, .variable(outerID))
+      document.root { root in
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+
+    let wrote =
+      integerChain
+      ? session.setInteger(writtenValue, for: writtenName)
+      : session.setFloat(Float(writtenValue), for: writtenName)
+    #expect(wrote)
+    let events = try session.click(
+      componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(writtenValue + 2 * added)"))
+    #expect(events == [expected], "\(events)")
+  }
+
   /// `RcPlayerStateTest.aTextNotYetProducedReadsAsEmptyAndAnEmptyPathExpressionDrawsNothing`:
   /// an unproduced text reads as ""; a range past the end selects what there is.
   @Test func aTextNothingProducedReadsAsEmpty() throws {
