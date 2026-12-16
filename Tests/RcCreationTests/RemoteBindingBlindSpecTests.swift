@@ -3,16 +3,8 @@ import Testing
 
 @testable import RcCreation
 
-// Input matrix (value type x use of the binding). Each cell compares the binding with the
-// variable's own API: the read value, the action, and the document bytes.
-//
-//             | read | toggle | set constant | set expression | two levels | two bindings
-// Bool        | yes  | yes    | yes (bytes)  | yes            | yes        | yes
-// Int         | yes  | n/a    | yes          | yes            | yes        | yes
-// Double      | yes  | n/a    | yes          | yes            | yes        | yes
-// String      | yes  | n/a    | yes          | n/a: a String  | yes        | yes
-//
-// Toggle exists for Bool only; a String setter takes a Swift String, so it reads no variable.
+// Each test compares a binding with its variable's own API: the read value, the action, and
+// the document bytes.
 
 /// A tile that shows while `shown` holds and runs `tap` when tapped: the view every child wraps,
 /// so binding and variable documents differ only in where the value and action come from.
@@ -64,33 +56,33 @@ private struct BoolDirectChild: RemoteView {
 
 private struct BoolSetChild: RemoteView {
   @RemoteBinding var isOn: RemoteBool
-  let value: Bool
+  let written: Bool
 
-  var body: some RemoteView { Tile(shown: isOn, tap: $isOn.set(to: value)) }
+  var body: some RemoteView { Tile(shown: isOn, tap: $isOn.set(to: written)) }
 }
 
 // MARK: Int
 
 private struct IntChild: RemoteView {
   @RemoteBinding var count: RemoteInt
-  let value: RemoteInt
+  let written: RemoteInt
 
-  var body: some RemoteView { Tile(shown: count == 2, tap: $count.set(to: value)) }
+  var body: some RemoteView { Tile(shown: count == 2, tap: $count.set(to: written)) }
 }
 
 private struct IntMiddle: RemoteView {
   @RemoteBinding var count: RemoteInt
-  let value: RemoteInt
+  let written: RemoteInt
 
-  var body: some RemoteView { IntChild(count: $count, value: value) }
+  var body: some RemoteView { IntChild(count: $count, written: written) }
 }
 
 private struct IntDirectChild: RemoteView {
   let variable: RemoteVariable<Int>
-  let value: RemoteInt
+  let written: RemoteInt
 
   var body: some RemoteView {
-    Tile(shown: RemoteInt(variable) == 2, tap: .set(variable, to: value))
+    Tile(shown: RemoteInt(variable) == 2, tap: .set(variable, to: written))
   }
 }
 
@@ -98,46 +90,48 @@ private struct IntDirectChild: RemoteView {
 
 private struct FloatChild: RemoteView {
   @RemoteBinding var width: RemoteFloat
-  let value: RemoteFloat
+  let written: RemoteFloat
 
-  var body: some RemoteView { Bar(width: width, tap: $width.set(to: value)) }
+  var body: some RemoteView { Bar(width: width, tap: $width.set(to: written)) }
 }
 
 private struct FloatMiddle: RemoteView {
   @RemoteBinding var width: RemoteFloat
-  let value: RemoteFloat
+  let written: RemoteFloat
 
-  var body: some RemoteView { FloatChild(width: $width, value: value) }
+  var body: some RemoteView { FloatChild(width: $width, written: written) }
 }
 
 private struct FloatDirectChild: RemoteView {
   let variable: RemoteVariable<Double>
-  let value: RemoteFloat
+  let written: RemoteFloat
 
-  var body: some RemoteView { Bar(width: RemoteFloat(variable), tap: .set(variable, to: value)) }
+  var body: some RemoteView { Bar(width: RemoteFloat(variable), tap: .set(variable, to: written)) }
 }
 
 // MARK: String
 
 private struct StringChild: RemoteView {
   @RemoteBinding var title: RemoteString
-  let value: String
+  let written: String
 
-  var body: some RemoteView { Label(text: title, tap: $title.set(to: value)) }
+  var body: some RemoteView { Label(text: title, tap: $title.set(to: written)) }
 }
 
 private struct StringMiddle: RemoteView {
   @RemoteBinding var title: RemoteString
-  let value: String
+  let written: String
 
-  var body: some RemoteView { StringChild(title: $title, value: value) }
+  var body: some RemoteView { StringChild(title: $title, written: written) }
 }
 
 private struct StringDirectChild: RemoteView {
   let variable: RemoteVariable<String>
-  let value: String
+  let written: String
 
-  var body: some RemoteView { Label(text: RemoteString(variable), tap: .set(variable, to: value)) }
+  var body: some RemoteView {
+    Label(text: RemoteString(variable), tap: .set(variable, to: written))
+  }
 }
 
 @Suite struct RemoteBindingBlindSpecTests {
@@ -164,19 +158,19 @@ private struct StringDirectChild: RemoteView {
   }
 
   @Test func anIntBindingReadsTheVariable() {
-    let child = IntChild(count: RemoteBinding(count), value: 0)
+    let child = IntChild(count: RemoteBinding(count), written: 0)
 
     #expect(child.count == RemoteInt(count))
   }
 
   @Test func aDoubleBindingReadsTheVariable() {
-    let child = FloatChild(width: RemoteBinding(width), value: 0)
+    let child = FloatChild(width: RemoteBinding(width), written: 0)
 
     #expect(child.width == RemoteFloat(width))
   }
 
   @Test func aStringBindingReadsTheVariable() {
-    let child = StringChild(title: RemoteBinding(title), value: "")
+    let child = StringChild(title: RemoteBinding(title), written: "")
 
     #expect(child.title == RemoteString(title))
   }
@@ -190,33 +184,33 @@ private struct StringDirectChild: RemoteView {
   }
 
   @Test func intSetToAConstantIsTheVariablesSet() {
-    let child = IntChild(count: RemoteBinding(count), value: 0)
+    let child = IntChild(count: RemoteBinding(count), written: 0)
 
     #expect(child.$count.set(to: 3) == RemoteAction.set(count, to: RemoteInt(3)))
   }
 
   @Test func intSetToAnExpressionIsTheVariablesSet() {
-    let child = IntChild(count: RemoteBinding(count), value: 0)
+    let child = IntChild(count: RemoteBinding(count), written: 0)
     let expression = RemoteInt(otherCount) + 1
 
     #expect(child.$count.set(to: expression) == RemoteAction.set(count, to: expression))
   }
 
   @Test func doubleSetToAConstantIsTheVariablesSet() {
-    let child = FloatChild(width: RemoteBinding(width), value: 0)
+    let child = FloatChild(width: RemoteBinding(width), written: 0)
 
     #expect(child.$width.set(to: 0.5) == RemoteAction.set(width, to: RemoteFloat(0.5)))
   }
 
   @Test func doubleSetToAnExpressionIsTheVariablesSet() {
-    let child = FloatChild(width: RemoteBinding(width), value: 0)
+    let child = FloatChild(width: RemoteBinding(width), written: 0)
     let expression = otherWidth * 2
 
     #expect(child.$width.set(to: expression) == RemoteAction.set(width, to: expression))
   }
 
   @Test func stringSetToAConstantIsTheVariablesSet() {
-    let child = StringChild(title: RemoteBinding(title), value: "")
+    let child = StringChild(title: RemoteBinding(title), written: "")
 
     #expect(child.$title.set(to: "On") == RemoteAction.set(title, to: "On"))
   }
@@ -230,37 +224,37 @@ private struct StringDirectChild: RemoteView {
   }
 
   @Test(arguments: [true, false])
-  func boolSetToAConstantDocumentEqualsSetBoolDocument(value: Bool) throws {
-    let expected = try bytes { BoolDirectChild(variable: flag, tap: .set(flag, to: value)) }
+  func boolSetToAConstantDocumentEqualsSetBoolDocument(written: Bool) throws {
+    let expected = try bytes { BoolDirectChild(variable: flag, tap: .set(flag, to: written)) }
 
     #expect(
-      try bytes { BoolSetChild(isOn: RemoteBinding(flag), value: value) } == expected)
+      try bytes { BoolSetChild(isOn: RemoteBinding(flag), written: written) } == expected)
   }
 
   @Test func intDocumentsEqualTheVariablesDocuments() throws {
     let values: [RemoteInt] = [3, RemoteInt(otherCount) + 1]
 
-    for value in values {
-      let expected = try bytes { IntDirectChild(variable: count, value: value) }
+    for written in values {
+      let expected = try bytes { IntDirectChild(variable: count, written: written) }
 
-      #expect(try bytes { IntChild(count: RemoteBinding(count), value: value) } == expected)
+      #expect(try bytes { IntChild(count: RemoteBinding(count), written: written) } == expected)
     }
   }
 
   @Test func doubleDocumentsEqualTheVariablesDocuments() throws {
     let values: [RemoteFloat] = [0.5, otherWidth * 2]
 
-    for value in values {
-      let expected = try bytes { FloatDirectChild(variable: width, value: value) }
+    for written in values {
+      let expected = try bytes { FloatDirectChild(variable: width, written: written) }
 
-      #expect(try bytes { FloatChild(width: RemoteBinding(width), value: value) } == expected)
+      #expect(try bytes { FloatChild(width: RemoteBinding(width), written: written) } == expected)
     }
   }
 
   @Test func stringDocumentEqualsTheVariablesDocument() throws {
-    let expected = try bytes { StringDirectChild(variable: title, value: "On") }
+    let expected = try bytes { StringDirectChild(variable: title, written: "On") }
 
-    #expect(try bytes { StringChild(title: RemoteBinding(title), value: "On") } == expected)
+    #expect(try bytes { StringChild(title: RemoteBinding(title), written: "On") } == expected)
   }
 
   // MARK: Two levels
@@ -269,18 +263,18 @@ private struct StringDirectChild: RemoteView {
     let expected = try bytes {
       RemoteVStack {
         BoolDirectChild(variable: flag, tap: .toggle(flag))
-        IntDirectChild(variable: count, value: RemoteInt(otherCount) + 1)
-        FloatDirectChild(variable: width, value: otherWidth * 2)
-        StringDirectChild(variable: title, value: "On")
+        IntDirectChild(variable: count, written: RemoteInt(otherCount) + 1)
+        FloatDirectChild(variable: width, written: otherWidth * 2)
+        StringDirectChild(variable: title, written: "On")
       }
     }
 
     let actual = try bytes {
       RemoteVStack {
         BoolToggleMiddle(isOn: RemoteBinding(flag))
-        IntMiddle(count: RemoteBinding(count), value: RemoteInt(otherCount) + 1)
-        FloatMiddle(width: RemoteBinding(width), value: otherWidth * 2)
-        StringMiddle(title: RemoteBinding(title), value: "On")
+        IntMiddle(count: RemoteBinding(count), written: RemoteInt(otherCount) + 1)
+        FloatMiddle(width: RemoteBinding(width), written: otherWidth * 2)
+        StringMiddle(title: RemoteBinding(title), written: "On")
       }
     }
 
@@ -298,8 +292,8 @@ private struct StringDirectChild: RemoteView {
   // MARK: Two bindings
 
   @Test func twoBindingsToOneVariableWriteTheSameAction() {
-    let first = IntChild(count: RemoteBinding(count), value: 0)
-    let second = IntChild(count: RemoteBinding(count), value: 0)
+    let first = IntChild(count: RemoteBinding(count), written: 0)
+    let second = IntChild(count: RemoteBinding(count), written: 0)
 
     #expect(first.$count.set(to: 4) == second.$count.set(to: 4))
     #expect(first.count == second.count)
@@ -310,8 +304,8 @@ private struct StringDirectChild: RemoteView {
       RemoteVStack {
         BoolDirectChild(variable: flag, tap: .toggle(flag))
         BoolDirectChild(variable: flag, tap: .toggle(flag))
-        StringDirectChild(variable: title, value: "On")
-        StringDirectChild(variable: title, value: "Off")
+        StringDirectChild(variable: title, written: "On")
+        StringDirectChild(variable: title, written: "Off")
       }
     }
 
@@ -319,8 +313,8 @@ private struct StringDirectChild: RemoteView {
       RemoteVStack {
         BoolToggleChild(isOn: RemoteBinding(flag))
         BoolToggleChild(isOn: RemoteBinding(flag))
-        StringChild(title: RemoteBinding(title), value: "On")
-        StringChild(title: RemoteBinding(title), value: "Off")
+        StringChild(title: RemoteBinding(title), written: "On")
+        StringChild(title: RemoteBinding(title), written: "Off")
       }
     }
 

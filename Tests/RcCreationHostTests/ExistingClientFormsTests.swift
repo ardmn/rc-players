@@ -132,9 +132,9 @@ import Testing
   }
 
   @Test func aCurriedSetterInfersMainsSetter() {
-    let value = RemoteFloat(Self.count.defaultValue)
+    let level = RemoteFloat(Self.count.defaultValue)
 
-    #expect(Self.curried(RemoteAction.set)(value)(Self.level) == .set(Self.level, to: value))
+    #expect(Self.curried(RemoteAction.set)(level)(Self.level) == .set(Self.level, to: level))
   }
 
   @Test func aSetterThroughAParameterPackIsMainsSetter() {
@@ -154,8 +154,9 @@ import Testing
   @Test func anInterpolatedLiteralIsSwiftText() {
     let binding = RemoteBinding(Self.status)
 
+    // `1 << 24 + 1` is the first integer a `Float` rounds.
     #expect(
-      RemoteAction.set(Self.status, to: "Outer \("Inner \(1.5) \(16_777_217)")")
+      RemoteAction.set(Self.status, to: "Outer \("Inner \(1.5) \(1 << 24 + 1)")")
         == .set(Self.status, to: "Outer Inner 1.5 16777217" as String))
     #expect(
       binding.set(to: "Flag \(Self.flag)") == .set(Self.status, to: "Flag \(Self.flag)"))
