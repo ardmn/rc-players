@@ -52,10 +52,8 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// place, running a view's `onTapGesture`s in the order they are called, and the native player
   /// calls it after the tap. Put host actions after the reads, in the last `onTapGesture`.
   case variableReadAfterHostAction
-  /// Text interpolates a value with no text form, named here by its type: a colour, visibility
-  /// or state variable, a binding, or a Swift value other than a `BinaryInteger`,
-  /// `BinaryFloatingPoint`, `Bool`, string, `Character` or `Unicode.Scalar`, such as `Decimal`.
-  /// Interpolate `String(describing:)` to show a description.
+  /// Text interpolates a value with no text form (a colour, a binding, a `Decimal`), named by its
+  /// type; interpolate `String(describing:)` to show a description.
   case interpolationWithoutText(String)
   /// The bindings refused an operation.
   case wire(WireError)
