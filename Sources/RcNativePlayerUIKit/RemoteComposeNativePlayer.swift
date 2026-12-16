@@ -429,10 +429,13 @@
     public private(set) var downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)?
     private var documentView: NativeDocumentView?
     private var documentData: Data?
-    /// Whether the document view still shows other bytes than `documentData`: set when `load(_:)`
-    /// takes another document, cleared when a frame starts installing. Another document gets new
-    /// views, as AndroidX builds a new component tree for it; a reopen of the same bytes keeps them.
-    private var documentViewShowsAnotherDocument = false
+    /// Which document `documentData` holds: bumped when `load(_:)` takes other bytes. Another
+    /// document gets new views, as AndroidX builds a new component tree for it; a reopen of the
+    /// same bytes keeps them.
+    private var documentNumber: UInt64 = 0
+    /// The ``documentNumber`` the document view's tree was built for; its callbacks are dropped
+    /// once the player holds another document.
+    private var documentViewNumber: UInt64 = 0
     /// The resources behind the frame on screen, whose fonts stay registered until replaced.
     private var installedResources: NativeResourceStore?
     private var state = State.idle
@@ -634,7 +637,7 @@
           active: isSceneActive && window != nil && !UIAccessibility.isReduceMotionEnabled)
       }
       documentData = data
-      if !isSameDocument { documentViewShowsAnotherDocument = true }
+      if !isSameDocument { documentNumber &+= 1 }
       render(data, carryingNamedValues: isSameDocument)
     }
 
@@ -801,14 +804,19 @@
 
     /// Supersede all in-flight work: cancel an open, and drop the open session's queued frames and
     /// input. Anything already awaiting the engine is discarded when it returns.
-    private func abandonWork() {
+    ///
+    /// - Returns: Whether the caller still owns the player: false when a reply to dropped input
+    ///   loaded another document, which superseded the caller.
+    private func abandonWork() -> Bool {
       generation &+= 1
+      let abandoningGeneration = generation
       switch state {
       case .loading(let task): task.cancel()
       case .presenting(let presentation): presentation.abandon()
       case .failed(let presentation): presentation?.abandon()
       case .idle, .awaitingForeground: break
       }
+      return abandoningGeneration == generation
     }
 
     // MARK: - Loading
@@ -864,7 +872,7 @@
 
     private func render(_ data: Data, carryingNamedValues: Bool = true) {
       if carryingNamedValues { carryNamedValues() } else { carriedNamedValues = nil }
-      abandonWork()
+      guard abandonWork() else { return }
       guard isSceneActive else {
         state = .awaitingForeground
         return
@@ -1665,11 +1673,10 @@
       state = .presenting(presentation)
       // The session renders again with every value it holds, so none of them still fails it.
       presentation.failedWrites = [:]
-      // Cleared before the update, whose host view callbacks may load another document.
-      let showsAnotherDocument = documentViewShowsAnotherDocument
-      documentViewShowsAnotherDocument = false
+      // Read before the update, whose host view callbacks may load another document.
+      let installing = documentNumber
       let updatedInPlace =
-        !showsAnotherDocument
+        documentViewNumber == installing
         && documentView?.update(
           document: model, resources: presentation.resources, customComponents: customComponents,
           sessionChanged: sessionChanged) == true
@@ -1681,13 +1688,15 @@
           contentSizing: contentSizing,
           fontCompatibility: fontCompatibility,
           onGesture: { [weak self] componentID, gesture, sample in
-            self?.performGesture(gesture, componentID: componentID, sample: sample)
+            guard let self, self.documentNumber == installing else { return }
+            self.performGesture(gesture, componentID: componentID, sample: sample)
           },
           onClickArea: { [weak self] x, y in
-            self?.enqueue(.clickAreas(x: x, y: y), reply: nil)
+            guard let self, self.documentNumber == installing else { return }
+            self.enqueue(.clickAreas(x: x, y: y), reply: nil)
           },
           onCustomReturn: { [weak self] componentID, propertyID, value in
-            guard let self else {
+            guard let self, self.documentNumber == installing else {
               if case .acknowledgedText(_, let completion) = value { completion(false) }
               return
             }
@@ -1695,11 +1704,13 @@
               componentID: componentID, propertyID: propertyID, value: value)
           },
           onScrollLayout: { [weak self] handOff in
-            self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
+            guard let self, self.documentNumber == installing else { return false }
+            return self.enqueue(.scrollLayout(handOff), reply: nil)
           },
           onAccessibilityElementsChange: Self.announceLayoutChange)
         replaceDocumentView(with: nextView)
       }
+      documentViewNumber = installing
       invalidateIntrinsicContentSize()
       frameSchedule = model.frameSchedule
       wakeCountdown.reset(after: frameSchedule.wakeAfter)
@@ -1975,7 +1986,7 @@
       stopFrameDriver()
       // The session is replaced on activation; what it holds is read before its work is dropped.
       if reopen { carryNamedValues() }
-      abandonWork()
+      guard abandonWork() else { return }
       scheduledFramePending = false
       if reopen, documentData != nil { state = .awaitingForeground }
     }
