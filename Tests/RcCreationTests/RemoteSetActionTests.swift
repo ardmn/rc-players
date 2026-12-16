@@ -237,6 +237,23 @@ import Testing
     #expect(try setterText(in: written) == setterText(in: shown))
   }
 
+  /// A computed setter text longer than a constant text may be is refused, as a constant is:
+  /// AndroidX would refuse the merged text at load (TextMerge.java:140).
+  @Test func aComputedSetterTextOverTheTextLimitFailsToEncode() {
+    let part = RemoteVariable(
+      "part", default: String(repeating: "a", count: WireLimits.maxStringSize / 2 + 1))
+    let computed = Self.textSetterDocument(actions: [.set(Tapped.status, toText: "\(part)\(part)")])
+    let constant = Self.textSetterDocument(
+      actions: [.set(Tapped.status, to: "\(part.defaultValue)\(part.defaultValue)")])
+    let overLimit = RemoteEncodingError.wire(
+      .lengthOutOfRange(
+        field: "utf8", length: 2 * part.defaultValue.utf8.count, min: nil,
+        max: WireLimits.maxStringSize))
+
+    #expect(throws: overLimit) { _ = try computed.encode() }
+    #expect(throws: overLimit) { _ = try constant.encode() }
+  }
+
   /// Each remote value in a setter's interpolation shows its value when the tap runs.
   @Test(arguments: [
     TapCase(

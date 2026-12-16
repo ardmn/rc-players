@@ -413,6 +413,29 @@ package final class RemoteWriter {
     }
   }
 
+  /// Refuses a computed text longer than a constant text may be. AndroidX refuses a merged text
+  /// over its limit at load (TextMerge.java:140); a constant is checked when it is written.
+  private static func checkLength(ofComputed text: RemoteString.Node) throws(RemoteEncodingError) {
+    if case .constant = text { return }
+    let longest = longestUTF8Count(of: text)
+    guard longest <= WireLimits.maxStringSize else {
+      throw RemoteEncodingError.wire(
+        .lengthOutOfRange(field: "utf8", length: longest, min: nil, max: WireLimits.maxStringSize))
+    }
+  }
+
+  /// The most UTF-8 bytes `text` holds before any host write: a number at its widest format, a
+  /// lookup at its longest choice.
+  private static func longestUTF8Count(of text: RemoteString.Node) -> Int {
+    switch text {
+    case .constant(let literal): literal.utf8.count
+    case .variable(_, let defaultValue): defaultValue.utf8.count
+    case .number(_, let integerDigits, let decimals, _): 1 + integerDigits + 1 + decimals
+    case .concatenation(let lhs, let rhs): longestUTF8Count(of: lhs) + longestUTF8Count(of: rhs)
+    case .lookup(_, let choices): choices.map(longestUTF8Count(of:)).max() ?? 0
+    }
+  }
+
   /// An integer id's long form, as the integer actions take it (`IdEncoding.longIdOffset` + id).
   private static func longID(_ id: Int32) -> Int64 { IdEncoding.longIdOffset + Int64(id) }
 
@@ -1296,6 +1319,7 @@ package final class RemoteWriter {
           valueExpressionId: Self.longID(try intExpressionID(newInt.node)))
       )
     case .setString(let targetNode, let newText):
+      try Self.checkLength(ofComputed: newText.node)
       let target = try stringID(RemoteString(node: targetNode))
       return .valueStringChangeActionOperation(
         ValueStringChangeActionOperation(targetValueId: target, valueId: try stringID(newText)))
