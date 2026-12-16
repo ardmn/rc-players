@@ -237,8 +237,9 @@ import Testing
     #expect(try setterText(in: written) == setterText(in: shown))
   }
 
-  /// A computed setter text longer than a constant text may be is refused, as a constant is:
-  /// AndroidX would refuse the merged text at load (TextMerge.java:140).
+  /// A computed setter text longer than a constant text may be is refused, as a constant is. The
+  /// writer's limit is stricter than AndroidX's merge limit, 16,384 UTF-16 units
+  /// (TextMerge.java:41,139-140 at eea249910d72).
   @Test func aComputedSetterTextOverTheTextLimitFailsToEncode() {
     let part = RemoteVariable(
       "part", default: String(repeating: "a", count: WireLimits.maxStringSize / 2 + 1))
@@ -252,6 +253,106 @@ import Testing
 
     #expect(throws: overLimit) { _ = try computed.encode() }
     #expect(throws: overLimit) { _ = try constant.encode() }
+  }
+
+  /// A computed text is measured by its first value as the player formats it: one exactly at
+  /// the limit is written, one byte longer is refused.
+  @Test(arguments: [
+    ComputedTailCase("an Int variable", "\(Tapped.count)", shows: "3"),
+    ComputedTailCase("a Bool variable", "\(Tapped.selected)", shows: "false"),
+    ComputedTailCase(
+      "the selected branch",
+      "\(RemoteBool(Tapped.selected).select(ifTrue: "a longer branch", ifFalse: "x"))", shows: "x"),
+    ComputedTailCase(
+      "a negative fraction without decimals",
+      "\(RemoteString(RemoteFloat(RemoteVariable("below", default: -Tapped.level.defaultValue))))",
+      shows: "-0"),
+    ComputedTailCase(
+      "two decimals", "\(RemoteString(RemoteFloat(Tapped.level), decimals: 2))", shows: "0.50"),
+    ComputedTailCase(
+      "digits cut to integerDigits",
+      "\(RemoteString(RemoteFloat(RemoteInt(Tapped.count) * 41), integerDigits: 2))", shows: "23"),
+    ComputedTailCase(
+      "zero padding",
+      "\(RemoteString(RemoteFloat(RemoteInt(Tapped.count)), integerDigits: 3, zeroPadded: true))",
+      shows: "003"),
+    ComputedTailCase(
+      "no integer digits",
+      "\(RemoteString(RemoteFloat(RemoteInt(Tapped.count)), integerDigits: 0))",
+      shows: ""),
+  ])
+  func aComputedTextAtTheLimitIsWrittenAndOneByteMoreIsRefused(_ tail: ComputedTailCase) throws {
+    let fitting = RemoteVariable(
+      "prefix", default: String(repeating: "a", count: WireLimits.maxStringSize - tail.shows.count))
+    let overflowing = RemoteVariable("prefix", default: fitting.defaultValue + "a")
+    let written = try open(
+      Self.textSetterDocument(actions: [.set(Tapped.status, toText: "\(fitting)\(tail.text)")]))
+    let refused = Self.textSetterDocument(
+      actions: [.set(Tapped.status, toText: "\(overflowing)\(tail.text)")])
+
+    try tapSetter(in: written)
+
+    #expect(try setterText(in: written) == fitting.defaultValue + tail.shows)
+    #expect(
+      throws: RemoteEncodingError.wire(
+        .lengthOutOfRange(
+          field: "utf8", length: WireLimits.maxStringSize + 1, min: nil,
+          max: WireLimits.maxStringSize))
+    ) { _ = try refused.encode() }
+  }
+
+  /// A computed text's tail, and the text the player first shows for it.
+  struct ComputedTailCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let text: RemoteSetterText
+    let shows: String
+
+    init(_ testDescription: String, _ text: RemoteSetterText, shows: String) {
+      self.testDescription = testDescription
+      self.text = text
+      self.shows = shows
+    }
+  }
+
+  /// A computed text is measured by the texts the writer declares: a constant or a variable
+  /// default equal to an earlier one reuses that one's bytes, here 3 bytes a letter, not 2.
+  @Test func aComputedTextIsMeasuredByTheEqualTextDeclaredFirst() {
+    let letterCount = WireLimits.maxStringSize / 4
+    let composed = String(repeating: "é", count: letterCount)
+    let decomposed = composed.decomposedStringWithCanonicalMapping
+    let tail = RemoteVariable(
+      "tail", default: String(repeating: "a", count: WireLimits.maxStringSize / 2))
+    let firstDefault = RemoteVariable("letters", default: decomposed)
+    let laterDefault = RemoteVariable("letters", default: composed)
+    let declaredLength = decomposed.utf8.count + tail.defaultValue.utf8.count
+    let overLimit = RemoteEncodingError.wire(
+      .lengthOutOfRange(
+        field: "utf8", length: declaredLength, min: nil, max: WireLimits.maxStringSize))
+
+    let constant = Self.textSetterDocument(
+      showing: RemoteString(decomposed),
+      actions: [.set(Tapped.status, toText: "\(RemoteString(composed))\(tail)")])
+    let variable = Self.textSetterDocument(
+      showing: RemoteString(firstDefault),
+      actions: [.set(Tapped.status, toText: "\(laterDefault)\(tail)")])
+
+    #expect(composed == decomposed)
+    #expect(throws: overLimit) { _ = try constant.encode() }
+    #expect(throws: overLimit) { _ = try variable.encode() }
+  }
+
+  /// A number format out of range fails as it does in a `RemoteText`, before the text is measured.
+  @Test func anInvalidNumberFormatInAComputedTextFailsAsInARemoteText() {
+    let invalid = RemoteString(RemoteFloat(Tapped.level), decimals: Int.max)
+    let document = Self.textSetterDocument(actions: [.set(Tapped.status, toText: "\(invalid)")])
+    let shown = Self.textSetterDocument(showing: invalid, actions: [])
+
+    #expect(throws: RemoteEncodingError.invalidNumberFormat(integerDigits: 9, decimals: Int.max)) {
+      _ = try document.encode()
+    }
+    #expect(throws: RemoteEncodingError.invalidNumberFormat(integerDigits: 9, decimals: Int.max)) {
+      _ = try shown.encode()
+    }
   }
 
   /// A `toText:` literal with no interpolation writes its text.

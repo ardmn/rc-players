@@ -1,5 +1,7 @@
 /// The text a tap computes for a `String` variable: `.set(status, toText: "Count \(count)")`
-/// writes the count when the tap runs. It interpolates remote values and nested texts only.
+/// writes the count when the tap runs. It interpolates remote values and nested texts only: a
+/// typed Swift value does not compile, and literal arithmetic such as `\(1.5 + 0.25)` is a
+/// ``RemoteFloat`` shown without decimals (`1`), as in a ``RemoteText``.
 public struct RemoteSetterText: ExpressibleByStringInterpolation, Sendable {
   let text: RemoteString
 
@@ -46,16 +48,7 @@ public struct RemoteSetterText: ExpressibleByStringInterpolation, Sendable {
     /// A ``RemoteBindingValue`` read when the tap runs; a `RemoteBool` as `true` or `false`.
     /// Generic, so a Swift literal stays a Swift value.
     public mutating func appendInterpolation(_ value: some RemoteBindingValue) {
-      switch value {
-      case let condition as RemoteBool:
-        remoteText.appendInterpolation(
-          condition.select(ifTrue: RemoteString(String(true)), ifFalse: RemoteString(String(false)))
-        )
-      case let number as RemoteInt: remoteText.appendInterpolation(number)
-      case let number as RemoteFloat: remoteText.appendInterpolation(number)
-      case let text as RemoteString: remoteText.appendInterpolation(text)
-      default: remoteText.appendInterpolation(String(describing: value))
-      }
+      remoteText.appendInterpolation(value.remoteText)
     }
   }
 }

@@ -16,9 +16,9 @@ package final class RemoteWriter {
   private var nextDataID = IdEncoding.startId
   private var nextComponentID: Int32 = 0
 
-  private var textIDs: [String: Int32] = [:]
+  private var textIDs: [String: DeclaredText] = [:]
   private var floatIDs: [RemoteFloat.Node: Int32] = [:]
-  private var stringIDs: [RemoteString.Node: Int32] = [:]
+  private var stringIDs: [RemoteString.Node: DeclaredText] = [:]
   private var intIDs: [Int32: Int32] = [:]
   private var colorIDs: [RemoteColor.Storage: Int32] = [:]
   /// Each scroll position's ids, and the positions a scroll view has been written with.
@@ -122,13 +122,23 @@ package final class RemoteWriter {
         | (UInt32(bitPattern: id) & UInt32(bitPattern: IdEncoding.payloadMask)))
   }
 
+  /// A text the writer declared: its id, and its UTF-8 length before any host write.
+  struct DeclaredText {
+    let id: Int32
+    let utf8Count: Int
+  }
+
   /// The id of the text constant `value`, declared on first use.
-  func textID(_ value: String) -> Int32 {
-    if let id = textIDs[value] { return id }
-    let id = newDataID()
-    declare(.textData(TextData(textId: id, text: value)))
-    textIDs[value] = id
-    return id
+  func textID(_ value: String) -> Int32 { declaredConstant(value).id }
+
+  /// The constant `value` as declared: by the first text equal to it, whose bytes may differ
+  /// (`é` and `e\u{301}` are equal Swift strings).
+  private func declaredConstant(_ value: String) -> DeclaredText {
+    if let declared = textIDs[value] { return declared }
+    let declared = DeclaredText(id: newDataID(), utf8Count: value.utf8.count)
+    declare(.textData(TextData(textId: declared.id, text: value)))
+    textIDs[value] = declared
+    return declared
   }
 
   /// The id of `name`, declared by `declaration` the first time. A name is one variable: a second
@@ -267,18 +277,25 @@ package final class RemoteWriter {
 
   /// The id of the text `value` reads.
   func stringID(_ value: RemoteString) throws(RemoteEncodingError) -> Int32 {
-    if case .constant(let literal) = value.node { return textID(literal) }
-    if let id = stringIDs[value.node] { return id }
+    try declaredText(value.node).id
+  }
+
+  /// The text `node` reads, declared on first use.
+  private func declaredText(_ node: RemoteString.Node) throws(RemoteEncodingError) -> DeclaredText {
+    if case .constant(let literal) = node { return declaredConstant(literal) }
+    if let declared = stringIDs[node] { return declared }
     let id: Int32
-    switch value.node {
+    let utf8Count: Int
+    switch node {
     case .constant(let literal):
-      return textID(literal)
+      return declaredConstant(literal)
     case .variable(let name, let defaultValue):
       // A variable's text needs a definition of its own: a constant shared with another view
       // would change both when the host writes the name.
       id = try variableID(name, .string(defaultValue), type: NamedVariable.string) { id in
         declare(.textData(TextData(textId: id, text: defaultValue)))
       }
+      utf8Count = defaultValue.utf8.count
     case .number(let number, let integerDigits, let decimals, let zeroPadded):
       guard (0...16).contains(integerDigits), (0...16).contains(decimals) else {
         throw RemoteEncodingError.invalidNumberFormat(
@@ -295,17 +312,19 @@ package final class RemoteWriter {
             digitsAfter: Int16(decimals),
             flags: (zeroPadded ? TextFromFloat.padPreZero : TextFromFloat.padPreNone)
               | TextFromFloat.padAfterZero)))
+      utf8Count = RemoteString.formattedLength(
+        of: number.valueBeforeHostWrites, integerDigits: integerDigits, decimals: decimals,
+        zeroPadded: zeroPadded)
     case .concatenation(let lhs, let rhs):
-      let first = try stringID(RemoteString(node: lhs))
-      let second = try stringID(RemoteString(node: rhs))
+      let first = try declaredText(lhs)
+      let second = try declaredText(rhs)
       id = newDataID()
-      declare(.textMerge(TextMerge(textId: id, srcId1: first, srcId2: second)))
+      declare(.textMerge(TextMerge(textId: id, srcId1: first.id, srcId2: second.id)))
+      utf8Count = first.utf8Count + second.utf8Count
     case .lookup(let index, let texts):
-      let choiceTextIDs = try texts.map { (text) throws(RemoteEncodingError) in
-        try stringID(RemoteString(node: text))
-      }
+      let choices = try texts.map { (text) throws(RemoteEncodingError) in try declaredText(text) }
       let listID = newDataID()
-      declare(.idListData(IdListData(id: listID, ids: choiceTextIDs)))
+      declare(.idListData(IdListData(id: listID, ids: choices.map(\.id))))
       id = newDataID()
       // AndroidX's select writes TextLookupInt (RemoteBoolean.kt:350), which ignores entry changes;
       // TextLookup also listens to the entries (TextLookup.java:84-95), both at eea249910d72.
@@ -313,9 +332,14 @@ package final class RemoteWriter {
       let clampedIndex = RemoteInt(node: index).clamped(to: 0...(texts.count - 1))
       let indexWord = try floatWord(RemoteFloat(clampedIndex))
       declare(.textLookup(TextLookup(textId: id, dataSetId: listID, index: indexWord)))
+      // The choice the index first selects; any of them while the index is not yet known.
+      utf8Count =
+        clampedIndex.node.valueBeforeHostWrites.map { choices[$0].utf8Count }
+        ?? choices.map(\.utf8Count).reduce(0, max)
     }
-    stringIDs[value.node] = id
-    return id
+    let declared = DeclaredText(id: id, utf8Count: utf8Count)
+    stringIDs[node] = declared
+    return declared
   }
 
   /// The id of an integer constant holding `value`.
@@ -413,27 +437,12 @@ package final class RemoteWriter {
     }
   }
 
-  /// Refuses a computed text longer than a constant text may be. AndroidX refuses a merged text
-  /// over its limit at load (TextMerge.java:140); a constant is checked when it is written.
-  private static func checkLength(ofComputed text: RemoteString.Node) throws(RemoteEncodingError) {
-    if case .constant = text { return }
-    let longest = longestUTF8Count(of: text)
-    guard longest <= WireLimits.maxStringSize else {
-      throw RemoteEncodingError.wire(
-        .lengthOutOfRange(field: "utf8", length: longest, min: nil, max: WireLimits.maxStringSize))
-    }
+  func intID(_ variable: RemoteVariable<Int>) throws(RemoteEncodingError) -> Int32 {
+    try intID(RemoteInt(variable).node)
   }
 
-  /// The most UTF-8 bytes `text` holds before any host write: a number at its widest format, a
-  /// lookup at its longest choice.
-  private static func longestUTF8Count(of text: RemoteString.Node) -> Int {
-    switch text {
-    case .constant(let literal): literal.utf8.count
-    case .variable(_, let defaultValue): defaultValue.utf8.count
-    case .number(_, let integerDigits, let decimals, _): 1 + integerDigits + 1 + decimals
-    case .concatenation(let lhs, let rhs): longestUTF8Count(of: lhs) + longestUTF8Count(of: rhs)
-    case .lookup(_, let choices): choices.map(longestUTF8Count(of:)).max() ?? 0
-    }
+  func intID(_ variable: RemoteVariable<RemoteVisibility>) throws(RemoteEncodingError) -> Int32 {
+    try intID(RemoteComponentVisibility.value(of: variable).node)
   }
 
   /// An integer id's long form, as the integer actions take it (`IdEncoding.longIdOffset` + id).
@@ -1292,12 +1301,57 @@ package final class RemoteWriter {
       switch value {
       case .none: (type, valueID) = (HostNamedAction.noneType, IdEncoding.noId)
       case .float(let float): (type, valueID) = (HostNamedAction.floatType, try floatID(float))
-      case .int(let int):
-        (type, valueID) = (HostNamedAction.intType, try intID(RemoteInt(int).node))
+      case .int(let int): (type, valueID) = (HostNamedAction.intType, try intID(int))
       case .string(let string):
         (type, valueID) = (HostNamedAction.stringType, try stringID(string))
       }
       return .hostNamedAction(HostNamedAction(textId: nameID, type: type, valueId: valueID))
+    case .setDouble(let variable, let value):
+      return .valueFloatChangeActionOperation(
+        ValueFloatChangeActionOperation(
+          targetValueId: try floatID(RemoteFloat(variable).node),
+          value: try Self.finite(Float(value))))
+    case .setInt(let variable, let value):
+      return .valueIntegerChangeActionOperation(
+        ValueIntegerChangeActionOperation(
+          targetValueId: try intID(variable), value: try Self.int32(value)))
+    case .setVisibility(let variable, let value):
+      return .valueIntegerChangeActionOperation(
+        ValueIntegerChangeActionOperation(targetValueId: try intID(variable), value: value.wire))
+    case .setBool(let variable, let value):
+      return .valueIntegerChangeActionOperation(
+        ValueIntegerChangeActionOperation(
+          targetValueId: try intID(RemoteBool(variable).int.node), value: value ? 1 : 0))
+    case .toggle(let variable):
+      let current = RemoteBool(variable)
+      return .valueIntegerExpressionChangeActionOperation(
+        ValueIntegerExpressionChangeActionOperation(
+          targetValueId: Self.longID(try intID(current.int.node)),
+          valueExpressionId: Self.longID(try intID((!current).int.node))))
+    case .setDoubleTo(let variable, let value):
+      let target = try floatID(RemoteFloat(variable).node)
+      if let constant = value.constant {
+        return .valueFloatChangeActionOperation(
+          ValueFloatChangeActionOperation(targetValueId: target, value: try Self.finite(constant)))
+      }
+      return .valueFloatExpressionChangeActionOperation(
+        ValueFloatExpressionChangeActionOperation(
+          targetValueId: target, valueExpressionId: try floatExpressionID(value.node)))
+    case .setIntTo(let variable, let value):
+      let target = try intID(variable)
+      if case .constant(let constant) = value.node {
+        return .valueIntegerChangeActionOperation(
+          ValueIntegerChangeActionOperation(targetValueId: target, value: try Self.int32(constant)))
+      }
+      return .valueIntegerExpressionChangeActionOperation(
+        ValueIntegerExpressionChangeActionOperation(
+          targetValueId: Self.longID(target),
+          valueExpressionId: Self.longID(try intExpressionID(value.node)))
+      )
+    case .setString(let variable, let value):
+      let target = try stringID(RemoteString(variable))
+      return .valueStringChangeActionOperation(
+        ValueStringChangeActionOperation(targetValueId: target, valueId: textID(value)))
     case .setFloatTo(let targetNode, let newFloat):
       let target = try floatID(targetNode)
       if let constant = newFloat.constant {
@@ -1307,22 +1361,18 @@ package final class RemoteWriter {
       return .valueFloatExpressionChangeActionOperation(
         ValueFloatExpressionChangeActionOperation(
           targetValueId: target, valueExpressionId: try floatExpressionID(newFloat.node)))
-    case .setIntTo(let targetNode, let newInt):
-      let target = try intID(targetNode)
-      if case .constant(let constant) = newInt.node {
-        return .valueIntegerChangeActionOperation(
-          ValueIntegerChangeActionOperation(targetValueId: target, value: try Self.int32(constant)))
-      }
-      return .valueIntegerExpressionChangeActionOperation(
-        ValueIntegerExpressionChangeActionOperation(
-          targetValueId: Self.longID(target),
-          valueExpressionId: Self.longID(try intExpressionID(newInt.node)))
-      )
-    case .setString(let targetNode, let newText):
-      try Self.checkLength(ofComputed: newText.node)
+    case .setStringTo(let targetNode, let newText):
       let target = try stringID(RemoteString(node: targetNode))
+      let computed = try declaredText(newText.node)
+      // A text constant holds at most `WireLimits.maxStringSize` UTF-8 bytes; a computed text
+      // whose first value is longer is refused alike.
+      guard computed.utf8Count <= WireLimits.maxStringSize else {
+        throw RemoteEncodingError.wire(
+          .lengthOutOfRange(
+            field: "utf8", length: computed.utf8Count, min: nil, max: WireLimits.maxStringSize))
+      }
       return .valueStringChangeActionOperation(
-        ValueStringChangeActionOperation(targetValueId: target, valueId: try stringID(newText)))
+        ValueStringChangeActionOperation(targetValueId: target, valueId: computed.id))
     }
   }
 

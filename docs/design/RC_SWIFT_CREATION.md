@@ -115,7 +115,7 @@ name.
 | State | `RemoteVariable<Double / Int / Bool / String / RemoteColorValue / RemoteVisibility / some RemoteStateValue>` | `FloatConstant`, `IntegerConstant`, `TextData`, `ColorConstant`, `NamedVariable` |
 | Conditions | `RemoteBool` and `RemoteInt`: `== != < <= > >=`, `&&`, `\|\|`, `!`, `+ - * / %` over variables; `RemoteInt(.hour)` and the other player values; `RemoteInt(truncating:)` a float; `< <= > >=` on `RemoteFloat` | `IntegerExpression`, a float read through its integer view |
 | Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | one `FloatExpression` per expression, in reverse-Polish order |
-| Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `.set(text, toText: "Count \(count)")` computes a setter's text from remote values (a `RemoteBool` or `Bool` variable as `true`/`false`, nested literals), while `to:` takes a Swift `String`; `RemoteFloat(_:)` of a `RemoteInt`; `isOn.select(ifTrue: "On", ifFalse: "Off")` | `TextFromFloat` (an integer through its float view), `TextMerge`; `IdListData` + `TextLookup`, which follows the condition and the selected text (AndroidX's `select` writes `TextLookupInt`, which follows only the condition) |
+| Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `.set(text, toText: "Count \(count)")` computes a setter's text from remote values (a `RemoteBool` or `Bool` variable as `true`/`false`, nested literals; a typed Swift value does not compile, and literal arithmetic such as `\(1.5 + 0.25)` is a `RemoteFloat` shown without decimals, `1`, as in a `RemoteText`), while `to:` takes a Swift `String`; `RemoteFloat(_:)` of a `RemoteInt`; `isOn.select(ifTrue: "On", ifFalse: "Off")` | `TextFromFloat` (an integer through its float view), `TextMerge`; `IdListData` + `TextLookup`, which follows the condition and the selected text (AndroidX's `select` writes `TextLookupInt`, which follows only the condition) |
 | Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` and `.toggle(_:)` on a variable or a `RemoteBinding`, `.increment(_:by:in:)` on a variable | `HostAction`, `HostNamedAction`, value-change actions |
 
 ## Decisions
@@ -163,7 +163,7 @@ name.
   one with `opacity(_:)`. Visibility is an enum. What only encoding can check (two variables with
   one name and different defaults, a font weight outside 1...1000, a non-positive flex weight, an
   expression longer than a `FloatExpression` holds, a computed text setter that reads a value an
-  earlier action of the same tap writes) throws `RemoteEncodingError`; nothing traps.
+  earlier action of the same tap writes, or whose first value is longer than a text constant may be) throws `RemoteEncodingError`; nothing traps.
 - **HIG defaults.** Text defaults to the `body` style in the `primary` colour, so it follows the
   reader's text size and appearance. A text style's size is an expression over the player's font
   size (`RemoteContextIds.idFontSize` over `idDensity` and AndroidX's base size of 14), so it scales

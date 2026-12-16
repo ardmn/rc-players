@@ -66,12 +66,19 @@ public struct RemoteAction: Hashable, Sendable {
   enum Kind: Hashable, Sendable {
     case host(id: Int)
     case hostNamed(String, HostValue)
-    /// Writes a string variable from an expression.
-    case setString(RemoteString.Node, RemoteString)
-    /// Writes a float variable from an expression.
-    case setFloatTo(RemoteFloat.Node, RemoteFloat)
+    case setDouble(RemoteVariable<Double>, Double)
+    case setInt(RemoteVariable<Int>, Int)
+    case setString(RemoteVariable<String>, String)
+    case setVisibility(RemoteVariable<RemoteVisibility>, RemoteVisibility)
+    case setBool(RemoteVariable<Bool>, Bool)
+    case toggle(RemoteVariable<Bool>)
+    case setDoubleTo(RemoteVariable<Double>, RemoteFloat)
     /// Writes an integer variable (an `Int`, a `Bool` or a state enum's case) from an expression.
     case setIntTo(RemoteInt.Node, RemoteInt)
+    /// Writes a ``RemoteBinding``'s float from an expression.
+    case setFloatTo(RemoteFloat.Node, RemoteFloat)
+    /// Writes a text variable from a text computed when the tap runs.
+    case setStringTo(RemoteString.Node, RemoteString)
   }
 
   enum HostValue: Hashable, Sendable {
@@ -107,11 +114,15 @@ public struct RemoteAction: Hashable, Sendable {
 
   /// Writes `value` to `variable`, in the document.
   public static func set(_ variable: RemoteVariable<Double>, to value: Double) -> RemoteAction {
-    .set(RemoteBinding(variable), to: RemoteFloat(value))
+    RemoteAction(kind: .setDouble(variable, value))
   }
 
   public static func set(_ variable: RemoteVariable<Int>, to value: Int) -> RemoteAction {
-    .set(RemoteBinding(variable), to: RemoteInt(value))
+    RemoteAction(kind: .setInt(variable, value))
+  }
+
+  public static func set(_ variable: RemoteVariable<String>, to value: String) -> RemoteAction {
+    RemoteAction(kind: .setString(variable, value))
   }
 
   /// Writes `value`, evaluated when the action runs, to `variable`:
@@ -122,43 +133,38 @@ public struct RemoteAction: Hashable, Sendable {
     .set(variable, to: value.text)
   }
 
-  /// Writes `value`, evaluated when the action runs, to `variable`.
+  /// Writes `value`, evaluated when the action runs, to `variable`. Disfavoured, so a `String`
+  /// literal or `.init(stringLiteral:)` still writes a constant.
+  @_disfavoredOverload
   public static func set(_ variable: RemoteVariable<String>, to value: RemoteString) -> RemoteAction
   {
     .set(RemoteBinding(variable), to: value)
   }
 
-  /// Writes the Swift string `value` to `variable`.
-  public static func set(_ variable: RemoteVariable<String>, to value: String) -> RemoteAction {
-    .set(variable, to: RemoteString(value))
-  }
-
   public static func set(
     _ variable: RemoteVariable<RemoteVisibility>, to value: RemoteVisibility
   ) -> RemoteAction {
-    RemoteAction(
-      kind: .setIntTo(
-        RemoteComponentVisibility.value(of: variable).node, RemoteInt(Int(value.wire))))
+    RemoteAction(kind: .setVisibility(variable, value))
   }
 
   public static func set(_ variable: RemoteVariable<Bool>, to value: Bool) -> RemoteAction {
-    .set(RemoteBinding(variable), to: RemoteBool(value))
+    RemoteAction(kind: .setBool(variable, value))
   }
 
   /// Flips `variable`: what a switch does when tapped.
   public static func toggle(_ variable: RemoteVariable<Bool>) -> RemoteAction {
-    .toggle(RemoteBinding(variable))
+    RemoteAction(kind: .toggle(variable))
   }
 
   /// Writes `value`, evaluated when the action runs, to `variable`: `.set(count, to: count + 1)`.
   public static func set(_ variable: RemoteVariable<Double>, to value: RemoteFloat)
     -> RemoteAction
   {
-    .set(RemoteBinding(variable), to: value)
+    RemoteAction(kind: .setDoubleTo(variable, value))
   }
 
   public static func set(_ variable: RemoteVariable<Int>, to value: RemoteInt) -> RemoteAction {
-    .set(RemoteBinding(variable), to: value)
+    RemoteAction(kind: .setIntTo(RemoteInt(variable).node, value))
   }
 
   /// Adds `step` to `variable`, kept within `range`: a stepper's buttons.
@@ -182,10 +188,7 @@ extension RemoteAction {
   static func validateTap(_ actions: [RemoteAction]) throws(RemoteEncodingError) {
     var written: Set<TapOperand> = []
     for action in actions {
-      switch action.kind {
-      case .setIntTo(let target, _): written.insert(.integer(target))
-      case .setFloatTo(let target, _): written.insert(.float(target))
-      case .setString(let target, let newText):
+      if case .setStringTo(_, let newText) = action.kind {
         var inputs = written.isEmpty ? [] : TapOperand.text(newText.node).inputs
         while let input = inputs.popLast() {
           let dependencies = input.inputs
@@ -194,9 +197,25 @@ extension RemoteAction {
           }
           inputs.append(contentsOf: dependencies)
         }
-        written.insert(.text(target))
-      case .host, .hostNamed: break
       }
+      if let target = action.writtenOperand { written.insert(target) }
+    }
+  }
+
+  /// The value this action writes, as a text setter would read it.
+  private var writtenOperand: TapOperand? {
+    switch kind {
+    case .setDouble(let variable, _), .setDoubleTo(let variable, _):
+      .float(RemoteFloat(variable).node)
+    case .setInt(let variable, _): .integer(RemoteInt(variable).node)
+    case .setString(let variable, _): .text(RemoteString(variable).node)
+    case .setVisibility(let variable, _):
+      .integer(RemoteComponentVisibility.value(of: variable).node)
+    case .setBool(let variable, _), .toggle(let variable): .integer(RemoteBool(variable).int.node)
+    case .setIntTo(let target, _): .integer(target)
+    case .setFloatTo(let target, _): .float(target)
+    case .setStringTo(let target, _): .text(target)
+    case .host, .hostNamed: nil
     }
   }
 
