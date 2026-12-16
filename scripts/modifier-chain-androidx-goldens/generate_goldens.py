@@ -198,7 +198,7 @@ def png_problem(png, width=None, height=None):
         return f"PNG pixel data of {len(pixels)} bytes, {png_height * row_bytes} expected"
     undefined_filters = set(pixels[::row_bytes]) - PNG_ROW_FILTERS
     if undefined_filters:
-        return f"PNG rows with undefined filter types {sorted(undefined_filters)}"
+        return f"PNG rows with undefined filter types {undefined_filters}"
     return None
 
 
