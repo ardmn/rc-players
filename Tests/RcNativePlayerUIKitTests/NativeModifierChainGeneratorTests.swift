@@ -75,7 +75,7 @@ import UniformTypeIdentifiers
       try cell.document.wireBytes.write(
         to: directory.appendingPathComponent(cell.name + names.documentSuffix))
       let entry = cell.expectedGolden.entry
-      try "\(entry.rowOffset) \(entry.rowCount)\n".write(
+      try "\(entry.rowOffset) \(entry.rowCount) \(cell.document.width)\n".write(
         to: directory.appendingPathComponent(cell.name + names.rowsSuffix), atomically: true,
         encoding: .utf8)
     }
