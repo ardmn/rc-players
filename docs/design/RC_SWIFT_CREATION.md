@@ -178,13 +178,15 @@ name.
   (`tapModifiersShareVariable`). Put such actions in one modifier, in the order to run them.
   Host actions in two stacked modifiers still reach the host in each player's order.
 - **No read after a host action.** AndroidX calls the host in place (`CoreDocument.java:1053`),
-  running a view's tap modifiers last first, and the native player calls it after the tap. A
-  callback that writes a variable changes what a later action reads on AndroidX only, so the
-  writer refuses a tap where, in AndroidX's order, an action reads a variable after a host
-  action (`variableReadAfterHostAction`): put host actions after the reads, in the view's last
-  `onTapGesture`. Writes after a host action are allowed; if the callback writes the same
-  variable, AndroidX keeps the tap's write and the native player the callback's, a known
-  limitation until the native player calls the host in place, which also removes this rule.
+  running a view's `onTapGesture`s in the order they are called, and the native player calls it
+  after the tap. A callback that writes a variable changes what a later action reads on AndroidX
+  only, so the writer refuses a tap where, in AndroidX's order, an action reads a variable after
+  a host action (`variableReadAfterHostAction`): put host actions after the reads, in the view's
+  last `onTapGesture`. A computed text is refused too, though today both players copy it from
+  before the callback (AndroidX through its last-frame bug). Writes after a host action are
+  allowed; if the callback writes the same variable, AndroidX keeps the tap's write and the
+  native player the callback's, a known limitation until the native player calls the host in
+  place, which also removes this rule.
 - **A remote integer prints as a float's digits.** Interpolating a `RemoteInt` writes
   `TextFromFloat`, as AndroidX's `RemoteInt.toRemoteString` does (`RemoteInt.kt:594`): above
   2^24 the text is the nearest float, `16777217` shows as `16777216`, on both players.

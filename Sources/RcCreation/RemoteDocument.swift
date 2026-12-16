@@ -49,12 +49,13 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// modifiers in different orders, so put the actions in one modifier, in the order to run them.
   case tapModifiersShareVariable
   /// A tap reads a variable after a host action, which can write it: AndroidX calls the host in
-  /// place, running tap modifiers last first, and the native player after the tap. Put host
-  /// actions after the reads, in the view's last `onTapGesture`.
+  /// place, running a view's `onTapGesture`s in the order they are called, and the native player
+  /// calls it after the tap. Put host actions after the reads, in the last `onTapGesture`.
   case variableReadAfterHostAction
   /// Text interpolates a value with no text form, named here by its type: a colour, visibility
   /// or state variable, a binding, or a Swift value other than a `BinaryInteger`,
-  /// `BinaryFloatingPoint`, `Bool`, string, `Character` or `Unicode.Scalar` (so `Decimal` too). Interpolate `String(describing:)` to show a description.
+  /// `BinaryFloatingPoint`, `Bool`, string, `Character` or `Unicode.Scalar`, such as `Decimal`.
+  /// Interpolate `String(describing:)` to show a description.
   case interpolationWithoutText(String)
   /// The bindings refused an operation.
   case wire(WireError)

@@ -343,8 +343,9 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
         RemoteString(RemoteFloat(variable), decimals: decimals, integerDigits: integerDigits))
     }
 
-    /// An integer, as its digits: `"\(page + 1) of \(count)"`. Exact up to 2^24 = 16 777 216; past
-    /// it the digits are a float's, as AndroidX prints them too (`RemoteInt.kt:594` at eea249910d72).
+    /// An integer, as its digits: `"\(page + 1) of \(count)"`. Exact up to 2^24 = 16 777 216;
+    /// past it the digits are a float's, as AndroidX prints them too (`RemoteInt.kt:594` at
+    /// eea249910d72).
     public mutating func appendInterpolation(_ number: RemoteInt) {
       // Ten digits: every Int32, so none is cut to the formatter's default nine.
       parts.append(RemoteString(RemoteFloat(number), decimals: 0, integerDigits: 10))
@@ -477,9 +478,8 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
 
     /// Any other optional with a `String` default, evaluated first as Swift does, has no text
     /// form, as below.
-    public mutating func appendInterpolation<Value: CustomStringConvertible & TextOutputStreamable>(
-      _: Value?, default defaultText: String
-    ) {
+    public mutating func appendInterpolation<Value>(_: Value?, default defaultText: String)
+    where Value: CustomStringConvertible & TextOutputStreamable {
       parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value?.self))))
     }
 

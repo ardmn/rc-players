@@ -440,6 +440,9 @@ import Testing
       HostActionTapCase(
         "a number expression",
         [refresh, .set(RemoteBinding(Tapped.count), to: RemoteInt(Tapped.count) + 1)]),
+      HostActionTapCase(
+        "a float expression",
+        [refresh, .set(RemoteBinding(Tapped.level), to: RemoteFloat(Tapped.level) * 2)]),
       HostActionTapCase("a toggle", [.host(id: HostCallback.actionID), .toggle(Tapped.selected)]),
       HostActionTapCase(
         "a host value", [refresh, .host(HostCallback.report, value: Tapped.count)]),
@@ -679,15 +682,11 @@ import Testing
     #expect(try setterText(in: session) == androidXText)
   }
 
-  /// A computed text setter reads a host write made just before the tap. AndroidX reads such a
-  /// text as of the last frame, so it agrees only once a frame has run (RC_SWIFT_CREATION.md).
-  @Test(arguments: [
-    (paintsAFrame: false, androidXText: AndroidX.computedCountWithoutAFrame),
-    (paintsAFrame: true, androidXText: AndroidX.computedCountAfterAFrame),
-  ])
-  func aComputedSetterReadsAHostWriteMadeJustBeforeTheTap(
-    paintsAFrame: Bool, androidXText: String
-  ) throws {
+  /// A computed text setter reads a host write made just before the tap, with or without a frame
+  /// between, as AndroidX does after a frame. Without one AndroidX shows the last frame's
+  /// `Count 3`, an AndroidX bug (RC_SWIFT_CREATION.md).
+  @Test(arguments: [false, true])
+  func aComputedSetterReadsAHostWriteMadeJustBeforeTheTap(paintsAFrame: Bool) throws {
     let session = try open(
       Self.textSetterDocument(actions: [.set(Tapped.status, to: "Count \(Tapped.count)")]))
     let square = try #require(try setterRows(session).last)
@@ -696,13 +695,7 @@ import Testing
 
     _ = try session.click(componentID: square.componentID, timeSeconds: 0)
 
-    let shown = try setterText(in: session)
-    #expect(shown == AndroidX.computedCountAfterAFrame)
-    if paintsAFrame {
-      #expect(shown == androidXText)
-    } else {
-      #expect(shown != androidXText)
-    }
+    #expect(try setterText(in: session) == AndroidX.computedCountAfterAFrame)
   }
 
   /// The same holds for a text the document shows.
@@ -842,8 +835,7 @@ import Testing
     static let unreachableBranchText = "Off"
     /// `Tapped.source`'s default: the copy runs before the host's callback writes it.
     static let copyBeforeHostCallbackText = "before"
-    /// The host wrote `Tapped.writtenCount` and no frame ran: the text from the last frame.
-    static let computedCountWithoutAFrame = "Count 3"
+    /// The host wrote `Tapped.writtenCount`, then a frame ran.
     static let computedCountAfterAFrame = "Count 7"
   }
 
