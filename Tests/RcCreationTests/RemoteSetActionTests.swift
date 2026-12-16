@@ -437,7 +437,7 @@ import Testing
       HostBeforeReadCase(
         "a number expression",
         [refresh, .set(RemoteBinding(Tapped.count), to: RemoteInt(Tapped.count) + 1)]),
-      HostBeforeReadCase("a toggle", [.host(id: HostCallback.id), .toggle(Tapped.selected)]),
+      HostBeforeReadCase("a toggle", [.host(id: HostCallback.actionID), .toggle(Tapped.selected)]),
       HostBeforeReadCase(
         "a host value", [refresh, .host(HostCallback.report, value: Tapped.count)]),
       HostBeforeReadCase(
@@ -835,7 +835,7 @@ import Testing
   private enum HostCallback {
     static let refresh = "refresh"
     static let report = "report"
-    static let id = 1
+    static let actionID = 1
     static let doneText = "Done"
   }
 
