@@ -3,12 +3,14 @@
 //! and modifier frames; this module turns that geometry into absolutely positioned GPUI elements,
 //! so Taffy never sizes anything on this path.
 
-use std::collections::{HashMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rc_player_core::expr::resolve_float;
 use rc_player_core::layout::{self, Frame, LayoutHost, LayoutResult, NodeLayout, vis};
 
 use super::*;
+use rc_player_core::state::{RcRuntimeStore, RcStateLayoutState};
 
 fn key(node: &RcNode) -> usize {
     node as *const RcNode as usize
@@ -22,6 +24,9 @@ pub(super) struct Prepass {
     themed_out: HashSet<usize>,
     /// Direct children of a `StateLayout`, whose visibility it switches without a presence track.
     panes: HashSet<usize>,
+    /// Shared elements outside their `StateLayout`'s active pane, by component id, filled in as
+    /// the `StateLayout`s render (before their panes).
+    shared: RefCell<HashMap<i32, SharedReport>>,
 }
 
 /// Walks the tree once, executing node-level eval ops and resolving visibility, so layout sees the
@@ -254,10 +259,15 @@ fn gone_marker(node: &RcNode, cx: &V5Context) -> AnyElement {
             scheduled_visibility(node, cx.prepass),
         )
     });
+    let shared = {
+        let reports = cx.prepass.shared.borrow();
+        entries.iter().map(|e| reports.get(&e.0).copied()).collect()
+    };
     RcGoneMarker {
         entries,
         snap: cx.snap.clone(),
         v5_top,
+        shared,
     }
     .into_any_element()
 }
@@ -278,6 +288,202 @@ pub(super) fn render_root(
     )
 }
 
+/// `StateLayout.findAnimatedComponents`: per `animationId`, the component carrying it in each
+/// pane (the shared element's slots).
+fn shared_slots<'n>(panes: &[&'n RcNode]) -> BTreeMap<i32, Vec<Option<&'n RcNode>>> {
+    fn collect<'n>(node: &'n RcNode, out: &mut Vec<&'n RcNode>) {
+        if node.animation_id() != -1 && node.component_id != 0 {
+            out.push(node);
+        }
+        for child in &node.children {
+            collect(child, out);
+        }
+    }
+    let mut slots: BTreeMap<i32, Vec<Option<&'n RcNode>>> = BTreeMap::new();
+    for (i, pane) in panes.iter().enumerate() {
+        let mut animated = Vec::new();
+        collect(pane, &mut animated);
+        for c in animated {
+            slots
+                .entry(c.animation_id())
+                .or_insert_with(|| vec![None; panes.len()])[i] = Some(c);
+        }
+    }
+    slots
+}
+
+/// `StateLayout.isLayoutAnimating`: whether a component of the pane animates this frame.
+///
+/// The previous pane's components are about to be laid out GONE (`exiting`), which starts their
+/// exits.
+fn pane_animating(
+    node: &RcNode,
+    cx: &V5Context,
+    rt: &RcRuntimeStore,
+    exiting: bool,
+    kept: &HashSet<i32>,
+) -> bool {
+    let scale = cx.snap.unit_scale;
+    let layout = cx
+        .layout
+        .get(node)
+        .filter(|l| l.measured && !l.is_gone())
+        .map(|l| [l.x / scale, l.y / scale, l.w / scale, l.h / scale]);
+    (node.component_id != 0 && rt.component_animating(node.component_id, layout, false))
+        || node
+            .children
+            .iter()
+            .any(|c| subtree_animating(c, cx, rt, exiting, kept))
+}
+
+fn subtree_animating(
+    node: &RcNode,
+    cx: &V5Context,
+    rt: &RcRuntimeStore,
+    exiting: bool,
+    kept: &HashSet<i32>,
+) -> bool {
+    let scale = cx.snap.unit_scale;
+    let layout = cx
+        .layout
+        .get(node)
+        .filter(|l| l.measured && !l.is_gone())
+        .map(|l| [l.x / scale, l.y / scale, l.w / scale, l.h / scale]);
+    let exits = exiting && !kept.contains(&node.component_id);
+    (node.component_id != 0 && rt.component_animating(node.component_id, layout, exits))
+        || node
+            .children
+            .iter()
+            .any(|c| subtree_animating(c, cx, rt, exiting, kept))
+}
+
+/// `StateLayout.measure` / `layout` for its shared elements: a switch seeds the new pane's
+/// elements from the old ones (`seedCompositionalTransitionOrigin`), the old pane's elements are
+/// laid out at the new box while the transition runs (`layoutPreviousTreeCompositional`), and
+/// once the state has switched they take their visibility from the `StateLayout`.
+fn state_layout_transition(node: &RcNode, index_id: i32, cx: &V5Context) {
+    let snap = cx.snap;
+    let panes = layout::layout_children(node);
+    if panes.is_empty() || node.component_id == 0 {
+        return;
+    }
+    let raw = if index_id != 0 {
+        snap.int_value(index_id)
+    } else {
+        0
+    };
+    let current = if raw < 0 || raw as usize >= panes.len() {
+        0
+    } else {
+        raw as usize
+    };
+    let slots = shared_slots(&panes);
+    let mut rt = snap.runtime.borrow_mut();
+    let live = !rt.freeze_simulation;
+    let mut state =
+        rt.state_layouts
+            .get(&node.component_id)
+            .copied()
+            .unwrap_or(RcStateLayoutState {
+                measured: current,
+                ..Default::default()
+            });
+    if live && state.measured != current {
+        for group in slots.values() {
+            if let (Some(Some(cur)), Some(Some(prev))) =
+                (group.get(current), group.get(state.measured))
+                && cur.component_id != prev.component_id
+            {
+                rt.seed_component_transition(cur.component_id, prev.component_id);
+            }
+        }
+        state.transition_from = Some(state.measured);
+        state.measured = current;
+        state.switched = true;
+    }
+    // Shared elements with a slot in the active pane are laid out there, not exited.
+    let kept: HashSet<i32> = slots
+        .values()
+        .filter(|g| matches!(g.get(current), Some(Some(_))))
+        .flat_map(|g| g.iter().flatten().map(|c| c.component_id))
+        .collect();
+    // `checkEndOfTransition`: the transition ends once neither pane animates
+    // (`isLayoutAnimating`), judged after this frame's layout and tick.
+    if live
+        && let Some(from) = state.transition_from
+        && ![current, from].into_iter().any(|i| {
+            panes
+                .get(i)
+                .is_some_and(|p| pane_animating(p, cx, &rt, i != current, &kept))
+        })
+    {
+        state.transition_from = None;
+    }
+    rt.state_layouts.insert(node.component_id, state);
+    drop(rt);
+    if !state.switched {
+        return;
+    }
+    let scale = snap.unit_scale;
+    let mut shared = cx.prepass.shared.borrow_mut();
+    // The previous pane stays VISIBLE at its last box until the transition ends
+    // (`checkEndOfTransition`).
+    if let Some(pane) = state.transition_from.and_then(|from| panes.get(from))
+        && pane.component_id != 0
+        && state.transition_from != Some(current)
+    {
+        shared.insert(
+            pane.component_id,
+            SharedReport {
+                drive: None,
+                exit: None,
+            },
+        );
+    }
+    for group in slots.values() {
+        let Some(Some(cur)) = group.get(current) else {
+            continue;
+        };
+        let target = cx
+            .layout
+            .get(cur)
+            .filter(|l| l.measured && !l.is_gone())
+            .map(|l| [l.x / scale, l.y / scale, l.w / scale, l.h / scale]);
+        for (i, c) in group.iter().enumerate() {
+            let Some(c) = c else { continue };
+            if i == current || c.component_id == cur.component_id {
+                continue;
+            }
+            let drive = match (state.transition_from, target) {
+                (Some(from), Some(t)) if from == i => Some((t, anim_params(c, snap, cx.prepass))),
+                _ => None,
+            };
+            shared.insert(c.component_id, SharedReport { drive, exit: None });
+        }
+    }
+    // `markExitingComponentsCompositional`: the previous pane's components without a shared
+    // element in the new pane are laid out GONE, so they play their exits.
+    if let Some(pane) = state.transition_from.and_then(|from| panes.get(from))
+        && state.transition_from != Some(current)
+    {
+        fn mark(node: &RcNode, cx: &V5Context, shared: &mut HashMap<i32, SharedReport>) {
+            for child in &node.children {
+                if child.component_id != 0 && !shared.contains_key(&child.component_id) {
+                    shared.insert(
+                        child.component_id,
+                        SharedReport {
+                            drive: None,
+                            exit: Some(anim_params(child, cx.snap, cx.prepass)),
+                        },
+                    );
+                }
+                mark(child, cx, shared);
+            }
+        }
+        mark(pane, cx, &mut shared);
+    }
+}
+
 fn render_node_v5(
     node: &RcNode,
     cx: &V5Context,
@@ -294,11 +500,15 @@ fn render_node_v5(
         Some(l) if l.measured && !l.is_gone() => l,
         _ => return gone_marker(node, cx),
     };
+    if let RcNodeKind::State { index_id, .. } = node.kind {
+        state_layout_transition(node, index_id, cx);
+    }
     if node.component_id != 0 && !snap.runtime.borrow().freeze_simulation {
         // `LayoutManager.layout`: a container coming back from GONE lays its children out afresh
         // (`prepareChildrenForAncestorEnterFromGone`) instead of animating from stale boxes.
+        // `StateLayout` panes are switched, not laid out GONE.
         let mut rt = snap.runtime.borrow_mut();
-        if rt.layout_was_gone(node.component_id) {
+        if !cx.prepass.panes.contains(&key(node)) && rt.layout_was_gone(node.component_id) {
             let mut entries = Vec::new();
             collect_subtree_ids(node, 0, &mut entries);
             let ids: Vec<i32> = entries.iter().skip(1).map(|e| e.0).collect();

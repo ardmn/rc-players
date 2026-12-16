@@ -324,6 +324,18 @@ pub struct RcPresentation {
     pub custom: Option<(i32, f32)>,
 }
 
+/// A measure version 5 `StateLayout`'s pane bookkeeping.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RcStateLayoutState {
+    /// `measuredLayoutIndex`.
+    pub measured: usize,
+    /// `previousLayoutIndex` while `inTransition`.
+    pub transition_from: Option<usize>,
+    /// Whether the state has switched at least once, so its shared elements take their
+    /// visibility from the `StateLayout` (`refreshSharedVisibility`).
+    pub switched: bool,
+}
+
 /// A component's dual-box layout state (`Component.mLayout*` / `mVisibility`) and its
 /// `ComponentAnimation`, which is only present while a track runs.
 #[derive(Debug, Clone)]
@@ -1028,6 +1040,9 @@ pub struct RcRuntimeStore {
     pub layout_anims: HashMap<i32, RcLayoutBoundsAnim>,
     /// Measure version 5 geometry tracks (`ComponentAnimation`), by component id.
     pub component_anims: HashMap<i32, RcComponentAnim>,
+    /// Measure version 5 `StateLayout`s by component id: the pane index last measured
+    /// (`measuredLayoutIndex`) and the previous one while a transition runs.
+    pub state_layouts: HashMap<i32, RcStateLayoutState>,
     pub particle_runtime: ParticleRuntime,
     pub float_anims: HashMap<i32, FloatAnimEngine>,
     pub impulse_timelines: HashMap<usize, ImpulseTimeline>,
@@ -1089,6 +1104,7 @@ impl RcRuntimeStore {
             active_scroll_drag: None,
             layout_anims: HashMap::new(),
             component_anims: HashMap::new(),
+            state_layouts: HashMap::new(),
             particle_runtime: ParticleRuntime::default(),
             float_anims,
             impulse_timelines: HashMap::new(),
@@ -1434,6 +1450,55 @@ impl RcRuntimeStore {
         let shown = st.presentation();
         self.has_active_animations |= active;
         Some(shown)
+    }
+
+    /// `Component.seedCompositionalTransitionOrigin`: the shared element `comp_id` of a newly
+    /// selected `StateLayout` pane starts from what `source` (the same element in the previous
+    /// pane) presents now, so its next layout animates from there.
+    pub fn seed_component_transition(&mut self, comp_id: i32, source: i32) {
+        let now = (self.frame_anim_secs as f64 * 1000.0).round();
+        let Some(src) = self.component_anims.get_mut(&source) else {
+            return;
+        };
+        let bounds = match &mut src.track {
+            Some(t) => {
+                t.evaluate(now, src.layout);
+                t.presented
+            }
+            None => src.layout,
+        };
+        let vis = src.layout_vis;
+        let mut seeded = RcComponentAnim::new(bounds, vis);
+        if let Some(old) = self.component_anims.get(&comp_id) {
+            seeded.current_vis = old.current_vis;
+            seeded.last_root = old.last_root;
+        }
+        self.component_anims.insert(comp_id, seeded);
+    }
+
+    /// Whether the component's `ComponentAnimation` still runs this frame once laid out at
+    /// `layout` (`None`: not laid out): a track that has not finished, or a new box that will
+    /// start one.
+    ///
+    /// `exiting`: the component is about to be laid out GONE, which starts an exit unless it
+    /// already left.
+    pub fn component_animating(
+        &self,
+        comp_id: i32,
+        layout: Option<[f32; 4]>,
+        exiting: bool,
+    ) -> bool {
+        let now = (self.frame_anim_secs as f64 * 1000.0).round();
+        let Some(a) = self.component_anims.get(&comp_id) else {
+            return false;
+        };
+        if a.track.as_ref().is_some_and(|t| !t.is_done(now)) {
+            return true;
+        }
+        if exiting {
+            return vis_is_visible(a.current_vis) && !vis_is_gone(a.layout_vis);
+        }
+        layout.is_some_and(|b| b != a.layout && !vis_is_gone(a.layout_vis))
     }
 
     /// What a measure version 5 component presented at its last step, without advancing it

@@ -703,12 +703,23 @@ pub struct RcNode {
     pub layout_computes: Vec<RcLayoutCompute>,
     pub semantics: Option<RcSemantics>,
     pub animation_spec: Option<RcAnimationSpec>,
+    /// The layout operation's `animationId`: components sharing one across `StateLayout`
+    /// states are one shared element. `-1` when unset.
+    pub layout_animation_id: i32,
     pub theme_filter: i32,
     /// Optional runtime conditional guard (when this node sits inside `ConditionalOperations`).
     pub conditional_guard: Option<(usize, u8, FloatWord, FloatWord)>,
 }
 
 impl RcNode {
+    /// `Component.mAnimationId`: an `AnimationSpec`'s id when the component has one
+    /// (`finalizeCreation`), else the layout operation's.
+    pub fn animation_id(&self) -> i32 {
+        self.animation_spec
+            .as_ref()
+            .map_or(self.layout_animation_id, |s| s.animation_id)
+    }
+
     pub fn new(component_id: i32, kind: RcNodeKind) -> Self {
         Self {
             component_id,
@@ -720,6 +731,7 @@ impl RcNode {
             layout_computes: Vec::new(),
             semantics: None,
             animation_spec: None,
+            layout_animation_id: -1,
             theme_filter: -1,
             conditional_guard: None,
         }

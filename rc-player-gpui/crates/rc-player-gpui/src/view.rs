@@ -732,6 +732,20 @@ struct RcGoneMarker {
     /// Measure version 5: the top component's animation parameters and scheduled visibility. Its
     /// parent laid it out GONE; the components inside it were not laid out.
     v5_top: Option<(RcAnimParams, i32)>,
+    /// Per entry: a `StateLayout` shared element shown through the `StateLayout` rather than its
+    /// GONE pane.
+    shared: Vec<Option<SharedReport>>,
+}
+
+/// A `StateLayout` shared element outside the active pane: its visibility follows the
+/// `StateLayout` (`getEffectiveVisibilityParent`), and while the transition runs it is laid out
+/// at the active element's box.
+#[derive(Clone, Copy, Debug)]
+struct SharedReport {
+    drive: Option<([f32; 4], RcAnimParams)>,
+    /// A component of the previous pane without a shared element in the new one: laid out GONE
+    /// so it plays its exit (`markExitingComponentsCompositional`).
+    exit: Option<RcAnimParams>,
 }
 
 impl Element for RcGoneMarker {
@@ -779,6 +793,28 @@ impl Element for RcGoneMarker {
                 .iter()
                 .enumerate()
                 .map(|(i, &(id, _, _))| match self.v5_top {
+                    _ if self.shared.get(i).copied().flatten().is_some() => {
+                        let report = self.shared[i].expect("checked above");
+                        match (report.drive, report.exit) {
+                            (Some((target, params)), _) => Some(rt.apply_component_layout(
+                                id,
+                                Some(target),
+                                rc_player_core::layout::vis::VISIBLE,
+                                rc_player_core::layout::vis::VISIBLE,
+                                &params,
+                            )),
+                            (None, Some(params)) => Some(rt.apply_component_layout(
+                                id,
+                                None,
+                                rc_player_core::layout::vis::GONE,
+                                rc_player_core::layout::vis::GONE,
+                                &params,
+                            )),
+                            (None, None) => rt
+                                .tick_component_animation(id)
+                                .or_else(|| rt.last_presentation(id)),
+                        }
+                    }
                     Some((params, scheduled)) if i == 0 => {
                         Some(rt.apply_component_layout(id, None, 0, scheduled, &params))
                     }
@@ -805,10 +841,34 @@ impl Element for RcGoneMarker {
         for (i, &(id, kind, rel_depth)) in self.entries.iter().enumerate() {
             // An exiting component keeps showing its presented box, and the components inside it
             // the boxes they last showed.
-            let live = exiting
-                .and(shown[i])
-                .filter(|p| !rc_player_core::layout::vis::is_gone(p.visibility));
+            let report = self.shared.get(i).copied().flatten();
+            let is_shared = report.is_some_and(|r| r.exit.is_none());
+            let live = if report.is_some_and(|r| r.exit.is_some()) {
+                // An exiting component shows its exit box while the fade plays.
+                shown[i].filter(|p| !rc_player_core::layout::vis::is_gone(p.visibility))
+            } else if is_shared {
+                // A shared element shows through the `StateLayout`, whatever its pane does.
+                Some(shown[i].unwrap_or(RcPresentation {
+                    bounds: [0.0; 4],
+                    visibility: rc_player_core::layout::vis::VISIBLE,
+                    alpha: 1.0,
+                    custom: None,
+                }))
+            } else {
+                exiting
+                    .and(shown[i])
+                    .filter(|p| !rc_player_core::layout::vis::is_gone(p.visibility))
+            };
             let (x, y, width, height, root, visibility) = match live {
+                Some(p) if is_shared => {
+                    let [bx, by, bw, bh] = p.bounds;
+                    (bx, by, bw, bh, (ox + bx, oy + by), RcVisibility::Visible)
+                }
+                Some(p) if report.is_some() => {
+                    let [bx, by, bw, bh] = p.bounds;
+                    let root = tops[i].unwrap_or((ox + bx, oy + by));
+                    (bx, by, bw, bh, root, RcVisibility::from_int(p.visibility))
+                }
                 Some(p) => {
                     let [bx, by, bw, bh] = p.bounds;
                     let root = if i == 0 {
@@ -2256,6 +2316,7 @@ fn render_node(
                 entries,
                 snap: snap.clone(),
                 v5_top: None,
+                shared: Vec::new(),
             }
             .into_any_element();
         }
@@ -2295,6 +2356,7 @@ fn render_node(
             entries,
             snap: snap.clone(),
             v5_top: None,
+            shared: Vec::new(),
         }
         .into_any_element();
     }

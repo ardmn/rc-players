@@ -255,3 +255,26 @@ fn disabling_animations_snaps_a_track_in_flight() {
     at(&mut rt, 60.0);
     assert_eq!(rt.tick_component_animation(7).unwrap().bounds[0], 100.0);
 }
+
+#[test]
+fn a_shared_element_animates_from_its_previous_slot() {
+    let mut rt = store();
+    let p = linear(100.0);
+    at(&mut rt, 0.0);
+    // Slot 7 (old pane) shows at the origin; slot 8 (new pane) was laid out at the end before.
+    place(&mut rt, BOX, &p);
+    rt.apply_component_layout(8, Some([200.0, 0.0, 20.0, 10.0]), 1, 1, &p);
+    at(&mut rt, 1000.0);
+    rt.seed_component_transition(8, 7);
+    // The switch frame predicts the new box starts a track.
+    assert!(rt.component_animating(8, Some([200.0, 0.0, 20.0, 10.0]), false));
+    let shown = rt.apply_component_layout(8, Some([200.0, 0.0, 20.0, 10.0]), 1, 1, &p);
+    assert_eq!(shown.bounds, BOX);
+    at(&mut rt, 1050.0);
+    let shown = rt.tick_component_animation(8).unwrap();
+    assert!((shown.bounds[0] - 100.0).abs() < 0.01 && (shown.bounds[2] - 15.0).abs() < 0.01);
+    at(&mut rt, 1100.0);
+    assert!(!rt.component_animating(8, Some([200.0, 0.0, 20.0, 10.0]), false));
+    // A visible component about to be laid out GONE starts an exit.
+    assert!(rt.component_animating(7, None, true));
+}

@@ -65,6 +65,8 @@ struct WireOp {
     opcode: u8,
     raw_bytes: Vec<u8>,
     payload: RawOp,
+    /// A layout component's `animationId` (the shared-element key `StateLayout` matches on).
+    layout_animation_id: Option<i32>,
 }
 
 #[derive(Debug, Clone)]
@@ -699,6 +701,7 @@ fn decode_flat_ops(
         *budget -= 1;
         let op_start = r.offset();
         let op = r.read_u8("opcode")?;
+        r.layout_animation_id = None;
         let payload = decode_one_op(op, r, options, op_start)?;
         let op_end = r.offset();
         if matches!(payload, RawOp::Skip) {
@@ -709,6 +712,7 @@ fn decode_flat_ops(
             opcode: op,
             raw_bytes,
             payload,
+            layout_animation_id: r.layout_animation_id.take(),
         });
     }
     Ok(out)
@@ -1553,7 +1557,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_BOX => {
             let id = r.read_declared_id("box.id")?;
-            let _anim = r.read_id("box.anim")?;
+            r.layout_animation_id = Some(r.read_id("box.anim")?);
             let h_pos = r.read_i32("box.h_pos")?;
             let v_pos = r.read_i32("box.v_pos")?;
             Ok(RawOp::LayoutBox { id, h_pos, v_pos })
@@ -1561,7 +1565,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_ROW | opcode::LAYOUT_COLLAPSIBLE_ROW => {
             let id = r.read_declared_id("row.id")?;
-            let _anim = r.read_id("row.anim")?;
+            r.layout_animation_id = Some(r.read_id("row.anim")?);
             let h_pos = r.read_i32("row.h_pos")?;
             let v_pos = r.read_i32("row.v_pos")?;
             let spaced_by = r.read_float_word("row.spaced_by")?;
@@ -1576,7 +1580,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_COLUMN | opcode::LAYOUT_COLLAPSIBLE_COLUMN => {
             let id = r.read_declared_id("col.id")?;
-            let _anim = r.read_id("col.anim")?;
+            r.layout_animation_id = Some(r.read_id("col.anim")?);
             let h_pos = r.read_i32("col.h_pos")?;
             let v_pos = r.read_i32("col.v_pos")?;
             let spaced_by = r.read_float_word("col.spaced_by")?;
@@ -1591,7 +1595,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_FLOW => {
             let id = r.read_declared_id("flow.id")?;
-            let _anim = r.read_id("flow.anim")?;
+            r.layout_animation_id = Some(r.read_id("flow.anim")?);
             let h_pos = r.read_i32("flow.h_pos")?;
             let v_pos = r.read_i32("flow.v_pos")?;
             let spaced_by = r.read_float_word("flow.spaced_by")?;
@@ -1609,7 +1613,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_STATE => {
             let id = r.read_declared_id("state.id")?;
-            let _anim = r.read_id("state.anim")?;
+            r.layout_animation_id = Some(r.read_id("state.anim")?);
             let h_pos = r.read_i32("state.h_pos")?;
             let v_pos = r.read_i32("state.v_pos")?;
             let index_id = r.read_id("state.index_id")?;
@@ -1623,7 +1627,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_FIT_BOX => {
             let id = r.read_declared_id("fitbox.id")?;
-            let _anim = r.read_id("fitbox.anim")?;
+            r.layout_animation_id = Some(r.read_id("fitbox.anim")?);
             let h_pos = r.read_i32("fitbox.h_pos")?;
             let v_pos = r.read_i32("fitbox.v_pos")?;
             Ok(RawOp::LayoutFitBox { id, h_pos, v_pos })
@@ -1631,7 +1635,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_CANVAS => {
             let id = r.read_declared_id("canvas.id")?;
-            let _anim = r.read_id("canvas.anim")?;
+            r.layout_animation_id = Some(r.read_id("canvas.anim")?);
             Ok(RawOp::LayoutCanvas { id })
         }
 
@@ -1641,7 +1645,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_TEXT => {
             let id = r.read_declared_id("text_layout.id")?;
-            let _anim = r.read_id("text_layout.anim")?;
+            r.layout_animation_id = Some(r.read_id("text_layout.anim")?);
             let text_id = r.read_id("text_layout.text_id")?;
             let color_raw = r.read_u32("text_layout.color")?;
             let font_size = r.read_float_word("text_layout.font_size")?;
@@ -1686,7 +1690,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_IMAGE => {
             let id = r.read_declared_id("image.id")?;
-            let _anim = r.read_id("image.anim")?;
+            r.layout_animation_id = Some(r.read_id("image.anim")?);
             let bitmap_id = r.read_id("image.bitmap_id")?;
             let scale_type = r.read_i32("image.scale_type")?;
             let alpha = r.read_float_word("image.alpha")?;
@@ -1700,7 +1704,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_CUSTOM => {
             let id = r.read_declared_id("custom.id")?;
-            let _anim = r.read_id("custom.anim")?;
+            r.layout_animation_id = Some(r.read_id("custom.anim")?);
             let config_id = r.read_id("custom.config_id")?;
             let prop_count = r.read_count("custom.props", 2000)?;
             for _ in 0..prop_count {
@@ -1713,7 +1717,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_RC_DOC => {
             let id = r.read_declared_id("rc_doc.id")?;
-            let _anim = r.read_id("rc_doc.anim")?;
+            r.layout_animation_id = Some(r.read_id("rc_doc.anim")?);
             let url_id = r.read_id("rc_doc.url_id")?;
             Ok(RawOp::LayoutRcDoc { id, url_id })
         }
@@ -2722,6 +2726,7 @@ fn fold_macro_bodies(raw_ops: Vec<WireOp>) -> Result<Vec<WireOp>, WireError> {
             }
             out.push(WireOp {
                 opcode: ops[i].opcode,
+                layout_animation_id: None,
                 raw_bytes: ops[i].raw_bytes.clone(),
                 payload: RawOp::MacroDefine {
                     id: *id,
@@ -3134,6 +3139,8 @@ fn collect_component_bindings(nodes: &[LinkedNode], out: &mut Vec<RcComponentBin
 // ---------------------------------------------------------------------------
 
 struct DocBuilder {
+    /// The `animationId` of the layout operation being lowered, for its node.
+    pending_layout_animation_id: Option<i32>,
     header: RcHeader,
     texts: HashMap<i32, String>,
     floats: HashMap<i32, f32>,
@@ -3205,6 +3212,7 @@ impl DocBuilder {
         uses_moving_system_vars: bool,
     ) -> Self {
         Self {
+            pending_layout_animation_id: None,
             header,
             texts: HashMap::new(),
             floats: HashMap::new(),
@@ -4226,6 +4234,7 @@ impl DocBuilder {
         eval_out: &mut Vec<RcEvalOp>,
         draw_out: &mut Vec<RcDrawCommand>,
     ) {
+        self.pending_layout_animation_id = op.layout_animation_id;
         match &op.payload {
             // Layout component containers
             RawOp::LayoutRoot { id } => {
@@ -4927,6 +4936,9 @@ impl DocBuilder {
         cond_sibling: &mut usize,
         parent_cond_uid: Option<usize>,
     ) {
+        if let Some(id) = self.pending_layout_animation_id.take() {
+            node.layout_animation_id = id;
+        }
         let mut local_theme = inherited_theme;
         let mut local_eval = Vec::new();
         let mut local_draws = Vec::new();

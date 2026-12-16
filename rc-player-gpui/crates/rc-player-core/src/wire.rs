@@ -102,6 +102,8 @@ pub struct WireReader<'a> {
     offset: usize,
     saw_moving_system_var: bool,
     remapper: Option<IdRemapper>,
+    /// The `animationId` of the layout component operation just read, taken by the decoder.
+    pub layout_animation_id: Option<i32>,
 }
 
 impl<'a> WireReader<'a> {
@@ -111,6 +113,7 @@ impl<'a> WireReader<'a> {
             offset: 0,
             saw_moving_system_var: false,
             remapper: None,
+            layout_animation_id: None,
         }
     }
 
@@ -120,6 +123,7 @@ impl<'a> WireReader<'a> {
             offset: 0,
             saw_moving_system_var: false,
             remapper: Some(remapper),
+            layout_animation_id: None,
         }
     }
 
