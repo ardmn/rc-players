@@ -107,7 +107,7 @@ def played_png_without_zlib_end():
 
 
 # PNGs whose every chunk passes its CRC that staging refuses: the spec's chunk rules (5.4, 5.6,
-# 11.2.5) and zlib stream (10), libpng's side limit, and bytes after IEND, which libpng ignores.
+# 11.2.4) and zlib stream (10), libpng's side limit, and bytes after IEND, which libpng ignores.
 REFUSED_LAYOUTS = {
     "IHDR twice": PLAYED_PNG[:HEADER_END] + PLAYED_PNG[len(PNG_SIGNATURE):],
     "unknown critical chunk": PLAYED_PNG[:HEADER_END] + UNKNOWN_CRITICAL_CHUNK
@@ -302,6 +302,10 @@ class StagingTest(unittest.TestCase):
         png = png[:HEADER_END] + ANCILLARY_CHUNK + png[HEADER_END:]
 
         self.assertIsNone(generator.png_problem(png, PNG_WIDTH, ROWS[1]))
+
+    def test_a_png_wider_than_libpng_allows_does_not_decode(self):
+        with self.assertRaises(generator.UndecodablePng):
+            generator.decoded_png_size(REFUSED_LAYOUTS["wider than libpng allows"])
 
     def test_the_replacement_keeps_files_the_generator_does_not_write_and_drops_stale_goldens(self):
         (self.goldens / KEPT_FILE).write_bytes(KEPT_BYTES)
