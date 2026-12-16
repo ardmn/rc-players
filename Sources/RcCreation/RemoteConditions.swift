@@ -215,8 +215,8 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
 
   private func isConstant(_ value: Bool) -> Bool { int.node == RemoteBool(value).int.node }
 
-  /// `ifTrue` while this is 1, `ifFalse` while it is 0. The result updates when the condition or
-  /// the selected text changes.
+  /// `ifTrue` while this is true (any value above 0), `ifFalse` otherwise. The result updates
+  /// when the condition or the selected text changes.
   public func select(ifTrue: RemoteString, ifFalse: RemoteString) -> RemoteString {
     if case .constant(let constant) = int.node { return constant != 0 ? ifTrue : ifFalse }
     if ifTrue == ifFalse { return ifTrue }

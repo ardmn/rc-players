@@ -53,8 +53,8 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// separate tap.
   case hostActionBeforeRead
   /// Text interpolates a value with no text form, named here by its type: a colour, visibility
-  /// or state variable, a binding, or a Swift value other than a number, `Bool`, string,
-  /// `Character` or `Unicode.Scalar`. Interpolate `String(describing:)` to show a description.
+  /// or state variable, a binding, or a Swift value other than a `BinaryInteger`,
+  /// `BinaryFloatingPoint`, `Bool`, string, `Character` or `Unicode.Scalar` (so `Decimal` too). Interpolate `String(describing:)` to show a description.
   case interpolationWithoutText(String)
   /// The bindings refused an operation.
   case wire(WireError)
