@@ -25,9 +25,9 @@ enum ChainRecordedFrames {
   static func recorded(_ name: String) throws -> RGBAImage? {
     let names = try ChainGoldenNames.shared.get()
     let path = "\(names.framesDirectory)/\(platform)/\(name)\(names.pngSuffix)"
-    guard let png = try? NativeTestFixtures.data(path) else { return nil }
+    guard (try? NativeTestFixtures.url(path)) != nil else { return nil }
 
-    return try RGBAImage(ChainGoldenManifest.decodePNG(png))
+    return try RGBAImage(ChainGoldenManifest.decodePNG(NativeTestFixtures.data(path)))
   }
 
   /// Why `frame` is not `recorded` byte for byte, or nil when it is.
