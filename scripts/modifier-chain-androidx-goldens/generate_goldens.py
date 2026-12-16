@@ -69,9 +69,9 @@ MANIFEST = NAMES["manifest"]
 # type fields and CRC (5.3), and the channels of each colour type (Table 8).
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PNG_HEADER_CHUNK, PNG_DATA_CHUNK, PNG_END_CHUNK = b"IHDR", b"IDAT", b"IEND"
-# The ancillary chunks found in the 1,167 chain goldens and recorded frames on 2026-12-16:
-# colour space, significant bits and EXIF. An allowlist: any other type (APNG's animation chunks
-# change what a decoder shows) is refused until added here on purpose.
+# The ancillary chunks the chain PNGs carry (2026-12-16): sRGB and sBIT in the AndroidX goldens,
+# sRGB and eXIf in the frames CGImageDestination writes. An allowlist: any other type (APNG's
+# animation chunks change what a decoder shows) is refused until added here on purpose.
 PNG_COLOUR_SPACE_CHUNK, PNG_SIGNIFICANT_BITS_CHUNK, PNG_EXIF_CHUNK = b"sRGB", b"sBIT", b"eXIf"
 PNG_ANCILLARY_CHUNKS = (PNG_COLOUR_SPACE_CHUNK, PNG_SIGNIFICANT_BITS_CHUNK, PNG_EXIF_CHUNK)
 PNG_CHUNK_HEAD = struct.Struct(">I4s")
