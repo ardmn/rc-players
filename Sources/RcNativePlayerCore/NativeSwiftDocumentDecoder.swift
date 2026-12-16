@@ -17,8 +17,7 @@ enum NativeSwiftDocumentDecoder {
   /// no kind.
   private static let everyFrameComponentKinds: Set<String> = [
     NativeSwiftComponentKind.root, NativeSwiftComponentKind.box, NativeSwiftComponentKind.row,
-    NativeSwiftComponentKind.column, NativeSwiftComponentKind.canvas,
-    NativeSwiftComponentKind.implicitCanvas, "",
+    NativeSwiftComponentKind.column, NativeSwiftComponentKind.canvas, "",
   ]
   private static let maximumProperties = 2_000
   /// The most values a float list may hold — a document's `DataListFloat`, a `DynamicFloatList`'s

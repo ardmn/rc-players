@@ -159,8 +159,9 @@ struct NativeSwiftScratchNumbers {
   }
 }
 
-/// The graph an action recomputes a copied text over (`RcActionReplay`). A node not sole, every
-/// frame, unanimated, pure, acyclic and over replayable or unwritten ids keeps the frame's value.
+/// The graph an action recomputes a copied text over (`RcActionReplay`). A node is recomputed only
+/// if it is its id's sole writer, runs every frame, is pure and in no cycle, and reads replayable
+/// or unwritten ids; any other keeps the frame's value.
 enum NativeSwiftActionReplay {
   /// The replayable producers by the id they write.
   ///
