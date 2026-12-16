@@ -209,13 +209,12 @@ extension RemoteAction {
       .float(RemoteFloat(variable).node)
     case .setInt(let variable, _): .integer(RemoteInt(variable).node)
     case .setString(let variable, _): .text(RemoteString(variable).node)
-    case .setVisibility(let variable, _):
-      .integer(RemoteComponentVisibility.value(of: variable).node)
     case .setBool(let variable, _), .toggle(let variable): .integer(RemoteBool(variable).int.node)
     case .setIntTo(let target, _): .integer(target)
     case .setFloatTo(let target, _): .float(target)
     case .setStringTo(let target, _): .text(target)
-    case .host, .hostNamed: nil
+    // No text can read a visibility.
+    case .setVisibility, .host, .hostNamed: nil
     }
   }
 

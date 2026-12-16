@@ -709,6 +709,17 @@ import Testing
       StaleTextSetterCase(
         "a concatenation", write: .set(Tapped.source, to: Tapped.writtenSource),
         text: "Value \(Tapped.source)"),
+      StaleTextSetterCase(
+        "an integer a binding writes",
+        write: .set(RemoteBinding(Tapped.count), to: RemoteInt(Tapped.writtenCount)),
+        text: "Count \(Tapped.count)"),
+      StaleTextSetterCase(
+        "a float a binding writes",
+        write: .set(RemoteBinding(Tapped.level), to: RemoteFloat(Tapped.writtenLevel)),
+        text: "Level \(Tapped.level)"),
+      StaleTextSetterCase(
+        "a text another computed setter writes",
+        write: .set(Tapped.source, toText: "\(Tapped.count)"), text: "Value \(Tapped.source)"),
     ]
   }
 
