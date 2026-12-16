@@ -329,7 +329,6 @@ import ee.schimke.composeai.rcplayer.runtime.RC_NORMAL_TEXT_WEIGHT
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
 import ee.schimke.composeai.rcplayer.runtime.RcComponentGeometry
-import ee.schimke.composeai.rcplayer.runtime.RcDrawBlock
 import ee.schimke.composeai.rcplayer.runtime.RcImpulsePhase
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutModifiers
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutNode
@@ -1838,8 +1837,7 @@ private fun RenderLayoutNodeContent(
               ?.operations
               ?.takeIf { it.isNotEmpty() }
               ?.let { operations ->
-                val clockGate =
-                  RcClockDrawGate(LocalRcGateClockDraws.current, remember { RcDrawBlock() })
+                val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current)
                 Canvas(Modifier.fillMaxSize()) {
                   clockGate.follow(frameTime) // Redraw with the clock; see [RcClockDrawGate].
                   paintVersion?.intValue // And with repainted geometry; see [LocalRcPaintVersion].
@@ -1885,7 +1883,7 @@ private fun RenderLayoutNodeContent(
           // `ComponentValue` to the canvas content's own id (the AndroidX `RemoteCanvas` writer
           // does) reads its width and height back, and drawing with `Modifier.fillMaxSize()` alone
           // never published them, so every coordinate derived from them collapsed to the origin.
-          val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current, remember { RcDrawBlock() })
+          val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current)
           Canvas(effectiveModifier.fillMaxSize()) {
             clockGate.follow(frameTime) // Redraw with the clock; see [RcClockDrawGate].
             paintVersion?.intValue // And with repainted geometry; see [LocalRcPaintVersion].
@@ -2863,10 +2861,9 @@ private val LocalRcGateClockDraws = staticCompositionLocalOf { false }
  * This one records whether its last run read the clock ([RcPlayerState.clockReadCount]), and
  * follows the frame time on its next run only if so. Anything else that changes what it draws (a
  * host value, a recomposition, repainted geometry) runs it again, and that run looks afresh. Made
- * per composition, so every recomposition starts by following the clock. Each run is reported to
- * the player as a run of [block], so an action copies what a skipped draw still shows.
+ * per composition, so every recomposition starts by following the clock.
  */
-internal class RcClockDrawGate(private val enabled: Boolean, val block: RcDrawBlock) {
+internal class RcClockDrawGate(private val enabled: Boolean) {
   private var readClock = true
 
   /** Subscribes the running draw to [frameTime] unless its last run read no clock. */
@@ -2874,15 +2871,10 @@ internal class RcClockDrawGate(private val enabled: Boolean, val block: RcDrawBl
     if (!enabled || readClock) frameTime?.floatValue
   }
 
-  /** Runs [draw] as a run of [block], noting whether it read the clock. */
+  /** Runs [draw], noting whether it read the clock. */
   inline fun observe(state: RcPlayerState, draw: () -> Unit) {
     val before = state.clockReadCount
-    state.beginDraw(block)
-    try {
-      draw()
-    } finally {
-      state.endDraw()
-    }
+    draw()
     noteRead(state.clockReadCount != before)
   }
 
@@ -3635,7 +3627,6 @@ private fun Modifier.applyComponentModifiers(
   val documentFunctions = LocalRcVisibilityFunctions.current?.definitions.orEmpty()
 
   val gateClockDraws = LocalRcGateClockDraws.current
-  val canvasDrawBlock = remember { RcDrawBlock() }
 
   fun DrawScope.drawCanvasOperations(
     operations: List<RcLinkedNode>,
@@ -3684,7 +3675,7 @@ private fun Modifier.applyComponentModifiers(
   fun applyCanvasOperations(modifier: Modifier): Modifier {
     val operations = canvasOperations ?: return modifier
     appliedCanvasOperations = true
-    val clockGate = RcClockDrawGate(gateClockDraws, canvasDrawBlock)
+    val clockGate = RcClockDrawGate(gateClockDraws)
     val start = insetStart
     val top = insetTop
     val end = insetEnd
@@ -9295,7 +9286,7 @@ private fun RcFlatContainer(
   val drawn = remember {
     mutableStateOf(emptyList<androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit>())
   }
-  val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current, remember { RcDrawBlock() })
+  val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current)
   androidx.compose.ui.layout.Layout(
     content = {
       // A tap target for each plain clickable, where the flat layout puts it: a node with nothing

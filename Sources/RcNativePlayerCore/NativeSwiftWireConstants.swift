@@ -535,9 +535,6 @@ enum NativeSwiftFloatOperator {
   static let arrayLerp = 79
   /// The highest operator AndroidX assigns; payloads above it are references.
   static let last = arrayLerp
-  /// Random draws, registers, commands and loop variables: values beyond the ids an expression
-  /// reads (`RcPlayerState.UNMEMOIZABLE_OPERATORS`).
-  static let impure: Set<Int> = Set([rand, randSeed, randInRange]).union(storeR0...var3)
 }
 
 /// `RcIntegerExpression`'s operators, as offsets from `offset`.

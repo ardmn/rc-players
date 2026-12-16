@@ -358,13 +358,6 @@ extension NativeSwiftDocumentSession {
 
   /// `RcPlayerState.applyTextOperation`; a text not yet produced reads as empty.
   func applyTextOperation(_ operation: ParsedTextOperation) {
-    applyTextOperation(operation, floats: floats, integers: integers)
-  }
-
-  /// The same, reading numbers from `floats` and `integers` rather than the session's.
-  func applyTextOperation(
-    _ operation: ParsedTextOperation, floats: [Int: Float], integers: [Int: Int]
-  ) {
     switch operation {
     case .fromFloat(let conversion):
       let number = NativeSwiftFloatExpression.resolve(conversion.value, values: floats)

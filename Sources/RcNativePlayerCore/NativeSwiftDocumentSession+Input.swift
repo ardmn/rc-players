@@ -134,7 +134,7 @@ extension NativeSwiftDocumentSession {
         let resolved = NativeSwiftFloatExpression.resolve(value, values: floats)
         if resolved.isFinite { overrideFloat(targetID, resolved) }
       case .textValue(let targetID, let textID):
-        if let text = currentText(textID) {
+        if let text = texts[textID] {
           setText(targetID, text)
           // A document write: the id is no longer the host's, even when it copies a host string.
           hostTextIDs.remove(targetID)
@@ -142,7 +142,7 @@ extension NativeSwiftDocumentSession {
       case .hostAction(let id):
         events.append(.action(id: id))
       case .hostMetadataAction(let id, let textID):
-        events.append(.actionWithMetadata(id: id, metadata: currentText(textID) ?? ""))
+        events.append(.actionWithMetadata(id: id, metadata: texts[textID] ?? ""))
       case .haptic(let type):
         if type >= 0 { events.append(.haptic(type: type)) }
       case .playSound(let id):
@@ -164,66 +164,12 @@ extension NativeSwiftDocumentSession {
         case NativeSwiftHostActionValueType.none: value = .none
         case NativeSwiftHostActionValueType.float: value = .float(floats[action.valueID] ?? 0)
         case NativeSwiftHostActionValueType.integer: value = .integer(integers[action.valueID] ?? 0)
-        case NativeSwiftHostActionValueType.string: value = .text(currentText(action.valueID) ?? "")
+        case NativeSwiftHostActionValueType.string: value = .text(texts[action.valueID] ?? "")
         default: continue
         }
         events.append(.namedAction(name: name, value: value))
       }
     }
     return events
-  }
-
-  /// Text `id` now (`RcPlayerState.currentText`): its replayable producers run again, numbers aside.
-  /// Only a copied text recomputes; number setters read stored values, as AndroidX does. Texts
-  /// are stored, as the next frame stores the same.
-  private func currentText(_ id: Int) -> String? {
-    var numbers = NativeSwiftScratchNumbers()
-    for (producerID, producer) in actionProducersInDependencyOrder(computing: id) {
-      switch producer {
-      case .text(let operation):
-        let numberIDs = operation.numberInputs
-        applyTextOperation(
-          operation, floats: currentValues(numberIDs, computed: numbers.floats, stored: floats),
-          integers: currentValues(numberIDs, computed: numbers.integers, stored: integers))
-      case .integer(let expression):
-        let integerValues = numbers.integers
-        guard
-          let integerResult = try? NativeSwiftIntegerExpression.evaluate(
-            mask: expression.mask, tokens: expression.tokens, offset: expression.offset,
-            variable: { integerValues[$0] ?? integerVariable($0) })
-        else { continue }
-        numbers.store(integer: integerResult, at: producerID, stored: integers[producerID])
-      case .float(let expression):
-        let values = currentValues(expression.inputIDs, computed: numbers.floats, stored: floats)
-        guard
-          let floatResult = try? NativeSwiftFloatExpression.evaluate(
-            expression.words, values: values, opcode: expression.opcode, offset: expression.offset)
-        else { continue }
-        numbers.store(float: floatResult, at: producerID)
-      }
-    }
-    return texts[id]
-  }
-
-  /// The values at `ids`: computed for this action where there is one, else as stored.
-  private func currentValues<Value>(
-    _ ids: [Int], computed: [Int: Value], stored: [Int: Value]
-  ) -> [Int: Value] {
-    ids.reduce(into: [:]) { values, valueID in
-      values[valueID] = computed[valueID] ?? stored[valueID]
-    }
-  }
-
-  /// The replayable operations `textID` depends on and its own, each after its inputs; a written
-  /// id has none, as the write replaces the computation.
-  private func actionProducersInDependencyOrder(
-    computing textID: Int
-  ) -> [(id: Int, node: ParsedActionProducer)] {
-    NativeSwiftActionReplay.inputsFirst(textID) { id in
-      guard let producer = document.actionProducers[id], textOverrides[id] == nil,
-        !overriddenIntegers.contains(id), !overriddenFloats.contains(id)
-      else { return nil }
-      return (producer, producer.inputIDs(idLists: document.idLists, withNumbers: true))
-    }
   }
 }

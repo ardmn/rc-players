@@ -162,22 +162,12 @@ name.
   (`CoreDocument.java:683-711`). An expression nested in it, such as the integer sum inside
   `RemoteFloat(RemoteInt(count) + 1)`, still holds its last-frame value; a known limitation,
   tracked separately.
-  The check reads every branch of a `select` whose condition is not a constant. A host action's
-  computed value is not checked: AndroidX sends the value stored at the last frame
-  (`HostNamedActionOperation.java:98-111`), while the native player recomputes a text; a known
-  limitation, tracked separately.
-  A computed text setter run right after a host write differs too. The host write only
-  invalidates the document (`RemoteComposeView.java:524-527`) and the setter copies the text
-  stored at the last frame (`ValueStringChangeActionOperation.java:91`,
-  `AndroidRemoteContext.java:560-563`), so until a frame runs AndroidX writes the old text,
-  `Count 3` for a count the host set to 7. The native player computes `Count 7`, as AndroidX
-  does after a frame, and the Kotlin player too. Both compute the integer and float expressions
-  the text reads again into a scratch copy, never written back: an expression that runs every
-  frame, `select`'s clamped index included, so a condition the host turned off picks `ifFalse`.
-  An accumulator such as `x = x + 1`, an expression in a branch that did not run, a random draw,
-  and any other value (a text length, a lookup) read as the last frame left them. Number setters
-  and host number values read stored values, as AndroidX does.
-  This is an AndroidX bug, tracked separately.
+  The check reads every branch of a `select` whose condition is not a constant.
+  A setter or host action copies a computed text as the last frame stored it, in both players as
+  in AndroidX (`ValueStringChangeActionOperation.java:91`, `AndroidRemoteContext.java:560-563`,
+  `HostNamedActionOperation.java:98-111`). A host write only invalidates the document
+  (`RemoteComposeView.java:524-527`), so a tap before the next frame copies the old text,
+  `Count 3` for a count the host set to 7, and `Count 7` once a frame has run.
 - **Stacked tap modifiers share no variable.** AndroidX runs a view's tap modifiers last first
   (`ComponentModifiers.java:270`), the native player in wire order, so the writer refuses two tap
   modifiers of one view where one writes a value the other reads or writes

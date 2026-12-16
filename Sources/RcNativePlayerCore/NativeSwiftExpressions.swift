@@ -15,14 +15,6 @@ struct ParsedIntegerExpression {
   let tokens: [Int]
   /// The declaring `INTEGER_EXPRESSION`'s byte offset, for evaluation failures.
   let offset: Int
-
-  /// The ids the expression reads: marked tokens below the operators.
-  var inputIDs: [Int] {
-    tokens.indices.filter {
-      NativeSwiftIntegerExpression.isReference(at: $0, mask: mask, tokens: tokens)
-    }
-    .map { tokens[$0] }
-  }
 }
 
 /// A `MATRIX_EXPRESSION` held as it arrived on the wire. The expression is RPN over a small matrix
@@ -43,19 +35,14 @@ struct ParsedMatrixVectorMath {
 enum NativeSwiftIntegerExpression {
   /// Returns true when any variable-marked token references an id `isTarget` accepts.
   static func references(where isTarget: (Int) -> Bool, mask: Int, tokens: [Int]) -> Bool {
-    tokens.indices.contains {
-      isReference(at: $0, mask: mask, tokens: tokens) && isTarget(tokens[$0])
+    let maskBits = UInt32(bitPattern: Int32(mask))
+    for (index, token) in tokens.enumerated() {
+      let marked = maskBits & (UInt32(1) << UInt32(index & 31)) != 0
+      if marked, token < NativeSwiftIntegerOperator.offset, isTarget(token) {
+        return true
+      }
     }
-  }
-
-  /// Whether `mask` marks the token at `index` as a variable, wrapping past 32 tokens.
-  static func isMarked(_ index: Int, mask: Int) -> Bool {
-    UInt32(bitPattern: Int32(mask)) & (UInt32(1) << UInt32(index & 31)) != 0
-  }
-
-  /// Whether the token at `index` names a value: marked, and below the operators.
-  static func isReference(at index: Int, mask: Int, tokens: [Int]) -> Bool {
-    isMarked(index, mask: mask) && tokens[index] < NativeSwiftIntegerOperator.offset
+    return false
   }
 
   /// - Parameter offset: the declaring `INTEGER_EXPRESSION`'s byte offset, reported by any error.
@@ -92,7 +79,7 @@ enum NativeSwiftIntegerExpression {
       return (stack.removeLast(), second, third)
     }
     for (index, token) in tokens.enumerated() {
-      let marked = isMarked(index, mask: mask)
+      let marked = UInt32(bitPattern: Int32(mask)) & (UInt32(1) << UInt32(index & 31)) != 0
       if !marked || token < NativeSwiftIntegerOperator.offset {
         stack.append(Int32(truncatingIfNeeded: marked ? variable(token) : token))
         continue
@@ -198,17 +185,6 @@ enum NativeSwiftFloatExpression {
 
   /// `Utils.asNan`'s `-0x800000`: the sign and exponent bits, so a nonzero payload makes a NaN.
   private static let nanBoxBits: UInt32 = 0xff80_0000
-
-  /// Whether `words` compute from the ids they read alone (`RcPlayerState.pureInputIds`): no
-  /// array operand and no operator in `NativeSwiftFloatOperator.impure`.
-  static func isPure(_ words: [UInt32]) -> Bool {
-    !words.contains { word in
-      guard isEncoded(word) else { return false }
-      let operation = Int(word & payloadMask) - operatorOffset
-      return (1...NativeSwiftFloatOperator.last).contains(operation)
-        ? NativeSwiftFloatOperator.impure.contains(operation) : isArrayReference(word)
-    }
-  }
 
   static func referenceID(_ word: UInt32) -> Int? {
     guard isEncoded(word) else { return nil }
@@ -708,9 +684,4 @@ enum NativeSwiftMatrixExpression {
     matrix[15] = 0
     return matrix
   }
-}
-
-extension ParsedFloatExpression {
-  /// The ids the expression reads.
-  var inputIDs: [Int] { words.compactMap(NativeSwiftFloatExpression.referenceID) }
 }

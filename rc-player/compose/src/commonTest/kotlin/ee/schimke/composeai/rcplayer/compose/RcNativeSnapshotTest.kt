@@ -44,10 +44,13 @@ import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyle
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatChangeAction
+import ee.schimke.composeai.rcplayer.protocol.RcValueStringChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
@@ -377,6 +380,50 @@ class RcNativeSnapshotTest {
 
     assertTrue(click.accepted)
     assertEquals(2.5f, click.events.single().floatValue)
+  }
+
+  @Test
+  fun clickCopiesTheTextTheLastSnapshotComputed() {
+    // Codex r8 P1 (probes simple.rc, no-frame.rc): a click copies the computed text the last
+    // snapshot stored, as AndroidX copies the stored text
+    // (ValueStringChangeActionOperation.java:91);
+    // a host write renders a snapshot, so the next click copies the new text.
+    val (countId, countTextId, countedId, statusId, nameId) = listOf(20, 21, 22, 23, 24)
+    val (initialCount, writtenCount) = Pair(3f, 7f)
+    val document =
+      RcDocument(
+        RcHeader(RcVersion(0, 1, 0)),
+        listOf(
+          RcFloatConstant(countId, RcFloatWord.literal(initialCount)),
+          RcNamedVariable(countId, RcNamedVariable.FLOAT_TYPE, "USER:count"),
+          RcTextData(COUNT_PREFIX_ID, COUNT_PREFIX),
+          RcTextFromFloat(
+            countTextId,
+            RcFloatWord(0x7fc00000 or countId),
+            digitsBefore = WHOLE_DIGITS,
+            digitsAfter = 0,
+            flags = UNPADDED_WHOLE_NUMBER,
+          ),
+          RcTextMerge(countedId, COUNT_PREFIX_ID, countTextId),
+          RcTextData(statusId, "Idle"),
+          RcTextData(nameId, "status"),
+          RcRootLayout(7),
+          RcClickModifier,
+          RcValueStringChangeAction(statusId, countedId),
+          RcHostNamedAction(nameId, RcHostNamedActionValue.TextValue(statusId)),
+          RcNoArg(RcOpcodes.CONTAINER_END),
+          RcNoArg(RcOpcodes.CONTAINER_END),
+        ),
+      )
+    val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document))
+    session.snapshot(timeSeconds = 0f)
+
+    val first = session.click(componentId = 7, timeSeconds = 0f)
+    session.setFloat("count", writtenCount)
+    val afterWrite = session.click(componentId = 7, timeSeconds = 0f)
+
+    assertEquals("Count ${initialCount.toInt()}", first.events.single().textValue)
+    assertEquals("Count ${writtenCount.toInt()}", afterWrite.events.single().textValue)
   }
 
   @Test
@@ -1562,3 +1609,12 @@ class RcNativeSnapshotTest {
     assertEquals(-1f, box.maximumHeight)
   }
 }
+
+private const val COUNT_PREFIX = "Count "
+private const val COUNT_PREFIX_ID = 25
+
+/** Digits enough for any count the test writes. */
+private const val WHOLE_DIGITS = 255
+
+/** AndroidX TextFromFloat flags for a whole number with no padding (`RcPlayerStateTest`'s 517). */
+private const val UNPADDED_WHOLE_NUMBER = 517

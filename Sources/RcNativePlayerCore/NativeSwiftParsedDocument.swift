@@ -102,8 +102,6 @@ struct ParsedDocument {
   let sounds: [Int: ParsedSound]
   let clickAreas: [ParsedClickArea]
   let frameEffects: [ParsedFrameEffect]
-  /// The operations an action runs again for a copied text, by the id each writes.
-  let actionProducers: [Int: ParsedActionProducer]
   let idLists: [Int: [Int]]
   let floatLists: [Int: [UInt32]]
   let floatListUpdates: [Int: [(index: UInt32, value: UInt32)]]

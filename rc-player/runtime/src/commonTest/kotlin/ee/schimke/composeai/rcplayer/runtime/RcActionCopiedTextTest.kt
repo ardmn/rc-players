@@ -1,9 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
-import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
-import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
-import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapEntry
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
@@ -19,11 +16,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcHostNamedActionValue
 import ee.schimke.composeai.rcplayer.protocol.RcIdList
 import ee.schimke.composeai.rcplayer.protocol.RcIdLookup
 import ee.schimke.composeai.rcplayer.protocol.RcIdMap
-import ee.schimke.composeai.rcplayer.protocol.RcImageAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
-import ee.schimke.composeai.rcplayer.protocol.RcMatrixConstant
-import ee.schimke.composeai.rcplayer.protocol.RcMatrixVectorMath
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -31,18 +25,16 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
 import ee.schimke.composeai.rcplayer.protocol.RcTextLength
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
-import ee.schimke.composeai.rcplayer.protocol.RcTimeAttribute
-import ee.schimke.composeai.rcplayer.protocol.RcTimeAttributeType
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * An action's copied text against the frame's own walk
- * ([RcPlayerState.applyLayoutContentStateOperations]).
+ * An action's copied text against what the frame painted: the text as its op last computed it, as
+ * AndroidX copies the stored text (`ValueStringChangeActionOperation.java:91`).
  */
-class RcActionReplayFrameTest {
+class RcActionCopiedTextTest {
   @Test
   fun aTapCopiesTheTextTheFrameJustPaintedForGeneratedDocuments() {
     val random = Random(GENERATOR_SEED)
@@ -63,174 +55,6 @@ class RcActionReplayFrameTest {
 
       assertEquals(painted, copied, "document $index, theme $theme: $operations, draws $draws")
     }
-  }
-
-  @Test
-  fun anEqualIntegerWriteKeepsTheFractionTheFrameKept() {
-    // Codex r7 equal-frac.rc: an integer 1 over 1.75 changes neither view, so y = x * 4 is 7.
-    val (xId, yId) = Pair(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1)
-    val (fraction, multiplier) = Pair(1.75f, 4f)
-    val player =
-      FramePlayer(
-        listOf(
-          RcFloatConstant(xId, RcFloatWord.literal(fraction)),
-          RcIntegerExpression(xId, mask = 0, values = listOf(fraction.toInt())),
-          RcFloatExpression(
-            yId,
-            listOf(reference(xId), RcFloatWord.literal(multiplier), operator(MUL_OPERATOR)),
-            null,
-          ),
-        ),
-      )
-    player.frame()
-
-    assertEquals("${fraction * multiplier}", player.copied(yId))
-  }
-
-  @Test
-  fun aBoxsOwnThemeDoesNotReachTheContentTheFrameRuns() {
-    // Codex r7 theme-skip-midbox.rc: the frame skips a box's own operations, its THEME included,
-    // so the content inherits the parent's DARK and LIGHT never runs the 80.
-    val writtenId = FIRST_NUMBER_ID
-    val (initialValue, contentValue) = Pair(20f, 80f)
-    val player =
-      FramePlayer(
-        listOf(
-          RcFloatConstant(writtenId, RcFloatWord.literal(initialValue)),
-          RcTheme(RcTheme.DARK),
-          RcBoxLayout(BOX_ID, animationId = 0, horizontalPositioning = 0, verticalPositioning = 0),
-          RcTheme(RcTheme.UNSPECIFIED),
-          RcLayoutContent(CONTENT_ID),
-          RcFloatExpression(writtenId, listOf(RcFloatWord.literal(contentValue)), null),
-          CONTAINER_END,
-          CONTAINER_END,
-          RcTheme(RcTheme.UNSPECIFIED),
-        ),
-        requestedTheme = RcTheme.LIGHT,
-      )
-    player.frame()
-
-    assertEquals("$initialValue", player.copied(writtenId))
-  }
-
-  @Test
-  fun aBoxsOwnThemeDoesNotStopTheContentTheFrameRuns() {
-    // The reverse: a DARK among the box's own operations never applies, so the content's
-    // expression runs every frame and a tap reads the host's write through it.
-    val (countId, computedId) = Pair(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1)
-    val (initialCount, writtenCount) = Pair(3f, 7f)
-    val player =
-      FramePlayer(
-        listOf(
-          RcFloatConstant(countId, RcFloatWord.literal(initialCount)),
-          RcBoxLayout(BOX_ID, animationId = 0, horizontalPositioning = 0, verticalPositioning = 0),
-          RcTheme(RcTheme.DARK),
-          RcLayoutContent(CONTENT_ID),
-          RcFloatExpression(
-            computedId,
-            listOf(reference(countId), RcFloatWord.literal(1f), operator(ADD_OPERATOR)),
-            null,
-          ),
-          CONTAINER_END,
-          CONTAINER_END,
-        ),
-        requestedTheme = RcTheme.LIGHT,
-      )
-    player.frame()
-    player.state.setFloat(countId, writtenCount)
-
-    assertEquals("${writtenCount + 1}", player.copied(computedId))
-  }
-
-  @Test
-  fun aBoxsOwnExpressionTheCanvasOperationsReplaceKeepsItsValue() {
-    // Codex r7 theme-skip-shadow.rc: an explicit CanvasOperations is what the box draws
-    // (RcLayoutTree.canvasOperations), so the box's own expression never runs.
-    val writtenId = FIRST_NUMBER_ID
-    val (initialValue, shadowedValue) = Pair(20f, 80f)
-    val player =
-      FramePlayer(
-        listOf(
-          RcFloatConstant(writtenId, RcFloatWord.literal(initialValue)),
-          RcBoxLayout(BOX_ID, animationId = 0, horizontalPositioning = 0, verticalPositioning = 0),
-          RcFloatExpression(writtenId, listOf(RcFloatWord.literal(shadowedValue)), null),
-          RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
-          RcNoArg(RcOpcodes.MATRIX_SAVE),
-          RcNoArg(RcOpcodes.MATRIX_RESTORE),
-          CONTAINER_END,
-          CONTAINER_END,
-        ),
-      )
-    player.frame()
-
-    assertEquals("$initialValue", player.copied(writtenId))
-  }
-
-  @Test
-  fun aTapKeepsWhatAProducerTheLatestFrameDidNotRunLeft() {
-    // A conditional's body ran in an earlier frame's draw and not in the latest one: the frame
-    // paints what it left, so a tap must not compute it again from the host's write.
-    val (countId, computedId) = Pair(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1)
-    val (initialCount, writtenCount) = Pair(3f, 7f)
-    val computed =
-      RcFloatExpression(
-        computedId,
-        listOf(reference(countId), RcFloatWord.literal(1f), operator(ADD_OPERATOR)),
-        null,
-      )
-    val player =
-      FramePlayer(
-        listOf(
-          RcFloatConstant(countId, RcFloatWord.literal(initialCount)),
-          RcConditionalOperations(
-            RcConditionalOperations.EQUAL,
-            RcFloatWord.literal(0f),
-            RcFloatWord.literal(0f),
-          ),
-          computed,
-          CONTAINER_END,
-        ),
-      )
-    player.state.beginFrame()
-    player.state.applyFloatExpression(computed)
-    player.frame()
-    player.state.setFloat(countId, writtenCount)
-
-    assertEquals("${initialCount + 1}", player.copied(computedId))
-  }
-
-  @Test
-  fun aTapKeepsAValueTheFrameComputedBeforeItsInputWasWritten() {
-    // y = x + 1 runs before x = count + 1, so the frame's y read the last frame's x.
-    val (countId, readerId, writtenId) =
-      Triple(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1, FIRST_NUMBER_ID + 2)
-    val player =
-      FramePlayer(
-        listOf(
-          RcFloatConstant(countId, RcFloatWord.literal(3f)),
-          plusOne(readerId, inputId = writtenId),
-          plusOne(writtenId, inputId = countId),
-        ),
-      )
-    player.frame()
-    val painted = player.painted(readerId)
-
-    assertEquals(painted, player.copied(readerId))
-  }
-
-  @Test
-  fun aTapKeepsATextTheFrameFormattedBeforeItsNumberWasWritten() {
-    // The texts run before x = count + 1, so the frame's text formatted the last frame's x.
-    val (countId, writtenId) = Pair(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1)
-    val player =
-      FramePlayer(
-        listOf(RcFloatConstant(countId, RcFloatWord.literal(3f))),
-        afterTexts = listOf(plusOne(writtenId, inputId = countId)),
-      )
-    player.frame()
-    val painted = player.painted(writtenId)
-
-    assertEquals(painted, player.copied(writtenId))
   }
 
   @Test
@@ -257,41 +81,6 @@ class RcActionReplayFrameTest {
   }
 
   @Test
-  fun aTapCopiesTheTextASkippedCanvasShowsOfANumberTheFrameWroteAgain() {
-    // The frame writes the canvas's number again after its last draw, so the text is not computed
-    // again: the tap sends the text the canvas still shows.
-    val countId = FIRST_NUMBER_ID
-    val count = 3f
-    val player =
-      FramePlayer(
-        listOf(RcFloatExpression(countId, listOf(RcFloatWord.literal(count)), null)),
-        draws = listOf(listOf(drawnText(countId))),
-      )
-    player.frame()
-    player.frame(gateClockDraws = true)
-
-    assertEquals("$count", player.copiedDrawn(countId))
-  }
-
-  @Test
-  fun aTapSendsTheBaseTextOfACanvasDrawThatRanNoLongerWritingIt() {
-    // The canvas drew its text in the first frame only: the latest frame shows the base text.
-    val countId = FIRST_NUMBER_ID
-    val drawnId = countId + DRAWN_TEXT_ID_OFFSET
-    val baseText = "base"
-    val player =
-      FramePlayer(
-        listOf(RcTextData(drawnId, baseText)),
-        draws = listOf(listOf(drawnText(countId))),
-      )
-    player.frame()
-    player.draws.single().clear()
-    player.frame()
-
-    assertEquals(baseText, player.copiedDrawn(countId))
-  }
-
-  @Test
   fun aTapSendsWhatACanvasThatLeftTheScreenLastDrew() {
     // As AndroidX keeps the last computed text: the canvas drew its text, then stopped drawing.
     val countId = FIRST_NUMBER_ID
@@ -309,174 +98,53 @@ class RcActionReplayFrameTest {
   }
 
   @Test
-  fun aTapCopiesWhatAParentCanvasTheGateSkippedDrewAfterItsChild() {
-    // A canvas draws its child's content inside its own draw, then its own text: both skipped
-    // in the latest frame, the parent's text is still the parent draw's.
+  fun aTapCopiesTheTextADataMapLookupInASkippedCanvasLastDrew() {
+    // Codex r8: a string lookup is a computed text too; the gate skips its canvas.
+    val drawnId = FIRST_NUMBER_ID + DRAWN_TEXT_ID_OFFSET
+    val mapped = "mapped"
+    val player =
+      FramePlayer(
+        listOf(
+          RcTextData(KEY_TEXT_ID, KEY),
+          RcTextData(MAPPED_TEXT_ID, mapped),
+          RcIdMap(MAP_ID, listOf(RcDataMapEntry(KEY, RcIdMap.TYPE_STRING, MAPPED_TEXT_ID))),
+        ),
+        draws = listOf(listOf(RcDataMapLookup(drawnId, MAP_ID, KEY_TEXT_ID))),
+      )
+    player.frame()
+    player.frame(gateClockDraws = true)
+
+    assertEquals(mapped, player.copiedDrawn(FIRST_NUMBER_ID))
+  }
+
+  @Test
+  fun aTapCopiesATextWrittenOverWhatTheFrameComputed() {
+    // AndroidX stores a write over the computed text, and a copy reads the store.
     val player = FramePlayer(emptyList())
-    val state = player.state
-    val (parent, child) = Pair(RcDrawBlock(), RcDrawBlock())
-    val parentText = drawnText(FIRST_NUMBER_ID)
-    state.beginFrame()
-    state.beginDraw(parent)
-    state.beginDraw(child)
-    state.endDraw()
-    state.applyTextOperation(parentText)
-    state.endDraw()
-    state.beginFrame()
-
-    assertEquals("0.0", player.copiedText(parentText.outId))
-  }
-
-  @Test
-  fun aTextOfANumberAFunctionAlsoWritesKeepsTheFramesValue() {
-    // The frame's text read the walk's 20; the call writes the number as the frame draws, after.
-    val (countId, outputId) = Pair(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1)
-    val stepValue = 20f
-    val player =
-      FramePlayer(
-        listOf(RcFloatConstant(countId, RcFloatWord.literal(1f))) +
-          function(PARAMETER_ID, sumOf(outputId, PARAMETER_ID, countId)) +
-          RcFloatExpression(outputId, listOf(RcFloatWord.literal(stepValue)), null),
-        draws = listOf(listOf(RcFloatFunctionCall(FUNCTION_ID, listOf(RcFloatWord.literal(3f))))),
-      )
     player.frame()
+    val written = "written"
 
-    assertEquals("$stepValue", player.painted(outputId))
-    assertEquals("$stepValue", player.copied(outputId))
+    player.state.setText(FIRST_NUMBER_ID + TEXT_ID_OFFSET, written)
+
+    assertEquals(written, player.copied(FIRST_NUMBER_ID))
   }
 
   @Test
-  fun aTapLeavesWhatACanvasDrawThatRanNoLongerWrites() {
-    // A draw that ran in the latest frame without the conditional's body: the body's value is
-    // the earlier frame's, so a tap must not compute it again from the host's write.
-    val (countId, computedId) = Pair(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1)
+  fun aTapCopiesTheFramesTextUntilTheNextFrameComputesItAgain() {
+    // AndroidX copies the stored text (ValueStringChangeActionOperation.java:91): a host write
+    // reaches a copy once a frame has formatted it.
+    val countId = FIRST_NUMBER_ID
     val (initialCount, writtenCount) = Pair(3f, 7f)
-    val computed = plusOne(computedId, inputId = countId)
-    val player =
-      FramePlayer(
-        listOf(RcFloatConstant(countId, RcFloatWord.literal(initialCount))),
-        draws = listOf(listOf(computed)),
-      )
+    val player = FramePlayer(listOf(RcFloatConstant(countId, RcFloatWord.literal(initialCount))))
     player.frame()
-    player.draws.single().clear()
-    player.frame()
+
     player.state.setFloat(countId, writtenCount)
-
-    assertEquals("${initialCount + 1}", player.copied(computedId))
-  }
-
-  @Test
-  fun aFunctionsOutputIsSentAsItsLastCallLeftIt() {
-    // A function body runs per call, outside the frame's operations, as on the Swift player
-    // (NativeSwiftDocumentDecoder functionOutputs): a tap sends its output as last written.
-    val (countId, parameterId, outputId) =
-      Triple(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1, FIRST_NUMBER_ID + 2)
-    val (argument, writtenCount) = Pair(3f, 7f)
-    val body = sumOf(outputId, parameterId, countId)
-    val player =
-      FramePlayer(
-        listOf(RcFloatConstant(countId, RcFloatWord.literal(1f))) + function(parameterId, body),
-        draws =
-          listOf(
-            listOf(
-              RcFloatFunctionCall(FUNCTION_ID, listOf(RcFloatWord.literal(argument))),
-              drawnText(outputId),
-            ),
-          ),
-      )
+    val beforeFrame = player.copied(countId)
     player.frame()
-    val painted = player.paintedDrawn(outputId)
-    player.state.setFloat(countId, writtenCount)
+    val afterFrame = player.copied(countId)
 
-    assertEquals(painted, player.copiedDrawn(outputId))
-  }
-
-  @Test
-  fun aLookupThatWritesANumberAfterItsReaderKeepsTheReadersValue() {
-    // y = x + 1 runs before the lookup writes x, so the frame's y read the last frame's x.
-    val (writtenId, readerId) = Pair(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1)
-    val player =
-      FramePlayer(
-        listOf(
-          RcIdList(LIST_ID, listOf(FIRST_NUMBER_ID + 4)),
-          plusOne(readerId, inputId = writtenId),
-          RcIdLookup(writtenId, LIST_ID, RcFloatWord.literal(0f)),
-        ),
-      )
-    player.frame()
-    val painted = player.painted(readerId)
-
-    assertEquals(painted, player.copied(readerId))
-  }
-
-  @Test
-  fun aNumberEveryOtherWriterWritesAfterItsReaderKeepsTheReadersValue() {
-    // y = x + 1 runs before each writer an action does not run writes x, in the frame's walk or
-    // in a draw after it: the frame's y read the last frame's x.
-    val (writtenId, readerId) = Pair(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1)
-    val walkWriters =
-      mapOf(
-        "ColorAttribute" to
-          listOf(
-            RcColorConstant(COLOR_ID, RED),
-            RcColorAttribute(writtenId, COLOR_ID, RcColorAttribute.COLOR_RED),
-          ),
-        "DataMapLookup" to
-          listOf(
-            RcTextData(KEY_TEXT_ID, KEY),
-            RcFloatConstant(MAPPED_ID, RcFloatWord.literal(5f)),
-            RcIdMap(MAP_ID, listOf(RcDataMapEntry(KEY, RcIdMap.TYPE_FLOAT, MAPPED_ID))),
-            RcDataMapLookup(writtenId, MAP_ID, KEY_TEXT_ID),
-          ),
-        "ImageAttribute" to
-          listOf(
-            RcBitmapData(IMAGE_ID, IMAGE_WIDTH, 1, 0, RcBitmapData.ENCODING_INLINE, ByteArray(0)),
-            RcImageAttribute(writtenId, IMAGE_ID, RcImageAttribute.IMAGE_WIDTH, emptyList()),
-          ),
-      )
-    val drawWriters =
-      mapOf(
-        "TimeAttribute" to RcTimeAttribute(writtenId, TIME_ID, RcTimeAttributeType.Year),
-        "MatrixVectorMath" to
-          RcMatrixVectorMath(
-            type = 0,
-            outputs = listOf(writtenId),
-            matrixId = MATRIX_ID,
-            inputs = listOf(RcFloatWord.literal(5f)),
-          ),
-      )
-    val players =
-      walkWriters.mapValues { (_, writer) ->
-        FramePlayer(listOf(plusOne(readerId, inputId = writtenId)) + writer)
-      } +
-        drawWriters.mapValues { (_, writer) ->
-          FramePlayer(
-            listOf(IDENTITY_MATRIX, plusOne(readerId, writtenId)),
-            draws = listOf(listOf(writer)),
-          )
-        }
-
-    players.forEach { (writer, player) ->
-      player.frame()
-
-      assertEquals(player.painted(readerId), player.copied(readerId), writer)
-    }
-  }
-
-  @Test
-  fun aTextLengthWrittenOverAnExpressionIsNotComputedAgain() {
-    // The length writes x after its expression did, so the frame paints the length.
-    val (writtenId, expressionValue) = Pair(FIRST_NUMBER_ID, 20f)
-    val player =
-      FramePlayer(
-        listOf(
-          RcFloatExpression(writtenId, listOf(RcFloatWord.literal(expressionValue)), null),
-          RcTextLength(writtenId, ACTION_NAME_ID),
-        ),
-      )
-    player.frame()
-
-    assertEquals("${ACTION_NAME.length.toFloat()}", player.copied(writtenId))
+    assertEquals("$initialCount", beforeFrame)
+    assertEquals("$writtenCount", afterFrame)
   }
 }
 
@@ -518,11 +186,9 @@ private fun function(parameterId: Int, body: RcOperation): List<RcOperation> =
 private class FramePlayer(
   numbers: List<RcOperation>,
   val requestedTheme: Int = RcTheme.UNSPECIFIED,
-  afterTexts: List<RcOperation> = emptyList(),
   draws: List<List<RcOperation>> = emptyList(),
 ) {
   val draws: List<MutableList<RcOperation>> = draws.map { it.toMutableList() }
-  private val drawBlocks = draws.map { RcDrawBlock() }
 
   /** What each draw read when it last ran, and so what a change to would draw it again. */
   private val drawnReads = mutableMapOf<Int, Map<Int, Any?>>()
@@ -550,7 +216,6 @@ private class FramePlayer(
             flags = 517,
           )
         } +
-        afterTexts +
         draws.flatMap { listOf(drawingBox()) + it + CONTAINER_END },
     )
   val state = RcPlayerState(document, eventSink = events::add)
@@ -579,12 +244,7 @@ private class FramePlayer(
       if (index in leftDraws) return@forEachIndexed
       val reads = outsideReads(operations).associateWith(::valueOf)
       if (gateClockDraws && drawnReads[index] == reads) return@forEachIndexed
-      state.beginDraw(drawBlocks[index])
-      try {
-        operations.forEach(::draw)
-      } finally {
-        state.endDraw()
-      }
+      operations.forEach(::draw)
       drawnReads[index] = reads
       operations.filterIsInstance<RcTextFromFloat>().forEach {
         drawnTexts[it.outId] = state.text(it.outId)
@@ -596,8 +256,6 @@ private class FramePlayer(
     when (operation) {
       is RcFloatExpression -> state.applyFloatExpression(operation)
       is RcIntegerExpression -> state.applyIntegerExpression(operation)
-      is RcTimeAttribute -> state.applyTimeAttribute(operation)
-      is RcMatrixVectorMath -> state.applyMatrixVectorMath(operation)
       // As the Compose draw pass runs a call (`RcComposePlayer` drawOperations): the arguments
       // into the parameters, then the body.
       is RcFloatFunctionCall -> {
@@ -607,6 +265,7 @@ private class FramePlayer(
         }
         body.forEach(::draw)
       }
+      is RcDataMapLookup -> state.applyDataOperation(operation)
       else -> state.applyTextOperation(operation)
     }
   }
@@ -640,7 +299,8 @@ private class FramePlayer(
   private fun readIds(operation: RcOperation): List<Int> =
     when (operation) {
       is RcFloatExpression -> operation.expression.mapNotNull { it.referencedId }
-      is RcIntegerExpression -> RcActionReplay.inputs(operation)
+      // The generator's integer expressions are literals.
+      is RcIntegerExpression -> emptyList()
       is RcTextFromFloat -> listOfNotNull(operation.value.referencedId)
       is RcFloatFunctionCall -> {
         val (define, body) = functions.getValue(operation.functionId)
@@ -663,7 +323,7 @@ private class FramePlayer(
   fun copied(numberId: Int): String? = copiedText(textId(numberId))
 
   /** The text a tap that sends text [textId] sends. */
-  fun copiedText(textId: Int): String? {
+  private fun copiedText(textId: Int): String? {
     events.clear()
     state.executeTouch(
       RcTouchActionBlock(
@@ -773,30 +433,12 @@ private const val TEXT_ID_OFFSET = 100
 private const val BOX_ID = 200
 private const val CONTENT_ID = 201
 private const val LIST_ID = 202
-private const val COLOR_ID = 205
-private const val KEY_TEXT_ID = 206
-private const val MAPPED_ID = 207
-private const val MAP_ID = 208
-private const val IMAGE_ID = 209
-private const val TIME_ID = 210
-private const val MATRIX_ID = 211
-private const val RED = 0xffff0000.toInt()
-private const val KEY = "k"
-private const val IMAGE_WIDTH = 3
 
-private const val MATRIX_SIDE = 4
-
-/** A 4 x 4 identity `MatrixConstant`, row by row: ones on the diagonal. */
-private val IDENTITY_MATRIX =
-  RcMatrixConstant(
-    MATRIX_ID,
-    type = 0,
-    values =
-      List(MATRIX_SIDE * MATRIX_SIDE) {
-        RcFloatWord.literal(if (it % (MATRIX_SIDE + 1) == 0) 1f else 0f)
-      },
-  )
 private const val FUNCTION_ID = 203
+private const val KEY_TEXT_ID = 206
+private const val MAPPED_TEXT_ID = 207
+private const val MAP_ID = 208
+private const val KEY = "k"
 private const val PARAMETER_ID = 70
 private const val DRAWN_TEXT_ID_OFFSET = 200
 private const val MAX_DRAWS = 2
@@ -820,9 +462,8 @@ private val FRACTIONS = listOf(1.75f, -0.25f, 2f, -0f, 0.5f)
 private val THEMES = listOf(RcTheme.UNSPECIFIED, RcTheme.LIGHT, RcTheme.DARK)
 private val CONTAINER_END = RcNoArg(RcOpcodes.CONTAINER_END)
 
-/** AndroidX AnimatedFloatExpression ADD and MUL. */
+/** AndroidX AnimatedFloatExpression ADD. */
 private const val ADD_OPERATOR = 1
-private const val MUL_OPERATOR = 3
 
 /** A float word that reads the value at [id]: a NaN whose payload is the id (`Utils.asNan`). */
 private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)

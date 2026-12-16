@@ -3,9 +3,9 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// An action's copied text against the session's own frame (`document.resolutionSteps`), as
-/// `RcActionReplayFrameTest` checks the Kotlin player's.
-@Suite struct NativeSwiftActionReplayFrameTests {
+/// An action's copied text against what the session's frame painted, as `RcActionCopiedTextTest`
+/// checks the Kotlin player's.
+@Suite struct NativeSwiftActionCopiedTextTests {
   @Test func aTapCopiesTheTextTheFrameJustPaintedForGeneratedDocuments() throws {
     var random = SeededGenerator(seed: Self.generatorSeed)
     for index in 0..<Self.generatedDocuments {
@@ -25,30 +25,11 @@ import Testing
     }
   }
 
-  /// Codex r7 equal-frac.rc: an integer 1 over 1.75 changes neither view, so `y = x * 4` is 7.
-  @Test func anEqualIntegerWriteKeepsTheFractionTheFrameKept() throws {
-    let (xID, yID) = (Self.firstNumberID, Self.firstNumberID + 1)
-    let (fraction, multiplier): (Float, Float) = (1.75, 4)
-    let session = try ResolutionTestDocument.session { document in
-      Self.document(document) { block in
-        block.floatConstant(xID, fraction)
-        block.integerExpression(xID, [.literal(Int(fraction))])
-        block.floatExpression(yID, [.variable(xID), .literal(multiplier), .multiply])
-      }
-    }
-    _ = try session.snapshot(timeSeconds: 0)
-    let painted = session.texts[Self.textID(of: yID)]
-
-    let copied = try Self.copiedTexts(session)
-
-    #expect(painted == Self.twoDecimals(fraction * multiplier))
-    #expect(copied[1] == painted)
-  }
-
   /// Codex r7 theme-live-wrappedlegacy.rc: an empty legacy component inside a box's
-  /// `CanvasOperations`, then `x = count + 1`. The frame runs `x` every frame, so a tap after the
-  /// host writes `count` sends what the next frame paints.
-  @Test func anExpressionAfterALegacyComponentInCanvasOperationsReadsTheHostsWrite() throws {
+  /// `CanvasOperations`, then `x = count + 1`. A tap after the host writes `count` sends the text
+  /// the last frame stored, and the next frame's after it, as AndroidX copies the stored text
+  /// (`ValueStringChangeActionOperation.java:91`).
+  @Test func aTapCopiesTheFramesTextUntilTheNextFrameComputesItAgain() throws {
     let (countID, computedID) = (Self.firstNumberID, Self.firstNumberID + 1)
     let (initialCount, writtenCount): (Float, Float) = (3, 7)
     let countName = "count"
@@ -65,51 +46,17 @@ import Testing
       }
     }
     _ = try session.snapshot(timeSeconds: 0)
+
     #expect(session.setFloat(writtenCount, for: countName))
-
-    let copied = try Self.copiedTexts(session)
-
-    #expect(copied[1] == Self.twoDecimals(writtenCount + 1))
-  }
-
-  /// `RcActionReplayFrameTest.aTapKeepsAValueTheFrameComputedBeforeItsInputWasWritten`.
-  @Test func aTapKeepsAValueTheFrameComputedBeforeItsInputWasWritten() throws {
-    let (countID, readerID, writtenID) = (
-      Self.firstNumberID, Self.firstNumberID + 1, Self.firstNumberID + 2
-    )
-    let session = try ResolutionTestDocument.session { document in
-      Self.document(document) { block in
-        block.floatConstant(countID, 3)
-        block.floatExpression(readerID, [.variable(writtenID), .literal(1), .add])
-        block.floatExpression(writtenID, [.variable(countID), .literal(1), .add])
-      }
-    }
+    let beforeFrame = try Self.copiedTexts(session)
     _ = try session.snapshot(timeSeconds: 0)
-    let painted = session.texts[Self.textID(of: readerID)]
+    let afterFrame = try Self.copiedTexts(session)
 
-    let copied = try Self.copiedTexts(session)
-
-    #expect(copied[1] == painted)
+    #expect(beforeFrame[1] == Self.twoDecimals(initialCount + 1))
+    #expect(afterFrame[1] == Self.twoDecimals(writtenCount + 1))
   }
 
-  /// `RcActionReplayFrameTest.aTapKeepsATextTheFrameFormattedBeforeItsNumberWasWritten`.
-  @Test func aTapKeepsATextTheFrameFormattedBeforeItsNumberWasWritten() throws {
-    let (countID, writtenID) = (Self.firstNumberID, Self.firstNumberID + 1)
-    let session = try ResolutionTestDocument.session { document in
-      Self.document(
-        document,
-        afterTexts: { $0.floatExpression(writtenID, [.variable(countID), .literal(1), .add]) }
-      ) { $0.floatConstant(countID, 3) }
-    }
-    _ = try session.snapshot(timeSeconds: 0)
-    let painted = session.texts[Self.textID(of: writtenID)]
-
-    let copied = try Self.copiedTexts(session)
-
-    #expect(copied[1] == painted)
-  }
-
-  /// `RcActionReplayFrameTest.aTapCopiesWhatACanvasTheClockGateSkippedLastDrew`: a canvas that
+  /// `RcActionCopiedTextTest.aTapCopiesWhatACanvasTheClockGateSkippedLastDrew`: a canvas that
   /// reads no clock beside text that does. The steps resolve every frame, as no draw gate skips
   /// them, so a tap after the clock moved sends what the latest frame painted.
   @Test func aTapCopiesWhatACanvasThatReadsNoClockShows() throws {
@@ -137,40 +84,6 @@ import Testing
     #expect(copied[1] == painted)
   }
 
-  /// `RcActionReplayFrameTest.aLookupThatWritesANumberAfterItsReaderKeepsTheReadersValue`.
-  @Test func aLookupThatWritesANumberAfterItsReaderKeepsTheReadersValue() throws {
-    let (writtenID, readerID) = (Self.firstNumberID, Self.firstNumberID + 1)
-    let session = try ResolutionTestDocument.session { document in
-      Self.document(document) { block in
-        block.idList(Self.listID, [Self.firstNumberID + 4])
-        block.floatExpression(readerID, [.variable(writtenID), .literal(1), .add])
-        block.idLookup(writtenID, list: Self.listID, index: 0)
-      }
-    }
-    _ = try session.snapshot(timeSeconds: 0)
-    let painted = session.texts[Self.textID(of: readerID)]
-
-    let copied = try Self.copiedTexts(session)
-
-    #expect(copied[1] == painted)
-  }
-
-  /// `RcActionReplayFrameTest.aTextLengthWrittenOverAnExpressionIsNotComputedAgain`.
-  @Test func aTextLengthWrittenOverAnExpressionIsNotComputedAgain() throws {
-    let (writtenID, expressionValue) = (Self.firstNumberID, Float(20))
-    let session = try ResolutionTestDocument.session { document in
-      Self.document(document) { block in
-        block.floatExpression(writtenID, [.literal(expressionValue)])
-        block.textLength(writtenID, of: Self.actionNameID)
-      }
-    }
-    _ = try session.snapshot(timeSeconds: 0)
-
-    let copied = try Self.copiedTexts(session)
-
-    #expect(copied[0] == Self.twoDecimals(Float(Self.actionName.count)))
-  }
-
   // MARK: - Document
 
   private static let actionNameID = 1
@@ -196,7 +109,7 @@ import Testing
   /// A document whose root holds what `numbers` writes, then a text of each number id with two
   /// decimals and a box whose click sends them all.
   private static func document(
-    _ document: Writer, afterTexts: (Writer) -> Void = { _ in }, numbers: (Writer) -> Void
+    _ document: Writer, numbers: (Writer) -> Void
   ) {
     document.text(id: actionNameID, actionName)
     for numberID in numberIDs { document.floatConstant(numberID, 0) }
@@ -206,7 +119,6 @@ import Testing
         root.textFromFloat(
           textID(of: numberID), .variable(numberID), digits: textDigits(before: 255, after: 2))
       }
-      afterTexts(root)
       root.clickableBox { actions in
         for numberID in numberIDs {
           actions.sendText(textID(of: numberID), asActionNamed: actionNameID)
@@ -240,9 +152,9 @@ private struct GeneratedDocument {
   private static let maximumBlockItems = 5
   private static let numberIDCount = 5
   private static let firstComponentID = 300
-  private static let firstNumberID = NativeSwiftActionReplayFrameTests.firstNumberID
-  private static let textIDOffset = NativeSwiftActionReplayFrameTests.textIDOffset
-  private static let listID = NativeSwiftActionReplayFrameTests.listID
+  private static let firstNumberID = NativeSwiftActionCopiedTextTests.firstNumberID
+  private static let textIDOffset = NativeSwiftActionCopiedTextTests.textIDOffset
+  private static let listID = NativeSwiftActionCopiedTextTests.listID
   private static let functionID = 204
   private static let parameterID = 70
 

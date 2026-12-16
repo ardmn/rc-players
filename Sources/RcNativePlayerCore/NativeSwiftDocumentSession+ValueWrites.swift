@@ -20,8 +20,8 @@ extension NativeSwiftDocumentSession {
 
   /// Both numeric views of a float write, without ending a settle: the settle's own writes.
   func writeFloatViews(variableID: Int, value: Float) {
-    NativeSwiftNumberWrites.write(
-      float: value, at: variableID, floats: &floats, integers: &integers)
+    floats[variableID] = value
+    integers[variableID] = nativeSwiftIntegerView(value)
   }
 
   /// A float write that claims a system id so the clock stops overwriting it
@@ -45,8 +45,10 @@ extension NativeSwiftDocumentSession {
   /// (`RcPlayerState.setInteger`, AndroidX `RemoteComposeState.updateInteger`).
   @discardableResult
   func setInteger(_ id: Int, _ value: Int) -> Bool {
-    NativeSwiftNumberWrites.write(
-      integer: value, at: id, held: integers[id], floats: &floats, integers: &integers)
+    guard integers[id] != value else { return false }
+    integers[id] = value
+    floats[id] = Float(value)
+    return true
   }
 
   /// An equal write leaves ownership and the value's bits alone, as AndroidX View does.

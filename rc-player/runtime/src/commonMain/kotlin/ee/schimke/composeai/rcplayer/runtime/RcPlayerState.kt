@@ -17,7 +17,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDynamicFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
-import ee.schimke.composeai.rcplayer.protocol.RcFloatFunctionDefine
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHapticFeedback
@@ -259,9 +258,7 @@ private constructor(
     document = next.document
     seed = next
     declared = null
-    // The version's frames run its own producers.
-    frameWriters.clear()
-    functionBodyOutputs = null
+    computedTexts.clear()
     return true
   }
 
@@ -496,24 +493,12 @@ private constructor(
   private val colors = RcObservedValues<Int>(noteMapRead)
   private val baseTexts = mutableMapOf<Int, String>()
   private val textOverrides = mutableMapOf<Int, String>()
+
+  /** Each computed text as its op last wrote it, which [beginFrame] keeps ([currentText]). */
+  private val computedTexts = mutableMapOf<Int, String>()
+
   private val texts = RcObservedValues<String>(noteMapRead)
   private val integers = RcObservedValues<Int>(noteMapRead)
-
-  /** [floats] and [integers], written by AndroidX's rules. */
-  private val storedNumbers =
-    object : RcNumberViews {
-      override fun float(id: Int): Float? = floats.peek(id)
-
-      override fun integer(id: Int): Int? = integers[id]
-
-      override fun put(id: Int, float: Float, integer: Int) {
-        floats[id] = float
-        integers[id] = integer
-      }
-    }
-
-  /** The producers the frames ran, for an action's [currentText]. */
-  private val frameWriters = RcFrameWriters()
   private val booleans = RcObservedValues<Boolean>(noteMapRead)
   private val longs = RcObservedValues<Long>(noteMapRead)
   private val basePaths = mutableMapOf<Int, RcPathData>()
@@ -1041,17 +1026,7 @@ private constructor(
       computedMatrices.clear()
       loadSystemVariables()
       particleRuntime.beginFrame()
-      frameWriters.beginFrame()
     }
-
-  /**
-   * Notes that [block]'s draw runs from here to [endDraw]: an action runs again what the latest run
-   * of each draw ran, which for a draw the clock gate skipped is the run its pixels still show.
-   */
-  public fun beginDraw(block: RcDrawBlock): Unit = frameWriters.beginDraw(block)
-
-  /** Ends the draw the latest [beginDraw] began. */
-  public fun endDraw(): Unit = frameWriters.endDraw()
 
   /**
    * Runs a `ParticlesCreate` the draw stream reached: it re-seeds the system's particles, as the
@@ -1220,7 +1195,6 @@ private constructor(
         else -> return
       }
     updateFloat(id = operation.outId, value = value)
-    frameWriters.record(operation.outId, operation = null)
   }
 
   /** A time attribute that measures from now reads the clock, and so needs a frame as it moves. */
@@ -1295,7 +1269,7 @@ private constructor(
       require(iterations++ < MAX_LOOP_ITERATIONS) { "Loop exceeds $MAX_LOOP_ITERATIONS iterations" }
       if (operation.indexVariableId != 0) {
         updateFloat(id = operation.indexVariableId, value = value)
-        loopDependents(operation.indexVariableId).forEach(::evaluateFloatExpression)
+        loopDependents(operation.indexVariableId).forEach(::applyFloatExpression)
       }
       block(value)
       val next = value + step
@@ -1354,22 +1328,7 @@ private constructor(
     return phase
   }
 
-  /** Runs [operation] as a frame does: an action may run it again ([currentText]). */
   public fun applyTextOperation(operation: RcOperation) {
-    applyTextOperation(operation, number = ::resolve, integer = { integers[it] })
-    textOutput(operation)?.let { frameWriters.record(it, operation, text = texts.peek(it)) }
-    if (operation is RcTextLength) frameWriters.record(operation.outId, operation = null)
-  }
-
-  /**
-   * Runs a text operation, reading numbers through [number] and [integer]: an action computes a
-   * text from scratch values ([currentText]).
-   */
-  private fun applyTextOperation(
-    operation: RcOperation,
-    number: (RcFloatWord) -> Float,
-    integer: (Int) -> Int?,
-  ) {
     when (operation) {
       // A text not (yet) produced reads as empty, as AndroidX's text operations read it: a merge
       // over a value computed later in the frame draws, and the next pass fills it in.
@@ -1387,16 +1346,16 @@ private constructor(
         val value = texts[operation.textId].orEmpty()
         // Clamped to the text, as AndroidX's substring is: a range past a shorter value than the
         // document was written for selects what there is.
-        val start = number(operation.start).toInt().coerceIn(0, value.length)
-        val length = number(operation.length).toInt()
+        val start = resolve(operation.start).toInt().coerceIn(0, value.length)
+        val length = resolve(operation.length).toInt()
         texts[operation.outId] =
           if (length == -1) value.substring(start)
           else value.substring(start, (start + length.coerceAtLeast(0)).coerceAtMost(value.length))
       }
       is RcTextTransform -> {
         val value = texts[operation.textId].orEmpty()
-        val start = number(operation.start).toInt()
-        val length = number(operation.length).toInt()
+        val start = resolve(operation.start).toInt()
+        val length = resolve(operation.length).toInt()
         // A transform that names no range — a plain `uppercase`, say — carries no meaningful
         // length,
         // and the wire may spell that 0 as readily as -1. Reading 0 literally selects nothing, so
@@ -1418,37 +1377,39 @@ private constructor(
       is RcTextFromFloat ->
         texts[operation.outId] =
           RcTextFormatter.format(
-            number(operation.value),
+            resolve(operation.value),
             operation.digitsBefore,
             operation.digitsAfter,
             operation.flags,
           )
       is RcTextLookup -> {
-        val entryTextId =
-          requireNotNull(idLists[operation.listId]).ids[number(operation.index).toInt()]
-        texts[operation.outId] = requireNotNull(texts[entryTextId])
+        val id = requireNotNull(idLists[operation.listId]).ids[resolve(operation.index).toInt()]
+        texts[operation.outId] = requireNotNull(texts[id])
       }
       is RcTextLookupInt -> {
-        val entryTextId =
+        val id =
           requireNotNull(idLists[operation.listId])
-            .ids[requireNotNull(integer(operation.indexId.also(::noteValueRead)))]
-        texts[operation.outId] = requireNotNull(texts[entryTextId])
+            .ids[requireNotNull(integers[operation.indexId.also(::noteValueRead)])]
+        texts[operation.outId] = requireNotNull(texts[id])
       }
       else -> error("Not a runtime text operation: ${operation.opcode}")
     }
+    textOutput(operation)?.let(::noteComputedText)
+  }
+
+  /** Keeps text [id] as just computed, for an action ([currentText]); `peek` leaves it unread. */
+  private fun noteComputedText(id: Int) {
+    texts.peek(id)?.let { computedTexts[id] = it }
   }
 
   public fun applyDataOperation(operation: RcOperation) {
     when (operation) {
-      is RcIdLookup -> {
+      is RcIdLookup ->
         setInteger(
           operation.outId,
           requireNotNull(idLists[operation.listId]).ids[resolve(operation.index).toInt()],
         )
-        frameWriters.record(operation.outId, operation = null)
-      }
       is RcDataMapLookup -> {
-        frameWriters.record(operation.outId, operation = null)
         val key = requireNotNull(texts[operation.keyTextId])
         val entry =
           requireNotNull(idMaps[operation.mapId]).entries.firstOrNull { it.name == key }
@@ -1456,7 +1417,10 @@ private constructor(
         // The output reads what this entry was computed from, and nothing an earlier lookup copied.
         expressionReservedReads.remove(operation.outId)
         when (entry.type) {
-          RcIdMap.TYPE_STRING -> texts[operation.outId] = requireNotNull(texts[entry.id])
+          RcIdMap.TYPE_STRING -> {
+            texts[operation.outId] = requireNotNull(texts[entry.id])
+            noteComputedText(operation.outId)
+          }
           RcIdMap.TYPE_INT ->
             setInteger(operation.outId, requireNotNull(integers[entry.id.also(::noteValueRead)]))
           RcIdMap.TYPE_FLOAT ->
@@ -1495,19 +1459,15 @@ private constructor(
     }
   }
 
-  /** Runs [operation] as a frame does: an action may run it again ([currentText]). */
   public fun applyIntegerExpression(operation: RcIntegerExpression) {
-    if (operation.outId !in overriddenIntegers) {
-      setInteger(
-        operation.outId,
-        RcIntegerExpressionEvaluator.evaluate(operation, ::integerVariable),
-      )
-    }
-    frameWriters.record(operation.outId, operation)
+    if (operation.outId in overriddenIntegers) return
+    setInteger(
+      operation.outId,
+      RcIntegerExpressionEvaluator.evaluate(operation, ::integerVariable),
+    )
   }
 
   public fun applyImageAttribute(operation: RcImageAttribute) {
-    frameWriters.record(operation.outId, operation = null)
     val bitmap =
       requireNotNull(bitmaps[operation.imageId]) { "Missing bitmap ${operation.imageId}" }
     val loaded = loadedImageSizes[operation.imageId]?.takeIf { bitmap.hasPlaceholderSize() }
@@ -1542,7 +1502,6 @@ private constructor(
         (encoding == RcBitmapData.ENCODING_URL || encoding == RcBitmapData.ENCODING_FILE))
 
   public fun applyColorAttribute(operation: RcColorAttribute) {
-    frameWriters.record(operation.outId, operation = null)
     val color = color(operation.colorId)
     val red = ((color shr 16) and 0xff) / 255f
     val green = ((color shr 8) and 0xff) / 255f
@@ -1917,13 +1876,7 @@ private constructor(
     setPath(operation.id, pathExpressionGenerator.generate(operation, ::resolve))
   }
 
-  /** Runs [operation] as a frame does: an action may run it again ([currentText]). */
   public fun applyFloatExpression(operation: RcFloatExpression) {
-    evaluateFloatExpression(operation)
-    frameWriters.record(operation.id, operation)
-  }
-
-  private fun evaluateFloatExpression(operation: RcFloatExpression) {
     if (operation.id in overriddenFloats) return
     // Inputs unchanged since its last evaluation: its value stands, as Compose's `derivedStateOf`
     // keeps a value whose dependencies did not move. The inputs are read through the observed maps,
@@ -1981,28 +1934,25 @@ private constructor(
   private fun expressionMemo(operation: RcFloatExpression): RcExpressionMemo? =
     expressionMemos
       .getOrPut(operation.id) {
-        pureInputIds(operation)?.let(::RcExpressionMemo) ?: RcExpressionMemo.NONE
+        if (operation.animation != null) return@getOrPut RcExpressionMemo.NONE
+        val ids = mutableListOf<Int>()
+        for (word in operation.expression) {
+          if (!word.isNaNEncoded) continue
+          // Classified exactly as [RcFloatExpressionEvaluator] reads a word.
+          val payload = word.bits and NAN_PAYLOAD
+          when {
+            // An array the expression's operators read by id: its contents are not a value here.
+            payload and ID_REGION_MASK == ID_REGION_ARRAY -> return@getOrPut RcExpressionMemo.NONE
+            payload in (OPERATOR_BASE + 1)..(OPERATOR_BASE + LAST_OPERATOR) ->
+              if (payload - OPERATOR_BASE in UNMEMOIZABLE_OPERATORS) {
+                return@getOrPut RcExpressionMemo.NONE
+              }
+            else -> word.referencedId?.let(ids::add)
+          }
+        }
+        RcExpressionMemo(ids.distinct().toIntArray())
       }
       .takeIf { it !== RcExpressionMemo.NONE }
-
-  /** The ids a pure [operation] reads, or null when its value depends on more than them. */
-  private fun pureInputIds(operation: RcFloatExpression): IntArray? {
-    if (operation.animation != null) return null
-    val readIds = mutableListOf<Int>()
-    for (expressionWord in operation.expression) {
-      if (!expressionWord.isNaNEncoded) continue
-      // Classified exactly as [RcFloatExpressionEvaluator] reads a word.
-      val payload = expressionWord.bits and NAN_PAYLOAD
-      when {
-        // An array the expression's operators read by id: its contents are not a value here.
-        payload and ID_REGION_MASK == ID_REGION_ARRAY -> return null
-        payload in (OPERATOR_BASE + 1)..(OPERATOR_BASE + LAST_OPERATOR) ->
-          if (payload - OPERATOR_BASE in UNMEMOIZABLE_OPERATORS) return null
-        else -> expressionWord.referencedId?.let(readIds::add)
-      }
-    }
-    return readIds.distinct().toIntArray()
-  }
 
   /**
    * The raw bits of each of [ids] as the expression would resolve them, read as it would read them.
@@ -2033,10 +1983,7 @@ private constructor(
       }
       output.indices.forEach { output[it] = output4[it] / output4[3] }
     }
-    operation.outputs.forEachIndexed { index, id ->
-      updateFloat(id = id, value = output[index])
-      frameWriters.record(id, operation = null)
-    }
+    operation.outputs.forEachIndexed { index, id -> updateFloat(id = id, value = output[index]) }
   }
 
   public fun applyMatrixExpression(operation: RcMatrixExpression) {
@@ -2245,54 +2192,6 @@ private constructor(
     if (changed && invalidateAfterChanges) onInvalidated()
   }
 
-  /**
-   * The ops an action runs again for [currentText], by the id each writes ([RcActionReplay]):
-   * computed per action, as every frame moves when each op last ran.
-   */
-  private fun actionProducers(): Map<Int, RcOperation> {
-    val bodyOutputs =
-      functionBodyOutputs
-        ?: functionBodyOutputs(RcDocumentLinker.link(document).operations, inBody = false).also {
-          functionBodyOutputs = it
-        }
-    fun required(id: Int): List<Int>? {
-      if (id in bodyOutputs) return null
-      val producer = frameWriters.sole(id) ?: return null
-      val reads = producerInputs(producer) ?: return null
-      return reads.takeIf { frameWriters.readCurrent(id, reads + numberInputs(producer)) }
-    }
-    val replayable =
-      RcActionReplay.replayable(
-        candidates = frameWriters.writtenIds,
-        isWritten = { it in frameWriters.writtenIds },
-        required = ::required,
-      )
-    return replayable.associateWith { requireNotNull(frameWriters.sole(it)) }
-  }
-
-  /**
-   * Ids a function body writes: it runs per call, outside the frame's operations, so an action
-   * sends them as the last call left them, as the Swift player does.
-   */
-  private var functionBodyOutputs: Set<Int>? = null
-
-  private fun functionBodyOutputs(nodes: List<RcLinkedNode>, inBody: Boolean): Set<Int> =
-    nodes.flatMapTo(mutableSetOf()) { node ->
-      when (node) {
-        is RcLinkedNode.Operation ->
-          if (inBody) listOfNotNull(producerOutput(node.operation)) else emptyList()
-        is RcLinkedNode.Container ->
-          functionBodyOutputs(node.children, inBody || node.operation is RcFloatFunctionDefine)
-      }
-    }
-
-  private fun producerOutput(operation: RcOperation): Int? =
-    when (operation) {
-      is RcFloatExpression -> operation.id
-      is RcIntegerExpression -> operation.outId
-      else -> textOutput(operation)
-    }
-
   private fun textOutput(operation: RcOperation): Int? =
     when (operation) {
       is RcTextMerge -> operation.outId
@@ -2304,102 +2203,13 @@ private constructor(
       else -> null
     }
 
-  private fun textInputs(operation: RcOperation): List<Int> =
-    when (operation) {
-      is RcTextMerge -> listOf(operation.leftId, operation.rightId)
-      is RcTextSubtext -> listOf(operation.textId)
-      is RcTextTransform -> listOf(operation.textId)
-      is RcTextLookup -> idLists[operation.listId]?.ids.orEmpty()
-      is RcTextLookupInt -> idLists[operation.listId]?.ids.orEmpty()
-      else -> emptyList()
-    }
-
   /**
-   * Text [id] as it stands now, for an action that sends or stores it.
-   *
-   * [beginFrame] resets every text to its load-time value and a draw computes it again, so between
-   * frames — when input runs — a text a canvas computes reads as it was at load unless that canvas
-   * redrew this frame. AndroidX keeps a computed text until the op runs again: a slider's release
-   * sends the value the drag left, formatted in the canvas, though nothing has redrawn since. So
-   * the ops that compute [id] run again here, inputs first, numbers into scratch values. Texts are
-   * stored, as the next frame stores the same. Only a copied text recomputes: number setters and
-   * host number values read the stored value, as AndroidX does.
+   * Text [id] as an action sends or stores it: a written text, else as its op last computed it, as
+   * AndroidX copies the stored text (`ValueStringChangeActionOperation.java:91`). [beginFrame]
+   * resets computed texts, and a draw the clock gate skips does not compute them again.
    */
-  private fun currentText(id: Int): String? {
-    frameWriters.textsOfSkippedDraws().forEach { (textId, text) ->
-      if (textId !in textOverrides) texts[textId] = text
-    }
-    val numbers = RcScratchNumbers(stored = storedNumbers)
-    val producers = actionProducers()
-    for (producerId in RcActionReplay.inputsFirst(id) { actionInputs(it, producers) }) {
-      when (val producer = producers.getValue(producerId)) {
-        is RcIntegerExpression -> computeInteger(producerId, producer, numbers)
-        is RcFloatExpression -> computeFloat(producerId, producer, numbers)
-        else ->
-          runCatching {
-            applyTextOperation(
-              producer,
-              number = { word ->
-                word.referencedId?.let { numbers.computedFloats[it] } ?: resolve(word)
-              },
-              integer = numbers::integer,
-            )
-          }
-      }
-    }
-    return texts[id]
-  }
-
-  /** What the replayable op at [id] reads, or null when an action keeps its value. */
-  private fun actionInputs(id: Int, producers: Map<Int, RcOperation>): List<Int>? {
-    val producer = producers[id] ?: return null
-    if (id in textOverrides || id in overriddenIntegers || id in overriddenFloats) return null
-    // A text's numbers only matter now: the graph keeps any text whose numbers keep their value.
-    return producerInputs(producer)?.plus(numberInputs(producer))
-  }
-
-  /** The ids [operation] must read as current to compute again: a pure expression's or a text's. */
-  private fun producerInputs(operation: RcOperation): List<Int>? =
-    when (operation) {
-      is RcIntegerExpression -> RcActionReplay.inputs(operation)
-      is RcFloatExpression -> pureInputIds(operation)?.toList()
-      else -> textInputs(operation)
-    }
-
-  /** The numbers [operation] reads: a lookup's index, a conversion's value, a range's bounds. */
-  private fun numberInputs(operation: RcOperation): List<Int> =
-    when (operation) {
-      is RcTextFromFloat -> listOfNotNull(operation.value.referencedId)
-      is RcTextLookup -> listOfNotNull(operation.index.referencedId)
-      is RcTextLookupInt -> listOf(operation.indexId)
-      is RcTextSubtext -> listOfNotNull(operation.start.referencedId, operation.length.referencedId)
-      is RcTextTransform ->
-        listOfNotNull(operation.start.referencedId, operation.length.referencedId)
-      else -> emptyList()
-    }
-
-  /**
-   * Computes [expression] into [numbers] from the values computed so far, else stored; never into
-   * the player's values. One that fails keeps its last value, as in a frame that waits on it.
-   */
-  private fun computeInteger(id: Int, expression: RcIntegerExpression, numbers: RcScratchNumbers) {
-    runCatching {
-      RcIntegerExpressionEvaluator.evaluate(expression) { input ->
-        numbers.computedIntegers[input] ?: integerVariable(input)
-      }
-    }
-      .onSuccess { numbers.writeInteger(id, it) }
-  }
-
-  /** As [computeInteger]. */
-  private fun computeFloat(id: Int, expression: RcFloatExpression, numbers: RcScratchNumbers) {
-    runCatching {
-      floatExpressionRuntime(expression).evaluate(frameTimeSeconds) { word ->
-        word.referencedId?.let { numbers.computedFloats[it] } ?: resolve(word)
-      }
-    }
-      .onSuccess { numbers.writeFloat(id, it) }
-  }
+  private fun currentText(id: Int): String? =
+    if (id in textOverrides) texts[id] else computedTexts[id] ?: texts[id]
 
   /** Dispatches a player-local effect without exposing it as a host action callback. */
   public fun performHapticFeedback(operation: RcHapticFeedback) {
@@ -2516,8 +2326,13 @@ private constructor(
 
   // AndroidX RemoteComposeState.updateFloat publishes both numeric views. Integer expressions
   // consume float results (including comparisons) through the same ID, truncating toward zero.
-  // An unset id holds 0; NaN is never equal to itself and is always written ([floatAsStored]).
-  private fun storeFloat(id: Int, value: Float) = storedNumbers.writeFloat(id, value)
+  // AndroidX writes only a value `!=` the one it holds (RemoteComposeState.java:300; unset is 0),
+  // so a zero over a zero keeps its sign; NaN is never equal to itself and is always written.
+  private fun storeFloat(id: Int, value: Float) {
+    val previous = floats.peek(id) ?: 0f
+    floats[id] = if (value == previous) previous else value
+    integers[id] = value.toInt()
+  }
 
   public fun hasComponentValues(componentId: Int): Boolean = componentId in componentValues
 
@@ -2655,7 +2470,7 @@ private constructor(
       // ComponentValue is a variable source in AndroidX. Expressions listening to it are refreshed
       // before the settling draw, including expressions used by layout modifiers rather than a
       // CanvasOperations block.
-      document.operations.filterIsInstance<RcFloatExpression>().forEach(::evaluateFloatExpression)
+      document.operations.filterIsInstance<RcFloatExpression>().forEach(::applyFloatExpression)
       if (invalidate) {
         // A component animating its bounds publishes new geometry every frame of the animation, as
         // AndroidX does. When nothing laid out reads it — only a canvas draws with it — drawing
@@ -2685,7 +2500,9 @@ private constructor(
   }
 
   public fun setInteger(id: Int, value: Int) {
-    storedNumbers.writeInteger(id, value)
+    if (integers[id] == value) return
+    integers[id] = value
+    floats[id] = value.toFloat()
   }
 
   /** An equal write leaves ownership and the value's bits alone, as AndroidX View does. */

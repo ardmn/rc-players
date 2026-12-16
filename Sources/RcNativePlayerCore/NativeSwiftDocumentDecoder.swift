@@ -675,16 +675,9 @@ enum NativeSwiftDocumentDecoder {
       for _ in 0..<argumentCount { _ = try input.int(NativeSwiftWireField.nestedMacroArgument) }
     }
 
-    /// Ids a function body writes: it runs per call, outside the frame's `resolutionSteps`, so an
-    /// action sends them as last written.
-    var functionOutputs: Set<Int> = []
-    func noteOutput(_ outputID: Int) {
-      if functionScope != nil { functionOutputs.insert(outputID) }
-    }
     func appendTextOperation(_ operation: ParsedTextOperation) {
       textOperations.append(operation)
       resolutionSteps.append(.text(operation))
-      noteOutput(operation.outputID)
     }
 
     /// Reads past one captured operation's payload, returning whether it opens a container. The
@@ -1639,10 +1632,8 @@ enum NativeSwiftDocumentDecoder {
             functionScope?.expressions.append(alias)
             let position = functionScope?.body.commands.count ?? 0
             functionScope?.expressionPositions.append(position)
-            noteOutput(floatID)
           } else {
             expressions.append(alias)
-            noteOutput(floatID)
             floatExpressions[floatID] = alias
             resolutionSteps.append(.floatExpression(alias))
           }
@@ -1720,10 +1711,8 @@ enum NativeSwiftDocumentDecoder {
           functionScope?.expressions.append(expression)
           let position = functionScope?.body.commands.count ?? 0
           functionScope?.expressionPositions.append(position)
-          noteOutput(id)
         } else {
           expressions.append(expression)
-          noteOutput(id)
           floatExpressions[id] = expression
           resolutionSteps.append(.floatExpression(expression))
         }
@@ -1815,7 +1804,6 @@ enum NativeSwiftDocumentDecoder {
         tokens.reserveCapacity(count)
         for _ in 0..<count { tokens.append(try input.int("integer expression value")) }
         let expression = ParsedIntegerExpression(mask: mask, tokens: tokens, offset: opcodeOffset)
-        noteOutput(outputID)
         integerExpressions[outputID] = expression
         resolutionSteps.append(.integerExpression(id: outputID, expression))
         integers[outputID] = try NativeSwiftIntegerExpression.evaluate(
@@ -3286,8 +3274,6 @@ enum NativeSwiftDocumentDecoder {
       booleanConstants: booleanConstants, timeAttributes: timeAttributes, images: images,
       sounds: sounds, clickAreas: clickAreas,
       frameEffects: frameEffects,
-      actionProducers: NativeSwiftActionReplay.producers(
-        steps: resolutionSteps, idLists: idLists, excluding: functionOutputs),
       idLists: idLists, floatLists: floatLists,
       floatListUpdates: floatListUpdates, dynamicFloatLists: dynamicFloatLists,
       dataMaps: dataMaps, matrixConstants: matrixConstants, matrixExpressions: matrixExpressions,
