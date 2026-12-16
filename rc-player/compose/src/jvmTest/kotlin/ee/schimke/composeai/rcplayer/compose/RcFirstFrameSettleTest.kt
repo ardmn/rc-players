@@ -153,12 +153,14 @@ class RcFirstFrameSettleTest {
           animation = null,
         ),
         RcBoxLayout(5, -1, 1, 4),
-        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(childWidth)),
-        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+        // The cap comes first: measure version 5 applies modifiers in order, and a cap after the
+        // exact width would be coerced into it.
         RcWidthInModifier(
           RcFloatWord.literal(-1f),
           reference(if (capToHalf) HALF_PARENT_WIDTH else PARENT_WIDTH),
         ),
+        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(childWidth)),
+        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
         RcBackgroundModifier(
           flags = 0,
           colorId = 0,
