@@ -72,7 +72,9 @@ PNG_HEADER_CHUNK, PNG_DATA_CHUNK, PNG_END_CHUNK = b"IHDR", b"IDAT", b"IEND"
 PNG_CHUNK_HEAD = struct.Struct(">I4s")
 PNG_CRC = struct.Struct(">I")
 PNG_HEADER = struct.Struct(">IIBBBBB")
-PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+# Channels per colour type, without palette (3); the captures and frames are 8-bit RGBA.
+PNG_CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}
+PNG_BIT_DEPTHS = {8, 16}
 BITS_PER_BYTE = 8
 UNCHANGED = "fixtures left unchanged"
 # The row filter types a decoder knows (https://www.w3.org/TR/png-3/#9Filter-types).
@@ -178,15 +180,20 @@ def png_problem(png, width=None, height=None):
         return "PNG without its IHDR and IEND chunks"
     if len(chunks[0][1]) != PNG_HEADER.size:
         return f"PNG IHDR of {len(chunks[0][1])} bytes, {PNG_HEADER.size} expected"
-    png_width, png_height, bit_depth, colour_type, _, _, interlace = PNG_HEADER.unpack(chunks[0][1])
+    (png_width, png_height, bit_depth, colour_type, compression, filter_method,
+     interlace) = PNG_HEADER.unpack(chunks[0][1])
     if png_width == 0:
         return "PNG 0 pixels wide"
     if width is not None and png_width != width:
         return f"PNG {png_width} pixels wide, the document is {width}"
     if height is not None and png_height != height:
         return f"PNG {png_height} pixels high, the cell keeps {height} rows"
-    if colour_type not in PNG_CHANNELS or interlace:
-        return f"PNG colour type {colour_type}, interlace {interlace}: not checked here"
+    # Compression, filter and interlace method 0 are the only ones decoded here.
+    decoded_here = (colour_type in PNG_CHANNELS and bit_depth in PNG_BIT_DEPTHS
+                    and not (compression or filter_method or interlace))
+    if not decoded_here:
+        return (f"PNG colour type {colour_type} at bit depth {bit_depth}, methods "
+                f"{compression}/{filter_method}/{interlace}: not decoded here")
     try:
         pixels = zlib.decompress(b"".join(data for kind, data in chunks if kind == PNG_DATA_CHUNK))
     except zlib.error as error:
