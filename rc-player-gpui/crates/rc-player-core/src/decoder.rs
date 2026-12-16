@@ -14,7 +14,9 @@ use std::collections::{HashMap, HashSet};
 use crate::model::*;
 use crate::wire::*;
 
-const LIBRARY_API_LEVEL: i32 = 7;
+/// The API level SKIP (op 241) gates against: AndroidX `CoreDocument.DOCUMENT_API_LEVEL`, the
+/// same level the Kotlin codec decodes at.
+const LIBRARY_API_LEVEL: i32 = 8;
 const PROFILE_BITS: i32 = 0x201;
 const MAX_NESTING_DEPTH: usize = 256;
 const MAX_EXPANSION_DEPTH: usize = 64;

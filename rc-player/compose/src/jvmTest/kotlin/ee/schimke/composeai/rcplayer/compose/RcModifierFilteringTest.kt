@@ -68,6 +68,27 @@ class RcModifierFilteringTest {
   }
 
   @Test
+  fun droppingPaddingMovesThePressHandlerPositionWithIt() {
+    val modifiers =
+      RcLayoutModifiers(
+        ordered = listOf(padding, offset),
+        padding = listOf(padding),
+        pressHandlerPosition = 1,
+      )
+    val filtered = modifiers.withoutPadding()
+    assertEquals(listOf(offset), filtered.ordered)
+    assertEquals(
+      0,
+      filtered.pressHandlerPosition,
+      "the handler would otherwise move after the offset written behind it",
+    )
+    assertEquals(
+      null,
+      RcLayoutModifiers(ordered = listOf(padding)).withoutPadding().pressHandlerPosition,
+    )
+  }
+
+  @Test
   fun aDocumentWithoutScrollKeepsANullPosition() {
     val modifiers = RcLayoutModifiers(ordered = listOf(padding, offset), padding = listOf(padding))
     assertEquals(null, modifiers.withoutPadding().scrollPosition)

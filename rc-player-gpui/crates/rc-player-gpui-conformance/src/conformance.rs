@@ -729,7 +729,11 @@ fn build_values_json(state: &RcDocumentState, req: &ValueRequests) -> Value {
                 if let Some(&c) = rt.colors.get(&id) {
                     bucket.insert(target.clone(), json!(c as u64));
                 } else if is_numeric {
-                    bucket.insert(target.clone(), Value::Null);
+                    // A color slot nothing has written reads as 0, as AndroidX
+                    // `RemoteContext.getColor` (and the CMP player's `color(id)`) report it: a
+                    // ColorExpression is evaluated in the paint pass, so in a document that never
+                    // paints it its slot stays unset.
+                    bucket.insert(target.clone(), json!(0u64));
                 }
             }
         }

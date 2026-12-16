@@ -235,6 +235,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcColorExpression
 import ee.schimke.composeai.rcplayer.protocol.RcColorTheme
 import ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations
+import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDebugMessage
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionConstraintsModifier
@@ -273,11 +274,13 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcIdLookup
 import ee.schimke.composeai.rcplayer.protocol.RcIdOperation
 import ee.schimke.composeai.rcplayer.protocol.RcImageAttribute
+import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcImpulseProcess
 import ee.schimke.composeai.rcplayer.protocol.RcImpulseStart
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutAnimation
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutCompute
+import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcMarqueeModifier
 import ee.schimke.composeai.rcplayer.protocol.RcMatrixExpression
@@ -321,6 +324,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcTimeAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcTransform2
 import ee.schimke.composeai.rcplayer.protocol.RcUpdateDynamicFloatList
+import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
@@ -350,6 +354,8 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sign
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -1256,6 +1262,7 @@ internal fun RcComposePlayerResolved(
     if (latestOnStateChanged != null) {
       SideEffect { latestOnStateChanged?.invoke(state) }
     }
+    val hostMinimum = remember { RcHostMinimum() }
     val content: @Composable (scope: LookaheadScope?, probe: RcGeometryProbe?) -> Unit =
       { scope, probe ->
         CompositionLocalProvider(
@@ -1281,11 +1288,14 @@ internal fun RcComposePlayerResolved(
           LocalRcComponentCaptures provides captures,
           LocalRcExtensionSessions provides extensionSessions,
           LocalRcEmbeddedHost provides embeddedHost,
+          LocalRcHostMinimum provides hostMinimum,
         ) {
           // The root sits at the window's origin at its own size. A root smaller than the window's
           // minimum — one still animating toward a resize, or one the document sizes below the
-          // host — would otherwise be coerced up and centred in the difference.
-          Box(if (settles) Modifier else redrawModifier) {
+          // host — would otherwise be coerced up and centred in the difference. The minimum is
+          // handed to the root instead, which takes it back inside its bounds animation (see
+          // [RcHostMinimum]).
+          RcRootHost(if (settles) Modifier else redrawModifier, hostMinimum) {
             RenderLayoutNode(
               node = layout,
               // When the tree settles, the host's modifier and the player's own hooks sit on the
@@ -1770,25 +1780,33 @@ private fun RenderLayoutNodeContent(
       when (node) {
         is RcLayoutNode.Root ->
           Box(
-            effectiveModifier.applyComponentModifiers(
-              node.modifiers,
-              state,
-              geometryIds,
-              // A root with no size of its own wraps its content within the host's constraints, as
-              // the View player does under `wrap_content`; a host that pins a dimension (`min ==
-              // max`, e.g. `fillMaxSize()`) still gets it filled, because Compose coerces the
-              // wrapped
-              // size up to the minimum. Filling here made a player in a `Column`, a `Row` or a lazy
-              // list item take every pixel it was offered, so wrapping needed the host to measure
-              // it
-              // with unbounded constraints.
-              fillMissingDimensions = false,
-              node.canvasOperations,
-              textMeasurer,
-              images,
-              theme,
-              nodeModulateAlphaLayer,
-            ),
+            effectiveModifier
+              // AndroidX's root is the size of its view: a root that sizes neither axis itself
+              // fills a host that pins it, whatever its content measures — a pass-through
+              // `StateLayout`'s active state, or a collapsible layout that kept nothing.
+              .fillRcHostMinimum(
+                LocalRcHostMinimum.current,
+                fillWidth = node.modifiers.width == null,
+                fillHeight = node.modifiers.height == null,
+              )
+              .applyComponentModifiers(
+                node.modifiers,
+                state,
+                geometryIds,
+                // A root with no size of its own wraps its content within the host's constraints,
+                // as
+                // the View player does under `wrap_content`; a host that pins a dimension (`min ==
+                // max`, e.g. `fillMaxSize()`) still gets it filled, through `fillRcHostMinimum`
+                // above. Filling here made a player in a `Column`, a `Row` or a lazy list item take
+                // every pixel it was offered, so wrapping needed the host to measure it with
+                // unbounded constraints.
+                fillMissingDimensions = false,
+                node.canvasOperations,
+                textMeasurer,
+                images,
+                theme,
+                nodeModulateAlphaLayer,
+              ),
           ) {
             node.children.forEach {
               key(rcStableKey(it.componentId)) {
@@ -3565,9 +3583,8 @@ private fun Modifier.applyComponentModifiers(
   val rippleInteractions =
     if (modifiers.ordered.any { it is RcRippleModifier }) remember { MutableInteractionSource() }
     else null
-  // The press handlers sit outside the component's padding and inside its offsets (see
-  // `applyPressHandlers`), so their presses are in the drawn box's space; the ripple is inside
-  // whatever padding precedes it and outside whatever offset follows it.
+  // The press handlers sit outside the component's padding and inside the offsets written before
+  // them (see `applyPressHandlers`); the ripple is inside whatever padding and offset precede it.
   val pressInteractions =
     rcInsetPresses(
       rippleInteractions,
@@ -3709,10 +3726,11 @@ private fun Modifier.applyComponentModifiers(
    * every press in the padding and reported the rest in the padded content's space: a ripple
    * written before the padding started its wave short of the finger by the padding's width.
    *
-   * The caller puts the graphics layer on first, and wraps the handlers in the offsets written
-   * after the padding (see below), so a transformed or offset component is still pressed where it
-   * is drawn. That is this player's stance rather than `remote-core`'s, which tests the layout box
-   * and leaves offsets out (`RC_CONFORMANCE_PUSHBACK.md` §9).
+   * The caller puts the graphics layer on first, and wraps the handlers so that they move with
+   * exactly the offsets written before the first handler in wire order ([pressShift]): an `offset
+   * -> onClick` component is pressed where it is drawn, an `onClick -> offset` one where it was
+   * laid out, as the conformance corpus has asked since Gerrit 4302372 patch set 9
+   * (`interactivity_click_before_and_after_offset`, `interactivity_hit_testing_bounds`).
    */
   @Composable
   fun applyPressHandlers(modifier: Modifier): Modifier {
@@ -3743,9 +3761,52 @@ private fun Modifier.applyComponentModifiers(
     else
       modulateAlphaLayer.drawnIntoOffset(modifiers.graphicsLayer, afterLayer = graphicsLayerApplied)
 
+  /**
+   * What the handlers, appended where the chain has applied the first [at] operations, have to be
+   * moved by to sit inside exactly the offsets written before the first handler. Null when that is
+   * nothing: no offset lies between the two places.
+   */
+  fun pressShift(at: Int): (Density.() -> IntOffset)? {
+    val handler = modifiers.pressHandlerPosition ?: return null
+    val between = modifiers.ordered.subList(min(at, handler), max(at, handler))
+    if (between.none { it is RcOffsetModifier }) return null
+    return { rcOffsetPixelsBetween(modifiers.ordered, at, handler, state, density) }
+  }
+
+  /** [applyPressHandlers], moved by [pressShift] for the handlers applied after [at] operations. */
+  @Composable
+  fun applyShiftedPressHandlers(modifier: Modifier, at: Int): Modifier {
+    if (pressHandlersApplied) return modifier
+    val shift = pressShift(at) ?: return applyPressHandlers(modifier)
+    val drawnInto = offsetDrawnInto()
+    return applyPressHandlers(modifier.rcOffset(drawnInto, shift)).rcOffset(drawnInto) { -shift() }
+  }
+
+  /**
+   * Installs the handlers now, before a clip at [at], when an offset lies between the handler and
+   * that clip. Installed inside the clip, the handlers would be moved back out of the offset only
+   * to be cut by a clip that moved with it: `onClick -> offset -> clipRect` would answer only where
+   * the laid-out and the drawn frames overlap, and nowhere once the offset exceeds the size.
+   */
+  @Composable
+  fun applyPressHandlersBeforeClip(at: Int) {
+    if (pressHandlersApplied) return
+    val handler = modifiers.pressHandlerPosition ?: return
+    if (handler > at || modifiers.ordered.subList(handler, at).none { it is RcOffsetModifier }) {
+      return
+    }
+    result = applyShiftedPressHandlers(applyPendingGraphicsLayer(result), at)
+  }
+
   var scrollApplied = false
   var operationIndex = 0
   while (operationIndex < modifiers.ordered.size) {
+    val clips =
+      modifiers.scrollPosition == operationIndex && modifiers.scroll != null ||
+        modifiers.ordered[operationIndex].let {
+          it is RcClipRectModifier || it is RcRoundedClipRectModifier
+        }
+    if (clips) applyPressHandlersBeforeClip(operationIndex)
     if (modifiers.scrollPosition == operationIndex) {
       modifiers.scroll?.let {
         result = result.applyAndroidXScroll(it, state, geometryComponentIds)
@@ -3755,19 +3816,12 @@ private fun Modifier.applyComponentModifiers(
     }
     val operation = modifiers.ordered[operationIndex]
     if (operation is RcPaddingModifier && !pressHandlersApplied) {
-      // An offset written after this padding moves what the component draws from here on, and the
-      // handlers have to move with it while still covering the padding. So they go on inside the
-      // sum of those offsets, which is then undone for the rest of the chain; each offset still
-      // applies at its own place, and none of this changes a measured size.
-      val laterOffsets = modifiers.ordered.drop(operationIndex).filterIsInstance<RcOffsetModifier>()
-      result = applyPendingGraphicsLayer(result)
-      result =
-        if (laterOffsets.isEmpty()) applyPressHandlers(result)
-        else {
-          val shift: Density.() -> IntOffset = { rcOffsetPixels(laterOffsets, state, density) }
-          val drawnInto = offsetDrawnInto()
-          applyPressHandlers(result.rcOffset(drawnInto, shift)).rcOffset(drawnInto) { -shift() }
-        }
+      // An offset written after this padding but before the handler moves what the component
+      // draws, and the handlers have to move with it while still covering the padding. So they go
+      // on inside the sum of those offsets (less any written after the handler but before this
+      // padding), which is then undone for the rest of the chain; each offset still applies at its
+      // own place, and none of this changes a measured size.
+      result = applyShiftedPressHandlers(applyPendingGraphicsLayer(result), operationIndex)
     }
     result =
       when (operation) {
@@ -3832,6 +3886,7 @@ private fun Modifier.applyComponentModifiers(
     operationIndex++
   }
   if (!scrollApplied) {
+    if (modifiers.scroll != null) applyPressHandlersBeforeClip(modifiers.ordered.size)
     modifiers.scroll?.let { result = result.applyAndroidXScroll(it, state, geometryComponentIds) }
   }
   if (!appliedCanvasOperations) {
@@ -3841,7 +3896,8 @@ private fun Modifier.applyComponentModifiers(
     // stream leaves the drawing untransformed.
     result = applyCanvasOperations(applyPendingGraphicsLayer(result))
   }
-  result = applyPressHandlers(result)
+  // After the whole chain: an offset written after the handler is undone around it.
+  result = applyShiftedPressHandlers(result, modifiers.ordered.size)
   modifiers.accessibility.forEach { semantics ->
     result =
       result.applyAccessibilitySemantics(
@@ -3917,6 +3973,26 @@ private class RcOffsetNode(
   }
 }
 
+/**
+ * The whole pixels the offsets in [ordered] between index [from] and [to] move a component by:
+ * those in `from until to`, or, when [to] comes first, those in `to until from` taken away.
+ */
+private fun rcOffsetPixelsBetween(
+  ordered: List<RcOperation>,
+  from: Int,
+  to: Int,
+  state: RcPlayerState,
+  density: Density,
+): IntOffset {
+  val between =
+    rcOffsetPixels(
+      ordered.subList(min(from, to), max(from, to)).filterIsInstance<RcOffsetModifier>(),
+      state,
+      density,
+    )
+  return if (to >= from) between else -between
+}
+
 /** The whole pixels [offsets] move a component by, each rounded as its own modifier rounds it. */
 private fun rcOffsetPixels(
   offsets: List<RcOffsetModifier>,
@@ -3936,10 +4012,11 @@ private fun rcOffsetPixels(
  * How far the component's ripple sits from its press handlers, which is what a press has to be
  * moved by to land in the ripple's own space.
  *
- * The handlers are outside every padding and inside every offset ([applyComponentModifiers]'s
- * `applyPressHandlers`); the ripple is at its wire position. So the ripple is in by the padding
- * written before it and out by the offsets written after it. Sums each run of padding modifiers and
- * each offset as the chain applies them, so the two cannot disagree by a rounding.
+ * The handlers are outside every padding and inside the offsets written before the first of them
+ * ([applyComponentModifiers]'s `applyPressHandlers`); the ripple is at its wire position. So the
+ * ripple is in by the padding written before it, out by the offsets between it and the handler, and
+ * in by those between the handler and it. Sums each run of padding modifiers and each offset as the
+ * chain applies them, so the two cannot disagree by a rounding.
  *
  * A press is physical and the chain is not: it applies the wire's left and right padding as start
  * and end, and `Modifier.offset` runs its x from the start edge. So under [LayoutDirection.Rtl] the
@@ -3980,9 +4057,14 @@ private fun rcRippleInset(
       index++
     }
   }
+  // The offsets the handlers move with and the ripple does not: those between the ripple and the
+  // first handler, or those between the handler and the ripple taken away. Every offset after the
+  // ripple when there is no handler (the ripple's own presses then).
   val after =
-    rcOffsetPixels(
-      modifiers.ordered.drop(ripple + 1).filterIsInstance<RcOffsetModifier>(),
+    rcOffsetPixelsBetween(
+      modifiers.ordered,
+      ripple,
+      modifiers.pressHandlerPosition ?: modifiers.ordered.size,
       state,
       density,
     )
@@ -4996,9 +5078,11 @@ internal fun RcLayoutModifiers.removingOrdered(
   predicate: (RcOperation) -> Boolean,
 ): RcLayoutModifiers {
   val position = scrollPosition
+  val handler = pressHandlerPosition
   return copy(
     ordered = ordered.filterNot(predicate),
     scrollPosition = position?.minus(ordered.take(position).count(predicate)),
+    pressHandlerPosition = handler?.minus(ordered.take(handler).count(predicate)),
   )
 }
 
@@ -6467,8 +6551,10 @@ private class RcDrawTargetState(
       offscreen += Offscreen(target, canvas, size, clipped = true)
       return
     }
-    val source =
-      requireNotNull(images[bitmapId]) { "DrawToBitmap references missing bitmap $bitmapId" }
+    // A bitmap id the document never defined has no pixels to back a canvas. The AndroidX player
+    // redirects only when the id resolves to a bitmap, so the stream keeps drawing to the target it
+    // was already on rather than failing the document.
+    val source = images[bitmapId] ?: return
     val canvas = offscreenTargets.canvasFor(bitmapId, source, images)
     val size = Size(source.width.toFloat(), source.height.toFloat())
     if (byComponent) offscreen += Offscreen(target, canvas, size, clipped = false)
@@ -6638,6 +6724,405 @@ private fun DrawScope.drawOperations(
     }
   }
 }
+
+/**
+ * The containers that belong to a layout tree: components and their content wrappers. Drawn from
+ * the operation stream, they have no root around them (see [drawOperationsRouted]).
+ */
+private val UNROOTED_LAYOUT_CONTAINERS: Set<Int> =
+  setOf(
+    RcOpcodes.LAYOUT_ROOT,
+    RcOpcodes.LAYOUT_CONTENT,
+    RcOpcodes.LAYOUT_CANVAS_CONTENT,
+    RcOpcodes.LAYOUT_CUSTOM,
+    RcOpcodes.LAYOUT_BOX,
+    RcOpcodes.LAYOUT_ROW,
+    RcOpcodes.LAYOUT_COLUMN,
+    RcOpcodes.LAYOUT_STATE,
+    RcOpcodes.LAYOUT_FLOW,
+    RcOpcodes.LAYOUT_COLLAPSIBLE_ROW,
+    RcOpcodes.LAYOUT_COLLAPSIBLE_COLUMN,
+    RcOpcodes.LAYOUT_CANVAS,
+    RcOpcodes.LAYOUT_FIT_BOX,
+    RcOpcodes.LAYOUT_IMAGE,
+    RcOpcodes.LAYOUT_RC_DOC,
+    RcOpcodes.LAYOUT_TEXT,
+    RcOpcodes.CORE_TEXT,
+  )
+
+/**
+ * Containers that draw nothing outside a layout pass: the event modifiers, which an unrooted
+ * component never receives a touch through, and `LayoutCompute`, which only a layout pass runs.
+ */
+private val UNROOTED_INERT_CONTAINERS: Set<Int> =
+  setOf(
+    RcOpcodes.LAYOUT_COMPUTE,
+    RcOpcodes.MODIFIER_CLICK,
+    RcOpcodes.MODIFIER_MULTI_CLICK,
+    RcOpcodes.MODIFIER_TOUCH_DOWN,
+    RcOpcodes.MODIFIER_TOUCH_UP,
+    RcOpcodes.MODIFIER_TOUCH_CANCEL,
+    RcOpcodes.MODIFIER_SCROLL,
+  )
+
+/**
+ * Paints a component that has no `RootLayoutComponent` around it the way AndroidX's
+ * `Component.paint` and `LayoutComponent.paintingComponent` do when no layout pass ever placed it
+ * (remote-core 1.0.0-alpha25):
+ * - A component its visibility modifier makes anything but visible paints nothing.
+ * - The canvas is saved, and restored once the whole component has painted, so nothing its
+ *   modifiers or content do to the canvas leaks out.
+ * - It sits at its origin, (0, 0), at the size `inflate()` gives it from its own modifiers
+ *   ([rcUnrootedSize]). A graphics layer of that size wraps the rest ([withUnrootedGraphicsLayer]).
+ * - Its modifiers paint in wire order ([drawUnrootedModifiers]), as `ComponentModifiers.paint`
+ *   paints them, against that size.
+ * - A `CanvasOperations` block draws next, at the component's full bounds, and the component's
+ *   content draws where the block's `DrawContent` does. AndroidX's writer attaches the block to the
+ *   component whether it sits among the component's own operations or inside its
+ *   `LayoutComponentContent` ([rcUnrootedCanvasOperations], the same choice the layout tree makes).
+ *   With no block, the content draws after the modifiers.
+ * - The content is the component's own content operations and child components, inset by its
+ *   padding. An `ImageLayout` draws its bitmap instead, scaled into its padded size as
+ *   `ImageLayout.paintingComponent` scales it. A text draws no glyphs: AndroidX only takes up its
+ *   string in a measure pass, which never ran.
+ *
+ * A clip clips pixels, not execution, so content under an empty clip still runs: a paint change
+ * inside it carries over to later drawing.
+ */
+private fun DrawScope.drawUnrootedComponent(
+  node: RcLinkedNode.Container,
+  state: RcPlayerState,
+  images: Map<Int, ImageBitmap>,
+  draw: DrawScope.(List<RcLinkedNode>, (() -> Unit)?) -> Unit,
+) {
+  val operation = node.operation
+  val children = node.children
+  val modifiers = children.mapNotNull { (it as? RcLinkedNode.Operation)?.operation }
+  val visibility = modifiers.lastOrNull { it is RcVisibilityModifier } as RcVisibilityModifier?
+  if (visibility != null && androidXVisibility(state.integer(visibility.visibilityId) ?: 0) != 1) {
+    return
+  }
+  val paddings = modifiers.filterIsInstance<RcPaddingModifier>()
+  fun px(word: RcFloatWord) = state.dpTypedPixels(state.resolve(word), this)
+  val left = paddings.sumOf { px(it.left).toDouble() }.toFloat()
+  val top = paddings.sumOf { px(it.top).toDouble() }.toFloat()
+  val right = paddings.sumOf { px(it.right).toDouble() }.toFloat()
+  val bottom = paddings.sumOf { px(it.bottom).toDouble() }.toFloat()
+  val size = rcUnrootedSize(modifiers, state)
+  // Saved on the canvas the component starts on: content may redirect into an offscreen target,
+  // but the component's own save belongs to the canvas it was painted on.
+  val canvas = drawContext.canvas
+  canvas.save()
+  try {
+    withUnrootedGraphicsLayer(modifiers, size, state) {
+      drawUnrootedModifiers(modifiers, size, state)
+      val content: () -> Unit = {
+        translate(left, top) {
+          when (operation) {
+            is RcImageLayout ->
+              drawUnrootedImage(
+                operation,
+                images,
+                state,
+                Size(size.width - left - right, size.height - top - bottom),
+              )
+            // `TextLayout.paintingComponent` and `CoreText`'s stop at a string no measure pass took
+            // up; their modifiers have painted.
+            is RcTextLayout,
+            is RcCoreText -> Unit
+            else -> draw(rcUnrootedContent(node), null)
+          }
+        }
+      }
+      // The leaf kinds paint themselves and draw no `CanvasOperations` block.
+      val canvasOperations =
+        if (operation is RcImageLayout || operation is RcTextLayout || operation is RcCoreText) null
+        else rcUnrootedCanvasOperations(node)
+      if (canvasOperations != null) draw(canvasOperations.children, content) else content()
+    }
+  } finally {
+    canvas.restore()
+  }
+}
+
+/**
+ * The `CanvasOperations` block AndroidX attaches to a component as its draw-content operations: the
+ * last one among its own operations or inside its `LayoutComponentContent`, as the layout tree's
+ * `canvasOperations` chooses it.
+ */
+private fun rcUnrootedCanvasOperations(node: RcLinkedNode.Container): RcLinkedNode.Container? {
+  val own = node.children.filterIsInstance<RcLinkedNode.Container>()
+  val wrapped =
+    own
+      .filter { it.operation is RcLayoutContent }
+      .flatMap { it.children.filterIsInstance<RcLinkedNode.Container>() }
+  return (own + wrapped).lastOrNull { it.operation.opcode == RcOpcodes.CANVAS_OPERATIONS }
+}
+
+/**
+ * A component's content, in wire order: the operations it holds that are not modifiers (so a
+ * `CanvasContent` met on its own is all content), its `LayoutComponentContent` wrappers flattened
+ * into their operations and child components, and the child components it holds directly. The
+ * modifiers have painted, and the `CanvasOperations` block is drawn around the content, not in it.
+ */
+private fun rcUnrootedContent(node: RcLinkedNode.Container): List<RcLinkedNode> =
+  node.children.flatMap { child ->
+    when {
+      child is RcLinkedNode.Operation ->
+        if (child.operation.opcode in UNROOTED_MODIFIER_OPCODES) emptyList() else listOf(child)
+      child !is RcLinkedNode.Container -> listOf(child)
+      child.operation is RcLayoutContent -> child.children.filterNot { it.isCanvasOperations() }
+      child.isCanvasOperations() -> emptyList()
+      else -> listOf(child)
+    }
+  }
+
+/**
+ * The modifiers AndroidX keeps in `ComponentModifiers`: they paint before the content, not in it.
+ */
+private val UNROOTED_MODIFIER_OPCODES =
+  setOf(
+    RcOpcodes.MODIFIER_WIDTH,
+    RcOpcodes.MODIFIER_HEIGHT,
+    RcOpcodes.MODIFIER_PADDING,
+    RcOpcodes.MODIFIER_CLIP_RECT,
+    RcOpcodes.MODIFIER_ROUNDED_CLIP_RECT,
+    RcOpcodes.MODIFIER_BACKGROUND,
+    RcOpcodes.MODIFIER_BORDER,
+    RcOpcodes.MODIFIER_OFFSET,
+    RcOpcodes.MODIFIER_ZINDEX,
+    RcOpcodes.MODIFIER_WIDTH_IN,
+    RcOpcodes.MODIFIER_HEIGHT_IN,
+    RcOpcodes.MODIFIER_DIMENSION_CONSTRAINTS,
+    RcOpcodes.MODIFIER_COLLAPSIBLE_PRIORITY,
+    RcOpcodes.MODIFIER_ALIGN_BY,
+    RcOpcodes.MODIFIER_CLICK,
+    RcOpcodes.MODIFIER_MULTI_CLICK,
+    RcOpcodes.MODIFIER_TOUCH_DOWN,
+    RcOpcodes.MODIFIER_TOUCH_UP,
+    RcOpcodes.MODIFIER_TOUCH_CANCEL,
+    RcOpcodes.MODIFIER_RIPPLE,
+    RcOpcodes.MODIFIER_MARQUEE,
+    RcOpcodes.MODIFIER_SCROLL,
+    RcOpcodes.MODIFIER_VISIBILITY,
+    RcOpcodes.MODIFIER_GRAPHICS_LAYER,
+  )
+
+/**
+ * `ImageLayout.paintingComponent`: the bitmap scaled into the component's padded size by AndroidX's
+ * `ImageScaling` ([computeImageScaling]), clipped to that size, at the layout's alpha.
+ */
+private fun DrawScope.drawUnrootedImage(
+  operation: RcImageLayout,
+  images: Map<Int, ImageBitmap>,
+  state: RcPlayerState,
+  size: Size,
+) {
+  clipRect(0f, 0f, size.width, size.height) {
+    val image = images[operation.bitmapId] ?: return@clipRect
+    val scaled =
+      computeImageScaling(
+        0f,
+        0f,
+        image.width.toFloat(),
+        image.height.toFloat(),
+        0f,
+        0f,
+        size.width,
+        size.height,
+        operation.scaleType,
+        1f,
+      ) ?: return@clipRect
+    drawImage(
+      image,
+      srcOffset = IntOffset.Zero,
+      srcSize = IntSize(image.width, image.height),
+      dstOffset = IntOffset(scaled.left.toInt(), scaled.top.toInt()),
+      dstSize = IntSize((scaled.right - scaled.left).toInt(), (scaled.bottom - scaled.top).toInt()),
+      alpha = state.resolve(operation.alpha).coerceIn(0f, 1f),
+    )
+  }
+}
+
+/**
+ * AndroidX's `startGraphicsLayer(width, height)`, `setGraphicsLayer` and `endGraphicsLayer` around
+ * a component, for the attributes a canvas can apply: scale and Z rotation about the transform
+ * origin, translation, and alpha. A camera rotation about X or Y, a shadow and a blur need a render
+ * node; they are not applied.
+ */
+private fun DrawScope.withUnrootedGraphicsLayer(
+  modifiers: List<RcOperation>,
+  size: Size,
+  state: RcPlayerState,
+  block: DrawScope.() -> Unit,
+) {
+  val layer = modifiers.lastOrNull { it is RcGraphicsLayerModifier } as RcGraphicsLayerModifier?
+  if (layer == null) {
+    block()
+    return
+  }
+  val attributes = layer.attributes.associateBy { it.index }
+  fun float(index: Int, default: Float): Float =
+    when (val attribute = attributes[index]) {
+      is RcGraphicsLayerAttribute.FloatValue -> state.resolve(attribute.value)
+      else -> default
+    }
+  val scaleX = float(RcGraphicsLayerModifier.SCALE_X, 1f)
+  val scaleY = float(RcGraphicsLayerModifier.SCALE_Y, 1f)
+  val rotation = float(RcGraphicsLayerModifier.ROTATION_Z, 0f)
+  val pivotX = float(RcGraphicsLayerModifier.TRANSFORM_ORIGIN_X, 0f) * size.width
+  val pivotY = float(RcGraphicsLayerModifier.TRANSFORM_ORIGIN_Y, 0f) * size.height
+  val translationX = float(RcGraphicsLayerModifier.TRANSLATION_X, 0f)
+  val translationY = float(RcGraphicsLayerModifier.TRANSLATION_Y, 0f)
+  val alpha = float(RcGraphicsLayerModifier.ALPHA, 1f).coerceIn(0f, 1f)
+  val canvas = drawContext.canvas
+  canvas.save()
+  try {
+    canvas.translate(translationX + pivotX, translationY + pivotY)
+    canvas.rotate(rotation)
+    canvas.scale(scaleX, scaleY)
+    canvas.translate(-pivotX, -pivotY)
+    if (alpha < 1f) {
+      canvas.saveLayer(
+        androidx.compose.ui.geometry.Rect(-1e6f, -1e6f, 1e6f, 1e6f),
+        Paint().apply { this.alpha = alpha },
+      )
+      try {
+        block()
+      } finally {
+        canvas.restore()
+      }
+    } else block()
+  } finally {
+    canvas.restore()
+  }
+}
+
+/**
+ * The size AndroidX's `LayoutComponent.inflate()` gives a component before any layout pass:
+ * `computeModifierDefinedWidth(isMin = true)`. That is the padding met before the width modifier,
+ * plus an exact width (a fill counts as 0), raised to a `widthIn` minimum; the same holds for the
+ * height. An unsized component is 0 by 0.
+ */
+private fun DrawScope.rcUnrootedSize(modifiers: List<RcOperation>, state: RcPlayerState): Size {
+  fun px(word: RcFloatWord) = state.dpTypedPixels(state.resolve(word), this)
+  fun exact(type: Int, value: RcFloatWord): Float =
+    when (type) {
+      RcDimensionType.EXACT -> px(value)
+      RcDimensionType.EXACT_DP -> state.resolve(value) * density
+      else -> 0f
+    }
+  // `computeModifierDefinedWidth` reads the first width modifier and the paddings before it (all
+  // of them, with no width modifier); `inflate` hands that modifier the last `widthIn` or
+  // horizontal `DimensionConstraints` as its minimum.
+  var widthIn: Float? = null
+  var heightIn: Float? = null
+  modifiers.forEach { operation ->
+    when (operation) {
+      is RcWidthInModifier -> widthIn = px(operation.minimum)
+      is RcHeightInModifier -> heightIn = px(operation.minimum)
+      is RcDimensionConstraintsModifier ->
+        when (operation.type) {
+          RcDimensionConstraintsModifier.HORIZONTAL,
+          RcDimensionConstraintsModifier.REQUIRED_HORIZONTAL -> widthIn = px(operation.minimum)
+          RcDimensionConstraintsModifier.VERTICAL,
+          RcDimensionConstraintsModifier.REQUIRED_VERTICAL -> heightIn = px(operation.minimum)
+          else -> Unit
+        }
+      else -> Unit
+    }
+  }
+  fun along(
+    isDimension: (RcOperation) -> Boolean,
+    value: (RcOperation) -> Float,
+    padding: (RcPaddingModifier) -> Float,
+    minimum: Float?,
+  ): Float {
+    var pad = 0f
+    for (operation in modifiers) {
+      if (isDimension(operation)) {
+        val size = value(operation)
+        return pad + if (minimum != null) maxOf(size, minimum) else size
+      }
+      if (operation is RcPaddingModifier) pad += padding(operation)
+    }
+    return pad
+  }
+  val width =
+    along(
+      { it is RcWidthModifier },
+      { (it as RcWidthModifier).let { w -> exact(w.type, w.value) } },
+      { px(it.left) + px(it.right) },
+      widthIn,
+    )
+  val height =
+    along(
+      { it is RcHeightModifier },
+      { (it as RcHeightModifier).let { h -> exact(h.type, h.value) } },
+      { px(it.top) + px(it.bottom) },
+      heightIn,
+    )
+  return Size(width, height)
+}
+
+/**
+ * AndroidX's `ComponentModifiers.paint` for a component no layout pass placed: each modifier in
+ * wire order, a padding translating the ones after it and shrinking the size the decorators after
+ * it are laid out to (`ComponentModifiers.layout`), the paddings backed out at the end. An offset
+ * translates and a clip clips for the rest of the component, inside its saved canvas. Click, touch
+ * and ripple modifiers only draw a ripple once a touch reaches them, which never happens here.
+ */
+private fun DrawScope.drawUnrootedModifiers(
+  modifiers: List<RcOperation>,
+  size: Size,
+  state: RcPlayerState,
+) {
+  fun px(word: RcFloatWord) = state.dpTypedPixels(state.resolve(word), this)
+  val canvas = drawContext.canvas
+  var tx = 0f
+  var ty = 0f
+  var width = size.width
+  var height = size.height
+  modifiers.forEach { operation ->
+    when (operation) {
+      is RcPaddingModifier -> {
+        val l = px(operation.left)
+        val t = px(operation.top)
+        canvas.translate(l, t)
+        tx += l
+        ty += t
+        width -= l + px(operation.right)
+        height -= t + px(operation.bottom)
+      }
+      is RcOffsetModifier -> canvas.translate(px(operation.x), px(operation.y))
+      is RcClipRectModifier -> canvas.clipRect(0f, 0f, width, height)
+      is RcRoundedClipRectModifier -> {
+        val outline =
+          RcCornerClipShape(
+              topLeft = px(operation.topStart),
+              topRight = px(operation.topEnd),
+              bottomRight = px(operation.bottomEnd),
+              bottomLeft = px(operation.bottomStart),
+            )
+            .createOutline(
+              Size(width.coerceAtLeast(0f), height.coerceAtLeast(0f)),
+              layoutDirection,
+              this,
+            )
+        canvas.clipPath(androidx.compose.ui.graphics.Path().apply { addOutline(outline) })
+      }
+      is RcBackgroundModifier ->
+        if (width > 0f && height > 0f) drawRcBackground(operation, state, Size(width, height))
+      is RcBorderModifier ->
+        if (width > 0f && height > 0f) drawRcBorder(operation, state, this, Size(width, height))
+      else -> Unit
+    }
+  }
+  canvas.translate(-tx, -ty)
+}
+
+private fun RcLinkedNode.isCanvasOperations(): Boolean =
+  this is RcLinkedNode.Container && operation.opcode == RcOpcodes.CANVAS_OPERATIONS
 
 private fun DrawScope.drawOperationsRouted(
   operations: List<RcLinkedNode>,
@@ -6816,6 +7301,30 @@ private fun DrawScope.drawOperationsRouted(
               drawContent = drawContent,
               targets = targets,
             )
+          // A component or content container met while drawing the operation
+          // stream has no `RootLayoutComponent` around it: a layout document never draws its root
+          // here. AndroidX still applies it in its paint loop with no layout pass: at the origin
+          // and its modifier-defined size (see [drawUnrootedComponent]).
+          in UNROOTED_LAYOUT_CONTAINERS ->
+            drawUnrootedComponent(node, state, images) { children, content ->
+              drawOperations(
+                children,
+                state,
+                paint,
+                computedPaths,
+                textMeasurer,
+                images,
+                functions,
+                requestedTheme,
+                filterTheme = false,
+                drawContent = content,
+                targets = targets,
+              )
+            }
+          // An event modifier's actions run only when a touch reaches it through the root, which
+          // an unrooted one never gets (AndroidX's paint of it draws only a ripple, which needs
+          // that touch too), and only a layout pass runs a `LayoutCompute`.
+          in UNROOTED_INERT_CONTAINERS -> Unit
           else -> error("Container opcode ${node.operation.opcode} is not renderable")
         }
       }
@@ -8132,12 +8641,15 @@ internal fun tweenPathData(
   require(first.words.size >= second.words.size) {
     "Path $path1Id has fewer words than path $path2Id"
   }
-  val commandIndexes = pathCommandIndexes(first.words)
+  // AndroidPaintContext.getPathArray: word by word over the second path, keeping the first path's
+  // word wherever either side is a NaN marker (a command, padding) and interpolating the rest. It
+  // does not walk the command structure, so a path whose words are not well-formed commands still
+  // tweens; only drawing it has to make sense of them.
   val words =
     List(second.words.size) { index ->
       val firstWord = first.words[index]
       val secondWord = second.words[index]
-      if (index in commandIndexes) {
+      if (firstWord.isPathMarker() || secondWord.isPathMarker()) {
         firstWord
       } else {
         val start = state.resolve(firstWord)
@@ -8148,24 +8660,18 @@ internal fun tweenPathData(
   return RcPathData(outId, words)
 }
 
-private fun pathCommandIndexes(words: List<RcFloatWord>): Set<Int> {
-  val indexes = mutableSetOf<Int>()
-  var index = 0
-  while (index < words.size) {
-    indexes += index
-    when (words[index].referencedId) {
-      RcPathCommands.MOVE -> index += 3
-      RcPathCommands.LINE -> index += 5
-      RcPathCommands.QUADRATIC -> index += 7
-      RcPathCommands.CONIC -> index += 8
-      RcPathCommands.CUBIC -> index += 9
-      RcPathCommands.CLOSE,
-      RcPathCommands.DONE -> index += 1
-      else -> error("Path command at word $index is invalid")
-    }
-  }
-  return indexes
+/**
+ * Whether a path word stays NaN once AndroidX's `PathData.updateVariables` has resolved the path: a
+ * NaN that `Utils.isVariable` does not count as a variable. Ids 10 to 40 (the path commands among
+ * them) and id 0 are markers; every other NaN is a variable whose value replaces it.
+ */
+private fun RcFloatWord.isPathMarker(): Boolean {
+  val id = referencedId ?: return false
+  return id == 0 || id in 10..40
 }
+
+/** AndroidX `Utils.idFromNan`: the low 22 bits, read whether or not the word is a NaN. */
+private fun RcFloatWord.pathCommand(): Int = bits and 0x003fffff
 
 private fun trimPath(path: Path, start: Float, stop: Float): Path {
   if (start <= 0f && stop >= 1f) return path
@@ -8231,8 +8737,13 @@ private fun DrawScope.drawRcPath(path: Path, paint: RcPaintState) {
   }
 }
 
+/**
+ * The path [id] names, or an empty one when the document never defined it: AndroidPaintContext's
+ * `getPath` hands back a fresh `Path` when there is no path data, so a `DrawPath` draws nothing, a
+ * `ClipPath` clips everything away and a `MatrixFromPath` measures a zero-length path.
+ */
 private fun pathForId(id: Int, state: RcPlayerState, computedPaths: Map<Int, Path>): Path =
-  computedPaths[id] ?: state.path(id)?.let { buildPath(it, state) } ?: error("Missing path $id")
+  computedPaths[id] ?: state.path(id)?.let { buildPath(it, state) } ?: Path()
 
 /** Convert AndroidX's padded float-word path encoding without canonicalising command NaNs. */
 private fun buildPath(data: RcPathData, state: RcPlayerState): Path {
@@ -8255,10 +8766,9 @@ private fun buildPath(data: RcPathData, state: RcPlayerState): Path {
     index += 2
   }
   while (index < data.words.size) {
-    val command =
-      data.words[index++].referencedId
-        ?: error("PathData ${data.id} command at word ${index - 1} is not NaN-encoded")
-    when (command) {
+    // AndroidX reads the command with `idFromNan` alone, so a word that is not a NaN still names a
+    // command by its low bits.
+    when (data.words[index++].pathCommand()) {
       RcPathCommands.MOVE -> {
         lastX = argument()
         lastY = argument()
@@ -8306,7 +8816,9 @@ private fun buildPath(data: RcPathData, state: RcPlayerState): Path {
         lastY = contourY
       }
       RcPathCommands.DONE -> return path
-      else -> error("PathData ${data.id} has unknown command $command")
+      // AndroidX's `FloatsToPath.genPath` logs an odd command and never moves past it, so nothing
+      // after it reaches the path. Keep what came before, as the GPUI player does.
+      else -> return path
     }
   }
   return path
