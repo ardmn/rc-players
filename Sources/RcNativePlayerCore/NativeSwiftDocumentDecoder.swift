@@ -7,18 +7,6 @@ enum NativeSwiftDocumentDecoder {
   /// The float-expression words one document may evaluate at decode time.
   static let maximumDecodedExpressionWords = 200_000
   private static let maximumOperations = 100_000
-  /// Whether a component of `componentKind` runs its body every frame, as for the Kotlin player.
-  private static func runsEveryFrame(_ componentKind: String) -> Bool {
-    everyFrameComponentKinds.contains(componentKind)
-      || componentKind.hasPrefix(NativeSwiftComponentKind.legacyComponentPrefix)
-  }
-
-  /// The components `RcPlayerState.EVERY_FRAME_CONTAINERS` names; content and canvas content have
-  /// no kind.
-  private static let everyFrameComponentKinds: Set<String> = [
-    NativeSwiftComponentKind.root, NativeSwiftComponentKind.box, NativeSwiftComponentKind.row,
-    NativeSwiftComponentKind.column, NativeSwiftComponentKind.canvas, "",
-  ]
   private static let maximumProperties = 2_000
   /// The most values a float list may hold — a document's `DataListFloat`, a `DynamicFloatList`'s
   /// length, and a host's float array: AndroidX `DataListFloat.MAX_FLOAT_ARRAY`. The Kotlin player
@@ -510,7 +498,7 @@ enum NativeSwiftDocumentDecoder {
           throw input.malformed("Drawing operation has no active canvas")
         }
         let canvas = ParsedNode(kind: .root, componentID: decoderMadeRootID)
-        canvas.componentKind = NativeSwiftComponentKind.implicitCanvas
+        canvas.componentKind = "Canvas"
         root = canvas
         implicitCanvasRoot = canvas
         return canvas
@@ -687,41 +675,11 @@ enum NativeSwiftDocumentDecoder {
       for _ in 0..<argumentCount { _ = try input.int(NativeSwiftWireField.nestedMacroArgument) }
     }
 
-    /// Ids a conditional, function, impulse or themed body writes, or two number expressions
-    /// declare; an action sends them as last written.
-    var scopedOutputs: Set<Int> = []
-    var declaredNumberOutputs: Set<Int> = []
-    /// The THEME set at each open container depth, shallowest first: a container inherits its
-    /// parents' and drops its own on close, as the Kotlin player's `actionProducersOf` does.
-    var themes: [(depth: Int, isThemed: Bool)] = []
-    /// Whether the THEME in force names a theme other than `RcTheme.UNSPECIFIED`.
-    var isThemed: Bool { themes.last?.isThemed ?? false }
-    /// The containers the Kotlin linker keeps open here; it splices macros, referenced operations
-    /// and legacy components into their parent.
-    var containerDepth: Int {
-      stack.count { !$0.componentKind.hasPrefix(NativeSwiftComponentKind.legacyComponentPrefix) }
-        + modifierContainers.count + suspendedInputs.count { !$0.splicesIntoEnclosingList }
-    }
-    func closeThemes() {
-      let depth = containerDepth
-      while let innermost = themes.last, innermost.depth > depth { themes.removeLast() }
-    }
+    /// Ids a function body writes: it runs per call, outside the frame's `resolutionSteps`, so an
+    /// action sends them as last written.
+    var functionOutputs: Set<Int> = []
     func noteOutput(_ outputID: Int) {
-      if !conditionalScopes.isEmpty || !impulseScopes.isEmpty || functionScope != nil || isThemed
-        || !runsEveryFrame
-      {
-        scopedOutputs.insert(outputID)
-      }
-    }
-    /// Whether every enclosing container is one `RcPlayerState.EVERY_FRAME_CONTAINERS` names or the
-    /// Kotlin linker splices into its parent (macros, referenced operations, legacy components).
-    var runsEveryFrame: Bool {
-      suspendedInputs.allSatisfy(\.splicesIntoEnclosingList) && modifierContainers.isEmpty
-        && stack.allSatisfy { NativeSwiftDocumentDecoder.runsEveryFrame($0.componentKind) }
-    }
-    func noteNumberExpression(_ outputID: Int) {
-      noteOutput(outputID)
-      if !declaredNumberOutputs.insert(outputID).inserted { scopedOutputs.insert(outputID) }
+      if functionScope != nil { functionOutputs.insert(outputID) }
     }
     func appendTextOperation(_ operation: ParsedTextOperation) {
       textOperations.append(operation)
@@ -1054,7 +1012,6 @@ enum NativeSwiftDocumentDecoder {
     while true {
       if input.isAtEnd {
         guard let suspended = suspendedInputs.popLast() else { break }
-        closeThemes()
         while let scope = conditionalScopes.last, scope.depth > suspendedInputs.count {
           conditionalScopes.removeLast()
         }
@@ -1131,7 +1088,7 @@ enum NativeSwiftDocumentDecoder {
         _ = try input.word("legacy component width")
         _ = try input.word("legacy component height")
         let node = ParsedNode(kind: .box, componentID: componentID)
-        node.componentKind = "\(NativeSwiftComponentKind.legacyComponentPrefix)\(kind)"
+        node.componentKind = "LegacyComponent\(kind)"
         try begin(node)
       case NativeSwiftWireOpcode.skip:  // Parse-time conditional section skip.
         let condition = try input.int("skip condition")
@@ -1685,7 +1642,7 @@ enum NativeSwiftDocumentDecoder {
             noteOutput(floatID)
           } else {
             expressions.append(alias)
-            noteNumberExpression(floatID)
+            noteOutput(floatID)
             floatExpressions[floatID] = alias
             resolutionSteps.append(.floatExpression(alias))
           }
@@ -1766,7 +1723,7 @@ enum NativeSwiftDocumentDecoder {
           noteOutput(id)
         } else {
           expressions.append(expression)
-          noteNumberExpression(id)
+          noteOutput(id)
           floatExpressions[id] = expression
           resolutionSteps.append(.floatExpression(expression))
         }
@@ -1858,7 +1815,7 @@ enum NativeSwiftDocumentDecoder {
         tokens.reserveCapacity(count)
         for _ in 0..<count { tokens.append(try input.int("integer expression value")) }
         let expression = ParsedIntegerExpression(mask: mask, tokens: tokens, offset: opcodeOffset)
-        noteNumberExpression(outputID)
+        noteOutput(outputID)
         integerExpressions[outputID] = expression
         resolutionSteps.append(.integerExpression(id: outputID, expression))
         integers[outputID] = try NativeSwiftIntegerExpression.evaluate(
@@ -2238,7 +2195,7 @@ enum NativeSwiftDocumentDecoder {
         try begin(node)
       case NativeSwiftWireOpcode.layoutRow:  // Row
         let node = ParsedNode(kind: .row, componentID: try input.int("row component id"))
-        node.componentKind = NativeSwiftComponentKind.row
+        node.componentKind = "RowLayout"
         node.animationID = try input.int("row animation id")
         node.horizontalPositioning = try input.int("row horizontal positioning")
         node.verticalPositioning = try input.int("row vertical positioning")
@@ -2246,7 +2203,7 @@ enum NativeSwiftDocumentDecoder {
         try begin(node)
       case NativeSwiftWireOpcode.layoutColumn:  // Column
         let node = ParsedNode(kind: .column, componentID: try input.int("column component id"))
-        node.componentKind = NativeSwiftComponentKind.column
+        node.componentKind = "ColumnLayout"
         node.animationID = try input.int("column animation id")
         node.horizontalPositioning = try input.int("column horizontal positioning")
         node.verticalPositioning = try input.int("column vertical positioning")
@@ -2621,7 +2578,7 @@ enum NativeSwiftDocumentDecoder {
         try begin(node)
       case NativeSwiftWireOpcode.layoutCanvas:  // Canvas
         let node = ParsedNode(kind: .canvas, componentID: try input.int("canvas component id"))
-        node.componentKind = NativeSwiftComponentKind.canvas
+        node.componentKind = "CanvasLayout"
         node.animationID = try input.int("canvas animation id")
         try begin(node)
       case NativeSwiftWireOpcode.matrixRotate:  // Matrix rotate
@@ -2768,13 +2725,11 @@ enum NativeSwiftDocumentDecoder {
             }
           }
           modifierContainers.removeLast()
-          closeThemes()
         } else {
           // Modern AndroidX documents carry a final document-level terminator after the root.
           if stack.isEmpty, input.isAtEnd { break }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
           stack.removeLast()
-          closeThemes()
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
         let node = try currentNode(stack, input: input)
@@ -3092,11 +3047,8 @@ enum NativeSwiftDocumentDecoder {
       case NativeSwiftWireOpcode.theme:
         // Operations after a THEME belong to that theme until the next one. A host that requests
         // no theme — the only kind this player is today — shows every theme's operations, as the
-        // reference does for THEME_UNSPECIFIED; only an action reads them as last drawn.
-        let isThemed = try input.int("theme") != NativeSwiftTheme.unspecified
-        let depth = containerDepth
-        if themes.last?.depth == depth { themes.removeLast() }
-        themes.append((depth: depth, isThemed: isThemed))
+        // reference does for THEME_UNSPECIFIED, so the marker is read and scopes nothing yet.
+        _ = try input.int("theme")
       case NativeSwiftWireOpcode.drawArc:  // Draw arc
         let words = try (0..<6).map { _ in try input.word("draw arc value") }
         try drawingNode().commands.append(
@@ -3335,8 +3287,7 @@ enum NativeSwiftDocumentDecoder {
       sounds: sounds, clickAreas: clickAreas,
       frameEffects: frameEffects,
       actionProducers: NativeSwiftActionReplay.producers(
-        texts: textOperations, idLists: idLists, integerExpressions: integerExpressions,
-        floatExpressions: floatExpressions, excluding: scopedOutputs),
+        steps: resolutionSteps, idLists: idLists, excluding: functionOutputs),
       idLists: idLists, floatLists: floatLists,
       floatListUpdates: floatListUpdates, dynamicFloatLists: dynamicFloatLists,
       dataMaps: dataMaps, matrixConstants: matrixConstants, matrixExpressions: matrixExpressions,

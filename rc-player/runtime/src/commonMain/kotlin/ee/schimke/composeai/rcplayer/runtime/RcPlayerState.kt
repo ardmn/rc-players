@@ -258,9 +258,8 @@ private constructor(
     document = next.document
     seed = next
     declared = null
-    // Where each computed text is computed is read from the document's nesting, which the version
-    // may have moved.
-    actionProducersCache = null
+    // The version's frames run its own producers.
+    frameWriters.clear()
     return true
   }
 
@@ -497,6 +496,22 @@ private constructor(
   private val textOverrides = mutableMapOf<Int, String>()
   private val texts = RcObservedValues<String>(noteMapRead)
   private val integers = RcObservedValues<Int>(noteMapRead)
+
+  /** [floats] and [integers], written by AndroidX's rules. */
+  private val storedNumbers =
+    object : RcNumberViews {
+      override fun float(id: Int): Float? = floats.peek(id)
+
+      override fun integer(id: Int): Int? = integers[id]
+
+      override fun put(id: Int, float: Float, integer: Int) {
+        floats[id] = float
+        integers[id] = integer
+      }
+    }
+
+  /** The producers the frames ran, for an action's [currentText]. */
+  private val frameWriters = RcFrameWriters()
   private val booleans = RcObservedValues<Boolean>(noteMapRead)
   private val longs = RcObservedValues<Long>(noteMapRead)
   private val basePaths = mutableMapOf<Int, RcPathData>()
@@ -1267,7 +1282,7 @@ private constructor(
       require(iterations++ < MAX_LOOP_ITERATIONS) { "Loop exceeds $MAX_LOOP_ITERATIONS iterations" }
       if (operation.indexVariableId != 0) {
         updateFloat(id = operation.indexVariableId, value = value)
-        loopDependents(operation.indexVariableId).forEach(::applyFloatExpression)
+        loopDependents(operation.indexVariableId).forEach(::evaluateFloatExpression)
       }
       block(value)
       val next = value + step
@@ -1326,8 +1341,10 @@ private constructor(
     return phase
   }
 
+  /** Runs [operation] as a frame does: an action may run it again ([currentText]). */
   public fun applyTextOperation(operation: RcOperation) {
     applyTextOperation(operation, number = ::resolve, integer = { integers[it] })
+    textOutput(operation)?.let { frameWriters.record(it, operation) }
   }
 
   /**
@@ -1461,12 +1478,15 @@ private constructor(
     }
   }
 
+  /** Runs [operation] as a frame does: an action may run it again ([currentText]). */
   public fun applyIntegerExpression(operation: RcIntegerExpression) {
-    if (operation.outId in overriddenIntegers) return
-    setInteger(
-      operation.outId,
-      RcIntegerExpressionEvaluator.evaluate(operation, ::integerVariable),
-    )
+    if (operation.outId !in overriddenIntegers) {
+      setInteger(
+        operation.outId,
+        RcIntegerExpressionEvaluator.evaluate(operation, ::integerVariable),
+      )
+    }
+    frameWriters.record(operation.outId, operation)
   }
 
   public fun applyImageAttribute(operation: RcImageAttribute) {
@@ -1878,7 +1898,13 @@ private constructor(
     setPath(operation.id, pathExpressionGenerator.generate(operation, ::resolve))
   }
 
+  /** Runs [operation] as a frame does: an action may run it again ([currentText]). */
   public fun applyFloatExpression(operation: RcFloatExpression) {
+    evaluateFloatExpression(operation)
+    frameWriters.record(operation.id, operation)
+  }
+
+  private fun evaluateFloatExpression(operation: RcFloatExpression) {
     if (operation.id in overriddenFloats) return
     // Inputs unchanged since its last evaluation: its value stands, as Compose's `derivedStateOf`
     // keeps a value whose dependencies did not move. The inputs are read through the observed maps,
@@ -2198,61 +2224,23 @@ private constructor(
   }
 
   /**
-   * The ops an action runs again for [currentText], by the id each writes ([RcActionReplay]); only
-   * those outside a conditional, loop, impulse, function, state branch or theme qualify.
+   * The ops an action runs again for [currentText], by the id each writes ([RcActionReplay]):
+   * computed per action, as every frame moves when each op last ran.
    */
-  private var actionProducersCache: Map<Int, RcOperation>? = null
-
-  private val actionProducers: Map<Int, RcOperation>
-    get() = actionProducersCache ?: actionProducersOf().also { actionProducersCache = it }
-
-  private fun actionProducersOf(): Map<Int, RcOperation> {
-    val writers = mutableMapOf<Int, MutableList<RcOperation>>()
-    val scoped = mutableSetOf<Int>()
-    // A container inherits its parent's theme and leaves it as it was, as a frame does.
-    fun visit(nodes: List<RcLinkedNode>, plain: Boolean, inheritedTheme: Int) {
-      var theme = inheritedTheme
-      nodes.forEach { node ->
-        val operation =
-          when (node) {
-            is RcLinkedNode.Operation -> node.operation
-            is RcLinkedNode.Container -> node.operation
-          }
-        if (operation is RcTheme) theme = operation.theme
-        (textOutput(operation) ?: numberOutput(operation))?.let { outId ->
-          writers.getOrPut(outId) { mutableListOf() } += operation
-          if (!plain || theme != RcTheme.UNSPECIFIED) scoped += outId
-        }
-        if (node is RcLinkedNode.Container) {
-          visit(
-            nodes = node.children,
-            plain = plain && operation.opcode in EVERY_FRAME_CONTAINERS,
-            inheritedTheme = theme,
-          )
-        }
-      }
+  private fun actionProducers(): Map<Int, RcOperation> {
+    fun required(id: Int): List<Int>? {
+      val producer = frameWriters.sole(id) ?: return null
+      val reads = producerInputs(producer) ?: return null
+      return reads.takeIf { frameWriters.readCurrent(id, reads + numberInputs(producer)) }
     }
-    // A document that doesn't link plays nothing anyway.
-    val linked = runCatching { RcDocumentLinker.link(document) }.getOrNull()
-    linked?.let { visit(nodes = it.operations, plain = true, inheritedTheme = RcTheme.UNSPECIFIED) }
-
-    fun required(id: Int): List<Int>? =
-      writers[id]?.singleOrNull()?.takeIf { id !in scoped }?.let(::producerInputs)
     val replayable =
       RcActionReplay.replayable(
-        candidates = writers.keys,
-        isWritten = { it in writers || it in integerExpressions || it in floatExpressions },
+        candidates = frameWriters.ids,
+        isWritten = { it in frameWriters.ids },
         required = ::required,
       )
-    return replayable.associateWith { writers.getValue(it).single() }
+    return replayable.associateWith { requireNotNull(frameWriters.sole(it)) }
   }
-
-  private fun numberOutput(operation: RcOperation): Int? =
-    when (operation) {
-      is RcIntegerExpression -> operation.outId
-      is RcFloatExpression -> operation.id
-      else -> null
-    }
 
   private fun textOutput(operation: RcOperation): Int? =
     when (operation) {
@@ -2287,17 +2275,20 @@ private constructor(
    * host number values read the stored value, as AndroidX does.
    */
   private fun currentText(id: Int): String? {
-    val numbers = RcScratchNumbers()
-    for (producerId in RcActionReplay.inputsFirst(id, ::actionInputs)) {
-      when (val producer = actionProducers.getValue(producerId)) {
+    val numbers = RcScratchNumbers(stored = storedNumbers)
+    val producers = actionProducers()
+    for (producerId in RcActionReplay.inputsFirst(id) { actionInputs(it, producers) }) {
+      when (val producer = producers.getValue(producerId)) {
         is RcIntegerExpression -> computeInteger(producerId, producer, numbers)
         is RcFloatExpression -> computeFloat(producerId, producer, numbers)
         else ->
           runCatching {
             applyTextOperation(
               producer,
-              number = { word -> word.referencedId?.let { numbers.floats[it] } ?: resolve(word) },
-              integer = { numbers.integers[it] ?: integers[it] },
+              number = { word ->
+                word.referencedId?.let { numbers.computedFloats[it] } ?: resolve(word)
+              },
+              integer = numbers::integer,
             )
           }
       }
@@ -2306,8 +2297,8 @@ private constructor(
   }
 
   /** What the replayable op at [id] reads, or null when an action keeps its value. */
-  private fun actionInputs(id: Int): List<Int>? {
-    val producer = actionProducers[id] ?: return null
+  private fun actionInputs(id: Int, producers: Map<Int, RcOperation>): List<Int>? {
+    val producer = producers[id] ?: return null
     if (id in textOverrides || id in overriddenIntegers || id in overriddenFloats) return null
     // A text's numbers only matter now: the graph keeps any text whose numbers keep their value.
     return producerInputs(producer)?.plus(numberInputs(producer))
@@ -2340,22 +2331,20 @@ private constructor(
   private fun computeInteger(id: Int, expression: RcIntegerExpression, numbers: RcScratchNumbers) {
     runCatching {
       RcIntegerExpressionEvaluator.evaluate(expression) { input ->
-        numbers.integers[input] ?: integerVariable(input)
+        numbers.computedIntegers[input] ?: integerVariable(input)
       }
     }
-      .onSuccess { numbers.storeInteger(id, it) }
+      .onSuccess { numbers.writeInteger(id, it) }
   }
 
   /** As [computeInteger]. */
   private fun computeFloat(id: Int, expression: RcFloatExpression, numbers: RcScratchNumbers) {
     runCatching {
       floatExpressionRuntime(expression).evaluate(frameTimeSeconds) { word ->
-        word.referencedId?.let { numbers.floats[it] } ?: resolve(word)
+        word.referencedId?.let { numbers.computedFloats[it] } ?: resolve(word)
       }
     }
-      .onSuccess {
-        numbers.storeFloat(id, floatAsStored(previous = floats.peek(id) ?: 0f, value = it))
-      }
+      .onSuccess { numbers.writeFloat(id, it) }
   }
 
   /** Dispatches a player-local effect without exposing it as a host action callback. */
@@ -2474,10 +2463,7 @@ private constructor(
   // AndroidX RemoteComposeState.updateFloat publishes both numeric views. Integer expressions
   // consume float results (including comparisons) through the same ID, truncating toward zero.
   // An unset id holds 0; NaN is never equal to itself and is always written ([floatAsStored]).
-  private fun storeFloat(id: Int, value: Float) {
-    floats[id] = floatAsStored(previous = floats.peek(id) ?: 0f, value = value)
-    integers[id] = value.toInt()
-  }
+  private fun storeFloat(id: Int, value: Float) = storedNumbers.writeFloat(id, value)
 
   public fun hasComponentValues(componentId: Int): Boolean = componentId in componentValues
 
@@ -2615,7 +2601,7 @@ private constructor(
       // ComponentValue is a variable source in AndroidX. Expressions listening to it are refreshed
       // before the settling draw, including expressions used by layout modifiers rather than a
       // CanvasOperations block.
-      document.operations.filterIsInstance<RcFloatExpression>().forEach(::applyFloatExpression)
+      document.operations.filterIsInstance<RcFloatExpression>().forEach(::evaluateFloatExpression)
       if (invalidate) {
         // A component animating its bounds publishes new geometry every frame of the animation, as
         // AndroidX does. When nothing laid out reads it — only a canvas draws with it — drawing
@@ -2645,9 +2631,7 @@ private constructor(
   }
 
   public fun setInteger(id: Int, value: Int) {
-    if (integers[id] == value) return
-    integers[id] = value
-    floats[id] = value.toFloat()
+    storedNumbers.writeInteger(id, value)
   }
 
   /** An equal write leaves ownership and the value's bits alone, as AndroidX View does. */
@@ -2990,22 +2974,6 @@ internal class RcIdSet {
     const val DENSE_LIMIT = 1 shl 16
   }
 }
-
-/**
- * Containers whose content draws once each frame: the components and canvases a text op can sit in
- * and still run every frame. A state layout draws one branch; everything else (conditionals, loops,
- * impulses, functions) runs its body some number of times the draw decides.
- */
-private val EVERY_FRAME_CONTAINERS: Set<Int> =
-  setOf(
-    RcOpcodes.LAYOUT_ROOT,
-    RcOpcodes.LAYOUT_CONTENT,
-    RcOpcodes.LAYOUT_BOX,
-    RcOpcodes.LAYOUT_ROW,
-    RcOpcodes.LAYOUT_COLUMN,
-    RcOpcodes.LAYOUT_CANVAS,
-    RcOpcodes.LAYOUT_CANVAS_CONTENT,
-  )
 
 /** [RcSystemVariables.CLOCK] as `RcPlayerState`'s reserved-read bits. */
 private val CLOCK_BITS: Long =

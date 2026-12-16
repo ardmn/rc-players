@@ -142,58 +142,89 @@ enum ParsedActionProducer {
   }
 }
 
+/// AndroidX `RemoteComposeState`'s write rules over a float and an integer view: the session's
+/// store and an action's scratch store both write through them (`RcNumberViews`).
+enum NativeSwiftNumberWrites {
+  /// `updateFloat`: both views.
+  static func write(
+    float value: Float, at id: Int, floats: inout [Int: Float], integers: inout [Int: Int]
+  ) {
+    floats[id] = value
+    integers[id] = nativeSwiftIntegerView(value)
+  }
+
+  /// `updateInteger`: an integer equal to `held` changes neither view; returns whether it wrote.
+  @discardableResult
+  static func write(
+    integer value: Int, at id: Int, held: Int?, floats: inout [Int: Float],
+    integers: inout [Int: Int]
+  ) -> Bool {
+    guard held != value else { return false }
+    integers[id] = value
+    floats[id] = Float(value)
+    return true
+  }
+}
+
 /// Numbers an action computed for one text, which it never writes back to the session.
 struct NativeSwiftScratchNumbers {
   private(set) var floats: [Int: Float] = [:]
   private(set) var integers: [Int: Int] = [:]
 
-  /// Stores both views, as `writeFloatViews` publishes them.
   mutating func store(float value: Float, at id: Int) {
-    floats[id] = value
-    integers[id] = nativeSwiftIntegerView(value)
+    NativeSwiftNumberWrites.write(float: value, at: id, floats: &floats, integers: &integers)
   }
 
-  mutating func store(integer value: Int, at id: Int) {
-    integers[id] = value
-    floats[id] = Float(value)
+  /// Writes over `stored`, the session's integer at `id`, where this action computed none.
+  mutating func store(integer value: Int, at id: Int, stored: Int?) {
+    NativeSwiftNumberWrites.write(
+      integer: value, at: id, held: integers[id] ?? stored, floats: &floats, integers: &integers)
   }
 }
 
 /// The graph an action recomputes a copied text over (`RcActionReplay`). A node is recomputed only
-/// if it is its id's sole writer, runs every frame, is pure and in no cycle, and reads replayable
-/// or unwritten ids; any other keeps the frame's value.
+/// if the frame runs it (`resolutionSteps`) as its id's sole writer, after every writer of what it
+/// reads, and it is pure and reads replayable or unwritten ids; any other keeps the frame's value.
 enum NativeSwiftActionReplay {
   /// The replayable producers by the id they write.
   ///
-  /// - Parameter scopedOutputs: ids written in a body that may skip frames, or declared twice.
+  /// - Parameter otherWriters: ids something outside `steps` writes, such as a function body.
   static func producers(
-    texts: [ParsedTextOperation], idLists: [Int: [Int]],
-    integerExpressions: [Int: ParsedIntegerExpression],
-    floatExpressions: [Int: ParsedFloatExpression], excluding scopedOutputs: Set<Int>
+    steps: [ParsedResolutionStep], idLists: [Int: [Int]], excluding otherWriters: Set<Int>
   ) -> [Int: ParsedActionProducer] {
-    let textWriters = Dictionary(grouping: texts, by: \.outputID)
-    func producer(of id: Int) -> ParsedActionProducer? {
-      let textWriterCount = textWriters[id]?.count ?? 0
-      let numberWriterCount =
-        (integerExpressions[id] == nil ? 0 : 1) + (floatExpressions[id] == nil ? 0 : 1)
-      guard textWriterCount + numberWriterCount == 1 else { return nil }
-      if let operation = textWriters[id]?.first { return .text(operation) }
-      if let expression = integerExpressions[id] { return .integer(expression) }
-      if let expression = floatExpressions[id], expression.animationWords == nil,
-        NativeSwiftFloatExpression.isPure(expression.words)
-      {
-        return .float(expression)
+    var writers: [Int: [ParsedActionProducer]] = [:]
+    /// The step that last writes each id: one before it reads this frame's value.
+    var lastStep: [Int: Int] = [:]
+    for (position, step) in steps.enumerated() {
+      let written: (id: Int, producer: ParsedActionProducer)
+      switch step {
+      case .text(let operation): written = (operation.outputID, .text(operation))
+      case .floatExpression(let expression): written = (expression.id, .float(expression))
+      case .integerExpression(let id, let expression): written = (id, .integer(expression))
+      default: continue
       }
-      return nil
+      writers[written.id, default: []].append(written.producer)
+      lastStep[written.id] = position
+    }
+    func producer(of id: Int) -> ParsedActionProducer? {
+      guard !otherWriters.contains(id), let only = writers[id], only.count == 1 else { return nil }
+      if case .float(let expression) = only[0],
+        expression.animationWords != nil || !NativeSwiftFloatExpression.isPure(expression.words)
+      {
+        return nil
+      }
+      return only[0]
     }
     func required(_ id: Int) -> [Int]? {
-      guard !scopedOutputs.contains(id), let producer = producer(of: id) else { return nil }
-      return producer.inputIDs(idLists: idLists, withNumbers: false)
+      guard let producer = producer(of: id), let position = lastStep[id] else { return nil }
+      let readsCurrent = producer.inputIDs(idLists: idLists, withNumbers: true).allSatisfy {
+        (lastStep[$0] ?? -1) < position
+      }
+      return readsCurrent ? producer.inputIDs(idLists: idLists, withNumbers: false) : nil
     }
-    let candidates = Set(textWriters.keys).union(integerExpressions.keys)
-      .union(floatExpressions.keys)
-    let writtenIDs = candidates.union(scopedOutputs)
-    let replayableIDs = replayable(candidates, isWritten: writtenIDs.contains, required: required)
+    let replayableIDs = replayable(
+      Set(writers.keys), isWritten: { writers[$0] != nil || otherWriters.contains($0) },
+      required: required)
     return replayableIDs.reduce(into: [:]) { producers, outputID in
       producers[outputID] = producer(of: outputID)
     }

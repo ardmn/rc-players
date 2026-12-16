@@ -192,7 +192,7 @@ extension NativeSwiftDocumentSession {
             mask: expression.mask, tokens: expression.tokens, offset: expression.offset,
             variable: { integerValues[$0] ?? integerVariable($0) })
         else { continue }
-        numbers.store(integer: integerResult, at: producerID)
+        numbers.store(integer: integerResult, at: producerID, stored: integers[producerID])
       case .float(let expression):
         let values = currentValues(expression.inputIDs, computed: numbers.floats, stored: floats)
         guard

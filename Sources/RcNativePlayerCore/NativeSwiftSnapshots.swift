@@ -541,13 +541,6 @@ public enum NativeSwiftComponentKind {
   public static let root = "RootLayoutComponent"
   public static let box = "BoxLayout"
   public static let textInput = "TextInputLayout"
-  static let row = "RowLayout"
-  static let column = "ColumnLayout"
-  static let canvas = "CanvasLayout"
-  /// The canvas a drawing outside any component opens; AndroidX has no class for it.
-  static let implicitCanvas = "Canvas"
-  /// A legacy ComponentStart's kind, followed by its wire kind.
-  static let legacyComponentPrefix = "LegacyComponent"
 }
 
 /// The 2D subset of MODIFIER_GRAPHICS_LAYER this player applies. Rotation about X and Y, Z

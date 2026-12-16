@@ -630,7 +630,7 @@ class RcPlayerStateTest {
         eventSink = events::add,
       )
     state.setFloat(2, 50f)
-    state.beginFrame()
+    state.runFrame()
 
     state.executeTouch(
       RcTouchActionBlock(
@@ -696,14 +696,7 @@ class RcPlayerStateTest {
           ),
           eventSink = events::add,
         )
-      state.beginFrame()
-      expressions.forEach { expression ->
-        when (expression) {
-          is RcIntegerExpression -> state.applyIntegerExpression(expression)
-          is RcFloatExpression -> state.applyFloatExpression(expression)
-          else -> {}
-        }
-      }
+      state.runFrame()
       if (chain == "integer") {
         state.setInteger(writtenId, writtenValue)
       } else {
@@ -761,8 +754,7 @@ class RcPlayerStateTest {
         ),
         eventSink = events::add,
       )
-    state.beginFrame()
-    state.applyFloatExpression(accumulate)
+    state.runFrame()
 
     repeat(2) {
       state.executeTouch(
@@ -788,8 +780,8 @@ class RcPlayerStateTest {
   }
 
   @Test
-  fun anActionLeavesANumberAConditionalLoopOrThemeWritesAsTheLastFrameLeftIt() {
-    // The expression runs only when its branch does, as its loop runs (here never), or in a theme.
+  fun anActionLeavesANumberAConditionalOrLoopWritesAsTheLastFrameLeftIt() {
+    // The frame's walk runs neither body, so the expression keeps the value it never wrote.
     val (nameId, writtenId, formattedId) = Triple(1, 2, 5)
     val (initialValue, branchValue) = Pair(20f, 80f)
     val containerEnd = RcNoArg(RcOpcodes.CONTAINER_END)
@@ -806,7 +798,6 @@ class RcPlayerStateTest {
           RcFloatWord.literal(1f),
           RcFloatWord.literal(0f),
         ) to containerEnd,
-        RcTheme(RcTheme.LIGHT) to RcTheme(RcTheme.UNSPECIFIED),
       )
     for ((scope, scopeEnd) in scopes) {
       val events = mutableListOf<RcPlayerEvent>()
@@ -825,7 +816,7 @@ class RcPlayerStateTest {
           ),
           eventSink = events::add,
         )
-      state.beginFrame()
+      state.runFrame()
 
       state.executeTouch(
         RcTouchActionBlock(
@@ -874,8 +865,7 @@ class RcPlayerStateTest {
         ),
         eventSink = events::add,
       )
-    state.beginFrame()
-    state.applyFloatExpression(draw)
+    state.runFrame()
     val drawnValue = state.float(randomId)
 
     state.executeTouch(sendTextAction(nameId, formattedId))
@@ -914,7 +904,7 @@ class RcPlayerStateTest {
         ),
         eventSink = events::add,
       )
-    state.beginFrame()
+    state.runFrame()
     state.setFloat(writtenId, writtenValue)
 
     state.executeTouch(sendTextAction(nameId, formattedId))
@@ -947,8 +937,7 @@ class RcPlayerStateTest {
         ),
         eventSink = events::add,
       )
-    state.beginFrame()
-    declarations.forEach(state::applyFloatExpression)
+    state.runFrame()
     val drawnValue = requireNotNull(state.float(declaredId))
     state.setFloat(writtenId, writtenValue)
 
@@ -984,122 +973,11 @@ class RcPlayerStateTest {
         ),
         eventSink = events::add,
       )
-    state.beginFrame()
-    state.applyFloatExpression(zero)
-    state.applyFloatExpression(signed)
+    state.runFrame()
 
     state.executeTouch(sendTextAction(nameId, formattedId))
 
     assertEquals(listOf(hostText("${signedValue.toInt()}")), events)
-  }
-
-  @Test
-  fun anActionKeepsAParentsThemeAfterAChildContainerResetsIt() {
-    // The parent's DARK still holds after its child's UNSPECIFIED, so the expression is skipped.
-    val (nameId, writtenId, formattedId, childId) = listOf(1, 2, 5, 101)
-    val (initialValue, themedValue) = Pair(20f, 80f)
-    val events = mutableListOf<RcPlayerEvent>()
-    val state =
-      RcPlayerState(
-        RcDocument(
-          RcHeader(RcVersion(1, 0, 0)),
-          listOf(
-            RcTextData(nameId, "ha"),
-            RcFloatConstant(writtenId, RcFloatWord.literal(initialValue)),
-            RcTheme(RcTheme.DARK),
-            RcLayoutContent(childId),
-            RcTheme(RcTheme.UNSPECIFIED),
-            RcNoArg(RcOpcodes.CONTAINER_END),
-            RcFloatExpression(writtenId, listOf(RcFloatWord.literal(themedValue)), null),
-            RcTheme(RcTheme.UNSPECIFIED),
-            wholeNumberText(formattedId, writtenId),
-          ),
-        ),
-        eventSink = events::add,
-      )
-    state.beginFrame()
-
-    state.executeTouch(sendTextAction(nameId, formattedId))
-
-    assertEquals(listOf(hostText("${initialValue.toInt()}")), events)
-  }
-
-  @Test
-  fun anActionDoesNotCarryAChildContainersThemeIntoItsParent() {
-    // The child's DARK ends with the child, so the parent's expression after it recomputes.
-    val (nameId, countId, computedId, formattedId, childId) = listOf(1, 2, 3, 5, 101)
-    val (initialCount, writtenCount) = Pair(3f, 7f)
-    val computed =
-      RcFloatExpression(
-        computedId,
-        listOf(reference(countId), RcFloatWord.literal(1f), operator(ADD_OPERATOR)),
-        null,
-      )
-    val events = mutableListOf<RcPlayerEvent>()
-    val state =
-      RcPlayerState(
-        RcDocument(
-          RcHeader(RcVersion(1, 0, 0)),
-          listOf(
-            RcTextData(nameId, "ha"),
-            RcFloatConstant(countId, RcFloatWord.literal(initialCount)),
-            RcLayoutContent(childId),
-            RcTheme(RcTheme.DARK),
-            RcNoArg(RcOpcodes.CONTAINER_END),
-            computed,
-            wholeNumberText(formattedId, computedId),
-          ),
-        ),
-        eventSink = events::add,
-      )
-    state.beginFrame()
-    state.applyFloatExpression(computed)
-    state.setFloat(countId, writtenCount)
-
-    state.executeTouch(sendTextAction(nameId, formattedId))
-
-    assertEquals(listOf(hostText("${(writtenCount + 1).toInt()}")), events)
-  }
-
-  @Test
-  fun anActionDoesNotCarryAConditionalsThemeIntoItsParent() {
-    // A conditional is a container: its DARK ends with it, so the expression after recomputes.
-    val (nameId, countId, computedId, formattedId) = listOf(1, 60, 61, 5)
-    val (initialCount, writtenCount) = Pair(3f, 7f)
-    val computed =
-      RcFloatExpression(
-        computedId,
-        listOf(reference(countId), RcFloatWord.literal(1f), operator(ADD_OPERATOR)),
-        null,
-      )
-    val events = mutableListOf<RcPlayerEvent>()
-    val state =
-      RcPlayerState(
-        RcDocument(
-          RcHeader(RcVersion(1, 0, 0)),
-          listOf(
-            RcTextData(nameId, "ha"),
-            RcFloatConstant(countId, RcFloatWord.literal(initialCount)),
-            RcConditionalOperations(
-              RcConditionalOperations.EQUAL,
-              RcFloatWord.literal(0f),
-              RcFloatWord.literal(0f),
-            ),
-            RcTheme(RcTheme.DARK),
-            RcNoArg(RcOpcodes.CONTAINER_END),
-            computed,
-            wholeNumberText(formattedId, computedId),
-          ),
-        ),
-        eventSink = events::add,
-      )
-    state.beginFrame()
-    state.applyFloatExpression(computed)
-    state.setFloat(countId, writtenCount)
-
-    state.executeTouch(sendTextAction(nameId, formattedId))
-
-    assertEquals(listOf(hostText("${(writtenCount + 1).toInt()}")), events)
   }
 
   @Test
@@ -1128,8 +1006,7 @@ class RcPlayerStateTest {
         ),
         eventSink = events::add,
       )
-    state.beginFrame()
-    cycle.forEach(state::applyFloatExpression)
+    state.runFrame()
     val drawnValue = requireNotNull(state.float(firstId))
     state.setFloat(writtenId, writtenValue)
 
@@ -1163,8 +1040,7 @@ class RcPlayerStateTest {
         ),
         eventSink = events::add,
       )
-    state.beginFrame()
-    state.applyFloatExpression(computed)
+    state.runFrame()
 
     state.executeTouch(
       RcTouchActionBlock(
@@ -1206,8 +1082,7 @@ class RcPlayerStateTest {
         ),
         eventSink = events::add,
       )
-    state.beginFrame()
-    state.applyIntegerExpression(copyIndex)
+    state.runFrame()
     state.setInteger(conditionId, 0)
 
     state.executeTouch(
@@ -2169,3 +2044,9 @@ private const val COPY_SIGN_OPERATOR = 12
 /** The NaN-boxed word for AndroidX float operator [index]. */
 private fun operator(index: Int) =
   RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + index)
+
+/** A frame of the Compose player's state walk over the whole document. */
+private fun RcPlayerState.runFrame() {
+  beginFrame()
+  applyLayoutContentStateOperations(RcDocumentLinker.link(document).operations)
+}
