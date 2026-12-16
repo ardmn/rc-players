@@ -25,6 +25,10 @@ PNG_SIGNATURE = generator.PNG_SIGNATURE
 # type 6, compression, filter and interlace method (https://www.w3.org/TR/png-3/#11IHDR).
 RGBA_IHDR_TAIL = bytes([8, 6, 0, 0, 0])
 RGBA_BYTES_PER_PIXEL = 4
+# Filter types 0-4 are the only ones defined (https://www.w3.org/TR/png-3/#9Filter-types).
+NO_FILTER = 0
+UNDEFINED_ROW_FILTER = 5
+OTHER_SET_FILE = "another process's golden.png"
 DISK_FULL = OSError(errno.ENOSPC, "No space left on device")
 KEPT_FILE = "known-issue-areas-uikit.json"
 KEPT_BYTES = b"areas a later part of the stack measured"
@@ -45,10 +49,10 @@ def rgba_header_chunk(width, height):
     return png_chunk(generator.PNG_HEADER_CHUNK, struct.pack(">II", width, height) + RGBA_IHDR_TAIL)
 
 
-def rgba_png(width, height, brightness=0, pixel_rows=None):
+def rgba_png(width, height, brightness=0, pixel_rows=None, row_filter=NO_FILTER):
     """An 8-bit RGBA PNG of `width`×`height` pixels of one grey; its pixel data holds
-    `pixel_rows` rows, by default `height` (a valid PNG)."""
-    scanline = bytes([0]) + bytes([brightness]) * (width * RGBA_BYTES_PER_PIXEL)
+    `pixel_rows` rows, by default `height`, each with filter type `row_filter` (a valid PNG)."""
+    scanline = bytes([row_filter]) + bytes([brightness]) * (width * RGBA_BYTES_PER_PIXEL)
     rows = height if pixel_rows is None else pixel_rows
     return (PNG_SIGNATURE
             + rgba_header_chunk(width, height)
@@ -80,7 +84,7 @@ class StagingTest(unittest.TestCase):
         self.document = self.documents / f"{NAME}{generator.DOCUMENT_SUFFIX}"
         self.document.write_bytes(DOCUMENT_BYTES)
         self.document.with_suffix(generator.ROWS_SUFFIX).write_text(
-            f"{ROWS[0]} {ROWS[1]}\n", encoding=generator.TEXT_ENCODING)
+            f"{ROWS[0]} {ROWS[1]} {PNG_WIDTH}\n", encoding=generator.TEXT_ENCODING)
         (self.frames / GOLDEN_FILE).write_bytes(PLAYED_PNG)
         (self.goldens / GOLDEN_FILE).write_bytes(PREVIOUS_PNG)
         (self.goldens / generator.MANIFEST).write_text(PREVIOUS_MANIFEST,
@@ -117,6 +121,12 @@ class StagingTest(unittest.TestCase):
         (self.staging / GOLDEN_FILE).write_bytes(PLAYED_PNG)
         (self.staging / generator.MANIFEST).write_text("a new manifest",
                                                        encoding=generator.TEXT_ENCODING)
+
+    def sets_beside_the_fixtures(self):
+        """Every folder of files beside the fixtures (a set kept or moved aside), as name → bytes."""
+        folders = [path for path in self.goldens.parent.rglob("*") if path.is_dir()]
+        return [{file.name: file.read_bytes() for file in folder.iterdir()}
+                for folder in folders if all(map(Path.is_file, folder.iterdir()))]
 
     def entries_beside_the_fixtures(self):
         return {path.name for path in self.goldens.parent.iterdir()}
@@ -209,6 +219,13 @@ class StagingTest(unittest.TestCase):
     def test_a_png_of_another_height_than_the_kept_rows_is_refused(self):
         self.assert_refused_with_fixtures_unchanged(rgba_png(PNG_WIDTH, ROWS[1] + 1))
 
+    def test_a_png_of_another_width_than_the_document_is_refused(self):
+        self.assert_refused_with_fixtures_unchanged(rgba_png(PNG_WIDTH + 1, ROWS[1]))
+
+    def test_a_png_with_an_undefined_row_filter_is_refused(self):
+        self.assert_refused_with_fixtures_unchanged(
+            rgba_png(PNG_WIDTH, ROWS[1], row_filter=UNDEFINED_ROW_FILTER))
+
     def test_the_replacement_keeps_files_the_generator_does_not_write_and_drops_stale_goldens(self):
         (self.goldens / KEPT_FILE).write_bytes(KEPT_BYTES)
         (self.goldens / STALE_GOLDEN).write_bytes(PREVIOUS_PNG)
@@ -274,10 +291,25 @@ class StagingTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 generator.swap_into_fixtures(self.staging, self.goldens)
 
-        folders_beside = [path for path in self.goldens.parent.rglob("*") if path.is_dir()]
-        kept_sets = [{file.name: file.read_bytes() for file in folder.iterdir()}
-                     for folder in folders_beside if all(map(Path.is_file, folder.iterdir()))]
-        self.assertIn(before, kept_sets)
+        self.assertIn(before, self.sets_beside_the_fixtures())
+
+
+    def test_a_set_another_process_installs_during_the_swap_leaves_the_previous_one_beside_it(self):
+        before = self.fixture_files()
+        self.stage_a_new_set()
+        rename = generator.os.rename
+
+        def another_process_installs_after_the_previous_set_moves_aside(source, target):
+            rename(source, target)
+            if Path(source) == self.goldens:
+                self.goldens.mkdir()
+                (self.goldens / OTHER_SET_FILE).write_bytes(PLAYED_PNG)
+
+        with patch_rename(another_process_installs_after_the_previous_set_moves_aside):
+            with self.assertRaises(OSError):
+                generator.swap_into_fixtures(self.staging, self.goldens)
+
+        self.assertIn(before, self.sets_beside_the_fixtures())
 
 
 if __name__ == "__main__":  # lint-ok: R13 the Python entry-point idiom

@@ -5,15 +5,16 @@ View player.
 Steps, each judged by exit code:
 1. `swift test` writes every cell of NativeModifierChainGeneratorTests (seeded modifier chains and
    the fixed cells) to a directory: `<name>.rc`, and `<name>.rows`, the first row and the row
-   count of the frame its golden keeps.
+   count of the frame its golden keeps, and the document's width.
 2. remote-core, remote-player-core and remote-player-view are exported from an AndroidX checkout at
    a pinned revision with `git archive` (the checkout is not modified).
 3. view-player/ compiles their main sources as one Android library; its androidTest
    ModifierChainViewCapture plays each document in RemoteComposePlayer at density 1 on the given
    device, draws it into a software Canvas and writes a PNG.
-4. Only when every document played and its PNG is whole and as high as its kept rows are the
-   PNGs swapped into the fixtures, by renaming a complete new set into place, which leaves the
-   previous set whole when a step raises (a killed process can leave it beside the fixtures in
+4. Only when every document played and its PNG is whole, decodable, as wide as the document and
+   as high as its kept rows are the PNGs swapped into the fixtures, by renaming a complete new
+   set into place, which leaves the previous set whole when a step raises (a killed process, or
+   a set another process installed meanwhile, leaves it beside the fixtures in
    `.<goldens>-swap-*`); a player that disabled itself (AndroidX paints an error frame then)
    reports an error. The manifest records each document's SHA-256 and kept rows, which the Swift tests
    compare with today's documents, the hash of its PNG, so a PNG of another cell is refused, and,
@@ -74,6 +75,8 @@ PNG_HEADER = struct.Struct(">IIBBBBB")
 PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 BITS_PER_BYTE = 8
 UNCHANGED = "fixtures left unchanged"
+# The row filter types a decoder knows (https://www.w3.org/TR/png-3/#9Filter-types).
+PNG_ROW_FILTERS = set(range(5))
 
 
 def run(command, **kwargs):
@@ -126,12 +129,12 @@ def stage_goldens(documents, frames, fingerprint, staging):
         if outcome != PLAYED_OUTCOME:
             refused[name] = outcome
             continue
-        row_offset, row_count = (int(rows_field) for rows_field in
-                                 document.with_suffix(ROWS_SUFFIX).read_text(encoding=TEXT_ENCODING).split())
+        crop = document.with_suffix(ROWS_SUFFIX).read_text(encoding=TEXT_ENCODING).split()
+        row_offset, row_count, width = (int(crop_field) for crop_field in crop)
         golden = f"{name}{PNG_SUFFIX}"
         captured = frames / golden
         png = captured.read_bytes() if captured.is_file() else b""
-        problem = png_problem(png, row_count)
+        problem = png_problem(png, width, row_count)
         if problem:
             refused[name] = f"error {problem}"
             continue
@@ -149,10 +152,10 @@ def stage_goldens(documents, frames, fingerprint, staging):
     return refused
 
 
-def png_problem(png, height=None):
-    """Why `png` is not a whole PNG `height` pixels high (any height when None), or None: the
-    capture's outcome alone does not prove that its file holds the frame (an empty file once passed
-    as `ok`)."""
+def png_problem(png, width=None, height=None):
+    """Why `png` is not a whole, decodable PNG of `width`×`height` pixels (any size when None),
+    or None: the capture's outcome alone does not prove that its file holds the frame (an empty
+    file once passed as `ok`)."""
     if not png.startswith(PNG_SIGNATURE):
         return "no PNG signature"
     position = len(PNG_SIGNATURE)
@@ -175,9 +178,11 @@ def png_problem(png, height=None):
         return "PNG without its IHDR and IEND chunks"
     if len(chunks[0][1]) != PNG_HEADER.size:
         return f"PNG IHDR of {len(chunks[0][1])} bytes, {PNG_HEADER.size} expected"
-    width, png_height, bit_depth, colour_type, _, _, interlace = PNG_HEADER.unpack(chunks[0][1])
-    if width == 0:
+    png_width, png_height, bit_depth, colour_type, _, _, interlace = PNG_HEADER.unpack(chunks[0][1])
+    if png_width == 0:
         return "PNG 0 pixels wide"
+    if width is not None and png_width != width:
+        return f"PNG {png_width} pixels wide, the document is {width}"
     if height is not None and png_height != height:
         return f"PNG {png_height} pixels high, the cell keeps {height} rows"
     if colour_type not in PNG_CHANNELS or interlace:
@@ -186,11 +191,14 @@ def png_problem(png, height=None):
         pixels = zlib.decompress(b"".join(data for kind, data in chunks if kind == PNG_DATA_CHUNK))
     except zlib.error as error:
         return f"PNG pixel data does not inflate: {error}"
-    bits_per_row = width * PNG_CHANNELS[colour_type] * bit_depth
+    bits_per_row = png_width * PNG_CHANNELS[colour_type] * bit_depth
     # Each row is one filter-type byte, then its pixels rounded up to whole bytes.
     row_bytes = 1 + -(-bits_per_row // BITS_PER_BYTE)
     if len(pixels) != png_height * row_bytes:
         return f"PNG pixel data of {len(pixels)} bytes, {png_height * row_bytes} expected"
+    undefined_filters = set(pixels[::row_bytes]) - PNG_ROW_FILTERS
+    if undefined_filters:
+        return f"PNG rows with undefined filter types {sorted(undefined_filters)}"
     return None
 
 
@@ -213,6 +221,8 @@ def swap_into_fixtures(staging, target):
     # On the fixtures' volume, so both renames below stay within one file system.
     swap = Path(tempfile.mkdtemp(prefix=f".{target.name}-swap-", dir=target.parent))
     replacement, previous = swap / "new", swap / "previous"
+    # The previous set is deleted only once the new set is in place or the previous set is back.
+    installed = False
     try:
         replacement.mkdir()
         had_previous_set = target.exists()
@@ -231,12 +241,13 @@ def swap_into_fixtures(staging, target):
             if had_previous_set:
                 os.rename(previous, target)
             raise
+        installed = True
     finally:
-        if previous.exists() and not target.exists():
+        if installed or not previous.exists():
+            shutil.rmtree(swap)
+        else:
             print(f"the previous set could not be put back; it is in {previous}",
                   file=sys.stderr)
-        else:
-            shutil.rmtree(swap)
 
 
 def main():

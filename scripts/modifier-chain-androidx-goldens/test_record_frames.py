@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 import record_frames as recorder
-from test_generate_goldens import NAME as CELL, rgba_png
+from test_generate_goldens import NAME as CELL, UNDEFINED_ROW_FILTER, rgba_png
 
 NEW_CELL = "seed-001"
 KEPT_BYTES = b"a file the recorder does not write"
@@ -80,6 +80,15 @@ class RecordTest(unittest.TestCase):
 
         status = recorder.record(recorder.APPKIT, None, run=self.suite_writing(
             {NEW_CELL: FRAME_TODAY, CELL: FRAME_TODAY[:-1]}))
+
+        self.assertNotEqual(status, 0)
+        self.assertEqual(self.fixture_files(), before)
+
+    def test_a_frame_with_an_undefined_row_filter_leaves_every_frame_unchanged(self):
+        before = self.fixture_files()
+
+        status = recorder.record(recorder.APPKIT, None, run=self.suite_writing(
+            {NEW_CELL: FRAME_TODAY, CELL: rgba_png(2, 3, row_filter=UNDEFINED_ROW_FILTER)}))
 
         self.assertNotEqual(status, 0)
         self.assertEqual(self.fixture_files(), before)
