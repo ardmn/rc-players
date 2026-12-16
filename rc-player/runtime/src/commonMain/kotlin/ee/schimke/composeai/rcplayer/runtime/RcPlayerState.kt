@@ -1943,20 +1943,20 @@ private constructor(
   /** The ids a pure [operation] reads, or null when its value depends on more than them. */
   private fun pureInputIds(operation: RcFloatExpression): IntArray? {
     if (operation.animation != null) return null
-    val ids = mutableListOf<Int>()
-    for (word in operation.expression) {
-      if (!word.isNaNEncoded) continue
+    val readIds = mutableListOf<Int>()
+    for (expressionWord in operation.expression) {
+      if (!expressionWord.isNaNEncoded) continue
       // Classified exactly as [RcFloatExpressionEvaluator] reads a word.
-      val payload = word.bits and NAN_PAYLOAD
+      val payload = expressionWord.bits and NAN_PAYLOAD
       when {
         // An array the expression's operators read by id: its contents are not a value here.
         payload and ID_REGION_MASK == ID_REGION_ARRAY -> return null
         payload in (OPERATOR_BASE + 1)..(OPERATOR_BASE + LAST_OPERATOR) ->
           if (payload - OPERATOR_BASE in UNMEMOIZABLE_OPERATORS) return null
-        else -> word.referencedId?.let(ids::add)
+        else -> expressionWord.referencedId?.let(readIds::add)
       }
     }
-    return ids.distinct().toIntArray()
+    return readIds.distinct().toIntArray()
   }
 
   /**
