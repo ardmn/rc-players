@@ -37,6 +37,34 @@ struct NativeSwiftVisibilityTimeline: Equatable {
   /// The side's `NativeSwiftAnimationSequence`.
   var sequence: Int { isEntering ? spec.enterSequence : spec.exitSequence }
 
+  /// Whether the side's animation is `NativeSwiftLayoutAnimation.custom`, the only one this player
+  /// draws (see `NativeSwiftVisibilityTransitionSnapshot`).
+  var isCustom: Bool {
+    (isEntering ? spec.enterKind : spec.exitKind) == NativeSwiftLayoutAnimation.custom
+  }
+
+  /// The visibility the reference reports for the component while the transition plays —
+  /// `Component.mVisibility`, which `isVisible`, `isInvisible` and the corpus's `tree` probe read —
+  /// given the visibility it lays out with in `state`.
+  ///
+  /// Under the compositional measure an exit keeps the component VISIBLE until it is over, whatever
+  /// its animation and sequence (`Component.applyCompositionalLayout` sets the current visibility
+  /// only `if (!mComponentAnimation.isExiting())`), and an enter shows it at once. Under the
+  /// legacy measure `AnimateMeasure`'s constructor and `updateTarget` set the target at once
+  /// unless the side plays `before` the layout, and `apply` sets it once the animation is done.
+  ///
+  /// A change to or from GONE keeps the visibility it lays out with: the reference also keeps such
+  /// a component visible, but at the bounds it held before its space closed, and this player does
+  /// not animate bounds.
+  func presentedVisibility(_ state: State, compositional: Bool) -> Int {
+    guard from != NativeSwiftVisibility.gone, to != NativeSwiftVisibility.gone, !state.isDone
+    else { return state.layoutVisibility }
+    if compositional {
+      return isEntering ? to : from
+    }
+    return sequence == NativeSwiftAnimationSequence.before ? from : to
+  }
+
   struct State: Equatable {
     let phase: NativeSwiftVisibilityTransitionSnapshot.Phase
     /// The eased visibility progress, 0 to 1.
@@ -92,7 +120,9 @@ struct NativeSwiftVisibilityTimeline: Equatable {
 ///
 /// Only a side whose animation is `NativeSwiftLayoutAnimation.custom` is reported. The built-in
 /// animations — fades, slides, rotate, particles — are not run by this player, so a component with
-/// one changes visibility at once, as it always has. While a transition is reported the component
+/// one lays out and draws with its new visibility at once, as it always has, though it reports the
+/// visibility the reference does meanwhile (`NativeSwiftNodeSnapshot.presentedVisibility`). While
+/// a transition is reported the component
 /// lays out as `NativeSwiftNodeSnapshot.visibility` says (its old visibility while an exit holds
 /// its space) and the host draws it according to `phase`:
 ///
@@ -251,9 +281,13 @@ struct NativeSwiftVisibilityTracker {
   ///
   /// The first observation of a component never animates, as the reference's first layout does
   /// not. A change while a transition plays retargets it from the visibility it was heading to,
-  /// starting again, as `AnimateMeasure.updateTarget` does. Only a change whose side is `CUSTOM`
-  /// starts one (see `NativeSwiftVisibilityTransitionSnapshot`), and a spec whose id is 0 — the
-  /// reference's `AnimationSpec.DISABLED` — never does.
+  /// starting again, as `AnimateMeasure.updateTarget` does. A spec whose id is 0 — the reference's
+  /// `AnimationSpec.DISABLED` — never starts one, and a component without a spec plays
+  /// `AnimationSpec.DEFAULT`, as `Component.mAnimationSpec` starts out.
+  ///
+  /// Every animation is timed, so that the visibility the component reports follows the reference
+  /// (`NativeSwiftVisibilityTimeline.presentedVisibility`), but only a `CUSTOM` side is drawn
+  /// (`NativeSwiftVisibilityTimeline.isCustom`).
   mutating func observe(
     id: Int, visibility: Int, spec: NativeSwiftAnimationSpec?, specID: Int?,
     timeSeconds: TimeInterval
@@ -266,15 +300,12 @@ struct NativeSwiftVisibilityTracker {
       let from = track.target
       track.target = visibility
       track.timeline = nil
-      if animationsEnabled, specID != 0, let spec,
+      if animationsEnabled, specID != 0,
         NativeSwiftVisibilityTimeline.isTransition(from: from, to: visibility)
       {
-        let timeline = NativeSwiftVisibilityTimeline(spec: spec, from: from, to: visibility)
-        let kind = timeline.isEntering ? spec.enterKind : spec.exitKind
-        if kind == NativeSwiftLayoutAnimation.custom {
-          track.timeline = timeline
-          track.startSeconds = timeSeconds
-        }
+        track.timeline = NativeSwiftVisibilityTimeline(
+          spec: spec ?? .default, from: from, to: visibility)
+        track.startSeconds = timeSeconds
       }
     }
     defer { tracks[id] = track }

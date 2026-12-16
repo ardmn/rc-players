@@ -1737,13 +1737,16 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       // its pixels were absent, which is exactly the disagreement the tree channel exists to
       // catch. An ancestor's counts too, as `Component.isGone` / `isInvisible` combine
       // `mAncestorVisibility`: a box inside an invisible one is INVISIBLE, inside a gone one GONE.
+      // The visibility is the one the reference reports (`mVisibility`), which an exit keeps
+      // VISIBLE until it is over, rather than the one this view lays out and draws with.
       let gone =
         ancestorIsGone || view.isHidden
-        || (view.node.visibility == NativeSwiftVisibility.gone && !view.ignoresOwnVisibility)
+        || (view.node.presentedVisibility == NativeSwiftVisibility.gone
+          && !view.ignoresOwnVisibility)
       let invisible =
         !gone
         && (ancestorIsInvisible
-          || (view.node.visibility == NativeSwiftVisibility.invisible
+          || (view.node.presentedVisibility == NativeSwiftVisibility.invisible
             && !view.ignoresOwnVisibility))
       if named {
         let frame = view.frame

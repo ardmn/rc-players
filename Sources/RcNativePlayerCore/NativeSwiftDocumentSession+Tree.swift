@@ -115,23 +115,34 @@ extension NativeSwiftDocumentSession {
       visibilityOverride ?? node.visibilityID.map { resolvedVisibility(of: $0) }
       ?? NativeSwiftVisibility.visible
     var visibilityTransition: NativeSwiftVisibilityTransitionSnapshot?
+    var presentedVisibility: Int?
     if visibilityOverride == nil, node.visibilityID != nil,
       let (timeline, state) = visibilityTracker.observe(
         id: node.componentID, visibility: visibility, spec: node.animationSpec,
         specID: node.animationSpecID, timeSeconds: timeSeconds)
     {
-      visibility = state.layoutVisibility
-      let functionID =
-        timeline.isEntering ? timeline.spec.enterFunctionID : timeline.spec.exitFunctionID
-      visibilityTransition = NativeSwiftVisibilityTransitionSnapshot(
-        from: timeline.from, to: timeline.to, phase: state.phase, progress: state.progress,
-        functionID: functionID,
-        function: document.functions[functionID].map {
-          NativeSwiftVisibilityFunction(
-            function: $0, values: values, integers: integers, colors: resolvedColors,
-            texts: texts, matrices: document.matrixExpressions, progress: state.progress,
-            componentID: node.componentID)
-        })
+      presentedVisibility = timeline.presentedVisibility(
+        state,
+        compositional: document.measureVersion >= NativeSwiftMeasureVersion.compositional)
+      if timeline.isCustom {
+        visibility = state.layoutVisibility
+        let functionID =
+          timeline.isEntering ? timeline.spec.enterFunctionID : timeline.spec.exitFunctionID
+        let function = document.functions[functionID]
+        if state.phase == .playing, let function {
+          loadVisibilityFunctionArguments(
+            function, progress: state.progress, componentID: node.componentID)
+        }
+        visibilityTransition = NativeSwiftVisibilityTransitionSnapshot(
+          from: timeline.from, to: timeline.to, phase: state.phase, progress: state.progress,
+          functionID: functionID,
+          function: function.map {
+            NativeSwiftVisibilityFunction(
+              function: $0, values: values, integers: integers, colors: resolvedColors,
+              texts: texts, matrices: document.matrixExpressions, progress: state.progress,
+              componentID: node.componentID)
+          })
+      }
     }
 
     let maximumWidth = try resolvedFloat(
@@ -292,6 +303,7 @@ extension NativeSwiftDocumentSession {
       layoutComputes: node.layoutComputes.map { resolvedLayoutCompute($0, values: values) },
       visibilityTransition: visibilityTransition)
     snapshot.measureVersion = document.measureVersion
+    snapshot.presentedVisibility = presentedVisibility ?? visibility
     snapshot.alignBy = node.alignByWord.flatMap { word -> Float? in
       guard node.kind == .text else { return 0 }
       if let id = NativeSwiftFloatExpression.referenceID(word),
@@ -713,6 +725,26 @@ extension NativeSwiftDocumentSession {
         return flattenedChildren(of: child, values: values)
       }
       return [child]
+    }
+  }
+}
+
+extension NativeSwiftDocumentSession {
+  /// Leaves a playing custom visibility animation's progress and component id in the arguments of
+  /// its function, as `ComponentAnimation.executeCustomAnimation` loads them before it runs the
+  /// function and leaves them there afterwards: a document — or a probe — reading those variables
+  /// sees the last call's values. The bounds arguments are the host's, which lays the component
+  /// out; they keep whatever they held.
+  func loadVisibilityFunctionArguments(
+    _ function: ParsedFunction, progress: Float, componentID: Int
+  ) {
+    let arguments = function.argumentIDs
+    if arguments.indices.contains(NativeSwiftVisibilityFunctionArgument.progress) {
+      storeFloat(arguments[NativeSwiftVisibilityFunctionArgument.progress], progress)
+    }
+    if arguments.indices.contains(NativeSwiftVisibilityFunctionArgument.componentID) {
+      // `loadInteger` then `loadFloat`: both views hold the id.
+      setInteger(arguments[NativeSwiftVisibilityFunctionArgument.componentID], componentID)
     }
   }
 }

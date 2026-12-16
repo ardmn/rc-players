@@ -562,6 +562,12 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public internal(set) var layoutModifiers: [NativeSwiftLayoutModifier] = []
   /// The document's measure version (`NativeSwiftMeasureVersion`).
   public internal(set) var measureVersion: Int = NativeSwiftMeasureVersion.compositional
+  /// The visibility the reference reports for this component, in the protocol's values: the
+  /// reference's `Component.mVisibility`, which its `isVisible`, `isInvisible` and the conformance
+  /// `tree` probe read. It is `visibility` except while a visibility transition plays: an exit
+  /// between VISIBLE and INVISIBLE, of any animation, keeps reporting VISIBLE until it is over
+  /// (`NativeSwiftVisibilityTimeline.presentedVisibility`). Layout and drawing follow `visibility`.
+  public internal(set) var presentedVisibility: Int = NativeSwiftVisibility.visible
   /// Where an align-by modifier lines this component up in a row or column under measure version
   /// 5 (`getAlignValue`): the line for a text, 0 for anything else. Nil without the modifier, and
   /// for a text aligned by a baseline, which this core does not measure.
