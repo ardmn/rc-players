@@ -82,7 +82,9 @@ struct ParsedPath {
     if sourceReferences(where: isTarget) { return true }
     var index = 0
     while index < words.count {
-      guard let command = NativeSwiftFloatExpression.referenceID(words[index]) else { return false }
+      // The same command encodings `wordData` accepts: AndroidX reads a command from any word's
+      // low 22 bits, NaN-boxed or not.
+      let command = pathCommand(ofWord: words[index])
       index += 1
       let padding: Int
       let argumentCount: Int
@@ -106,9 +108,12 @@ struct ParsedPath {
         padding = 0
         argumentCount = 0
       case NativeSwiftPathCommand.done:
-        return false
+        padding = 0
+        argumentCount = 0
       default:
-        return false
+        // From a word that names no command, `wordData` resolves every variable word that
+        // follows, as AndroidX's `PathData.updateVariables` does.
+        return words[index...].contains { isPathVariableWord($0) && matches($0) }
       }
       index += padding
       guard index + argumentCount <= words.count else { return false }

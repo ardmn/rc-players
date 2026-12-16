@@ -2440,6 +2440,40 @@ import Testing
     #expect(try drawnPath([0, literal(10), literal(10)]).isEmpty)
   }
 
+  /// A path whose command tokens are not NaN-boxed still reads its arguments' variables, so a
+  /// move whose x is `CONTINUOUS_SEC` asks for frames and follows the clock, as it does when its
+  /// token is boxed. So does a variable after a word that names no command, which AndroidX's
+  /// `PathData.updateVariables` still resolves.
+  @Test func aPathWithUnboxedCommandsReportsTheVariablesItReads() throws {
+    let clock = Writer.nanReference(NativeSwiftSystemVariables.continuousSeconds)
+    let literal = { (value: Float) in Writer.literal(value) }
+    for words in [
+      [Writer.nanReference(NativeSwiftPathCommand.move) & 0x003f_ffff, clock, literal(10)],
+      [Writer.nanReference(NativeSwiftPathCommand.move), literal(1), literal(1), 1, clock],
+    ] {
+      let document = Writer()
+      document.header(width: 100, height: 100)
+      document.u8(NativeSwiftWireOpcode.dataPath).int(1).int(words.count)
+      for word in words { document.int(word) }
+      document.u8(NativeSwiftWireOpcode.drawPath).int(1)
+      let session = try NativeSwiftDocumentSession.open(data: document.data)
+      let first = try session.snapshot(timeSeconds: 1)
+      #expect(first.needsContinuousFrames, Comment(rawValue: "\(words)"))
+    }
+    let document = Writer()
+    document.header(width: 100, height: 100)
+    document.u8(NativeSwiftWireOpcode.dataPath).int(1).int(3)
+      .int(Writer.nanReference(NativeSwiftPathCommand.move) & 0x003f_ffff).int(clock).float(10)
+    document.u8(NativeSwiftWireOpcode.drawPath).int(1)
+    let session = try NativeSwiftDocumentSession.open(data: document.data)
+    let x = { (time: TimeInterval) in
+      try session.snapshot(timeSeconds: time).root.commands
+        .first { $0.kind == NativeSwiftDrawKind.path }?.path.first?.values.first
+    }
+    #expect(try x(1) == 1)
+    #expect(try x(2) == 2)
+  }
+
   /// AndroidX tweens two paths word by word (`AndroidPaintContext.getPathArray`) without walking
   /// their commands, so a tween of paths that are not well-formed still opens and plays; it draws
   /// what `genPath` makes of the result, here nothing. `path_draw_tween_path_render` does this.
