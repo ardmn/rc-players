@@ -651,37 +651,35 @@ class RcPlayerStateTest {
   fun anActionSendsTheTextOfAnExpressionOverAnExpressionFromCurrentValues() {
     // A host write since the last frame reaches a number a text formats through two expressions:
     // the action computes both again, inner first, as it does the text.
-    val reference = { id: Int -> RcFloatWord(0x7fc00000 or id) }
+    val (nameId, writtenId, innerId, outerId, formattedId) = listOf(1, 2, 3, 4, 5)
+    // Apart, so a stale read shows; each expression adds `added`.
+    val (initialValue, writtenValue, added) = Triple(30, 50, 1)
+    // Digits and flags that print a whole number as its digits, "52".
+    val (wholeDigitsBefore, noDigitsAfter, plainFlags) = Triple(255, 0, 517)
     val variableAndOperator = 0b101
+    val addOperator = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 1)
+    fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
+    fun integerPlus(id: Int, input: Int) =
+      RcIntegerExpression(id, variableAndOperator, listOf(input, added, RcIntegerExpression.ADD))
+    fun floatPlus(id: Int, input: Int) =
+      RcFloatExpression(
+        id,
+        listOf(reference(input), RcFloatWord.literal(added.toFloat()), addOperator),
+        null,
+      )
     val chains =
       mapOf(
         "integer" to
           listOf(
-            RcIntegerConstant(2, 30),
-            RcIntegerExpression(3, variableAndOperator, listOf(2, 1, RcIntegerExpression.ADD)),
-            RcIntegerExpression(4, variableAndOperator, listOf(3, 1, RcIntegerExpression.ADD)),
+            RcIntegerConstant(writtenId, initialValue),
+            integerPlus(innerId, writtenId),
+            integerPlus(outerId, innerId),
           ),
         "float" to
           listOf(
-            RcFloatConstant(2, RcFloatWord.literal(30f)),
-            RcFloatExpression(
-              3,
-              listOf(
-                reference(2),
-                RcFloatWord.literal(1f),
-                RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 1),
-              ),
-              null,
-            ),
-            RcFloatExpression(
-              4,
-              listOf(
-                reference(3),
-                RcFloatWord.literal(1f),
-                RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 1),
-              ),
-              null,
-            ),
+            RcFloatConstant(writtenId, RcFloatWord.literal(initialValue.toFloat())),
+            floatPlus(innerId, writtenId),
+            floatPlus(outerId, innerId),
           ),
       )
     for ((chain, expressions) in chains) {
@@ -690,9 +688,15 @@ class RcPlayerStateTest {
         RcPlayerState(
           RcDocument(
             RcHeader(RcVersion(1, 0, 0)),
-            listOf(RcTextData(1, "ha")) +
+            listOf(RcTextData(nameId, "ha")) +
               expressions +
-              RcTextFromFloat(5, reference(4), 255, 0, 517),
+              RcTextFromFloat(
+                formattedId,
+                reference(outerId),
+                wholeDigitsBefore,
+                noDigitsAfter,
+                plainFlags,
+              ),
           ),
           eventSink = events::add,
         )
@@ -704,18 +708,27 @@ class RcPlayerStateTest {
           else -> {}
         }
       }
-      if (chain == "integer") state.setInteger(2, 50) else state.setFloat(2, 50f)
+      if (chain == "integer") {
+        state.setInteger(writtenId, writtenValue)
+      } else {
+        state.setFloat(writtenId, writtenValue.toFloat())
+      }
 
       state.executeTouch(
         RcTouchActionBlock(
           RcTouchActionType.UP,
-          listOf(RcLinkedNode.Operation(RcHostNamedAction(1, RcHostNamedActionValue.TextValue(5)))),
+          listOf(
+            RcLinkedNode.Operation(
+              RcHostNamedAction(nameId, RcHostNamedActionValue.TextValue(formattedId)),
+            ),
+          ),
         ),
       )
 
+      val sent = "${writtenValue + 2 * added}"
       assertEquals(
         listOf<RcPlayerEvent>(
-          RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue("52")),
+          RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue(sent)),
         ),
         events,
         chain,

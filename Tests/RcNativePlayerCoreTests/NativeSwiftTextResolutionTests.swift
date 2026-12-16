@@ -8,12 +8,15 @@ import Testing
   /// The text a click's host action is named by, and the name it carries.
   private static let actionNameID = 1
   private static let actionName = "ha"
+  /// The value a document starts with and the one a host writes before a click, apart so a stale
+  /// read shows.
+  private static let (initialTicks, writtenTicks) = (30, 50)
 
   /// `RcPlayerStateTest.anActionSendsTheTextItsOpsComputeFromCurrentValues`: a click after a host
   /// write, with no frame between, sends the text computed from the write: "ticks=50".
   @Test func anActionSendsTheTextComputedFromTheCurrentValues() throws {
     let (tickCountID, prefixID, formattedID, sentTextID) = (2, 3, 4, 5)
-    let (initialTicks, writtenTicks): (Float, Float) = (30, 50)
+    let (initialTicks, writtenTicks) = (Float(Self.initialTicks), Float(Self.writtenTicks))
     let session = try ResolutionTestDocument.session { document in
       document.text(id: Self.actionNameID, Self.actionName)
       document.floatConstant(tickCountID, initialTicks)
@@ -41,7 +44,7 @@ import Testing
     throws
   {
     let (writtenID, innerID, outerID, formattedID) = (2, 3, 4, 5)
-    let (initialValue, writtenValue, added) = (30, 50, 1)
+    let (initialValue, writtenValue, added) = (Self.initialTicks, Self.writtenTicks, 1)
     let writtenName = "written"
     let session = try ResolutionTestDocument.session { document in
       document.text(id: Self.actionNameID, Self.actionName)

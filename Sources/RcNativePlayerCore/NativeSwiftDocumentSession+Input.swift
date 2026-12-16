@@ -190,20 +190,22 @@ extension NativeSwiftDocumentSession {
   private func refreshComputedNumber(_ id: Int, visited: inout Set<Int>) {
     guard visited.insert(id).inserted else { return }
     if let expression = document.integerExpressions[id], !overriddenIntegers.contains(id) {
-      let value = try? NativeSwiftIntegerExpression.evaluate(
+      let integerResult = try? NativeSwiftIntegerExpression.evaluate(
         mask: expression.mask, tokens: expression.tokens, offset: expression.offset
       ) { input in
         refreshComputedNumber(input, visited: &visited)
         return integerVariable(input)
       }
-      if let value { setInteger(id, value) }
+      if let integerResult { setInteger(id, integerResult) }
     } else if let expression = document.floatExpressions[id], !overriddenFloats.contains(id) {
-      for word in expression.words {
-        if let input = NativeSwiftFloatExpression.referenceID(word) {
+      for expressionWord in expression.words {
+        if let input = NativeSwiftFloatExpression.referenceID(expressionWord) {
           refreshComputedNumber(input, visited: &visited)
         }
       }
-      if let value = try? evaluatedFloat(expression) { writeFloatClaimingSystem(id, value) }
+      if let floatResult = try? evaluatedFloat(expression) {
+        writeFloatClaimingSystem(id, floatResult)
+      }
     }
   }
 
