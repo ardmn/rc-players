@@ -90,18 +90,27 @@
 
     enum Rotation { case turned, zero }
 
+    /// The custom component's text return channel, and the text it writes.
+    static let draftReturn = RemoteComposeNativeTextReturnProperty(1)
+    static let draftTextID = 41
+    static let draft = "draft"
+    /// Enough boxes that their document opens well after a one-component one.
+    static let boxesOpeningSlowly = 2_000
+
     /// A root holding the custom component ``Identity/customComponentID`` with
-    /// ``Identity/firstConfig``; `declaresAFloat` adds an unused float, so the bytes differ while the
-    /// tree is the same.
+    /// ``Identity/firstConfig`` and the text return channel ``draftReturn``; `declaresAFloat` adds
+    /// an unused float, so the bytes differ while the tree is the same.
     static func customComponent(declaresAFloat: Bool) -> Data {
       let wire = NativeTestWire()
       wire.header(width: Identity.documentSide, height: Identity.documentSide)
       wire.u8(Op.dataText).int(Identity.firstConfigTextID).utf8(Identity.firstConfig)
+      wire.u8(Op.dataText).int(draftTextID).utf8("")
       if declaresAFloat { wire.u8(Op.dataFloat).int(Identity.tappedFloatID).float(0) }
       wire.beginRoot()
       wire.u8(Op.layoutContent).int(NativeTestWire.rootComponentID + 1)
       wire.u8(Op.layoutCustom).int(Identity.customComponentID).int(NativeTestWire.noAnimationID)
-        .int(Identity.firstConfigTextID).int(0)
+        .int(Identity.firstConfigTextID).int(1)
+        .u16(draftReturn.id).u16(NativeSwiftCustomPropertyType.textReturn).int(draftTextID)
       // Closes the custom component, the content and the root.
       wire.end(3)
       return wire.data
@@ -112,6 +121,8 @@
     /// Records which host views a registry made and dismantled for ``Identity/firstConfig``.
     @MainActor final class HostViewLog {
       var made: [UITextField] = []
+      /// The component each made view was made for, in the same order.
+      var components: [RemoteComposeNativeCustomComponent] = []
       var dismantled: [UIView] = []
       /// Run once, by the next update of a host view, then cleared.
       var onNextUpdate: (() -> Void)?
@@ -121,9 +132,10 @@
         let registry = RemoteComposeNativeCustomComponentRegistry()
         registry.register(
           Identity.firstConfig,
-          makeUIView: { [self] _ in
+          makeUIView: { [self] component in
             let field = UITextField()
             made.append(field)
+            components.append(component)
             return field
           },
           updateUIView: { [self] _, _ in
@@ -293,7 +305,62 @@
       #expect(log.made.count == 2)
     }
 
+    @Test func aDocumentLoadedByTheReplyToAnAbandonedSendIsTheOneInstalled() async throws {
+      let log = HostViewLog()
+      let shown = try await Self.player(
+        showing: Self.customComponent(declaresAFloat: false), customComponents: log.registry())
+      let component = try #require(log.components.first)
+      // Slower to open than the second document, so a second document that still opened would be
+      // installed first and seen here.
+      let lastDocument = NativeTestDocuments.manyIntegers(count: Self.boxesOpeningSlowly)
+      component.send(Self.draft, to: Self.draftReturn) { [weak player = shown.player] accepted in
+        if !accepted { player?.load(lastDocument) }
+      }
+
+      // Loading drops the queued send, and its reply loads a third document.
+      shown.player.load(Self.customComponent(declaresAFloat: true))
+      try await Self.settle(shown.player)
+
+      #expect(log.made.count == 1, "the superseded second document was installed")
+      #expect(log.dismantled.count == 1)
+    }
+
+    @Test func aCustomComponentOfTheReplacedTreeCannotWriteIntoTheNextDocument() async throws {
+      let log = HostViewLog()
+      let shown = try await Self.player(
+        showing: Self.customComponent(declaresAFloat: false), customComponents: log.registry())
+      shown.player.load(Self.customComponent(declaresAFloat: true))
+      try await Self.settle(shown.player)
+      try #require(log.components.count == 2)
+      var accepted: [Bool] = []
+
+      log.components[0].send(Self.draft, to: Self.draftReturn) { accepted.append($0) }
+      log.components[1].send(Self.draft, to: Self.draftReturn) { accepted.append($0) }
+      try await Self.settle(shown.player)
+
+      #expect(accepted == [false, true])
+    }
+
     // MARK: - The same document reopened
+
+    @Test func aReopenOfALoadedDocumentKeepsItsViewsAndItsCustomComponentWriting() async throws {
+      let log = HostViewLog()
+      let shown = try await Self.player(
+        showing: Self.customComponent(declaresAFloat: false), customComponents: log.registry())
+      shown.player.load(Self.customComponent(declaresAFloat: true))
+      try await Self.settle(shown.player)
+      let documentViewBefore = try Self.documentView(of: shown.player)
+      var accepted: [Bool] = []
+
+      shown.player.androidCompatibility = .enabled
+      try await Self.settle(shown.player)
+      try #require(log.components.count == 2)
+      log.components[1].send(Self.draft, to: Self.draftReturn) { accepted.append($0) }
+      try await Self.settle(shown.player)
+
+      #expect(try Self.documentView(of: shown.player) === documentViewBefore)
+      #expect(accepted == [true])
+    }
 
     @Test func aReopenOfTheSameDocumentKeepsItsViewsAndTheEditInProgress() async throws {
       let log = HostViewLog()
