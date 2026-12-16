@@ -76,8 +76,11 @@ PNG_HEADER = struct.Struct(">IIBBBBB")
 PNG_CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}
 PNG_BIT_DEPTHS = {8, 16}
 BITS_PER_BYTE = 8
-# The largest chunk length, width and height a PNG may state (5.3, 11.2.1).
+# The largest chunk length a PNG may state (5.3).
 PNG_MAX_LENGTH = 2**31 - 1
+# libpng's default USER_WIDTH_MAX and USER_HEIGHT_MAX (scripts/pnglibconf.dfa): it refuses a
+# larger side although the spec allows 2**31 - 1 (11.2.1).
+PNG_MAX_SIDE = 1_000_000
 # The row filter types a decoder knows (https://www.w3.org/TR/png-3/#9Filter-types).
 PNG_ROW_FILTERS = set(range(5))
 
@@ -207,7 +210,7 @@ def decoded_png_size(png):
         raise UndecodablePng(f"PNG IHDR of {len(header)} bytes, {PNG_HEADER.size} expected")
     (png_width, png_height, bit_depth, colour_type, compression, filter_method,
      interlace) = PNG_HEADER.unpack(header)
-    if not (0 < png_width <= PNG_MAX_LENGTH and 0 < png_height <= PNG_MAX_LENGTH):
+    if not (0 < png_width <= PNG_MAX_SIDE and 0 < png_height <= PNG_MAX_SIDE):
         raise UndecodablePng(f"PNG of {png_width}×{png_height} pixels")
     # Compression, filter and interlace method 0 are the only ones decoded here.
     decoded_here = (colour_type in PNG_CHANNELS and bit_depth in PNG_BIT_DEPTHS
