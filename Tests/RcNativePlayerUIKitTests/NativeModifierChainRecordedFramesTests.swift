@@ -87,7 +87,7 @@ import Testing
   /// A cell's frame written by the recorder decodes to the bytes it was painted with, so a
   /// recording never differs from the frame it was recorded from.
   @Test func aWrittenFrameDecodesToTheBytesItWasPaintedWith() throws {
-    let painted = try ModifierChainPixels.frame(ChainCell.seed(0).document)
+    let painted = try ModifierChainPixels.frame(ChainCheck(cell: .seed(0), rightToLeft: false))
     let url = FileManager.default.temporaryDirectory
       .appendingPathComponent(UUID().uuidString).appendingPathExtension("png")
     defer { try? FileManager.default.removeItem(at: url) }

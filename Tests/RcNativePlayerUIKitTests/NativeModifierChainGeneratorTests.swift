@@ -340,9 +340,11 @@ import UniformTypeIdentifiers
       try ChainGoldenManifest.golden(twice.name).redlessCoverageOnWhite
       - ChainGoldenManifest.golden(once.name).redlessCoverageOnWhite
 
-    let paintedChange =
-      try RGBAImage(Self.frame(twice.document, rightToLeft: false)).redlessCoverageOnWhite
-      - RGBAImage(Self.frame(once.document, rightToLeft: false)).redlessCoverageOnWhite
+    func paintedCoverage(_ cell: ChainCell) throws -> Double {
+      try RGBAImage(ModifierChainPixels.frame(ChainCheck(cell: cell, rightToLeft: false)))
+        .redlessCoverageOnWhite
+    }
+    let paintedChange = try paintedCoverage(twice) - paintedCoverage(once)
 
     withKnownIssue("nested masks thin a shared clip edge more than AndroidX, tracked separately") {
       #expect(
@@ -383,9 +385,11 @@ import UniformTypeIdentifiers
 
   /// Compares `check` with its golden. A listed check must still differ, as a known issue; what it
   /// paints is pinned by its recorded frame (`NativeModifierChainRecordedFramesTests`).
-  private func expectMatchesGolden(_ check: ChainCheck) throws {
+  private func expectMatchesGolden(
+    _ check: ChainCheck, knownIssues: [ChainKnownIssue]? = nil
+  ) throws {
     let comparison = try Self.compareWithGolden(check)
-    let knownIssues = ChainKnownIssue.of(check.name)
+    let knownIssues = knownIssues ?? ChainKnownIssue.of(check.name)
     guard !knownIssues.isEmpty else { return try Self.recordIfDiffers(comparison) }
 
     let causes = knownIssues.map(\.description).joined(separator: "; ")
@@ -398,6 +402,18 @@ import UniformTypeIdentifiers
 
   /// The words a pixel mismatch report carries, which a known issue must match.
   private nonisolated static let differsFromAndroidX = "differs from AndroidX"
+
+  /// A listed check that paints as AndroidX fails, so a fixed cause is unlisted.
+  @Test func aListedCheckThatMatchesAndroidXFails() throws {
+    let matching = try #require(
+      ChainCheck.onThisPlatform.first { ChainKnownIssue.of($0.name).isEmpty })
+
+    try withKnownIssue("the listed check matches AndroidX") {
+      try expectMatchesGolden(matching, knownIssues: [.undiagnosed])
+    } matching: { issue in
+      if case .knownIssueNotRecorded = issue.kind { true } else { false }
+    }
+  }
 
   /// Every listed cell is a check this platform runs.
   @Test func everyListedCellIsACheckThisPlatformRuns() {
