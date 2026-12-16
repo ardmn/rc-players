@@ -1,8 +1,12 @@
 import RcCreation
 import Testing
 
+/// A currency an app formats with its own interpolation.
+private enum Currency { case euros }
+
 // An app's own interpolation overloads, file-private so the rest of the module keeps Swift's.
 extension DefaultStringInterpolation {
+  fileprivate mutating func appendInterpolation(_ currency: Currency) { appendLiteral("€") }
   fileprivate mutating func appendInterpolation(_ real: Double) { appendLiteral("custom double") }
   fileprivate mutating func appendInterpolation(_ letter: Character) {
     appendLiteral("custom char")
@@ -20,6 +24,17 @@ extension DefaultStringInterpolation {
   /// The encoded document that shows `text`.
   private static func shownDocument(_ text: RemoteText) throws -> [UInt8] {
     try RemoteDocument(width: 100, height: 100) { text }.encode()
+  }
+
+  @Test func anEnumOverloadFormatsTheSetterAndTheText() throws {
+    let formatted = "prefix € end"
+
+    #expect(
+      RemoteAction.set(Self.status, to: "prefix \(Currency.euros) end")
+        == .set(Self.status, to: formatted))
+    #expect(
+      try Self.shownDocument(RemoteText("prefix \(Currency.euros) end"))
+        == Self.shownDocument(RemoteText(formatted)))
   }
 
   @Test func aDoubleOverloadFormatsTheSetterAndTheText() throws {
