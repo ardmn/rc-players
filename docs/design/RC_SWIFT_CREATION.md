@@ -166,11 +166,23 @@ name.
   computed value is not checked: AndroidX sends the value stored at the last frame
   (`HostNamedActionOperation.java:98-111`), while the native player recomputes a text; a known
   limitation, tracked separately.
+  A computed text setter run right after a host write differs too. The host write only
+  invalidates the document (`RemoteComposeView.java:524-527`) and the setter copies the text
+  stored at the last frame (`ValueStringChangeActionOperation.java:91`,
+  `AndroidRemoteContext.java:560-563`), so until a frame runs AndroidX writes the old text,
+  `Count 3` for a count the host set to 7. The native player computes `Count 7`, as AndroidX
+  does after a frame. This is an AndroidX bug, tracked separately.
 - **Stacked tap modifiers share no variable.** AndroidX runs a view's tap modifiers last first
   (`ComponentModifiers.java:270`), the native player in wire order, so the writer refuses two tap
   modifiers of one view where one writes a value the other reads or writes
   (`tapModifiersShareVariable`). Put such actions in one modifier, in the order to run them.
   Host actions in two stacked modifiers still reach the host in each player's order.
+- **A host action comes after the reads of its tap.** AndroidX calls the host's callback in the
+  middle of the action list (`CoreDocument.java:1053`), the native player after the list, so a
+  callback that writes a variable changes what later actions read on AndroidX only. The writer
+  refuses an action that reads a variable after a host action of its modifier, or in another tap
+  modifier of the same view (`hostActionBeforeRead`). Writes of constants after a host action
+  are allowed. The rule goes once the native player calls the host in place.
 - **A remote integer prints as a float's digits.** Interpolating a `RemoteInt` writes
   `TextFromFloat`, as AndroidX's `RemoteInt.toRemoteString` does (`RemoteInt.kt:594`): above
   2^24 the text is the nearest float, `16777217` shows as `16777216`, on both players.
@@ -184,7 +196,10 @@ name.
   keeps the whole literal a `RemoteString`: one segment it refused would send the literal to the
   text setter's or `RemoteText`'s `String` overload, which prints Swift's description of every
   remote value in it. For the same reason it cannot be a compile error.
-  Swift's `\(value, default: "none")` is taken the same way. An interpolation extension an app
+  Swift's `\(value, default: "none")` is taken the same way and calls the fallback when Swift's
+  `String` does: before the interpolation for a `Double`, `Float`, string, `Character` or
+  `Unicode.Scalar` given a `String`, so a fallback may throw, and only for `nil` otherwise.
+  An interpolation extension an app
   adds to `DefaultStringInterpolation` with its own labels still sends the literal to `String`,
   as does any parameter that takes only a Swift `String`: a variable's default or a host action's
   name stores Swift's description of a remote value interpolated into it.

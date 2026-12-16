@@ -175,12 +175,15 @@ extension RemoteAction {
   ///
   /// - Throws: ``RemoteEncodingError/tapModifiersShareVariable`` when one modifier writes a value
   ///   another reads or writes; ``RemoteEncodingError/textSetterReadsEarlierWrite`` when a text
-  ///   setter reads an earlier write of its own modifier.
+  ///   setter reads an earlier write of its own modifier;
+  ///   ``RemoteEncodingError/hostActionBeforeRead`` when an action reads a variable after a host
+  ///   action of its modifier, or in another modifier than a host action.
   static func validateTap(_ actionsByModifier: [[RemoteAction]]) throws(RemoteEncodingError) {
     let accesses = actionsByModifier.map(TapAccess.init)
     for (index, access) in accesses.enumerated() {
-      for other in accesses[(index + 1)...] where access.conflicts(with: other) {
-        throw .tapModifiersShareVariable
+      for other in accesses[(index + 1)...] {
+        if access.conflicts(with: other) { throw .tapModifiersShareVariable }
+        if access.racesHostAction(with: other) { throw .hostActionBeforeRead }
       }
     }
     for actions in actionsByModifier { try validateOrderWithinModifier(actions) }
@@ -190,7 +193,10 @@ extension RemoteAction {
     _ actions: [RemoteAction]
   ) throws(RemoteEncodingError) {
     var written: Set<TapOperand> = []
+    var afterHostAction = false
     for action in actions {
+      if afterHostAction, action.readsVariable { throw .hostActionBeforeRead }
+      afterHostAction = afterHostAction || action.isHostAction
       if case .setString(_, let newText) = action.kind,
         !written.isDisjoint(with: TapOperand.text(newText.node).computedInputs)
       {
@@ -204,10 +210,20 @@ extension RemoteAction {
   private struct TapAccess {
     let writes: Set<TapOperand>
     let reads: Set<TapOperand>
+    let hasHostAction: Bool
+    let readsVariable: Bool
 
     init(_ actions: [RemoteAction]) {
       writes = Set(actions.flatMap(\.writes))
       reads = Set(actions.flatMap(\.reads))
+      hasHostAction = actions.contains(where: \.isHostAction)
+      readsVariable = actions.contains(where: \.readsVariable)
+    }
+
+    /// Whether a host callback, which may write any variable, runs in one modifier while the
+    /// other reads a variable: the order differs between players.
+    func racesHostAction(with other: Self) -> Bool {
+      (hasHostAction && other.readsVariable) || (other.hasHostAction && readsVariable)
     }
 
     func conflicts(with other: Self) -> Bool {
@@ -225,6 +241,18 @@ extension RemoteAction {
     case .host, .hostNamed: []
     }
   }
+
+  /// Whether this action calls the host, which AndroidX does synchronously, mid-list
+  /// (`CoreDocument.java:1053`), and the native player after the list.
+  private var isHostAction: Bool {
+    switch kind {
+    case .host, .hostNamed: true
+    case .setIntTo, .setFloatTo, .setString: false
+    }
+  }
+
+  /// Whether this action reads a variable, which a host callback may have written.
+  private var readsVariable: Bool { reads.contains(where: \.isVariable) }
 
   /// The variables and system values this action reads.
   private var reads: [TapOperand] {
@@ -247,6 +275,14 @@ extension RemoteAction {
     case text(RemoteString.Node)
     case integer(RemoteInt.Node)
     case float(RemoteFloat.Node)
+
+    /// Whether this operand is a variable, which a host can write.
+    var isVariable: Bool {
+      switch self {
+      case .text(.variable), .integer(.variable), .float(.variable): true
+      default: false
+      }
+    }
 
     /// The leaves this operand reads: itself when it has no inputs.
     var leaves: [Self] {

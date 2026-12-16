@@ -443,6 +443,45 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendSwiftText(optionalScalar.map(String.init(describing:)) ?? String(defaultText()))
     }
 
+    /// An optional floating-point number, or `defaultText`, which Swift evaluates first, as the
+    /// standard library's `String` interpolation does for a `String` default.
+    public mutating func appendInterpolation(
+      _ optionalNumber: (
+        some BinaryFloatingPoint & CustomStringConvertible & TextOutputStreamable
+      )?,
+      default defaultText: String
+    ) {
+      appendSwiftText(optionalNumber.map(String.init(describing:)) ?? defaultText)
+    }
+
+    /// The same for an optional text.
+    public mutating func appendInterpolation(
+      _ optionalText: (some StringProtocol)?, default defaultText: String
+    ) {
+      appendSwiftText(optionalText.map(String.init(describing:)) ?? defaultText)
+    }
+
+    /// The same for an optional `Character`.
+    public mutating func appendInterpolation(
+      _ optionalCharacter: Character?, default defaultText: String
+    ) {
+      appendSwiftText(optionalCharacter.map(String.init(describing:)) ?? defaultText)
+    }
+
+    /// The same for an optional `Unicode.Scalar`.
+    public mutating func appendInterpolation(
+      _ optionalScalar: Unicode.Scalar?, default defaultText: String
+    ) {
+      appendSwiftText(optionalScalar.map(String.init(describing:)) ?? defaultText)
+    }
+
+    /// Any other optional Swift prints this way has no text form, as below.
+    public mutating func appendInterpolation<Value: CustomStringConvertible & TextOutputStreamable>(
+      _: Value?, default defaultText: String
+    ) {
+      parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value?.self))))
+    }
+
     /// Any other optional has no text form, as below; taken so the literal stays remote.
     public mutating func appendInterpolation<Value>(
       _: Value?, default defaultText: @autoclosure () -> some StringProtocol

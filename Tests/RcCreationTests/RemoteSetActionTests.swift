@@ -356,55 +356,96 @@ import Testing
     ]
   }
 
-  /// A standard Swift optional, present and `nil`, beside `Tapped.count` in a `default:`
-  /// interpolation, and the text Swift prints for it after a host writes `hostWrittenCount`.
+  /// A standard Swift optional, present and `nil`, in a `default:` interpolation, written once
+  /// into Swift's own `String` and once beside `Tapped.count` into a remote text.
   struct DefaultCase: Sendable, CustomTestStringConvertible {
     let testDescription: String
-    let text: RemoteString
-    let expectedText: String
+    let swiftText: @Sendable (FallbackCalls) -> String
+    let remoteText: @Sendable (FallbackCalls) -> RemoteString
 
-    /// `shown`: the Swift value or the default, after the host's count.
-    init(_ testDescription: String, text: RemoteString, shows shown: Any) {
-      (self.testDescription, self.text) = (testDescription, text)
-      expectedText = "\(RemoteSetActionTests.hostWrittenCount) \(shown)"
+    /// The cases for `present` and for `nil`, each interpolated by `swift` and by `remote`.
+    static func presentAndMissing<Value: Sendable>(
+      _ typeName: String, _ present: Value,
+      swift: @escaping @Sendable (Value?, FallbackCalls) -> String,
+      remote: @escaping @Sendable (Value?, FallbackCalls) -> RemoteString
+    ) -> [DefaultCase] {
+      [Value?.some(present), nil].map { optional in
+        DefaultCase(
+          testDescription: optional == nil ? "no \(typeName)" : "a \(typeName)",
+          swiftText: { swift(optional, $0) }, remoteText: { remote(optional, $0) })
+      }
     }
 
     static let missing = "none"
     static let all = [
-      DefaultCase(
-        "an Int", text: "\(Tapped.count) \(Int?(SwiftValues.int), default: missing)",
-        shows: SwiftValues.int),
-      DefaultCase(
-        "a Double", text: "\(Tapped.count) \(Double?(SwiftValues.double), default: missing)",
-        shows: SwiftValues.double),
-      DefaultCase(
-        "a Bool", text: "\(Tapped.count) \(Bool?(SwiftValues.bool), default: missing)",
-        shows: SwiftValues.bool),
-      DefaultCase(
-        "a String", text: "\(Tapped.count) \(String?(SwiftValues.string), default: missing)",
-        shows: SwiftValues.string),
-      DefaultCase(
-        "a Character",
-        text: "\(Tapped.count) \(Character?(SwiftValues.character), default: missing)",
-        shows: SwiftValues.character),
-      DefaultCase(
-        "a Unicode.Scalar",
-        text: "\(Tapped.count) \(Unicode.Scalar?(SwiftValues.scalar), default: missing)",
-        shows: SwiftValues.scalar),
-      DefaultCase(
-        "no Int", text: "\(Tapped.count) \(Int?.none, default: missing)", shows: missing),
-      DefaultCase(
-        "no Double", text: "\(Tapped.count) \(Double?.none, default: missing)", shows: missing),
-      DefaultCase(
-        "no Bool", text: "\(Tapped.count) \(Bool?.none, default: missing)", shows: missing),
-      DefaultCase(
-        "no String", text: "\(Tapped.count) \(String?.none, default: missing)", shows: missing),
-      DefaultCase(
-        "no Character", text: "\(Tapped.count) \(Character?.none, default: missing)",
-        shows: missing),
-      DefaultCase(
-        "no Unicode.Scalar", text: "\(Tapped.count) \(Unicode.Scalar?.none, default: missing)",
-        shows: missing),
+      presentAndMissing(
+        "Int", SwiftValues.int, swift: { "\($0, default: $1.fallback())" },
+        remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
+      presentAndMissing(
+        "UInt8", SwiftValues.byte, swift: { "\($0, default: $1.fallback())" },
+        remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
+      presentAndMissing(
+        "Double", SwiftValues.double, swift: { "\($0, default: $1.fallback())" },
+        remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
+      presentAndMissing(
+        "Float", SwiftValues.float, swift: { "\($0, default: $1.fallback())" },
+        remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
+      presentAndMissing(
+        "Bool", SwiftValues.bool, swift: { "\($0, default: $1.fallback())" },
+        remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
+      presentAndMissing(
+        "String", SwiftValues.string, swift: { "\($0, default: $1.fallback())" },
+        remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
+      presentAndMissing(
+        "Substring", SwiftValues.substring, swift: { "\($0, default: $1.fallback())" },
+        remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
+      presentAndMissing(
+        "Character", SwiftValues.character, swift: { "\($0, default: $1.fallback())" },
+        remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
+      presentAndMissing(
+        "Unicode.Scalar", SwiftValues.scalar, swift: { "\($0, default: $1.fallback())" },
+        remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
+    ].flatMap(\.self)
+  }
+
+  /// A `default:` fallback that counts how often the interpolation calls it.
+  final class FallbackCalls {
+    private(set) var count = 0
+
+    func fallback() -> String {
+      count += 1
+      return DefaultCase.missing
+    }
+  }
+
+  /// A tap's actions that read a variable after a host action, as one modifier or two.
+  struct HostBeforeReadCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let first: [RemoteAction]
+    let second: [RemoteAction]
+
+    init(_ testDescription: String, _ first: [RemoteAction], then second: [RemoteAction] = []) {
+      (self.testDescription, self.first, self.second) = (testDescription, first, second)
+    }
+
+    static let refresh = RemoteAction.host(HostCallback.refresh)
+    static let all = [
+      HostBeforeReadCase(
+        "a direct copy", [refresh, .set(Tapped.status, to: RemoteString(Tapped.source))]),
+      HostBeforeReadCase(
+        "a computed text", [refresh, .set(Tapped.status, to: "Value \(Tapped.source)")]),
+      HostBeforeReadCase(
+        "a number expression",
+        [refresh, .set(RemoteBinding(Tapped.count), to: RemoteInt(Tapped.count) + 1)]),
+      HostBeforeReadCase("a toggle", [.host(id: HostCallback.id), .toggle(Tapped.selected)]),
+      HostBeforeReadCase(
+        "a host value", [refresh, .host(HostCallback.report, value: Tapped.count)]),
+      HostBeforeReadCase(
+        "a copy in the next modifier", [refresh],
+        then: [.set(Tapped.status, to: RemoteString(Tapped.source))]),
+      HostBeforeReadCase(
+        "a copy in the previous modifier", [.set(Tapped.status, to: RemoteString(Tapped.source))],
+        then: [refresh]),
     ]
   }
 
@@ -539,16 +580,112 @@ import Testing
   }
 
   /// Swift's `\(value, default:)` beside a remote value keeps the remote value live in a setter,
-  /// printing the Swift value or its default as Swift does.
+  /// printing the Swift value or its default, and calling the fallback, as Swift's `String` does.
   @Test(arguments: DefaultCase.all)
-  func aSetterInterpolationWithADefaultKeepsRemoteValuesLive(_ optional: DefaultCase) throws {
+  func aSetterInterpolationWithADefaultMatchesSwift(_ optional: DefaultCase) throws {
+    let (swiftCalls, remoteCalls) = (FallbackCalls(), FallbackCalls())
+    let swiftText = optional.swiftText(swiftCalls)
     let session = try open(
-      Self.textSetterDocument(actions: [.set(Tapped.status, to: optional.text)]))
+      Self.textSetterDocument(actions: [.set(Tapped.status, to: optional.remoteText(remoteCalls))]))
     #expect(session.setInteger(Self.hostWrittenCount, for: Tapped.count.name))
 
     try tapSetter(in: session)
 
-    #expect(try setterText(in: session) == optional.expectedText)
+    #expect(try setterText(in: session) == "\(Self.hostWrittenCount) \(swiftText)")
+    #expect(remoteCalls.count == swiftCalls.count)
+  }
+
+  /// A fallback that throws builds wherever Swift's `String` takes it: for the types whose
+  /// `default:` takes a `String` the caller evaluates first.
+  @Test func aThrowingFallbackBuildsWhereSwiftTakesIt() throws {
+    func fallback() throws -> String { DefaultCase.missing }
+    let swiftText: String = try """
+    \(Double?.none, default: fallback()) \(Float?.none, default: fallback())
+    \(String?.none, default: fallback()) \(Substring?.none, default: fallback())
+    \(Character?.none, default: fallback()) \(Unicode.Scalar?.none, default: fallback())
+    """
+    let remoteText: RemoteString = try """
+    \(Double?.none, default: fallback()) \(Float?.none, default: fallback())
+    \(String?.none, default: fallback()) \(Substring?.none, default: fallback())
+    \(Character?.none, default: fallback()) \(Unicode.Scalar?.none, default: fallback())
+    """
+
+    let session = try open(Self.textSetterDocument(showing: remoteText) { square in square })
+
+    #expect(try setterText(in: session) == swiftText)
+  }
+
+  /// Any other optional Swift prints with a `String` default fails to encode, naming its type,
+  /// and still takes a fallback that throws.
+  @Test func aThrowingFallbackForAnotherTypeFailsToEncode() throws {
+    struct Tag: CustomStringConvertible, TextOutputStreamable {
+      var description: String { "tag" }
+      func write(to target: inout some TextOutputStream) { target.write(description) }
+    }
+    func fallback() throws -> String { DefaultCase.missing }
+    let text: RemoteString = try "\(Tag?.none, default: fallback())"
+
+    let document = Self.textSetterDocument(showing: text) { square in square }
+
+    #expect(throws: RemoteEncodingError.interpolationWithoutText(String(describing: Tag?.self))) {
+      _ = try document.encode()
+    }
+  }
+
+  /// AndroidX calls a host's callback in the middle of a tap (`CoreDocument.java:1053`), the
+  /// native player after it, so a read after a host action fails to encode.
+  @Test(arguments: HostBeforeReadCase.all)
+  func aReadAfterAHostActionFailsToEncode(_ race: HostBeforeReadCase) {
+    let document = Self.textSetterDocument { square in
+      square.onTapGesture(race.first).onTapGesture(race.second)
+    }
+
+    #expect(throws: RemoteEncodingError.hostActionBeforeRead) { _ = try document.encode() }
+  }
+
+  /// A host action after the reads, or before writes of constants only, encodes, and the tap
+  /// writes what AndroidX writes while its callback writes `source`.
+  @Test(
+    arguments: [
+      (
+        actions: [
+          .set(Tapped.status, to: RemoteString(Tapped.source)), .host(HostCallback.refresh),
+        ],
+        androidXText: AndroidX.copyBeforeHostCallbackText
+      ),
+      (
+        actions: [.host(HostCallback.refresh), .set(Tapped.status, to: HostCallback.doneText)],
+        androidXText: HostCallback.doneText
+      ),
+    ] as [(actions: [RemoteAction], androidXText: String)])
+  func aHostActionWithNoReadAfterItEncodes(actions: [RemoteAction], androidXText: String) throws {
+    let session = try open(Self.textSetterDocument(actions: actions))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == androidXText)
+  }
+
+  /// A computed text setter reads a host write made just before the tap. AndroidX reads such a
+  /// text as of the last frame, so it agrees only once a frame has run (RC_SWIFT_CREATION.md).
+  @Test(arguments: [
+    (paintsAFrame: false, androidXText: AndroidX.computedCountWithoutAFrame),
+    (paintsAFrame: true, androidXText: AndroidX.computedCountAfterAFrame),
+  ])
+  func aComputedSetterReadsAHostWriteMadeJustBeforeTheTap(
+    paintsAFrame: Bool, androidXText: String
+  ) throws {
+    let session = try open(
+      Self.textSetterDocument(actions: [.set(Tapped.status, to: "Count \(Tapped.count)")]))
+    let square = try #require(try setterRows(session).last)
+    #expect(session.setInteger(Tapped.writtenCount, for: Tapped.count.name))
+    if paintsAFrame { _ = try session.snapshot() }
+
+    _ = try session.click(componentID: square.componentID, timeSeconds: 0)
+
+    let shown = try setterText(in: session)
+    #expect(shown == AndroidX.computedCountAfterAFrame)
+    #expect((shown == androidXText) == paintsAFrame)
   }
 
   /// The same holds for a text the document shows.
@@ -675,7 +812,7 @@ import Testing
   private static let alwaysPickedText = "On"
 
   /// The integer a host writes to `Tapped.count` before a tap.
-  static let hostWrittenCount = 8
+  private static let hostWrittenCount = 8
 
   /// Texts AndroidX's CoreDocument showed for the bytes this writer encodes, select indices
   /// clamped, at eea249910d72.
@@ -686,6 +823,20 @@ import Testing
     static let selectAfterTwo = "On"
     static let selectAfterMinusOne = "Off"
     static let unreachableBranchText = "Off"
+    /// `Tapped.source`'s default: the copy runs before the host's callback writes it.
+    static let copyBeforeHostCallbackText = "before"
+    /// The host wrote `Tapped.writtenCount` and no frame ran: the text from the last frame.
+    static let computedCountWithoutAFrame = "Count 3"
+    static let computedCountAfterAFrame = "Count 7"
+  }
+
+  /// The host actions the tap tests send. The AndroidX probe answers `refresh` by writing
+  /// `Tapped.source`.
+  private enum HostCallback {
+    static let refresh = "refresh"
+    static let report = "report"
+    static let id = 1
+    static let doneText = "Done"
   }
 
   /// Shows its binding as "On" or "Off" above a square that flips it.

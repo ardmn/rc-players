@@ -48,6 +48,10 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// Two tap modifiers of one view share a value one of them writes. Players run stacked tap
   /// modifiers in different orders, so put the actions in one modifier, in the order to run them.
   case tapModifiersShareVariable
+  /// A tap reads a variable after a host action, which can write it: AndroidX runs the host's
+  /// callback mid-tap, the native player after it. Put the host action last, or read in a
+  /// separate tap.
+  case hostActionBeforeRead
   /// Text interpolates a value with no text form, named here by its type: a colour, visibility
   /// or state variable, a binding, or a Swift value other than a number, `Bool`, string,
   /// `Character` or `Unicode.Scalar`. Interpolate `String(describing:)` to show a description.
