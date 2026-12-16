@@ -90,24 +90,25 @@ def played_pixel_data():
     return zlib.compress((bytes([NO_FILTER]) + bytes(PNG_WIDTH * RGBA_BYTES_PER_PIXEL)) * ROWS[1])
 
 
-def split_data_chunks(png, between):
-    """`png` with its one IDAT split in two, `between` placed between the halves."""
+def split_data_chunks(between):
+    """PLAYED_PNG with its one IDAT split in two, `between` placed between the halves."""
     data = played_pixel_data()
     half = len(data) // 2
-    return (png[:HEADER_END] + png_chunk(generator.PNG_DATA_CHUNK, data[:half]) + between
+    return (PLAYED_PNG[:HEADER_END] + png_chunk(generator.PNG_DATA_CHUNK, data[:half]) + between
             + png_chunk(generator.PNG_DATA_CHUNK, data[half:]) + END_CHUNK)
 
 
-def without_zlib_end(png):
-    """`png` whose pixel data stops before its zlib stream's checksum."""
+def played_png_without_zlib_end():
+    """PLAYED_PNG whose pixel data stops before its zlib stream's checksum."""
     data = played_pixel_data()
-    return (png[:HEADER_END] + png_chunk(generator.PNG_DATA_CHUNK, data[:-ZLIB_CHECKSUM_BYTES])
+    return (PLAYED_PNG[:HEADER_END]
+            + png_chunk(generator.PNG_DATA_CHUNK, data[:-ZLIB_CHECKSUM_BYTES])
             + END_CHUNK)
 
 
-# PNGs whose every chunk passes its CRC but that break the PNG spec's chunk rules (5.4, 5.6) or
-# zlib stream (10); libpng ignores bytes after IEND, which staging refuses all the same.
-UNDECODABLE_LAYOUTS = {
+# PNGs whose every chunk passes its CRC that staging refuses: the spec's chunk rules (5.4, 5.6,
+# 11.2.5) and zlib stream (10), libpng's side limit, and bytes after IEND, which libpng ignores.
+REFUSED_LAYOUTS = {
     "IHDR twice": PLAYED_PNG[:HEADER_END] + PLAYED_PNG[len(PNG_SIGNATURE):],
     "unknown critical chunk": PLAYED_PNG[:HEADER_END] + UNKNOWN_CRITICAL_CHUNK
     + PLAYED_PNG[HEADER_END:],
@@ -118,8 +119,8 @@ UNDECODABLE_LAYOUTS = {
     + png_chunk(ANCILLARY_TYPE, HEADER_DATA) + PLAYED_PNG[len(PNG_SIGNATURE):],
     "chunk type with a digit": PLAYED_PNG[:HEADER_END] + png_chunk(b"t3XT", b"x")
     + PLAYED_PNG[HEADER_END:],
-    "IDATs split by another chunk": split_data_chunks(PLAYED_PNG, ANCILLARY_CHUNK),
-    "zlib stream without its checksum": without_zlib_end(PLAYED_PNG),
+    "IDATs split by another chunk": split_data_chunks(ANCILLARY_CHUNK),
+    "zlib stream without its checksum": played_png_without_zlib_end(),
     "wider than libpng allows": rgba_png(generator.PNG_MAX_SIDE + 1, 1),
 }
 PREVIOUS_PNG = rgba_png(PNG_WIDTH, ROWS[1], brightness=255)
@@ -292,12 +293,12 @@ class StagingTest(unittest.TestCase):
                     PNG_WIDTH, ROWS[1], header_tail=header_tail, bytes_per_pixel=bytes_per_pixel))
 
     def test_a_png_a_decoder_refuses_is_refused(self):
-        for case, png in UNDECODABLE_LAYOUTS.items():
+        for case, png in REFUSED_LAYOUTS.items():
             with self.subTest(case):
                 self.assert_refused_with_fixtures_unchanged(png)
 
-    def test_a_png_with_its_data_split_in_consecutive_chunks_and_an_ancillary_chunk_is_accepted(self):
-        png = split_data_chunks(PLAYED_PNG, between=b"")
+    def test_a_png_with_split_consecutive_data_and_an_ancillary_chunk_is_accepted(self):
+        png = split_data_chunks(between=b"")
         png = png[:HEADER_END] + ANCILLARY_CHUNK + png[HEADER_END:]
 
         self.assertIsNone(generator.png_problem(png, PNG_WIDTH, ROWS[1]))
