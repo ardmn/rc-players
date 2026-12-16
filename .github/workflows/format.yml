@@ -42,12 +42,14 @@ jobs:
   # that does not parse fails the step either way.
   #
   # The official toolchain image rather than whatever Swift the runner image carries, so the
-  # formatter's version is chosen here and not by an image refresh.
+  # formatter's version is chosen here and not by an image refresh. Pulled from AWS's mirror of
+  # the Docker official images: anonymous Docker Hub pulls are rate-limited per runner IP and
+  # fail the job outright when several Swift jobs start together.
   swift-format:
     name: swift-format
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    container: swift:6.4-noble
+    container: public.ecr.aws/docker/library/swift:6.4-noble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
