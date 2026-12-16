@@ -384,10 +384,8 @@ class RcNativeSnapshotTest {
 
   @Test
   fun clickCopiesTheTextTheLastSnapshotComputed() {
-    // Codex r8 P1 (probes simple.rc, no-frame.rc): a click copies the computed text the last
-    // snapshot stored, as AndroidX copies the stored text
-    // (ValueStringChangeActionOperation.java:91);
-    // a host write renders a snapshot, so the next click copies the new text.
+    // Codex r8 P1: a click copies the text the last snapshot stored (AndroidX
+    // ValueStringChangeActionOperation.java:91); a host write renders a snapshot.
     val (countId, countTextId, countedId, statusId, nameId) = listOf(20, 21, 22, 23, 24)
     val (initialCount, writtenCount) = Pair(3f, 7f)
     val document =

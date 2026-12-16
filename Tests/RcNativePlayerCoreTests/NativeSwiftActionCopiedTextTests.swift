@@ -25,10 +25,8 @@ import Testing
     }
   }
 
-  /// Codex r7 theme-live-wrappedlegacy.rc: an empty legacy component inside a box's
-  /// `CanvasOperations`, then `x = count + 1`. A tap after the host writes `count` sends the text
-  /// the last frame stored, and the next frame's after it, as AndroidX copies the stored text
-  /// (`ValueStringChangeActionOperation.java:91`).
+  /// Codex r7 theme-live-wrappedlegacy.rc: after a host write a tap sends the last frame's text,
+  /// then the next frame's (AndroidX `ValueStringChangeActionOperation.java:91`).
   @Test func aTapCopiesTheFramesTextUntilTheNextFrameComputesItAgain() throws {
     let (countID, computedID) = (Self.firstNumberID, Self.firstNumberID + 1)
     let (initialCount, writtenCount): (Float, Float) = (3, 7)
