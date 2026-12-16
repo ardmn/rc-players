@@ -3,7 +3,7 @@
 ///
 /// A flex-weighted view is stack content but not a view, so placing one anywhere else is a
 /// compile-time error rather than a document a player cannot lay out.
-public protocol RemoteStackContent: Sendable {}
+public protocol RemoteStackContent: Sendable, RemoteValueWithoutSwiftText {}
 
 /// A piece of remote UI, composed as a SwiftUI `View` is.
 ///

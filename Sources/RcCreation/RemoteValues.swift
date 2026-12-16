@@ -354,65 +354,45 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendInterpolation(RemoteInt(variable))
     }
 
-    /// A condition as Swift prints a `Bool`, `true` or `false`, read while the document plays.
-    public mutating func appendInterpolation(_ condition: RemoteBool) {
-      parts.append(
-        condition.select(ifTrue: RemoteString(String(true)), ifFalse: RemoteString(String(false))))
+    /// A `RemoteBool` as Swift prints a `Bool`, `true` or `false`, read while the document plays;
+    /// the other binding values as their own overloads print them. Generic, so an untyped `true`
+    /// stays a Swift `Bool`.
+    public mutating func appendInterpolation(_ value: some RemoteBindingValue) {
+      switch value {
+      case let condition as RemoteBool: parts.append(Self.text(of: condition))
+      case let number as RemoteInt: appendInterpolation(number)
+      case let number as RemoteFloat: appendInterpolation(number)
+      case let text as RemoteString: appendInterpolation(text)
+      default: parts.append(Self.withoutText(value))
+      }
     }
 
     /// A `Bool` variable's live value, as `true` or `false`.
     public mutating func appendInterpolation(_ variable: RemoteVariable<Bool>) {
-      appendInterpolation(RemoteBool(variable))
+      parts.append(Self.text(of: RemoteBool(variable)))
     }
 
-    /// A Swift `Double`, typed or a literal, as Swift prints it: `\(1.5)` stays `1.5` rather than
-    /// a ``RemoteFloat`` with no decimals.
-    public mutating func appendInterpolation(_ value: Double) { appendSwiftText("\(value)") }
-
-    /// A Swift `Int`, typed or a literal, as Swift prints it: `\(16_777_217)` keeps every digit.
-    public mutating func appendInterpolation(_ value: Int) { appendSwiftText("\(value)") }
-
-    /// A Swift `Bool`, typed or a literal, as the constant text `true` or `false`.
-    public mutating func appendInterpolation(_ value: Bool) { appendSwiftText("\(value)") }
-
-    /// Swift text, as a constant. Disfavoured, so a nested literal builds a ``RemoteString``.
-    @_disfavoredOverload
-    public mutating func appendInterpolation(_ text: some StringProtocol) {
-      appendSwiftText(String(text))
+    private static func text(of condition: RemoteBool) -> RemoteString {
+      condition.select(ifTrue: RemoteString(String(true)), ifFalse: RemoteString(String(false)))
     }
 
-    /// A Swift `Character`, as a constant.
-    @_disfavoredOverload
-    public mutating func appendInterpolation(_ character: Character) {
-      appendSwiftText(String(character))
-    }
+    /// A Swift string, as a constant.
+    public mutating func appendInterpolation(_ text: String) { parts.append(RemoteString(text)) }
 
-    /// A Swift `Unicode.Scalar`, as a constant.
-    @_disfavoredOverload
-    public mutating func appendInterpolation(_ scalar: Unicode.Scalar) {
-      appendSwiftText(String(scalar))
-    }
-
-    /// Any other Swift integer, as Swift prints it.
+    /// A Swift integer, as a constant.
     @_disfavoredOverload
     public mutating func appendInterpolation(_ value: some BinaryInteger) {
-      appendSwiftText("\(value)")
-    }
-
-    /// Any other Swift floating-point number, as Swift prints it.
-    @_disfavoredOverload
-    public mutating func appendInterpolation(_ value: some BinaryFloatingPoint) {
-      appendSwiftText("\(value)")
+      parts.append(RemoteString(String(value)))
     }
 
     /// A value of an RcCreation type, which has no text: writing it throws
     /// ``RemoteEncodingError/interpolationWithoutText(_:)``.
     public mutating func appendInterpolation(_ value: some RemoteValueWithoutSwiftText) {
-      parts.append(RemoteString(node: .withoutText(typeName: String(describing: type(of: value)))))
+      parts.append(Self.withoutText(value))
     }
 
-    private mutating func appendSwiftText(_ swiftText: String) {
-      parts.append(RemoteString(swiftText))
+    private static func withoutText(_ value: some RemoteValueWithoutSwiftText) -> RemoteString {
+      RemoteString(node: .withoutText(typeName: String(describing: type(of: value))))
     }
   }
 }
