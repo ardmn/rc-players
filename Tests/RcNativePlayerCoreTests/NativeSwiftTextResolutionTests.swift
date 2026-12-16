@@ -108,6 +108,87 @@ import Testing
     #expect(events == [expected], "\(events as Any)")
   }
 
+  /// `RcPlayerStateTest.anActionLeavesANumberTwoExpressionsDeclareAsTheLastFrameLeftIt`.
+  @Test func anActionLeavesANumberTwoExpressionsDeclareAsTheLastFrameLeftIt() throws {
+    let (writtenID, declaredID, formattedID) = (2, 3, 5)
+    let writtenName = "written"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.namedVariable(
+        id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+      for added: Float in [1, 2] {
+        document.floatExpression(declaredID, [.variable(writtenID), .literal(added), .add])
+      }
+      document.textFromFloat(formattedID, .variable(declaredID))
+      document.root { root in
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    let drawnValue = try #require(session.floats[declaredID])
+    #expect(session.setFloat(Float(Self.writtenTicks), for: writtenName))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Int(drawnValue))"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
+  /// `RcPlayerStateTest.anActionLeavesNumbersInACycleAsTheLastFrameLeftThem`.
+  @Test func anActionLeavesNumbersInACycleAsTheLastFrameLeftThem() throws {
+    let (firstID, secondID, writtenID, formattedID) = (2, 3, 4, 5)
+    let writtenName = "written"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      for valueID in [firstID, secondID, writtenID] {
+        document.floatConstant(valueID, Float(Self.initialTicks))
+      }
+      document.namedVariable(
+        id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+      document.floatExpression(firstID, [.variable(secondID), .literal(1), .add])
+      document.floatExpression(secondID, [.variable(firstID), .literal(1), .add])
+      document.textFromFloat(formattedID, .variable(firstID))
+      document.root { root in
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    let drawnValue = try #require(session.floats[firstID])
+    #expect(session.setFloat(Float(Self.writtenTicks), for: writtenName))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Int(drawnValue))"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
+  /// `RcPlayerStateTest.anActionSendsTheValueItWroteOverAnExpression`.
+  @Test func anActionSendsTheValueItWroteOverAnExpression() throws {
+    let (writtenID, computedID, formattedID) = (2, 3, 5)
+    /// Apart from the expression's own value, so a recomputed copy shows.
+    let overrideValue = 70
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.floatExpression(computedID, [.variable(writtenID), .literal(1), .add])
+      document.textFromFloat(formattedID, .variable(computedID))
+      document.root { root in
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.overrideFloat(computedID, Float(overrideValue)))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(overrideValue)"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
   /// `RcPlayerStateTest.anActionSendsTheTextOfALongExpressionChainFromCurrentValues`, at a length
   /// the decoder's expression-word budget admits: the action computes the chain without recursion.
   @Test func anActionSendsTheTextOfALongExpressionChainFromCurrentValues() throws {

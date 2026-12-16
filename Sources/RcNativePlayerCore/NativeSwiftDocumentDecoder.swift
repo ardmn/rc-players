@@ -675,24 +675,23 @@ enum NativeSwiftDocumentDecoder {
       for _ in 0..<argumentCount { _ = try input.int(NativeSwiftWireField.nestedMacroArgument) }
     }
 
-    /// Texts a conditional, function or impulse body writes; an action sends them as last written.
-    var scopedTextOutputs: Set<Int> = []
-    /// Number expressions an action keeps as last written: in such a body, or declared twice.
-    var scopedNumberOutputs: Set<Int> = []
+    /// Ids a conditional, function or impulse body writes, or two number expressions declare; an
+    /// action sends them as last written.
+    var scopedOutputs: Set<Int> = []
     var declaredNumberOutputs: Set<Int> = []
-    func noteNumberExpression(_ outputID: Int) {
-      let runsEveryFrame =
-        conditionalScopes.isEmpty && impulseScopes.isEmpty && functionScope == nil
-      if !runsEveryFrame || !declaredNumberOutputs.insert(outputID).inserted {
-        scopedNumberOutputs.insert(outputID)
+    func noteOutput(_ outputID: Int) {
+      if !conditionalScopes.isEmpty || !impulseScopes.isEmpty || functionScope != nil {
+        scopedOutputs.insert(outputID)
       }
+    }
+    func noteNumberExpression(_ outputID: Int) {
+      noteOutput(outputID)
+      if !declaredNumberOutputs.insert(outputID).inserted { scopedOutputs.insert(outputID) }
     }
     func appendTextOperation(_ operation: ParsedTextOperation) {
       textOperations.append(operation)
       resolutionSteps.append(.text(operation))
-      let runsEveryFrame =
-        conditionalScopes.isEmpty && impulseScopes.isEmpty && functionScope == nil
-      if !runsEveryFrame { scopedTextOutputs.insert(operation.outputID) }
+      noteOutput(operation.outputID)
     }
 
     /// Reads past one captured operation's payload, returning whether it opens a container. The
@@ -1649,7 +1648,8 @@ enum NativeSwiftDocumentDecoder {
             functionScope?.expressionPositions.append(position)
           } else {
             expressions.append(alias)
-            noteNumberExpression(floatID)
+            // A constant to the Kotlin player, which an action reads as stored.
+            scopedOutputs.insert(floatID)
             floatExpressions[floatID] = alias
             resolutionSteps.append(.floatExpression(alias))
           }
@@ -3292,11 +3292,9 @@ enum NativeSwiftDocumentDecoder {
       booleanConstants: booleanConstants, timeAttributes: timeAttributes, images: images,
       sounds: sounds, clickAreas: clickAreas,
       frameEffects: frameEffects,
-      textProducers: ParsedTextOperation.producers(
-        of: textOperations, idLists: idLists, excluding: scopedTextOutputs),
-      replayableNumbers: NativeSwiftReplayableNumbers.ids(
-        integerExpressions: integerExpressions, floatExpressions: floatExpressions,
-        excluding: scopedNumberOutputs),
+      actionProducers: NativeSwiftActionReplay.producers(
+        texts: textOperations, idLists: idLists, integerExpressions: integerExpressions,
+        floatExpressions: floatExpressions, excluding: scopedOutputs),
       idLists: idLists, floatLists: floatLists,
       floatListUpdates: floatListUpdates, dynamicFloatLists: dynamicFloatLists,
       dataMaps: dataMaps, matrixConstants: matrixConstants, matrixExpressions: matrixExpressions,

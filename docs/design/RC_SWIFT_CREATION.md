@@ -171,11 +171,12 @@ name.
   stored at the last frame (`ValueStringChangeActionOperation.java:91`,
   `AndroidRemoteContext.java:560-563`), so until a frame runs AndroidX writes the old text,
   `Count 3` for a count the host set to 7. The native player computes `Count 7`, as AndroidX
-  does after a frame, and the Kotlin player too. Both compute the text's numbers again into a
-  scratch copy, never written back: an expression that runs every frame, `select`'s clamped
-  index included, so a condition the host turned off picks `ifFalse`. An accumulator such as
-  `x = x + 1`, an expression in a branch that did not run, or a random draw reads as the last
-  frame left it.
+  does after a frame, and the Kotlin player too. Both compute the integer and float expressions
+  the text reads again into a scratch copy, never written back: an expression that runs every
+  frame, `select`'s clamped index included, so a condition the host turned off picks `ifFalse`.
+  An accumulator such as `x = x + 1`, an expression in a branch that did not run, a random draw,
+  and any other value (a text length, a lookup) read as the last frame left them. Number setters
+  and host number values read stored values, as AndroidX does.
   This is an AndroidX bug, tracked separately.
 - **Stacked tap modifiers share no variable.** AndroidX runs a view's tap modifiers last first
   (`ComponentModifiers.java:270`), the native player in wire order, so the writer refuses two tap

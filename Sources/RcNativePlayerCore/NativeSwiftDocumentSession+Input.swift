@@ -173,72 +173,42 @@ extension NativeSwiftDocumentSession {
     return events
   }
 
-  /// Text `id` now (`RcPlayerState.currentText`): one with a frame-wide producer (`textProducers`)
-  /// and no written override is recomputed first, as earlier actions may have changed its inputs.
-  /// The numbers it reads are computed again aside, never written back.
+  /// Text `id` now (`RcPlayerState.currentText`): the replayable operations it depends on
+  /// (`actionProducers`) run again, inputs first, numbers into values kept aside and never written
+  /// back. Only a copied text recomputes: number setters and host number values read the stored
+  /// value, as AndroidX does.
   private func currentText(_ id: Int) -> String? {
     var computedFloats: [Int: Float] = [:]
     var computedIntegers: [Int: Int] = [:]
-    var visitedNumbers: Set<Int> = []
-    for operation in textOperationsInDependencyOrder(computing: id) {
-      let numberIDs = operation.numberInputs
-      for numberID in numbersInDependencyOrder(computing: numberIDs, visited: &visitedNumbers) {
-        computeNumber(numberID, floats: &computedFloats, integers: &computedIntegers)
+    for producerID in actionProducersInDependencyOrder(computing: id) {
+      switch document.actionProducers[producerID] {
+      case .text(let operation):
+        let numberIDs = operation.numberInputs
+        applyTextOperation(
+          operation, floats: currentValues(numberIDs, computed: computedFloats, stored: floats),
+          integers: currentValues(numberIDs, computed: computedIntegers, stored: integers))
+      case .integer(let expression):
+        let integerValues = computedIntegers
+        guard
+          let integerResult = try? NativeSwiftIntegerExpression.evaluate(
+            mask: expression.mask, tokens: expression.tokens, offset: expression.offset,
+            variable: { integerValues[$0] ?? integerVariable($0) })
+        else { continue }
+        computedIntegers[producerID] = integerResult
+        computedFloats[producerID] = Float(integerResult)
+      case .float(let expression):
+        let values = currentValues(expression.inputIDs, computed: computedFloats, stored: floats)
+        guard
+          let floatResult = try? NativeSwiftFloatExpression.evaluate(
+            expression.words, values: values, opcode: expression.opcode, offset: expression.offset)
+        else { continue }
+        // Both views, as `writeFloatViews` publishes them: an integer expression reads a float.
+        computedFloats[producerID] = floatResult
+        computedIntegers[producerID] = nativeSwiftIntegerView(floatResult)
+      case nil: continue
       }
-      applyTextOperation(
-        operation, floats: currentValues(numberIDs, computed: computedFloats, stored: floats),
-        integers: currentValues(numberIDs, computed: computedIntegers, stored: integers))
     }
     return texts[id]
-  }
-
-  /// The replayable expressions (`replayableNumbers`) among `ids` and their inputs, inputs first,
-  /// skipping overridden ids and those in `visited`.
-  private func numbersInDependencyOrder(computing ids: [Int], visited: inout Set<Int>) -> [Int] {
-    func inputs(of id: Int) -> [Int]? {
-      guard document.replayableNumbers.contains(id), !overriddenIntegers.contains(id),
-        !overriddenFloats.contains(id)
-      else { return nil }
-      return document.integerExpressions[id]?.inputIDs ?? document.floatExpressions[id]?.inputIDs
-    }
-    var order: [Int] = []
-    var pending: [(numberID: Int, inputsQueued: Bool)] = ids.reversed().map { ($0, false) }
-    while let (pendingID, inputsQueued) = pending.popLast() {
-      guard let reads = inputs(of: pendingID) else { continue }
-      if inputsQueued {
-        order.append(pendingID)
-      } else if visited.insert(pendingID).inserted {
-        pending.append((pendingID, true))
-        pending += reads.filter { !visited.contains($0) }.map { ($0, false) }
-      }
-    }
-    return order
-  }
-
-  /// Computes the expression at `id` from the values computed so far, else stored, into them. One
-  /// that fails keeps its last value, as in a frame that waits on it.
-  private func computeNumber(
-    _ id: Int, floats computedFloats: inout [Int: Float],
-    integers computedIntegers: inout [Int: Int]
-  ) {
-    if let expression = document.integerExpressions[id] {
-      let integerValues = computedIntegers
-      guard
-        let integerResult = try? NativeSwiftIntegerExpression.evaluate(
-          mask: expression.mask, tokens: expression.tokens, offset: expression.offset,
-          variable: { integerValues[$0] ?? integerVariable($0) })
-      else { return }
-      computedIntegers[id] = integerResult
-      computedFloats[id] = Float(integerResult)
-    } else if let expression = document.floatExpressions[id] {
-      let values = currentValues(expression.inputIDs, computed: computedFloats, stored: floats)
-      guard
-        let floatResult = try? NativeSwiftFloatExpression.evaluate(
-          expression.words, values: values, opcode: expression.opcode, offset: expression.offset)
-      else { return }
-      computedFloats[id] = floatResult
-      computedIntegers[id] = nativeSwiftIntegerView(floatResult)
-    }
   }
 
   /// The values at `ids`: computed for this action where there is one, else as stored.
@@ -250,24 +220,30 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// The text operation that computes `textID`, preceded by the ones computing each text it reads,
-  /// so each runs after its inputs. A written text has none: the write replaces the computation.
-  /// An iterative post-order walk, O(the texts `textID` depends on).
-  private func textOperationsInDependencyOrder(computing textID: Int) -> [ParsedTextOperation] {
-    func producer(of id: Int) -> ParsedTextOperation? {
-      textOverrides[id] == nil ? document.textProducers[id] : nil
+  /// The replayable operations `textID` depends on and its own, each after its inputs; a written
+  /// id has none, as the write replaces the computation. Iterative, O(the ids `textID` reads).
+  private func actionProducersInDependencyOrder(computing textID: Int) -> [Int] {
+    func inputs(of id: Int) -> [Int]? {
+      guard let producer = document.actionProducers[id], textOverrides[id] == nil,
+        !overriddenIntegers.contains(id), !overriddenFloats.contains(id)
+      else { return nil }
+      return switch producer {
+      case .text(let operation):
+        operation.textInputs(idLists: document.idLists) + operation.numberInputs
+      case .integer(let expression): expression.inputIDs
+      case .float(let expression): expression.inputIDs
+      }
     }
-    var order: [ParsedTextOperation] = []
+    var order: [Int] = []
     var visited: Set<Int> = []
-    var pending: [(textID: Int, inputsQueued: Bool)] = [(textID, false)]
+    var pending: [(producerID: Int, inputsQueued: Bool)] = [(textID, false)]
     while let (pendingID, inputsQueued) = pending.popLast() {
-      guard let operation = producer(of: pendingID) else { continue }
+      guard let reads = inputs(of: pendingID) else { continue }
       if inputsQueued {
-        order.append(operation)
+        order.append(pendingID)
       } else if visited.insert(pendingID).inserted {
         pending.append((pendingID, true))
-        let inputs = operation.textInputs(idLists: document.idLists)
-        pending += inputs.filter { !visited.contains($0) }.map { ($0, false) }
+        pending += reads.filter { !visited.contains($0) }.map { ($0, false) }
       }
     }
     return order

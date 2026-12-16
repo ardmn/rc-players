@@ -18,10 +18,10 @@ struct ParsedIntegerExpression {
 
   /// The ids the expression reads: marked tokens below the operators.
   var inputIDs: [Int] {
-    tokens.enumerated().compactMap { index, token in
-      let marked = UInt32(bitPattern: Int32(mask)) & (UInt32(1) << UInt32(index & 31)) != 0
-      return marked && token < NativeSwiftIntegerOperator.offset ? token : nil
+    tokens.indices.filter {
+      NativeSwiftIntegerExpression.isReference(at: $0, mask: mask, tokens: tokens)
     }
+    .map { tokens[$0] }
   }
 }
 
@@ -43,14 +43,19 @@ struct ParsedMatrixVectorMath {
 enum NativeSwiftIntegerExpression {
   /// Returns true when any variable-marked token references an id `isTarget` accepts.
   static func references(where isTarget: (Int) -> Bool, mask: Int, tokens: [Int]) -> Bool {
-    let maskBits = UInt32(bitPattern: Int32(mask))
-    for (index, token) in tokens.enumerated() {
-      let marked = maskBits & (UInt32(1) << UInt32(index & 31)) != 0
-      if marked, token < NativeSwiftIntegerOperator.offset, isTarget(token) {
-        return true
-      }
+    tokens.indices.contains {
+      isReference(at: $0, mask: mask, tokens: tokens) && isTarget(tokens[$0])
     }
-    return false
+  }
+
+  /// Whether `mask` marks the token at `index` as a variable, wrapping past 32 tokens.
+  static func isMarked(_ index: Int, mask: Int) -> Bool {
+    UInt32(bitPattern: Int32(mask)) & (UInt32(1) << UInt32(index & 31)) != 0
+  }
+
+  /// Whether the token at `index` names a value: marked, and below the operators.
+  static func isReference(at index: Int, mask: Int, tokens: [Int]) -> Bool {
+    isMarked(index, mask: mask) && tokens[index] < NativeSwiftIntegerOperator.offset
   }
 
   /// - Parameter offset: the declaring `INTEGER_EXPRESSION`'s byte offset, reported by any error.
@@ -87,7 +92,7 @@ enum NativeSwiftIntegerExpression {
       return (stack.removeLast(), second, third)
     }
     for (index, token) in tokens.enumerated() {
-      let marked = UInt32(bitPattern: Int32(mask)) & (UInt32(1) << UInt32(index & 31)) != 0
+      let marked = isMarked(index, mask: mask)
       if !marked || token < NativeSwiftIntegerOperator.offset {
         stack.append(Int32(truncatingIfNeeded: marked ? variable(token) : token))
         continue
@@ -697,56 +702,4 @@ enum NativeSwiftMatrixExpression {
 extension ParsedFloatExpression {
   /// The ids the expression reads.
   var inputIDs: [Int] { words.compactMap(NativeSwiftFloatExpression.referenceID) }
-}
-
-/// Expressions an action may compute again for a copied text (`RcReplayableNumbers`): sole writer,
-/// every frame, not animated, in no cycle, reading only such values; others keep the frame's value.
-enum NativeSwiftReplayableNumbers {
-  /// - Parameter scopedOutputs: ids written more than once or in a body that may skip frames.
-  static func ids(
-    integerExpressions: [Int: ParsedIntegerExpression],
-    floatExpressions: [Int: ParsedFloatExpression], excluding scopedOutputs: Set<Int>
-  ) -> Set<Int> {
-    func inputs(of id: Int) -> [Int]? {
-      if let expression = integerExpressions[id] { return expression.inputIDs }
-      if let expression = floatExpressions[id], expression.animationWords == nil {
-        return expression.inputIDs
-      }
-      return nil
-    }
-    func isWritten(_ id: Int) -> Bool {
-      integerExpressions[id] != nil || floatExpressions[id] != nil
-    }
-    var isReplayable: [Int: Bool] = [:]
-    let roots = Set(integerExpressions.keys).union(floatExpressions.keys)
-    for root in roots where isReplayable[root] == nil {
-      var stack: [(id: Int, expanded: Bool)] = [(root, false)]
-      var onPath: Set<Int> = []
-      while let (id, expanded) = stack.popLast() {
-        if !isWritten(id) {
-          isReplayable[id] = true
-          continue
-        }
-        if isReplayable[id] != nil { continue }
-        guard !scopedOutputs.contains(id), let reads = inputs(of: id) else {
-          isReplayable[id] = false
-          continue
-        }
-        if expanded {
-          onPath.remove(id)
-          isReplayable[id] = reads.allSatisfy { isReplayable[$0] == true }
-          continue
-        }
-        // An expression met again on its own path is in a cycle.
-        if onPath.contains(id) {
-          isReplayable[id] = false
-          continue
-        }
-        onPath.insert(id)
-        stack.append((id, true))
-        for input in reads where isReplayable[input] == nil { stack.append((input, false)) }
-      }
-    }
-    return Set(roots.filter { isReplayable[$0] == true })
-  }
 }

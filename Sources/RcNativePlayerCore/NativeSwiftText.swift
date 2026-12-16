@@ -54,60 +54,6 @@ enum ParsedTextOperation {
     }
   }
 
-  /// Operations an action can rerun (`RcPlayerState.textProducers`): a text's sole writer whose
-  /// inputs are constant or rerunnable. O(operations + inputs), iterative for deep chains.
-  ///
-  /// - Parameter scopedOutputs: texts written in a body that may skip frames; never rerunnable.
-  static func producers(
-    of operations: [ParsedTextOperation], idLists: [Int: [Int]], excluding scopedOutputs: Set<Int>
-  ) -> [Int: ParsedTextOperation] {
-    var writersByOutput: [Int: [ParsedTextOperation]] = [:]
-    for operation in operations {
-      writersByOutput[operation.outputID, default: []].append(operation)
-    }
-    var isReplayable: [Int: Bool] = [:]
-    for root in writersByOutput.keys where isReplayable[root] == nil {
-      // An id met again on the path is a cycle: it and every id reading it are ruled out.
-      var stack: [(id: Int, expanded: Bool)] = [(root, false)]
-      var onPath: Set<Int> = []
-      while let (id, expanded) = stack.popLast() {
-        guard let writers = writersByOutput[id] else {
-          isReplayable[id] = true
-          continue
-        }
-        if isReplayable[id] != nil { continue }
-        guard writers.count == 1, !scopedOutputs.contains(id), let operation = writers.first else {
-          isReplayable[id] = false
-          continue
-        }
-        let inputs = operation.textInputs(idLists: idLists)
-        if expanded {
-          onPath.remove(id)
-          isReplayable[id] = inputs.allSatisfy { $0 != id && isReplayable[$0] == true }
-          continue
-        }
-        if onPath.contains(id) || inputs.contains(id) {
-          isReplayable[id] = false
-          continue
-        }
-        onPath.insert(id)
-        stack.append((id, true))
-        for input in inputs where isReplayable[input] == nil {
-          if onPath.contains(input) {
-            isReplayable[input] = false
-          } else {
-            stack.append((input, false))
-          }
-        }
-      }
-    }
-    var result: [Int: ParsedTextOperation] = [:]
-    for (id, writers) in writersByOutput where isReplayable[id] == true {
-      result[id] = writers.first
-    }
-    return result
-  }
-
   /// The texts the operation reads (`RcPlayerState.textInputs`): a lookup reads every text its
   /// list names, as any of them may be the one picked.
   func textInputs(idLists: [Int: [Int]]) -> [Int] {
@@ -176,4 +122,84 @@ struct ParsedText {
   /// `NativeSwiftFontSettings` tells them apart.
   var fontSettingTagIDs: [Int] = []
   var fontSettingValueWords: [UInt32] = []
+}
+
+/// An operation an action runs again for a copied text (`RcPlayerState.actionProducers`).
+enum ParsedActionProducer {
+  case text(ParsedTextOperation)
+  case integer(ParsedIntegerExpression)
+  case float(ParsedFloatExpression)
+}
+
+/// The graph an action computes a copied text over (`RcActionReplay`): one node per output id. A
+/// node is replayable when it is its id's sole writer, runs every frame, is not animated, is in
+/// no cycle and reads only unwritten or replayable ids; others keep the frame's value.
+enum NativeSwiftActionReplay {
+  /// The replayable producers by the id they write.
+  ///
+  /// - Parameter scopedOutputs: ids written in a body that may skip frames, or declared twice.
+  static func producers(
+    texts: [ParsedTextOperation], idLists: [Int: [Int]],
+    integerExpressions: [Int: ParsedIntegerExpression],
+    floatExpressions: [Int: ParsedFloatExpression], excluding scopedOutputs: Set<Int>
+  ) -> [Int: ParsedActionProducer] {
+    let textWriters = Dictionary(grouping: texts, by: \.outputID)
+    func producer(of id: Int) -> ParsedActionProducer? {
+      if let writers = textWriters[id] { return writers.count == 1 ? .text(writers[0]) : nil }
+      if let expression = integerExpressions[id] { return .integer(expression) }
+      if let expression = floatExpressions[id], expression.animationWords == nil {
+        return .float(expression)
+      }
+      return nil
+    }
+    func required(_ id: Int) -> [Int]? {
+      guard !scopedOutputs.contains(id), let producer = producer(of: id) else { return nil }
+      return switch producer {
+      case .text(let operation): operation.textInputs(idLists: idLists)
+      case .integer(let expression): expression.inputIDs
+      case .float(let expression): expression.inputIDs
+      }
+    }
+    let candidates = Set(textWriters.keys).union(integerExpressions.keys)
+      .union(floatExpressions.keys)
+    let ids = replayable(candidates, isWritten: candidates.contains, required: required)
+    return ids.reduce(into: [:]) { producers, id in producers[id] = producer(of: id) }
+  }
+
+  /// The ids among `candidates` whose required inputs are unwritten or replayable, in no cycle.
+  /// Iterative, O(nodes + inputs), as a document may chain many operations.
+  static func replayable(
+    _ candidates: Set<Int>, isWritten: (Int) -> Bool, required: (Int) -> [Int]?
+  ) -> Set<Int> {
+    var isReplayable: [Int: Bool] = [:]
+    for root in candidates where isReplayable[root] == nil {
+      var stack: [(id: Int, expanded: Bool)] = [(root, false)]
+      var onPath: Set<Int> = []
+      while let (id, expanded) = stack.popLast() {
+        if !isWritten(id) {
+          isReplayable[id] = true
+          continue
+        }
+        if isReplayable[id] != nil { continue }
+        guard let reads = required(id) else {
+          isReplayable[id] = false
+          continue
+        }
+        if expanded {
+          onPath.remove(id)
+          isReplayable[id] = reads.allSatisfy { isReplayable[$0] == true }
+          continue
+        }
+        // An operation met again on its own path is in a cycle.
+        if onPath.contains(id) {
+          isReplayable[id] = false
+          continue
+        }
+        onPath.insert(id)
+        stack.append((id, true))
+        for input in reads where isReplayable[input] == nil { stack.append((input, false)) }
+      }
+    }
+    return candidates.filter { isReplayable[$0] == true }
+  }
 }
