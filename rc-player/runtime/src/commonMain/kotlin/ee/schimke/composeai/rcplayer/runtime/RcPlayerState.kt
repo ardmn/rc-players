@@ -1936,25 +1936,28 @@ private constructor(
   private fun expressionMemo(operation: RcFloatExpression): RcExpressionMemo? =
     expressionMemos
       .getOrPut(operation.id) {
-        if (operation.animation != null) return@getOrPut RcExpressionMemo.NONE
-        val ids = mutableListOf<Int>()
-        for (word in operation.expression) {
-          if (!word.isNaNEncoded) continue
-          // Classified exactly as [RcFloatExpressionEvaluator] reads a word.
-          val payload = word.bits and NAN_PAYLOAD
-          when {
-            // An array the expression's operators read by id: its contents are not a value here.
-            payload and ID_REGION_MASK == ID_REGION_ARRAY -> return@getOrPut RcExpressionMemo.NONE
-            payload in (OPERATOR_BASE + 1)..(OPERATOR_BASE + LAST_OPERATOR) ->
-              if (payload - OPERATOR_BASE in UNMEMOIZABLE_OPERATORS) {
-                return@getOrPut RcExpressionMemo.NONE
-              }
-            else -> word.referencedId?.let(ids::add)
-          }
-        }
-        RcExpressionMemo(ids.distinct().toIntArray())
+        pureInputIds(operation)?.let(::RcExpressionMemo) ?: RcExpressionMemo.NONE
       }
       .takeIf { it !== RcExpressionMemo.NONE }
+
+  /** The ids a pure [operation] reads, or null when its value depends on more than them. */
+  private fun pureInputIds(operation: RcFloatExpression): IntArray? {
+    if (operation.animation != null) return null
+    val ids = mutableListOf<Int>()
+    for (word in operation.expression) {
+      if (!word.isNaNEncoded) continue
+      // Classified exactly as [RcFloatExpressionEvaluator] reads a word.
+      val payload = word.bits and NAN_PAYLOAD
+      when {
+        // An array the expression's operators read by id: its contents are not a value here.
+        payload and ID_REGION_MASK == ID_REGION_ARRAY -> return null
+        payload in (OPERATOR_BASE + 1)..(OPERATOR_BASE + LAST_OPERATOR) ->
+          if (payload - OPERATOR_BASE in UNMEMOIZABLE_OPERATORS) return null
+        else -> word.referencedId?.let(ids::add)
+      }
+    }
+    return ids.distinct().toIntArray()
+  }
 
   /**
    * The raw bits of each of [ids] as the expression would resolve them, read as it would read them.
@@ -2228,18 +2231,8 @@ private constructor(
     val linked = runCatching { RcDocumentLinker.link(document) }.getOrNull()
     linked?.let { visit(it.operations, plain = true) }
 
-    // Scoped first: reading a float's inputs builds its memo, which a skipped id must not get.
     fun required(id: Int): List<Int>? =
-      writers[id]
-        ?.singleOrNull()
-        ?.takeIf { id !in scoped }
-        ?.let { operation ->
-          when (operation) {
-            is RcIntegerExpression -> RcActionReplay.inputs(operation)
-            is RcFloatExpression -> expressionMemo(operation)?.ids?.toList()
-            else -> textInputs(operation)
-          }
-        }
+      writers[id]?.singleOrNull()?.takeIf { id !in scoped }?.let(::producerInputs)
     val replayable =
       RcActionReplay.replayable(
         candidates = writers.keys,
@@ -2284,9 +2277,9 @@ private constructor(
    * frames — when input runs — a text a canvas computes reads as it was at load unless that canvas
    * redrew this frame. AndroidX keeps a computed text until the op runs again: a slider's release
    * sends the value the drag left, formatted in the canvas, though nothing has redrawn since. So
-   * the ops that compute [id] run again here, inputs first, numbers into scratch values. Only a
-   * copied text recomputes: number setters and host number values read the stored value, as
-   * AndroidX does.
+   * the ops that compute [id] run again here, inputs first, numbers into scratch values. Texts are
+   * stored, as the next frame stores the same. Only a copied text recomputes: number setters and
+   * host number values read the stored value, as AndroidX does.
    */
   private fun currentText(id: Int): String? {
     val numbers = RcScratchNumbers()
@@ -2311,12 +2304,17 @@ private constructor(
   private fun actionInputs(id: Int): List<Int>? {
     val producer = actionProducers[id] ?: return null
     if (id in textOverrides || id in overriddenIntegers || id in overriddenFloats) return null
-    return when (producer) {
-      is RcIntegerExpression -> RcActionReplay.inputs(producer)
-      is RcFloatExpression -> expressionMemo(producer)?.ids?.toList()
-      else -> textInputs(producer) + numberInputs(producer)
-    }
+    // A text's numbers only matter now: the graph keeps any text whose numbers keep their value.
+    return producerInputs(producer)?.plus(numberInputs(producer))
   }
+
+  /** The ids [operation] must read as current to compute again: a pure expression's or a text's. */
+  private fun producerInputs(operation: RcOperation): List<Int>? =
+    when (operation) {
+      is RcIntegerExpression -> RcActionReplay.inputs(operation)
+      is RcFloatExpression -> pureInputIds(operation)?.toList()
+      else -> textInputs(operation)
+    }
 
   /** The numbers [operation] reads: a lookup's index, a conversion's value, a range's bounds. */
   private fun numberInputs(operation: RcOperation): List<Int> =
@@ -2340,23 +2338,17 @@ private constructor(
         numbers.integers[input] ?: integerVariable(input)
       }
     }
-      .onSuccess {
-        numbers.integers[id] = it
-        numbers.floats[id] = it.toFloat()
-      }
+      .onSuccess { numbers.storeInteger(id, it) }
   }
 
-  /** As [computeInteger]; both views are stored, as [storeFloat] publishes them. */
+  /** As [computeInteger]. */
   private fun computeFloat(id: Int, expression: RcFloatExpression, numbers: RcScratchNumbers) {
     runCatching {
       floatExpressionRuntime(expression).evaluate(frameTimeSeconds) { word ->
         word.referencedId?.let { numbers.floats[it] } ?: resolve(word)
       }
     }
-      .onSuccess {
-        numbers.floats[id] = it
-        numbers.integers[id] = it.toInt()
-      }
+      .onSuccess { numbers.storeFloat(id, it) }
   }
 
   /** Dispatches a player-local effect without exposing it as a host action callback. */

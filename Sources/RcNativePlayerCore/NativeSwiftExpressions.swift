@@ -199,6 +199,17 @@ enum NativeSwiftFloatExpression {
   /// `Utils.asNan`'s `-0x800000`: the sign and exponent bits, so a nonzero payload makes a NaN.
   private static let nanBoxBits: UInt32 = 0xff80_0000
 
+  /// Whether `words` compute from the ids they read alone (`RcPlayerState.pureInputIds`): no
+  /// array operand and no operator in `NativeSwiftFloatOperator.impure`.
+  static func isPure(_ words: [UInt32]) -> Bool {
+    !words.contains { word in
+      guard isEncoded(word) else { return false }
+      let operation = Int(word & payloadMask) - operatorOffset
+      return (1...NativeSwiftFloatOperator.last).contains(operation)
+        ? NativeSwiftFloatOperator.impure.contains(operation) : isArrayReference(word)
+    }
+  }
+
   static func referenceID(_ word: UInt32) -> Int? {
     guard isEncoded(word) else { return nil }
     let payload = Int(word & payloadMask)

@@ -174,35 +174,32 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Text `id` now (`RcPlayerState.currentText`): its replayable producers run again, numbers aside.
-  /// Only a copied text recomputes; number setters read stored values, as AndroidX does.
+  /// Only a copied text recomputes; number setters read stored values, as AndroidX does. Texts
+  /// are stored, as the next frame stores the same.
   private func currentText(_ id: Int) -> String? {
-    var computedFloats: [Int: Float] = [:]
-    var computedIntegers: [Int: Int] = [:]
+    var numbers = NativeSwiftScratchNumbers()
     for producerID in actionProducersInDependencyOrder(computing: id) {
       switch document.actionProducers[producerID] {
       case .text(let operation):
         let numberIDs = operation.numberInputs
         applyTextOperation(
-          operation, floats: currentValues(numberIDs, computed: computedFloats, stored: floats),
-          integers: currentValues(numberIDs, computed: computedIntegers, stored: integers))
+          operation, floats: currentValues(numberIDs, computed: numbers.floats, stored: floats),
+          integers: currentValues(numberIDs, computed: numbers.integers, stored: integers))
       case .integer(let expression):
-        let integerValues = computedIntegers
+        let integerValues = numbers.integers
         guard
           let integerResult = try? NativeSwiftIntegerExpression.evaluate(
             mask: expression.mask, tokens: expression.tokens, offset: expression.offset,
             variable: { integerValues[$0] ?? integerVariable($0) })
         else { continue }
-        computedIntegers[producerID] = integerResult
-        computedFloats[producerID] = Float(integerResult)
+        numbers.store(integer: integerResult, at: producerID)
       case .float(let expression):
-        let values = currentValues(expression.inputIDs, computed: computedFloats, stored: floats)
+        let values = currentValues(expression.inputIDs, computed: numbers.floats, stored: floats)
         guard
           let floatResult = try? NativeSwiftFloatExpression.evaluate(
             expression.words, values: values, opcode: expression.opcode, offset: expression.offset)
         else { continue }
-        // Both views, as `writeFloatViews` publishes them: an integer expression reads a float.
-        computedFloats[producerID] = floatResult
-        computedIntegers[producerID] = nativeSwiftIntegerView(floatResult)
+        numbers.store(float: floatResult, at: producerID)
       case nil: continue
       }
     }
@@ -225,12 +222,7 @@ extension NativeSwiftDocumentSession {
       guard let producer = document.actionProducers[id], textOverrides[id] == nil,
         !overriddenIntegers.contains(id), !overriddenFloats.contains(id)
       else { return nil }
-      return switch producer {
-      case .text(let operation):
-        operation.textInputs(idLists: document.idLists) + operation.numberInputs
-      case .integer(let expression): expression.inputIDs
-      case .float(let expression): expression.inputIDs
-      }
+      return producer.inputIDs(idLists: document.idLists, withNumbers: true)
     }
     var order: [Int] = []
     var visited: Set<Int> = []

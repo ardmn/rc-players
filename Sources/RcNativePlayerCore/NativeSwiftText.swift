@@ -129,6 +129,34 @@ enum ParsedActionProducer {
   case text(ParsedTextOperation)
   case integer(ParsedIntegerExpression)
   case float(ParsedFloatExpression)
+
+  /// The ids this producer must read as current to compute again; a text's numbers count only
+  /// when `withNumbers`, at action time.
+  func inputIDs(idLists: [Int: [Int]], withNumbers: Bool) -> [Int] {
+    switch self {
+    case .text(let operation):
+      operation.textInputs(idLists: idLists) + (withNumbers ? operation.numberInputs : [])
+    case .integer(let expression): expression.inputIDs
+    case .float(let expression): expression.inputIDs
+    }
+  }
+}
+
+/// Numbers an action computed for one text, which it never writes back to the session.
+struct NativeSwiftScratchNumbers {
+  private(set) var floats: [Int: Float] = [:]
+  private(set) var integers: [Int: Int] = [:]
+
+  /// Stores both views, as `writeFloatViews` publishes them.
+  mutating func store(float value: Float, at id: Int) {
+    floats[id] = value
+    integers[id] = nativeSwiftIntegerView(value)
+  }
+
+  mutating func store(integer value: Int, at id: Int) {
+    integers[id] = value
+    floats[id] = Float(value)
+  }
 }
 
 /// The graph an action computes a copied text over (`RcActionReplay`): one node per output id. A
@@ -147,22 +175,21 @@ enum NativeSwiftActionReplay {
     func producer(of id: Int) -> ParsedActionProducer? {
       if let writers = textWriters[id] { return writers.count == 1 ? .text(writers[0]) : nil }
       if let expression = integerExpressions[id] { return .integer(expression) }
-      if let expression = floatExpressions[id], expression.animationWords == nil {
+      if let expression = floatExpressions[id], expression.animationWords == nil,
+        NativeSwiftFloatExpression.isPure(expression.words)
+      {
         return .float(expression)
       }
       return nil
     }
     func required(_ id: Int) -> [Int]? {
       guard !scopedOutputs.contains(id), let producer = producer(of: id) else { return nil }
-      return switch producer {
-      case .text(let operation): operation.textInputs(idLists: idLists)
-      case .integer(let expression): expression.inputIDs
-      case .float(let expression): expression.inputIDs
-      }
+      return producer.inputIDs(idLists: idLists, withNumbers: false)
     }
     let candidates = Set(textWriters.keys).union(integerExpressions.keys)
       .union(floatExpressions.keys)
-    let replayableIDs = replayable(candidates, isWritten: candidates.contains, required: required)
+    let writtenIDs = candidates.union(scopedOutputs)
+    let replayableIDs = replayable(candidates, isWritten: writtenIDs.contains, required: required)
     return replayableIDs.reduce(into: [:]) { producers, outputID in
       producers[outputID] = producer(of: outputID)
     }

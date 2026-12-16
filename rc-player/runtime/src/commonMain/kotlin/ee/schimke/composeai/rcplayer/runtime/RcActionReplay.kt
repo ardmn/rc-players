@@ -4,8 +4,21 @@ import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
 
 /** Numbers an action computed for one text, which it never writes back to the player. */
 internal class RcScratchNumbers {
-  val floats = mutableMapOf<Int, Float>()
-  val integers = mutableMapOf<Int, Int>()
+  private val floatValues = mutableMapOf<Int, Float>()
+  private val integerValues = mutableMapOf<Int, Int>()
+  val floats: Map<Int, Float> = floatValues
+  val integers: Map<Int, Int> = integerValues
+
+  /** Stores both views, as [RcPlayerState.storeFloat] publishes them. */
+  fun storeFloat(id: Int, value: Float) {
+    floatValues[id] = value
+    integerValues[id] = value.toInt()
+  }
+
+  fun storeInteger(id: Int, value: Int) {
+    integerValues[id] = value
+    floatValues[id] = value.toFloat()
+  }
 }
 
 /**

@@ -136,6 +136,66 @@ import Testing
     #expect(events == [expected], "\(events as Any)")
   }
 
+  /// `RcPlayerStateTest.anActionLeavesANumberAConditionalLoopOrThemeWritesAsTheLastFrameLeftIt`,
+  /// its theme case, with a host write so a recomputed value shows.
+  @Test func anActionLeavesANumberAThemeWritesAsTheLastFrameLeftIt() throws {
+    let (writtenID, themedID, formattedID) = (2, 3, 5)
+    let writtenName = "written"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.namedVariable(
+        id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+      document.u8(NativeSwiftWireOpcode.theme).int(NativeSwiftTheme.light)
+      document.floatExpression(themedID, [.variable(writtenID), .literal(1), .add])
+      document.u8(NativeSwiftWireOpcode.theme).int(NativeSwiftTheme.unspecified)
+      document.textFromFloat(formattedID, .variable(themedID))
+      document.root { root in
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    let drawnValue = try #require(session.floats[themedID])
+    #expect(session.setFloat(Float(Self.writtenTicks), for: writtenName))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Int(drawnValue))"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
+  /// A DATA_FLOAT naming another id does not stop expressions over it recomputing. The Kotlin
+  /// player keeps such a word as raw NaN bits, so it has no counterpart.
+  @Test func anActionSendsTheTextOfAnExpressionOverAnAliasFromCurrentValues() throws {
+    let (baseID, aliasID, writtenID, computedID, formattedID) = (2, 3, 4, 6, 5)
+    let writtenName = "written"
+    /// Apart from the ticks, so a sum that skipped the alias shows.
+    let baseValue: Float = 7
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(baseID, baseValue)
+      document.u8(NativeSwiftWireOpcode.dataFloat).int(aliasID).int(
+        FloatWord.variable(baseID).wireWord)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.namedVariable(
+        id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+      document.floatExpression(computedID, [.variable(writtenID), .variable(aliasID), .add])
+      document.textFromFloat(formattedID, .variable(computedID))
+      document.root { root in
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setFloat(Float(Self.writtenTicks), for: writtenName))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Self.writtenTicks + Int(baseValue))"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
   /// `RcPlayerStateTest.anActionLeavesNumbersInACycleAsTheLastFrameLeftThem`.
   @Test func anActionLeavesNumbersInACycleAsTheLastFrameLeftThem() throws {
     let (firstID, secondID, writtenID, formattedID) = (2, 3, 4, 5)

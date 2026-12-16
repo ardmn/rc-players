@@ -675,12 +675,14 @@ enum NativeSwiftDocumentDecoder {
       for _ in 0..<argumentCount { _ = try input.int(NativeSwiftWireField.nestedMacroArgument) }
     }
 
-    /// Ids a conditional, function or impulse body writes, or two number expressions declare; an
-    /// action sends them as last written.
+    /// Ids a conditional, function, impulse or themed body writes, or two number expressions
+    /// declare; an action sends them as last written.
     var scopedOutputs: Set<Int> = []
     var declaredNumberOutputs: Set<Int> = []
+    /// Whether a THEME other than `RcTheme.UNSPECIFIED` scopes what follows.
+    var isThemed = false
     func noteOutput(_ outputID: Int) {
-      if !conditionalScopes.isEmpty || !impulseScopes.isEmpty || functionScope != nil {
+      if !conditionalScopes.isEmpty || !impulseScopes.isEmpty || functionScope != nil || isThemed {
         scopedOutputs.insert(outputID)
       }
     }
@@ -1648,8 +1650,6 @@ enum NativeSwiftDocumentDecoder {
             functionScope?.expressionPositions.append(position)
           } else {
             expressions.append(alias)
-            // A constant to the Kotlin player, which an action reads as stored.
-            scopedOutputs.insert(floatID)
             floatExpressions[floatID] = alias
             resolutionSteps.append(.floatExpression(alias))
           }
@@ -1727,6 +1727,7 @@ enum NativeSwiftDocumentDecoder {
           functionScope?.expressions.append(expression)
           let position = functionScope?.body.commands.count ?? 0
           functionScope?.expressionPositions.append(position)
+          noteOutput(id)
         } else {
           expressions.append(expression)
           noteNumberExpression(id)
@@ -3053,8 +3054,8 @@ enum NativeSwiftDocumentDecoder {
       case NativeSwiftWireOpcode.theme:
         // Operations after a THEME belong to that theme until the next one. A host that requests
         // no theme — the only kind this player is today — shows every theme's operations, as the
-        // reference does for THEME_UNSPECIFIED, so the marker is read and scopes nothing yet.
-        _ = try input.int("theme")
+        // reference does for THEME_UNSPECIFIED; only an action reads them as last drawn.
+        isThemed = try input.int("theme") != NativeSwiftTheme.unspecified
       case NativeSwiftWireOpcode.drawArc:  // Draw arc
         let words = try (0..<6).map { _ in try input.word("draw arc value") }
         try drawingNode().commands.append(
