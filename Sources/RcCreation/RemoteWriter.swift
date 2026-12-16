@@ -124,19 +124,19 @@ package final class RemoteWriter {
 
   /// A text the writer declared: its id, and its UTF-8 length before any host write.
   struct DeclaredText {
-    let id: Int32
+    let textID: Int32
     let utf8Count: Int
   }
 
   /// The id of the text constant `value`, declared on first use.
-  func textID(_ value: String) -> Int32 { declaredConstant(value).id }
+  func textID(_ value: String) -> Int32 { declaredConstant(value).textID }
 
   /// The constant `value` as declared: by the first text equal to it, whose bytes may differ
   /// (`é` and `e\u{301}` are equal Swift strings).
   private func declaredConstant(_ value: String) -> DeclaredText {
     if let declared = textIDs[value] { return declared }
-    let declared = DeclaredText(id: newDataID(), utf8Count: value.utf8.count)
-    declare(.textData(TextData(textId: declared.id, text: value)))
+    let declared = DeclaredText(textID: newDataID(), utf8Count: value.utf8.count)
+    declare(.textData(TextData(textId: declared.textID, text: value)))
     textIDs[value] = declared
     return declared
   }
@@ -277,7 +277,7 @@ package final class RemoteWriter {
 
   /// The id of the text `value` reads.
   func stringID(_ value: RemoteString) throws(RemoteEncodingError) -> Int32 {
-    try declaredText(value.node).id
+    try declaredText(value.node).textID
   }
 
   /// The text `node` reads, declared on first use.
@@ -319,12 +319,12 @@ package final class RemoteWriter {
       let first = try declaredText(lhs)
       let second = try declaredText(rhs)
       id = newDataID()
-      declare(.textMerge(TextMerge(textId: id, srcId1: first.id, srcId2: second.id)))
+      declare(.textMerge(TextMerge(textId: id, srcId1: first.textID, srcId2: second.textID)))
       utf8Count = first.utf8Count + second.utf8Count
     case .lookup(let index, let texts):
       let choices = try texts.map { (text) throws(RemoteEncodingError) in try declaredText(text) }
       let listID = newDataID()
-      declare(.idListData(IdListData(id: listID, ids: choices.map(\.id))))
+      declare(.idListData(IdListData(id: listID, ids: choices.map(\.textID))))
       id = newDataID()
       // AndroidX's select writes TextLookupInt (RemoteBoolean.kt:350), which ignores entry changes;
       // TextLookup also listens to the entries (TextLookup.java:84-95), both at eea249910d72.
@@ -337,7 +337,7 @@ package final class RemoteWriter {
         clampedIndex.node.valueBeforeHostWrites.map { choices[$0].utf8Count }
         ?? choices.map(\.utf8Count).reduce(0, max)
     }
-    let declared = DeclaredText(id: id, utf8Count: utf8Count)
+    let declared = DeclaredText(textID: id, utf8Count: utf8Count)
     stringIDs[node] = declared
     return declared
   }
@@ -1372,7 +1372,7 @@ package final class RemoteWriter {
             field: "utf8", length: computed.utf8Count, min: nil, max: WireLimits.maxStringSize))
       }
       return .valueStringChangeActionOperation(
-        ValueStringChangeActionOperation(targetValueId: target, valueId: computed.id))
+        ValueStringChangeActionOperation(targetValueId: target, valueId: computed.textID))
     }
   }
 

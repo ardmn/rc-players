@@ -13,7 +13,7 @@ import Testing
   private static func title() -> String { written }
   private static func title() -> RemoteString { RemoteString("remote") }
   private static func make<Text: ExpressibleByStringLiteral>() -> Text { "written" }
-  private static func passThrough<Value>(_ value: Value) -> Value { value }
+  private static func passThrough<Text>(_ text: Text) -> Text { text }
 
   /// A `String` from a typed value, a return-type overload or a generic writes the constant.
   @Test func aSwiftStringFromAnyExpressionWritesTheConstantSetter() {

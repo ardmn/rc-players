@@ -342,7 +342,7 @@ import Testing
   }
 
   /// A number format out of range fails as it does in a `RemoteText`, before the text is measured.
-  @Test func anInvalidNumberFormatInAComputedTextFailsAsInARemoteText() {
+  @Test func aNumberFormatOutOfRangeInAComputedTextFailsAsInARemoteText() {
     let invalid = RemoteString(RemoteFloat(Tapped.level), decimals: Int.max)
     let document = Self.textSetterDocument(actions: [.set(Tapped.status, toText: "\(invalid)")])
     let shown = Self.textSetterDocument(showing: invalid, actions: [])
