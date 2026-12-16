@@ -15,13 +15,33 @@ import Testing
       }
       random = generated.random
 
+      for _ in 0..<Self.framesToSettle { _ = try session.snapshot(timeSeconds: 0) }
+      var painted = Self.shownTexts(session)
+      var events: [CopiedTextEvent] = []
       // The clock moves for the frames after settling, as a document that reads it asks.
-      let frameTimes = (0..<Self.framesToSettle).map { _ in 0 } + Self.clockFrameTimes
-      for timeSeconds in frameTimes { _ = try session.snapshot(timeSeconds: timeSeconds) }
-      let painted = Self.numberIDs.map { session.texts[Self.textID(of: $0)] ?? "" }
-      let copied = try Self.copiedTexts(session, timeSeconds: frameTimes.last ?? 0)
+      for timeSeconds in Self.clockFrameTimes + Self.clockFrameTimes.map({ $0 + 1 }) {
+        let event = CopiedTextEvent.allCases.randomElement(using: &random) ?? .frame
+        events.append(event)
+        switch event {
+        case .frame:
+          _ = try session.snapshot(timeSeconds: timeSeconds)
+          painted = Self.shownTexts(session)
+        case .hostWrite:
+          let numberID = Self.numberIDs.randomElement(using: &random) ?? Self.firstNumberID
+          #expect(session.setFloat(Float(timeSeconds), forID: numberID))
+        case .refusedSnapshot:
+          #expect(session.setFloat(0, forID: Self.divisorID))
+          #expect(throws: NativeSwiftCoreError.self) {
+            try session.snapshot(timeSeconds: timeSeconds)
+          }
+          #expect(session.setFloat(1, forID: Self.divisorID))
+        }
+      }
+      let copied = try Self.copiedTexts(session)
 
-      #expect(copied == painted, "document \(index): \(generated.trace.joined(separator: " "))")
+      #expect(
+        copied == painted,
+        "document \(index), events \(events): \(generated.trace.joined(separator: " "))")
     }
   }
 
@@ -82,6 +102,56 @@ import Testing
     #expect(copied[1] == painted)
   }
 
+  /// Codex r9 P2: the host's write made the snapshot fail, so the tap copies the last one shown.
+  @Test func aTapAfterARefusedSnapshotCopiesWhatTheLastShownSnapshotComputed() throws {
+    let countID = Self.firstNumberID
+    let (count, refusedCount): (Float, Float) = (3, 7)
+    let session = try ResolutionTestDocument.session { document in
+      Self.document(document) { $0.floatConstant(countID, count) }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setFloat(refusedCount, forID: countID))
+    #expect(session.setFloat(0, forID: Self.divisorID))
+
+    #expect(throws: NativeSwiftCoreError.self) { try session.snapshot(timeSeconds: 0) }
+
+    #expect(try Self.copiedTexts(session)[0] == Self.twoDecimals(count))
+  }
+
+  /// A refused first snapshot leaves nothing resolved, so the tap resolves the document first
+  /// (the host fixed the refused value without a frame).
+  @Test func aTapAfterARefusedFirstSnapshotCopiesTheTextsTheDocumentOpensWith() throws {
+    let countID = Self.firstNumberID
+    let count: Float = 3
+    let session = try ResolutionTestDocument.session { document in
+      Self.document(document) { $0.floatConstant(countID, count) }
+    }
+    #expect(session.setFloat(0, forID: Self.divisorID))
+    #expect(throws: NativeSwiftCoreError.self) { try session.snapshot(timeSeconds: 0) }
+    #expect(session.setFloat(1, forID: Self.divisorID))
+
+    let copied = try Self.copiedTexts(session)
+
+    #expect(copied[0] == Self.twoDecimals(count))
+  }
+
+  /// Codex r9 P1: a tap before the first snapshot copies the texts the document opens with, as
+  /// AndroidX computes every value at load (`CoreDocument.java:1631-1666`).
+  @Test func aTapBeforeTheFirstSnapshotCopiesTheTextsTheDocumentOpensWith() throws {
+    let (countID, computedID) = (Self.firstNumberID, Self.firstNumberID + 1)
+    let count: Float = 3
+    let session = try ResolutionTestDocument.session { document in
+      Self.document(document) { block in
+        block.floatConstant(countID, count)
+        block.floatExpression(computedID, [.variable(countID), .literal(1), .add])
+      }
+    }
+
+    let copied = try Self.copiedTexts(session)
+
+    #expect(copied[1] == Self.twoDecimals(count + 1))
+  }
+
   // MARK: - Document
 
   private static let actionNameID = 1
@@ -91,6 +161,10 @@ import Testing
   fileprivate static let textIDOffset = 100
   private static let boxID = 200
   private static let legacyComponentID = 202
+  /// A divisor of 0 makes the padding of `paddedBoxID` infinite, which a snapshot refuses.
+  private static let divisorID = 205
+  private static let paddingID = 206
+  private static let paddedBoxID = 207
   fileprivate static let listID = 203
   /// Frame times after settling, in seconds: the clock moves while the document stays put.
   private static let clockFrameTimes: [TimeInterval] = [1, 2]
@@ -104,15 +178,26 @@ import Testing
   /// A whole number as the texts format it with two decimals and no padding: "7.0".
   private static func twoDecimals(_ wholeNumber: Float) -> String { "\(Int(wholeNumber)).0" }
 
+  /// The texts of the number ids as the session holds them.
+  private static func shownTexts(_ session: NativeSwiftDocumentSession) -> [String] {
+    numberIDs.map { session.texts[textID(of: $0)] ?? "" }
+  }
+
   /// A document whose root holds what `numbers` writes, then a text of each number id with two
-  /// decimals and a box whose click sends them all.
+  /// decimals, a box padded by `1 / divisor`, and a box whose click sends the texts.
   private static func document(
     _ document: Writer, numbers: (Writer) -> Void
   ) {
     document.text(id: actionNameID, actionName)
     for numberID in numberIDs { document.floatConstant(numberID, 0) }
+    document.floatConstant(divisorID, 1)
     document.root { root in
       numbers(root)
+      root.floatExpression(paddingID, [.literal(1), .variable(divisorID), .divide])
+      root.box(componentID: paddedBoxID) { box in
+        box.u8(NativeSwiftWireOpcode.modifierPadding)
+        for _ in 0..<4 { box.int(FloatWord.variable(paddingID).wireWord) }
+      }
       for numberID in numberIDs {
         root.textFromFloat(
           textID(of: numberID), .variable(numberID), digits: textDigits(before: 255, after: 2))
@@ -245,6 +330,11 @@ private struct GeneratedDocument {
     defer { nextComponentID += 1 }
     return nextComponentID
   }
+}
+
+/// What happens to a session between the settling frames and the tap, in the generated sequences.
+private enum CopiedTextEvent: CaseIterable {
+  case frame, hostWrite, refusedSnapshot
 }
 
 /// SplitMix64: the same documents on every run.

@@ -114,7 +114,8 @@ public struct RemoteAction: Hashable, Sendable {
     .set(RemoteBinding(variable), to: RemoteInt(value))
   }
 
-  /// Writes `value`, evaluated when the action runs, to `variable`: `"Count \(count)"`.
+  /// Writes `value` to `variable`, `"Count \(count)"`: a variable directly, a computed text as the
+  /// last frame computed it, as AndroidX does.
   public static func set(_ variable: RemoteVariable<String>, to value: RemoteString) -> RemoteAction
   {
     .set(RemoteBinding(variable), to: value)

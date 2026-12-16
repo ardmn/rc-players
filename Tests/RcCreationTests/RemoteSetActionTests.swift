@@ -725,6 +725,59 @@ import Testing
     #expect(try setterText(in: session) == expected)
   }
 
+  /// A tap before a session's first snapshot copies the texts the document opens with, as AndroidX
+  /// computes every value at load (`CoreDocument.java:1631-1666`; probes no-frame.rc,
+  /// arithmetic-false.rc, select-no-frame.rc): a second session over the same document does not
+  /// see the first's writes and frame.
+  @Test(arguments: InitialTextSetter.allCases)
+  func aTapBeforeTheFirstSnapshotCopiesTheTextsTheDocumentOpensWith(
+    _ initial: InitialTextSetter
+  ) throws {
+    let prepared = try NativeSwiftPreparedDocument.decode(
+      data: Self.textSetterDocument(actions: [.set(Tapped.status, to: initial.setter)])
+        .encodedData())
+    let painted = NativeSwiftDocumentSession.open(prepared: prepared)
+    let square = try #require(try setterRows(painted).last)
+    // Each document declares only the variable its setter reads; the other writes are refused.
+    _ = painted.setInteger(Tapped.writtenCount, for: Tapped.count.name)
+    _ = painted.setInteger(1, for: Tapped.selected.name)
+    _ = painted.setFloat(Float(Tapped.writtenLevel), for: Tapped.level.name)
+    _ = try painted.snapshot()
+    _ = try painted.click(componentID: square.componentID, timeSeconds: 0)
+    let reopened = NativeSwiftDocumentSession.open(prepared: prepared)
+
+    _ = try reopened.click(componentID: square.componentID, timeSeconds: 0)
+
+    #expect(try setterText(in: reopened) == initial.androidXText)
+  }
+
+  /// The setters of `aTapBeforeTheFirstSnapshotCopiesTheTextsTheDocumentOpensWith`.
+  enum InitialTextSetter: CaseIterable, Sendable {
+    case count, countPlusOne, selectedBranch, doubledLevel
+
+    var setter: RemoteString {
+      switch self {
+      case .count: "Count \(Tapped.count)"
+      case .countPlusOne: "Count \(RemoteInt(Tapped.count) + 1)"
+      case .selectedBranch:
+        RemoteBool(Tapped.selected).select(
+          ifTrue: RemoteString(AndroidX.selectedBranchText),
+          ifFalse: RemoteString(AndroidX.unselectedBranchText))
+      case .doubledLevel: "Level \(RemoteFloat(Tapped.level) * 2)"
+      }
+    }
+
+    /// What AndroidX copies on a freshly loaded document.
+    var androidXText: String {
+      switch self {
+      case .count: AndroidX.initialCountText
+      case .countPlusOne: AndroidX.nextInitialCountText
+      case .selectedBranch: AndroidX.unselectedBranchText
+      case .doubledLevel: AndroidX.doubledLevelText
+      }
+    }
+  }
+
   /// A `select` setter copies the branch the last frame picked: the host's condition and text
   /// show once a frame has run (probes mixed-false.rc and mixed-true.rc). `throughAnd` puts the
   /// condition inside an expression.
@@ -954,6 +1007,10 @@ import Testing
     static let doubledWrittenLevelText = "Level 3"
     /// `Tapped.level`'s default doubled, 1, as the frame before the host's write printed it.
     static let doubledLevelText = "Level 1"
+    /// The setters' texts on a freshly loaded document (probes no-frame.rc, arithmetic-false.rc).
+    static let initialCountText = "Count 3"
+    static let nextInitialCountText = "Count 4"
+    static let selectedBranchText = "On"
   }
 
   /// The host actions the tap tests send. The AndroidX probe answers `refresh` by writing

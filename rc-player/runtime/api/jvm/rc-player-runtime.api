@@ -1041,6 +1041,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun text (I)Ljava/lang/String;
 	public final fun updateFloat (IF)V
 	public final fun valueSignature (I)Ljava/lang/Object;
+	public final fun withComputedTextsRestoredOnFailure (Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public final fun withNamedFloatOverride (Ljava/lang/String;FLkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 }
 

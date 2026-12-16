@@ -36,6 +36,7 @@ extension NativeSwiftDocumentSession {
       try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues)
     }
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
+    hasResolvedAFrame = true
   }
 
   /// Resolves, then runs `RUN_ACTION` bodies and particles, each followed by a step rerun so

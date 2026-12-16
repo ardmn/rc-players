@@ -240,6 +240,7 @@ private constructor(
     }
     absorbValues(before.baseTexts, after.baseTexts) { id, text ->
       textOverrides.remove(id)
+      computedTexts.remove(id)
       if (text != null) {
         baseTexts[id] = text
         texts[id] = text
@@ -258,7 +259,6 @@ private constructor(
     document = next.document
     seed = next
     declared = null
-    computedTexts.clear()
     return true
   }
 
@@ -494,8 +494,17 @@ private constructor(
   private val baseTexts = mutableMapOf<Int, String>()
   private val textOverrides = mutableMapOf<Int, String>()
 
-  /** Each computed text as its op last wrote it, which [beginFrame] keeps ([currentText]). */
+  /**
+   * Each computed text as the last frame that succeeded wrote it, for an action ([currentText]):
+   * [beginFrame] and [absorb] keep it, a replaced declaration drops it.
+   */
   private val computedTexts = mutableMapOf<Int, String>()
+
+  /** Each computed text's value before the guarded frame changed it, null if it had none. */
+  private var computedTextsBeforeFrame: MutableMap<Int, String?>? = null
+
+  /** Whether a state walk or text op that was not refused computed the document's values. */
+  private var computedValues = false
 
   private val texts = RcObservedValues<String>(noteMapRead)
   private val integers = RcObservedValues<Int>(noteMapRead)
@@ -1399,7 +1408,39 @@ private constructor(
 
   /** Keeps text [id] as just computed, for an action ([currentText]); `peek` leaves it unread. */
   private fun noteComputedText(id: Int) {
-    texts.peek(id)?.let { computedTexts[id] = it }
+    val text = texts.peek(id) ?: return
+    computedTextsBeforeFrame?.let { if (id !in it) it[id] = computedTexts[id] }
+    computedTexts[id] = text
+    computedValues = true
+  }
+
+  /**
+   * Runs [buildFrame], a frame the host may refuse: when it throws, an action copies the texts the
+   * last frame that succeeded computed again.
+   */
+  public fun <T> withComputedTextsRestoredOnFailure(buildFrame: () -> T): T {
+    if (computedTextsBeforeFrame != null) return buildFrame()
+    val before = mutableMapOf<Int, String?>()
+    val computedValuesBefore = computedValues
+    computedTextsBeforeFrame = before
+    return try {
+      buildFrame()
+    } catch (error: Throwable) {
+      computedValues = computedValuesBefore
+      for ((id, text) in before) {
+        if (text != null) {
+          computedTexts[id] = text
+        } else {
+          // Never computed before: the copy falls back to what beginFrame would leave.
+          computedTexts.remove(id)
+          val reset = textOverrides[id] ?: baseTexts[id]
+          if (reset == null) texts.remove(id) else texts[id] = reset
+        }
+      }
+      throw error
+    } finally {
+      computedTextsBeforeFrame = null
+    }
   }
 
   public fun applyDataOperation(operation: RcOperation) {
@@ -1722,6 +1763,7 @@ private constructor(
     // transparent — while `composeSupportReport` counted the id as declared and passed the document
     // as renderable. Same shape as the canvas-scope bug the comment above records, one level up.
     evaluating { applyScope(children, RcTheme.UNSPECIFIED, applyDirect = true) }
+    computedValues = true
   }
 
   /**
@@ -2109,6 +2151,9 @@ private constructor(
     containerName: String,
   ): Unit =
     rcTrace(RcTraceCategory.INPUT, "rc:actions") {
+      // AndroidX computes every value when it loads a document (CoreDocument.java:1631-1666).
+      if (!computedValues)
+        applyLayoutContentStateOperations(RcDocumentLinker.link(document).operations)
       executeActionsUnchecked(children, invalidateAfterChanges, containerName)
     }
 

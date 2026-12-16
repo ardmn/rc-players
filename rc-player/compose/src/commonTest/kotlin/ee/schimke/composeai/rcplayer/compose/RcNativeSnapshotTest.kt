@@ -330,6 +330,68 @@ class RcNativeSnapshotTest {
   }
 
   @Test
+  fun clickAfterARefusedHostWriteCopiesTheTextTheLastSnapshotComputed() {
+    // Codex r9 P2: the refused frame's text must not reach the copy.
+    val session = RcNativeSnapshotSession(RcDocumentCodec.encode(sizeLabelDocument()))
+    session.snapshot(timeSeconds = 0f)
+    assertFailsWith<IllegalArgumentException> { session.setFloat("size", 0f) }
+
+    val click = session.click(componentId = SIZE_BUTTON_ID, timeSeconds = 0f)
+
+    assertEquals("${DECLARED_SIZE.toInt()}", click.events.single().textValue)
+  }
+
+  @Test
+  fun clickAfterARefusedFirstSnapshotCopiesTheTextTheDocumentOpensWith() {
+    val session = RcNativeSnapshotSession(RcDocumentCodec.encode(sizeLabelDocument()))
+    assertFailsWith<IllegalArgumentException> { session.setFloat("size", 0f) }
+
+    val click = session.click(componentId = SIZE_BUTTON_ID, timeSeconds = 0f)
+
+    assertEquals("${DECLARED_SIZE.toInt()}", click.events.single().textValue)
+  }
+
+  /** A title sized by the named float `size`, and a button that sends `size` as text. */
+  private fun sizeLabelDocument(): RcDocument {
+    val (sizeId, titleId, sizeTextId) = Triple(20, 30, 51)
+    val sizeWord = RcFloatWord(0x7fc00000 or sizeId)
+    return RcDocument(
+      RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 40, modern = false),
+      listOf(
+        RcFloatConstant(sizeId, RcFloatWord.literal(DECLARED_SIZE)),
+        RcNamedVariable(sizeId, RcNamedVariable.FLOAT_TYPE, "USER:size"),
+        RcTextData(titleId, "Title"),
+        RcTextFromFloat(
+          sizeTextId,
+          sizeWord,
+          digitsBefore = WHOLE_DIGITS,
+          digitsAfter = 0,
+          flags = UNPADDED_WHOLE_NUMBER,
+        ),
+        RcRootLayout(SIZE_BUTTON_ID),
+        RcClickModifier,
+        RcHostNamedAction(titleId, RcHostNamedActionValue.TextValue(sizeTextId)),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcTextLayout(
+          -3,
+          0,
+          titleId,
+          0xff000000.toInt(),
+          sizeWord,
+          0,
+          RcFloatWord.literal(400f),
+          0,
+          1,
+          1,
+          1,
+        ),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+      ),
+    )
+  }
+
+  @Test
   fun retainedSessionAdvancesFramesWithoutRedecoding() {
     val animationTime = RcFloatWord(0xff800000.toInt() or RcSystemVariables.ANIMATION_TIME)
     val document =
@@ -386,42 +448,57 @@ class RcNativeSnapshotTest {
   fun clickCopiesTheTextTheLastSnapshotComputed() {
     // Codex r8 P1: a click copies the text the last snapshot stored (AndroidX
     // ValueStringChangeActionOperation.java:91); a host write renders a snapshot.
-    val (countId, countTextId, countedId, statusId, nameId) = listOf(20, 21, 22, 23, 24)
-    val (initialCount, writtenCount) = Pair(3f, 7f)
-    val document =
-      RcDocument(
-        RcHeader(RcVersion(0, 1, 0)),
-        listOf(
-          RcFloatConstant(countId, RcFloatWord.literal(initialCount)),
-          RcNamedVariable(countId, RcNamedVariable.FLOAT_TYPE, "USER:count"),
-          RcTextData(COUNT_PREFIX_ID, COUNT_PREFIX),
-          RcTextFromFloat(
-            countTextId,
-            RcFloatWord(0x7fc00000 or countId),
-            digitsBefore = WHOLE_DIGITS,
-            digitsAfter = 0,
-            flags = UNPADDED_WHOLE_NUMBER,
-          ),
-          RcTextMerge(countedId, COUNT_PREFIX_ID, countTextId),
-          RcTextData(statusId, "Idle"),
-          RcTextData(nameId, "status"),
-          RcRootLayout(7),
-          RcClickModifier,
-          RcValueStringChangeAction(statusId, countedId),
-          RcHostNamedAction(nameId, RcHostNamedActionValue.TextValue(statusId)),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-        ),
-      )
-    val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document))
+    val session = RcNativeSnapshotSession(RcDocumentCodec.encode(countingDocument()))
     session.snapshot(timeSeconds = 0f)
 
-    val first = session.click(componentId = 7, timeSeconds = 0f)
-    session.setFloat("count", writtenCount)
-    val afterWrite = session.click(componentId = 7, timeSeconds = 0f)
+    val first = session.click(componentId = COUNTING_BUTTON_ID, timeSeconds = 0f)
+    session.setFloat("count", WRITTEN_COUNT)
+    val afterWrite = session.click(componentId = COUNTING_BUTTON_ID, timeSeconds = 0f)
 
-    assertEquals("Count ${initialCount.toInt()}", first.events.single().textValue)
-    assertEquals("Count ${writtenCount.toInt()}", afterWrite.events.single().textValue)
+    assertEquals("$COUNT_PREFIX${INITIAL_COUNT.toInt()}", first.events.single().textValue)
+    assertEquals("$COUNT_PREFIX${WRITTEN_COUNT.toInt()}", afterWrite.events.single().textValue)
+  }
+
+  @Test
+  fun clickBeforeTheFirstSnapshotCopiesTheTextTheDocumentOpensWith() {
+    // Codex r9 P1: AndroidX computes every value at load (CoreDocument.java:1631-1666).
+    val bytes = RcDocumentCodec.encode(countingDocument())
+    val painted = RcNativeSnapshotSession(bytes)
+    painted.setFloat("count", WRITTEN_COUNT)
+    val reopened = RcNativeSnapshotSession(bytes)
+
+    val click = reopened.click(componentId = COUNTING_BUTTON_ID, timeSeconds = 0f)
+
+    assertEquals("$COUNT_PREFIX${INITIAL_COUNT.toInt()}", click.events.single().textValue)
+  }
+
+  /** A button that sets `status` to "Count <count>" and sends it to the host. */
+  private fun countingDocument(): RcDocument {
+    val (countId, countTextId, countedId, statusId, nameId) = listOf(20, 21, 22, 23, 24)
+    return RcDocument(
+      RcHeader(RcVersion(0, 1, 0)),
+      listOf(
+        RcFloatConstant(countId, RcFloatWord.literal(INITIAL_COUNT)),
+        RcNamedVariable(countId, RcNamedVariable.FLOAT_TYPE, "USER:count"),
+        RcTextData(COUNT_PREFIX_ID, COUNT_PREFIX),
+        RcTextFromFloat(
+          countTextId,
+          RcFloatWord(0x7fc00000 or countId),
+          digitsBefore = WHOLE_DIGITS,
+          digitsAfter = 0,
+          flags = UNPADDED_WHOLE_NUMBER,
+        ),
+        RcTextMerge(countedId, COUNT_PREFIX_ID, countTextId),
+        RcTextData(statusId, "Idle"),
+        RcTextData(nameId, "status"),
+        RcRootLayout(COUNTING_BUTTON_ID),
+        RcClickModifier,
+        RcValueStringChangeAction(statusId, countedId),
+        RcHostNamedAction(nameId, RcHostNamedActionValue.TextValue(statusId)),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+      ),
+    )
   }
 
   @Test
@@ -1610,6 +1687,11 @@ class RcNativeSnapshotTest {
 
 private const val COUNT_PREFIX = "Count "
 private const val COUNT_PREFIX_ID = 25
+private const val COUNTING_BUTTON_ID = 7
+private const val SIZE_BUTTON_ID = -2
+private const val DECLARED_SIZE = 12f
+private const val INITIAL_COUNT = 3f
+private const val WRITTEN_COUNT = 7f
 
 /** Digits enough for any count the test writes. */
 private const val WHOLE_DIGITS = 255

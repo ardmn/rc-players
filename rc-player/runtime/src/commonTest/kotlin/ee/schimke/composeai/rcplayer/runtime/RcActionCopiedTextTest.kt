@@ -29,6 +29,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /**
  * An action's copied text against what the frame painted: the text as its op last computed it, as
@@ -46,14 +47,29 @@ class RcActionCopiedTextTest {
       val player = FramePlayer(operations, theme, draws = draws)
 
       repeat(FRAMES_TO_SETTLE) { player.frame() }
-      repeat(GATED_FRAMES) { player.frame(gateClockDraws = true) }
-      val numberIds = FIRST_NUMBER_ID until FIRST_NUMBER_ID + NUMBER_IDS
+      val events = List(EVENTS_AFTER_SETTLING) { CopiedTextEvent.entries.random(random) }
+      events.forEach { event ->
+        when (event) {
+          CopiedTextEvent.FRAME -> player.frame()
+          CopiedTextEvent.GATED_FRAME -> player.frame(gateClockDraws = true)
+          CopiedTextEvent.HOST_WRITE ->
+            player.state.setFloat(generated.numberId(), FRACTIONS.random(random))
+          CopiedTextEvent.REFUSED_FRAME -> player.refusedFrame()
+          CopiedTextEvent.VERSION_IN_PLACE -> player.absorb(generated.withNewConstants(operations))
+          CopiedTextEvent.DRAW_LEAVES ->
+            if (draws.isNotEmpty()) player.leave(drawIndex = random.nextInt(draws.size))
+        }
+      }
       val painted = numberIds.map { player.painted(it) } + numberIds.map { player.paintedDrawn(it) }
       val copied =
         numberIds.map { player.copied(it) } +
           numberIds.map { if (player.paintedDrawn(it) == null) null else player.copiedDrawn(it) }
 
-      assertEquals(painted, copied, "document $index, theme $theme: $operations, draws $draws")
+      assertEquals(
+        painted,
+        copied,
+        "document $index, theme $theme, events $events: $operations, draws $draws",
+      )
     }
   }
 
@@ -146,6 +162,75 @@ class RcActionCopiedTextTest {
     assertEquals("$initialCount", beforeFrame)
     assertEquals("$writtenCount", afterFrame)
   }
+
+  @Test
+  fun aTapAfterAVersionTakenInPlaceCopiesWhatTheUnchangedCanvasLastDrew() {
+    // Codex r9 P1: the version changes another value; the canvas is not drawn again.
+    val countId = FIRST_NUMBER_ID
+    val otherId = FIRST_NUMBER_ID + 1
+    val count = 3f
+    fun numbers(other: Float) =
+      listOf(
+        RcFloatConstant(countId, RcFloatWord.literal(count)),
+        RcFloatConstant(otherId, RcFloatWord.literal(other)),
+      )
+    val player = FramePlayer(numbers(other = 0f), draws = listOf(listOf(drawnText(countId))))
+    player.frame()
+
+    player.absorb(numbers(other = 1f))
+
+    assertEquals(player.paintedDrawn(countId), player.copiedDrawn(countId))
+  }
+
+  @Test
+  fun aVersionThatReplacesAComputedTextsDeclarationCopiesTheNewDeclaration() {
+    val countId = FIRST_NUMBER_ID
+    val drawnId = countId + DRAWN_TEXT_ID_OFFSET
+    val replaced = "replaced"
+    val player =
+      FramePlayer(
+        listOf(RcTextData(drawnId, "declared")),
+        draws = listOf(listOf(drawnText(countId))),
+      )
+    player.frame()
+
+    player.absorb(listOf(RcTextData(drawnId, replaced)))
+
+    assertEquals(replaced, player.copiedDrawn(countId))
+  }
+
+  @Test
+  fun aTapAfterARefusedFrameCopiesWhatTheLastFrameThatSucceededComputed() {
+    val countId = FIRST_NUMBER_ID
+    val (count, refusedCount) = Pair(3f, 7f)
+    val player =
+      FramePlayer(
+        listOf(RcFloatConstant(countId, RcFloatWord.literal(count))),
+        draws = listOf(listOf(drawnText(countId))),
+      )
+    player.frame()
+    player.state.setFloat(countId, refusedCount)
+
+    player.refusedFrame()
+
+    assertEquals("$count", player.copied(countId))
+    assertEquals(player.paintedDrawn(countId), player.copiedDrawn(countId))
+  }
+
+  @Test
+  fun aTextOnlyARefusedFrameComputedCopiesItsDeclaration() {
+    val countId = FIRST_NUMBER_ID
+    val declared = "declared"
+    val player =
+      FramePlayer(
+        listOf(RcTextData(countId + DRAWN_TEXT_ID_OFFSET, declared)),
+        draws = listOf(listOf(drawnText(countId))),
+      )
+
+    player.refusedFrame()
+
+    assertEquals(declared, player.copiedDrawn(countId))
+  }
 }
 
 /** `id = input + 1`. */
@@ -186,9 +271,10 @@ private fun function(parameterId: Int, body: RcOperation): List<RcOperation> =
 private class FramePlayer(
   numbers: List<RcOperation>,
   val requestedTheme: Int = RcTheme.UNSPECIFIED,
-  draws: List<List<RcOperation>> = emptyList(),
+  private val draws: List<List<RcOperation>> = emptyList(),
 ) {
-  val draws: List<MutableList<RcOperation>> = draws.map { it.toMutableList() }
+  /** The state-walk texts of each number as the last frame that succeeded painted them. */
+  private var shownTexts = emptyMap<Int, String?>()
 
   /** What each draw read when it last ran, and so what a change to would draw it again. */
   private val drawnReads = mutableMapOf<Int, Map<Int, Any?>>()
@@ -197,7 +283,8 @@ private class FramePlayer(
   private val drawnTexts = mutableMapOf<Int, String?>()
 
   private val events = mutableListOf<RcPlayerEvent>()
-  private val document =
+
+  private fun documentOf(numbers: List<RcOperation>) =
     RcDocument(
       RcHeader(RcVersion(1, 0, 0)),
       listOf(RcTextData(ACTION_NAME_ID, ACTION_NAME)) +
@@ -218,7 +305,9 @@ private class FramePlayer(
         } +
         draws.flatMap { listOf(drawingBox()) + it + CONTAINER_END },
     )
-  val state = RcPlayerState(document, eventSink = events::add)
+
+  private val document = documentOf(numbers)
+  val state = RcPlayerState(RcPlayerStateSeed(document), eventSink = events::add)
 
   /** Each function's definition and flat body, as [function] writes them. */
   private val functions =
@@ -237,19 +326,47 @@ private class FramePlayer(
     leftDraws += drawIndex
   }
 
+  /** A later version of the document with other [numbers] that the state takes in place. */
+  fun absorb(numbers: List<RcOperation>) {
+    check(state.absorb(RcPlayerStateSeed(documentOf(numbers))))
+  }
+
   fun frame(gateClockDraws: Boolean = false) {
-    state.beginFrame()
-    state.applyLayoutContentStateOperations(linked, requestedTheme)
-    draws.forEachIndexed { index, operations ->
-      if (index in leftDraws) return@forEachIndexed
-      val reads = outsideReads(operations).associateWith(::valueOf)
-      if (gateClockDraws && drawnReads[index] == reads) return@forEachIndexed
-      operations.forEach(::draw)
-      drawnReads[index] = reads
-      operations.filterIsInstance<RcTextFromFloat>().forEach {
-        drawnTexts[it.outId] = state.text(it.outId)
+    val painted = paint(gateClockDraws)
+    drawnReads += painted.reads
+    drawnTexts += painted.texts
+    shownTexts = numberIds.associateWith { state.text(textId(it)) }
+  }
+
+  /** A frame the host refuses once it is painted, as a snapshot it cannot show. */
+  fun refusedFrame() {
+    assertFailsWith<IllegalArgumentException> {
+      state.withComputedTextsRestoredOnFailure {
+        paint(gateClockDraws = false)
+        throw IllegalArgumentException("refused")
       }
     }
+  }
+
+  /** What one frame's draws read and drew, which only a frame that succeeds keeps. */
+  private class PaintedFrame(val reads: Map<Int, Map<Int, Any?>>, val texts: Map<Int, String?>)
+
+  private fun paint(gateClockDraws: Boolean): PaintedFrame {
+    state.beginFrame()
+    state.applyLayoutContentStateOperations(linked, requestedTheme)
+    val reads = mutableMapOf<Int, Map<Int, Any?>>()
+    val texts = mutableMapOf<Int, String?>()
+    draws.forEachIndexed { index, operations ->
+      if (index in leftDraws) return@forEachIndexed
+      val drawReads = outsideReads(operations).associateWith(::valueOf)
+      if (gateClockDraws && drawnReads[index] == drawReads) return@forEachIndexed
+      operations.forEach(::draw)
+      reads[index] = drawReads
+      operations.filterIsInstance<RcTextFromFloat>().forEach {
+        texts[it.outId] = state.text(it.outId)
+      }
+    }
+    return PaintedFrame(reads, texts)
   }
 
   private fun draw(operation: RcOperation) {
@@ -311,7 +428,7 @@ private class FramePlayer(
 
   private fun valueOf(id: Int): Any? = Triple(state.float(id), state.integer(id), state.text(id))
 
-  fun painted(numberId: Int): String? = state.text(textId(numberId))
+  fun painted(numberId: Int): String? = shownTexts[numberId]
 
   /** A draw's text of number [numberId] as its latest draw painted it. */
   fun paintedDrawn(numberId: Int): String? = drawnTexts[numberId + DRAWN_TEXT_ID_OFFSET]
@@ -340,6 +457,18 @@ private class FramePlayer(
   }
 
   private fun textId(numberId: Int) = numberId + TEXT_ID_OFFSET
+}
+
+private val numberIds = FIRST_NUMBER_ID until FIRST_NUMBER_ID + NUMBER_IDS
+
+/** What happens to a player between its frames, in the generated sequences. */
+private enum class CopiedTextEvent {
+  FRAME,
+  GATED_FRAME,
+  HOST_WRITE,
+  REFUSED_FRAME,
+  VERSION_IN_PLACE,
+  DRAW_LEAVES,
 }
 
 /**
@@ -422,7 +551,13 @@ private class GeneratedDocument(private val random: Random) {
       null,
     )
 
-  private fun numberId() = FIRST_NUMBER_ID + random.nextInt(NUMBER_IDS)
+  fun numberId() = FIRST_NUMBER_ID + random.nextInt(NUMBER_IDS)
+
+  /** [operations] with each number constant at another value: a version taken in place. */
+  fun withNewConstants(operations: List<RcOperation>): List<RcOperation> = operations.map {
+    if (it is RcFloatConstant) RcFloatConstant(it.id, RcFloatWord.literal(FRACTIONS.random(random)))
+    else it
+  }
 }
 
 private const val ACTION_NAME = "ha"
@@ -447,8 +582,8 @@ private const val MAX_DRAWS = 2
 private const val LEAF_ITEM_KINDS = 7
 private const val ITEM_KINDS = 11
 
-/** Frames the clock gate may skip a draw in, as one elsewhere in the document reads the clock. */
-private const val GATED_FRAMES = 2
+/** Events after the settling frames: enough for each kind to follow each other kind. */
+private const val EVENTS_AFTER_SETTLING = 8
 private const val GENERATOR_SEED = 1173
 private const val GENERATED_DOCUMENTS = 2000
 private const val MAX_DEPTH = 3

@@ -179,9 +179,9 @@ name.
   only, so the writer refuses a tap where, in AndroidX's order, an action reads a variable after
   a host action (`variableReadAfterHostAction`): put host actions after the reads, in the view's
   last `onTapGesture`. Computed text setters stay allowed; only one that comes after a host
-  action in the same tap is refused, although today both players copy its text from before the
-  callback (AndroidX through its last-frame bug); the two would differ once either player
-  changes, so the rule covers every read. Writes after a host action are allowed; if the
+  action in the same tap is refused, although today both players copy its text as the last
+  frame computed it, before the callback; the two would differ once either player changes, so
+  the rule covers every read. Writes after a host action are allowed; if the
   callback writes the same variable, AndroidX keeps the tap's write and the native player the
   callback's, a known limitation until the native player calls the host in place, which also
   removes this rule.

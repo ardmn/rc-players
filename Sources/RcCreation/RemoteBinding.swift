@@ -62,7 +62,8 @@ extension RemoteAction {
     RemoteAction(kind: .setFloatTo(binding.wrappedValue.node, value))
   }
 
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
+  /// Writes `value` to `binding`'s owner: a variable directly, a computed text as the last frame
+  /// computed it, as AndroidX does.
   public static func set(_ binding: RemoteBinding<RemoteString>, to value: RemoteString)
     -> RemoteAction
   {

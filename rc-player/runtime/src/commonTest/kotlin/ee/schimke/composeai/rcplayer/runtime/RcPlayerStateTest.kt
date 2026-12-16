@@ -756,20 +756,17 @@ class RcPlayerStateTest {
   fun anActionLeavesATextAnOpAppendsToAsTheLastFrameLeftIt() {
     // The frame's merge appends to its own output; running it again would append twice.
     val events = mutableListOf<RcPlayerEvent>()
+    val appendB = RcTextMerge(5, 5, 3)
     val state =
       RcPlayerState(
         RcDocument(
           RcHeader(RcVersion(1, 0, 0)),
-          listOf(
-            RcTextData(1, "ha"),
-            RcTextData(3, "b"),
-            RcTextData(5, "a"),
-            RcTextMerge(5, 5, 3),
-          ),
+          listOf(RcTextData(1, "ha"), RcTextData(3, "b"), RcTextData(5, "a"), appendB),
         ),
         eventSink = events::add,
       )
     state.beginFrame()
+    state.applyTextOperation(appendB)
     val drawn = state.text(5)
 
     repeat(2) {

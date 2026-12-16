@@ -17,13 +17,16 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// What a host may write by name. Immutable, like `document`, so it needs no lock.
   public let namedVariableDeclarations: NativeSwiftNamedVariableDeclarations
   /// Current text by id; each resolution resets it to the document's plus `textOverrides`
-  /// (`RcPlayerState.beginFrame`). Written only in this file: the initialisers and `writeText`.
+  /// (`RcPlayerState.beginFrame`). Written only in this file: the initialisers, `writeText` and a
+  /// refused snapshot's rollback.
   private(set) var texts: [Int: String]
   /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
   /// Written only through `overrideText(textID:text:)`.
   private(set) var textOverrides: [Int: String] = [:]
   /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
   private var textIDsWrittenSinceFrameStart: Set<Int> = []
+  /// Each text as it was before the snapshot being resolved first changed it; nil outside one.
+  private var textsBeforeSnapshot: [Int: String?]?
   /// Current float value by id (`RcPlayerState.floats`), written through `storeFloat`/`setInteger`
   /// and directly by the open seed, `loadSystem`, a named write, a time attribute's clear and
   /// `loadLayoutFloats`.
@@ -68,6 +71,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var frameTimeSeconds: TimeInterval = 0
   /// Time of the last finished resolution; nil before the first or while one runs.
   var resolvedFrameTime: TimeInterval?
+  /// Whether a resolution that was not refused ran: before one, an action resolves first.
+  var hasResolvedAFrame = false
   /// The host's last measured sizes of bound components, used by probes over the estimate.
   var lastMeasuredComponents: [Int: NativeSwiftMeasuredSize] = [:]
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
@@ -241,6 +246,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     frameWallClock = other.frameWallClock
     frameTimeSeconds = other.frameTimeSeconds
     resolvedFrameTime = other.resolvedFrameTime
+    hasResolvedAFrame = other.hasResolvedAFrame
     lastMeasuredComponents = other.lastMeasuredComponents
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
@@ -365,20 +371,23 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       return cached.snapshot
     }
     lastMeasuredComponents = measuredComponents
-    try resolveFrameAndRunDocument(timeSeconds: timeSeconds, wallClock: wallClock)
-    advanceImpulses(values: floats, timeSeconds: timeSeconds)
-    if lastFrameEffectsTime != timeSeconds, !document.frameEffects.isEmpty {
-      lastFrameEffectsTime = timeSeconds
-      if document.runActions.isEmpty { pendingFrameEffects.removeAll() }
-      pendingFrameEffects += try execute(
-        document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
+    let (values, resolvedColors, root) = try withTextsRestoredOnFailure {
+      try resolveFrameAndRunDocument(timeSeconds: timeSeconds, wallClock: wallClock)
+      advanceImpulses(values: floats, timeSeconds: timeSeconds)
+      if lastFrameEffectsTime != timeSeconds, !document.frameEffects.isEmpty {
+        lastFrameEffectsTime = timeSeconds
+        if document.runActions.isEmpty { pendingFrameEffects.removeAll() }
+        pendingFrameEffects += try execute(
+          document.frameEffects.filter { impulseAllows($0.impulseGate) }.map(\.action))
+      }
+      let values = floats
+      let resolvedColors = colors
+      // Resolved ahead of the snapshot's other fields: resolving advances the visibility
+      // transitions, and whether one is still playing decides `needsContinuousFrames`.
+      let root = try resolve(
+        document.root, values: values, colors: resolvedColors, timeSeconds: timeSeconds)
+      return (values, resolvedColors, root)
     }
-    let values = floats
-    let resolvedColors = colors
-    // Resolved ahead of the snapshot's other fields: resolving advances the visibility transitions,
-    // and whether one is still playing decides `needsContinuousFrames`.
-    let root = try resolve(
-      document.root, values: values, colors: resolvedColors, timeSeconds: timeSeconds)
     let snapshot = NativeSwiftDocumentSnapshot(
       width: document.width,
       height: document.height,
@@ -509,8 +518,35 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 extension NativeSwiftDocumentSession {
   /// Every write to `texts`: records `textID` so `beginFrame` restores it; nil removes the text.
   func writeText(textID: Int, text: String?) {
+    noteTextBeforeSnapshot(textID)
     texts[textID] = text
     textIDsWrittenSinceFrameStart.insert(textID)
+  }
+
+  /// Runs `resolveSnapshot`; when it throws, the texts are the last snapshot's again, as an action
+  /// copies them (`RcPlayerState.withComputedTextsRestoredOnFailure`).
+  private func withTextsRestoredOnFailure<Result>(_ resolveSnapshot: () throws -> Result) throws
+    -> Result
+  {
+    let (writtenBeforeSnapshot, resolvedBeforeSnapshot) = (
+      textIDsWrittenSinceFrameStart, hasResolvedAFrame
+    )
+    textsBeforeSnapshot = [:]
+    defer { textsBeforeSnapshot = nil }
+    do {
+      return try resolveSnapshot()
+    } catch {
+      for (textID, text) in textsBeforeSnapshot ?? [:] { texts[textID] = text }
+      (textIDsWrittenSinceFrameStart, hasResolvedAFrame) = (
+        writtenBeforeSnapshot, resolvedBeforeSnapshot
+      )
+      throw error
+    }
+  }
+
+  private func noteTextBeforeSnapshot(_ textID: Int) {
+    guard textsBeforeSnapshot?.keys.contains(textID) == false else { return }
+    textsBeforeSnapshot?.updateValue(texts[textID], forKey: textID)
   }
 
   /// Every write to `textOverrides`: `text` is re-applied on every resolution; nil drops the
@@ -641,6 +677,7 @@ extension NativeSwiftDocumentSession {
   /// probe values or a snapshot's `NativeSwiftVisibilityFunction.texts` still shares it.
   func restoreTextsWrittenSinceFrameStart() {
     for writtenTextID in textIDsWrittenSinceFrameStart {
+      noteTextBeforeSnapshot(writtenTextID)
       texts[writtenTextID] = textOverrides[writtenTextID] ?? document.texts[writtenTextID]
     }
     textIDsWrittenSinceFrameStart.removeAll(keepingCapacity: true)

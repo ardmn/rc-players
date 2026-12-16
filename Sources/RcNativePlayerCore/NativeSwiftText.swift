@@ -42,17 +42,6 @@ enum ParsedTextOperation {
   case transform(ParsedTextTransform)
   /// `TEXT_SUBTEXT`: a slice by UTF-16 offset, where a length of -1 means "to the end".
   case subtext(ParsedTextTransform)
-
-  /// The text the operation writes.
-  var outputID: Int {
-    switch self {
-    case .fromFloat(let conversion): conversion.outputID
-    case .merge(let merge): merge.outputID
-    case .lookupInt(let lookup): lookup.outputID
-    case .lookup(let lookup): lookup.outputID
-    case .transform(let transform), .subtext(let transform): transform.outputID
-    }
-  }
 }
 
 /// `ID_LOOKUP`: the id at a (computed) index of an id list, published as an integer.

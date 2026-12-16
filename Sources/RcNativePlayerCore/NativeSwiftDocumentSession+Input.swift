@@ -111,6 +111,12 @@ extension NativeSwiftDocumentSession {
   /// Runs actions in order, each seeing earlier writes; a value write overrides the document's
   /// expression at that id (`executeActionsUnchecked`).
   func execute(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
+    // AndroidX computes every value when it loads a document (CoreDocument.java:1631-1666).
+    if !hasResolvedAFrame {
+      try resolveFrame(
+        timeSeconds: frameTimeSeconds, wallClock: frameWallClock,
+        measuredComponents: lastMeasuredComponents)
+    }
     // A sequence can mutate state before a later expression fails. Invalidate before executing the
     // first action so an error cannot leave a stale static snapshot cached over that mutation.
     invalidateResolution()
