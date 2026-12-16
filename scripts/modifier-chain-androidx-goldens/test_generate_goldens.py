@@ -72,10 +72,10 @@ def rgba_png(width, height, brightness=0, pixel_rows=None, row_filter=NO_FILTER,
 
 PLAYED_PNG = rgba_png(PNG_WIDTH, ROWS[1])
 # The file starts with the signature, then the IHDR chunk, which ends with its CRC.
-HEADER_CRC_LAST_BYTE = len(PNG_SIGNATURE) + len(rgba_header_chunk(PNG_WIDTH, ROWS[1])) - 1
 # A zlib stream ends with its 4-byte Adler-32 checksum (RFC 1950, 2.2).
 ZLIB_CHECKSUM_BYTES = 4
 HEADER_END = len(PNG_SIGNATURE) + len(rgba_header_chunk(PNG_WIDTH, ROWS[1]))
+HEADER_CRC_LAST_BYTE = HEADER_END - 1
 END_CHUNK = png_chunk(generator.PNG_END_CHUNK, b"")
 HEADER_DATA = PLAYED_PNG[len(PNG_SIGNATURE) + generator.PNG_CHUNK_HEAD.size:
                          HEADER_END - generator.PNG_CRC.size]
@@ -112,6 +112,7 @@ UNDECODABLE_LAYOUTS = {
     "unknown critical chunk": PLAYED_PNG[:HEADER_END] + UNKNOWN_CRITICAL_CHUNK
     + PLAYED_PNG[HEADER_END:],
     "bytes after IEND": PLAYED_PNG + b"x",
+    "IEND with data": PLAYED_PNG[:-len(END_CHUNK)] + png_chunk(generator.PNG_END_CHUNK, b"x"),
     # An ancillary chunk holding IHDR's 13 bytes, so only the order tells them apart.
     "ancillary chunk before IHDR": PNG_SIGNATURE
     + png_chunk(ANCILLARY_TYPE, HEADER_DATA) + PLAYED_PNG[len(PNG_SIGNATURE):],
@@ -295,7 +296,7 @@ class StagingTest(unittest.TestCase):
             with self.subTest(case):
                 self.assert_refused_with_fixtures_unchanged(png)
 
-    def test_a_png_with_its_data_split_in_consecutive_chunks_and_an_ancillary_chunk_is_staged(self):
+    def test_a_png_with_its_data_split_in_consecutive_chunks_and_an_ancillary_chunk_is_accepted(self):
         png = split_data_chunks(PLAYED_PNG, between=b"")
         png = png[:HEADER_END] + ANCILLARY_CHUNK + png[HEADER_END:]
 
