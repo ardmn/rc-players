@@ -365,35 +365,57 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendInterpolation(RemoteBool(variable))
     }
 
-    /// A Swift value as the text Swift's `"\(value)"` makes; a remote value fails to encode.
-    /// Not disfavoured, so `\(1.5)` stays a `Double` rather than a ``RemoteFloat``.
-    public mutating func appendInterpolation<Value>(_ value: Value) {
-      guard !(value is any RemoteValueWithoutSwiftText) else {
-        parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value.self))))
-        return
-      }
-      let swiftText: String = "\(value)"
+    /// A Swift `Double`, typed or a literal, as Swift prints it: `\(1.5)` stays `1.5` rather than
+    /// a ``RemoteFloat`` with no decimals.
+    public mutating func appendInterpolation(_ value: Double) { appendSwiftText("\(value)") }
+
+    /// A Swift `Int`, typed or a literal, as Swift prints it: `\(16_777_217)` keeps every digit.
+    public mutating func appendInterpolation(_ value: Int) { appendSwiftText("\(value)") }
+
+    /// A Swift `Bool`, typed or a literal, as the constant text `true` or `false`.
+    public mutating func appendInterpolation(_ value: Bool) { appendSwiftText("\(value)") }
+
+    /// Swift text, as a constant. Disfavoured, so a nested literal builds a ``RemoteString``.
+    @_disfavoredOverload
+    public mutating func appendInterpolation(_ text: some StringProtocol) {
+      appendSwiftText(String(text))
+    }
+
+    /// A Swift `Character`, as a constant.
+    @_disfavoredOverload
+    public mutating func appendInterpolation(_ character: Character) {
+      appendSwiftText(String(character))
+    }
+
+    /// A Swift `Unicode.Scalar`, as a constant.
+    @_disfavoredOverload
+    public mutating func appendInterpolation(_ scalar: Unicode.Scalar) {
+      appendSwiftText(String(scalar))
+    }
+
+    /// Any other Swift integer, as Swift prints it.
+    @_disfavoredOverload
+    public mutating func appendInterpolation(_ value: some BinaryInteger) {
+      appendSwiftText("\(value)")
+    }
+
+    /// Any other Swift floating-point number, as Swift prints it.
+    @_disfavoredOverload
+    public mutating func appendInterpolation(_ value: some BinaryFloatingPoint) {
+      appendSwiftText("\(value)")
+    }
+
+    /// A value of an RcCreation type, which has no text: writing it throws
+    /// ``RemoteEncodingError/interpolationWithoutText(_:)``.
+    public mutating func appendInterpolation(_ value: some RemoteValueWithoutSwiftText) {
+      parts.append(RemoteString(node: .withoutText(typeName: String(describing: type(of: value)))))
+    }
+
+    private mutating func appendSwiftText(_ swiftText: String) {
       parts.append(RemoteString(swiftText))
     }
   }
 }
-
-/// A type whose value the player computes, so Swift's description of it is not its text.
-protocol RemoteValueWithoutSwiftText {}
-
-extension RemoteVariable: RemoteValueWithoutSwiftText {}
-extension RemoteBinding: RemoteValueWithoutSwiftText {}
-extension RemoteColor: RemoteValueWithoutSwiftText {}
-extension RemoteFloat: RemoteValueWithoutSwiftText {}
-extension RemoteInt: RemoteValueWithoutSwiftText {}
-extension RemoteBool: RemoteValueWithoutSwiftText {}
-extension RemoteString: RemoteValueWithoutSwiftText {}
-extension RemotePoint: RemoteValueWithoutSwiftText {}
-extension RemoteSize: RemoteValueWithoutSwiftText {}
-extension RemoteRect: RemoteValueWithoutSwiftText {}
-extension RemoteCanvasSize: RemoteValueWithoutSwiftText {}
-extension RemotePath: RemoteValueWithoutSwiftText {}
-extension RemoteDrawShape: RemoteValueWithoutSwiftText {}
 
 /// Whether a view is shown, as AndroidX's `Visibility` writes it.
 public enum RemoteVisibility: Hashable, Sendable, RemoteVariableValue {

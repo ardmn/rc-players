@@ -146,6 +146,103 @@ import Testing
     _ = try document.encode()
   }
 
+  /// A Swift value with no remote overload (an enum, an optional, `nil`) sends the literal to the
+  /// `String` setter and `RemoteText` initializer, so it prints as Swift prints it, as on main.
+  @Test func aSwiftValueWithoutARemoteOverloadPrintsAsSwiftDoes() throws {
+    let swiftText =
+      "\(SwiftValues.unit) \(String(describing: SwiftValues.optionalInt)) \(String(describing: SwiftValues.noInt))"
+    let session = try open(
+      Self.textSetterDocument(
+        showingText: RemoteText(
+          "\(SwiftValues.unit) \(SwiftValues.optionalInt as Any) \(SwiftValues.noInt as Any)"),
+        actions: []))
+    let setter = try open(
+      Self.textSetterDocument(
+        actions: [
+          .set(
+            Tapped.status,
+            to: "\(SwiftValues.unit) \(SwiftValues.optionalInt as Any) \(SwiftValues.noInt as Any)")
+        ]))
+
+    try tapSetter(in: setter)
+
+    #expect(try setterText(in: session) == swiftText)
+    #expect(try setterText(in: setter) == swiftText)
+  }
+
+  /// A `RemoteText` of untyped number literals shows them as Swift prints them. Main bound them to
+  /// `RemoteFloat`/`RemoteInt` and showed `1 16777216`.
+  @Test func aTextOfUntypedNumberLiteralsShowsThemAsSwiftDoes() throws {
+    let session = try open(
+      Self.textSetterDocument(showingText: RemoteText("\(1.5) \(16_777_217)"), actions: []))
+
+    #expect(try setterText(in: session) == "\(1.5) \(16_777_217)")
+  }
+
+  /// A remote value in a nested literal stays live: the inner literal is a remote text too.
+  @Test func aRemoteValueInANestedLiteralIsReadWhenTheTapRuns() throws {
+    let session = try open(
+      Self.textSetterDocument(
+        showing: RemoteString(Tapped.status),
+        actions: [.set(Tapped.status, to: "Outer \("Inner \(Tapped.count)")")]))
+    #expect(session.setInteger(Tapped.writtenCount, for: Tapped.count.name))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == "Outer Inner \(Tapped.writtenCount)")
+  }
+
+  /// An app's own `DefaultStringInterpolation` overload still prints a Swift value, in a setter
+  /// and in a text, as on main.
+  @Test func anAppsOwnInterpolationOfASwiftValueStillApplies() throws {
+    let session = try open(
+      Self.textSetterDocument(
+        showingText: RemoteText("currency \(Currency.euros)"),
+        actions: [.set(Tapped.status, to: "cost \(Currency.euros)")]))
+
+    #expect(try setterText(in: session) == "currency \(Currency.euros)")
+    let shownStatus = try open(
+      Self.textSetterDocument(
+        showing: RemoteString(Tapped.status),
+        actions: [.set(Tapped.status, to: "cost \(Currency.euros)")]))
+    try tapSetter(in: shownStatus)
+    #expect(try setterText(in: shownStatus) == "cost \(Currency.euros)")
+  }
+
+  /// Every public RcCreation type is refused in an interpolation, so a new type cannot be missed.
+  @Test func everyPublicTypeHasNoSwiftText() throws {
+    let sources = URL(filePath: #filePath).deletingLastPathComponent()
+      .appending(path: "../../Sources/RcCreation").standardized
+    let files = try FileManager.default.contentsOfDirectory(
+      at: sources, includingPropertiesForKeys: nil
+    )
+    .filter { file in file.pathExtension == "swift" }
+    let texts = try files.map { file in try String(contentsOf: file, encoding: .utf8) }
+
+    let publicTypes = Set(
+      texts.flatMap { text in Self.names(in: text, matching: Self.publicTypeDeclaration) })
+    let refusedTypes = Set(
+      texts.flatMap { text in Self.names(in: text, matching: Self.markerConformance) })
+
+    #expect(!publicTypes.isEmpty)
+    #expect(publicTypes.subtracting(refusedTypes).sorted() == [])
+  }
+
+  /// A public type declaration, its name captured.
+  private static var publicTypeDeclaration: Regex<(Substring, Substring)> {
+    #/(?m)^public (?:final class|struct|enum) (\w+)/#
+  }
+  /// A conformance to the interpolation refusal, the type's name captured.
+  private static var markerConformance: Regex<(Substring, Substring)> {
+    #/(?m)^extension (\w+): RemoteValueWithoutSwiftText \{\}/#
+  }
+
+  private static func names(in text: String, matching pattern: Regex<(Substring, Substring)>)
+    -> [String]
+  {
+    text.matches(of: pattern).map { match in String(match.output.1) }
+  }
+
   /// Swift values alone fold into the one constant text main wrote for the same literal.
   @Test func swiftValuesInAnInterpolationAreOneConstantText() {
     let swiftText: String = "Value \(1.5) \(16_777_217)"
@@ -212,6 +309,9 @@ import Testing
       "typed values", text: "\(SwiftValues.double) \(SwiftValues.float) \(SwiftValues.int)",
       swiftText: "\(SwiftValues.double) \(SwiftValues.float) \(SwiftValues.int)"),
     SwiftValueCase(
+      "a typed Bool beside a remote variable", text: "\(SwiftValues.bool) \(Tapped.count)",
+      swiftText: "\(SwiftValues.bool) \(Tapped.count.defaultValue)"),
+    SwiftValueCase(
       "a typed Bool and String", text: "\(SwiftValues.bool) \(SwiftValues.string)",
       swiftText: "\(SwiftValues.bool) \(SwiftValues.string)"),
     SwiftValueCase(
@@ -233,16 +333,7 @@ import Testing
       text: "\(Tapped.count)\(SwiftValues.character)\(SwiftValues.scalar)",
       swiftText: "\(Tapped.count.defaultValue)\(SwiftValues.character)\(SwiftValues.scalar)"),
     SwiftValueCase(
-      "a Swift enum", text: "\(SwiftValues.unit)", swiftText: "\(SwiftValues.unit)"),
-    SwiftValueCase(
-      "an optional and a nil", text: "\(SwiftValues.optionalInt) \(SwiftValues.noInt)",
-      swiftText:
-        "\(String(describing: SwiftValues.optionalInt)) \(String(describing: SwiftValues.noInt))"),
-    SwiftValueCase(
       "an empty Swift string", text: "[\(SwiftValues.empty)]", swiftText: "[\(SwiftValues.empty)]"),
-    SwiftValueCase(
-      "a Double in generic code", text: interpolatedValue(SwiftValues.double),
-      swiftText: "\(SwiftValues.double)"),
   ])
   func setWritesSwiftValuesAsSwiftPrintsThem(_ value: SwiftValueCase) throws {
     let session = try open(
@@ -441,7 +532,11 @@ import Testing
   }
 
   /// `value` interpolated by a function that knows nothing of its type.
-  private static func interpolatedValue<Value>(_ value: Value) -> RemoteString { "\(value)" }
+  private static func interpolatedValue<Value: RemoteValueWithoutSwiftText>(_ value: Value)
+    -> RemoteString
+  {
+    "\(value)"
+  }
 
   /// `value` interpolated by a function that knows only that it is a `BinaryInteger`.
   private static func interpolated<Integer: BinaryInteger>(_ value: Integer) -> RemoteString {
@@ -525,11 +620,17 @@ import Testing
     static let color = RemoteColor.blue
     static let binding = RemoteBinding(Tapped.selected)
     static let optionalCount = Optional(Tapped.count)
+    static let noColor: RemoteVariable<RemoteColorValue>? = nil
+    static let someNoColor: RemoteVariable<RemoteColorValue>?? = .some(nil)
+    static let insets = RemoteEdgeInsets(top: RemoteFloat(Tapped.level))
+    static let scrollPosition = RemoteScrollPosition()
     static let point = RemotePoint(x: RemoteFloat(Tapped.level), y: 0)
     static let size = RemoteSize(width: point.x, height: point.y)
 
-    /// `value` interpolated where its type is not known, so only the encoder can refuse it.
-    static func generic<Value>(_ testDescription: String, _ value: Value) -> NoTextCase {
+    /// `value` interpolated in generic code that knows only that it is an RcCreation value.
+    static func generic<Value: RemoteValueWithoutSwiftText>(
+      _ testDescription: String, _ value: Value
+    ) -> NoTextCase {
       NoTextCase(
         testDescription, write: .set(Tapped.status, to: interpolatedValue(value)),
         shown: RemoteText(interpolatedValue(value)), of: Value.self)
@@ -555,6 +656,22 @@ import Testing
       NoTextCase(
         "an optional Int variable", write: .set(Tapped.status, to: "Shown \(optionalCount)"),
         shown: RemoteText("Shown \(optionalCount)"), of: type(of: optionalCount)),
+      NoTextCase(
+        "a colour variable in a nested literal",
+        write: .set(Tapped.status, to: "Outer \("Inner \(colorVariable)")"),
+        shown: RemoteText("Outer \("Inner \(colorVariable)")"), of: type(of: colorVariable)),
+      NoTextCase(
+        "a nil optional colour variable", write: .set(Tapped.status, to: "Shown \(noColor)"),
+        shown: RemoteText("Shown \(noColor)"), of: type(of: noColor)),
+      NoTextCase(
+        "a double optional holding nil", write: .set(Tapped.status, to: "Shown \(someNoColor)"),
+        shown: RemoteText("Shown \(someNoColor)"), of: type(of: someNoColor)),
+      NoTextCase(
+        "a RemoteEdgeInsets", write: .set(Tapped.status, to: "Shown \(insets)"),
+        shown: RemoteText("Shown \(insets)"), of: RemoteEdgeInsets.self),
+      NoTextCase(
+        "a RemoteScrollPosition", write: .set(Tapped.status, to: "Shown \(scrollPosition)"),
+        shown: RemoteText("Shown \(scrollPosition)"), of: RemoteScrollPosition.self),
       NoTextCase(
         "a RemotePoint", write: .set(Tapped.status, to: "Shown \(point)"),
         shown: RemoteText("Shown \(point)"), of: RemotePoint.self),
@@ -634,7 +751,14 @@ import Testing
   )
     -> RemoteDocument
   {
-    textSetterDocument(showing: shown) { square in square.onTapGesture(actions) }
+    textSetterDocument(showingText: RemoteText(shown), actions: actions)
+  }
+
+  /// A text built by `RemoteText`'s own initializers above a square that runs `actions`.
+  private static func textSetterDocument(showingText text: RemoteText, actions: [RemoteAction])
+    -> RemoteDocument
+  {
+    textSetterDocument(showingText: text) { square in square.onTapGesture(actions) }
   }
 
   /// A text showing `shown` above a square given its tap modifiers by `tapping`.
@@ -642,10 +766,17 @@ import Testing
     showing shown: RemoteString = RemoteString(Tapped.status),
     tapping: (RemoteModifiedContent<RemoteColor>) -> some RemoteView
   ) -> RemoteDocument {
+    textSetterDocument(showingText: RemoteText(shown), tapping: tapping)
+  }
+
+  private static func textSetterDocument(
+    showingText text: RemoteText,
+    tapping: (RemoteModifiedContent<RemoteColor>) -> some RemoteView
+  ) -> RemoteDocument {
     let square = tapping(RemoteColor.blue.frame(width: setterWidth, height: setterHeight))
     return RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
       RemoteVStack {
-        RemoteText(shown)
+        text
         square
       }
     }
@@ -677,4 +808,11 @@ import Testing
 /// its interpolation must still fail to encode rather than store this description.
 extension RemoteColor: CustomStringConvertible {
   public var description: String { "RemoteColor" }
+}
+
+/// A Swift value with an app's own interpolation, which prints the currency's sign.
+enum Currency { case euros }
+
+extension DefaultStringInterpolation {
+  mutating func appendInterpolation(_ currency: Currency) { appendLiteral("€") }
 }
