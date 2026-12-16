@@ -106,6 +106,8 @@ def played_png_without_zlib_end():
             + END_CHUNK)
 
 
+WIDER_THAN_LIBPNG_ALLOWS = rgba_png(generator.PNG_MAX_SIDE + 1, 1)
+
 # PNGs whose every chunk passes its CRC that staging refuses: the spec's chunk rules (5.4, 5.6,
 # 11.2.4) and zlib stream (10), libpng's side limit, and bytes after IEND, which libpng ignores.
 REFUSED_LAYOUTS = {
@@ -121,7 +123,7 @@ REFUSED_LAYOUTS = {
     + PLAYED_PNG[HEADER_END:],
     "IDATs split by another chunk": split_data_chunks(ANCILLARY_CHUNK),
     "zlib stream without its checksum": played_png_without_zlib_end(),
-    "wider than libpng allows": rgba_png(generator.PNG_MAX_SIDE + 1, 1),
+    "wider than libpng allows": WIDER_THAN_LIBPNG_ALLOWS,
 }
 PREVIOUS_PNG = rgba_png(PNG_WIDTH, ROWS[1], brightness=255)
 PREVIOUS_MANIFEST = "the manifest in the fixtures before the run"
@@ -305,7 +307,7 @@ class StagingTest(unittest.TestCase):
 
     def test_a_png_wider_than_libpng_allows_does_not_decode(self):
         with self.assertRaises(generator.UndecodablePng):
-            generator.decoded_png_size(REFUSED_LAYOUTS["wider than libpng allows"])
+            generator.decoded_png_size(WIDER_THAN_LIBPNG_ALLOWS)
 
     def test_the_replacement_keeps_files_the_generator_does_not_write_and_drops_stale_goldens(self):
         (self.goldens / KEPT_FILE).write_bytes(KEPT_BYTES)
