@@ -4,6 +4,7 @@
 pub mod decoder;
 pub mod dump;
 pub mod expr;
+pub mod layout;
 pub mod model;
 pub mod runtime;
 pub mod state;

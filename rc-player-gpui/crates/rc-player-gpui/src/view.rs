@@ -18,9 +18,9 @@ use gpui::{
     ElementId, Entity, Font, FontStyle, FontWeight, GlobalElementId, Hsla, InspectorElementId,
     InteractiveElement, IntoElement, LayoutId, Length, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ObjectFit, ParentElement, Pixels, Point, Position, Render, ScrollDelta,
-    ScrollEvent, ScrollHandle, ShapedLine, SharedString, Size, StatefulInteractiveElement,
-    StrikethroughStyle, Style, Styled, StyledImage, Subscription, TextRun, UnderlineStyle, Window,
-    div, img, point, px, relative, size,
+    ScrollEvent, ScrollHandle, ShapedLine, SharedString, Size, Stateful,
+    StatefulInteractiveElement, StrikethroughStyle, Style, Styled, StyledImage, Subscription,
+    TextRun, UnderlineStyle, Window, div, img, point, px, relative, size,
 };
 
 use crate::canvas::RcCanvasElement;
@@ -32,7 +32,11 @@ use crate::state::{
     RcDocumentState, RcFrameSnapshot, RcLaidOutComponent, RcVisibility, argb_to_hsla,
     argb_with_alpha,
 };
-use crate::wire::{click_type, dim_type, positioning, visibility};
+use crate::wire::{FloatWord, click_type, dim_type, positioning, visibility};
+use rc_player_core::layout::{COMPOSITIONAL_MEASURE, LayoutMemory, layout_document};
+
+#[path = "view_v5.rs"]
+mod v5;
 
 #[derive(Debug, Default)]
 struct LongPressTracker {
@@ -62,6 +66,8 @@ pub struct RcPlayerView {
     handles: ViewHandles,
     last_doc_ptr: usize,
     conformance_mode: bool,
+    /// State the compositional measure engine keeps between frames.
+    layout_memory: LayoutMemory,
     _subscription: Subscription,
 }
 
@@ -78,6 +84,7 @@ impl RcPlayerView {
             handles: ViewHandles::default(),
             last_doc_ptr: 0,
             conformance_mode: false,
+            layout_memory: LayoutMemory::default(),
             _subscription: subscription,
         }
     }
@@ -113,6 +120,7 @@ impl Render for RcPlayerView {
         if self.last_doc_ptr != doc_ptr {
             self.last_doc_ptr = doc_ptr;
             self.handles.long_press.clear();
+            self.layout_memory = LayoutMemory::default();
         }
 
         // Vsync-aligned frame scheduling only when the document references moving system variables
@@ -126,23 +134,43 @@ impl Render for RcPlayerView {
             });
         }
 
-        let mut id_counter = 0usize;
-        let root_el = render_node(
-            &snap.doc.root,
-            &snap,
-            &self.state,
-            &mut self.handles,
-            &mut id_counter,
-            ParentAxis::None,
-            RcVisibility::Visible,
-            true,
-            false,
-        );
-
         let (w, h) = if self.conformance_mode {
             (snap.viewport_width.max(1.0), snap.viewport_height.max(1.0))
         } else {
             self.state.read(cx).logical_size()
+        };
+
+        let mut id_counter = 0usize;
+        let root_el = if snap.doc.header.measure_version >= COMPOSITIONAL_MEASURE {
+            let prepass = v5::prepass(&snap.doc.root, &snap);
+            let mut host = v5::GpuiLayoutHost {
+                snap: &snap,
+                window,
+                prepass: &prepass,
+                autosize: HashMap::new(),
+            };
+            let layout = layout_document(&snap.doc.root, w, h, &mut host, &mut self.layout_memory);
+            let autosize = host.autosize;
+            let v5_cx = v5::V5Context {
+                snap: &snap,
+                state: &self.state,
+                layout: &layout,
+                prepass: &prepass,
+                autosize: &autosize,
+            };
+            v5::render_root(&v5_cx, &mut self.handles, &mut id_counter)
+        } else {
+            render_node(
+                &snap.doc.root,
+                &snap,
+                &self.state,
+                &mut self.handles,
+                &mut id_counter,
+                ParentAxis::None,
+                RcVisibility::Visible,
+                true,
+                false,
+            )
         };
         let use_3d_controls = self.interactive_3d && snap.doc.has_3d;
         let mut viewport = div()
@@ -283,6 +311,20 @@ struct RcTrackedComponentMeta {
     touch_up_actions: Vec<RcAction>,
     touch_cancel_actions: Vec<RcAction>,
     layout_computes: Vec<RcLayoutCompute>,
+    /// Geometry from the compositional measure engine (document units), when it laid the node out.
+    v5: Option<V5Geometry>,
+}
+
+/// A component's measured geometry in document units, relative to its parent's content box.
+#[derive(Clone, Copy, Debug, Default)]
+struct V5Geometry {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    content_w: f32,
+    content_h: f32,
+    scroll_max: f32,
 }
 
 struct RcTrackedComponent {
@@ -328,6 +370,8 @@ impl Element for RcTrackedComponent {
         let by = f32::from(bounds.origin.y) / scale;
         let bw = f32::from(bounds.size.width) / scale;
         let bh = f32::from(bounds.size.height) / scale;
+        let v5 = self.meta.v5;
+        let (bw, bh) = v5.map(|g| (g.w, g.h)).unwrap_or((bw, bh));
 
         let (frozen, anim_secs) = {
             let rt = self.snap.runtime.borrow();
@@ -340,8 +384,10 @@ impl Element for RcTrackedComponent {
             }
             let root_o = tracker.root_origin.unwrap_or((bx, by));
             let ((px, py), depth) = tracker.current_parent();
-            let lx = bx - px - self.meta.offset_x;
-            let ly = by - py - self.meta.offset_y;
+            let (lx, ly) = match v5 {
+                Some(g) => (g.x, g.y),
+                None => (bx - px - self.meta.offset_x, by - py - self.meta.offset_y),
+            };
             let rx = bx - root_o.0 - self.meta.offset_x;
             let ry = by - root_o.1 - self.meta.offset_y;
 
@@ -428,8 +474,14 @@ impl Element for RcTrackedComponent {
                         3 => local_y,
                         4 => root_x,
                         5 => root_y,
-                        6 => (bw - self.meta.content_inset_x * 2.0).max(0.0),
-                        7 => (bh - self.meta.content_inset_y * 2.0).max(0.0),
+                        6 => match v5 {
+                            Some(g) => g.content_w,
+                            None => (bw - self.meta.content_inset_x * 2.0).max(0.0),
+                        },
+                        7 => match v5 {
+                            Some(g) => g.content_h,
+                            None => (bh - self.meta.content_inset_y * 2.0).max(0.0),
+                        },
                         _ => bw,
                     };
                     rt.floats.insert(cv.value_id, val);
@@ -493,7 +545,10 @@ impl Element for RcTrackedComponent {
                     }
                 }
                 let viewport_axis = if axis == 0 { bh } else { bw };
-                let max_scroll = (extent - viewport_axis).max(0.0);
+                let max_scroll = match v5 {
+                    Some(g) => g.scroll_max,
+                    None => (extent - viewport_axis).max(0.0),
+                };
                 if let Some(me) = tracker
                     .components
                     .iter_mut()
@@ -1543,6 +1598,7 @@ impl Element for RcStateElement {
 // Custom Leaf GPUI Element: CoreText / TextLayout (constrained wrapping + autosize)
 // ---------------------------------------------------------------------------
 
+#[derive(Clone)]
 struct RcTextElement {
     text: String,
     color: Hsla,
@@ -1562,6 +1618,10 @@ struct RcTextElement {
     line_height_mult: f32,
     line_height_add: f32,
     ahem_metrics: bool,
+    /// Fill the parent box and wrap within these exact bounds: the compositional measure path
+    /// sizes text through the layout engine, and GPUI's pixel-snapped box can be a fraction
+    /// narrower than the width the text was measured at.
+    fill: Option<(f32, f32)>,
 }
 
 #[derive(Clone)]
@@ -1649,6 +1709,118 @@ fn solve_ahem_autosize(
     sz.max(min_px)
 }
 
+impl RcTextElement {
+    fn font(&self) -> Font {
+        Font {
+            family: self.font_family.clone(),
+            weight: FontWeight(self.font_weight),
+            style: if self.italic {
+                FontStyle::Italic
+            } else {
+                FontStyle::Normal
+            },
+            ..Default::default()
+        }
+    }
+
+    fn shaped_width(&self, text: &str, font_size: f32, window: &mut Window) -> f32 {
+        let run = TextRun {
+            len: text.len(),
+            font: self.font(),
+            color: self.color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let shaped = window.text_system().shape_line(
+            SharedString::from(text.to_string()),
+            px(font_size),
+            &[run],
+            None,
+        );
+        f32::from(shaped.width)
+    }
+
+    /// Natural `(width, height)` of the text laid out within `avail_w` x `avail_h`, plus the
+    /// lines to paint.
+    fn measure(
+        &self,
+        avail_w: Option<f32>,
+        avail_h: Option<f32>,
+        window: &mut Window,
+    ) -> (f32, f32, RcTextLayoutCache) {
+        let (font_size, lh_mult, lh_add) =
+            (self.font_size, self.line_height_mult, self.line_height_add);
+        if self.ahem_metrics {
+            let chosen = if self.autosize
+                && let (Some(aw), Some(ah)) = (avail_w, avail_h)
+                && aw > 0.0
+                && ah > 0.0
+            {
+                solve_ahem_autosize(
+                    &self.text,
+                    aw,
+                    ah,
+                    self.min_font_size,
+                    self.max_font_size,
+                    self.max_lines,
+                    lh_add,
+                    lh_mult,
+                )
+            } else {
+                font_size
+            };
+            let (w, h, lines) = ahem_wrap_with_ellipsis(
+                &self.text,
+                chosen,
+                avail_w,
+                self.max_lines,
+                self.overflow,
+                lh_add,
+                lh_mult,
+            );
+            let line_h = (chosen * lh_mult + lh_add).max(1.0);
+            return (
+                w,
+                h,
+                RcTextLayoutCache {
+                    chosen_size: chosen,
+                    line_height: line_h,
+                    lines,
+                },
+            );
+        }
+
+        // Non-Ahem path: measure using GPUI's native text system.
+        let line_h = (font_size * lh_mult + lh_add).max(4.0);
+        let nat_w = self.shaped_width(&self.text, font_size, window);
+        let w = avail_w.map(|aw| nat_w.min(aw)).unwrap_or(nat_w);
+        (
+            w,
+            line_h,
+            RcTextLayoutCache {
+                chosen_size: font_size,
+                line_height: line_h,
+                lines: vec![self.text.clone()],
+            },
+        )
+    }
+
+    /// Width of the widest whitespace-delimited word.
+    fn max_word_width(&self, window: &mut Window) -> f32 {
+        let mut widest = 0.0f32;
+        for word in self.text.split_whitespace() {
+            let w = if self.ahem_metrics {
+                word.chars().count() as f32 * self.font_size
+            } else {
+                self.shaped_width(word, self.font_size, window)
+            };
+            widest = widest.max(w);
+        }
+        widest
+    }
+}
+
 impl Element for RcTextElement {
     type RequestLayoutState = Rc<RefCell<RcTextLayoutCache>>;
     type PrepaintState = Vec<(ShapedLine, Point<Pixels>, Pixels)>;
@@ -1674,32 +1846,19 @@ impl Element for RcTextElement {
             lines: vec![self.text.clone()],
         }));
         let cache_for_measure = cache.clone();
-        let text = self.text.clone();
-        let font_size = self.font_size;
-        let max_lines = self.max_lines;
-        let overflow = self.overflow;
-        let autosize = self.autosize;
-        let min_fs = self.min_font_size;
-        let max_fs = self.max_font_size;
-        let lh_mult = self.line_height_mult;
-        let lh_add = self.line_height_add;
-        let ahem = self.ahem_metrics;
-        let family = self.font_family.clone();
-        let weight = FontWeight(self.font_weight);
-        let style_enum = if self.italic {
-            FontStyle::Italic
-        } else {
-            FontStyle::Normal
+        let spec = self.clone();
+        let mut style = Style {
+            display: gpui::Display::Flex,
+            ..Style::default()
         };
-        let color = self.color;
+        if self.fill.is_some() {
+            style.size.width = Length::Definite(relative(1.0));
+            style.size.height = Length::Definite(relative(1.0));
+        }
 
         // Safe leaf element (zero children) so `request_measured_layout` never re-enters Taffy!
-        let layout_id = window.request_measured_layout(
-            Style {
-                display: gpui::Display::Flex,
-                ..Style::default()
-            },
-            move |known_dims, avail_space, window, _cx| {
+        let layout_id =
+            window.request_measured_layout(style, move |known_dims, avail_space, window, _cx| {
                 let avail_w = known_dims
                     .width
                     .map(f32::from)
@@ -1715,66 +1874,21 @@ impl Element for RcTextElement {
                             AvailableSpace::Definite(h) => Some(f32::from(h)),
                             _ => None,
                         });
-
-                if ahem {
-                    let chosen = if autosize
-                        && let (Some(aw), Some(ah)) = (avail_w, avail_h)
-                        && aw > 0.0
-                        && ah > 0.0
-                    {
-                        solve_ahem_autosize(
-                            &text, aw, ah, min_fs, max_fs, max_lines, lh_add, lh_mult,
-                        )
-                    } else {
-                        font_size
-                    };
-                    let (w, h, lines) = ahem_wrap_with_ellipsis(
-                        &text, chosen, avail_w, max_lines, overflow, lh_add, lh_mult,
-                    );
-                    let line_h = (chosen * lh_mult + lh_add).max(1.0);
-                    *cache_for_measure.borrow_mut() = RcTextLayoutCache {
-                        chosen_size: chosen,
-                        line_height: line_h,
-                        lines,
-                    };
-                    return size(px(w), px(h));
+                let (avail_w, avail_h) = match spec.fill {
+                    Some((w, h)) => (Some(w), Some(h)),
+                    None => (avail_w, avail_h),
+                };
+                let (w, h, layout) = spec.measure(avail_w, avail_h, window);
+                *cache_for_measure.borrow_mut() = layout;
+                if spec.ahem_metrics {
+                    size(px(w), px(h))
+                } else {
+                    size(
+                        px(known_dims.width.map(f32::from).unwrap_or(w)),
+                        px(known_dims.height.map(f32::from).unwrap_or(h)),
+                    )
                 }
-
-                // Non-Ahem path: measure using GPUI's native text system.
-                let chosen = font_size;
-                let line_h = (chosen * lh_mult + lh_add).max(4.0);
-                let run = TextRun {
-                    len: text.len(),
-                    font: Font {
-                        family: family.clone(),
-                        weight,
-                        style: style_enum,
-                        ..Default::default()
-                    },
-                    color,
-                    background_color: None,
-                    underline: None,
-                    strikethrough: None,
-                };
-                let shaped = window.text_system().shape_line(
-                    SharedString::from(text.clone()),
-                    px(chosen),
-                    &[run],
-                    None,
-                );
-                let nat_w = f32::from(shaped.width);
-                let w = avail_w.map(|aw| nat_w.min(aw)).unwrap_or(nat_w);
-                *cache_for_measure.borrow_mut() = RcTextLayoutCache {
-                    chosen_size: chosen,
-                    line_height: line_h,
-                    lines: vec![text.clone()],
-                };
-                size(
-                    px(known_dims.width.map(f32::from).unwrap_or(w)),
-                    px(known_dims.height.map(f32::from).unwrap_or(line_h)),
-                )
-            },
-        );
+            });
         let _ = cx;
         (layout_id, cache)
     }
@@ -2499,6 +2613,7 @@ fn render_node(
                 touch_up_actions: meta_summary.touch_up_actions,
                 touch_cancel_actions: meta_summary.touch_cancel_actions,
                 layout_computes: node.layout_computes.clone(),
+                v5: None,
             },
             snap: snap.clone(),
             child: visible_el,
@@ -2878,6 +2993,14 @@ fn render_text_node(
     background: Option<(Hsla, bool)>,
     snap: &RcFrameSnapshot,
 ) -> AnyElement {
+    text_element_for(props, background, snap).into_any_element()
+}
+
+fn text_element_for(
+    props: &RcTextProps,
+    background: Option<(Hsla, bool)>,
+    snap: &RcFrameSnapshot,
+) -> RcTextElement {
     let text = snap.text(props.text_id).to_string();
     let argb = match props.color_id {
         Some(id) => snap.color_argb(id),
@@ -2946,8 +3069,8 @@ fn render_text_node(
         line_height_mult: lh_mult,
         line_height_add: lh_add,
         ahem_metrics: snap.ahem_text_metrics,
+        fill: None,
     }
-    .into_any_element()
 }
 
 fn render_image_node(
@@ -3445,112 +3568,20 @@ fn apply_modifier_chain(
         let needs_stateful = scroll_spec.is_some() || has_click_like || has_touch_actions;
 
         if needs_stateful {
-            let el_id = next_id("rc-mod", node.component_id, counter);
-            let mut stateful = layer_div.id(el_id);
-
-            if let Some((dir, offset_px, pos_var_id)) = scroll_spec {
-                let handle = handles.scroll.entry(node.component_id).or_default().clone();
-                let desired = if dir == 0 {
-                    point(px(0.0), px(-offset_px))
-                } else {
-                    point(px(-offset_px), px(0.0))
-                };
-                if (f32::from(handle.offset().x - desired.x)).abs() > 0.5
-                    || (f32::from(handle.offset().y - desired.y)).abs() > 0.5
-                {
-                    handle.set_offset(desired);
-                }
-                stateful = if dir == 0 {
-                    stateful.overflow_y_scroll().track_scroll(&handle)
-                } else {
-                    stateful.overflow_x_scroll().track_scroll(&handle)
-                };
-                let st = state.clone();
-                let comp_id = node.component_id;
-                let unit_scale = snap.unit_scale;
-                let h_for_cb = handle.clone();
-                stateful = stateful.on_scroll(move |ev: &ScrollEvent, _window, cx: &mut App| {
-                    let delta = match ev.delta {
-                        ScrollDelta::Lines(p) => point(px(p.x * 20.0), px(p.y * 20.0)),
-                        ScrollDelta::Pixels(p) => p,
-                    };
-                    let cur = h_for_cb.offset();
-                    let new_px = if dir == 0 {
-                        -(f32::from(cur.y) + f32::from(delta.y)).min(0.0)
-                    } else {
-                        -(f32::from(cur.x) + f32::from(delta.x)).min(0.0)
-                    };
-                    let new_doc = new_px / unit_scale;
-                    st.update(cx, |s, cx| {
-                        s.set_scroll_offset(comp_id, pos_var_id, new_doc, cx);
-                    });
-                });
-            }
-
-            if has_click_like || has_touch_actions {
-                stateful = stateful.cursor_pointer();
-            }
-
-            let long_press_state: Option<Rc<RefCell<LongPressTracker>>> = if !long_click_actions
-                .is_empty()
-            {
-                let key = if node.component_id != 0 {
-                    LongPressKey::Component(node.component_id, layer_idx)
-                } else {
-                    LongPressKey::Anonymous(node as *const RcNode as usize, layer_idx)
-                };
-                let tracker = handles.long_press.entry(key).or_default().clone();
-                let down_tracker = tracker.clone();
-                stateful = stateful.on_mouse_down(
-                    MouseButton::Left,
-                    move |_ev, _window, _cx: &mut App| {
-                        let mut slot = down_tracker.borrow_mut();
-                        slot.pressed_at = Some(Instant::now());
-                        slot.triggered = false;
-                    },
-                );
-                let up_tracker = tracker.clone();
-                let st = state.clone();
-                stateful =
-                    stateful.on_mouse_up(MouseButton::Left, move |_ev, _window, cx: &mut App| {
-                        let triggered = {
-                            let mut slot = up_tracker.borrow_mut();
-                            if let Some(started) = slot.pressed_at.take()
-                                && started.elapsed().as_millis() >= 400
-                            {
-                                slot.triggered = true;
-                                true
-                            } else {
-                                false
-                            }
-                        };
-                        if triggered {
-                            st.update(cx, |s, cx| s.dispatch_actions(&long_click_actions, cx));
-                        }
-                    });
-                Some(tracker)
-            } else {
-                None
-            };
-
-            if !click_actions.is_empty() || !double_click_actions.is_empty() {
-                let st = state.clone();
-                stateful = stateful.on_click(move |event: &ClickEvent, _window, cx: &mut App| {
-                    if let Some(ref lp) = long_press_state {
-                        let mut slot = lp.borrow_mut();
-                        if slot.triggered {
-                            slot.triggered = false;
-                            return;
-                        }
-                    }
-                    if event.click_count() >= 2 && !double_click_actions.is_empty() {
-                        st.update(cx, |s, cx| s.dispatch_actions(&double_click_actions, cx));
-                    } else if !click_actions.is_empty() {
-                        st.update(cx, |s, cx| s.dispatch_actions(&click_actions, cx));
-                    }
-                });
-            }
-
+            let mut stateful = make_interactive(
+                layer_div,
+                node,
+                layer_idx,
+                scroll_spec,
+                click_actions,
+                long_click_actions,
+                double_click_actions,
+                has_touch_actions,
+                snap,
+                state,
+                handles,
+                counter,
+            );
             stateful = stateful.child(current);
             for b in border_overlays {
                 stateful = stateful.child(b);
@@ -3569,6 +3600,128 @@ fn apply_modifier_chain(
     }
 
     (current, summary)
+}
+
+/// Makes a modifier layer interactive: scroll container, clicks, double clicks and long presses.
+#[allow(clippy::too_many_arguments)]
+fn make_interactive(
+    layer_div: Div,
+    node: &RcNode,
+    layer_idx: usize,
+    scroll_spec: Option<(i32, f32, Option<i32>)>,
+    click_actions: Vec<RcAction>,
+    long_click_actions: Vec<RcAction>,
+    double_click_actions: Vec<RcAction>,
+    has_touch_actions: bool,
+    snap: &Arc<RcFrameSnapshot>,
+    state: &Entity<RcDocumentState>,
+    handles: &mut ViewHandles,
+    counter: &mut usize,
+) -> Stateful<Div> {
+    let has_click_like = !click_actions.is_empty()
+        || !double_click_actions.is_empty()
+        || !long_click_actions.is_empty();
+    let el_id = next_id("rc-mod", node.component_id, counter);
+    let mut stateful = layer_div.id(el_id);
+
+    if let Some((dir, offset_px, pos_var_id)) = scroll_spec {
+        let handle = handles.scroll.entry(node.component_id).or_default().clone();
+        let desired = if dir == 0 {
+            point(px(0.0), px(-offset_px))
+        } else {
+            point(px(-offset_px), px(0.0))
+        };
+        if (f32::from(handle.offset().x - desired.x)).abs() > 0.5
+            || (f32::from(handle.offset().y - desired.y)).abs() > 0.5
+        {
+            handle.set_offset(desired);
+        }
+        stateful = if dir == 0 {
+            stateful.overflow_y_scroll().track_scroll(&handle)
+        } else {
+            stateful.overflow_x_scroll().track_scroll(&handle)
+        };
+        let st = state.clone();
+        let comp_id = node.component_id;
+        let unit_scale = snap.unit_scale;
+        let h_for_cb = handle.clone();
+        stateful = stateful.on_scroll(move |ev: &ScrollEvent, _window, cx: &mut App| {
+            let delta = match ev.delta {
+                ScrollDelta::Lines(p) => point(px(p.x * 20.0), px(p.y * 20.0)),
+                ScrollDelta::Pixels(p) => p,
+            };
+            let cur = h_for_cb.offset();
+            let new_px = if dir == 0 {
+                -(f32::from(cur.y) + f32::from(delta.y)).min(0.0)
+            } else {
+                -(f32::from(cur.x) + f32::from(delta.x)).min(0.0)
+            };
+            let new_doc = new_px / unit_scale;
+            st.update(cx, |s, cx| {
+                s.set_scroll_offset(comp_id, pos_var_id, new_doc, cx);
+            });
+        });
+    }
+
+    if has_click_like || has_touch_actions {
+        stateful = stateful.cursor_pointer();
+    }
+
+    let long_press_state: Option<Rc<RefCell<LongPressTracker>>> = if !long_click_actions.is_empty()
+    {
+        let key = if node.component_id != 0 {
+            LongPressKey::Component(node.component_id, layer_idx)
+        } else {
+            LongPressKey::Anonymous(node as *const RcNode as usize, layer_idx)
+        };
+        let tracker = handles.long_press.entry(key).or_default().clone();
+        let down_tracker = tracker.clone();
+        stateful = stateful.on_mouse_down(MouseButton::Left, move |_ev, _window, _cx: &mut App| {
+            let mut slot = down_tracker.borrow_mut();
+            slot.pressed_at = Some(Instant::now());
+            slot.triggered = false;
+        });
+        let up_tracker = tracker.clone();
+        let st = state.clone();
+        stateful = stateful.on_mouse_up(MouseButton::Left, move |_ev, _window, cx: &mut App| {
+            let triggered = {
+                let mut slot = up_tracker.borrow_mut();
+                if let Some(started) = slot.pressed_at.take()
+                    && started.elapsed().as_millis() >= 400
+                {
+                    slot.triggered = true;
+                    true
+                } else {
+                    false
+                }
+            };
+            if triggered {
+                st.update(cx, |s, cx| s.dispatch_actions(&long_click_actions, cx));
+            }
+        });
+        Some(tracker)
+    } else {
+        None
+    };
+
+    if !click_actions.is_empty() || !double_click_actions.is_empty() {
+        let st = state.clone();
+        stateful = stateful.on_click(move |event: &ClickEvent, _window, cx: &mut App| {
+            if let Some(ref lp) = long_press_state {
+                let mut slot = lp.borrow_mut();
+                if slot.triggered {
+                    slot.triggered = false;
+                    return;
+                }
+            }
+            if event.click_count() >= 2 && !double_click_actions.is_empty() {
+                st.update(cx, |s, cx| s.dispatch_actions(&double_click_actions, cx));
+            } else if !click_actions.is_empty() {
+                st.update(cx, |s, cx| s.dispatch_actions(&click_actions, cx));
+            }
+        });
+    }
+    stateful
 }
 
 fn children_request_fill_width(node: &RcNode) -> bool {

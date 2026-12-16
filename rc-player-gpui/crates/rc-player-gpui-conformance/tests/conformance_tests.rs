@@ -204,8 +204,10 @@ fn multi_child_wrapping_box_measures_to_max_child_extents_and_component_values_e
         (local_x - 0.0).abs() < 0.5 && (local_y - 0.0).abs() < 0.5,
         "ComponentValue POS_X/POS_Y inside padded Box(-6) must be local (0, 0), got ({local_x}, {local_y})"
     );
+    // `RootLayoutComponent` measures every root child at (0, 0): sibling roots overlay, they do
+    // not stack, so Box(-6) starts at the origin and only its padding offsets Box(-7).
     assert!(
-        (root_x - 15.0).abs() < 0.5 && (root_y - 115.0).abs() < 0.5,
-        "ComponentValue POS_ROOT_X/POS_ROOT_Y must be root (15, 90+25=115), got ({root_x}, {root_y})"
+        (root_x - 15.0).abs() < 0.5 && (root_y - 25.0).abs() < 0.5,
+        "ComponentValue POS_ROOT_X/POS_ROOT_Y must be root (15, 25), got ({root_x}, {root_y})"
     );
 }
