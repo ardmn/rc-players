@@ -26,6 +26,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcMarqueeModifier
 import ee.schimke.composeai.rcplayer.protocol.RcMultiClickModifier
 import ee.schimke.composeai.rcplayer.protocol.RcMultiClickType
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
+import ee.schimke.composeai.rcplayer.protocol.RcOffsetModifier
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRippleModifier
@@ -191,6 +192,50 @@ class RcLayoutTreeTest {
       assertIs<RcLinkedNode.Operation>(canvas.modifiers.clicks.single().children.single())
         .operation,
     )
+  }
+
+  /**
+   * Where the first click or touch handler sits among the component's direct operations: an offset
+   * before it moves where the component is pressed, one after it does not
+   * (`interactivity_click_before_and_after_offset`).
+   */
+  @Test
+  fun recordsHowManyOperationsPrecedeTheFirstPressHandler() {
+    fun handlerPosition(vararg modifiers: ee.schimke.composeai.rcplayer.protocol.RcOperation) =
+      assertIs<RcLayoutNode.Box>(
+          requireNotNull(
+              treeOf(RcRootLayout(1), RcBoxLayout(2, 20, 1, 4), *modifiers, ends = 2),
+            )
+            .children
+            .single(),
+        )
+        .modifiers
+        .pressHandlerPosition
+    val offset = RcOffsetModifier(RcFloatWord.literal(50f), RcFloatWord.literal(20f))
+    val width = RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(100f))
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+
+    assertEquals(1, handlerPosition(width, RcClickModifier, RcHostAction(1), end, offset))
+    assertEquals(2, handlerPosition(offset, width, RcClickModifier, RcHostAction(1), end))
+    assertEquals(
+      1,
+      handlerPosition(width, RcTouchDownModifier, RcHostAction(1), end, offset),
+      "a touch handler is a press handler too",
+    )
+    assertEquals(
+      0,
+      handlerPosition(
+        RcMultiClickModifier(RcMultiClickType.LONG),
+        RcHostAction(1),
+        end,
+        offset,
+        RcClickModifier,
+        RcHostAction(2),
+        end,
+      ),
+      "the first handler decides",
+    )
+    assertNull(handlerPosition(width, offset))
   }
 
   @Test
@@ -587,6 +632,54 @@ class RcLayoutTreeTest {
     assertFailsWith<RcLayoutException> {
       treeOf(RcRootLayout(1), RcLayoutContent(2), RcCanvasLayout(2, 20), ends = 3)
     }
+  }
+
+  /**
+   * AndroidX writes every `LayoutComponentContent` with -1, its "no id", and never checks ids for
+   * uniqueness: `interactivity_click_before_and_after_offset` has three content wrappers at -1. Ids
+   * a document can name stay unique.
+   */
+  @Test
+  fun contentWrappersMayShareTheUnsetIdWhileNamedIdsStayUnique() {
+    val root =
+      requireNotNull(
+        treeOf(
+          RcRootLayout(-2),
+          RcColumnLayout(-3, -1, 0, 0, RcFloatWord.literal(0f)),
+          RcLayoutContent(-1),
+          RcBoxLayout(-4, -1, 1, 4),
+          RcLayoutContent(-1),
+          RcNoArg(RcOpcodes.CONTAINER_END),
+          RcNoArg(RcOpcodes.CONTAINER_END),
+          RcBoxLayout(-5, -1, 1, 4),
+          RcLayoutContent(-1),
+          ends = 5,
+        ),
+      )
+    val column = assertIs<RcLayoutNode.Column>(root.children.single())
+    assertEquals(listOf(-4, -5), column.content.children.map { it.componentId })
+
+    assertFailsWith<RcLayoutException> {
+      treeOf(
+        RcRootLayout(1),
+        RcLayoutContent(2),
+        RcBoxLayout(3, -1, 1, 4),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcBoxLayout(3, -1, 1, 4),
+        ends = 3,
+      )
+    }
+  }
+
+  /**
+   * AndroidX lays out only a `RootLayoutComponent`. A component with no root around it is never
+   * measured, so the document has no layout tree but still plays (`text_style_and_layout_text`,
+   * `wire_component_value_and_custom_layout`).
+   */
+  @Test
+  fun aLayoutComponentOutsideARootLeavesTheDocumentWithoutALayoutTree() {
+    assertNull(treeOf(RcCustomLayout(30, 0, 1, emptyList()), RcRippleModifier, ends = 1))
+    assertNull(treeOf(RcBoxLayout(2, -1, 1, 4), RcLayoutContent(3), ends = 2))
   }
 
   @Test

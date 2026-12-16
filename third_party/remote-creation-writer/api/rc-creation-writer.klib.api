@@ -1522,6 +1522,8 @@ final class ee.schimke.composeai.rccreation.common/RemoteDocumentWriter : ee.sch
             final fun <get-DensityBehaviorDp>(): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.Companion.DensityBehaviorDp.<get-DensityBehaviorDp>|<get-DensityBehaviorDp>(){}[0]
         final const val HorizontalStart // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.Companion.HorizontalStart|{}HorizontalStart[0]
             final fun <get-HorizontalStart>(): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.Companion.HorizontalStart.<get-HorizontalStart>|<get-HorizontalStart>(){}[0]
+        final const val MeasureVersionCompositional // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.Companion.MeasureVersionCompositional|{}MeasureVersionCompositional[0]
+            final fun <get-MeasureVersionCompositional>(): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.Companion.MeasureVersionCompositional.<get-MeasureVersionCompositional>|<get-MeasureVersionCompositional>(){}[0]
         final const val VerticalTop // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.Companion.VerticalTop|{}VerticalTop[0]
             final fun <get-VerticalTop>(): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteDocumentWriter.Companion.VerticalTop.<get-VerticalTop>|<get-VerticalTop>(){}[0]
 

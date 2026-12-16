@@ -14,7 +14,9 @@ use std::collections::{HashMap, HashSet};
 use crate::model::*;
 use crate::wire::*;
 
-const LIBRARY_API_LEVEL: i32 = 7;
+/// The API level SKIP (op 241) gates against: AndroidX `CoreDocument.DOCUMENT_API_LEVEL`, the
+/// same level the Kotlin codec decodes at.
+const LIBRARY_API_LEVEL: i32 = 8;
 const PROFILE_BITS: i32 = 0x201;
 const MAX_NESTING_DEPTH: usize = 256;
 const MAX_EXPANSION_DEPTH: usize = 64;
@@ -5392,6 +5394,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
             density_at_generation: 1.0,
             density_behavior: density_behavior::LEGACY,
             modern: false,
+            measure_version: crate::layout::DEFAULT_MEASURE_VERSION,
         })
     } else {
         if (encoded_major & 0xffff_0000) != HEADER_MAGIC {
@@ -5406,6 +5409,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
         let mut height: Option<i32> = None;
         let mut density = 1.0f32;
         let mut density_behavior = density_behavior::LEGACY;
+        let mut measure_version = crate::layout::DEFAULT_MEASURE_VERSION;
 
         for _ in 0..prop_count {
             let tag = r.read_u16("header.prop.tag")?;
@@ -5422,6 +5426,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
                         header_key::DOC_WIDTH => width = Some(v),
                         header_key::DOC_HEIGHT => height = Some(v),
                         header_key::DENSITY_BEHAVIOR => density_behavior = v,
+                        header_key::MEASURE_VERSION => measure_version = v,
                         _ => {}
                     }
                 }
@@ -5459,6 +5464,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
             density_at_generation: density,
             density_behavior,
             modern: true,
+            measure_version,
         })
     }
 }

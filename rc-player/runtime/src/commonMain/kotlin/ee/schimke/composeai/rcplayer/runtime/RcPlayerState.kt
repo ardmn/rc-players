@@ -1397,9 +1397,11 @@ private constructor(
   public fun applyDataOperation(operation: RcOperation) {
     when (operation) {
       is RcIdLookup ->
+        // `RemoteComposeState.getId` answers -1 when the collection id names no id list (a text,
+        // a float, or nothing at all) rather than failing the document.
         setInteger(
           operation.outId,
-          requireNotNull(idLists[operation.listId]).ids[resolve(operation.index).toInt()],
+          idLists[operation.listId]?.ids?.get(resolve(operation.index).toInt()) ?: -1,
         )
       is RcDataMapLookup -> {
         val key = requireNotNull(texts[operation.keyTextId])
@@ -2139,25 +2141,25 @@ private constructor(
           changed = true
         }
         is RcValueIntegerExpressionChangeAction -> {
-          val expressionId = operation.expressionId.toInt()
-          val expression =
-            requireNotNull(integerExpressions[expressionId]) {
-              "Missing integer action expression ${operation.expressionId}"
-            }
-          overrideInteger(
-            operation.targetValueId.toInt(),
-            RcIntegerExpressionEvaluator.evaluate(expression, ::integerVariable),
-          )
-          changed = true
+          // `CoreDocument.evaluateIntExpression` overrides the target only when the document
+          // defines the expression; an action naming one it never defined changes nothing.
+          val expression = integerExpressions[operation.expressionId.toInt()]
+          if (expression != null) {
+            overrideInteger(
+              operation.targetValueId.toInt(),
+              RcIntegerExpressionEvaluator.evaluate(expression, ::integerVariable),
+            )
+            changed = true
+          }
         }
         is RcValueStringChangeAction -> {
-          setText(
-            operation.targetValueId,
-            requireNotNull(currentText(operation.valueId)) {
-              "Missing action text ${operation.valueId}"
-            },
-          )
-          changed = true
+          // `RemoteContext.overrideText` loads the source text only when it exists: an action
+          // naming a text the document never defined leaves the target as it was.
+          val text = currentText(operation.valueId)
+          if (text != null) {
+            setText(operation.targetValueId, text)
+            changed = true
+          }
         }
         is RcValueFloatChangeAction -> {
           overrideFloat(operation.targetValueId, resolve(operation.value))

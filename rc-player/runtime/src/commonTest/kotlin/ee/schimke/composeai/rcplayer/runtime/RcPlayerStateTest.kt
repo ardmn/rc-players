@@ -1515,6 +1515,53 @@ class RcPlayerStateTest {
     assertEquals(21.5f, state.resolve(RcFloatWord(0x7fc00000 or 23)))
   }
 
+  /**
+   * `RemoteComposeState.getId` answers -1 when the collection id names no id list. The corpus
+   * points `ID_LOOKUP` at a text, and at an id nothing defined, and AndroidX plays both.
+   */
+  @Test
+  fun anIdLookupIntoSomethingOtherThanAnIdListYieldsMinusOne() {
+    val state =
+      RcPlayerState(
+        RcDocument(RcHeader(RcVersion(0, 1, 0)), listOf(RcTextData(54, "TargetString"))),
+      )
+
+    state.applyDataOperation(RcIdLookup(55, 54, RcFloatWord.literal(0f)))
+    state.applyDataOperation(RcIdLookup(56, 99, RcFloatWord.literal(0f)))
+
+    assertEquals(-1, state.integer(55))
+    assertEquals(-1, state.integer(56))
+    assertEquals("TargetString", state.text(54))
+  }
+
+  /**
+   * `RemoteContext.overrideText` and `CoreDocument.evaluateIntExpression` change their target only
+   * when the source exists, so an action naming an undefined text or expression is a no-op and the
+   * rest of the action list still runs.
+   */
+  @Test
+  fun actionsNamingUndefinedSourcesLeaveTheirTargetsAlone() {
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(0, 1, 0)),
+          listOf(RcTextData(62, "InitialText"), RcIntegerConstant(64, 3)),
+        ),
+      )
+
+    state.executeRunAction(
+      listOf(
+        RcLinkedNode.Operation(RcValueStringChangeAction(62, 63)),
+        RcLinkedNode.Operation(RcValueIntegerExpressionChangeAction(64L, 65L)),
+        RcLinkedNode.Operation(RcValueIntegerChangeAction(66, 7)),
+      ),
+    )
+
+    assertEquals("InitialText", state.text(62))
+    assertEquals(3, state.integer(64))
+    assertEquals(7, state.integer(66))
+  }
+
   @Test
   fun aLookupThatSwitchesToAConstantNoLongerReadsTheClock() {
     val pulse =

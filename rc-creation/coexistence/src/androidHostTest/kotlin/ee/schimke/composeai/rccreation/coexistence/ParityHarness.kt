@@ -21,6 +21,8 @@ import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcHeader as RcProtocolHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import kotlinx.coroutines.runBlocking
 
@@ -135,4 +137,23 @@ internal fun headerBytes(bytes: ByteArray): List<Byte> {
   val operations = RcDocumentCodec.encode(document.copy(operations = emptyList()))
   check(bytes.take(operations.size) == operations.toList()) { "the header does not round-trip" }
   return operations.toList()
+}
+
+/**
+ * The header of a document rc-players' writer wrote, as AndroidX's alpha writer writes it: without
+ * the `FEATURE_MEASURE_VERSION` property rc-players adds, which must say measure version 5.
+ */
+internal fun headerBytesWithoutMeasureVersion(bytes: ByteArray): List<Byte> {
+  headerBytes(bytes)
+  val document = RcDocumentCodec.decode(bytes)
+  val properties = document.header.properties
+  val declared = properties.filter { it.key == RcProtocolHeader.FEATURE_MEASURE_VERSION }
+  check(declared.map { it.value } == listOf(RcHeaderValue.IntValue(5))) {
+    "the measure version is not declared as 5: $declared"
+  }
+  val header =
+    document.header.copy(
+      properties = properties.filter { it.key != RcProtocolHeader.FEATURE_MEASURE_VERSION }
+    )
+  return RcDocumentCodec.encode(document.copy(header = header, operations = emptyList())).toList()
 }
