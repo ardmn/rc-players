@@ -324,6 +324,42 @@
       #expect(log.dismantled.count == 1)
     }
 
+    @Test func aFrameAskedForByTheReplyToAnAbandonedSendIsNotDrawnByTheReplacedSession()
+      async throws
+    {
+      let log = HostViewLog()
+      let shown = try await Self.player(
+        showing: Self.customComponent(declaresAFloat: false), customComponents: log.registry())
+      let component = try #require(log.components.first)
+      component.send(Self.draft, to: Self.draftReturn) { [weak player = shown.player] _ in
+        player?.renderFrame(at: Self.aLaterFrame)
+      }
+
+      shown.player.load(Self.box(rotation: nil))
+      try await Self.settle(shown.player)
+
+      #expect(log.made.count == 1, "the replaced session drew a frame")
+    }
+
+    @Test func inputQueuedByTheReplyToAnAbandonedSendIsNotTakenByTheReplacedSession()
+      async throws
+    {
+      let log = HostViewLog()
+      let shown = try await Self.player(
+        showing: Self.customComponent(declaresAFloat: false), customComponents: log.registry())
+      let component = try #require(log.components.first)
+      var queuedByTheReply: [Bool] = []
+      component.send(Self.draft, to: Self.draftReturn) { [weak player = shown.player] _ in
+        guard let player else { return }
+        queuedByTheReply.append(player.enqueueForTesting(.clickAreas(x: 0, y: 0)))
+      }
+
+      shown.player.load(Self.customComponent(declaresAFloat: true))
+      try await Self.settle(shown.player)
+
+      #expect(queuedByTheReply == [false])
+    }
+
     @Test func aCustomComponentOfTheReplacedTreeCannotWriteIntoTheNextDocument() async throws {
       let log = HostViewLog()
       let shown = try await Self.player(
