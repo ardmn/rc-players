@@ -30,6 +30,34 @@ import Testing
     expectFrame(tree, 2, CGRect(x: 0, y: 0, width: 50, height: 10))
   }
 
+  @Test func aMarqueeRowLaysItsContentOutAtItsNaturalWidth() {
+    func row(marquee: Bool) -> Item {
+      let leaf = item(.box, id: 3) {
+        $0.layoutModifiers = [
+          .dimension(horizontal: true, type: NativeSwiftDimensionType.exact, value: 150),
+          .dimension(horizontal: false, type: NativeSwiftDimensionType.exact, value: 20),
+        ]
+      }
+      let row = item(.row, id: 1, children: [item(.box, id: 2, children: [leaf])]) {
+        $0.marquee = marquee
+        $0.layoutModifiers = [
+          .dimension(horizontal: true, type: NativeSwiftDimensionType.exact, value: 100),
+          .dimension(horizontal: false, type: NativeSwiftDimensionType.exact, value: 40),
+        ]
+      }
+      return item(.root, id: 0, children: [row])
+    }
+    let size = CGSize(width: 400, height: 400)
+    // The wrap-content box keeps its 150 points past the 100-point row, from the row's leading
+    // edge, so the marquee has something to slide; the row itself stays 100.
+    let marquee = Self.engine.frameTree(root: row(marquee: true), size: size)
+    expectFrame(marquee, 1, CGRect(x: 0, y: 0, width: 100, height: 40))
+    expectFrame(marquee, 2, CGRect(x: 0, y: 0, width: 150, height: 20))
+    // Without the marquee the box is held to the row's 100.
+    let plain = Self.engine.frameTree(root: row(marquee: false), size: size)
+    expectFrame(plain, 2, CGRect(x: 0, y: 0, width: 100, height: 20))
+  }
+
   @Test func paddingBeforeASizeAddsToIt() {
     let padding = NativeSwiftLayoutModifier.padding(left: 10, top: 10, right: 10, bottom: 10)
     let size: [NativeSwiftLayoutModifier] = [

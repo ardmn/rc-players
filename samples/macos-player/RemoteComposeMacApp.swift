@@ -114,6 +114,8 @@ private struct NativeConformanceJob: Decodable {
   let document: String
   let output: String
   let fontPath: String?
+  /// The Android density the gold was generated at; absent means 1.
+  let density: CGFloat?
   let frames: [NativeConformanceFrameRequest]
 }
 
@@ -787,7 +789,7 @@ struct RemoteComposeMacApplication {
               viewport: request.viewport, executionLimits: executionLimits,
               values: request.values, steps: request.steps,
               conformanceFontName: conformanceFontName, particleSession: particleSession,
-              firstPaintTime: request.firstPaintTime)
+              firstPaintTime: request.firstPaintTime, density: job.density ?? 1)
             let path = URL(fileURLWithPath: job.output).appendingPathComponent(
               "\(request.id).png")
             try frame.png.write(to: path, options: .atomic)

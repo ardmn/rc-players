@@ -594,7 +594,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     steps: [NativeMacInputStep] = [],
     conformanceFontName: String? = nil,
     particleSession: NativeSwiftDocumentSession? = nil,
-    firstPaintTime: TimeInterval? = nil
+    firstPaintTime: TimeInterval? = nil,
+    density: CGFloat = 1
   ) throws -> NativeMacRenderedFrame {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     // A conformance capture has to answer the probes of documents with no RootLayout, data-only or
@@ -602,6 +603,10 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let session = try NativeSwiftDocumentSession.open(
       data: data, toleratingRootlessData: true)
     session.setRequestedTheme(theme)
+    // A capture at an Android density: the document's `ID_DENSITY` reads it, and a
+    // `DENSITY_BEHAVIOR_DP` document's dp-typed geometry is laid out with it (`layoutDensity`).
+    let layoutDensity = density.isFinite && density > 0 ? density : 1
+    session.setHostDensity(Float(layoutDensity))
     // Each frame opens a fresh session, which would take this frame as the first paint and hold a
     // marquee still; the batch names the instant its warm-up paints ran at instead.
     if let firstPaintTime { session.setFirstPaintTime(firstPaintTime) }
@@ -621,6 +626,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       fonts: fonts,
       conformanceFontName: conformanceFontName,
       onEvent: { hostActionSummaries.append(nativeEventSummary($0)) }, onDiagnostics: { _ in }, onError: { _ in })
+    player.layoutDensity = layoutDensity
     let captureSize = viewport ?? CGSize(width: snapshot.width, height: snapshot.height)
     let initialSize = steps.first?.viewport ?? captureSize
     let frame = NSRect(origin: .zero, size: initialSize)
@@ -1668,6 +1674,27 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// core's resource budget counts it.
   private let offscreenTargets = NativeOffscreenTargets()
   private var component: NativeMacComponentView!
+  /// The Android density dp-typed geometry lays out at; 1 (points are dp) unless a host replaying
+  /// Android-authored content, such as the conformance capture, says otherwise.
+  var layoutDensity: CGFloat = 1 {
+    didSet {
+      guard layoutDensity != oldValue else { return }
+      component?.layoutContext = layoutContext
+    }
+  }
+
+  /// `NativeDensityPolicy`'s scales (a UIKit-only type) at `layoutDensity`: a `DENSITY_BEHAVIOR_DP`
+  /// document's dimensions, padding, spacing and offsets multiply by the density, a `widthIn` bound
+  /// does unless the document is PIXELS, and at the default density every document lays out as
+  /// before.
+  private var layoutContext: NativeLayoutContext {
+    let behavior = snapshot.densityBehavior
+    return NativeLayoutContext(
+      layoutDensityScale: layoutDensity,
+      layoutUnitScale: behavior == NativeSwiftDensityBehavior.dp ? layoutDensity : 1,
+      dimensionConstraintScale: behavior == NativeSwiftDensityBehavior.pixels ? 1 : layoutDensity,
+      honoursMeasureVersion: true)
+  }
   /// The outgoing StateLayout branch during a native transition. AppKit owns the interpolation here
   /// — this is intentionally a view transition, not a second implementation of Android's layout
   /// animator.
@@ -1698,21 +1725,28 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   func layoutTree() -> [[String: Any]] {
     var nodes: [[String: Any]] = []
     func walk(
-      _ view: NativeMacComponentView, depth: Int, parentPadding: MacInsets, parentShift: CGFloat
+      _ view: NativeMacComponentView, depth: Int, parentPadding: MacInsets, parentShift: CGFloat,
+      ancestorIsGone: Bool, ancestorIsInvisible: Bool
     ) {
       let kind = view.node.componentKind
       let named = !kind.isEmpty
       var childDepth = depth
+      // The effective visibility, not the document's: a container that collapsed this child away
+      // — or a state layout that is showing another branch — has hidden it, and the corpus reads
+      // that as GONE. Taking the document's own field reported a dropped child as VISIBLE while
+      // its pixels were absent, which is exactly the disagreement the tree channel exists to
+      // catch. An ancestor's counts too, as `Component.isGone` / `isInvisible` combine
+      // `mAncestorVisibility`: a box inside an invisible one is INVISIBLE, inside a gone one GONE.
+      let gone =
+        ancestorIsGone || view.isHidden
+        || (view.node.visibility == NativeSwiftVisibility.gone && !view.ignoresOwnVisibility)
+      let invisible =
+        !gone
+        && (ancestorIsInvisible
+          || (view.node.visibility == NativeSwiftVisibility.invisible
+            && !view.ignoresOwnVisibility))
       if named {
         let frame = view.frame
-        // The effective visibility, not the document's: a container that collapsed this child away
-        // — or a state layout that is showing another branch — has hidden it, and the corpus reads
-        // that as GONE. Taking the document's own field reported a dropped child as VISIBLE while
-        // its pixels were absent, which is exactly the disagreement the tree channel exists to
-        // catch.
-        let gone =
-           view.isHidden
-             || (view.node.visibility == NativeSwiftVisibility.gone && !view.ignoresOwnVisibility)
         var entry: [String: Any] = [
           "id": view.node.componentID,
           "kind": kind,
@@ -1723,11 +1757,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
           "height": Double(frame.size.height),
           "depth": depth,
           "isGone": gone,
-          "visibility": gone
-             ? "GONE"
-              : (view.node.visibility == NativeSwiftVisibility.invisible
-                && !view.ignoresOwnVisibility
-                ? "INVISIBLE" : "VISIBLE"),
+          "visibility": gone ? "GONE" : (invisible ? "INVISIBLE" : "VISIBLE"),
         ]
         // §4.3 reports the paint translation on the scrolled component, while its children keep
         // their layout positions. Zero is omitted rather than serialized as a meaningless field.
@@ -1755,10 +1785,14 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       // already carry the slide, so only the direct children take it back out.
       let shift = view.node.marquee != nil && view.node.kind != .text ? view.marqueeOffset : 0
       for child in view.componentChildren {
-        walk(child, depth: childDepth, parentPadding: padding, parentShift: shift)
+        walk(
+          child, depth: childDepth, parentPadding: padding, parentShift: shift,
+          ancestorIsGone: gone, ancestorIsInvisible: invisible)
       }
     }
-    walk(component, depth: 0, parentPadding: MacInsets.zero, parentShift: 0)
+    walk(
+      component, depth: 0, parentPadding: MacInsets.zero, parentShift: 0, ancestorIsGone: false,
+      ancestorIsInvisible: false)
     // §4.3: nodes are sorted by component id ascending, which puts a node after all its descendants.
     return nodes.sorted { ($0["id"] as? Int ?? 0) < ($1["id"] as? Int ?? 0) }
   }
@@ -2014,6 +2048,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       [weak self] componentID, gesture, sample in
       self?.gesture(gesture, componentID: componentID, sample: sample)
     }
+    component.layoutContext = layoutContext
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
     if let changedStateLayoutID = changedStateLayoutIDs.first, let outgoing {
@@ -2142,8 +2177,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   override func layout() {
     super.layout()
     component.frame = bounds
-    // A scroll's extents exist only once its children are arranged in this pass.
-    if !snapshot.measuredScrolls.isEmpty { component.layoutSubtreeIfNeeded() }
+    // A bound component's size and position, and a scroll's extents, exist only once the tree is
+    // arranged in this pass; measured before it, a first frame publishes every position as 0.
+    if !snapshot.boundComponents.isEmpty { component.layoutSubtreeIfNeeded() }
     refineBoundGeometry()
   }
 
@@ -2594,6 +2630,16 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Whether the marquee can sweep and its content overflows, so it moves and needs frames.
   private var marqueeMoves = false
   private(set) var componentChildren: [NativeMacComponentView]
+  /// The scales this component lays out with, handed down the tree by the document view: document
+  /// units, left to right, at the document view's `layoutDensity`.
+  var layoutContext = NativeLayoutContext(honoursMeasureVersion: true) {
+    didSet {
+      guard layoutContext != oldValue else { return }
+      componentChildren.forEach { $0.layoutContext = layoutContext }
+      layoutCache.removeAll()
+      needsLayout = true
+    }
+  }
   private var inputView: NativeMacInputView?
   private let canvas: NativeMacCanvasView?
   private let labels: [NSTextField]
@@ -2761,11 +2807,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           continue
         }
       }
-      next.append(
-        NativeMacComponentView(
-          node: childNode, images: images, fontNames: fontNames,
-          conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
-          onGesture: onGesture))
+      let child = NativeMacComponentView(
+        node: childNode, images: images, fontNames: fontNames,
+        conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
+        onGesture: onGesture)
+      child.layoutContext = layoutContext
+      next.append(child)
     }
     componentChildren = next
     if next.count == previous.count, zip(next, previous).allSatisfy({ $0 === $1 }) { return }
@@ -2965,9 +3012,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ///     position takes back out, as `layoutTree` does: `POS_X`/`POS_Y` publish what the layout
   ///     manager assigned, and padding and offset are modifier translation.
   ///   - root: the view whose coordinates `POS_ROOT_X`/`POS_ROOT_Y` are in; the top component.
+  ///   - parentShift: a moving container marquee's slide, which it adds to its children's frames
+  ///     but the reference applies at paint time, so `POS_X` takes it back out as `layoutTree` does.
   func collectMeasuredSizes(
     of wanted: Set<Int>, into result: inout [Int: NativeSwiftMeasuredSize],
-    inherited: CGSize? = nil, parentPadding: MacInsets = .zero, root: NSView? = nil
+    inherited: CGSize? = nil, parentPadding: MacInsets = .zero, root: NSView? = nil,
+    parentShift: CGFloat = 0
   ) {
     let root = root ?? self
     let measurable = bounds.size == .zero ? inherited : bounds.size
@@ -2977,16 +3027,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         width: Float(measurable.width), height: Float(measurable.height),
         scroll: scrollMeasurement,
         position: NativeSwiftPoint(
-          x: Float(frame.origin.x - parentPadding.left - CGFloat(node.offsetX)),
+          x: Float(frame.origin.x - parentPadding.left - CGFloat(node.offsetX) - parentShift),
           y: Float(frame.origin.y - parentPadding.top - CGFloat(node.offsetY))),
         rootPosition: NativeSwiftPoint(x: Float(rootOrigin.x), y: Float(rootOrigin.y)))
     }
     // A structural wrapper carries no padding of its own; its children sit against the nearest
     // named ancestor's, as the tree dump reads them.
     let padding = node.componentKind.isEmpty ? parentPadding : insets
+    let shift = node.marquee != nil && node.kind != .text ? marqueeOffset : 0
     for child in componentChildren {
       child.collectMeasuredSizes(
-        of: wanted, into: &result, inherited: measurable, parentPadding: padding, root: root)
+        of: wanted, into: &result, inherited: measurable, parentPadding: padding, root: root,
+        parentShift: shift)
     }
   }
 
@@ -3230,8 +3282,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let arrangement =
       isStructural
       ? nil
-      : NativeLayoutEngine(context: NativeLayoutContext(honoursMeasureVersion: true))
-        .arrange(self, in: bounds)
+      : NativeLayoutEngine(context: layoutContext).arrange(self, in: bounds)
     layoutContentFrame = arrangement?.contentFrame
     inputView?.frame = contentRect
     inputView?.refresh()

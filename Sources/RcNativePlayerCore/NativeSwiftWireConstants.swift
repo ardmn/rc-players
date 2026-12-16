@@ -666,10 +666,10 @@ enum NativeSwiftHeaderValueType {
 }
 
 /// `RcHeader`'s density behaviours.
-enum NativeSwiftDensityBehavior {
-  static let legacy = 0
-  static let pixels = 1
-  static let dp = 2
+public enum NativeSwiftDensityBehavior {
+  public static let legacy = 0
+  public static let pixels = 1
+  public static let dp = 2
 }
 
 /// `RcCustomProperty`'s data types.

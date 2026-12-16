@@ -153,10 +153,13 @@ extension NativeLayoutEngine {
 
   // MARK: - Modifier units
 
+  /// `DimensionModifierOperation.resolveVariables`: `EXACT_DP` always multiplies by the density,
+  /// and a plain `EXACT` does too in a `DENSITY_BEHAVIOR_DP` document — the same unit padding and
+  /// spacing resolve in, which is what `layoutUnitScale` carries.
   private func scaledDimension(type: Int, value: Float) -> CGFloat {
     CGFloat(value)
       * (type == NativeSwiftDimensionType.exactDp
-        ? context.layoutDensityScale : context.documentScale)
+        ? context.layoutDensityScale : context.layoutUnitScale)
   }
 
   private func scaledConstraint(_ value: Float) -> CGFloat {
@@ -289,16 +292,25 @@ extension NativeLayoutEngine {
       }
     }
 
+    // A container marquee lays its content out at its natural width and slides it through the
+    // box (remote-core reads that width as the content's intrinsic one), so its children are
+    // measured unbounded along x, as a horizontal scroll's are, and the box keeps its own bound.
+    let marqueeSlides =
+      item.layoutNode.marquee && item.layoutNode.scrollDirection == nil
+      && !item.layoutChildren.isEmpty
     // The content, once, under the final constraints.
     let inner = measureInner(
       item,
-      NativeLayoutConstraints(minWidth: minW, maxWidth: maxW, minHeight: minH, maxHeight: maxH),
+      NativeLayoutConstraints(
+        minWidth: minW, maxWidth: marqueeSlides ? Self.unbounded : maxW, minHeight: minH,
+        maxHeight: maxH),
       viewport: CGSize(width: viewportW, height: viewportH))
     let innerW = max(0, inner.size.width)
     let innerH = max(0, inner.size.height)
     let contentW = Self.clampAxis(minW, maxW, innerW)
     let contentH = Self.clampAxis(minH, maxH, innerH)
-    var originX = (contentW - innerW) * 0.5
+    // Overflowing content starts at the box's leading edge, where the marquee slides it from.
+    var originX = marqueeSlides && innerW > contentW ? 0 : (contentW - innerW) * 0.5
     var originY = (contentH - innerH) * 0.5
     var width = contentW
     var height = contentH
@@ -1332,8 +1344,8 @@ extension NativeLayoutEngine {
         .init(
           item: child,
           frame: frame.offsetBy(
-            dx: child.layoutNode.offset.x * context.documentScale,
-            dy: child.layoutNode.offset.y * context.documentScale)))
+            dx: child.layoutNode.offset.x * context.layoutUnitScale,
+            dy: child.layoutNode.offset.y * context.layoutUnitScale)))
     }
     if let scroll = measurement.scroll {
       result.scrollExtent = scroll.content

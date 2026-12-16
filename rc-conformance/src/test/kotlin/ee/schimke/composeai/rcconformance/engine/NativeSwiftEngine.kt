@@ -481,6 +481,10 @@ private class NativeSwiftSession(
       put("document", gold.documentBase64)
       put("output", workingDirectory.absolutePath)
       put("fontPath", corpusFont(specDir).absolutePath)
+      // The density the reference generated the gold at: a DP document's geometry scales with it.
+      (gold.parameters["density"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.let {
+        put("density", it)
+      }
       put(
         "frames",
         buildJsonArray {
