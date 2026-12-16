@@ -116,7 +116,7 @@ name.
 | Conditions | `RemoteBool` and `RemoteInt`: `== != < <= > >=`, `&&`, `\|\|`, `!`, `+ - * / %` over variables; `RemoteInt(.hour)` and the other player values; `RemoteInt(truncating:)` a float; `< <= > >=` on `RemoteFloat` | `IntegerExpression`, a float read through its integer view |
 | Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | one `FloatExpression` per expression, in reverse-Polish order |
 | Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt` | `TextFromFloat` (an integer through its float view), `TextMerge` |
-| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)` | `HostAction`, `HostNamedAction`, value-change actions |
+| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)`; `$binding.set(to:)` and `$binding.toggle()` on a `RemoteBinding`, which write its variable | `HostAction`, `HostNamedAction`, value-change actions |
 
 ## Decisions
 
@@ -155,8 +155,9 @@ name.
   | --- | --- |
   | ![](../../renders/swift-creation/background-before-cmp-jvm.png) | ![](../../renders/swift-creation/background-cmp-jvm.png) |
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
-  stack's builder accepts it. Actions write `RemoteVariable`s only, so an expression or a constant
-  cannot be a target. A literal colour (`RemoteColorValue`) is the only one with `opacity(_:)`.
+  stack's builder accepts it. Actions write `RemoteVariable`s, directly or through a
+  `RemoteBinding`, so an expression or a constant cannot be a target. A literal colour
+  (`RemoteColorValue`) is the only one with `opacity(_:)`.
   Visibility is an enum. What only encoding can check (two variables with one name and different
   defaults, a font weight outside 1...1000, a non-positive flex weight, an expression longer than a
   `FloatExpression` holds) throws `RemoteEncodingError`; nothing traps.
