@@ -512,6 +512,7 @@ import Testing
     static let color = RemoteColor.blue
     static let binding = RemoteBinding(Tapped.selected)
 
+    @available(*, deprecated, message: "interpolates values with no text form on purpose")
     static let all = [
       NoTextCase(
         "a colour variable", write: .set(Tapped.status, to: "Shown \(colorVariable)"),
@@ -640,6 +641,7 @@ import Testing
 
     /// Any other optional Swift prints with a `String` default fails to encode, naming its type,
     /// and still takes a fallback that throws.
+    @available(*, deprecated, message: "interpolates values with no text form on purpose")
     @Test func aThrowingFallbackForAnotherTypeFailsToEncode() throws {
       struct Tag: CustomStringConvertible, TextOutputStreamable {
         var description: String { "tag" }

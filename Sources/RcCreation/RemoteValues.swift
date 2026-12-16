@@ -480,6 +480,7 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
 
       /// Any other optional with a `String` default, evaluated first as Swift does, has no text
       /// form, as below.
+      @available(*, deprecated, message: "no text form: encoding throws interpolationWithoutText")
       public mutating func appendInterpolation<Value>(_: Value?, default defaultText: String)
       where Value: CustomStringConvertible & TextOutputStreamable {
         parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value?.self))))
@@ -487,6 +488,7 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     #endif
 
     /// Any other optional has no text form, as below; taken so the literal stays remote.
+    @available(*, deprecated, message: "no text form: encoding throws interpolationWithoutText")
     public mutating func appendInterpolation<Value>(
       _: Value?, default defaultText: @autoclosure () -> some StringProtocol
     ) {
@@ -496,6 +498,7 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     /// Any other value, a colour variable or a Swift enum say, has no text form: writing the text
     /// throws ``RemoteEncodingError/interpolationWithoutText(_:)``. Taken here so the literal never
     /// falls back to a `String` overload, which would print remote values' descriptions.
+    @available(*, deprecated, message: "no text form: encoding throws interpolationWithoutText")
     public mutating func appendInterpolation<Value>(_ value: Value) {
       parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value.self))))
     }

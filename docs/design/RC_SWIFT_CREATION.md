@@ -201,7 +201,8 @@ name.
   Swift enum, makes encoding throw `interpolationWithoutText`, naming its type. Taking every value
   keeps the whole literal a `RemoteString`: one segment it refused would send the literal to the
   text setter's or `RemoteText`'s `String` overload, which prints Swift's description of every
-  remote value in it. For the same reason it cannot be a compile error.
+  remote value in it. For the same reason it cannot be a compile error; it is a deprecation
+  warning instead, as SwiftUI's `Text` warns for a value it prints only as a debug description.
   Swift's `\(value, default: "none")` is taken the same way and calls the fallback when Swift's
   `String` does on the same compiler: with Apple's Swift 6.4 (Xcode 27), a `String` default for
   a floating-point number, string, `Character` or `Unicode.Scalar` is evaluated before the
