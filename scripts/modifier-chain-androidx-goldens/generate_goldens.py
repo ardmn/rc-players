@@ -182,8 +182,6 @@ def png_problem(png, width=None, height=None):
         return f"PNG IHDR of {len(chunks[0][1])} bytes, {PNG_HEADER.size} expected"
     (png_width, png_height, bit_depth, colour_type, compression, filter_method,
      interlace) = PNG_HEADER.unpack(chunks[0][1])
-    if png_width == 0:
-        return "PNG 0 pixels wide"
     if width is not None and png_width != width:
         return f"PNG {png_width} pixels wide, the document is {width}"
     if height is not None and png_height != height:

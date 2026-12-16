@@ -29,12 +29,12 @@ RGBA_BYTES_PER_PIXEL = 4
 NO_FILTER = 0
 UNDEFINED_ROW_FILTER = 5
 # IHDR tails a decoder refuses or this check does not decode, each with whole pixel rows of one
-# byte per pixel: compression and filter method 1 are undefined, colour type 3 needs a PLTE chunk,
+# byte per pixel: compression and filter method 1 are undefined, colour type 3 (palette) is not decoded here,
 # and bit depth 2 is not allowed with colour type 6 (https://www.w3.org/TR/png-3/#11IHDR).
 UNDECODED_HEADERS = {
     "compression method 1": (bytes([8, 6, 1, 0, 0]), RGBA_BYTES_PER_PIXEL),
     "filter method 1": (bytes([8, 6, 0, 1, 0]), RGBA_BYTES_PER_PIXEL),
-    "palette without PLTE": (bytes([8, 3, 0, 0, 0]), 1),
+    "palette (colour type 3)": (bytes([8, 3, 0, 0, 0]), 1),
     "RGBA at bit depth 2": (bytes([2, 6, 0, 0, 0]), 1),
 }
 OTHER_SET_FILE = "another process's golden.png"
