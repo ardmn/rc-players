@@ -1,9 +1,7 @@
 import Testing
 
-/// The cells whose Swift paints differ from AndroidX View-player goldens, each phase with its cause.
-/// A listed phase that starts to match fails the suite, so a fix updates `outcomes`.
-/// Label `t`, a golden's `stampStepSensitive`, is separate from the cause: it marks a cell whose
-/// AndroidX output the generator's stamp sweep changed, and the cell is still compared.
+/// The cells whose Swift paints differ from AndroidX goldens, each phase with its cause; a listed
+/// phase that starts to match fails the suite. Label `t` (`stampStepSensitive`) is no cause.
 enum CanvasAndroidXKnownIssues {
   typealias Matrix = CanvasWireOrderMatrix
 

@@ -21,6 +21,8 @@ LETTER_A_FINGERPRINT = "af63dc4c8601ec8c"
 # The right edges two unpatched AndroidX runs painted for one rootless matrix cell.
 FIRST_RUN_RIGHT_EDGE = 1004
 SECOND_RUN_RIGHT_EDGE = 61
+PREVIOUS_GOLDEN_TEXT = "the golden file before the failed write"
+DOCUMENT_BYTES = b"a cell's wire bytes"
 
 
 def played(name, right_edge):
@@ -65,10 +67,10 @@ class WriteGoldensTest(unittest.TestCase):
             goldens = Path(temporary) / "goldens"
             goldens.mkdir()
             previous = goldens / "plainStep.json"
-            previous.write_text("the previous golden")
-            documents = Path(temporary) / "documents"
+            previous.write_text(PREVIOUS_GOLDEN_TEXT)
+            documents = Path(temporary) / generator.DOCUMENTS_FIELD
             documents.mkdir()
-            (documents / f"{STEADY_CELL}.rc").write_bytes(b"document")
+            (documents / f"{STEADY_CELL}.rc").write_bytes(DOCUMENT_BYTES)
 
             with mock.patch.object(generator, "GOLDENS", goldens), \
                     mock.patch.object(generator.json, "dumps", side_effect=OSError("disk full")), \
@@ -76,7 +78,7 @@ class WriteGoldensTest(unittest.TestCase):
                 generator.write_goldens(documents, [played(STEADY_CELL, STEADY_RIGHT_EDGE)])
 
             self.assertEqual([path.name for path in goldens.iterdir()], [previous.name])
-            self.assertEqual(previous.read_text(), "the previous golden")
+            self.assertEqual(previous.read_text(), PREVIOUS_GOLDEN_TEXT)
 
 
 class FingerprintTest(unittest.TestCase):

@@ -239,7 +239,7 @@ def stamp_step_sensitive(classpath, documents, work, goldens, expected_names):
             if errors:
                 sys.exit(f"the stamp sweep at {uptime + offset} ns is incomplete: {errors}")
             sensitive.update(differing_documents([goldens, swept]))
-    print(f"{len(sensitive)} documents depend on the stamp step: {sorted(sensitive)}")
+    print(f"{len(sensitive)} documents depend on the stamp step: {sorted(sensitive)}")  # lint-ok: R15 a stable log order, at most 632 names
     return sensitive
 
 
