@@ -42,11 +42,8 @@ extension NativeSwiftDocumentSession {
     return events.isEmpty ? nil : events
   }
 
-  /// Clicks a click area by its id, as AndroidX's `CoreDocument.performClick` does
-  /// (CoreDocument.java:1843-1866): the host is told the id and the area's current metadata.
-  ///
-  /// AndroidX reports whichever area with the id its set yields first; this reports the
-  /// `occurrence`-th one in wire order, the one the activated element stands for.
+  /// Clicks a click area by id, as AndroidX's `CoreDocument.performClick` (CoreDocument.java:1843):
+  /// the host gets the id and the `occurrence`-th area's metadata, where AndroidX picks any one.
   ///
   /// - Parameters:
   ///   - areaID: The click area's id.
