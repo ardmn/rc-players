@@ -23,6 +23,11 @@ FIRST_RUN_RIGHT_EDGE = 1004
 SECOND_RUN_RIGHT_EDGE = 61
 PREVIOUS_GOLDEN_TEXT = "the golden file before the failed write"
 DOCUMENT_BYTES = b"a cell's wire bytes"
+# A second swept uptime: 30 h, where the stamp steps 8.4 ms.
+LATER_UPTIME_NANOS = 30 * generator.HOUR_NANOS
+PROBE_CLASSPATH = "probe.jar"
+DOCUMENTS_FOLDER = Path("documents")
+WORK_FOLDER = Path("work")
 
 
 def played(name, right_edge):
@@ -62,21 +67,40 @@ class RunErrorsTest(unittest.TestCase):
 
 
 class StampStepSensitiveTest(unittest.TestCase):
-    def sweep(self, swept_run):
+    def sweep(self, run_at_uptime):
+        """Sweeps two uptimes; `run_at_uptime` gives the probe's results for the `-DstampUptimeNanos` it is played with."""
         goldens = [played(STEADY_CELL, STEADY_RIGHT_EDGE), played(DIFFERING_CELL, FIRST_RUN_RIGHT_EDGE)]
-        with mock.patch.object(generator, "play", return_value=swept_run), \
-                mock.patch.multiple(generator, STAMP_SWEEP_UPTIMES=[generator.HOUR_NANOS], STAMP_SWEEP_OFFSETS=[0]):
-            return generator.stamp_step_sensitive("classpath", Path(generator.DOCUMENTS_FIELD), Path("work"), goldens,
+
+        def play(classpath, documents, output, properties):
+            device_clock = dict(prop.removeprefix("-D").split("=") for prop in properties)
+            self.assertEqual(int(device_clock["loadGapNanos"]), generator.LOAD_GAP_NANOS)
+            return run_at_uptime(int(device_clock["stampUptimeNanos"]))
+
+        with mock.patch.object(generator, "play", side_effect=play), \
+                mock.patch.multiple(generator, STAMP_SWEEP_UPTIMES=[generator.HOUR_NANOS, LATER_UPTIME_NANOS],
+                                    STAMP_SWEEP_OFFSETS=[0]):
+            return generator.stamp_step_sensitive(PROBE_CLASSPATH, DOCUMENTS_FOLDER, WORK_FOLDER, goldens,
                                                   {STEADY_CELL, DIFFERING_CELL})
 
-    def test_a_document_the_device_clock_changes_is_labelled(self):
-        swept_run = [played(STEADY_CELL, STEADY_RIGHT_EDGE), played(DIFFERING_CELL, SECOND_RUN_RIGHT_EDGE)]
+    def test_a_document_only_a_later_uptime_changes_is_labelled(self):
+        def run_at_uptime(uptime):
+            right_edge = SECOND_RUN_RIGHT_EDGE if uptime == LATER_UPTIME_NANOS else FIRST_RUN_RIGHT_EDGE
+            return [played(STEADY_CELL, STEADY_RIGHT_EDGE), played(DIFFERING_CELL, right_edge)]
 
-        self.assertEqual(self.sweep(swept_run), {DIFFERING_CELL})
+        self.assertEqual(self.sweep(run_at_uptime), {DIFFERING_CELL})
+
+    def test_a_sweep_that_changes_nothing_labels_nothing(self):
+        def run_at_uptime(uptime):
+            return [played(STEADY_CELL, STEADY_RIGHT_EDGE), played(DIFFERING_CELL, FIRST_RUN_RIGHT_EDGE)]
+
+        self.assertEqual(self.sweep(run_at_uptime), set())
 
     def test_an_incomplete_sweep_run_stops_the_generator(self):
-        with self.assertRaises(SystemExit):
-            self.sweep([played(STEADY_CELL, STEADY_RIGHT_EDGE)])
+        def run_at_uptime(uptime):
+            return [played(STEADY_CELL, STEADY_RIGHT_EDGE)]
+
+        with self.assertRaisesRegex(SystemExit, "incomplete"):
+            self.sweep(run_at_uptime)
 
 
 class WriteGoldensTest(unittest.TestCase):
