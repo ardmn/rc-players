@@ -334,6 +334,12 @@ struct V5Geometry {
     content_w: f32,
     content_h: f32,
     scroll_max: f32,
+    /// Content origin inside the box (padding and alignment).
+    content_x: f32,
+    content_y: f32,
+    /// Live shift of the content: every `offset`, minus the scroll position.
+    shift_x: f32,
+    shift_y: f32,
 }
 
 struct RcTrackedComponent {
@@ -397,8 +403,22 @@ impl Element for RcTrackedComponent {
                 Some(g) => (g.x, g.y),
                 None => (bx - px - self.meta.offset_x, by - py - self.meta.offset_y),
             };
-            let rx = bx - root_o.0 - self.meta.offset_x;
-            let ry = by - root_o.1 - self.meta.offset_y;
+            // Measure version 5 positions come from the engine, not GPUI's pixel-snapped bounds,
+            // so half-pixel layouts report the same root position as AndroidX.
+            let (rx, ry) = match v5 {
+                Some(_) if self.meta.is_root => (0.0, 0.0),
+                Some(g) => {
+                    let (ox, oy) = tracker.exact_origin();
+                    (ox + g.x, oy + g.y)
+                }
+                None => (
+                    bx - root_o.0 - self.meta.offset_x,
+                    by - root_o.1 - self.meta.offset_y,
+                ),
+            };
+            if let Some(g) = v5 {
+                tracker.push_exact((rx + g.content_x + g.shift_x, ry + g.content_y + g.shift_y));
+            }
 
             let (rep_x, rep_y, rep_w, rep_h) = if !frozen
                 && !self.meta.visibility.is_gone()
@@ -589,6 +609,9 @@ impl Element for RcTrackedComponent {
             tracker.pop_parent();
             if self.meta.v5_hit.is_some() {
                 tracker.pop_hit();
+            }
+            if v5.is_some() {
+                tracker.pop_exact();
             }
         }
     }

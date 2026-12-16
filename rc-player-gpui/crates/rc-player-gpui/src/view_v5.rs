@@ -290,6 +290,10 @@ fn render_node_v5(
         ),
         None => (true, 300.0, 1),
     };
+    let offsets = node.modifiers.iter().fold((0.0, 0.0), |(x, y), m| match m {
+        RcModifier::Offset { x: ox, y: oy } => (x + snap.float(*ox), y + snap.float(*oy)),
+        _ => (x, y),
+    });
     RcTrackedComponent {
         meta: RcTrackedComponentMeta {
             component_id: node.component_id,
@@ -324,6 +328,10 @@ fn render_node_v5(
                 content_w: l.content.w / scale,
                 content_h: l.content.h / scale,
                 scroll_max: scroll_max / scale,
+                content_x: l.content.x / scale,
+                content_y: l.content.y / scale,
+                shift_x: offsets.0 - summary.scroll_x_doc,
+                shift_y: offsets.1 - summary.scroll_y_doc,
             }),
             v5_hit: Some(hit_info(node, l, snap)),
         },

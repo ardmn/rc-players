@@ -329,6 +329,8 @@ pub struct RcLayoutTracker {
     /// Compositional hit-test tree; empty unless the document lays out with measure version 5.
     pub hit_nodes: Vec<RcHitNode>,
     hit_stack: Vec<usize>,
+    /// Unsnapped root-relative content origins of the open measure version 5 components.
+    exact_stack: Vec<(f32, f32)>,
 }
 
 impl RcLayoutTracker {
@@ -338,6 +340,21 @@ impl RcLayoutTracker {
         self.parent_stack.clear();
         self.hit_nodes.clear();
         self.hit_stack.clear();
+        self.exact_stack.clear();
+    }
+
+    /// The unsnapped root-relative content origin children of the innermost open measure
+    /// version 5 component are placed against (`getLocationInWindow`, without pixel snapping).
+    pub fn exact_origin(&self) -> (f32, f32) {
+        self.exact_stack.last().copied().unwrap_or((0.0, 0.0))
+    }
+
+    pub fn push_exact(&mut self, origin: (f32, f32)) {
+        self.exact_stack.push(origin);
+    }
+
+    pub fn pop_exact(&mut self) {
+        self.exact_stack.pop();
     }
 
     /// Records a compositional hit node under the innermost open one and opens it.
