@@ -159,10 +159,8 @@ struct NativeSwiftScratchNumbers {
   }
 }
 
-/// The graph an action computes a copied text over (`RcActionReplay`): one node per output id. A
-/// node is replayable when it is its id's sole writer, runs every frame, is pure
-/// (`NativeSwiftFloatExpression.isPure`), is in no cycle and reads only unwritten or replayable
-/// ids; others keep the frame's value.
+/// The graph an action recomputes a copied text over (`RcActionReplay`); a node that is not sole,
+/// every-frame, pure (`NativeSwiftFloatExpression.isPure`) and acyclic keeps the frame's value.
 enum NativeSwiftActionReplay {
   /// The replayable producers by the id they write.
   ///
