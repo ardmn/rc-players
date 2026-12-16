@@ -104,6 +104,8 @@ struct ParsedDocument {
   let frameEffects: [ParsedFrameEffect]
   /// For each text an action can recompute, the one operation that produces it (`producers`).
   let textProducers: [Int: ParsedTextOperation]
+  /// Number expressions an action computes again for a text it copies.
+  let replayableNumbers: Set<Int>
   let idLists: [Int: [Int]]
   let floatLists: [Int: [UInt32]]
   let floatListUpdates: [Int: [(index: UInt32, value: UInt32)]]

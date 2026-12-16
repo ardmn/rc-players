@@ -654,11 +654,8 @@ class RcPlayerStateTest {
     val (nameId, writtenId, innerId, outerId, formattedId) = listOf(1, 2, 3, 4, 5)
     // Apart, so a stale read shows; each expression adds `added`.
     val (initialValue, writtenValue, added) = Triple(30, 50, 1)
-    // Digits and flags that print a whole number as its digits, "52".
-    val (wholeDigitsBefore, noDigitsAfter, plainFlags) = Triple(255, 0, 517)
     val variableAndOperator = 0b101
     val addOperator = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 1)
-    fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
     fun integerPlus(id: Int, input: Int) =
       RcIntegerExpression(id, variableAndOperator, listOf(input, added, RcIntegerExpression.ADD))
     fun floatPlus(id: Int, input: Int) =
@@ -688,15 +685,7 @@ class RcPlayerStateTest {
         RcPlayerState(
           RcDocument(
             RcHeader(RcVersion(1, 0, 0)),
-            listOf(RcTextData(nameId, "ha")) +
-              expressions +
-              RcTextFromFloat(
-                formattedId,
-                reference(outerId),
-                wholeDigitsBefore,
-                noDigitsAfter,
-                plainFlags,
-              ),
+            listOf(RcTextData(nameId, "ha")) + expressions + wholeNumberText(formattedId, outerId),
           ),
           eventSink = events::add,
         )
@@ -734,6 +723,171 @@ class RcPlayerStateTest {
         chain,
       )
     }
+  }
+
+  @Test
+  fun anActionLeavesANumberAnExpressionAccumulatesAsTheLastFrameLeftIt() {
+    // x = x + 1 reads its own output: computing it again for the copy would add again per tap.
+    val (nameId, accumulatedId, formattedId) = Triple(1, 2, 5)
+    val (initialValue, added) = Pair(20f, 1f)
+    val accumulate =
+      RcFloatExpression(
+        accumulatedId,
+        listOf(
+          reference(accumulatedId),
+          RcFloatWord.literal(added),
+          RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 1),
+        ),
+        null,
+      )
+    val events = mutableListOf<RcPlayerEvent>()
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0)),
+          listOf(
+            RcTextData(nameId, "ha"),
+            RcFloatConstant(accumulatedId, RcFloatWord.literal(initialValue)),
+            accumulate,
+            wholeNumberText(formattedId, accumulatedId),
+          ),
+        ),
+        eventSink = events::add,
+      )
+    state.beginFrame()
+    state.applyFloatExpression(accumulate)
+
+    repeat(2) {
+      state.executeTouch(
+        RcTouchActionBlock(
+          RcTouchActionType.UP,
+          listOf(
+            RcLinkedNode.Operation(
+              RcHostNamedAction(nameId, RcHostNamedActionValue.TextValue(formattedId)),
+            ),
+          ),
+        ),
+      )
+    }
+
+    val drawn = "${(initialValue + added).toInt()}"
+    assertEquals(
+      List<RcPlayerEvent>(2) {
+        RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue(drawn))
+      },
+      events,
+    )
+    assertEquals(initialValue + added, state.float(accumulatedId))
+  }
+
+  @Test
+  fun anActionLeavesANumberAConditionalOrLoopWritesAsTheLastFrameLeftIt() {
+    // The expression runs only when its branch does, or as its loop runs (here never).
+    val (nameId, writtenId, formattedId) = Triple(1, 2, 5)
+    val (initialValue, branchValue) = Pair(20f, 80f)
+    val scopes =
+      listOf(
+        RcConditionalOperations(
+          RcConditionalOperations.EQUAL,
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(1f),
+        ),
+        RcLoopOperation(
+          9,
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(1f),
+          RcFloatWord.literal(0f),
+        ),
+      )
+    for (scope in scopes) {
+      val events = mutableListOf<RcPlayerEvent>()
+      val state =
+        RcPlayerState(
+          RcDocument(
+            RcHeader(RcVersion(1, 0, 0)),
+            listOf(
+              RcTextData(nameId, "ha"),
+              RcFloatConstant(writtenId, RcFloatWord.literal(initialValue)),
+              scope,
+              RcFloatExpression(writtenId, listOf(RcFloatWord.literal(branchValue)), null),
+              RcNoArg(RcOpcodes.CONTAINER_END),
+              wholeNumberText(formattedId, writtenId),
+            ),
+          ),
+          eventSink = events::add,
+        )
+      state.beginFrame()
+
+      state.executeTouch(
+        RcTouchActionBlock(
+          RcTouchActionType.UP,
+          listOf(
+            RcLinkedNode.Operation(
+              RcHostNamedAction(nameId, RcHostNamedActionValue.TextValue(formattedId)),
+            ),
+          ),
+        ),
+      )
+
+      assertEquals(
+        listOf<RcPlayerEvent>(
+          RcPlayerEvent.HostNamedAction(
+            "ha",
+            RcHostActionValue.TextValue("${initialValue.toInt()}"),
+          ),
+        ),
+        events,
+        "$scope",
+      )
+      assertEquals(initialValue, state.float(writtenId), "$scope")
+    }
+  }
+
+  @Test
+  fun anActionSendsTheTextALookupPicksByAnIndexTheHostChangedSinceTheFrame() {
+    // A select's index is its own expression over the condition: the copy reads the condition now.
+    val (nameId, conditionId, indexId, listId, pickedId) = listOf(1, 2, 3, 12, 5)
+    val (offId, onId) = Pair(10, 11)
+    val copyIndex = RcIntegerExpression(indexId, 1, listOf(conditionId))
+    val events = mutableListOf<RcPlayerEvent>()
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0)),
+          listOf(
+            RcTextData(nameId, "ha"),
+            RcIntegerConstant(conditionId, 1),
+            copyIndex,
+            RcTextData(offId, "Off"),
+            RcTextData(onId, "On"),
+            RcIdList(listId, listOf(offId, onId)),
+            RcTextLookup(pickedId, listId, reference(indexId)),
+          ),
+        ),
+        eventSink = events::add,
+      )
+    state.beginFrame()
+    state.applyIntegerExpression(copyIndex)
+    state.setInteger(conditionId, 0)
+
+    state.executeTouch(
+      RcTouchActionBlock(
+        RcTouchActionType.UP,
+        listOf(
+          RcLinkedNode.Operation(
+            RcHostNamedAction(nameId, RcHostNamedActionValue.TextValue(pickedId)),
+          ),
+        ),
+      ),
+    )
+
+    assertEquals(
+      listOf<RcPlayerEvent>(
+        RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue("Off")),
+      ),
+      events,
+    )
+    assertEquals(1, state.integer(indexId))
   }
 
   @Test
@@ -1639,3 +1793,13 @@ class RcPlayerStateTest {
     assertFalse(state.readContinuousClockRecently, "the constant still read the clock")
   }
 }
+
+/** A float word that reads the value at [id]: a NaN whose payload is the id (`Utils.asNan`). */
+private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
+
+/**
+ * `TextFromFloat` of the value at [valueId] as its whole digits: up to 255 before the point, none
+ * after; flags 517 are AndroidX `PAD_AFTER_NONE or PAD_PRE_NONE or OPTIONS_ROUNDING`.
+ */
+private fun wholeNumberText(outId: Int, valueId: Int) =
+  RcTextFromFloat(outId, reference(valueId), digitsBefore = 255, digitsAfter = 0, flags = 517)

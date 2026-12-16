@@ -677,6 +677,16 @@ enum NativeSwiftDocumentDecoder {
 
     /// Texts a conditional, function or impulse body writes; an action sends them as last written.
     var scopedTextOutputs: Set<Int> = []
+    /// Number expressions an action keeps as last written: in such a body, or declared twice.
+    var scopedNumberOutputs: Set<Int> = []
+    var declaredNumberOutputs: Set<Int> = []
+    func noteNumberExpression(_ outputID: Int) {
+      let runsEveryFrame =
+        conditionalScopes.isEmpty && impulseScopes.isEmpty && functionScope == nil
+      if !runsEveryFrame || !declaredNumberOutputs.insert(outputID).inserted {
+        scopedNumberOutputs.insert(outputID)
+      }
+    }
     func appendTextOperation(_ operation: ParsedTextOperation) {
       textOperations.append(operation)
       resolutionSteps.append(.text(operation))
@@ -1639,6 +1649,7 @@ enum NativeSwiftDocumentDecoder {
             functionScope?.expressionPositions.append(position)
           } else {
             expressions.append(alias)
+            noteNumberExpression(floatID)
             floatExpressions[floatID] = alias
             resolutionSteps.append(.floatExpression(alias))
           }
@@ -1718,6 +1729,7 @@ enum NativeSwiftDocumentDecoder {
           functionScope?.expressionPositions.append(position)
         } else {
           expressions.append(expression)
+          noteNumberExpression(id)
           floatExpressions[id] = expression
           resolutionSteps.append(.floatExpression(expression))
         }
@@ -1809,6 +1821,7 @@ enum NativeSwiftDocumentDecoder {
         tokens.reserveCapacity(count)
         for _ in 0..<count { tokens.append(try input.int("integer expression value")) }
         let expression = ParsedIntegerExpression(mask: mask, tokens: tokens, offset: opcodeOffset)
+        noteNumberExpression(outputID)
         integerExpressions[outputID] = expression
         resolutionSteps.append(.integerExpression(id: outputID, expression))
         integers[outputID] = try NativeSwiftIntegerExpression.evaluate(
@@ -3281,6 +3294,9 @@ enum NativeSwiftDocumentDecoder {
       frameEffects: frameEffects,
       textProducers: ParsedTextOperation.producers(
         of: textOperations, idLists: idLists, excluding: scopedTextOutputs),
+      replayableNumbers: NativeSwiftReplayableNumbers.ids(
+        integerExpressions: integerExpressions, floatExpressions: floatExpressions,
+        excluding: scopedNumberOutputs),
       idLists: idLists, floatLists: floatLists,
       floatListUpdates: floatListUpdates, dynamicFloatLists: dynamicFloatLists,
       dataMaps: dataMaps, matrixConstants: matrixConstants, matrixExpressions: matrixExpressions,

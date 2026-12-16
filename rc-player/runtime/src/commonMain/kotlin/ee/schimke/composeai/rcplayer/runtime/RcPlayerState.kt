@@ -260,7 +260,7 @@ private constructor(
     declared = null
     // Where each computed text is computed is read from the document's nesting, which the version
     // may have moved.
-    textProducersCache = null
+    actionReplayCache = null
     return true
   }
 
@@ -1326,7 +1326,15 @@ private constructor(
     return phase
   }
 
-  public fun applyTextOperation(operation: RcOperation) {
+  /**
+   * Runs a text operation, reading numbers through [number] and [integer]: the player's own unless
+   * an action computes the text from scratch values ([currentText]).
+   */
+  public fun applyTextOperation(
+    operation: RcOperation,
+    number: (RcFloatWord) -> Float = ::resolve,
+    integer: (Int) -> Int? = { integers[it] },
+  ) {
     when (operation) {
       // A text not (yet) produced reads as empty, as AndroidX's text operations read it: a merge
       // over a value computed later in the frame draws, and the next pass fills it in.
@@ -1344,16 +1352,16 @@ private constructor(
         val value = texts[operation.textId].orEmpty()
         // Clamped to the text, as AndroidX's substring is: a range past a shorter value than the
         // document was written for selects what there is.
-        val start = resolve(operation.start).toInt().coerceIn(0, value.length)
-        val length = resolve(operation.length).toInt()
+        val start = number(operation.start).toInt().coerceIn(0, value.length)
+        val length = number(operation.length).toInt()
         texts[operation.outId] =
           if (length == -1) value.substring(start)
           else value.substring(start, (start + length.coerceAtLeast(0)).coerceAtMost(value.length))
       }
       is RcTextTransform -> {
         val value = texts[operation.textId].orEmpty()
-        val start = resolve(operation.start).toInt()
-        val length = resolve(operation.length).toInt()
+        val start = number(operation.start).toInt()
+        val length = number(operation.length).toInt()
         // A transform that names no range — a plain `uppercase`, say — carries no meaningful
         // length,
         // and the wire may spell that 0 as readily as -1. Reading 0 literally selects nothing, so
@@ -1375,19 +1383,19 @@ private constructor(
       is RcTextFromFloat ->
         texts[operation.outId] =
           RcTextFormatter.format(
-            resolve(operation.value),
+            number(operation.value),
             operation.digitsBefore,
             operation.digitsAfter,
             operation.flags,
           )
       is RcTextLookup -> {
-        val id = requireNotNull(idLists[operation.listId]).ids[resolve(operation.index).toInt()]
+        val id = requireNotNull(idLists[operation.listId]).ids[number(operation.index).toInt()]
         texts[operation.outId] = requireNotNull(texts[id])
       }
       is RcTextLookupInt -> {
         val id =
           requireNotNull(idLists[operation.listId])
-            .ids[requireNotNull(integers[operation.indexId.also(::noteValueRead)])]
+            .ids[requireNotNull(integer(operation.indexId.also(::noteValueRead)))]
         texts[operation.outId] = requireNotNull(texts[id])
       }
       else -> error("Not a runtime text operation: ${operation.opcode}")
@@ -2190,14 +2198,19 @@ private constructor(
    * other op ran, or how often, is the draw's to know, so such a text is sent as the last frame
    * left it.
    */
-  private var textProducersCache: Map<Int, RcOperation>? = null
+  private var actionReplayCache: RcActionReplay? = null
+
+  private val actionReplay: RcActionReplay
+    get() = actionReplayCache ?: actionReplayOf().also { actionReplayCache = it }
 
   private val textProducers: Map<Int, RcOperation>
-    get() = textProducersCache ?: textProducersOf().also { textProducersCache = it }
+    get() = actionReplay.textProducers
 
-  private fun textProducersOf(): Map<Int, RcOperation> {
+  private fun actionReplayOf(): RcActionReplay {
     val producers = mutableMapOf<Int, MutableList<RcOperation>>()
     val scoped = mutableSetOf<Int>()
+    val numberWriters = mutableMapOf<Int, Int>()
+    val scopedNumbers = mutableSetOf<Int>()
     var theme = RcTheme.UNSPECIFIED
     fun visit(nodes: List<RcLinkedNode>, plain: Boolean) {
       nodes.forEach { node ->
@@ -2210,6 +2223,10 @@ private constructor(
         textOutput(operation)?.let { outId ->
           producers.getOrPut(outId) { mutableListOf() } += operation
           if (!plain || theme != RcTheme.UNSPECIFIED) scoped += outId
+        }
+        numberOutput(operation)?.let { outId ->
+          numberWriters[outId] = (numberWriters[outId] ?: 0) + 1
+          if (!plain) scopedNumbers += outId
         }
         if (node is RcLinkedNode.Container) {
           visit(node.children, plain && operation.opcode in EVERY_FRAME_CONTAINERS)
@@ -2235,10 +2252,27 @@ private constructor(
       qualifies[id] = result
       return result
     }
-    return producers.keys
-      .filter { qualifies(it, mutableSetOf()) }
-      .associateWith { producers.getValue(it).single() }
+    val textProducers =
+      producers.keys
+        .filter { qualifies(it, mutableSetOf()) }
+        .associateWith { producers.getValue(it).single() }
+    val replayableNumbers =
+      RcReplayableNumbers.of(
+        integerExpressions,
+        floatExpressions,
+        // An expression the walk never met, met twice or met in a scope keeps its last value.
+        (integerExpressions.keys + floatExpressions.keys) -
+          (numberWriters.filterValues { it == 1 }.keys - scopedNumbers),
+      )
+    return RcActionReplay(textProducers, replayableNumbers)
   }
+
+  private fun numberOutput(operation: RcOperation): Int? =
+    when (operation) {
+      is RcIntegerExpression -> operation.outId
+      is RcFloatExpression -> operation.id
+      else -> null
+    }
 
   private fun textOutput(operation: RcOperation): Int? =
     when (operation) {
@@ -2270,13 +2304,20 @@ private constructor(
    * sends the value the drag left, formatted in the canvas, though nothing has redrawn since. So
    * the ops that compute [id] run again here, from the current values, inputs first.
    */
-  private fun currentText(id: Int): String? {
+  private fun currentText(id: Int): String? = currentText(id, RcScratchNumbers())
+
+  private fun currentText(id: Int, numbers: RcScratchNumbers): String? {
     if (id in textOverrides) return texts[id]
     val producer = textProducers[id] ?: return texts[id]
-    textInputs(producer).forEach(::currentText)
-    val visited = mutableSetOf<Int>()
-    numberInputs(producer).forEach { refreshComputedNumber(it, visited) }
-    runCatching { applyTextOperation(producer) }
+    textInputs(producer).forEach { currentText(it, numbers) }
+    numberInputs(producer).forEach { computeNumber(it, numbers) }
+    runCatching {
+      applyTextOperation(
+        producer,
+        number = { word -> word.referencedId?.let { numbers.floats[it] } ?: resolve(word) },
+        integer = { numbers.integers[it] ?: integers[it] },
+      )
+    }
     return texts[id]
   }
 
@@ -2293,29 +2334,36 @@ private constructor(
     }
 
   /**
-   * Recomputes the expression at [id], inputs first, so a text reads numbers from the current
-   * values: a host write since the last frame reaches a `select` index or a converted number. One
-   * that fails keeps its last value, as in a frame that waits on it.
+   * Computes the replayable expression at [id] ([RcActionReplay.replayableNumbers]), inputs first,
+   * into [numbers], never into the player's values. An overridden id keeps its write; one that
+   * fails keeps its last value, as in a frame that waits on it.
    */
-  private fun refreshComputedNumber(id: Int, visited: MutableSet<Int>) {
-    if (!visited.add(id)) return
+  private fun computeNumber(id: Int, numbers: RcScratchNumbers) {
+    if (id !in actionReplay.replayableNumbers || !numbers.computed.add(id)) return
     val integerExpression = integerExpressions[id]
     if (integerExpression != null) {
       if (id in overriddenIntegers) return
+      RcReplayableNumbers.inputs(integerExpression).forEach { computeNumber(it, numbers) }
       runCatching {
         RcIntegerExpressionEvaluator.evaluate(integerExpression) { input ->
-          refreshComputedNumber(input, visited)
-          integerVariable(input)
+          numbers.integers[input] ?: integerVariable(input)
         }
       }
-        .onSuccess { setInteger(id, it) }
+        .onSuccess {
+          numbers.integers[id] = it
+          numbers.floats[id] = it.toFloat()
+        }
       return
     }
     val floatExpression = floatExpressions[id] ?: return
-    floatExpression.expression.forEach { word ->
-      word.referencedId?.let { refreshComputedNumber(it, visited) }
+    if (id in overriddenFloats) return
+    RcReplayableNumbers.inputs(floatExpression).forEach { computeNumber(it, numbers) }
+    runCatching {
+      floatExpressionRuntime(floatExpression).evaluate(frameTimeSeconds) { word ->
+        word.referencedId?.let { numbers.floats[it] } ?: resolve(word)
+      }
     }
-    runCatching { applyFloatExpression(floatExpression) }
+      .onSuccess { numbers.floats[id] = it }
   }
 
   /** Dispatches a player-local effect without exposing it as a host action callback. */

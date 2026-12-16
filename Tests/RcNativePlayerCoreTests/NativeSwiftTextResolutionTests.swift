@@ -80,6 +80,96 @@ import Testing
     #expect(events == [expected], "\(events)")
   }
 
+  /// `RcPlayerStateTest.anActionLeavesANumberAnExpressionAccumulatesAsTheLastFrameLeftIt`: x = x + 1
+  /// reads its own output, so two clicks after one frame both send the frame's "21".
+  @Test func anActionLeavesANumberAnExpressionAccumulatesAsTheLastFrameLeftIt() throws {
+    let (accumulatedID, formattedID) = (2, 5)
+    let added: Float = 1
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(accumulatedID, Float(Self.initialTicks))
+      document.floatExpression(
+        accumulatedID, [.variable(accumulatedID), .literal(added), .add])
+      document.textFromFloat(formattedID, .variable(accumulatedID))
+      document.root { root in
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+
+    var sent: [NativeSwiftEvent] = []
+    for _ in 0..<2 {
+      sent +=
+        try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0) ?? []
+    }
+
+    let drawn = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Self.initialTicks + Int(added))"))
+    #expect(sent == [drawn, drawn], "\(sent)")
+  }
+
+  /// `RcPlayerStateTest.anActionLeavesANumberAConditionalOrLoopWritesAsTheLastFrameLeftIt`: an
+  /// expression in a branch that did not run is not run for a click, which sends "30".
+  @Test func anActionLeavesANumberAConditionalWritesAsTheLastFrameLeftIt() throws {
+    let (writtenID, formattedID) = (2, 5)
+    let branchValue: Float = 80
+    let documentBytes = ResolutionTestDocument.data { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.conditional(NativeSwiftConditionalType.equal, .literal(0), .literal(1)) {
+        $0.floatExpression(writtenID, [.literal(branchValue)])
+      }
+      document.textFromFloat(formattedID, .variable(writtenID))
+      document.root { root in
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    let sent = Result {
+      let session = try NativeSwiftDocumentSession.open(data: documentBytes)
+      _ = try session.snapshot(timeSeconds: 0)
+      return try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+    }
+
+    let drawn = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Self.initialTicks)"))
+    try withKnownIssue("an expression inside a conditional body refuses the document") {
+      let events = try sent.get()
+      #expect(events == [drawn], "\(events as Any)")
+    } matching: {
+      ResolutionTestDocument.isRefusal($0, "not yet structurally migrated")
+    }
+  }
+
+  /// `RcPlayerStateTest.anActionSendsTheTextALookupPicksByAnIndexTheHostChangedSinceTheFrame`: a
+  /// `select`'s index is its own expression over the condition, which the host turned off.
+  @Test func anActionSendsTheTextALookupPicksByAnIndexTheHostChangedSinceTheFrame() throws {
+    let (conditionID, indexID, offID, onID, listID, pickedID) = (2, 3, 10, 11, 12, 5)
+    let conditionName = "condition"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.integerConstant(conditionID, 1)
+      document.namedVariable(
+        id: conditionID, type: NativeSwiftNamedVariableType.int, name: conditionName)
+      document.integerExpression(indexID, [.variable(conditionID)])
+      document.text(id: offID, "Off")
+      document.text(id: onID, "On")
+      document.idList(listID, [offID, onID])
+      document.textLookup(pickedID, list: listID, index: .variable(indexID))
+      document.root { root in
+        root.clickableBox { $0.sendText(pickedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setInteger(0, for: conditionName))
+
+    let sent = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(name: Self.actionName, value: .text("Off"))
+    #expect(sent == [expected], "\(sent as Any)")
+    // The copy computed the index aside; the session keeps the frame's until the next frame.
+    #expect(session.integers[indexID] == 1)
+  }
+
   /// `RcPlayerStateTest.aTextNotYetProducedReadsAsEmptyAndAnEmptyPathExpressionDrawsNothing`:
   /// an unproduced text reads as ""; a range past the end selects what there is.
   @Test func aTextNothingProducedReadsAsEmpty() throws {
@@ -293,6 +383,11 @@ extension Writer {
   /// `TextLookup`: the list entry at a literal `index`.
   fileprivate func textLookup(_ outputID: Int, list listID: Int, index: Float) {
     u8(NativeSwiftWireOpcode.textLookup).int(outputID).int(listID).float(index)
+  }
+
+  /// `TextLookup`: the list entry at the float `index`, a literal or a value by id.
+  fileprivate func textLookup(_ outputID: Int, list listID: Int, index: FloatWord) {
+    u8(NativeSwiftWireOpcode.textLookup).int(outputID).int(listID).int(index.wireWord)
   }
 
   /// `TextLookupInt`: the list entry at the integer `[indexID]`.

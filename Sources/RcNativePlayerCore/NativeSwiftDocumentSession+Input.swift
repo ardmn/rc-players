@@ -175,37 +175,47 @@ extension NativeSwiftDocumentSession {
 
   /// Text `id` now (`RcPlayerState.currentText`): one with a frame-wide producer (`textProducers`)
   /// and no written override is recomputed first, as earlier actions may have changed its inputs.
+  /// The numbers it reads are computed again into a scratch copy, never written back.
   private func currentText(_ id: Int) -> String? {
+    var numbers = (floats: floats, integers: integers)
+    var computed: Set<Int> = []
     for operation in textOperationsInDependencyOrder(computing: id) {
-      var visited: Set<Int> = []
-      for numberID in operation.numberInputs { refreshComputedNumber(numberID, visited: &visited) }
-      applyTextOperation(operation)
+      for numberID in operation.numberInputs {
+        computeNumber(numberID, into: &numbers, computed: &computed)
+      }
+      applyTextOperation(operation, floats: numbers.floats, integers: numbers.integers)
     }
     return texts[id]
   }
 
-  /// Recomputes the expression at `id`, inputs first, so a text reads numbers from the current
-  /// values: a host write since the last frame reaches a `select` index or a converted number.
-  /// One that fails keeps its last value, as in a frame that waits on it.
-  private func refreshComputedNumber(_ id: Int, visited: inout Set<Int>) {
-    guard visited.insert(id).inserted else { return }
-    if let expression = document.integerExpressions[id], !overriddenIntegers.contains(id) {
-      let integerResult = try? NativeSwiftIntegerExpression.evaluate(
-        mask: expression.mask, tokens: expression.tokens, offset: expression.offset
-      ) { input in
-        refreshComputedNumber(input, visited: &visited)
-        return integerVariable(input)
-      }
-      if let integerResult { setInteger(id, integerResult) }
-    } else if let expression = document.floatExpressions[id], !overriddenFloats.contains(id) {
-      for expressionWord in expression.words {
-        if let input = NativeSwiftFloatExpression.referenceID(expressionWord) {
-          refreshComputedNumber(input, visited: &visited)
-        }
-      }
-      if let floatResult = try? evaluatedFloat(expression) {
-        writeFloatClaimingSystem(id, floatResult)
-      }
+  /// Computes the replayable expression at `id` (`replayableNumbers`), inputs first, from the
+  /// values in `numbers`, and stores it there. An overridden id keeps its write; one that fails
+  /// keeps its last value, as in a frame that waits on it.
+  private func computeNumber(
+    _ id: Int, into numbers: inout (floats: [Int: Float], integers: [Int: Int]),
+    computed: inout Set<Int>
+  ) {
+    guard document.replayableNumbers.contains(id), computed.insert(id).inserted else { return }
+    if let expression = document.integerExpressions[id] {
+      guard !overriddenIntegers.contains(id) else { return }
+      for input in expression.inputIDs { computeNumber(input, into: &numbers, computed: &computed) }
+      let integerValues = numbers.integers
+      guard
+        let integerResult = try? NativeSwiftIntegerExpression.evaluate(
+          mask: expression.mask, tokens: expression.tokens, offset: expression.offset,
+          variable: { integerValues[$0] ?? integerVariable($0) })
+      else { return }
+      numbers.integers[id] = integerResult
+      numbers.floats[id] = Float(integerResult)
+    } else if let expression = document.floatExpressions[id] {
+      guard !overriddenFloats.contains(id) else { return }
+      for input in expression.inputIDs { computeNumber(input, into: &numbers, computed: &computed) }
+      guard
+        let floatResult = try? NativeSwiftFloatExpression.evaluate(
+          expression.words, values: numbers.floats, opcode: expression.opcode,
+          offset: expression.offset)
+      else { return }
+      numbers.floats[id] = floatResult
     }
   }
 

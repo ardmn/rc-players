@@ -15,6 +15,14 @@ struct ParsedIntegerExpression {
   let tokens: [Int]
   /// The declaring `INTEGER_EXPRESSION`'s byte offset, for evaluation failures.
   let offset: Int
+
+  /// The ids the expression reads: marked tokens below the operators.
+  var inputIDs: [Int] {
+    tokens.enumerated().compactMap { index, token in
+      let marked = UInt32(bitPattern: Int32(mask)) & (UInt32(1) << UInt32(index & 31)) != 0
+      return marked && token < NativeSwiftIntegerOperator.offset ? token : nil
+    }
+  }
 }
 
 /// A `MATRIX_EXPRESSION` held as it arrived on the wire. The expression is RPN over a small matrix
@@ -683,5 +691,65 @@ enum NativeSwiftMatrixExpression {
     matrix[14] = 2 * far * near * range
     matrix[15] = 0
     return matrix
+  }
+}
+
+extension ParsedFloatExpression {
+  /// The ids the expression reads.
+  var inputIDs: [Int] { words.compactMap(NativeSwiftFloatExpression.referenceID) }
+}
+
+/// Number expressions an action computes again for a text it copies
+/// (`RcPlayerState.replayableNumbers`), by the same rule as text (`ParsedTextOperation.producers`):
+/// an id's sole writer, run every frame, not animated, reading only values no expression writes or
+/// replayable ones, in no cycle. Any other keeps the value the last frame left. O(expressions +
+/// inputs), iterative for deep chains.
+enum NativeSwiftReplayableNumbers {
+  /// - Parameter scopedOutputs: ids written more than once or in a body that may skip frames.
+  static func ids(
+    integerExpressions: [Int: ParsedIntegerExpression],
+    floatExpressions: [Int: ParsedFloatExpression], excluding scopedOutputs: Set<Int>
+  ) -> Set<Int> {
+    func inputs(of id: Int) -> [Int]? {
+      if let expression = integerExpressions[id] { return expression.inputIDs }
+      if let expression = floatExpressions[id], expression.animationWords == nil {
+        return expression.inputIDs
+      }
+      return nil
+    }
+    func isWritten(_ id: Int) -> Bool {
+      integerExpressions[id] != nil || floatExpressions[id] != nil
+    }
+    var isReplayable: [Int: Bool] = [:]
+    let roots = Set(integerExpressions.keys).union(floatExpressions.keys)
+    for root in roots where isReplayable[root] == nil {
+      var stack: [(id: Int, expanded: Bool)] = [(root, false)]
+      var onPath: Set<Int> = []
+      while let (id, expanded) = stack.popLast() {
+        if !isWritten(id) {
+          isReplayable[id] = true
+          continue
+        }
+        if isReplayable[id] != nil { continue }
+        guard !scopedOutputs.contains(id), let reads = inputs(of: id) else {
+          isReplayable[id] = false
+          continue
+        }
+        if expanded {
+          onPath.remove(id)
+          isReplayable[id] = reads.allSatisfy { isReplayable[$0] == true }
+          continue
+        }
+        // An expression met again on its own path is in a cycle.
+        if onPath.contains(id) {
+          isReplayable[id] = false
+          continue
+        }
+        onPath.insert(id)
+        stack.append((id, true))
+        for input in reads where isReplayable[input] == nil { stack.append((input, false)) }
+      }
+    }
+    return Set(roots.filter { isReplayable[$0] == true })
   }
 }
