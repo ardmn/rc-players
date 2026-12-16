@@ -105,8 +105,8 @@ def without_zlib_end(png):
             + END_CHUNK)
 
 
-# PNGs whose every chunk passes its CRC but that a decoder refuses (https://www.w3.org/TR/png-3/
-# 5.6 chunk ordering, 10 compression), each as Codex or the spec found them.
+# PNGs whose every chunk passes its CRC but that break the PNG spec's chunk rules (5.4, 5.6) or
+# zlib stream (10); libpng ignores bytes after IEND, which staging refuses all the same.
 UNDECODABLE_LAYOUTS = {
     "IHDR twice": PLAYED_PNG[:HEADER_END] + PLAYED_PNG[len(PNG_SIGNATURE):],
     "unknown critical chunk": PLAYED_PNG[:HEADER_END] + UNKNOWN_CRITICAL_CHUNK
@@ -119,6 +119,7 @@ UNDECODABLE_LAYOUTS = {
     + PLAYED_PNG[HEADER_END:],
     "IDATs split by another chunk": split_data_chunks(PLAYED_PNG, ANCILLARY_CHUNK),
     "zlib stream without its checksum": without_zlib_end(PLAYED_PNG),
+    "wider than libpng allows": rgba_png(generator.PNG_MAX_SIDE + 1, 1),
 }
 PREVIOUS_PNG = rgba_png(PNG_WIDTH, ROWS[1], brightness=255)
 PREVIOUS_MANIFEST = "the manifest in the fixtures before the run"
