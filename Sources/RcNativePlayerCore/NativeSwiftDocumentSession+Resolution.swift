@@ -38,10 +38,8 @@ extension NativeSwiftDocumentSession {
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
   }
 
-  /// AndroidX's load pass (`CoreDocument.applyDataOperations`, CoreDocument.java:1596-1666): every
-  /// step once in wire order, and a `TextMerge` twice, as its `updateVariables` applies it. An
-  /// animated expression waits for the first frame, so loading starts no animation; a step that
-  /// fails keeps its declaration, and the first snapshot reports it.
+  /// AndroidX's load pass (CoreDocument.java:1596-1666, TextMerge.java:146-148): every step once, a
+  /// merge twice; no animation starts, and a failing step waits for the first snapshot to report.
   func applyLoadPass() {
     for step in document.resolutionSteps {
       if case .floatExpression(let expression) = step, expression.animationWords != nil {
@@ -70,10 +68,8 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// The steps again at the same instant, as `reapplyResolutionSteps`, except a float expression
-  /// that reads none of `writtenIDs` nor what a step rerun before it wrote: AndroidX updates only
-  /// an expression that listens to a written id (`RemoteContext.listensTo`), so an accumulator
-  /// such as `x = x + 1` does not step again. O(steps + expression words).
+  /// `reapplyResolutionSteps` without the float expressions that read nothing written since, as
+  /// AndroidX updates only listeners of a written id: an accumulator does not step again.
   func reapplyResolutionSteps(dependingOn writtenIDs: Set<Int>) throws {
     var changedIDs = writtenIDs
     for step in document.resolutionSteps {

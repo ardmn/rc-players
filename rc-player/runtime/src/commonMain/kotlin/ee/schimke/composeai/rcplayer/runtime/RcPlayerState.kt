@@ -1420,10 +1420,8 @@ private constructor(
   }
 
   /**
-   * Runs [buildFrame], one frame's work after [beginFrame]. When it returns, actions copy the texts
-   * it computed; when it throws, they copy what was there before it, the load pass's texts for a
-   * first frame. A frame run inside another is part of it: its failure restores only its own texts,
-   * its success leaves them for the outer frame to keep or restore.
+   * Runs [buildFrame], one frame: actions copy its texts if it returns, the earlier ones if it
+   * throws. A frame inside another belongs to it, so only the outer frame's outcome publishes.
    */
   public fun <T> runFrame(buildFrame: () -> T): T {
     val journal = mutableMapOf<Int, String?>()
@@ -2743,11 +2741,9 @@ private constructor(
   }
 
   /**
-   * AndroidX's load pass (`CoreDocument.applyDataOperations`, CoreDocument.java:1596-1666): every
-   * value operation once in wire order, inside any container, a false branch's included, and a
-   * `TextMerge` twice, as its `updateVariables` applies it. An animated expression waits for the
-   * first frame, so loading starts no animation; a value that fails keeps its declaration, and the
-   * first frame reports it.
+   * AndroidX's load pass (CoreDocument.java:1596-1666, TextMerge.java:146-148): every value op
+   * once, in any container, a merge twice; no animation starts, and a failure waits for the first
+   * frame.
    */
   private fun applyLoadPass() {
     evaluating {

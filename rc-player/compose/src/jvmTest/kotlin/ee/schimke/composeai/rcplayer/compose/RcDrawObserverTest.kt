@@ -147,8 +147,8 @@ class RcDrawObserverTest {
           RcTextFromFloat(COUNT_TEXT_ID, count, digitsBefore = 255, digitsAfter = 0, flags = 517),
           RcDrawTextAnchored(
             COUNT_TEXT_ID,
-            RcFloatWord.literal(25f),
-            RcFloatWord.literal(25f),
+            RcFloatWord.literal(TEXT_ANCHOR),
+            RcFloatWord.literal(TEXT_ANCHOR),
             RcFloatWord.literal(0f),
             RcFloatWord.literal(0f),
             0,
@@ -178,6 +178,9 @@ private const val COUNT_ID = 61
 private const val COUNT_TEXT_ID = 72
 private const val UNRELATED_ID = 82
 private const val UNRELATED_VALUE = 7
+
+/** Where the count is drawn: anywhere inside the 100 px scene. */
+private const val TEXT_ANCHOR = 25f
 
 /** A NaN-boxed id reference. */
 private const val NAN_REFERENCE = 0x7fc00000
