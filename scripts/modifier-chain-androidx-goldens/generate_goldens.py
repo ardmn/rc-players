@@ -69,6 +69,9 @@ MANIFEST = NAMES["manifest"]
 # type fields and CRC (5.3), and the channels of each colour type (Table 8).
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PNG_HEADER_CHUNK, PNG_DATA_CHUNK, PNG_END_CHUNK = b"IHDR", b"IDAT", b"IEND"
+# The ancillary chunks the captures and recorded frames carry (all 1,167 PNGs on 2026-12-16):
+# colour space, significant bits and EXIF. Any other is refused, since a decoder may reject it.
+PNG_ANCILLARY_CHUNKS = (b"sRGB", b"sBIT", b"eXIf")
 PNG_CHUNK_HEAD = struct.Struct(">I4s")
 PNG_CRC = struct.Struct(">I")
 PNG_HEADER = struct.Struct(">IIBBBBB")
@@ -170,8 +173,6 @@ def png_chunks(png):
         if position + PNG_CHUNK_HEAD.size > len(png):
             raise UndecodablePng("PNG cut short before its IEND chunk")
         length, kind = PNG_CHUNK_HEAD.unpack_from(png, position)
-        if not kind.isalpha():
-            raise UndecodablePng(f"PNG chunk type {kind!r} is not four letters")
         data_start = position + PNG_CHUNK_HEAD.size
         data_end = data_start + length
         if data_end + PNG_CRC.size > len(png):
@@ -197,17 +198,17 @@ def decoded_png_size(png):
     the right length and a known type always unfilters."""
     chunks = png_chunks(png)
     kinds = [kind for kind, _ in chunks]
-    # A lowercase first letter marks an ancillary chunk, which a decoder may skip (5.4).
-    critical_kinds = [kind for kind in kinds if kind[:1].isupper()]
-    data_indices = [index for index, kind in enumerate(kinds) if kind == PNG_DATA_CHUNK]
-    data_consecutive = (bool(data_indices)
-                        and data_indices[-1] - data_indices[0] == len(data_indices) - 1)
-    # IHDR first, consecutive IDATs, IEND last (5.6); PLTE is not decoded here.
-    in_order = (kinds[0] == PNG_HEADER_CHUNK and data_consecutive
-                and critical_kinds[1:-1] == [PNG_DATA_CHUNK] * len(data_indices))
+    middle = kinds[1:-1]
+    first_data = middle.index(PNG_DATA_CHUNK) if PNG_DATA_CHUNK in middle else len(middle)
+    ancillary_kinds, data_kinds = middle[:first_data], middle[first_data:]
+    # IHDR, each allowed ancillary chunk at most once, the IDATs, IEND (5.6); an allowlist, so
+    # APNG chunks, PLTE and any unknown or reserved-bit type (5.4) are refused.
+    in_order = (kinds[0] == PNG_HEADER_CHUNK and set(data_kinds) == {PNG_DATA_CHUNK}
+                and all(kind in PNG_ANCILLARY_CHUNKS for kind in ancillary_kinds)
+                and len(set(ancillary_kinds)) == len(ancillary_kinds))
     if not in_order:
-        raise UndecodablePng(f"PNG critical chunks {critical_kinds}, not IHDR, consecutive IDATs "
-                             "and IEND (PLTE is not decoded here)")
+        raise UndecodablePng(f"PNG chunks {kinds}, not IHDR, each of {PNG_ANCILLARY_CHUNKS} at "
+                             "most once, consecutive IDATs and IEND")
     header = chunks[0][1]
     if len(header) != PNG_HEADER.size:
         raise UndecodablePng(f"PNG IHDR of {len(header)} bytes, {PNG_HEADER.size} expected")
@@ -228,7 +229,7 @@ def decoded_png_size(png):
     inflater = zlib.decompressobj()
     try:
         # One byte past the rows is enough to tell too much data, without inflating all of it.
-        pixels = inflater.decompress(b"".join(chunks[index][1] for index in data_indices),
+        pixels = inflater.decompress(b"".join(data for kind, data in chunks if kind == PNG_DATA_CHUNK),
                                      expected_length + 1)
     except zlib.error as error:
         raise UndecodablePng(f"PNG pixel data does not inflate: {error}") from error

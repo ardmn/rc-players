@@ -81,8 +81,9 @@ HEADER_DATA = PLAYED_PNG[len(PNG_SIGNATURE) + generator.PNG_CHUNK_HEAD.size:
                          HEADER_END - generator.PNG_CRC.size]
 # A critical chunk type no decoder knows: an uppercase first letter (PNG spec 5.4).
 UNKNOWN_CRITICAL_CHUNK = png_chunk(b"ABCD", b"x")
-ANCILLARY_TYPE = b"tEXt"
-ANCILLARY_CHUNK = png_chunk(ANCILLARY_TYPE, b"Comment\0x")
+# sRGB with rendering intent 0, an ancillary chunk every captured PNG carries.
+ANCILLARY_TYPE = b"sRGB"
+ANCILLARY_CHUNK = png_chunk(ANCILLARY_TYPE, bytes([0]))
 
 
 def played_pixel_data():
@@ -110,17 +111,41 @@ WIDER_THAN_LIBPNG_ALLOWS = rgba_png(generator.PNG_MAX_SIDE + 1, 1)
 
 # PNGs whose every chunk passes its CRC that staging refuses: the spec's chunk rules (5.4, 5.6,
 # 11.2.4) and zlib stream (10), libpng's side limit, and bytes after IEND, which libpng ignores.
+def with_chunk_after_header(chunk):
+    """PLAYED_PNG with `chunk` right after its IHDR."""
+    return PLAYED_PNG[:HEADER_END] + chunk + PLAYED_PNG[HEADER_END:]
+
+
+def with_chunk_before_end(chunk):
+    """PLAYED_PNG with `chunk` between its IDAT and IEND."""
+    return PLAYED_PNG[:-len(END_CHUNK)] + chunk + END_CHUNK
+
+
+# APNG's animation chunks (PNG 3, the APNG chunks), which the decoder here does not read, at
+# their sizes: acTL 8 bytes, fcTL 26, fdAT a sequence number and data.
+ANIMATION_CONTROL = png_chunk(b"acTL", bytes(8))
+FRAME_CONTROL = png_chunk(b"fcTL", bytes(26))
+FRAME_DATA = png_chunk(b"fdAT", bytes(4) + zlib.compress(b""))
+
 REFUSED_LAYOUTS = {
     "IHDR twice": PLAYED_PNG[:HEADER_END] + PLAYED_PNG[len(PNG_SIGNATURE):],
-    "unknown critical chunk": PLAYED_PNG[:HEADER_END] + UNKNOWN_CRITICAL_CHUNK
-    + PLAYED_PNG[HEADER_END:],
+    "unknown critical chunk": with_chunk_after_header(UNKNOWN_CRITICAL_CHUNK),
+    "unknown ancillary chunk": with_chunk_after_header(png_chunk(b"quUx", b"x")),
+    "acTL": with_chunk_after_header(ANIMATION_CONTROL),
+    "fcTL": with_chunk_after_header(FRAME_CONTROL),
+    "fdAT": with_chunk_before_end(FRAME_DATA),
+    # sRGB with its third letter lowercase: the reserved bit set (5.4).
+    "reserved bit set": with_chunk_after_header(png_chunk(b"sRgB", bytes([0]))),
+    "sRGB twice": with_chunk_after_header(ANCILLARY_CHUNK + ANCILLARY_CHUNK),
+    "sRGB after the pixel data": with_chunk_before_end(ANCILLARY_CHUNK),
     "bytes after IEND": PLAYED_PNG + b"x",
     "IEND with data": PLAYED_PNG[:-len(END_CHUNK)] + png_chunk(generator.PNG_END_CHUNK, b"x"),
-    # An ancillary chunk holding IHDR's 13 bytes, so only the order tells them apart.
+    # An allowed ancillary chunk holding IHDR's 13 bytes, so only the order tells them apart.
     "ancillary chunk before IHDR": PNG_SIGNATURE
     + png_chunk(ANCILLARY_TYPE, HEADER_DATA) + PLAYED_PNG[len(PNG_SIGNATURE):],
-    "chunk type with a digit": PLAYED_PNG[:HEADER_END] + png_chunk(b"t3XT", b"x")
+    "eXIf in IHDR's place": PNG_SIGNATURE + png_chunk(b"eXIf", HEADER_DATA)
     + PLAYED_PNG[HEADER_END:],
+    "chunk type with a digit": with_chunk_after_header(png_chunk(b"t3XT", b"x")),
     "IDATs split by another chunk": split_data_chunks(ANCILLARY_CHUNK),
     "zlib stream without its checksum": played_png_without_zlib_end(),
     "wider than libpng allows": WIDER_THAN_LIBPNG_ALLOWS,
