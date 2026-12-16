@@ -630,9 +630,9 @@ import Testing
     #expect(try setterText(in: session) == "\(Self.hostWrittenCount) \(swiftText)")
     #expect(remoteCalls.count == optional.expectedFallbackCalls)
     // Swift's own count is compared only where its standard library is known.
-    #if compiler(>=6.4) && canImport(Darwin)
+    if DefaultCase.stringDefaultsEvaluateFirst {
       #expect(swiftCalls.count == optional.expectedFallbackCalls)
-    #endif
+    }
   }
 
   // Only Apple's Swift 6.4 standard library takes a throwing fallback (see DefaultCase).

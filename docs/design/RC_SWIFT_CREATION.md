@@ -184,7 +184,8 @@ name.
   a host action (`variableReadAfterHostAction`): put host actions after the reads, in the view's
   last `onTapGesture`. Computed text setters stay allowed; only one that comes after a host
   action in the same tap is refused, although today both players copy its text from before the
-  callback (AndroidX through its last-frame bug). Writes after a host action are
+  callback (AndroidX through its last-frame bug); the two would differ once either player
+  changes, so the rule covers every read. Writes after a host action are
   allowed; if the callback writes the same variable, AndroidX keeps the tap's write and the
   native player the callback's, a known limitation until the native player calls the host in
   place, which also removes this rule.
@@ -202,9 +203,11 @@ name.
   text setter's or `RemoteText`'s `String` overload, which prints Swift's description of every
   remote value in it. For the same reason it cannot be a compile error.
   Swift's `\(value, default: "none")` is taken the same way and calls the fallback when Swift's
-  `String` does on the same compiler: with Apple's Swift 6.4 (Xcode 27), a `String` default for a floating-point
-  number, string, `Character` or `Unicode.Scalar` is evaluated before the interpolation, so it
-  can be a throwing expression; otherwise the default is evaluated only for `nil`. An
+  `String` does on the same compiler: with Apple's Swift 6.4 (Xcode 27), a `String` default for
+  a floating-point number, string, `Character` or `Unicode.Scalar` is evaluated before the
+  interpolation, so it can be a throwing expression; otherwise the default is evaluated only for
+  `nil`. Only a local Xcode 27 run compares this with Swift's own `String`: CI's Xcode 26 and
+  Linux toolchains take the lazy branch. An
   interpolation extension an app adds to `DefaultStringInterpolation` with its own labels still
   sends the literal to `String`, as does any parameter that takes only a Swift `String`: a
   variable's default or a host action's name stores Swift's description of a remote value
