@@ -22,9 +22,7 @@ import UniformTypeIdentifiers
 
   @Test(arguments: ChainCell.onThisPlatform)
   func matchesAndroidX(_ cell: ChainCell) throws {
-    try expectMatchesGolden(
-      ChainCheck(cell: cell, rightToLeft: false),
-      pinned: ChainMeasuredAreas.onThisPlatform.get().cells)
+    try expectMatchesGolden(ChainCheck(cell: cell, rightToLeft: false))
   }
 
   #if canImport(UIKit)
@@ -32,9 +30,7 @@ import UniformTypeIdentifiers
     /// eea249910d72 places START at 0 always), so a right-to-left host paints the same pixels.
     @Test(arguments: ChainCell.rightToLeftChecked)
     func rightToLeftMatchesAndroidX(_ cell: ChainCell) throws {
-      try expectMatchesGolden(
-        ChainCheck(cell: cell, rightToLeft: true),
-        pinned: ChainMeasuredAreas.onThisPlatform.get().cells)
+      try expectMatchesGolden(ChainCheck(cell: cell, rightToLeft: true))
     }
 
     /// A right-to-left check whose views were never told the direction fails, although its
@@ -385,26 +381,13 @@ import UniformTypeIdentifiers
     #expect(bitmap.bytes == everyPixelInTheImageColor)
   }
 
-  /// Compares `check` with its golden. A listed check must keep its area in `pinned`, so a
-  /// repaint that moves or grows what differs fails until remeasured.
-  private func expectMatchesGolden(
-    _ check: ChainCheck, pinned: [String: ChainMismatchArea]
-  ) throws {
+  /// Compares `check` with its golden. A listed check must still differ, as a known issue; what it
+  /// paints is pinned by its recorded frame (`NativeModifierChainRecordedFramesTests`).
+  private func expectMatchesGolden(_ check: ChainCheck) throws {
     let comparison = try Self.compareWithGolden(check)
     let knownIssues = ChainKnownIssue.of(check.name)
     guard !knownIssues.isEmpty else { return try Self.recordIfDiffers(comparison) }
 
-    let reRecordCommand = try Self.reRecordCommand()
-    let pinnedArea = try #require(
-      pinned[check.name],
-      "\(check.name) is a known issue with no area: record it with \(reRecordCommand)")
-    let area = comparison.failure?.area
-    #expect(
-      area?.isWithinMargin(of: pinnedArea) == true,
-      """
-      \(check.name) \(Self.repaintedSincePinned): \(area.map(String.init(describing:)) ?? "none") \
-      differ, pinned \(pinnedArea); re-record with \(reRecordCommand) and update the known issues
-      """)
     let causes = knownIssues.map(\.description).joined(separator: "; ")
     try withKnownIssue("\(check.name): \(causes), tracked separately") {
       try Self.recordIfDiffers(comparison)
@@ -415,145 +398,20 @@ import UniformTypeIdentifiers
 
   /// The words a pixel mismatch report carries, which a known issue must match.
   private nonisolated static let differsFromAndroidX = "differs from AndroidX"
-  /// The words the report of a listed check whose area changed carries.
-  private nonisolated static let repaintedSincePinned = "was repainted since its area was measured"
 
-  /// A listed check whose differing pixels sit past the margin from its pinned area fails, even
-  /// though the check is a known issue.
-  @Test func aListedCheckWhoseAreaMovedFails() throws {
-    let check = try #require(
-      ChainCheck.onThisPlatform.first { ChainKnownIssue.listedCellNames.contains($0.name) })
-    let measured = try #require(ChainMeasuredAreas.onThisPlatform.get().cells[check.name])
-    let movedPastTheMargin = measured.offset(columns: ChainMismatchArea.boundsMargin + 1)
-
-    try withKnownIssue("the pinned area is not where this check differs") {
-      try expectMatchesGolden(check, pinned: [check.name: movedPastTheMargin])
-    } matching: { issue in
-      issue.comments.contains { $0.rawValue.contains(Self.repaintedSincePinned) }
-    }
-  }
-
-  /// How to re-record this platform's areas file in the source tree.
-  private static func reRecordCommand() throws -> String {
-    let file = try URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-      .appendingPathComponent("Fixtures/\(ChainMeasuredAreas.fixturePath.get())").path
-    return """
-      \(measuredAreasVariable)=\(file) (on a simulator with the TEST_RUNNER_ prefix), \
-      running only writeMeasuredAreas from the package root
-      """
-  }
-
-  /// When set, `writeMeasuredAreas` writes there the area of every check that differs here; on a
-  /// simulator, pass it as `TEST_RUNNER_RC_CHAIN_MEASURED_AREAS`.
-  nonisolated static let measuredAreasVariable = "RC_CHAIN_MEASURED_AREAS"
-
-  @Test(.enabled(if: ProcessInfo.processInfo.environment[measuredAreasVariable] != nil))
-  func writeMeasuredAreas() throws {
-    let path = try #require(ProcessInfo.processInfo.environment[Self.measuredAreasVariable])
-    var cells: [String: ChainMismatchArea] = [:]
-    for check in ChainCheck.onThisPlatform {
-      guard let failure = try Self.compareWithGolden(check).failure else { continue }
-      cells[check.name] = failure.area
-      try Self.writeFailure(failure.frame, report: failure.report, name: check.name)
-    }
-
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    try encoder.encode(ChainMeasuredAreas(cells: cells)).write(to: URL(fileURLWithPath: path))
-  }
-
-  /// Every listed cell is a check this platform runs and has an area, and every area belongs to a
-  /// listed cell.
-  @Test func theAreasCoverExactlyTheListedCells() throws {
+  /// Every listed cell is a check this platform runs.
+  @Test func everyListedCellIsACheckThisPlatformRuns() {
     let checkedNames = Set(ChainCheck.onThisPlatform.map(\.name))
-    let listed = ChainKnownIssue.listedCellNames
 
-    #expect(listed.subtracting(checkedNames).isEmpty)
-    #expect(Set(try ChainMeasuredAreas.onThisPlatform.get().cells.keys) == listed)
-  }
-
-  /// The left column and top row of `pinnedBand`, any place inside a frame.
-  private nonisolated static let bandOrigin = (x: 20, y: 30)  // lint-ok: R13 any place in a frame
-  /// The size of `pinnedBand`: wider than tall, like a mismatch along an edge.
-  private nonisolated static let bandSize = (width: 20, height: 5)  // lint-ok: R13 any band
-
-  /// A band of mismatched pixels at `bandOrigin`, `bandSize` big.
-  private nonisolated static func band(left: Int = bandOrigin.x, right: Int? = nil)
-    -> [ChainPixelComparison.Mismatch]
-  {
-    let right = right ?? bandOrigin.x + bandSize.width - 1
-    let rows = bandOrigin.y..<(bandOrigin.y + bandSize.height)
-    let (red, white) = (
-      ModifierChainDocument.Color.red.rgba, ModifierChainDocument.Color.white.rgba
-    )
-    return rows.flatMap { y in
-      (left...right).map {
-        ChainPixelComparison.Mismatch(x: $0, y: y, expected: red, actual: white)
-      }
-    }
-  }
-
-  /// The pinned area of `band()`.
-  private nonisolated static var pinnedBand: ChainMismatchArea {
-    get throws { try #require(ChainMismatchArea(band())) }
-  }
-
-  /// The perimeter counts the pixels on the band's outline, once each.
-  @Test func anAreasPerimeterIsItsOutlinePixels() throws {
-    let outline = 2 * Self.bandSize.width + 2 * (Self.bandSize.height - 2)
-
-    #expect(try Self.pinnedBand.perimeter == outline)
-  }
-
-  /// The band one antialiased column wider keeps its pin.
-  @Test func anAreaOneColumnWiderKeepsItsPin() throws {
-    let wider = try #require(
-      ChainMismatchArea(Self.band(right: Self.bandOrigin.x + Self.bandSize.width)))
-
-    #expect(wider.isWithinMargin(of: try Self.pinnedBand))
-  }
-
-  /// The band moved two pixels right, one more than an antialiased pixel, loses its pin.
-  @Test func anAreaMovedTwoPixelsLosesItsPin() throws {
-    let moved = try Self.pinnedBand.offset(columns: 2)
-
-    #expect(!moved.isWithinMargin(of: try Self.pinnedBand))
-  }
-
-  /// The band with only its left edge two pixels further left loses its pin.
-  @Test func anAreaWhoseLeftEdgeMovedTwoPixelsLosesItsPin() throws {
-    let widenedLeft = try #require(ChainMismatchArea(Self.band(left: Self.bandOrigin.x - 2)))
-
-    #expect(!widenedLeft.isWithinMargin(of: try Self.pinnedBand))
-  }
-
-  /// The band grown two rows down, its count grown with it, loses its pin.
-  @Test func anAreaGrownTwoRowsLosesItsPin() throws {
-    let band = try Self.pinnedBand
-    let extraRows = 2
-    let grown = ChainMismatchArea(
-      count: band.count + extraRows * Self.bandSize.width, perimeter: band.perimeter,
-      left: band.left, top: band.top, right: band.right, bottom: band.bottom + extraRows)
-
-    #expect(!grown.isWithinMargin(of: band))
-  }
-
-  /// Half the pixels inside the same bounds, more than the band's outline, lose the pin.
-  @Test func anAreaWithHalfThePixelsLosesItsPin() throws {
-    let band = try Self.pinnedBand
-    let sparser = ChainMismatchArea(
-      count: band.count / 2, perimeter: band.perimeter, left: band.left, top: band.top,
-      right: band.right, bottom: band.bottom)
-
-    #expect(!sparser.isWithinMargin(of: band))
+    #expect(ChainKnownIssue.listedCellNames.subtracting(checkedNames).isEmpty)
   }
 
   /// A check painted by this platform and compared with its golden.
   private struct GoldenComparison {
     /// The check's name, `-rtl` when painted right to left.
     let name: String
-    /// What differs, its report and the frame; nil when the frame matches the golden.
-    let failure: (area: ChainMismatchArea, report: String, frame: CGImage)?
+    /// The report of what differs and the frame; nil when the frame matches the golden.
+    let failure: (report: String, frame: CGImage)?
   }
 
   private static func compareWithGolden(_ check: ChainCheck) throws -> GoldenComparison {
@@ -562,14 +420,12 @@ import UniformTypeIdentifiers
     let manifest = try ChainGoldenManifest.shared.get()
     let entry = try manifest.entry(for: cell)
     let golden = try ChainGoldenManifest.golden(cell.name)
-    let frame = try Self.frame(document, rightToLeft: check.rightToLeft)
+    let frame = try ModifierChainPixels.frame(check)
 
     let mismatches = try ChainPixelComparison.mismatches(
       expected: golden, actual: RGBAImage(frame), rowOffset: entry.rowOffset)
 
-    guard let area = ChainMismatchArea(mismatches) else {
-      return GoldenComparison(name: check.name, failure: nil)
-    }
+    guard !mismatches.isEmpty else { return GoldenComparison(name: check.name, failure: nil) }
     let direction = check.rightToLeft ? " right to left" : ""
     let report = """
       \(cell.name)\(direction) \(Self.differsFromAndroidX) \(manifest.androidxRevision): \
@@ -577,7 +433,7 @@ import UniformTypeIdentifiers
       document \(document.width)×\(document.height):
       \(document.description)
       """
-    return GoldenComparison(name: check.name, failure: (area, report, frame))
+    return GoldenComparison(name: check.name, failure: (report, frame))
   }
 
   private static func recordIfDiffers(_ comparison: GoldenComparison) throws {
@@ -594,27 +450,6 @@ import UniformTypeIdentifiers
     try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
     try report.write(
       to: base.appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)
-    let url = base.appendingPathComponent("\(name).png")
-    let destination = try #require(
-      CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
-    CGImageDestinationAddImage(destination, frame, nil)
-    try #require(CGImageDestinationFinalize(destination))
-  }
-
-  private static func frame(_ document: ChainDocument, rightToLeft: Bool) throws -> CGImage {
-    #if canImport(UIKit)
-      try ModifierChainPixels.frame(document, rightToLeft: rightToLeft)
-    #else
-      try ModifierChainPixels.frame(document)
-    #endif
-  }
-}
-
-extension ChainMismatchArea {
-  /// The same area `columns` pixels to the right.
-  fileprivate func offset(columns: Int) -> ChainMismatchArea {
-    ChainMismatchArea(
-      count: count, perimeter: perimeter, left: left + columns, top: top, right: right + columns,
-      bottom: bottom)
+    try ChainRecordedFrames.writePNG(frame, to: base.appendingPathComponent("\(name).png"))
   }
 }

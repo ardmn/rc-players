@@ -1,7 +1,8 @@
 import Foundation
 
 /// A pre-existing difference from AndroidX, tracked separately. A failing cell is listed under
-/// each cause it has; fixing one fails its pinned area until remeasured.
+/// each cause it has; fixing one repaints the cell's recorded frame, and once the cell matches, its
+/// known issue fails until the cell is unlisted.
 enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
   /// AndroidX strokes a legacy `border` centred on the component's edge
   /// (BorderModifierOperation.java:330-339 at eea249910d72); the native views stroke it inside.
@@ -221,78 +222,5 @@ enum ChainKnownIssue: CaseIterable, CustomStringConvertible {
       ChainCell.all.filter {
         if case .paddedCanvas = $0 { true } else { false }
       }.map(\.name))
-  }
-}
-
-/// Where and how much a listed check differs from its golden, as `writeMeasuredAreas` measured
-/// it: a regression pin that another OS's antialiasing keeps but a moved or grown difference fails.
-struct ChainMismatchArea: Codable, CustomStringConvertible {
-  /// One antialiased pixel: all 408 UIKit areas were the same on the iOS 26.4.1 and 27.2 simulators.
-  static let boundsMargin = 1
-
-  /// The mismatched pixels.
-  let count: Int
-  /// The mismatched pixels next to a pixel that matches (or the frame's edge), up, down, left or
-  /// right: what an antialiased edge of the area gains or loses by moving one pixel.
-  let perimeter: Int
-  /// The first and last mismatched column and frame row, inclusive.
-  let left: Int
-  let top: Int
-  let right: Int
-  let bottom: Int
-
-  /// Whether each side is within `boundsMargin` of `pinned`'s and the count within its perimeter.
-  func isWithinMargin(of pinned: ChainMismatchArea) -> Bool {
-    let sides = [
-      (left, pinned.left), (top, pinned.top), (right, pinned.right), (bottom, pinned.bottom),
-    ]
-    return sides.allSatisfy { abs($0 - $1) <= Self.boundsMargin }
-      && abs(count - pinned.count) <= pinned.perimeter
-  }
-
-  var description: String {
-    "\(count) pixels (perimeter \(perimeter)) in x \(left)...\(right), y \(top)...\(bottom)"
-  }
-}
-
-extension ChainMismatchArea {
-  /// The area of `mismatches`; nil when there are none.
-  init?(_ mismatches: [ChainPixelComparison.Mismatch]) {
-    let columns = mismatches.map(\.x)
-    let rows = mismatches.map(\.y)
-    guard let left = columns.min(), let right = columns.max(), let top = rows.min(),
-      let bottom = rows.max()
-    else { return nil }
-
-    let positions = Set(mismatches.map { SIMD2(x: $0.x, y: $0.y) })
-    let sideSteps = [SIMD2(x: 1, y: 0), SIMD2(x: -1, y: 0), SIMD2(x: 0, y: 1), SIMD2(x: 0, y: -1)]
-    let perimeter = positions.count(where: { position in
-      sideSteps.contains { !positions.contains(position &+ $0) }
-    })
-    self.init(
-      count: mismatches.count, perimeter: perimeter, left: left, top: top, right: right,
-      bottom: bottom)
-  }
-}
-
-/// The areas of this platform's listed checks.
-struct ChainMeasuredAreas: Codable {
-  /// By check name, `-rtl` for a right-to-left check.
-  let cells: [String: ChainMismatchArea]
-
-  /// This platform's file, relative to the test fixtures.
-  static let fixturePath = Result {
-    #if canImport(UIKit)
-      let platform = "uikit"
-    #else
-      let platform = "appkit"
-    #endif
-    let goldensDirectory = try ChainGoldenNames.shared.get().goldensDirectory
-    return "\(goldensDirectory)/known-issue-areas-\(platform).json"
-  }
-
-  /// This platform's file, decoded once.
-  static let onThisPlatform = Result {
-    try JSONDecoder().decode(Self.self, from: NativeTestFixtures.data(fixturePath.get()))
   }
 }

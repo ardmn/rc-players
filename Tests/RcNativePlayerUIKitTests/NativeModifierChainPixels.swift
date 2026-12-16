@@ -87,6 +87,15 @@ import Testing
           density: 1))
     }
   #endif
+
+  /// `check`'s cell painted in its direction; AppKit checks are left to right only.
+  static func frame(_ check: ChainCheck) throws -> CGImage {
+    #if canImport(UIKit)
+      try frame(check.cell.document, rightToLeft: check.rightToLeft)
+    #else
+      try frame(check.cell.document)
+    #endif
+  }
 }
 
 extension RGBAImage {
