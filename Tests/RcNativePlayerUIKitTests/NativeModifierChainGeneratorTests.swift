@@ -56,10 +56,8 @@ import UniformTypeIdentifiers
       try ModifierChainPixels.requireEveryView(under: view, toLayOut: .rightToLeft)
     }
 
-    /// A start-aligned cell paints at the other edge right to left (the UIKit host mirrors START),
-    /// so a check whose direction is lost on its way to the views paints another frame. The
-    /// checked cells are centred with left and right paddings, which no direction moves, so their
-    /// right-to-left frames equal their left-to-right ones and cannot show the loss.
+    /// A check that loses its direction paints another frame: the UIKit host mirrors START, while
+    /// the centred right-to-left checks paint the same pixels in both directions.
     @Test func aStartAlignedCellPaintedRightToLeftIsAnotherFrame() throws {
       let cell = ChainCell.seed(0)
       let leftToRight = try RGBAImage(
