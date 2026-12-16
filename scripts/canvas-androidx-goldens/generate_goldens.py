@@ -107,13 +107,25 @@ def build_probe(androidx, work):
     java_files = (core / "src/main/java").rglob("*.java")
     main_sources = sorted(str(path) for path in java_files)  # lint-ok: R15 stable order, ~600 files
     source_list = work / "sources.txt"
-    source_list.write_text("\n".join(main_sources
-                                     + [str(core / path) for path in TEST_UTILITIES]
-                                     + [str(PROBE)]))
+    write_javac_argument_file(main_sources + [str(core / path) for path in TEST_UTILITIES] + [str(PROBE)],
+                              source_list)
     classes = work / "classes"
     run(["javac", "-nowarn", "-encoding", "UTF-8", "-d", str(classes),
          "-cp", os.pathsep.join(jars), f"@{source_list}"])
     return os.pathsep.join([str(classes)] + jars)
+
+
+# Escapes inside a double-quoted javac argument-file token (jdk.compiler
+# com/sun/tools/javac/main/CommandLine.java, Tokenizer.nextToken).
+JAVAC_QUOTED_ESCAPES = str.maketrans({"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r",
+                                      "\t": "\\t", "\f": "\\f"})
+
+
+def write_javac_argument_file(arguments, argument_file):
+    """Writes `arguments` one per line into `argument_file`, each double-quoted and escaped, so
+    javac's `@argument_file` reads paths with spaces, quotes or backslashes whole."""
+    argument_file.write_text("\n".join(f'"{argument.translate(JAVAC_QUOTED_ESCAPES)}"'
+                                       for argument in arguments))
 
 
 def run_errors(runs, expected_names):

@@ -4,6 +4,8 @@ import unittest
 
 import errno
 import json
+import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 from unittest import mock
@@ -36,6 +38,10 @@ KEPT_BYTES = b"a file the generator does not write"
 OTHER_SET_FILE = "another process's golden.json"
 FIXTURES_MODE = 0o750
 PERMISSION_BITS = 0o777
+# javac's argument-file tokenizer splits on spaces and treats quotes and backslashes as syntax
+# (jdk.compiler com/sun/tools/javac/main/CommandLine.java, Tokenizer.nextToken).
+AWKWARD_FOLDER = "an \"AndroidX\" checkout\\copy"
+JAVA_CLASS = "Probe"
 # A second swept uptime: 30 h, where the stamp steps 8.4 ms.
 LATER_UPTIME_NANOS = 30 * generator.HOUR_NANOS
 PROBE_CLASSPATH = "probe.jar"
@@ -256,6 +262,24 @@ class WriteGoldensTest(unittest.TestCase):
             self.write()
 
         self.assertIn(before, self.sets_beside_the_fixtures())
+
+
+@unittest.skipUnless(shutil.which("javac"), "javac is not installed")
+class JavacArgumentFileTest(unittest.TestCase):
+    def test_javac_compiles_a_source_whose_path_has_a_space_a_quote_and_a_backslash(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary) / AWKWARD_FOLDER
+            folder.mkdir()
+            source = folder / f"{JAVA_CLASS}.java"
+            source.write_text(f"class {JAVA_CLASS} {{}}\n")
+            argument_file = Path(temporary) / "sources.txt"
+            classes = Path(temporary) / "classes"
+
+            generator.write_javac_argument_file([str(source)], argument_file)
+            compiled = subprocess.run(["javac", "-d", str(classes), f"@{argument_file}"], capture_output=True)
+
+            self.assertEqual(compiled.returncode, 0, compiled.stderr.decode())
+            self.assertTrue((classes / f"{JAVA_CLASS}.class").exists())
 
 
 class FingerprintTest(unittest.TestCase):
