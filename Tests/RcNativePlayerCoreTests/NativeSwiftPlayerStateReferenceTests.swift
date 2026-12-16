@@ -353,25 +353,19 @@ import Testing
     ]
     let everyKind = Array(Kind.width...Kind.contentHeight)
 
-    let session = Result {
-      try NativeSwiftDocumentSession.open(data: Geometry.document(kinds: everyKind))
-    }
+    let session = try NativeSwiftDocumentSession.open(data: Geometry.document(kinds: everyKind))
 
-    try withKnownIssue(
-      """
-      the open refuses every component value kind but width and height, and a host \
-      measurement carries no local or root position
-      """
-    ) {
-      let opened = try session.get()
-      _ = try opened.snapshot(
-        timeSeconds: 0, measuredComponents: Geometry.measured(width: Geometry.width))
-      let values = opened.currentValues().floats
-      let published = everyKind.map { values[Geometry.firstValueID + $0] }
-      #expect(published == kotlinEveryKind, "\(published)")
-    } matching: {
-      ResolutionTestDocument.isRefusal($0, "component value type")
-    }
+    _ = try session.snapshot(
+      timeSeconds: 0,
+      measuredComponents: [
+        Geometry.componentID: NativeSwiftMeasuredSize(
+          width: Geometry.width, height: Geometry.height,
+          position: NativeSwiftPoint(x: localX, y: localY),
+          rootPosition: NativeSwiftPoint(x: rootX, y: rootY))
+      ])
+    let values = session.currentValues().floats
+    let published = everyKind.map { values[Geometry.firstValueID + $0] }
+    #expect(published == kotlinEveryKind, "\(published)")
   }
 
   // MARK: - Clock reads

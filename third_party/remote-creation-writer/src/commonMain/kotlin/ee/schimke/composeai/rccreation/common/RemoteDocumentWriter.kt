@@ -2690,6 +2690,12 @@ private constructor(
      * As `RemoteComposeWriter.filterAndValidateTags`, and its constructor's `DOC_PROFILES`: no
      * `COMPRESS` (this writer does not compress); before API level 8 no density behavior, which has
      * to be the legacy one; and the profile's bits unless a tag gives them.
+     *
+     * LOCAL PATCH (rc-players): and the measure version, [MeasureVersionCompositional], unless a
+     * tag gives one (`hTag(Header.FEATURE_MEASURE_VERSION, …)` keeps an earlier measure). A
+     * document that declares none is read under its player's default, which AndroidX moved from
+     * `ENFORCE_CONSTRAINTS` (4) to `COMPOSITIONAL_MEASURE` (5); declaring it lays the document out
+     * the same way on either side of that change. A player that predates version 5 reads it as 4.
      */
     private fun filterAndValidateTags(
       apiLevel: Int,
@@ -2697,6 +2703,9 @@ private constructor(
       tags: Array<out HTag>,
     ): List<HTag> {
       var result = tags.filter { it.tag != HeaderTags.COMPRESS }
+      if (result.none { it.tag == HeaderTags.FEATURE_MEASURE_VERSION }) {
+        result = result + HTag(HeaderTags.FEATURE_MEASURE_VERSION, MeasureVersionCompositional)
+      }
       if (profile == null) return result
       require(apiLevel >= 6) { "Unsupported API level $apiLevel" }
       require(
@@ -2722,6 +2731,12 @@ private constructor(
     private fun List<HTag>.intValue(tag: Short): Int? = firstOrNull { it.tag == tag }?.value as? Int
 
     public const val DensityBehaviorDp: Int = 2
+
+    /**
+     * The `Header.FEATURE_MEASURE_VERSION` a writer declares unless told otherwise:
+     * `LayoutManager.COMPOSITIONAL_MEASURE`, modifiers applied as one ordered chain.
+     */
+    public const val MeasureVersionCompositional: Int = 5
     public const val HorizontalStart: Int = 1
     public const val VerticalTop: Int = 4
 

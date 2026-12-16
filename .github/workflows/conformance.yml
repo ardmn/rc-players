@@ -135,7 +135,9 @@ jobs:
     # same native Swift core, and booting, installing and launching a simulator per gold would cost
     # more than the whole rest of this workflow.
     runs-on: macos-26
-    timeout-minutes: 60
+    # The release XCFramework alone takes about half an hour on this runner, before a single gold
+    # is scored, so the scoring budget is what is left of this limit.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
