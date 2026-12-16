@@ -444,9 +444,9 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendSwiftText(optionalScalar.map { String(describing: $0) } ?? String(defaultText()))
     }
 
-    // Swift 6.4's standard library adds these eager `default: String` forms; earlier ones only
-    // have the lazy forms above.
-    #if compiler(>=6.4)
+    // Apple's Swift 6.4 standard library adds an eager `default: String` form; the swift.org one
+    // and earlier ones have only the lazy forms above.
+    #if compiler(>=6.4) && canImport(Darwin)
       /// An optional floating-point number, or `defaultText`, which Swift evaluates first, as the
       /// standard library's `String` interpolation does for a `String` default.
       public mutating func appendInterpolation(

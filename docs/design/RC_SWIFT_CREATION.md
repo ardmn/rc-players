@@ -202,7 +202,7 @@ name.
   text setter's or `RemoteText`'s `String` overload, which prints Swift's description of every
   remote value in it. For the same reason it cannot be a compile error.
   Swift's `\(value, default: "none")` is taken the same way and calls the fallback when Swift's
-  `String` does on the same compiler: from Swift 6.4, a `String` default for a floating-point
+  `String` does on the same compiler: with Apple's Swift 6.4 (Xcode 27), a `String` default for a floating-point
   number, string, `Character` or `Unicode.Scalar` is evaluated before the interpolation, so it
   can be a throwing expression; otherwise the default is evaluated only for `nil`. An
   interpolation extension an app adds to `DefaultStringInterpolation` with its own labels still
