@@ -111,6 +111,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcDocumentLinker {
 
 public final class ee/schimke/composeai/rcplayer/runtime/RcDrawBlock {
 	public fun <init> ()V
+	public final fun retire ()V
 }
 
 public final class ee/schimke/composeai/rcplayer/runtime/RcFloatExpressionEvaluator {

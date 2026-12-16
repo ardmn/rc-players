@@ -59,6 +59,7 @@ import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -1838,8 +1839,7 @@ private fun RenderLayoutNodeContent(
               ?.operations
               ?.takeIf { it.isNotEmpty() }
               ?.let { operations ->
-                val clockGate =
-                  RcClockDrawGate(LocalRcGateClockDraws.current, remember { RcDrawBlock() })
+                val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current, rememberDrawBlock())
                 Canvas(Modifier.fillMaxSize()) {
                   clockGate.follow(frameTime) // Redraw with the clock; see [RcClockDrawGate].
                   paintVersion?.intValue // And with repainted geometry; see [LocalRcPaintVersion].
@@ -1885,7 +1885,7 @@ private fun RenderLayoutNodeContent(
           // `ComponentValue` to the canvas content's own id (the AndroidX `RemoteCanvas` writer
           // does) reads its width and height back, and drawing with `Modifier.fillMaxSize()` alone
           // never published them, so every coordinate derived from them collapsed to the origin.
-          val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current, remember { RcDrawBlock() })
+          val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current, rememberDrawBlock())
           Canvas(effectiveModifier.fillMaxSize()) {
             clockGate.follow(frameTime) // Redraw with the clock; see [RcClockDrawGate].
             paintVersion?.intValue // And with repainted geometry; see [LocalRcPaintVersion].
@@ -2856,6 +2856,20 @@ internal val LocalRcFrameTime = staticCompositionLocalOf<FloatState?> { null }
  */
 private val LocalRcGateClockDraws = staticCompositionLocalOf { false }
 
+/** A draw block for as long as its draw is in the composition: leaving it retires the block. */
+@Composable
+private fun rememberDrawBlock(): RcDrawBlock = remember { RcRememberedDrawBlock() }.block
+
+private class RcRememberedDrawBlock : RememberObserver {
+  val block = RcDrawBlock()
+
+  override fun onRemembered() = Unit
+
+  override fun onForgotten() = block.retire()
+
+  override fun onAbandoned() = block.retire()
+}
+
 /**
  * Lets a draw block follow the clock only while it reads it. A draw that reads [LocalRcFrameTime]
  * runs again on every frame the document's clock moves, so in a card whose "live" badge pulses,
@@ -3635,7 +3649,7 @@ private fun Modifier.applyComponentModifiers(
   val documentFunctions = LocalRcVisibilityFunctions.current?.definitions.orEmpty()
 
   val gateClockDraws = LocalRcGateClockDraws.current
-  val canvasDrawBlock = remember { RcDrawBlock() }
+  val canvasDrawBlock = rememberDrawBlock()
 
   fun DrawScope.drawCanvasOperations(
     operations: List<RcLinkedNode>,
@@ -9295,7 +9309,7 @@ private fun RcFlatContainer(
   val drawn = remember {
     mutableStateOf(emptyList<androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit>())
   }
-  val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current, remember { RcDrawBlock() })
+  val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current, rememberDrawBlock())
   androidx.compose.ui.layout.Layout(
     content = {
       // A tap target for each plain clickable, where the flat layout puts it: a node with nothing

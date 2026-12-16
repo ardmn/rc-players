@@ -934,6 +934,8 @@ final class ee.schimke.composeai.rcplayer.runtime/RcDocumentCapabilities { // ee
 
 final class ee.schimke.composeai.rcplayer.runtime/RcDrawBlock { // ee.schimke.composeai.rcplayer.runtime/RcDrawBlock|null[0]
     constructor <init>() // ee.schimke.composeai.rcplayer.runtime/RcDrawBlock.<init>|<init>(){}[0]
+
+    final fun retire() // ee.schimke.composeai.rcplayer.runtime/RcDrawBlock.retire|retire(){}[0]
 }
 
 final class ee.schimke.composeai.rcplayer.runtime/RcFloatExpressionEvaluator { // ee.schimke.composeai.rcplayer.runtime/RcFloatExpressionEvaluator|null[0]

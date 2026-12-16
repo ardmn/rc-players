@@ -292,6 +292,42 @@ class RcActionReplayFrameTest {
   }
 
   @Test
+  fun aTapSendsTheBaseTextOfACanvasThatLeftTheScreen() {
+    // The canvas drew its text, then left the composition: the screen shows the base text.
+    val countId = FIRST_NUMBER_ID
+    val baseText = "base"
+    val player =
+      FramePlayer(
+        listOf(RcTextData(countId + DRAWN_TEXT_ID_OFFSET, baseText)),
+        draws = listOf(listOf(drawnText(countId))),
+      )
+    player.frame()
+    player.leave(drawIndex = 0)
+    player.frame()
+
+    assertEquals(baseText, player.copiedDrawn(countId))
+  }
+
+  @Test
+  fun aTapCopiesWhatAParentCanvasTheGateSkippedDrewAfterItsChild() {
+    // A canvas draws its child's content inside its own draw, then its own text: both skipped
+    // in the latest frame, the parent's text is still the parent draw's.
+    val player = FramePlayer(emptyList())
+    val state = player.state
+    val (parent, child) = Pair(RcDrawBlock(), RcDrawBlock())
+    val parentText = drawnText(FIRST_NUMBER_ID)
+    state.beginFrame()
+    state.beginDraw(parent)
+    state.beginDraw(child)
+    state.endDraw()
+    state.applyTextOperation(parentText)
+    state.endDraw()
+    state.beginFrame()
+
+    assertEquals("0.0", player.copiedText(parentText.outId))
+  }
+
+  @Test
   fun aTextOfANumberAFunctionAlsoWritesKeepsTheFramesValue() {
     // The frame's text read the walk's 20; the call writes the number as the frame draws, after.
     val (countId, outputId) = Pair(FIRST_NUMBER_ID, FIRST_NUMBER_ID + 1)
@@ -529,10 +565,19 @@ private class FramePlayer(
       }
   private val linked = RcDocumentLinker.link(document).operations
 
+  /** The draws that left the composition, as their blocks were retired. */
+  private val leftDraws = mutableSetOf<Int>()
+
+  fun leave(drawIndex: Int) {
+    leftDraws += drawIndex
+    drawBlocks[drawIndex].retire()
+  }
+
   fun frame(gateClockDraws: Boolean = false) {
     state.beginFrame()
     state.applyLayoutContentStateOperations(linked, requestedTheme)
     draws.forEachIndexed { index, operations ->
+      if (index in leftDraws) return@forEachIndexed
       val reads = outsideReads(operations).associateWith(::valueOf)
       if (gateClockDraws && drawnReads[index] == reads) return@forEachIndexed
       state.beginDraw(drawBlocks[index])
@@ -619,7 +664,7 @@ private class FramePlayer(
   fun copied(numberId: Int): String? = copiedText(textId(numberId))
 
   /** The text a tap that sends text [textId] sends. */
-  private fun copiedText(textId: Int): String? {
+  fun copiedText(textId: Int): String? {
     events.clear()
     state.executeTouch(
       RcTouchActionBlock(
