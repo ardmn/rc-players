@@ -176,27 +176,36 @@ extension RemoteAction {
   /// - Throws: ``RemoteEncodingError/tapModifiersShareVariable`` when one modifier writes a value
   ///   another reads or writes; ``RemoteEncodingError/textSetterReadsEarlierWrite`` when a text
   ///   setter reads an earlier write of its own modifier;
-  ///   ``RemoteEncodingError/hostActionBeforeRead`` when an action reads a variable after a host
-  ///   action of its modifier, or in another modifier than a host action.
+  ///   ``RemoteEncodingError/variableReadAfterHostAction`` when an action reads a variable after
+  ///   a host action, in the order AndroidX runs the tap.
   static func validateTap(_ actionsByModifier: [[RemoteAction]]) throws(RemoteEncodingError) {
     let accesses = actionsByModifier.map(TapAccess.init)
     for (index, access) in accesses.enumerated() {
-      for other in accesses[(index + 1)...] {
-        if access.conflicts(with: other) { throw .tapModifiersShareVariable }
-        if access.racesHostAction(with: other) { throw .hostActionBeforeRead }
+      for other in accesses[(index + 1)...] where access.conflicts(with: other) {
+        throw .tapModifiersShareVariable
       }
     }
     for actions in actionsByModifier { try validateOrderWithinModifier(actions) }
+    try validateNoReadAfterHostAction(actionsByModifier.reversed().joined())
+  }
+
+  /// AndroidX calls the host in place, running tap modifiers last first (`ComponentModifiers.java:270`);
+  /// the native player calls it after the tap. Both read the same values when no variable is read after a host action.
+  private static func validateNoReadAfterHostAction(
+    _ androidXOrder: some Sequence<RemoteAction>
+  ) throws(RemoteEncodingError) {
+    var afterHostAction = false
+    for action in androidXOrder {
+      if afterHostAction, action.readsVariable { throw .variableReadAfterHostAction }
+      afterHostAction = afterHostAction || action.isHostAction
+    }
   }
 
   private static func validateOrderWithinModifier(
     _ actions: [RemoteAction]
   ) throws(RemoteEncodingError) {
     var written: Set<TapOperand> = []
-    var afterHostAction = false
     for action in actions {
-      if afterHostAction, action.readsVariable { throw .hostActionBeforeRead }
-      afterHostAction = afterHostAction || action.isHostAction
       if case .setString(_, let newText) = action.kind,
         !written.isDisjoint(with: TapOperand.text(newText.node).computedInputs)
       {
@@ -210,20 +219,10 @@ extension RemoteAction {
   private struct TapAccess {
     let writes: Set<TapOperand>
     let reads: Set<TapOperand>
-    let hasHostAction: Bool
-    let readsVariable: Bool
 
     init(_ actions: [RemoteAction]) {
       writes = Set(actions.flatMap(\.writes))
       reads = Set(actions.flatMap(\.reads))
-      hasHostAction = actions.contains(where: \.isHostAction)
-      readsVariable = actions.contains(where: \.readsVariable)
-    }
-
-    /// Whether a host callback, which may write any variable, runs in one modifier while the
-    /// other reads a variable: the order differs between players.
-    func racesHostAction(with other: Self) -> Bool {
-      (hasHostAction && other.readsVariable) || (other.hasHostAction && readsVariable)
     }
 
     func conflicts(with other: Self) -> Bool {
@@ -242,8 +241,8 @@ extension RemoteAction {
     }
   }
 
-  /// Whether this action calls the host, which AndroidX does synchronously, mid-list
-  /// (`CoreDocument.java:1053`), and the native player after the list.
+  /// Whether this action calls the host, which AndroidX does synchronously, in the middle of the
+  /// list (`CoreDocument.java:1053`, `AndroidRemoteContext.java:396`).
   private var isHostAction: Bool {
     switch kind {
     case .host, .hostNamed: true

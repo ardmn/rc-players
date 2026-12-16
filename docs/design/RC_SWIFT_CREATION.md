@@ -177,12 +177,14 @@ name.
   modifiers of one view where one writes a value the other reads or writes
   (`tapModifiersShareVariable`). Put such actions in one modifier, in the order to run them.
   Host actions in two stacked modifiers still reach the host in each player's order.
-- **A host action comes after the reads of its tap.** AndroidX calls the host's callback in the
-  middle of the action list (`CoreDocument.java:1053`), the native player after the list, so a
-  callback that writes a variable changes what later actions read on AndroidX only. The writer
-  refuses an action that reads a variable after a host action of its modifier, or in another tap
-  modifier of the same view (`hostActionBeforeRead`). Writes of constants after a host action
-  are allowed. The rule goes once the native player calls the host in place.
+- **No read after a host action.** AndroidX calls the host in place (`CoreDocument.java:1053`),
+  running a view's tap modifiers last first, and the native player calls it after the tap. A
+  callback that writes a variable changes what a later action reads on AndroidX only, so the
+  writer refuses a tap where, in AndroidX's order, an action reads a variable after a host
+  action (`variableReadAfterHostAction`): put host actions after the reads, in the view's last
+  `onTapGesture`. Writes after a host action are allowed; if the callback writes the same
+  variable, AndroidX keeps the tap's write and the native player the callback's, a known
+  limitation until the native player calls the host in place, which also removes this rule.
 - **A remote integer prints as a float's digits.** Interpolating a `RemoteInt` writes
   `TextFromFloat`, as AndroidX's `RemoteInt.toRemoteString` does (`RemoteInt.kt:594`): above
   2^24 the text is the nearest float, `16777217` shows as `16777216`, on both players.
@@ -197,12 +199,12 @@ name.
   text setter's or `RemoteText`'s `String` overload, which prints Swift's description of every
   remote value in it. For the same reason it cannot be a compile error.
   Swift's `\(value, default: "none")` is taken the same way and calls the fallback when Swift's
-  `String` does: before the interpolation for a `Double`, `Float`, string, `Character` or
-  `Unicode.Scalar` given a `String`, so a fallback may throw, and only for `nil` otherwise.
-  An interpolation extension an app
-  adds to `DefaultStringInterpolation` with its own labels still sends the literal to `String`,
-  as does any parameter that takes only a Swift `String`: a variable's default or a host action's
-  name stores Swift's description of a remote value interpolated into it.
+  `String` does: before the interpolation for a floating-point number, string, `Character` or
+  `Unicode.Scalar` given a `String`, so a fallback may throw, and only for `nil` otherwise. An
+  interpolation extension an app adds to `DefaultStringInterpolation` with its own labels still
+  sends the literal to `String`, as does any parameter that takes only a Swift `String`: a
+  variable's default or a host action's name stores Swift's description of a remote value
+  interpolated into it.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `RemoteBinding`s only, so an
   expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only

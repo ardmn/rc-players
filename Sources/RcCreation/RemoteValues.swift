@@ -403,7 +403,7 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       _ optionalInteger: (some BinaryInteger)?,
       default defaultText: @autoclosure () -> some StringProtocol
     ) {
-      appendSwiftText(optionalInteger.map(String.init(describing:)) ?? String(defaultText()))
+      appendSwiftText(optionalInteger.map { String(describing: $0) } ?? String(defaultText()))
     }
 
     /// The same for an optional floating-point number.
@@ -411,14 +411,14 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       _ optionalNumber: (some BinaryFloatingPoint)?,
       default defaultText: @autoclosure () -> some StringProtocol
     ) {
-      appendSwiftText(optionalNumber.map(String.init(describing:)) ?? String(defaultText()))
+      appendSwiftText(optionalNumber.map { String(describing: $0) } ?? String(defaultText()))
     }
 
     /// The same for an optional `Bool`.
     public mutating func appendInterpolation(
       _ optionalBool: Bool?, default defaultText: @autoclosure () -> some StringProtocol
     ) {
-      appendSwiftText(optionalBool.map(String.init(describing:)) ?? String(defaultText()))
+      appendSwiftText(optionalBool.map { String(describing: $0) } ?? String(defaultText()))
     }
 
     /// The same for an optional text.
@@ -426,21 +426,21 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       _ optionalText: (some StringProtocol)?,
       default defaultText: @autoclosure () -> some StringProtocol
     ) {
-      appendSwiftText(optionalText.map(String.init(describing:)) ?? String(defaultText()))
+      appendSwiftText(optionalText.map { String(describing: $0) } ?? String(defaultText()))
     }
 
     /// The same for an optional `Character`.
     public mutating func appendInterpolation(
       _ optionalCharacter: Character?, default defaultText: @autoclosure () -> some StringProtocol
     ) {
-      appendSwiftText(optionalCharacter.map(String.init(describing:)) ?? String(defaultText()))
+      appendSwiftText(optionalCharacter.map { String(describing: $0) } ?? String(defaultText()))
     }
 
     /// The same for an optional `Unicode.Scalar`.
     public mutating func appendInterpolation(
       _ optionalScalar: Unicode.Scalar?, default defaultText: @autoclosure () -> some StringProtocol
     ) {
-      appendSwiftText(optionalScalar.map(String.init(describing:)) ?? String(defaultText()))
+      appendSwiftText(optionalScalar.map { String(describing: $0) } ?? String(defaultText()))
     }
 
     /// An optional floating-point number, or `defaultText`, which Swift evaluates first, as the
@@ -451,31 +451,32 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       )?,
       default defaultText: String
     ) {
-      appendSwiftText(optionalNumber.map(String.init(describing:)) ?? defaultText)
+      appendSwiftText(optionalNumber.map { String(describing: $0) } ?? defaultText)
     }
 
     /// The same for an optional text.
     public mutating func appendInterpolation(
       _ optionalText: (some StringProtocol)?, default defaultText: String
     ) {
-      appendSwiftText(optionalText.map(String.init(describing:)) ?? defaultText)
+      appendSwiftText(optionalText.map { String(describing: $0) } ?? defaultText)
     }
 
     /// The same for an optional `Character`.
     public mutating func appendInterpolation(
       _ optionalCharacter: Character?, default defaultText: String
     ) {
-      appendSwiftText(optionalCharacter.map(String.init(describing:)) ?? defaultText)
+      appendSwiftText(optionalCharacter.map { String(describing: $0) } ?? defaultText)
     }
 
     /// The same for an optional `Unicode.Scalar`.
     public mutating func appendInterpolation(
       _ optionalScalar: Unicode.Scalar?, default defaultText: String
     ) {
-      appendSwiftText(optionalScalar.map(String.init(describing:)) ?? defaultText)
+      appendSwiftText(optionalScalar.map { String(describing: $0) } ?? defaultText)
     }
 
-    /// Any other optional Swift prints this way has no text form, as below.
+    /// Any other optional with a `String` default, evaluated first as Swift does, has no text
+    /// form, as below.
     public mutating func appendInterpolation<Value: CustomStringConvertible & TextOutputStreamable>(
       _: Value?, default defaultText: String
     ) {

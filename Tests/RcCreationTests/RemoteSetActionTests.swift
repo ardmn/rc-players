@@ -418,8 +418,8 @@ import Testing
     }
   }
 
-  /// A tap's actions that read a variable after a host action, as one modifier or two.
-  struct HostBeforeReadCase: Sendable, CustomTestStringConvertible {
+  /// A tap with a host action, as one tap modifier or two, in wire order.
+  struct HostActionTapCase: Sendable, CustomTestStringConvertible {
     let testDescription: String
     let first: [RemoteAction]
     let second: [RemoteAction]
@@ -429,23 +429,22 @@ import Testing
     }
 
     static let refresh = RemoteAction.host(HostCallback.refresh)
-    static let all = [
-      HostBeforeReadCase(
-        "a direct copy", [refresh, .set(Tapped.status, to: RemoteString(Tapped.source))]),
-      HostBeforeReadCase(
+    static let copy = RemoteAction.set(Tapped.status, to: RemoteString(Tapped.source))
+    static let done = RemoteAction.set(Tapped.status, to: HostCallback.doneText)
+
+    /// Taps where AndroidX reads a variable after the host action.
+    static let readingAVariableAfterTheHost = [
+      HostActionTapCase("a direct copy", [refresh, copy]),
+      HostActionTapCase(
         "a computed text", [refresh, .set(Tapped.status, to: "Value \(Tapped.source)")]),
-      HostBeforeReadCase(
+      HostActionTapCase(
         "a number expression",
         [refresh, .set(RemoteBinding(Tapped.count), to: RemoteInt(Tapped.count) + 1)]),
-      HostBeforeReadCase("a toggle", [.host(id: HostCallback.actionID), .toggle(Tapped.selected)]),
-      HostBeforeReadCase(
+      HostActionTapCase("a toggle", [.host(id: HostCallback.actionID), .toggle(Tapped.selected)]),
+      HostActionTapCase(
         "a host value", [refresh, .host(HostCallback.report, value: Tapped.count)]),
-      HostBeforeReadCase(
-        "a copy in the next modifier", [refresh],
-        then: [.set(Tapped.status, to: RemoteString(Tapped.source))]),
-      HostBeforeReadCase(
-        "a copy in the previous modifier", [.set(Tapped.status, to: RemoteString(Tapped.source))],
-        then: [refresh]),
+      // AndroidX runs the first `onTapGesture` called first (`ComponentModifiers.java:270`).
+      HostActionTapCase("a copy in the next modifier", [refresh], then: [copy]),
     ]
   }
 
@@ -632,34 +631,48 @@ import Testing
     }
   }
 
-  /// AndroidX calls a host's callback in the middle of a tap (`CoreDocument.java:1053`), the
-  /// native player after it, so a read after a host action fails to encode.
-  @Test(arguments: HostBeforeReadCase.all)
-  func aReadAfterAHostActionFailsToEncode(_ race: HostBeforeReadCase) {
+  /// AndroidX calls the host in place (`CoreDocument.java:1053`), the native player after the
+  /// tap, so reading a variable after a host action fails to encode.
+  @Test(arguments: HostActionTapCase.readingAVariableAfterTheHost)
+  func readingAVariableAfterAHostActionFailsToEncode(_ tap: HostActionTapCase) {
     let document = Self.textSetterDocument { square in
-      square.onTapGesture(race.first).onTapGesture(race.second)
+      square.onTapGesture(tap.first).onTapGesture(tap.second)
     }
 
-    #expect(throws: RemoteEncodingError.hostActionBeforeRead) { _ = try document.encode() }
+    #expect(throws: RemoteEncodingError.variableReadAfterHostAction) {
+      _ = try document.encode()
+    }
   }
 
-  /// A host action after the reads, or before writes of constants only, encodes, and the tap
-  /// writes what AndroidX writes while its callback writes `source`.
+  /// A host action AndroidX runs after every variable read encodes, and the tap writes what
+  /// AndroidX writes while its callback writes `source`.
   @Test(
     arguments: [
       (
-        actions: [
-          .set(Tapped.status, to: RemoteString(Tapped.source)), .host(HostCallback.refresh),
-        ],
-        androidXText: AndroidX.copyBeforeHostCallbackText
+        HostActionTapCase(
+          "a copy, then the host", [HostActionTapCase.copy, HostActionTapCase.refresh]),
+        AndroidX.copyBeforeHostCallbackText
       ),
       (
-        actions: [.host(HostCallback.refresh), .set(Tapped.status, to: HostCallback.doneText)],
-        androidXText: HostCallback.doneText
+        HostActionTapCase(
+          "a copy, then the host in the next modifier", [HostActionTapCase.copy],
+          then: [HostActionTapCase.refresh]),
+        AndroidX.copyBeforeHostCallbackText
       ),
-    ] as [(actions: [RemoteAction], androidXText: String)])
-  func aHostActionWithNoReadAfterItEncodes(actions: [RemoteAction], androidXText: String) throws {
-    let session = try open(Self.textSetterDocument(actions: actions))
+      (
+        HostActionTapCase(
+          "the host, then a constant write", [HostActionTapCase.refresh, HostActionTapCase.done]),
+        HostCallback.doneText
+      ),
+      (
+        HostActionTapCase(
+          "two host actions", [HostActionTapCase.refresh, .host(HostCallback.report)]),
+        Tapped.status.defaultValue
+      ),
+    ])
+  func aHostActionAndroidXRunsLastEncodes(_ tap: HostActionTapCase, androidXText: String) throws {
+    let session = try open(
+      Self.textSetterDocument { square in square.onTapGesture(tap.first).onTapGesture(tap.second) })
 
     try tapSetter(in: session)
 
@@ -685,7 +698,11 @@ import Testing
 
     let shown = try setterText(in: session)
     #expect(shown == AndroidX.computedCountAfterAFrame)
-    #expect((shown == androidXText) == paintsAFrame)
+    if paintsAFrame {
+      #expect(shown == androidXText)
+    } else {
+      #expect(shown != androidXText)
+    }
   }
 
   /// The same holds for a text the document shows.
