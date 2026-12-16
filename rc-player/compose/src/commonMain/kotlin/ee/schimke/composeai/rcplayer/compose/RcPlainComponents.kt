@@ -78,8 +78,8 @@ private val PLAIN_DIMENSIONS =
     RcDimensionType.EXACT,
     RcDimensionType.EXACT_DP,
     RcDimensionType.FILL,
-    RcDimensionType.FILL_PARENT_MAX_WIDTH,
-    RcDimensionType.FILL_PARENT_MAX_HEIGHT,
+    // Not `FILL_PARENT_MAX_*`: under measure version 5 it reads the viewport a scroll above sets,
+    // which only the component path tracks.
     RcDimensionType.WRAP,
     RcDimensionType.WEIGHT,
   )

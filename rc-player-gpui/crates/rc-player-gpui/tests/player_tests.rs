@@ -234,8 +234,11 @@ fn touch_modifiers_handle_hits_and_leave_empty_3d_canvas_free_for_orbit() {
             y: 10.0,
             width: 50.0,
             height: 50.0,
-            root_x: 10.0,
-            root_y: 10.0,
+            // Mid-animation: the reported (animated) box differs from the painted one, and
+            // pointer hit-testing must follow what is painted.
+            root_x: 120.0,
+            root_y: 120.0,
+            hit_box: [10.0, 10.0, 50.0, 50.0],
             visibility: RcVisibility::Visible,
             depth: 1,
             click_actions: Vec::new(),
@@ -259,6 +262,9 @@ fn touch_modifiers_handle_hits_and_leave_empty_3d_canvas_free_for_orbit() {
 
     // Pressing outside the touch target returns false so interactive 3D orbit can claim the drag.
     assert!(!state.dispatch_touch_down(150.0, 150.0));
+    assert_eq!(state.read_current_snapshot().int_value(10), 0);
+    // Inside the animated box but outside the painted one: no hit.
+    assert!(!state.dispatch_touch_down(130.0, 130.0));
     assert_eq!(state.read_current_snapshot().int_value(10), 0);
 
     // Pressing inside the touch target returns true and runs TouchDown; releasing runs TouchUp.

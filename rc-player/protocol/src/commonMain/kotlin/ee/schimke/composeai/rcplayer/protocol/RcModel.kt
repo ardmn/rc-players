@@ -60,6 +60,17 @@ public data class RcHeader(
   public val densityBehavior: Int
     get() = intProperty(DOC_DENSITY_BEHAVIOR) ?: DENSITY_BEHAVIOR_LEGACY
 
+  /**
+   * The measure version the document's layout follows: its [FEATURE_MEASURE_VERSION], or
+   * [MEASURE_VERSION_DEFAULT] when it declares none, as AndroidX's `CoreDocument` reads it.
+   */
+  public val measureVersion: Int
+    get() = intProperty(FEATURE_MEASURE_VERSION) ?: MEASURE_VERSION_DEFAULT
+
+  /** Whether [measureVersion] is [MEASURE_VERSION_COMPOSITIONAL] or later. */
+  public val compositionalMeasure: Boolean
+    get() = measureVersion >= MEASURE_VERSION_COMPOSITIONAL
+
   public val capabilities: Long
     get() = (property(DOC_CAPABILITIES) as? RcHeaderValue.LongValue)?.value ?: legacyCapabilities
 
@@ -108,6 +119,20 @@ public data class RcHeader(
 
     /** The measure pass version, an int. */
     public const val FEATURE_MEASURE_VERSION: Int = 17
+
+    /**
+     * [FEATURE_MEASURE_VERSION]: `LayoutManager.ENFORCE_CONSTRAINTS`, AndroidX's default to alpha.
+     */
+    public const val MEASURE_VERSION_ENFORCE_CONSTRAINTS: Int = 4
+
+    /**
+     * [FEATURE_MEASURE_VERSION]: `LayoutManager.COMPOSITIONAL_MEASURE`, modifiers evaluated as one
+     * Compose-style chain in declaration order.
+     */
+    public const val MEASURE_VERSION_COMPOSITIONAL: Int = 5
+
+    /** The [FEATURE_MEASURE_VERSION] of a document that declares none: AndroidX tip-of-tree's. */
+    public const val MEASURE_VERSION_DEFAULT: Int = MEASURE_VERSION_COMPOSITIONAL
 
     /** The touch handling version, an int. */
     public const val FEATURE_TOUCH_VERSION: Int = 18

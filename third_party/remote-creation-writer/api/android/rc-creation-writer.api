@@ -986,6 +986,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public static final field Companion Lee/schimke/composeai/rccreation/common/RemoteDocumentWriter$Companion;
 	public static final field DensityBehaviorDp I
 	public static final field HorizontalStart I
+	public static final field MeasureVersionCompositional I
 	public static final field VerticalTop I
 	public fun <init> (IIII)V
 	public synthetic fun <init> (IIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
