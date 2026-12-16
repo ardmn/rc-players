@@ -556,3 +556,128 @@ fn a_round_capped_line_paints_past_its_endpoints() {
         );
     }
 }
+
+/// `DrawTextOnPath` turns each glyph to the path's tangent. GPUI paints glyphs upright, so a turned
+/// glyph is drawn from the outlines of the font the host registered. The document is the corpus's
+/// `text_on_path_glyph_placement` (AndroidX, Apache 2.0): "XYZ" at 24 px down a vertical path from
+/// (200, 20), hOffset 10 and vOffset 6, so the first glyph's baseline origin is (194, 30) and the
+/// glyphs run down the page, their tops facing +x.
+#[test]
+fn text_on_a_vertical_path_is_turned_to_the_path() {
+    let font = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../Tests/RcNativePlayerUIKitTests/Fixtures/fonts/Roboto-Regular.ttf");
+    if !font.is_file() {
+        return;
+    }
+    const DOCUMENT: &[&str] = &[
+        "AASMAAEAAAABAAAAAAAAAAQABQAEAAABkAAGAAQAAAGQDAkAIAAAABx0ZXh0X29uX3BhdGhfZ2x5cGhfcGxhY2Vt",
+        "ZW50AA4ABAAAAgHI/////s3////9/////xAAAAABf8AAAEMAAAABf8AAAMn////8KAAAAAUAAAAE/zi9+AAAAAgA",
+        "AAABQcAAAJ8AAAAqQaAAAELIAACgAAAAKgAAAAX/gAALAAAAAAAAAABDvgAAQsgAAGYAAAArAAAAA0FCQzUAAAAr",
+        "AAAAKsCAAABBQAAAnwAAACxDSAAAQaAAAKAAAAAsAAAABf+AAAsAAAAAAAAAAENIAABDvgAAZgAAAC0AAAADWFla",
+        "NQAAAC0AAAAsQMAAAEEgAADW1tY=",
+    ];
+    let tmp = std::env::temp_dir().join("rc_gpui_text_on_path_turned");
+    let _ = std::fs::create_dir_all(&tmp);
+    let mut runner = HeadlessConformanceRunner::new().expect("headless GPUI runner");
+    let job = ConformanceJob {
+        document: DOCUMENT.concat(),
+        output: tmp.to_string_lossy().into_owned(),
+        font_path: Some(font.to_string_lossy().into_owned()),
+        text_metrics: Some("ahem".to_string()),
+        density: 1.0,
+        animations_enabled: false,
+        values: ValueRequests::default(),
+        frames: vec![FrameRequest {
+            id: "turned".to_string(),
+            width: 400,
+            height: 400,
+            time: 0.0,
+            wall_clock: None,
+            theme: None,
+            reset_doc: false,
+            capture_raster: true,
+            repaint: true,
+            paint_frames: Some(2),
+            animations_enabled: Some(false),
+            new_steps: Vec::new(),
+        }],
+    };
+    runner.execute_job(&job);
+    let png = image::open(tmp.join("turned.png"))
+        .expect("raster")
+        .to_rgba8();
+    let ink = |xs: std::ops::Range<u32>, ys: std::ops::Range<u32>| {
+        ys.flat_map(|y| xs.clone().map(move |x| (x, y)))
+            .filter(|&(x, y)| png.get_pixel(x, y)[3] > 128 && png.get_pixel(x, y)[0] < 200)
+            .count()
+    };
+    // Upright glyphs would stand on their baselines, above y = 30 for the first one.
+    assert_eq!(
+        ink(185..220, 0..29),
+        0,
+        "nothing may be drawn above the path's first glyph origin"
+    );
+    // Turned glyphs lie beside the path, between the baseline (x = 194) and the ascent.
+    assert!(
+        ink(195..215, 30..105) > 100,
+        "the turned glyphs must be drawn right of the baseline, down the path"
+    );
+}
+
+/// A character the registered outlines lack is drawn upright by GPUI's text system rather than
+/// dropped. The document is `text_on_path_glyph_placement` with its vertical "XYZ" (3 bytes)
+/// replaced by a snowman (U+2603, also 3 bytes in UTF-8), which Roboto does not have. Its baseline
+/// origin is still (194, 30), so an upright glyph stands above y = 30.
+#[test]
+fn a_glyph_missing_from_the_outlines_is_drawn_upright_instead_of_dropped() {
+    let font = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../Tests/RcNativePlayerUIKitTests/Fixtures/fonts/Roboto-Regular.ttf");
+    if !font.is_file() {
+        return;
+    }
+    const DOCUMENT: &[&str] = &[
+        "AASMAAEAAAABAAAAAAAAAAQABQAEAAABkAAGAAQAAAGQDAkAIAAAABx0ZXh0X29uX3BhdGhfZ2x5cGhfcGxhY2Vt",
+        "ZW50AA4ABAAAAgHI/////s3////9/////xAAAAABf8AAAEMAAAABf8AAAMn////8KAAAAAUAAAAE/zi9+AAAAAgA",
+        "AAABQcAAAJ8AAAAqQaAAAELIAACgAAAAKgAAAAX/gAALAAAAAAAAAABDvgAAQsgAAGYAAAArAAAAA0FCQzUAAAAr",
+        "AAAAKsCAAABBQAAAnwAAACxDSAAAQaAAAKAAAAAsAAAABf+AAAsAAAAAAAAAAENIAABDvgAAZgAAAC0AAAAD4piD",
+        "NQAAAC0AAAAsQMAAAEEgAADW1tY=",
+    ];
+    let tmp = std::env::temp_dir().join("rc_gpui_text_on_path_missing_glyph");
+    let _ = std::fs::create_dir_all(&tmp);
+    let mut runner = HeadlessConformanceRunner::new().expect("headless GPUI runner");
+    let job = ConformanceJob {
+        document: DOCUMENT.concat(),
+        output: tmp.to_string_lossy().into_owned(),
+        font_path: Some(font.to_string_lossy().into_owned()),
+        text_metrics: Some("ahem".to_string()),
+        density: 1.0,
+        animations_enabled: false,
+        values: ValueRequests::default(),
+        frames: vec![FrameRequest {
+            id: "missing".to_string(),
+            width: 400,
+            height: 400,
+            time: 0.0,
+            wall_clock: None,
+            theme: None,
+            reset_doc: false,
+            capture_raster: true,
+            repaint: true,
+            paint_frames: Some(2),
+            animations_enabled: Some(false),
+            new_steps: Vec::new(),
+        }],
+    };
+    runner.execute_job(&job);
+    let png = image::open(tmp.join("missing.png"))
+        .expect("raster")
+        .to_rgba8();
+    let ink = (0..40u32)
+        .flat_map(|y| (180..240u32).map(move |x| (x, y)))
+        .filter(|&(x, y)| png.get_pixel(x, y)[3] > 64)
+        .count();
+    assert!(
+        ink > 10,
+        "the snowman must be drawn upright above its baseline origin (194, 30), found {ink} ink pixels"
+    );
+}

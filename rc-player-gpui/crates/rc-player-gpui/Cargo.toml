@@ -21,3 +21,4 @@ rc-player-core.workspace = true
 gpui.workspace = true
 image.workspace = true
 smallvec.workspace = true
+ttf-parser.workspace = true

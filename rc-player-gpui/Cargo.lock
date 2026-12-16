@@ -4550,6 +4550,7 @@ dependencies = [
  "image",
  "rc-player-core",
  "smallvec",
+ "ttf-parser",
 ]
 
 [[package]]

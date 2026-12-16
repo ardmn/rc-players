@@ -173,12 +173,15 @@ impl HeadlessConformanceRunner {
         if self.loaded_fonts.contains(&path) {
             return;
         }
-        if let Ok(bytes) = fs::read(&path)
-            && self
-                .cx
-                .text_system()
-                .add_fonts(vec![Cow::Owned(bytes)])
-                .is_ok()
+        let Ok(bytes) = fs::read(&path) else {
+            return;
+        };
+        let outlines: Arc<[u8]> = Arc::from(bytes.as_slice());
+        if self
+            .cx
+            .text_system()
+            .add_fonts(vec![Cow::Owned(bytes)])
+            .is_ok()
         {
             // The corpus font was renamed Ahem -> RcTestBlock upstream; the family name follows the
             // file, so an older corpus still resolves.
@@ -188,6 +191,8 @@ impl HeadlessConformanceRunner {
                 .filter(|s| *s == "RcTestBlock")
                 .unwrap_or("Ahem")
                 .to_string();
+            // Glyphs `DrawTextOnPath` turns off the horizontal are drawn from these outlines.
+            rc_player_gpui::outline_fonts::register_font_outlines(family.clone(), outlines);
             self.loaded_fonts.insert(path);
             self.ahem_family = Some(family);
         }
