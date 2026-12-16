@@ -264,6 +264,10 @@ import Testing
       "the selected branch",
       "\(RemoteBool(Tapped.selected).select(ifTrue: "a longer branch", ifFalse: "x"))", shows: "x"),
     ComputedTailCase(
+      "the branch a negated condition selects",
+      "\((!RemoteBool(Tapped.selected)).select(ifTrue: "x", ifFalse: "a longer branch"))",
+      shows: "x"),
+    ComputedTailCase(
       "a negative fraction without decimals",
       "\(RemoteString(RemoteFloat(RemoteVariable("below", default: -Tapped.level.defaultValue))))",
       shows: "-0"),

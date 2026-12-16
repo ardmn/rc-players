@@ -35,6 +35,17 @@ import Testing
     #expect(actions.allSatisfy { $0 == constant })
   }
 
+  /// A binding's text setter, new with bindings, also keeps a `String` built by
+  /// `.init(stringLiteral:)` a Swift string.
+  @Test func aBindingTakesAStringBuiltByItsLiteralInitializer() {
+    let text: String = Self.written
+    let binding = RemoteBinding(Self.status)
+
+    #expect(
+      RemoteAction.set(binding, to: .init(stringLiteral: text))
+        == .set(binding, to: Self.written as String))
+  }
+
   /// `RemoteAction.set(_:to:)` and `RemoteAction.toggle` as function values name main's actions.
   @Test func actionReferencesNameTheVariableActions() {
     func setter<Value>(_ set: @escaping (RemoteVariable<String>, Value) -> RemoteAction)
@@ -55,17 +66,48 @@ import Testing
     let roundedAlike = (1.000_000_01, 1.000_000_02)
 
     #expect(RemoteAction.set(Self.count, to: 7 as Int) != .set(Self.count, to: RemoteInt(7)))
+    #expect(
+      RemoteAction.set(Self.status, to: Self.written as String)
+        != .set(Self.status, to: RemoteString(Self.written)))
     #expect(Float(roundedAlike.0) == Float(roundedAlike.1))
     #expect(
       RemoteAction.set(Self.level, to: roundedAlike.0) != .set(Self.level, to: roundedAlike.1))
   }
 
   /// An action interpolated into a Swift string prints as main printed it.
-  @Test func anActionPrintsAsOnMain() {
-    let printedOnMain =
-      "RemoteAction(kind: RcCreation.RemoteAction.Kind.setInt(RcCreation.RemoteVariable<Swift.Int>"
-      + "(name: \"count\", defaultValue: 3), 7))"
+  @Test(arguments: [
+    ActionPrintCase(
+      .set(count, to: 7),
+      printedOnMain:
+        "setInt(RcCreation.RemoteVariable<Swift.Int>(name: \"count\", defaultValue: 3), 7)"),
+    ActionPrintCase(
+      .set(level, to: 0.25),
+      printedOnMain:
+        "setDouble(RcCreation.RemoteVariable<Swift.Double>(name: \"level\", defaultValue: 0.5), 0.25)"
+    ),
+    ActionPrintCase(
+      .set(status, to: "x"),
+      printedOnMain:
+        "setString(RcCreation.RemoteVariable<Swift.String>(name: \"status\", defaultValue: \"Idle\"), \"x\")"
+    ),
+    ActionPrintCase(
+      .toggle(flag),
+      printedOnMain:
+        "toggle(RcCreation.RemoteVariable<Swift.Bool>(name: \"flag\", defaultValue: false))"),
+  ])
+  func anActionPrintsAsOnMain(_ action: ActionPrintCase) {
+    #expect("\(action.action)" == "RemoteAction(kind: RcCreation.RemoteAction.Kind.\(action.kind))")
+  }
 
-    #expect("\(RemoteAction.set(Self.count, to: 7))" == printedOnMain)
+  /// An action and the kind main printed for it.
+  struct ActionPrintCase: Sendable, CustomTestStringConvertible {
+    let action: RemoteAction
+    let kind: String
+    var testDescription: String { kind }
+
+    init(_ action: RemoteAction, printedOnMain kind: String) {
+      self.action = action
+      self.kind = kind
+    }
   }
 }
