@@ -31,6 +31,14 @@ import Testing
     #expect(Set(recorded) == Set(ChainCheck.onThisPlatform.map(\.name)))
   }
 
+  /// `record_frames.py` runs the recorder by the suite name in the shared names file, so a renamed
+  /// suite fails here instead of recording nothing.
+  @Test func theRecorderIsTheSuiteTheScriptRuns() throws {
+    let names = try ChainGoldenNames.shared.get()
+
+    #expect(String(describing: ChainFrameRecorder.self) == names.recordSuite)
+  }
+
   private typealias Page = NativeModifierChainPixelComparisonTests.Page
 
   /// A 2×2 frame with a blue, a half-blue, a white and a transparent pixel.
