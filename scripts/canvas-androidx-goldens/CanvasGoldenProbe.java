@@ -59,6 +59,8 @@ public class CanvasGoldenProbe {
     static final int VIEW_HEIGHT = 40, FRAME_MS = 16, START_MS = 1000;
     static final long NANOS_PER_MILLI = 1_000_000L, NANOS_PER_SECOND = 1_000_000_000L;
     static final int STAMP_FRAMES_PER_SECOND = 60;
+    /** A device draws its first frame after setDocument (RemoteComposeView.java:330), not with it. */
+    static final int LOAD_FRAME = 0;
     /** RemoteComposeView.mLastAnimationTime's initial value (:1293). */
     static final float FIRST_LAST_ANIMATION_TIME = 0.1f;
 
@@ -88,7 +90,8 @@ public class CanvasGoldenProbe {
      * FRAME_MS, whole milliseconds as timeMs records; nanoTime()'s is exactly 60 fps. */
     static class FrameClock implements RemoteClock {
         long now = START_MS;
-        int frame = 1;
+        /** LOAD_FRAME while the document loads, so the load's stamp is a frame before frame 1's. */
+        int frame = LOAD_FRAME;
         @Override public long millis() { return now; }
         /** Only matrix-expression-frame-clock.patch's stamp reads it, and needs one value per frame,
          * so its rate never meets millis()'s. */

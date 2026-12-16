@@ -10,8 +10,9 @@ Steps, each judged by exit code:
    One patch is applied first, matrix-expression-frame-clock.patch: MatrixExpression stamps its
    matrix id with System.nanoTime(), which makes a matrix product follow wall time; the patch reads
    the probe's 60 fps frame clock instead, so the goldens are "AndroidX at an ideal 60 fps".
-   That is a device at 60 fps whose uptime is 1-30 h (the float stamp's step is 0.26-8.4 ms);
-   a fresher or older device draws up to 26 matrix cells differently.
+   The load stamps one frame before frame 1, as a device's first draw follows setDocument. A
+   60 fps device then draws every golden from 10 s to 30 h of uptime (the float stamp's step is
+   at most 8.4 ms); at 100 h two frames share a stamp and 4 cells, known-issue cause `t`, differ.
 3. The probe plays every document twice; the generator fails if the two runs differ. The goldens
    are written, one JSON file per writer kind, with the revision, the patch and each document's
    bytes (so a test can tell when a document changed).

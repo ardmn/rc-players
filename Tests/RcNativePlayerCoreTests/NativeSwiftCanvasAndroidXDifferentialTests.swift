@@ -396,6 +396,19 @@ import Testing
     #expect(comparedPairs == Self.competingStepPairCount)
   }
 
+  /// The probe stamps the load and frame 1 apart, as a device whose first draw follows the load
+  /// does: a rootless reader matrix applied at load and again at frame 1, after the writer moved
+  /// its input, recomputes, so its first frame draws what the reader after the writer draws.
+  @Test func theLoadAndTheFirstFrameStampTheMatrixApart() throws {
+    let readers: [Matrix.Reader] = [.matrixProductBefore, .matrixProductAfter]
+    let paints = try readers.map {
+      let cell = Matrix.Cell(writer: .plainStep, other: .none, reader: $0, shape: .drawingAtRoot)
+      return try #require(try Self.goldens.get()[cell.name]).paints
+    }
+
+    #expect(paints[0].first?.rects == paints[1].first?.rects)
+  }
+
   /// The FNV-1a 64-bit hash of `bytes` as 16 hex digits, as generate_goldens.py's `fingerprint`.
   static func fingerprint(of bytes: some Sequence<UInt8>) -> String {
     let hash = bytes.reduce(fnvOffsetBasis) { hash, byte in (hash ^ UInt64(byte)) &* fnvPrime }

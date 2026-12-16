@@ -33,6 +33,10 @@ enum CanvasAndroidXKnownIssues {
     /// A literal `FloatConstant` in a canvas is a value the Swift decoder seeds at load; AndroidX
     /// writes it at its wire position on every pass, after the steps before it.
     case canvasConstantSeededAtLoad = "l"
+    /// The cell's AndroidX output depends on the matrix stamp's float step (`nanoTime * 1E9f`):
+    /// at 100 h of uptime two frames share a stamp and it differs from these goldens, which a
+    /// 60 fps device reproduces from 10 s to 30 h of uptime.
+    case stampStepSensitive = "t"
     /// Mid-motion AndroidX paints at the box's shown width; the Swift core lays out and paints at
     /// the target width (painting at shown sizes is the layout-animation redo's job).
     case paintsAtLaidOutWidth = "s"
@@ -47,6 +51,7 @@ enum CanvasAndroidXKnownIssues {
       case .rootAppliedOnceAtLoad: "the View player applies rootless operations once at load"
       case .clickReadsLaidOutWidth: "a click mid-motion reads the laid-out width's value"
       case .canvasConstantSeededAtLoad: "Swift seeds a canvas constant at load, not in wire order"
+      case .stampStepSensitive: "AndroidX output depends on the stamp float step"
       case .paintsAtLaidOutWidth: "mid-motion Swift paints at the laid-out width"
       }
     }
@@ -88,18 +93,17 @@ enum CanvasAndroidXKnownIssues {
     "canvasInLayout-cycle-hostWrite": ".. c. .. c. c. c. cc .. c. c.",
     "canvasInLayout-cycle-stepReadingUnsetID": "cc cc cc cc .. cc cc cc .. cc",
     "canvasInLayout-inCanvasConstant-earlierStep": ".. ll .. ll .. ll .. ll .. ll",
-    // drawAfter and paintDataAfter likely turn "w" (as plainStep-laterStep) once "l" is fixed.
     "canvasInLayout-inCanvasConstant-laterStep": ".. ll .. ll .. ll .. .. .. ll",
     "canvasInLayout-inCanvasConstant-runActionEachFrame": ".. .. .. .. .. .. oo .. .. ..",
     "canvasInLayout-inCanvasConstant-clickAction": ".. .. .. .. .. .. oo .. .. ..",
     "canvasInLayout-inCanvasConstant-hostWrite": ".. .. .. .. .. .. oo .. .. ..",
     "canvasInLayout-inCanvasConstant-stepReadingUnsetID": ".. ll .. ll .. ll .. ll .. ll",
-    "canvasInLayout-matrixProduct-none": "ff .s ff .s fs .s .. ks fs .s",
+    "canvasInLayout-matrixProduct-none": ".f .s .f .s fs .s .. ks fs .s",
     "canvasInLayout-matrixProduct-earlierStep": "ww .s ww .s .. .s .. ks .. .s",
     "canvasInLayout-matrixProduct-laterStep": "ww ww ww ww ww .s .. .. ww .s",
     "canvasInLayout-matrixProduct-runActionEachFrame": ".. .. .. .. .. .. oo .. .. ..",
-    "canvasInLayout-matrixProduct-clickAction": "f. .. f. .. f. .. oo .. f. ..",
-    "canvasInLayout-matrixProduct-hostWrite": "f. .. f. .. f. .. oo .. f. ..",
+    "canvasInLayout-matrixProduct-clickAction": ".. .. .. .. f. .. oo .. f. ..",
+    "canvasInLayout-matrixProduct-hostWrite": ".. .. .. .. f. .. oo .. f. ..",
     "canvasInLayout-matrixProduct-stepReadingUnsetID": "ww .s ww .s .. .s .. ks .. .s",
     "canvasInLayout-paintDataField-none": ".. .s -- -- -- -- -- -- -- --",
     "canvasInLayout-paintDataField-earlierStep": ".. .s -- -- -- -- -- -- -- --",
@@ -110,13 +114,12 @@ enum CanvasAndroidXKnownIssues {
     "canvasInLayout-imageAttribute-clickAction": "f. .. f. .. f. .. .. .. f. ..",
     "canvasInLayout-imageAttribute-hostWrite": "f. .. f. .. f. .. .. .. f. ..",
     "canvasInLayout-imageAttribute-stepReadingUnsetID": "ww .. ww .. .. .. .. .. .. ..",
-    "drawingAtRoot-plainStep-none": ".. .. .. .. .. .. .. -- f. ..",
-    "drawingAtRoot-forwardChain-none": "f. f. r. f. f. .. .. -- f. f.",
-    "drawingAtRoot-selfCounter-none": "c. c. c. c. c. c. .. -- c. c.",
-    "drawingAtRoot-cycle-none": "c. c. c. c. c. c. c. -- c. c.",
-    "drawingAtRoot-inCanvasConstant-none": ".. .. .. .. r. .. .. -- .. ..",
-    "drawingAtRoot-matrixProduct-none": ".. .. .. .. .. .. .. -- f. ..",
-    "drawingAtRoot-imageAttribute-none": "f. .. r. .. f. r. .. -- f. ..",
+    "drawingAtRoot-plainStep-none": ".. .. .. .. f. .. .. -- f. ..",
+    "drawingAtRoot-forwardChain-none": "f. f. r. f. f. f. .. -- f. f.",
+    "drawingAtRoot-selfCounter-none": "c. c. c. c. t. t. .. -- c. c.",
+    "drawingAtRoot-cycle-none": "c. c. c. c. t. t. c. -- c. c.",
+    "drawingAtRoot-matrixProduct-none": ".. .. .. .. f. .. .. -- f. ..",
+    "drawingAtRoot-imageAttribute-none": "f. .. r. .. f. .. .. -- f. ..",
     "drawingAtRoot-plainStep-runActionEachFrame": "-- o. -- -- -- -- -- -- -- --",
   ]
 
