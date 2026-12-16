@@ -267,7 +267,7 @@ struct ChainCheck: Sendable {
     #endif
   }
 
-  /// The check's name in reports and in the known-issue areas files.
+  /// The check's name in reports and recorded frame filenames.
   var name: String { rightToLeft ? cell.rightToLeftName : cell.name }
 }
 
