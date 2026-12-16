@@ -3313,8 +3313,13 @@ enum NativeSwiftDocumentDecoder {
         }
     }
     let scrolls = NativeSwiftScrollExtents.scrolls(in: root)
+    // A named variable is read from outside: a host asks for it by name, as the conformance
+    // corpus's value probes do. AndroidX's `ScrollModifierOperation.layout` loads the extents
+    // whether or not anything reads them, so a named one has to be there when asked.
+    let namedIDs = Set(namedVariables.values.map(\.id))
     let measuredScrolls = NativeSwiftScrollExtents.measured(scrolls) { isTarget in
-      references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
+      namedIDs.contains(where: isTarget)
+        || references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
         || readByParticlesOrImpulses(where: isTarget)
     }
     return ParsedDocument(
