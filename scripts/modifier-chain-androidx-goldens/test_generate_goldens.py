@@ -81,7 +81,7 @@ HEADER_DATA = PLAYED_PNG[len(PNG_SIGNATURE) + generator.PNG_CHUNK_HEAD.size:
                          HEADER_END - generator.PNG_CRC.size]
 # A critical chunk type no decoder knows: an uppercase first letter (PNG spec 5.4).
 UNKNOWN_CRITICAL_CHUNK = png_chunk(b"ABCD", b"x")
-# sRGB with rendering intent 0, an ancillary chunk every captured PNG carries.
+# sRGB with rendering intent 0, an ancillary chunk the chain PNGs carry.
 ANCILLARY_TYPE = generator.PNG_COLOUR_SPACE_CHUNK
 ANCILLARY_CHUNK = png_chunk(ANCILLARY_TYPE, bytes([0]))
 
@@ -109,8 +109,7 @@ def played_png_without_zlib_end():
 
 WIDER_THAN_LIBPNG_ALLOWS = rgba_png(generator.PNG_MAX_SIDE + 1, 1)
 
-# PNGs whose every chunk passes its CRC that staging refuses: the spec's chunk rules (5.4, 5.6,
-# 11.2.4) and zlib stream (10), libpng's side limit, and bytes after IEND, which libpng ignores.
+
 def with_chunk_after_header(chunk):
     """PLAYED_PNG with `chunk` right after its IHDR."""
     return PLAYED_PNG[:HEADER_END] + chunk + PLAYED_PNG[HEADER_END:]
@@ -127,6 +126,9 @@ ANIMATION_CONTROL = png_chunk(b"acTL", bytes(8))
 FRAME_CONTROL = png_chunk(b"fcTL", bytes(26))
 FRAME_DATA = png_chunk(b"fdAT", bytes(4) + zlib.compress(b""))
 
+# PNGs whose every chunk passes its CRC that staging refuses: chunk types outside the allowlist,
+# the spec's chunk rules (5.4, 5.6, 11.2.4) and zlib stream (10), libpng's side limit, and bytes
+# after IEND, which libpng ignores.
 REFUSED_LAYOUTS = {
     "IHDR twice": PLAYED_PNG[:HEADER_END] + PLAYED_PNG[len(PNG_SIGNATURE):],
     "unknown critical chunk": with_chunk_after_header(UNKNOWN_CRITICAL_CHUNK),
@@ -327,6 +329,15 @@ class StagingTest(unittest.TestCase):
     def test_a_png_with_split_consecutive_data_and_an_ancillary_chunk_is_accepted(self):
         png = split_data_chunks(between=b"")
         png = png[:HEADER_END] + ANCILLARY_CHUNK + png[HEADER_END:]
+
+        self.assertIsNone(generator.png_problem(png, PNG_WIDTH, ROWS[1]))
+
+    def test_a_png_with_every_allowed_ancillary_chunk_is_accepted(self):
+        kinds_in_the_chain_pngs = (generator.PNG_COLOUR_SPACE_CHUNK,
+                                   generator.PNG_SIGNIFICANT_BITS_CHUNK, generator.PNG_EXIF_CHUNK)
+        ancillary_chunks = b"".join(png_chunk(kind, bytes([0])) for kind in kinds_in_the_chain_pngs)
+
+        png = with_chunk_after_header(ancillary_chunks)
 
         self.assertIsNone(generator.png_problem(png, PNG_WIDTH, ROWS[1]))
 
