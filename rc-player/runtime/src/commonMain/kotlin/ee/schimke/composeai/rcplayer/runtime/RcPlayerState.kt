@@ -2209,8 +2209,9 @@ private constructor(
   private fun actionProducersOf(): Map<Int, RcOperation> {
     val writers = mutableMapOf<Int, MutableList<RcOperation>>()
     val scoped = mutableSetOf<Int>()
-    var theme = RcTheme.UNSPECIFIED
-    fun visit(nodes: List<RcLinkedNode>, plain: Boolean) {
+    // A container inherits its parent's theme and leaves it as it was, as a frame does.
+    fun visit(nodes: List<RcLinkedNode>, plain: Boolean, inheritedTheme: Int) {
+      var theme = inheritedTheme
       nodes.forEach { node ->
         val operation =
           when (node) {
@@ -2223,13 +2224,17 @@ private constructor(
           if (!plain || theme != RcTheme.UNSPECIFIED) scoped += outId
         }
         if (node is RcLinkedNode.Container) {
-          visit(node.children, plain && operation.opcode in EVERY_FRAME_CONTAINERS)
+          visit(
+            nodes = node.children,
+            plain = plain && operation.opcode in EVERY_FRAME_CONTAINERS,
+            inheritedTheme = theme,
+          )
         }
       }
     }
     // A document that doesn't link plays nothing anyway.
     val linked = runCatching { RcDocumentLinker.link(document) }.getOrNull()
-    linked?.let { visit(it.operations, plain = true) }
+    linked?.let { visit(nodes = it.operations, plain = true, inheritedTheme = RcTheme.UNSPECIFIED) }
 
     fun required(id: Int): List<Int>? =
       writers[id]?.singleOrNull()?.takeIf { id !in scoped }?.let(::producerInputs)
@@ -2348,7 +2353,9 @@ private constructor(
         word.referencedId?.let { numbers.floats[it] } ?: resolve(word)
       }
     }
-      .onSuccess { numbers.storeFloat(id, it) }
+      .onSuccess {
+        numbers.storeFloat(id, floatAsStored(previous = floats.peek(id) ?: 0f, value = it))
+      }
   }
 
   /** Dispatches a player-local effect without exposing it as a host action callback. */
@@ -2466,11 +2473,9 @@ private constructor(
 
   // AndroidX RemoteComposeState.updateFloat publishes both numeric views. Integer expressions
   // consume float results (including comparisons) through the same ID, truncating toward zero.
-  // AndroidX writes only a value `!=` the one it holds (RemoteComposeState.java:300; unset is 0),
-  // so a zero over a zero keeps its sign; NaN is never equal to itself and is always written.
+  // An unset id holds 0; NaN is never equal to itself and is always written ([floatAsStored]).
   private fun storeFloat(id: Int, value: Float) {
-    val previous = floats.peek(id) ?: 0f
-    floats[id] = if (value == previous) previous else value
+    floats[id] = floatAsStored(previous = floats.peek(id) ?: 0f, value = value)
     integers[id] = value.toInt()
   }
 

@@ -215,28 +215,15 @@ extension NativeSwiftDocumentSession {
   }
 
   /// The replayable operations `textID` depends on and its own, each after its inputs; a written
-  /// id has none, as the write replaces the computation. Iterative, O(the ids `textID` reads).
+  /// id has none, as the write replaces the computation.
   private func actionProducersInDependencyOrder(
     computing textID: Int
-  ) -> [(producerID: Int, producer: ParsedActionProducer)] {
-    func node(_ id: Int) -> (producer: ParsedActionProducer, reads: [Int])? {
+  ) -> [(id: Int, node: ParsedActionProducer)] {
+    NativeSwiftActionReplay.inputsFirst(textID) { id in
       guard let producer = document.actionProducers[id], textOverrides[id] == nil,
         !overriddenIntegers.contains(id), !overriddenFloats.contains(id)
       else { return nil }
       return (producer, producer.inputIDs(idLists: document.idLists, withNumbers: true))
     }
-    var order: [(producerID: Int, producer: ParsedActionProducer)] = []
-    var visited: Set<Int> = []
-    var pending: [(producerID: Int, inputsQueued: Bool)] = [(textID, false)]
-    while let (pendingID, inputsQueued) = pending.popLast() {
-      guard let (producer, reads) = node(pendingID) else { continue }
-      if inputsQueued {
-        order.append((pendingID, producer))
-      } else if visited.insert(pendingID).inserted {
-        pending.append((pendingID, true))
-        pending += reads.filter { !visited.contains($0) }.map { ($0, false) }
-      }
-    }
-    return order
   }
 }

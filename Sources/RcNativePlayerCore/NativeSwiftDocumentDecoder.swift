@@ -9,6 +9,12 @@ enum NativeSwiftDocumentDecoder {
   private static let maximumOperations = 100_000
   /// The components `RcPlayerState.EVERY_FRAME_CONTAINERS` names; content and canvas content have
   /// no kind.
+  /// Whether a component of `componentKind` runs its body every frame, as for the Kotlin player.
+  private static func runsEveryFrame(_ componentKind: String) -> Bool {
+    everyFrameComponentKinds.contains(componentKind)
+      || componentKind.hasPrefix(NativeSwiftComponentKind.legacyComponentPrefix)
+  }
+
   private static let everyFrameComponentKinds: Set<String> = [
     NativeSwiftComponentKind.root, NativeSwiftComponentKind.box, NativeSwiftComponentKind.row,
     NativeSwiftComponentKind.column, NativeSwiftComponentKind.canvas,
@@ -686,8 +692,14 @@ enum NativeSwiftDocumentDecoder {
     /// declare; an action sends them as last written.
     var scopedOutputs: Set<Int> = []
     var declaredNumberOutputs: Set<Int> = []
-    /// Whether a THEME other than `RcTheme.UNSPECIFIED` scopes what follows.
-    var isThemed = false
+    /// Each THEME by the component it sits in (nil: top level), and whether it names a theme. A
+    /// component inherits its parent's and leaves it as it was, as the Kotlin player's frame does.
+    var themeMarks: [(owner: ObjectIdentifier?, isThemed: Bool)] = []
+    /// Whether the THEME in force names a theme other than `RcTheme.UNSPECIFIED`.
+    var isThemed: Bool {
+      let openOwners = Set(stack.map(ObjectIdentifier.init))
+      return themeMarks.last { $0.owner.map(openOwners.contains) ?? true }?.isThemed ?? false
+    }
     func noteOutput(_ outputID: Int) {
       if !conditionalScopes.isEmpty || !impulseScopes.isEmpty || functionScope != nil || isThemed
         || !runsEveryFrame
@@ -695,13 +707,11 @@ enum NativeSwiftDocumentDecoder {
         scopedOutputs.insert(outputID)
       }
     }
-    /// Whether every enclosing container is one `RcPlayerState.EVERY_FRAME_CONTAINERS` names: no
-    /// loop or macro expansion, modifier, canvas-operations or run-action body, or other layout.
+    /// Whether every enclosing container is one `RcPlayerState.EVERY_FRAME_CONTAINERS` names or the
+    /// Kotlin linker splices into its parent (macros, referenced operations, legacy components).
     var runsEveryFrame: Bool {
-      suspendedInputs.isEmpty && modifierContainers.isEmpty
-        && stack.allSatisfy {
-          NativeSwiftDocumentDecoder.everyFrameComponentKinds.contains($0.componentKind)
-        }
+      suspendedInputs.allSatisfy(\.splicesIntoEnclosingList) && modifierContainers.isEmpty
+        && stack.allSatisfy { NativeSwiftDocumentDecoder.runsEveryFrame($0.componentKind) }
     }
     func noteNumberExpression(_ outputID: Int) {
       noteOutput(outputID)
@@ -1114,7 +1124,7 @@ enum NativeSwiftDocumentDecoder {
         _ = try input.word("legacy component width")
         _ = try input.word("legacy component height")
         let node = ParsedNode(kind: .box, componentID: componentID)
-        node.componentKind = "LegacyComponent\(kind)"
+        node.componentKind = "\(NativeSwiftComponentKind.legacyComponentPrefix)\(kind)"
         try begin(node)
       case NativeSwiftWireOpcode.skip:  // Parse-time conditional section skip.
         let condition = try input.int("skip condition")
@@ -3074,7 +3084,8 @@ enum NativeSwiftDocumentDecoder {
         // Operations after a THEME belong to that theme until the next one. A host that requests
         // no theme — the only kind this player is today — shows every theme's operations, as the
         // reference does for THEME_UNSPECIFIED; only an action reads them as last drawn.
-        isThemed = try input.int("theme") != NativeSwiftTheme.unspecified
+        let isThemed = try input.int("theme") != NativeSwiftTheme.unspecified
+        themeMarks.append((owner: stack.last.map(ObjectIdentifier.init), isThemed: isThemed))
       case NativeSwiftWireOpcode.drawArc:  // Draw arc
         let words = try (0..<6).map { _ in try input.word("draw arc value") }
         try drawingNode().commands.append(

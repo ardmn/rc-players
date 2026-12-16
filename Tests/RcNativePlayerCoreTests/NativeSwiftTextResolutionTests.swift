@@ -195,6 +195,146 @@ import Testing
     #expect(events == [expected], "\(events as Any)")
   }
 
+  /// `RcPlayerState.EVERY_FRAME_CONTAINERS` leaves out a `FlowLayout`, so it is not replayed.
+  @Test func anActionLeavesANumberInAFlowLayoutAsTheLastFrameLeftIt() throws {
+    let (writtenID, scopedID, formattedID, flowID) = (2, 3, 5, 40)
+    let writtenName = "written"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.namedVariable(
+        id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+      document.textFromFloat(formattedID, .variable(scopedID))
+      document.root { root in
+        root.container({
+          $0.floatExpression(scopedID, [.variable(writtenID), .literal(1), .add])
+        }) {
+          $0.u8(NativeSwiftWireOpcode.layoutFlow).int(flowID)
+            .int(ResolutionTestDocument.noLayoutAnimation)
+            .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
+            .int(FloatWord.literal(0).wireWord).int(1).int(1)
+        }
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    let drawnValue = try #require(session.floats[scopedID])
+    #expect(session.setFloat(Float(Self.writtenTicks), for: writtenName))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Int(drawnValue))"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
+  /// An id a text op and a number expression both write has no sole writer, as for the Kotlin
+  /// player's one `writers` list, so the text keeps the frame's value.
+  @Test func anActionLeavesATextANumberExpressionAlsoWritesAsTheLastFrameLeftIt() throws {
+    let (writtenID, sharedID) = (2, 5)
+    let writtenName = "written"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.namedVariable(
+        id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+      document.floatExpression(sharedID, [.literal(1)])
+      document.textFromFloat(sharedID, .variable(writtenID))
+      document.root { root in
+        root.clickableBox { $0.sendText(sharedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setFloat(Float(Self.writtenTicks), for: writtenName))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Self.initialTicks)"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
+  /// `RcPlayerStateTest.anActionKeepsAParentsThemeAfterAChildContainerResetsIt`, with a host
+  /// write so a recomputed value shows.
+  @Test func anActionKeepsAParentsThemeAfterAChildContainerResetsIt() throws {
+    let (writtenID, themedID, formattedID, childID) = (2, 3, 5, 101)
+    let writtenName = "written"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.namedVariable(
+        id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+      document.textFromFloat(formattedID, .variable(themedID))
+      document.root { root in
+        root.u8(NativeSwiftWireOpcode.theme).int(NativeSwiftTheme.dark)
+        root.content(componentID: childID) {
+          $0.u8(NativeSwiftWireOpcode.theme).int(NativeSwiftTheme.unspecified)
+        }
+        root.floatExpression(themedID, [.variable(writtenID), .literal(1), .add])
+        root.u8(NativeSwiftWireOpcode.theme).int(NativeSwiftTheme.unspecified)
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    let drawnValue = try #require(session.floats[themedID])
+    #expect(session.setFloat(Float(Self.writtenTicks), for: writtenName))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Int(drawnValue))"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
+  /// `RcPlayerStateTest.anActionDoesNotCarryAChildContainersThemeIntoItsParent`.
+  @Test func anActionDoesNotCarryAChildContainersThemeIntoItsParent() throws {
+    let (writtenID, computedID, formattedID, childID) = (2, 3, 5, 101)
+    let writtenName = "written"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.namedVariable(
+        id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+      document.textFromFloat(formattedID, .variable(computedID))
+      document.root { root in
+        root.content(componentID: childID) {
+          $0.u8(NativeSwiftWireOpcode.theme).int(NativeSwiftTheme.dark)
+        }
+        root.floatExpression(computedID, [.variable(writtenID), .literal(1), .add])
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setFloat(Float(Self.writtenTicks), for: writtenName))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Self.writtenTicks + 1)"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
+  /// `RcActionReplayTest.inputsFirstReadsAnIdOnceHoweverOftenListsNameIt`.
+  @Test func inputsFirstReadsAnIdOnceHoweverOftenListsNameIt() {
+    /// Codex's r6 probe size: 64 references, each to a list of 64.
+    let listSize = 64
+    let (outerID, innerID) = (0, 1)
+    let innerInputs = Array(2..<(2 + listSize))
+    var builds: [Int: Int] = [:]
+
+    let order = NativeSwiftActionReplay.inputsFirst(outerID) { id -> (node: Int, reads: [Int])? in
+      builds[id, default: 0] += 1
+      switch id {
+      case outerID: return (id, Array(repeating: innerID, count: listSize))
+      case innerID: return (id, innerInputs)
+      default: return nil
+      }
+    }
+
+    #expect(order.map(\.id) == [innerID, outerID])
+    #expect(builds[innerID] == 1)
+  }
+
   /// An alias after a THEME is scoped as any number the theme writes, so it reads as last drawn.
   @Test func anActionLeavesAnAliasAThemeWritesAsTheLastFrameLeftIt() throws {
     let (writtenID, aliasID, formattedID) = (2, 3, 5)

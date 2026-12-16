@@ -958,6 +958,110 @@ class RcPlayerStateTest {
   }
 
   @Test
+  fun anActionKeepsTheSignOfAZeroTheFrameStored() {
+    // AndroidX writes only a value != the one held (RemoteComposeState.java:300): 0 * -1 over an
+    // unset 0 keeps +0, so copySign(42, x) is 42 in the frame, as an action must send it.
+    val (nameId, zeroId, signedId, formattedId) = listOf(1, 60, 61, 5)
+    val signedValue = 42f
+    val zero =
+      RcFloatExpression(
+        zeroId,
+        listOf(RcFloatWord.literal(0f), RcFloatWord.literal(-1f), operator(MUL_OPERATOR)),
+        null,
+      )
+    val signed =
+      RcFloatExpression(
+        signedId,
+        listOf(RcFloatWord.literal(signedValue), reference(zeroId), operator(COPY_SIGN_OPERATOR)),
+        null,
+      )
+    val events = mutableListOf<RcPlayerEvent>()
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0)),
+          listOf(RcTextData(nameId, "ha"), zero, signed, wholeNumberText(formattedId, signedId)),
+        ),
+        eventSink = events::add,
+      )
+    state.beginFrame()
+    state.applyFloatExpression(zero)
+    state.applyFloatExpression(signed)
+
+    state.executeTouch(sendTextAction(nameId, formattedId))
+
+    assertEquals(listOf(hostText("${signedValue.toInt()}")), events)
+  }
+
+  @Test
+  fun anActionKeepsAParentsThemeAfterAChildContainerResetsIt() {
+    // The parent's DARK still holds after its child's UNSPECIFIED, so the expression is skipped.
+    val (nameId, writtenId, formattedId, childId) = listOf(1, 2, 5, 101)
+    val (initialValue, themedValue) = Pair(20f, 80f)
+    val events = mutableListOf<RcPlayerEvent>()
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0)),
+          listOf(
+            RcTextData(nameId, "ha"),
+            RcFloatConstant(writtenId, RcFloatWord.literal(initialValue)),
+            RcTheme(RcTheme.DARK),
+            RcLayoutContent(childId),
+            RcTheme(RcTheme.UNSPECIFIED),
+            RcNoArg(RcOpcodes.CONTAINER_END),
+            RcFloatExpression(writtenId, listOf(RcFloatWord.literal(themedValue)), null),
+            RcTheme(RcTheme.UNSPECIFIED),
+            wholeNumberText(formattedId, writtenId),
+          ),
+        ),
+        eventSink = events::add,
+      )
+    state.beginFrame()
+
+    state.executeTouch(sendTextAction(nameId, formattedId))
+
+    assertEquals(listOf(hostText("${initialValue.toInt()}")), events)
+  }
+
+  @Test
+  fun anActionDoesNotCarryAChildContainersThemeIntoItsParent() {
+    // The child's DARK ends with the child, so the parent's expression after it recomputes.
+    val (nameId, countId, computedId, formattedId, childId) = listOf(1, 2, 3, 5, 101)
+    val (initialCount, writtenCount) = Pair(3f, 7f)
+    val computed =
+      RcFloatExpression(
+        computedId,
+        listOf(reference(countId), RcFloatWord.literal(1f), operator(ADD_OPERATOR)),
+        null,
+      )
+    val events = mutableListOf<RcPlayerEvent>()
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0)),
+          listOf(
+            RcTextData(nameId, "ha"),
+            RcFloatConstant(countId, RcFloatWord.literal(initialCount)),
+            RcLayoutContent(childId),
+            RcTheme(RcTheme.DARK),
+            RcNoArg(RcOpcodes.CONTAINER_END),
+            computed,
+            wholeNumberText(formattedId, computedId),
+          ),
+        ),
+        eventSink = events::add,
+      )
+    state.beginFrame()
+    state.applyFloatExpression(computed)
+    state.setFloat(countId, writtenCount)
+
+    state.executeTouch(sendTextAction(nameId, formattedId))
+
+    assertEquals(listOf(hostText("${(writtenCount + 1).toInt()}")), events)
+  }
+
+  @Test
   fun anActionLeavesNumbersInACycleAsTheLastFrameLeftThem() {
     // a = b + 1 and b = a + 1: neither has a value an action could compute again.
     val (nameId, firstId, secondId, writtenId, formattedId) = listOf(1, 2, 3, 4, 5)
@@ -2014,6 +2118,12 @@ private fun hostText(text: String): RcPlayerEvent =
 
 /** AndroidX AnimatedFloatExpression ADD. */
 private const val ADD_OPERATOR = 1
+
+/** AndroidX AnimatedFloatExpression MUL. */
+private const val MUL_OPERATOR = 3
+
+/** AndroidX AnimatedFloatExpression COPY_SIGN. */
+private const val COPY_SIGN_OPERATOR = 12
 
 /** The NaN-boxed word for AndroidX float operator [index]. */
 private fun operator(index: Int) =

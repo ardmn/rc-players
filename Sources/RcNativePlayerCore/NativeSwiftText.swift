@@ -159,8 +159,8 @@ struct NativeSwiftScratchNumbers {
   }
 }
 
-/// The graph an action recomputes a copied text over (`RcActionReplay`); a node that is not sole,
-/// every-frame, pure (`NativeSwiftFloatExpression.isPure`) and acyclic keeps the frame's value.
+/// The graph an action recomputes a copied text over (`RcActionReplay`). A node not sole, every
+/// frame, unanimated, pure, acyclic and over replayable or unwritten ids keeps the frame's value.
 enum NativeSwiftActionReplay {
   /// The replayable producers by the id they write.
   ///
@@ -173,9 +173,8 @@ enum NativeSwiftActionReplay {
     let textWriters = Dictionary(grouping: texts, by: \.outputID)
     func producer(of id: Int) -> ParsedActionProducer? {
       let textWriterCount = textWriters[id]?.count ?? 0
-      let numberWriterCount = [integerExpressions[id] as Any?, floatExpressions[id]].count {
-        $0 != nil
-      }
+      let numberWriterCount =
+        (integerExpressions[id] == nil ? 0 : 1) + (floatExpressions[id] == nil ? 0 : 1)
       guard textWriterCount + numberWriterCount == 1 else { return nil }
       if let operation = textWriters[id]?.first { return .text(operation) }
       if let expression = integerExpressions[id] { return .integer(expression) }
@@ -197,6 +196,25 @@ enum NativeSwiftActionReplay {
     return replayableIDs.reduce(into: [:]) { producers, outputID in
       producers[outputID] = producer(of: outputID)
     }
+  }
+
+  /// `root` and the nodes it reads through `node`, inputs first, each once; an id `node` has none
+  /// for is skipped. `node` runs once per id, however often lists name it.
+  static func inputsFirst<Node>(
+    _ root: Int, node: (Int) -> (node: Node, reads: [Int])?
+  ) -> [(id: Int, node: Node)] {
+    var order: [(id: Int, node: Node)] = []
+    var visited: Set<Int> = []
+    var pending: [(id: Int, node: Node?)] = [(root, nil)]
+    while let (pendingID, readNode) = pending.popLast() {
+      if let readNode {
+        order.append((pendingID, readNode))
+      } else if visited.insert(pendingID).inserted, let (found, reads) = node(pendingID) {
+        pending.append((pendingID, found))
+        pending += reads.filter { !visited.contains($0) }.map { ($0, nil) }
+      }
+    }
+    return order
   }
 
   /// The ids among `candidates` whose required inputs are unwritten or replayable, in no cycle.

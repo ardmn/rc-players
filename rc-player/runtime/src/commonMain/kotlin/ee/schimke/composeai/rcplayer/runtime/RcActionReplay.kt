@@ -9,7 +9,7 @@ internal class RcScratchNumbers {
   val floats: Map<Int, Float> = floatValues
   val integers: Map<Int, Int> = integerValues
 
-  /** Stores both views, as [RcPlayerState.storeFloat] publishes them. */
+  /** Stores both views of a value already through [floatAsStored], as [RcPlayerState] does. */
   fun storeFloat(id: Int, value: Float) {
     floatValues[id] = value
     integerValues[id] = value.toInt()
@@ -79,10 +79,11 @@ internal object RcActionReplay {
     val pending = ArrayDeque(listOf(root to false))
     while (pending.isNotEmpty()) {
       val (id, inputsQueued) = pending.removeLast()
-      val reads = inputs(id) ?: continue
       if (inputsQueued) {
         order += id
       } else if (visited.add(id)) {
+        // Read once per id: a list may name one input many times.
+        val reads = inputs(id) ?: continue
         pending.addLast(id to true)
         reads.filter { it !in visited }.forEach { pending.addLast(it to false) }
       }
@@ -96,3 +97,10 @@ internal object RcActionReplay {
       expression.isMarked(index) && token < RcIntegerExpression.OFFSET
     }
 }
+
+/**
+ * The float an id holds after [value] is written over [previous]: AndroidX writes only a value `!=`
+ * the one it holds (RemoteComposeState.java:300), so a zero over a zero keeps its sign.
+ */
+internal fun floatAsStored(previous: Float, value: Float): Float =
+  if (value == previous) previous else value
