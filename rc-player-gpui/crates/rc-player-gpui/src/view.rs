@@ -392,7 +392,7 @@ impl Element for RcTrackedComponent {
             let rt = self.snap.runtime.borrow();
             (rt.freeze_simulation, rt.frame_anim_secs)
         };
-        let (local_x, local_y, root_x, root_y, depth, recorded_len_before) = {
+        let (local_x, local_y, root_x, root_y, depth, recorded_len_before, cv_w, cv_h) = {
             let mut tracker = self.snap.layout_tracker.borrow_mut();
             if self.meta.is_root && tracker.root_origin.is_none() {
                 tracker.root_origin = Some((bx, by));
@@ -403,27 +403,23 @@ impl Element for RcTrackedComponent {
                 Some(g) => (g.x, g.y),
                 None => (bx - px - self.meta.offset_x, by - py - self.meta.offset_y),
             };
-            // Measure version 5 positions come from the engine, not GPUI's pixel-snapped bounds,
-            // so half-pixel layouts report the same root position as AndroidX.
-            let (rx, ry) = match v5 {
-                Some(_) if self.meta.is_root => (0.0, 0.0),
-                Some(g) => {
-                    let (ox, oy) = tracker.exact_origin();
-                    (ox + g.x, oy + g.y)
-                }
-                None => (
-                    bx - root_o.0 - self.meta.offset_x,
-                    by - root_o.1 - self.meta.offset_y,
-                ),
-            };
-            if let Some(g) = v5 {
-                tracker.push_exact((rx + g.content_x + g.shift_x, ry + g.content_y + g.shift_y));
-            }
-
-            let (rep_x, rep_y, rep_w, rep_h) = if !frozen
+            let animate = !frozen
                 && !self.meta.visibility.is_gone()
-                && (self.meta.is_root || self.meta.component_id != 0)
-            {
+                && (self.meta.is_root || self.meta.component_id != 0);
+            let (rep_x, rep_y, rep_w, rep_h) = if animate && v5.is_some() {
+                // `ComponentAnimation`: geometry the engine laid out, presented through its track.
+                let mut rt = self.snap.runtime.borrow_mut();
+                let [ax, ay, aw, ah] = rt
+                    .step_component_animation(
+                        self.meta.component_id,
+                        Some([lx, ly, bw, bh]),
+                        self.snap.animations_enabled && self.meta.anim_enabled,
+                        self.meta.anim_duration_ms,
+                        self.meta.anim_easing,
+                    )
+                    .unwrap_or([lx, ly, bw, bh]);
+                (ax, ay, aw, ah)
+            } else if animate {
                 let mut rt = self.snap.runtime.borrow_mut();
                 let [ax, ay, aw, ah] = rt.step_layout_anim(
                     self.meta.component_id,
@@ -433,9 +429,45 @@ impl Element for RcTrackedComponent {
                     self.meta.anim_easing,
                 );
                 (ax, ay, aw, ah)
+            } else if frozen && v5.is_some() {
+                // A frozen redraw (e.g. the white-backdrop raster pass) shows the frame the live
+                // pass presented instead of jumping to the destination.
+                let rt = self.snap.runtime.borrow();
+                let [ax, ay, aw, ah] = rt
+                    .last_presented(self.meta.component_id)
+                    .unwrap_or([lx, ly, bw, bh]);
+                (ax, ay, aw, ah)
             } else {
                 (lx, ly, bw, bh)
             };
+
+            // Measure version 5 positions come from the engine (through the animation track), not
+            // GPUI's pixel-snapped bounds, so half-pixel layouts report what AndroidX reports.
+            let (rx, ry) = match v5 {
+                Some(_) if self.meta.is_root => (0.0, 0.0),
+                Some(_) => {
+                    let (ox, oy) = tracker.exact_origin();
+                    (ox + rep_x, oy + rep_y)
+                }
+                None => (
+                    bx - root_o.0 - self.meta.offset_x,
+                    by - root_o.1 - self.meta.offset_y,
+                ),
+            };
+            // The view paints the layout box (the presented box is published, not drawn), so
+            // hit-testing follows the layout chain to stay where the component is drawn.
+            let (hx, hy) = match v5 {
+                Some(_) if self.meta.is_root => (0.0, 0.0),
+                Some(g) => {
+                    let (ox, oy) = tracker.layout_origin();
+                    (ox + g.x, oy + g.y)
+                }
+                None => (rx, ry),
+            };
+            if let Some(g) = v5 {
+                let (sx, sy) = (g.content_x + g.shift_x, g.content_y + g.shift_y);
+                tracker.push_exact((rx + sx, ry + sy), (hx + sx, hy + sy));
+            }
 
             let mut scroll_x = self.meta.scroll_x;
             let scroll_y = self.meta.scroll_y;
@@ -463,6 +495,11 @@ impl Element for RcTrackedComponent {
                     height: rep_h,
                     root_x: rx,
                     root_y: ry,
+                    hit_box: if v5.is_some() {
+                        [hx, hy, bw, bh]
+                    } else {
+                        [rx, ry, rep_w, rep_h]
+                    },
                     visibility: self.meta.visibility,
                     scroll_x,
                     scroll_y,
@@ -490,8 +527,8 @@ impl Element for RcTrackedComponent {
             if let Some(hit) = &self.meta.v5_hit {
                 tracker.push_hit(RcHitNode {
                     parent: None,
-                    x: rx,
-                    y: ry,
+                    x: hx,
+                    y: hy,
                     w: bw,
                     h: bh,
                     visible: self.meta.visibility == RcVisibility::Visible,
@@ -500,14 +537,20 @@ impl Element for RcTrackedComponent {
                         .frames
                         .iter()
                         .map(|f| RcHitFrame {
-                            x: f.x + rx,
-                            y: f.y + ry,
+                            x: f.x + hx,
+                            y: f.y + hy,
                             ..f.clone()
                         })
                         .collect(),
                 });
             }
-            (lx, ly, rx, ry, depth, len_before)
+            // `tickAnimationsCompositional` publishes the presented geometry.
+            let (cv_x, cv_y, cv_w, cv_h) = if v5.is_some() {
+                (rep_x, rep_y, rep_w, rep_h)
+            } else {
+                (lx, ly, bw, bh)
+            };
+            (cv_x, cv_y, rx, ry, depth, len_before, cv_w, cv_h)
         };
 
         // Publish exact Taffy-computed ComponentValue slots (including distinct LOCAL_X/Y vs ROOT_X/Y).
@@ -517,8 +560,8 @@ impl Element for RcTrackedComponent {
             for cv in &self.snap.doc.component_values {
                 if cv.component_id == self.meta.component_id {
                     let val = match cv.value_type {
-                        0 => bw,
-                        1 => bh,
+                        0 => cv_w,
+                        1 => cv_h,
                         2 => local_x,
                         3 => local_y,
                         4 => root_x,
@@ -674,6 +717,15 @@ impl Element for RcGoneMarker {
         if self.snap.runtime.borrow().freeze_simulation {
             return;
         }
+        {
+            // Measure version 5 geometry tracks learn the component went GONE.
+            let mut rt = self.snap.runtime.borrow_mut();
+            for &(id, _, _) in &self.entries {
+                if rt.component_anims.contains_key(&id) {
+                    rt.step_component_animation(id, None, true, 0.0, 0);
+                }
+            }
+        }
         let mut tracker = self.snap.layout_tracker.borrow_mut();
         let (_, base_depth) = tracker.current_parent();
         for &(id, kind, rel_depth) in &self.entries {
@@ -687,6 +739,7 @@ impl Element for RcGoneMarker {
                 height: 0.0,
                 root_x: 0.0,
                 root_y: 0.0,
+                hit_box: [0.0; 4],
                 visibility: RcVisibility::Gone,
                 scroll_x: 0.0,
                 scroll_y: 0.0,
@@ -765,6 +818,7 @@ fn record_gone_entries_now(
             height,
             root_x: 0.0,
             root_y: 0.0,
+            hit_box: [0.0; 4],
             visibility: RcVisibility::Gone,
             scroll_x: 0.0,
             scroll_y: 0.0,

@@ -504,12 +504,7 @@ impl RcDocumentState {
                 .components
                 .iter()
                 .filter(|c| {
-                    !c.visibility.is_gone()
-                        && c.scroll_axis.is_some()
-                        && x >= c.root_x
-                        && x < c.root_x + c.width
-                        && y >= c.root_y
-                        && y < c.root_y + c.height
+                    !c.visibility.is_gone() && c.scroll_axis.is_some() && c.hit_contains(x, y)
                 })
                 .collect();
             scroll_hits.sort_by_key(|c| std::cmp::Reverse(c.depth));
@@ -538,10 +533,7 @@ impl RcDocumentState {
                 .filter(|c| {
                     !c.visibility.is_gone()
                         && !c.touch_down_actions.is_empty()
-                        && x >= c.root_x
-                        && x < c.root_x + c.width
-                        && y >= c.root_y
-                        && y < c.root_y + c.height
+                        && c.hit_contains(x, y)
                 })
                 .collect();
             hits.sort_by_key(|c| std::cmp::Reverse(c.depth));
@@ -677,10 +669,7 @@ impl RcDocumentState {
                 .filter(|c| {
                     !c.visibility.is_gone()
                         && !c.touch_up_actions.is_empty()
-                        && x >= c.root_x
-                        && x < c.root_x + c.width
-                        && y >= c.root_y
-                        && y < c.root_y + c.height
+                        && c.hit_contains(x, y)
                 })
                 .collect();
             hits.sort_by_key(|c| std::cmp::Reverse(c.depth));
@@ -781,10 +770,7 @@ impl RcDocumentState {
                             2 => !c.double_click_actions.is_empty(),
                             _ => !c.click_actions.is_empty(),
                         };
-                        has && x >= c.root_x
-                            && x < c.root_x + c.width
-                            && y >= c.root_y
-                            && y < c.root_y + c.height
+                        has && c.hit_contains(x, y)
                     })
                     .collect();
                 hits.sort_by_key(|c| std::cmp::Reverse(c.depth));

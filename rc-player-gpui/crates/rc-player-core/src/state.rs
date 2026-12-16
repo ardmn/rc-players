@@ -140,6 +140,9 @@ pub struct RcLaidOutComponent {
     /// Root-relative coordinates in document units (for hit-testing & `ComponentValue` ROOT_X/Y).
     pub root_x: f32,
     pub root_y: f32,
+    /// The box as painted, root-relative, for pointer hit-testing. Under measure version 5 the
+    /// view paints the layout box while `root_x/root_y`, `width/height` follow the animation.
+    pub hit_box: [f32; 4],
     pub visibility: RcVisibility,
     pub scroll_x: f32,
     pub scroll_y: f32,
@@ -152,6 +155,14 @@ pub struct RcLaidOutComponent {
     pub touch_down_actions: Vec<RcAction>,
     pub touch_up_actions: Vec<RcAction>,
     pub touch_cancel_actions: Vec<RcAction>,
+}
+
+impl RcLaidOutComponent {
+    /// Whether the root-relative point falls inside the painted box.
+    pub fn hit_contains(&self, x: f32, y: f32) -> bool {
+        let [bx, by, bw, bh] = self.hit_box;
+        x >= bx && x < bx + bw && y >= by && y < by + bh
+    }
 }
 
 /// One text draw record captured during canvas prepaint for conformance `records:*_runs` probes.
@@ -184,6 +195,131 @@ pub struct RcLayoutBoundsAnim {
     pub start_time: f32,
     pub duration_secs: f32,
     pub easing_type: i32,
+}
+
+/// `ComponentAnimation`'s geometry track: a retargetable rect animation that starts from the
+/// presented box, snaps when entering from GONE and holds the last box while exiting to GONE.
+#[derive(Debug, Clone)]
+pub struct RcComponentAnim {
+    /// The last authoritative layout box (`None` while GONE).
+    layout: Option<[f32; 4]>,
+    geom: Option<RcGeomTrack>,
+    exit_box: Option<[f32; 4]>,
+    presented: [f32; 4],
+}
+
+#[derive(Debug, Clone)]
+struct RcGeomTrack {
+    start: [f32; 4],
+    target: [f32; 4],
+    start_ms: f64,
+    duration_ms: f64,
+    easing: Option<i32>,
+}
+
+impl RcComponentAnim {
+    fn new(layout: Option<[f32; 4]>) -> Self {
+        Self {
+            layout,
+            geom: None,
+            exit_box: None,
+            presented: layout.unwrap_or_default(),
+        }
+    }
+
+    /// `ComponentAnimation.evaluate`.
+    fn evaluate(&mut self, now: f64) -> [f32; 4] {
+        self.presented = if let Some(g) = &self.geom {
+            let p = track_progress(g.easing, g.duration_ms, now - g.start_ms);
+            std::array::from_fn(|i| g.start[i] + (g.target[i] - g.start[i]) * p)
+        } else if let Some(b) = self.exit_box {
+            b
+        } else {
+            self.layout.unwrap_or(self.presented)
+        };
+        self.presented
+    }
+
+    fn is_active(&self, now: f64) -> bool {
+        self.geom
+            .as_ref()
+            .is_some_and(|g| now - g.start_ms < g.duration_ms)
+    }
+
+    /// `ComponentAnimation.onLayoutChanged`, geometry half.
+    fn on_layout_changed(
+        &mut self,
+        new: Option<[f32; 4]>,
+        duration_ms: f32,
+        easing_type: i32,
+        now: f64,
+    ) {
+        self.evaluate(now);
+        let old = self.layout;
+        match (old, new) {
+            (_, None) => {
+                // Visible -> GONE: keep the live presented box for the exit.
+                if let Some(o) = old {
+                    self.exit_box = Some(if self.geom.is_some() {
+                        self.presented
+                    } else {
+                        self.exit_box.unwrap_or(o)
+                    });
+                }
+                self.geom = None;
+            }
+            (None, Some(n)) => {
+                // Entering from GONE snaps to the new box (no fly-in from 0).
+                self.exit_box = None;
+                self.geom = None;
+                self.presented = n;
+            }
+            (Some(o), Some(n)) => {
+                self.exit_box = None;
+                if o != n {
+                    let dur = if duration_ms > 0.0 && duration_ms.is_finite() {
+                        duration_ms as f64
+                    } else {
+                        0.0
+                    };
+                    self.geom = Some(RcGeomTrack {
+                        start: if self.geom.is_some() {
+                            self.presented
+                        } else {
+                            o
+                        },
+                        target: n,
+                        start_ms: now,
+                        duration_ms: dur,
+                        easing: (dur > 0.0).then_some(easing_type),
+                    });
+                }
+            }
+        }
+        self.layout = new;
+        self.evaluate(now);
+    }
+}
+
+/// `ComponentAnimation.evalTrackProgress`.
+fn track_progress(easing: Option<i32>, duration_ms: f64, elapsed_ms: f64) -> f32 {
+    if duration_ms <= 0.0 {
+        return if elapsed_ms < 0.0 { 0.0 } else { 1.0 };
+    }
+    if elapsed_ms <= 0.0 {
+        return 0.0;
+    }
+    if elapsed_ms >= duration_ms {
+        return 1.0;
+    }
+    let t = (elapsed_ms / duration_ms) as f32;
+    match easing {
+        Some(e) => {
+            let v = eval_layout_easing(e, t);
+            if v.is_nan() { t } else { v }
+        }
+        None => t,
+    }
 }
 
 /// Active inertial fling decay on a scrollable container.
@@ -329,8 +465,10 @@ pub struct RcLayoutTracker {
     /// Compositional hit-test tree; empty unless the document lays out with measure version 5.
     pub hit_nodes: Vec<RcHitNode>,
     hit_stack: Vec<usize>,
-    /// Unsnapped root-relative content origins of the open measure version 5 components.
-    exact_stack: Vec<(f32, f32)>,
+    /// Unsnapped root-relative content origins of the open measure version 5 components: the
+    /// presented (animated) chain `ComponentValue`s report, and the layout chain painted and
+    /// hit-tested.
+    exact_stack: Vec<[f32; 4]>,
 }
 
 impl RcLayoutTracker {
@@ -344,13 +482,28 @@ impl RcLayoutTracker {
     }
 
     /// The unsnapped root-relative content origin children of the innermost open measure
-    /// version 5 component are placed against (`getLocationInWindow`, without pixel snapping).
+    /// version 5 component are placed against (`getLocationInWindow`, without pixel snapping),
+    /// through the presented (animated) boxes.
     pub fn exact_origin(&self) -> (f32, f32) {
-        self.exact_stack.last().copied().unwrap_or((0.0, 0.0))
+        self.exact_stack
+            .last()
+            .map(|o| (o[0], o[1]))
+            .unwrap_or((0.0, 0.0))
     }
 
-    pub fn push_exact(&mut self, origin: (f32, f32)) {
-        self.exact_stack.push(origin);
+    /// As [`Self::exact_origin`], through the layout boxes the view paints.
+    pub fn layout_origin(&self) -> (f32, f32) {
+        self.exact_stack
+            .last()
+            .map(|o| (o[2], o[3]))
+            .unwrap_or((0.0, 0.0))
+    }
+
+    /// Opens a component's content origin: `presented` for `ComponentValue`s, `layout` for
+    /// painting and hit-testing.
+    pub fn push_exact(&mut self, presented: (f32, f32), layout: (f32, f32)) {
+        self.exact_stack
+            .push([presented.0, presented.1, layout.0, layout.1]);
     }
 
     pub fn pop_exact(&mut self) {
@@ -500,6 +653,8 @@ pub struct RcRuntimeStore {
     pub scroll_flings: HashMap<i32, RcScrollFling>,
     pub active_scroll_drag: Option<RcActiveScrollDrag>,
     pub layout_anims: HashMap<i32, RcLayoutBoundsAnim>,
+    /// Measure version 5 geometry tracks (`ComponentAnimation`), by component id.
+    pub component_anims: HashMap<i32, RcComponentAnim>,
     pub particle_runtime: ParticleRuntime,
     pub float_anims: HashMap<i32, FloatAnimEngine>,
     pub impulse_timelines: HashMap<usize, ImpulseTimeline>,
@@ -560,6 +715,7 @@ impl RcRuntimeStore {
             scroll_flings: HashMap::new(),
             active_scroll_drag: None,
             layout_anims: HashMap::new(),
+            component_anims: HashMap::new(),
             particle_runtime: ParticleRuntime::default(),
             float_anims,
             impulse_timelines: HashMap::new(),
@@ -797,6 +953,49 @@ impl RcRuntimeStore {
             entry.current[i] = entry.start[i] + (entry.target[i] - entry.start[i]) * p;
         }
         entry.current
+    }
+
+    /// Advances a measure version 5 component's geometry track (`ComponentAnimation` with
+    /// `onLayoutChanged` / `evaluate`) to the current frame and returns the presented
+    /// `[x, y, w, h]`. `layout` is the engine's box; `None` means the component is GONE.
+    pub fn step_component_animation(
+        &mut self,
+        comp_id: i32,
+        layout: Option<[f32; 4]>,
+        enabled: bool,
+        duration_ms: f32,
+        easing_type: i32,
+    ) -> Option<[f32; 4]> {
+        let now = (self.frame_anim_secs as f64 * 1000.0).round();
+        let anim = match self.component_anims.entry(comp_id) {
+            std::collections::hash_map::Entry::Vacant(v) => {
+                // First layout: nothing to animate from.
+                v.insert(RcComponentAnim::new(layout));
+                return layout;
+            }
+            std::collections::hash_map::Entry::Occupied(o) => o.into_mut(),
+        };
+        if !enabled {
+            *anim = RcComponentAnim::new(layout);
+            return layout;
+        }
+        if anim.layout != layout {
+            anim.on_layout_changed(layout, duration_ms, easing_type, now);
+        }
+        let presented = anim.evaluate(now);
+        if anim.is_active(now) {
+            self.has_active_animations = true;
+        }
+        layout.map(|_| presented)
+    }
+
+    /// The box a measure version 5 geometry track presented at its last step, without
+    /// advancing it (frozen redraws reuse it so they publish what the live frame did).
+    pub fn last_presented(&self, comp_id: i32) -> Option<[f32; 4]> {
+        self.component_anims
+            .get(&comp_id)
+            .filter(|a| a.layout.is_some())
+            .map(|a| a.presented)
     }
 
     pub fn resolve_word(&self, word: FloatWord) -> f32 {
@@ -1762,35 +1961,84 @@ pub fn find_named_var<'a>(doc: &'a RcDocument, name: &str) -> Option<&'a RcNamed
 
 /// Evaluates AndroidX `AnimationSpec` easing curves (`CUBIC_STANDARD`, etc.) at `t in [0, 1]`.
 pub fn eval_layout_easing(easing_type: i32, t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
+    // `FloatAnimation`'s easing curves for the layout animation types.
     let (x1, y1, x2, y2) = match easing_type {
-        1 => (0.4f32, 0.0, 0.2, 1.0),  // CUBIC_STANDARD
-        2 => (0.4, 0.05, 0.8, 0.7),    // CUBIC_ACCELERATE
+        2 => (0.4f32, 0.05, 0.8, 0.7), // CUBIC_ACCELERATE
         3 => (0.0, 0.0, 0.2, 0.95),    // CUBIC_DECELERATE
-        4 => return t,                 // CUBIC_LINEAR
+        4 => (1.0, 1.0, 0.0, 0.0),     // CUBIC_LINEAR
         5 => (0.36, 0.0, 0.66, -0.56), // CUBIC_ANTICIPATE
         6 => (0.34, 1.56, 0.64, 1.0),  // CUBIC_OVERSHOOT
-        _ => (0.4, 0.0, 0.2, 1.0),
+        13 => return ease_out_bounce(t),
+        14 => return ease_out_elastic(t),
+        _ => (0.4, 0.0, 0.2, 1.0), // CUBIC_STANDARD
     };
-    let bx = |u: f32| {
-        let m = 1.0 - u;
-        3.0 * m * m * u * x1 + 3.0 * m * u * u * x2 + u * u * u
+    cubic_easing(x1, y1, x2, y2, t)
+}
+
+/// `CubicEasing.get`: a coarse bisection on x (to 0.01), then a linear interpolation between
+/// the bracketing curve points.
+fn cubic_easing(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {
+    if x <= 0.0 {
+        return 0.0;
+    }
+    if x >= 1.0 {
+        return 1.0;
+    }
+    let bez = |a: f32, b: f32, t: f32| {
+        let t1 = 1.0 - t;
+        a * 3.0 * t1 * t1 * t + b * 3.0 * t1 * t * t + t * t * t
     };
-    let by = |u: f32| {
-        let m = 1.0 - u;
-        3.0 * m * m * u * y1 + 3.0 * m * u * u * y2 + u * u * u
-    };
-    let mut lo = 0.0f32;
-    let mut hi = 1.0f32;
-    for _ in 0..20 {
-        let mid = 0.5 * (lo + hi);
-        if bx(mid) < t {
-            lo = mid;
+    let mut t = 0.5f32;
+    let mut range = 0.5f32;
+    while range > 0.01 {
+        let tx = bez(x1, x2, t);
+        range *= 0.5;
+        if tx < x {
+            t += range;
         } else {
-            hi = mid;
+            t -= range;
         }
     }
-    by(0.5 * (lo + hi))
+    let xa = bez(x1, x2, t - range);
+    let xb = bez(x1, x2, t + range);
+    let ya = bez(y1, y2, t - range);
+    let yb = bez(y1, y2, t + range);
+    (yb - ya) * (x - xa) / (xb - xa) + ya
+}
+
+/// `BounceCurve.get` (`EASE_OUT_BOUNCE`).
+fn ease_out_bounce(x: f32) -> f32 {
+    const N1: f32 = 7.5625;
+    const D1: f32 = 2.75;
+    let mut t = x;
+    if t < 0.0 {
+        0.0
+    } else if t < 1.0 / D1 {
+        1.0 / (1.0 + 1.0 / D1) * (N1 * t * t + t)
+    } else if t < 2.0 / D1 {
+        t -= 1.5 / D1;
+        N1 * t * t + 0.75
+    } else if t < 2.5 / D1 {
+        t -= 2.25 / D1;
+        N1 * t * t + 0.9375
+    } else if t <= 1.0 {
+        t -= 2.625 / D1;
+        N1 * t * t + 0.984375
+    } else {
+        1.0
+    }
+}
+
+/// `ElasticOutCurve.get` (`EASE_OUT_ELASTIC`).
+fn ease_out_elastic(x: f32) -> f32 {
+    if x <= 0.0 {
+        0.0
+    } else if x >= 1.0 {
+        1.0
+    } else {
+        let c4 = 2.0 * std::f64::consts::PI / 3.0;
+        (2f64.powf(-10.0 * x as f64) * ((x as f64 * 10.0 - 0.75) * c4).sin() + 1.0) as f32
+    }
 }
 
 /// Converts wire units into logical dp/points:

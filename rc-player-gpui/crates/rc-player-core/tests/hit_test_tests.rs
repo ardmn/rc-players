@@ -2,7 +2,9 @@
 //! `FIX_TOUCH_EVENT` walks the tree topmost-first and tests modifier frames, not just boxes.
 
 use rc_player_core::model::RcAction;
-use rc_player_core::state::{RcHitFrame, RcHitKind, RcHitNode, hit_test_compositional};
+use rc_player_core::state::{
+    RcHitFrame, RcHitKind, RcHitNode, RcLayoutTracker, hit_test_compositional,
+};
 
 fn node(parent: Option<usize>, rect: (f32, f32, f32, f32), frames: Vec<RcHitFrame>) -> RcHitNode {
     RcHitNode {
@@ -112,4 +114,15 @@ fn invisible_components_let_the_click_fall_through() {
         ),
     ];
     assert_eq!(hit(&nodes, 65.0, 65.0), None);
+}
+
+#[test]
+fn hit_origins_follow_the_painted_layout_while_values_follow_the_animation() {
+    // A parent mid-animation: presented at x = 10, laid out (and painted) at x = 50.
+    let mut tracker = RcLayoutTracker::default();
+    tracker.push_exact((10.0, 0.0), (50.0, 0.0));
+    assert_eq!(tracker.exact_origin(), (10.0, 0.0));
+    assert_eq!(tracker.layout_origin(), (50.0, 0.0));
+    tracker.pop_exact();
+    assert_eq!(tracker.layout_origin(), (0.0, 0.0));
 }
