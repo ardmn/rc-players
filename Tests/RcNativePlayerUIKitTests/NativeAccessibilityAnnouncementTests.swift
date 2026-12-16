@@ -671,20 +671,20 @@
       #expect(events.isEmpty)
     }
 
-    /// `data` with two haptics in its first frame, outside any action container.
-    static func withTwoFrameHaptics(_ data: Data) -> Data {
-      var data = data
+    /// `document` with two haptics in its first frame, outside any action container.
+    static func withTwoFrameHaptics(_ document: Data) -> Data {
+      var withHaptics = document
       // The root's closing CONTAINER_END goes back after them.
-      let rootEnd = data.removeLast()
-      for _ in 0..<2 { data.append(NativeTestWire().u8(Op.hapticFeedback).int(1).data) }
-      data.append(rootEnd)
-      return data
+      let rootEnd = withHaptics.removeLast()
+      for _ in 0..<2 { withHaptics.append(NativeTestWire().u8(Op.hapticFeedback).int(1).data) }
+      withHaptics.append(rootEnd)
+      return withHaptics
     }
 
-    /// The work of `data`'s first frame, its events not counted.
-    static func frameWork(of data: Data) async throws -> Int {
+    /// The work of `document`'s first frame, its events not counted.
+    static func frameWork(of document: Data) async throws -> Int {
       let (_, frame) = try await NativePlayerEngine.open(
-        data: data, maximumDocumentBytes: data.count)
+        data: document, maximumDocumentBytes: document.count)
       return try NativeDocument(frame: frame, timeSeconds: 0, limits: .init()).executionBudget.work
     }
 
