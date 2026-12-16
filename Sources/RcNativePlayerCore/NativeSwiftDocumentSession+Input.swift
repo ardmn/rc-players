@@ -42,6 +42,24 @@ extension NativeSwiftDocumentSession {
     return events.isEmpty ? nil : events
   }
 
+  /// Clicks the click area `areaID` as AndroidX's `CoreDocument.performClick` does
+  /// (CoreDocument.java:1843-1866): the first area with that id is reported with its own metadata;
+  /// with none, `areaID` is reported with `metadata` and a component with that id is tapped.
+  ///
+  /// - Parameter timeSeconds: Unused; input acts on the last resolved values.
+  public func performClick(areaID: Int, metadata: String, timeSeconds: TimeInterval) throws
+    -> [NativeSwiftEvent]
+  {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    if let area = document.clickAreas.first(where: { $0.id == areaID }) {
+      return [.actionWithMetadata(id: areaID, metadata: texts[area.metadataID] ?? "")]
+    }
+    let reported = NativeSwiftEvent.actionWithMetadata(id: areaID, metadata: metadata)
+    let componentEvents = try gesture(.tap, componentID: areaID, timeSeconds: timeSeconds) ?? []
+    return [reported] + componentEvents
+  }
+
   /// Runs the component's actions for `kind` on the last resolved values, without resolving again
   /// (`RcPlayerState.executeClick`).
   ///

@@ -184,6 +184,36 @@
       return wire.data
     }
 
+    /// The card's and the button's click metadata.
+    static let cardMetadataID = 76
+    static let cardMetadata = "open://card"
+    static let buttonMetadataID = 77
+    static let buttonMetadata = "open://button"
+
+    /// A card area (``doorAreaID``) over the whole document and, inside it, a button area
+    /// (``windowAreaID``) one slot from the corner, so the button's centre is also on the card.
+    static func buttonAreaOnACardArea() -> Data {
+      let side = Float(Identity.documentSide)
+      let wire = NativeTestWire()
+      wire.header(width: Identity.documentSide, height: Identity.documentSide)
+      for (id, text) in [
+        (doorLabelID, doorLabel), (windowLabelID, windowLabel), (cardMetadataID, cardMetadata),
+        (buttonMetadataID, buttonMetadata),
+      ] {
+        wire.u8(Op.dataText).int(id).utf8(text)
+      }
+      // ClickArea: id, description, left, top, right, bottom, metadata.
+      wire.u8(Op.clickArea).int(doorAreaID).int(doorLabelID).float(0).float(0).float(side)
+        .float(side).int(cardMetadataID)
+      let (near, far) = (clickAreaSide, clickAreaSide * 2)
+      wire.u8(Op.clickArea).int(windowAreaID).int(windowLabelID).float(near).float(near)
+        .float(far).float(far).int(buttonMetadataID)
+      wire.beginRoot()
+      wire.box(id: plainBoxID, size: Identity.boxSide)
+      wire.end()
+      return wire.data
+    }
+
     /// A root holding one plain box: nothing for VoiceOver.
     static func plainBox() -> Data {
       let wire = NativeTestWire()
@@ -567,7 +597,9 @@
       #expect(Self.labels(shown.view) == [Self.doorLabel, Self.windowLabel])
     }
 
-    @Test func aMovedClickAreaActivatedBeforeTheNextLayoutClicksItsNewCentre() async throws {
+    // AndroidX's ClickAreaView calls CoreDocument.performClick(id, metadata): the host is told the
+    // area's id and nothing is clicked at a point (CoreDocument.java:1843-1866 at 4cd983e99fe1).
+    @Test func aMovedClickAreaActivatedBeforeTheNextLayoutReportsItsId() async throws {
       let shown = try await Self.show(Self.clickAreas([Self.doorArea]))
       let door = try #require(Self.published(shown.view).last)
 
@@ -576,26 +608,37 @@
       let activated = door.accessibilityActivate()
 
       #expect(activated)
-      let secondSlotCentre = CGPoint(
-        x: Double(Self.clickAreaSide) * 1.5, y: Double(Self.clickAreaSide) / 2)
-      #expect(shown.clicks.points == [secondSlotCentre])
+      #expect(shown.clicks.points.isEmpty)
+      #expect(
+        shown.clicks.areaActions
+          == [Identity.AreaAction(areaID: Self.doorAreaID, metadata: Self.noMetadata)])
     }
 
-    @Test func theSecondAreaSharingAnIdActivatedBeforeTheNextLayoutClicksItsOwnNewCentre()
-      async throws
-    {
-      let areas = [Self.doorArea, Self.doorAreaReadingWindow]
-      let shown = try await Self.show(Self.clickAreas(areas))
-      let second = try #require(Self.published(shown.view).last)
-      try #require(second.accessibilityLabel == Self.windowLabel)
+    @Test func aGoneClickAreaActivatedBeforeTheNextLayoutReportsTheMetadataItShowed() async throws {
+      let shown = try await Self.show(Self.buttonAreaOnACardArea())
+      let button = try #require(
+        Self.published(shown.view).first { $0.accessibilityLabel == Self.windowLabel })
 
-      try #require(try await shown.updateBeforeLayout(to: Self.clickAreas(areas, firstSlot: 1)))
-      let activated = second.accessibilityActivate()
+      try #require(try await shown.updateBeforeLayout(to: Self.clickAreas([Self.doorArea])))
+      #expect(button.accessibilityActivate())
 
-      #expect(activated)
-      let thirdSlotCentre = CGPoint(
-        x: Double(Self.clickAreaSide) * 2.5, y: Double(Self.clickAreaSide) / 2)
-      #expect(shown.clicks.points == [thirdSlotCentre])
+      #expect(
+        shown.clicks.areaActions
+          == [Identity.AreaAction(areaID: Self.windowAreaID, metadata: Self.buttonMetadata)])
+    }
+
+    @Test func activatingAButtonAreaOnACardAreaReportsOnlyTheButton() async throws {
+      var events: [RemoteComposeNativePlayerEvent] = []
+      let shown = try await NativeDocumentChangeTests.player(
+        showing: Self.buttonAreaOnACardArea(), onEvent: { events.append($0) })
+      let view = try NativeDocumentChangeTests.documentView(of: shown.player)
+      let button = try #require(
+        Self.published(view).first { $0.accessibilityLabel == Self.windowLabel })
+
+      #expect(button.accessibilityActivate())
+      try await NativeDocumentChangeTests.settle(shown.player)
+
+      #expect(events == [.actionWithMetadata(id: Self.windowAreaID, metadata: Self.buttonMetadata)])
     }
 
     // AndroidX's ClickAreaView calls CoreDocument.performClick(id, metadata), which notifies the
@@ -641,9 +684,9 @@
         events == [.actionWithMetadata(id: Identity.clickAreaID, metadata: Self.noMetadata)])
     }
 
-    /// A time past ``Identity/clickAreaRect``'s right edge, so an area whose left edge is the
-    /// animation time has collapsed.
-    static let pastTheMovingAreasRightEdge = TimeInterval(Identity.clickAreaRect[2] + 10)
+    /// A time as large as the document's width, past every area's right edge, so an area whose
+    /// left edge is the animation time has collapsed.
+    static let pastTheMovingAreasRightEdge = TimeInterval(Identity.documentSide)
 
     /// How an update leaves a click area with no size to click.
     enum AreaChange { case removed, collapsed }
@@ -681,32 +724,6 @@
 
       #expect(paired == Array(0..<areaCount))
       #expect(previous.log.operations == areaCount, "pairing is not linear in the areas")
-    }
-
-    @Test func aMovedClickAreaElementActivatesAtItsNewCentre() async throws {
-      var clicks: [CGPoint] = []
-      let registry = RemoteComposeNativeCustomComponentRegistry()
-      let document = try await Identity.firstFrameModel(of: Self.clickAreas([Self.doorArea]))
-      let view = NativeDocumentView(
-        document: document, resources: try resourceStore(of: document),
-        customComponents: registry, onGesture: { _, _, _ in },
-        onClickArea: { x, y in clicks.append(CGPoint(x: CGFloat(x), y: CGFloat(y))) },
-        onClickAreaAction: { _, _ in },
-        onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
-        onAccessibilityElementsChange: {})
-      view.frame = CGRect(x: 0, y: 0, width: Identity.documentSide, height: Identity.documentSide)
-      view.layoutIfNeeded()
-      let element = try #require(Self.published(view).last)
-
-      _ = try await Identity.update(
-        view, toBytes: Self.clickAreas([Self.doorArea], firstSlot: 1), customComponents: registry)
-      let activated = element.accessibilityActivate()
-
-      // The second slot's centre: one and a half slots across, half a slot down.
-      let centre = CGPoint(
-        x: CGFloat(Self.clickAreaSide * 1.5), y: CGFloat(Self.clickAreaSide / 2))
-      #expect(activated)
-      #expect(clicks == [centre])
     }
 
     // MARK: - I. Visibility

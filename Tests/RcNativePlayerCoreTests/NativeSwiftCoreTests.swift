@@ -1409,6 +1409,41 @@ import Testing
       == [.actionWithMetadata(id: 7, metadata: "open://door")])
   }
 
+  /// `CoreDocument.performClick(id, metadata)` (CoreDocument.java:1843-1866 at 4cd983e99fe1):
+  /// the first area with the id is reported with its own metadata, once; with no such area the id
+  /// is reported with the given metadata, then a component with that id is clicked.
+  @Test(arguments: [
+    (areaID: 7, expected: [NativeSwiftEvent.actionWithMetadata(id: 7, metadata: "open://door")]),
+    (areaID: 3, expected: [.actionWithMetadata(id: 3, metadata: "gone"), .action(id: 4)]),
+    (areaID: 99, expected: [.actionWithMetadata(id: 99, metadata: "gone")]),
+  ])
+  func performClickReportsTheAreaIDOnceOrClicksTheComponent(
+    areaID: Int, expected: [NativeSwiftEvent]
+  ) throws {
+    let output = Writer()
+    output.header(width: 100, height: 100)
+    output.text(id: 10, "open://door")
+    output.text(id: 11, "Door")
+    // Two areas share id 7 at different places; component 3 is clickable.
+    for left: Float in [0, 50] {
+      output.u8(NativeSwiftWireOpcode.clickArea).int(7).int(11)
+        .float(left).float(0).float(left + 10).float(10).int(10)
+    }
+    output.u8(NativeSwiftWireOpcode.layoutRoot).int(1)
+    output.u8(NativeSwiftWireOpcode.layoutContent).int(3)
+    output.u8(NativeSwiftWireOpcode.modifierClick)
+    output.u8(NativeSwiftWireOpcode.hostAction).int(4)
+    output.u8(NativeSwiftWireOpcode.containerEnd)
+    output.u8(NativeSwiftWireOpcode.containerEnd)
+    output.u8(NativeSwiftWireOpcode.containerEnd)
+    let session = try NativeSwiftDocumentSession.open(data: output.data)
+    _ = try session.snapshot()
+
+    let events = try session.performClick(areaID: areaID, metadata: "gone", timeSeconds: 0)
+
+    #expect(events == expected)
+  }
+
   @Test func nativeToneSynthesisIsBounded() {
     let tone: [UInt32] = [0xff80_000a, Float(440).bitPattern, Float(0.1).bitPattern,
       Float(0).bitPattern]

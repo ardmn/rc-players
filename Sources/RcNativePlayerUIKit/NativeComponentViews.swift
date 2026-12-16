@@ -614,8 +614,8 @@
     private var document: NativeDocument
     private var resources: NativeResourceStore
     private let onClickArea: (Float, Float) -> Void
-    /// Reports a click on an area id with its metadata, when the shown document has no area to
-    /// click at a point.
+    /// Clicks a click area by its id, with the metadata its element last showed: a VoiceOver
+    /// activation, as AndroidX's `ClickAreaView` calls `CoreDocument.performClick`.
     private let onClickAreaAction: (Int, String) -> Void
     /// Called when a layout lists other elements than the last one did, the first layout included.
     private let onAccessibilityElementsChange: () -> Void
@@ -748,7 +748,8 @@
       let areas = document.clickAreas
       let paired = Self.pairedElements(for: areas, previous: clickAreaElements) { area in
         let element = NativeClickAreaElement(owner: componentView, area: area) {
-          [weak self] element in self?.activate(element)
+          [weak self] element in
+          self?.onClickAreaAction(element.area.id, element.area.metadata ?? "")
         }
         element.accessibilityContainer = self
         return element
@@ -780,22 +781,6 @@
         }
         return elements[elements.index(elements.startIndex, offsetBy: occurrence)]
       }
-    }
-
-    /// Clicks `element`'s area at its centre in the shown document, which updates before layout
-    /// republishes the elements. With no such area at a size it reports the id, as AndroidX's
-    /// `ClickAreaView` does (CoreDocument.performClick, CoreDocument.java:1843-1866).
-    private func activate(_ element: NativeClickAreaElement) {
-      let areaID = element.area.id
-      let occurrence = clickAreaElements[areaID]?.firstIndex { $0 === element }
-      let shownArea = occurrence.flatMap { occurrence in
-        document.clickAreas.lazy.filter { $0.id == areaID }.dropFirst(occurrence).first
-      }
-      guard let area = shownArea, area.right > area.left, area.bottom > area.top else {
-        onClickAreaAction(areaID, (shownArea ?? element.area).metadata ?? "")
-        return
-      }
-      onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
     }
 
     /// Whether `previous`, the list published before (nil if none was), holds `elements` in order.

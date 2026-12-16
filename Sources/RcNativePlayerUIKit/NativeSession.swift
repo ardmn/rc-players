@@ -81,7 +81,7 @@
       case clearNamed(String)
       case gesture(NativeSwiftGestureKind, componentID: Int, sample: NativeSwiftPointerSample?)
       case clickAreas(x: Float, y: Float)
-      /// A click on the area id, reported to the host as CoreDocument.performClick does.
+      /// A click on a click area by its id; see `NativeSwiftDocumentSession.performClick`.
       case clickAreaAction(areaID: Int, metadata: String)
       case customFloat(Float, componentID: Int, propertyID: Int)
       case customText(String, componentID: Int, propertyID: Int)
@@ -310,7 +310,8 @@
         return try clickAreas(x: x, y: y, at: time)
       case .clickAreaAction(let areaID, let metadata):
         return try eventUpdate(
-          [.actionWithMetadata(id: areaID, metadata: metadata)], timeSeconds: time)
+          changingSession().performClick(areaID: areaID, metadata: metadata, timeSeconds: time),
+          timeSeconds: time)
       case .customFloat(let value, let componentID, let propertyID):
         return try returnCustomFloat(
           value, componentID: componentID, propertyID: propertyID, at: time)

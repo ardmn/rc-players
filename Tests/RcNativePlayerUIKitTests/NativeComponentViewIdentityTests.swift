@@ -242,6 +242,8 @@
     static let clickAreaRect: [Float] = [150, 150, 170, 170]
     /// `ClickArea`'s metadata text id when there is none.
     static let noClickAreaMetadataID = 0
+    /// The metadata a click reports for an area with ``noClickAreaMetadataID``.
+    static let noClickAreaMetadata = ""
 
     /// The document-level click area a test document declares.
     enum ClickArea {
@@ -306,7 +308,7 @@
       #expect(shown.announcements.count == announcedWhenShown)
     }
 
-    @Test func aClickAreaThatMovesInAFrameThatDrawsKeepsItsElementAndClicksWhereItIsNow()
+    @Test func aClickAreaThatMovesInAFrameThatDrawsKeepsItsElementAndReportsItsIdWhenActivated()
       async throws
     {
       let shown = try await Self.engineAndView(
@@ -324,12 +326,10 @@
       #expect(elementAfter === element, "the moved area's element was replaced")
       #expect(shown.announcements.count == announcedWhenShown)
       #expect(activated)
-      let edges = Self.clickAreaRect
-      let (top, right, bottom) = (edges[1], edges[2], edges[3])
-      // The wire carries the animation time as a Float.
-      let movedCentre = CGPoint(
-        x: CGFloat((Float(Self.insideTheImpulse) + right) / 2), y: CGFloat((top + bottom) / 2))
-      #expect(shown.clicks.points == [movedCentre])
+      #expect(shown.clicks.points.isEmpty)
+      #expect(
+        shown.clicks.areaActions
+          == [AreaAction(areaID: Self.clickAreaID, metadata: Self.noClickAreaMetadata)])
     }
 
     @Test(arguments: [(ClickArea.none, ClickArea.fixed), (ClickArea.fixed, ClickArea.none)])
