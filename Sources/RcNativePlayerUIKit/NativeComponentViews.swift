@@ -734,9 +734,6 @@
       onClickArea(x, y)
     }
 
-    /// The document is the one accessibility container: every semantic element it lists names it as
-    /// its container, so VoiceOver and XCUITest walk the same parent chain they enumerate.
-    ///
     /// Reports `element`'s area by id and occurrence; every element ever made stays in
     /// ``clickAreaElements``, as the document's click areas are fixed.
     private func activate(_ element: NativeClickAreaElement) {
@@ -747,6 +744,9 @@
       onClickAreaAction(areaID, occurrence)
     }
 
+    /// The document is the one accessibility container: every semantic element it lists names it as
+    /// its container, so VoiceOver and XCUITest walk the same parent chain they enumerate.
+    ///
     /// Published at the end of each layout, once every container has hidden or restored its
     /// children; VoiceOver is told to re-read the screen only when the listed objects or their
     /// order changed.
