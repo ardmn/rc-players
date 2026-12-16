@@ -1393,14 +1393,15 @@ private constructor(
             operation.flags,
           )
       is RcTextLookup -> {
-        val id = requireNotNull(idLists[operation.listId]).ids[number(operation.index).toInt()]
-        texts[operation.outId] = requireNotNull(texts[id])
+        val entryTextId =
+          requireNotNull(idLists[operation.listId]).ids[number(operation.index).toInt()]
+        texts[operation.outId] = requireNotNull(texts[entryTextId])
       }
       is RcTextLookupInt -> {
-        val id =
+        val entryTextId =
           requireNotNull(idLists[operation.listId])
             .ids[requireNotNull(integer(operation.indexId.also(::noteValueRead)))]
-        texts[operation.outId] = requireNotNull(texts[id])
+        texts[operation.outId] = requireNotNull(texts[entryTextId])
       }
       else -> error("Not a runtime text operation: ${operation.opcode}")
     }
