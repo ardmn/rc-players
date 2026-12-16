@@ -344,8 +344,7 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     }
 
     /// An integer, as its digits: `"\(page + 1) of \(count)"`. Exact up to 2^24 = 16 777 216;
-    /// past it the digits are a float's, as AndroidX prints them too (`RemoteInt.kt:594` at
-    /// eea249910d72).
+    /// past it the digits are a float's, as AndroidX's are (`RemoteInt.kt:594` at eea249910d72).
     public mutating func appendInterpolation(_ number: RemoteInt) {
       // Ten digits: every Int32, so none is cut to the formatter's default nine.
       parts.append(RemoteString(RemoteFloat(number), decimals: 0, integerDigits: 10))

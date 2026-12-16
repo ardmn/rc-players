@@ -806,10 +806,13 @@ import Testing
     }.first
   }
 
-  /// `false && x` is `false`, so a `select` on it folds and a write to its other branch is not a
-  /// stale read.
-  @Test func aWriteToABranchAConstantConditionNeverSelectsIsAllowed() throws {
-    let unreachable = (RemoteBool(false) && RemoteBool(Tapped.selected))
+  /// `false && x` and `x && false` are `false`, so a `select` on them folds and a write to its
+  /// other branch is not a stale read.
+  @Test(arguments: [true, false])
+  func aWriteToABranchAConstantConditionNeverSelectsIsAllowed(constantFirst: Bool) throws {
+    let never = RemoteBool(false)
+    let selected = RemoteBool(Tapped.selected)
+    let unreachable = (constantFirst ? never && selected : selected && never)
       .select(
         ifTrue: RemoteString(Tapped.source), ifFalse: RemoteString(AndroidX.unreachableBranchText))
     let session = try open(
@@ -824,9 +827,12 @@ import Testing
     #expect(try setterText(in: session) == AndroidX.unreachableBranchText)
   }
 
-  /// `true || x` is `true`, so the same holds for its `false` branch.
-  @Test func aWriteToTheBranchAnAlwaysTrueConditionSkipsIsAllowed() throws {
-    let unreachable = (RemoteBool(Tapped.selected) || RemoteBool(true))
+  /// `true || x` and `x || true` are `true`, so the same holds for its `false` branch.
+  @Test(arguments: [true, false])
+  func aWriteToTheBranchAnAlwaysTrueConditionSkipsIsAllowed(constantFirst: Bool) throws {
+    let always = RemoteBool(true)
+    let selected = RemoteBool(Tapped.selected)
+    let unreachable = (constantFirst ? always || selected : selected || always)
       .select(
         ifTrue: RemoteString(Self.alwaysPickedText), ifFalse: RemoteString(Tapped.source))
     let session = try open(
