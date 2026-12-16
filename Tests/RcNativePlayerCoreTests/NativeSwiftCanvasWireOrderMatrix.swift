@@ -34,7 +34,7 @@ enum CanvasWireOrderMatrix {
     case earlierStep
     /// target = 7 as the canvas's last step.
     case laterStep
-    /// `RUN_ACTION { target := 0 }` as the canvas's first operation.
+    /// `RUN_ACTION { target := runActionValue }` as the canvas's first operation.
     case runActionEachFrame
     /// A click action `target := 5`; the host clicks before frames `eventFrames`.
     case clickAction
