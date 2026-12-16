@@ -44,6 +44,7 @@ extension RemoteAction {
   }
 
   /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
+  @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteBool>, to value: RemoteBool)
     -> RemoteAction
   {
@@ -51,6 +52,7 @@ extension RemoteAction {
   }
 
   /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
+  @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteInt>, to value: RemoteInt)
     -> RemoteAction
   {
@@ -58,6 +60,7 @@ extension RemoteAction {
   }
 
   /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
+  @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteFloat>, to value: RemoteFloat)
     -> RemoteAction
   {
@@ -65,23 +68,26 @@ extension RemoteAction {
   }
 
   /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
+  @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteString>, toText value: RemoteSetterText)
     -> RemoteAction
   {
-    .set(binding, to: value.text)
+    .set(binding, toRemoteString: value.text)
   }
 
   /// Writes the Swift string `value` to `binding`'s owner.
+  @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteString>, to value: String)
     -> RemoteAction
   {
-    .set(binding, to: RemoteString(value))
+    .set(binding, toRemoteString: RemoteString(value))
   }
 
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner. Disfavoured, so a
-  /// `String` literal or `.init(stringLiteral:)` still writes a constant.
-  @_disfavoredOverload
-  public static func set(_ binding: RemoteBinding<RemoteString>, to value: RemoteString)
+  /// Writes `value`, evaluated when the action runs, to `binding`'s owner. Its own label, so a
+  /// `String` expression in `to:` still writes a constant.
+  public static func set(
+    _ binding: RemoteBinding<RemoteString>, toRemoteString value: RemoteString
+  )
     -> RemoteAction
   {
     RemoteAction(kind: .setStringTo(binding.wrappedValue.node, value))
@@ -89,28 +95,28 @@ extension RemoteAction {
 }
 
 /// The play-time value types a ``RemoteBinding`` can read and write: ``RemoteBool``,
-/// ``RemoteInt``, ``RemoteFloat`` and ``RemoteString``. Its requirement is SPI, so no other type
-/// conforms.
+/// ``RemoteInt``, ``RemoteFloat`` and ``RemoteString``. Another type may conform by giving its
+/// own `remoteText`.
 public protocol RemoteBindingValue: Sendable {
   /// The value as text, as ``RemoteSetterText`` shows it.
-  @_spi(RemoteBindingValue) var remoteText: RemoteString { get }
+  var remoteText: RemoteString { get }
 }
 
 extension RemoteBool: RemoteBindingValue {
   /// `true` or `false`.
-  @_spi(RemoteBindingValue) public var remoteText: RemoteString {
+  public var remoteText: RemoteString {
     select(ifTrue: RemoteString(String(true)), ifFalse: RemoteString(String(false)))
   }
 }
 
 extension RemoteInt: RemoteBindingValue {
-  @_spi(RemoteBindingValue) public var remoteText: RemoteString { "\(self)" }
+  public var remoteText: RemoteString { "\(self)" }
 }
 
 extension RemoteFloat: RemoteBindingValue {
-  @_spi(RemoteBindingValue) public var remoteText: RemoteString { "\(self)" }
+  public var remoteText: RemoteString { "\(self)" }
 }
 
 extension RemoteString: RemoteBindingValue {
-  @_spi(RemoteBindingValue) public var remoteText: RemoteString { self }
+  public var remoteText: RemoteString { self }
 }

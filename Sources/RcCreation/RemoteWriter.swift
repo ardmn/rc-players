@@ -122,10 +122,14 @@ package final class RemoteWriter {
         | (UInt32(bitPattern: id) & UInt32(bitPattern: IdEncoding.payloadMask)))
   }
 
-  /// A text the writer declared: its id, and its UTF-8 length before any host write.
+  /// The longest text AndroidX merges, in UTF-16 units; longer fails the document's load
+  /// (TextMerge.java:41,139-140 at eea249910d72).
+  static let maxMergedTextLength = 16 * 1024
+
+  /// A text the writer declared: its id, and the most UTF-16 units it holds before a host write.
   struct DeclaredText {
     let textID: Int32
-    let utf8Count: Int
+    let longestUTF16Count: Int
   }
 
   /// The id of the text constant `value`, declared on first use.
@@ -135,7 +139,7 @@ package final class RemoteWriter {
   /// (`é` and `e\u{301}` are equal Swift strings).
   private func declaredConstant(_ value: String) -> DeclaredText {
     if let declared = textIDs[value] { return declared }
-    let declared = DeclaredText(textID: newDataID(), utf8Count: value.utf8.count)
+    let declared = DeclaredText(textID: newDataID(), longestUTF16Count: value.utf16.count)
     declare(.textData(TextData(textId: declared.textID, text: value)))
     textIDs[value] = declared
     return declared
@@ -282,10 +286,9 @@ package final class RemoteWriter {
 
   /// The text `node` reads, declared on first use.
   private func declaredText(_ node: RemoteString.Node) throws(RemoteEncodingError) -> DeclaredText {
-    if case .constant(let literal) = node { return declaredConstant(literal) }
     if let declared = stringIDs[node] { return declared }
     let id: Int32
-    let utf8Count: Int
+    let longestUTF16Count: Int
     switch node {
     case .constant(let literal):
       return declaredConstant(literal)
@@ -295,7 +298,7 @@ package final class RemoteWriter {
       id = try variableID(name, .string(defaultValue), type: NamedVariable.string) { id in
         declare(.textData(TextData(textId: id, text: defaultValue)))
       }
-      utf8Count = defaultValue.utf8.count
+      longestUTF16Count = defaultValue.utf16.count
     case .number(let number, let integerDigits, let decimals, let zeroPadded):
       guard (0...16).contains(integerDigits), (0...16).contains(decimals) else {
         throw RemoteEncodingError.invalidNumberFormat(
@@ -312,15 +315,15 @@ package final class RemoteWriter {
             digitsAfter: Int16(decimals),
             flags: (zeroPadded ? TextFromFloat.padPreZero : TextFromFloat.padPreNone)
               | TextFromFloat.padAfterZero)))
-      utf8Count = RemoteString.formattedLength(
-        of: number.valueBeforeHostWrites, integerDigits: integerDigits, decimals: decimals,
-        zeroPadded: zeroPadded)
+      // A sign, at most `integerDigits` digits, then the point and `decimals` digits
+      // (StringUtils.java:131-226,265-310 at eea249910d72).
+      longestUTF16Count = 1 + integerDigits + (decimals > 0 ? 1 + decimals : 0)
     case .concatenation(let lhs, let rhs):
       let first = try declaredText(lhs)
       let second = try declaredText(rhs)
       id = newDataID()
       declare(.textMerge(TextMerge(textId: id, srcId1: first.textID, srcId2: second.textID)))
-      utf8Count = first.utf8Count + second.utf8Count
+      longestUTF16Count = first.longestUTF16Count + second.longestUTF16Count
     case .lookup(let index, let texts):
       let choices = try texts.map { (text) throws(RemoteEncodingError) in try declaredText(text) }
       let listID = newDataID()
@@ -332,12 +335,9 @@ package final class RemoteWriter {
       let clampedIndex = RemoteInt(node: index).clamped(to: 0...(texts.count - 1))
       let indexWord = try floatWord(RemoteFloat(clampedIndex))
       declare(.textLookup(TextLookup(textId: id, dataSetId: listID, index: indexWord)))
-      // The choice the index first selects; any of them while the index is not yet known.
-      utf8Count =
-        clampedIndex.node.valueBeforeHostWrites.map { choices[$0].utf8Count }
-        ?? choices.map(\.utf8Count).reduce(0, max)
+      longestUTF16Count = choices.map(\.longestUTF16Count).reduce(0, max)
     }
-    let declared = DeclaredText(textID: id, utf8Count: utf8Count)
+    let declared = DeclaredText(textID: id, longestUTF16Count: longestUTF16Count)
     stringIDs[node] = declared
     return declared
   }
@@ -1329,14 +1329,7 @@ package final class RemoteWriter {
           targetValueId: Self.longID(try intID(current.int.node)),
           valueExpressionId: Self.longID(try intID((!current).int.node))))
     case .setDoubleTo(let variable, let value):
-      let target = try floatID(RemoteFloat(variable).node)
-      if let constant = value.constant {
-        return .valueFloatChangeActionOperation(
-          ValueFloatChangeActionOperation(targetValueId: target, value: try Self.finite(constant)))
-      }
-      return .valueFloatExpressionChangeActionOperation(
-        ValueFloatExpressionChangeActionOperation(
-          targetValueId: target, valueExpressionId: try floatExpressionID(value.node)))
+      return try operation(RemoteAction(kind: .setFloatTo(RemoteFloat(variable).node, value)))
     case .setIntTo(let variable, let value):
       let target = try intID(variable)
       if case .constant(let constant) = value.node {
@@ -1364,12 +1357,12 @@ package final class RemoteWriter {
     case .setStringTo(let targetNode, let newText):
       let target = try stringID(RemoteString(node: targetNode))
       let computed = try declaredText(newText.node)
-      // A text constant holds at most `WireLimits.maxStringSize` UTF-8 bytes; a computed text
-      // whose first value is longer is refused alike.
-      guard computed.utf8Count <= WireLimits.maxStringSize else {
+      // Each TextMerge in it, a select's every branch included, is at most as long as the whole.
+      guard computed.longestUTF16Count <= Self.maxMergedTextLength else {
         throw RemoteEncodingError.wire(
           .lengthOutOfRange(
-            field: "utf8", length: computed.utf8Count, min: nil, max: WireLimits.maxStringSize))
+            field: "utf16", length: computed.longestUTF16Count, min: nil,
+            max: Self.maxMergedTextLength))
       }
       return .valueStringChangeActionOperation(
         ValueStringChangeActionOperation(targetValueId: target, valueId: computed.textID))

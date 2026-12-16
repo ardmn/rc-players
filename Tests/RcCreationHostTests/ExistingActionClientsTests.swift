@@ -60,6 +60,32 @@ import Testing
     #expect(flip(Self.flag) == .toggle(Self.flag))
   }
 
+  /// `RemoteAction.set` as a function value, typed by its value or by a generic first argument,
+  /// names main's variable setters.
+  @Test func setReferencesTypedByEitherArgumentNameTheVariableSetters() {
+    func setter<Value>(_ set: @escaping (RemoteVariable<String>, Value) -> RemoteAction)
+      -> (Value) -> RemoteAction
+    {
+      { value in set(Self.status, value) }
+    }
+    func target<Target, Value>(
+      _ set: @escaping (Target, Value) -> RemoteAction, _ value: Value
+    ) -> (Target) -> RemoteAction {
+      { variable in set(variable, value) }
+    }
+    let count = 7
+
+    let written = setter(RemoteAction.set)(Self.written)
+    let intExpression = target(RemoteAction.set(_:to:), RemoteInt(count))(Self.count)
+    let floatExpression = target(RemoteAction.set(_:to:), RemoteFloat(count))(Self.level)
+    let text = target(RemoteAction.set(_:to:), Self.written)(Self.status)
+
+    #expect(written == .set(Self.status, to: Self.written as String))
+    #expect(intExpression == .set(Self.count, to: RemoteInt(count)))
+    #expect(floatExpression == .set(Self.level, to: RemoteFloat(count)))
+    #expect(text == .set(Self.status, to: Self.written as String))
+  }
+
   /// A constant and an expression of the same value are different actions, and so are two
   /// `Double`s a `Float` cannot tell apart.
   @Test func actionsKeepTheValueTheyWereGiven() {
