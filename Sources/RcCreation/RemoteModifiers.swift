@@ -190,9 +190,7 @@ extension RemoteAction {
   }
 
   /// AndroidX calls the host in place, running tap modifiers last first in the wire
-  /// (`ComponentModifiers.java:270`); the native player calls it after the tap. Both read the same
-  /// values when no variable is read after a host action. A computed text is refused too: today
-  /// both copy it from before the callback, AndroidX only through its last-frame bug.
+  /// (`ComponentModifiers.java:270`); the native player after the tap (RC_SWIFT_CREATION.md).
   private static func validateNoReadAfterHostAction(
     _ androidXOrder: some Sequence<RemoteAction>
   ) throws(RemoteEncodingError) {
