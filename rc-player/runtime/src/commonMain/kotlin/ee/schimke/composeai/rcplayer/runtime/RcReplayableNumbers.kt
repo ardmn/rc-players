@@ -51,7 +51,8 @@ internal object RcReplayableNumbers {
           continue
         }
         if (id in replayable) continue
-        val reads = inputs(id)?.takeIf { id !in scoped }
+        // Scoped first: reading a float's inputs builds its memo, which a skipped id must not get.
+        val reads = if (id in scoped) null else inputs(id)
         when {
           reads == null -> replayable[id] = false
           inputsDone -> {

@@ -2201,7 +2201,7 @@ private constructor(
    * canvases (never inside a conditional, loop, impulse, function, state branch or theme) — from
    * texts that are constant or qualify themselves, with no op reading its own output. Whether any
    * other op ran, or how often, is the draw's to know, so such a text is sent as the last frame
-   * left it.
+   * left it. Number expressions follow the same rule ([RcReplayableNumbers]).
    */
   private var actionReplayCache: RcActionReplay? = null
 
@@ -2373,7 +2373,11 @@ private constructor(
         word.referencedId?.let { numbers.floats[it] } ?: resolve(word)
       }
     }
-      .onSuccess { numbers.floats[id] = it }
+      .onSuccess {
+        // Both views, as storeFloat publishes them: an integer expression reads a float's id.
+        numbers.floats[id] = it
+        numbers.integers[id] = it.toInt()
+      }
   }
 
   /** Dispatches a player-local effect without exposing it as a host action callback. */

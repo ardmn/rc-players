@@ -80,6 +80,34 @@ import Testing
     #expect(events == [expected], "\(events)")
   }
 
+  /// `RcPlayerStateTest.anActionSendsTheTextOfAnExpressionOverAnExpressionFromCurrentValues`,
+  /// "float into integer": an integer expression reads a float expression through its integer view.
+  @Test func anActionSendsTheTextOfAnIntegerOverAFloatExpressionFromCurrentValues() throws {
+    let (writtenID, innerID, outerID, formattedID) = (2, 3, 4, 5)
+    let added = 1
+    let writtenName = "written"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.namedVariable(
+        id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+      document.floatExpression(innerID, [.variable(writtenID), .literal(Float(added)), .add])
+      document.integerExpression(outerID, [.variable(innerID), .literal(added), .add])
+      document.textFromFloat(formattedID, .variable(outerID))
+      document.root { root in
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setFloat(Float(Self.writtenTicks), for: writtenName))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(Self.writtenTicks + 2 * added)"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
   /// `RcPlayerStateTest.anActionSendsTheTextOfALongExpressionChainFromCurrentValues`, at a length
   /// the decoder's expression-word budget admits: the action computes the chain without recursion.
   @Test func anActionSendsTheTextOfALongExpressionChainFromCurrentValues() throws {

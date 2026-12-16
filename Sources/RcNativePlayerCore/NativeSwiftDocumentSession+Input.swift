@@ -237,6 +237,7 @@ extension NativeSwiftDocumentSession {
           expression.words, values: values, opcode: expression.opcode, offset: expression.offset)
       else { return }
       computedFloats[id] = floatResult
+      computedIntegers[id] = nativeSwiftIntegerView(floatResult)
     }
   }
 

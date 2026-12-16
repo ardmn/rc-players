@@ -678,6 +678,13 @@ class RcPlayerStateTest {
             floatPlus(innerId, writtenId),
             floatPlus(outerId, innerId),
           ),
+        // An integer expression reads a float expression's id through its integer view.
+        "float into integer" to
+          listOf(
+            RcFloatConstant(writtenId, RcFloatWord.literal(initialValue.toFloat())),
+            floatPlus(innerId, writtenId),
+            integerPlus(outerId, innerId),
+          ),
       )
     for ((chain, expressions) in chains) {
       val events = mutableListOf<RcPlayerEvent>()
