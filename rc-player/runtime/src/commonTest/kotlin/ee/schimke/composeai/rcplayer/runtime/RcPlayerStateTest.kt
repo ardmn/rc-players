@@ -781,25 +781,27 @@ class RcPlayerStateTest {
   }
 
   @Test
-  fun anActionLeavesANumberAConditionalOrLoopWritesAsTheLastFrameLeftIt() {
-    // The expression runs only when its branch does, or as its loop runs (here never).
+  fun anActionLeavesANumberAConditionalLoopOrThemeWritesAsTheLastFrameLeftIt() {
+    // The expression runs only when its branch does, as its loop runs (here never), or in a theme.
     val (nameId, writtenId, formattedId) = Triple(1, 2, 5)
     val (initialValue, branchValue) = Pair(20f, 80f)
+    val containerEnd = RcNoArg(RcOpcodes.CONTAINER_END)
     val scopes =
       listOf(
         RcConditionalOperations(
           RcConditionalOperations.EQUAL,
           RcFloatWord.literal(0f),
           RcFloatWord.literal(1f),
-        ),
+        ) to containerEnd,
         RcLoopOperation(
           9,
           RcFloatWord.literal(0f),
           RcFloatWord.literal(1f),
           RcFloatWord.literal(0f),
-        ),
+        ) to containerEnd,
+        RcTheme(RcTheme.LIGHT) to RcTheme(RcTheme.UNSPECIFIED),
       )
-    for (scope in scopes) {
+    for ((scope, scopeEnd) in scopes) {
       val events = mutableListOf<RcPlayerEvent>()
       val state =
         RcPlayerState(
@@ -810,7 +812,7 @@ class RcPlayerStateTest {
               RcFloatConstant(writtenId, RcFloatWord.literal(initialValue)),
               scope,
               RcFloatExpression(writtenId, listOf(RcFloatWord.literal(branchValue)), null),
-              RcNoArg(RcOpcodes.CONTAINER_END),
+              scopeEnd,
               wholeNumberText(formattedId, writtenId),
             ),
           ),
@@ -841,6 +843,78 @@ class RcPlayerStateTest {
       )
       assertEquals(initialValue, state.float(writtenId), "$scope")
     }
+  }
+
+  @Test
+  fun anActionSendsARandomNumberAsTheFrameDrewIt() {
+    // A random draw is not a function of its inputs: computing it again would send another value.
+    val (nameId, randomId, formattedId) = Triple(1, 2, 5)
+    // AndroidX AnimatedFloatExpression RAND and MUL; the draw is scaled so two draws differ.
+    val (randomOperator, multiplyOperator) = Pair(39, 3)
+    val scale = 1_000_000f
+    fun operator(index: Int) =
+      RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + index)
+    val draw =
+      RcFloatExpression(
+        randomId,
+        listOf(operator(randomOperator), RcFloatWord.literal(scale), operator(multiplyOperator)),
+        null,
+      )
+    val events = mutableListOf<RcPlayerEvent>()
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0)),
+          listOf(RcTextData(nameId, "ha"), draw, wholeNumberText(formattedId, randomId)),
+        ),
+        eventSink = events::add,
+      )
+    state.beginFrame()
+    state.applyFloatExpression(draw)
+    val drawnValue = state.float(randomId)
+
+    state.executeTouch(sendTextAction(nameId, formattedId))
+
+    assertEquals(listOf(hostText("${requireNotNull(drawnValue).toInt()}")), events)
+    assertEquals(drawnValue, state.float(randomId))
+  }
+
+  @Test
+  fun anActionSendsTheTextOfALongExpressionChainFromCurrentValues() {
+    // Each expression adds one to the one before; the action computes them all without recursion.
+    val (nameId, writtenId, formattedId) = Triple(1, 2, 5)
+    val chainStartId = 100
+    // Deep enough to overflow a recursive walk, within the linker's node budget.
+    val chainLength = 50_000
+    val (initialValue, writtenValue) = Pair(0f, 7f)
+    val addOperator = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 1)
+    val chain =
+      (0 until chainLength).map { position ->
+        val inputId = if (position == 0) writtenId else chainStartId + position - 1
+        RcFloatExpression(
+          chainStartId + position,
+          listOf(reference(inputId), RcFloatWord.literal(1f), addOperator),
+          null,
+        )
+      }
+    val events = mutableListOf<RcPlayerEvent>()
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0)),
+          listOf(
+            RcTextData(nameId, "ha"),
+            RcFloatConstant(writtenId, RcFloatWord.literal(initialValue)),
+          ) + chain + wholeNumberText(formattedId, chainStartId + chainLength - 1),
+        ),
+        eventSink = events::add,
+      )
+    state.beginFrame()
+    state.setFloat(writtenId, writtenValue)
+
+    state.executeTouch(sendTextAction(nameId, formattedId))
+
+    assertEquals(listOf(hostText("${(writtenValue + chainLength).toInt()}")), events)
   }
 
   @Test
@@ -1803,3 +1877,16 @@ private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
  */
 private fun wholeNumberText(outId: Int, valueId: Int) =
   RcTextFromFloat(outId, reference(valueId), digitsBefore = 255, digitsAfter = 0, flags = 517)
+
+/** A touch-up that sends text [textId] as the host action named by text [nameId]. */
+private fun sendTextAction(nameId: Int, textId: Int) =
+  RcTouchActionBlock(
+    RcTouchActionType.UP,
+    listOf(
+      RcLinkedNode.Operation(RcHostNamedAction(nameId, RcHostNamedActionValue.TextValue(textId))),
+    ),
+  )
+
+/** The event a host action named "ha" sends with [text]. */
+private fun hostText(text: String): RcPlayerEvent =
+  RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue(text))

@@ -21,38 +21,77 @@ internal class RcScratchNumbers {
 }
 
 /**
- * The number expressions an action may compute again, by the rule text follows: an id's sole
- * writer, run every frame, not animated, reading only values no expression writes or replayable
- * ones, in no cycle. Any other keeps the value the last frame left, as an accumulator (`x = x + 1`)
- * or a branch that did not run must.
+ * Expressions an action may compute again for a copied text: sole writer, every frame, pure, in no
+ * cycle, reading only such values; others (`x = x + 1`, a skipped branch) keep the frame's value.
  */
 internal object RcReplayableNumbers {
-  /** [scoped]: ids written more than once or in a body that may skip frames. */
+  /**
+   * @param floatInputs the ids a float expression reads, or null when its value depends on more.
+   * @param scoped ids written more than once or in a body that may skip frames.
+   */
   fun of(
     integerExpressions: Map<Int, RcIntegerExpression>,
     floatExpressions: Map<Int, RcFloatExpression>,
+    floatInputs: (RcFloatExpression) -> List<Int>?,
     scoped: Set<Int>,
   ): Set<Int> {
     fun inputs(id: Int): List<Int>? =
-      integerExpressions[id]?.let(::inputs)
-        ?: floatExpressions[id]?.takeIf { it.animation == null }?.let(::inputs)
+      integerExpressions[id]?.let(::inputs) ?: floatExpressions[id]?.let(floatInputs)
     val replayable = mutableMapOf<Int, Boolean>()
-    fun isReplayable(id: Int, path: MutableSet<Int>): Boolean {
-      if (id !in integerExpressions && id !in floatExpressions) return true
-      replayable[id]?.let {
-        return it
+    val roots = integerExpressions.keys + floatExpressions.keys
+    for (root in roots) {
+      if (root in replayable) continue
+      // Inputs first, with an explicit stack: a document may chain many expressions.
+      val pending = ArrayDeque(listOf(root to false))
+      val onPath = mutableSetOf<Int>()
+      while (pending.isNotEmpty()) {
+        val (id, inputsDone) = pending.removeLast()
+        if (id !in integerExpressions && id !in floatExpressions) {
+          replayable[id] = true
+          continue
+        }
+        if (id in replayable) continue
+        val reads = inputs(id)?.takeIf { id !in scoped }
+        when {
+          reads == null -> replayable[id] = false
+          inputsDone -> {
+            onPath -= id
+            replayable[id] = reads.all { replayable[it] == true }
+          }
+          // An expression met again on its own path is in a cycle.
+          !onPath.add(id) -> replayable[id] = false
+          else -> {
+            pending.addLast(id to true)
+            reads.filter { it !in replayable }.forEach { pending.addLast(it to false) }
+          }
+        }
       }
-      // An expression met again on its own path is in a cycle.
-      if (!path.add(id)) return false
-      val reads = inputs(id)
-      val result = id !in scoped && reads != null && reads.all { isReplayable(it, path) }
-      path.remove(id)
-      replayable[id] = result
-      return result
     }
-    return (integerExpressions.keys + floatExpressions.keys)
-      .filter { isReplayable(it, mutableSetOf()) }
-      .toSet()
+    return roots.filter { replayable[it] == true }.toSet()
+  }
+
+  /**
+   * [roots] and the ids they read through [inputs], inputs first, skipping ids in [visited] and
+   * those [inputs] has none for; iterative, as a document may chain many expressions.
+   */
+  fun inputsFirst(
+    roots: List<Int>,
+    visited: MutableSet<Int>,
+    inputs: (Int) -> List<Int>?,
+  ): List<Int> {
+    val order = mutableListOf<Int>()
+    val pending = ArrayDeque(roots.reversed().map { it to false })
+    while (pending.isNotEmpty()) {
+      val (id, inputsQueued) = pending.removeLast()
+      val reads = inputs(id) ?: continue
+      if (inputsQueued) {
+        order += id
+      } else if (visited.add(id)) {
+        pending.addLast(id to true)
+        reads.filter { it !in visited }.forEach { pending.addLast(it to false) }
+      }
+    }
+    return order
   }
 
   /** The ids [expression] reads. */
@@ -60,8 +99,4 @@ internal object RcReplayableNumbers {
     expression.values.filterIndexed { index, token ->
       expression.isMarked(index) && token < RcIntegerExpression.OFFSET
     }
-
-  /** The ids [expression] reads. */
-  fun inputs(expression: RcFloatExpression): List<Int> =
-    expression.expression.mapNotNull { it.referencedId }
 }

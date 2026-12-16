@@ -1326,14 +1326,18 @@ private constructor(
     return phase
   }
 
+  public fun applyTextOperation(operation: RcOperation) {
+    applyTextOperation(operation, number = ::resolve, integer = { integers[it] })
+  }
+
   /**
-   * Runs a text operation, reading numbers through [number] and [integer]: the player's own unless
-   * an action computes the text from scratch values ([currentText]).
+   * Runs a text operation, reading numbers through [number] and [integer]: an action computes a
+   * text from scratch values ([currentText]).
    */
-  public fun applyTextOperation(
+  private fun applyTextOperation(
     operation: RcOperation,
-    number: (RcFloatWord) -> Float = ::resolve,
-    integer: (Int) -> Int? = { integers[it] },
+    number: (RcFloatWord) -> Float,
+    integer: (Int) -> Int?,
   ) {
     when (operation) {
       // A text not (yet) produced reads as empty, as AndroidX's text operations read it: a merge
@@ -2226,7 +2230,7 @@ private constructor(
         }
         numberOutput(operation)?.let { outId ->
           numberWriters[outId] = (numberWriters[outId] ?: 0) + 1
-          if (!plain) scopedNumbers += outId
+          if (!plain || theme != RcTheme.UNSPECIFIED) scopedNumbers += outId
         }
         if (node is RcLinkedNode.Container) {
           visit(node.children, plain && operation.opcode in EVERY_FRAME_CONTAINERS)
@@ -2258,11 +2262,13 @@ private constructor(
         .associateWith { producers.getValue(it).single() }
     val replayableNumbers =
       RcReplayableNumbers.of(
-        integerExpressions,
-        floatExpressions,
-        // An expression the walk never met, met twice or met in a scope keeps its last value.
-        (integerExpressions.keys + floatExpressions.keys) -
-          (numberWriters.filterValues { it == 1 }.keys - scopedNumbers),
+        integerExpressions = integerExpressions,
+        floatExpressions = floatExpressions,
+        floatInputs = { expressionMemo(it)?.ids?.toList() },
+        scoped =
+          // An expression the walk never met, met twice or met in a scope keeps its last value.
+          (integerExpressions.keys + floatExpressions.keys) -
+            (numberWriters.filterValues { it == 1 }.keys - scopedNumbers),
       )
     return RcActionReplay(textProducers, replayableNumbers)
   }
@@ -2310,7 +2316,8 @@ private constructor(
     if (id in textOverrides) return texts[id]
     val producer = textProducers[id] ?: return texts[id]
     textInputs(producer).forEach { currentText(it, numbers) }
-    numberInputs(producer).forEach { computeNumber(it, numbers) }
+    RcReplayableNumbers.inputsFirst(numberInputs(producer), numbers.computed, ::replayableInputs)
+      .forEach { computeNumber(it, numbers) }
     runCatching {
       applyTextOperation(
         producer,
@@ -2333,17 +2340,21 @@ private constructor(
       else -> emptyList()
     }
 
+  /** The ids the replayable expression at [id] reads, or null when an action keeps its value. */
+  private fun replayableInputs(id: Int): List<Int>? {
+    if (id !in actionReplay.replayableNumbers) return null
+    if (id in overriddenIntegers || id in overriddenFloats) return null
+    return integerExpressions[id]?.let(RcReplayableNumbers::inputs)
+      ?: floatExpressions[id]?.let { expressionMemo(it)?.ids?.toList() }
+  }
+
   /**
-   * Computes the replayable expression at [id] ([RcActionReplay.replayableNumbers]), inputs first,
-   * into [numbers], never into the player's values. An overridden id keeps its write; one that
-   * fails keeps its last value, as in a frame that waits on it.
+   * Computes the expression at [id] into [numbers] from the values computed so far, else stored;
+   * never into the player's values. One that fails keeps its last value, as in a frame that waits.
    */
   private fun computeNumber(id: Int, numbers: RcScratchNumbers) {
-    if (id !in actionReplay.replayableNumbers || !numbers.computed.add(id)) return
     val integerExpression = integerExpressions[id]
     if (integerExpression != null) {
-      if (id in overriddenIntegers) return
-      RcReplayableNumbers.inputs(integerExpression).forEach { computeNumber(it, numbers) }
       runCatching {
         RcIntegerExpressionEvaluator.evaluate(integerExpression) { input ->
           numbers.integers[input] ?: integerVariable(input)
@@ -2356,8 +2367,6 @@ private constructor(
       return
     }
     val floatExpression = floatExpressions[id] ?: return
-    if (id in overriddenFloats) return
-    RcReplayableNumbers.inputs(floatExpression).forEach { computeNumber(it, numbers) }
     runCatching {
       floatExpressionRuntime(floatExpression).evaluate(frameTimeSeconds) { word ->
         word.referencedId?.let { numbers.floats[it] } ?: resolve(word)

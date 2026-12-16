@@ -174,7 +174,8 @@ name.
   does after a frame, and the Kotlin player too. Both compute the text's numbers again into a
   scratch copy, never written back: an expression that runs every frame, `select`'s clamped
   index included, so a condition the host turned off picks `ifFalse`. An accumulator such as
-  `x = x + 1`, or an expression in a branch that did not run, reads as the last frame left it.
+  `x = x + 1`, an expression in a branch that did not run, or a random draw reads as the last
+  frame left it.
   This is an AndroidX bug, tracked separately.
 - **Stacked tap modifiers share no variable.** AndroidX runs a view's tap modifiers last first
   (`ComponentModifiers.java:270`), the native player in wire order, so the writer refuses two tap

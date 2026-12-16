@@ -80,6 +80,38 @@ import Testing
     #expect(events == [expected], "\(events)")
   }
 
+  /// `RcPlayerStateTest.anActionSendsTheTextOfALongExpressionChainFromCurrentValues`, at a length
+  /// the decoder's expression-word budget admits: the action computes the chain without recursion.
+  @Test func anActionSendsTheTextOfALongExpressionChainFromCurrentValues() throws {
+    let (writtenID, formattedID, chainStartID) = (2, 5, 100)
+    /// Three words an expression, under `maximumDecodedExpressionWords`.
+    let chainLength = 50_000
+    let writtenValue = Self.writtenTicks
+    let writtenName = "written"
+    let session = try ResolutionTestDocument.session { document in
+      document.text(id: Self.actionNameID, Self.actionName)
+      document.floatConstant(writtenID, Float(Self.initialTicks))
+      document.namedVariable(
+        id: writtenID, type: NativeSwiftNamedVariableType.float, name: writtenName)
+      for position in 0..<chainLength {
+        let inputID = position == 0 ? writtenID : chainStartID + position - 1
+        document.floatExpression(chainStartID + position, [.variable(inputID), .literal(1), .add])
+      }
+      document.textFromFloat(formattedID, .variable(chainStartID + chainLength - 1))
+      document.root { root in
+        root.clickableBox { $0.sendText(formattedID, asActionNamed: Self.actionNameID) }
+      }
+    }
+    _ = try session.snapshot(timeSeconds: 0)
+    #expect(session.setFloat(Float(writtenValue), for: writtenName))
+
+    let events = try session.click(componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
+
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("\(writtenValue + chainLength)"))
+    #expect(events == [expected], "\(events as Any)")
+  }
+
   /// `RcPlayerStateTest.anActionLeavesANumberAnExpressionAccumulatesAsTheLastFrameLeftIt`: x = x + 1
   /// reads its own output, so two clicks after one frame both send the frame's "21".
   @Test func anActionLeavesANumberAnExpressionAccumulatesAsTheLastFrameLeftIt() throws {

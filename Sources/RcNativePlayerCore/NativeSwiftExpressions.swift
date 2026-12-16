@@ -699,11 +699,8 @@ extension ParsedFloatExpression {
   var inputIDs: [Int] { words.compactMap(NativeSwiftFloatExpression.referenceID) }
 }
 
-/// Number expressions an action computes again for a text it copies
-/// (`RcPlayerState.replayableNumbers`), by the same rule as text (`ParsedTextOperation.producers`):
-/// an id's sole writer, run every frame, not animated, reading only values no expression writes or
-/// replayable ones, in no cycle. Any other keeps the value the last frame left. O(expressions +
-/// inputs), iterative for deep chains.
+/// Expressions an action may compute again for a copied text (`RcReplayableNumbers`): sole writer,
+/// every frame, not animated, in no cycle, reading only such values; others keep the frame's value.
 enum NativeSwiftReplayableNumbers {
   /// - Parameter scopedOutputs: ids written more than once or in a body that may skip frames.
   static func ids(
