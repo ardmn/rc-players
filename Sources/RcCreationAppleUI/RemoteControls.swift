@@ -120,20 +120,36 @@ struct HIGButton: RemoteView {
   }
 }
 
-/// An on/off switch with its title, as SwiftUI's `Toggle`: tapping the row flips `isOn`, in the
+/// An on/off switch with its label, as SwiftUI's `Toggle`: tapping the row flips `isOn`, in the
 /// document, without a round trip to the host.
 ///
 /// ```swift
 /// let wifi = RemoteVariable("wifi", default: true)
 /// RemoteToggle("Wi-Fi", isOn: wifi)
+/// RemoteToggle(isOn: RemoteBinding(wifi)) { RemoteText("Wi-Fi") }
 /// ```
+///
+/// Unlike SwiftUI's `Toggle<Label>`, the type is not generic over its label, so code that names
+/// `RemoteToggle` as a type keeps compiling whatever label it is given.
 public struct RemoteToggle: RemoteView {
-  let title: RemoteString
-  let isOn: RemoteVariable<Bool>
+  let label: AnyRemoteView
+  let isOn: RemoteBinding<RemoteBool>
 
-  public init(_ title: RemoteString, isOn: RemoteVariable<Bool>) {
-    self.title = title
+  /// A switch labelled by any views. A button in the label keeps its action; the native and
+  /// AndroidX View players merge it into the switch element, the Compose player does not.
+  public init(isOn: RemoteBinding<RemoteBool>, @RemoteViewBuilder label: () -> some RemoteView) {
+    self.label = AnyRemoteView(label())
     self.isOn = isOn
+  }
+
+  /// A switch titled `title`: `RemoteToggle("Wi-Fi", isOn: RemoteBinding(wifi))`.
+  public init(_ title: RemoteString, isOn: RemoteBinding<RemoteBool>) {
+    self.init(isOn: isOn) { RemoteText(title) }
+  }
+
+  /// A switch titled `title` that writes the host's named variable `isOn`.
+  public init(_ title: RemoteString, isOn: RemoteVariable<Bool>) {
+    self.init(title, isOn: RemoteBinding(isOn))
   }
 
   /// The switch's size: iOS's 51 by 31 points, with a 27-point knob.
@@ -142,26 +158,30 @@ public struct RemoteToggle: RemoteView {
   static let knobInset: RemoteFloat = 2
 
   public var body: some RemoteView {
-    let title = title
-    let isOn = isOn
+    let label = label
+    let binding = isOn
+    let isOn = binding.wrappedValue
     return ThemedView { theme, _ in
-      // One row per state, which the player switches between as `isOn` changes: the knob's
-      // position, the track's colour and the value VoiceOver reads change together.
-      RemoteSwitch(isOn) { on in
-        RemoteHStack(alignment: .center, spacing: 12) {
-          RemoteText(title).foregroundStyle(theme.label).flexWeight(1)
+      // The label is written once; only the track has a state per value, as AndroidX's
+      // RemoteSwitchButton row (RemoteSelectionButton.kt:155-195, androidx-main eea249910d72).
+      RemoteHStack(alignment: .center, spacing: 12) {
+        // Takes the leftover width while the label's views keep their own sizes.
+        RemoteVStack(alignment: .leading) {
+          label.foregroundStyle(theme.label)
+        }
+        .flexWeight(1)
+        RemoteSwitch(isOn) { on in
           Self.track(
             on ? theme.toggleOn : theme.fill, knob: theme.thumb,
             alignment: on ? .trailing : .leading
           )
           .frame(width: Self.trackWidth, height: Self.trackHeight)
         }
-        .onTapGestureIfEnabled(.toggle(isOn))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue(on ? "On" : "Off")
-        .accessibilityRole(.toggle)
       }
+      .onTapGestureIfEnabled(.toggle(binding))
+      .accessibilityElement(children: .combine)
+      .accessibilityValue(isOn.select(ifTrue: "On", ifFalse: "Off"))
+      .accessibilityRole(.toggle)
     }
   }
 

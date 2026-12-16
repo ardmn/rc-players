@@ -112,7 +112,13 @@ var targets: [Target] = [
     dependencies: [
       "RcCreation", "RcCreationFoundation", "RcCreationAppleUI", "RcWireOperations",
       "RcNativePlayerCore",
-    ]),
+    ]
+      // Renders documents on the AppKit player and scans pixels to measure what a control draws.
+      + (coreOnly
+        ? []
+        : ["RcNativePlayerUIKit", "RcNativePlayerTestDocuments"].map {
+          .target(name: $0, condition: .when(platforms: [.macOS]))
+        })),
   // Upstream AndroidX's per-operation Swift bindings, generated Foundation-free by `:rc-codegen`
   // (target `swift`) from the forked schema in `third_party/remote-generator`. Not a product of
   // its own yet; RcCreation writes through it and its tests hold it to the documents this

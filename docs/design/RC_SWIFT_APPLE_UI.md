@@ -46,6 +46,14 @@ RemoteList {
 Toggles, steppers and segmented pickers change their variables in the document, with no round
 trip to the host. Buttons and rows run actions, which can tell the host.
 
+A toggle's label is a title or any views, and its value a `RemoteVariable` or a `RemoteBinding`:
+`RemoteToggle(isOn: RemoteBinding(wifi)) { RemoteText("Wi-Fi") }`. The label is written once and
+only the track switches; the row is one switch element that reads its label and On or Off.
+A control inside the label, such as a button, keeps its own tap action. The native and AndroidX
+View players merge it into the switch element, and on the native player a disabled one disables
+the switch; the Compose player keeps it its own element, so a label of controls alone leaves the
+switch there unnamed.
+
 Rendered by the CMP player from [`renders/swift-creation/apple/`](../../renders/swift-creation/apple/)
 (the source is `Demo.swift.txt` there):
 
