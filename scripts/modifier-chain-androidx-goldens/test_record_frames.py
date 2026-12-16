@@ -94,7 +94,7 @@ class RecordTest(unittest.TestCase):
         self.assertNotEqual(status, 0)
         self.assertEqual(self.fixture_files(), before)
 
-    def test_a_frame_a_decoder_refuses_leaves_every_frame_unchanged(self):
+    def test_a_frame_of_a_refused_layout_leaves_every_frame_unchanged(self):
         for case, png in REFUSED_LAYOUTS.items():
             with self.subTest(case):
                 before = self.fixture_files()
