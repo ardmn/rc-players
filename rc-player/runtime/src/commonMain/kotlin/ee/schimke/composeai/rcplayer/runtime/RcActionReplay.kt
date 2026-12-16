@@ -49,16 +49,6 @@ internal class RcScratchNumbers(private val stored: RcNumberViews) : RcNumberVie
 public class RcDrawBlock {
   /** When the block's latest run began, by [RcFrameWriters]' run count. */
   internal var latestRun: Long = 0L
-
-  /** Notes that the block left the screen: nothing it drew is shown any more. */
-  public fun retire() {
-    latestRun = RETIRED
-  }
-
-  private companion object {
-    /** Below every run, so no write a run made is the latest run's. */
-    const val RETIRED = -1L
-  }
 }
 
 /**

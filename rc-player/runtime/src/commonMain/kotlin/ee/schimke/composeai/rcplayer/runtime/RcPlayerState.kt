@@ -1357,7 +1357,7 @@ private constructor(
   /** Runs [operation] as a frame does: an action may run it again ([currentText]). */
   public fun applyTextOperation(operation: RcOperation) {
     applyTextOperation(operation, number = ::resolve, integer = { integers[it] })
-    textOutput(operation)?.let { frameWriters.record(it, operation, text = texts[it]) }
+    textOutput(operation)?.let { frameWriters.record(it, operation, text = texts.peek(it)) }
     if (operation is RcTextLength) frameWriters.record(operation.outId, operation = null)
   }
 

@@ -292,20 +292,20 @@ class RcActionReplayFrameTest {
   }
 
   @Test
-  fun aTapSendsTheBaseTextOfACanvasThatLeftTheScreen() {
-    // The canvas drew its text, then left the composition: the screen shows the base text.
+  fun aTapSendsWhatACanvasThatLeftTheScreenLastDrew() {
+    // As AndroidX keeps the last computed text: the canvas drew its text, then stopped drawing.
     val countId = FIRST_NUMBER_ID
-    val baseText = "base"
     val player =
       FramePlayer(
-        listOf(RcTextData(countId + DRAWN_TEXT_ID_OFFSET, baseText)),
+        listOf(RcTextData(countId + DRAWN_TEXT_ID_OFFSET, "base")),
         draws = listOf(listOf(drawnText(countId))),
       )
     player.frame()
+    val painted = player.paintedDrawn(countId)
     player.leave(drawIndex = 0)
     player.frame()
 
-    assertEquals(baseText, player.copiedDrawn(countId))
+    assertEquals(painted, player.copiedDrawn(countId))
   }
 
   @Test
@@ -565,12 +565,11 @@ private class FramePlayer(
       }
   private val linked = RcDocumentLinker.link(document).operations
 
-  /** The draws that left the composition, as their blocks were retired. */
+  /** The draws that left the composition. */
   private val leftDraws = mutableSetOf<Int>()
 
   fun leave(drawIndex: Int) {
     leftDraws += drawIndex
-    drawBlocks[drawIndex].retire()
   }
 
   fun frame(gateClockDraws: Boolean = false) {
