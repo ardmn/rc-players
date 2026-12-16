@@ -217,6 +217,7 @@ import Testing
         RemoteBool(isOn).select(ifTrue: RemoteString(enabled), ifFalse: RemoteString(disabled)))
     }
     let session = try open(document)
+
     // In AndroidX only TextLookup, not TextLookupInt, listens to its list entries
     // (TextLookup.java:84-95, TextLookupInt.java:85-88 at eea249910d72).
     #expect(try operations(document).contains { $0.opCode == .textLookup })
