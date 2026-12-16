@@ -534,6 +534,27 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// `visibility` is the visibility the component lays out with — its old one while an exit holds
   /// its space — and the host draws the component as the transition says rather than as usual.
   public let visibilityTransition: NativeSwiftVisibilityTransitionSnapshot?
+  /// The size-affecting modifiers in declaration order, resolved with the frame's values: what
+  /// measure version 5 evaluates as a chain. The collapsed fields above are what earlier versions
+  /// read.
+  public internal(set) var layoutModifiers: [NativeSwiftLayoutModifier] = []
+  /// The document's measure version (`NativeSwiftMeasureVersion`).
+  public internal(set) var measureVersion: Int = NativeSwiftMeasureVersion.compositional
+  /// Where an align-by modifier lines this component up in a row or column under measure version
+  /// 5 (`getAlignValue`): the line for a text, 0 for anything else. Nil without the modifier, and
+  /// for a text aligned by a baseline, which this core does not measure.
+  public internal(set) var alignBy: Float?
+}
+
+/// One modifier of a component's chain under measure version 5, in document units.
+public enum NativeSwiftLayoutModifier: Sendable, Equatable {
+  /// A width (`horizontal`) or height modifier; `value` is the size, the fill fraction or the
+  /// weight, as `type` (`NativeSwiftDimensionType`) says.
+  case dimension(horizontal: Bool, type: Int, value: Float)
+  /// `widthIn`/`heightIn` or a dimension constraint. A bound that is not applied is negative.
+  case constraint(horizontal: Bool, required: Bool, minimum: Float, maximum: Float)
+  case padding(left: Float, top: Float, right: Float, bottom: Float)
+  case scroll(NativeSwiftScrollDirection)
 }
 
 /// AndroidX class names in `componentKind`: set by the decoder, read by the box rule and census.

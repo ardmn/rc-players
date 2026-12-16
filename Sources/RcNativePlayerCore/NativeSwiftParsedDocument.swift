@@ -75,6 +75,9 @@ struct ParsedDocument {
   let height: Int
   let density: Float
   let densityBehavior: Int
+  /// The header's `FEATURE_MEASURE_VERSION` (17); AndroidX's `COMPOSITIONAL_MEASURE` (5) when the
+  /// document does not declare one.
+  var measureVersion = NativeSwiftMeasureVersion.compositional
   let root: ParsedNode
   let nodes: [Int: ParsedNode]
   let texts: [Int: String]

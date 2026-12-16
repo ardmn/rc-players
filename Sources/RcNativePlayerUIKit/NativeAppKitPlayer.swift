@@ -3224,6 +3224,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   override func layout() {
     super.layout()
     if node.cornerRadius > 0 { applyCornerRadius() }
+    // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
+    // units and left to right, and this view only writes the result onto its children. Arranged
+    // first, because under measure version 5 it also says where this component's content box is.
+    let arrangement =
+      isStructural
+      ? nil
+      : NativeLayoutEngine(context: NativeLayoutContext(honoursMeasureVersion: true))
+        .arrange(self, in: bounds)
+    layoutContentFrame = arrangement?.contentFrame
     inputView?.frame = contentRect
     inputView?.refresh()
     canvas?.frame = bounds
@@ -3282,9 +3291,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         }
       }
     }
-    // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
-    // units and left to right, and this view only writes the result onto its children.
-    apply(NativeLayoutEngine().arrange(self, in: bounds))
+    if let arrangement { apply(arrangement) }
     applyContainerMarquee()
   }
 
@@ -3405,10 +3412,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// This component's padding, which the tree dump takes back out of its children's positions
   /// (§2.7: padding is modifier translation, not the layout manager's assignment).
   var insets: MacInsets {
-    MacInsets(
+    if let content = layoutContentFrame {
+      return MacInsets(
+        top: content.minY, left: content.minX, bottom: bounds.height - content.maxY,
+        right: bounds.width - content.maxX)
+    }
+    return MacInsets(
       top: CGFloat(node.paddingTop), left: CGFloat(node.paddingLeft),
       bottom: CGFloat(node.paddingBottom), right: CGFloat(node.paddingRight))
   }
+  /// Where measure version 5's modifier chain put this component's content, from its last layout;
+  /// nil under an earlier version, where the content box is the bounds less the padding.
+  private var layoutContentFrame: CGRect?
   private var contentRect: CGRect {
     CGRect(
       x: insets.left, y: insets.top, width: max(bounds.width - insets.left - insets.right, 0),

@@ -81,6 +81,7 @@ enum NativeSwiftDocumentDecoder {
     let height: Int
     var density: Float = 1
     var densityBehavior = NativeSwiftDensityBehavior.legacy
+    var measureVersion = NativeSwiftMeasureVersion.compositional
     if encodedMajor < 0x10000 {
       major = encodedMajor
       width = try input.int(NativeSwiftWireField.width)
@@ -107,6 +108,7 @@ enum NativeSwiftDocumentDecoder {
           if key == NativeSwiftHeaderKey.documentWidth { modernWidth = value }
           if key == NativeSwiftHeaderKey.documentHeight { modernHeight = value }
           if key == NativeSwiftHeaderKey.densityBehavior { densityBehavior = value }
+          if key == NativeSwiftHeaderKey.featureMeasureVersion { measureVersion = value }
         case NativeSwiftHeaderValueType.float:
           guard length == 4 else { throw input.malformed("Invalid float header property length") }
           let value = Float(bitPattern: try input.word(NativeSwiftWireField.headerProperty(index)))
@@ -1583,6 +1585,8 @@ enum NativeSwiftDocumentDecoder {
           node.widthType = widthType
           node.widthWord = widthWord
         }
+        node.layoutModifiers.append(
+          .dimension(horizontal: true, type: widthType, word: widthWord))
       case NativeSwiftWireOpcode.modifierBackground:  // Background
         let node = try currentNode(stack, input: input)
         let flags = try input.int("background flags")
@@ -1613,6 +1617,7 @@ enum NativeSwiftDocumentDecoder {
           top: try input.word(NativeSwiftWireField.paddingTop),
           right: try input.word(NativeSwiftWireField.paddingRight),
           bottom: try input.word(NativeSwiftWireField.paddingBottom))
+        node.layoutModifiers.append(.padding(node.paddingWords))
       case NativeSwiftWireOpcode.modifierHeight:  // Height
         let node = try currentNode(stack, input: input)
         let heightType = try input.dimensionType("height type")
@@ -1622,6 +1627,8 @@ enum NativeSwiftDocumentDecoder {
           node.heightType = heightType
           node.heightWord = heightWord
         }
+        node.layoutModifiers.append(
+          .dimension(horizontal: false, type: heightType, word: heightWord))
       case NativeSwiftWireOpcode.dataFloat:  // Float constant
         let floatID = try input.int(NativeSwiftWireField.floatID)
         let constantWord = try input.word(NativeSwiftWireField.floatValue)
@@ -2447,8 +2454,8 @@ enum NativeSwiftDocumentDecoder {
         // FLOAT line, INT flags. It aligns a Row child by a text baseline; a child with no text has
         // no baseline, and the reference then leaves it at the row's own vertical positioning. That
         // is all this player does with it: baseline alignment of text children is not modelled yet.
-        _ = try currentNode(stack, input: input)
-        _ = try input.word("align by line")
+        let node = try currentNode(stack, input: input)
+        node.alignByWord = try input.word("align by line")
         _ = try input.int("align by flags")
       case NativeSwiftWireOpcode.clickArea:  // Legacy click area
         let id = try input.int("click area id")
@@ -2487,6 +2494,7 @@ enum NativeSwiftDocumentDecoder {
             offset: opcodeOffset, reason: "Unknown scroll direction \(rawDirection)")
         }
         node.scrollDirection = direction
+        node.layoutModifiers.append(.scroll(direction))
         node.scrollPositionWord = try input.word("scroll position")
         node.scrollMaximumWord = try input.word("scroll maximum")
         node.scrollMaxID = node.scrollMaximumWord.flatMap(
@@ -2728,10 +2736,18 @@ enum NativeSwiftDocumentDecoder {
         let node = try currentNode(stack, input: input)
         node.minimumWidthWord = try input.word(NativeSwiftWireField.minimumWidth)
         node.maximumWidthWord = try input.word(NativeSwiftWireField.maximumWidth)
+        node.layoutModifiers.append(
+          .constraint(
+            horizontal: true, required: false, minimumWord: node.minimumWidthWord,
+            maximumWord: node.maximumWidthWord))
       case NativeSwiftWireOpcode.modifierHeightIn:  // Minimum/maximum height
         let node = try currentNode(stack, input: input)
         node.minimumHeightWord = try input.word(NativeSwiftWireField.minimumHeight)
         node.maximumHeightWord = try input.word(NativeSwiftWireField.maximumHeight)
+        node.layoutModifiers.append(
+          .constraint(
+            horizontal: false, required: false, minimumWord: node.minimumHeightWord,
+            maximumWord: node.maximumHeightWord))
       case NativeSwiftWireOpcode.modifierDimensionConstraints:  // Dimension constraints
         // A BYTE type, then the minimum and maximum, each -1 when not applied. Only the *required*
         // types constrain a component outside the compositional measure: AndroidX's
@@ -2745,6 +2761,13 @@ enum NativeSwiftDocumentDecoder {
         }
         let minimumWord = try input.word("dimension constraints minimum")
         let maximumWord = try input.word("dimension constraints maximum")
+        node.layoutModifiers.append(
+          .constraint(
+            horizontal: type == ConstraintType.horizontal
+              || type == ConstraintType.requiredHorizontal,
+            required: type == ConstraintType.requiredHorizontal
+              || type == ConstraintType.requiredVertical,
+            minimumWord: minimumWord, maximumWord: maximumWord))
         switch type {
         case ConstraintType.requiredHorizontal:
           if minimumWord != nativeSwiftNegativeOneWord { node.minimumWidthWord = minimumWord }
@@ -3293,7 +3316,7 @@ enum NativeSwiftDocumentDecoder {
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      root: root, nodes: nodes, texts: texts, floats: floats,
+      measureVersion: measureVersion, root: root, nodes: nodes, texts: texts, floats: floats,
       colors: colors, integers: integers, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,
       namedVariables: namedVariables, expressions: expressions,
@@ -3490,6 +3513,17 @@ enum NativeSwiftDocumentDecoder {
   }
 }
 
+/// A modifier that measure version 5 (`CompositionalMeasurePolicy`) evaluates, as declared.
+enum ParsedLayoutModifier {
+  /// `WidthModifierOperation` or `HeightModifierOperation`.
+  case dimension(horizontal: Bool, type: Int, word: UInt32)
+  /// `WidthInModifierOperation`, `HeightInModifierOperation` or
+  /// `DimensionConstraintsModifierOperation`; -1 marks a bound that is not applied.
+  case constraint(horizontal: Bool, required: Bool, minimumWord: UInt32, maximumWord: UInt32)
+  case padding(ParsedInsetWords)
+  case scroll(NativeSwiftScrollDirection)
+}
+
 /// One component of a decoded document.
 ///
 /// Ownership: a node is built and mutated only while `NativeSwiftDocumentDecoder.decode` runs --
@@ -3515,6 +3549,11 @@ final class ParsedNode {
   fileprivate(set) var heightType = NativeSwiftDimensionType.wrap
   fileprivate(set) var heightWord: UInt32 = 0
   fileprivate(set) var paddingWords = ParsedInsetWords()
+  /// The size-affecting modifiers in declaration order, which measure version 5 evaluates as a
+  /// chain; the collapsed fields above are what earlier versions read.
+  fileprivate(set) var layoutModifiers: [ParsedLayoutModifier] = []
+  /// The align-by modifier's line, as a wire float word.
+  fileprivate(set) var alignByWord: UInt32?
   fileprivate(set) var minimumWidthWord: UInt32 = 0
   fileprivate(set) var maximumWidthWord: UInt32 = nativeSwiftNegativeOneWord
   fileprivate(set) var minimumHeightWord: UInt32 = 0

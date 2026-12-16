@@ -151,7 +151,7 @@ extension NativeSwiftDocumentSession {
       NativeSwiftWireField.height,
       values: values)
 
-    return NativeSwiftNodeSnapshot(
+    var snapshot = NativeSwiftNodeSnapshot(
       kind: node.kind,
       componentKind: node.componentKind,
       isCanvasContent: node.isCanvasContent,
@@ -287,6 +287,58 @@ extension NativeSwiftDocumentSession {
       custom: custom,
       layoutComputes: node.layoutComputes.map { resolvedLayoutCompute($0, values: values) },
       visibilityTransition: visibilityTransition)
+    snapshot.measureVersion = document.measureVersion
+    snapshot.alignBy = node.alignByWord.flatMap { word -> Float? in
+      guard node.kind == .text else { return 0 }
+      if let id = NativeSwiftFloatExpression.referenceID(word),
+        id == NativeSwiftAlignByLine.firstBaseline || id == NativeSwiftAlignByLine.lastBaseline
+      {
+        return nil
+      }
+      let value = NativeSwiftFloatExpression.resolve(word, values: values)
+      return value.isFinite ? value : 0
+    }
+    // A state layout takes its active branch's size, as its collapsed fields above drop its own
+    // size and padding; its scroll still applies.
+    snapshot.layoutModifiers = node.layoutModifiers.filter { modifier in
+      guard node.stateIndexID != nil else { return true }
+      if case .scroll = modifier { return true }
+      return false
+    }.map { resolvedLayoutModifier($0, values: values) }
+    return snapshot
+  }
+
+  /// A chain modifier with the frame's values. A value that does not resolve to a finite number is
+  /// what AndroidX's sanitizing reads it as: no size, no padding, a bound not applied.
+  private func resolvedLayoutModifier(
+    _ modifier: ParsedLayoutModifier, values: [Int: Float]
+  ) -> NativeSwiftLayoutModifier {
+    func finite(_ word: UInt32, otherwise fallback: Float) -> Float {
+      // `Utils.isNanId`: a NaN whose payload is id 0 references nothing — it is the modifier's own
+      // "unset" NaN (a plain `fillMaxWidth()` writes one), not a read of variable 0.
+      if Float(bitPattern: word).isNaN, NativeSwiftFloatExpression.referenceID(word) == 0 {
+        return fallback
+      }
+      let value = NativeSwiftFloatExpression.resolve(word, values: values)
+      return value.isFinite ? value : fallback
+    }
+    switch modifier {
+    case .dimension(let horizontal, let type, let word):
+      // A fill's NaN is its default fraction, the whole axis.
+      let fallback: Float = NativeSwiftDimensionType.isFill(type) ? 1 : 0
+      return .dimension(
+        horizontal: horizontal, type: type, value: finite(word, otherwise: fallback))
+    case .constraint(let horizontal, let required, let minimumWord, let maximumWord):
+      return .constraint(
+        horizontal: horizontal, required: required, minimum: finite(minimumWord, otherwise: -1),
+        maximum: finite(maximumWord, otherwise: -1))
+    case .padding(let words):
+      return .padding(
+        left: finite(words.left, otherwise: 0), top: finite(words.top, otherwise: 0),
+        right: finite(words.right, otherwise: 0), bottom: finite(words.bottom, otherwise: 0))
+    case .scroll(let direction):
+      return .scroll(direction)
+    }
   }
 
   /// A component's `LayoutComputeOperation` with the frame's values and lists its body reads, so a

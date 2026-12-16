@@ -263,6 +263,25 @@ let nativeSwiftDrawTextRunEndOfText = -1
 
 /// `RcDimensionType`: the width/height modifier types, as AndroidX writes them. Shared by the core
 /// and both native renderers so none of them infers the wire meaning from a literal.
+/// `AlignByModifierOperation`'s reserved line ids: a line NaN-encoding one of these names a text
+/// baseline rather than a position.
+public enum NativeSwiftAlignByLine {
+  public static let firstBaseline = 1
+  public static let lastBaseline = 2
+}
+
+/// AndroidX `LayoutManager`'s measure versions, the values of the header's
+/// `FEATURE_MEASURE_VERSION` (17). `CoreDocument` defaults to `DEFAULT_MEASURE_TYPE`, the
+/// compositional measure, when a document does not declare one.
+public enum NativeSwiftMeasureVersion {
+  public static let legacy = 0
+  public static let baseModern = 1
+  public static let insetWrap = 2
+  public static let inlineExpression = 3
+  public static let enforceConstraints = 4
+  public static let compositional = 5
+}
+
 public enum NativeSwiftDimensionType {
   public static let exact = 0
   public static let fill = 1
