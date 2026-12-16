@@ -165,10 +165,7 @@ import Testing
     #expect(events == [expected], "\(events as Any)")
   }
 
-  /// `RcPlayerStateTest.anActionLeavesANumberAConditionalLoopOrThemeWritesAsTheLastFrameLeftIt`:
-  /// only the containers `RcPlayerState.EVERY_FRAME_CONTAINERS` names are replayed, so not a
-  /// canvas's `CanvasOperations`. A loop body would be one too, but this player refuses
-  /// expressions in one.
+  /// `RcPlayerState.EVERY_FRAME_CONTAINERS` leaves out `CanvasOperations`, so it is not replayed.
   @Test func anActionLeavesANumberInCanvasOperationsAsTheLastFrameLeftIt() throws {
     let (writtenID, scopedID, formattedID) = (2, 3, 5)
     let writtenName = "written"
