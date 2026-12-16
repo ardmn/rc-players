@@ -4,6 +4,7 @@
  "documentsProperty": "chain.documents",
  "documentsVariable": "RC_CHAIN_ANDROIDX_DOCUMENTS",
  "dumpTest": "NativeModifierChainGeneratorTests/writeDocumentsForTheGoldenGenerator",
+ "framesDirectory": "chain-frames",
  "goldensDirectory": "androidx-chain-goldens",
  "manifest": "manifest.json",
  "manifestFields": {
@@ -22,5 +23,7 @@
   "remote-player-view"
  ],
  "pngSuffix": ".png",
+ "recordFramesVariable": "RC_CHAIN_RECORD_FRAMES",
+ "recordSuite": "ChainFrameRecorder",
  "rowsSuffix": ".rows"
 }

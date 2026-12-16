@@ -50,6 +50,16 @@ enum ChainCell: Sendable, Equatable {
       ChainCell.nestedClip(outer: $0, inner: .sameShape)
     }
 
+  /// The cells this platform's player can open: AppKit refuses a document over 16,384 points
+  /// (`canvasTooLarge` from `makeView`), so there the tall column is only `tallInsetClipShiftedUp`.
+  static var onThisPlatform: [ChainCell] {
+    #if canImport(UIKit)
+      all
+    #else
+      all.filter { $0 != .tallInsetClip }
+    #endif
+  }
+
   /// The golden's file name, without extension.
   var name: String {
     switch self {
@@ -299,6 +309,12 @@ struct ChainGoldenNames: Decodable {
   let pngSuffix: String
   let manifest: String
   let manifestFields: ManifestFields
+  /// The fixtures directory holding our own recorded frames, one subdirectory per platform.
+  let framesDirectory: String
+  /// The environment variable naming the directory `ChainFrameRecorder` writes every frame to.
+  let recordFramesVariable: String
+  /// The suite that records the frames, which `record_frames.py` runs alone.
+  let recordSuite: String
 
   static let file = "androidx-chain-names.json"
 

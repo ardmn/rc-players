@@ -353,6 +353,55 @@ import Testing
     #expect(Set(mismatches.map { Position(x: $0.x, y: $0.y) }) == Set(copies))
   }
 
+  /// Levels the external review's dashed copy tints the original line and the gaps by: past
+  /// `flatTolerance`, so neither stays matched in place.
+  private static let reviewerTint: UInt8 = 5
+
+  /// Known limitation: seed 7's border line copied beside itself on every other row, the line and
+  /// the gaps tinted, reads as antialiasing (external review round 2 of #104). A thin line beside an
+  /// edge stays within the edge tolerance; the region rule that would catch it failed on good cells.
+  @Test func theComparatorMissesADashedCopyOfABorderLine() throws {
+    let (golden, box) = try Self.seed7GoldenAndBorderedBox()
+    let page = ModifierChainDocument.Color.white.rgba
+    let tint = Self.reviewerTint
+    let tintedGap = [page[0], page[1] - tint, page[2] - tint, page[3]]
+    var dashed = golden
+    for y in 0...box.height {
+      let line = golden.pixel(x: box.width, y: y)
+      dashed.setPixel(x: box.width, y: y, [line[0], line[1] + tint, line[2] + tint, line[3]])
+      dashed.setPixel(x: box.width + 1, y: y, y.isMultiple(of: 2) ? line : tintedGap)
+    }
+
+    let mismatches = try ChainPixelComparison.mismatches(expected: golden, actual: dashed)
+
+    withKnownIssue("a thin line beside an edge is within the edge tolerance") {
+      #expect(!mismatches.isEmpty)
+    }
+  }
+
+  /// The external review's bar (round 2 of #104): seven columns of blue-tinted greys, eight rows.
+  private static let reviewerBarRows = 8
+  /// The bar's greys in the golden: page, a dark line, its blend, page, a faint blend, page.
+  private static let reviewerBarGolden: [UInt8] = [255, 0, 128, 255, 245, 255, 255]
+  /// The bar's greys in the frame: the blend doubled into the page beside it.
+  private static let reviewerBarFrame: [UInt8] = [255, 0, 136, 136, 250, 255, 255]
+
+  /// Known limitation: the review's bar with its blend copied onto the page beside it, each
+  /// pixel within the edge tolerance of a neighbour, is not reported.
+  @Test func theComparatorMissesABlendCopiedBesideAThinLine() throws {
+    func bar(_ greys: [UInt8]) -> RGBAImage {
+      let row = greys.map { [$0, $0, UInt8.max, UInt8.max] }
+      return Self.page(rows: Array(repeating: row, count: Self.reviewerBarRows))
+    }
+
+    let mismatches = try ChainPixelComparison.mismatches(
+      expected: bar(Self.reviewerBarGolden), actual: bar(Self.reviewerBarFrame))
+
+    withKnownIssue("a thin line beside an edge is within the edge tolerance") {
+      #expect(!mismatches.isEmpty)
+    }
+  }
+
   /// Seed 7's golden and the size of its first child box, at the page's top-left corner, whose
   /// chain starts with a 1 px red rectangular border.
   private static func seed7GoldenAndBorderedBox() throws
