@@ -1133,6 +1133,15 @@ enum NativeSwiftNamedVariableType {
   static let floatArray = 6
 }
 
+/// `DimensionConstraintsModifierOperation`'s types: every value AndroidX defines. The required ones
+/// clamp whatever the chain decided; the others narrow the incoming constraint like `widthIn`.
+enum NativeSwiftDimensionConstraintType {
+  static let horizontal = 0
+  static let vertical = 1
+  static let requiredHorizontal = 2
+  static let requiredVertical = 3
+}
+
 /// `RcComponentValue`'s types.
 enum NativeSwiftComponentValueType {
   static let width = 0

@@ -2073,8 +2073,8 @@ enum NativeSwiftDocumentDecoder {
         let componentID = try input.int("component value component id")
         let valueID = try input.int("component value id")
         guard
-          type == NativeSwiftComponentValueType.width
-            || type == NativeSwiftComponentValueType.height
+          (NativeSwiftComponentValueType.width...NativeSwiftComponentValueType.contentHeight)
+            .contains(type)
         else {
           throw NativeSwiftCoreError.unsupported(
             opcode: opcode, offset: opcodeOffset, reason: "component value type \(type)")
@@ -2621,10 +2621,10 @@ enum NativeSwiftDocumentDecoder {
         let maximumLines = try input.int("text maximum lines")
         // `size` is no longer checked here: it may be a reference, and `resolvedFloat` applies the
         // same `> 0` rule once there is a number to apply it to.
-        guard (0...3).contains(style),
-          let alignment = NativeSwiftTextAlignment(
-            rawValue: alignmentAndFlags & NativeSwiftTextAlignment.wireMask),
-          maximumLines > 0
+        // An alignment outside 1...6 lays out as `start`, as `CoreText` resolves it: AndroidX's
+        // `TextLayout` leaves `textAlign` at 0 when the document never set one.
+        let alignment = NativeSwiftTextAlignment(wireValue: alignmentAndFlags)
+        guard (0...3).contains(style), maximumLines > 0
         else { throw input.malformed("Invalid text layout values") }
         let colorID = usesColorID ? Int(Int32(bitPattern: color)) : nil
         node.text = ParsedText(
@@ -2732,6 +2732,29 @@ enum NativeSwiftDocumentDecoder {
         let node = try currentNode(stack, input: input)
         node.minimumHeightWord = try input.word(NativeSwiftWireField.minimumHeight)
         node.maximumHeightWord = try input.word(NativeSwiftWireField.maximumHeight)
+      case NativeSwiftWireOpcode.modifierDimensionConstraints:  // Dimension constraints
+        // A BYTE type, then the minimum and maximum, each -1 when not applied. Only the *required*
+        // types constrain a component outside the compositional measure: AndroidX's
+        // `applyWidthConstraint` and `applyHeightConstraint` clamp for those alone, and the plain
+        // horizontal and vertical ones only take part in measure version 5's modifier chain.
+        let node = try currentNode(stack, input: input)
+        let type = try input.u8("dimension constraints type")
+        typealias ConstraintType = NativeSwiftDimensionConstraintType
+        guard (ConstraintType.horizontal...ConstraintType.requiredVertical).contains(type) else {
+          throw input.malformed("Unknown dimension constraints type \(type)")
+        }
+        let minimumWord = try input.word("dimension constraints minimum")
+        let maximumWord = try input.word("dimension constraints maximum")
+        switch type {
+        case ConstraintType.requiredHorizontal:
+          if minimumWord != nativeSwiftNegativeOneWord { node.minimumWidthWord = minimumWord }
+          if maximumWord != nativeSwiftNegativeOneWord { node.maximumWidthWord = maximumWord }
+        case ConstraintType.requiredVertical:
+          if minimumWord != nativeSwiftNegativeOneWord { node.minimumHeightWord = minimumWord }
+          if maximumWord != nativeSwiftNegativeOneWord { node.maximumHeightWord = maximumWord }
+        default:
+          break
+        }
       case NativeSwiftWireOpcode.coreText:  // CoreText
         let textID = try input.int("core text id")
         let own = try textProperties("CoreText")

@@ -23,6 +23,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
+import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,6 +43,10 @@ import kotlin.test.assertTrue
  */
 class RcPlayerInspectionTest {
   private val end = RcNoArg(RcOpcodes.CONTAINER_END)
+
+  private companion object {
+    const val UNRESOLVED_ID = 999
+  }
 
   /** A root containing one fixed-size box — the smallest document with a real component tree. */
   private val document =
@@ -65,7 +70,10 @@ class RcPlayerInspectionTest {
     )
 
   @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-  private fun publishedComponents(inspecting: Boolean): List<SemanticsNode> {
+  private fun publishedComponents(
+    inspecting: Boolean,
+    document: RcDocument = this.document,
+  ): List<SemanticsNode> {
     val scene =
       ImageComposeScene(width = 100, height = 100, density = Density(1f)) {
         CompositionLocalProvider(LocalRcInspection provides inspecting) {
@@ -172,6 +180,46 @@ class RcPlayerInspectionTest {
     } finally {
       scene.close()
     }
+  }
+
+  /**
+   * AndroidX keeps a GONE component's subtree and reports each component in it as GONE, whatever
+   * its own visibility. The player does not compose that subtree, but still publishes its
+   * components, so a gold that asserts them finds them.
+   */
+  @Test
+  fun publishesTheComponentsInsideAGoneOneAsGone() {
+    val document =
+      RcDocument(
+        RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
+        listOf(
+          RcRootLayout(1),
+          RcLayoutContent(2),
+          RcColumnLayout(3, -1, 1, 4, RcFloatWord.literal(0f)),
+          // An id that resolves to nothing is GONE.
+          RcVisibilityModifier(UNRESOLVED_ID),
+          RcLayoutContent(4),
+          RcBoxLayout(5, -1, 1, 4),
+          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+          RcLayoutContent(6),
+          RcBoxLayout(7, -1, 1, 4),
+          RcLayoutContent(8),
+          end,
+          end,
+          end,
+          end,
+          end,
+          end,
+          end,
+          end,
+        ),
+      )
+    val published =
+      publishedComponents(inspecting = true, document).associate {
+        it.config[RcComponentIdKey] to it.config.getOrElseNullable(RcComponentVisibilityKey) { 1 }
+      }
+
+    assertEquals(mapOf(3 to 0, 5 to 0, 7 to 0), published - 1)
   }
 
   @Test

@@ -182,10 +182,13 @@ public object RcDocumentLinker {
         else -> destination += RcLinkedNode.Operation(operation)
       }
     }
-    if (stack.isNotEmpty()) {
-      throw RcLinkException(
-        "Unclosed ${stack.last().operation::class.simpleName} container at end of document",
-      )
+    // A container still open at the end of the stream is closed there. AndroidX's
+    // `CoreDocument.nestContainers` adds a container to its parent when it *opens* and only
+    // redirects later operations into it, so one its `ContainerEnd` never reaches is still in the
+    // tree with everything after it as its body: a trailing `MacroCall` with no end still expands.
+    while (stack.isNotEmpty()) {
+      val frame = stack.removeAt(stack.lastIndex)
+      frame.parent += RcLinkedNode.Container(frame.operation, frame.children.toList())
     }
     return root
   }
@@ -296,9 +299,10 @@ public object RcDocumentLinker {
             result += expand(remapped, state, depth + 1, activeDefinitions, blocks)
           }
         }
-        node is RcLinkedNode.Container && node.operation is RcMacroBlock -> {
-          throw RcLinkException("MacroBlock outside MacroCall")
-        }
+        // A block only means something as a `MacroCall`'s argument, which the call reads from its
+        // own children above. Anywhere else AndroidX's `PatternBlock.materialize` emits nothing,
+        // so the block and its body are dropped rather than refused.
+        node is RcLinkedNode.Container && node.operation is RcMacroBlock -> Unit
         node is RcLinkedNode.Container ->
           result +=
             RcLinkedNode.Container(

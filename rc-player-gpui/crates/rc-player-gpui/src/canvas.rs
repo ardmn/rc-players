@@ -232,6 +232,7 @@ pub struct RcCanvasElement {
     commands: Vec<RcDrawCommand>,
     snapshot: Arc<RcFrameSnapshot>,
     style: Style,
+    clip_to_bounds: bool,
 }
 
 impl RcCanvasElement {
@@ -248,7 +249,15 @@ impl RcCanvasElement {
             commands,
             snapshot,
             style,
+            clip_to_bounds: true,
         }
+    }
+
+    /// Lets draw commands paint outside the element's bounds, as AndroidX does: a component never
+    /// clips what it draws unless a clip modifier asks for it.
+    pub fn unclipped(mut self) -> Self {
+        self.clip_to_bounds = false;
+        self
     }
 }
 
@@ -273,7 +282,10 @@ pub enum PreparedOp {
     },
     Text {
         line: Box<ShapedLine>,
+        /// Top of the line's ascent box: the baseline is `origin.y + line.ascent`.
         origin: Point<Pixels>,
+        /// Always [`unleaded_line_height`]: `ShapedLine::paint` centres the font in the line, so
+        /// any taller line moves the baseline down by half the extra leading.
         line_height: Pixels,
     },
     Image {
@@ -353,6 +365,8 @@ impl Element for RcCanvasElement {
                 layout_tracker: self.snapshot.layout_tracker.clone(),
                 theme: self.snapshot.theme,
                 unit_scale: self.snapshot.unit_scale,
+                dp_scale: self.snapshot.dp_scale,
+                dp_behavior: self.snapshot.dp_behavior,
                 viewport_width: self.snapshot.viewport_width,
                 viewport_height: self.snapshot.viewport_height,
                 font_scale: self.snapshot.font_scale,
@@ -544,7 +558,12 @@ impl Element for RcCanvasElement {
     ) {
         let mut ops = std::mem::take(&mut prepaint.ops);
         let mut cursor = 0usize;
-        paint_ops_range(&mut ops, &mut cursor, bounds, window, cx);
+        let clip = if self.clip_to_bounds {
+            bounds
+        } else {
+            window.content_mask().bounds
+        };
+        paint_ops_range(&mut ops, &mut cursor, clip, window, cx);
     }
 }
 
@@ -1508,10 +1527,11 @@ fn execute_single_draw_command(
                     pan_y: 0.0,
                     glyphs: Vec::new(),
                 });
+                let line_height = unleaded_line_height(&shaped);
                 ctx.ops.push(PreparedOp::Text {
                     line: Box::new(shaped),
                     origin,
-                    line_height: px(font_size * 1.2),
+                    line_height,
                 });
             }
         }
@@ -1611,10 +1631,11 @@ fn execute_single_draw_command(
                         glyphs: Vec::new(),
                     });
                 }
+                let line_height = unleaded_line_height(&shaped);
                 ctx.ops.push(PreparedOp::Text {
                     line: Box::new(shaped),
                     origin,
-                    line_height: px(font_size * 1.2),
+                    line_height,
                 });
             }
         }
@@ -1677,10 +1698,12 @@ fn execute_single_draw_command(
                             have_first = true;
                         }
                         let pt = ctx.to_pt(scale, gx, gy);
+                        let origin = point(pt.x, pt.y - shaped.ascent);
+                        let line_height = unleaded_line_height(&shaped);
                         ctx.ops.push(PreparedOp::Text {
                             line: Box::new(shaped),
-                            origin: point(pt.x, pt.y - px(font_size * 0.8)),
-                            line_height: px(font_size * 1.2),
+                            origin,
+                            line_height,
                         });
                     }
                     dist += adv_doc;
@@ -1761,10 +1784,12 @@ fn execute_single_draw_command(
                     let gx = cx_g - adv_doc * 0.5;
                     let gy = cy_g;
                     let pt = ctx.to_pt(scale, gx, gy);
+                    let origin = point(pt.x, pt.y - shaped.ascent);
+                    let line_height = unleaded_line_height(&shaped);
                     ctx.ops.push(PreparedOp::Text {
                         line: Box::new(shaped),
-                        origin: point(pt.x, pt.y - px(font_size * 0.8)),
-                        line_height: px(font_size * 1.2),
+                        origin,
+                        line_height,
                     });
                     angle += adv_doc / r_v;
                 }
@@ -3522,6 +3547,13 @@ where
         pts.extend(sample_ellipse_arc(cx, cy, rx, ry, start, sweep, 8, &to_pt));
     }
     pts
+}
+
+/// The line height that paints `line` with no leading: `ShapedLine::paint` puts the baseline at
+/// `origin.y + (line_height - ascent - descent) / 2 + ascent`, so only this height keeps it at
+/// `origin.y + ascent`. A `1.2x` line dropped every canvas glyph by `0.1x` the font size.
+fn unleaded_line_height(line: &ShapedLine) -> Pixels {
+    line.ascent + line.descent
 }
 
 #[cfg(test)]
