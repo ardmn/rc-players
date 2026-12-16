@@ -204,7 +204,7 @@ enum NativeSwiftActionReplay {
       switch step {
       case .text(let operation): note(operation.outputID, .text(operation))
       case .floatExpression(let expression): note(expression.id, .float(expression))
-      case .integerExpression(let id, let expression): note(id, .integer(expression))
+      case .integerExpression(let outputID, let expression): note(outputID, .integer(expression))
       default: step.forEachNumericOutputID { note($0, nil) }
       }
     }

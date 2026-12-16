@@ -157,10 +157,10 @@ import Testing
 
   /// `RcActionReplayFrameTest.aTextLengthWrittenOverAnExpressionIsNotComputedAgain`.
   @Test func aTextLengthWrittenOverAnExpressionIsNotComputedAgain() throws {
-    let writtenID = Self.firstNumberID
+    let (writtenID, expressionValue) = (Self.firstNumberID, Float(20))
     let session = try ResolutionTestDocument.session { document in
       Self.document(document) { block in
-        block.floatExpression(writtenID, [.literal(20)])
+        block.floatExpression(writtenID, [.literal(expressionValue)])
         block.textLength(writtenID, of: Self.actionNameID)
       }
     }

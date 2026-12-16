@@ -430,11 +430,11 @@ class RcActionReplayFrameTest {
   @Test
   fun aTextLengthWrittenOverAnExpressionIsNotComputedAgain() {
     // The length writes x after its expression did, so the frame paints the length.
-    val writtenId = FIRST_NUMBER_ID
+    val (writtenId, expressionValue) = Pair(FIRST_NUMBER_ID, 20f)
     val player =
       FramePlayer(
         listOf(
-          RcFloatExpression(writtenId, listOf(RcFloatWord.literal(20f)), null),
+          RcFloatExpression(writtenId, listOf(RcFloatWord.literal(expressionValue)), null),
           RcTextLength(writtenId, ACTION_NAME_ID),
         ),
       )
@@ -672,7 +672,7 @@ private class GeneratedDocument(private val random: Random) {
 
   private fun item(depth: Int): List<RcOperation> {
     val canNest = depth < MAX_DEPTH
-    return when (random.nextInt(if (canNest) 11 else 7)) {
+    return when (random.nextInt(if (canNest) ITEM_KINDS else LEAF_ITEM_KINDS)) {
       0 -> listOf(RcTheme(THEMES.random(random)))
       1 -> listOf(integerExpression())
       2 -> listOf(literalExpression())
@@ -740,17 +740,26 @@ private const val RED = 0xffff0000.toInt()
 private const val KEY = "k"
 private const val IMAGE_WIDTH = 3
 
-/** A 4 x 4 identity `MatrixConstant`, row by row. */
+private const val MATRIX_SIDE = 4
+
+/** A 4 x 4 identity `MatrixConstant`, row by row: ones on the diagonal. */
 private val IDENTITY_MATRIX =
   RcMatrixConstant(
     MATRIX_ID,
     type = 0,
-    values = List(16) { RcFloatWord.literal(if (it % 5 == 0) 1f else 0f) },
+    values =
+      List(MATRIX_SIDE * MATRIX_SIDE) {
+        RcFloatWord.literal(if (it % (MATRIX_SIDE + 1) == 0) 1f else 0f)
+      },
   )
 private const val FUNCTION_ID = 203
 private const val PARAMETER_ID = 70
 private const val DRAWN_TEXT_ID_OFFSET = 200
 private const val MAX_DRAWS = 2
+
+/** The generator's item kinds: the leaves first, then those that nest a block. */
+private const val LEAF_ITEM_KINDS = 7
+private const val ITEM_KINDS = 11
 
 /** Frames the clock gate may skip a draw in, as one elsewhere in the document reads the clock. */
 private const val GATED_FRAMES = 2
