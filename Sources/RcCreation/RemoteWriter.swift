@@ -126,10 +126,22 @@ package final class RemoteWriter {
   /// (TextMerge.java:41,139-140 at eea249910d72).
   private static let maxMergedTextLength = 16 * 1024
 
-  /// A text the writer declared: its id, and the most UTF-16 units it holds before a host write.
+  /// A text the writer declared: its id, the most UTF-16 units it holds before a host write, and
+  /// whether it reads a `select`.
   struct DeclaredText {
     let textID: Int32
     let longestUTF16Count: Int
+    let readsSelect: Bool
+  }
+
+  /// Throws when a text that may hold `longestUTF16Count` units has a `TextMerge` AndroidX could
+  /// refuse: each merge in it, a select's every branch included, is at most as long as the whole.
+  private static func checkMergedLength(_ longestUTF16Count: Int) throws(RemoteEncodingError) {
+    guard longestUTF16Count <= maxMergedTextLength else {
+      throw .wire(
+        .lengthOutOfRange(
+          field: "utf16", length: longestUTF16Count, min: nil, max: maxMergedTextLength))
+    }
   }
 
   /// The id of the text constant `value`, declared on first use.
@@ -139,7 +151,8 @@ package final class RemoteWriter {
   /// (`é` and `e\u{301}` are equal Swift strings).
   private func declaredConstant(_ value: String) -> DeclaredText {
     if let declared = textIDs[value] { return declared }
-    let declared = DeclaredText(textID: newDataID(), longestUTF16Count: value.utf16.count)
+    let declared = DeclaredText(
+      textID: newDataID(), longestUTF16Count: value.utf16.count, readsSelect: false)
     declare(.textData(TextData(textId: declared.textID, text: value)))
     textIDs[value] = declared
     return declared
@@ -289,6 +302,7 @@ package final class RemoteWriter {
     if let declared = stringIDs[node] { return declared }
     let id: Int32
     let longestUTF16Count: Int
+    let readsSelect: Bool
     switch node {
     case .constant(let literal):
       return declaredConstant(literal)
@@ -299,6 +313,7 @@ package final class RemoteWriter {
         declare(.textData(TextData(textId: id, text: defaultValue)))
       }
       longestUTF16Count = defaultValue.utf16.count
+      readsSelect = false
     case .number(let number, let integerDigits, let decimals, let zeroPadded):
       guard (0...16).contains(integerDigits), (0...16).contains(decimals) else {
         throw RemoteEncodingError.invalidNumberFormat(
@@ -318,12 +333,14 @@ package final class RemoteWriter {
       // A sign, at most `integerDigits` digits, then the point and `decimals` digits
       // (StringUtils.java:131-226,265-310 at eea249910d72).
       longestUTF16Count = 1 + integerDigits + (decimals > 0 ? 1 + decimals : 0)
+      readsSelect = false
     case .concatenation(let lhs, let rhs):
       let first = try declaredText(lhs)
       let second = try declaredText(rhs)
       id = newDataID()
       declare(.textMerge(TextMerge(textId: id, srcId1: first.textID, srcId2: second.textID)))
       longestUTF16Count = first.longestUTF16Count + second.longestUTF16Count
+      readsSelect = first.readsSelect || second.readsSelect
     case .lookup(let index, let texts):
       let choices = try texts.map { (text) throws(RemoteEncodingError) in try declaredText(text) }
       let listID = newDataID()
@@ -336,8 +353,13 @@ package final class RemoteWriter {
       let indexWord = try floatWord(RemoteFloat(clampedIndex))
       declare(.textLookup(TextLookup(textId: id, dataSetId: listID, index: indexWord)))
       longestUTF16Count = choices.map(\.longestUTF16Count).reduce(0, max)
+      readsSelect = true
     }
-    let declared = DeclaredText(textID: id, longestUTF16Count: longestUTF16Count)
+    // AndroidX merges every branch of a `select` at load, the unselected ones included. A text
+    // without one is written as before, whatever its length.
+    if readsSelect { try Self.checkMergedLength(longestUTF16Count) }
+    let declared = DeclaredText(
+      textID: id, longestUTF16Count: longestUTF16Count, readsSelect: readsSelect)
     stringIDs[node] = declared
     return declared
   }
@@ -1357,13 +1379,7 @@ package final class RemoteWriter {
     case .setStringTo(let targetNode, let newText):
       let target = try stringID(RemoteString(node: targetNode))
       let computed = try declaredText(newText.node)
-      // Each TextMerge in it, a select's every branch included, is at most as long as the whole.
-      guard computed.longestUTF16Count <= Self.maxMergedTextLength else {
-        throw RemoteEncodingError.wire(
-          .lengthOutOfRange(
-            field: "utf16", length: computed.longestUTF16Count, min: nil,
-            max: Self.maxMergedTextLength))
-      }
+      try Self.checkMergedLength(computed.longestUTF16Count)
       return .valueStringChangeActionOperation(
         ValueStringChangeActionOperation(targetValueId: target, valueId: computed.textID))
     }

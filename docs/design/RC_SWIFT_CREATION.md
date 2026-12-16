@@ -163,7 +163,17 @@ name.
   one with `opacity(_:)`. Visibility is an enum. What only encoding can check (two variables with
   one name and different defaults, a font weight outside 1...1000, a non-positive flex weight, an
   expression longer than a `FloatExpression` holds, a computed text setter that reads a value an
-  earlier action of the same tap writes, or that could merge more than AndroidX's 16,384 UTF-16 units, each number at its widest format and every branch of a `select` counted) throws `RemoteEncodingError`; nothing traps.
+  earlier action of the same tap writes or the variable it writes) throws `RemoteEncodingError`;
+  nothing traps. The setter refusals are values of the existing `wire` case
+  (`.textSetterReadsEarlierWrite`, `.textSetterReadsItsTarget`), so a `switch` over the enum
+  needs no new case.
+- **Text AndroidX can load.** AndroidX refuses a merged text over 16,384 UTF-16 units, and merges
+  every branch of a `select` when the document loads (`TextMerge.java:41,139-140`). A computed
+  setter text, and any text that reads a `select`, is refused at encode when it could exceed that:
+  each text counts its declared default, each number its format's widest, each `select` its
+  longest branch, so a text near the limit may be refused although its first value is shorter.
+  A text without a `select` is written as before. A host write after load, or two setters that
+  copy each other's text (`a` from `b`, `b` from `a`), can still make a text longer.
 - **HIG defaults.** Text defaults to the `body` style in the `primary` colour, so it follows the
   reader's text size and appearance. A text style's size is an expression over the player's font
   size (`RemoteContextIds.idFontSize` over `idDensity` and AndroidX's base size of 14), so it scales

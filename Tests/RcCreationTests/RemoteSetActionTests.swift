@@ -267,6 +267,64 @@ import Testing
     #expect(throws: overLimit) { _ = try typed.encode() }
   }
 
+  /// A `select` shown anywhere, not only in a setter, is bounded alike: AndroidX merges each of
+  /// its branches when the document loads.
+  @Test func aSelectShownOutsideASetterIsBoundedByItsLongestBranch() {
+    let long = Self.padding(units: Self.androidXMergeLimit + 1).text
+    let picked = RemoteBool(RemoteVariable("picked", default: true))
+    let nested = picked.select(
+      ifTrue: "ok", ifFalse: (RemoteInt(Tapped.count) > 0).select(ifTrue: "skip", ifFalse: long))
+    let joined =
+      Self.padding(units: Self.androidXMergeLimit - 1).text
+      + picked.select(ifTrue: "ok", ifFalse: "no")
+    let shown = Self.textSetterDocument(
+      showing: picked.select(ifTrue: "ok", ifFalse: long), actions: [])
+    let labelled = RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
+      RemoteColor.blue.accessibilityLabel(nested)
+    }
+    let prefixed = Self.textSetterDocument(showing: joined, actions: [])
+
+    #expect(throws: Self.overMergeLimit(by: 1)) { _ = try shown.encode() }
+    #expect(throws: Self.overMergeLimit(by: 1)) { _ = try labelled.encode() }
+    #expect(throws: Self.overMergeLimit(by: 1)) { _ = try prefixed.encode() }
+  }
+
+  /// A `select` whose longest branch is exactly at the limit is written and shows its branch; a
+  /// text without a `select` is written whatever its length, as before.
+  @Test func aSelectAtTheMergeLimitAndALongTextWithoutOneAreWritten() throws {
+    let picked = RemoteBool(RemoteVariable("picked", default: true))
+    let atLimit = picked.select(
+      ifTrue: "ok", ifFalse: Self.padding(units: Self.androidXMergeLimit).text)
+    let longWithoutSelect = Self.padding(units: Self.androidXMergeLimit + 1).text
+
+    let shown = try open(Self.textSetterDocument(showing: atLimit, actions: []))
+
+    #expect(try setterText(in: shown) == "ok")
+    #expect(throws: Never.self) {
+      _ = try Self.textSetterDocument(showing: longWithoutSelect, actions: []).encode()
+    }
+  }
+
+  /// A computed text that reads the variable it writes would grow on every tap until AndroidX
+  /// refuses it, so it fails to encode; a direct copy of the variable writes it unchanged.
+  @Test func aComputedTextCannotReadTheVariableItWrites() {
+    let status = RemoteString(Tapped.status)
+    let selected = RemoteBool(Tapped.selected).select(ifTrue: status, ifFalse: "none")
+    let growing: [RemoteAction] = [
+      .set(Tapped.status, toText: "\(Tapped.status)\(Tapped.status)"),
+      .set(Tapped.status, toText: "\(selected)"),
+      .set(RemoteBinding(Tapped.status), toRemoteString: "prefix " + status),
+    ]
+    let copy = Self.textSetterDocument(actions: [.set(Tapped.status, toText: "\(Tapped.status)")])
+
+    for action in growing {
+      #expect(throws: RemoteEncodingError.textSetterReadsItsTarget) {
+        _ = try Self.textSetterDocument(actions: [action]).encode()
+      }
+    }
+    #expect(throws: Never.self) { _ = try copy.encode() }
+  }
+
   /// Each part counts the longest text it can show before a host write: a text its default, a
   /// number its format's widest (a sign, `integerDigits` digits, the point and `decimals`), a
   /// `select` its longest branch. A text up to the limit is written; one unit more is refused.

@@ -14,6 +14,55 @@ import Testing
   private static func title() -> RemoteString { RemoteString("remote") }
   private static func make<Text: ExpressibleByStringLiteral>() -> Text { "written" }
   private static func passThrough<Text>(_ text: Text) -> Text { text }
+  private static func target() -> RemoteVariable<String> { status }
+  private static func target() -> RemoteVariable<Bool> { flag }
+
+  /// `set` with `status` as its target.
+  private static func settingStatus<Value>(
+    _ set: @escaping (RemoteVariable<String>, Value) -> RemoteAction
+  ) -> (Value) -> RemoteAction {
+    { value in set(status, value) }
+  }
+
+  /// `set` with `value`, for a target given later.
+  private static func setting<Target, Value>(
+    _ set: @escaping (Target, Value) -> RemoteAction, _ value: Value
+  ) -> (Target) -> RemoteAction {
+    { target in set(target, value) }
+  }
+
+  /// `set` with the literal `true`, for a target given later.
+  private static func writingTrue<Target, Value: ExpressibleByBooleanLiteral>(
+    _ set: @escaping (Target, Value) -> RemoteAction
+  ) -> (Target) -> RemoteAction {
+    { target in set(target, true) }
+  }
+
+  /// `set` with the literal `"written"` as a hashable string literal, for a target given later.
+  private static func writingHashableLiteral<
+    Target, Value: ExpressibleByStringLiteral & Hashable
+  >(_ set: @escaping (Target, Value) -> RemoteAction) -> (Target) -> RemoteAction {
+    { target in set(target, "written") }
+  }
+
+  /// `set` with the literal `"written"` as an interpolation, for a target given later.
+  private static func writingInterpolation<Target, Value: ExpressibleByStringInterpolation>(
+    _ set: @escaping (Target, Value) -> RemoteAction
+  ) -> (Target) -> RemoteAction {
+    { target in set(target, "written") }
+  }
+
+  /// Whether `error` is the `wire` case, by a `switch` over main's cases.
+  private static func isWire(_ error: RemoteEncodingError) -> Bool {
+    switch error {
+    case .wire: true
+    case .conflictingVariable, .expressionTooLong, .invalidDisplayScale, .invalidDocumentSize,
+      .invalidFontWeight, .invalidFlexWeight, .invalidScrollOffset, .invalidSpacerMinLength,
+      .invalidPageCount, .scrollPositionReused, .invalidNumberFormat, .nonFiniteValue,
+      .integerOutOfRange, .invalidImageSize, .unsupportedContent, .canvasSizeOutsideCanvas:
+      false
+    }
+  }
 
   /// A `String` from a typed value, a return-type overload or a generic writes the constant.
   @Test func aSwiftStringFromAnyExpressionWritesTheConstantSetter() {
@@ -46,49 +95,71 @@ import Testing
         == .set(binding, to: Self.written as String))
   }
 
-  /// `RemoteAction.set(_:to:)` and `RemoteAction.toggle` as function values name main's actions.
-  @Test func actionReferencesNameTheVariableActions() {
-    func setter<Value>(_ set: @escaping (RemoteVariable<String>, Value) -> RemoteAction)
-      -> (Value) -> RemoteAction
-    {
-      { value in set(Self.status, value) }
-    }
-    let write = setter(RemoteAction.set(_:to:))
+  /// `RemoteAction.set` and `RemoteAction.set(_:to:)` as function values, with the target's type
+  /// left to a later call, name main's variable setters; so does `RemoteAction.toggle`.
+  @Test func setReferencesWithALaterTargetNameTheVariableSetters() {
+    let count = 7
+    let constant = RemoteAction.set(Self.status, to: Self.written as String)
+
+    let bareText = Self.settingStatus(RemoteAction.set)
+    let labelledText = Self.settingStatus(RemoteAction.set(_:to:))
+    let bareTrue = Self.writingTrue(RemoteAction.set)
+    let labelledTrue = Self.writingTrue(RemoteAction.set(_:to:))
+    let bareLiteral = Self.writingHashableLiteral(RemoteAction.set)
+    let labelledLiteral = Self.writingHashableLiteral(RemoteAction.set(_:to:))
+    let bareInterpolation = Self.writingInterpolation(RemoteAction.set)
+    let labelledInterpolation = Self.writingInterpolation(RemoteAction.set(_:to:))
+    let bareFlag = Self.setting(RemoteAction.set, true as Bool)
+    let labelledFlag = Self.setting(RemoteAction.set(_:to:), true as Bool)
+    let bareCount = Self.setting(RemoteAction.set, RemoteInt(count))
+    let labelledCount = Self.setting(RemoteAction.set(_:to:), RemoteInt(count))
+    let bareLevel = Self.setting(RemoteAction.set, RemoteFloat(count))
+    let labelledLevel = Self.setting(RemoteAction.set(_:to:), RemoteFloat(count))
+    let bareStatus = Self.setting(RemoteAction.set, Self.written)
+    let labelledStatus = Self.setting(RemoteAction.set(_:to:), Self.written)
     let flip = RemoteAction.toggle
 
-    #expect(write(Self.written) == .set(Self.status, to: Self.written as String))
+    #expect([bareText, labelledText].map { $0(Self.written) } == [constant, constant])
+    #expect(
+      [bareTrue, labelledTrue, bareFlag, labelledFlag].map { $0(Self.flag) }
+        == Array(repeating: .set(Self.flag, to: true), count: 4))
+    #expect(
+      [
+        bareLiteral, labelledLiteral, bareInterpolation, labelledInterpolation, bareStatus,
+        labelledStatus,
+      ].map { $0(Self.status) } == Array(repeating: constant, count: 6))
+    #expect(
+      [bareCount, labelledCount].map { $0(Self.count) }
+        == Array(repeating: .set(Self.count, to: RemoteInt(count)), count: 2))
+    #expect(
+      [bareLevel, labelledLevel].map { $0(Self.level) }
+        == Array(repeating: .set(Self.level, to: RemoteFloat(count)), count: 2))
     #expect(flip(Self.flag) == .toggle(Self.flag))
   }
 
-  /// `RemoteAction.set` as a function value, typed by its value or by a generic first argument,
-  /// names main's variable setters.
-  @Test func setReferencesTypedByEitherArgumentNameTheVariableSetters() {
-    func setter<Value>(_ set: @escaping (RemoteVariable<String>, Value) -> RemoteAction)
-      -> (Value) -> RemoteAction
-    {
-      { value in set(Self.status, value) }
-    }
-    func target<Target, Value>(
-      _ set: @escaping (Target, Value) -> RemoteAction, _ value: Value
-    ) -> (Target) -> RemoteAction {
-      { variable in set(variable, value) }
-    }
-    let count = 7
-
-    let writeText = setter(RemoteAction.set(_:to:))
-    let setCount = target(RemoteAction.set(_:to:), RemoteInt(count))
-    let setLevel = target(RemoteAction.set(_:to:), RemoteFloat(count))
-    let setStatus = target(RemoteAction.set(_:to:), Self.written)
-    let setStatusText = target(
-      RemoteAction.set(_:toText:), RemoteSetterText(stringLiteral: Self.written))
-
-    #expect(writeText(Self.written) == .set(Self.status, to: Self.written as String))
-    #expect(setCount(Self.count) == .set(Self.count, to: RemoteInt(count)))
-    #expect(setLevel(Self.level) == .set(Self.level, to: RemoteFloat(count)))
-    #expect(setStatus(Self.status) == .set(Self.status, to: Self.written as String))
+  /// A target chosen by its return type takes `.init(stringLiteral:)` as a Swift string.
+  @Test func aTargetOverloadedOnItsTypeTakesAStringLiteralInitializer() {
     #expect(
-      setStatusText(Self.status)
-        == .set(Self.status, toText: RemoteSetterText(stringLiteral: Self.written)))
+      RemoteAction.set(Self.target(), to: .init(stringLiteral: Self.written))
+        == .set(Self.status, to: Self.written as String))
+  }
+
+  /// `set(_:toText:)` as a function value, new with this API, names the variable's setter once the
+  /// result's type is stated.
+  @Test func theToTextReferenceNamesTheVariableSetterByItsType() {
+    let text = RemoteSetterText(stringLiteral: Self.written)
+
+    let write: (RemoteVariable<String>) -> RemoteAction = Self.setting(
+      RemoteAction.set(_:toText:), text)
+
+    #expect(write(Self.status) == .set(Self.status, toText: text))
+  }
+
+  /// The computed text setters' refusals are values of the `wire` case, so a `switch` over main's
+  /// cases stays exhaustive.
+  @Test func setterRefusalsAreWireErrors() {
+    #expect(Self.isWire(.textSetterReadsEarlierWrite))
+    #expect(Self.isWire(.textSetterReadsItsTarget))
   }
 
   /// A constant and an expression of the same value are different actions, and so are two

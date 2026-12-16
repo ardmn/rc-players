@@ -126,7 +126,9 @@ public struct RemoteAction: Hashable, Sendable {
   }
 
   /// Writes `value`, evaluated when the action runs, to `variable`:
-  /// `.set(status, toText: "Count \(count)")`.
+  /// `.set(status, toText: "Count \(count)")`. Disfavoured, so `RemoteAction.set` as a function
+  /// value still names a main setter.
+  @_disfavoredOverload
   public static func set(_ variable: RemoteVariable<String>, toText value: RemoteSetterText)
     -> RemoteAction
   {
@@ -185,13 +187,19 @@ extension RemoteAction {
   /// Throws ``RemoteEncodingError/textSetterReadsEarlierWrite`` when a text setter in a tap's
   /// `actions` reads an earlier write: AndroidX copies text as last computed, recomputed next frame
   /// (`ValueStringChangeActionOperation.java:91`, `CoreDocument.java:2402-2408` at eea249910d72).
+  /// Throws ``RemoteEncodingError/textSetterReadsItsTarget`` when a computed text reads the
+  /// variable it writes.
   static func validateTap(_ actions: [RemoteAction]) throws(RemoteEncodingError) {
     var written: Set<TapOperand> = []
     for action in actions {
-      if case .setStringTo(_, let newText) = action.kind {
-        var inputs = written.isEmpty ? [] : TapOperand.text(newText.node).inputs
+      if case .setStringTo(let target, let newText) = action.kind {
+        // A direct copy has no inputs: it copies the variable itself, never a stale text.
+        var inputs = TapOperand.text(newText.node).inputs
         while let input = inputs.popLast() {
           let dependencies = input.inputs
+          if dependencies.isEmpty, input == .text(target) {
+            throw .textSetterReadsItsTarget
+          }
           if dependencies.isEmpty, written.contains(input) {
             throw .textSetterReadsEarlierWrite
           }

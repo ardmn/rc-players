@@ -43,7 +43,9 @@ extension RemoteAction {
     return RemoteAction(kind: .setIntTo(current.int.node, (!current).int))
   }
 
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
+  /// Writes `value`, evaluated when the action runs, to `binding`'s owner. Disfavoured, so
+  /// `RemoteAction.set` as a function value still names a main setter.
+  @_disfavoredOverload
   public static func set(_ binding: RemoteBinding<RemoteBool>, to value: RemoteBool)
     -> RemoteAction
   {
@@ -87,7 +89,9 @@ extension RemoteAction {
   }
 
   /// Writes `value`, evaluated when the action runs, to `binding`'s owner. Its own label, so a
-  /// `String` expression in `to:` still writes a constant.
+  /// `String` expression in `to:` still writes a constant; disfavoured, so `RemoteAction.set` as a
+  /// function value still names a main setter.
+  @_disfavoredOverload
   public static func set(
     _ binding: RemoteBinding<RemoteString>, toRemoteString value: RemoteString
   )
