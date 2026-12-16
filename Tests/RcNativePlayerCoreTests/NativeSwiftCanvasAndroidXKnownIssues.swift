@@ -33,10 +33,8 @@ enum CanvasAndroidXKnownIssues {
     /// A literal `FloatConstant` in a canvas is a value the Swift decoder seeds at load; AndroidX
     /// writes it at its wire position on every pass, after the steps before it.
     case canvasConstantSeededAtLoad = "l"
-    /// The cell's AndroidX output depends on the matrix stamp's float step (`nanoTime * 1E9f`):
-    /// at 100 h of uptime two frames share a stamp and it differs from these goldens, which a
-    /// 60 fps device model reproduces at every uptime measured, 10 s to 30 h (generate_goldens.py).
-    /// Swift's difference in these cells is the counter's (`counterStepsPerPass`).
+    /// AndroidX output depends on the float stamp's step: it differs at 100 h uptime, not at the
+    /// 10 s-30 h measured (generate_goldens.py). Swift's difference is `counterStepsPerPass`'s.
     case stampStepSensitive = "t"
     /// Mid-motion AndroidX paints at the box's shown width; the Swift core lays out and paints at
     /// the target width (painting at shown sizes is the layout-animation redo's job).
