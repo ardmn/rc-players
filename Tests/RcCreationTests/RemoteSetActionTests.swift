@@ -254,6 +254,16 @@ import Testing
     #expect(throws: overLimit) { _ = try constant.encode() }
   }
 
+  /// A `toText:` literal with no interpolation writes its text.
+  @Test func aPlainTextLiteralIsWritten() throws {
+    let session = try open(
+      Self.textSetterDocument(actions: [.set(Tapped.status, toText: "after")]))
+
+    try tapSetter(in: session)
+
+    #expect(try setterText(in: session) == "after")
+  }
+
   /// Each remote value in a setter's interpolation shows its value when the tap runs.
   @Test(arguments: [
     TapCase(
@@ -333,6 +343,9 @@ import Testing
         Tapped.status,
         to: "\(SwiftValues.substring)\(SwiftValues.character)\(SwiftValues.scalar)"),
       swiftText: "\(SwiftValues.substring)\(SwiftValues.character)\(SwiftValues.scalar)"),
+    SwiftValueCase(
+      "Swift arithmetic through a binding",
+      write: .set(RemoteBinding(Tapped.status), to: "\(1.5 + 0.25)"), swiftText: "\(1.5 + 0.25)"),
     SwiftValueCase(
       "Swift arithmetic", write: .set(Tapped.status, to: "\(1.5 + 0.25)"),
       swiftText: "\(1.5 + 0.25)"),

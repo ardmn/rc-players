@@ -122,9 +122,7 @@ public struct RemoteAction: Hashable, Sendable {
     .set(variable, to: value.text)
   }
 
-  /// Writes `value`, evaluated when the action runs, to `variable`. Disfavoured so that a literal
-  /// stays a Swift `String`.
-  @_disfavoredOverload
+  /// Writes `value`, evaluated when the action runs, to `variable`.
   public static func set(_ variable: RemoteVariable<String>, to value: RemoteString) -> RemoteAction
   {
     .set(RemoteBinding(variable), to: value)
