@@ -1,5 +1,5 @@
 /// A value a view does not own, as SwiftUI's `Binding`: a child declares
-/// `@RemoteBinding var isOn: RemoteBool`, reads `isOn` and writes it with `.toggle($isOn)`. Its
+/// `@RemoteBinding var isOn: RemoteBool`, reads `isOn` and writes it with `$isOn.toggle()`. Its
 /// owner passes `RemoteBinding(wifi)` for a host variable `wifi`.
 @propertyWrapper
 public struct RemoteBinding<Value: RemoteBindingValue>: Sendable {
@@ -24,6 +24,15 @@ extension RemoteBinding where Value == RemoteBool {
   public init(_ variable: RemoteVariable<Bool>) {
     self.init(variable, ownerValue: RemoteBool(variable))
   }
+
+  /// Flips the owner: what a switch does when tapped.
+  public func toggle() -> RemoteAction { .toggle(variable) }
+
+  /// Writes `value`, evaluated when the action runs, to the owner as its integer, since main has
+  /// no `RemoteBool` setter on a variable.
+  public func set(to value: RemoteBool) -> RemoteAction {
+    RemoteAction(kind: .setIntTo(RemoteBool(variable).int.node, value.int))
+  }
 }
 
 extension RemoteBinding where Value == RemoteInt {
@@ -31,6 +40,9 @@ extension RemoteBinding where Value == RemoteInt {
   public init(_ variable: RemoteVariable<Int>) {
     self.init(variable, ownerValue: RemoteInt(variable))
   }
+
+  /// Writes `value`, evaluated when the action runs, to the owner.
+  public func set(to value: RemoteInt) -> RemoteAction { .set(variable, to: value) }
 }
 
 extension RemoteBinding where Value == RemoteFloat {
@@ -38,6 +50,9 @@ extension RemoteBinding where Value == RemoteFloat {
   public init(_ variable: RemoteVariable<Double>) {
     self.init(variable, ownerValue: RemoteFloat(variable))
   }
+
+  /// Writes `value`, evaluated when the action runs, to the owner.
+  public func set(to value: RemoteFloat) -> RemoteAction { .set(variable, to: value) }
 }
 
 extension RemoteBinding where Value == RemoteString {
@@ -45,55 +60,16 @@ extension RemoteBinding where Value == RemoteString {
   public init(_ variable: RemoteVariable<String>) {
     self.init(variable, ownerValue: RemoteString(variable))
   }
-}
 
-// Each binding action builds an existing action kind; all but the `Bool` setter are the owner
-// variable's own action. Each is disfavoured, so a call that main resolved still resolves.
-extension RemoteAction {
-  /// Flips `binding`'s owner: what a switch does when tapped.
-  @_disfavoredOverload
-  public static func toggle(_ binding: RemoteBinding<RemoteBool>) -> RemoteAction {
-    .toggle(binding.variable)
-  }
-
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
-  @_disfavoredOverload
-  public static func set(_ binding: RemoteBinding<RemoteBool>, to value: RemoteBool)
-    -> RemoteAction
-  {
-    RemoteAction(kind: .setIntTo(RemoteBool(binding.variable).int.node, value.int))
-  }
-
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
-  @_disfavoredOverload
-  public static func set(_ binding: RemoteBinding<RemoteInt>, to value: RemoteInt)
-    -> RemoteAction
-  {
-    .set(binding.variable, to: value)
-  }
-
-  /// Writes `value`, evaluated when the action runs, to `binding`'s owner.
-  @_disfavoredOverload
-  public static func set(_ binding: RemoteBinding<RemoteFloat>, to value: RemoteFloat)
-    -> RemoteAction
-  {
-    .set(binding.variable, to: value)
-  }
-
-  /// Writes the Swift string `value` to `binding`'s owner.
-  @_disfavoredOverload
-  public static func set(_ binding: RemoteBinding<RemoteString>, to value: String)
-    -> RemoteAction
-  {
-    .set(binding.variable, to: value)
-  }
+  /// Writes the Swift string `value` to the owner.
+  public func set(to value: String) -> RemoteAction { .set(variable, to: value) }
 }
 
 /// The play-time value types a ``RemoteBinding`` can read and write: ``RemoteBool``,
 /// ``RemoteInt``, ``RemoteFloat`` and ``RemoteString``.
 public protocol RemoteBindingValue: Sendable {
-  /// The Swift type of the host variable a binding of this type wraps. Its name is unique so it
-  /// cannot become the witness of a client protocol's own associated type.
+  /// The Swift type of the host variable a binding of this type wraps. Its name is prefixed so a
+  /// client protocol's common associated type name, such as `VariableValue`, does not bind to it.
   associatedtype RemoteBindingHostValue: RemoteVariableValue
 }
 

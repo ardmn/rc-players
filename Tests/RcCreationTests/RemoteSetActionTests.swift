@@ -86,22 +86,22 @@ import Testing
       shown: integerText(Tapped.selected), expectedText: Tapped.trueText),
     TapCase(
       "a Bool binding",
-      actions: [.set(RemoteBinding(Tapped.selected), to: !RemoteBool(Tapped.selected))],
+      actions: [RemoteBinding(Tapped.selected).set(to: !RemoteBool(Tapped.selected))],
       shown: integerText(Tapped.selected), expectedText: Tapped.trueText),
     TapCase(
-      "a Bool binding's toggle", actions: [.toggle(RemoteBinding(Tapped.selected))],
+      "a Bool binding's toggle", actions: [RemoteBinding(Tapped.selected).toggle()],
       shown: integerText(Tapped.selected), expectedText: Tapped.trueText),
     TapCase(
       "an Int binding",
-      actions: [.set(RemoteBinding(Tapped.count), to: RemoteInt(Tapped.count) + 1)],
+      actions: [RemoteBinding(Tapped.count).set(to: RemoteInt(Tapped.count) + 1)],
       shown: "\(Tapped.count)", expectedText: "\(Tapped.count.defaultValue + 1)"),
     TapCase(
       "a Float binding",
-      actions: [.set(RemoteBinding(Tapped.level), to: RemoteFloat(Tapped.level) * 2)],
+      actions: [RemoteBinding(Tapped.level).set(to: RemoteFloat(Tapped.level) * 2)],
       shown: "\(Tapped.level, decimals: 1)", expectedText: "\(Tapped.level.defaultValue * 2)"),
     TapCase(
       "a String binding",
-      actions: [.set(RemoteBinding(Tapped.status), to: Tapped.writtenStatus)],
+      actions: [RemoteBinding(Tapped.status).set(to: Tapped.writtenStatus)],
       expectedText: Tapped.writtenStatus),
   ])
   func setWritesEachValueType(_ tap: TapCase) throws {
@@ -118,14 +118,14 @@ import Testing
     let increment = RemoteInt(Tapped.count) + 1
     let doubled = RemoteFloat(Tapped.level) * 2
 
-    #expect(.toggle(RemoteBinding(Tapped.selected)) == RemoteAction.toggle(Tapped.selected))
+    #expect(RemoteBinding(Tapped.selected).toggle() == .toggle(Tapped.selected))
     #expect(
-      .set(RemoteBinding(Tapped.count), to: increment)
+      RemoteBinding(Tapped.count).set(to: increment)
         == RemoteAction.set(Tapped.count, to: increment))
     #expect(
-      .set(RemoteBinding(Tapped.level), to: doubled) == RemoteAction.set(Tapped.level, to: doubled))
+      RemoteBinding(Tapped.level).set(to: doubled) == RemoteAction.set(Tapped.level, to: doubled))
     #expect(
-      .set(RemoteBinding(Tapped.status), to: Tapped.writtenStatus)
+      RemoteBinding(Tapped.status).set(to: Tapped.writtenStatus)
         == RemoteAction.set(Tapped.status, to: Tapped.writtenStatus))
   }
 
@@ -135,7 +135,7 @@ import Testing
     let binding = RemoteBinding(Tapped.selected)
     let flagInteger = RemoteBool(Tapped.selected).int
 
-    let action = RemoteAction.set(binding, to: RemoteBool(true))
+    let action = binding.set(to: RemoteBool(true))
     let constant = RemoteAction.set(Tapped.selected, to: true)
 
     #expect(action == RemoteAction(kind: .setIntTo(flagInteger.node, RemoteBool(true).int)))
@@ -219,7 +219,7 @@ import Testing
       RemoteVStack {
         RemoteText("\(isOn.int)")
         RemoteColor.blue.frame(width: setterWidth, height: setterHeight)
-          .onTapGesture(.toggle($isOn))
+          .onTapGesture($isOn.toggle())
       }
     }
   }

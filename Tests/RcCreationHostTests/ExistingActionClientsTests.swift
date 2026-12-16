@@ -15,6 +15,55 @@ private protocol FieldWithStringValue {
 extension RemoteInt: FieldWithDoubleValue {}
 extension RemoteFloat: FieldWithStringValue {}
 
+/// A client protocol `RemoteAction` meets with main's `toggle`; its target type is inferred.
+private protocol TogglingAction {
+  associatedtype ToggleTarget
+  static func toggle(_ target: ToggleTarget) -> Self
+}
+
+/// A client protocol `RemoteAction` meets with main's `String` setter.
+private protocol TextSettingAction {
+  associatedtype TextTarget
+  static func set(_ target: TextTarget, to value: String) -> Self
+}
+
+/// A client protocol `RemoteAction` meets with main's `RemoteInt` setter.
+private protocol CountSettingAction {
+  associatedtype CountTarget
+  static func set(_ target: CountTarget, to value: RemoteInt) -> Self
+}
+
+/// A client protocol `RemoteAction` meets with main's `RemoteFloat` setter.
+private protocol LevelSettingAction {
+  associatedtype LevelTarget
+  static func set(_ target: LevelTarget, to value: RemoteFloat) -> Self
+}
+
+/// A client protocol whose `RemoteBool` setter main does not have, so its default applies and
+/// its target stays a `Bool` variable.
+private protocol SwitchSettingAction {
+  associatedtype SwitchTarget = RemoteVariable<Bool>
+  static func set(_ target: SwitchTarget, to value: RemoteBool) -> Self
+}
+
+extension SwitchSettingAction where Self == RemoteAction {
+  static func set(_ target: SwitchTarget, to value: RemoteBool) -> Self { .host(id: 1) }
+}
+
+extension SwitchSettingAction {
+  /// Sets a `Double` variable, for a switch whose target is not a `Bool` variable.
+  static func switchOn() -> RemoteAction { .set(RemoteVariable("value", default: 0.0), to: 1.0) }
+}
+
+extension SwitchSettingAction where SwitchTarget == RemoteVariable<Bool> {
+  /// Sets the `Bool` variable, for a switch whose target is one.
+  static func switchOn() -> RemoteAction { .set(RemoteVariable("value", default: false), to: true) }
+}
+
+extension RemoteAction: TogglingAction, TextSettingAction, CountSettingAction, LevelSettingAction,
+  SwitchSettingAction
+{}
+
 /// Clients of the actions main had compile and build the same actions, from a module that sees
 /// only the public API.
 @Suite struct ExistingActionClientsTests {
@@ -74,11 +123,11 @@ extension RemoteFloat: FieldWithStringValue {}
     set(RemoteVariable("value", default: 0), 1)
   }
 
-  /// A `String` setter labelled with the model's value.
+  /// A `String` setter writing `label`, typed as the model's value.
   private static func labelling<Field: FieldWithStringValue>(
-    _ field: Field, value: Field.VariableValue
+    _ field: Field, label: Field.VariableValue
   ) -> RemoteAction {
-    .set(RemoteVariable("label", default: ""), to: String(describing: value))
+    .set(RemoteVariable("label", default: ""), to: String(describing: label))
   }
 
   /// A client protocol's own `VariableValue` default still decides which setter it calls, and
@@ -101,12 +150,71 @@ extension RemoteFloat: FieldWithStringValue {}
 
   /// A client protocol's `VariableValue = String` default still applies to a value type.
   @Test func aClientsStringVariableValueDefaultApplies() {
-    let label = "42"
+    let label = Self.written
 
     #expect(
-      Self.labelling(RemoteFloat(42), value: label)
+      Self.labelling(RemoteFloat(Self.level), label: label)
         == .set(RemoteVariable("label", default: ""), to: label))
   }
+
+  /// A client protocol `RemoteAction` conforms to still infers main's variable as each target.
+  @Test func aClientProtocolOnRemoteActionInfersTheVariableTarget() {
+    #expect(RemoteAction.ToggleTarget.self == RemoteVariable<Bool>.self)
+    #expect(RemoteAction.TextTarget.self == RemoteVariable<String>.self)
+    #expect(RemoteAction.CountTarget.self == RemoteVariable<Int>.self)
+    #expect(RemoteAction.LevelTarget.self == RemoteVariable<Double>.self)
+    #expect(RemoteAction.SwitchTarget.self == RemoteVariable<Bool>.self)
+  }
+
+  /// The protocol's requirements, called generically, are main's variable actions.
+  @Test func aClientProtocolOnRemoteActionCallsTheVariableActions() {
+    let count = RemoteInt(Self.count) + 1
+    let level = RemoteFloat(Self.level) * 2
+
+    #expect(Self.toggling(RemoteAction.self, Self.flag) == .toggle(Self.flag))
+    #expect(
+      Self.settingText(RemoteAction.self, Self.status) == .set(Self.status, to: Self.written))
+    #expect(Self.settingCount(RemoteAction.self, Self.count, count) == .set(Self.count, to: count))
+    #expect(Self.settingLevel(RemoteAction.self, Self.level, level) == .set(Self.level, to: level))
+  }
+
+  /// A client protocol's extension chosen by its inferred target writes the `Bool` flag, and a
+  /// document that also reads the flag still encodes, with the bytes of main's action.
+  @Test func aClientProtocolsTargetPicksItsExtension() throws {
+    let flag = RemoteVariable("value", default: false)
+    let expected = RemoteAction.set(flag, to: true)
+
+    let action = RemoteAction.switchOn()
+    let document = RemoteDocument(width: 100, height: 80) {
+      RemoteColor.blue.visible(if: RemoteBool(flag)).onTapGesture(action)
+    }
+    let expectedDocument = RemoteDocument(width: 100, height: 80) {
+      RemoteColor.blue.visible(if: RemoteBool(flag)).onTapGesture(expected)
+    }
+
+    #expect(action == expected)
+    #expect(try document.encodedData() == expectedDocument.encodedData())
+  }
+
+  /// `toggle`, as the protocol names it, on `target`.
+  private static func toggling<Action: TogglingAction>(
+    _ action: Action.Type, _ target: Action.ToggleTarget
+  ) -> Action { Action.toggle(target) }
+
+  /// The protocol's `String` setter writing `written` to `target`.
+  private static func settingText<Action: TextSettingAction>(
+    _ action: Action.Type, _ target: Action.TextTarget
+  ) -> Action { Action.set(target, to: written) }
+
+  /// The protocol's `RemoteInt` setter writing `value` to `target`.
+  private static func settingCount<Action: CountSettingAction>(
+    _ action: Action.Type, _ target: Action.CountTarget, _ value: RemoteInt
+  ) -> Action { Action.set(target, to: value) }
+
+  /// The protocol's `RemoteFloat` setter writing `value` to `target`.
+  private static func settingLevel<Action: LevelSettingAction>(
+    _ action: Action.Type, _ target: Action.LevelTarget, _ value: RemoteFloat
+  ) -> Action { Action.set(target, to: value) }
 
   /// A `String` from a typed value, a return-type overload or a generic writes the constant.
   @Test func aSwiftStringFromAnyExpressionWritesTheConstantSetter() {
@@ -126,17 +234,6 @@ extension RemoteFloat: FieldWithStringValue {}
     ]
 
     #expect(actions.allSatisfy { $0 == constant })
-  }
-
-  /// A binding's text setter, new with bindings, also keeps a `String` built by
-  /// `.init(stringLiteral:)` a Swift string.
-  @Test func aBindingTakesAStringBuiltByItsLiteralInitializer() {
-    let text: String = Self.written
-    let binding = RemoteBinding(Self.status)
-
-    #expect(
-      RemoteAction.set(binding, to: .init(stringLiteral: text))
-        == .set(binding, to: Self.written as String))
   }
 
   /// `RemoteAction.set` and `RemoteAction.set(_:to:)` as function values, with the target's type
