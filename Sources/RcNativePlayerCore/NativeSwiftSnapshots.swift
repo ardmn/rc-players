@@ -29,6 +29,28 @@ func pathCommandWord(_ command: Int) -> UInt32 {
   NativeSwiftFloatExpression.referenceWord(UInt32(command))
 }
 
+/// The command a path word names, as AndroidX's `FloatsToPath.genPath` reads it: `Utils.idFromNan`,
+/// the word's low 22 bits, whether or not the word is a NaN. A word that is not a command token
+/// still names some id this way, just not one of `NativeSwiftPathCommand`'s.
+func pathCommand(ofWord word: UInt32) -> Int {
+  Int(word & pathCommandIDMask)
+}
+
+/// `Utils.idFromNan`'s mask: the id bits of a NaN-boxed word.
+private let pathCommandIDMask: UInt32 = 0x003f_ffff
+
+/// Whether AndroidX's `PathData.updateVariables` resolves a path word as a variable
+/// (`Utils.isVariable`): a NaN whose id is neither 0 nor one of the 10...40 it reserves for path
+/// markers. Every other word, a command token included, stays as written.
+func isPathVariableWord(_ word: UInt32) -> Bool {
+  guard Float(bitPattern: word).isNaN else { return false }
+  let id = pathCommand(ofWord: word)
+  return id != 0 && !(pathMarkerIDs ~= id)
+}
+
+/// The NaN ids `Utils.isVariable` never treats as variables: AndroidX keeps them for path markers.
+private let pathMarkerIDs = 10...40
+
 /// The themes a host can request and a `THEME` operation can scope to: every value AndroidX defines.
 public enum NativeSwiftTheme {
   /// Follow the platform's own light or dark setting.

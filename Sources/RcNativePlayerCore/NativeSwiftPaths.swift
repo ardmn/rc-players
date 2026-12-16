@@ -183,19 +183,25 @@ struct ParsedPath {
 
   /// `words` as `data(values:)` returns them. The walk is structural, as `references(where:)`'s
   /// is, so an argument that names a variable in the command tokens' id range is still resolved.
+  ///
+  /// From the first word that is not a command AndroidX knows, the rest is read as AndroidX's
+  /// `PathData.updateVariables` reads every word: variables resolved, everything else kept as
+  /// written. AndroidX never walks the commands to resolve a path, so a path that is not
+  /// well-formed still tweens word by word; only drawing it stops at the word it cannot read.
   private func wordData(values: [Int: Float]) throws -> [Float] {
     var data: [Float] = []
     data.reserveCapacity(words.count)
     var index = 0
     while index < words.count {
       let writer = origin(ofWord: index)
-      guard let command = NativeSwiftFloatExpression.referenceID(words[index]) else {
-        throw NativeSwiftCoreError.malformed(
-          offset: writer.offset, reason: "Path command is not encoded")
-      }
+      let command = pathCommand(ofWord: words[index])
       guard let argumentCount = Self.dataArgumentCount(command) else {
-        throw NativeSwiftCoreError.unsupported(
-          opcode: writer.opcode, offset: writer.offset, reason: "path command \(command)")
+        data.append(
+          contentsOf: words[index...].map { word in
+            isPathVariableWord(word)
+              ? NativeSwiftFloatExpression.resolve(word, values: values) : Float(bitPattern: word)
+          })
+        return data
       }
       data.append(Float(bitPattern: pathCommandWord(command)))
       index += 1
@@ -226,20 +232,16 @@ struct ParsedPath {
 
   /// Path data turned into elements as AndroidX's `FloatsToPath.genPath` reads it: the two
   /// padding words after a line or curve token skipped, and `DONE` passed over rather than ending
-  /// the path. A failure is reported against the operation at `offset`.
+  /// the path. A word that names no command ends the path where it stands: `genPath` logs it and
+  /// never moves past it. A failure is reported against the operation at `offset`.
   static func elements(fromData data: [Float], opcode: Int, offset: Int) throws
     -> [NativeSwiftPathElementSnapshot]
   {
     var result: [NativeSwiftPathElementSnapshot] = []
     var index = 0
     while index < data.count {
-      guard let command = NativeSwiftFloatExpression.referenceID(data[index].bitPattern) else {
-        throw NativeSwiftCoreError.malformed(offset: offset, reason: "Path command is not encoded")
-      }
-      guard let argumentCount = dataArgumentCount(command) else {
-        throw NativeSwiftCoreError.unsupported(
-          opcode: opcode, offset: offset, reason: "path command \(command)")
-      }
+      let command = pathCommand(ofWord: data[index].bitPattern)
+      guard let argumentCount = dataArgumentCount(command) else { return result }
       guard index + 1 + argumentCount <= data.count else {
         throw NativeSwiftCoreError.malformed(offset: offset, reason: "Truncated path data")
       }
@@ -273,10 +275,7 @@ struct ParsedPath {
     }
     while index < words.count {
       commandIndex = index
-      guard let command = NativeSwiftFloatExpression.referenceID(words[index]) else {
-        throw NativeSwiftCoreError.malformed(
-          offset: origin(ofWord: index).offset, reason: "Path command is not encoded")
-      }
+      let command = pathCommand(ofWord: words[index])
       index += 1
       switch command {
       case NativeSwiftPathCommand.move:
@@ -301,9 +300,9 @@ struct ParsedPath {
         result.append(NativeSwiftPathElementSnapshot(kind: command, values: []))
       case NativeSwiftPathCommand.done: return result
       default:
-        let source = origin(ofWord: commandIndex)
-        throw NativeSwiftCoreError.unsupported(
-          opcode: source.opcode, offset: source.offset, reason: "path command \(command)")
+        // A word that names no command, NaN-boxed or not: AndroidX's `FloatsToPath.genPath` logs
+        // it and never moves past it, so nothing after it reaches the path.
+        return result
       }
     }
     return result

@@ -162,6 +162,22 @@ import Testing
     #expect(output == zip(input, translation).map { $0 + $1 }, "\(output)")
   }
 
+  /// A 3x3 constant goes into the 4x4 `MatrixVectorMath` multiplies by as AndroidX's
+  /// `Matrix.copyFrom(float[])` (Matrix.java:408-424) puts it: slots 0, 1, 3 / 4, 5, 6 / 8, 9, 10.
+  /// Row 0's last value is its translation; row 1's lands in the z column, so (1, 1, 0) through
+  /// `[2, 0, 5, 0, 3, 7, 0, 0, 1]` is (7, 3, 0), not (7, 10, 0). `matrix_constant_3x3_and_4x4`
+  /// records this as a known divergence and expects it.
+  @Test func aThreeByThreeConstantExpandsAsAndroidXCopiesIt() throws {
+    let (matrixID, outputIDs) = (20, [30, 31, 32])
+    let values = try ResolutionTestDocument.sessionWithEmptyRoot { document in
+      document.matrixConstant(matrixID, [2, 0, 5, 0, 3, 7, 0, 0, 1])
+      document.multiply(matrixID, by: [1, 1, 0], into: outputIDs)
+    }.probeValues(timeSeconds: 0)
+
+    let output = outputIDs.map { values.floats[$0] ?? .nan }
+    #expect(output == [7, 3, 0], "\(output)")
+  }
+
   /// `RcPlayerStateTest.matrixExpressionResolvesVariablesBeforeVectorMath`: a translate by
   /// ([12] = 6, 7), then (1, 2) through it.
   @Test func aMatrixExpressionReadsVariablesBeforeVectorMath() throws {

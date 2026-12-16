@@ -2403,6 +2403,104 @@ import Testing
     #expect(beforeStart.isEmpty, Comment(rawValue: "trimmed before the start: \(beforeStart)"))
   }
 
+  /// AndroidX's `FloatsToPath.genPath` reads a command with `Utils.idFromNan` alone and never moves
+  /// past a word that names no command, so a path draws what came before that word and nothing
+  /// after it, and the document still plays. `canvas_clip_path_and_skew` writes its commands as
+  /// plain ints.
+  @Test func aPathStopsAtTheFirstWordThatNamesNoCommand() throws {
+    let move = NativeSwiftPathCommand.move
+    let line = NativeSwiftPathCommand.line
+    func drawnPath(_ words: [Int]) throws -> [[Float]] {
+      let document = Writer()
+      document.header(width: 100, height: 100)
+      document.u8(NativeSwiftWireOpcode.dataPath).int(1).int(words.count)
+      for word in words { document.int(word) }
+      document.u8(NativeSwiftWireOpcode.drawPath).int(1)
+      return try drawn(document, kind: NativeSwiftDrawKind.path).path.map(\.values)
+    }
+    let literal = { (value: Float) in Writer.literal(value) }
+    // A move, then a line whose token is the plain int 1 rather than a NaN.
+    let unboxed = try drawnPath([
+      Writer.nanReference(move), literal(10), literal(10),
+      1, literal(0), literal(0), literal(20), literal(20),
+    ])
+    #expect(unboxed == [[10, 10]], Comment(rawValue: "unboxed token: \(unboxed)"))
+    // A NaN-boxed id that is no command ends the path too.
+    let unknown = try drawnPath([
+      Writer.nanReference(move), literal(10), literal(10),
+      Writer.nanReference(99), Writer.nanReference(line), literal(0), literal(0), literal(20),
+      literal(20),
+    ])
+    #expect(unknown == [[10, 10]], Comment(rawValue: "unknown command: \(unknown)"))
+    // A command token whose word is not a NaN still names the command by its low bits.
+    let lowBits = try drawnPath([
+      Writer.nanReference(move) & 0x003f_ffff, literal(10), literal(10),
+    ])
+    #expect(lowBits == [[10, 10]], Comment(rawValue: "low bits: \(lowBits)"))
+    #expect(try drawnPath([0, literal(10), literal(10)]).isEmpty)
+  }
+
+  /// AndroidX tweens two paths word by word (`AndroidPaintContext.getPathArray`) without walking
+  /// their commands, so a tween of paths that are not well-formed still opens and plays; it draws
+  /// what `genPath` makes of the result, here nothing. `path_draw_tween_path_render` does this.
+  @Test func aTweenOfPathsThatNameNoCommandsPlays() throws {
+    let document = Writer()
+    document.header(width: 100, height: 100)
+    document.u8(NativeSwiftWireOpcode.dataPath).int(1).int(3).int(0).int(0).int(0)
+    document.u8(NativeSwiftWireOpcode.dataPath).int(2).int(3).int(0).float(20).float(20)
+    document.u8(NativeSwiftWireOpcode.drawTweenPath).int(1).int(2).float(0.5).float(0).float(1)
+    let command = try drawn(document, kind: NativeSwiftDrawKind.tweenPath)
+    #expect(command.path.isEmpty, Comment(rawValue: "\(command.path)"))
+  }
+
+  /// AndroidX's writer gives every `LayoutContent` id -1, so a document with two content slots
+  /// repeats the id; `CoreDocument` keeps both components and its id map holds the later one.
+  /// `interactivity_click_before_and_after_offset` is such a document.
+  @Test func aRepeatedComponentIDKeepsBothComponents() throws {
+    let (rootID, firstBoxID, secondBoxID, contentID) = (1, 5, 6, -1)
+    let document = Writer()
+    document.header(width: 100, height: 100)
+    document.u8(NativeSwiftWireOpcode.layoutRoot).int(rootID)
+    document.u8(NativeSwiftWireOpcode.layoutContent).int(contentID)
+    for boxID in [firstBoxID, secondBoxID] {
+      document.u8(NativeSwiftWireOpcode.layoutBox).int(boxID).int(-1).int(1).int(1)
+      document.u8(NativeSwiftWireOpcode.layoutContent).int(contentID)
+      document.u8(NativeSwiftWireOpcode.containerEnd).u8(NativeSwiftWireOpcode.containerEnd)
+    }
+    document.u8(NativeSwiftWireOpcode.containerEnd).u8(NativeSwiftWireOpcode.containerEnd)
+    let root = try NativeSwiftDocumentSession.open(data: document.data).snapshot().root
+    for boxID in [firstBoxID, secondBoxID] {
+      let box = try #require(root.node(withComponentID: boxID))
+      #expect(box.children.map(\.componentID) == [contentID])
+    }
+  }
+
+  /// `SKIP` compares its API conditions against AndroidX's `CoreDocument.DOCUMENT_API_LEVEL`, 8.
+  /// `conditional_skip_api_gate` gates a draw on each condition, true and false, against it.
+  @Test func skipComparesAgainstAndroidXsAPILevel() throws {
+    typealias Condition = NativeSwiftSkipCondition
+    func draws(_ condition: Int, _ level: Int) throws -> Bool {
+      let rect = Writer()
+      rect.u8(NativeSwiftWireOpcode.drawRect).float(0).float(0).float(10).float(10)
+      let document = Writer()
+      document.header(width: 100, height: 100)
+      document.u8(NativeSwiftWireOpcode.skip).int(condition).int(level).int(rect.bytes.count)
+        .raw(rect.data)
+      document.u8(NativeSwiftWireOpcode.drawLine).float(0).float(0).float(10).float(10)
+      let commands = try NativeSwiftDocumentSession.open(data: document.data).snapshot().root
+        .commands
+      return commands.contains { $0.kind == NativeSwiftDrawKind.rect }
+    }
+    #expect(Condition.libraryAPILevel == 8)
+    #expect(try !draws(Condition.apiEqualTo, 8))
+    #expect(try draws(Condition.apiEqualTo, 7))
+    #expect(try draws(Condition.apiNotEqualTo, 8))
+    #expect(try !draws(Condition.apiLessThan, 9))
+    #expect(try draws(Condition.apiLessThan, 8))
+    #expect(try !draws(Condition.apiGreaterThan, 7))
+    #expect(try draws(Condition.apiGreaterThan, 8))
+  }
+
   /// A host may validate a named write against a document's declarations before the document's
   /// session exists; the answer must be the one the session gives, for every name and value.
   @Test func namedVariableDeclarationsAnswerAsTheSessionDoes() throws {

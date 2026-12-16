@@ -222,6 +222,8 @@ enum NativeSwiftDocumentDecoder {
     }
     var functionScope: FunctionScope?
     var nodes: [Int: ParsedNode] = [:]
+    /// Every component begun, a repeated id included: what `maximumNodes` bounds.
+    var nodeCount = 0
     var stack: [ParsedNode] = []
     var root: ParsedNode?
     var implicitCanvasRoot: ParsedNode?
@@ -311,15 +313,13 @@ enum NativeSwiftDocumentDecoder {
     }
 
     func begin(_ node: ParsedNode) throws {
-      guard nodes.count < maximumNodes else {
+      guard nodeCount < maximumNodes else {
         throw input.malformed("Node count exceeds \(maximumNodes)")
       }
       guard stack.count < maximumNestingDepth else {
         throw input.malformed("Nesting depth exceeds \(maximumNestingDepth)")
       }
-      guard nodes[node.componentID] == nil else {
-        throw input.malformed("Duplicate component id \(node.componentID)")
-      }
+      nodeCount += 1
       componentOpenDepths[ObjectIdentifier(node)] = (
         suspendedInputs.count, modifierContainers.count
       )
@@ -341,6 +341,9 @@ enum NativeSwiftDocumentDecoder {
       } else {
         throw input.malformed("Document has more than one root component")
       }
+      // A repeated id replaces the earlier component in the lookup, as AndroidX's
+      // `CoreDocument.mComponentMap.put` does; both stay in the tree. AndroidX's writer gives every
+      // `LayoutContent` id -1, so a document with two content slots repeats it.
       nodes[node.componentID] = node
       stack.append(node)
     }
@@ -496,7 +499,7 @@ enum NativeSwiftDocumentDecoder {
       if let functionScope { return functionScope.body }
       if stack.isEmpty {
         if let implicitCanvasRoot { return implicitCanvasRoot }
-        guard root == nil, nodes.count < maximumNodes else {
+        guard root == nil, nodeCount < maximumNodes else {
           throw input.malformed("Drawing operation has no active canvas")
         }
         let canvas = ParsedNode(kind: .root, componentID: decoderMadeRootID)

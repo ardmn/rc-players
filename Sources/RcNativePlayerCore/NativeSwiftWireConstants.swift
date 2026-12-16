@@ -232,9 +232,10 @@ enum NativeSwiftSkipCondition {
   static let profileIncludes = 5
   static let profileExcludes = 6
 
-  /// The library API level a `SKIP` condition is compared against: AndroidX's current player
-  /// baseline, `Skip.ts`'s default `sLibraryApiLevel`.
-  static let libraryAPILevel = 7
+  /// The library API level a `SKIP` condition is compared against: AndroidX's
+  /// `CoreDocument.DOCUMENT_API_LEVEL`, which `SystemInfo` hands `Skip` by default. The CMP and
+  /// GPUI decoders compare against the same level.
+  static let libraryAPILevel = 8
   /// The profile bits a `SKIP` condition is compared against: `Skip.ts`'s default `sProfile`.
   static let profile = 0
 }

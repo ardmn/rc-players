@@ -320,8 +320,12 @@ extension NativeSwiftDocumentSession {
     if let constant = document.matrixConstants[id] {
       if constant.values.count == 16 { return constant.values }
       guard constant.values.count == 9 else { return nil }
+      // AndroidX's `Matrix.copyFrom(float[])` (Matrix.java:408-424) onto the identity
+      // `MatrixVectorMath` holds: slots 0, 1, 3 / 4, 5, 6 / 8, 9, 10. The second row's last value
+      // lands in the z column rather than the translation, so a 3x3 constant loses its vertical
+      // translation there. The corpus records that as a known divergence and expects it.
       let v = constant.values
-      return [v[0], v[1], 0, v[2], v[3], v[4], 0, v[5], v[6], v[7], v[8], 0, 0, 0, 0, 1]
+      return [v[0], v[1], 0, v[2], v[3], v[4], v[5], 0, v[6], v[7], v[8], 0, 0, 0, 0, 1]
     }
     return document.matrixExpressions[id].flatMap {
       NativeSwiftMatrixExpression.evaluate4x4($0, values: values)
