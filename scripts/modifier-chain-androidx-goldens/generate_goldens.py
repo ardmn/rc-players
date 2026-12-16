@@ -148,9 +148,10 @@ def stage_goldens(documents, frames, fingerprint, staging):
     return refused
 
 
-def png_problem(png, height):
-    """Why `png` is not a whole PNG `height` pixels high, or None: the capture's outcome alone
-    does not prove that its file holds the frame (an empty file once passed as `ok`)."""
+def png_problem(png, height=None):
+    """Why `png` is not a whole PNG `height` pixels high (any height when None), or None: the
+    capture's outcome alone does not prove that its file holds the frame (an empty file once passed
+    as `ok`)."""
     if not png.startswith(PNG_SIGNATURE):
         return "no PNG signature"
     position = len(PNG_SIGNATURE)
@@ -176,7 +177,7 @@ def png_problem(png, height):
     width, png_height, bit_depth, colour_type, _, _, interlace = PNG_HEADER.unpack(chunks[0][1])
     if width == 0:
         return "PNG 0 pixels wide"
-    if png_height != height:
+    if height is not None and png_height != height:
         return f"PNG {png_height} pixels high, the cell keeps {height} rows"
     if colour_type not in PNG_CHANNELS or interlace:
         return f"PNG colour type {colour_type}, interlace {interlace}: not checked here"
@@ -199,39 +200,39 @@ def replace_goldens(documents, frames, fingerprint, staging):
     if refused:
         print(f"fixtures left unchanged: {GOLDENS}")
     else:
-        swap_into_fixtures(staging)
+        swap_into_fixtures(staging, GOLDENS)
     return refused
 
 
-def swap_into_fixtures(staging):
-    """Replaces the fixtures' goldens and manifest with `staging`'s, keeping every other file in
-    the fixtures directory. The new set is built beside the fixtures and renamed into place, so a
+def swap_into_fixtures(staging, target):
+    """Replaces the PNGs and manifest of the fixtures directory `target` with `staging`'s, keeping
+    every other file in it. The new set is built beside `target` and renamed into place, so a
     failure leaves the previous set whole."""
-    GOLDENS.parent.mkdir(parents=True, exist_ok=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
     # On the fixtures' volume, so both renames below stay within one file system.
-    swap = Path(tempfile.mkdtemp(prefix=f".{GOLDENS.name}-swap-", dir=GOLDENS.parent))
+    swap = Path(tempfile.mkdtemp(prefix=f".{target.name}-swap-", dir=target.parent))
     replacement, previous = swap / "new", swap / "previous"
     try:
         replacement.mkdir()
-        had_goldens = GOLDENS.exists()
-        if had_goldens:
-            shutil.copymode(GOLDENS, replacement)
-            for kept in GOLDENS.iterdir():
+        had_previous_set = target.exists()
+        if had_previous_set:
+            shutil.copymode(target, replacement)
+            for kept in target.iterdir():
                 if kept.suffix != PNG_SUFFIX and kept.name != MANIFEST:
                     shutil.copy2(kept, replacement / kept.name)
         for staged in staging.iterdir():
             shutil.copy2(staged, replacement / staged.name)
-        if had_goldens:
-            os.rename(GOLDENS, previous)
+        if had_previous_set:
+            os.rename(target, previous)
         try:
-            os.rename(replacement, GOLDENS)
+            os.rename(replacement, target)
         except OSError:
-            if had_goldens:
-                os.rename(previous, GOLDENS)
+            if had_previous_set:
+                os.rename(previous, target)
             raise
     finally:
-        if previous.exists() and not GOLDENS.exists():
-            print(f"the previous goldens could not be put back; they are in {previous}",
+        if previous.exists() and not target.exists():
+            print(f"the previous set could not be put back; it is in {previous}",
                   file=sys.stderr)
         else:
             shutil.rmtree(swap)

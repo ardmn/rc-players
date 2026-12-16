@@ -54,9 +54,11 @@ enum ChainCell: Sendable, Equatable, CustomTestStringConvertible {
   /// mirrors START where AndroidX's BoxLayout does not) and AppKit (its renderer takes no layout
   /// direction); both are tracked separately.
   static let rightToLeftChecked = (0..<centredSeedCount).map(ChainCell.centred)
+  /// The name of this cell's right-to-left check, which shares the cell's golden.
+  var rightToLeftName: String { name + "-rtl" }
+
   /// The cells this platform's player can open: AppKit refuses a document over 16,384 points
-  /// (`canvasTooLarge` from `makeView`), so there the tall column is only `tallInsetClipShiftedUp`,
-  /// a known issue whose pinned area alone is enforced.
+  /// (`canvasTooLarge` from `makeView`), so there the tall column is only `tallInsetClipShiftedUp`.
   static var onThisPlatform: [ChainCell] {
     #if canImport(UIKit)
       all
@@ -64,9 +66,6 @@ enum ChainCell: Sendable, Equatable, CustomTestStringConvertible {
       all.filter { $0 != .tallInsetClip }
     #endif
   }
-
-  /// The name of this cell's right-to-left check, which shares the cell's golden.
-  var rightToLeftName: String { name + "-rtl" }
 
   /// The golden's file name, without extension.
   var name: String {
@@ -341,6 +340,12 @@ struct ChainGoldenNames: Decodable {
   let pngSuffix: String
   let manifest: String
   let manifestFields: ManifestFields
+  /// The fixtures directory holding our own recorded frames, one subdirectory per platform.
+  let framesDirectory: String
+  /// The environment variable naming the directory `ChainFrameRecorder` writes every frame to.
+  let recordFramesVariable: String
+  /// The suite that records the frames, which `record_frames.py` runs alone.
+  let recordSuite: String
 
   static let file = "androidx-chain-names.json"
 
