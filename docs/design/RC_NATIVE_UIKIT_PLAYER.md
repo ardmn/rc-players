@@ -155,7 +155,7 @@ selectable CMP branch links the XCFramework.
 7. Swift maps the immutable frame to private UIKit values on the main actor.
 8. `NativeDocumentView` builds recursive `NativeComponentView`s for the first frame.
 9. Compatible later frames reconcile those views in place; structural changes atomically replace
-   the tree.
+   the tree, and so does another document's first frame.
 10. Each `NativeCanvasView` replays immutable commands in `draw(_:)` using Core Graphics.
 
 Frames are `Sendable` Swift value types with no platform objects. Mutable retained state remains

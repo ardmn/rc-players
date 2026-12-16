@@ -322,16 +322,19 @@
 
     var isBusy: Bool { activity != .idle || !inputs.isEmpty || pendingFrame != nil }
 
-    /// Drop everything pending. Queued input is answered `.deferred`, since the session that would
-    /// have applied it is being replaced; whatever the pump is awaiting is discarded by the view's
-    /// generation check when it returns.
+    /// Drop everything pending. Queued input is answered `.deferred` on the next main-actor turn,
+    /// since the session that would have applied it is being replaced; whatever the pump is
+    /// awaiting is discarded by the view's generation check when it returns.
     func abandon() {
       pump?.cancel()
       pump = nil
       activity = .idle
       pendingFrame = nil
       deferredFrameTime = nil
-      for pending in inputs.removeAll() { pending.reply?(.deferred) }
+      let replies = inputs.removeAll().compactMap(\.reply)
+      // Once the load or the move to the background is done, so a reply cannot re-enter it, as
+      // AndroidX's setDocument runs no host code (RemoteComposeView.java:282 @4cd983e99fe1).
+      Task { @MainActor in for reply in replies { reply(.deferred) } }
     }
   }
 
@@ -429,6 +432,13 @@
     public private(set) var downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)?
     private var documentView: NativeDocumentView?
     private var documentData: Data?
+    /// Which document `documentData` holds: bumped when `load(_:)` takes other bytes. Another
+    /// document gets new views, as AndroidX builds a new component tree for it; a reopen of the
+    /// same bytes keeps them.
+    private var documentNumber: UInt64 = 0
+    /// The ``documentNumber`` the document view's tree was built for; its callbacks are dropped
+    /// once the player holds another document.
+    private var documentViewNumber: UInt64 = 0
     /// The resources behind the frame on screen, whose fonts stay registered until replaced.
     private var installedResources: NativeResourceStore?
     private var state = State.idle
@@ -630,6 +640,7 @@
           active: isSceneActive && window != nil && !UIAccessibility.isReduceMotionEnabled)
       }
       documentData = data
+      if !isSameDocument { documentNumber &+= 1 }
       render(data, carryingNamedValues: isSameDocument)
     }
 
@@ -1126,8 +1137,10 @@
       }
       do {
         if let firstFrameError { throw firstFrameError }
+        // Read before the host view callbacks the install runs, which may load another document.
+        let presentingGeneration = generation
         try install(model, for: presentation)
-        dispatch(effects, generation: generation)
+        dispatch(effects, generation: presentingGeneration)
       } catch {
         // The session is open even though its first frame could not be installed, so it keeps
         // accepting input, exactly as after any later failure.
@@ -1660,10 +1673,15 @@
       state = .presenting(presentation)
       // The session renders again with every value it holds, so none of them still fails it.
       presentation.failedWrites = [:]
-      if documentView?.update(
-        document: model, resources: presentation.resources, customComponents: customComponents,
-        sessionChanged: sessionChanged) != true
-      {
+      // Read before the update, whose host view callbacks may load another document.
+      let installing = documentNumber
+      let installingGeneration = generation
+      let updatedInPlace =
+        documentViewNumber == installing
+        && documentView?.update(
+          document: model, resources: presentation.resources, customComponents: customComponents,
+          sessionChanged: sessionChanged) == true
+      if !updatedInPlace {
         let nextView = NativeDocumentView(
           document: model,
           resources: presentation.resources,
@@ -1671,13 +1689,15 @@
           contentSizing: contentSizing,
           fontCompatibility: fontCompatibility,
           onGesture: { [weak self] componentID, gesture, sample in
-            self?.performGesture(gesture, componentID: componentID, sample: sample)
+            guard let self, self.documentNumber == installing else { return }
+            self.performGesture(gesture, componentID: componentID, sample: sample)
           },
           onClickArea: { [weak self] x, y in
-            self?.enqueue(.clickAreas(x: x, y: y), reply: nil)
+            guard let self, self.documentNumber == installing else { return }
+            self.enqueue(.clickAreas(x: x, y: y), reply: nil)
           },
           onCustomReturn: { [weak self] componentID, propertyID, value in
-            guard let self else {
+            guard let self, self.documentNumber == installing else {
               if case .acknowledgedText(_, let completion) = value { completion(false) }
               return
             }
@@ -1685,10 +1705,15 @@
               componentID: componentID, propertyID: propertyID, value: value)
           },
           onScrollLayout: { [weak self] handOff in
-            self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
-          })
+            guard let self, self.documentNumber == installing else { return false }
+            return self.enqueue(.scrollLayout(handOff), reply: nil)
+          },
+          onAccessibilityElementsChange: Self.announceLayoutChange)
         replaceDocumentView(with: nextView)
       }
+      documentViewNumber = installing
+      // A host view callback above that loaded or reopened has superseded this frame.
+      guard generation == installingGeneration else { return }
       invalidateIntrinsicContentSize()
       frameSchedule = model.frameSchedule
       wakeCountdown.reset(after: frameSchedule.wakeAfter)
@@ -1789,7 +1814,11 @@
       documentView = nextView
       setNeedsLayout()
       // A replaced tree drops every element VoiceOver knew; tell it to re-read the screen. An
-      // in-place update keeps the elements, so it does not announce anything.
+      // in-place update announces only when its elements changed.
+      Self.announceLayoutChange()
+    }
+
+    private static func announceLayoutChange() {
       if UIAccessibility.isVoiceOverRunning {
         UIAccessibility.post(notification: .layoutChanged, argument: nil)
       }
