@@ -40,7 +40,7 @@ FIXTURES_MODE = 0o750
 PERMISSION_BITS = 0o777
 # javac's argument-file tokenizer splits on spaces and treats quotes and backslashes as syntax
 # (jdk.compiler com/sun/tools/javac/main/CommandLine.java, Tokenizer.nextToken).
-AWKWARD_FOLDER = "an \"AndroidX\" checkout\\copy"
+AWKWARD_FOLDER = "an \"AndroidX\" checkout\\copy\t#2\nfinal\rcut"
 JAVA_CLASS = "Probe"
 # A second swept uptime: 30 h, where the stamp steps 8.4 ms.
 LATER_UPTIME_NANOS = 30 * generator.HOUR_NANOS
@@ -266,7 +266,7 @@ class WriteGoldensTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which(generator.JAVAC), "javac is not installed")
 class JavacArgumentFileTest(unittest.TestCase):
-    def test_javac_compiles_a_source_whose_path_has_a_space_a_quote_and_a_backslash(self):
+    def test_javac_compiles_a_source_whose_path_has_spaces_quotes_backslashes_tabs_and_line_breaks(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary) / AWKWARD_FOLDER
             folder.mkdir()

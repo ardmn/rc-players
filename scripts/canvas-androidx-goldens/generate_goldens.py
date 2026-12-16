@@ -118,10 +118,9 @@ def build_probe(androidx, work):
 JAVAC = "javac"
 SOURCE_LIST = "sources.txt"
 CLASSES_FOLDER = "classes"
-# Escapes inside a double-quoted javac argument-file token (jdk.compiler
-# com/sun/tools/javac/main/CommandLine.java, Tokenizer.nextToken).
-JAVAC_QUOTED_ESCAPES = str.maketrans({"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r",
-                                      "\t": "\\t", "\f": "\\f"})
+# Inside a double-quoted javac argument-file token, line breaks end it and `\` and `"` are syntax; spaces,
+# tabs and `#` are literal (jdk.compiler com/sun/tools/javac/main/CommandLine.java, Tokenizer.nextToken).
+JAVAC_QUOTED_ESCAPES = str.maketrans({"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r"})
 
 
 def write_javac_argument_file(arguments, argument_file):
