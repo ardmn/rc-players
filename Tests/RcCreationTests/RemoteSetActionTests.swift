@@ -200,18 +200,28 @@ import Testing
     #expect(try setterText(in: shownStatus) == "cost \(Currency.euros)")
   }
 
-  /// A binding value in generic code constrained to `RemoteBindingValue` is read when the tap
-  /// runs.
+  /// Each binding value type, in generic code constrained to `RemoteBindingValue`, is read when
+  /// the tap runs.
   @Test func aBindingValueThroughItsPublicProtocolIsReadWhenTheTapRuns() throws {
     func write<Value: RemoteBindingValue>(_ value: Value) -> RemoteAction {
       .set(Tapped.status, to: "\(value)")
     }
-    let session = try open(Self.textSetterDocument(actions: [write(RemoteInt(Tapped.count))]))
-    #expect(session.setInteger(Tapped.writtenCount, for: Tapped.count.name))
+    let writes = [
+      write(RemoteInt(Tapped.count)), write(RemoteFloat(Tapped.level) * 2),
+      write(RemoteString(Tapped.source)), write(RemoteBool(Tapped.selected)),
+    ]
+    let expectedTexts = [
+      "\(Tapped.count.defaultValue)", "\(Int(Tapped.level.defaultValue * 2))",
+      Tapped.source.defaultValue, "\(Tapped.selected.defaultValue)",
+    ]
 
-    try tapSetter(in: session)
+    let writtenTexts = try writes.map { action in
+      let session = try open(Self.textSetterDocument(actions: [action]))
+      try tapSetter(in: session)
+      return try setterText(in: session)
+    }
 
-    #expect(try setterText(in: session) == "\(Tapped.writtenCount)")
+    #expect(writtenTexts == expectedTexts)
   }
 
   /// A `Double` variable in a setter's literal writes the text a `RemoteText` of the same
