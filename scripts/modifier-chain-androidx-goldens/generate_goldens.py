@@ -183,6 +183,8 @@ def png_chunks(png):
             raise UndecodablePng(f"PNG {kind!r} chunk fails its CRC")
         chunks.append((kind, data))
         position = data_end + PNG_CRC.size
+    if chunks[-1][1]:
+        raise UndecodablePng("PNG IEND chunk with data")
     if position != len(png):
         raise UndecodablePng(f"PNG with {len(png) - position} bytes after its IEND chunk")
     return chunks
@@ -204,7 +206,8 @@ def decoded_png_size(png):
     in_order = (kinds[0] == PNG_HEADER_CHUNK and data_consecutive
                 and critical_kinds[1:-1] == [PNG_DATA_CHUNK] * len(data_indices))
     if not in_order:
-        raise UndecodablePng(f"PNG chunks {critical_kinds} out of order or not decoded here")
+        raise UndecodablePng(f"PNG critical chunks {critical_kinds}, not IHDR, consecutive IDATs "
+                             "and IEND (PLTE is not decoded here)")
     header = chunks[0][1]
     if len(header) != PNG_HEADER.size:
         raise UndecodablePng(f"PNG IHDR of {len(header)} bytes, {PNG_HEADER.size} expected")
@@ -218,19 +221,21 @@ def decoded_png_size(png):
     if not decoded_here:
         raise UndecodablePng(f"PNG colour type {colour_type} at bit depth {bit_depth}, methods "
                              f"{compression}/{filter_method}/{interlace}: not decoded here")
-    inflater = zlib.decompressobj()
-    try:
-        pixels = inflater.decompress(b"".join(chunks[index][1] for index in data_indices))
-    except zlib.error as error:
-        raise UndecodablePng(f"PNG pixel data does not inflate: {error}") from error
-    if not inflater.eof or inflater.unused_data:
-        raise UndecodablePng("PNG pixel data is not one whole zlib stream")
     bits_per_row = png_width * PNG_CHANNELS[colour_type] * bit_depth
     # Each row is one filter-type byte, then its pixels rounded up to whole bytes.
     row_bytes = 1 + -(-bits_per_row // BITS_PER_BYTE)
-    if len(pixels) != png_height * row_bytes:
-        raise UndecodablePng(
-            f"PNG pixel data of {len(pixels)} bytes, {png_height * row_bytes} expected")
+    expected_length = png_height * row_bytes
+    inflater = zlib.decompressobj()
+    try:
+        # One byte past the rows is enough to tell too much data, without inflating all of it.
+        pixels = inflater.decompress(b"".join(chunks[index][1] for index in data_indices),
+                                     expected_length + 1)
+    except zlib.error as error:
+        raise UndecodablePng(f"PNG pixel data does not inflate: {error}") from error
+    if len(pixels) != expected_length:
+        raise UndecodablePng(f"PNG pixel data of {len(pixels)} bytes, {expected_length} expected")
+    if not inflater.eof or inflater.unused_data:
+        raise UndecodablePng("PNG pixel data is not one whole zlib stream")
     undefined_filters = set(pixels[::row_bytes]) - PNG_ROW_FILTERS
     if undefined_filters:
         raise UndecodablePng(f"PNG rows with undefined filter types {undefined_filters}")
