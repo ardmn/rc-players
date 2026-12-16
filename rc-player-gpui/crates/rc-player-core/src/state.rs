@@ -1468,9 +1468,10 @@ impl RcRuntimeStore {
             None => src.layout,
         };
         let vis = src.layout_vis;
+        // `mVisibility` follows the seeded layout: AndroidX snaps to it on the next layout even
+        // when the box does not change.
         let mut seeded = RcComponentAnim::new(bounds, vis);
         if let Some(old) = self.component_anims.get(&comp_id) {
-            seeded.current_vis = old.current_vis;
             seeded.last_root = old.last_root;
         }
         self.component_anims.insert(comp_id, seeded);

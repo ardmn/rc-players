@@ -278,3 +278,27 @@ fn a_shared_element_animates_from_its_previous_slot() {
     // A visible component about to be laid out GONE starts an exit.
     assert!(rt.component_animating(7, None, true));
 }
+
+#[test]
+fn a_seeded_shared_element_shows_even_after_it_had_exited() {
+    let mut rt = store();
+    let p = linear(100.0);
+    let off = RcAnimParams {
+        enabled: false,
+        ..p
+    };
+    at(&mut rt, 0.0);
+    place(&mut rt, BOX, &p);
+    // Slot 8 was shown, then left (GONE) when its pane was switched away.
+    place_id(&mut rt, 8, BOX, &p);
+    rt.apply_component_layout(8, None, vis::GONE, vis::GONE, &off);
+    // Switching back seeds it from the visible slot 7 at the same box: no track starts, and
+    // it must show.
+    rt.seed_component_transition(8, 7);
+    let shown = rt.apply_component_layout(8, Some(BOX), vis::VISIBLE, vis::VISIBLE, &p);
+    assert_eq!(shown.visibility, vis::VISIBLE);
+}
+
+fn place_id(rt: &mut RcRuntimeStore, id: i32, b: [f32; 4], p: &RcAnimParams) {
+    rt.apply_component_layout(id, Some(b), vis::VISIBLE, vis::VISIBLE, p);
+}

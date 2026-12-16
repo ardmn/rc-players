@@ -838,6 +838,7 @@ impl Element for RcGoneMarker {
         let mut tracker = self.snap.layout_tracker.borrow_mut();
         let ((_, _), base_depth) = tracker.current_parent();
         let (ox, oy) = tracker.exact_origin();
+        let mut roots: Vec<(f32, f32)> = Vec::with_capacity(self.entries.len());
         for (i, &(id, kind, rel_depth)) in self.entries.iter().enumerate() {
             // An exiting component keeps showing its presented box, and the components inside it
             // the boxes they last showed.
@@ -862,7 +863,8 @@ impl Element for RcGoneMarker {
             let (x, y, width, height, root, visibility) = match live {
                 Some(p) if is_shared => {
                     let [bx, by, bw, bh] = p.bounds;
-                    (bx, by, bw, bh, (ox + bx, oy + by), RcVisibility::Visible)
+                    let root = nested_root(&self.entries, &roots, i, (ox, oy), p.bounds);
+                    (bx, by, bw, bh, root, RcVisibility::Visible)
                 }
                 Some(p) if report.is_some() => {
                     let [bx, by, bw, bh] = p.bounds;
@@ -880,6 +882,11 @@ impl Element for RcGoneMarker {
                 }
                 None => (0.0, 0.0, 0.0, 0.0, (0.0, 0.0), RcVisibility::Gone),
             };
+            roots.push(if visibility.is_gone() {
+                tops[i].unwrap_or((ox, oy))
+            } else {
+                root
+            });
             tracker.record(RcLaidOutComponent {
                 id,
                 kind,
@@ -930,6 +937,22 @@ impl Element for RcGoneMarker {
         _cx: &mut App,
     ) {
     }
+}
+
+/// The root position of gone-marker entry `i` shown at `bounds` (relative to its parent): its
+/// parent entry's root (`roots`, for the entries before it) plus its box, or `origin` plus its box
+/// for a top entry.
+fn nested_root(
+    entries: &[(i32, &'static str, usize)],
+    roots: &[(f32, f32)],
+    i: usize,
+    origin: (f32, f32),
+    bounds: [f32; 4],
+) -> (f32, f32) {
+    let depth = entries[i].2;
+    let parent = (0..i).rev().find(|&j| entries[j].2 + 1 == depth);
+    let (px, py) = parent.and_then(|j| roots.get(j).copied()).unwrap_or(origin);
+    (px + bounds[0], py + bounds[1])
 }
 
 fn collect_subtree_ids(node: &RcNode, rel_depth: usize, out: &mut Vec<(i32, &'static str, usize)>) {
@@ -4154,6 +4177,23 @@ fn apply_cross_axis_alignment(div: Div, pos: i32) -> Div {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn nested_shared_roots_add_their_ancestors_offsets() {
+        // Pane at the marker origin, a container at x=50 inside it, and an element at x=10
+        // inside the container.
+        let entries = [
+            (-1, "BoxLayout", 0),
+            (-2, "BoxLayout", 1),
+            (-3, "BoxLayout", 2),
+        ];
+        let origin = (5.0, 7.0);
+        let pane = nested_root(&entries, &[], 0, origin, [0.0, 0.0, 100.0, 100.0]);
+        let container = nested_root(&entries, &[pane], 1, origin, [50.0, 0.0, 40.0, 40.0]);
+        let roots = [pane, container];
+        let element = nested_root(&entries, &roots, 2, origin, [10.0, 2.0, 5.0, 5.0]);
+        assert_eq!(element, (65.0, 9.0));
+    }
 
     #[test]
     fn long_press_tracker_persists_across_rerender_lookups() {
