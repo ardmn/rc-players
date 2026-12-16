@@ -206,13 +206,12 @@ name.
   `String` does on the same compiler: with Apple's Swift 6.4 (Xcode 27), a `String` default for
   a floating-point number, string, `Character` or `Unicode.Scalar` is evaluated before the
   interpolation, so it can be a throwing expression; otherwise the default is evaluated only for
-  `nil`. Only a local Xcode 27 run compares this with Swift's own `String`: CI's Xcode 26 and
-  Linux toolchains take the lazy branch, and so would a swift.org toolchain on macOS, whose
-  `String` is lazy while the gate passes. An interpolation extension an app adds to
-  `DefaultStringInterpolation` with its own labels still sends the literal to `String`, as does
-  any parameter that takes only a Swift `String`: a
-  variable's default or a host action's name stores Swift's description of a remote value
-  interpolated into it.
+  `nil`. The eager forms are compiled for Xcode's Swift 6.4 only; the tests compare the fallback
+  calls with the same toolchain's `String`, so a toolchain that differs (a swift.org one on
+  macOS) fails them. An interpolation extension an app adds to `DefaultStringInterpolation` with
+  its own labels still sends the literal to `String`, as does any parameter that takes only a
+  Swift `String`: a variable's default or a host action's name stores Swift's description of a
+  remote value interpolated into it.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `RemoteBinding`s only, so an
   expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only

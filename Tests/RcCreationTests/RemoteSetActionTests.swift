@@ -362,31 +362,16 @@ import Testing
     let testDescription: String
     let swiftText: @Sendable (FallbackCalls) -> String
     let remoteText: @Sendable (FallbackCalls) -> RemoteString
-    /// How often Swift's `String` calls the fallback for this case.
-    let expectedFallbackCalls: Int
-
-    /// Whether Swift's `String` evaluates a `String` default first, before checking for `nil`:
-    /// Apple's Swift 6.4 standard library does (`Swift.swiftinterface:30858`, Xcode 27 SDK), the
-    /// swift.org one and earlier ones do not.
-    #if compiler(>=6.4) && canImport(Darwin)
-      static let stringDefaultsEvaluateFirst = true
-    #else
-      static let stringDefaultsEvaluateFirst = false
-    #endif
-
-    /// The cases for `present` and for `nil`, each interpolated by `swift` and by `remote`;
-    /// `evaluatedFirst` says whether the eager `String` default form applies to the type.
+    /// The cases for `present` and for `nil`, each interpolated by `swift` and by `remote`.
     static func presentAndMissing<Value: Sendable>(
-      _ typeName: String, _ present: Value, evaluatedFirst: Bool,
+      _ typeName: String, _ present: Value,
       swift: @escaping @Sendable (Value?, FallbackCalls) -> String,
       remote: @escaping @Sendable (Value?, FallbackCalls) -> RemoteString
     ) -> [DefaultCase] {
-      let presentCalls = evaluatedFirst && stringDefaultsEvaluateFirst ? 1 : 0
-      return [Value?.some(present), nil].map { optional in
+      [Value?.some(present), nil].map { optional in
         DefaultCase(
           testDescription: optional == nil ? "no \(typeName)" : "a \(typeName)",
-          swiftText: { swift(optional, $0) }, remoteText: { remote(optional, $0) },
-          expectedFallbackCalls: optional == nil ? 1 : presentCalls)
+          swiftText: { swift(optional, $0) }, remoteText: { remote(optional, $0) })
       }
     }
 
@@ -394,42 +379,42 @@ import Testing
     // One closure pair per type: each literal must pick its overload for the concrete type.
     static let all = [
       presentAndMissing(
-        "Int", SwiftValues.int, evaluatedFirst: false, swift: { "\($0, default: $1.fallback())" },
+        "Int", SwiftValues.int, swift: { "\($0, default: $1.fallback())" },
         remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
       presentAndMissing(
-        "UInt8", SwiftValues.byte, evaluatedFirst: false,
+        "UInt8", SwiftValues.byte,
         swift: { "\($0, default: $1.fallback())" },
         remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
       presentAndMissing(
-        "Double", SwiftValues.double, evaluatedFirst: true,
+        "Double", SwiftValues.double,
         swift: { "\($0, default: $1.fallback())" },
         remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
       presentAndMissing(
-        "Float", SwiftValues.float, evaluatedFirst: true,
+        "Float", SwiftValues.float,
         swift: { "\($0, default: $1.fallback())" },
         remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
       // Not text-output-streamable, so its default stays lazy, unlike Double's.
       presentAndMissing(
-        "CGFloat", CGFloat(SwiftValues.double), evaluatedFirst: false,
+        "CGFloat", CGFloat(SwiftValues.double),
         swift: { "\($0, default: $1.fallback())" },
         remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
       presentAndMissing(
-        "Bool", SwiftValues.bool, evaluatedFirst: false, swift: { "\($0, default: $1.fallback())" },
+        "Bool", SwiftValues.bool, swift: { "\($0, default: $1.fallback())" },
         remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
       presentAndMissing(
-        "String", SwiftValues.string, evaluatedFirst: true,
+        "String", SwiftValues.string,
         swift: { "\($0, default: $1.fallback())" },
         remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
       presentAndMissing(
-        "Substring", SwiftValues.substring, evaluatedFirst: true,
+        "Substring", SwiftValues.substring,
         swift: { "\($0, default: $1.fallback())" },
         remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
       presentAndMissing(
-        "Character", SwiftValues.character, evaluatedFirst: true,
+        "Character", SwiftValues.character,
         swift: { "\($0, default: $1.fallback())" },
         remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
       presentAndMissing(
-        "Unicode.Scalar", SwiftValues.scalar, evaluatedFirst: true,
+        "Unicode.Scalar", SwiftValues.scalar,
         swift: { "\($0, default: $1.fallback())" },
         remote: { "\(Tapped.count) \($0, default: $1.fallback())" }),
     ].flatMap(\.self)
@@ -628,14 +613,10 @@ import Testing
     try tapSetter(in: session)
 
     #expect(try setterText(in: session) == "\(Self.hostWrittenCount) \(swiftText)")
-    #expect(remoteCalls.count == optional.expectedFallbackCalls)
-    // Swift's own count is compared only where its standard library is known.
-    if DefaultCase.stringDefaultsEvaluateFirst {
-      #expect(swiftCalls.count == optional.expectedFallbackCalls)
-    }
+    #expect(remoteCalls.count == swiftCalls.count)
   }
 
-  // Only Apple's Swift 6.4 standard library takes a throwing fallback (see DefaultCase).
+  // Only Xcode's Swift 6.4 standard library takes a throwing fallback (see RemoteValues.swift).
   #if compiler(>=6.4) && canImport(Darwin)
     /// A fallback that throws builds wherever Swift's `String` takes it: for the types whose
     /// `default:` takes a `String` the caller evaluates first.
@@ -719,9 +700,6 @@ import Testing
       Self.textSetterDocument { square in square.onTapGesture(tap.first).onTapGesture(tap.second) })
 
     try tapSetter(in: session)
-    // The native player calls the host after the tap; its callback writes `source` then, when
-    // the document has it.
-    _ = session.setString(Tapped.writtenSource, for: Tapped.source.name)
 
     #expect(try setterText(in: session) == androidXText)
   }
