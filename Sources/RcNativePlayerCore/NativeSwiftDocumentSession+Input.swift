@@ -42,6 +42,23 @@ extension NativeSwiftDocumentSession {
     return events.isEmpty ? nil : events
   }
 
+  /// Clicks a click area by id, as AndroidX's `CoreDocument.performClick` (CoreDocument.java:1843):
+  /// the host gets the id and the `occurrence`-th area's metadata, where AndroidX picks any one.
+  ///
+  /// - Parameters:
+  ///   - areaID: The click area's id.
+  ///   - occurrence: Which of the areas with `areaID`, counted from 0 in wire order.
+  /// - Returns: The host action, or none when the document has no such area.
+  public func performClick(areaID: Int, occurrence: Int) -> [NativeSwiftEvent] {
+    guard occurrence >= 0 else { return [] }
+
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    let area = document.clickAreas.lazy.filter { $0.id == areaID }.dropFirst(occurrence).first
+    return area.map { [.actionWithMetadata(id: areaID, metadata: texts[$0.metadataID] ?? "")] }
+      ?? []
+  }
+
   /// Runs the component's actions for `kind` on the last resolved values, without resolving again
   /// (`RcPlayerState.executeClick`).
   ///

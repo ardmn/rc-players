@@ -81,6 +81,8 @@
       case clearNamed(String)
       case gesture(NativeSwiftGestureKind, componentID: Int, sample: NativeSwiftPointerSample?)
       case clickAreas(x: Float, y: Float)
+      /// A click on a click area by its id; see `NativeSwiftDocumentSession.performClick`.
+      case clickAreaAction(areaID: Int, occurrence: Int)
       case customFloat(Float, componentID: Int, propertyID: Int)
       case customText(String, componentID: Int, propertyID: Int)
       /// A settled scroll layout a document view handed over.
@@ -306,6 +308,9 @@
         return try gesture(kind, componentID: componentID, sample: sample, at: time)
       case .clickAreas(let x, let y):
         return try clickAreas(x: x, y: y, at: time)
+      case .clickAreaAction(let areaID, let occurrence):
+        return try eventUpdate(
+          changingSession().performClick(areaID: areaID, occurrence: occurrence), timeSeconds: time)
       case .customFloat(let value, let componentID, let propertyID):
         return try returnCustomFloat(
           value, componentID: componentID, propertyID: propertyID, at: time)
