@@ -236,3 +236,22 @@ fn frozen_redraws_reuse_the_last_presentation() {
     assert!((shown.bounds[0] - 50.0).abs() < 0.01);
     assert_eq!(rt.last_presentation(8), None);
 }
+
+#[test]
+fn disabling_animations_snaps_a_track_in_flight() {
+    let mut rt = store();
+    let p = linear(100.0);
+    at(&mut rt, 0.0);
+    place(&mut rt, BOX, &p);
+    place(&mut rt, [100.0, 0.0, 10.0, 10.0], &p);
+    at(&mut rt, 50.0);
+    assert!((place(&mut rt, [100.0, 0.0, 10.0, 10.0], &p)[0] - 50.0).abs() < 0.01);
+    // Same destination, animations now off: the track ends at the layout box at once.
+    let off = RcAnimParams {
+        enabled: false,
+        ..p
+    };
+    assert_eq!(place(&mut rt, [100.0, 0.0, 10.0, 10.0], &off)[0], 100.0);
+    at(&mut rt, 60.0);
+    assert_eq!(rt.tick_component_animation(7).unwrap().bounds[0], 100.0);
+}
