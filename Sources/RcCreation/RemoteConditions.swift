@@ -203,18 +203,13 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
     RemoteBool(int: 1 - operand.int)
   }
 
-  /// `false` when either side is the constant `false`, so a `select` on it folds.
   public static func && (lhs: RemoteBool, rhs: RemoteBool) -> RemoteBool {
-    (lhs.isConstant(false) || rhs.isConstant(false))
-      ? false : RemoteBool(int: .min(lhs.int, rhs.int))
+    RemoteBool(int: .min(lhs.int, rhs.int))
   }
 
-  /// `true` when either side is the constant `true`, so a `select` on it folds.
   public static func || (lhs: RemoteBool, rhs: RemoteBool) -> RemoteBool {
-    (lhs.isConstant(true) || rhs.isConstant(true)) ? true : RemoteBool(int: .max(lhs.int, rhs.int))
+    RemoteBool(int: .max(lhs.int, rhs.int))
   }
-
-  private func isConstant(_ value: Bool) -> Bool { int.node == RemoteBool(value).int.node }
 
   /// `ifTrue` while this is true (any value above 0), `ifFalse` otherwise. The result updates
   /// when the condition or the selected text changes.

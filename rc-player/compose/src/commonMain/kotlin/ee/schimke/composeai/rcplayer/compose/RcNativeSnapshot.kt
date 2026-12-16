@@ -514,16 +514,13 @@ internal constructor(
     timeSeconds: Float,
     advanceFrame: Boolean = true,
   ): RcNativeDocumentSnapshot =
-    state
-      .runFrame {
-        RcNativeSnapshotBridge.snapshot(
-          document,
-          linked,
-          state,
-          timeSeconds,
-          advanceFrame = advanceFrame,
-        )
-      }
+    RcNativeSnapshotBridge.snapshot(
+        document,
+        linked,
+        state,
+        timeSeconds,
+        advanceFrame = advanceFrame,
+      )
       .copy(
         needsContinuousFrames = alwaysNeedsContinuousFrames || state.hasActiveFloatAnimations,
         requestsNextFrame = requestsNextFrame,

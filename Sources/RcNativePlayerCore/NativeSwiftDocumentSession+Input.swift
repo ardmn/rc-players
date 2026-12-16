@@ -173,12 +173,9 @@ extension NativeSwiftDocumentSession {
     return events
   }
 
-  /// Text `id` as an action copies it (`RcPlayerState.currentText`): as the last resolution left
-  /// it, as AndroidX copies the stored text (`ValueStringChangeActionOperation.java:91`). Before
-  /// one, a text with a frame-wide producer (`textProducers`) and no written override is
-  /// recomputed first, as earlier actions may have changed its inputs.
+  /// Text `id` now (`RcPlayerState.currentText`): one with a frame-wide producer (`textProducers`)
+  /// and no written override is recomputed first, as earlier actions may have changed its inputs.
   private func currentText(_ id: Int) -> String? {
-    if hasResolvedAFrame { return texts[id] }
     for operation in textOperationsInDependencyOrder(computing: id) {
       applyTextOperation(operation)
     }

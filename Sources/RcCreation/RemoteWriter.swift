@@ -313,8 +313,6 @@ package final class RemoteWriter {
       let clampedIndex = RemoteInt(node: index).clamped(to: 0...(texts.count - 1))
       let indexWord = try floatWord(RemoteFloat(clampedIndex))
       declare(.textLookup(TextLookup(textId: id, dataSetId: listID, index: indexWord)))
-    case .withoutText(let typeName):
-      throw RemoteEncodingError.interpolationWithoutText(typeName)
     }
     stringIDs[value.node] = id
     return id
@@ -1056,10 +1054,6 @@ package final class RemoteWriter {
   // MARK: - Modifiers
 
   private func writeModifiers(_ modifiers: [RemoteModifierElement]) throws(RemoteEncodingError) {
-    try RemoteAction.validateTap(
-      modifiers.compactMap { modifier in
-        if case .tap(let actions) = modifier { actions } else { nil }
-      })
     // One operation for all of them: AndroidX applies each ComponentVisibility's value when its
     // variable changes (ComponentVisibilityOperation.java:131-145 at AndroidX eea249910d72), so
     // the latest would win.

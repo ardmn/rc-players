@@ -380,34 +380,3 @@ extension NativeSwiftDocumentSnapshot {
     allDrawCommands.filter { $0.kind == NativeSwiftDrawKind.rect }.map { $0.values[0] }
   }
 }
-
-extension Writer {
-  func textLength(_ outputID: Int, of textID: Int) {
-    u8(NativeSwiftWireOpcode.textLength).int(outputID).int(textID)
-  }
-
-  func idList(_ listID: Int, _ entryIDs: [Int]) {
-    u8(NativeSwiftWireOpcode.idList).int(listID).int(entryIDs.count)
-    for entryID in entryIDs { int(entryID) }
-  }
-
-  /// `IdLookup`: the id the list holds at a literal `index`.
-  func idLookup(_ outputID: Int, list listID: Int, index: Float) {
-    u8(NativeSwiftWireOpcode.idLookup).int(outputID).int(listID).float(index)
-  }
-
-  /// `FloatFunctionDefine` of one argument: `functionID`, `argumentID`, then `body`.
-  func floatFunction(_ functionID: Int, argumentID: Int, _ body: (Writer) -> Void) {
-    let argumentCount = 1
-    container(body) {
-      $0.u8(NativeSwiftWireOpcode.functionDefine).int(functionID).int(argumentCount)
-        .int(argumentID)
-    }
-  }
-
-  /// `FloatFunctionCall` of `functionID` with one argument.
-  func callFloatFunction(_ functionID: Int, _ argument: Float) {
-    let argumentCount = 1
-    u8(NativeSwiftWireOpcode.functionCall).int(functionID).int(argumentCount).float(argument)
-  }
-}

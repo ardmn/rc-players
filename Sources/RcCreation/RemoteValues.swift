@@ -262,9 +262,6 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     /// The text at the index's value, counting from 0: ``RemoteBool/select(ifTrue:ifFalse:)`` is
     /// `[ifFalse, ifTrue]` indexed by the condition.
     case lookup(RemoteInt.Node, in: [Node])
-    /// An interpolated value with no text form, named by its type: encoding throws
-    /// ``RemoteEncodingError/interpolationWithoutText(_:)``.
-    case withoutText(typeName: String)
   }
 
   let node: Node
@@ -343,8 +340,7 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
         RemoteString(RemoteFloat(variable), decimals: decimals, integerDigits: integerDigits))
     }
 
-    /// An integer, as its digits: `"\(page + 1) of \(count)"`. Exact up to 2^24 = 16 777 216;
-    /// past it the digits are a float's, as AndroidX's are (`RemoteInt.kt:594` at eea249910d72).
+    /// An integer, as its digits: `"\(page + 1) of \(count)"`.
     public mutating func appendInterpolation(_ number: RemoteInt) {
       // Ten digits: every Int32, so none is cut to the formatter's default nine.
       parts.append(RemoteString(RemoteFloat(number), decimals: 0, integerDigits: 10))
@@ -355,156 +351,13 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendInterpolation(RemoteInt(variable))
     }
 
-    /// A condition as Swift prints a `Bool`, `true` or `false`, read while the document plays.
-    public mutating func appendInterpolation(_ condition: RemoteBool) {
-      parts.append(
-        condition.select(ifTrue: RemoteString(String(true)), ifFalse: RemoteString(String(false))))
-    }
+    /// A Swift string, as a constant.
+    public mutating func appendInterpolation(_ text: String) { parts.append(RemoteString(text)) }
 
-    /// A `Bool` variable's live value, as `true` or `false`.
-    public mutating func appendInterpolation(_ variable: RemoteVariable<Bool>) {
-      appendInterpolation(RemoteBool(variable))
-    }
-
-    // Swift values print as constants, as Swift's own `"\(value)"` does, for the standard types
-    // only. Not disfavoured: Swift then gives `\(1.5)` its default type, `Double`, not RemoteFloat.
-
-    /// A Swift integer, typed, generic or a literal, as constant text.
+    /// A Swift integer, as a constant.
+    @_disfavoredOverload
     public mutating func appendInterpolation(_ value: some BinaryInteger) {
-      appendSwiftText("\(value)")
-    }
-
-    /// A Swift floating-point number, typed, generic or a literal, as constant text.
-    public mutating func appendInterpolation(_ value: some BinaryFloatingPoint) {
-      appendSwiftText("\(value)")
-    }
-
-    /// A Swift `Bool`, as the constant text `true` or `false`.
-    public mutating func appendInterpolation(_ value: Bool) { appendSwiftText("\(value)") }
-
-    /// Swift text, as a constant.
-    public mutating func appendInterpolation(_ text: some StringProtocol) {
-      appendSwiftText(String(text))
-    }
-
-    /// A Swift `Character`, as a constant.
-    public mutating func appendInterpolation(_ character: Character) {
-      appendSwiftText(String(character))
-    }
-
-    /// A Swift `Unicode.Scalar`, as a constant.
-    public mutating func appendInterpolation(_ scalar: Unicode.Scalar) {
-      appendSwiftText(String(scalar))
-    }
-
-    /// A Swift optional integer, or `defaultText` when it is `nil`, as constant text: Swift's
-    /// `"\(value, default: "none")"`.
-    public mutating func appendInterpolation(
-      _ optionalInteger: (some BinaryInteger)?,
-      default defaultText: @autoclosure () -> some StringProtocol
-    ) {
-      appendSwiftText(optionalInteger.map { String(describing: $0) } ?? String(defaultText()))
-    }
-
-    /// The same for an optional floating-point number.
-    public mutating func appendInterpolation(
-      _ optionalNumber: (some BinaryFloatingPoint)?,
-      default defaultText: @autoclosure () -> some StringProtocol
-    ) {
-      appendSwiftText(optionalNumber.map { String(describing: $0) } ?? String(defaultText()))
-    }
-
-    /// The same for an optional `Bool`.
-    public mutating func appendInterpolation(
-      _ optionalBool: Bool?, default defaultText: @autoclosure () -> some StringProtocol
-    ) {
-      appendSwiftText(optionalBool.map { String(describing: $0) } ?? String(defaultText()))
-    }
-
-    /// The same for an optional text.
-    public mutating func appendInterpolation(
-      _ optionalText: (some StringProtocol)?,
-      default defaultText: @autoclosure () -> some StringProtocol
-    ) {
-      appendSwiftText(optionalText.map { String(describing: $0) } ?? String(defaultText()))
-    }
-
-    /// The same for an optional `Character`.
-    public mutating func appendInterpolation(
-      _ optionalCharacter: Character?, default defaultText: @autoclosure () -> some StringProtocol
-    ) {
-      appendSwiftText(optionalCharacter.map { String(describing: $0) } ?? String(defaultText()))
-    }
-
-    /// The same for an optional `Unicode.Scalar`.
-    public mutating func appendInterpolation(
-      _ optionalScalar: Unicode.Scalar?, default defaultText: @autoclosure () -> some StringProtocol
-    ) {
-      appendSwiftText(optionalScalar.map { String(describing: $0) } ?? String(defaultText()))
-    }
-
-    // Xcode's Swift 6.4 standard library adds an eager `default: String` form; swift.org's and
-    // earlier ones have only the lazy forms above. No `#if` can test the library itself.
-    #if compiler(>=6.4) && canImport(Darwin)
-      /// An optional floating-point number, or `defaultText`, which Swift evaluates first, as the
-      /// standard library's `String` interpolation does for a `String` default.
-      public mutating func appendInterpolation(
-        _ optionalNumber: (
-          some BinaryFloatingPoint & CustomStringConvertible & TextOutputStreamable
-        )?,
-        default defaultText: String
-      ) {
-        appendSwiftText(optionalNumber.map { String(describing: $0) } ?? defaultText)
-      }
-
-      /// The same for an optional text.
-      public mutating func appendInterpolation(
-        _ optionalText: (some StringProtocol)?, default defaultText: String
-      ) {
-        appendSwiftText(optionalText.map { String(describing: $0) } ?? defaultText)
-      }
-
-      /// The same for an optional `Character`.
-      public mutating func appendInterpolation(
-        _ optionalCharacter: Character?, default defaultText: String
-      ) {
-        appendSwiftText(optionalCharacter.map { String(describing: $0) } ?? defaultText)
-      }
-
-      /// The same for an optional `Unicode.Scalar`.
-      public mutating func appendInterpolation(
-        _ optionalScalar: Unicode.Scalar?, default defaultText: String
-      ) {
-        appendSwiftText(optionalScalar.map { String(describing: $0) } ?? defaultText)
-      }
-
-      /// Any other optional with a `String` default, evaluated first as Swift does, has no text
-      /// form, as below.
-      @available(*, deprecated, message: "no text form: encoding throws interpolationWithoutText")
-      public mutating func appendInterpolation<Value>(_: Value?, default defaultText: String)
-      where Value: CustomStringConvertible & TextOutputStreamable {
-        parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value?.self))))
-      }
-    #endif
-
-    /// Any other optional has no text form, as below; taken so the literal stays remote.
-    @available(*, deprecated, message: "no text form: encoding throws interpolationWithoutText")
-    public mutating func appendInterpolation<Value>(
-      _: Value?, default defaultText: @autoclosure () -> some StringProtocol
-    ) {
-      parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value?.self))))
-    }
-
-    /// Any other value, a colour variable or a Swift enum say, has no text form: writing the text
-    /// throws ``RemoteEncodingError/interpolationWithoutText(_:)``. Taken here so the literal never
-    /// falls back to a `String` overload, which would print remote values' descriptions.
-    @available(*, deprecated, message: "no text form: encoding throws interpolationWithoutText")
-    public mutating func appendInterpolation<Value>(_ value: Value) {
-      parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value.self))))
-    }
-
-    private mutating func appendSwiftText(_ swiftText: String) {
-      parts.append(RemoteString(swiftText))
+      parts.append(RemoteString(String(value)))
     }
   }
 }

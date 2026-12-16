@@ -154,64 +154,9 @@ name.
   | Clipped (before) | Drawn behind (now) |
   | --- | --- |
   | ![](../../renders/swift-creation/background-before-cmp-jvm.png) | ![](../../renders/swift-creation/background-cmp-jvm.png) |
-- **Computed text in a tap.** A text setter can copy a text variable that an earlier action of
-  the same tap wrote. AndroidX resolves text expressions between frames, so the writer refuses a
-  computed text setter that depends on a value written earlier in the same tap modifier. Update
-  the value in a separate tap, or pass the expression directly to `RemoteText` to display it.
-  A number setter is not refused: AndroidX evaluates its expression when the action runs
-  (`CoreDocument.java:683-711`). An expression nested in it, such as the integer sum inside
-  `RemoteFloat(RemoteInt(count) + 1)`, still holds its last-frame value; a known limitation,
-  tracked separately.
-  The check reads every branch of a `select` whose condition is not a constant.
-  A setter or host action copies a computed text as the last frame stored it, in both players as
-  in AndroidX (`ValueStringChangeActionOperation.java:91`, `AndroidRemoteContext.java:560-563`,
-  `HostNamedActionOperation.java:98-111`). A host write only invalidates the document
-  (`RemoteComposeView.java:524-527`), so a tap before the next frame copies the old text,
-  `Count 3` for a count the host set to 7, and `Count 7` once a frame has run; a refused frame
-  leaves the texts of the last one shown. Before the first frame the players still compute the
-  text from the current values; AndroidX's load pass (`CoreDocument.java:1596-1666`) is a known
-  difference, tracked separately.
-- **Stacked tap modifiers share no variable.** AndroidX runs a view's tap modifiers last first
-  (`ComponentModifiers.java:270`), the native player in wire order, so the writer refuses two tap
-  modifiers of one view where one writes a value the other reads or writes
-  (`tapModifiersShareVariable`). Put such actions in one modifier, in the order to run them.
-  Host actions in two stacked modifiers still reach the host in each player's order.
-- **No read after a host action.** AndroidX calls the host in place (`CoreDocument.java:1053`),
-  running a view's `onTapGesture`s in the order they are called, and the native player calls it
-  after the tap. A callback that writes a variable changes what a later action reads on AndroidX
-  only, so the writer refuses a tap where, in AndroidX's order, an action reads a variable after
-  a host action (`variableReadAfterHostAction`): put host actions after the reads, in the view's
-  last `onTapGesture`. Computed text setters stay allowed; only one that comes after a host
-  action in the same tap is refused, although today both players copy its text as the last
-  frame computed it, before the callback; the two would differ once either player changes, so
-  the rule covers every read. Writes after a host action are allowed; if the
-  callback writes the same variable, AndroidX keeps the tap's write and the native player the
-  callback's, a known limitation until the native player calls the host in place, which also
-  removes this rule.
-- **A remote integer prints as a float's digits.** Interpolating a `RemoteInt` writes
-  `TextFromFloat`, as AndroidX's `RemoteInt.toRemoteString` does (`RemoteInt.kt:594`): above
-  2^24 the text is the nearest float, `16777217` shows as `16777216`, on both players.
 - **A `select` index stays in its list.** The writer clamps the condition to 0 or 1 before the
   lookup: a host can write any integer to a Bool variable, and AndroidX throws on an index past
   the list (`DataListIds.java:148`).
-- **Interpolation takes only values it can write.** A Swift integer, floating-point number,
-  `Bool`, string, `Character` or `Unicode.Scalar` is constant text, as Swift prints it. Any other
-  value, such as a colour, visibility or state variable, a `RemoteColor`, a `RemoteBinding` or a
-  Swift enum, makes encoding throw `interpolationWithoutText`, naming its type. Taking every value
-  keeps the whole literal a `RemoteString`: one segment it refused would send the literal to the
-  text setter's or `RemoteText`'s `String` overload, which prints Swift's description of every
-  remote value in it. For the same reason it cannot be a compile error; it is a deprecation
-  warning instead, as SwiftUI's `Text` warns for a value it prints only as a debug description.
-  Swift's `\(value, default: "none")` is taken the same way and calls the fallback when Swift's
-  `String` does on the same compiler: with Apple's Swift 6.4 (Xcode 27), a `String` default for
-  a floating-point number, string, `Character` or `Unicode.Scalar` is evaluated before the
-  interpolation, so it can be a throwing expression; otherwise the default is evaluated only for
-  `nil`. The eager forms are compiled for Xcode's Swift 6.4 only; the tests compare the fallback
-  calls with the same toolchain's `String`, so a toolchain that differs (a swift.org one on
-  macOS) fails them. An interpolation extension an app adds to `DefaultStringInterpolation` with
-  its own labels still sends the literal to `String`, as does any parameter that takes only a
-  Swift `String`: a variable's default or a host action's name stores Swift's description of a
-  remote value interpolated into it.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `RemoteBinding`s only, so an
   expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only

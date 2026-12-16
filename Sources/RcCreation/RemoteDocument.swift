@@ -41,20 +41,6 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   case unsupportedContent(String)
   /// A canvas's size was used outside that canvas's own drawing.
   case canvasSizeOutsideCanvas
-  /// A computed text setter reads a value that an earlier action of the same tap writes. The
-  /// player would copy the text from before that write; write the value in a separate tap, or
-  /// show the computed text directly.
-  case textSetterReadsEarlierWrite
-  /// Two tap modifiers of one view share a value one of them writes. Players run stacked tap
-  /// modifiers in different orders, so put the actions in one modifier, in the order to run them.
-  case tapModifiersShareVariable
-  /// A tap reads a variable after a host action, which can write it: AndroidX calls the host in
-  /// place, running a view's `onTapGesture`s in the order they are called, and the native player
-  /// calls it after the tap. Put host actions after the reads, in the last `onTapGesture`.
-  case variableReadAfterHostAction
-  /// Text interpolates a value with no text form (a colour, a binding, a `Decimal`), named by its
-  /// type; interpolate `String(describing:)` to show a description.
-  case interpolationWithoutText(String)
   /// The bindings refused an operation.
   case wire(WireError)
 }

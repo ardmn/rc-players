@@ -7,7 +7,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcBooleanConstant
 import ee.schimke.composeai.rcplayer.protocol.RcClickArea
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
-import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDynamicFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
@@ -217,8 +216,7 @@ internal fun rcIndexedByState(operation: RcOperation): Boolean =
     is RcTextTransform,
     is RcTextFromFloat,
     is RcTextLookup,
-    is RcTextLookupInt,
-    is RcDataMapLookup -> true
+    is RcTextLookupInt -> true
     else -> false
   }
 

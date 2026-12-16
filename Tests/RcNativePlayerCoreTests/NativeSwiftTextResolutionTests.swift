@@ -9,9 +9,9 @@ import Testing
   private static let actionNameID = 1
   private static let actionName = "ha"
 
-  /// `RcPlayerStateTest.anActionSendsTheTextItsOpsLastComputedUntilTheNextFrame`: a click after
-  /// a host write sends the last frame's "ticks=30", then "ticks=50" once a frame has run.
-  @Test func anActionSendsTheTextTheLastFrameComputed() throws {
+  /// `RcPlayerStateTest.anActionSendsTheTextItsOpsComputeFromCurrentValues`: a click after a host
+  /// write, with no frame between, sends the text computed from the write: "ticks=50".
+  @Test func anActionSendsTheTextComputedFromTheCurrentValues() throws {
     let (tickCountID, prefixID, formattedID, sentTextID) = (2, 3, 4, 5)
     let (initialTicks, writtenTicks): (Float, Float) = (30, 50)
     let session = try ResolutionTestDocument.session { document in
@@ -27,17 +27,11 @@ import Testing
     _ = try session.snapshot(timeSeconds: 0)
 
     #expect(session.setFloat(writtenTicks, forID: tickCountID))
-    let beforeFrame = try session.click(
+    let events = try session.click(
       componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
-    _ = try session.snapshot(timeSeconds: 0)
-    let afterFrame = try session.click(
-      componentID: ResolutionTestDocument.clickBoxID, timeSeconds: 0)
-
-    let sent = { (ticks: Float) in
-      NativeSwiftEvent.namedAction(name: Self.actionName, value: .text("ticks=\(Int(ticks))"))
-    }
-    #expect(beforeFrame == [sent(initialTicks)], "\(beforeFrame as Any)")
-    #expect(afterFrame == [sent(writtenTicks)], "\(afterFrame as Any)")
+    let expected = NativeSwiftEvent.namedAction(
+      name: Self.actionName, value: .text("ticks=\(Int(writtenTicks))"))
+    #expect(events == [expected], "\(events)")
   }
 
   /// `RcPlayerStateTest.aTextNotYetProducedReadsAsEmptyAndAnEmptyPathExpressionDrawsNothing`:
@@ -229,6 +223,10 @@ import Testing
 }
 
 extension Writer {
+  fileprivate func textLength(_ outputID: Int, of textID: Int) {
+    u8(NativeSwiftWireOpcode.textLength).int(outputID).int(textID)
+  }
+
   /// `length` -1 selects to the end.
   fileprivate func textSubtext(_ outputID: Int, of textID: Int, start: Float, length: Float) {
     u8(NativeSwiftWireOpcode.textSubtext).int(outputID).int(textID).float(start).float(length)
@@ -241,6 +239,11 @@ extension Writer {
       .int(NativeSwiftTextTransformOperation.uppercase)
   }
 
+  fileprivate func idList(_ listID: Int, _ entryIDs: [Int]) {
+    u8(NativeSwiftWireOpcode.idList).int(listID).int(entryIDs.count)
+    for entryID in entryIDs { int(entryID) }
+  }
+
   /// `TextLookup`: the list entry at a literal `index`.
   fileprivate func textLookup(_ outputID: Int, list listID: Int, index: Float) {
     u8(NativeSwiftWireOpcode.textLookup).int(outputID).int(listID).float(index)
@@ -249,5 +252,10 @@ extension Writer {
   /// `TextLookupInt`: the list entry at the integer `[indexID]`.
   fileprivate func textLookupInt(_ outputID: Int, list listID: Int, indexID: Int) {
     u8(NativeSwiftWireOpcode.textLookupInt).int(outputID).int(listID).int(indexID)
+  }
+
+  /// `IdLookup`: the id the list holds at a literal `index`.
+  fileprivate func idLookup(_ outputID: Int, list listID: Int, index: Float) {
+    u8(NativeSwiftWireOpcode.idLookup).int(outputID).int(listID).float(index)
   }
 }

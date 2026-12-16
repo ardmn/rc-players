@@ -611,51 +611,36 @@ class RcPlayerStateTest {
   }
 
   @Test
-  fun anActionSendsTheTextItsOpsLastComputedUntilTheNextFrame() {
-    // A slider's release: a payload a canvas formats from its touch value. AndroidX copies the
-    // stored text (ValueStringChangeActionOperation.java:91), so the moved value shows once a
-    // frame has formatted it, though the next frame's reset has cleared the computed text.
+  fun anActionSendsTheTextItsOpsComputeFromCurrentValues() {
+    // A slider's release: a payload a canvas formats from its touch value. Between frames the
+    // computed text reads as it was at load; the action computes it again from the moved value.
     val events = mutableListOf<RcPlayerEvent>()
-    val (initialTicks, movedTicks) = Pair(30f, 50f)
-    val formatted = RcTextFromFloat(4, RcFloatWord(0x7fc00000 or 2), 255, 0, 517)
-    val merged = RcTextMerge(5, 3, 4)
     val state =
       RcPlayerState(
         RcDocument(
           RcHeader(RcVersion(1, 0, 0)),
           listOf(
             RcTextData(1, "ha"),
-            RcFloatConstant(2, RcFloatWord.literal(initialTicks)),
+            RcFloatConstant(2, RcFloatWord.literal(30f)),
             RcTextData(3, "ticks="),
-            formatted,
-            merged,
+            RcTextFromFloat(4, RcFloatWord(0x7fc00000 or 2), 255, 0, 517),
+            RcTextMerge(5, 3, 4),
           ),
         ),
         eventSink = events::add,
       )
-    fun frame() {
-      state.beginFrame()
-      state.applyTextOperation(formatted)
-      state.applyTextOperation(merged)
-    }
-    fun release() =
-      state.executeTouch(
-        RcTouchActionBlock(
-          RcTouchActionType.UP,
-          listOf(RcLinkedNode.Operation(RcHostNamedAction(1, RcHostNamedActionValue.TextValue(5)))),
-        ),
-      )
-    frame()
-
-    state.setFloat(2, movedTicks)
+    state.setFloat(2, 50f)
     state.beginFrame()
-    release()
-    frame()
-    release()
+
+    state.executeTouch(
+      RcTouchActionBlock(
+        RcTouchActionType.UP,
+        listOf(RcLinkedNode.Operation(RcHostNamedAction(1, RcHostNamedActionValue.TextValue(5)))),
+      ),
+    )
 
     assertEquals(
       listOf<RcPlayerEvent>(
-        RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue("ticks=30")),
         RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue("ticks=50")),
       ),
       events,
@@ -756,17 +741,20 @@ class RcPlayerStateTest {
   fun anActionLeavesATextAnOpAppendsToAsTheLastFrameLeftIt() {
     // The frame's merge appends to its own output; running it again would append twice.
     val events = mutableListOf<RcPlayerEvent>()
-    val appendB = RcTextMerge(5, 5, 3)
     val state =
       RcPlayerState(
         RcDocument(
           RcHeader(RcVersion(1, 0, 0)),
-          listOf(RcTextData(1, "ha"), RcTextData(3, "b"), RcTextData(5, "a"), appendB),
+          listOf(
+            RcTextData(1, "ha"),
+            RcTextData(3, "b"),
+            RcTextData(5, "a"),
+            RcTextMerge(5, 5, 3),
+          ),
         ),
         eventSink = events::add,
       )
     state.beginFrame()
-    state.applyTextOperation(appendB)
     val drawn = state.text(5)
 
     repeat(2) {
@@ -780,7 +768,7 @@ class RcPlayerStateTest {
 
     assertEquals(
       List<RcPlayerEvent>(2) {
-        RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue(requireNotNull(drawn)))
+        RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue(drawn!!))
       },
       events,
     )
