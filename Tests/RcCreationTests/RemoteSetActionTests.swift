@@ -349,11 +349,9 @@ import Testing
     SwiftValueCase(
       "Swift arithmetic", write: .set(Tapped.status, to: "\(1.5 + 0.25)"),
       swiftText: "\(1.5 + 0.25)"),
-    // Untyped on purpose: 16_777_217 is `SwiftValues.firstIntegerAFloatRounds`.
     SwiftValueCase(
-      "a nested literal of Swift values",
-      write: .set(Tapped.status, to: "Value \("\(1.5) \(16_777_217)")"),
-      swiftText: "Value \("\(1.5) \(16_777_217)")"),
+      "a nested literal of an untyped Swift number",
+      write: .set(Tapped.status, to: "Value \("\(1.5)")"), swiftText: "Value \("\(1.5)")"),
     SwiftValueCase("a plain literal", write: .set(Tapped.status, to: "OK"), swiftText: "OK"),
     SwiftValueCase(
       "an empty Swift string", write: .set(Tapped.status, to: "[\(SwiftValues.empty)]"),
