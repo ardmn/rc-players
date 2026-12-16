@@ -14,10 +14,11 @@ use image::{Frame, RgbaImage};
 use smallvec::smallvec;
 
 pub use rc_player_core::state::{
-    Affine2D, RcActiveScrollDrag, RcFrameParams, RcHostActionRecord, RcHostActionValue,
-    RcHostEvent, RcLaidOutComponent, RcLayoutBoundsAnim, RcLayoutTracker, RcRuntimeStore,
-    RcScrollFling, RcTextRunRecord, RcThemeMode, RcVisibility, eval_layout_easing, find_named_var,
-    logical_doc_size, logical_unit_scale, rgba_to_3d_texture,
+    Affine2D, RcActiveScrollDrag, RcFrameParams, RcHitFrame, RcHitKind, RcHitNode,
+    RcHostActionRecord, RcHostActionValue, RcHostEvent, RcLaidOutComponent, RcLayoutBoundsAnim,
+    RcLayoutTracker, RcRuntimeStore, RcScrollFling, RcTextRunRecord, RcThemeMode, RcVisibility,
+    dp_unit_scale, eval_layout_easing, find_named_var, hit_test_compositional, logical_doc_size,
+    logical_unit_scale, rgba_to_3d_texture,
 };
 
 use crate::expr::resolve_float;
@@ -41,6 +42,11 @@ pub struct RcFrameSnapshot {
     pub theme: RcThemeMode,
     /// Factor converting document wire coordinates into GPUI logical `Pixels`.
     pub unit_scale: f32,
+    /// Factor converting a dp-typed field (size, padding, offset, `spacedBy`, border, clip radius,
+    /// literal font size) into GPUI logical `Pixels`; see [`dp_unit_scale`].
+    pub dp_scale: f32,
+    /// Whether the document declares `DENSITY_BEHAVIOR_DP`.
+    pub dp_behavior: bool,
     pub viewport_width: f32,
     pub viewport_height: f32,
     pub font_scale: f32,
@@ -60,6 +66,22 @@ impl RcFrameSnapshot {
     /// Resolves a wire coordinate/dimension into GPUI logical pixels.
     pub fn coord(&self, word: FloatWord) -> f32 {
         self.float(word) * self.unit_scale
+    }
+
+    /// Resolves a dp-typed field into GPUI logical pixels.
+    pub fn dp_coord(&self, word: FloatWord) -> f32 {
+        self.float(word) * self.dp_scale
+    }
+
+    /// Resolves a dp-typed field into document units (device pixels for a DP document).
+    pub fn dp_doc(&self, word: FloatWord) -> f32 {
+        self.float(word) * self.dp_scale / self.unit_scale.max(1e-6)
+    }
+
+    /// Scale of an `EXACT_DP` size: AndroidX multiplies it by the density whatever the document's
+    /// behavior, but only a DP document's layout units are device pixels.
+    pub fn exact_dp_scale(&self) -> f32 {
+        if self.dp_behavior { self.dp_scale } else { 1.0 }
     }
 
     pub fn text(&self, id: i32) -> &str {
@@ -145,9 +167,7 @@ impl RcDocumentState {
         let (images, textures_3d) = decode_document_bitmaps(&doc);
         let images = Arc::new(images);
         let textures_3d = Arc::new(textures_3d);
-        let logical_scale = logical_unit_scale(&doc.header);
-        let viewport_width = doc.header.width as f32 * logical_scale;
-        let viewport_height = doc.header.height as f32 * logical_scale;
+        let (viewport_width, viewport_height) = logical_doc_size(&doc.header, 1.0);
         let now = Instant::now();
         let wall_millis = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -209,11 +229,7 @@ impl RcDocumentState {
     }
 
     pub fn logical_size(&self) -> (f32, f32) {
-        let scale = logical_unit_scale(&self.doc.header);
-        (
-            (self.doc.header.width as f32 * scale).max(1.0),
-            (self.doc.header.height as f32 * scale).max(1.0),
-        )
+        logical_doc_size(&self.doc.header, self.host_density)
     }
 
     pub fn event_log(&self) -> &[String] {
@@ -503,12 +519,7 @@ impl RcDocumentState {
                 .components
                 .iter()
                 .filter(|c| {
-                    !c.visibility.is_gone()
-                        && c.scroll_axis.is_some()
-                        && x >= c.root_x
-                        && x < c.root_x + c.width
-                        && y >= c.root_y
-                        && y < c.root_y + c.height
+                    !c.visibility.is_gone() && c.scroll_axis.is_some() && c.hit_contains(x, y)
                 })
                 .collect();
             scroll_hits.sort_by_key(|c| std::cmp::Reverse(c.depth));
@@ -537,10 +548,7 @@ impl RcDocumentState {
                 .filter(|c| {
                     !c.visibility.is_gone()
                         && !c.touch_down_actions.is_empty()
-                        && x >= c.root_x
-                        && x < c.root_x + c.width
-                        && y >= c.root_y
-                        && y < c.root_y + c.height
+                        && c.hit_contains(x, y)
                 })
                 .collect();
             hits.sort_by_key(|c| std::cmp::Reverse(c.depth));
@@ -676,10 +684,7 @@ impl RcDocumentState {
                 .filter(|c| {
                     !c.visibility.is_gone()
                         && !c.touch_up_actions.is_empty()
-                        && x >= c.root_x
-                        && x < c.root_x + c.width
-                        && y >= c.root_y
-                        && y < c.root_y + c.height
+                        && c.hit_contains(x, y)
                 })
                 .collect();
             hits.sort_by_key(|c| std::cmp::Reverse(c.depth));
@@ -696,7 +701,7 @@ impl RcDocumentState {
 
     /// Converts a GPUI window-space pointer position (in logical pixels) into document coordinates.
     pub fn window_point_to_doc(&self, win_x: f32, win_y: f32) -> (f32, f32) {
-        let unit_scale = logical_unit_scale(&self.doc.header).max(1e-6);
+        let unit_scale = logical_unit_scale(&self.doc.header, self.host_density).max(1e-6);
         let (ox, oy) = self
             .layout_tracker
             .borrow()
@@ -760,32 +765,38 @@ impl RcDocumentState {
         let mut handled = false;
         let actions: Vec<RcAction> = {
             let tracker = self.layout_tracker.borrow();
-            let mut hits: Vec<&RcLaidOutComponent> = tracker
-                .components
-                .iter()
-                .filter(|c| {
-                    if c.visibility.is_gone() {
-                        return false;
-                    }
-                    let has = match click_kind {
-                        1 => !c.long_click_actions.is_empty(),
-                        2 => !c.double_click_actions.is_empty(),
-                        _ => !c.click_actions.is_empty(),
-                    };
-                    has && x >= c.root_x
-                        && x < c.root_x + c.width
-                        && y >= c.root_y
-                        && y < c.root_y + c.height
-                })
-                .collect();
-            hits.sort_by_key(|c| std::cmp::Reverse(c.depth));
-            hits.first()
-                .map(|c| match click_kind {
-                    1 => c.long_click_actions.clone(),
-                    2 => c.double_click_actions.clone(),
-                    _ => c.click_actions.clone(),
-                })
-                .unwrap_or_default()
+            if !tracker.hit_nodes.is_empty() {
+                let kind = match click_kind {
+                    1 => RcHitKind::LongPress,
+                    2 => RcHitKind::DoubleClick,
+                    _ => RcHitKind::Click,
+                };
+                hit_test_compositional(&tracker.hit_nodes, x, y, kind)
+            } else {
+                let mut hits: Vec<&RcLaidOutComponent> = tracker
+                    .components
+                    .iter()
+                    .filter(|c| {
+                        if c.visibility.is_gone() {
+                            return false;
+                        }
+                        let has = match click_kind {
+                            1 => !c.long_click_actions.is_empty(),
+                            2 => !c.double_click_actions.is_empty(),
+                            _ => !c.click_actions.is_empty(),
+                        };
+                        has && c.hit_contains(x, y)
+                    })
+                    .collect();
+                hits.sort_by_key(|c| std::cmp::Reverse(c.depth));
+                hits.first()
+                    .map(|c| match click_kind {
+                        1 => c.long_click_actions.clone(),
+                        2 => c.double_click_actions.clone(),
+                        _ => c.click_actions.clone(),
+                    })
+                    .unwrap_or_default()
+            }
         };
         if !actions.is_empty() {
             self.apply_actions(&actions);
@@ -866,7 +877,8 @@ impl RcDocumentState {
 
     /// Builds a snapshot reflecting the current live runtime values without advancing stateful ops.
     pub fn read_current_snapshot(&self) -> RcFrameSnapshot {
-        let unit_scale = logical_unit_scale(&self.doc.header);
+        let unit_scale = logical_unit_scale(&self.doc.header, self.host_density);
+        let dp_scale = dp_unit_scale(&self.doc.header, self.host_density);
         let rt = self.runtime.borrow();
         RcFrameSnapshot {
             doc: self.doc.clone(),
@@ -881,6 +893,9 @@ impl RcDocumentState {
             layout_tracker: self.layout_tracker.clone(),
             theme: self.theme,
             unit_scale,
+            dp_scale,
+            dp_behavior: self.doc.header.density_behavior
+                == rc_player_core::wire::density_behavior::DP,
             viewport_width: self.viewport_width,
             viewport_height: self.viewport_height,
             font_scale: self.host_font_scale,

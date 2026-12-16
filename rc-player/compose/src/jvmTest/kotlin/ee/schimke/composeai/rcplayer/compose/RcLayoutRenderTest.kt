@@ -50,6 +50,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcFlowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHeaderProperty
+import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
@@ -180,6 +182,7 @@ class RcLayoutRenderTest {
     }
   }
 
+  /** Measure version 4 and earlier; version 5 subtracts the gaps before sharing. */
   @Test
   fun weightedRowAddsSpacingAfterDistributingTheFullRemainingWidth() {
     val red = 0xffff0000.toInt()
@@ -196,7 +199,13 @@ class RcLayoutRenderTest {
     }
     val document =
       RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 20, modern = false),
+        RcHeader(
+          RcVersion(1, 0, 0),
+          MEASURE_VERSION_4,
+          legacyWidth = 100,
+          legacyHeight = 20,
+          modern = false,
+        ),
         listOf(
           RcRootLayout(1),
           RcLayoutContent(2),
@@ -2137,12 +2146,19 @@ class RcLayoutRenderTest {
     }
   }
 
+  /** Measure version 4 and earlier, which apply the ranges before the exact sizes. */
   @Test
   fun dimensionRangesUseRemoteDpAtNonUnitDensity() {
     val red = 0xffff0000.toInt()
     val document =
       RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
+        RcHeader(
+          RcVersion(1, 0, 0),
+          MEASURE_VERSION_4,
+          legacyWidth = 100,
+          legacyHeight = 100,
+          modern = false,
+        ),
         listOf(
           RcRootLayout(1),
           RcLayoutContent(2),
@@ -2784,6 +2800,14 @@ class RcLayoutRenderTest {
     )
 
   private companion object {
+    /** A header that declares measure version 4, `ENFORCE_CONSTRAINTS`. */
+    val MEASURE_VERSION_4 =
+      listOf(
+        RcHeaderProperty(
+          RcHeader.FEATURE_MEASURE_VERSION,
+          RcHeaderValue.IntValue(RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS),
+        ),
+      )
     const val PURPLE = 0xff3b3444.toInt()
     const val GRAY = 0xff808080.toInt()
     const val RED = 0xffff0000.toInt()

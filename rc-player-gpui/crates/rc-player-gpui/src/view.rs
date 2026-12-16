@@ -18,9 +18,9 @@ use gpui::{
     ElementId, Entity, Font, FontStyle, FontWeight, GlobalElementId, Hsla, InspectorElementId,
     InteractiveElement, IntoElement, LayoutId, Length, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ObjectFit, ParentElement, Pixels, Point, Position, Render, ScrollDelta,
-    ScrollEvent, ScrollHandle, ShapedLine, SharedString, Size, StatefulInteractiveElement,
-    StrikethroughStyle, Style, Styled, StyledImage, Subscription, TextRun, UnderlineStyle, Window,
-    div, img, point, px, relative, size,
+    ScrollEvent, ScrollHandle, ShapedLine, SharedString, Size, Stateful,
+    StatefulInteractiveElement, StrikethroughStyle, Style, Styled, StyledImage, Subscription,
+    TextRun, UnderlineStyle, Window, div, img, point, px, relative, size,
 };
 
 use crate::canvas::RcCanvasElement;
@@ -29,10 +29,15 @@ use crate::expr::pack_argb;
 use crate::model::*;
 use crate::runtime::wrap_ahem_text;
 use crate::state::{
-    RcDocumentState, RcFrameSnapshot, RcLaidOutComponent, RcVisibility, argb_to_hsla,
-    argb_with_alpha,
+    RcDocumentState, RcFrameSnapshot, RcHitFrame, RcHitKind, RcHitNode, RcLaidOutComponent,
+    RcVisibility, argb_to_hsla, argb_with_alpha,
 };
-use crate::wire::{click_type, dim_type, positioning, visibility};
+use crate::wire::{FloatWord, click_type, dim_type, positioning, visibility};
+use rc_player_core::layout::{COMPOSITIONAL_MEASURE, LayoutMemory, layout_document};
+use rc_player_core::state::{RcAnimParams, RcPresentation};
+
+#[path = "view_v5.rs"]
+mod v5;
 
 #[derive(Debug, Default)]
 struct LongPressTracker {
@@ -62,6 +67,8 @@ pub struct RcPlayerView {
     handles: ViewHandles,
     last_doc_ptr: usize,
     conformance_mode: bool,
+    /// State the compositional measure engine keeps between frames.
+    layout_memory: LayoutMemory,
     _subscription: Subscription,
 }
 
@@ -78,6 +85,7 @@ impl RcPlayerView {
             handles: ViewHandles::default(),
             last_doc_ptr: 0,
             conformance_mode: false,
+            layout_memory: LayoutMemory::default(),
             _subscription: subscription,
         }
     }
@@ -113,6 +121,7 @@ impl Render for RcPlayerView {
         if self.last_doc_ptr != doc_ptr {
             self.last_doc_ptr = doc_ptr;
             self.handles.long_press.clear();
+            self.layout_memory = LayoutMemory::default();
         }
 
         // Vsync-aligned frame scheduling only when the document references moving system variables
@@ -126,23 +135,43 @@ impl Render for RcPlayerView {
             });
         }
 
-        let mut id_counter = 0usize;
-        let root_el = render_node(
-            &snap.doc.root,
-            &snap,
-            &self.state,
-            &mut self.handles,
-            &mut id_counter,
-            ParentAxis::None,
-            RcVisibility::Visible,
-            true,
-            false,
-        );
-
         let (w, h) = if self.conformance_mode {
             (snap.viewport_width.max(1.0), snap.viewport_height.max(1.0))
         } else {
             self.state.read(cx).logical_size()
+        };
+
+        let mut id_counter = 0usize;
+        let root_el = if snap.doc.header.measure_version >= COMPOSITIONAL_MEASURE {
+            let prepass = v5::prepass(&snap.doc.root, &snap);
+            let mut host = v5::GpuiLayoutHost {
+                snap: &snap,
+                window,
+                prepass: &prepass,
+                autosize: HashMap::new(),
+            };
+            let layout = layout_document(&snap.doc.root, w, h, &mut host, &mut self.layout_memory);
+            let autosize = host.autosize;
+            let v5_cx = v5::V5Context {
+                snap: &snap,
+                state: &self.state,
+                layout: &layout,
+                prepass: &prepass,
+                autosize: &autosize,
+            };
+            v5::render_root(&v5_cx, &mut self.handles, &mut id_counter)
+        } else {
+            render_node(
+                &snap.doc.root,
+                &snap,
+                &self.state,
+                &mut self.handles,
+                &mut id_counter,
+                ParentAxis::None,
+                RcVisibility::Visible,
+                true,
+                false,
+            )
         };
         let use_3d_controls = self.interactive_3d && snap.doc.has_3d;
         let mut viewport = div()
@@ -283,6 +312,49 @@ struct RcTrackedComponentMeta {
     touch_up_actions: Vec<RcAction>,
     touch_cancel_actions: Vec<RcAction>,
     layout_computes: Vec<RcLayoutCompute>,
+    /// Geometry from the compositional measure engine (document units), when it laid the node out.
+    v5: Option<V5Geometry>,
+    /// Hit-test data from the compositional measure engine (document units, component-local).
+    v5_hit: Option<V5Hit>,
+    /// Measure version 5 `ComponentAnimation` inputs, when the engine laid the node out.
+    v5_anim: Option<V5Anim>,
+}
+
+/// What a measure version 5 component's `ComponentAnimation` is driven with.
+#[derive(Clone, Copy, Debug)]
+struct V5Anim {
+    params: RcAnimParams,
+    /// The visibility the engine laid the component out with.
+    measured: i32,
+    /// The component's own scheduled visibility.
+    scheduled: i32,
+    /// Whether an ancestor is invisible.
+    inherited_invisible: bool,
+}
+
+/// A component's `zIndex` and interactive modifier frames, relative to its own origin.
+#[derive(Clone, Debug, Default)]
+struct V5Hit {
+    z_index: Option<f32>,
+    frames: Vec<RcHitFrame>,
+}
+
+/// A component's measured geometry in document units, relative to its parent's content box.
+#[derive(Clone, Copy, Debug, Default)]
+struct V5Geometry {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    content_w: f32,
+    content_h: f32,
+    scroll_max: f32,
+    /// Content origin inside the box (padding and alignment).
+    content_x: f32,
+    content_y: f32,
+    /// Live shift of the content: every `offset`, minus the scroll position.
+    shift_x: f32,
+    shift_y: f32,
 }
 
 struct RcTrackedComponent {
@@ -328,27 +400,52 @@ impl Element for RcTrackedComponent {
         let by = f32::from(bounds.origin.y) / scale;
         let bw = f32::from(bounds.size.width) / scale;
         let bh = f32::from(bounds.size.height) / scale;
+        let v5 = self.meta.v5;
+        let (bw, bh) = v5.map(|g| (g.w, g.h)).unwrap_or((bw, bh));
 
         let (frozen, anim_secs) = {
             let rt = self.snap.runtime.borrow();
             (rt.freeze_simulation, rt.frame_anim_secs)
         };
-        let (local_x, local_y, root_x, root_y, depth, recorded_len_before) = {
+        let (local_x, local_y, root_x, root_y, depth, recorded_len_before, cv_w, cv_h) = {
             let mut tracker = self.snap.layout_tracker.borrow_mut();
             if self.meta.is_root && tracker.root_origin.is_none() {
                 tracker.root_origin = Some((bx, by));
             }
             let root_o = tracker.root_origin.unwrap_or((bx, by));
             let ((px, py), depth) = tracker.current_parent();
-            let lx = bx - px - self.meta.offset_x;
-            let ly = by - py - self.meta.offset_y;
-            let rx = bx - root_o.0 - self.meta.offset_x;
-            let ry = by - root_o.1 - self.meta.offset_y;
-
-            let (rep_x, rep_y, rep_w, rep_h) = if !frozen
+            let (lx, ly) = match v5 {
+                Some(g) => (g.x, g.y),
+                None => (bx - px - self.meta.offset_x, by - py - self.meta.offset_y),
+            };
+            let animate = !frozen
                 && !self.meta.visibility.is_gone()
-                && (self.meta.is_root || self.meta.component_id != 0)
-            {
+                && (self.meta.is_root || self.meta.component_id != 0);
+            let mut presentation: Option<RcPresentation> = None;
+            let (rep_x, rep_y, rep_w, rep_h) = if let (Some(anim), true) = (
+                self.meta.v5_anim,
+                self.meta.is_root || self.meta.component_id != 0,
+            ) {
+                // `ComponentAnimation`: geometry and visibility the engine laid out, presented
+                // through its tracks.
+                let mut rt = self.snap.runtime.borrow_mut();
+                let shown = if frozen {
+                    // A frozen redraw (e.g. the white-backdrop raster pass) shows the frame the
+                    // live pass presented instead of jumping to the destination.
+                    rt.last_presentation(self.meta.component_id)
+                } else {
+                    Some(rt.apply_component_layout(
+                        self.meta.component_id,
+                        Some([lx, ly, bw, bh]),
+                        anim.measured,
+                        anim.scheduled,
+                        &anim.params,
+                    ))
+                };
+                presentation = shown;
+                let [ax, ay, aw, ah] = shown.map_or([lx, ly, bw, bh], |p| p.bounds);
+                (ax, ay, aw, ah)
+            } else if animate {
                 let mut rt = self.snap.runtime.borrow_mut();
                 let [ax, ay, aw, ah] = rt.step_layout_anim(
                     self.meta.component_id,
@@ -361,6 +458,44 @@ impl Element for RcTrackedComponent {
             } else {
                 (lx, ly, bw, bh)
             };
+            // `mVisibility` stays visible while an exit plays, for the component and for the
+            // components inside it. `StateLayout` sets its panes' visibility itself, even while
+            // the outgoing pane is still laid out for the transition.
+            let reported_vis = match (self.meta.v5_anim, presentation) {
+                (Some(_), Some(_)) if tracker.ancestor_invisible() => RcVisibility::Invisible,
+                (Some(a), Some(p)) if a.params.presence => RcVisibility::from_int(p.visibility),
+                (Some(a), Some(_)) if !a.inherited_invisible => self.meta.visibility,
+                (Some(_), Some(_)) => RcVisibility::Visible,
+                _ => self.meta.visibility,
+            };
+
+            // Measure version 5 positions come from the engine (through the animation track), not
+            // GPUI's pixel-snapped bounds, so half-pixel layouts report what AndroidX reports.
+            let (rx, ry) = match v5 {
+                Some(_) if self.meta.is_root => (0.0, 0.0),
+                Some(_) => {
+                    let (ox, oy) = tracker.exact_origin();
+                    (ox + rep_x, oy + rep_y)
+                }
+                None => (
+                    bx - root_o.0 - self.meta.offset_x,
+                    by - root_o.1 - self.meta.offset_y,
+                ),
+            };
+            // The view paints the layout box (the presented box is published, not drawn), so
+            // hit-testing follows the layout chain to stay where the component is drawn.
+            let (hx, hy) = match v5 {
+                Some(_) if self.meta.is_root => (0.0, 0.0),
+                Some(g) => {
+                    let (ox, oy) = tracker.layout_origin();
+                    (ox + g.x, oy + g.y)
+                }
+                None => (rx, ry),
+            };
+            if let Some(g) = v5 {
+                let (sx, sy) = (g.content_x + g.shift_x, g.content_y + g.shift_y);
+                tracker.push_exact((rx + sx, ry + sy), (hx + sx, hy + sy));
+            }
 
             let mut scroll_x = self.meta.scroll_x;
             let scroll_y = self.meta.scroll_y;
@@ -388,7 +523,12 @@ impl Element for RcTrackedComponent {
                     height: rep_h,
                     root_x: rx,
                     root_y: ry,
-                    visibility: self.meta.visibility,
+                    hit_box: if v5.is_some() {
+                        [hx, hy, bw, bh]
+                    } else {
+                        [rx, ry, rep_w, rep_h]
+                    },
+                    visibility: reported_vis,
                     scroll_x,
                     scroll_y,
                     scroll_axis: self.meta.scroll_axis,
@@ -411,8 +551,57 @@ impl Element for RcTrackedComponent {
             } else {
                 depth
             };
-            tracker.push_parent((child_origin_x, child_origin_y), next_depth);
-            (lx, ly, rx, ry, depth, len_before)
+            let presents_invisible = if presentation.is_some() {
+                reported_vis == RcVisibility::Invisible
+            } else {
+                tracker.ancestor_invisible() || self.meta.visibility == RcVisibility::Invisible
+            };
+            tracker.push_parent_presenting(
+                (child_origin_x, child_origin_y),
+                next_depth,
+                presents_invisible,
+            );
+            if let Some(hit) = &self.meta.v5_hit {
+                tracker.push_hit(RcHitNode {
+                    parent: None,
+                    x: hx,
+                    y: hy,
+                    w: bw,
+                    h: bh,
+                    visible: self.meta.visibility == RcVisibility::Visible,
+                    z_index: hit.z_index,
+                    frames: hit
+                        .frames
+                        .iter()
+                        .map(|f| RcHitFrame {
+                            x: f.x + hx,
+                            y: f.y + hy,
+                            ..f.clone()
+                        })
+                        .collect(),
+                });
+            }
+            if !frozen && let Some(p) = presentation {
+                let mut rt = self.snap.runtime.borrow_mut();
+                rt.set_component_root(self.meta.component_id, (rx, ry));
+                // `ComponentAnimation.paintPresented` runs a `CUSTOM` visibility function.
+                if let Some((fn_id, progress)) = p.custom {
+                    rt.load_custom_animation_args(
+                        &self.snap.doc,
+                        fn_id,
+                        progress,
+                        p.bounds,
+                        self.meta.component_id,
+                    );
+                }
+            }
+            // `tickAnimationsCompositional` publishes the presented geometry.
+            let (cv_x, cv_y, cv_w, cv_h) = if v5.is_some() {
+                (rep_x, rep_y, rep_w, rep_h)
+            } else {
+                (lx, ly, bw, bh)
+            };
+            (cv_x, cv_y, rx, ry, depth, len_before, cv_w, cv_h)
         };
 
         // Publish exact Taffy-computed ComponentValue slots (including distinct LOCAL_X/Y vs ROOT_X/Y).
@@ -422,14 +611,20 @@ impl Element for RcTrackedComponent {
             for cv in &self.snap.doc.component_values {
                 if cv.component_id == self.meta.component_id {
                     let val = match cv.value_type {
-                        0 => bw,
-                        1 => bh,
+                        0 => cv_w,
+                        1 => cv_h,
                         2 => local_x,
                         3 => local_y,
                         4 => root_x,
                         5 => root_y,
-                        6 => (bw - self.meta.content_inset_x * 2.0).max(0.0),
-                        7 => (bh - self.meta.content_inset_y * 2.0).max(0.0),
+                        6 => match v5 {
+                            Some(g) => g.content_w,
+                            None => (bw - self.meta.content_inset_x * 2.0).max(0.0),
+                        },
+                        7 => match v5 {
+                            Some(g) => g.content_h,
+                            None => (bh - self.meta.content_inset_y * 2.0).max(0.0),
+                        },
                         _ => bw,
                     };
                     rt.floats.insert(cv.value_id, val);
@@ -493,7 +688,10 @@ impl Element for RcTrackedComponent {
                     }
                 }
                 let viewport_axis = if axis == 0 { bh } else { bw };
-                let max_scroll = (extent - viewport_axis).max(0.0);
+                let max_scroll = match v5 {
+                    Some(g) => g.scroll_max,
+                    None => (extent - viewport_axis).max(0.0),
+                };
                 if let Some(me) = tracker
                     .components
                     .iter_mut()
@@ -503,6 +701,12 @@ impl Element for RcTrackedComponent {
                 }
             }
             tracker.pop_parent();
+            if self.meta.v5_hit.is_some() {
+                tracker.pop_hit();
+            }
+            if v5.is_some() {
+                tracker.pop_exact();
+            }
         }
     }
 
@@ -525,6 +729,9 @@ impl Element for RcTrackedComponent {
 struct RcGoneMarker {
     entries: Vec<(i32, &'static str, usize)>,
     snap: Arc<RcFrameSnapshot>,
+    /// Measure version 5: the top component's animation parameters and scheduled visibility. Its
+    /// parent laid it out GONE; the components inside it were not laid out.
+    v5_top: Option<(RcAnimParams, i32)>,
 }
 
 impl Element for RcGoneMarker {
@@ -564,20 +771,67 @@ impl Element for RcGoneMarker {
         if self.snap.runtime.borrow().freeze_simulation {
             return;
         }
+        // Measure version 5: the top component's layout is applied GONE (an exit may keep it
+        // showing), and the components inside it only advance their running tracks.
+        let shown: Vec<Option<RcPresentation>> = {
+            let mut rt = self.snap.runtime.borrow_mut();
+            self.entries
+                .iter()
+                .enumerate()
+                .map(|(i, &(id, _, _))| match self.v5_top {
+                    Some((params, scheduled)) if i == 0 => {
+                        Some(rt.apply_component_layout(id, None, 0, scheduled, &params))
+                    }
+                    Some(_) => rt.tick_component_animation(id),
+                    None => None,
+                })
+                .collect()
+        };
+        let exiting = shown
+            .first()
+            .copied()
+            .flatten()
+            .filter(|p| !rc_player_core::layout::vis::is_gone(p.visibility));
+        let tops: Vec<Option<(f32, f32)>> = {
+            let rt = self.snap.runtime.borrow();
+            self.entries
+                .iter()
+                .map(|&(id, _, _)| rt.component_root(id))
+                .collect()
+        };
         let mut tracker = self.snap.layout_tracker.borrow_mut();
-        let (_, base_depth) = tracker.current_parent();
-        for &(id, kind, rel_depth) in &self.entries {
+        let ((_, _), base_depth) = tracker.current_parent();
+        let (ox, oy) = tracker.exact_origin();
+        for (i, &(id, kind, rel_depth)) in self.entries.iter().enumerate() {
+            // An exiting component keeps showing its presented box, and the components inside it
+            // the boxes they last showed.
+            let live = exiting
+                .and(shown[i])
+                .filter(|p| !rc_player_core::layout::vis::is_gone(p.visibility));
+            let (x, y, width, height, root, visibility) = match live {
+                Some(p) => {
+                    let [bx, by, bw, bh] = p.bounds;
+                    let root = if i == 0 {
+                        (ox + bx, oy + by)
+                    } else {
+                        tops[i].unwrap_or((bx, by))
+                    };
+                    (bx, by, bw, bh, root, RcVisibility::from_int(p.visibility))
+                }
+                None => (0.0, 0.0, 0.0, 0.0, (0.0, 0.0), RcVisibility::Gone),
+            };
             tracker.record(RcLaidOutComponent {
                 id,
                 kind,
                 depth: base_depth + rel_depth,
-                x: 0.0,
-                y: 0.0,
-                width: 0.0,
-                height: 0.0,
-                root_x: 0.0,
-                root_y: 0.0,
-                visibility: RcVisibility::Gone,
+                x,
+                y,
+                width,
+                height,
+                root_x: root.0,
+                root_y: root.1,
+                hit_box: [0.0; 4],
+                visibility,
                 scroll_x: 0.0,
                 scroll_y: 0.0,
                 scroll_axis: None,
@@ -590,6 +844,18 @@ impl Element for RcGoneMarker {
                 touch_up_actions: Vec::new(),
                 touch_cancel_actions: Vec::new(),
             });
+        }
+        drop(tracker);
+        if let (Some(p), Some(&(id, _, _))) = (exiting, self.entries.first())
+            && let Some((fn_id, progress)) = p.custom
+        {
+            self.snap.runtime.borrow_mut().load_custom_animation_args(
+                &self.snap.doc,
+                fn_id,
+                progress,
+                p.bounds,
+                id,
+            );
         }
     }
 
@@ -621,24 +887,41 @@ fn collect_subtree_ids(node: &RcNode, rel_depth: usize, out: &mut Vec<(i32, &'st
 }
 
 fn record_gone_subtree_now(node: &RcNode, snap: &RcFrameSnapshot) {
+    let mut entries = Vec::new();
+    collect_subtree_ids(node, 0, &mut entries);
+    record_gone_entries_now(&entries, None, snap);
+}
+
+/// Records `entries` (from [`collect_subtree_ids`]) as `GONE` under the current tracker parent.
+/// `top_size` is the measured `(width, height)` in document units to report for the subtree's
+/// top component (rel depth 0); everything else is recorded zero-sized at the origin.
+fn record_gone_entries_now(
+    entries: &[(i32, &'static str, usize)],
+    top_size: Option<(f32, f32)>,
+    snap: &RcFrameSnapshot,
+) {
     if snap.runtime.borrow().freeze_simulation {
         return;
     }
-    let mut entries = Vec::new();
-    collect_subtree_ids(node, 0, &mut entries);
     let mut tracker = snap.layout_tracker.borrow_mut();
     let (_, base_depth) = tracker.current_parent();
-    for (id, kind, rel_depth) in entries {
+    for &(id, kind, rel_depth) in entries {
+        let (width, height) = if rel_depth == 0 {
+            top_size.unwrap_or((0.0, 0.0))
+        } else {
+            (0.0, 0.0)
+        };
         tracker.record(RcLaidOutComponent {
             id,
             kind,
             depth: base_depth + rel_depth,
             x: 0.0,
             y: 0.0,
-            width: 0.0,
-            height: 0.0,
+            width,
+            height,
             root_x: 0.0,
             root_y: 0.0,
+            hit_box: [0.0; 4],
             visibility: RcVisibility::Gone,
             scroll_x: 0.0,
             scroll_y: 0.0,
@@ -1228,6 +1511,10 @@ struct RcFlowElement {
     max_lines: usize,
     bg_overlay: Option<AnyElement>,
     children: Rc<RefCell<Vec<AnyElement>>>,
+    /// Per child, its component subtree (see [`collect_subtree_ids`]): a child past `max_lines`
+    /// is not placed, and AndroidX reports it `GONE` at its measured size.
+    child_subtrees: Vec<Vec<(i32, &'static str, usize)>>,
+    snap: Arc<RcFrameSnapshot>,
 }
 
 impl Element for RcFlowElement {
@@ -1371,6 +1658,13 @@ impl Element for RcFlowElement {
                 placed += 1;
             }
             y_cursor += rh;
+        }
+        // Rows are filled in wire order, so the placed children are a prefix of the list.
+        let scale = self.snap.unit_scale;
+        for (idx, subtree) in self.child_subtrees.iter().enumerate().skip(placed) {
+            let s = sizes[idx];
+            let top = (f32::from(s.width) / scale, f32::from(s.height) / scale);
+            record_gone_entries_now(subtree, Some(top), &self.snap);
         }
         placed
     }
@@ -1516,6 +1810,7 @@ impl Element for RcStateElement {
 // Custom Leaf GPUI Element: CoreText / TextLayout (constrained wrapping + autosize)
 // ---------------------------------------------------------------------------
 
+#[derive(Clone)]
 struct RcTextElement {
     text: String,
     color: Hsla,
@@ -1535,6 +1830,10 @@ struct RcTextElement {
     line_height_mult: f32,
     line_height_add: f32,
     ahem_metrics: bool,
+    /// Fill the parent box and wrap within these exact bounds: the compositional measure path
+    /// sizes text through the layout engine, and GPUI's pixel-snapped box can be a fraction
+    /// narrower than the width the text was measured at.
+    fill: Option<(f32, f32)>,
 }
 
 #[derive(Clone)]
@@ -1622,6 +1921,143 @@ fn solve_ahem_autosize(
     sz.max(min_px)
 }
 
+impl RcTextElement {
+    fn font(&self) -> Font {
+        Font {
+            family: self.font_family.clone(),
+            weight: FontWeight(self.font_weight),
+            style: if self.italic {
+                FontStyle::Italic
+            } else {
+                FontStyle::Normal
+            },
+            ..Default::default()
+        }
+    }
+
+    fn shaped_width(&self, text: &str, font_size: f32, window: &mut Window) -> f32 {
+        f32::from(self.shape(text, font_size, window).width)
+    }
+
+    /// `(ascent, descent)` of the first line as `ShapedLine::paint` uses them.
+    fn line_metrics(&self, font_size: f32, window: &mut Window) -> (f32, f32) {
+        let first = self
+            .text
+            .lines()
+            .next()
+            .filter(|l| !l.is_empty())
+            .unwrap_or("x");
+        let shaped = self.shape(first, font_size, window);
+        (f32::from(shaped.ascent), f32::from(shaped.descent))
+    }
+
+    fn shape(&self, text: &str, font_size: f32, window: &mut Window) -> ShapedLine {
+        let run = TextRun {
+            len: text.len(),
+            font: self.font(),
+            color: self.color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        window.text_system().shape_line(
+            SharedString::from(text.to_string()),
+            px(font_size),
+            &[run],
+            None,
+        )
+    }
+
+    /// Height of one line at `font_size`, as `measure` lays lines out.
+    fn line_height(&self, font_size: f32) -> f32 {
+        let h = font_size * self.line_height_mult + self.line_height_add;
+        if self.ahem_metrics {
+            h.max(1.0)
+        } else {
+            h.max(4.0)
+        }
+    }
+
+    /// Natural `(width, height)` of the text laid out within `avail_w` x `avail_h`, plus the
+    /// lines to paint.
+    fn measure(
+        &self,
+        avail_w: Option<f32>,
+        avail_h: Option<f32>,
+        window: &mut Window,
+    ) -> (f32, f32, RcTextLayoutCache) {
+        let (font_size, lh_mult, lh_add) =
+            (self.font_size, self.line_height_mult, self.line_height_add);
+        if self.ahem_metrics {
+            let chosen = if self.autosize
+                && let (Some(aw), Some(ah)) = (avail_w, avail_h)
+                && aw > 0.0
+                && ah > 0.0
+            {
+                solve_ahem_autosize(
+                    &self.text,
+                    aw,
+                    ah,
+                    self.min_font_size,
+                    self.max_font_size,
+                    self.max_lines,
+                    lh_add,
+                    lh_mult,
+                )
+            } else {
+                font_size
+            };
+            let (w, h, lines) = ahem_wrap_with_ellipsis(
+                &self.text,
+                chosen,
+                avail_w,
+                self.max_lines,
+                self.overflow,
+                lh_add,
+                lh_mult,
+            );
+            let line_h = (chosen * lh_mult + lh_add).max(1.0);
+            return (
+                w,
+                h,
+                RcTextLayoutCache {
+                    chosen_size: chosen,
+                    line_height: line_h,
+                    lines,
+                },
+            );
+        }
+
+        // Non-Ahem path: measure using GPUI's native text system.
+        let line_h = (font_size * lh_mult + lh_add).max(4.0);
+        let nat_w = self.shaped_width(&self.text, font_size, window);
+        let w = avail_w.map(|aw| nat_w.min(aw)).unwrap_or(nat_w);
+        (
+            w,
+            line_h,
+            RcTextLayoutCache {
+                chosen_size: font_size,
+                line_height: line_h,
+                lines: vec![self.text.clone()],
+            },
+        )
+    }
+
+    /// Width of the widest whitespace-delimited word.
+    fn max_word_width(&self, window: &mut Window) -> f32 {
+        let mut widest = 0.0f32;
+        for word in self.text.split_whitespace() {
+            let w = if self.ahem_metrics {
+                word.chars().count() as f32 * self.font_size
+            } else {
+                self.shaped_width(word, self.font_size, window)
+            };
+            widest = widest.max(w);
+        }
+        widest
+    }
+}
+
 impl Element for RcTextElement {
     type RequestLayoutState = Rc<RefCell<RcTextLayoutCache>>;
     type PrepaintState = Vec<(ShapedLine, Point<Pixels>, Pixels)>;
@@ -1647,32 +2083,19 @@ impl Element for RcTextElement {
             lines: vec![self.text.clone()],
         }));
         let cache_for_measure = cache.clone();
-        let text = self.text.clone();
-        let font_size = self.font_size;
-        let max_lines = self.max_lines;
-        let overflow = self.overflow;
-        let autosize = self.autosize;
-        let min_fs = self.min_font_size;
-        let max_fs = self.max_font_size;
-        let lh_mult = self.line_height_mult;
-        let lh_add = self.line_height_add;
-        let ahem = self.ahem_metrics;
-        let family = self.font_family.clone();
-        let weight = FontWeight(self.font_weight);
-        let style_enum = if self.italic {
-            FontStyle::Italic
-        } else {
-            FontStyle::Normal
+        let spec = self.clone();
+        let mut style = Style {
+            display: gpui::Display::Flex,
+            ..Style::default()
         };
-        let color = self.color;
+        if self.fill.is_some() {
+            style.size.width = Length::Definite(relative(1.0));
+            style.size.height = Length::Definite(relative(1.0));
+        }
 
         // Safe leaf element (zero children) so `request_measured_layout` never re-enters Taffy!
-        let layout_id = window.request_measured_layout(
-            Style {
-                display: gpui::Display::Flex,
-                ..Style::default()
-            },
-            move |known_dims, avail_space, window, _cx| {
+        let layout_id =
+            window.request_measured_layout(style, move |known_dims, avail_space, window, _cx| {
                 let avail_w = known_dims
                     .width
                     .map(f32::from)
@@ -1688,66 +2111,21 @@ impl Element for RcTextElement {
                             AvailableSpace::Definite(h) => Some(f32::from(h)),
                             _ => None,
                         });
-
-                if ahem {
-                    let chosen = if autosize
-                        && let (Some(aw), Some(ah)) = (avail_w, avail_h)
-                        && aw > 0.0
-                        && ah > 0.0
-                    {
-                        solve_ahem_autosize(
-                            &text, aw, ah, min_fs, max_fs, max_lines, lh_add, lh_mult,
-                        )
-                    } else {
-                        font_size
-                    };
-                    let (w, h, lines) = ahem_wrap_with_ellipsis(
-                        &text, chosen, avail_w, max_lines, overflow, lh_add, lh_mult,
-                    );
-                    let line_h = (chosen * lh_mult + lh_add).max(1.0);
-                    *cache_for_measure.borrow_mut() = RcTextLayoutCache {
-                        chosen_size: chosen,
-                        line_height: line_h,
-                        lines,
-                    };
-                    return size(px(w), px(h));
+                let (avail_w, avail_h) = match spec.fill {
+                    Some((w, h)) => (Some(w), Some(h)),
+                    None => (avail_w, avail_h),
+                };
+                let (w, h, layout) = spec.measure(avail_w, avail_h, window);
+                *cache_for_measure.borrow_mut() = layout;
+                if spec.ahem_metrics {
+                    size(px(w), px(h))
+                } else {
+                    size(
+                        px(known_dims.width.map(f32::from).unwrap_or(w)),
+                        px(known_dims.height.map(f32::from).unwrap_or(h)),
+                    )
                 }
-
-                // Non-Ahem path: measure using GPUI's native text system.
-                let chosen = font_size;
-                let line_h = (chosen * lh_mult + lh_add).max(4.0);
-                let run = TextRun {
-                    len: text.len(),
-                    font: Font {
-                        family: family.clone(),
-                        weight,
-                        style: style_enum,
-                        ..Default::default()
-                    },
-                    color,
-                    background_color: None,
-                    underline: None,
-                    strikethrough: None,
-                };
-                let shaped = window.text_system().shape_line(
-                    SharedString::from(text.clone()),
-                    px(chosen),
-                    &[run],
-                    None,
-                );
-                let nat_w = f32::from(shaped.width);
-                let w = avail_w.map(|aw| nat_w.min(aw)).unwrap_or(nat_w);
-                *cache_for_measure.borrow_mut() = RcTextLayoutCache {
-                    chosen_size: chosen,
-                    line_height: line_h,
-                    lines: vec![text.clone()],
-                };
-                size(
-                    px(known_dims.width.map(f32::from).unwrap_or(w)),
-                    px(known_dims.height.map(f32::from).unwrap_or(line_h)),
-                )
-            },
-        );
+            });
         let _ = cx;
         (layout_id, cache)
     }
@@ -1877,6 +2255,7 @@ fn render_node(
             return RcGoneMarker {
                 entries,
                 snap: snap.clone(),
+                v5_top: None,
             }
             .into_any_element();
         }
@@ -1915,6 +2294,7 @@ fn render_node(
         return RcGoneMarker {
             entries,
             snap: snap.clone(),
+            v5_top: None,
         }
         .into_any_element();
     }
@@ -2136,7 +2516,7 @@ fn render_node(
             spaced_by,
             collapsible: false,
         } => {
-            let gap = snap.coord(*spaced_by).max(0.0);
+            let gap = snap.dp_coord(*spaced_by).max(0.0);
             let has_weighted_child = gap > 0.0
                 && flattened_children(node).iter().any(|c| {
                     c.modifiers.iter().any(|m| {
@@ -2209,7 +2589,7 @@ fn render_node(
             spaced_by,
             collapsible: false,
         } => {
-            let gap = snap.coord(*spaced_by).max(0.0);
+            let gap = snap.dp_coord(*spaced_by).max(0.0);
             let has_weighted_child = gap > 0.0
                 && flattened_children(node).iter().any(|c| {
                     c.modifiers.iter().any(|m| {
@@ -2283,7 +2663,7 @@ fn render_node(
             max_items_per_row,
             max_lines,
         } => {
-            let gap = px(snap.coord(*spaced_by).max(0.0));
+            let gap = px(snap.dp_coord(*spaced_by).max(0.0));
             let mut style = Style::default();
             if needs_fill_w {
                 style.size.width = Length::Definite(relative(1.0));
@@ -2299,6 +2679,14 @@ fn render_node(
             } else {
                 None
             };
+            let child_subtrees: Vec<Vec<(i32, &'static str, usize)>> = flattened_children(node)
+                .into_iter()
+                .map(|child| {
+                    let mut entries = Vec::new();
+                    collect_subtree_ids(child, 0, &mut entries);
+                    entries
+                })
+                .collect();
             let rendered_children: Vec<AnyElement> = flattened_children(node)
                 .into_iter()
                 .map(|child| {
@@ -2332,6 +2720,8 @@ fn render_node(
                 },
                 bg_overlay,
                 children: Rc::new(RefCell::new(rendered_children)),
+                child_subtrees,
+                snap: snap.clone(),
             }
             .into_any_element()
         }
@@ -2462,6 +2852,9 @@ fn render_node(
                 touch_up_actions: meta_summary.touch_up_actions,
                 touch_cancel_actions: meta_summary.touch_cancel_actions,
                 layout_computes: node.layout_computes.clone(),
+                v5: None,
+                v5_hit: None,
+                v5_anim: None,
             },
             snap: snap.clone(),
             child: visible_el,
@@ -2650,7 +3043,7 @@ fn render_collapsible_container(
     counter: &mut usize,
     effective_vis: RcVisibility,
 ) -> AnyElement {
-    let gap = px(snap.coord(spaced_by).max(0.0));
+    let gap = px(snap.dp_coord(spaced_by).max(0.0));
     let mut style = Style::default();
     if has_explicit_w {
         style.size.width = Length::Definite(relative(1.0));
@@ -2841,12 +3234,27 @@ fn render_text_node(
     background: Option<(Hsla, bool)>,
     snap: &RcFrameSnapshot,
 ) -> AnyElement {
+    text_element_for(props, background, snap).into_any_element()
+}
+
+fn text_element_for(
+    props: &RcTextProps,
+    background: Option<(Hsla, bool)>,
+    snap: &RcFrameSnapshot,
+) -> RcTextElement {
     let text = snap.text(props.text_id).to_string();
     let argb = match props.color_id {
         Some(id) => snap.color_argb(id),
         None => props.color_argb,
     };
-    let font_size = snap.coord(props.font_size).max(4.0);
+    // `CoreText` / `TextLayout` type a DP document's literal font size in dp; a variable size is
+    // the pixels it evaluates to.
+    let font_size = if props.font_size.reference_id().is_some() {
+        snap.coord(props.font_size)
+    } else {
+        snap.dp_coord(props.font_size)
+    }
+    .max(4.0);
     let weight_val = snap.float(props.font_weight).clamp(100.0, 900.0);
 
     // In conformance mode (forced Ahem font), override all font families so metrics match Ahem.
@@ -2909,8 +3317,8 @@ fn render_text_node(
         line_height_mult: lh_mult,
         line_height_add: lh_add,
         ahem_metrics: snap.ahem_text_metrics,
+        fill: None,
     }
-    .into_any_element()
 }
 
 fn render_image_node(
@@ -3096,11 +3504,13 @@ fn apply_modifier_chain(
                     match *dim_type {
                         dim_type::EXACT => {
                             layer_div = layer_div
-                                .w(px((v * snap.unit_scale).max(0.0)))
+                                .w(px((v * snap.dp_scale).max(0.0)))
                                 .flex_shrink_0();
                         }
                         dim_type::EXACT_DP => {
-                            layer_div = layer_div.w(px(v.max(0.0))).flex_shrink_0();
+                            layer_div = layer_div
+                                .w(px((v * snap.exact_dp_scale()).max(0.0)))
+                                .flex_shrink_0();
                         }
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => {
                             let frac = if v > 0.0 && v <= 1.0 { v } else { 1.0 };
@@ -3121,11 +3531,13 @@ fn apply_modifier_chain(
                     match *dim_type {
                         dim_type::EXACT => {
                             layer_div = layer_div
-                                .h(px((v * snap.unit_scale).max(0.0)))
+                                .h(px((v * snap.dp_scale).max(0.0)))
                                 .flex_shrink_0();
                         }
                         dim_type::EXACT_DP => {
-                            layer_div = layer_div.h(px(v.max(0.0))).flex_shrink_0();
+                            layer_div = layer_div
+                                .h(px((v * snap.exact_dp_scale()).max(0.0)))
+                                .flex_shrink_0();
                         }
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => {
                             let frac = if v > 0.0 && v <= 1.0 { v } else { 1.0 };
@@ -3142,8 +3554,8 @@ fn apply_modifier_chain(
                     }
                 }
                 RcModifier::WidthIn { min, max } => {
-                    let min_v = snap.coord(*min);
-                    let max_v = snap.coord(*max);
+                    let min_v = snap.dp_coord(*min);
+                    let max_v = snap.dp_coord(*max);
                     if min_v > 0.0 {
                         layer_div = layer_div.min_w(px(min_v));
                     }
@@ -3152,8 +3564,8 @@ fn apply_modifier_chain(
                     }
                 }
                 RcModifier::HeightIn { min, max } => {
-                    let min_v = snap.coord(*min);
-                    let max_v = snap.coord(*max);
+                    let min_v = snap.dp_coord(*min);
+                    let max_v = snap.dp_coord(*max);
                     if min_v > 0.0 {
                         layer_div = layer_div.min_h(px(min_v));
                     }
@@ -3166,8 +3578,8 @@ fn apply_modifier_chain(
                     min,
                     max,
                 } => {
-                    let min_v = snap.coord(*min);
-                    let max_v = snap.coord(*max);
+                    let min_v = snap.dp_coord(*min);
+                    let max_v = snap.dp_coord(*max);
                     match *constraint_type {
                         0 | 2 => {
                             if min_v > 0.0 {
@@ -3194,14 +3606,14 @@ fn apply_modifier_chain(
                     right,
                     bottom,
                 } => {
-                    let l_doc = snap.float(*left).max(0.0);
-                    let t_doc = snap.float(*top).max(0.0);
+                    let l_doc = snap.dp_doc(*left).max(0.0);
+                    let t_doc = snap.dp_doc(*top).max(0.0);
                     summary.pad_left_doc += l_doc;
                     summary.pad_top_doc += t_doc;
                     pad_l += l_doc * snap.unit_scale;
                     pad_t += t_doc * snap.unit_scale;
-                    pad_r += snap.coord(*right).max(0.0);
-                    pad_b += snap.coord(*bottom).max(0.0);
+                    pad_r += snap.dp_coord(*right).max(0.0);
+                    pad_b += snap.dp_coord(*bottom).max(0.0);
                     has_pad = true;
                 }
                 RcModifier::Background {
@@ -3237,8 +3649,8 @@ fn apply_modifier_chain(
                     let color = resolve_modifier_color(
                         *flags, *color_id, *red, *green, *blue, *alpha, snap,
                     );
-                    let bw = snap.coord(*width).max(0.5);
-                    let rad = snap.coord(*rounded_corner).max(0.0);
+                    let bw = snap.dp_coord(*width).max(0.5);
+                    let rad = snap.dp_coord(*rounded_corner).max(0.0);
                     let mut border_el = div()
                         .absolute()
                         .inset_0()
@@ -3262,14 +3674,14 @@ fn apply_modifier_chain(
                 } => {
                     layer_div = layer_div
                         .overflow_hidden()
-                        .rounded_tl(px(snap.coord(*top_start).max(0.0)))
-                        .rounded_tr(px(snap.coord(*top_end).max(0.0)))
-                        .rounded_bl(px(snap.coord(*bottom_start).max(0.0)))
-                        .rounded_br(px(snap.coord(*bottom_end).max(0.0)));
+                        .rounded_tl(px(snap.dp_coord(*top_start).max(0.0)))
+                        .rounded_tr(px(snap.dp_coord(*top_end).max(0.0)))
+                        .rounded_bl(px(snap.dp_coord(*bottom_start).max(0.0)))
+                        .rounded_br(px(snap.dp_coord(*bottom_end).max(0.0)));
                 }
                 RcModifier::Offset { x, y } => {
-                    let dx_doc = snap.float(*x);
-                    let dy_doc = snap.float(*y);
+                    let dx_doc = snap.dp_doc(*x);
+                    let dy_doc = snap.dp_doc(*y);
                     summary.offset_x_doc += dx_doc;
                     summary.offset_y_doc += dy_doc;
                     let dx = dx_doc * snap.unit_scale;
@@ -3408,112 +3820,20 @@ fn apply_modifier_chain(
         let needs_stateful = scroll_spec.is_some() || has_click_like || has_touch_actions;
 
         if needs_stateful {
-            let el_id = next_id("rc-mod", node.component_id, counter);
-            let mut stateful = layer_div.id(el_id);
-
-            if let Some((dir, offset_px, pos_var_id)) = scroll_spec {
-                let handle = handles.scroll.entry(node.component_id).or_default().clone();
-                let desired = if dir == 0 {
-                    point(px(0.0), px(-offset_px))
-                } else {
-                    point(px(-offset_px), px(0.0))
-                };
-                if (f32::from(handle.offset().x - desired.x)).abs() > 0.5
-                    || (f32::from(handle.offset().y - desired.y)).abs() > 0.5
-                {
-                    handle.set_offset(desired);
-                }
-                stateful = if dir == 0 {
-                    stateful.overflow_y_scroll().track_scroll(&handle)
-                } else {
-                    stateful.overflow_x_scroll().track_scroll(&handle)
-                };
-                let st = state.clone();
-                let comp_id = node.component_id;
-                let unit_scale = snap.unit_scale;
-                let h_for_cb = handle.clone();
-                stateful = stateful.on_scroll(move |ev: &ScrollEvent, _window, cx: &mut App| {
-                    let delta = match ev.delta {
-                        ScrollDelta::Lines(p) => point(px(p.x * 20.0), px(p.y * 20.0)),
-                        ScrollDelta::Pixels(p) => p,
-                    };
-                    let cur = h_for_cb.offset();
-                    let new_px = if dir == 0 {
-                        -(f32::from(cur.y) + f32::from(delta.y)).min(0.0)
-                    } else {
-                        -(f32::from(cur.x) + f32::from(delta.x)).min(0.0)
-                    };
-                    let new_doc = new_px / unit_scale;
-                    st.update(cx, |s, cx| {
-                        s.set_scroll_offset(comp_id, pos_var_id, new_doc, cx);
-                    });
-                });
-            }
-
-            if has_click_like || has_touch_actions {
-                stateful = stateful.cursor_pointer();
-            }
-
-            let long_press_state: Option<Rc<RefCell<LongPressTracker>>> = if !long_click_actions
-                .is_empty()
-            {
-                let key = if node.component_id != 0 {
-                    LongPressKey::Component(node.component_id, layer_idx)
-                } else {
-                    LongPressKey::Anonymous(node as *const RcNode as usize, layer_idx)
-                };
-                let tracker = handles.long_press.entry(key).or_default().clone();
-                let down_tracker = tracker.clone();
-                stateful = stateful.on_mouse_down(
-                    MouseButton::Left,
-                    move |_ev, _window, _cx: &mut App| {
-                        let mut slot = down_tracker.borrow_mut();
-                        slot.pressed_at = Some(Instant::now());
-                        slot.triggered = false;
-                    },
-                );
-                let up_tracker = tracker.clone();
-                let st = state.clone();
-                stateful =
-                    stateful.on_mouse_up(MouseButton::Left, move |_ev, _window, cx: &mut App| {
-                        let triggered = {
-                            let mut slot = up_tracker.borrow_mut();
-                            if let Some(started) = slot.pressed_at.take()
-                                && started.elapsed().as_millis() >= 400
-                            {
-                                slot.triggered = true;
-                                true
-                            } else {
-                                false
-                            }
-                        };
-                        if triggered {
-                            st.update(cx, |s, cx| s.dispatch_actions(&long_click_actions, cx));
-                        }
-                    });
-                Some(tracker)
-            } else {
-                None
-            };
-
-            if !click_actions.is_empty() || !double_click_actions.is_empty() {
-                let st = state.clone();
-                stateful = stateful.on_click(move |event: &ClickEvent, _window, cx: &mut App| {
-                    if let Some(ref lp) = long_press_state {
-                        let mut slot = lp.borrow_mut();
-                        if slot.triggered {
-                            slot.triggered = false;
-                            return;
-                        }
-                    }
-                    if event.click_count() >= 2 && !double_click_actions.is_empty() {
-                        st.update(cx, |s, cx| s.dispatch_actions(&double_click_actions, cx));
-                    } else if !click_actions.is_empty() {
-                        st.update(cx, |s, cx| s.dispatch_actions(&click_actions, cx));
-                    }
-                });
-            }
-
+            let mut stateful = make_interactive(
+                layer_div,
+                node,
+                layer_idx,
+                scroll_spec,
+                click_actions,
+                long_click_actions,
+                double_click_actions,
+                has_touch_actions,
+                snap,
+                state,
+                handles,
+                counter,
+            );
             stateful = stateful.child(current);
             for b in border_overlays {
                 stateful = stateful.child(b);
@@ -3532,6 +3852,128 @@ fn apply_modifier_chain(
     }
 
     (current, summary)
+}
+
+/// Makes a modifier layer interactive: scroll container, clicks, double clicks and long presses.
+#[allow(clippy::too_many_arguments)]
+fn make_interactive(
+    layer_div: Div,
+    node: &RcNode,
+    layer_idx: usize,
+    scroll_spec: Option<(i32, f32, Option<i32>)>,
+    click_actions: Vec<RcAction>,
+    long_click_actions: Vec<RcAction>,
+    double_click_actions: Vec<RcAction>,
+    has_touch_actions: bool,
+    snap: &Arc<RcFrameSnapshot>,
+    state: &Entity<RcDocumentState>,
+    handles: &mut ViewHandles,
+    counter: &mut usize,
+) -> Stateful<Div> {
+    let has_click_like = !click_actions.is_empty()
+        || !double_click_actions.is_empty()
+        || !long_click_actions.is_empty();
+    let el_id = next_id("rc-mod", node.component_id, counter);
+    let mut stateful = layer_div.id(el_id);
+
+    if let Some((dir, offset_px, pos_var_id)) = scroll_spec {
+        let handle = handles.scroll.entry(node.component_id).or_default().clone();
+        let desired = if dir == 0 {
+            point(px(0.0), px(-offset_px))
+        } else {
+            point(px(-offset_px), px(0.0))
+        };
+        if (f32::from(handle.offset().x - desired.x)).abs() > 0.5
+            || (f32::from(handle.offset().y - desired.y)).abs() > 0.5
+        {
+            handle.set_offset(desired);
+        }
+        stateful = if dir == 0 {
+            stateful.overflow_y_scroll().track_scroll(&handle)
+        } else {
+            stateful.overflow_x_scroll().track_scroll(&handle)
+        };
+        let st = state.clone();
+        let comp_id = node.component_id;
+        let unit_scale = snap.unit_scale;
+        let h_for_cb = handle.clone();
+        stateful = stateful.on_scroll(move |ev: &ScrollEvent, _window, cx: &mut App| {
+            let delta = match ev.delta {
+                ScrollDelta::Lines(p) => point(px(p.x * 20.0), px(p.y * 20.0)),
+                ScrollDelta::Pixels(p) => p,
+            };
+            let cur = h_for_cb.offset();
+            let new_px = if dir == 0 {
+                -(f32::from(cur.y) + f32::from(delta.y)).min(0.0)
+            } else {
+                -(f32::from(cur.x) + f32::from(delta.x)).min(0.0)
+            };
+            let new_doc = new_px / unit_scale;
+            st.update(cx, |s, cx| {
+                s.set_scroll_offset(comp_id, pos_var_id, new_doc, cx);
+            });
+        });
+    }
+
+    if has_click_like || has_touch_actions {
+        stateful = stateful.cursor_pointer();
+    }
+
+    let long_press_state: Option<Rc<RefCell<LongPressTracker>>> = if !long_click_actions.is_empty()
+    {
+        let key = if node.component_id != 0 {
+            LongPressKey::Component(node.component_id, layer_idx)
+        } else {
+            LongPressKey::Anonymous(node as *const RcNode as usize, layer_idx)
+        };
+        let tracker = handles.long_press.entry(key).or_default().clone();
+        let down_tracker = tracker.clone();
+        stateful = stateful.on_mouse_down(MouseButton::Left, move |_ev, _window, _cx: &mut App| {
+            let mut slot = down_tracker.borrow_mut();
+            slot.pressed_at = Some(Instant::now());
+            slot.triggered = false;
+        });
+        let up_tracker = tracker.clone();
+        let st = state.clone();
+        stateful = stateful.on_mouse_up(MouseButton::Left, move |_ev, _window, cx: &mut App| {
+            let triggered = {
+                let mut slot = up_tracker.borrow_mut();
+                if let Some(started) = slot.pressed_at.take()
+                    && started.elapsed().as_millis() >= 400
+                {
+                    slot.triggered = true;
+                    true
+                } else {
+                    false
+                }
+            };
+            if triggered {
+                st.update(cx, |s, cx| s.dispatch_actions(&long_click_actions, cx));
+            }
+        });
+        Some(tracker)
+    } else {
+        None
+    };
+
+    if !click_actions.is_empty() || !double_click_actions.is_empty() {
+        let st = state.clone();
+        stateful = stateful.on_click(move |event: &ClickEvent, _window, cx: &mut App| {
+            if let Some(ref lp) = long_press_state {
+                let mut slot = lp.borrow_mut();
+                if slot.triggered {
+                    slot.triggered = false;
+                    return;
+                }
+            }
+            if event.click_count() >= 2 && !double_click_actions.is_empty() {
+                st.update(cx, |s, cx| s.dispatch_actions(&double_click_actions, cx));
+            } else if !click_actions.is_empty() {
+                st.update(cx, |s, cx| s.dispatch_actions(&click_actions, cx));
+            }
+        });
+    }
+    stateful
 }
 
 fn children_request_fill_width(node: &RcNode) -> bool {

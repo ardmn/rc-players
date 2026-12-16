@@ -261,24 +261,52 @@ extension NativeSwiftDocumentSession {
     var estimates: [NativeSwiftEstimateKey: Float] = [:]
     for binding in document.componentValues {
       guard !overriddenFloats.contains(binding.valueID) else { continue }
-      // The decoder accepts only width and height.
-      let isWidth = binding.type == NativeSwiftComponentValueType.width
-      let documentSize = Float(isWidth ? document.width : document.height)
+      let measured = measuredComponents[binding.componentID]
       let componentSize: Float
-      let measuredSize = measuredComponents[binding.componentID].map {
-        isWidth ? $0.width : $0.height
-      }
-      if let measuredSize, measuredSize.isFinite, measuredSize >= 0 {
-        // A non-finite or negative measurement would stick in the live store, so it is ignored.
-        componentSize = measuredSize
-      } else if let node = document.nodes[binding.componentID] {
-        if document.layoutReadsComponentValues { estimates.removeAll(keepingCapacity: true) }
-        componentSize = estimatedDimension(
-          of: node.parent ?? node, type: binding.type, available: documentSize, values: floats,
-          estimates: &estimates)
-      } else {
-        // As in Kotlin: an unknown component resolves to the document's size, not unset.
-        componentSize = documentSize
+      switch binding.type {
+      case NativeSwiftComponentValueType.localX, NativeSwiftComponentValueType.localY,
+        NativeSwiftComponentValueType.rootX, NativeSwiftComponentValueType.rootY:
+        // A position only the host's layout knows; an unplaced component reads at the origin, as
+        // `mX`/`mY` and `getLocationInWindow` do before the reference's first layout.
+        let isRoot =
+          binding.type == NativeSwiftComponentValueType.rootX
+          || binding.type == NativeSwiftComponentValueType.rootY
+        let isX =
+          binding.type == NativeSwiftComponentValueType.localX
+          || binding.type == NativeSwiftComponentValueType.rootX
+        let point = isRoot ? measured?.rootPosition : measured?.position
+        let value = point.map { isX ? $0.x : $0.y } ?? 0
+        componentSize = value.isFinite ? value : 0
+      default:
+        let isWidth =
+          binding.type == NativeSwiftComponentValueType.width
+          || binding.type == NativeSwiftComponentValueType.contentWidth
+        let dimensionType =
+          isWidth ? NativeSwiftComponentValueType.width : NativeSwiftComponentValueType.height
+        let documentSize = Float(isWidth ? document.width : document.height)
+        var measuredSize = measured.map { isWidth ? $0.width : $0.height }
+        // `CONTENT_WIDTH`/`CONTENT_HEIGHT` read a scroll's content along its axis, and the
+        // component's own size otherwise.
+        if binding.type == NativeSwiftComponentValueType.contentWidth
+          || binding.type == NativeSwiftComponentValueType.contentHeight,
+          let scroll = measured?.scroll,
+          let direction = document.nodes[binding.componentID]?.scrollDirection,
+          (direction == .horizontal) == isWidth
+        {
+          measuredSize = scroll.contentDimension
+        }
+        if let measuredSize, measuredSize.isFinite, measuredSize >= 0 {
+          // A non-finite or negative measurement would stick in the live store, so it is ignored.
+          componentSize = measuredSize
+        } else if let node = document.nodes[binding.componentID] {
+          if document.layoutReadsComponentValues { estimates.removeAll(keepingCapacity: true) }
+          componentSize = estimatedDimension(
+            of: node.parent ?? node, type: dimensionType, available: documentSize, values: floats,
+            estimates: &estimates)
+        } else {
+          // As in Kotlin: an unknown component resolves to the document's size, not unset.
+          componentSize = documentSize
+        }
       }
       guard floats[binding.valueID]?.bitPattern != componentSize.bitPattern else { continue }
       endSettleOnFloatOverride(of: binding.valueID, value: componentSize)

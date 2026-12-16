@@ -235,6 +235,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcColorExpression
 import ee.schimke.composeai.rcplayer.protocol.RcColorTheme
 import ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations
+import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDebugMessage
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionConstraintsModifier
@@ -273,11 +274,13 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcIdLookup
 import ee.schimke.composeai.rcplayer.protocol.RcIdOperation
 import ee.schimke.composeai.rcplayer.protocol.RcImageAttribute
+import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcImpulseProcess
 import ee.schimke.composeai.rcplayer.protocol.RcImpulseStart
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutAnimation
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutCompute
+import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcMarqueeModifier
 import ee.schimke.composeai.rcplayer.protocol.RcMatrixExpression
@@ -321,6 +324,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcTimeAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcTransform2
 import ee.schimke.composeai.rcplayer.protocol.RcUpdateDynamicFloatList
+import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
@@ -350,6 +354,8 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sign
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -1256,6 +1262,7 @@ internal fun RcComposePlayerResolved(
     if (latestOnStateChanged != null) {
       SideEffect { latestOnStateChanged?.invoke(state) }
     }
+    val hostMinimum = remember { RcHostMinimum() }
     val content: @Composable (scope: LookaheadScope?, probe: RcGeometryProbe?) -> Unit =
       { scope, probe ->
         CompositionLocalProvider(
@@ -1281,11 +1288,14 @@ internal fun RcComposePlayerResolved(
           LocalRcComponentCaptures provides captures,
           LocalRcExtensionSessions provides extensionSessions,
           LocalRcEmbeddedHost provides embeddedHost,
+          LocalRcHostMinimum provides hostMinimum,
         ) {
           // The root sits at the window's origin at its own size. A root smaller than the window's
           // minimum — one still animating toward a resize, or one the document sizes below the
-          // host — would otherwise be coerced up and centred in the difference.
-          Box(if (settles) Modifier else redrawModifier) {
+          // host — would otherwise be coerced up and centred in the difference. The minimum is
+          // handed to the root instead, which takes it back inside its bounds animation (see
+          // [RcHostMinimum]).
+          RcRootHost(if (settles) Modifier else redrawModifier, hostMinimum) {
             RenderLayoutNode(
               node = layout,
               // When the tree settles, the host's modifier and the player's own hooks sit on the
@@ -1660,23 +1670,41 @@ private fun RenderLayoutNodeContent(
     else node.modifiers
   val contentInset =
     if (inspecting) rcContentInsetPixels(layoutModifiers, state, density) else Offset.Zero
+  // Measure version 5 moves a component's content by more than its padding: a `required*`
+  // constraint or a content larger than its constraints is centred (Compose's placeable
+  // coercion), and the reference reports children against that moved origin. Measured rather than
+  // summed: where the innermost modifier was placed, against the outermost. A scrolled container
+  // keeps the padding sum, its translation being reported apart (see `rcScrollOffset`).
+  val parentViewport = LocalRcViewport.current
+  val ownViewport =
+    if (state.document.header.compositionalMeasure && node.modifiers.scroll != null)
+      remember(node.modifiers, parentViewport) { RcViewport(node.modifiers, parentViewport) }
+    else null
+  val insetProbe =
+    if (inspecting && state.document.header.compositionalMeasure && layoutModifiers.scroll == null)
+      remember(layoutModifiers) { RcContentInsetProbe(layoutModifiers) }
+    else null
   val goneReport: @Composable () -> Unit = {
     if (inspecting) {
-      // A gone component still reports, at zero size. Dropping it would make "laid out at nothing"
-      // and "not in the tree" the same observation, and they are not: the corpus asserts `isGone`
-      // on nodes it still expects to find. The node is a child of its parent like any other, so
+      // A gone component still reports, at zero size, and so does every component inside it
+      // ([RcGoneDescendantsReport]). Dropping it would make "laid out at nothing" and "not in the
+      // tree" the same observation, and they are not: the corpus asserts `isGone` on nodes it still
+      // expects to find. The node is a child of its parent like any other, so
       // under inspection a spaced `Column` or `Row` counts it; production does not report this way.
       Layout(
-        Modifier.trackComponentGeometry(
-            geometryIds,
-            state,
-            geometryProbe,
-            playerRoot,
-            publishSizeOnMeasure,
-          )
-          .inspectComponent(node, visibility, inspecting, contentInset),
-      ) { _, _ ->
-        layout(0, 0) {}
+        modifier =
+          Modifier.trackComponentGeometry(
+              geometryIds,
+              state,
+              geometryProbe,
+              playerRoot,
+              publishSizeOnMeasure,
+            )
+            .inspectComponent(node, visibility, inspecting, contentInset, insetProbe),
+        content = { RcGoneDescendantsReport(node) },
+      ) { measurables, _ ->
+        val placeables = measurables.map { it.measure(Constraints.fixed(0, 0)) }
+        layout(0, 0) { placeables.forEach { it.place(0, 0) } }
       }
     } else if (geometryIds.any(state::hasComponentValues)) {
       // What the document reads of a gone component (a `ComponentValue` its own clip, size or
@@ -1692,7 +1720,7 @@ private fun RenderLayoutNodeContent(
       }
     }
   }
-  val body: @Composable (Modifier) -> Unit = { visibleModifier ->
+  val bodyContent: @Composable (Modifier) -> Unit = { visibleModifier ->
     // A collapsible layout that keeps none of its children is GONE itself (AndroidX
     // `computeVisibleChildren`), which only its measure pass can know.
     val collapse =
@@ -1723,6 +1751,7 @@ private fun RenderLayoutNodeContent(
           if (collapse?.collapsed == true) 0 else visibility,
           inspecting,
           contentInset,
+          insetProbe,
         )
         .reportComponentCoordinates(node.componentId, componentCoordinates)
         .then(reportClickAction(node, state, componentCoordinates, collapse))
@@ -1770,25 +1799,33 @@ private fun RenderLayoutNodeContent(
       when (node) {
         is RcLayoutNode.Root ->
           Box(
-            effectiveModifier.applyComponentModifiers(
-              node.modifiers,
-              state,
-              geometryIds,
-              // A root with no size of its own wraps its content within the host's constraints, as
-              // the View player does under `wrap_content`; a host that pins a dimension (`min ==
-              // max`, e.g. `fillMaxSize()`) still gets it filled, because Compose coerces the
-              // wrapped
-              // size up to the minimum. Filling here made a player in a `Column`, a `Row` or a lazy
-              // list item take every pixel it was offered, so wrapping needed the host to measure
-              // it
-              // with unbounded constraints.
-              fillMissingDimensions = false,
-              node.canvasOperations,
-              textMeasurer,
-              images,
-              theme,
-              nodeModulateAlphaLayer,
-            ),
+            effectiveModifier
+              // AndroidX's root is the size of its view: a root that sizes neither axis itself
+              // fills a host that pins it, whatever its content measures — a pass-through
+              // `StateLayout`'s active state, or a collapsible layout that kept nothing.
+              .fillRcHostMinimum(
+                LocalRcHostMinimum.current,
+                fillWidth = node.modifiers.width == null,
+                fillHeight = node.modifiers.height == null,
+              )
+              .applyComponentModifiers(
+                node.modifiers,
+                state,
+                geometryIds,
+                // A root with no size of its own wraps its content within the host's constraints,
+                // as
+                // the View player does under `wrap_content`; a host that pins a dimension (`min ==
+                // max`, e.g. `fillMaxSize()`) still gets it filled, through `fillRcHostMinimum`
+                // above. Filling here made a player in a `Column`, a `Row` or a lazy list item take
+                // every pixel it was offered, so wrapping needed the host to measure it with
+                // unbounded constraints.
+                fillMissingDimensions = false,
+                node.canvasOperations,
+                textMeasurer,
+                images,
+                theme,
+                nodeModulateAlphaLayer,
+              ),
           ) {
             node.children.forEach {
               key(rcStableKey(it.componentId)) {
@@ -1977,146 +2014,217 @@ private fun RenderLayoutNodeContent(
               )
             }
           }
-        is RcLayoutNode.Row -> {
-          val density = androidx.compose.ui.platform.LocalDensity.current
-          val spacingDp = state.dpTypedDp(state.resolve(node.operation.spacedBy), density)
-          val rowModifier =
-            effectiveModifier.applyComponentModifiers(
-              node.modifiers,
-              state,
-              geometryIds,
-              fillMissingDimensions = false,
-              node.canvasOperations,
-              textMeasurer,
-              images,
-              theme,
-              nodeModulateAlphaLayer,
-            )
-          val alignedRow = rememberRcAlignedRow(node.content.children, state)
-          val hasWeightedChildren =
-            node.content.children.any { child ->
-              rcChildWeight(child.modifiers.width?.type, child.modifiers.width?.value, state) !=
-                null &&
-                child.modifiers.visibility?.let {
-                  androidXVisibility(state.integer(it.visibilityId) ?: 0) != 0
-                } != false
-            }
-          Row(
-            // Compose's Row places an alignment-line-aligned group at the top of the row and
-            // ignores
-            // `verticalAlignment` for it; AndroidX offsets the group by the row's vertical
-            // positioning against the tallest child. See [rcAlignedRowPositioning].
-            if (alignedRow != null) {
-              rowModifier.rcAlignedRowPositioning(
-                alignedRow,
-                rowAlignment(node.operation.verticalPositioning),
-              )
-            } else {
-              rowModifier
-            },
-            horizontalArrangement =
-              RcHorizontalArrangement(
-                androidXRowMainPosition(node.operation.horizontalPositioning),
-                visualSpacing = spacingDp,
-                // AndroidX measures weighted children from all remaining row space, then adds the
-                // configured gaps while positioning. Compose normally reserves those gaps before
-                // distributing weight, which makes every weighted child too narrow.
-                spacing = if (hasWeightedChildren) 0.dp else spacingDp,
-              ),
-            verticalAlignment = rowAlignment(node.operation.verticalPositioning),
-          ) {
-            node.content.children.forEachIndexed { index, child ->
-              key(rcStableKey(child.componentId)) {
-                RenderLayoutNode(
-                  child,
-                  modifier =
-                    rowWeightModifier(child, state).let { weight ->
-                      alignedRow?.let { weight.then(rcRowAnchorModifier(it, index)) } ?: weight
-                    },
-                  state = state,
-                  textMeasurer = textMeasurer,
-                  images = images,
-                  theme = theme,
-                )
-              }
-            }
-          }
-        }
-        is RcLayoutNode.Column -> {
-          val density = androidx.compose.ui.platform.LocalDensity.current
-          val spacing = state.dpTypedDp(state.resolve(node.operation.spacedBy), density)
-          Column(
-            effectiveModifier.applyComponentModifiers(
-              node.modifiers,
-              state,
-              geometryIds,
-              fillMissingDimensions = false,
-              node.canvasOperations,
-              textMeasurer,
-              images,
-              theme,
-              nodeModulateAlphaLayer,
-            ),
-            verticalArrangement =
-              RcVerticalArrangement(
-                androidXColumnMainPosition(node.operation.verticalPositioning),
-                spacing,
-              ),
-            horizontalAlignment = columnAlignment(node.operation.horizontalPositioning),
-          ) {
-            node.content.children.forEach { child ->
-              key(rcStableKey(child.componentId)) {
-                RenderLayoutNode(
-                  child,
-                  modifier = columnWeightModifier(child, state),
-                  state = state,
-                  textMeasurer = textMeasurer,
-                  images = images,
-                  theme = theme,
-                )
-              }
-            }
-          }
-        }
-        is RcLayoutNode.Flow -> {
-          val density = androidx.compose.ui.platform.LocalDensity.current
-          val spacing = state.dpTypedDp(state.resolve(node.operation.spacedBy), density)
-          @OptIn(ExperimentalLayoutApi::class)
-          FlowRow(
-            effectiveModifier.applyComponentModifiers(
-              node.modifiers,
-              state,
-              geometryIds,
-              fillMissingDimensions = false,
-              node.canvasOperations,
-              textMeasurer,
-              images,
-              theme,
-              nodeModulateAlphaLayer,
-            ),
-            horizontalArrangement =
-              RcHorizontalArrangement(
-                androidXRowMainPosition(node.operation.horizontalPositioning),
-                spacing,
-              ),
-            verticalArrangement =
-              RcVerticalArrangement(
-                androidXVerticalPosition(node.operation.verticalPositioning),
-                0.dp,
-              ),
-            itemVerticalAlignment = rowAlignment(node.operation.verticalPositioning),
-            maxItemsInEachRow = node.operation.maxItemsInEachRow,
-            maxLines = node.operation.maxLines,
-          ) {
-            RenderLayoutNode(
-              node.content,
+        is RcLayoutNode.Row ->
+          if (state.document.header.compositionalMeasure) {
+            RcCompositionalLinearLayout(
+              node.content.children,
+              horizontal = true,
+              mainPositioning = androidXRowMainPosition(node.operation.horizontalPositioning),
+              crossPositioning = androidXVerticalPosition(node.operation.verticalPositioning),
+              spacedBy = node.operation.spacedBy,
+              modifier =
+                effectiveModifier.applyComponentModifiers(
+                  node.modifiers,
+                  state,
+                  geometryIds,
+                  fillMissingDimensions = false,
+                  node.canvasOperations,
+                  textMeasurer,
+                  images,
+                  theme,
+                  nodeModulateAlphaLayer,
+                ),
               state = state,
               textMeasurer = textMeasurer,
               images = images,
               theme = theme,
             )
+          } else {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val spacingDp = state.dpTypedDp(state.resolve(node.operation.spacedBy), density)
+            val rowModifier =
+              effectiveModifier.applyComponentModifiers(
+                node.modifiers,
+                state,
+                geometryIds,
+                fillMissingDimensions = false,
+                node.canvasOperations,
+                textMeasurer,
+                images,
+                theme,
+                nodeModulateAlphaLayer,
+              )
+            val alignedRow = rememberRcAlignedRow(node.content.children, state)
+            val hasWeightedChildren =
+              node.content.children.any { child ->
+                rcChildWeight(child.modifiers.width?.type, child.modifiers.width?.value, state) !=
+                  null &&
+                  child.modifiers.visibility?.let {
+                    androidXVisibility(state.integer(it.visibilityId) ?: 0) != 0
+                  } != false
+              }
+            Row(
+              // Compose's Row places an alignment-line-aligned group at the top of the row and
+              // ignores
+              // `verticalAlignment` for it; AndroidX offsets the group by the row's vertical
+              // positioning against the tallest child. See [rcAlignedRowPositioning].
+              if (alignedRow != null) {
+                rowModifier.rcAlignedRowPositioning(
+                  alignedRow,
+                  rowAlignment(node.operation.verticalPositioning),
+                )
+              } else {
+                rowModifier
+              },
+              horizontalArrangement =
+                RcHorizontalArrangement(
+                  androidXRowMainPosition(node.operation.horizontalPositioning),
+                  visualSpacing = spacingDp,
+                  // AndroidX measures weighted children from all remaining row space, then adds the
+                  // configured gaps while positioning. Compose normally reserves those gaps before
+                  // distributing weight, which makes every weighted child too narrow.
+                  spacing = if (hasWeightedChildren) 0.dp else spacingDp,
+                ),
+              verticalAlignment = rowAlignment(node.operation.verticalPositioning),
+            ) {
+              node.content.children.forEachIndexed { index, child ->
+                key(rcStableKey(child.componentId)) {
+                  RenderLayoutNode(
+                    child,
+                    modifier =
+                      rowWeightModifier(child, state).let { weight ->
+                        alignedRow?.let { weight.then(rcRowAnchorModifier(it, index)) } ?: weight
+                      },
+                    state = state,
+                    textMeasurer = textMeasurer,
+                    images = images,
+                    theme = theme,
+                  )
+                }
+              }
+            }
           }
-        }
+        is RcLayoutNode.Column ->
+          if (state.document.header.compositionalMeasure) {
+            RcCompositionalLinearLayout(
+              node.content.children,
+              horizontal = false,
+              mainPositioning = androidXColumnMainPosition(node.operation.verticalPositioning),
+              crossPositioning = androidXHorizontalPosition(node.operation.horizontalPositioning),
+              spacedBy = node.operation.spacedBy,
+              modifier =
+                effectiveModifier.applyComponentModifiers(
+                  node.modifiers,
+                  state,
+                  geometryIds,
+                  fillMissingDimensions = false,
+                  node.canvasOperations,
+                  textMeasurer,
+                  images,
+                  theme,
+                  nodeModulateAlphaLayer,
+                ),
+              state = state,
+              textMeasurer = textMeasurer,
+              images = images,
+              theme = theme,
+            )
+          } else {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val spacing = state.dpTypedDp(state.resolve(node.operation.spacedBy), density)
+            Column(
+              effectiveModifier.applyComponentModifiers(
+                node.modifiers,
+                state,
+                geometryIds,
+                fillMissingDimensions = false,
+                node.canvasOperations,
+                textMeasurer,
+                images,
+                theme,
+                nodeModulateAlphaLayer,
+              ),
+              verticalArrangement =
+                RcVerticalArrangement(
+                  androidXColumnMainPosition(node.operation.verticalPositioning),
+                  spacing,
+                ),
+              horizontalAlignment = columnAlignment(node.operation.horizontalPositioning),
+            ) {
+              node.content.children.forEach { child ->
+                key(rcStableKey(child.componentId)) {
+                  RenderLayoutNode(
+                    child,
+                    modifier = columnWeightModifier(child, state),
+                    state = state,
+                    textMeasurer = textMeasurer,
+                    images = images,
+                    theme = theme,
+                  )
+                }
+              }
+            }
+          }
+        is RcLayoutNode.Flow ->
+          if (state.document.header.compositionalMeasure) {
+            RcCompositionalFlowLayout(
+              node,
+              modifier =
+                effectiveModifier.applyComponentModifiers(
+                  node.modifiers,
+                  state,
+                  geometryIds,
+                  fillMissingDimensions = false,
+                  node.canvasOperations,
+                  textMeasurer,
+                  images,
+                  theme,
+                  nodeModulateAlphaLayer,
+                ),
+              state = state,
+              textMeasurer = textMeasurer,
+              images = images,
+              theme = theme,
+            )
+          } else {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val spacing = state.dpTypedDp(state.resolve(node.operation.spacedBy), density)
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+              effectiveModifier.applyComponentModifiers(
+                node.modifiers,
+                state,
+                geometryIds,
+                fillMissingDimensions = false,
+                node.canvasOperations,
+                textMeasurer,
+                images,
+                theme,
+                nodeModulateAlphaLayer,
+              ),
+              horizontalArrangement =
+                RcHorizontalArrangement(
+                  androidXRowMainPosition(node.operation.horizontalPositioning),
+                  spacing,
+                ),
+              verticalArrangement =
+                RcVerticalArrangement(
+                  androidXVerticalPosition(node.operation.verticalPositioning),
+                  0.dp,
+                ),
+              itemVerticalAlignment = rowAlignment(node.operation.verticalPositioning),
+              maxItemsInEachRow = node.operation.maxItemsInEachRow,
+              maxLines = node.operation.maxLines,
+            ) {
+              RenderLayoutNode(
+                node.content,
+                state = state,
+                textMeasurer = textMeasurer,
+                images = images,
+                theme = theme,
+              )
+            }
+          }
         is RcLayoutNode.State -> {
           val indexId = node.operation.indexId
           // An index the document computes from the clock — refract's baked switch,
@@ -2737,6 +2845,14 @@ private fun RenderLayoutNodeContent(
         }
       }
   }
+  val body: @Composable (Modifier) -> Unit = { visibleModifier ->
+    CompositionLocalProvider(
+      LocalRcContentInsetProbe provides insetProbe,
+      LocalRcViewport provides (ownViewport ?: LocalRcViewport.current),
+    ) {
+      bodyContent(visibleModifier)
+    }
+  }
   // A component's visibility can only change when it carries a visibility modifier, which reads a
   // document variable. Without one (or at a call site that fixes it) the component is shown, or
   // gone, for good: an `AnimatedVisibility` around it would never animate, but its transition still
@@ -2934,8 +3050,10 @@ private fun RcLayoutChild(
   textMeasurer: TextMeasurer,
   images: MutableMap<Int, ImageBitmap>,
   theme: Int,
+  modifier: Modifier = Modifier,
 ) {
   Layout(
+    modifier = modifier,
     content = {
       RenderLayoutNode(
         child,
@@ -2966,6 +3084,197 @@ private fun RcLayoutChild(
       placeable?.place(0, 0)
     }
   }
+}
+
+/**
+ * A measure version 5 row or column: see [rcCompositionalLinear]. Each child is marked with its
+ * wire index, so the zero-size node a GONE child publishes under inspection is no child of the
+ * layout.
+ */
+@Composable
+private fun RcCompositionalLinearLayout(
+  children: List<RcLayoutNode>,
+  horizontal: Boolean,
+  mainPositioning: Int,
+  crossPositioning: Int,
+  spacedBy: RcFloatWord,
+  modifier: Modifier,
+  state: RcPlayerState,
+  textMeasurer: TextMeasurer,
+  images: MutableMap<Int, ImageBitmap>,
+  theme: Int,
+) {
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val spacing = state.dpTypedPixels(state.resolve(spacedBy), density).finiteOr(0f)
+  // A child's GONE is left to whether it is composed: one leaving through its visibility
+  // transition still holds its place until it has gone.
+  val specs = children.map { it.linearChild(horizontal, state, density, ownVisibility = false) }
+  Layout(
+    content = {
+      children.forEachIndexed { index, child ->
+        key(rcStableKey(child.componentId)) {
+          RenderLayoutNode(
+            child,
+            modifier = Modifier.rcLinearChild(child.componentId),
+            state = state,
+            textMeasurer = textMeasurer,
+            images = images,
+            theme = theme,
+          )
+        }
+      }
+    },
+    modifier = modifier,
+  ) { measurables, constraints ->
+    rcCompositionalLinear(
+      measurables,
+      constraints,
+      horizontal,
+      mainPositioning,
+      crossPositioning,
+      spacing.roundHalfUpToInt(),
+      specs,
+      alignLine = { alignBy, placeable -> rcAlignByLine(alignBy, state) { placeable[it] } },
+    )
+  }
+}
+
+/**
+ * A measure version 5 flow: see [rcCompositionalFlow]. Each child is marked with its component id,
+ * as in [RcCompositionalLinearLayout], and sits behind a placement gate the flow's measure shuts
+ * when the child overflows its last line, so a child that is not placed also takes no taps.
+ */
+@Composable
+private fun RcCompositionalFlowLayout(
+  node: RcLayoutNode.Flow,
+  modifier: Modifier,
+  state: RcPlayerState,
+  textMeasurer: TextMeasurer,
+  images: MutableMap<Int, ImageBitmap>,
+  theme: Int,
+) {
+  val children = node.content.children
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val spacing = state.dpTypedPixels(state.resolve(node.operation.spacedBy), density).finiteOr(0f)
+  val specs = children.map { it.linearChild(true, state, density, ownVisibility = false) }
+  val parentGate = LocalRcPlacementGate.current
+  val gates =
+    remember(children.size, parentGate) { List(children.size) { RcPlacementGate(parentGate) } }
+  Layout(
+    content = {
+      children.forEachIndexed { index, child ->
+        key(rcStableKey(child.componentId)) {
+          CompositionLocalProvider(LocalRcPlacementGate provides gates[index]) {
+            RenderLayoutNode(
+              child,
+              modifier = Modifier.rcLinearChild(child.componentId),
+              state = state,
+              textMeasurer = textMeasurer,
+              images = images,
+              theme = theme,
+            )
+          }
+        }
+      }
+    },
+    modifier = modifier,
+  ) { measurables, constraints ->
+    rcCompositionalFlow(
+      measurables,
+      constraints,
+      mainPositioning = androidXRowMainPosition(node.operation.horizontalPositioning),
+      crossPositioning = androidXVerticalPosition(node.operation.verticalPositioning),
+      spacing = spacing.roundHalfUpToInt(),
+      maxItemsInEachRow = node.operation.maxItemsInEachRow,
+      maxLines = node.operation.maxLines,
+      children = specs,
+      alignLine = { alignBy, placeable -> rcAlignByLine(alignBy, state) { placeable[it] } },
+      overflowed = { index, overflowed -> gates.getOrNull(index)?.dropped = overflowed },
+    )
+  }
+}
+
+/** What a measure version 5 linear layout needs to know of its child [this]. */
+private fun RcLayoutNode.linearChild(
+  horizontal: Boolean,
+  state: RcPlayerState,
+  density: Density,
+  ownVisibility: Boolean,
+): RcLinearChild {
+  val type = if (horizontal) modifiers.width?.type else modifiers.height?.type
+  val value = if (horizontal) modifiers.width?.value else modifiers.height?.value
+  val weight =
+    if (type == RcDimensionType.WEIGHT && value != null) {
+      state.resolve(value).let { if (it > 0f && it.isFinite()) it else 0f }
+    } else 0f
+  val priority =
+    modifiers.collapsiblePriority
+      ?.takeIf {
+        it.orientation ==
+          if (horizontal) RcCollapsiblePriorityModifier.HORIZONTAL
+          else RcCollapsiblePriorityModifier.VERTICAL
+      }
+      ?.let { state.resolve(it.priority) } ?: Float.MAX_VALUE
+  val gone =
+    ownVisibility &&
+      modifiers.visibility?.let { androidXVisibility(state.integer(it.visibilityId) ?: 0) == 0 } ==
+        true
+  return RcLinearChild(
+    key = componentId,
+    weight = weight,
+    alignBy = modifiers.alignBy,
+    priority = priority,
+    minimumCost = if (weight > 0f) explicitMinimumCost(horizontal, state, density) else 0f,
+    sameAxisCollapsible =
+      if (horizontal) this is RcLayoutNode.CollapsibleRow
+      else this is RcLayoutNode.CollapsibleColumn,
+    gone = gone,
+  )
+}
+
+/**
+ * `CompositionalLinearMeasure.computeExplicitMinCost`: the main-axis space a weighted child asks
+ * for outright, its paddings plus its largest `widthIn`/`heightIn`/`required*` minimum.
+ */
+private fun RcLayoutNode.explicitMinimumCost(
+  horizontal: Boolean,
+  state: RcPlayerState,
+  density: Density,
+): Float {
+  fun constraintPixels(word: RcFloatWord): Float {
+    val value = state.resolve(word)
+    if (!(value >= 0f) || !value.isFinite()) return 0f
+    return rcDimensionConstraintDp(value, density.density, state.document.header.densityBehavior) *
+      density.density
+  }
+  var minimum = 0f
+  modifiers.ordered.asReversed().forEach { operation ->
+    when (operation) {
+      is RcPaddingModifier -> {
+        val (first, second) =
+          if (horizontal) operation.left to operation.right else operation.top to operation.bottom
+        minimum +=
+          state.dpTypedPixels(state.resolve(first), density).coerceAtLeast(0f) +
+            state.dpTypedPixels(state.resolve(second), density).coerceAtLeast(0f)
+      }
+      is RcWidthInModifier ->
+        if (horizontal) minimum = maxOf(minimum, constraintPixels(operation.minimum))
+      is RcHeightInModifier ->
+        if (!horizontal) minimum = maxOf(minimum, constraintPixels(operation.minimum))
+      is RcDimensionConstraintsModifier -> {
+        val matches =
+          if (horizontal)
+            operation.type == RcDimensionConstraintsModifier.HORIZONTAL ||
+              operation.type == RcDimensionConstraintsModifier.REQUIRED_HORIZONTAL
+          else
+            operation.type == RcDimensionConstraintsModifier.VERTICAL ||
+              operation.type == RcDimensionConstraintsModifier.REQUIRED_VERTICAL
+        if (matches) minimum = maxOf(minimum, constraintPixels(operation.minimum))
+      }
+      else -> Unit
+    }
+  }
+  return minimum
 }
 
 private fun resolveAlignByAnchor(
@@ -3025,6 +3334,20 @@ private fun RcCollapsibleLayout(
   val parentGate = LocalRcPlacementGate.current
   val gates =
     remember(children.size, parentGate) { List(children.size) { RcPlacementGate(parentGate) } }
+  // Measure version 5: `CompositionalLinearMeasure.measureCollapsible`.
+  val compositional = state.document.header.compositionalMeasure
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val specs =
+    if (compositional) {
+      children.map {
+        it.linearChild(
+          orientation == RcCollapseOrientation.Horizontal,
+          state,
+          density,
+          ownVisibility = true,
+        )
+      }
+    } else emptyList()
   Layout(
     content = {
       children.forEachIndexed { index, child ->
@@ -3032,13 +3355,34 @@ private fun RcCollapsibleLayout(
           CompositionLocalProvider(LocalRcPlacementGate provides gates[index]) {
             // Keep one measurable per wire child even when its visibility modifier resolves to
             // gone.
-            RcLayoutChild(child, state, textMeasurer, images, theme)
+            RcLayoutChild(
+              child,
+              state,
+              textMeasurer,
+              images,
+              theme,
+              modifier = if (compositional) Modifier.rcLinearChild(child.componentId) else Modifier,
+            )
           }
         }
       }
     },
     modifier = modifier,
   ) { measurables, constraints ->
+    if (compositional) {
+      return@Layout rcCompositionalCollapsible(
+        measurables,
+        constraints,
+        horizontal = orientation == RcCollapseOrientation.Horizontal,
+        mainPositioning,
+        crossPositioning,
+        spacing,
+        specs,
+        alignLine = { alignBy, placeable -> rcAlignByLine(alignBy, state) { placeable[it] } },
+        dropped = { index, dropped -> gates.getOrNull(index)?.dropped = dropped },
+        collapsed = { collapse.collapsed = it },
+      )
+    }
     val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
     val weights = children.map { child ->
       val weightWord =
@@ -3456,6 +3800,66 @@ private class RcVerticalArrangement(private val positioning: Int, override val s
   }
 }
 
+/** Whether [positioning] is AndroidX's SPACE_BETWEEN, SPACE_EVENLY or SPACE_AROUND. */
+internal fun isSpaceArrangement(positioning: Int): Boolean = positioning in 6..8
+
+/**
+ * The spacing a measure version 5 row or column measures and places with: `spacedBy`, except under
+ * a SPACE_* arrangement, which distributes the free space instead (`CompositionalLinearMeasure
+ * .effectiveMeasureSpacing`).
+ */
+internal fun compositionalSpacing(positioning: Int, spacing: Dp): Dp =
+  if (isSpaceArrangement(positioning) || !(spacing.value > 0f)) 0.dp else spacing
+
+/**
+ * AndroidX `CompositionalLinearMeasure.placeLinear` main-axis positions, which follow Compose's
+ * `Arrangement`: [spacing] is the measured gap (none under SPACE_*), SPACE_BETWEEN with one child
+ * starts it, and the SPACE_* gaps never go negative.
+ */
+internal fun arrangeCompositional(
+  totalSize: Int,
+  sizes: IntArray,
+  positioning: Int,
+  spacing: Int,
+  reverse: Boolean,
+  outPositions: IntArray = IntArray(sizes.size),
+): IntArray {
+  require(outPositions.size >= sizes.size)
+  if (sizes.isEmpty()) return outPositions
+  val count = sizes.size
+  val sum = sizes.sum().toFloat()
+  val gap = if (isSpaceArrangement(positioning)) 0f else spacing.coerceAtLeast(0).toFloat()
+  val gaps = gap * (count - 1)
+  val free = (totalSize - sum).coerceAtLeast(0f)
+  var step = gap
+  val start =
+    when (positioning) {
+      2 -> (totalSize - (sum + gaps)) / 2f
+      3,
+      5 -> totalSize - (sum + gaps)
+      6 -> {
+        step = if (count > 1) free / (count - 1) else 0f
+        0f
+      }
+      7 -> {
+        step = free / (count + 1)
+        step
+      }
+      8 -> {
+        step = free / count
+        step / 2f
+      }
+      else -> 0f
+    }
+  var current = start
+  sizes.forEachIndexed { index, size ->
+    val position = current.roundHalfUpToInt()
+    outPositions[index] = if (reverse) totalSize - position - size else position
+    current += size + step
+  }
+  return outPositions
+}
+
 /** AndroidX fields that are pixels in LEGACY/PIXELS documents and dp in DP documents. */
 internal fun rcDpTypedPixels(value: Float, density: Float, densityBehavior: Int): Float =
   if (densityBehavior == RcHeader.DENSITY_BEHAVIOR_DP) value * density else value
@@ -3565,9 +3969,8 @@ private fun Modifier.applyComponentModifiers(
   val rippleInteractions =
     if (modifiers.ordered.any { it is RcRippleModifier }) remember { MutableInteractionSource() }
     else null
-  // The press handlers sit outside the component's padding and inside its offsets (see
-  // `applyPressHandlers`), so their presses are in the drawn box's space; the ripple is inside
-  // whatever padding precedes it and outside whatever offset follows it.
+  // The press handlers sit outside the component's padding and inside the offsets written before
+  // them (see `applyPressHandlers`); the ripple is inside whatever padding and offset precede it.
   val pressInteractions =
     rcInsetPresses(
       rippleInteractions,
@@ -3585,8 +3988,38 @@ private fun Modifier.applyComponentModifiers(
         }
       computeBase.applyLayoutComputes(modifiers, state)
     }
-  modifiers.dimensionConstraints.forEach { constraint ->
-    result = result.applyDimensionConstraint(constraint, state, density)
+  // Measure version 5 evaluates the whole chain in declaration order, as Compose does: a
+  // `widthIn` after a `width` narrows nothing the width has already fixed, and a second `width`
+  // intersects with the first. Earlier versions apply the constraints first and the first
+  // dimension of each axis only.
+  val compositional = state.document.header.compositionalMeasure
+  // The viewport a `fillParentMax*` reads (measure version 5): the one the nearest scroll above
+  // set, less the paddings applied since, or this component's own once its scroll is applied.
+  val viewportLocal = if (compositional) LocalRcViewport.current else null
+  val ownViewport = viewportLocal?.takeIf { it.modifiers === modifiers }
+  var chainViewport = if (ownViewport != null) ownViewport.parent else viewportLocal
+  var viewportPaddingWidth = 0f
+  var viewportPaddingHeight = 0f
+  fun Modifier.applyViewport(scroll: RcScrollBlock): Modifier {
+    val own = ownViewport ?: return this
+    val vertical = scroll.operation.direction == RcScrollModifier.VERTICAL
+    val before = chainViewport
+    chainViewport = own
+    if (vertical) viewportPaddingHeight = 0f else viewportPaddingWidth = 0f
+    return layout { measurable, constraints ->
+      own.width =
+        if (!vertical && constraints.hasBoundedWidth) constraints.maxWidth else before?.width ?: -1
+      own.height =
+        if (vertical && constraints.hasBoundedHeight) constraints.maxHeight
+        else before?.height ?: -1
+      val placeable = measurable.measure(constraints)
+      layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+  }
+  if (!compositional) {
+    modifiers.dimensionConstraints.forEach { constraint ->
+      result = result.applyDimensionConstraint(constraint, state, density)
+    }
   }
   if (fillMissingDimensions && modifiers.width == null) result = result.fillMaxWidth()
   if (fillMissingDimensions && modifiers.height == null) result = result.fillMaxHeight()
@@ -3709,10 +4142,11 @@ private fun Modifier.applyComponentModifiers(
    * every press in the padding and reported the rest in the padded content's space: a ripple
    * written before the padding started its wave short of the finger by the padding's width.
    *
-   * The caller puts the graphics layer on first, and wraps the handlers in the offsets written
-   * after the padding (see below), so a transformed or offset component is still pressed where it
-   * is drawn. That is this player's stance rather than `remote-core`'s, which tests the layout box
-   * and leaves offsets out (`RC_CONFORMANCE_PUSHBACK.md` §9).
+   * The caller puts the graphics layer on first, and wraps the handlers so that they move with
+   * exactly the offsets written before the first handler in wire order ([pressShift]): an `offset
+   * -> onClick` component is pressed where it is drawn, an `onClick -> offset` one where it was
+   * laid out, as the conformance corpus has asked since Gerrit 4302372 patch set 9
+   * (`interactivity_click_before_and_after_offset`, `interactivity_hit_testing_bounds`).
    */
   @Composable
   fun applyPressHandlers(modifier: Modifier): Modifier {
@@ -3743,46 +4177,110 @@ private fun Modifier.applyComponentModifiers(
     else
       modulateAlphaLayer.drawnIntoOffset(modifiers.graphicsLayer, afterLayer = graphicsLayerApplied)
 
+  /**
+   * What the handlers, appended where the chain has applied the first [at] operations, have to be
+   * moved by to sit inside exactly the offsets written before the first handler. Null when that is
+   * nothing: no offset lies between the two places.
+   */
+  fun pressShift(at: Int): (Density.() -> IntOffset)? {
+    val handler = modifiers.pressHandlerPosition ?: return null
+    val between = modifiers.ordered.subList(min(at, handler), max(at, handler))
+    if (between.none { it is RcOffsetModifier }) return null
+    return { rcOffsetPixelsBetween(modifiers.ordered, at, handler, state, density) }
+  }
+
+  /** [applyPressHandlers], moved by [pressShift] for the handlers applied after [at] operations. */
+  @Composable
+  fun applyShiftedPressHandlers(modifier: Modifier, at: Int): Modifier {
+    if (pressHandlersApplied) return modifier
+    val shift = pressShift(at) ?: return applyPressHandlers(modifier)
+    val drawnInto = offsetDrawnInto()
+    return applyPressHandlers(modifier.rcOffset(drawnInto, shift)).rcOffset(drawnInto) { -shift() }
+  }
+
+  /**
+   * Installs the handlers now, before a clip at [at], when an offset lies between the handler and
+   * that clip. Installed inside the clip, the handlers would be moved back out of the offset only
+   * to be cut by a clip that moved with it: `onClick -> offset -> clipRect` would answer only where
+   * the laid-out and the drawn frames overlap, and nowhere once the offset exceeds the size.
+   */
+  @Composable
+  fun applyPressHandlersBeforeClip(at: Int) {
+    if (pressHandlersApplied) return
+    val handler = modifiers.pressHandlerPosition ?: return
+    if (handler > at || modifiers.ordered.subList(handler, at).none { it is RcOffsetModifier }) {
+      return
+    }
+    result = applyShiftedPressHandlers(applyPendingGraphicsLayer(result), at)
+  }
+
   var scrollApplied = false
   var operationIndex = 0
   while (operationIndex < modifiers.ordered.size) {
+    val clips =
+      modifiers.scrollPosition == operationIndex && modifiers.scroll != null ||
+        modifiers.ordered[operationIndex].let {
+          it is RcClipRectModifier || it is RcRoundedClipRectModifier
+        }
+    if (clips) applyPressHandlersBeforeClip(operationIndex)
     if (modifiers.scrollPosition == operationIndex) {
       modifiers.scroll?.let {
-        result = result.applyAndroidXScroll(it, state, geometryComponentIds)
+        result = result.applyViewport(it).applyAndroidXScroll(it, state, geometryComponentIds)
         scrollApplied = true
         clipLayerApplied = true
       }
     }
     val operation = modifiers.ordered[operationIndex]
     if (operation is RcPaddingModifier && !pressHandlersApplied) {
-      // An offset written after this padding moves what the component draws from here on, and the
-      // handlers have to move with it while still covering the padding. So they go on inside the
-      // sum of those offsets, which is then undone for the rest of the chain; each offset still
-      // applies at its own place, and none of this changes a measured size.
-      val laterOffsets = modifiers.ordered.drop(operationIndex).filterIsInstance<RcOffsetModifier>()
-      result = applyPendingGraphicsLayer(result)
-      result =
-        if (laterOffsets.isEmpty()) applyPressHandlers(result)
-        else {
-          val shift: Density.() -> IntOffset = { rcOffsetPixels(laterOffsets, state, density) }
-          val drawnInto = offsetDrawnInto()
-          applyPressHandlers(result.rcOffset(drawnInto, shift)).rcOffset(drawnInto) { -shift() }
-        }
+      // An offset written after this padding but before the handler moves what the component
+      // draws, and the handlers have to move with it while still covering the padding. So they go
+      // on inside the sum of those offsets (less any written after the handler but before this
+      // padding), which is then undone for the rest of the chain; each offset still applies at its
+      // own place, and none of this changes a measured size.
+      result = applyShiftedPressHandlers(applyPendingGraphicsLayer(result), operationIndex)
     }
     result =
       when (operation) {
         is RcWidthModifier ->
-          if (appliedWidth) result
+          if (appliedWidth && !compositional) result
           else {
             appliedWidth = true
-            result.applyWidth(operation, state, density)
+            if (compositional && operation.type == RcDimensionType.FILL_PARENT_MAX_WIDTH) {
+              result.rcFillParentMax(
+                horizontal = true,
+                state.fillFraction(operation.value),
+                chainViewport,
+                viewportPaddingWidth,
+              )
+            } else if (compositional && operation.type == RcDimensionType.INTRINSIC_MIN) {
+              // Measure version 5 fixes the width at what the rest of the chain asks for: Compose's
+              // own intrinsic width (`CompositionalMeasurePolicy.evalIntrinsicChain`).
+              result.rcIntrinsicSize(horizontal = true, max = false)
+            } else if (compositional && operation.type == RcDimensionType.INTRINSIC_MAX) {
+              result.rcIntrinsicSize(horizontal = true, max = true)
+            } else result.applyWidth(operation, state, density)
           }
         is RcHeightModifier ->
-          if (appliedHeight) result
+          if (appliedHeight && !compositional) result
           else {
             appliedHeight = true
-            result.applyHeight(operation, state, density)
+            if (compositional && operation.type == RcDimensionType.FILL_PARENT_MAX_HEIGHT) {
+              result.rcFillParentMax(
+                horizontal = false,
+                state.fillFraction(operation.value),
+                chainViewport,
+                viewportPaddingHeight,
+              )
+            } else if (compositional && operation.type == RcDimensionType.INTRINSIC_MIN) {
+              result.rcIntrinsicSize(horizontal = false, max = false)
+            } else if (compositional && operation.type == RcDimensionType.INTRINSIC_MAX) {
+              result.rcIntrinsicSize(horizontal = false, max = true)
+            } else result.applyHeight(operation, state, density)
           }
+        is RcWidthInModifier,
+        is RcHeightInModifier,
+        is RcDimensionConstraintsModifier ->
+          if (compositional) result.applyDimensionConstraint(operation, state, density) else result
         is RcPaddingModifier -> {
           var left = 0f
           var top = 0f
@@ -3799,6 +4297,8 @@ private fun Modifier.applyComponentModifiers(
             next++
           }
           operationIndex = next - 1
+          viewportPaddingWidth += left.coerceAtLeast(0f) + right.coerceAtLeast(0f)
+          viewportPaddingHeight += top.coerceAtLeast(0f) + bottom.coerceAtLeast(0f)
           insetStart += rcPaddingStartPixels(left)
           insetTop += rcPaddingStartPixels(top)
           insetEnd += rcPaddingEndPixels(left, right)
@@ -3832,7 +4332,10 @@ private fun Modifier.applyComponentModifiers(
     operationIndex++
   }
   if (!scrollApplied) {
-    modifiers.scroll?.let { result = result.applyAndroidXScroll(it, state, geometryComponentIds) }
+    if (modifiers.scroll != null) applyPressHandlersBeforeClip(modifiers.ordered.size)
+    modifiers.scroll?.let {
+      result = result.applyViewport(it).applyAndroidXScroll(it, state, geometryComponentIds)
+    }
   }
   if (!appliedCanvasOperations) {
     // The layer goes on first so the canvas stream is drawn *inside* it: a component whose paint
@@ -3841,7 +4344,11 @@ private fun Modifier.applyComponentModifiers(
     // stream leaves the drawing untransformed.
     result = applyCanvasOperations(applyPendingGraphicsLayer(result))
   }
-  result = applyPressHandlers(result)
+  // After the whole chain: an offset written after the handler is undone around it.
+  result = applyShiftedPressHandlers(result, modifiers.ordered.size)
+  LocalRcContentInsetProbe.current
+    ?.takeIf { it.modifiers === modifiers }
+    ?.let { probe -> result = result.onPlaced { probe.inner = it } }
   modifiers.accessibility.forEach { semantics ->
     result =
       result.applyAccessibilitySemantics(
@@ -3917,6 +4424,26 @@ private class RcOffsetNode(
   }
 }
 
+/**
+ * The whole pixels the offsets in [ordered] between index [from] and [to] move a component by:
+ * those in `from until to`, or, when [to] comes first, those in `to until from` taken away.
+ */
+private fun rcOffsetPixelsBetween(
+  ordered: List<RcOperation>,
+  from: Int,
+  to: Int,
+  state: RcPlayerState,
+  density: Density,
+): IntOffset {
+  val between =
+    rcOffsetPixels(
+      ordered.subList(min(from, to), max(from, to)).filterIsInstance<RcOffsetModifier>(),
+      state,
+      density,
+    )
+  return if (to >= from) between else -between
+}
+
 /** The whole pixels [offsets] move a component by, each rounded as its own modifier rounds it. */
 private fun rcOffsetPixels(
   offsets: List<RcOffsetModifier>,
@@ -3936,10 +4463,11 @@ private fun rcOffsetPixels(
  * How far the component's ripple sits from its press handlers, which is what a press has to be
  * moved by to land in the ripple's own space.
  *
- * The handlers are outside every padding and inside every offset ([applyComponentModifiers]'s
- * `applyPressHandlers`); the ripple is at its wire position. So the ripple is in by the padding
- * written before it and out by the offsets written after it. Sums each run of padding modifiers and
- * each offset as the chain applies them, so the two cannot disagree by a rounding.
+ * The handlers are outside every padding and inside the offsets written before the first of them
+ * ([applyComponentModifiers]'s `applyPressHandlers`); the ripple is at its wire position. So the
+ * ripple is in by the padding written before it, out by the offsets between it and the handler, and
+ * in by those between the handler and it. Sums each run of padding modifiers and each offset as the
+ * chain applies them, so the two cannot disagree by a rounding.
  *
  * A press is physical and the chain is not: it applies the wire's left and right padding as start
  * and end, and `Modifier.offset` runs its x from the start edge. So under [LayoutDirection.Rtl] the
@@ -3980,9 +4508,14 @@ private fun rcRippleInset(
       index++
     }
   }
+  // The offsets the handlers move with and the ripple does not: those between the ripple and the
+  // first handler, or those between the handler and the ripple taken away. Every offset after the
+  // ripple when there is no handler (the ripple's own presses then).
   val after =
-    rcOffsetPixels(
-      modifiers.ordered.drop(ripple + 1).filterIsInstance<RcOffsetModifier>(),
+    rcOffsetPixelsBetween(
+      modifiers.ordered,
+      ripple,
+      modifiers.pressHandlerPosition ?: modifiers.ordered.size,
       state,
       density,
     )
@@ -4996,9 +5529,11 @@ internal fun RcLayoutModifiers.removingOrdered(
   predicate: (RcOperation) -> Boolean,
 ): RcLayoutModifiers {
   val position = scrollPosition
+  val handler = pressHandlerPosition
   return copy(
     ordered = ordered.filterNot(predicate),
     scrollPosition = position?.minus(ordered.take(position).count(predicate)),
+    pressHandlerPosition = handler?.minus(ordered.take(handler).count(predicate)),
   )
 }
 
@@ -5252,22 +5787,190 @@ private fun reportClickAction(
   return Modifier.onPlaced { placed = true }
 }
 
+/**
+ * Under inspection, the components inside a GONE one, each reported GONE where it is nested.
+ * AndroidX keeps a GONE component's subtree in its tree, unmeasured and unplaced, and reports every
+ * component in it as GONE, whatever its own visibility; this player does not compose the subtree,
+ * so it publishes the same nodes, at zero size, without rendering anything of them.
+ */
+@Composable
+private fun RcGoneDescendantsReport(node: RcLayoutNode) {
+  node.goneSubtreeChildren().forEach { child ->
+    val id = child.componentId
+    val kind = child.androidXComponentKind()
+    if (kind == null) {
+      RcGoneDescendantsReport(child)
+    } else {
+      key(rcStableKey(id)) {
+        Layout(
+          content = { RcGoneDescendantsReport(child) },
+          modifier =
+            Modifier.semantics {
+              rcComponentId = id
+              rcComponentKind = kind
+              rcComponentVisibility = 0
+            },
+        ) { measurables, _ ->
+          val placeables = measurables.map { it.measure(Constraints.fixed(0, 0)) }
+          layout(0, 0) { placeables.forEach { it.place(0, 0) } }
+        }
+      }
+    }
+  }
+}
+
+/** The children a GONE component's subtree holds, its content nodes included. */
+private fun RcLayoutNode.goneSubtreeChildren(): List<RcLayoutNode> =
+  when (this) {
+    is RcLayoutNode.Canvas -> listOfNotNull(content)
+    is RcLayoutNode.Custom -> children
+    else -> layoutChildren()
+  }
+
 private fun Modifier.inspectComponent(
   node: RcLayoutNode,
   visibility: Int,
   inspecting: Boolean,
   contentInset: Offset,
+  insetProbe: RcContentInsetProbe? = null,
 ): Modifier {
   if (!inspecting) return this
   val id = node.componentId ?: return this
   val kind = node.androidXComponentKind() ?: return this
-  return semantics {
+  val probed = insetProbe?.let { probe -> onPlaced { probe.outer = it }.then(this) } ?: this
+  return probed.semantics {
     rcComponentId = id
     rcComponentKind = kind
     rcComponentVisibility = visibility
-    if (contentInset != Offset.Zero) rcContentInset = contentInset
+    val inset = insetProbe?.inset ?: contentInset
+    if (inset != Offset.Zero) rcContentInset = inset
   }
 }
+
+/**
+ * Where a component's content starts inside it, measured under inspection: the outermost and the
+ * innermost modifier's coordinates, as each is placed. See `insetProbe` in
+ * [RenderLayoutNodeContent].
+ */
+private class RcContentInsetProbe(val modifiers: RcLayoutModifiers) {
+  var outer: LayoutCoordinates? = null
+    set(value) {
+      field = value
+      update()
+    }
+
+  var inner: LayoutCoordinates? = null
+    set(value) {
+      field = value
+      update()
+    }
+
+  /** Null until both ends are placed, or when the chain never reached the innermost end. */
+  var inset: Offset? by mutableStateOf(null)
+    private set
+
+  private fun update() {
+    val outer = outer ?: return
+    val inner = inner ?: return
+    if (!outer.isAttached || !inner.isAttached) return
+    inset = outer.localPositionOf(inner, Offset.Zero)
+  }
+}
+
+/**
+ * The viewport a scroll gives what it scrolls, for a measure version 5 `fillParentMaxWidth` /
+ * `fillParentMaxHeight` (AndroidX `RemoteContext.mViewportWidth`): written as the component that
+ * scrolls is measured, so before anything inside it is. -1 on an axis no scroll above bounds.
+ */
+private class RcViewport(val modifiers: RcLayoutModifiers, val parent: RcViewport?) {
+  // Snapshot state: a `fillParentMax*` below reads it in its measure, and its own constraints do
+  // not change when the viewport does (the scrolled axis stays unbounded), so it has to be told.
+  var width: Int by mutableIntStateOf(-1)
+  var height: Int by mutableIntStateOf(-1)
+}
+
+private val LocalRcViewport = compositionLocalOf<RcViewport?> { null }
+
+/**
+ * An INTRINSIC_MIN / INTRINSIC_MAX dimension under measure version 5: the axis fixed at the rest of
+ * the chain's intrinsic size, as `Modifier.width(IntrinsicSize.Min)` and its siblings fix it, and
+ * clamped into the incoming constraints.
+ *
+ * Compose's own modifier throws when the content below it holds a `SubcomposeLayout` — a FitBox,
+ * whose alternatives this player measures in one — because those cannot answer intrinsics. The
+ * document would then crash where AndroidX lays it out, so a query that throws falls back to the
+ * size the content measures at with the axis left free (wrap content).
+ */
+internal fun Modifier.rcIntrinsicSize(horizontal: Boolean, max: Boolean): Modifier =
+  layout { measurable, constraints ->
+    val intrinsic =
+      try {
+        when {
+          horizontal && max -> measurable.maxIntrinsicWidth(constraints.maxHeight)
+          horizontal -> measurable.minIntrinsicWidth(constraints.maxHeight)
+          max -> measurable.maxIntrinsicHeight(constraints.maxWidth)
+          else -> measurable.minIntrinsicHeight(constraints.maxWidth)
+        }
+      } catch (_: IllegalStateException) {
+        null
+      }
+    val childConstraints =
+      if (intrinsic != null) {
+        if (horizontal) {
+          val width = constraints.constrainWidth(intrinsic)
+          constraints.copy(minWidth = width, maxWidth = width)
+        } else {
+          val height = constraints.constrainHeight(intrinsic)
+          constraints.copy(minHeight = height, maxHeight = height)
+        }
+      } else if (horizontal) constraints.copy(minWidth = 0) else constraints.copy(minHeight = 0)
+    val placeable = measurable.measure(childConstraints)
+    layout(
+      constraints.constrainWidth(placeable.width),
+      constraints.constrainHeight(placeable.height),
+    ) {
+      placeable.place(0, 0)
+    }
+  }
+
+/**
+ * `fillParentMax*` under measure version 5: [fraction] of the [viewport] less the paddings applied
+ * since it was set, or of the incoming maximum outside any scroll; nothing when neither bounds the
+ * axis. Clamped into the incoming constraints, as every dimension is.
+ */
+private fun Modifier.rcFillParentMax(
+  horizontal: Boolean,
+  fraction: Float,
+  viewport: RcViewport?,
+  padding: Float,
+): Modifier = layout { measurable, constraints ->
+  val f = if (fraction < 1f) (if (fraction > 0f) fraction else 0f) else 1f
+  val raw = viewport?.let { if (horizontal) it.width else it.height } ?: -1
+  val maximum = if (horizontal) constraints.maxWidth else constraints.maxHeight
+  val basis =
+    when {
+      raw >= 0 -> (raw - padding).coerceAtLeast(0f)
+      maximum != Constraints.Infinity -> maximum.toFloat()
+      else -> -1f
+    }
+  val fixed =
+    if (basis < 0f) constraints
+    else {
+      val target = (basis * f).roundHalfUpToInt()
+      if (horizontal) {
+        val width = constraints.constrainWidth(target)
+        constraints.copy(minWidth = width, maxWidth = width)
+      } else {
+        val height = constraints.constrainHeight(target)
+        constraints.copy(minHeight = height, maxHeight = height)
+      }
+    }
+  val placeable = measurable.measure(fixed)
+  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** The probe of the component whose modifiers are being applied; see [RcContentInsetProbe]. */
+private val LocalRcContentInsetProbe = compositionLocalOf<RcContentInsetProbe?> { null }
 
 /**
  * The top-left inset this component's padding modifiers impose on its children, in pixels.
@@ -6013,6 +6716,20 @@ private fun Modifier.rcAlignedRowPositioning(
   layout(placeable.width, height) { placeable.place(0, alignment.align(tallestChild, height)) }
 }
 
+internal inline fun rcAlignByLine(
+  alignBy: RcAlignByModifier,
+  state: RcPlayerState,
+  baseline: (AlignmentLine) -> Int,
+): Float =
+  when (alignBy.line.referencedId) {
+    null -> alignBy.line.value.finiteOr(0f)
+    RcAlignByModifier.FIRST_BASELINE_ID ->
+      (baseline(FirstBaseline).takeUnless { it == AlignmentLine.Unspecified } ?: 0).toFloat()
+    RcAlignByModifier.LAST_BASELINE_ID ->
+      (baseline(LastBaseline).takeUnless { it == AlignmentLine.Unspecified } ?: 0).toFloat()
+    else -> state.resolve(alignBy.line).finiteOr(0f)
+  }
+
 private fun ColumnScope.columnWeightModifier(node: RcLayoutNode, state: RcPlayerState): Modifier =
   rcChildWeight(node.modifiers.height?.type, node.modifiers.height?.value, state)?.let {
     Modifier.weight(it)
@@ -6467,8 +7184,10 @@ private class RcDrawTargetState(
       offscreen += Offscreen(target, canvas, size, clipped = true)
       return
     }
-    val source =
-      requireNotNull(images[bitmapId]) { "DrawToBitmap references missing bitmap $bitmapId" }
+    // A bitmap id the document never defined has no pixels to back a canvas. The AndroidX player
+    // redirects only when the id resolves to a bitmap, so the stream keeps drawing to the target it
+    // was already on rather than failing the document.
+    val source = images[bitmapId] ?: return
     val canvas = offscreenTargets.canvasFor(bitmapId, source, images)
     val size = Size(source.width.toFloat(), source.height.toFloat())
     if (byComponent) offscreen += Offscreen(target, canvas, size, clipped = false)
@@ -6638,6 +7357,405 @@ private fun DrawScope.drawOperations(
     }
   }
 }
+
+/**
+ * The containers that belong to a layout tree: components and their content wrappers. Drawn from
+ * the operation stream, they have no root around them (see [drawOperationsRouted]).
+ */
+private val UNROOTED_LAYOUT_CONTAINERS: Set<Int> =
+  setOf(
+    RcOpcodes.LAYOUT_ROOT,
+    RcOpcodes.LAYOUT_CONTENT,
+    RcOpcodes.LAYOUT_CANVAS_CONTENT,
+    RcOpcodes.LAYOUT_CUSTOM,
+    RcOpcodes.LAYOUT_BOX,
+    RcOpcodes.LAYOUT_ROW,
+    RcOpcodes.LAYOUT_COLUMN,
+    RcOpcodes.LAYOUT_STATE,
+    RcOpcodes.LAYOUT_FLOW,
+    RcOpcodes.LAYOUT_COLLAPSIBLE_ROW,
+    RcOpcodes.LAYOUT_COLLAPSIBLE_COLUMN,
+    RcOpcodes.LAYOUT_CANVAS,
+    RcOpcodes.LAYOUT_FIT_BOX,
+    RcOpcodes.LAYOUT_IMAGE,
+    RcOpcodes.LAYOUT_RC_DOC,
+    RcOpcodes.LAYOUT_TEXT,
+    RcOpcodes.CORE_TEXT,
+  )
+
+/**
+ * Containers that draw nothing outside a layout pass: the event modifiers, which an unrooted
+ * component never receives a touch through, and `LayoutCompute`, which only a layout pass runs.
+ */
+private val UNROOTED_INERT_CONTAINERS: Set<Int> =
+  setOf(
+    RcOpcodes.LAYOUT_COMPUTE,
+    RcOpcodes.MODIFIER_CLICK,
+    RcOpcodes.MODIFIER_MULTI_CLICK,
+    RcOpcodes.MODIFIER_TOUCH_DOWN,
+    RcOpcodes.MODIFIER_TOUCH_UP,
+    RcOpcodes.MODIFIER_TOUCH_CANCEL,
+    RcOpcodes.MODIFIER_SCROLL,
+  )
+
+/**
+ * Paints a component that has no `RootLayoutComponent` around it the way AndroidX's
+ * `Component.paint` and `LayoutComponent.paintingComponent` do when no layout pass ever placed it
+ * (remote-core 1.0.0-alpha25):
+ * - A component its visibility modifier makes anything but visible paints nothing.
+ * - The canvas is saved, and restored once the whole component has painted, so nothing its
+ *   modifiers or content do to the canvas leaks out.
+ * - It sits at its origin, (0, 0), at the size `inflate()` gives it from its own modifiers
+ *   ([rcUnrootedSize]). A graphics layer of that size wraps the rest ([withUnrootedGraphicsLayer]).
+ * - Its modifiers paint in wire order ([drawUnrootedModifiers]), as `ComponentModifiers.paint`
+ *   paints them, against that size.
+ * - A `CanvasOperations` block draws next, at the component's full bounds, and the component's
+ *   content draws where the block's `DrawContent` does. AndroidX's writer attaches the block to the
+ *   component whether it sits among the component's own operations or inside its
+ *   `LayoutComponentContent` ([rcUnrootedCanvasOperations], the same choice the layout tree makes).
+ *   With no block, the content draws after the modifiers.
+ * - The content is the component's own content operations and child components, inset by its
+ *   padding. An `ImageLayout` draws its bitmap instead, scaled into its padded size as
+ *   `ImageLayout.paintingComponent` scales it. A text draws no glyphs: AndroidX only takes up its
+ *   string in a measure pass, which never ran.
+ *
+ * A clip clips pixels, not execution, so content under an empty clip still runs: a paint change
+ * inside it carries over to later drawing.
+ */
+private fun DrawScope.drawUnrootedComponent(
+  node: RcLinkedNode.Container,
+  state: RcPlayerState,
+  images: Map<Int, ImageBitmap>,
+  draw: DrawScope.(List<RcLinkedNode>, (() -> Unit)?) -> Unit,
+) {
+  val operation = node.operation
+  val children = node.children
+  val modifiers = children.mapNotNull { (it as? RcLinkedNode.Operation)?.operation }
+  val visibility = modifiers.lastOrNull { it is RcVisibilityModifier } as RcVisibilityModifier?
+  if (visibility != null && androidXVisibility(state.integer(visibility.visibilityId) ?: 0) != 1) {
+    return
+  }
+  val paddings = modifiers.filterIsInstance<RcPaddingModifier>()
+  fun px(word: RcFloatWord) = state.dpTypedPixels(state.resolve(word), this)
+  val left = paddings.sumOf { px(it.left).toDouble() }.toFloat()
+  val top = paddings.sumOf { px(it.top).toDouble() }.toFloat()
+  val right = paddings.sumOf { px(it.right).toDouble() }.toFloat()
+  val bottom = paddings.sumOf { px(it.bottom).toDouble() }.toFloat()
+  val size = rcUnrootedSize(modifiers, state)
+  // Saved on the canvas the component starts on: content may redirect into an offscreen target,
+  // but the component's own save belongs to the canvas it was painted on.
+  val canvas = drawContext.canvas
+  canvas.save()
+  try {
+    withUnrootedGraphicsLayer(modifiers, size, state) {
+      drawUnrootedModifiers(modifiers, size, state)
+      val content: () -> Unit = {
+        translate(left, top) {
+          when (operation) {
+            is RcImageLayout ->
+              drawUnrootedImage(
+                operation,
+                images,
+                state,
+                Size(size.width - left - right, size.height - top - bottom),
+              )
+            // `TextLayout.paintingComponent` and `CoreText`'s stop at a string no measure pass took
+            // up; their modifiers have painted.
+            is RcTextLayout,
+            is RcCoreText -> Unit
+            else -> draw(rcUnrootedContent(node), null)
+          }
+        }
+      }
+      // The leaf kinds paint themselves and draw no `CanvasOperations` block.
+      val canvasOperations =
+        if (operation is RcImageLayout || operation is RcTextLayout || operation is RcCoreText) null
+        else rcUnrootedCanvasOperations(node)
+      if (canvasOperations != null) draw(canvasOperations.children, content) else content()
+    }
+  } finally {
+    canvas.restore()
+  }
+}
+
+/**
+ * The `CanvasOperations` block AndroidX attaches to a component as its draw-content operations: the
+ * last one among its own operations or inside its `LayoutComponentContent`, as the layout tree's
+ * `canvasOperations` chooses it.
+ */
+private fun rcUnrootedCanvasOperations(node: RcLinkedNode.Container): RcLinkedNode.Container? {
+  val own = node.children.filterIsInstance<RcLinkedNode.Container>()
+  val wrapped =
+    own
+      .filter { it.operation is RcLayoutContent }
+      .flatMap { it.children.filterIsInstance<RcLinkedNode.Container>() }
+  return (own + wrapped).lastOrNull { it.operation.opcode == RcOpcodes.CANVAS_OPERATIONS }
+}
+
+/**
+ * A component's content, in wire order: the operations it holds that are not modifiers (so a
+ * `CanvasContent` met on its own is all content), its `LayoutComponentContent` wrappers flattened
+ * into their operations and child components, and the child components it holds directly. The
+ * modifiers have painted, and the `CanvasOperations` block is drawn around the content, not in it.
+ */
+private fun rcUnrootedContent(node: RcLinkedNode.Container): List<RcLinkedNode> =
+  node.children.flatMap { child ->
+    when {
+      child is RcLinkedNode.Operation ->
+        if (child.operation.opcode in UNROOTED_MODIFIER_OPCODES) emptyList() else listOf(child)
+      child !is RcLinkedNode.Container -> listOf(child)
+      child.operation is RcLayoutContent -> child.children.filterNot { it.isCanvasOperations() }
+      child.isCanvasOperations() -> emptyList()
+      else -> listOf(child)
+    }
+  }
+
+/**
+ * The modifiers AndroidX keeps in `ComponentModifiers`: they paint before the content, not in it.
+ */
+private val UNROOTED_MODIFIER_OPCODES =
+  setOf(
+    RcOpcodes.MODIFIER_WIDTH,
+    RcOpcodes.MODIFIER_HEIGHT,
+    RcOpcodes.MODIFIER_PADDING,
+    RcOpcodes.MODIFIER_CLIP_RECT,
+    RcOpcodes.MODIFIER_ROUNDED_CLIP_RECT,
+    RcOpcodes.MODIFIER_BACKGROUND,
+    RcOpcodes.MODIFIER_BORDER,
+    RcOpcodes.MODIFIER_OFFSET,
+    RcOpcodes.MODIFIER_ZINDEX,
+    RcOpcodes.MODIFIER_WIDTH_IN,
+    RcOpcodes.MODIFIER_HEIGHT_IN,
+    RcOpcodes.MODIFIER_DIMENSION_CONSTRAINTS,
+    RcOpcodes.MODIFIER_COLLAPSIBLE_PRIORITY,
+    RcOpcodes.MODIFIER_ALIGN_BY,
+    RcOpcodes.MODIFIER_CLICK,
+    RcOpcodes.MODIFIER_MULTI_CLICK,
+    RcOpcodes.MODIFIER_TOUCH_DOWN,
+    RcOpcodes.MODIFIER_TOUCH_UP,
+    RcOpcodes.MODIFIER_TOUCH_CANCEL,
+    RcOpcodes.MODIFIER_RIPPLE,
+    RcOpcodes.MODIFIER_MARQUEE,
+    RcOpcodes.MODIFIER_SCROLL,
+    RcOpcodes.MODIFIER_VISIBILITY,
+    RcOpcodes.MODIFIER_GRAPHICS_LAYER,
+  )
+
+/**
+ * `ImageLayout.paintingComponent`: the bitmap scaled into the component's padded size by AndroidX's
+ * `ImageScaling` ([computeImageScaling]), clipped to that size, at the layout's alpha.
+ */
+private fun DrawScope.drawUnrootedImage(
+  operation: RcImageLayout,
+  images: Map<Int, ImageBitmap>,
+  state: RcPlayerState,
+  size: Size,
+) {
+  clipRect(0f, 0f, size.width, size.height) {
+    val image = images[operation.bitmapId] ?: return@clipRect
+    val scaled =
+      computeImageScaling(
+        0f,
+        0f,
+        image.width.toFloat(),
+        image.height.toFloat(),
+        0f,
+        0f,
+        size.width,
+        size.height,
+        operation.scaleType,
+        1f,
+      ) ?: return@clipRect
+    drawImage(
+      image,
+      srcOffset = IntOffset.Zero,
+      srcSize = IntSize(image.width, image.height),
+      dstOffset = IntOffset(scaled.left.toInt(), scaled.top.toInt()),
+      dstSize = IntSize((scaled.right - scaled.left).toInt(), (scaled.bottom - scaled.top).toInt()),
+      alpha = state.resolve(operation.alpha).coerceIn(0f, 1f),
+    )
+  }
+}
+
+/**
+ * AndroidX's `startGraphicsLayer(width, height)`, `setGraphicsLayer` and `endGraphicsLayer` around
+ * a component, for the attributes a canvas can apply: scale and Z rotation about the transform
+ * origin, translation, and alpha. A camera rotation about X or Y, a shadow and a blur need a render
+ * node; they are not applied.
+ */
+private fun DrawScope.withUnrootedGraphicsLayer(
+  modifiers: List<RcOperation>,
+  size: Size,
+  state: RcPlayerState,
+  block: DrawScope.() -> Unit,
+) {
+  val layer = modifiers.lastOrNull { it is RcGraphicsLayerModifier } as RcGraphicsLayerModifier?
+  if (layer == null) {
+    block()
+    return
+  }
+  val attributes = layer.attributes.associateBy { it.index }
+  fun float(index: Int, default: Float): Float =
+    when (val attribute = attributes[index]) {
+      is RcGraphicsLayerAttribute.FloatValue -> state.resolve(attribute.value)
+      else -> default
+    }
+  val scaleX = float(RcGraphicsLayerModifier.SCALE_X, 1f)
+  val scaleY = float(RcGraphicsLayerModifier.SCALE_Y, 1f)
+  val rotation = float(RcGraphicsLayerModifier.ROTATION_Z, 0f)
+  val pivotX = float(RcGraphicsLayerModifier.TRANSFORM_ORIGIN_X, 0f) * size.width
+  val pivotY = float(RcGraphicsLayerModifier.TRANSFORM_ORIGIN_Y, 0f) * size.height
+  val translationX = float(RcGraphicsLayerModifier.TRANSLATION_X, 0f)
+  val translationY = float(RcGraphicsLayerModifier.TRANSLATION_Y, 0f)
+  val alpha = float(RcGraphicsLayerModifier.ALPHA, 1f).coerceIn(0f, 1f)
+  val canvas = drawContext.canvas
+  canvas.save()
+  try {
+    canvas.translate(translationX + pivotX, translationY + pivotY)
+    canvas.rotate(rotation)
+    canvas.scale(scaleX, scaleY)
+    canvas.translate(-pivotX, -pivotY)
+    if (alpha < 1f) {
+      canvas.saveLayer(
+        androidx.compose.ui.geometry.Rect(-1e6f, -1e6f, 1e6f, 1e6f),
+        Paint().apply { this.alpha = alpha },
+      )
+      try {
+        block()
+      } finally {
+        canvas.restore()
+      }
+    } else block()
+  } finally {
+    canvas.restore()
+  }
+}
+
+/**
+ * The size AndroidX's `LayoutComponent.inflate()` gives a component before any layout pass:
+ * `computeModifierDefinedWidth(isMin = true)`. That is the padding met before the width modifier,
+ * plus an exact width (a fill counts as 0), raised to a `widthIn` minimum; the same holds for the
+ * height. An unsized component is 0 by 0.
+ */
+private fun DrawScope.rcUnrootedSize(modifiers: List<RcOperation>, state: RcPlayerState): Size {
+  fun px(word: RcFloatWord) = state.dpTypedPixels(state.resolve(word), this)
+  fun exact(type: Int, value: RcFloatWord): Float =
+    when (type) {
+      RcDimensionType.EXACT -> px(value)
+      RcDimensionType.EXACT_DP -> state.resolve(value) * density
+      else -> 0f
+    }
+  // `computeModifierDefinedWidth` reads the first width modifier and the paddings before it (all
+  // of them, with no width modifier); `inflate` hands that modifier the last `widthIn` or
+  // horizontal `DimensionConstraints` as its minimum.
+  var widthIn: Float? = null
+  var heightIn: Float? = null
+  modifiers.forEach { operation ->
+    when (operation) {
+      is RcWidthInModifier -> widthIn = px(operation.minimum)
+      is RcHeightInModifier -> heightIn = px(operation.minimum)
+      is RcDimensionConstraintsModifier ->
+        when (operation.type) {
+          RcDimensionConstraintsModifier.HORIZONTAL,
+          RcDimensionConstraintsModifier.REQUIRED_HORIZONTAL -> widthIn = px(operation.minimum)
+          RcDimensionConstraintsModifier.VERTICAL,
+          RcDimensionConstraintsModifier.REQUIRED_VERTICAL -> heightIn = px(operation.minimum)
+          else -> Unit
+        }
+      else -> Unit
+    }
+  }
+  fun along(
+    isDimension: (RcOperation) -> Boolean,
+    value: (RcOperation) -> Float,
+    padding: (RcPaddingModifier) -> Float,
+    minimum: Float?,
+  ): Float {
+    var pad = 0f
+    for (operation in modifiers) {
+      if (isDimension(operation)) {
+        val size = value(operation)
+        return pad + if (minimum != null) maxOf(size, minimum) else size
+      }
+      if (operation is RcPaddingModifier) pad += padding(operation)
+    }
+    return pad
+  }
+  val width =
+    along(
+      { it is RcWidthModifier },
+      { (it as RcWidthModifier).let { w -> exact(w.type, w.value) } },
+      { px(it.left) + px(it.right) },
+      widthIn,
+    )
+  val height =
+    along(
+      { it is RcHeightModifier },
+      { (it as RcHeightModifier).let { h -> exact(h.type, h.value) } },
+      { px(it.top) + px(it.bottom) },
+      heightIn,
+    )
+  return Size(width, height)
+}
+
+/**
+ * AndroidX's `ComponentModifiers.paint` for a component no layout pass placed: each modifier in
+ * wire order, a padding translating the ones after it and shrinking the size the decorators after
+ * it are laid out to (`ComponentModifiers.layout`), the paddings backed out at the end. An offset
+ * translates and a clip clips for the rest of the component, inside its saved canvas. Click, touch
+ * and ripple modifiers only draw a ripple once a touch reaches them, which never happens here.
+ */
+private fun DrawScope.drawUnrootedModifiers(
+  modifiers: List<RcOperation>,
+  size: Size,
+  state: RcPlayerState,
+) {
+  fun px(word: RcFloatWord) = state.dpTypedPixels(state.resolve(word), this)
+  val canvas = drawContext.canvas
+  var tx = 0f
+  var ty = 0f
+  var width = size.width
+  var height = size.height
+  modifiers.forEach { operation ->
+    when (operation) {
+      is RcPaddingModifier -> {
+        val l = px(operation.left)
+        val t = px(operation.top)
+        canvas.translate(l, t)
+        tx += l
+        ty += t
+        width -= l + px(operation.right)
+        height -= t + px(operation.bottom)
+      }
+      is RcOffsetModifier -> canvas.translate(px(operation.x), px(operation.y))
+      is RcClipRectModifier -> canvas.clipRect(0f, 0f, width, height)
+      is RcRoundedClipRectModifier -> {
+        val outline =
+          RcCornerClipShape(
+              topLeft = px(operation.topStart),
+              topRight = px(operation.topEnd),
+              bottomRight = px(operation.bottomEnd),
+              bottomLeft = px(operation.bottomStart),
+            )
+            .createOutline(
+              Size(width.coerceAtLeast(0f), height.coerceAtLeast(0f)),
+              layoutDirection,
+              this,
+            )
+        canvas.clipPath(androidx.compose.ui.graphics.Path().apply { addOutline(outline) })
+      }
+      is RcBackgroundModifier ->
+        if (width > 0f && height > 0f) drawRcBackground(operation, state, Size(width, height))
+      is RcBorderModifier ->
+        if (width > 0f && height > 0f) drawRcBorder(operation, state, this, Size(width, height))
+      else -> Unit
+    }
+  }
+  canvas.translate(-tx, -ty)
+}
+
+private fun RcLinkedNode.isCanvasOperations(): Boolean =
+  this is RcLinkedNode.Container && operation.opcode == RcOpcodes.CANVAS_OPERATIONS
 
 private fun DrawScope.drawOperationsRouted(
   operations: List<RcLinkedNode>,
@@ -6816,6 +7934,30 @@ private fun DrawScope.drawOperationsRouted(
               drawContent = drawContent,
               targets = targets,
             )
+          // A component or content container met while drawing the operation
+          // stream has no `RootLayoutComponent` around it: a layout document never draws its root
+          // here. AndroidX still applies it in its paint loop with no layout pass: at the origin
+          // and its modifier-defined size (see [drawUnrootedComponent]).
+          in UNROOTED_LAYOUT_CONTAINERS ->
+            drawUnrootedComponent(node, state, images) { children, content ->
+              drawOperations(
+                children,
+                state,
+                paint,
+                computedPaths,
+                textMeasurer,
+                images,
+                functions,
+                requestedTheme,
+                filterTheme = false,
+                drawContent = content,
+                targets = targets,
+              )
+            }
+          // An event modifier's actions run only when a touch reaches it through the root, which
+          // an unrooted one never gets (AndroidX's paint of it draws only a ripple, which needs
+          // that touch too), and only a layout pass runs a `LayoutCompute`.
+          in UNROOTED_INERT_CONTAINERS -> Unit
           else -> error("Container opcode ${node.operation.opcode} is not renderable")
         }
       }
@@ -8132,12 +9274,15 @@ internal fun tweenPathData(
   require(first.words.size >= second.words.size) {
     "Path $path1Id has fewer words than path $path2Id"
   }
-  val commandIndexes = pathCommandIndexes(first.words)
+  // AndroidPaintContext.getPathArray: word by word over the second path, keeping the first path's
+  // word wherever either side is a NaN marker (a command, padding) and interpolating the rest. It
+  // does not walk the command structure, so a path whose words are not well-formed commands still
+  // tweens; only drawing it has to make sense of them.
   val words =
     List(second.words.size) { index ->
       val firstWord = first.words[index]
       val secondWord = second.words[index]
-      if (index in commandIndexes) {
+      if (firstWord.isPathMarker() || secondWord.isPathMarker()) {
         firstWord
       } else {
         val start = state.resolve(firstWord)
@@ -8148,24 +9293,18 @@ internal fun tweenPathData(
   return RcPathData(outId, words)
 }
 
-private fun pathCommandIndexes(words: List<RcFloatWord>): Set<Int> {
-  val indexes = mutableSetOf<Int>()
-  var index = 0
-  while (index < words.size) {
-    indexes += index
-    when (words[index].referencedId) {
-      RcPathCommands.MOVE -> index += 3
-      RcPathCommands.LINE -> index += 5
-      RcPathCommands.QUADRATIC -> index += 7
-      RcPathCommands.CONIC -> index += 8
-      RcPathCommands.CUBIC -> index += 9
-      RcPathCommands.CLOSE,
-      RcPathCommands.DONE -> index += 1
-      else -> error("Path command at word $index is invalid")
-    }
-  }
-  return indexes
+/**
+ * Whether a path word stays NaN once AndroidX's `PathData.updateVariables` has resolved the path: a
+ * NaN that `Utils.isVariable` does not count as a variable. Ids 10 to 40 (the path commands among
+ * them) and id 0 are markers; every other NaN is a variable whose value replaces it.
+ */
+private fun RcFloatWord.isPathMarker(): Boolean {
+  val id = referencedId ?: return false
+  return id == 0 || id in 10..40
 }
+
+/** AndroidX `Utils.idFromNan`: the low 22 bits, read whether or not the word is a NaN. */
+private fun RcFloatWord.pathCommand(): Int = bits and 0x003fffff
 
 private fun trimPath(path: Path, start: Float, stop: Float): Path {
   if (start <= 0f && stop >= 1f) return path
@@ -8231,8 +9370,13 @@ private fun DrawScope.drawRcPath(path: Path, paint: RcPaintState) {
   }
 }
 
+/**
+ * The path [id] names, or an empty one when the document never defined it: AndroidPaintContext's
+ * `getPath` hands back a fresh `Path` when there is no path data, so a `DrawPath` draws nothing, a
+ * `ClipPath` clips everything away and a `MatrixFromPath` measures a zero-length path.
+ */
 private fun pathForId(id: Int, state: RcPlayerState, computedPaths: Map<Int, Path>): Path =
-  computedPaths[id] ?: state.path(id)?.let { buildPath(it, state) } ?: error("Missing path $id")
+  computedPaths[id] ?: state.path(id)?.let { buildPath(it, state) } ?: Path()
 
 /** Convert AndroidX's padded float-word path encoding without canonicalising command NaNs. */
 private fun buildPath(data: RcPathData, state: RcPlayerState): Path {
@@ -8255,10 +9399,9 @@ private fun buildPath(data: RcPathData, state: RcPlayerState): Path {
     index += 2
   }
   while (index < data.words.size) {
-    val command =
-      data.words[index++].referencedId
-        ?: error("PathData ${data.id} command at word ${index - 1} is not NaN-encoded")
-    when (command) {
+    // AndroidX reads the command with `idFromNan` alone, so a word that is not a NaN still names a
+    // command by its low bits.
+    when (data.words[index++].pathCommand()) {
       RcPathCommands.MOVE -> {
         lastX = argument()
         lastY = argument()
@@ -8306,7 +9449,9 @@ private fun buildPath(data: RcPathData, state: RcPlayerState): Path {
         lastY = contourY
       }
       RcPathCommands.DONE -> return path
-      else -> error("PathData ${data.id} has unknown command $command")
+      // AndroidX's `FloatsToPath.genPath` logs an odd command and never moves past it, so nothing
+      // after it reaches the path. Keep what came before, as the GPUI player does.
+      else -> return path
     }
   }
   return path
@@ -9457,6 +10602,9 @@ private class RcFlatEngine(
 ) {
   private fun px(value: Float): Float = state.dpTypedPixels(value, scope)
 
+  /** Measure version 5: every dimension applies in order, and gaps are reserved before weights. */
+  private val compositional = state.document.header.compositionalMeasure
+
   /** A child, or null when it is gone. */
   fun measure(item: RcFlat, constraints: Constraints): RcFlatMeasured? {
     if (item is RcFlat.Hole) return measureShown(item, constraints)
@@ -9529,10 +10677,10 @@ private class RcFlatEngine(
     if (index >= ordered.size) return inner(constraints)
     return when (val operation = ordered[index]) {
       is RcWidthModifier ->
-        if (widthSet) chain(node, index + 1, constraints, true, heightSet, inner)
+        if (widthSet && !compositional) chain(node, index + 1, constraints, true, heightSet, inner)
         else chain(node, index + 1, constraints.withWidth(operation), true, heightSet, inner)
       is RcHeightModifier ->
-        if (heightSet) chain(node, index + 1, constraints, widthSet, true, inner)
+        if (heightSet && !compositional) chain(node, index + 1, constraints, widthSet, true, inner)
         else chain(node, index + 1, constraints.withHeight(operation), widthSet, true, inner)
       is RcPaddingModifier -> {
         var left = 0f
@@ -9792,7 +10940,12 @@ private class RcFlatEngine(
           node.operation.horizontalPositioning,
         )
       }
-    val spacing = with(scope) { state.dpTypedDp(state.resolve(spacedBy), scope).roundToPx() }
+    val spacing =
+      with(scope) {
+        val spacingDp = state.dpTypedDp(state.resolve(spacedBy), scope)
+        (if (compositional) compositionalSpacing(mainPositioning, spacingDp) else spacingDp)
+          .roundToPx()
+      }
     fun weightOf(item: RcFlat): Float? {
       val node = item.node
       return if (horizontal)
@@ -9806,7 +10959,7 @@ private class RcFlatEngine(
     val weighted = weights.any { it != null }
     // A weighted row measures its children without the gaps and adds them as it places them, as
     // `RcHorizontalArrangement` does; a column reserves them, as `RcVerticalArrangement` does.
-    val gap = if (weighted && horizontal) 0 else spacing
+    val gap = if (weighted && horizontal && !compositional) 0 else spacing
     val measured = arrayOfNulls<RcFlatMeasured>(items.size)
     var used = 0
     var count = 0
@@ -9858,7 +11011,9 @@ private class RcFlatEngine(
     val children = measured.filterNotNull()
     val content = used + gap * (children.size - 1).coerceAtLeast(0)
     val minMain = if (horizontal) constraints.minWidth else constraints.minHeight
-    val main = if (weighted && bounded) maxMain else maxOf(content, minMain).coerceAtMost(maxMain)
+    val main =
+      if (weighted && bounded && !compositional) maxMain
+      else maxOf(content, minMain).coerceAtMost(maxMain)
     val cross =
       (children.maxOfOrNull { if (horizontal) it.height else it.width } ?: 0).let {
         if (horizontal) constraints.constrainHeight(it) else constraints.constrainWidth(it)
@@ -9866,15 +11021,14 @@ private class RcFlatEngine(
     val sizes =
       IntArray(children.size) { if (horizontal) children[it].width else children[it].height }
     val positions = IntArray(children.size)
-    arrangeLinear(
-      main,
-      sizes,
-      mainPositioning,
-      spacing,
-      // A row runs from the end in right-to-left layout, as `RcHorizontalArrangement` arranges it.
-      reverse = horizontal && scope.layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl,
-      outPositions = positions,
-    )
+    // A row runs from the end in right-to-left layout, as `RcHorizontalArrangement` arranges it.
+    val reverse =
+      horizontal && scope.layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+    if (compositional) {
+      arrangeCompositional(main, sizes, mainPositioning, spacing, reverse, positions)
+    } else {
+      arrangeLinear(main, sizes, mainPositioning, spacing, reverse, positions)
+    }
     val width = if (horizontal) main else cross
     val height = if (horizontal) cross else main
     return RcFlatMeasured(width, height) { x, y, out ->
@@ -10052,7 +11206,13 @@ private fun rcFlattensDecided(
   ) {
     return false
   }
-  if (container is RcLayoutNode.Row && children.any { it.modifiers.alignBy != null }) return false
+  // The flat layout aligns no `alignBy` child: a measure version 5 column honours it too.
+  if (
+    (container is RcLayoutNode.Row || container is RcLayoutNode.Column) &&
+      children.any { it.modifiers.alignBy != null }
+  ) {
+    return false
+  }
   if (container is RcLayoutNode.Box) {
     fun inline(nodes: List<RcLayoutNode>): List<RcLayoutNode> = nodes.flatMap {
       if (it is RcLayoutNode.Content && it.componentId in plain) inline(it.children) else listOf(it)

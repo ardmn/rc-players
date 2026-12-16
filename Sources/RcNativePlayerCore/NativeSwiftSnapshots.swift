@@ -612,11 +612,34 @@ public struct NativeSwiftMeasuredSize: Sendable, Equatable {
   public let height: Float
   /// Set for a scroll: what its layout measured along its axis.
   public let scroll: NativeSwiftScrollMeasurement?
+  /// Where the parent's layout placed the component, in the parent's content box: AndroidX's
+  /// `mX`/`mY`, which `ComponentValue`'s `POS_X`/`POS_Y` publish. Nil when the host did not report
+  /// a position, which publishes 0, as an unplaced component reads in the reference.
+  public let position: NativeSwiftPoint?
+  /// The component's origin in the root's coordinates: `getLocationInWindow`, which `POS_ROOT_X`
+  /// and `POS_ROOT_Y` publish.
+  public let rootPosition: NativeSwiftPoint?
 
-  public init(width: Float, height: Float, scroll: NativeSwiftScrollMeasurement? = nil) {
+  public init(
+    width: Float, height: Float, scroll: NativeSwiftScrollMeasurement? = nil,
+    position: NativeSwiftPoint? = nil, rootPosition: NativeSwiftPoint? = nil
+  ) {
     self.width = width
     self.height = height
     self.scroll = scroll
+    self.position = position
+    self.rootPosition = rootPosition
+  }
+}
+
+/// A point in document units.
+public struct NativeSwiftPoint: Sendable, Equatable {
+  public let x: Float
+  public let y: Float
+
+  public init(x: Float, y: Float) {
+    self.x = x
+    self.y = y
   }
 }
 

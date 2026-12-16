@@ -1705,6 +1705,9 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcHeader : ee/schimke/
 	public static final field FEATURE_PRIORITY_FIX I
 	public static final field FEATURE_TOUCH_VERSION I
 	public static final field HOST_EXCEPTION_HANDLER I
+	public static final field MEASURE_VERSION_COMPOSITIONAL I
+	public static final field MEASURE_VERSION_DEFAULT I
+	public static final field MEASURE_VERSION_ENFORCE_CONSTRAINTS I
 	public static final field SCROLL_HORIZONTAL I
 	public static final field SCROLL_VERTICAL I
 	public static final field TEST_ACTIONS I
@@ -1723,12 +1726,14 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcHeader : ee/schimke/
 	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/protocol/RcHeader;Lee/schimke/composeai/rcplayer/protocol/RcVersion;Ljava/util/List;IIJZILjava/lang/Object;)Lee/schimke/composeai/rcplayer/protocol/RcHeader;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCapabilities ()J
+	public final fun getCompositionalMeasure ()Z
 	public final fun getDensity ()F
 	public final fun getDensityBehavior ()I
 	public final fun getHeight ()I
 	public final fun getLegacyCapabilities ()J
 	public final fun getLegacyHeight ()I
 	public final fun getLegacyWidth ()I
+	public final fun getMeasureVersion ()I
 	public final fun getModern ()Z
 	public fun getOpcode ()I
 	public final fun getProperties ()Ljava/util/List;

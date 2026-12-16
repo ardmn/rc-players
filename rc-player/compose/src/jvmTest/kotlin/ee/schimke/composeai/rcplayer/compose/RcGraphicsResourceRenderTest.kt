@@ -288,6 +288,36 @@ class RcGraphicsResourceRenderTest {
     assertEquals(0xff00ff00.toInt(), render(document, 8, 8).getColor(4, 4))
   }
 
+  /**
+   * A `DrawToBitmap` whose id the document never defined has no pixels to back a canvas. The
+   * AndroidX player redirects only when the id resolves to a bitmap, so the stream keeps drawing on
+   * the main canvas — and a blit of the same undefined id draws nothing — rather than the player
+   * refusing the document.
+   */
+  @Test
+  fun redirectingToAnUndefinedBitmapKeepsDrawingOnTheCurrentCanvas() {
+    val document =
+      document(
+        RcDrawToBitmap(1, 64, 64),
+        RcPaintData(listOf(4, RED)),
+        rect(1f, 1f, 3f, 3f),
+        RcDrawToBitmap(0, 0, 0),
+        RcDrawBitmap(
+          1,
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(8f),
+          RcFloatWord.literal(8f),
+          0,
+        ),
+      )
+
+    val bitmap = render(document, 8, 8)
+
+    assertEquals(RED, bitmap.getColor(2, 2))
+    assertEquals(0, bitmap.getColor(6, 6))
+  }
+
   @Test
   fun filterBitmapOffSamplesScaledBitmapsWithoutBlending() {
     // Black beside white, stretched to 8 px. Sampled with filtering, the pixel just left of the
