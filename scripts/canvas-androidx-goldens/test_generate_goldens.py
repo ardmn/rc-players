@@ -2,6 +2,7 @@
 
 import unittest
 
+import errno
 import json
 import tempfile
 from pathlib import Path
@@ -23,6 +24,18 @@ FIRST_RUN_RIGHT_EDGE = 1004
 SECOND_RUN_RIGHT_EDGE = 61
 PREVIOUS_GOLDEN_TEXT = "the golden file before the failed write"
 DOCUMENT_BYTES = b"a cell's wire bytes"
+# The probe's `error`: a Throwable's toString (CanvasGoldenProbe.playFile).
+ANDROIDX_THROWABLE = "java.lang.IllegalStateException: a remote-core failure"
+DISK_FULL = OSError(errno.ENOSPC, "No space left on device")
+DUMPED_FOLDER = "dumped"
+# The steady cell's writer kind names the golden file it is written to.
+NEW_GOLDEN_FILE = "plainStep.json"
+PREVIOUS_GOLDEN_FILE = "cycle.json"
+KEPT_FILE = "notes.txt"
+KEPT_BYTES = b"a file the generator does not write"
+OTHER_SET_FILE = "another process's golden.json"
+FIXTURES_MODE = 0o750
+PERMISSION_BITS = 0o777
 # A second swept uptime: 30 h, where the stamp steps 8.4 ms.
 LATER_UPTIME_NANOS = 30 * generator.HOUR_NANOS
 PROBE_CLASSPATH = "probe.jar"
@@ -59,6 +72,19 @@ class RunErrorsTest(unittest.TestCase):
         partial_run = [played(STEADY_CELL, STEADY_RIGHT_EDGE)]
 
         self.assertTrue(generator.run_errors([partial_run, partial_run], {STEADY_CELL, DIFFERING_CELL}))
+
+    def test_a_run_where_androidx_threw_is_refused(self):
+        full_run = [played(STEADY_CELL, STEADY_RIGHT_EDGE), played(DIFFERING_CELL, FIRST_RUN_RIGHT_EDGE)]
+        threw_run = [played(STEADY_CELL, STEADY_RIGHT_EDGE),
+                     {**played(DIFFERING_CELL, FIRST_RUN_RIGHT_EDGE), ERROR_FIELD: ANDROIDX_THROWABLE}]
+
+        self.assertTrue(generator.run_errors([full_run, threw_run], {STEADY_CELL, DIFFERING_CELL}))
+
+    def test_a_document_androidx_throws_on_in_every_run_is_refused(self):
+        threw_run = [played(STEADY_CELL, STEADY_RIGHT_EDGE),
+                     {**played(DIFFERING_CELL, FIRST_RUN_RIGHT_EDGE), ERROR_FIELD: ANDROIDX_THROWABLE}]
+
+        self.assertTrue(generator.run_errors([threw_run, threw_run], {STEADY_CELL, DIFFERING_CELL}))
 
     def test_complete_runs_pass(self):
         full_run = [played(STEADY_CELL, STEADY_RIGHT_EDGE), played(DIFFERING_CELL, FIRST_RUN_RIGHT_EDGE)]
@@ -103,24 +129,125 @@ class StampStepSensitiveTest(unittest.TestCase):
             self.sweep(run_at_uptime)
 
 
+def patch_rename(replacement):
+    """Routes the generator's `os.rename` calls through `replacement`."""
+    return mock.patch.object(generator.os, "rename", side_effect=replacement)
+
+
 class WriteGoldensTest(unittest.TestCase):
+    """The swap cases are ported from #102's modifier-chain generator tests (head 94619bbc0,
+    scripts/modifier-chain-androidx-goldens/test_generate_goldens.py:245-330)."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        work = Path(temporary.name)
+        # The goldens sit alone in their parent, so a leftover of the replacement shows there.
+        self.documents, self.goldens = work / DUMPED_FOLDER, work / "fixtures" / "goldens"
+        for folder in (self.documents, self.goldens):
+            folder.mkdir(parents=True)
+        (self.documents / f"{STEADY_CELL}.rc").write_bytes(DOCUMENT_BYTES)
+        (self.goldens / PREVIOUS_GOLDEN_FILE).write_text(PREVIOUS_GOLDEN_TEXT)
+        goldens = mock.patch.object(generator, "GOLDENS", self.goldens)
+        goldens.start()
+        self.addCleanup(goldens.stop)
+
+    def write(self):
+        generator.write_goldens(self.documents, [played(STEADY_CELL, STEADY_RIGHT_EDGE)])
+
+    def fixture_files(self):
+        return {path.name: path.read_bytes() for path in self.goldens.iterdir()}
+
+    def entries_beside_the_fixtures(self):
+        return {path.name for path in self.goldens.parent.iterdir()}
+
+    def sets_beside_the_fixtures(self):
+        """Every folder of files beside the fixtures (a set kept or moved aside), as name → bytes."""
+        folders = [path for path in self.goldens.parent.rglob("*") if path.is_dir()]
+        return [{file.name: file.read_bytes() for file in folder.iterdir()}
+                for folder in folders if all(map(Path.is_file, folder.iterdir()))]
+
     def test_a_failed_write_keeps_the_previous_goldens(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            goldens = Path(temporary) / "goldens"
-            goldens.mkdir()
-            previous = goldens / "plainStep.json"
-            previous.write_text(PREVIOUS_GOLDEN_TEXT)
-            documents = Path(temporary) / generator.DOCUMENTS_FIELD
-            documents.mkdir()
-            (documents / f"{STEADY_CELL}.rc").write_bytes(DOCUMENT_BYTES)
+        before = self.fixture_files()
 
-            with mock.patch.object(generator, "GOLDENS", goldens), \
-                    mock.patch.object(generator.json, "dumps", side_effect=OSError("disk full")), \
-                    self.assertRaises(OSError):
-                generator.write_goldens(documents, [played(STEADY_CELL, STEADY_RIGHT_EDGE)])
+        with mock.patch.object(generator.json, "dumps", side_effect=DISK_FULL), self.assertRaises(OSError):
+            self.write()
 
-            self.assertEqual([path.name for path in goldens.iterdir()], [previous.name])
-            self.assertEqual(previous.read_text(), PREVIOUS_GOLDEN_TEXT)
+        self.assertEqual(self.fixture_files(), before)
+        self.assertEqual(self.entries_beside_the_fixtures(), {self.goldens.name})
+
+    def test_the_replacement_keeps_files_the_generator_does_not_write_and_drops_stale_goldens(self):
+        (self.goldens / KEPT_FILE).write_bytes(KEPT_BYTES)
+
+        self.write()
+
+        self.assertEqual(set(self.fixture_files()), {NEW_GOLDEN_FILE, KEPT_FILE})
+        self.assertEqual((self.goldens / KEPT_FILE).read_bytes(), KEPT_BYTES)
+        self.assertEqual(self.entries_beside_the_fixtures(), {self.goldens.name})
+
+    def test_the_replacement_keeps_the_fixtures_directory_mode(self):
+        self.goldens.chmod(FIXTURES_MODE)
+
+        self.write()
+
+        self.assertEqual(self.goldens.stat().st_mode & PERMISSION_BITS, FIXTURES_MODE)
+
+    def test_a_disk_full_while_copying_leaves_every_fixture_unchanged(self):
+        before = self.fixture_files()
+
+        with mock.patch.object(generator.shutil, "copy2", side_effect=DISK_FULL), self.assertRaises(OSError):
+            self.write()
+
+        self.assertEqual(self.fixture_files(), before)
+        self.assertEqual(self.entries_beside_the_fixtures(), {self.goldens.name})
+
+    def test_a_failed_rename_into_place_restores_the_previous_goldens(self):
+        before = self.fixture_files()
+        rename = generator.os.rename
+        renames_onto_the_fixtures = []
+
+        def fail_the_first_rename_onto_the_fixtures(source, target):
+            if Path(target) == self.goldens:
+                renames_onto_the_fixtures.append(source)
+                if len(renames_onto_the_fixtures) == 1:
+                    raise DISK_FULL
+            rename(source, target)
+
+        with patch_rename(fail_the_first_rename_onto_the_fixtures), self.assertRaises(OSError):
+            self.write()
+
+        self.assertEqual(self.fixture_files(), before)
+        self.assertEqual(self.entries_beside_the_fixtures(), {self.goldens.name})
+
+    def test_a_failed_restore_leaves_the_previous_goldens_beside_the_fixtures(self):
+        before = self.fixture_files()
+        rename = generator.os.rename
+
+        def fail_every_rename_onto_the_fixtures(source, target):
+            if Path(target) == self.goldens:
+                raise DISK_FULL
+            rename(source, target)
+
+        with patch_rename(fail_every_rename_onto_the_fixtures), self.assertRaises(OSError):
+            self.write()
+
+        self.assertIn(before, self.sets_beside_the_fixtures())
+
+    def test_a_set_another_process_installs_during_the_swap_leaves_the_previous_one_beside_it(self):
+        before = self.fixture_files()
+        rename = generator.os.rename
+
+        def another_process_installs_after_the_previous_set_moves_aside(source, target):
+            rename(source, target)
+            if Path(source) == self.goldens:
+                self.goldens.mkdir()
+                (self.goldens / OTHER_SET_FILE).write_text(PREVIOUS_GOLDEN_TEXT)
+
+        with patch_rename(another_process_installs_after_the_previous_set_moves_aside), \
+                self.assertRaises(OSError):
+            self.write()
+
+        self.assertIn(before, self.sets_beside_the_fixtures())
 
 
 class FingerprintTest(unittest.TestCase):

@@ -57,6 +57,7 @@ WRITER_KIND_FIELD = 1
 ANDROIDX_GROUP = "androidx"
 NAME_FIELD = "name"
 DOCUMENTS_FIELD = "documents"
+GOLDEN_SUFFIX = ".json"
 ERROR_FIELD = "error"
 # The probe plays every document this many times; differing_documents compares the runs.
 PROBE_RUNS = 2
@@ -116,12 +117,15 @@ def build_probe(androidx, work):
 
 
 def run_errors(runs, expected_names):
-    """Why `runs` cannot be compared: a run that did not play each of `expected_names` once."""
+    """Why `runs` cannot be compared or written: a run that did not play each of `expected_names`
+    once, or a document AndroidX threw on (its frames stop at the throw)."""
     errors = []
     for index, played_run in enumerate(runs):
         names = [result[NAME_FIELD] for result in played_run]
         if len(names) != len(expected_names) or set(names) != set(expected_names):
             errors.append(f"run {index} played {len(names)} documents, {len(expected_names)} expected")
+        errors += [f"run {index}: AndroidX threw on {result[NAME_FIELD]}: {result[ERROR_FIELD]}"
+                   for result in played_run if result[ERROR_FIELD]]
     return errors
 
 
@@ -163,23 +167,52 @@ def write_goldens(documents, played_results):
         result["document"] = base64.b64encode(rc_bytes).decode("ascii")
         writer = cell_name.split("-")[WRITER_KIND_FIELD]
         by_writer.setdefault(writer, []).append(result)
+    with tempfile.TemporaryDirectory() as staging:
+        write_golden_files(documents, by_writer, Path(staging))
+        swap_into_fixtures(Path(staging))
+    print(f"{len(played_results)} documents, {len(by_writer)} golden files")
+
+
+def swap_into_fixtures(staging):
+    """Replaces the fixtures' goldens with `staging`'s, keeping every other file in the fixtures
+    directory. The new set is built beside the fixtures and renamed into place, so a failure leaves
+    the previous set whole.
+
+    Ported from #102's modifier-chain generator (head 94619bbc0,
+    scripts/modifier-chain-androidx-goldens/generate_goldens.py:220-255); there the goldens are PNGs
+    and a manifest, here JSON files.
+    """
     GOLDENS.parent.mkdir(parents=True, exist_ok=True)
-    # Built beside the fixtures and renamed into place (as #102's swap_into_fixtures), so a failed
-    # write leaves the previous set whole.
+    # On the fixtures' volume, so both renames below stay within one file system.
     swap = Path(tempfile.mkdtemp(prefix=f".{GOLDENS.name}-swap-", dir=GOLDENS.parent))
+    replacement, previous = swap / "new", swap / "previous"
+    # The previous set is deleted only once the new set is in place or the previous set is back.
+    installed = False
     try:
-        staging = swap / "new"
-        staging.mkdir()
-        write_golden_files(documents, by_writer, staging)
-        previous = swap / "previous"
-        if GOLDENS.exists():
+        replacement.mkdir()
+        had_goldens = GOLDENS.exists()
+        if had_goldens:
+            shutil.copymode(GOLDENS, replacement)
+            for kept in GOLDENS.iterdir():
+                if kept.suffix != GOLDEN_SUFFIX:
+                    shutil.copy2(kept, replacement / kept.name)
+        for staged in staging.iterdir():
+            shutil.copy2(staged, replacement / staged.name)
+        if had_goldens:
             os.rename(GOLDENS, previous)
-        os.rename(staging, GOLDENS)
+        try:
+            os.rename(replacement, GOLDENS)
+        except OSError:
+            if had_goldens:
+                os.rename(previous, GOLDENS)
+            raise
+        installed = True
     finally:
-        shutil.rmtree(swap)
-    refused = [result[NAME_FIELD] for result in played_results if result[ERROR_FIELD]]
-    print(f"{len(played_results)} documents, {len(by_writer)} golden files, "
-          f"{len(refused)} refused by remote-core")
+        if installed or not previous.exists():
+            shutil.rmtree(swap)
+        else:
+            print(f"the previous goldens could not be put back; they are in {previous}",
+                  file=sys.stderr)
 
 
 def write_golden_files(documents, by_writer, folder):
@@ -193,7 +226,7 @@ def write_golden_files(documents, by_writer, folder):
     for writer, results in sorted(by_writer.items()):  # lint-ok: R15 one file per writer kind, 8
         # Compact, one document per line, so a regeneration diffs by document.
         lines = ",\n".join(json.dumps(result, separators=(",", ":")) for result in results)
-        (folder / f"{writer}.json").write_text(f'{header[:-1]}, "{DOCUMENTS_FIELD}": [\n{lines}\n]}}\n')
+        (folder / f"{writer}{GOLDEN_SUFFIX}").write_text(f'{header[:-1]}, "{DOCUMENTS_FIELD}": [\n{lines}\n]}}\n')
 
 
 def main():
@@ -210,7 +243,7 @@ def main():
         runs = [play(classpath, documents, work / f"played-{index}.jsonl") for index in range(PROBE_RUNS)]
         errors = run_errors(runs, expected_names)
         if errors:
-            sys.exit(f"the probe runs are incomplete: {errors}")
+            sys.exit(f"the probe runs are incomplete or threw: {errors}")
         differing = differing_documents(runs)
         if differing:
             sys.exit(f"the probe runs painted {len(differing)} documents differently: {differing}")
@@ -237,7 +270,7 @@ def stamp_step_sensitive(classpath, documents, work, goldens, expected_names):
             swept = play(classpath, documents, work / f"swept-{uptime + offset}.jsonl", properties)
             errors = run_errors([swept], expected_names)
             if errors:
-                sys.exit(f"the stamp sweep at {uptime + offset} ns is incomplete: {errors}")
+                sys.exit(f"the stamp sweep at {uptime + offset} ns is incomplete or threw: {errors}")
             sensitive.update(differing_documents([goldens, swept]))
     print(f"{len(sensitive)} documents depend on the stamp step: {sorted(sensitive)}")  # lint-ok: R15 a stable log order, at most 632 names
     return sensitive
