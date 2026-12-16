@@ -322,16 +322,19 @@
 
     var isBusy: Bool { activity != .idle || !inputs.isEmpty || pendingFrame != nil }
 
-    /// Drop everything pending. Queued input is answered `.deferred`, since the session that would
-    /// have applied it is being replaced; whatever the pump is awaiting is discarded by the view's
-    /// generation check when it returns.
+    /// Drop everything pending. Queued input is answered `.deferred` on the next main-actor turn,
+    /// since the session that would have applied it is being replaced; whatever the pump is
+    /// awaiting is discarded by the view's generation check when it returns.
     func abandon() {
       pump?.cancel()
       pump = nil
       activity = .idle
       pendingFrame = nil
       deferredFrameTime = nil
-      for pending in inputs.removeAll() { pending.reply?(.deferred) }
+      let replies = inputs.removeAll().compactMap(\.reply)
+      // Once the load or the move to the background is done, so a reply cannot re-enter it, as
+      // AndroidX's setDocument runs no host code (RemoteComposeView.java:282 @4cd983e99fe1).
+      Task { @MainActor in for reply in replies { reply(.deferred) } }
     }
   }
 
@@ -442,8 +445,6 @@
     /// Bumped whenever in-flight work stops being wanted: a (re)load or a move to the background.
     /// Asynchronous work captures it when it starts and applies its result only while it matches.
     private var generation: UInt64 = 0
-    /// Whether ``abandonWork()`` is answering dropped input: new input is deferred, frames ignored.
-    private var isAbandoningWork = false
     /// Whether the window scene showing this view is in the foreground. A view that has not yet
     /// been in a scene counts as active, so it loads eagerly as it always has.
     private var isSceneActive = true
@@ -806,22 +807,14 @@
 
     /// Supersede all in-flight work: cancel an open, and drop the open session's queued frames and
     /// input. Anything already awaiting the engine is discarded when it returns.
-    ///
-    /// - Returns: Whether the caller still owns the player: false when a reply to dropped input
-    ///   superseded it, as a load or a reopen does.
-    private func abandonWork() -> Bool {
+    private func abandonWork() {
       generation &+= 1
-      let abandoningGeneration = generation
-      // Replies to dropped input run host code; it must not hand the dropped session new work.
-      isAbandoningWork = true
-      defer { isAbandoningWork = false }
       switch state {
       case .loading(let task): task.cancel()
       case .presenting(let presentation): presentation.abandon()
       case .failed(let presentation): presentation?.abandon()
       case .idle, .awaitingForeground: break
       }
-      return abandoningGeneration == generation
     }
 
     // MARK: - Loading
@@ -877,7 +870,7 @@
 
     private func render(_ data: Data, carryingNamedValues: Bool = true) {
       if carryingNamedValues { carryNamedValues() } else { carriedNamedValues = nil }
-      guard abandonWork() else { return }
+      abandonWork()
       guard isSceneActive else {
         state = .awaitingForeground
         return
@@ -1144,8 +1137,10 @@
       }
       do {
         if let firstFrameError { throw firstFrameError }
+        // Read before the host view callbacks the install runs, which may load another document.
+        let presentingGeneration = generation
         try install(model, for: presentation)
-        dispatch(effects, generation: generation)
+        dispatch(effects, generation: presentingGeneration)
       } catch {
         // The session is open even though its first frame could not be installed, so it keeps
         // accepting input, exactly as after any later failure.
@@ -1207,9 +1202,7 @@
     ///
     /// Ignored while a frame is already on its way; deferred until queued input has been applied.
     public func renderFrame(at timeSeconds: TimeInterval) {
-      guard isSceneActive, !isAbandoningWork, case .presenting(let presentation) = state else {
-        return
-      }
+      guard isSceneActive, case .presenting(let presentation) = state else { return }
       guard presentation.activity != .frame, presentation.pendingFrame == nil else { return }
       guard !presentation.hasOutstandingInput else {
         presentation.deferredFrameTime = timeSeconds
@@ -1324,16 +1317,16 @@
     }
 
     /// Queue `input` behind the open session's pending work. `reply` is called exactly once:
-    /// `.deferred` while the document is opening or its work is being abandoned, the scene is in
-    /// the background or the queue is full, and `.refused` when no document will open.
+    /// `.deferred` while the document is opening, the scene is in the background or the queue is
+    /// full, and `.refused` when no document will open.
     /// Returns whether the input was queued.
     @discardableResult
     private func enqueue(
       _ input: NativePlayerEngine.Input, hostWrite: UInt64? = nil,
       reply: ((RemoteComposeNativeInputAdmission) -> Void)?
     ) -> Bool {
-      guard !isAbandoningWork, let presentation = openPresentation else {
-        reply?(isAbandoningWork || isOpeningDocument ? .deferred : .refused)
+      guard let presentation = openPresentation else {
+        reply?(isOpeningDocument ? .deferred : .refused)
         return false
       }
       guard isSceneActive,
@@ -1682,6 +1675,7 @@
       presentation.failedWrites = [:]
       // Read before the update, whose host view callbacks may load another document.
       let installing = documentNumber
+      let installingGeneration = generation
       let updatedInPlace =
         documentViewNumber == installing
         && documentView?.update(
@@ -1718,6 +1712,8 @@
         replaceDocumentView(with: nextView)
       }
       documentViewNumber = installing
+      // A host view callback above that loaded or reopened has superseded this frame.
+      guard generation == installingGeneration else { return }
       invalidateIntrinsicContentSize()
       frameSchedule = model.frameSchedule
       wakeCountdown.reset(after: frameSchedule.wakeAfter)
@@ -1993,7 +1989,7 @@
       stopFrameDriver()
       // The session is replaced on activation; what it holds is read before its work is dropped.
       if reopen { carryNamedValues() }
-      guard abandonWork() else { return }
+      abandonWork()
       scheduledFramePending = false
       if reopen, documentData != nil { state = .awaitingForeground }
     }
