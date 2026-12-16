@@ -10,9 +10,11 @@ from pathlib import Path
 from unittest import mock
 
 import record_frames as recorder
-from test_generate_goldens import rgba_png
+from test_generate_goldens import NAME as CELL, rgba_png
 
-CELL = "seed-000"
+NEW_CELL = "seed-001"
+KEPT_BYTES = b"a file the recorder does not write"
+STAGED = "/staged"
 PNG = recorder.goldens.PNG_SUFFIX
 RECORDED_FRAME = rgba_png(2, 3, brightness=255)
 FRAME_TODAY = rgba_png(2, 3)
@@ -29,7 +31,7 @@ class RecordTest(unittest.TestCase):
         self.platform_frames = self.frames / recorder.APPKIT
         self.platform_frames.mkdir(parents=True)
         (self.platform_frames / f"{CELL}{PNG}").write_bytes(RECORDED_FRAME)
-        (self.platform_frames / KEPT_FILE).write_bytes(b"kept")
+        (self.platform_frames / KEPT_FILE).write_bytes(KEPT_BYTES)
         frames = mock.patch.object(recorder, "FRAMES", self.frames)
         frames.start()
         self.addCleanup(frames.stop)
@@ -50,10 +52,11 @@ class RecordTest(unittest.TestCase):
 
     def test_a_whole_recording_replaces_the_frames_and_drops_stale_ones(self):
         status = recorder.record(recorder.APPKIT, None,
-                                 run=self.suite_writing({"seed-001": FRAME_TODAY}))
+                                 run=self.suite_writing({NEW_CELL: FRAME_TODAY}))
 
         self.assertEqual(status, 0)
-        self.assertEqual(self.fixture_files(), {"seed-001.png": FRAME_TODAY, KEPT_FILE: b"kept"})
+        self.assertEqual(self.fixture_files(),
+                         {f"{NEW_CELL}{PNG}": FRAME_TODAY, KEPT_FILE: KEPT_BYTES})
 
     def test_a_failed_run_leaves_the_frames_unchanged(self):
         before = self.fixture_files()
@@ -76,17 +79,17 @@ class RecordTest(unittest.TestCase):
         before = self.fixture_files()
 
         status = recorder.record(recorder.APPKIT, None, run=self.suite_writing(
-            {"seed-001": FRAME_TODAY, CELL: FRAME_TODAY[:-1]}))
+            {NEW_CELL: FRAME_TODAY, CELL: FRAME_TODAY[:-1]}))
 
         self.assertNotEqual(status, 0)
         self.assertEqual(self.fixture_files(), before)
 
     def test_uikit_records_on_the_given_simulator_through_the_test_runner(self):
-        command, environment = recorder.record_command(recorder.UIKIT, "a-udid", Path("/staged"))
+        command, environment = recorder.record_command(recorder.UIKIT, "a-udid", Path(STAGED))
 
         self.assertIn("platform=iOS Simulator,id=a-udid", command)
         self.assertEqual(environment[recorder.TEST_RUNNER_PREFIX + recorder.RECORD_VARIABLE],
-                         "/staged")
+                         STAGED)
         self.assertNotIn(recorder.RECORD_VARIABLE, environment)
 
 

@@ -28,7 +28,7 @@ APPKIT, UIKIT = "appkit", "uikit"
 PLATFORMS = (APPKIT, UIKIT)
 TEST_TARGET = "RcNativePlayerUIKitTests"
 # xcodebuild hands a variable named TEST_RUNNER_<name> to the test process as <name>.
-TEST_RUNNER_PREFIX = "TEST_RUNNER_"
+TEST_RUNNER_PREFIX = "TEST_RUNNER_"  # lint-ok: R13 xcodebuild's own prefix
 # SwiftPM's generated scheme, the one that carries the test targets.
 XCODE_SCHEME = "RcComposePlayer-Package"
 
@@ -38,10 +38,10 @@ def record_command(platform, device, staging):
     environment = {**os.environ, goldens.NATIVE_ONLY_VARIABLE: "1"}
     if platform == APPKIT:
         environment[RECORD_VARIABLE] = str(staging)
-        return ["swift", "test", "--filter", RECORD_SUITE], environment
+        return ["swift", "test", "--filter", RECORD_SUITE], environment  # lint-ok: R13 swift CLI
     environment[TEST_RUNNER_PREFIX + RECORD_VARIABLE] = str(staging)
     return [
-        "xcodebuild", "test", "-quiet", "-scheme", XCODE_SCHEME,
+        "xcodebuild", "test", "-quiet", "-scheme", XCODE_SCHEME,  # lint-ok: R13 xcodebuild CLI
         "-destination", f"platform=iOS Simulator,id={device}",
         "-derivedDataPath", str(goldens.REPOSITORY / "build/record-frames"),
         f"-only-testing:{TEST_TARGET}/{RECORD_SUITE}", "CODE_SIGNING_ALLOWED=NO",
@@ -64,13 +64,13 @@ def record(platform, device, run=subprocess.run):
         command, environment = record_command(platform, device, staging)
         status = run(command, cwd=goldens.REPOSITORY, env=environment).returncode
         if status:
-            print(f"{RECORD_SUITE} exited {status}; fixtures left unchanged", file=sys.stderr)
+            print(f"{RECORD_SUITE} exited {status}; {goldens.UNCHANGED}", file=sys.stderr)
             return status
         problems = frame_problems(staging)
         for name, problem in problems.items():
             print(f"{name}: {problem}", file=sys.stderr)
         if problems:
-            print("fixtures left unchanged", file=sys.stderr)
+            print(goldens.UNCHANGED, file=sys.stderr)
             return 1
         goldens.swap_into_fixtures(staging, FRAMES / platform)
     return 0

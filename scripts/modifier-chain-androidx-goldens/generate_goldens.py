@@ -73,6 +73,7 @@ PNG_CRC = struct.Struct(">I")
 PNG_HEADER = struct.Struct(">IIBBBBB")
 PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 BITS_PER_BYTE = 8
+UNCHANGED = "fixtures left unchanged"
 
 
 def run(command, **kwargs):
@@ -198,7 +199,7 @@ def replace_goldens(documents, frames, fingerprint, staging):
     refused; returns the refused names and their outcomes."""
     refused = stage_goldens(documents, frames, fingerprint, staging)
     if refused:
-        print(f"fixtures left unchanged: {GOLDENS}")
+        print(f"{UNCHANGED}: {GOLDENS}")
     else:
         swap_into_fixtures(staging, GOLDENS)
     return refused
@@ -244,7 +245,7 @@ def main():
     parser.add_argument("--serial", required=True, help="the adb serial of a booted device")
     arguments = parser.parse_args()
     if ANDROID_HOME_VARIABLE not in os.environ:
-        sys.exit(f"set {ANDROID_HOME_VARIABLE} to the Android SDK; fixtures left unchanged")
+        sys.exit(f"set {ANDROID_HOME_VARIABLE} to the Android SDK; {UNCHANGED}")
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
         documents = work / "cells"
@@ -255,7 +256,7 @@ def main():
         dumped = sorted(documents.glob(f"*{DOCUMENT_SUFFIX}"))  # lint-ok: R15 manifest order
         if not dumped:
             sys.exit(f"{NAMES['dumpTest']} wrote no document to {documents}; "
-                     "fixtures left unchanged")
+                     f"{UNCHANGED}")
         assets = work / "assets"
         assets.mkdir()
         for played in [*dumped, *documents.glob(f"*{ROWS_SUFFIX}")]:
