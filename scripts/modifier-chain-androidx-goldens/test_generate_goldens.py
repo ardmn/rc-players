@@ -294,7 +294,7 @@ class StagingTest(unittest.TestCase):
                 self.assert_refused_with_fixtures_unchanged(rgba_png(
                     PNG_WIDTH, ROWS[1], header_tail=header_tail, bytes_per_pixel=bytes_per_pixel))
 
-    def test_a_png_a_decoder_refuses_is_refused(self):
+    def test_a_png_of_a_refused_layout_is_refused(self):
         for case, png in REFUSED_LAYOUTS.items():
             with self.subTest(case):
                 self.assert_refused_with_fixtures_unchanged(png)
@@ -305,6 +305,7 @@ class StagingTest(unittest.TestCase):
 
         self.assertIsNone(generator.png_problem(png, PNG_WIDTH, ROWS[1]))
 
+    # The staging case above is refused by the document width as well; this checks the limit.
     def test_a_png_wider_than_libpng_allows_does_not_decode(self):
         with self.assertRaises(generator.UndecodablePng):
             generator.decoded_png_size(WIDER_THAN_LIBPNG_ALLOWS)
