@@ -121,6 +121,14 @@ class StampStepSensitiveTest(unittest.TestCase):
 
         self.assertEqual(self.sweep(run_at_uptime), set())
 
+    def test_a_sweep_run_where_androidx_threw_stops_the_generator(self):
+        def run_at_uptime(uptime):
+            return [played(STEADY_CELL, STEADY_RIGHT_EDGE),
+                    {**played(DIFFERING_CELL, SECOND_RUN_RIGHT_EDGE), ERROR_FIELD: ANDROIDX_THROWABLE}]
+
+        with self.assertRaisesRegex(SystemExit, "threw"):
+            self.sweep(run_at_uptime)
+
     def test_an_incomplete_sweep_run_stops_the_generator(self):
         def run_at_uptime(uptime):
             return [played(STEADY_CELL, STEADY_RIGHT_EDGE)]
