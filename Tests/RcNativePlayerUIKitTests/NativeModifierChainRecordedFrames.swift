@@ -6,10 +6,8 @@ import UniformTypeIdentifiers
 
 @testable import RcNativePlayerCore
 
-/// Our own frame of every chain check (each cell, and on UIKit its right-to-left checks), recorded
-/// per platform by
-/// `scripts/modifier-chain-androidx-goldens/record_frames.py`: the AndroidX comparison tolerates
-/// antialiasing, so this exact match is what catches any repaint, and a re-record shows in the diff.
+/// Our own frame of every `ChainCheck`, recorded per platform by `record_frames.py`: the AndroidX
+/// comparison tolerates antialiasing, so this exact match is what catches any repaint.
 enum ChainRecordedFrames {
   #if canImport(UIKit)
     static let platform = "uikit"
