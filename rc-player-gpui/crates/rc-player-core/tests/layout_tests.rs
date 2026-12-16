@@ -43,6 +43,9 @@ impl LayoutHost for LiteralHost {
     fn bitmap_size(&self, _id: i32) -> Option<(f32, f32)> {
         None
     }
+    fn text_baseline(&mut self, _n: &RcNode, _p: &RcTextProps) -> f32 {
+        12.0
+    }
 }
 
 fn lit(v: f32) -> FloatWord {
@@ -338,4 +341,115 @@ fn active_state_pane_is_shown_even_when_scheduled_gone() {
     assert_eq!((pane.w, pane.h), (80.0, 40.0));
     assert_eq!(size_of(&r, &tree.children[0]), (80.0, 40.0));
     assert!(r.get(&tree.children[0].children[1]).unwrap().is_gone());
+}
+
+fn align_by(line: FloatWord) -> RcModifier {
+    RcModifier::AlignBy { line, flags: 0 }
+}
+
+fn text(id: i32, modifiers: Vec<RcModifier>) -> RcNode {
+    let mut n = RcNode::new(id, RcNodeKind::Text(RcTextProps::default()));
+    n.modifiers = modifiers;
+    n
+}
+
+#[test]
+fn align_by_positions_row_children_on_a_shared_line() {
+    // AndroidX `CompositionalLinearMeasure`: every aligned child is placed at
+    // `max(line) - line`. A literal line is used as-is, `FIRST_BASELINE` (NaN id 1) resolves
+    // to the text baseline, and a non-text component always aligns on 0.
+    let first_baseline = FloatWord(0xff80_0001);
+    let tree = root(vec![row(
+        -2,
+        0.0,
+        vec![
+            width(dim_type::EXACT, 300.0),
+            height(dim_type::EXACT, 100.0),
+        ],
+        vec![
+            text(-3, vec![align_by(lit(15.0))]),
+            boxed(
+                -4,
+                vec![
+                    width(dim_type::EXACT, 10.0),
+                    height(dim_type::EXACT, 10.0),
+                    align_by(lit(99.0)),
+                ],
+                vec![],
+            ),
+            text(-5, vec![align_by(first_baseline)]),
+            boxed(
+                -6,
+                vec![width(dim_type::EXACT, 10.0), height(dim_type::EXACT, 10.0)],
+                vec![],
+            ),
+        ],
+    )]);
+    let r = run(&tree);
+    let kids = &tree.children[0].children;
+    let y = |i: usize| r.get(&kids[i]).expect("laid out").y;
+    assert_eq!(y(0), 0.0);
+    assert_eq!(y(1), 15.0);
+    assert_eq!(y(2), 3.0);
+    // Children without alignBy keep plain cross-axis positioning.
+    assert_eq!(y(3), 0.0);
+}
+
+/// `LiteralHost` laid out at a unit scale of 2: every length doubles, the text baseline is
+/// already in layout units.
+struct ScaledHost;
+
+impl LayoutHost for ScaledHost {
+    fn dimension(&self, word: FloatWord) -> f32 {
+        word.as_f32() * 2.0
+    }
+    fn value(&self, word: FloatWord) -> f32 {
+        word.as_f32()
+    }
+    fn int_value(&self, id: i32) -> i32 {
+        LiteralHost.int_value(id)
+    }
+    fn visibility(&self, node: &RcNode) -> i32 {
+        LiteralHost.visibility(node)
+    }
+    fn text_size(&mut self, n: &RcNode, p: &RcTextProps, w: f32, h: f32) -> (f32, f32) {
+        LiteralHost.text_size(n, p, w, h)
+    }
+    fn text_max_word_width(&mut self, n: &RcNode, p: &RcTextProps) -> f32 {
+        LiteralHost.text_max_word_width(n, p)
+    }
+    fn bitmap_size(&self, id: i32) -> Option<(f32, f32)> {
+        LiteralHost.bitmap_size(id)
+    }
+    fn text_baseline(&mut self, _n: &RcNode, _p: &RcTextProps) -> f32 {
+        12.0
+    }
+}
+
+#[test]
+fn explicit_align_by_lines_scale_with_the_layout_units() {
+    let tree = root(vec![row(
+        -2,
+        0.0,
+        vec![
+            width(dim_type::EXACT, 300.0),
+            height(dim_type::EXACT, 100.0),
+        ],
+        vec![
+            text(-3, vec![align_by(lit(15.0))]),
+            text(-4, vec![align_by(FloatWord(0xff80_0001))]),
+        ],
+    )]);
+    let r = layout_document(
+        &tree,
+        1000.0,
+        1000.0,
+        &mut ScaledHost,
+        &mut LayoutMemory::default(),
+    );
+    let kids = &tree.children[0].children;
+    let y = |i: usize| r.get(&kids[i]).expect("laid out").y;
+    // The literal line 15 is 30 layout units; the baseline (12) is already in layout units.
+    assert_eq!(y(0), 0.0);
+    assert_eq!(y(1), 18.0);
 }

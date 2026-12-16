@@ -31,6 +31,9 @@ pub const DEFAULT_MEASURE_VERSION: i32 = COMPOSITIONAL_MEASURE;
 /// `CompositionalMeasurePolicy.UNBOUNDED_THRESHOLD`.
 const UNBOUNDED_THRESHOLD: f32 = f32::MAX * 0.5;
 const INF: f32 = f32::MAX;
+/// `AlignByModifierOperation.ID_FIRST_BASELINE` / `ID_LAST_BASELINE` (NaN-encoded ids).
+const ALIGN_FIRST_BASELINE: i32 = 1;
+const ALIGN_LAST_BASELINE: i32 = 2;
 
 /// `Component.Visibility` values, including the measure-time overrides.
 pub mod vis {
@@ -99,6 +102,10 @@ pub trait LayoutHost {
     fn text_max_word_width(&mut self, node: &RcNode, props: &RcTextProps) -> f32;
     /// Natural size of a bitmap in layout units.
     fn bitmap_size(&self, bitmap_id: i32) -> Option<(f32, f32)>;
+    /// Distance from the top of a text component to its first baseline (`mBaseline`).
+    fn text_baseline(&mut self, _node: &RcNode, _props: &RcTextProps) -> f32 {
+        0.0
+    }
 }
 
 /// A rectangle relative to the component's own origin.
@@ -1409,8 +1416,26 @@ impl<H: LayoutHost> Engine<'_, H> {
         }
     }
 
-    fn align_by(&self, _c: &RcNode) -> Option<f32> {
-        None
+    /// `AlignByModifierOperation.getValue`: the line a child aligns on, if it has `alignBy`.
+    /// Only text resolves a line (`TextLayout` / `CoreText.getAlignValue`); every other
+    /// component aligns on 0.
+    fn align_by(&mut self, c: &RcNode) -> Option<f32> {
+        let line = c.modifiers.iter().find_map(|m| match m {
+            RcModifier::AlignBy { line, .. } => Some(*line),
+            _ => None,
+        })?;
+        let RcNodeKind::Text(props) = &c.kind else {
+            return Some(0.0);
+        };
+        Some(match line.reference_id() {
+            // `FIRST_BASELINE` / `LAST_BASELINE` (last baseline is not supported upstream either).
+            Some(ALIGN_FIRST_BASELINE) | Some(ALIGN_LAST_BASELINE) => {
+                self.host.text_baseline(c, props)
+            }
+            Some(0) => 0.0,
+            // An explicit line is a length: scale it into layout units like any dimension.
+            _ => self.host.dimension(line),
+        })
     }
 
     fn is_same_axis_collapsible(c: &RcNode, horizontal: bool) -> bool {

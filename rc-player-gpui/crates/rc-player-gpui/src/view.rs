@@ -1756,6 +1756,22 @@ impl RcTextElement {
     }
 
     fn shaped_width(&self, text: &str, font_size: f32, window: &mut Window) -> f32 {
+        f32::from(self.shape(text, font_size, window).width)
+    }
+
+    /// `(ascent, descent)` of the first line as `ShapedLine::paint` uses them.
+    fn line_metrics(&self, font_size: f32, window: &mut Window) -> (f32, f32) {
+        let first = self
+            .text
+            .lines()
+            .next()
+            .filter(|l| !l.is_empty())
+            .unwrap_or("x");
+        let shaped = self.shape(first, font_size, window);
+        (f32::from(shaped.ascent), f32::from(shaped.descent))
+    }
+
+    fn shape(&self, text: &str, font_size: f32, window: &mut Window) -> ShapedLine {
         let run = TextRun {
             len: text.len(),
             font: self.font(),
@@ -1764,13 +1780,22 @@ impl RcTextElement {
             underline: None,
             strikethrough: None,
         };
-        let shaped = window.text_system().shape_line(
+        window.text_system().shape_line(
             SharedString::from(text.to_string()),
             px(font_size),
             &[run],
             None,
-        );
-        f32::from(shaped.width)
+        )
+    }
+
+    /// Height of one line at `font_size`, as `measure` lays lines out.
+    fn line_height(&self, font_size: f32) -> f32 {
+        let h = font_size * self.line_height_mult + self.line_height_add;
+        if self.ahem_metrics {
+            h.max(1.0)
+        } else {
+            h.max(4.0)
+        }
     }
 
     /// Natural `(width, height)` of the text laid out within `avail_w` x `avail_h`, plus the
