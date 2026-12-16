@@ -26,7 +26,7 @@ PNG_SIGNATURE = generator.PNG_SIGNATURE
 RGBA_IHDR_TAIL = bytes([8, 6, 0, 0, 0])
 RGBA_BYTES_PER_PIXEL = 4
 DISK_FULL = OSError(errno.ENOSPC, "No space left on device")
-KEPT_FILE = "README"
+KEPT_FILE = "notes.txt"
 KEPT_BYTES = b"a file the generator does not write"
 STALE_GOLDEN = f"seed-999{generator.PNG_SUFFIX}"
 

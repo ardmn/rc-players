@@ -18,10 +18,12 @@ import Testing
       "\(check.name): \(difference ?? ""); re-record with \(ChainRecordedFrames.reRecordCommand)")
   }
 
+  private typealias Page = NativeModifierChainPixelComparisonTests.Page
+
   /// A 2×2 frame with a blue, a half-blue, a white and a transparent pixel.
-  private static let frame = RGBAImage(
-    width: 2, height: 2,
-    bytes: [0, 0, 255, 255, 128, 128, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0])
+  private static let frame = NativeModifierChainPixelComparisonTests.page(rows: [
+    [Page.blue, Page.halfBlue], [Page.white, Page.transparent],
+  ])
 
   @Test func theSameFrameHasNoDifference() {
     #expect(ChainRecordedFrames.difference(of: Self.frame, from: Self.frame) == nil)
@@ -30,7 +32,8 @@ import Testing
   /// One level in one channel of one pixel is a repaint: the match is exact.
   @Test func aFrameOneLevelOffInOneChannelDiffers() {
     var oneLevelOff = Self.frame
-    oneLevelOff.setPixel(x: 1, y: 0, [129, 128, 255, 255])
+    let oneLevelRedder = [Page.halfBlue[0] + 1] + Page.halfBlue.dropFirst()
+    oneLevelOff.setPixel(x: 1, y: 0, oneLevelRedder)
 
     let difference = ChainRecordedFrames.difference(of: oneLevelOff, from: Self.frame)
 
@@ -43,7 +46,7 @@ import Testing
 
   /// A frame of another size differs, even when its bytes are a prefix of the recorded ones.
   @Test func aFrameOfAnotherSizeDiffers() {
-    let firstRow = RGBAImage(width: 2, height: 1, bytes: Array(Self.frame.bytes.prefix(8)))
+    let firstRow = NativeModifierChainPixelComparisonTests.page(rows: [[Page.blue, Page.halfBlue]])
 
     let difference = ChainRecordedFrames.difference(of: firstRow, from: Self.frame)
 
