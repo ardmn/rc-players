@@ -71,6 +71,9 @@ import Testing
   /// A stroke width of 0 is a hairline, one pixel at any scale (android.graphics.Paint
   /// setStrokeWidth); the probe plays at density 1, where that pixel is a width of 1.
   static let hairlineWidthAtDensityOne: Float = 1
+  /// The in-layout before/after reader pairs of the competing steps: 8 writers x 3 steps x 4
+  /// pairs, less paintDataField's 10 (it has only the draw pair, and no stepReadingUnsetID).
+  static let competingStepPairCount = 86
 
   /// The goldens of every writer kind, by cell name.
   static let goldens: Result<[String: GoldenDocument], any Error> = Result {
@@ -325,6 +328,35 @@ import Testing
     withKnownIssue("no mid-motion frames") { Self.expectEveryFrame(withoutMotion, of: cell) }
   }
 
+  @Test func aGoldenWithTheWrongLayoutFails() throws {
+    let rootless = Matrix.Cell(
+      writer: .plainStep, other: .none, reader: .drawAfter, shape: .drawingAtRoot)
+    let golden = try #require(try Self.goldens.get()[rootless.name])
+    let laidOut = golden.paints.map {
+      GoldenPaint(
+        frame: $0.frame, timeMs: $0.timeMs, layoutWidth: Matrix.rootlessWidth,
+        shownWidth: Matrix.rootlessWidth, rects: $0.rects)
+    }
+    let withLayout = GoldenDocument(
+      name: golden.name, document: golden.document, error: nil, paints: laidOut)
+
+    withKnownIssue("a rootless golden with a layout") {
+      Self.expectEveryFrame(withLayout, of: rootless)
+    }
+  }
+
+  /// A width-0 hairline matches Swift's default width 1; any other stroke must be equal.
+  @Test func aStrokeMatchesOnlyItsOwnWidthOrTheHairline() {
+    let edges: [Float] = [0, 0, Matrix.paintProbeRightEdge, Matrix.componentHeight]
+    let hairline = edges + [0]
+    let swiftDefault = edges + [Self.hairlineWidthAtDensityOne]
+    let otherStep = edges + [Matrix.otherStepValue]
+
+    #expect(Self.matches(swiftDefault, hairline))
+    #expect(!Self.matches(otherStep, hairline))
+    #expect(!Self.matches(swiftDefault, otherStep))
+  }
+
   @Test func theProbePlaysTheFramesTheGoldensHold() throws {
     let probe = try RepositorySource.text(Self.probePath)
 
@@ -344,6 +376,7 @@ import Testing
       (.matrixProductBefore, .matrixProductAfter), (.stepBefore, .stepAfter),
     ]
     let competingSteps: [Matrix.OtherWriter] = [.earlierStep, .laterStep, .stepReadingUnsetID]
+    var comparedPairs = 0
 
     for writer in Matrix.WriterKind.allCases {
       for other in competingSteps {
@@ -356,9 +389,11 @@ import Testing
           #expect(
             paints[0].dropFirst().map(\.rects) != paints[1].dropFirst().map(\.rects),
             "\(cells[0].name) and \(after) draw the same")
+          comparedPairs += 1
         }
       }
     }
+    #expect(comparedPairs == Self.competingStepPairCount)
   }
 
   /// The FNV-1a 64-bit hash of `bytes` as 16 hex digits, as generate_goldens.py's `fingerprint`.

@@ -88,6 +88,7 @@ enum CanvasAndroidXKnownIssues {
     "canvasInLayout-cycle-hostWrite": ".. c. .. c. c. c. cc .. c. c.",
     "canvasInLayout-cycle-stepReadingUnsetID": "cc cc cc cc .. cc cc cc .. cc",
     "canvasInLayout-inCanvasConstant-earlierStep": ".. ll .. ll .. ll .. ll .. ll",
+    // drawAfter and paintDataAfter likely turn "w" (as plainStep-laterStep) once "l" is fixed.
     "canvasInLayout-inCanvasConstant-laterStep": ".. ll .. ll .. ll .. .. .. ll",
     "canvasInLayout-inCanvasConstant-runActionEachFrame": ".. .. .. .. .. .. oo .. .. ..",
     "canvasInLayout-inCanvasConstant-clickAction": ".. .. .. .. .. .. oo .. .. ..",
