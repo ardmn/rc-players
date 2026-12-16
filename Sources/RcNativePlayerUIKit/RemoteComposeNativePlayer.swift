@@ -442,6 +442,8 @@
     /// Bumped whenever in-flight work stops being wanted: a (re)load or a move to the background.
     /// Asynchronous work captures it when it starts and applies its result only while it matches.
     private var generation: UInt64 = 0
+    /// Whether ``abandonWork()`` is answering dropped input: new input is deferred, frames ignored.
+    private var isAbandoningWork = false
     /// Whether the window scene showing this view is in the foreground. A view that has not yet
     /// been in a scene counts as active, so it loads eagerly as it always has.
     private var isSceneActive = true
@@ -806,10 +808,13 @@
     /// input. Anything already awaiting the engine is discarded when it returns.
     ///
     /// - Returns: Whether the caller still owns the player: false when a reply to dropped input
-    ///   loaded another document, which superseded the caller.
+    ///   superseded it, as a load or a reopen does.
     private func abandonWork() -> Bool {
       generation &+= 1
       let abandoningGeneration = generation
+      // Replies to dropped input run host code; it must not hand the dropped session new work.
+      isAbandoningWork = true
+      defer { isAbandoningWork = false }
       switch state {
       case .loading(let task): task.cancel()
       case .presenting(let presentation): presentation.abandon()
@@ -1202,7 +1207,9 @@
     ///
     /// Ignored while a frame is already on its way; deferred until queued input has been applied.
     public func renderFrame(at timeSeconds: TimeInterval) {
-      guard isSceneActive, case .presenting(let presentation) = state else { return }
+      guard isSceneActive, !isAbandoningWork, case .presenting(let presentation) = state else {
+        return
+      }
       guard presentation.activity != .frame, presentation.pendingFrame == nil else { return }
       guard !presentation.hasOutstandingInput else {
         presentation.deferredFrameTime = timeSeconds
@@ -1317,16 +1324,16 @@
     }
 
     /// Queue `input` behind the open session's pending work. `reply` is called exactly once:
-    /// `.deferred` while the document is opening, the scene is in the background or the queue is
-    /// full, and `.refused` when no document will open.
+    /// `.deferred` while the document is opening or its work is being abandoned, the scene is in
+    /// the background or the queue is full, and `.refused` when no document will open.
     /// Returns whether the input was queued.
     @discardableResult
     private func enqueue(
       _ input: NativePlayerEngine.Input, hostWrite: UInt64? = nil,
       reply: ((RemoteComposeNativeInputAdmission) -> Void)?
     ) -> Bool {
-      guard let presentation = openPresentation else {
-        reply?(isOpeningDocument ? .deferred : .refused)
+      guard !isAbandoningWork, let presentation = openPresentation else {
+        reply?(isAbandoningWork || isOpeningDocument ? .deferred : .refused)
         return false
       }
       guard isSceneActive,
