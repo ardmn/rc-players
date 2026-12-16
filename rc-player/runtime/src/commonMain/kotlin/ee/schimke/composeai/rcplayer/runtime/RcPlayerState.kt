@@ -2236,8 +2236,8 @@ private constructor(
     }
     val replayable =
       RcActionReplay.replayable(
-        candidates = frameWriters.ids,
-        isWritten = { it in frameWriters.ids },
+        candidates = frameWriters.writtenIds,
+        isWritten = { it in frameWriters.writtenIds },
         required = ::required,
       )
     return replayable.associateWith { requireNotNull(frameWriters.sole(it)) }

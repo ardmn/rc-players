@@ -54,7 +54,7 @@ internal class RcFrameWriters {
   private var runs = 0L
   private var frame = 0
 
-  val ids: Set<Int>
+  val writtenIds: Set<Int>
     get() = writers.keys
 
   /** Starts a frame: only what runs from here on counts as the latest frame's. */

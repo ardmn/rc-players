@@ -196,15 +196,15 @@ enum NativeSwiftActionReplay {
     /// The step that last writes each id: one before it reads this frame's value.
     var lastStep: [Int: Int] = [:]
     for (position, step) in steps.enumerated() {
-      let written: (id: Int, producer: ParsedActionProducer)
+      let written: (outputID: Int, producer: ParsedActionProducer)
       switch step {
       case .text(let operation): written = (operation.outputID, .text(operation))
       case .floatExpression(let expression): written = (expression.id, .float(expression))
       case .integerExpression(let id, let expression): written = (id, .integer(expression))
       default: continue
       }
-      writers[written.id, default: []].append(written.producer)
-      lastStep[written.id] = position
+      writers[written.outputID, default: []].append(written.producer)
+      lastStep[written.outputID] = position
     }
     func producer(of id: Int) -> ParsedActionProducer? {
       guard !otherWriters.contains(id), let only = writers[id], only.count == 1 else { return nil }
