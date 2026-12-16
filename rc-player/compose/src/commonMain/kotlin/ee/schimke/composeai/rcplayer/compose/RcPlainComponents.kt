@@ -89,7 +89,7 @@ private fun RcLayoutNode.hasPlainModifiers(): Boolean =
     (visibility == null || this@hasPlainModifiers !is RcLayoutNode.Content) &&
       clicks.all { it.type == RcClickActionType.CLICK } &&
       touchActions.isEmpty() &&
-      scroll == null &&
+      scrolls.isEmpty() &&
       marquee == null &&
       layoutComputes.isEmpty() &&
       accessibility.isEmpty() &&

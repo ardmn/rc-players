@@ -275,11 +275,57 @@ class RcLayoutTreeTest {
     val content = assertIs<RcLayoutNode.Content>(root.children.single())
     val canvas = assertIs<RcLayoutNode.Canvas>(content.children.single())
 
-    assertEquals(scroll, canvas.modifiers.scroll?.operation)
+    assertEquals(scroll, canvas.modifiers.scrolls.single().operation)
     assertEquals(
       touch,
-      assertIs<RcLinkedNode.Operation>(canvas.modifiers.scroll?.children?.single()).operation,
+      assertIs<RcLinkedNode.Operation>(canvas.modifiers.scrolls.single().children.single())
+        .operation,
     )
+  }
+
+  /**
+   * `padding -> verticalScroll -> padding -> horizontalScroll`: both scrolls are kept, each at its
+   * place in the chain, as AndroidX's compositional measure applies each. The deprecated single
+   * fields still name the last.
+   */
+  @Test
+  fun keepsEveryScrollModifierAtItsPlaceInTheChain() {
+    fun scroll(direction: Int) =
+      RcScrollModifier(
+        direction,
+        RcFloatWord.literal(0f),
+        RcFloatWord.literal(100f),
+        RcFloatWord.literal(0f),
+      )
+    fun padding() =
+      RcPaddingModifier(
+        RcFloatWord.literal(1f),
+        RcFloatWord.literal(1f),
+        RcFloatWord.literal(1f),
+        RcFloatWord.literal(1f),
+      )
+    val vertical = scroll(RcScrollModifier.VERTICAL)
+    val horizontal = scroll(RcScrollModifier.HORIZONTAL)
+    val root =
+      requireNotNull(
+        treeOf(
+          RcRootLayout(1),
+          RcBoxLayout(2, 20, 1, 4),
+          padding(),
+          vertical,
+          RcNoArg(RcOpcodes.CONTAINER_END),
+          padding(),
+          horizontal,
+          RcNoArg(RcOpcodes.CONTAINER_END),
+          ends = 2,
+        ),
+      )
+    val box = assertIs<RcLayoutNode.Box>(root.children.single())
+
+    assertEquals(listOf(vertical, horizontal), box.modifiers.scrolls.map { it.operation })
+    assertEquals(listOf(1, 2), box.modifiers.scrollPositions)
+    @Suppress("DEPRECATION")
+    assertEquals(horizontal to 2, box.modifiers.scroll?.operation to box.modifiers.scrollPosition)
   }
 
   @Test
