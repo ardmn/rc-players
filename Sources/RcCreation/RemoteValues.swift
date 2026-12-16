@@ -262,6 +262,9 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     /// The text at the index's value, counting from 0: ``RemoteBool/select(ifTrue:ifFalse:)`` is
     /// `[ifFalse, ifTrue]` indexed by the condition.
     case lookup(RemoteInt.Node, in: [Node])
+    /// An interpolated value with no text form, named by its type: encoding throws
+    /// ``RemoteEncodingError/interpolationWithoutText(_:)``.
+    case withoutText(typeName: String)
   }
 
   let node: Node
@@ -351,16 +354,48 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendInterpolation(RemoteInt(variable))
     }
 
-    /// A Swift string, as a constant.
-    public mutating func appendInterpolation(_ text: String) { parts.append(RemoteString(text)) }
+    /// A condition as Swift prints a `Bool`, `true` or `false`, read while the document plays.
+    public mutating func appendInterpolation(_ condition: RemoteBool) {
+      parts.append(
+        condition.select(ifTrue: RemoteString(String(true)), ifFalse: RemoteString(String(false))))
+    }
 
-    /// A Swift integer, as a constant.
-    @_disfavoredOverload
-    public mutating func appendInterpolation(_ value: some BinaryInteger) {
-      parts.append(RemoteString(String(value)))
+    /// A `Bool` variable's live value, as `true` or `false`.
+    public mutating func appendInterpolation(_ variable: RemoteVariable<Bool>) {
+      appendInterpolation(RemoteBool(variable))
+    }
+
+    /// A Swift value, typed, generic or a literal, as the constant text Swift's own `"\(value)"`
+    /// makes. A remote value has no such text: writing it throws
+    /// ``RemoteEncodingError/interpolationWithoutText(_:)``. Not disfavoured: Swift then gives
+    /// `\(1.5)` its default type, `Double`, rather than ``RemoteFloat``.
+    public mutating func appendInterpolation<Value>(_ value: Value) {
+      guard !(value is any RemoteValueWithoutSwiftText) else {
+        parts.append(RemoteString(node: .withoutText(typeName: String(describing: Value.self))))
+        return
+      }
+      let swiftText: String = "\(value)"
+      parts.append(RemoteString(swiftText))
     }
   }
 }
+
+/// A type whose value the player computes, so Swift's description of it is not its text.
+protocol RemoteValueWithoutSwiftText {}
+
+extension RemoteVariable: RemoteValueWithoutSwiftText {}
+extension RemoteBinding: RemoteValueWithoutSwiftText {}
+extension RemoteColor: RemoteValueWithoutSwiftText {}
+extension RemoteFloat: RemoteValueWithoutSwiftText {}
+extension RemoteInt: RemoteValueWithoutSwiftText {}
+extension RemoteBool: RemoteValueWithoutSwiftText {}
+extension RemoteString: RemoteValueWithoutSwiftText {}
+extension RemotePoint: RemoteValueWithoutSwiftText {}
+extension RemoteSize: RemoteValueWithoutSwiftText {}
+extension RemoteRect: RemoteValueWithoutSwiftText {}
+extension RemoteCanvasSize: RemoteValueWithoutSwiftText {}
+extension RemotePath: RemoteValueWithoutSwiftText {}
+extension RemoteDrawShape: RemoteValueWithoutSwiftText {}
 
 /// Whether a view is shown, as AndroidX's `Visibility` writes it.
 public enum RemoteVisibility: Hashable, Sendable, RemoteVariableValue {

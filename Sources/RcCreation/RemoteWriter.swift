@@ -313,6 +313,8 @@ package final class RemoteWriter {
       let clampedIndex = RemoteInt(node: index).clamped(to: 0...(texts.count - 1))
       let indexWord = try floatWord(RemoteFloat(clampedIndex))
       declare(.textLookup(TextLookup(textId: id, dataSetId: listID, index: indexWord)))
+    case .withoutText(let typeName):
+      throw RemoteEncodingError.interpolationWithoutText(typeName)
     }
     stringIDs[value.node] = id
     return id
@@ -1059,6 +1061,12 @@ package final class RemoteWriter {
     // the latest would win.
     let visibilities = modifiers.map(RemoteComponentVisibility.visibility(of:))
     var unwrittenVisibility = RemoteComponentVisibility.combining(visibilities.compactMap { $0 })
+    // One tap runs every click modifier, innermost first (ComponentModifiers.java:270 at
+    // eea249910d72), so the check reads all their actions in that order.
+    try RemoteAction.validateTap(
+      modifiers.reversed().flatMap { modifier -> [RemoteAction] in
+        if case .tap(let actions) = modifier { actions } else { [] }
+      })
     var semantics = Semantics()
     for (modifier, modifierVisibility) in zip(modifiers, visibilities) {
       if semantics.absorb(modifier) { continue }
