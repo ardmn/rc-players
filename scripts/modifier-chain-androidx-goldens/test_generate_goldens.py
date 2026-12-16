@@ -18,7 +18,7 @@ import generate_goldens as generator
 NAME = "seed-000"
 DOCUMENT_BYTES = b"a chain document"
 ROWS = (3, 5)
-# Any width: the rows file names only the kept height.
+# The document's width, which the rows file names with the kept rows.
 PNG_WIDTH = 4
 PNG_SIGNATURE = generator.PNG_SIGNATURE
 # IHDR for 8-bit RGBA, the format of Android's ARGB_8888 `Bitmap.compress`: bit depth, colour
@@ -28,6 +28,15 @@ RGBA_BYTES_PER_PIXEL = 4
 # Filter types 0-4 are the only ones defined (https://www.w3.org/TR/png-3/#9Filter-types).
 NO_FILTER = 0
 UNDEFINED_ROW_FILTER = 5
+# IHDR tails a decoder refuses or this check does not decode, each with whole pixel rows of one
+# byte per pixel: compression and filter method 1 are undefined, colour type 3 needs a PLTE chunk,
+# and bit depth 2 is not allowed with colour type 6 (https://www.w3.org/TR/png-3/#11IHDR).
+UNDECODED_HEADERS = {
+    "compression method 1": (bytes([8, 6, 1, 0, 0]), RGBA_BYTES_PER_PIXEL),
+    "filter method 1": (bytes([8, 6, 0, 1, 0]), RGBA_BYTES_PER_PIXEL),
+    "palette without PLTE": (bytes([8, 3, 0, 0, 0]), 1),
+    "RGBA at bit depth 2": (bytes([2, 6, 0, 0, 0]), 1),
+}
 OTHER_SET_FILE = "another process's golden.png"
 DISK_FULL = OSError(errno.ENOSPC, "No space left on device")
 KEPT_FILE = "notes.txt"
@@ -45,17 +54,18 @@ def patch_rename(replacement):
     return mock.patch.object(generator.os, "rename", side_effect=replacement)
 
 
-def rgba_header_chunk(width, height):
-    return png_chunk(generator.PNG_HEADER_CHUNK, struct.pack(">II", width, height) + RGBA_IHDR_TAIL)
+def rgba_header_chunk(width, height, header_tail=RGBA_IHDR_TAIL):
+    return png_chunk(generator.PNG_HEADER_CHUNK, struct.pack(">II", width, height) + header_tail)
 
 
-def rgba_png(width, height, brightness=0, pixel_rows=None, row_filter=NO_FILTER):
-    """An 8-bit RGBA PNG of `width`×`height` pixels of one grey; its pixel data holds
+def rgba_png(width, height, brightness=0, pixel_rows=None, row_filter=NO_FILTER,
+             header_tail=RGBA_IHDR_TAIL, bytes_per_pixel=RGBA_BYTES_PER_PIXEL):
+    """A PNG of `width`×`height` pixels of one grey, by default 8-bit RGBA; its pixel data holds
     `pixel_rows` rows, by default `height`, each with filter type `row_filter` (a valid PNG)."""
-    scanline = bytes([row_filter]) + bytes([brightness]) * (width * RGBA_BYTES_PER_PIXEL)
+    scanline = bytes([row_filter]) + bytes([brightness]) * (width * bytes_per_pixel)
     rows = height if pixel_rows is None else pixel_rows
     return (PNG_SIGNATURE
-            + rgba_header_chunk(width, height)
+            + rgba_header_chunk(width, height, header_tail)
             + png_chunk(generator.PNG_DATA_CHUNK, zlib.compress(scanline * rows))
             + png_chunk(generator.PNG_END_CHUNK, b""))
 
@@ -226,6 +236,12 @@ class StagingTest(unittest.TestCase):
         self.assert_refused_with_fixtures_unchanged(
             rgba_png(PNG_WIDTH, ROWS[1], row_filter=UNDEFINED_ROW_FILTER))
 
+    def test_a_png_this_check_does_not_decode_is_refused(self):
+        for case, (header_tail, bytes_per_pixel) in UNDECODED_HEADERS.items():
+            with self.subTest(case):
+                self.assert_refused_with_fixtures_unchanged(rgba_png(
+                    PNG_WIDTH, ROWS[1], header_tail=header_tail, bytes_per_pixel=bytes_per_pixel))
+
     def test_the_replacement_keeps_files_the_generator_does_not_write_and_drops_stale_goldens(self):
         (self.goldens / KEPT_FILE).write_bytes(KEPT_BYTES)
         (self.goldens / STALE_GOLDEN).write_bytes(PREVIOUS_PNG)
@@ -292,7 +308,6 @@ class StagingTest(unittest.TestCase):
                 generator.swap_into_fixtures(self.staging, self.goldens)
 
         self.assertIn(before, self.sets_beside_the_fixtures())
-
 
     def test_a_set_another_process_installs_during_the_swap_leaves_the_previous_one_beside_it(self):
         before = self.fixture_files()

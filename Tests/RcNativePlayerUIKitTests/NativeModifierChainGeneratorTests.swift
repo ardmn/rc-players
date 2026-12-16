@@ -72,10 +72,11 @@ import UniformTypeIdentifiers
     let directory = URL(fileURLWithPath: try #require(Self.documentsDirectory))
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     for cell in ChainCell.all {
-      try cell.document.wireBytes.write(
+      let document = cell.document
+      try document.wireBytes.write(
         to: directory.appendingPathComponent(cell.name + names.documentSuffix))
       let entry = cell.expectedGolden.entry
-      try "\(entry.rowOffset) \(entry.rowCount) \(cell.document.width)\n".write(
+      try "\(entry.rowOffset) \(entry.rowCount) \(document.width)\n".write(
         to: directory.appendingPathComponent(cell.name + names.rowsSuffix), atomically: true,
         encoding: .utf8)
     }
