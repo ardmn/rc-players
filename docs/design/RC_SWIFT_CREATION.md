@@ -185,10 +185,10 @@ name.
   last `onTapGesture`. Computed text setters stay allowed; only one that comes after a host
   action in the same tap is refused, although today both players copy its text from before the
   callback (AndroidX through its last-frame bug); the two would differ once either player
-  changes, so the rule covers every read. Writes after a host action are
-  allowed; if the callback writes the same variable, AndroidX keeps the tap's write and the
-  native player the callback's, a known limitation until the native player calls the host in
-  place, which also removes this rule.
+  changes, so the rule covers every read. Writes after a host action are allowed; if the
+  callback writes the same variable, AndroidX keeps the tap's write and the native player the
+  callback's, a known limitation until the native player calls the host in place, which also
+  removes this rule.
 - **A remote integer prints as a float's digits.** Interpolating a `RemoteInt` writes
   `TextFromFloat`, as AndroidX's `RemoteInt.toRemoteString` does (`RemoteInt.kt:594`): above
   2^24 the text is the nearest float, `16777217` shows as `16777216`, on both players.
@@ -207,9 +207,10 @@ name.
   a floating-point number, string, `Character` or `Unicode.Scalar` is evaluated before the
   interpolation, so it can be a throwing expression; otherwise the default is evaluated only for
   `nil`. Only a local Xcode 27 run compares this with Swift's own `String`: CI's Xcode 26 and
-  Linux toolchains take the lazy branch. An
-  interpolation extension an app adds to `DefaultStringInterpolation` with its own labels still
-  sends the literal to `String`, as does any parameter that takes only a Swift `String`: a
+  Linux toolchains take the lazy branch, and so would a swift.org toolchain on macOS, whose
+  `String` is lazy while the gate passes. An interpolation extension an app adds to
+  `DefaultStringInterpolation` with its own labels still sends the literal to `String`, as does
+  any parameter that takes only a Swift `String`: a
   variable's default or a host action's name stores Swift's description of a remote value
   interpolated into it.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
