@@ -46,8 +46,7 @@ class RcActionCopiedTextTest {
       val theme = THEMES.random(random)
       val player = FramePlayer(operations, theme, draws = draws)
 
-      repeat(FRAMES_TO_SETTLE) { player.frame() }
-      val events = List(EVENTS_AFTER_SETTLING) { CopiedTextEvent.entries.random(random) }
+      val events = List(EVENTS_AFTER_OPEN) { CopiedTextEvent.entries.random(random) }
       events.forEach { event ->
         when (event) {
           CopiedTextEvent.FRAME -> player.frame()
@@ -218,20 +217,112 @@ class RcActionCopiedTextTest {
   }
 
   @Test
-  fun aTextOnlyARefusedFrameComputedCopiesItsDeclaration() {
+  fun aTapAfterARefusedFirstFrameCopiesWhatOpeningTheDocumentComputed() {
+    // AndroidX's load pass formats a canvas's text too (CoreDocument.java:1596-1621).
     val countId = FIRST_NUMBER_ID
-    val declared = "declared"
+    val (count, refusedCount) = Pair(3f, 7f)
     val player =
       FramePlayer(
-        listOf(RcTextData(countId + DRAWN_TEXT_ID_OFFSET, declared)),
+        listOf(
+          RcFloatConstant(countId, RcFloatWord.literal(count)),
+          RcTextData(countId + DRAWN_TEXT_ID_OFFSET, "declared"),
+        ),
         draws = listOf(listOf(drawnText(countId))),
       )
+    player.state.setFloat(countId, refusedCount)
 
     player.refusedFrame()
 
-    assertEquals(declared, player.copiedDrawn(countId))
+    assertEquals("$count", player.copiedDrawn(countId))
+  }
+
+  @Test
+  fun aRedeclaredTextCopiesItsNewDeclarationOverWhatTheLastFrameComputed() {
+    // Codex r10 P2 4: redeclare and absorb replace a declaration alike.
+    val countId = FIRST_NUMBER_ID
+    val drawnId = countId + DRAWN_TEXT_ID_OFFSET
+    val replaced = "replaced"
+    val player =
+      FramePlayer(
+        listOf(RcTextData(drawnId, "declared")),
+        draws = listOf(listOf(drawnText(countId))),
+      )
+    player.frame()
+
+    player.state.redeclare(listOf(RcTextData(drawnId, replaced)))
+
+    assertEquals(replaced, player.copiedDrawn(countId))
+  }
+
+  @Test
+  fun aFrameRefusedInsideAFrameThatSucceedsLeavesTheTextsBeforeIt() {
+    val countId = FIRST_NUMBER_ID
+    val (count, refusedCount) = Pair(3f, 7f)
+    val player = FramePlayer(listOf(RcFloatConstant(countId, RcFloatWord.literal(count))))
+
+    player.state.runFrame {
+      assertFailsWith<IllegalArgumentException> {
+        player.state.runFrame {
+          player.state.setFloat(countId, refusedCount)
+          player.state.applyTextOperation(numberText(countId))
+          throw IllegalArgumentException("refused")
+        }
+      }
+    }
+
+    assertEquals("$count", player.copied(countId))
+  }
+
+  @Test
+  fun aFrameThatSucceedsInsideARefusedFrameIsRefusedWithIt() {
+    val countId = FIRST_NUMBER_ID
+    val (count, refusedCount) = Pair(3f, 7f)
+    val player = FramePlayer(listOf(RcFloatConstant(countId, RcFloatWord.literal(count))))
+
+    assertFailsWith<IllegalArgumentException> {
+      player.state.runFrame {
+        player.state.runFrame {
+          player.state.setFloat(countId, refusedCount)
+          player.state.applyTextOperation(numberText(countId))
+        }
+        throw IllegalArgumentException("refused")
+      }
+    }
+
+    assertEquals("$count", player.copied(countId))
+  }
+
+  @Test
+  fun aVersionThatDropsAStringLookupNeedsAStateOfItsOwn() {
+    // Codex r10 P2 5: taken in place, the dropped lookup's text stayed for an action.
+    val drawnId = FIRST_NUMBER_ID + DRAWN_TEXT_ID_OFFSET
+    val lookup = RcDataMapLookup(drawnId, MAP_ID, KEY_TEXT_ID)
+    val declarations =
+      listOf(
+        RcTextData(drawnId, "stored"),
+        RcTextData(KEY_TEXT_ID, KEY),
+        RcTextData(MAPPED_TEXT_ID, "mapped"),
+        RcIdMap(MAP_ID, listOf(RcDataMapEntry(KEY, RcIdMap.TYPE_STRING, MAPPED_TEXT_ID))),
+      )
+    fun seed(operations: List<RcOperation>) =
+      RcPlayerStateSeed(RcDocument(RcHeader(RcVersion(1, 0, 0)), operations))
+    val state = RcPlayerState(seed(declarations + lookup))
+
+    val takenInPlace = state.absorb(seed(declarations))
+
+    assertEquals(false, takenInPlace)
   }
 }
+
+/** The whole-number text of number [numberId] the state walk formats. */
+private fun numberText(numberId: Int) =
+  RcTextFromFloat(
+    numberId + TEXT_ID_OFFSET,
+    reference(numberId),
+    digitsBefore = 255,
+    digitsAfter = 2,
+    flags = 517,
+  )
 
 /** `id = input + 1`. */
 private fun plusOne(id: Int, inputId: Int) =
@@ -273,7 +364,10 @@ private class FramePlayer(
   val requestedTheme: Int = RcTheme.UNSPECIFIED,
   private val draws: List<List<RcOperation>> = emptyList(),
 ) {
-  /** The state-walk texts of each number as the last frame that succeeded painted them. */
+  /**
+   * The state-walk texts of each number as the last frame that succeeded painted them; before one,
+   * as opening the document computed them, which AndroidX's load pass does.
+   */
   private var shownTexts = emptyMap<Int, String?>()
 
   /** What each draw read when it last ran, and so what a change to would draw it again. */
@@ -294,20 +388,17 @@ private class FramePlayer(
         numbers +
         // The texts read in no theme, whatever the numbers left open.
         RcTheme(RcTheme.UNSPECIFIED) +
-        (FIRST_NUMBER_ID until FIRST_NUMBER_ID + NUMBER_IDS).map {
-          RcTextFromFloat(
-            textId(it),
-            reference(it),
-            digitsBefore = 255,
-            digitsAfter = 2,
-            flags = 517,
-          )
-        } +
+        numberIds.map(::numberText) +
         draws.flatMap { listOf(drawingBox()) + it + CONTAINER_END },
     )
 
   private val document = documentOf(numbers)
   val state = RcPlayerState(RcPlayerStateSeed(document), eventSink = events::add)
+
+  init {
+    val opened = RcPlayerState(RcPlayerStateSeed(document))
+    shownTexts = numberIds.associateWith { opened.text(textId(it)) }
+  }
 
   /** Each function's definition and flat body, as [function] writes them. */
   private val functions =
@@ -341,7 +432,7 @@ private class FramePlayer(
   /** A frame the host refuses once it is painted, as a snapshot it cannot show. */
   fun refusedFrame() {
     assertFailsWith<IllegalArgumentException> {
-      state.withComputedTextsRestoredOnFailure {
+      state.runFrame {
         paint(gateClockDraws = false)
         throw IllegalArgumentException("refused")
       }
@@ -582,15 +673,12 @@ private const val MAX_DRAWS = 2
 private const val LEAF_ITEM_KINDS = 7
 private const val ITEM_KINDS = 11
 
-/** Events after the settling frames: enough for each kind to follow each other kind. */
-private const val EVENTS_AFTER_SETTLING = 8
+/** Events from open: enough for each kind to come first and to follow each other kind. */
+private const val EVENTS_AFTER_OPEN = 10
 private const val GENERATOR_SEED = 1173
 private const val GENERATED_DOCUMENTS = 2000
 private const val MAX_DEPTH = 3
 private const val MAX_BLOCK_ITEMS = 5
-
-/** Enough frames for a chain of forward reads over every number id to settle. */
-private const val FRAMES_TO_SETTLE = NUMBER_IDS + 1
 
 /** Values whose integer view differs from them, and a negative zero. */
 private val FRACTIONS = listOf(1.75f, -0.25f, 2f, -0f, 0.5f)

@@ -663,9 +663,9 @@ class RcPlayerStateTest {
   }
 
   @Test
-  fun anActionLeavesATextAConditionalOrLoopComputesAsTheLastFrameLeftIt() {
-    // The merge runs only when its branch does, or as many times as its loop runs (here none);
-    // replaying it for the action would send a text no frame computed.
+  fun anActionCopiesWhatOpeningComputedInAFalseBranchOrAnEmptyLoop() {
+    // AndroidX's load pass applies every container's operations, whatever its condition or count
+    // (CoreDocument.java:1596-1621); the action sends what it computed, as no frame ran since.
     val scopes =
       listOf(
         RcConditionalOperations(
@@ -709,7 +709,7 @@ class RcPlayerStateTest {
 
       assertEquals(
         listOf<RcPlayerEvent>(
-          RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue("initial")),
+          RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue("ab")),
         ),
         events,
         "$scope",
@@ -753,8 +753,9 @@ class RcPlayerStateTest {
   }
 
   @Test
-  fun anActionLeavesATextAnOpAppendsToAsTheLastFrameLeftIt() {
-    // The frame's merge appends to its own output; running it again would append twice.
+  fun anActionOnAFreshlyLoadedDocumentCopiesAMergeOfItsOwnOutputAppliedTwice() {
+    // AndroidX's load pass applies a TextMerge twice (TextMerge.java:146-148, CoreDocument.java:
+    // 1596-1621); its probe copies "abb" on every tap.
     val events = mutableListOf<RcPlayerEvent>()
     val appendB = RcTextMerge(5, 5, 3)
     val state =
@@ -765,9 +766,6 @@ class RcPlayerStateTest {
         ),
         eventSink = events::add,
       )
-    state.beginFrame()
-    state.applyTextOperation(appendB)
-    val drawn = state.text(5)
 
     repeat(2) {
       state.executeTouch(
@@ -780,7 +778,7 @@ class RcPlayerStateTest {
 
     assertEquals(
       List<RcPlayerEvent>(2) {
-        RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue(drawn!!))
+        RcPlayerEvent.HostNamedAction("ha", RcHostActionValue.TextValue("abb"))
       },
       events,
     )

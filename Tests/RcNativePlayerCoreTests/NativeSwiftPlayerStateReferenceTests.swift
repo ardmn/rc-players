@@ -228,7 +228,7 @@ import Testing
 
   /// `RcPlayerStateTest.replaysColorExpressionsUsedByLayoutModifiers`: black to white at 0.5,
   /// declared in layout content, is unset (0) before the frame and 0xffbababa after it.
-  @Test func aColorExpressionInLayoutContentResolvesWithTheFrame() throws {
+  @Test func aColorExpressionInLayoutContentResolvesOnOpenAndWithTheFrame() throws {
     let (blackID, whiteID, blendID, boxID) = (7, 8, 30, 2)
     let (black, white): (UInt32, UInt32) = (0xFF00_0000, 0xFFFF_FFFF)
     let fraction: Float = 0.5
@@ -246,7 +246,7 @@ import Testing
     let before = session.currentValues().colors[blendID] ?? 0
     let after = try session.probeValues(timeSeconds: 0).colors[blendID]
 
-    #expect(before == 0, "\(String(before, radix: 16))")
+    #expect(before == kotlinBlend, "\(String(before, radix: 16))")
     #expect(after == kotlinBlend, "\(after.map { String($0, radix: 16) } as Any)")
   }
 

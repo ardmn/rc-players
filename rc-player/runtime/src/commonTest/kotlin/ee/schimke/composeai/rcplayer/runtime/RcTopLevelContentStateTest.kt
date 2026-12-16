@@ -132,21 +132,27 @@ class RcTopLevelContentStateTest {
    */
   @Test
   fun onlyAThemedColorLoopUnderItsOwnThemeIsReplayed() {
-    val colour = 0xFF202020.toInt()
-    fun play(theme: Int, vararg operations: RcOperation): RcPlayerState {
-      val document =
-        RcDocument(
-          RcHeader(RcVersion(0, 1, 0)),
+    // Opening the document computes every colour once, as AndroidX's load pass does
+    // (CoreDocument.java:1596-1621); the source then changes, so only a replay shows the new one.
+    val (sourceId, outputId) = Pair(41, 42)
+    val (openedColour, colour) = Pair(0xFF101010.toInt(), 0xFF202020.toInt())
+    fun document(vararg operations: RcOperation) =
+      RcDocument(
+        RcHeader(RcVersion(0, 1, 0)),
+        listOf(RcColorConstant(sourceId, openedColour)) +
           operations.toList() +
-            listOf(
-              RcTheme(RcTheme.UNSPECIFIED),
-              RcRootLayout(1),
-              RcLayoutContent(2),
-              RcNoArg(RcOpcodes.CONTAINER_END),
-              RcNoArg(RcOpcodes.CONTAINER_END),
-            ),
-        )
+          listOf(
+            RcTheme(RcTheme.UNSPECIFIED),
+            RcRootLayout(1),
+            RcLayoutContent(2),
+            RcNoArg(RcOpcodes.CONTAINER_END),
+            RcNoArg(RcOpcodes.CONTAINER_END),
+          ),
+      )
+    fun play(theme: Int, vararg operations: RcOperation): RcPlayerState {
+      val document = document(*operations)
       return RcPlayerState(document).apply {
+        setColor(sourceId, colour)
         applyLayoutContentStateOperations(RcDocumentLinker.link(document).operations, theme)
       }
     }
@@ -158,26 +164,36 @@ class RcTopLevelContentStateTest {
         RcFloatWord.literal(6f),
       )
     val expression =
-      RcColorExpression(42, RcColorExpression.COLOR_COLOR_INTERPOLATE, colour, colour, 0)
+      RcColorExpression(outputId, RcColorExpression.ID_COLOR_INTERPOLATE, sourceId, sourceId, 0)
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
 
     assertEquals(
       colour,
-      play(RcTheme.DARK, RcTheme(RcTheme.DARK), loop(0), expression, end).color(42),
+      play(RcTheme.DARK, RcTheme(RcTheme.DARK), loop(0), expression, end).color(outputId),
     )
     // Under the other theme's marker.
-    assertEquals(0, play(RcTheme.LIGHT, RcTheme(RcTheme.DARK), loop(0), expression, end).color(42))
+    assertEquals(
+      openedColour,
+      play(RcTheme.LIGHT, RcTheme(RcTheme.DARK), loop(0), expression, end).color(outputId),
+    )
     // A loop that writes an index is not the themed-colour shape: the replay leaves it alone.
     val indexed = play(RcTheme.DARK, loop(43), expression, end)
-    assertEquals(0, indexed.color(42))
+    assertEquals(openedColour, indexed.color(outputId))
     val index = RcFloatWord(0x7fc00000 or 43)
     assertEquals(index.value.toRawBits(), indexed.resolve(index).toRawBits())
     // A colour feeding back into itself would advance once more in the replay than in the draw.
     val feedback =
-      RcColorExpression(42, RcColorExpression.ID_COLOR_INTERPOLATE, 42, colour, 0.5f.toRawBits())
+      RcColorExpression(
+        outputId,
+        RcColorExpression.ID_COLOR_INTERPOLATE,
+        outputId,
+        sourceId,
+        0.5f.toRawBits(),
+      )
+    val feedbackLoop = arrayOf(RcColorConstant(outputId, 0), loop(0), feedback, end)
     assertEquals(
-      0,
-      play(RcTheme.DARK, RcColorConstant(42, 0), loop(0), feedback, end).color(42),
+      RcPlayerState(document(*feedbackLoop)).color(outputId),
+      play(RcTheme.DARK, *feedbackLoop).color(outputId),
     )
   }
 }

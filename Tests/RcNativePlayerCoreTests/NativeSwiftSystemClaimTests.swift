@@ -45,6 +45,6 @@ import Testing
       $0.u8(Op.dataFloat).int(Self.claimedSystemID).int(Writer.nanReference(Self.referencedID))
     }
 
-    #expect(floats[Self.claimedSystemID] == nil, "written by the first resolution, not on open")
+    #expect(floats[Self.claimedSystemID] == Self.referencedValue, "written on open, as AndroidX")
   }
 }

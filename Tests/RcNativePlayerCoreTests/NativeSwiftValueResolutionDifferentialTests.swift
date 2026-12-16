@@ -105,7 +105,9 @@ import Testing
 
     for recorded in recording.recordedDocuments {
       let documentBytes = try #require(Data(base64Encoded: recorded.document))
-      let session = try NativeSwiftDocumentSession.open(data: documentBytes)
+      let session = try NativeSwiftDocumentSession.open(
+        data: documentBytes,
+        loadWallClock: NativeSwiftWallClock(epochMillis: recording.epochMillis))
       var expected = [String?](repeating: nil, count: labels.count)
       for (index, step) in recorded.steps.enumerated() {
         for change in step.changes {

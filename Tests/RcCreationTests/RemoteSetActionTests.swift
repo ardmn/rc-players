@@ -749,6 +749,44 @@ import Testing
     #expect(try setterText(in: reopened) == initial.androidXText)
   }
 
+  /// Codex r10 P2 1: a host's writes before the first tap leave the texts opening computed, and
+  /// AndroidX copies those (probes no-frame.rc, arithmetic-false.rc, select-no-frame.rc).
+  @Test(arguments: InitialTextSetter.allCases)
+  func aHostWriteBeforeTheFirstTapLeavesTheTextsTheDocumentOpensWith(
+    _ initial: InitialTextSetter
+  ) throws {
+    let prepared = try NativeSwiftPreparedDocument.decode(
+      data: Self.textSetterDocument(actions: [.set(Tapped.status, to: initial.setter)])
+        .encodedData())
+    let square = try #require(
+      try setterRows(NativeSwiftDocumentSession.open(prepared: prepared)).last)
+    let session = NativeSwiftDocumentSession.open(prepared: prepared)
+    // Each document declares only the variable its setter reads; the other writes are refused.
+    _ = session.setInteger(Tapped.writtenCount, for: Tapped.count.name)
+    _ = session.setInteger(1, for: Tapped.selected.name)
+    _ = session.setFloat(Float(Tapped.writtenLevel), for: Tapped.level.name)
+
+    _ = try session.click(componentID: square.componentID, timeSeconds: 0)
+
+    #expect(try setterText(in: session) == initial.androidXText)
+  }
+
+  /// A direct copy of a variable reads the host's write before the first tap (probe
+  /// copy-host.rc: AndroidX copies "After").
+  @Test func aDirectCopyBeforeTheFirstTapCopiesTheHostsWrite() throws {
+    let prepared = try NativeSwiftPreparedDocument.decode(
+      data: Self.textSetterDocument(actions: [.set(Tapped.status, to: RemoteString(Tapped.source))])
+        .encodedData())
+    let square = try #require(
+      try setterRows(NativeSwiftDocumentSession.open(prepared: prepared)).last)
+    let session = NativeSwiftDocumentSession.open(prepared: prepared)
+    #expect(session.setString(Tapped.writtenSource, for: Tapped.source.name))
+
+    _ = try session.click(componentID: square.componentID, timeSeconds: 0)
+
+    #expect(try setterText(in: session) == Tapped.writtenSource)
+  }
+
   /// The setters of `aTapBeforeTheFirstSnapshotCopiesTheTextsTheDocumentOpensWith`.
   enum InitialTextSetter: CaseIterable, Sendable {
     case count, countPlusOne, selectedBranch, doubledLevel

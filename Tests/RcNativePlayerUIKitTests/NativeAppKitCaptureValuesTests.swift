@@ -41,8 +41,8 @@
       return wire.data
     }
 
-    /// `RcValueOrderReferenceTest.aCycleThroughBothViewsAdvancesOncePerPass`: one frame is one
-    /// pass, I60 = 1 and F70 = 2.
+    /// `RcValueOrderReferenceTest.aCycleThroughBothViewsAdvancesOncePerPass`: opening and one
+    /// frame are two passes, I60 = 3 and F70 = 4.
     @Test(arguments: [0.0, 0.5])
     func aCaptureReportsTheValuesOfTheFrameItPainted(timeSeconds: TimeInterval) throws {
       let cycleDocument = Self.liveCycleDocument()
@@ -59,7 +59,7 @@
         Double(integers?[String(Self.cycleIntegerID)] ?? -1),
         floats?[String(Self.cycleFloatID)] ?? -1,
       ]
-      #expect(seen == [1, 2], "Kotlin I60 = 1, F70 = 2; Swift \(seen)")
+      #expect(seen == [3, 4], "Kotlin I60 = 3, F70 = 4; Swift \(seen)")
     }
   }
 #endif
