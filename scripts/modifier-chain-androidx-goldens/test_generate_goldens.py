@@ -84,6 +84,10 @@ UNKNOWN_CRITICAL_CHUNK = png_chunk(b"ABCD", b"x")
 # sRGB with rendering intent 0, an ancillary chunk the chain PNGs carry.
 ANCILLARY_TYPE = generator.PNG_COLOUR_SPACE_CHUNK
 ANCILLARY_CHUNK = png_chunk(ANCILLARY_TYPE, bytes([0]))
+# sBIT for 8-bit RGBA: 8 significant bits in each of the 4 channels (PNG sBIT).
+RGBA_SIGNIFICANT_BITS = bytes([8] * RGBA_BYTES_PER_PIXEL)
+# eXIf holding a big-endian TIFF header whose first IFD has no entries (PNG eXIf, TIFF 6.0 header).
+EMPTY_BIG_ENDIAN_EXIF = b"MM\x00\x2a\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00"
 
 
 def played_pixel_data():
@@ -332,12 +336,12 @@ class StagingTest(unittest.TestCase):
 
         self.assertIsNone(generator.png_problem(png, PNG_WIDTH, ROWS[1]))
 
-    def test_a_png_with_every_allowed_ancillary_chunk_is_accepted(self):
-        kinds_in_the_chain_pngs = (generator.PNG_COLOUR_SPACE_CHUNK,
-                                   generator.PNG_SIGNIFICANT_BITS_CHUNK, generator.PNG_EXIF_CHUNK)
-        ancillary_chunks = b"".join(png_chunk(kind, bytes([0])) for kind in kinds_in_the_chain_pngs)
+    def test_a_png_with_srgb_sbit_and_exif_is_accepted(self):
+        chain_png_chunks = (ANCILLARY_CHUNK,
+                            png_chunk(generator.PNG_SIGNIFICANT_BITS_CHUNK, RGBA_SIGNIFICANT_BITS),
+                            png_chunk(generator.PNG_EXIF_CHUNK, EMPTY_BIG_ENDIAN_EXIF))
 
-        png = with_chunk_after_header(ancillary_chunks)
+        png = with_chunk_after_header(b"".join(chain_png_chunks))
 
         self.assertIsNone(generator.png_problem(png, PNG_WIDTH, ROWS[1]))
 
