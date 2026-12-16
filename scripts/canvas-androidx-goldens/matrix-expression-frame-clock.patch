@@ -1,6 +1,6 @@
 MatrixExpression stamps its matrix id with System.nanoTime(), so a MatrixVectorMath listener
 recomputes by wall time; the probe's goldens read the probe's 60 fps frame clock instead.
-The load stamps a frame before frame 1, so a 60 fps device model draws these goldens at every uptime measured, 10 s to 30 h.
+The load stamps a frame before frame 1, as a device draws after setDocument.
 --- a/src/main/java/androidx/compose/remote/core/operations/matrix/MatrixExpression.java
 +++ b/src/main/java/androidx/compose/remote/core/operations/matrix/MatrixExpression.java
 @@ -209,7 +209,7 @@

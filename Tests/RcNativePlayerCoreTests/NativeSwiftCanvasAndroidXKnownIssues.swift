@@ -18,8 +18,8 @@ enum CanvasAndroidXKnownIssues {
     /// A read before its writer (or a chain of them) sees what this frame's first pass computed;
     /// AndroidX sees what its previous pass, the layout pass, left.
     case forwardReadSeesFirstPass = "f"
-    /// A counter steps once per pass; AndroidX runs several passes on the first frame and around
-    /// a resize, Swift steps once per frame.
+    /// A canvas counter: AndroidX steps it on every pass, several on the first frame and around a
+    /// resize; Swift computes it from its seed per layout, so at rest it does not advance.
     case counterStepsPerPass = "c"
     /// A conditional, or a rootless draw, reads the canvas's own write over a host write, click
     /// action or `RUN_ACTION` override; AndroidX keeps the override.
@@ -36,6 +36,7 @@ enum CanvasAndroidXKnownIssues {
     /// The cell's AndroidX output depends on the matrix stamp's float step (`nanoTime * 1E9f`):
     /// at 100 h of uptime two frames share a stamp and it differs from these goldens, which a
     /// 60 fps device model reproduces at every uptime measured, 10 s to 30 h (generate_goldens.py).
+    /// Swift's difference in these cells is the counter's (`counterStepsPerPass`).
     case stampStepSensitive = "t"
     /// Mid-motion AndroidX paints at the box's shown width; the Swift core lays out and paints at
     /// the target width (painting at shown sizes is the layout-animation redo's job).
@@ -46,7 +47,7 @@ enum CanvasAndroidXKnownIssues {
       case .functionBodyRefused: "the decoder refuses a function body"
       case .readsLastWriteNotWireOrder: "a read sees the canvas's last write, not wire order"
       case .forwardReadSeesFirstPass: "a forward read sees the first pass, not the layout pass"
-      case .counterStepsPerPass: "AndroidX steps a canvas counter once per pass"
+      case .counterStepsPerPass: "a canvas counter steps per pass in AndroidX, not at rest in Swift"
       case .overrideLosesToCanvasWrite: "a host, click or RUN_ACTION override loses to the canvas"
       case .rootAppliedOnceAtLoad: "the View player applies rootless operations once at load"
       case .clickReadsLaidOutWidth: "a click mid-motion reads the laid-out width's value"
