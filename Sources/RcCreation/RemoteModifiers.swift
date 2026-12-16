@@ -279,7 +279,12 @@ extension RemoteAction {
     var isVariable: Bool {
       switch self {
       case .text(.variable), .integer(.variable), .float(.variable): true
-      default: false
+      case .text(.constant), .text(.number), .text(.concatenation), .text(.lookup),
+        .text(.withoutText), .integer(.constant), .integer(.floatView), .integer(.unary),
+        .integer(.binary), .float(.constant), .float(.system), .float(.declared),
+        .float(.canvasSize), .float(.canvasPixels), .float(.scroll), .float(.integerView),
+        .float(.unary), .float(.binary):
+        false
       }
     }
 
