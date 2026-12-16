@@ -58,7 +58,7 @@ robolectric-sdk36 = "16-robolectric-13921718-2-i7"
 robolectric-sdk37 = "17-robolectric-16653203-i7"
 # Jetpack XR SceneCore, for the Android XR sample (`rc-player/xr-sample`) that hands the 3D
 # extension's meshes to the XR runtime. Sample-only: nothing published depends on it.
-xr-scenecore = "1.0.0"
+xr-scenecore = "1.0.1"
 # ARCore for Jetpack XR, for the eyes' poses the XR sample's stereo surface follows.
 xr-arcore = "1.0.0"
 # androidx.tracing — atrace-level sections for the Android daemon's render phases (see
@@ -173,7 +173,7 @@ compose-remote-foundation = "1.0.0-alpha08"
 androidx-collection = "1.7.0"
 # `FontRequest` / `FontsContractCompat` — the downloadable-fonts provider API the vendored embedded
 # player's typeface resolver uses to service `google:` font prefixes.
-androidx-core = "1.19.1"
+androidx-core = "1.20.0"
 # Wear Compose Remote Material 3 — `androidx.wear.compose.remote:remote-material3`, the Wear M3
 # widget layer on top of Remote Compose. Nothing in this build depends on it today; it is kept so
 # the set above stays recorded in one place, and because the out-of-tree `remote-m3` catalog in
