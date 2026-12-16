@@ -176,8 +176,8 @@ import Testing
     #expect(copies == [["abb"], ["abb"]])
   }
 
-  /// Codex r10 P2 6: a snapshot refused after its `RUN_ACTION` wrote 7; once the host restores
-  /// the count and the size, the retry at the same instant runs the action again and writes 3.
+  /// Codex r10 P2 6: a snapshot refused after its `RUN_ACTION` wrote 7; the tap sends the shown 3.
+  /// Once the host writes 5 and restores the size, the retry at that instant runs the action again.
   @Test func aRetryAfterARefusedRunActionFrameRunsTheActionAgain() throws {
     let session = try NativeSwiftDocumentSession.open(
       data: NativeTestFixtures.data("copied-text/runbad.rc"))
@@ -187,14 +187,14 @@ import Testing
     #expect(throws: NativeSwiftCoreError.self) { try session.snapshot(timeSeconds: 1) }
     let afterRefusal = try Self.sentTexts(
       session, componentID: Self.fixtureButtonID, timeSeconds: 1)
-    #expect(session.setFloat(Self.runCount, forID: Self.fixtureCountID))
+    #expect(session.setFloat(Self.retriedRunCount, forID: Self.fixtureCountID))
     #expect(session.setFloat(Self.fixtureFontSize, forID: Self.fixtureFontSizeID))
 
     _ = try session.snapshot(timeSeconds: 1)
     let afterRetry = try Self.sentTexts(session, componentID: Self.fixtureButtonID, timeSeconds: 1)
 
     #expect(afterRefusal == ["\(Int(Self.runCount))"])
-    #expect(afterRetry == ["\(Int(Self.runCount))"])
+    #expect(afterRetry == ["\(Int(Self.retriedRunCount))"])
   }
 
   /// Codex r10 P2 7: the first event, with data, before any snapshot sends the accumulator as
@@ -242,6 +242,7 @@ import Testing
   private static let fixtureFontSize: Float = 12
   private static let runCount: Float = 3
   private static let refusedRunCount: Float = 7
+  private static let retriedRunCount: Float = 5
   private static let fixtureEventType = 5
   private static let fixtureEventMetadata = 7
   private static let fixtureEventData: Float = 8

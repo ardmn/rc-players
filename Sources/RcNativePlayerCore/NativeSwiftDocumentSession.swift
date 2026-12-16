@@ -526,14 +526,14 @@ extension NativeSwiftDocumentSession {
     textIDsWrittenSinceFrameStart.insert(textID)
   }
 
-  /// Runs `resolveSnapshot`, one frame (`RcPlayerState.runFrame`); when it throws, the texts, the
-  /// written texts and the frame's `RUN_ACTION` instant are the last snapshot's again, so an action
-  /// copies what was shown and a retry at the same instant runs the frame's actions.
+  /// Runs `resolveSnapshot`, one frame (`RcPlayerState.runFrame`); when it throws, the texts and
+  /// the frame's `RUN_ACTION` instant are the last snapshot's again, so an action copies what was
+  /// shown and a retry at the same instant runs the frame's actions.
   private func withTextsRestoredOnFailure<Result>(_ resolveSnapshot: () throws -> Result) throws
     -> Result
   {
-    let (writtenBeforeSnapshot, overridesBeforeSnapshot, runActionTimeBeforeSnapshot) = (
-      textIDsWrittenSinceFrameStart, textOverrides, lastRunActionFrameTime
+    let (writtenBeforeSnapshot, runActionTimeBeforeSnapshot) = (
+      textIDsWrittenSinceFrameStart, lastRunActionFrameTime
     )
     textsBeforeSnapshot = [:]
     defer { textsBeforeSnapshot = nil }
@@ -541,8 +541,8 @@ extension NativeSwiftDocumentSession {
       return try resolveSnapshot()
     } catch {
       for (textID, text) in textsBeforeSnapshot ?? [:] { texts[textID] = text }
-      (textIDsWrittenSinceFrameStart, textOverrides, lastRunActionFrameTime) = (
-        writtenBeforeSnapshot, overridesBeforeSnapshot, runActionTimeBeforeSnapshot
+      (textIDsWrittenSinceFrameStart, lastRunActionFrameTime) = (
+        writtenBeforeSnapshot, runActionTimeBeforeSnapshot
       )
       throw error
     }
