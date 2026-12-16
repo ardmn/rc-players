@@ -18,13 +18,13 @@ import Testing
   /// A `String` from a typed value, a return-type overload or a generic writes the constant.
   @Test func aSwiftStringFromAnyExpressionWritesTheConstantSetter() {
     let text: String = Self.written
-    var value = ""
-    value += Self.written
+    var builtText = ""
+    builtText += Self.written
     let constant = RemoteAction.set(Self.status, to: Self.written as String)
 
     let actions: [RemoteAction] = [
       .set(Self.status, to: .init(stringLiteral: text)),
-      .set(Self.status, to: .init(stringLiteral: value)),
+      .set(Self.status, to: .init(stringLiteral: builtText)),
       .set(Self.status, to: .init(stringLiteral: Self.title())),
       .set(Self.status, to: .init(stringLiteral: "written")),
       .set(Self.status, to: Self.title()),
