@@ -377,6 +377,7 @@ import Testing
     }
 
     static let missing = "none"
+    // One closure pair per type: each literal must pick its overload for the concrete type.
     static let all = [
       presentAndMissing(
         "Int", SwiftValues.int, swift: { "\($0, default: $1.fallback())" },
@@ -418,7 +419,8 @@ import Testing
     }
   }
 
-  /// A tap with a host action, as one tap modifier or two, in wire order.
+  /// A tap with a host action: `first`, then `second` (empty when unused) as `onTapGesture`s in
+  /// call order.
   struct HostActionTapCase: Sendable, CustomTestStringConvertible {
     let testDescription: String
     let first: [RemoteAction]
@@ -597,42 +599,45 @@ import Testing
     #expect(remoteCalls.count == swiftCalls.count)
   }
 
-  /// A fallback that throws builds wherever Swift's `String` takes it: for the types whose
-  /// `default:` takes a `String` the caller evaluates first.
-  @Test func aThrowingFallbackBuildsWhereSwiftTakesIt() throws {
-    func fallback() throws -> String { DefaultCase.missing }
-    let swiftText: String = try """
-    \(Double?.none, default: fallback()) \(Float?.none, default: fallback())
-    \(String?.none, default: fallback()) \(Substring?.none, default: fallback())
-    \(Character?.none, default: fallback()) \(Unicode.Scalar?.none, default: fallback())
-    """
-    let remoteText: RemoteString = try """
-    \(Double?.none, default: fallback()) \(Float?.none, default: fallback())
-    \(String?.none, default: fallback()) \(Substring?.none, default: fallback())
-    \(Character?.none, default: fallback()) \(Unicode.Scalar?.none, default: fallback())
-    """
+  // The standard library takes a throwing fallback from Swift 6.4 on.
+  #if compiler(>=6.4)
+    /// A fallback that throws builds wherever Swift's `String` takes it: for the types whose
+    /// `default:` takes a `String` the caller evaluates first.
+    @Test func aThrowingFallbackBuildsWhereSwiftTakesIt() throws {
+      func fallback() throws -> String { DefaultCase.missing }
+      let swiftText: String = try """
+      \(Double?.none, default: fallback()) \(Float?.none, default: fallback())
+      \(String?.none, default: fallback()) \(Substring?.none, default: fallback())
+      \(Character?.none, default: fallback()) \(Unicode.Scalar?.none, default: fallback())
+      """
+      let remoteText: RemoteString = try """
+      \(Double?.none, default: fallback()) \(Float?.none, default: fallback())
+      \(String?.none, default: fallback()) \(Substring?.none, default: fallback())
+      \(Character?.none, default: fallback()) \(Unicode.Scalar?.none, default: fallback())
+      """
 
-    let session = try open(Self.textSetterDocument(showing: remoteText) { square in square })
+      let session = try open(Self.textSetterDocument(showing: remoteText) { square in square })
 
-    #expect(try setterText(in: session) == swiftText)
-  }
-
-  /// Any other optional Swift prints with a `String` default fails to encode, naming its type,
-  /// and still takes a fallback that throws.
-  @Test func aThrowingFallbackForAnotherTypeFailsToEncode() throws {
-    struct Tag: CustomStringConvertible, TextOutputStreamable {
-      var description: String { "tag" }
-      func write(to target: inout some TextOutputStream) { target.write(description) }
+      #expect(try setterText(in: session) == swiftText)
     }
-    func fallback() throws -> String { DefaultCase.missing }
-    let text: RemoteString = try "\(Tag?.none, default: fallback())"
 
-    let document = Self.textSetterDocument(showing: text) { square in square }
+    /// Any other optional Swift prints with a `String` default fails to encode, naming its type,
+    /// and still takes a fallback that throws.
+    @Test func aThrowingFallbackForAnotherTypeFailsToEncode() throws {
+      struct Tag: CustomStringConvertible, TextOutputStreamable {
+        var description: String { "tag" }
+        func write(to target: inout some TextOutputStream) { target.write(description) }
+      }
+      func fallback() throws -> String { DefaultCase.missing }
+      let text: RemoteString = try "\(Tag?.none, default: fallback())"
 
-    #expect(throws: RemoteEncodingError.interpolationWithoutText(String(describing: Tag?.self))) {
-      _ = try document.encode()
+      let document = Self.textSetterDocument(showing: text) { square in square }
+
+      #expect(throws: RemoteEncodingError.interpolationWithoutText(String(describing: Tag?.self))) {
+        _ = try document.encode()
+      }
     }
-  }
+  #endif
 
   /// AndroidX calls the host in place (`CoreDocument.java:1053`), the native player after the
   /// tap, so reading a variable after a host action fails to encode.
