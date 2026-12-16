@@ -285,6 +285,16 @@ import Testing
     TapCase(
       "an empty text", actions: [.set(Tapped.status, to: "[\(RemoteString(""))]")],
       expectedText: "[]"),
+    TapCase(
+      "a Swift String beside a variable",
+      actions: [.set(Tapped.status, to: "\(SwiftValues.string) \(Tapped.count)")],
+      expectedText: "\(SwiftValues.string) \(Tapped.count.defaultValue)"),
+    TapCase(
+      "a described Swift enum beside a variable",
+      actions: [
+        .set(Tapped.status, to: "\(String(describing: SwiftValues.unit)) \(Tapped.count)")
+      ],
+      expectedText: "\(SwiftValues.unit) \(Tapped.count.defaultValue)"),
   ])
   func setWritesRemoteValuesInAnInterpolationAtPlayTime(_ tap: TapCase) throws {
     let session = try open(Self.textSetterDocument(showing: tap.shown, actions: tap.actions))
