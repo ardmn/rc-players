@@ -378,6 +378,23 @@ The checks expect something else. -8 (and the `StateLayout` -6) are 60×60, and 
 recopy the description says a player must not do. §20 lists this gold among the hidden-state
 bookkeeping cases. Its `step_0` diffs are that, but its `initial` diffs are not.
 
+**Patch set 9.** The regenerated gold no longer shrinks -8 and -6: both are 120×120. -12 is still
+expected at (30, 30) 60×60, and so is the state-1 box -13 at `step_0`, which seeds from it. A new
+sibling, `state_layout_same_size_shared_element_switch`, has the same three panes with a 120×120
+state 1 and asserts the same stamping. It also fails on the GPUI player for this reason alone: its
+other check, the `StateLayout` keeping its parent-assigned (0, 40), passes.
+
+The stamping comes from `StateLayout.measure`'s recopy loop (androidx-main, read 2026-12-16). For
+each animated component `c` of the active pane, in depth-first order, the loop copies
+`measure.get(c)` onto every slot of `c`'s animation id. `findAnimatedComponents` keeps only the
+last component per pane, so state 0's slot is -12. The loop copies -8's box onto -12, then -10's
+box. When it reaches -12, it skips the copy (`c == ac`) and copies -12's now-stamped box onto -13.
+`collapsePaintedComponents` plays no part. Every inflated `LayoutComponent` carries its
+`ComponentModifiers` in `mList`, and that is a `PaintOperation` with the default
+`suitableForTransition() == false`, so no two layout components are ever merged. The stamping
+therefore follows from the loop, not from a deliberate rule, and the description says a player
+must not do it.
+
 **Ask:** regenerate the gold from a player that keeps each nested box's own geometry, or correct
 the description if the stamping is intended.
 **Settled by:** a regenerated gold.
