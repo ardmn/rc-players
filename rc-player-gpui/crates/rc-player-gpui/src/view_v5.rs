@@ -105,6 +105,14 @@ impl LayoutHost for GpuiLayoutHost<'_> {
         resolve_layout_float(word, self.snap) * self.snap.unit_scale
     }
 
+    fn dp_dimension(&self, word: FloatWord) -> f32 {
+        resolve_layout_float(word, self.snap) * self.snap.dp_scale
+    }
+
+    fn exact_dp(&self, word: FloatWord) -> f32 {
+        resolve_layout_float(word, self.snap) * self.snap.exact_dp_scale()
+    }
+
     fn value(&self, word: FloatWord) -> f32 {
         resolve_layout_float(word, self.snap)
     }
@@ -291,7 +299,7 @@ fn render_node_v5(
         None => (true, 300.0, 1),
     };
     let offsets = node.modifiers.iter().fold((0.0, 0.0), |(x, y), m| match m {
-        RcModifier::Offset { x: ox, y: oy } => (x + snap.float(*ox), y + snap.float(*oy)),
+        RcModifier::Offset { x: ox, y: oy } => (x + snap.dp_doc(*ox), y + snap.dp_doc(*oy)),
         _ => (x, y),
     });
     RcTrackedComponent {
@@ -354,8 +362,8 @@ fn hit_info(node: &RcNode, l: &NodeLayout, snap: &RcFrameSnapshot) -> V5Hit {
     for (i, m) in node.modifiers.iter().enumerate() {
         let (kind, actions) = match m {
             RcModifier::Offset { x, y } => {
-                off_x += snap.float(*x);
-                off_y += snap.float(*y);
+                off_x += snap.dp_doc(*x);
+                off_y += snap.dp_doc(*y);
                 continue;
             }
             RcModifier::Click { actions } => (RcHitKind::Click, actions.clone()),
@@ -667,8 +675,8 @@ fn build_layer(
     let mut dy = 0.0;
     match m {
         RcModifier::Offset { x, y } => {
-            dx = snap.float(*x) * us;
-            dy = snap.float(*y) * us;
+            dx = snap.dp_coord(*x);
+            dy = snap.dp_coord(*y);
         }
         RcModifier::GraphicsLayer {
             translation_x,
@@ -714,8 +722,8 @@ fn build_layer(
         } => {
             let color =
                 resolve_modifier_color(*flags, *color_id, *red, *green, *blue, *alpha, snap);
-            let bw = snap.coord(*width).max(0.5);
-            let rad = snap.coord(*rounded_corner).max(0.0);
+            let bw = snap.dp_coord(*width).max(0.5);
+            let rad = snap.dp_coord(*rounded_corner).max(0.0);
             let mut b = div()
                 .absolute()
                 .inset_0()
@@ -741,10 +749,10 @@ fn build_layer(
         } => {
             layer = layer
                 .overflow_hidden()
-                .rounded_tl(px(snap.coord(*top_start).max(0.0)))
-                .rounded_tr(px(snap.coord(*top_end).max(0.0)))
-                .rounded_bl(px(snap.coord(*bottom_start).max(0.0)))
-                .rounded_br(px(snap.coord(*bottom_end).max(0.0)));
+                .rounded_tl(px(snap.dp_coord(*top_start).max(0.0)))
+                .rounded_tr(px(snap.dp_coord(*top_end).max(0.0)))
+                .rounded_bl(px(snap.dp_coord(*bottom_start).max(0.0)))
+                .rounded_br(px(snap.dp_coord(*bottom_end).max(0.0)));
         }
         RcModifier::GraphicsLayer {
             alpha,
@@ -857,10 +865,10 @@ fn clip_radii(m: &RcModifier, frame: Frame, snap: &RcFrameSnapshot) -> Option<[f
             bottom_start,
             bottom_end,
         } => Some([
-            snap.coord(*top_start).max(0.0),
-            snap.coord(*top_end).max(0.0),
-            snap.coord(*bottom_start).max(0.0),
-            snap.coord(*bottom_end).max(0.0),
+            snap.dp_coord(*top_start).max(0.0),
+            snap.dp_coord(*top_end).max(0.0),
+            snap.dp_coord(*bottom_start).max(0.0),
+            snap.dp_coord(*bottom_end).max(0.0),
         ]),
         RcModifier::GraphicsLayer { shape: Some(1), .. } => Some([frame.w.min(frame.h) * 0.5; 4]),
         RcModifier::GraphicsLayer {

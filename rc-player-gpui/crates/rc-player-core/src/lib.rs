@@ -17,7 +17,7 @@ pub use model::RcDocument;
 pub use state::{
     Affine2D, RcActiveScrollDrag, RcFrameParams, RcHostActionRecord, RcHostActionValue,
     RcHostEvent, RcLaidOutComponent, RcLayoutBoundsAnim, RcLayoutTracker, RcRuntimeStore,
-    RcScrollFling, RcTextRunRecord, RcThemeMode, RcVisibility, eval_layout_easing, find_named_var,
-    logical_doc_size, logical_unit_scale, rgba_to_3d_texture,
+    RcScrollFling, RcTextRunRecord, RcThemeMode, RcVisibility, dp_unit_scale, eval_layout_easing,
+    find_named_var, logical_doc_size, logical_unit_scale, rgba_to_3d_texture,
 };
 pub use three_d::{Rc3DBgraComposite, Rc3DEngine, Rc3DMeshData, Rc3DOrbit, Rc3DTexture};

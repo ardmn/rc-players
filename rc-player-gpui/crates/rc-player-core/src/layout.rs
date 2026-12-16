@@ -82,6 +82,16 @@ pub trait LayoutHost {
     /// Resolves a (possibly variable-backed) dimension word into layout units. Values are not
     /// sanitized: the engine treats negatives as "unspecified" and huge values as unbounded.
     fn dimension(&self, word: FloatWord) -> f32;
+    /// Resolves a dp-typed length (sizes, padding, `spacedBy`, `widthIn` / `heightIn` bounds) into
+    /// layout units. A `DENSITY_BEHAVIOR_DP` document multiplies these by the density in AndroidX;
+    /// other documents keep them in document units, so the default is [`Self::dimension`].
+    fn dp_dimension(&self, word: FloatWord) -> f32 {
+        self.dimension(word)
+    }
+    /// Resolves an `EXACT_DP` size into layout units.
+    fn exact_dp(&self, word: FloatWord) -> f32 {
+        self.value(word)
+    }
     /// Resolves a unitless word (fill fractions, weights, priorities).
     fn value(&self, word: FloatWord) -> f32;
     /// Resolves an integer variable (`StateLayout` index).
@@ -543,10 +553,10 @@ impl<H: LayoutHost> Engine<'_, H> {
                     bottom,
                 } => {
                     kinds[i] = Kind::Padding;
-                    let pl = sanitize(self.host.dimension(*left));
-                    let pt = sanitize(self.host.dimension(*top));
-                    let pr = sanitize(self.host.dimension(*right));
-                    let pb = sanitize(self.host.dimension(*bottom));
+                    let pl = sanitize(self.host.dp_dimension(*left));
+                    let pt = sanitize(self.host.dp_dimension(*top));
+                    let pr = sanitize(self.host.dp_dimension(*right));
+                    let pb = sanitize(self.host.dp_dimension(*bottom));
                     (min_w, max_w) = shrink_axis(min_w, max_w, pl + pr);
                     (min_h, max_h) = shrink_axis(min_h, max_h, pt + pb);
                     vp_w = if vp_w >= 0.0 {
@@ -698,10 +708,10 @@ impl<H: LayoutHost> Engine<'_, H> {
                     else {
                         unreachable!()
                     };
-                    let pl = sanitize(self.host.dimension(*left));
-                    let pt = sanitize(self.host.dimension(*top));
-                    let pr = sanitize(self.host.dimension(*right));
-                    let pb = sanitize(self.host.dimension(*bottom));
+                    let pl = sanitize(self.host.dp_dimension(*left));
+                    let pt = sanitize(self.host.dp_dimension(*top));
+                    let pr = sanitize(self.host.dp_dimension(*right));
+                    let pb = sanitize(self.host.dp_dimension(*bottom));
                     let outer_w = clamp_axis(i_min_w, i_max_w, w + pl + pr);
                     let outer_h = clamp_axis(i_min_h, i_max_h, h + pt + pb);
                     frames[i] = Frame {
@@ -792,9 +802,9 @@ impl<H: LayoutHost> Engine<'_, H> {
 
     fn exact_value(&self, t: i32, value: FloatWord) -> f32 {
         if t == dim_type::EXACT_DP {
-            self.host.value(value)
+            self.host.exact_dp(value)
         } else {
-            self.host.dimension(value)
+            self.host.dp_dimension(value)
         }
     }
 
@@ -805,7 +815,7 @@ impl<H: LayoutHost> Engine<'_, H> {
 
     /// `widthIn` / `heightIn` bounds: a non-finite value is treated as unspecified (`-1`).
     fn constraint_value(&self, word: FloatWord) -> f32 {
-        let v = self.host.dimension(word);
+        let v = self.host.dp_dimension(word);
         if v.is_nan() {
             -1.0
         } else if v.is_infinite() {
@@ -856,10 +866,10 @@ impl<H: LayoutHost> Engine<'_, H> {
                 right,
                 bottom,
             } => {
-                let pad_h =
-                    sanitize(self.host.dimension(*left)) + sanitize(self.host.dimension(*right));
-                let pad_v =
-                    sanitize(self.host.dimension(*top)) + sanitize(self.host.dimension(*bottom));
+                let pad_h = sanitize(self.host.dp_dimension(*left))
+                    + sanitize(self.host.dp_dimension(*right));
+                let pad_v = sanitize(self.host.dp_dimension(*top))
+                    + sanitize(self.host.dp_dimension(*bottom));
                 let (pad_main, pad_cross) = if horizontal {
                     (pad_h, pad_v)
                 } else {
@@ -1148,9 +1158,9 @@ impl<H: LayoutHost> Engine<'_, H> {
                     bottom,
                 } => {
                     if horizontal {
-                        pad += self.host.dimension(*left) + self.host.dimension(*right);
+                        pad += self.host.dp_dimension(*left) + self.host.dp_dimension(*right);
                     } else {
-                        pad += self.host.dimension(*top) + self.host.dimension(*bottom);
+                        pad += self.host.dp_dimension(*top) + self.host.dp_dimension(*bottom);
                     }
                 }
                 _ => {}
@@ -1393,7 +1403,7 @@ impl<H: LayoutHost> Engine<'_, H> {
     // ---------------------------------------------------------------------------------------
 
     fn effective_spacing(&self, main_pos: i32, spaced_by: FloatWord) -> f32 {
-        let raw = self.host.dimension(spaced_by);
+        let raw = self.host.dp_dimension(spaced_by);
         if is_space_arrangement(main_pos) || raw.is_nan() || raw <= 0.0 {
             return 0.0;
         }
@@ -1751,9 +1761,11 @@ impl<H: LayoutHost> Engine<'_, H> {
                     bottom,
                 } => {
                     min_dim += if horizontal {
-                        sanitize(self.host.dimension(*left)) + sanitize(self.host.dimension(*right))
+                        sanitize(self.host.dp_dimension(*left))
+                            + sanitize(self.host.dp_dimension(*right))
                     } else {
-                        sanitize(self.host.dimension(*top)) + sanitize(self.host.dimension(*bottom))
+                        sanitize(self.host.dp_dimension(*top))
+                            + sanitize(self.host.dp_dimension(*bottom))
                     };
                 }
                 _ => {
@@ -1937,13 +1949,13 @@ impl<H: LayoutHost> Engine<'_, H> {
                     .rev()
                     .find_map(|m| match m {
                         RcModifier::WidthIn { min, .. } => {
-                            Some(sanitize(self.host.dimension(*min)))
+                            Some(sanitize(self.host.dp_dimension(*min)))
                         }
                         RcModifier::DimensionConstraints {
                             constraint_type: 0 | 2,
                             min,
                             ..
-                        } => Some(sanitize(self.host.dimension(*min))),
+                        } => Some(sanitize(self.host.dp_dimension(*min))),
                         _ => None,
                     })
                     .unwrap_or(0.0);

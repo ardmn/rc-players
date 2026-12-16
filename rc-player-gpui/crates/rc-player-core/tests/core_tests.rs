@@ -530,3 +530,34 @@ fn moving_system_vars_detected_in_direct_draw_operands() {
         "direct FloatWord reference to ANIMATION_TIME in DRAW_CIRCLE must set uses_moving_system_vars"
     );
 }
+
+#[test]
+fn dp_documents_use_device_pixel_units_and_scale_dp_fields_by_the_density() {
+    use rc_player_core::model::RcHeader;
+    use rc_player_core::wire::density_behavior;
+    use rc_player_core::{dp_unit_scale, logical_doc_size, logical_unit_scale};
+
+    let dp = RcHeader {
+        width: 200,
+        height: 100,
+        density_behavior: density_behavior::DP,
+        ..RcHeader::default()
+    };
+    // One document unit is a device pixel; a dp-typed field is one logical point per dp.
+    assert_eq!(logical_unit_scale(&dp, 2.0), 0.5);
+    assert_eq!(dp_unit_scale(&dp, 2.0), 1.0);
+    assert_eq!(logical_doc_size(&dp, 2.0), (200.0, 100.0));
+    assert_eq!(logical_unit_scale(&dp, 1.0), 1.0);
+
+    // LEGACY keeps every field in units captured at the generation density.
+    let legacy = RcHeader {
+        width: 200,
+        height: 100,
+        density_at_generation: 2.0,
+        density_behavior: density_behavior::LEGACY,
+        ..RcHeader::default()
+    };
+    assert_eq!(logical_unit_scale(&legacy, 3.0), 0.5);
+    assert_eq!(dp_unit_scale(&legacy, 3.0), 0.5);
+    assert_eq!(logical_doc_size(&legacy, 3.0), (100.0, 50.0));
+}

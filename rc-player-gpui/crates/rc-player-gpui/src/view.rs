@@ -2411,7 +2411,7 @@ fn render_node(
             spaced_by,
             collapsible: false,
         } => {
-            let gap = snap.coord(*spaced_by).max(0.0);
+            let gap = snap.dp_coord(*spaced_by).max(0.0);
             let has_weighted_child = gap > 0.0
                 && flattened_children(node).iter().any(|c| {
                     c.modifiers.iter().any(|m| {
@@ -2484,7 +2484,7 @@ fn render_node(
             spaced_by,
             collapsible: false,
         } => {
-            let gap = snap.coord(*spaced_by).max(0.0);
+            let gap = snap.dp_coord(*spaced_by).max(0.0);
             let has_weighted_child = gap > 0.0
                 && flattened_children(node).iter().any(|c| {
                     c.modifiers.iter().any(|m| {
@@ -2558,7 +2558,7 @@ fn render_node(
             max_items_per_row,
             max_lines,
         } => {
-            let gap = px(snap.coord(*spaced_by).max(0.0));
+            let gap = px(snap.dp_coord(*spaced_by).max(0.0));
             let mut style = Style::default();
             if needs_fill_w {
                 style.size.width = Length::Definite(relative(1.0));
@@ -2937,7 +2937,7 @@ fn render_collapsible_container(
     counter: &mut usize,
     effective_vis: RcVisibility,
 ) -> AnyElement {
-    let gap = px(snap.coord(spaced_by).max(0.0));
+    let gap = px(snap.dp_coord(spaced_by).max(0.0));
     let mut style = Style::default();
     if has_explicit_w {
         style.size.width = Length::Definite(relative(1.0));
@@ -3141,7 +3141,14 @@ fn text_element_for(
         Some(id) => snap.color_argb(id),
         None => props.color_argb,
     };
-    let font_size = snap.coord(props.font_size).max(4.0);
+    // `CoreText` / `TextLayout` type a DP document's literal font size in dp; a variable size is
+    // the pixels it evaluates to.
+    let font_size = if props.font_size.reference_id().is_some() {
+        snap.coord(props.font_size)
+    } else {
+        snap.dp_coord(props.font_size)
+    }
+    .max(4.0);
     let weight_val = snap.float(props.font_weight).clamp(100.0, 900.0);
 
     // In conformance mode (forced Ahem font), override all font families so metrics match Ahem.
@@ -3391,11 +3398,13 @@ fn apply_modifier_chain(
                     match *dim_type {
                         dim_type::EXACT => {
                             layer_div = layer_div
-                                .w(px((v * snap.unit_scale).max(0.0)))
+                                .w(px((v * snap.dp_scale).max(0.0)))
                                 .flex_shrink_0();
                         }
                         dim_type::EXACT_DP => {
-                            layer_div = layer_div.w(px(v.max(0.0))).flex_shrink_0();
+                            layer_div = layer_div
+                                .w(px((v * snap.exact_dp_scale()).max(0.0)))
+                                .flex_shrink_0();
                         }
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => {
                             let frac = if v > 0.0 && v <= 1.0 { v } else { 1.0 };
@@ -3416,11 +3425,13 @@ fn apply_modifier_chain(
                     match *dim_type {
                         dim_type::EXACT => {
                             layer_div = layer_div
-                                .h(px((v * snap.unit_scale).max(0.0)))
+                                .h(px((v * snap.dp_scale).max(0.0)))
                                 .flex_shrink_0();
                         }
                         dim_type::EXACT_DP => {
-                            layer_div = layer_div.h(px(v.max(0.0))).flex_shrink_0();
+                            layer_div = layer_div
+                                .h(px((v * snap.exact_dp_scale()).max(0.0)))
+                                .flex_shrink_0();
                         }
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => {
                             let frac = if v > 0.0 && v <= 1.0 { v } else { 1.0 };
@@ -3437,8 +3448,8 @@ fn apply_modifier_chain(
                     }
                 }
                 RcModifier::WidthIn { min, max } => {
-                    let min_v = snap.coord(*min);
-                    let max_v = snap.coord(*max);
+                    let min_v = snap.dp_coord(*min);
+                    let max_v = snap.dp_coord(*max);
                     if min_v > 0.0 {
                         layer_div = layer_div.min_w(px(min_v));
                     }
@@ -3447,8 +3458,8 @@ fn apply_modifier_chain(
                     }
                 }
                 RcModifier::HeightIn { min, max } => {
-                    let min_v = snap.coord(*min);
-                    let max_v = snap.coord(*max);
+                    let min_v = snap.dp_coord(*min);
+                    let max_v = snap.dp_coord(*max);
                     if min_v > 0.0 {
                         layer_div = layer_div.min_h(px(min_v));
                     }
@@ -3461,8 +3472,8 @@ fn apply_modifier_chain(
                     min,
                     max,
                 } => {
-                    let min_v = snap.coord(*min);
-                    let max_v = snap.coord(*max);
+                    let min_v = snap.dp_coord(*min);
+                    let max_v = snap.dp_coord(*max);
                     match *constraint_type {
                         0 | 2 => {
                             if min_v > 0.0 {
@@ -3489,14 +3500,14 @@ fn apply_modifier_chain(
                     right,
                     bottom,
                 } => {
-                    let l_doc = snap.float(*left).max(0.0);
-                    let t_doc = snap.float(*top).max(0.0);
+                    let l_doc = snap.dp_doc(*left).max(0.0);
+                    let t_doc = snap.dp_doc(*top).max(0.0);
                     summary.pad_left_doc += l_doc;
                     summary.pad_top_doc += t_doc;
                     pad_l += l_doc * snap.unit_scale;
                     pad_t += t_doc * snap.unit_scale;
-                    pad_r += snap.coord(*right).max(0.0);
-                    pad_b += snap.coord(*bottom).max(0.0);
+                    pad_r += snap.dp_coord(*right).max(0.0);
+                    pad_b += snap.dp_coord(*bottom).max(0.0);
                     has_pad = true;
                 }
                 RcModifier::Background {
@@ -3532,8 +3543,8 @@ fn apply_modifier_chain(
                     let color = resolve_modifier_color(
                         *flags, *color_id, *red, *green, *blue, *alpha, snap,
                     );
-                    let bw = snap.coord(*width).max(0.5);
-                    let rad = snap.coord(*rounded_corner).max(0.0);
+                    let bw = snap.dp_coord(*width).max(0.5);
+                    let rad = snap.dp_coord(*rounded_corner).max(0.0);
                     let mut border_el = div()
                         .absolute()
                         .inset_0()
@@ -3557,14 +3568,14 @@ fn apply_modifier_chain(
                 } => {
                     layer_div = layer_div
                         .overflow_hidden()
-                        .rounded_tl(px(snap.coord(*top_start).max(0.0)))
-                        .rounded_tr(px(snap.coord(*top_end).max(0.0)))
-                        .rounded_bl(px(snap.coord(*bottom_start).max(0.0)))
-                        .rounded_br(px(snap.coord(*bottom_end).max(0.0)));
+                        .rounded_tl(px(snap.dp_coord(*top_start).max(0.0)))
+                        .rounded_tr(px(snap.dp_coord(*top_end).max(0.0)))
+                        .rounded_bl(px(snap.dp_coord(*bottom_start).max(0.0)))
+                        .rounded_br(px(snap.dp_coord(*bottom_end).max(0.0)));
                 }
                 RcModifier::Offset { x, y } => {
-                    let dx_doc = snap.float(*x);
-                    let dy_doc = snap.float(*y);
+                    let dx_doc = snap.dp_doc(*x);
+                    let dy_doc = snap.dp_doc(*y);
                     summary.offset_x_doc += dx_doc;
                     summary.offset_y_doc += dy_doc;
                     let dx = dx_doc * snap.unit_scale;

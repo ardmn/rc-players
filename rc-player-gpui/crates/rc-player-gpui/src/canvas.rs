@@ -365,6 +365,8 @@ impl Element for RcCanvasElement {
                 layout_tracker: self.snapshot.layout_tracker.clone(),
                 theme: self.snapshot.theme,
                 unit_scale: self.snapshot.unit_scale,
+                dp_scale: self.snapshot.dp_scale,
+                dp_behavior: self.snapshot.dp_behavior,
                 viewport_width: self.snapshot.viewport_width,
                 viewport_height: self.snapshot.viewport_height,
                 font_scale: self.snapshot.font_scale,

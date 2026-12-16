@@ -742,7 +742,7 @@ impl RcRuntimeStore {
         if self.freeze_simulation {
             return;
         }
-        let unit_scale = logical_unit_scale(&doc.header);
+        let unit_scale = logical_unit_scale(&doc.header, params.host_density);
         let cal = CalendarSnapshot::from_epoch_millis_utc(params.wall_millis);
         let doc_w = params.viewport_width / unit_scale;
         let doc_h = params.viewport_height / unit_scale;
@@ -2041,12 +2041,19 @@ fn ease_out_elastic(x: f32) -> f32 {
     }
 }
 
-/// Converts wire units into logical dp/points:
-/// - `DP` (`density_behavior == 2`): coordinates are already in logical dp (`1.0`).
+/// Converts document units into logical dp/points.
+///
+/// - `DP` (`density_behavior == 2`): AndroidX lays a DP document out in device pixels, so a
+///   document unit is one device pixel and a logical point is `host_density` of them
+///   (`1.0 / host_density`). The dp-typed fields are converted separately by [`dp_unit_scale`].
 /// - `LEGACY` / `PIXELS`: coordinates were captured at `density_at_generation` (`1.0 / density`).
-pub fn logical_unit_scale(header: &RcHeader) -> f32 {
+pub fn logical_unit_scale(header: &RcHeader, host_density: f32) -> f32 {
     if header.density_behavior == density_behavior::DP {
-        1.0
+        if host_density.is_finite() && host_density > 0.0 {
+            1.0 / host_density
+        } else {
+            1.0
+        }
     } else if header.density_at_generation.is_finite() && header.density_at_generation > 0.0 {
         1.0 / header.density_at_generation
     } else {
@@ -2054,9 +2061,30 @@ pub fn logical_unit_scale(header: &RcHeader) -> f32 {
     }
 }
 
+/// Converts a dp-typed length (a size, padding, offset, `spacedBy`, border, clip radius or literal
+/// font size) into logical points.
+///
+/// Under `DP`, AndroidX multiplies those fields by the density (`DimensionModifierOperation`,
+/// `PaddingModifierOperation`, `OffsetModifierOperation`, …), giving device pixels, which
+/// [`logical_unit_scale`] then turns into points. Other behaviors keep their fields in document
+/// units.
+pub fn dp_unit_scale(header: &RcHeader, host_density: f32) -> f32 {
+    let unit = logical_unit_scale(header, host_density);
+    if header.density_behavior == density_behavior::DP
+        && host_density.is_finite()
+        && host_density > 0.0
+    {
+        host_density * unit
+    } else {
+        unit
+    }
+}
+
 /// Returns the document's logical `(width, height)` in dp/points.
-pub fn logical_doc_size(header: &RcHeader) -> (f32, f32) {
-    let scale = logical_unit_scale(header);
+///
+/// A DP document's header size is in dp, like any other dp-typed field.
+pub fn logical_doc_size(header: &RcHeader, host_density: f32) -> (f32, f32) {
+    let scale = dp_unit_scale(header, host_density);
     (
         (header.width as f32 * scale).max(1.0),
         (header.height as f32 * scale).max(1.0),
