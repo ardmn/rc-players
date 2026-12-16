@@ -64,7 +64,7 @@ fn walk(node: &RcNode, snap: &RcFrameSnapshot, out: &mut Prepass, keep_children:
     }
     let own = resolve_visibility(node, snap);
     out.visibility.insert(key(node), own);
-    if vis::is_gone(own) && !keep_children {
+    if vis::is_gone(own) && !keep_children && !held_visible(node, own, snap) {
         return;
     }
     // `StateLayout` and `FitBox` decide themselves which children are shown.
@@ -101,6 +101,23 @@ fn resolve_layout_float(word: FloatWord, snap: &RcFrameSnapshot) -> f32 {
     } else {
         resolve_float(word, &snap.floats)
     }
+}
+
+/// Whether a `BEFORE` exit still lays the component out with its old visibility
+/// (`getMeasureVisibility`), so its subtree is measured as it was.
+fn held_visible(node: &RcNode, scheduled: i32, snap: &RcFrameSnapshot) -> bool {
+    if node.component_id == 0 {
+        return false;
+    }
+    let params =
+        RcAnimParams::from_spec(node.animation_spec.as_ref(), snap.animations_enabled, |w| {
+            snap.float(w)
+        });
+    let measured = snap
+        .runtime
+        .borrow()
+        .measure_visibility(node.component_id, scheduled, &params);
+    !vis::is_gone(measured)
 }
 
 fn scheduled_visibility(node: &RcNode, prepass: &Prepass) -> i32 {
@@ -1000,7 +1017,73 @@ fn summarize(node: &RcNode, snap: &RcFrameSnapshot) -> ModifierSummary {
 
 #[cfg(test)]
 mod tests {
-    use super::painted_baseline;
+    use super::{RcFrameSnapshot, key, painted_baseline, prepass};
+    use crate::state::RcDocumentState;
+    use rc_player_core::layout::vis;
+    use rc_player_core::model::{RcAnimationSpec, RcDocument, RcModifier, RcNode, RcNodeKind};
+    use rc_player_core::state::{RcAnimParams, anim_sequence};
+    use rc_player_core::wire::FloatWord;
+    use std::sync::Arc;
+
+    /// `Box(-3, visibility from integer 100, BEFORE exit) { Box(-4) }`.
+    fn held_doc() -> (RcDocumentState, RcAnimationSpec) {
+        let spec = RcAnimationSpec {
+            animation_id: 1,
+            motion_duration: FloatWord::literal(300.0),
+            motion_easing_type: 4,
+            visibility_duration: FloatWord::literal(300.0),
+            visibility_easing_type: 4,
+            enter_animation: 0,
+            exit_animation: 1 | (anim_sequence::BEFORE << 8),
+            enter_function_id: -1,
+            exit_function_id: -1,
+        };
+        let mut parent = RcNode::new(-3, RcNodeKind::Box { h_pos: 1, v_pos: 4 });
+        parent
+            .modifiers
+            .push(RcModifier::Visibility { visibility_id: 100 });
+        parent.animation_spec = Some(spec.clone());
+        parent
+            .children
+            .push(RcNode::new(-4, RcNodeKind::Box { h_pos: 1, v_pos: 4 }));
+        let mut doc = RcDocument::default();
+        doc.root.children.push(parent);
+        (RcDocumentState::new(Arc::new(doc)), spec)
+    }
+
+    fn snapshot(state: &RcDocumentState, visibility: i32) -> RcFrameSnapshot {
+        state
+            .runtime()
+            .borrow_mut()
+            .integers
+            .insert(100, visibility);
+        state.read_current_snapshot()
+    }
+
+    #[test]
+    fn a_before_exit_keeps_the_held_subtree_visible() {
+        let (state, spec) = held_doc();
+        let params = RcAnimParams::from_spec(Some(&spec), true, |w| w.as_f32());
+        let child_of = |snap: &RcFrameSnapshot| {
+            let root = &snap.doc.root;
+            let pass = prepass(root, snap);
+            let child = &root.children[0].children[0];
+            pass.visibility.get(&key(child)).copied()
+        };
+        // Laid out visible, then scheduled GONE: the BEFORE exit holds the parent's layout, so
+        // its child is still measured with its own visibility.
+        state.runtime().borrow_mut().apply_component_layout(
+            -3,
+            Some([0.0, 0.0, 10.0, 10.0]),
+            vis::VISIBLE,
+            vis::VISIBLE,
+            &params,
+        );
+        assert_eq!(child_of(&snapshot(&state, vis::GONE)), Some(vis::VISIBLE));
+        // Without a hold the GONE subtree is not visited.
+        state.runtime().borrow_mut().component_anims.clear();
+        assert_eq!(child_of(&snapshot(&state, vis::GONE)), None);
+    }
 
     #[test]
     fn baseline_follows_the_painted_line_box() {

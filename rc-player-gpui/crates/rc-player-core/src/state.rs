@@ -1388,12 +1388,17 @@ impl RcRuntimeStore {
             0
         };
         let new_box = layout.unwrap_or(st.layout);
-        if new_box != st.layout || target_vis != st.layout_vis {
+        if !params.enabled {
+            // `applyCompositionalLayout` without `canAnimate` snaps on every layout, so disabling
+            // animations ends a track already in flight.
+            st.layout = new_box;
+            st.layout_vis = target_vis;
+            st.snap();
+        } else if new_box != st.layout || target_vis != st.layout_vis {
             let (old, old_vis) = (st.layout, st.layout_vis);
             st.layout = new_box;
             st.layout_vis = target_vis;
-            if !params.enabled
-                || (!params.presence && target_vis != old_vis)
+            if (!params.presence && target_vis != old_vis)
                 || (st.track.is_none() && !has_animatable_change(old, old_vis, new_box, target_vis))
             {
                 st.snap();
