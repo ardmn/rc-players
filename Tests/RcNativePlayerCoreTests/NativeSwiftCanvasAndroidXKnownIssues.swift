@@ -30,6 +30,9 @@ enum CanvasAndroidXKnownIssues {
     /// A click during a size animation reads the value the last paint computed at the shown width;
     /// Swift's was computed at the laid-out width.
     case clickReadsLaidOutWidth = "k"
+    /// A literal `FloatConstant` in a canvas is a value the Swift decoder seeds at load; AndroidX
+    /// writes it at its wire position on every pass, after the steps before it.
+    case canvasConstantSeededAtLoad = "l"
     /// Mid-motion AndroidX paints at the box's shown width; the Swift core lays out and paints at
     /// the target width (painting at shown sizes is the layout-animation redo's job).
     case paintsAtLaidOutWidth = "s"
@@ -43,6 +46,7 @@ enum CanvasAndroidXKnownIssues {
       case .overrideLosesToCanvasWrite: "a host, click or RUN_ACTION override loses to the canvas"
       case .rootAppliedOnceAtLoad: "the View player applies rootless operations once at load"
       case .clickReadsLaidOutWidth: "a click mid-motion reads the laid-out width's value"
+      case .canvasConstantSeededAtLoad: "Swift seeds a canvas constant at load, not in wire order"
       case .paintsAtLaidOutWidth: "mid-motion Swift paints at the laid-out width"
       }
     }
@@ -83,7 +87,12 @@ enum CanvasAndroidXKnownIssues {
     "canvasInLayout-cycle-clickAction": ".. c. .. c. c. c. cc .. c. c.",
     "canvasInLayout-cycle-hostWrite": ".. c. .. c. c. c. cc .. c. c.",
     "canvasInLayout-cycle-stepReadingUnsetID": "cc cc cc cc .. cc cc cc .. cc",
-    "canvasInLayout-inCanvasConstant-stepReadingUnsetID": ".. ww .. ww .. ww .. ww .. ww",
+    "canvasInLayout-inCanvasConstant-earlierStep": ".. ll .. ll .. ll .. ll .. ll",
+    "canvasInLayout-inCanvasConstant-laterStep": ".. ll .. ll .. ll .. .. .. ll",
+    "canvasInLayout-inCanvasConstant-runActionEachFrame": ".. .. .. .. .. .. oo .. .. ..",
+    "canvasInLayout-inCanvasConstant-clickAction": ".. .. .. .. .. .. oo .. .. ..",
+    "canvasInLayout-inCanvasConstant-hostWrite": ".. .. .. .. .. .. oo .. .. ..",
+    "canvasInLayout-inCanvasConstant-stepReadingUnsetID": ".. ll .. ll .. ll .. ll .. ll",
     "canvasInLayout-matrixProduct-none": "ff .s ff .s fs .s .. ks fs .s",
     "canvasInLayout-matrixProduct-earlierStep": "ww .s ww .s .. .s .. ks .. .s",
     "canvasInLayout-matrixProduct-laterStep": "ww ww ww ww ww .s .. .. ww .s",

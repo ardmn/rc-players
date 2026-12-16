@@ -37,6 +37,7 @@ import java.io.File;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -98,10 +99,14 @@ public class CanvasGoldenProbe {
         @Override public TimeSnapshot snapshot(Long millis) { return SYSTEM.snapshot(millis == null ? now : millis); }
     }
 
-    /** Records each rect with the stroke width the last PaintData set (NaN before any). */
+    /** Records each rect with the stroke width a device's paint holds: android.graphics.Paint's
+     * default 0 (a hairline) until a PaintData sets one, saved and restored as AndroidPaintContext
+     * does (AndroidPaintContext.java:111, 521-535, 1580-1590@eea249910d72). */
     static class RecordingPaint extends SoftwareRasterPaintContext {
+        static final float PAINT_DEFAULT_STROKE_WIDTH = 0f;
         final List<String> rects = new ArrayList<>();
-        float strokeWidth = Float.NaN;
+        final ArrayDeque<Float> savedStrokeWidths = new ArrayDeque<>();
+        float strokeWidth = PAINT_DEFAULT_STROKE_WIDTH;
         final PaintChangeAdapter strokeTracker = new PaintChangeAdapter() {
             @Override public void setStrokeWidth(float width) { strokeWidth = width; }
         };
@@ -113,16 +118,33 @@ public class CanvasGoldenProbe {
             super.applyPaint(paintBundle);
         }
 
+        /** AndroidPaintContext.replacePaint resets the paint before applying the bundle. */
+        @Override public void replacePaint(PaintBundle paintBundle) {
+            strokeWidth = PAINT_DEFAULT_STROKE_WIDTH;
+            paintBundle.applyPaintChange(this, strokeTracker);
+            super.replacePaint(paintBundle);
+        }
+
+        @Override public void savePaint() {
+            savedStrokeWidths.push(strokeWidth);
+            super.savePaint();
+        }
+
+        @Override public void restorePaint() {
+            strokeWidth = savedStrokeWidths.pop();
+            super.restorePaint();
+        }
+
         @Override public void drawRect(float left, float top, float right, float bottom) {
             rects.add("[" + json(left) + "," + json(top) + "," + json(right) + "," + json(bottom)
                     + "," + json(strokeWidth) + "]");
             super.drawRect(left, top, right, bottom);
         }
 
-        /** SoftwareRasterPaintContext.reset is empty; AndroidPaintContext.reset (:1581-1590) resets
-         * the paint, so the next draw before any PaintData has the default stroke again. */
+        /** SoftwareRasterPaintContext.reset is empty; AndroidPaintContext.reset resets the paint, so
+         * the next draw before any PaintData has the default stroke again. */
         @Override public void reset() {
-            strokeWidth = Float.NaN;
+            strokeWidth = PAINT_DEFAULT_STROKE_WIDTH;
             super.reset();
         }
 

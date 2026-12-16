@@ -16,7 +16,7 @@ enum CanvasWireOrderMatrix {
     case selfCounter
     /// target = s + 1, then s = target + 0.5
     case cycle
-    /// A `FloatConstant` of the target inside the canvas.
+    /// A `FloatConstant` of the target inside the canvas, `inCanvasConstantValue`.
     case inCanvasConstant
     /// The width matrix = translate(w, 0), then (target, spare) = width matrix * input.
     case matrixProduct
@@ -132,6 +132,9 @@ enum CanvasWireOrderMatrix {
       (id: $0.element, initial: Float($0.offset + 1) * initialValueSpacing)
     } + [(id: cyclePartnerID, initial: cycleSeed)]
   static let otherStepValue: Float = 7
+  /// Unlike `otherStepValue` and above `conditionThreshold`, so every reader shows whether the
+  /// constant or a competing step wrote last.
+  static let inCanvasConstantValue: Float = 150
   static let runActionValue: Float = 0
   static let clickWriteValue: Float = 5
   static let hostVariableName = "USER:t"
@@ -344,7 +347,7 @@ enum CanvasWireOrderMatrix {
     case .cycle:
       steps.floatExpression(targetID, [.variable(cyclePartnerID), .literal(counterStep), .add])
       steps.floatExpression(cyclePartnerID, [.variable(targetID), .literal(writerOffset), .add])
-    case .inCanvasConstant: steps.floatConstant(targetID, otherStepValue)
+    case .inCanvasConstant: steps.floatConstant(targetID, inCanvasConstantValue)
     case .matrixProduct:
       steps.matrixTranslate(widthMatrixID, x: .variable(widthID), y: .literal(noTranslationY))
       steps.matrixMultiply(widthMatrixID, by: matrixInput, into: [targetID, spareProductID])

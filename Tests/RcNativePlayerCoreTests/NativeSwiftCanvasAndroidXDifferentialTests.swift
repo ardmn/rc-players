@@ -10,13 +10,13 @@ import Testing
   typealias Matrix = CanvasWireOrderMatrix
 
   /// One AndroidX paint: the box's laid-out (target) and shown widths, nil without a layout, and
-  /// each rect as `[left, top, right, bottom, stroke width or nil before any PaintData]`.
+  /// each rect as `[left, top, right, bottom, stroke width]`.
   struct GoldenPaint: Decodable {
     let frame: Int
     let timeMs: Int
     let layoutWidth: Float?
     let shownWidth: Float?
-    let rects: [[Float?]]
+    let rects: [[Float]]
 
     /// Whether AndroidX shows the box at its laid-out width: every frame of a rootless document,
     /// and every frame of a layout outside its size animation.
@@ -64,6 +64,13 @@ import Testing
   /// Hex digits of a 64-bit hash.
   private static let fingerprintHexDigits = 16
   private static let strokeWidthIndex = 4
+  /// The probe's frames (CanvasGoldenProbe's PAINTS and FRAME_MS): frame n paints at
+  /// (n - 1) * 16 ms.
+  static let frameCount = 28
+  static let frameMilliseconds = 16
+  /// A stroke width of 0 is a hairline, one pixel at any scale (android.graphics.Paint
+  /// setStrokeWidth); the probe plays at density 1, where that pixel is a width of 1.
+  static let hairlineWidthAtDensityOne: Float = 1
 
   /// The goldens of every writer kind, by cell name.
   static let goldens: Result<[String: GoldenDocument], any Error> = Result {
@@ -82,14 +89,18 @@ import Testing
     }
   }
 
-  /// Whether `drawn` matches the golden rect `expected`; a nil stroke width (no PaintData yet) is
-  /// not compared, and a nil edge matches nothing.
-  static func matches(_ drawn: [Float], _ expected: [Float?]) -> Bool {
+  /// `rect` with a hairline stroke width as the width it draws at the probe's density.
+  static func atDensityOne(_ rect: [Float]) -> [Float] {
+    guard rect.indices.contains(strokeWidthIndex), rect[strokeWidthIndex] == 0 else { return rect }
+    var drawnRect = rect
+    drawnRect[strokeWidthIndex] = hairlineWidthAtDensityOne
+    return drawnRect
+  }
+
+  /// Whether `drawn` matches the golden rect `expected`, stroke width included.
+  static func matches(_ drawn: [Float], _ expected: [Float]) -> Bool {
     drawn.count == expected.count
-      && zip(drawn, expected).enumerated().allSatisfy { index, pair in
-        guard let golden = pair.1 else { return index == strokeWidthIndex }
-        return abs(pair.0 - golden) <= tolerance
-      }
+      && zip(atDensityOne(drawn), atDensityOne(expected)).allSatisfy { abs($0 - $1) <= tolerance }
   }
 
   /// One phase of a cell as Swift plays it: what each frame draws, and the first frame that
@@ -194,6 +205,7 @@ import Testing
       golden.document == Matrix.document(cell).base64EncodedString(),
       "the document changed since the goldens were recorded: regenerate")
     try #require(golden.error == nil, "AndroidX refused the document: \(golden.error ?? "")")
+    Self.expectEveryFrame(golden, of: cell)
     let pins = try Self.pins.get()[cell.name] ?? [:]
 
     let phases = try Self.phases(cell, golden)
@@ -281,6 +293,72 @@ import Testing
     let cellNames = Set(Matrix.cells.map(\.name))
 
     #expect(Set(try Self.goldens.get().keys) == cellNames)
+  }
+
+  /// Expects `golden` to hold each of the probe's frames once, in order and at its time; a layout
+  /// cell's frames are both at rest and mid-motion, a rootless cell's have no layout.
+  static func expectEveryFrame(_ golden: GoldenDocument, of cell: Matrix.Cell) {
+    let frames = Array(1...frameCount)
+    let isRootless = cell.shape == .drawingAtRoot
+
+    #expect(golden.paints.map(\.frame) == frames, "\(cell.name): frames")
+    #expect(
+      golden.paints.map(\.timeMs) == frames.map { ($0 - 1) * frameMilliseconds },
+      "\(cell.name): frame times")
+    #expect(
+      golden.paints.allSatisfy { ($0.layoutWidth == nil) == isRootless }, "\(cell.name): layout")
+    #expect(
+      isRootless || Set(golden.paints.map(\.isAtRest)) == [true, false],
+      "\(cell.name): a phase has no frames")
+  }
+
+  @Test func aGoldenWithoutItsFramesFails() throws {
+    let cell = Self.listedCell
+    let golden = try #require(try Self.goldens.get()[cell.name])
+    let withoutFrames = GoldenDocument(
+      name: golden.name, document: golden.document, error: nil, paints: [])
+    let withoutMotion = GoldenDocument(
+      name: golden.name, document: golden.document, error: nil,
+      paints: golden.paints.filter(\.isAtRest))
+
+    withKnownIssue("no frames") { Self.expectEveryFrame(withoutFrames, of: cell) }
+    withKnownIssue("no mid-motion frames") { Self.expectEveryFrame(withoutMotion, of: cell) }
+  }
+
+  @Test func theProbePlaysTheFramesTheGoldensHold() throws {
+    let probe = try RepositorySource.text(Self.probePath)
+
+    #expect(try RepositorySource.integer(in: probe, matching: #"PAINTS = (\d+),"#) == Self.frameCount)
+    #expect(
+      try RepositorySource.integer(in: probe, matching: #"FRAME_MS = (\d+),"#)
+        == Self.frameMilliseconds)
+  }
+
+  /// A competing step and the writer write different values, so after the first frame (which
+  /// reads the initial value before the writer) the reads before and after the writer, which see
+  /// a different last write, draw differently in AndroidX.
+  @Test func aCompetingStepIsToldApartFromTheWriter() throws {
+    let cellNames = Set(Matrix.cells.map(\.name))
+    let readerPairs: [(Matrix.Reader, Matrix.Reader)] = [
+      (.drawBefore, .drawAfter), (.paintDataBefore, .paintDataAfter),
+      (.matrixProductBefore, .matrixProductAfter), (.stepBefore, .stepAfter),
+    ]
+    let competingSteps: [Matrix.OtherWriter] = [.earlierStep, .laterStep, .stepReadingUnsetID]
+
+    for writer in Matrix.WriterKind.allCases {
+      for other in competingSteps {
+        for (before, after) in readerPairs {
+          let cells = [before, after].map {
+            Matrix.Cell(writer: writer, other: other, reader: $0, shape: .canvasInLayout)
+          }
+          guard cells.allSatisfy({ cellNames.contains($0.name) }) else { continue }
+          let paints = try cells.map { try #require(try Self.goldens.get()[$0.name]).paints }
+          #expect(
+            paints[0].dropFirst().map(\.rects) != paints[1].dropFirst().map(\.rects),
+            "\(cells[0].name) and \(after) draw the same")
+        }
+      }
+    }
   }
 
   /// The FNV-1a 64-bit hash of `bytes` as 16 hex digits, as generate_goldens.py's `fingerprint`.
