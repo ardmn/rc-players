@@ -515,7 +515,7 @@ internal constructor(
     advanceFrame: Boolean = true,
   ): RcNativeDocumentSnapshot =
     state
-      .withComputedTextsRestoredOnFailure {
+      .runFrame {
         RcNativeSnapshotBridge.snapshot(
           document,
           linked,

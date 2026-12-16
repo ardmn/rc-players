@@ -71,8 +71,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var frameTimeSeconds: TimeInterval = 0
   /// Time of the last finished resolution; nil before the first or while one runs.
   var resolvedFrameTime: TimeInterval?
-  /// Whether a resolution that was not refused ran: before one, an action resolves first.
-  var hasResolvedAFrame = false
   /// The host's last measured sizes of bound components, used by probes over the estimate.
   var lastMeasuredComponents: [Int: NativeSwiftMeasuredSize] = [:]
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
@@ -104,7 +102,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// The scrolls settling after a release; under `stateLock`, like all the session's state.
   var scrollSettles = NativeSwiftSettlingScrolls()
 
-  private init(document: ParsedDocument) {
+  private init(document: ParsedDocument, loadWallClock: NativeSwiftWallClock?) {
     self.document = document
     namedVariableDeclarations = NativeSwiftNamedVariableDeclarations(
       variables: document.namedVariables)
@@ -120,7 +118,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     let claimed = Self.systemIDsClaimed(by: document)
     (claimedSystemIDs, documentClaimedSystemIDs) = (claimed, claimed)
     // As `RcPlayerState`'s init: input before the first frame must see the clock and density.
-    beginFrame(timeSeconds: 0, wallClock: nil)
+    beginFrame(timeSeconds: 0, wallClock: loadWallClock)
+    applyLoadPass()
   }
 
   /// Seeded numeric values plus 0 for undeclared component values (`RcPlayerState`'s init).
@@ -179,22 +178,27 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ///   it: a data-only one, or one whose top-level layouts (even a single one) then hang under a
   ///   synthetic root. The conformance lane asks for this so its probes can be answered; a host that
   ///   is about to render keeps the default and is told the document has no root to lay out.
+  /// - Parameter loadWallClock: the time opening reads, as AndroidX reads the time when it loads a
+  ///   document (`CoreDocument.java:1663`); nil leaves the calendar unset until the first snapshot.
   public static func open(
-    data: Data, toleratingRootlessData: Bool = false
+    data: Data, toleratingRootlessData: Bool = false, loadWallClock: NativeSwiftWallClock? = nil
   ) throws -> NativeSwiftDocumentSession {
     open(
       prepared: try NativeSwiftPreparedDocument.decode(
-        data: data, toleratingRootlessData: toleratingRootlessData))
+        data: data, toleratingRootlessData: toleratingRootlessData),
+      loadWallClock: loadWallClock)
   }
 
   /// Opens a fresh session over an already-decoded ``NativeSwiftPreparedDocument``.
   ///
   /// The returned session shares the immutable parsed AST and owns its own mutable variables,
   /// animation runtimes, and snapshot cache.
+  ///
+  /// - Parameter loadWallClock: as ``open(data:toleratingRootlessData:loadWallClock:)``.
   public static func open(
-    prepared: NativeSwiftPreparedDocument
+    prepared: NativeSwiftPreparedDocument, loadWallClock: NativeSwiftWallClock? = nil
   ) -> NativeSwiftDocumentSession {
-    NativeSwiftDocumentSession(document: prepared.parsed)
+    NativeSwiftDocumentSession(document: prepared.parsed, loadWallClock: loadWallClock)
   }
 
   /// The operation spans of a document the decoder accepts, for structure-aware mutation.
@@ -246,7 +250,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     frameWallClock = other.frameWallClock
     frameTimeSeconds = other.frameTimeSeconds
     resolvedFrameTime = other.resolvedFrameTime
-    hasResolvedAFrame = other.hasResolvedAFrame
     lastMeasuredComponents = other.lastMeasuredComponents
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
@@ -523,13 +526,14 @@ extension NativeSwiftDocumentSession {
     textIDsWrittenSinceFrameStart.insert(textID)
   }
 
-  /// Runs `resolveSnapshot`; when it throws, the texts are the last snapshot's again, as an action
-  /// copies them (`RcPlayerState.withComputedTextsRestoredOnFailure`).
+  /// Runs `resolveSnapshot`, one frame (`RcPlayerState.runFrame`); when it throws, the texts, the
+  /// written texts and the frame's `RUN_ACTION` instant are the last snapshot's again, so an action
+  /// copies what was shown and a retry at the same instant runs the frame's actions.
   private func withTextsRestoredOnFailure<Result>(_ resolveSnapshot: () throws -> Result) throws
     -> Result
   {
-    let (writtenBeforeSnapshot, resolvedBeforeSnapshot) = (
-      textIDsWrittenSinceFrameStart, hasResolvedAFrame
+    let (writtenBeforeSnapshot, overridesBeforeSnapshot, runActionTimeBeforeSnapshot) = (
+      textIDsWrittenSinceFrameStart, textOverrides, lastRunActionFrameTime
     )
     textsBeforeSnapshot = [:]
     defer { textsBeforeSnapshot = nil }
@@ -537,8 +541,8 @@ extension NativeSwiftDocumentSession {
       return try resolveSnapshot()
     } catch {
       for (textID, text) in textsBeforeSnapshot ?? [:] { texts[textID] = text }
-      (textIDsWrittenSinceFrameStart, hasResolvedAFrame) = (
-        writtenBeforeSnapshot, resolvedBeforeSnapshot
+      (textIDsWrittenSinceFrameStart, textOverrides, lastRunActionFrameTime) = (
+        writtenBeforeSnapshot, overridesBeforeSnapshot, runActionTimeBeforeSnapshot
       )
       throw error
     }

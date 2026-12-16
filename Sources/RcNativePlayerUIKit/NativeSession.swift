@@ -204,7 +204,8 @@
     ///     than set afterwards because the first frame is produced here, and a document that reads
     ///     `ID_DENSITY` would otherwise resolve its very first geometry against the wrong value and
     ///     only correct itself on the next frame.
-    ///   - wallClock: the host's absolute time, for the first frame. See `NativeSwiftWallClock`.
+    ///   - wallClock: the host's absolute time, for opening and the first frame. See
+    ///     `NativeSwiftWallClock`.
     ///   - visibilityAnimations: whether custom visibility animations play; see
     ///     `NativeSwiftDocumentSession.setVisibilityAnimationsEnabled`.
     ///   - startingValues: named values applied, in order, before the first frame is resolved, so
@@ -219,7 +220,7 @@
     ) async throws -> (NativePlayerEngine, Frame) {
       do {
         try Task.checkCancellation()
-        let session = NativeSwiftDocumentSession.open(prepared: prepared)
+        let session = NativeSwiftDocumentSession.open(prepared: prepared, loadWallClock: wallClock)
         session.setHostDensity(hostDensity, fontScale: hostFontScale)
         session.setVisibilityAnimationsEnabled(visibilityAnimations)
         session.restoreNamedValues(startingValues)

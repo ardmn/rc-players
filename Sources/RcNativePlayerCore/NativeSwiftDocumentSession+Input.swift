@@ -43,7 +43,7 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Runs the component's actions for `kind` on the last resolved values, without resolving again
-  /// unless nothing was resolved yet (`RcPlayerState.executeClick`).
+  /// (`RcPlayerState.executeClick`).
   ///
   /// - Parameter timeSeconds: Unused; input acts on the last resolved values.
   public func gesture(
@@ -72,14 +72,14 @@ extension NativeSwiftDocumentSession {
     var handledFlags: [Int] = []
     var events: [NativeSwiftEvent] = []
     for handler in document.eventHandlers where handler.type == type && handler.filter == metadata {
-      var wroteData = false
+      var writtenIDs: Set<Int> = []
       for (id, value) in zip(handler.dataIDs, data) where id != 0 && value.isFinite {
         invalidateResolution()
         overrideFloat(id, value)
-        wroteData = true
+        writtenIDs.insert(id)
       }
       // Re-derive dependent values so the condition reads them.
-      if wroteData { try reapplyResolutionSteps() }
+      if !writtenIDs.isEmpty { try reapplyResolutionSteps(dependingOn: writtenIDs) }
       if let condition = handler.condition {
         let result = try NativeSwiftFloatExpression.evaluate(
           condition, values: floats, opcode: NativeSwiftWireOpcode.eventAction,
@@ -111,12 +111,6 @@ extension NativeSwiftDocumentSession {
   /// Runs actions in order, each seeing earlier writes; a value write overrides the document's
   /// expression at that id (`executeActionsUnchecked`).
   func execute(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
-    // AndroidX computes every value when it loads a document (CoreDocument.java:1631-1666).
-    if !hasResolvedAFrame {
-      try resolveFrame(
-        timeSeconds: frameTimeSeconds, wallClock: frameWallClock,
-        measuredComponents: lastMeasuredComponents)
-    }
     // A sequence can mutate state before a later expression fails. Invalidate before executing the
     // first action so an error cannot leave a stale static snapshot cached over that mutation.
     invalidateResolution()

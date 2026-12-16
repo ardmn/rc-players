@@ -167,7 +167,9 @@ name.
   in AndroidX (`ValueStringChangeActionOperation.java:91`, `AndroidRemoteContext.java:560-563`,
   `HostNamedActionOperation.java:98-111`). A host write only invalidates the document
   (`RemoteComposeView.java:524-527`), so a tap before the next frame copies the old text,
-  `Count 3` for a count the host set to 7, and `Count 7` once a frame has run.
+  `Count 3` for a count the host set to 7, and `Count 7` once a frame has run. Before the first
+  frame it copies what opening the document computed, as AndroidX's load pass
+  (`CoreDocument.java:1596-1666`); a refused frame leaves the texts of the last one shown.
 - **Stacked tap modifiers share no variable.** AndroidX runs a view's tap modifiers last first
   (`ComponentModifiers.java:270`), the native player in wire order, so the writer refuses two tap
   modifiers of one view where one writes a value the other reads or writes

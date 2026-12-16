@@ -1023,6 +1023,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun redeclare (Ljava/util/List;)Z
 	public final fun requestWakeIn (Lee/schimke/composeai/rcplayer/protocol/RcWakeIn;)V
 	public final fun resolve-jeHuU8k (I)F
+	public final fun runFrame (Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public final fun seedParticles (Lee/schimke/composeai/rcplayer/protocol/RcParticleDefine;)V
 	public final fun setColor (II)V
 	public final fun setDynamicFloatValues (I[F)V
@@ -1041,7 +1042,6 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun text (I)Ljava/lang/String;
 	public final fun updateFloat (IF)V
 	public final fun valueSignature (I)Ljava/lang/Object;
-	public final fun withComputedTextsRestoredOnFailure (Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public final fun withNamedFloatOverride (Ljava/lang/String;FLkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 }
 

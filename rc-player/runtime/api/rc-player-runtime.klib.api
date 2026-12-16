@@ -1218,7 +1218,7 @@ final class ee.schimke.composeai.rcplayer.runtime/RcPlayerState { // ee.schimke.
         final fun <get-valueReadObserver>(): kotlin/Function1<kotlin/Int, kotlin/Unit>? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.valueReadObserver.<get-valueReadObserver>|<get-valueReadObserver>(){}[0]
         final fun <set-valueReadObserver>(kotlin/Function1<kotlin/Int, kotlin/Unit>?) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.valueReadObserver.<set-valueReadObserver>|<set-valueReadObserver>(kotlin.Function1<kotlin.Int,kotlin.Unit>?){}[0]
 
-    final fun <#A1: kotlin/Any?> withComputedTextsRestoredOnFailure(kotlin/Function0<#A1>): #A1 // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.withComputedTextsRestoredOnFailure|withComputedTextsRestoredOnFailure(kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
+    final fun <#A1: kotlin/Any?> runFrame(kotlin/Function0<#A1>): #A1 // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.runFrame|runFrame(kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
     final fun <#A1: kotlin/Any?> withNamedFloatOverride(kotlin/String, kotlin/Float, kotlin/Function0<#A1>): #A1 // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.withNamedFloatOverride|withNamedFloatOverride(kotlin.String;kotlin.Float;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
     final fun absorb(ee.schimke.composeai.rcplayer.runtime/RcPlayerStateSeed): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.absorb|absorb(ee.schimke.composeai.rcplayer.runtime.RcPlayerStateSeed){}[0]
     final fun adoptFloat(kotlin/Int, kotlin/Float) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.adoptFloat|adoptFloat(kotlin.Int;kotlin.Float){}[0]

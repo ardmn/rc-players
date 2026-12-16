@@ -238,17 +238,7 @@ private constructor(
     absorbValues(before.colors, after.colors) { id, argb ->
       if (argb != null) setColor(id, argb) else if (id !in colorOverrides) colors.remove(id)
     }
-    absorbValues(before.baseTexts, after.baseTexts) { id, text ->
-      textOverrides.remove(id)
-      computedTexts.remove(id)
-      if (text != null) {
-        baseTexts[id] = text
-        texts[id] = text
-      } else {
-        baseTexts.remove(id)
-        texts.remove(id)
-      }
-    }
+    absorbValues(before.baseTexts, after.baseTexts, ::declareText)
     absorbValues(before.booleans, after.booleans) { id, value ->
       if (value != null) booleans[id] = value else booleans.remove(id)
     }
@@ -260,6 +250,22 @@ private constructor(
     seed = next
     declared = null
     return true
+  }
+
+  /**
+   * A version's declaration of text [id], null when it no longer declares one: what an action or a
+   * write left there goes, and so does the text a frame last computed at [id].
+   */
+  private fun declareText(id: Int, text: String?) {
+    textOverrides.remove(id)
+    computedTexts.remove(id)
+    if (text != null) {
+      baseTexts[id] = text
+      texts[id] = text
+    } else {
+      baseTexts.remove(id)
+      texts.remove(id)
+    }
   }
 
   /**
@@ -406,9 +412,7 @@ private constructor(
         }
         is RcTextData -> {
           declared.baseTexts[operation.id] = operation.text
-          baseTexts[operation.id] = operation.text
-          textOverrides.remove(operation.id)
-          texts[operation.id] = operation.text
+          declareText(operation.id, operation.text)
         }
         is RcBooleanConstant -> {
           declared.booleans[operation.id] = operation.value
@@ -500,11 +504,8 @@ private constructor(
    */
   private val computedTexts = mutableMapOf<Int, String>()
 
-  /** Each computed text's value before the guarded frame changed it, null if it had none. */
-  private var computedTextsBeforeFrame: MutableMap<Int, String?>? = null
-
-  /** Whether a state walk or text op that was not refused computed the document's values. */
-  private var computedValues = false
+  /** Per running [runFrame], innermost last: each computed text's value before it, null if none. */
+  private val frameJournals = mutableListOf<MutableMap<Int, String?>>()
 
   private val texts = RcObservedValues<String>(noteMapRead)
   private val integers = RcObservedValues<Int>(noteMapRead)
@@ -1344,7 +1345,7 @@ private constructor(
       is RcTextMerge -> {
         val value = texts[operation.leftId].orEmpty() + texts[operation.rightId].orEmpty()
         require(value.length <= 16 * 1024) { "TextMerge output exceeds AndroidX's 16K limit" }
-        texts[operation.outId] = value
+        storeComputedText(operation.outId, value)
       }
       is RcTextLength ->
         updateFloat(
@@ -1357,9 +1358,11 @@ private constructor(
         // document was written for selects what there is.
         val start = resolve(operation.start).toInt().coerceIn(0, value.length)
         val length = resolve(operation.length).toInt()
-        texts[operation.outId] =
+        storeComputedText(
+          operation.outId,
           if (length == -1) value.substring(start)
-          else value.substring(start, (start + length.coerceAtLeast(0)).coerceAtMost(value.length))
+          else value.substring(start, (start + length.coerceAtLeast(0)).coerceAtMost(value.length)),
+        )
       }
       is RcTextTransform -> {
         val value = texts[operation.textId].orEmpty()
@@ -1373,7 +1376,8 @@ private constructor(
         val selected =
           if (length <= 0) value.substring(start, value.length)
           else value.substring(start, start + length)
-        texts[operation.outId] =
+        storeComputedText(
+          operation.outId,
           when (operation.operation) {
             1 -> selected.lowercase()
             2 -> selected.uppercase()
@@ -1381,65 +1385,74 @@ private constructor(
             4 -> selected.capitalizeWords()
             5 -> selected.capitalizeFirstCharacter()
             else -> selected
-          }
+          },
+        )
       }
       is RcTextFromFloat ->
-        texts[operation.outId] =
+        storeComputedText(
+          operation.outId,
           RcTextFormatter.format(
             resolve(operation.value),
             operation.digitsBefore,
             operation.digitsAfter,
             operation.flags,
-          )
+          ),
+        )
       is RcTextLookup -> {
         val id = requireNotNull(idLists[operation.listId]).ids[resolve(operation.index).toInt()]
-        texts[operation.outId] = requireNotNull(texts[id])
+        storeComputedText(operation.outId, requireNotNull(texts[id]))
       }
       is RcTextLookupInt -> {
         val id =
           requireNotNull(idLists[operation.listId])
             .ids[requireNotNull(integers[operation.indexId.also(::noteValueRead)])]
-        texts[operation.outId] = requireNotNull(texts[id])
+        storeComputedText(operation.outId, requireNotNull(texts[id]))
       }
       else -> error("Not a runtime text operation: ${operation.opcode}")
     }
-    textOutput(operation)?.let(::noteComputedText)
   }
 
-  /** Keeps text [id] as just computed, for an action ([currentText]); `peek` leaves it unread. */
-  private fun noteComputedText(id: Int) {
-    val text = texts.peek(id) ?: return
-    computedTextsBeforeFrame?.let { if (id !in it) it[id] = computedTexts[id] }
-    computedTexts[id] = text
-    computedValues = true
+  /** Writes computed text [id]: what the frame draws, and what an action copies ([currentText]). */
+  private fun storeComputedText(id: Int, value: String) {
+    texts[id] = value
+    frameJournals.lastOrNull()?.let { if (id !in it) it[id] = computedTexts[id] }
+    computedTexts[id] = value
   }
 
   /**
-   * Runs [buildFrame], a frame the host may refuse: when it throws, an action copies the texts the
-   * last frame that succeeded computed again.
+   * Runs [buildFrame], one frame's work after [beginFrame]. When it returns, actions copy the texts
+   * it computed; when it throws, they copy what was there before it, the load pass's texts for a
+   * first frame. A frame run inside another is part of it: its failure restores only its own texts,
+   * its success leaves them for the outer frame to keep or restore.
    */
-  public fun <T> withComputedTextsRestoredOnFailure(buildFrame: () -> T): T {
-    if (computedTextsBeforeFrame != null) return buildFrame()
-    val before = mutableMapOf<Int, String?>()
-    val computedValuesBefore = computedValues
-    computedTextsBeforeFrame = before
-    return try {
-      buildFrame()
-    } catch (error: Throwable) {
-      computedValues = computedValuesBefore
-      for ((id, text) in before) {
-        if (text != null) {
-          computedTexts[id] = text
-        } else {
-          // Never computed before: the copy falls back to what beginFrame would leave.
-          computedTexts.remove(id)
-          val reset = textOverrides[id] ?: baseTexts[id]
-          if (reset == null) texts.remove(id) else texts[id] = reset
-        }
+  public fun <T> runFrame(buildFrame: () -> T): T {
+    val journal = mutableMapOf<Int, String?>()
+    frameJournals += journal
+    val result =
+      try {
+        buildFrame()
+      } catch (error: Throwable) {
+        frameJournals.removeAt(frameJournals.lastIndex)
+        restoreComputedTexts(journal)
+        throw error
       }
-      throw error
-    } finally {
-      computedTextsBeforeFrame = null
+    frameJournals.removeAt(frameJournals.lastIndex)
+    frameJournals.lastOrNull()?.let { outer ->
+      journal.forEach { (id, text) -> if (id !in outer) outer[id] = text }
+    }
+    return result
+  }
+
+  private fun restoreComputedTexts(journal: Map<Int, String?>) {
+    for ((id, text) in journal) {
+      if (text != null) {
+        computedTexts[id] = text
+      } else {
+        // Computed by no earlier frame: the copy reads what beginFrame would leave.
+        computedTexts.remove(id)
+        val reset = textOverrides[id] ?: baseTexts[id]
+        if (reset == null) texts.remove(id) else texts[id] = reset
+      }
     }
   }
 
@@ -1459,8 +1472,7 @@ private constructor(
         expressionReservedReads.remove(operation.outId)
         when (entry.type) {
           RcIdMap.TYPE_STRING -> {
-            texts[operation.outId] = requireNotNull(texts[entry.id])
-            noteComputedText(operation.outId)
+            storeComputedText(operation.outId, requireNotNull(texts[entry.id]))
           }
           RcIdMap.TYPE_INT ->
             setInteger(operation.outId, requireNotNull(integers[entry.id.also(::noteValueRead)]))
@@ -1763,7 +1775,6 @@ private constructor(
     // transparent — while `composeSupportReport` counted the id as declared and passed the document
     // as renderable. Same shape as the canvas-scope bug the comment above records, one level up.
     evaluating { applyScope(children, RcTheme.UNSPECIFIED, applyDirect = true) }
-    computedValues = true
   }
 
   /**
@@ -2151,9 +2162,6 @@ private constructor(
     containerName: String,
   ): Unit =
     rcTrace(RcTraceCategory.INPUT, "rc:actions") {
-      // AndroidX computes every value when it loads a document (CoreDocument.java:1631-1666).
-      if (!computedValues)
-        applyLayoutContentStateOperations(RcDocumentLinker.link(document).operations)
       executeActionsUnchecked(children, invalidateAfterChanges, containerName)
     }
 
@@ -2236,17 +2244,6 @@ private constructor(
     }
     if (changed && invalidateAfterChanges) onInvalidated()
   }
-
-  private fun textOutput(operation: RcOperation): Int? =
-    when (operation) {
-      is RcTextMerge -> operation.outId
-      is RcTextSubtext -> operation.outId
-      is RcTextTransform -> operation.outId
-      is RcTextFromFloat -> operation.outId
-      is RcTextLookup -> operation.outId
-      is RcTextLookupInt -> operation.outId
-      else -> null
-    }
 
   /**
    * Text [id] as an action sends or stores it: a written text, else as its op last computed it, as
@@ -2737,6 +2734,32 @@ private constructor(
         setNamedValue(name, RcNamedValue.Integer(if (value.value) 1 else 0))
       is RcNamedValue.FloatArrayValue ->
         floatArrayOverrides[variable.id] = value.values.toFloatArray()
+    }
+  }
+
+  // Last in the class: the load pass needs every property above initialised.
+  init {
+    applyLoadPass()
+  }
+
+  /**
+   * AndroidX's load pass (`CoreDocument.applyDataOperations`, CoreDocument.java:1596-1666): every
+   * value operation once in wire order, inside any container, a false branch's included, and a
+   * `TextMerge` twice, as its `updateVariables` applies it. An animated expression waits for the
+   * first frame, so loading starts no animation; a value that fails keeps its declaration, and the
+   * first frame reports it.
+   */
+  private fun applyLoadPass() {
+    evaluating {
+      for (operation in document.operations) {
+        if (operation is RcFloatExpression && operation.animation != null) continue
+        try {
+          applyContentStateOperation(operation, RcTheme.UNSPECIFIED, RcTheme.UNSPECIFIED)
+          if (operation is RcTextMerge) applyTextOperation(operation)
+        } catch (_: RuntimeException) {
+          // Not silent: the first frame computes it again and reports the failure.
+        }
+      }
     }
   }
 }

@@ -36,7 +36,20 @@ extension NativeSwiftDocumentSession {
       try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues)
     }
     if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
-    hasResolvedAFrame = true
+  }
+
+  /// AndroidX's load pass (`CoreDocument.applyDataOperations`, CoreDocument.java:1596-1666): every
+  /// step once in wire order, and a `TextMerge` twice, as its `updateVariables` applies it. An
+  /// animated expression waits for the first frame, so loading starts no animation; a step that
+  /// fails keeps its declaration, and the first snapshot reports it.
+  func applyLoadPass() {
+    for step in document.resolutionSteps {
+      if case .floatExpression(let expression) = step, expression.animationWords != nil {
+        continue
+      }
+      try? applyStep(step)
+      if case .text(.merge) = step { try? applyStep(step) }
+    }
   }
 
   /// Resolves, then runs `RUN_ACTION` bodies and particles, each followed by a step rerun so
@@ -54,6 +67,25 @@ extension NativeSwiftDocumentSession {
   func reapplyResolutionSteps(resolveAnimatedValues: Bool = true) throws {
     for step in document.resolutionSteps {
       try applyStep(step, resolveAnimatedValues: resolveAnimatedValues)
+    }
+  }
+
+  /// The steps again at the same instant, as `reapplyResolutionSteps`, except a float expression
+  /// that reads none of `writtenIDs` nor what a step rerun before it wrote: AndroidX updates only
+  /// an expression that listens to a written id (`RemoteContext.listensTo`), so an accumulator
+  /// such as `x = x + 1` does not step again. O(steps + expression words).
+  func reapplyResolutionSteps(dependingOn writtenIDs: Set<Int>) throws {
+    var changedIDs = writtenIDs
+    for step in document.resolutionSteps {
+      if case .floatExpression(let expression) = step,
+        !expression.words.contains(where: {
+          NativeSwiftFloatExpression.referenceID($0).map(changedIDs.contains) ?? false
+        })
+      {
+        continue
+      }
+      try applyStep(step)
+      step.forEachNumericOutputID { changedIDs.insert($0) }
     }
   }
 
