@@ -484,6 +484,40 @@ fn state_layout_transition(node: &RcNode, index_id: i32, cx: &V5Context) {
     }
 }
 
+/// `ScrollModifierOperation.layout`: a scroll modifier whose `max` / `notchMax` are variables
+/// receives the scroll range and the content dimension along its axis (`setVerticalScrollDimension`
+/// / `setHorizontalScrollDimension`), in document units.
+fn publish_scroll_dimensions(
+    node: &RcNode,
+    extent: layout::ScrollExtent,
+    scale: f32,
+    snap: &RcFrameSnapshot,
+) {
+    for m in &node.modifiers {
+        let RcModifier::Scroll {
+            direction,
+            max,
+            notch_max,
+            ..
+        } = m
+        else {
+            continue;
+        };
+        let (host, content) = if *direction == 0 {
+            (extent.host_h, extent.content_h)
+        } else {
+            (extent.host_w, extent.content_w)
+        };
+        let mut rt = snap.runtime.borrow_mut();
+        if let Some(id) = max.reference_id() {
+            rt.floats.insert(id, (content - host).max(0.0) / scale);
+        }
+        if let Some(id) = notch_max.reference_id() {
+            rt.floats.insert(id, content / scale);
+        }
+    }
+}
+
 fn render_node_v5(
     node: &RcNode,
     cx: &V5Context,
@@ -565,6 +599,11 @@ fn render_node_v5(
         })
         .unwrap_or(0.0)
         .max(0.0);
+    if let Some(extent) = l.scroll
+        && !snap.runtime.borrow().freeze_simulation
+    {
+        publish_scroll_dimensions(node, extent, scale, snap);
+    }
     let (anim_enabled, anim_duration_ms, anim_easing) = match &node.animation_spec {
         Some(spec) => (
             spec.is_enabled(),

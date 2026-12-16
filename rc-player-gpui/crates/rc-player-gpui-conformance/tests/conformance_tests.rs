@@ -330,3 +330,87 @@ fn dp_document_reports_device_pixels_at_the_playback_density() {
     let png = image::open(tmp.join("dp.png")).expect("raster").to_rgba8();
     assert_eq!(png.dimensions(), (300, 200), "raster keeps the pixel size");
 }
+
+/// `ScrollModifierOperation.layout`: a measure version 5 scroll modifier whose `max` and
+/// `notchMax` are variables receives the scroll range and the content dimension.
+#[test]
+fn scroll_modifier_publishes_its_range_and_content_dimension() {
+    use rc_player_core::wire::FloatWord;
+
+    let mut b = Vec::new();
+    b.push(opcode::HEADER);
+    b.extend_from_slice(&(rc_player_core::wire::HEADER_MAGIC | 1).to_be_bytes());
+    b.extend_from_slice(&1i32.to_be_bytes());
+    b.extend_from_slice(&0i32.to_be_bytes());
+    b.extend_from_slice(&0i32.to_be_bytes()); // no properties
+
+    let push_box = |buf: &mut Vec<u8>, id: i32| {
+        buf.push(opcode::LAYOUT_BOX);
+        buf.extend_from_slice(&id.to_be_bytes());
+        buf.extend_from_slice(&(-1i32).to_be_bytes());
+        buf.extend_from_slice(&1i32.to_be_bytes());
+        buf.extend_from_slice(&4i32.to_be_bytes());
+    };
+    let push_dim = |buf: &mut Vec<u8>, op: u8, v: f32| {
+        buf.push(op);
+        buf.extend_from_slice(&dim_type::EXACT.to_be_bytes());
+        buf.extend_from_slice(&v.to_be_bytes());
+    };
+
+    b.push(opcode::LAYOUT_ROOT);
+    b.extend_from_slice(&(-2i32).to_be_bytes());
+    // Box(-3): 100x60, vertical scroll publishing max -> 100, content -> 101.
+    push_box(&mut b, -3);
+    push_dim(&mut b, opcode::MODIFIER_WIDTH, 100.0);
+    push_dim(&mut b, opcode::MODIFIER_HEIGHT, 60.0);
+    b.push(opcode::MODIFIER_SCROLL);
+    b.extend_from_slice(&0i32.to_be_bytes());
+    b.extend_from_slice(&0.0f32.to_be_bytes());
+    b.extend_from_slice(&FloatWord::reference(100).0.to_be_bytes());
+    b.extend_from_slice(&FloatWord::reference(101).0.to_be_bytes());
+    // Box(-4): 100x150 content.
+    push_box(&mut b, -4);
+    push_dim(&mut b, opcode::MODIFIER_WIDTH, 100.0);
+    push_dim(&mut b, opcode::MODIFIER_HEIGHT, 150.0);
+    b.push(opcode::CONTAINER_END); // end Box(-4)
+    b.push(opcode::CONTAINER_END); // end Box(-3)
+    b.push(opcode::CONTAINER_END); // end Root(-2)
+
+    let tmp = std::env::temp_dir().join("rc_gpui_scroll_dimensions");
+    let _ = std::fs::create_dir_all(&tmp);
+    let mut runner = HeadlessConformanceRunner::new().expect("headless GPUI runner");
+    let job = ConformanceJob {
+        document: base64::engine::general_purpose::STANDARD.encode(&b),
+        output: tmp.to_string_lossy().into_owned(),
+        font_path: None,
+        text_metrics: Some("ahem".to_string()),
+        density: 1.0,
+        animations_enabled: false,
+        values: ValueRequests {
+            floats: vec!["100".to_string(), "101".to_string()],
+            ..Default::default()
+        },
+        frames: vec![FrameRequest {
+            id: "initial".to_string(),
+            width: 300,
+            height: 300,
+            time: 0.0,
+            wall_clock: None,
+            theme: None,
+            reset_doc: false,
+            capture_raster: false,
+            repaint: true,
+            paint_frames: Some(2),
+            animations_enabled: Some(false),
+            new_steps: Vec::new(),
+        }],
+    };
+    let res = runner.execute_job(&job);
+    let floats = &res["frames"][0]["values"]["floats"];
+    assert_eq!(floats["100"].as_f64(), Some(90.0), "scroll max in {floats}");
+    assert_eq!(
+        floats["101"].as_f64(),
+        Some(150.0),
+        "content height in {floats}"
+    );
+}
