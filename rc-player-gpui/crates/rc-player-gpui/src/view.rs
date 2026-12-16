@@ -34,6 +34,7 @@ use crate::state::{
 };
 use crate::wire::{FloatWord, click_type, dim_type, positioning, visibility};
 use rc_player_core::layout::{COMPOSITIONAL_MEASURE, LayoutMemory, layout_document};
+use rc_player_core::state::{RcAnimParams, RcPresentation};
 
 #[path = "view_v5.rs"]
 mod v5;
@@ -315,6 +316,20 @@ struct RcTrackedComponentMeta {
     v5: Option<V5Geometry>,
     /// Hit-test data from the compositional measure engine (document units, component-local).
     v5_hit: Option<V5Hit>,
+    /// Measure version 5 `ComponentAnimation` inputs, when the engine laid the node out.
+    v5_anim: Option<V5Anim>,
+}
+
+/// What a measure version 5 component's `ComponentAnimation` is driven with.
+#[derive(Clone, Copy, Debug)]
+struct V5Anim {
+    params: RcAnimParams,
+    /// The visibility the engine laid the component out with.
+    measured: i32,
+    /// The component's own scheduled visibility.
+    scheduled: i32,
+    /// Whether an ancestor is invisible.
+    inherited_invisible: bool,
 }
 
 /// A component's `zIndex` and interactive modifier frames, relative to its own origin.
@@ -406,18 +421,29 @@ impl Element for RcTrackedComponent {
             let animate = !frozen
                 && !self.meta.visibility.is_gone()
                 && (self.meta.is_root || self.meta.component_id != 0);
-            let (rep_x, rep_y, rep_w, rep_h) = if animate && v5.is_some() {
-                // `ComponentAnimation`: geometry the engine laid out, presented through its track.
+            let mut presentation: Option<RcPresentation> = None;
+            let (rep_x, rep_y, rep_w, rep_h) = if let (Some(anim), true) = (
+                self.meta.v5_anim,
+                self.meta.is_root || self.meta.component_id != 0,
+            ) {
+                // `ComponentAnimation`: geometry and visibility the engine laid out, presented
+                // through its tracks.
                 let mut rt = self.snap.runtime.borrow_mut();
-                let [ax, ay, aw, ah] = rt
-                    .step_component_animation(
+                let shown = if frozen {
+                    // A frozen redraw (e.g. the white-backdrop raster pass) shows the frame the
+                    // live pass presented instead of jumping to the destination.
+                    rt.last_presentation(self.meta.component_id)
+                } else {
+                    Some(rt.apply_component_layout(
                         self.meta.component_id,
                         Some([lx, ly, bw, bh]),
-                        self.snap.animations_enabled && self.meta.anim_enabled,
-                        self.meta.anim_duration_ms,
-                        self.meta.anim_easing,
-                    )
-                    .unwrap_or([lx, ly, bw, bh]);
+                        anim.measured,
+                        anim.scheduled,
+                        &anim.params,
+                    ))
+                };
+                presentation = shown;
+                let [ax, ay, aw, ah] = shown.map_or([lx, ly, bw, bh], |p| p.bounds);
                 (ax, ay, aw, ah)
             } else if animate {
                 let mut rt = self.snap.runtime.borrow_mut();
@@ -429,16 +455,18 @@ impl Element for RcTrackedComponent {
                     self.meta.anim_easing,
                 );
                 (ax, ay, aw, ah)
-            } else if frozen && v5.is_some() {
-                // A frozen redraw (e.g. the white-backdrop raster pass) shows the frame the live
-                // pass presented instead of jumping to the destination.
-                let rt = self.snap.runtime.borrow();
-                let [ax, ay, aw, ah] = rt
-                    .last_presented(self.meta.component_id)
-                    .unwrap_or([lx, ly, bw, bh]);
-                (ax, ay, aw, ah)
             } else {
                 (lx, ly, bw, bh)
+            };
+            // `mVisibility` stays visible while an exit plays, for the component and for the
+            // components inside it. `StateLayout` sets its panes' visibility itself, even while
+            // the outgoing pane is still laid out for the transition.
+            let reported_vis = match (self.meta.v5_anim, presentation) {
+                (Some(_), Some(_)) if tracker.ancestor_invisible() => RcVisibility::Invisible,
+                (Some(a), Some(p)) if a.params.presence => RcVisibility::from_int(p.visibility),
+                (Some(a), Some(_)) if !a.inherited_invisible => self.meta.visibility,
+                (Some(_), Some(_)) => RcVisibility::Visible,
+                _ => self.meta.visibility,
             };
 
             // Measure version 5 positions come from the engine (through the animation track), not
@@ -500,7 +528,7 @@ impl Element for RcTrackedComponent {
                     } else {
                         [rx, ry, rep_w, rep_h]
                     },
-                    visibility: self.meta.visibility,
+                    visibility: reported_vis,
                     scroll_x,
                     scroll_y,
                     scroll_axis: self.meta.scroll_axis,
@@ -523,7 +551,16 @@ impl Element for RcTrackedComponent {
             } else {
                 depth
             };
-            tracker.push_parent((child_origin_x, child_origin_y), next_depth);
+            let presents_invisible = if presentation.is_some() {
+                reported_vis == RcVisibility::Invisible
+            } else {
+                tracker.ancestor_invisible() || self.meta.visibility == RcVisibility::Invisible
+            };
+            tracker.push_parent_presenting(
+                (child_origin_x, child_origin_y),
+                next_depth,
+                presents_invisible,
+            );
             if let Some(hit) = &self.meta.v5_hit {
                 tracker.push_hit(RcHitNode {
                     parent: None,
@@ -543,6 +580,20 @@ impl Element for RcTrackedComponent {
                         })
                         .collect(),
                 });
+            }
+            if !frozen && let Some(p) = presentation {
+                let mut rt = self.snap.runtime.borrow_mut();
+                rt.set_component_root(self.meta.component_id, (rx, ry));
+                // `ComponentAnimation.paintPresented` runs a `CUSTOM` visibility function.
+                if let Some((fn_id, progress)) = p.custom {
+                    rt.load_custom_animation_args(
+                        &self.snap.doc,
+                        fn_id,
+                        progress,
+                        p.bounds,
+                        self.meta.component_id,
+                    );
+                }
             }
             // `tickAnimationsCompositional` publishes the presented geometry.
             let (cv_x, cv_y, cv_w, cv_h) = if v5.is_some() {
@@ -678,6 +729,9 @@ impl Element for RcTrackedComponent {
 struct RcGoneMarker {
     entries: Vec<(i32, &'static str, usize)>,
     snap: Arc<RcFrameSnapshot>,
+    /// Measure version 5: the top component's animation parameters and scheduled visibility. Its
+    /// parent laid it out GONE; the components inside it were not laid out.
+    v5_top: Option<(RcAnimParams, i32)>,
 }
 
 impl Element for RcGoneMarker {
@@ -717,30 +771,67 @@ impl Element for RcGoneMarker {
         if self.snap.runtime.borrow().freeze_simulation {
             return;
         }
-        {
-            // Measure version 5 geometry tracks learn the component went GONE.
+        // Measure version 5: the top component's layout is applied GONE (an exit may keep it
+        // showing), and the components inside it only advance their running tracks.
+        let shown: Vec<Option<RcPresentation>> = {
             let mut rt = self.snap.runtime.borrow_mut();
-            for &(id, _, _) in &self.entries {
-                if rt.component_anims.contains_key(&id) {
-                    rt.step_component_animation(id, None, true, 0.0, 0);
-                }
-            }
-        }
+            self.entries
+                .iter()
+                .enumerate()
+                .map(|(i, &(id, _, _))| match self.v5_top {
+                    Some((params, scheduled)) if i == 0 => {
+                        Some(rt.apply_component_layout(id, None, 0, scheduled, &params))
+                    }
+                    Some(_) => rt.tick_component_animation(id),
+                    None => None,
+                })
+                .collect()
+        };
+        let exiting = shown
+            .first()
+            .copied()
+            .flatten()
+            .filter(|p| !rc_player_core::layout::vis::is_gone(p.visibility));
+        let tops: Vec<Option<(f32, f32)>> = {
+            let rt = self.snap.runtime.borrow();
+            self.entries
+                .iter()
+                .map(|&(id, _, _)| rt.component_root(id))
+                .collect()
+        };
         let mut tracker = self.snap.layout_tracker.borrow_mut();
-        let (_, base_depth) = tracker.current_parent();
-        for &(id, kind, rel_depth) in &self.entries {
+        let ((_, _), base_depth) = tracker.current_parent();
+        let (ox, oy) = tracker.exact_origin();
+        for (i, &(id, kind, rel_depth)) in self.entries.iter().enumerate() {
+            // An exiting component keeps showing its presented box, and the components inside it
+            // the boxes they last showed.
+            let live = exiting
+                .and(shown[i])
+                .filter(|p| !rc_player_core::layout::vis::is_gone(p.visibility));
+            let (x, y, width, height, root, visibility) = match live {
+                Some(p) => {
+                    let [bx, by, bw, bh] = p.bounds;
+                    let root = if i == 0 {
+                        (ox + bx, oy + by)
+                    } else {
+                        tops[i].unwrap_or((bx, by))
+                    };
+                    (bx, by, bw, bh, root, RcVisibility::from_int(p.visibility))
+                }
+                None => (0.0, 0.0, 0.0, 0.0, (0.0, 0.0), RcVisibility::Gone),
+            };
             tracker.record(RcLaidOutComponent {
                 id,
                 kind,
                 depth: base_depth + rel_depth,
-                x: 0.0,
-                y: 0.0,
-                width: 0.0,
-                height: 0.0,
-                root_x: 0.0,
-                root_y: 0.0,
+                x,
+                y,
+                width,
+                height,
+                root_x: root.0,
+                root_y: root.1,
                 hit_box: [0.0; 4],
-                visibility: RcVisibility::Gone,
+                visibility,
                 scroll_x: 0.0,
                 scroll_y: 0.0,
                 scroll_axis: None,
@@ -753,6 +844,18 @@ impl Element for RcGoneMarker {
                 touch_up_actions: Vec::new(),
                 touch_cancel_actions: Vec::new(),
             });
+        }
+        drop(tracker);
+        if let (Some(p), Some(&(id, _, _))) = (exiting, self.entries.first())
+            && let Some((fn_id, progress)) = p.custom
+        {
+            self.snap.runtime.borrow_mut().load_custom_animation_args(
+                &self.snap.doc,
+                fn_id,
+                progress,
+                p.bounds,
+                id,
+            );
         }
     }
 
@@ -2152,6 +2255,7 @@ fn render_node(
             return RcGoneMarker {
                 entries,
                 snap: snap.clone(),
+                v5_top: None,
             }
             .into_any_element();
         }
@@ -2190,6 +2294,7 @@ fn render_node(
         return RcGoneMarker {
             entries,
             snap: snap.clone(),
+            v5_top: None,
         }
         .into_any_element();
     }
@@ -2749,6 +2854,7 @@ fn render_node(
                 layout_computes: node.layout_computes.clone(),
                 v5: None,
                 v5_hit: None,
+                v5_anim: None,
             },
             snap: snap.clone(),
             child: visible_el,

@@ -20,6 +20,8 @@ fn key(node: &RcNode) -> usize {
 pub(super) struct Prepass {
     visibility: HashMap<usize, i32>,
     themed_out: HashSet<usize>,
+    /// Direct children of a `StateLayout`, whose visibility it switches without a presence track.
+    panes: HashSet<usize>,
 }
 
 /// Walks the tree once, executing node-level eval ops and resolving visibility, so layout sees the
@@ -70,6 +72,11 @@ fn walk(node: &RcNode, snap: &RcFrameSnapshot, out: &mut Prepass, keep_children:
         node.kind,
         RcNodeKind::State { .. } | RcNodeKind::FitBox { .. }
     );
+    if matches!(node.kind, RcNodeKind::State { .. }) {
+        for pane in layout::layout_children(node) {
+            out.panes.insert(key(pane));
+        }
+    }
     for child in &node.children {
         walk(child, snap, out, keep);
     }
@@ -94,6 +101,24 @@ fn resolve_layout_float(word: FloatWord, snap: &RcFrameSnapshot) -> f32 {
     } else {
         resolve_float(word, &snap.floats)
     }
+}
+
+fn scheduled_visibility(node: &RcNode, prepass: &Prepass) -> i32 {
+    prepass
+        .visibility
+        .get(&key(node))
+        .copied()
+        .unwrap_or(vis::GONE)
+}
+
+/// The `AnimationSpec` the node's `ComponentAnimation` runs with this frame.
+fn anim_params(node: &RcNode, snap: &RcFrameSnapshot, prepass: &Prepass) -> RcAnimParams {
+    let mut params =
+        RcAnimParams::from_spec(node.animation_spec.as_ref(), snap.animations_enabled, |w| {
+            snap.float(w)
+        });
+    params.presence = !prepass.panes.contains(&key(node));
+    params
 }
 
 fn bounded(max: f32) -> Option<f32> {
@@ -122,11 +147,16 @@ impl LayoutHost for GpuiLayoutHost<'_> {
     }
 
     fn visibility(&self, node: &RcNode) -> i32 {
-        self.prepass
-            .visibility
-            .get(&key(node))
-            .copied()
-            .unwrap_or(vis::GONE)
+        let scheduled = scheduled_visibility(node, self.prepass);
+        if node.component_id == 0 {
+            return scheduled;
+        }
+        // `Component.getMeasureVisibility`: a `BEFORE` animation holds the old visibility.
+        self.snap.runtime.borrow().measure_visibility(
+            node.component_id,
+            scheduled,
+            &anim_params(node, self.snap, self.prepass),
+        )
     }
 
     fn text_size(
@@ -198,12 +228,19 @@ fn positioned(div: Div, f: Frame, dx: f32, dy: f32) -> Div {
         .h(px(f.h.max(0.0)))
 }
 
-fn gone_marker(node: &RcNode, snap: &Arc<RcFrameSnapshot>) -> AnyElement {
+fn gone_marker(node: &RcNode, cx: &V5Context) -> AnyElement {
     let mut entries = Vec::new();
     collect_subtree_ids(node, 0, &mut entries);
+    let v5_top = (node.component_id != 0).then(|| {
+        (
+            anim_params(node, cx.snap, cx.prepass),
+            scheduled_visibility(node, cx.prepass),
+        )
+    });
     RcGoneMarker {
         entries,
-        snap: snap.clone(),
+        snap: cx.snap.clone(),
+        v5_top,
     }
     .into_any_element()
 }
@@ -238,8 +275,19 @@ fn render_node_v5(
     }
     let l: &NodeLayout = match cx.layout.get(node) {
         Some(l) if l.measured && !l.is_gone() => l,
-        _ => return gone_marker(node, snap),
+        _ => return gone_marker(node, cx),
     };
+    if node.component_id != 0 && !snap.runtime.borrow().freeze_simulation {
+        // `LayoutManager.layout`: a container coming back from GONE lays its children out afresh
+        // (`prepareChildrenForAncestorEnterFromGone`) instead of animating from stale boxes.
+        let mut rt = snap.runtime.borrow_mut();
+        if rt.layout_was_gone(node.component_id) {
+            let mut entries = Vec::new();
+            collect_subtree_ids(node, 0, &mut entries);
+            let ids: Vec<i32> = entries.iter().skip(1).map(|e| e.0).collect();
+            rt.reset_component_layouts(&ids);
+        }
+    }
     let own_vis = if vis::is_invisible(l.visibility) {
         RcVisibility::Invisible
     } else {
@@ -342,6 +390,16 @@ fn render_node_v5(
                 shift_y: offsets.1 - summary.scroll_y_doc,
             }),
             v5_hit: Some(hit_info(node, l, snap)),
+            v5_anim: Some(V5Anim {
+                params: anim_params(node, snap, cx.prepass),
+                measured: if vis::is_invisible(l.visibility) {
+                    vis::INVISIBLE
+                } else {
+                    vis::VISIBLE
+                },
+                scheduled: scheduled_visibility(node, cx.prepass),
+                inherited_invisible: inherited_vis == RcVisibility::Invisible,
+            }),
         },
         snap: snap.clone(),
         child: outer,

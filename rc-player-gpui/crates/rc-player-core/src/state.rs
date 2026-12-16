@@ -197,15 +197,167 @@ pub struct RcLayoutBoundsAnim {
     pub easing_type: i32,
 }
 
-/// `ComponentAnimation`'s geometry track: a retargetable rect animation that starts from the
-/// presented box, snaps when entering from GONE and holds the last box while exiting to GONE.
+/// `AnimationSpec.SEQUENCE`: when a visibility change plays relative to the layout change.
+pub mod anim_sequence {
+    pub const CONCURRENT: i32 = 0;
+    /// The visibility animation plays first, holding the old layout until it completes.
+    pub const BEFORE: i32 = 1;
+    /// The visibility animation waits for the motion to complete.
+    pub const AFTER: i32 = 2;
+}
+
+/// `AnimationSpec.ANIMATION.CUSTOM`: a `FloatFunctionDefine` paints the transition.
+pub const ANIMATION_CUSTOM: i32 = 8;
+
+/// The `AnimationSpec` a component animates with, resolved for one frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RcAnimParams {
+    /// `context.isAnimationEnabled() && spec.isAnimationEnabled()`.
+    pub enabled: bool,
+    pub motion_ms: f32,
+    pub motion_easing: i32,
+    pub visibility_ms: f32,
+    pub visibility_easing: i32,
+    pub enter_preset: i32,
+    pub exit_preset: i32,
+    pub enter_sequence: i32,
+    pub exit_sequence: i32,
+    pub enter_fn: i32,
+    pub exit_fn: i32,
+    /// Whether visibility changes run the presence track. `false` for `StateLayout` panes, whose
+    /// visibility `StateLayout` sets directly (`setCurrentVisibility`) rather than through a
+    /// layout pass.
+    pub presence: bool,
+}
+
+impl RcAnimParams {
+    /// `AnimationSpec.DEFAULT`: what a component without an `AnimationSpec` animates with.
+    pub const DEFAULT: Self = Self {
+        enabled: true,
+        motion_ms: 300.0,
+        motion_easing: 1,
+        visibility_ms: 300.0,
+        visibility_easing: 1,
+        enter_preset: 0,
+        exit_preset: 1,
+        enter_sequence: anim_sequence::CONCURRENT,
+        exit_sequence: anim_sequence::CONCURRENT,
+        enter_fn: -1,
+        exit_fn: -1,
+        presence: true,
+    };
+
+    /// Resolves `spec` (or [`Self::DEFAULT`]) with `resolve` for its duration words.
+    pub fn from_spec(
+        spec: Option<&RcAnimationSpec>,
+        animations_enabled: bool,
+        resolve: impl Fn(FloatWord) -> f32,
+    ) -> Self {
+        let mut p = match spec {
+            None => Self::DEFAULT,
+            Some(s) => Self {
+                enabled: s.is_enabled(),
+                motion_ms: resolve(s.motion_duration),
+                motion_easing: s.motion_easing_type,
+                visibility_ms: resolve(s.visibility_duration),
+                visibility_easing: s.visibility_easing_type,
+                enter_preset: s.enter_animation & 0xff,
+                exit_preset: s.exit_animation & 0xff,
+                enter_sequence: sequence_from_int(s.enter_animation >> 8),
+                exit_sequence: sequence_from_int(s.exit_animation >> 8),
+                enter_fn: s.enter_function_id,
+                exit_fn: s.exit_function_id,
+                presence: true,
+            },
+        };
+        p.enabled &= animations_enabled;
+        p
+    }
+}
+
+/// `AnimationSpec.intToSequence`.
+fn sequence_from_int(v: i32) -> i32 {
+    match v & 0xff {
+        1 => anim_sequence::BEFORE,
+        2 => anim_sequence::AFTER,
+        _ => anim_sequence::CONCURRENT,
+    }
+}
+
+fn vis_is_gone(v: i32) -> bool {
+    crate::layout::vis::is_gone(v)
+}
+
+fn vis_is_visible(v: i32) -> bool {
+    !crate::layout::vis::is_gone(v) && !crate::layout::vis::is_invisible(v)
+}
+
+/// `ComponentAnimation.visTargetAlpha`.
+fn vis_target_alpha(v: i32) -> f32 {
+    if vis_is_visible(v) { 1.0 } else { 0.0 }
+}
+
+/// `ComponentAnimation.hasAnimatableChange`.
+fn has_animatable_change(old: [f32; 4], old_vis: i32, new: [f32; 4], new_vis: i32) -> bool {
+    if vis_target_alpha(old_vis) != vis_target_alpha(new_vis) {
+        return true;
+    }
+    !vis_is_gone(old_vis) && !vis_is_gone(new_vis) && old != new
+}
+
+fn sanitize_duration(v: f32) -> f64 {
+    if v > 0.0 && v.is_finite() {
+        v as f64
+    } else {
+        0.0
+    }
+}
+
+/// What a component shows this frame: its presented box, its own visibility (`mVisibility`,
+/// which stays visible while an exit plays) and opacity.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RcPresentation {
+    pub bounds: [f32; 4],
+    pub visibility: i32,
+    pub alpha: f32,
+    /// A `CUSTOM` visibility animation's `(function id, progress)` to run this frame.
+    pub custom: Option<(i32, f32)>,
+}
+
+/// A component's dual-box layout state (`Component.mLayout*` / `mVisibility`) and its
+/// `ComponentAnimation`, which is only present while a track runs.
 #[derive(Debug, Clone)]
 pub struct RcComponentAnim {
-    /// The last authoritative layout box (`None` while GONE).
-    layout: Option<[f32; 4]>,
+    /// The authoritative layout box (`mLayoutX/Y/Width/Height`).
+    layout: [f32; 4],
+    /// `mLayoutVisibility`.
+    layout_vis: i32,
+    /// `mVisibility`: the visibility the component currently shows.
+    current_vis: i32,
+    track: Option<RcAnimTracks>,
+    /// `mX/Y/Width/Height`.
+    presented: [f32; 4],
+    /// Root position the component was last reported at.
+    pub last_root: (f32, f32),
+}
+
+/// `ComponentAnimation`: an independent geometry track and an orthogonal presence (opacity) track.
+#[derive(Debug, Clone)]
+struct RcAnimTracks {
     geom: Option<RcGeomTrack>,
     exit_box: Option<[f32; 4]>,
     presented: [f32; 4],
+    presence: Option<RcPresenceTrack>,
+    start_alpha: f32,
+    target_alpha: f32,
+    presented_alpha: f32,
+    presence_progress: f32,
+    in_frozen_delay: bool,
+    holding_layout: bool,
+    enter_preset: i32,
+    exit_preset: i32,
+    enter_fn: i32,
+    exit_fn: i32,
 }
 
 #[derive(Debug, Clone)]
@@ -217,87 +369,285 @@ struct RcGeomTrack {
     easing: Option<i32>,
 }
 
-impl RcComponentAnim {
-    fn new(layout: Option<[f32; 4]>) -> Self {
+#[derive(Debug, Clone)]
+struct RcPresenceTrack {
+    start_ms: f64,
+    frozen_delay_ms: f64,
+    duration_ms: f64,
+    easing: Option<i32>,
+}
+
+impl RcAnimTracks {
+    /// `ComponentAnimation.resetFromComponent`, against the component's current layout.
+    fn reset(layout: [f32; 4], layout_vis: i32) -> Self {
+        let alpha = vis_target_alpha(layout_vis);
         Self {
-            layout,
             geom: None,
             exit_box: None,
-            presented: layout.unwrap_or_default(),
+            presented: layout,
+            presence: None,
+            start_alpha: alpha,
+            target_alpha: alpha,
+            presented_alpha: alpha,
+            presence_progress: 0.0,
+            in_frozen_delay: false,
+            holding_layout: false,
+            enter_preset: 0,
+            exit_preset: 1,
+            enter_fn: -1,
+            exit_fn: -1,
         }
     }
 
     /// `ComponentAnimation.evaluate`.
-    fn evaluate(&mut self, now: f64) -> [f32; 4] {
+    fn evaluate(&mut self, now: f64, layout: [f32; 4]) {
         self.presented = if let Some(g) = &self.geom {
             let p = track_progress(g.easing, g.duration_ms, now - g.start_ms);
             std::array::from_fn(|i| g.start[i] + (g.target[i] - g.start[i]) * p)
         } else if let Some(b) = self.exit_box {
             b
         } else {
-            self.layout.unwrap_or(self.presented)
+            layout
         };
-        self.presented
+        if let Some(t) = &self.presence {
+            let el = now - t.start_ms;
+            if t.frozen_delay_ms > 0.0 && el < t.frozen_delay_ms {
+                self.in_frozen_delay = true;
+                self.presence_progress = 0.0;
+                self.presented_alpha = self.start_alpha.clamp(0.0, 1.0);
+            } else {
+                self.in_frozen_delay = false;
+                // AndroidX truncates the fade's elapsed time to whole milliseconds.
+                let fade_elapsed = (el - t.frozen_delay_ms).max(0.0).trunc();
+                let vp = track_progress(t.easing, t.duration_ms, fade_elapsed);
+                self.presence_progress = vp;
+                self.presented_alpha = (self.start_alpha
+                    + (self.target_alpha - self.start_alpha) * vp)
+                    .clamp(0.0, 1.0);
+            }
+        } else {
+            self.in_frozen_delay = false;
+            self.presence_progress = 1.0;
+            self.presented_alpha = self.target_alpha.clamp(0.0, 1.0);
+        }
     }
 
-    fn is_active(&self, now: f64) -> bool {
+    fn geom_done(&self, now: f64) -> bool {
         self.geom
             .as_ref()
-            .is_some_and(|g| now - g.start_ms < g.duration_ms)
+            .is_none_or(|g| now - g.start_ms >= g.duration_ms)
     }
 
-    /// `ComponentAnimation.onLayoutChanged`, geometry half.
+    fn presence_done(&self, now: f64) -> bool {
+        self.presence
+            .as_ref()
+            .is_none_or(|t| now - t.start_ms >= t.frozen_delay_ms + t.duration_ms)
+    }
+
+    fn is_done(&self, now: f64) -> bool {
+        self.geom_done(now) && self.presence_done(now)
+    }
+
+    /// `ComponentAnimation.isExiting`.
+    fn is_exiting(&self) -> bool {
+        self.presence.is_some() && self.target_alpha == 0.0
+    }
+
+    /// `ComponentAnimation.onLayoutChanged`; returns whether a track is active.
+    #[allow(clippy::too_many_arguments)]
     fn on_layout_changed(
         &mut self,
-        new: Option<[f32; 4]>,
-        duration_ms: f32,
-        easing_type: i32,
+        old: [f32; 4],
+        old_vis: i32,
+        new: [f32; 4],
+        new_vis: i32,
+        params: &RcAnimParams,
+        holding_layout: bool,
         now: f64,
-    ) {
-        self.evaluate(now);
-        let old = self.layout;
-        match (old, new) {
-            (_, None) => {
-                // Visible -> GONE: keep the live presented box for the exit.
-                if let Some(o) = old {
-                    self.exit_box = Some(if self.geom.is_some() {
+    ) -> bool {
+        self.evaluate(now, new);
+        self.enter_preset = params.enter_preset;
+        self.exit_preset = params.exit_preset;
+        self.enter_fn = params.enter_fn;
+        self.exit_fn = params.exit_fn;
+
+        let old_gone = vis_is_gone(old_vis);
+        let new_gone = vis_is_gone(new_vis);
+        let geom_changed = !old_gone && !new_gone && old != new;
+        let vis_changed = vis_target_alpha(old_vis) != vis_target_alpha(new_vis);
+
+        if new_gone {
+            // Keep the live presented box (or the prior layout box when idle) for the exit fade.
+            if self.presence.is_some() || vis_changed {
+                self.exit_box = Some(if self.geom.is_some() {
+                    self.presented
+                } else {
+                    self.exit_box.unwrap_or(old)
+                });
+            }
+            self.geom = None;
+        } else {
+            self.exit_box = None;
+            if old_gone {
+                // Entering from GONE snaps to the new box (no fly-in from 0).
+                self.geom = None;
+                self.presented = new;
+            } else if geom_changed {
+                let dur = sanitize_duration(params.motion_ms);
+                self.geom = Some(RcGeomTrack {
+                    start: if self.geom.is_some() {
                         self.presented
                     } else {
-                        self.exit_box.unwrap_or(o)
-                    });
-                }
-                self.geom = None;
-            }
-            (None, Some(n)) => {
-                // Entering from GONE snaps to the new box (no fly-in from 0).
-                self.exit_box = None;
-                self.geom = None;
-                self.presented = n;
-            }
-            (Some(o), Some(n)) => {
-                self.exit_box = None;
-                if o != n {
-                    let dur = if duration_ms > 0.0 && duration_ms.is_finite() {
-                        duration_ms as f64
-                    } else {
-                        0.0
-                    };
-                    self.geom = Some(RcGeomTrack {
-                        start: if self.geom.is_some() {
-                            self.presented
-                        } else {
-                            o
-                        },
-                        target: n,
-                        start_ms: now,
-                        duration_ms: dur,
-                        easing: (dur > 0.0).then_some(easing_type),
-                    });
-                }
+                        old
+                    },
+                    target: new,
+                    start_ms: now,
+                    duration_ms: dur,
+                    easing: (dur > 0.0).then_some(params.motion_easing),
+                });
             }
         }
-        self.layout = new;
-        self.evaluate(now);
+
+        // The presence track only changes when the target opacity does, so unrelated relayouts
+        // keep in-flight exits and frozen `AFTER` delays.
+        if vis_changed {
+            let cur = if self.presence.is_some() {
+                self.presented_alpha
+            } else {
+                vis_target_alpha(old_vis)
+            };
+            let tgt = vis_target_alpha(new_vis);
+            if cur == tgt {
+                // GONE <-> INVISIBLE: silent.
+                self.presence = None;
+                self.start_alpha = tgt;
+                self.target_alpha = tgt;
+                self.presented_alpha = tgt;
+                self.holding_layout = false;
+            } else {
+                let entering = tgt > cur;
+                let seq = if entering {
+                    params.enter_sequence
+                } else {
+                    params.exit_sequence
+                };
+                let frozen_delay = if seq == anim_sequence::AFTER {
+                    match &self.geom {
+                        Some(g) if !self.geom_done(now) => {
+                            let elapsed = (now - g.start_ms).max(0.0);
+                            sanitize_duration((g.duration_ms - elapsed) as f32)
+                        }
+                        _ => sanitize_duration(params.motion_ms),
+                    }
+                } else {
+                    0.0
+                };
+                let dur = sanitize_duration(params.visibility_ms);
+                self.start_alpha = cur;
+                self.target_alpha = tgt;
+                self.presence = Some(RcPresenceTrack {
+                    start_ms: now,
+                    frozen_delay_ms: frozen_delay,
+                    duration_ms: dur,
+                    easing: (dur > 0.0).then_some(params.visibility_easing),
+                });
+                self.holding_layout = holding_layout;
+            }
+        } else if self.presence.is_none() {
+            let tgt = vis_target_alpha(new_vis);
+            self.start_alpha = tgt;
+            self.target_alpha = tgt;
+            self.presented_alpha = tgt;
+            self.holding_layout = false;
+        }
+
+        self.evaluate(now, new);
+        !self.is_done(now)
+    }
+
+    /// The `CUSTOM` function `paintPresented` runs this frame, if any.
+    fn custom(&self) -> Option<(i32, f32)> {
+        if self.presence.is_none() || self.in_frozen_delay {
+            return None;
+        }
+        let entering = self.target_alpha > self.start_alpha;
+        let (preset, f) = if entering {
+            (self.enter_preset, self.enter_fn)
+        } else {
+            (self.exit_preset, self.exit_fn)
+        };
+        (preset == ANIMATION_CUSTOM && f != -1).then_some((f, self.presence_progress))
+    }
+}
+
+impl RcComponentAnim {
+    fn new(layout: [f32; 4], layout_vis: i32) -> Self {
+        Self {
+            layout,
+            layout_vis,
+            current_vis: layout_vis,
+            track: None,
+            presented: layout,
+            last_root: (0.0, 0.0),
+        }
+    }
+
+    /// `Component.snapToAuthoritativeLayout`.
+    fn snap(&mut self) {
+        self.track = None;
+        self.presented = self.layout;
+        self.current_vis = self.layout_vis;
+    }
+
+    /// `Component.isHoldingLayoutForBeforeAnimation`: the visibility the component is measured
+    /// with while a `BEFORE` animation holds its pre-change layout, if one does.
+    ///
+    /// A track that finishes at `now` has already released its hold: AndroidX ticks it after the
+    /// frame's layout, snaps, and lays out again in the same frame (`CoreDocument.paint`).
+    fn holding_visibility(&self, scheduled: i32, params: &RcAnimParams, now: f64) -> Option<i32> {
+        let cur = match &self.track {
+            Some(t) if t.is_done(now) => self.layout_vis,
+            _ => self.current_vis,
+        };
+        if !params.enabled || !params.presence || cur == scheduled {
+            return None;
+        }
+        let holds = if vis_is_visible(cur) && !vis_is_visible(scheduled) {
+            params.exit_sequence == anim_sequence::BEFORE
+        } else if crate::layout::vis::is_invisible(cur) && vis_is_visible(scheduled) {
+            params.enter_sequence == anim_sequence::BEFORE
+        } else {
+            false
+        };
+        holds.then_some(cur)
+    }
+
+    fn presentation(&self) -> RcPresentation {
+        RcPresentation {
+            bounds: self.presented,
+            visibility: self.current_vis,
+            alpha: self
+                .track
+                .as_ref()
+                .map_or(vis_target_alpha(self.current_vis), |t| t.presented_alpha),
+            custom: self.track.as_ref().and_then(RcAnimTracks::custom),
+        }
+    }
+}
+
+/// `Component.tickAnimationsCompositional` for one component: evaluates its track and snaps to
+/// the layout once every track is done. Returns whether a track is still running.
+fn tick(st: &mut RcComponentAnim, now: f64) -> bool {
+    let Some(track) = &mut st.track else {
+        return false;
+    };
+    track.evaluate(now, st.layout);
+    st.presented = track.presented;
+    if track.is_done(now) {
+        st.snap();
+        false
+    } else {
+        true
     }
 }
 
@@ -469,6 +819,10 @@ pub struct RcLayoutTracker {
     /// presented (animated) chain `ComponentValue`s report, and the layout chain painted and
     /// hit-tested.
     exact_stack: Vec<[f32; 4]>,
+    /// Whether each open component presents as invisible, itself or through an ancestor
+    /// (`computeEffectiveVisibility` over presented visibilities: an exiting ancestor still
+    /// counts as visible).
+    invisible_stack: Vec<bool>,
 }
 
 impl RcLayoutTracker {
@@ -479,6 +833,12 @@ impl RcLayoutTracker {
         self.hit_nodes.clear();
         self.hit_stack.clear();
         self.exact_stack.clear();
+        self.invisible_stack.clear();
+    }
+
+    /// Whether an open ancestor presents as invisible.
+    pub fn ancestor_invisible(&self) -> bool {
+        self.invisible_stack.last().copied().unwrap_or(false)
     }
 
     /// The unsnapped root-relative content origin children of the innermost open measure
@@ -534,12 +894,25 @@ impl RcLayoutTracker {
     }
 
     pub fn push_parent(&mut self, content_origin: (f32, f32), child_depth: usize) {
+        self.push_parent_presenting(content_origin, child_depth, self.ancestor_invisible());
+    }
+
+    /// Opens a component whose children inherit `invisible` as their presented ancestor
+    /// visibility.
+    pub fn push_parent_presenting(
+        &mut self,
+        content_origin: (f32, f32),
+        child_depth: usize,
+        invisible: bool,
+    ) {
         self.parent_stack
             .push((content_origin.0, content_origin.1, child_depth));
+        self.invisible_stack.push(invisible);
     }
 
     pub fn pop_parent(&mut self) {
         self.parent_stack.pop();
+        self.invisible_stack.pop();
     }
 
     pub fn record(&mut self, comp: RcLaidOutComponent) {
@@ -955,47 +1328,154 @@ impl RcRuntimeStore {
         entry.current
     }
 
-    /// Advances a measure version 5 component's geometry track (`ComponentAnimation` with
-    /// `onLayoutChanged` / `evaluate`) to the current frame and returns the presented
-    /// `[x, y, w, h]`. `layout` is the engine's box; `None` means the component is GONE.
-    pub fn step_component_animation(
+    /// The visibility a measure version 5 component is measured with: its current visibility while
+    /// a `BEFORE` animation holds the old layout (`Component.getMeasureVisibility`), else
+    /// `scheduled`.
+    pub fn measure_visibility(&self, comp_id: i32, scheduled: i32, params: &RcAnimParams) -> i32 {
+        let now = (self.frame_anim_secs as f64 * 1000.0).round();
+        self.component_anims
+            .get(&comp_id)
+            .and_then(|a| a.holding_visibility(scheduled, params, now))
+            .unwrap_or(scheduled)
+    }
+
+    /// Whether the component's last applied layout was GONE.
+    pub fn layout_was_gone(&self, comp_id: i32) -> bool {
+        self.component_anims
+            .get(&comp_id)
+            .is_some_and(|a| vis_is_gone(a.layout_vis))
+    }
+
+    /// Forgets the layout state of components so their next layout is a first layout
+    /// (`Component.prepareSubtreeForAncestorEnterFromGone`).
+    pub fn reset_component_layouts(&mut self, ids: &[i32]) {
+        for id in ids {
+            self.component_anims.remove(id);
+        }
+    }
+
+    /// Applies a measure version 5 layout to a component and advances its `ComponentAnimation`
+    /// to the current frame (`Component.applyCompositionalLayout` followed by
+    /// `tickAnimationsCompositional`).
+    ///
+    /// `layout` is the engine's box (ignored while GONE), `measured` the visibility the engine laid
+    /// the component out with and `scheduled` its own scheduled visibility.
+    pub fn apply_component_layout(
         &mut self,
         comp_id: i32,
         layout: Option<[f32; 4]>,
-        enabled: bool,
-        duration_ms: f32,
-        easing_type: i32,
-    ) -> Option<[f32; 4]> {
+        measured: i32,
+        scheduled: i32,
+        params: &RcAnimParams,
+    ) -> RcPresentation {
         let now = (self.frame_anim_secs as f64 * 1000.0).round();
-        let anim = match self.component_anims.entry(comp_id) {
+        let st = match self.component_anims.entry(comp_id) {
             std::collections::hash_map::Entry::Vacant(v) => {
                 // First layout: nothing to animate from.
-                v.insert(RcComponentAnim::new(layout));
-                return layout;
+                let vis = if layout.is_some() { measured } else { 0 };
+                return v
+                    .insert(RcComponentAnim::new(layout.unwrap_or_default(), vis))
+                    .presentation();
             }
             std::collections::hash_map::Entry::Occupied(o) => o.into_mut(),
         };
-        if !enabled {
-            *anim = RcComponentAnim::new(layout);
-            return layout;
+        let holding = st.holding_visibility(scheduled, params, now).is_some();
+        let target_vis = if holding {
+            scheduled
+        } else if layout.is_some() {
+            measured
+        } else {
+            0
+        };
+        let new_box = layout.unwrap_or(st.layout);
+        if new_box != st.layout || target_vis != st.layout_vis {
+            let (old, old_vis) = (st.layout, st.layout_vis);
+            st.layout = new_box;
+            st.layout_vis = target_vis;
+            if !params.enabled
+                || (!params.presence && target_vis != old_vis)
+                || (st.track.is_none() && !has_animatable_change(old, old_vis, new_box, target_vis))
+            {
+                st.snap();
+            } else {
+                let track = st
+                    .track
+                    .get_or_insert_with(|| RcAnimTracks::reset(new_box, target_vis));
+                let active = track
+                    .on_layout_changed(old, old_vis, new_box, target_vis, params, holding, now);
+                if active {
+                    st.presented = track.presented;
+                    if !track.is_exiting() {
+                        st.current_vis = target_vis;
+                    }
+                } else {
+                    st.snap();
+                }
+            }
         }
-        if anim.layout != layout {
-            anim.on_layout_changed(layout, duration_ms, easing_type, now);
-        }
-        let presented = anim.evaluate(now);
-        if anim.is_active(now) {
-            self.has_active_animations = true;
-        }
-        layout.map(|_| presented)
+        // `tickAnimationsCompositional`.
+        let active = tick(st, now);
+        let shown = st.presentation();
+        self.has_active_animations |= active;
+        shown
     }
 
-    /// The box a measure version 5 geometry track presented at its last step, without
-    /// advancing it (frozen redraws reuse it so they publish what the live frame did).
-    pub fn last_presented(&self, comp_id: i32) -> Option<[f32; 4]> {
+    /// Advances the `ComponentAnimation` of a component its parent did not lay out (inside a GONE
+    /// container) without applying a layout.
+    pub fn tick_component_animation(&mut self, comp_id: i32) -> Option<RcPresentation> {
+        let now = (self.frame_anim_secs as f64 * 1000.0).round();
+        let st = self.component_anims.get_mut(&comp_id)?;
+        let active = tick(st, now);
+        let shown = st.presentation();
+        self.has_active_animations |= active;
+        Some(shown)
+    }
+
+    /// What a measure version 5 component presented at its last step, without advancing it
+    /// (frozen redraws reuse it so they publish what the live frame did).
+    pub fn last_presentation(&self, comp_id: i32) -> Option<RcPresentation> {
         self.component_anims
             .get(&comp_id)
-            .filter(|a| a.layout.is_some())
-            .map(|a| a.presented)
+            .map(RcComponentAnim::presentation)
+    }
+
+    /// Records the root position a component was reported at.
+    pub fn set_component_root(&mut self, comp_id: i32, root: (f32, f32)) {
+        if let Some(st) = self.component_anims.get_mut(&comp_id) {
+            st.last_root = root;
+        }
+    }
+
+    /// The root position a component was last reported at.
+    pub fn component_root(&self, comp_id: i32) -> Option<(f32, f32)> {
+        self.component_anims.get(&comp_id).map(|a| a.last_root)
+    }
+
+    /// Loads a `CUSTOM` visibility function's arguments (`ComponentAnimation
+    /// .executeCustomAnimation`): progress, then the presented box snapped outwards to whole
+    /// pixels, then the component id.
+    pub fn load_custom_animation_args(
+        &mut self,
+        doc: &RcDocument,
+        fn_id: i32,
+        progress: f32,
+        bounds: [f32; 4],
+        comp_id: i32,
+    ) {
+        let Some(f) = doc.functions.get(&fn_id) else {
+            return;
+        };
+        let [px, py, pw, ph] = bounds;
+        let x = px.floor();
+        let y = py.floor();
+        let w = ((px - x) + pw).ceil();
+        let h = ((py - y) + ph).ceil();
+        for (&id, v) in f.arg_ids.iter().zip([progress, w, h, x, y, comp_id as f32]) {
+            self.floats.insert(id, v);
+        }
+        if let Some(&id) = f.arg_ids.get(5) {
+            self.integers.insert(id, comp_id);
+        }
     }
 
     pub fn resolve_word(&self, word: FloatWord) -> f32 {
