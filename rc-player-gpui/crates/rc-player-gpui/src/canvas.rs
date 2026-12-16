@@ -232,6 +232,7 @@ pub struct RcCanvasElement {
     commands: Vec<RcDrawCommand>,
     snapshot: Arc<RcFrameSnapshot>,
     style: Style,
+    clip_to_bounds: bool,
 }
 
 impl RcCanvasElement {
@@ -248,7 +249,15 @@ impl RcCanvasElement {
             commands,
             snapshot,
             style,
+            clip_to_bounds: true,
         }
+    }
+
+    /// Lets draw commands paint outside the element's bounds, as AndroidX does: a component never
+    /// clips what it draws unless a clip modifier asks for it.
+    pub fn unclipped(mut self) -> Self {
+        self.clip_to_bounds = false;
+        self
     }
 }
 
@@ -356,6 +365,8 @@ impl Element for RcCanvasElement {
                 layout_tracker: self.snapshot.layout_tracker.clone(),
                 theme: self.snapshot.theme,
                 unit_scale: self.snapshot.unit_scale,
+                dp_scale: self.snapshot.dp_scale,
+                dp_behavior: self.snapshot.dp_behavior,
                 viewport_width: self.snapshot.viewport_width,
                 viewport_height: self.snapshot.viewport_height,
                 font_scale: self.snapshot.font_scale,
@@ -547,7 +558,12 @@ impl Element for RcCanvasElement {
     ) {
         let mut ops = std::mem::take(&mut prepaint.ops);
         let mut cursor = 0usize;
-        paint_ops_range(&mut ops, &mut cursor, bounds, window, cx);
+        let clip = if self.clip_to_bounds {
+            bounds
+        } else {
+            window.content_mask().bounds
+        };
+        paint_ops_range(&mut ops, &mut cursor, clip, window, cx);
     }
 }
 

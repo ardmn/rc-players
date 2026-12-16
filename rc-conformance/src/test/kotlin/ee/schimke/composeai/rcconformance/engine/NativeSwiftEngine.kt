@@ -13,6 +13,7 @@ import java.io.File
 import java.nio.file.Files
 import javax.imageio.ImageIO
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -138,6 +139,21 @@ private class NativeSwiftSession(
 
   /** The batch's own JSON, so the two probes share one subprocess rather than starting two. */
   private var batch: JsonObject? = null
+
+  /**
+   * Every frame the player has already rendered, in request order.
+   *
+   * Each frame opens a fresh document and replays its own input, so a frame's result cannot change
+   * once rendered. A check bound to each step of a long timeline (200 clicks in the lean hit-test
+   * oracle) would otherwise re-render every earlier frame per probe, which is quadratic in the
+   * timeline and ran the lane past its job timeout.
+   */
+  private val renderedFrames = mutableListOf<JsonElement>()
+  private val renderedIds = mutableSetOf<String>()
+
+  private val retainsStateAcrossFrames: Boolean by lazy {
+    gold.checks.any { it.key == "particles" }
+  }
 
   /**
    * Each frame's laid-out tree, as the player reported it.
@@ -439,7 +455,8 @@ private class NativeSwiftSession(
   }
 
   /**
-   * Runs the batch once, on the first probe that asks for a frame.
+   * Runs the batch on the first probe that asks for a frame, rendering only the frames requested
+   * since the last run.
    *
    * Both channels come out of the same subprocess: the PNGs land on disk and the trees come back in
    * its JSON, so a gold whose checks are all `tree` or all `raster` pays for one player start.
@@ -448,6 +465,18 @@ private class NativeSwiftSession(
     batch?.let {
       return it
     }
+    // Particle state is the exception: the player carries one particle session across the frames
+    // of a batch, so a gold that probes it renders its whole timeline every run.
+    if (retainsStateAcrossFrames) {
+      renderedFrames.clear()
+      renderedIds.clear()
+    }
+    val pending = requested.filterNot { it.id in renderedIds }
+    if (pending.isNotEmpty()) render(pending)
+    return buildJsonObject { put("frames", JsonArray(renderedFrames.toList())) }.also { batch = it }
+  }
+
+  private fun render(pending: List<Frame>) {
     val job = buildJsonObject {
       put("document", gold.documentBase64)
       put("output", workingDirectory.absolutePath)
@@ -455,7 +484,7 @@ private class NativeSwiftSession(
       put(
         "frames",
         buildJsonArray {
-          requested.forEach { frame ->
+          pending.forEach { frame ->
             add(
               buildJsonObject {
                 put("id", frame.id)
@@ -506,8 +535,7 @@ private class NativeSwiftSession(
     // fails. Saying so on stderr matters: without it a refused document is indistinguishable in the
     // scorecard from a probe this lane never implemented, and those are opposite findings -- one is
     // the player's gap, the other is the lane's.
-    val refused =
-      requested.filterNot { File(workingDirectory, "${it.id}.png").isFile }.map(Frame::id)
+    val refused = pending.filterNot { File(workingDirectory, "${it.id}.png").isFile }.map(Frame::id)
     if (refused.isNotEmpty()) {
       System.err.println(
         "native-appkit: ${gold.name} produced no frame for ${refused.joinToString(", ")}" +
@@ -518,8 +546,8 @@ private class NativeSwiftSession(
     parseErrors(stdout)
       .takeIf { it.isNotEmpty() }
       ?.let { System.err.println("native-appkit: ${gold.name} frame error -- $it") }
-    batch = parsed
-    return parsed
+    parsed["frames"]?.jsonArray?.let(renderedFrames::addAll)
+    pending.forEach { renderedIds += it.id }
   }
 
   /** The frame the player rendered, keyed by step id. */

@@ -14,6 +14,9 @@ pub struct RcHeader {
     pub density_at_generation: f32,
     pub density_behavior: i32,
     pub modern: bool,
+    /// `FEATURE_MEASURE_VERSION` (header key 17): which AndroidX measure policy lays the document
+    /// out. Absent means [`crate::layout::DEFAULT_MEASURE_VERSION`] (5, `COMPOSITIONAL_MEASURE`).
+    pub measure_version: i32,
 }
 
 #[derive(Debug, Clone)]
@@ -96,6 +99,7 @@ impl Default for RcHeader {
             density_at_generation: 1.0,
             density_behavior: 0,
             modern: true,
+            measure_version: crate::layout::DEFAULT_MEASURE_VERSION,
         }
     }
 }

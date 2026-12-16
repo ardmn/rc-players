@@ -352,6 +352,8 @@ recorded because the audit report shows them as CMP differences.
 | `text_anchored_pan_alignment@initial` | the description: a NaN `panY` "must leave the baseline y untouched"; `anchor_runs` y = 200 | the first row's baseline about 8 px lower | baseline at 200 |
 | `image_layout_sizing_options@resize_1` | the root is 600 wide | a 400-wide frame | 600 wide |
 | `core_text_autosize_min_clamped@resize_1` | the `CoreText` is 118×59 | text across about 182 px | 118×59 |
+| `modifier_constraints_in` (every step) | measure version 5, the default for a document that declares none: `width(50).widthIn(100, 200)` is 50 wide and `width(300).widthIn(50, 120)` 300, at x = 50 | 100 and 120 wide: measure version 4, which applies the ranges first | 50 and 300 |
+| `image_layout_sizing_options` (every step) | the same: the bottom row's second box at x = 140, 260 wide | that box's image about 5 px further right, as measure version 4 places it | as the tree |
 
 The first row is the recorder's graphics layer; the others look like frames captured before the
 step's change was applied, or at the previous size (the resize case is the View-player recording

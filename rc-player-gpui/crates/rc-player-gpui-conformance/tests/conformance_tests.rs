@@ -204,8 +204,129 @@ fn multi_child_wrapping_box_measures_to_max_child_extents_and_component_values_e
         (local_x - 0.0).abs() < 0.5 && (local_y - 0.0).abs() < 0.5,
         "ComponentValue POS_X/POS_Y inside padded Box(-6) must be local (0, 0), got ({local_x}, {local_y})"
     );
+    // `RootLayoutComponent` measures every root child at (0, 0): sibling roots overlay, they do
+    // not stack, so Box(-6) starts at the origin and only its padding offsets Box(-7).
     assert!(
-        (root_x - 15.0).abs() < 0.5 && (root_y - 115.0).abs() < 0.5,
-        "ComponentValue POS_ROOT_X/POS_ROOT_Y must be root (15, 90+25=115), got ({root_x}, {root_y})"
+        (root_x - 15.0).abs() < 0.5 && (root_y - 25.0).abs() < 0.5,
+        "ComponentValue POS_ROOT_X/POS_ROOT_Y must be root (15, 25), got ({root_x}, {root_y})"
     );
+}
+
+/// A `DENSITY_BEHAVIOR_DP` document lays out in device pixels: AndroidX multiplies its sizes,
+/// padding and offsets by the density, so the tree and `ComponentValue`s report pixels, while the
+/// raster keeps the requested pixel size.
+#[test]
+fn dp_document_reports_device_pixels_at_the_playback_density() {
+    let mut b = Vec::new();
+    b.push(opcode::HEADER);
+    b.extend_from_slice(&(rc_player_core::wire::HEADER_MAGIC | 1).to_be_bytes());
+    b.extend_from_slice(&1i32.to_be_bytes());
+    b.extend_from_slice(&0i32.to_be_bytes());
+    b.extend_from_slice(&1i32.to_be_bytes()); // one property
+    b.extend_from_slice(&rc_player_core::wire::header_key::DENSITY_BEHAVIOR.to_be_bytes());
+    b.extend_from_slice(&4u16.to_be_bytes());
+    b.extend_from_slice(&rc_player_core::wire::density_behavior::DP.to_be_bytes());
+
+    let push_box = |buf: &mut Vec<u8>, id: i32| {
+        buf.push(opcode::LAYOUT_BOX);
+        buf.extend_from_slice(&id.to_be_bytes());
+        buf.extend_from_slice(&(-1i32).to_be_bytes());
+        buf.extend_from_slice(&1i32.to_be_bytes());
+        buf.extend_from_slice(&4i32.to_be_bytes());
+    };
+    let push_dim = |buf: &mut Vec<u8>, op: u8, v: f32| {
+        buf.push(op);
+        buf.extend_from_slice(&dim_type::EXACT.to_be_bytes());
+        buf.extend_from_slice(&v.to_be_bytes());
+    };
+    let push_floats = |buf: &mut Vec<u8>, op: u8, vs: &[f32]| {
+        buf.push(op);
+        for v in vs {
+            buf.extend_from_slice(&v.to_be_bytes());
+        }
+    };
+
+    b.push(opcode::LAYOUT_ROOT);
+    b.extend_from_slice(&(-2i32).to_be_bytes());
+    // Box(-3): padding (10, 5) dp -> Box(-4): offset (3, 4) dp, 30x20 dp.
+    push_box(&mut b, -3);
+    push_floats(&mut b, opcode::MODIFIER_PADDING, &[10.0, 5.0, 0.0, 0.0]);
+    push_box(&mut b, -4);
+    push_floats(&mut b, opcode::MODIFIER_OFFSET, &[3.0, 4.0]);
+    push_dim(&mut b, opcode::MODIFIER_WIDTH, 30.0);
+    push_dim(&mut b, opcode::MODIFIER_HEIGHT, 20.0);
+    for (cv_type, vid) in [(0i32, 100i32), (4, 102), (5, 103)] {
+        b.push(opcode::COMPONENT_VALUE);
+        b.extend_from_slice(&cv_type.to_be_bytes());
+        b.extend_from_slice(&(-4i32).to_be_bytes());
+        b.extend_from_slice(&vid.to_be_bytes());
+    }
+    b.push(opcode::CONTAINER_END); // end Box(-4)
+    b.push(opcode::CONTAINER_END); // end Box(-3)
+    b.push(opcode::CONTAINER_END); // end Root(-2)
+
+    let tmp = std::env::temp_dir().join("rc_gpui_dp_density");
+    let _ = std::fs::create_dir_all(&tmp);
+    let mut runner = HeadlessConformanceRunner::new().expect("headless GPUI runner");
+    let job = ConformanceJob {
+        document: base64::engine::general_purpose::STANDARD.encode(&b),
+        output: tmp.to_string_lossy().into_owned(),
+        font_path: None,
+        text_metrics: Some("ahem".to_string()),
+        density: 2.0,
+        animations_enabled: false,
+        values: ValueRequests {
+            floats: vec!["100".to_string(), "102".to_string(), "103".to_string()],
+            ..Default::default()
+        },
+        frames: vec![FrameRequest {
+            id: "dp".to_string(),
+            width: 300,
+            height: 200,
+            time: 0.0,
+            wall_clock: None,
+            theme: None,
+            reset_doc: false,
+            capture_raster: true,
+            repaint: true,
+            paint_frames: Some(2),
+            animations_enabled: Some(false),
+            new_steps: Vec::new(),
+        }],
+    };
+    let res = runner.execute_job(&job);
+    let frame = &res["frames"][0];
+    let tree = frame["tree"].as_array().expect("tree array");
+    let node = |id: i64| {
+        tree.iter()
+            .find(|n| n["id"].as_i64() == Some(id))
+            .unwrap_or_else(|| panic!("missing node {id} in {tree:?}"))
+    };
+    let close = |v: &serde_json::Value, want: f64| (v.as_f64().unwrap() - want).abs() < 0.5;
+    let root = node(-2);
+    assert!(
+        close(&root["width"], 300.0) && close(&root["height"], 200.0),
+        "root must span the 300x200 px viewport, got {root:?}"
+    );
+    let outer = node(-3);
+    assert!(
+        close(&outer["width"], 80.0) && close(&outer["height"], 50.0),
+        "padded Box(-3) must be (30 + 10) x (20 + 5) dp = 80x50 px, got {outer:?}"
+    );
+    let inner = node(-4);
+    assert!(
+        close(&inner["width"], 60.0) && close(&inner["height"], 40.0),
+        "Box(-4) must be 30x20 dp = 60x40 px, got {inner:?}"
+    );
+    let floats = &frame["values"]["floats"];
+    assert!(
+        close(&floats["100"], 60.0),
+        "ComponentValue WIDTH must be 60 px, got {floats:?}"
+    );
+    assert!(
+        close(&floats["102"], 20.0) && close(&floats["103"], 10.0),
+        "ComponentValue POS_ROOT must be the padding (20, 10) px, got {floats:?}"
+    );
+    let png = image::open(tmp.join("dp.png")).expect("raster").to_rgba8();
+    assert_eq!(png.dimensions(), (300, 200), "raster keeps the pixel size");
 }
