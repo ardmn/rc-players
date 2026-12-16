@@ -171,7 +171,7 @@ import Testing
     let (matrixID, outputIDs) = (20, [30, 31, 32])
     let values = try ResolutionTestDocument.sessionWithEmptyRoot { document in
       document.matrixConstant(matrixID, [2, 0, 5, 0, 3, 7, 0, 0, 1])
-      document.multiply(matrixID, by: [1, 1, 0], into: outputIDs)
+      document.matrixMultiply(matrixID, by: [1, 1, 0], into: outputIDs)
     }.probeValues(timeSeconds: 0)
 
     let output = outputIDs.map { values.floats[$0] ?? .nan }
