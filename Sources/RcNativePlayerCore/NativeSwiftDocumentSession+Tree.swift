@@ -229,8 +229,12 @@ extension NativeSwiftDocumentSession {
           .map { value in
             value.isFinite ? nativeSwiftClampedInt(value) : NativeSwiftCompositingStrategy.auto
           } ?? NativeSwiftCompositingStrategy.auto),
-      offsetX: node.offsetXWord.map { NativeSwiftFloatExpression.resolve($0, values: values) } ?? 0,
-      offsetY: node.offsetYWord.map { NativeSwiftFloatExpression.resolve($0, values: values) } ?? 0,
+      offsetX: node.offsetWords.reduce(0) {
+        $0 + NativeSwiftFloatExpression.resolve($1.x, values: values)
+      },
+      offsetY: node.offsetWords.reduce(0) {
+        $0 + NativeSwiftFloatExpression.resolve($1.y, values: values)
+      },
       zIndex: node.zIndexWord.map { NativeSwiftFloatExpression.resolve($0, values: values) } ?? 0,
       visibility: visibility,
       backgroundARGB: node.backgroundColorID.flatMap { resolvedColors[$0] } ?? node.backgroundARGB,

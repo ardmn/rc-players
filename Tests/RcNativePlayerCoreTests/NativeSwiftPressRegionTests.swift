@@ -115,6 +115,29 @@ import Testing
     #expect(!Self.answers(region, 100, 50))
   }
 
+  /// `offset(50, 0) -> offset(50, 0) -> onClick`: AndroidX places the component by the sum of its
+  /// offsets (`ComponentModifiers.getOffsetBeforeDrawContent`), and the handler moves with both,
+  /// so the placement and the press region agree.
+  @Test func successiveOffsetsAddUp() throws {
+    let boxID = 3
+    let document = Writer()
+    document.header(width: 100, height: 100)
+    document.u8(Op.layoutRoot).int(1)
+    document.u8(Op.layoutBox).int(boxID).int(-1).int(1).int(1)
+    Self.offset(document, 50, 10)
+    Self.offset(document, 50, -30)
+    Self.click(document)
+    document.u8(Op.containerEnd).u8(Op.containerEnd)
+    let root = try NativeSwiftDocumentSession.open(data: document.data).snapshot().root
+    let node = try #require(root.node(withComponentID: boxID))
+    #expect(node.offsetX == 100 && node.offsetY == -20, "\(node.offsetX), \(node.offsetY)")
+    let region = try #require(node.pressRegions.first)
+    #expect(region.box.offsetX == node.offsetX && region.box.offsetY == node.offsetY)
+    #expect(!Self.answers(region, 60, 50))
+    #expect(Self.answers(region, 100, 0))
+    #expect(Self.answers(region, 199, 79))
+  }
+
   /// Each handler keeps the chain at its own position, and a component with none has no region.
   @Test func eachHandlerKeepsItsOwnPosition() throws {
     let regions = try Self.regions {

@@ -2483,11 +2483,10 @@ enum NativeSwiftDocumentDecoder {
         try currentNode(stack, input: input).zIndexWord = try input.word("z-index")
       case NativeSwiftWireOpcode.modifierOffset:  // Offset modifier
         let node = try currentNode(stack, input: input)
-        node.offsetXWord = try input.word("offset x")
-        node.offsetYWord = try input.word("offset y")
-        if let x = node.offsetXWord, let y = node.offsetYWord {
-          node.pressSteps.append(.offset(x: x, y: y))
-        }
+        let x = try input.word("offset x")
+        let y = try input.word("offset y")
+        node.offsetWords.append((x: x, y: y))
+        node.pressSteps.append(.offset(x: x, y: y))
       case NativeSwiftWireOpcode.modifierVisibility:  // Visibility modifier
         // An id, not a value: the modifier names an integer the document updates, so visibility
         // follows that integer rather than being fixed when the document is written.
@@ -3593,8 +3592,9 @@ final class ParsedNode {
   /// rounded clip: the rounded modifier states radii, this one states nothing at all.
   fileprivate(set) var clipsToBounds = false
   fileprivate(set) var graphicsLayer: [Int: Float] = [:]
-  fileprivate(set) var offsetXWord: UInt32?
-  fileprivate(set) var offsetYWord: UInt32?
+  /// Every offset modifier's x and y, in chain order. AndroidX places the component by their sum
+  /// (`ComponentModifiers.getOffsetBeforeDrawContent`), as its press regions read them.
+  fileprivate(set) var offsetWords: [(x: UInt32, y: UInt32)] = []
   fileprivate(set) var zIndexWord: UInt32?
   fileprivate(set) var visibilityID: Int?
   fileprivate(set) var backgroundARGB: UInt32?

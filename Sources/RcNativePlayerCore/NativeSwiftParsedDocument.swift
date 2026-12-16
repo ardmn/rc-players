@@ -691,8 +691,7 @@ extension ParsedNode {
       return true
     }
     if cornerRadiusWords.contains(where: matches) { return true }
-    if let offsetXWord, matches(offsetXWord) { return true }
-    if let offsetYWord, matches(offsetYWord) { return true }
+    if offsetWords.contains(where: { matches($0.x) || matches($0.y) }) { return true }
     if let zIndexWord, matches(zIndexWord) { return true }
     if let visibilityID, isTarget(visibilityID) { return true }
     if let stateIndexID, isTarget(stateIndexID) { return true }
