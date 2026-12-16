@@ -178,7 +178,7 @@ def swap_into_fixtures(staging):
     directory. The new set is built beside the fixtures and renamed into place, so a failure leaves
     the previous set whole.
 
-    Ported from #102's modifier-chain generator (head 94619bbc0,
+    Ported from the modifier-chain generator (branch ardmn/pr67-2a-chain-goldens at 94619bbc0,
     scripts/modifier-chain-androidx-goldens/generate_goldens.py:220-255); there the goldens are PNGs
     and a manifest, here JSON files.
     """
