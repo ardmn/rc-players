@@ -139,9 +139,11 @@ public struct RemoteToggle: RemoteView {
   }
 
   /// A switch that reads and flips a value its owner passes. Disfavoured so a reference to
-  /// `init(_:isOn:)` without a type still names the variable init, as before this one existed.
+  /// `init(_:isOn:)` without a type still names the variable init; generic so a client protocol
+  /// still infers its `isOn` type from the variable init.
   @_disfavoredOverload
-  public init(_ title: RemoteString, isOn: RemoteBinding<RemoteBool>) {
+  public init<Value>(_ title: RemoteString, isOn: RemoteBinding<Value>)
+  where Value.RemoteBindingHostValue == Bool {
     self.init(title, isOn: isOn.variable)
   }
 

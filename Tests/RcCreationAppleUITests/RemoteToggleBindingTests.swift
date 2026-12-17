@@ -23,10 +23,7 @@ private protocol TitledToggle {
   init(_ title: RemoteString, isOn: IsOn)
 }
 
-// Known limitation: with two `init(_:isOn:)`, Swift no longer infers `IsOn`, so the client names it.
-extension RemoteToggle: TitledToggle {
-  typealias IsOn = RemoteVariable<Bool>
-}
+extension RemoteToggle: TitledToggle {}
 
 /// `RemoteToggle(_:isOn:)` with a binding writes the document main's title toggle writes for the
 /// binding's host variable, and code written against main's init still resolves to it. Expected
