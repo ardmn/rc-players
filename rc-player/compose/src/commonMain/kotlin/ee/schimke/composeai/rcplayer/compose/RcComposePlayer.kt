@@ -68,6 +68,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
@@ -2286,14 +2287,24 @@ private fun RenderLayoutNodeContent(
           ) {
             val children = node.content.children
             val target = selected.coerceIn(0, (children.size - 1).coerceAtLeast(0))
+            // The branches the switcher is composing right now: the target, and while a switch
+            // runs, the outgoing branch as it fades out. Each registers itself for as long as it is
+            // composed there.
+            val switcherBranches = remember { mutableStateMapOf<Int, Int>() }
             val renderChildren: @Composable () -> Unit = {
               // Every branch the switch is not showing still publishes its (zero) geometry: a
               // component-value expression reads those ids whether or not its branch is on screen,
-              // and
-              // that was true before the switch animated too.
+              // and that was true before the switch animated too.
+              //
+              // A branch the switcher is still drawing gets no placeholder. At the instant of a
+              // switch the outgoing branch is on screen at full opacity, laid out where it was, as
+              // AndroidX's outgoing pane stays VISIBLE at its box. A second, gone copy of the same
+              // components published zeros under the same ids, so a reader of either the tree or a
+              // component value saw the branch vanish on the frame it was still drawn.
               children.forEachIndexed { index, child ->
                 key(rcStableKey(child.componentId)) {
-                  if (index != target || contentVisibility == 0) {
+                  val drawnBySwitcher = contentVisibility != 0 && index in switcherBranches
+                  if ((index != target || contentVisibility == 0) && !drawnBySwitcher) {
                     RenderLayoutNode(
                       child,
                       forceGone = true,
@@ -2321,6 +2332,14 @@ private fun RenderLayoutNodeContent(
                       children.any { it.sharedElementComponents().isNotEmpty() }
                     },
                 ) { index ->
+                  DisposableEffect(index) {
+                    switcherBranches[index] = (switcherBranches[index] ?: 0) + 1
+                    onDispose {
+                      val remaining = (switcherBranches[index] ?: 1) - 1
+                      if (remaining <= 0) switcherBranches.remove(index)
+                      else switcherBranches[index] = remaining
+                    }
+                  }
                   val child = children[index]
                   key(rcStableKey(child.componentId)) {
                     RenderLayoutNode(

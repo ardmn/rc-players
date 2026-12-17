@@ -286,20 +286,58 @@ generate the drag as timed samples whose tracked velocity is the one asserted.
 
 ## 20. `StateLayout` golds assert AndroidX's bookkeeping for hidden states
 
-In `state_layout_expandable_card`, the children (-10, -11) of the hidden state's container (-8,
-`GONE`) are expected at `initial` as `VISIBLE`, at y = 0. -11's laid-out position is y = 76. After
-one switch there and back (`step_3`), the same children are expected `GONE`, keeping the geometry
-they last had. So whether a hidden state's descendants read visible or gone depends on whether that
-state has ever been shown, not on what is on screen. `state_layout_nested_boxes_control`,
-`state_layout_switch_visibility`, `state_layout_row_to_column`,
-`state_layout_shared_element_across_states`, `state_layout_shared_element_nested_ids` (see also §24) and the
-three `animation_state_*` golds assert the same bookkeeping. Several also bind to the instant of a
-switch, with the outgoing state's container `VISIBLE` at full size and its children `GONE`.
+This entry used to say that the CMP and GPUI players both fail these golds. That is stale. On
+patch set 9 the GPUI player passes `state_layout_expandable_card`,
+`state_layout_nested_boxes_control`, `state_layout_row_to_column`,
+`state_layout_shared_element_across_states`, `state_layout_switch_visibility` and the three
+`animation_state_*` golds. It ported remote-core's presence track and shared-element bookkeeping
+(#1203, #1204, #1206, #1209, #1217). So the golds are what remote-core does. What they assert falls
+into three parts. Only the second is still in dispute.
 
-The CMP player reports what is laid out: the shown state's subtree, and the hidden state's
-container as `GONE` at zero size.
-**Ask:** specify what the tree reports for components inside a state that is not shown. For
-example: absent, or `GONE` with no geometry. Avoid a value that depends on history.
+**1. The outgoing pane at the instant of a switch.** remote-core keeps the outgoing pane `VISIBLE`
+at its box until `checkEndOfTransition` finds nothing in either pane animating. A pane whose
+children play exits stays, with those children `VISIBLE` where they were. This applies to
+`state_layout_nested_boxes_control@step_0`, `state_layout_row_to_column@step_0` and `@step_2`,
+`state_layout_expandable_card@step_2`, `state_layout_switch_visibility@step_0` and `@step_2`,
+`state_layout_shared_element_across_states@step_0` and the `animation_state_*` `frame_0` checks.
+The CMP player draws the outgoing branch there as well: its cross-fade starts at full opacity.
+But its tree reported that branch `GONE` at zero size. Every hidden branch also gets a gone
+placeholder, so that component-value expressions can read its ids, and that placeholder shadowed
+the instance the cross-fade was drawing. That was a CMP bug, and it is fixed. The checks above
+now pass, apart from what parts 2 and 3 cover and one panel outside the `StateLayout`:
+`state_layout_switch_visibility@step_2`'s -15, which remote-core keeps `VISIBLE` while its own
+visibility exit plays.
+
+A pane with nothing to exit, such as a single box, has no animation to wait for. The transition
+ends on the frame it starts, and the pane reports `GONE` at once: `state_layout_state_switch@step_0`,
+`@step_2` and `@step_4`, `state_layout_expandable_card@step_0`, `interaction_click_button@step_0`
+and `modifier_multi_click@step_2` and `@step_4`. The CMP player cross-fades every
+branch, as AndroidX's embedded Compose player does, so that pane is still on screen at the instant
+and now reports `VISIBLE`. These checks bind to the instant of input, like the native players'
+(`RC_CONFORMANCE.md` → "Layout changes at the instant of input"). Their settled steps match.
+`state_layout_state_switch` and `interaction_click_button` used to pass only because the tree
+misreported a pane that was drawn.
+
+**2. Shared-element slots in a hidden pane after the first switch.** Once a `StateLayout` has
+switched, remote-core gives each shared element the `StateLayout`'s visibility
+(`getEffectiveVisibilityParent`), and the measure recopy stamps the active element's box onto every
+slot of its animation id. A slot in a pane that is not shown therefore reports `VISIBLE` at the
+active box, although its pane is `GONE` and nothing of it is drawn. Examples:
+`state_layout_shared_element_across_states@step_1` (-10 at x = 250), the `animation_state_*`
+`frame_20` checks, and `animation_state_3_states`'s third-pane slot (-15) at every frame. Before the
+first switch, the same slot reports `GONE` at its own box. So what the tree says about a component
+that is not shown depends on history, not on what is on screen. The CMP player reports such a slot
+`GONE`, which leaves `state_layout_shared_element_across_states` and the three `animation_state_*`
+golds failing.
+
+**3. Mid-transition geometry.** The `animation_state_*` `frame_6` and `frame_12` positions are
+AndroidX's own frame sampling of the motion. That is §11.
+
+**Ask:** specify what the tree reports for components in a state that is not shown, for example
+absent, or `GONE` with no geometry, and avoid a value that depends on history. Also say whether the
+outgoing pane's presence at the instant of a switch is part of the format, or host behaviour that
+a cross-fading host may differ on.
+**Settled by:** a spec statement on part 2, or golds that leave hidden shared slots out.
 
 ## 21. `fitbox_fit`: the two AndroidX players disagree when nothing fits
 
@@ -321,9 +359,19 @@ player did not implement the circle operation: it drew nothing for it and counte
 player that does draw the circle text reports 8 glyphs and fails. The gold is measuring an
 implementation gap, not the format.
 
-The native Swift player draws the circle text and reports 8. It is left failing on purpose.
+The native Swift player draws the circle text and reports 8. It is left failing on purpose. So
+does the CMP player.
+
+**Patch set 9.** The `Stub` name is gone: `ops:present` now expects `DrawTextOnCircle`. The gold's
+description and `known_unimplemented` now say outright that it counts only the trailing
+`DrawTextOnPath` glyphs, because opcode 57 sits in `Operations.getAllKnownOperations` rather than in
+`PROFILE_ANDROIDX_OPS`. The same description says `AndroidPaintContext` and the View player render
+it. The glyph count (2) and the single glyph run are unchanged. The GPUI player passes, but not
+because it skips the op. It draws the circle text and does not record those glyphs in its
+`glyph_runs` / `total_glyphs` trace, so its trace under-reports what it draws. That is not evidence
+for the gold.
 **Ask:** regenerate the gold from a player that implements `DRAW_TEXT_ON_CIRCLE`, or drop the glyph
-count and the `Stub` name from its checks.
+count and the single glyph run from its checks.
 **Settled by:** a regenerated gold.
 
 ## 23. Advisory rasters that contradict their own gold
@@ -367,8 +415,8 @@ exactly that at `initial`: -8 at 120×120, -10 at (30, 30) 60×60, and -12 at (1
 
 The checks expect something else. -8 (and the `StateLayout` -6) are 60×60, and -12 is 60×60 at
 (30, 30), which is the middle box's geometry stamped onto the innermost one. That is the very
-recopy the description says a player must not do. §20 lists this gold among the hidden-state
-bookkeeping cases. Its `step_0` diffs are that, but its `initial` diffs are not.
+recopy the description says a player must not do. Some of its `step_0` diffs are §20's
+hidden-state bookkeeping, but its `initial` diffs are not.
 
 **Patch set 9.** The regenerated gold no longer shrinks -8 and -6: both are 120×120. -12 is still
 expected at (30, 30) 60×60, and so is the state-1 box -13 at `step_0`, which seeds from it. A new
@@ -443,7 +491,8 @@ gold, every later frame equal to `frame_0`. The published `remote-core:1.0.0-alp
 answer. The golds therefore came from a remote-core whose `ParticlesCreate` seeded once, and the
 current generator would no longer write them. The TypeScript reference (`ParticlesCreateOp.apply`
 guarded by `mInitialized`) and the GPUI player (only a second create of the same id re-seeds) seed
-once, which is why both pass.
+once, which is why both pass. Rechecked on 2026-12-17 against the `remote-core:1.0.0-alpha25`
+bytecode: `ParticlesCreate.paint` calls `initializeParticle` for every particle, with no guard.
 
 Seeding once would pass all eight, but it would make an in-stream create behave differently from
 the View player and from AndroidX's embedded Compose player, which made the same re-seeding change
