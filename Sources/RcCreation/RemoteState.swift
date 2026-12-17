@@ -20,6 +20,11 @@ import RcWireOperations
 /// ``RemoteBinding``, or write it with `$isOn.toggle()` and `$isOn.set(to:)`. The storage has no
 /// name, so hosts cannot see it: share host values through ``RemoteVariable``.
 ///
+/// The storage starts from the initial value as it reads when the document loads, as SwiftUI reads
+/// a `State`'s initial value once: other state reads its initial value and a host variable its
+/// default. State starting from what only the playing player knows, such as the clock, a canvas's
+/// size or a scroll position, is refused when installed.
+///
 /// The writer installs state where SwiftUI installs `State`: in a view's stored properties, in a
 /// ``RemoteViewModifier``, in a ``RemoteButtonStyle`` and in an enum view's case payload. Elsewhere,
 /// as in SwiftUI, it is never installed: it reads its initial value and writes are dropped. That
@@ -29,7 +34,8 @@ import RcWireOperations
 public struct RemoteState<Value: RemoteBindingValue>: Sendable {
   /// The value the state starts from, which it reads until the writer installs it.
   private let initialValue: Value
-  /// The wire declaration's constant for `initialValue`, or `nil` for a value the player computes.
+  /// `initialValue` when the document loads, which the wire declares, or `nil` where only the
+  /// playing player knows it.
   private let initial: RemoteStateInitial?
   /// `file:line`, for errors about the declaration.
   private let declaredAt: String
@@ -61,8 +67,8 @@ extension RemoteState where Value == RemoteBool {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var isOn = false`.
   public init(wrappedValue: RemoteBool, fileID: String = #fileID, line: Int = #line) {
     self.init(
-      wrappedValue, initial: RemoteStateInitial(wrappedValue.int.node), fileID: fileID, line: line,
-      storedValue: RemoteBool.init(state:))
+      wrappedValue, initial: wrappedValue.int.node.valueAtLoad.map(RemoteStateInitial.integer),
+      fileID: fileID, line: line, storedValue: RemoteBool.init(state:))
   }
 }
 
@@ -70,8 +76,8 @@ extension RemoteState where Value == RemoteInt {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var count = 0`.
   public init(wrappedValue: RemoteInt, fileID: String = #fileID, line: Int = #line) {
     self.init(
-      wrappedValue, initial: RemoteStateInitial(wrappedValue.node), fileID: fileID, line: line,
-      storedValue: RemoteInt.init(state:))
+      wrappedValue, initial: wrappedValue.node.valueAtLoad.map(RemoteStateInitial.integer),
+      fileID: fileID, line: line, storedValue: RemoteInt.init(state:))
   }
 }
 
@@ -83,18 +89,17 @@ extension RemoteState where Value == RemoteFloat {
   @_disfavoredOverload
   public init(wrappedValue: RemoteFloat, fileID: String = #fileID, line: Int = #line) {
     self.init(
-      wrappedValue, initial: wrappedValue.constant.map(RemoteStateInitial.float), fileID: fileID,
-      line: line, storedValue: RemoteFloat.init(state:))
+      wrappedValue, initial: wrappedValue.node.valueAtLoad.map(RemoteStateInitial.float),
+      fileID: fileID, line: line, storedValue: RemoteFloat.init(state:))
   }
 }
 
 extension RemoteState where Value == RemoteString {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var name = "Home"`.
   public init(wrappedValue: RemoteString, fileID: String = #fileID, line: Int = #line) {
-    let text: String? = if case .constant(let text) = wrappedValue.node { text } else { nil }
     self.init(
-      wrappedValue, initial: text.map(RemoteStateInitial.string), fileID: fileID, line: line,
-      storedValue: RemoteString.init(state:))
+      wrappedValue, initial: wrappedValue.node.valueAtLoad.map(RemoteStateInitial.string),
+      fileID: fileID, line: line, storedValue: RemoteString.init(state:))
   }
 }
 
@@ -119,7 +124,7 @@ extension RemoteState: RemoteStateProperty {
       try initial.declaration(id: id)
     }
     state.pointee.slot = RemoteStateSlot(
-      wireID: wireID, owner: writer.stateOwner, declaredAt: declaredAt)
+      wireID: wireID, owner: writer.stateOwner, declaredAt: declaredAt, initial: initial)
   }
 }
 
@@ -151,8 +156,8 @@ extension RemoteEncodingError {
     .unsupportedContent("RemoteState declared at \(declaredAt) was installed by another document")
   }
 
-  /// A ``RemoteState`` installed with a value the player computes: its storage starts from a
-  /// constant.
+  /// A ``RemoteState`` installed with a value only the playing player knows: its storage starts
+  /// from the value at load.
   static func computedInitialState(declaredAt: String) -> Self {
     .unsupportedContent(
       "RemoteState declared at \(declaredAt) starts from a value computed while the document plays"
@@ -174,30 +179,6 @@ final class RemoteStateFieldCache {
   }
 }
 
-/// The constant a ``RemoteState``'s storage starts from, as the wire declares it.
-enum RemoteStateInitial: Sendable {
-  case integer(Int)
-  case float(Float)
-  case string(String)
-
-  /// The constant `value` holds, or `nil` for a value the player computes.
-  init?(_ value: RemoteInt.Node) {
-    guard case .constant(let integer) = value else { return nil }
-    self = .integer(integer)
-  }
-
-  /// The wire declaration of storage `id` holding this value.
-  func declaration(id: Int32) throws(RemoteEncodingError) -> WireOperation {
-    switch self {
-    case .integer(let integer):
-      .integerConstant(IntegerConstant(id: id, value: try RemoteWriter.int32(integer)))
-    case .float(let float):
-      .floatConstant(FloatConstant(id: id, value: try RemoteWriter.finite(float)))
-    case .string(let text): .textData(TextData(textId: id, text: text))
-    }
-  }
-}
-
 /// Storage the writer declared for one insertion of a ``RemoteState``.
 struct RemoteStateSlot: Hashable, Sendable {
   let wireID: Int32
@@ -205,6 +186,8 @@ struct RemoteStateSlot: Hashable, Sendable {
   let owner: RemoteStateOwner
   /// `file:line` of the ``RemoteState`` it stores, for errors about the declaration.
   let declaredAt: String
+  /// What the storage holds when the document loads.
+  let initial: RemoteStateInitial
 }
 
 /// A writer's retained identity, so storage that escapes its document cannot match a later writer.

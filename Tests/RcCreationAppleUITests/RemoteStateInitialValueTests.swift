@@ -1,0 +1,347 @@
+import RcCreation
+import RcCreationAppleUI
+import Testing
+
+/// A state's initial value is what it holds when the document loads, as SwiftUI reads a `State`'s
+/// initial value once, when the view is first inserted. Expected screens are what the same views,
+/// written with `@State`, show in NSHostingView on macOS 27.2.1.
+@Suite struct RemoteStateInitialValueTests {
+  /// SwiftUI: a child's state seeded from its parent's state starts from the parent's value, then
+  /// each changes on its own (3/3, then 7/3, then 7/4).
+  @Test(arguments: [
+    StateScenario(
+      "a child state seeded from its parent's state starts equal to it", taps: [],
+      texts: ["parent 3", "child 3"]
+    ) { AnyRemoteView(SeedingParent()) },
+    StateScenario(
+      "writing the parent's state leaves the child's", taps: ["parent 3"],
+      texts: ["parent 7", "child 3"]
+    ) { AnyRemoteView(SeedingParent()) },
+    StateScenario(
+      "writing the child's state leaves the parent's", taps: ["parent 3", "child 3"],
+      texts: ["parent 7", "child 4"]
+    ) { AnyRemoteView(SeedingParent()) },
+    // SwiftUI: `State(initialValue: "count \(seed)")` over `State(initialValue: 3)` reads
+    // "count 3".
+    StateScenario(
+      "a title interpolating never-installed state starts as its text", taps: [],
+      texts: ["count 3"]
+    ) { AnyRemoteView(EditableTitle(TitleSeeds().counted)) },
+    StateScenario(
+      "an interpolated title state is written as any other", taps: ["count 3"],
+      texts: ["updated"]
+    ) { AnyRemoteView(EditableTitle(TitleSeeds().counted)) },
+    StateScenario(
+      "a title formatting a float to two decimals starts as its text", taps: [],
+      texts: ["level 0.50"]
+    ) { AnyRemoteView(EditableTitle(TitleSeeds().level)) },
+    StateScenario(
+      "a state seeded with the negation of its parent's Bool state starts negated", taps: [],
+      texts: ["child on"]
+    ) { AnyRemoteView(NegatingParent()) },
+    StateScenario(
+      "states seeded from host variables start from their defaults", taps: [],
+      texts: ["host 5 1.50 Guest", "on"]
+    ) { AnyRemoteView(HostSeeded()) },
+  ])
+  func initialValueIsTheValueAtLoad(_ scenario: StateScenario) throws {
+    try scenario.expectScreenAfterTaps()
+  }
+
+  /// A number formatted into a state's initial text reads as the player formats the same number
+  /// from storage: the player's `TEXT_FROM_FLOAT` is the reference.
+  @Test(arguments: NumberText.cases)
+  func formattedInitialTextMatchesThePlayer(_ number: NumberText) throws {
+    let formattedByPlayer = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { PlayerFormattedNumber(number: number) }
+    ).texts()
+
+    let folded = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { FoldedNumberTitle(number: number) }
+    ).texts()
+
+    #expect(folded == formattedByPlayer)
+  }
+
+  /// Arithmetic over other states folds to what the player computes from the same storage: the
+  /// player shows the expression, then a state seeded with it.
+  @Test(arguments: SeedExpression.cases)
+  func foldedInitialValueMatchesThePlayer(_ expression: SeedExpression) throws {
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { ComputedBesideSeeded(expression: expression) })
+
+    let texts = try probe.texts()
+
+    #expect(texts.count == 2)
+    #expect(texts.first == texts.last)
+  }
+
+  /// What only the player knows while it plays cannot seed storage: installing such state is
+  /// refused, naming the declaration.
+  @Test(arguments: [
+    RefusedState(
+      testDescription: "an integer from the clock",
+      error: .unsupportedContent(clockRefusal(declaredAt: ClockCount.declaredAt))
+    ) { AnyRemoteView(ClockCount()) },
+    RefusedState(
+      testDescription: "a float from the clock",
+      error: .unsupportedContent(clockRefusal(declaredAt: ClockLevel.declaredAt))
+    ) { AnyRemoteView(ClockLevel()) },
+    RefusedState(
+      testDescription: "text formatting the clock",
+      error: .unsupportedContent(clockRefusal(declaredAt: ClockTitle.declaredAt))
+    ) { AnyRemoteView(ClockTitle()) },
+  ])
+  func valueOnlyThePlayerKnowsIsRefused(_ refused: RefusedState) {
+    refused.expectRefusal()
+  }
+}
+
+/// The refusal of a state declared at `declaredAt` that starts from a value the player computes.
+private func clockRefusal(declaredAt: String) -> String {
+  "RemoteState declared at \(declaredAt) starts from a value computed while the document plays"
+}
+
+/// The storage an expression reads: integers at the edges of 32 bits, a float and a text.
+struct SeedOperands {
+  let small: RemoteInt
+  let negative: RemoteInt
+  let zero: RemoteInt
+  let largest: RemoteInt
+  let smallest: RemoteInt
+  let fraction: RemoteFloat
+  let name: RemoteString
+}
+
+/// An expression over installed storage, shown as text.
+struct SeedExpression: Sendable, CustomTestStringConvertible {
+  let testDescription: String
+  let text: @Sendable (SeedOperands) -> RemoteString
+
+  init(_ testDescription: String, text: @escaping @Sendable (SeedOperands) -> RemoteString) {
+    self.testDescription = testDescription
+    self.text = text
+  }
+
+  static let cases: [SeedExpression] = [
+    SeedExpression("a sum") { "\($0.small + $0.negative)" },
+    SeedExpression("a difference") { "\($0.negative - $0.small)" },
+    // A float holds 24 bits of an integer, so the low digits show the wrapped product.
+    SeedExpression("a product that wraps past 32 bits") {
+      "\($0.largest * $0.small % 1000)"
+    },
+    SeedExpression("a sum that wraps past 32 bits") { "\($0.largest + $0.small)" },
+    SeedExpression("a truncating quotient") { "\($0.small / $0.negative)" },
+    SeedExpression("a quotient by zero") { "\($0.small / $0.zero)" },
+    SeedExpression("the smallest integer over -1") { "\($0.smallest / ($0.zero - 1))" },
+    SeedExpression("a remainder") { "\($0.small % $0.negative)" },
+    SeedExpression("a remainder by zero") { "\($0.small % $0.zero)" },
+    SeedExpression("a minimum and maximum") {
+      "\(RemoteInt.min($0.small, $0.negative)) \(RemoteInt.max($0.small, $0.negative))"
+    },
+    SeedExpression("the magnitude of the smallest integer") { "\($0.smallest.magnitude)" },
+    SeedExpression("signs") { "\($0.negative.signum()) \($0.zero.signum())" },
+    SeedExpression("a float over an integer") {
+      "\(RemoteFloat($0.small) / 3, decimals: 4)"
+    },
+    SeedExpression("an integer truncated from a float") {
+      "\(RemoteInt(truncating: $0.fraction * 7))"
+    },
+    SeedExpression("float arithmetic") {
+      "\(($0.fraction - 2) * $0.fraction + 1, decimals: 3)"
+    },
+    SeedExpression("a float remainder") { "\(RemoteFloat(7.5) % $0.fraction, decimals: 2)" },
+    SeedExpression("a float minimum") { "\(RemoteFloat.min($0.fraction, -1), decimals: 1)" },
+    SeedExpression("a float maximum") { "\(RemoteFloat.max($0.fraction, 1), decimals: 1)" },
+    SeedExpression("a magnitude") { "\((-$0.fraction).magnitude, decimals: 2)" },
+    SeedExpression("text joined with stored text") { "\($0.name), \($0.small) left" },
+  ]
+}
+
+/// The player's own text for an expression over storage, then a state that starts from it.
+private struct ComputedBesideSeeded: RemoteView {
+  let expression: SeedExpression
+  @RemoteState private var small = 7
+  @RemoteState private var negative = -3
+  @RemoteState private var zero = 0
+  @RemoteState private var largest = RemoteInt(Int(Int32.max))
+  @RemoteState private var smallest = RemoteInt(Int(Int32.min))
+  @RemoteState private var fraction = RemoteFloat(2.5)
+  @RemoteState private var name: RemoteString = "Ada"
+
+  var body: some RemoteView {
+    let text = expression.text(
+      SeedOperands(
+        small: small, negative: negative, zero: zero, largest: largest, smallest: smallest,
+        fraction: fraction, name: name))
+    RemoteVStack(spacing: 0) {
+      RemoteText(text)
+      SeededTitle(text)
+    }
+  }
+}
+
+/// A text state shown as it starts.
+private struct SeededTitle: RemoteView {
+  @RemoteState private var title: RemoteString
+
+  init(_ seed: RemoteString) { _title = RemoteState(wrappedValue: seed) }
+
+  var body: some RemoteView { RemoteText(title) }
+}
+
+/// A number and the format a text gives it.
+struct NumberText: Sendable, CustomTestStringConvertible {
+  let value: Double
+  let decimals: Int
+  let integerDigits: Int
+  let zeroPadded: Bool
+
+  var testDescription: String {
+    "\(value), \(decimals) decimals, \(integerDigits) digits\(zeroPadded ? ", zero-padded" : "")"
+  }
+
+  /// Values across the formatter's branches: zero, signs, a fraction that rounds up, a long
+  /// integer part that trims the fraction, a fraction below 0.001 and integer parts cut to fit.
+  static let cases: [NumberText] =
+    [0, 1, -1, 0.5, 2.675, 3.14159, -0.004, 1234.5678, 0.0005, 99.999, 123_456_789, -42.25]
+    .flatMap { value in
+      [0, 1, 2, 4].map { decimals in
+        NumberText(value: value, decimals: decimals, integerDigits: 9, zeroPadded: false)
+      }
+    }
+    + [
+      NumberText(value: 7, decimals: 0, integerDigits: 2, zeroPadded: true),
+      NumberText(value: 1234.5, decimals: 1, integerDigits: 2, zeroPadded: false),
+      NumberText(value: -3.5, decimals: 2, integerDigits: 4, zeroPadded: true),
+      NumberText(value: 12345.678, decimals: 6, integerDigits: 9, zeroPadded: false),
+    ]
+}
+
+/// A number the player formats from installed float storage.
+private struct PlayerFormattedNumber: RemoteView {
+  let number: NumberText
+  @RemoteState private var stored: RemoteFloat
+
+  init(number: NumberText) {
+    self.number = number
+    _stored = RemoteState(wrappedValue: RemoteFloat(number.value))
+  }
+
+  var body: some RemoteView {
+    RemoteText(
+      "\(stored, decimals: number.decimals, integerDigits: number.integerDigits, zeroPadded: number.zeroPadded)"
+    )
+  }
+}
+
+/// The same number formatted into a text state's initial value.
+private struct FoldedNumberTitle: RemoteView {
+  @RemoteState private var title: RemoteString
+
+  init(number: NumberText) {
+    _title = RemoteState(
+      wrappedValue:
+        "\(RemoteFloat(number.value), decimals: number.decimals, integerDigits: number.integerDigits, zeroPadded: number.zeroPadded)"
+    )
+  }
+
+  var body: some RemoteView { RemoteText(title) }
+}
+
+/// A parent whose state seeds its child's, each with a button that writes its own.
+private struct SeedingParent: RemoteView {
+  /// What the parent's button writes.
+  static let written = 7
+
+  @RemoteState private var count = 3
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteButton("parent \(count)", action: $count.set(to: RemoteInt(Self.written)))
+      SeededChild(count)
+    }
+  }
+}
+
+private struct SeededChild: RemoteView {
+  @RemoteState private var count: RemoteInt
+
+  init(_ seed: RemoteInt) { _count = RemoteState(wrappedValue: seed) }
+
+  var body: some RemoteView {
+    RemoteButton("child \(count)", action: $count.set(to: count + 1))
+  }
+}
+
+/// Never-installed states and titles interpolating them.
+private struct TitleSeeds: Sendable {
+  let count = RemoteState(wrappedValue: RemoteInt(3))
+  let fraction = RemoteState(wrappedValue: RemoteFloat(0.5))
+
+  var counted: RemoteString { "count \(count.wrappedValue)" }
+  var level: RemoteString { "level \(fraction.wrappedValue, decimals: 2)" }
+}
+
+/// A title state shown on a button that renames it.
+private struct EditableTitle: RemoteView {
+  @RemoteState private var title: RemoteString
+
+  init(_ seed: RemoteString) { _title = RemoteState(wrappedValue: seed) }
+
+  var body: some RemoteView { RemoteButton(title, action: $title.set(to: "updated")) }
+}
+
+/// A parent whose Bool state, negated, seeds its child's.
+private struct NegatingParent: RemoteView {
+  @RemoteState private var isOff = false
+
+  var body: some RemoteView { NegatedChild(isOn: !isOff) }
+}
+
+private struct NegatedChild: RemoteView {
+  @RemoteState private var isOn: RemoteBool
+
+  init(isOn: RemoteBool) { _isOn = RemoteState(wrappedValue: isOn) }
+
+  var body: some RemoteView { RemoteIf(isOn) { RemoteText("child on") } }
+}
+
+/// States of each kind starting from host variables, which a host may change later.
+private struct HostSeeded: RemoteView {
+  @RemoteState private var count = RemoteInt(RemoteVariable("hostCount", default: 5))
+  @RemoteState private var level = RemoteFloat(RemoteVariable("hostLevel", default: 1.5))
+  @RemoteState private var name = RemoteString(RemoteVariable("hostName", default: "Guest"))
+  @RemoteState private var isOn = RemoteBool(RemoteVariable("hostIsOn", default: true))
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteText("host \(count) \(level, decimals: 2) \(name)")
+      RemoteIf(isOn) { RemoteText("on") }
+    }
+  }
+}
+
+/// A counter starting from the clock.
+private struct ClockCount: RemoteView {
+  static let declaredAt = "\(#fileID):\(#line + 1)"
+  @RemoteState private var count = RemoteInt(.hour)
+
+  var body: some RemoteView { RemoteText("\(count)") }
+}
+
+/// A level starting from the clock.
+private struct ClockLevel: RemoteView {
+  static let declaredAt = "\(#fileID):\(#line + 1)"
+  @RemoteState private var level = RemoteFloat(.hour)
+
+  var body: some RemoteView { RemoteText("\(level)") }
+}
+
+/// A title starting from the clock, formatted.
+private struct ClockTitle: RemoteView {
+  static let declaredAt = "\(#fileID):\(#line + 1)"
+  @RemoteState private var title: RemoteString = "\(RemoteFloat(.hour))"
+
+  var body: some RemoteView { RemoteText(title) }
+}

@@ -245,9 +245,13 @@ name.
   insertions are independent and a `$isOn` passed to a child writes the owner's storage. State
   SwiftUI never installs (in an optional, tuple or plain struct field, read outside `body`) is its
   initial value, so expressions and layout over it fold as over a literal, and its binding's
-  writes are dropped, as in SwiftUI. Storage read in another document, and installing state whose
-  initial value the player computes, throw `RemoteEncodingError.unsupportedContent` naming the
-  declaration's `file:line`, so main's error cases stay as they are. Known limitation: SwiftUI
+  writes are dropped, as in SwiftUI. Storage starts from the initial value at load, folded to one
+  constant as the player would compute it: other state reads its initial value, a host variable its
+  default, and arithmetic and number text follow the player's `IntegerExpression` and
+  `TEXT_FROM_FLOAT`. Storage read in another document, and installing state that starts from what
+  only the playing player knows (the clock, a canvas's size, a scroll position), throw
+  `RemoteEncodingError.unsupportedContent` naming the declaration's `file:line`, so main's error
+  cases stay as they are. Known limitation: SwiftUI
   resets a removed branch's state, but storage under a `RemoteSwitch` state keeps its value when
   the player leaves that state and comes back.
 - **One wire layer.** RcCreation writes `WireDocument` through `RcWireOperations`, the generated

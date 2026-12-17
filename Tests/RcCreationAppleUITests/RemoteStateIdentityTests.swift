@@ -274,7 +274,7 @@ import Testing
       released = token
       let view = BoxedWithToken.counter(
         RemoteState(wrappedValue: 0), token,
-        RemoteState(wrappedValue: laterFieldIsRefused ? BoxedWithToken.hostTitle : "Title"))
+        RemoteState(wrappedValue: laterFieldIsRefused ? BoxedWithToken.clockTitle : "Title"))
       let writer = RemoteWriter(displayScale: 1)
       if laterFieldIsRefused {
         #expect(throws: RemoteEncodingError.self) { try writer.writeRoot(view) }
@@ -778,15 +778,15 @@ private enum ModelCase: RemoteView {
 
 private struct ComputedInitial: RemoteView {
   static let declaredAt = "\(#fileID):\(#line + 1)"
-  @RemoteState private var isOn = RemoteBool(RemoteVariable("host", default: true)) && true
+  @RemoteState private var isOn = RemoteInt(.hour) > 12
 
   var body: some RemoteView { RemoteToggle("Computed", isOn: $isOn) }
 }
 
-/// A `RemoteState` stored without the wrapper syntax, starting from a host variable.
+/// A `RemoteState` stored without the wrapper syntax, starting from the clock.
 private struct DirectComputedInitial: RemoteView {
   static let declaredAt = "\(#fileID):\(#line + 1)"
-  let counter = RemoteState(wrappedValue: RemoteInt(RemoteVariable("initialCount", default: 1)))
+  let counter = RemoteState(wrappedValue: RemoteInt(.hour))
 
   var body: some RemoteView { RemoteText("\(counter.wrappedValue)") }
 }
@@ -853,8 +853,8 @@ private final class PayloadToken: Sendable {}
 
 /// A counter boxed with an object and a title, so installing the title can fail after the counter.
 private indirect enum BoxedWithToken: RemoteView {
-  /// A title the player computes, which state refuses as its initial value.
-  static let hostTitle = RemoteString(RemoteVariable("hostTitle", default: "Host"))
+  /// A title formatting the clock, which only the playing player knows.
+  static let clockTitle: RemoteString = "\(RemoteFloat(.hour))"
 
   case counter(RemoteState<RemoteInt>, PayloadToken, RemoteState<RemoteString>)
 
