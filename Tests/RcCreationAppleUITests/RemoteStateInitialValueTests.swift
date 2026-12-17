@@ -1,3 +1,4 @@
+import Foundation
 import RcCreation
 import RcCreationAppleUI
 import RcWireOperations
@@ -136,6 +137,19 @@ import Testing
   /// An initial value is checked as the same expression written directly is: number formats,
   /// non-finite literals.
   @Test(arguments: [
+    // `invalidNumberFormat` documents digit counts of 0...16 (RemoteDocument.swift).
+    RefusedState(
+      testDescription: "a negative number of integer digits",
+      error: .invalidNumberFormat(integerDigits: -1, decimals: 1)
+    ) { AnyRemoteView(SeededTitle("\(RemoteFloat(7.5), decimals: 1, integerDigits: -1)")) },
+    RefusedState(
+      testDescription: "more integer digits than a float holds",
+      error: .invalidNumberFormat(integerDigits: 17, decimals: 1)
+    ) { AnyRemoteView(SeededTitle("\(RemoteFloat(7.5), decimals: 1, integerDigits: 17)")) },
+    RefusedState(
+      testDescription: "the largest number of integer digits",
+      error: .invalidNumberFormat(integerDigits: .max, decimals: 1)
+    ) { AnyRemoteView(SeededTitle("\(RemoteFloat(7.5), decimals: 1, integerDigits: .max)")) },
     RefusedState(
       testDescription: "a negative number of decimals",
       error: .invalidNumberFormat(integerDigits: 9, decimals: -1)
@@ -361,6 +375,63 @@ import Testing
     #expect(texts.last.map { Array($0.utf8) } == Array((SpellingOrder.composed + suffix).utf8))
   }
 
+  /// A sum of host variables folds to what the player computes for the same sum written
+  /// directly: 100 terms each defaulting to 1 show "100" both ways.
+  @Test func sumFoldsAsThePlayerComputesIt() throws {
+    let sum = Self.sum(ofOnes: 100)
+
+    let computed = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { RemoteText("\(sum)") }
+    ).texts()
+    let folded = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { SeededCount(sum) }
+    ).texts()
+
+    #expect(computed == ["100"])
+    #expect(folded == computed)
+  }
+
+  /// The fold keeps no recursion: b12's 50 000-term sum, which overflowed the stack of a
+  /// recursive fold, folds to its arithmetic sum.
+  @Test func deepSumFoldsToItsArithmeticSum() throws {
+    let termCount = 50_000
+
+    let folded = try Self.onDeepReleaseStack {
+      try ControlSessionProbe(
+        RemoteDocument.stateTestScreen { SeededCount(Self.sum(ofOnes: termCount)) }
+      ).texts()
+    }
+
+    #expect(folded == ["\(termCount)"])
+  }
+
+  /// Releasing an expression recurses through its nodes, as on main: 50 000 of them overflow an
+  /// 8 MB stack in Debug, so `body` builds and releases them on a thread with room.
+  private static func onDeepReleaseStack(_ body: @escaping @Sendable () throws -> [String])
+    throws -> [String]
+  {
+    final class Outcome: @unchecked Sendable { var texts: Result<[String], any Error>? }
+    let outcome = Outcome()
+    let done = DispatchSemaphore(value: 0)
+    let thread = Thread {
+      outcome.texts = Result { try body() }
+      done.signal()
+    }
+    thread.stackSize = deepReleaseStackBytes
+    thread.start()
+    done.wait()
+    return try #require(outcome.texts).get()
+  }
+
+  /// Room to release a 50 000-node expression in Debug: eight times the 8 MB that overflowed.
+  private static let deepReleaseStackBytes = 64 << 20
+
+  /// `termCount` reads of host variable "term", defaulting to 1, added left to right.
+  private static func sum(ofOnes termCount: Int) -> RemoteInt {
+    let term = RemoteInt(RemoteVariable("term", default: 1))
+    return (0..<termCount).reduce(RemoteInt(0)) { partialSum, _ in partialSum + term }
+  }
+
   /// A float initial value folding to NaN or an infinity is refused: the format has no such
   /// constant, as AndroidX reads a NaN's low bits as an id (androidx 4cd983e9, Utils.java:44-47)
   /// and the player rejects an infinite one (b10).
@@ -584,6 +655,15 @@ enum NonFiniteSeed: CaseIterable, Sendable {
       RemoteFloat(RemoteVariable("boxed", default: Double(Float(nan: 42, signaling: false))))
     }
   }
+}
+
+/// An integer state shown as it starts.
+private struct SeededCount: RemoteView {
+  @RemoteState private var count: RemoteInt
+
+  init(_ seed: RemoteInt) { _count = RemoteState(wrappedValue: seed) }
+
+  var body: some RemoteView { RemoteText("\(count)") }
 }
 
 /// A float state shown as it starts.

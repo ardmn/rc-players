@@ -74,71 +74,139 @@ extension RemoteWriter {
   static func stored(_ number: Float) -> Float { number == 0 ? 0 : number }
 }
 
-// What each node holds when the document loads, checked as writing it is; `nil` where only the
-// playing player knows it (the clock, a canvas's size, a scroll position).
+/// A node of any kind the fold reads.
+private enum FoldNode {
+  case integer(RemoteInt.Node)
+  case float(RemoteFloat.Node)
+  case string(RemoteString.Node)
+}
+
+/// A node's value when the document loads, `nil` where only the playing player knows it (the
+/// clock, a canvas's size, a scroll position).
+private enum FoldValue {
+  case integer(Int32?)
+  case float(Float?)
+  case string(String?)
+
+  var integer: Int32? { if case .integer(let integer) = self { integer } else { nil } }
+  var float: Float? { if case .float(let float) = self { float } else { nil } }
+  var string: String? { if case .string(let text) = self { text } else { nil } }
+}
+
+// What each node holds when the document loads, checked as writing it is.
 extension RemoteWriter {
   /// The integer `node` reads when the document loads.
   func valueAtLoad(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> Int32? {
-    switch node {
-    case .constant(let literal): return try Self.int32(literal)
-    case .variable(let name, let declaration):
-      // Checked as a read is, but not declared: only the folded value reaches the wire.
-      try checkVariable(name, declaration.variableDeclaration)
-      return try declaration.wireValue()
-    case .state(let slot):
-      _ = try stateID(slot)
-      return slot.initial.integer
-    case .floatView(.integerView(let integer)):
-      // The player reads the integer's own id, as `RemoteWriter.floatID` writes it, not its float.
-      return try valueAtLoad(integer)
-    case .floatView(let float):
-      return try valueAtLoad(float).map { Int32(RcFloatConversion.integerView($0)) }
-    case .unary(let operation, let operand):
-      return try valueAtLoad(operand).map { operation.valueAtLoad($0, 0) }
-    case .binary(let operation, let lhs, let rhs):
-      let (left, right) = (try valueAtLoad(lhs), try valueAtLoad(rhs))
-      guard let left, let right else { return nil }
-      return operation.valueAtLoad(left, right)
-    }
+    try fold(.integer(node)).integer
   }
 
   /// The float `node` reads when the document loads.
   func valueAtLoad(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Float? {
-    switch node {
-    case .constant(let number): return try Self.finite(number)
-    case .variable(let name, let number):
-      return Self.stored(try floatDefault(name, number))
-    case .state(let slot):
-      _ = try stateID(slot)
-      return slot.initial.float
-    case .integerView(let integer): return try valueAtLoad(integer).map(Float.init)
-    case .system, .declared, .canvasSize, .canvasPixels, .scroll: return nil
-    case .unary(let operation, let operand):
-      return try valueAtLoad(operand).map { operation.valueAtLoad($0, 0) }
-    case .binary(let operation, let lhs, let rhs):
-      let (left, right) = (try valueAtLoad(lhs), try valueAtLoad(rhs))
-      guard let left, let right else { return nil }
-      return operation.valueAtLoad(left, right)
-    }
+    try fold(.float(node)).float
   }
 
   /// The text `node` reads when the document loads.
   func valueAtLoad(_ node: RemoteString.Node) throws(RemoteEncodingError) -> String? {
+    try fold(.string(node)).string
+  }
+
+  /// `root`'s value at load. An explicit stack in place of recursion, so an expression of any
+  /// depth folds; each node's operands fold left to right before it, as they are written.
+  private func fold(_ root: FoldNode) throws(RemoteEncodingError) -> FoldValue {
+    enum Step {
+      case read(FoldNode)
+      case combine(FoldNode, operandCount: Int)
+    }
+    var steps = [Step.read(root)]
+    var values: [FoldValue] = []
+    while let step = steps.popLast() {
+      switch step {
+      case .read(let node):
+        let operands = try operands(of: node)
+        steps.append(.combine(node, operandCount: operands.count))
+        steps.append(contentsOf: operands.reversed().map(Step.read))
+      case .combine(let node, let operandCount):
+        let operandValues = Array(values.suffix(operandCount))
+        values.removeLast(operandCount)
+        values.append(try value(of: node, operands: operandValues))
+      }
+    }
+    return values[0]
+  }
+
+  /// The nodes `node` reads, none for a leaf; a number's format is checked before its value.
+  private func operands(of node: FoldNode) throws(RemoteEncodingError) -> [FoldNode] {
     switch node {
-    case .constant(let text): return text
-    case .variable(let name, let text):
-      return try textDefault(name, text)
-    case .state(let slot):
+    case .integer(.floatView(.integerView(let integer))): return [.integer(integer)]
+    case .integer(.floatView(let float)): return [.float(float)]
+    case .integer(.unary(_, let operand)): return [.integer(operand)]
+    case .integer(.binary(_, let lhs, let rhs)): return [.integer(lhs), .integer(rhs)]
+    case .float(.integerView(let integer)): return [.integer(integer)]
+    case .float(.unary(_, let operand)): return [.float(operand)]
+    case .float(.binary(_, let lhs, let rhs)): return [.float(lhs), .float(rhs)]
+    case .string(.number(let number, let integerDigits, let decimals, let zeroPadded)):
+      _ = try RemoteNumberFormat(
+        integerDigits: integerDigits, decimals: decimals, zeroPadded: zeroPadded)
+      return [.float(number)]
+    case .string(.concatenation(let lhs, let rhs)): return [.string(lhs), .string(rhs)]
+    case .integer, .float, .string: return []
+    }
+  }
+
+  /// `node`'s value from its operands' values, in the order `operands(of:)` lists them.
+  private func value(of node: FoldNode, operands: [FoldValue]) throws(RemoteEncodingError)
+    -> FoldValue
+  {
+    switch node {
+    case .integer(.constant(let literal)): return .integer(try Self.int32(literal))
+    case .integer(.variable(let name, let declaration)):
+      // Checked as a read is, but not declared: only the folded value reaches the wire.
+      try checkVariable(name, declaration.variableDeclaration)
+      return .integer(try declaration.wireValue())
+    case .integer(.state(let slot)):
       _ = try stateID(slot)
-      return slot.initial.string
-    case .number(let number, let integerDigits, let decimals, let zeroPadded):
+      return .integer(slot.initial.integer)
+    case .integer(.floatView(.integerView)):
+      // The player reads the integer's own id, as `RemoteWriter.floatID` writes it, not its float.
+      return operands[0]
+    case .integer(.floatView):
+      return .integer(operands[0].float.map { Int32(RcFloatConversion.integerView($0)) })
+    case .integer(.unary(let operation, _)):
+      return .integer(operands[0].integer.map { operation.valueAtLoad($0, 0) })
+    case .integer(.binary(let operation, _, _)):
+      guard let left = operands[0].integer, let right = operands[1].integer else {
+        return .integer(nil)
+      }
+      return .integer(operation.valueAtLoad(left, right))
+    case .float(.constant(let number)): return .float(try Self.finite(number))
+    case .float(.variable(let name, let number)):
+      return .float(Self.stored(try floatDefault(name, number)))
+    case .float(.state(let slot)):
+      _ = try stateID(slot)
+      return .float(slot.initial.float)
+    case .float(.integerView): return .float(operands[0].integer.map(Float.init))
+    case .float(.system), .float(.declared), .float(.canvasSize), .float(.canvasPixels),
+      .float(.scroll):
+      return .float(nil)
+    case .float(.unary(let operation, _)):
+      return .float(operands[0].float.map { operation.valueAtLoad($0, 0) })
+    case .float(.binary(let operation, _, _)):
+      guard let left = operands[0].float, let right = operands[1].float else { return .float(nil) }
+      return .float(operation.valueAtLoad(left, right))
+    case .string(.constant(let text)): return .string(text)
+    case .string(.variable(let name, let text)): return .string(try textDefault(name, text))
+    case .string(.state(let slot)):
+      _ = try stateID(slot)
+      return .string(slot.initial.string)
+    case .string(.number(_, let integerDigits, let decimals, let zeroPadded)):
       let format = try RemoteNumberFormat(
         integerDigits: integerDigits, decimals: decimals, zeroPadded: zeroPadded)
-      return try valueAtLoad(number).map(format.text)
-    case .concatenation(let lhs, let rhs):
-      let (left, right) = (try valueAtLoad(lhs), try valueAtLoad(rhs))
-      guard let left, let right else { return nil }
-      return left + right
+      return .string(operands[0].float.map(format.text))
+    case .string(.concatenation):
+      guard let left = operands[0].string, let right = operands[1].string else {
+        return .string(nil)
+      }
+      return .string(left + right)
     }
   }
 }

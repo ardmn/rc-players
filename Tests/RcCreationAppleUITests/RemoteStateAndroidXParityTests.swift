@@ -81,6 +81,15 @@ struct NumberParity: Sendable, CustomTestStringConvertible {
   var testDescription: String { "\(number), \(decimals) decimals, \(integerDigits) digits" }
 
   static let cases: [NumberParity] = [
+    // Both digit counts at 0 and 16, the ends of the accepted range (JVM `Endpoints.java`).
+    NumberParity(7.5, decimals: 0, integerDigits: 0, zeroPadded: true, androidX: ""),
+    NumberParity(
+      7.5, decimals: 16, integerDigits: 0, zeroPadded: true, androidX: ".5000000000000000"),
+    NumberParity(
+      7.5, decimals: 0, integerDigits: 16, zeroPadded: true, androidX: "0000000000000007"),
+    NumberParity(
+      7.5, decimals: 16, integerDigits: 16, zeroPadded: true,
+      androidX: "0000000000000007.5000000000000000"),
     NumberParity(0.0, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "0"),
     NumberParity(0.0, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "0.0"),
     NumberParity(0.0, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "0.00"),
