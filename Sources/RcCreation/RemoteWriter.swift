@@ -174,12 +174,12 @@ package final class RemoteWriter {
   /// The id of `name`, declared by `declaration` the first time.
   private func variableID(
     _ name: String, _ declaration: VariableDeclaration, type: Int32,
-    declare declareValue: (Int32) -> Void
+    declare declareValue: (Int32) throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) -> Int32 {
     try checkVariable(name, declaration)
     if let declaredID = variableIDs[name] { return declaredID }
     let id = newDataID()
-    declareValue(id)
+    try declareValue(id)
     declare(.namedVariable(NamedVariable(varId: id, varType: type, name: name)))
     variableIDs[name] = id
     return id
@@ -239,9 +239,10 @@ package final class RemoteWriter {
       id = newDataID()
       declare(.floatConstant(FloatConstant(id: id, value: literal)))
     case .variable(let name, let defaultValue):
+      // The format has no non-finite constant: a NaN reads as an id, infinity is rejected.
       id = try variableID(name, .float(FloatDefault(defaultValue)), type: NamedVariable.float) {
-        id in
-        declare(.floatConstant(FloatConstant(id: id, value: defaultValue)))
+        (id) throws(RemoteEncodingError) in
+        declare(.floatConstant(FloatConstant(id: id, value: try Self.finite(defaultValue))))
       }
     case .unary, .binary:
       var words: [Float] = []

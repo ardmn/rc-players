@@ -174,6 +174,14 @@ import Testing
         })
     },
     RefusedState(
+      testDescription: "a NaN default, then a finite one, folded",
+      error: .conflictingVariable(name: "x")
+    ) { AnyRemoteView(OutsideUnitRange(.nan, 1)) },
+    RefusedState(
+      testDescription: "a finite default, then a NaN one, folded",
+      error: .conflictingVariable(name: "x")
+    ) { AnyRemoteView(OutsideUnitRange(1, .nan)) },
+    RefusedState(
       testDescription: "a variable read elsewhere with another default",
       error: .conflictingVariable(name: "count")
     ) {
