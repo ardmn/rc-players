@@ -101,8 +101,8 @@ var targets: [Target] = [
   .target(name: "RcNativePlayerCore"),
   // Writes through the generated bindings: every operation it emits is a `WireOperation`.
   .target(name: "RcCreation", dependencies: ["RcWireOperations", "RcSwiftRuntime"]),
-  // Reads type metadata and calls enum value witnesses for RcCreation's state lookup: the steps
-  // that must be in C, because only clang can authenticate and strip pointers on arm64e.
+  // Strips a type descriptor's pointer authentication and calls enum value witnesses for
+  // RcCreation's state lookup: the steps that must be in C, as only clang does so on arm64e.
   .target(name: "RcSwiftRuntime"),
   .target(name: "RcCreationFoundation", dependencies: ["RcCreation"]),
   .target(name: "RcCreationAppleUI", dependencies: ["RcCreation", "RcCreationFoundation"]),

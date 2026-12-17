@@ -3,10 +3,9 @@ import RcCreationAppleUI
 import RcWireOperations
 import Testing
 
-/// `@RemoteState` follows SwiftUI's `@State` identity. Each expected screen is what the same views
-/// show in SwiftUI mounted in NSHostingView (macOS 27.2.1, state written from inside the view)
-/// after the same taps: the probes in external-reviews/pr94-blind-spec/probe-output.txt and
-/// external-reviews/pr94-enum-probe/out.txt.
+/// `@RemoteState` follows SwiftUI's `@State`: each expected screen is what the same views show in
+/// NSHostingView (macOS 27.2.1) after the same taps, per the probes in
+/// external-reviews/pr94-blind-spec/probe-output.txt and external-reviews/pr94-enum-probe/out.txt.
 @Suite struct RemoteStateIdentityTests {
   /// Each insertion owns its state, and a binding passed down writes the owner's.
   @Test(arguments: [
@@ -570,7 +569,7 @@ private struct BindingOwner: RemoteView {
   let capture: BindingCapture
 
   var body: some RemoteView {
-    let _ = capture.binding = $count
-    RemoteText("\(count)")
+    capture.binding = $count
+    return RemoteText("\(count)")
   }
 }

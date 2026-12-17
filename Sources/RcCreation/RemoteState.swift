@@ -34,7 +34,8 @@ public struct RemoteState<Value: RemoteBindingValue>: Sendable {
   /// This insertion's storage, once the writer installs the property.
   private var slot: RemoteStateSlot?
   /// The binding that reads and writes the storage `slot` names, or the initial value.
-  private let binding: @Sendable (_ declaredAt: String, _ slot: RemoteStateSlot?) -> RemoteBinding<Value>
+  private let binding:
+    @Sendable (_ declaredAt: String, _ slot: RemoteStateSlot?) -> RemoteBinding<Value>
 
   private init(
     _ initial: RemoteStateInitial, fileID: String, line: Int,

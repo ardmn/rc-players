@@ -113,10 +113,11 @@ name.
 | Modifiers | `frame`, `flexWeight`, `padding`, `offset`, `zIndex`, `background`, `clipShape`, `border`, `visibility`, `hidden`, `visible(if:)`, `onTapGesture`; `RemoteButton`; your own with `RemoteViewModifier` and `modifier(_:)` | the matching modifier ops; a rounded `background` as `DrawContentOperation` + `CanvasOperations` |
 | Accessibility | `accessibilityLabel`, `accessibilityValue`, `accessibilityRole`, `accessibilityElement(children:)` | one `CoreSemantics` per view |
 | State | `RemoteVariable<Double / Int / Bool / String / RemoteColorValue / RemoteVisibility / some RemoteStateValue>` | `FloatConstant`, `IntegerConstant`, `TextData`, `ColorConstant`, `NamedVariable` |
+| Local state | `@RemoteState private var isOn = false` (`RemoteBool`, `RemoteInt`, `RemoteFloat`, `RemoteString`) in a view, a `RemoteViewModifier`, a `RemoteButtonStyle` or an enum view's payload; `$isOn` and `@RemoteBinding` | one unnamed `IntegerConstant`, `FloatConstant` or `TextData` per insertion |
 | Conditions | `RemoteBool` and `RemoteInt`: `== != < <= > >=`, `&&`, `\|\|`, `!`, `+ - * / %` over variables; `RemoteInt(.hour)` and the other player values; `RemoteInt(truncating:)` a float; `< <= > >=` on `RemoteFloat` | `IntegerExpression`, a float read through its integer view |
 | Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | one `FloatExpression` per expression, in reverse-Polish order |
 | Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt` | `TextFromFloat` (an integer through its float view), `TextMerge` |
-| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)`; `$binding.set(to:)` and `$binding.toggle()` on a `RemoteBinding`, which write its variable | `HostAction`, `HostNamedAction`, value-change actions |
+| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)`; `$binding.set(to:)` and `$binding.toggle()` on a `RemoteBinding`, which write its variable or state | `HostAction`, `HostNamedAction`, value-change actions |
 
 ## Decisions
 
@@ -238,9 +239,19 @@ name.
 
 - **Constants fold.** Arithmetic on two constants is evaluated in Swift and costs the document
   nothing; adjacent constant text in an interpolation becomes one string.
-- **One wire layer.** RcCreation depends only on `RcWireOperations`, the generated bindings, and
-  writes `WireDocument`. The native player core still has its own decoder; moving it onto the
-  bindings is its own change.
+- **Local state belongs to the place a view is inserted.** As SwiftUI installs `@State`, the writer
+  gives each `@RemoteState` new unnamed storage each time it writes the view, modifier, button style
+  or enum view that holds it, found from the type's field metadata (not `Mirror`) by offset, so two
+  insertions are independent and a `$isOn` passed to a child writes the owner's storage. State
+  SwiftUI never installs (in an optional, tuple or plain struct field, read outside `body`) reads
+  its initial value and its writes are dropped, as in SwiftUI. Storage from another document throws
+  `RemoteEncodingError.stateOutsideView`; a computed initial value throws
+  `nonConstantInitialState`. Known limitation: SwiftUI resets a removed branch's state, but storage
+  under a `RemoteSwitch` state keeps its value when the player leaves that state and comes back.
+- **One wire layer.** RcCreation writes `WireDocument` through `RcWireOperations`, the generated
+  bindings; its only other dependency, `RcSwiftRuntime`, strips a type descriptor's pointer
+  authentication and calls enum value witnesses for the state lookup, which needs C on arm64e. The native player core still has its
+  own decoder; moving it onto the bindings is its own change.
 
 ## Verification
 

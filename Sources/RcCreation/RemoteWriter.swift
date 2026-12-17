@@ -1315,8 +1315,8 @@ package final class RemoteWriter {
           valueExpressionId: Self.longID(try intID((!current).int.node))))
     case .setDoubleTo(let variable, let value):
       return try floatChange(of: RemoteFloat(variable).node, to: value)
-    case .setFloatState(let target, let value):
-      return try floatChange(of: target, to: value)
+    case .setFloatState(let target, let newValue):
+      return try floatChange(of: target, to: newValue)
     case .setIntTo(let variable, let value):
       let target = try intID(variable)
       if case .constant(let constant) = value.node {
@@ -1330,32 +1330,32 @@ package final class RemoteWriter {
       )
     case .setString(let variable, let value):
       return try stringChange(of: RemoteString(variable).node, to: value)
-    case .setStringState(let target, let value):
-      return try stringChange(of: target, to: value)
+    case .setStringState(let target, let newText):
+      return try stringChange(of: target, to: newText)
     }
   }
 
-  /// The action writing `value`, a constant or an expression, to the float `target` reads.
-  private func floatChange(of target: RemoteFloat.Node, to value: RemoteFloat)
+  /// The action writing `newValue`, a constant or an expression, to the float `target` reads.
+  private func floatChange(of target: RemoteFloat.Node, to newValue: RemoteFloat)
     throws(RemoteEncodingError) -> WireOperation
   {
     let target = try floatID(target)
-    if let constant = value.constant {
+    if let constant = newValue.constant {
       return .valueFloatChangeActionOperation(
         ValueFloatChangeActionOperation(targetValueId: target, value: try Self.finite(constant)))
     }
     return .valueFloatExpressionChangeActionOperation(
       ValueFloatExpressionChangeActionOperation(
-        targetValueId: target, valueExpressionId: try floatExpressionID(value.node)))
+        targetValueId: target, valueExpressionId: try floatExpressionID(newValue.node)))
   }
 
-  /// The action writing the string `value` to the text `target` reads.
-  private func stringChange(of target: RemoteString.Node, to value: String)
+  /// The action writing the string `newText` to the text `target` reads.
+  private func stringChange(of target: RemoteString.Node, to newText: String)
     throws(RemoteEncodingError) -> WireOperation
   {
     let target = try stringID(RemoteString(node: target))
     return .valueStringChangeActionOperation(
-      ValueStringChangeActionOperation(targetValueId: target, valueId: textID(value)))
+      ValueStringChangeActionOperation(targetValueId: target, valueId: textID(newText)))
   }
 
   /// The id of a `FloatExpression` for `node`, as an action's source must be: a bare reference

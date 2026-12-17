@@ -31,8 +31,8 @@ public struct RemoteBinding<Value: RemoteBindingValue>: Sendable {
 extension RemoteBinding where Value == RemoteBool {
   /// A binding to a host's named variable.
   public init(_ variable: RemoteVariable<Bool>) {
-    let value = RemoteBool(variable)
-    self.init(value, variable: variable, integerNode: value.int.node)
+    let isOn = RemoteBool(variable)
+    self.init(isOn, variable: variable, integerNode: isOn.int.node)
   }
 
   /// A binding to the ``RemoteState`` `value` reads.
@@ -63,8 +63,8 @@ extension RemoteBinding where Value.RemoteBindingHostValue == Bool {
 extension RemoteBinding where Value == RemoteInt {
   /// A binding to a host's named variable.
   public init(_ variable: RemoteVariable<Int>) {
-    let value = RemoteInt(variable)
-    self.init(value, variable: variable, integerNode: value.node)
+    let number = RemoteInt(variable)
+    self.init(number, variable: variable, integerNode: number.node)
   }
 
   /// A binding to the ``RemoteState`` `value` reads.
