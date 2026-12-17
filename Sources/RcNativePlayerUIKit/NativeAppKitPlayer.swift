@@ -3286,7 +3286,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       (kind.map { region.gesture == $0 } ?? true) && supported.contains(region.gesture)
         && region.contains(
           x: x, y: y, width: Float(bounds.width), height: Float(bounds.height),
-          scale: Float(scale))
+          scale: Float(scale), chain: layoutChainFrames)
     }
   }
 
@@ -3342,6 +3342,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       ? nil
       : NativeLayoutEngine(context: layoutContext).arrange(self, in: bounds)
     layoutContentFrame = arrangement?.contentFrame
+    layoutChainFrames = arrangement?.chainFrames
     inputView?.frame = contentRect
     inputView?.refresh()
     canvas?.frame = bounds
@@ -3533,6 +3534,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Where measure version 5's modifier chain put this component's content, from its last layout;
   /// nil under an earlier version, where the content box is the bounds less the padding.
   private var layoutContentFrame: CGRect?
+  /// Where each element of measure version 5's modifier chain sat at the last layout, for the press
+  /// regions; nil under an earlier version, where the padding insets place them.
+  private var layoutChainFrames: NativeSwiftChainFrames?
   private var contentRect: CGRect {
     CGRect(
       x: insets.left, y: insets.top, width: max(bounds.width - insets.left - insets.right, 0),

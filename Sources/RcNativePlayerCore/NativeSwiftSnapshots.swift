@@ -581,8 +581,10 @@ public struct NativeSwiftNodeSnapshot: Sendable {
 /// `clickable` and `pointerInput` do: within the box the modifier chain has at the handler's own
 /// position. A padding written before the handler is outside it; one written after it is inside
 /// it. An offset written before it moves it and one written after it does not. A clip written
-/// before it cuts it to the box the chain had at the clip. remote-core instead tests the whole
-/// layout box; the project follows Compose here (`RC_CONFORMANCE_PUSHBACK.md` §27).
+/// before it cuts it to the box the chain had at the clip. A size written before it sizes it, and
+/// one coerced by its parent's constraints centres it, as a required size larger than its parent
+/// allows overhangs the layout box on both sides (`NativeSwiftChainFrames`). remote-core instead
+/// tests the whole layout box; the project follows Compose here (`RC_CONFORMANCE_PUSHBACK.md` §27).
 ///
 /// Every length is in document units, relative to the component's layout box before any offset.
 public struct NativeSwiftPressRegion: Sendable, Equatable {
@@ -595,39 +597,56 @@ public struct NativeSwiftPressRegion: Sendable, Equatable {
     public var bottom: Float = 0
     public var offsetX: Float = 0
     public var offsetY: Float = 0
+    /// How many of the component's `layoutModifiers` come before this position: the element of
+    /// `NativeSwiftChainFrames` it is. Nil when the chain the host lays out is not the one the wire
+    /// wrote (a state layout's), so only the insets above place it.
+    public var chainPosition: Int?
 
     /// Whether (`x`, `y`), relative to the top left of a `width` by `height` layout box and in the
-    /// same units scaled by `scale`, is in this box.
-    public func contains(x: Float, y: Float, width: Float, height: Float, scale: Float) -> Bool {
+    /// same units scaled by `scale`, is in this box. With `chain`, the frames the host's
+    /// measure version 5 layout found, the box is the chain's element at `chainPosition` rather
+    /// than the layout box inset by the paddings, so sizes and their centring place it too.
+    public func contains(
+      x: Float, y: Float, width: Float, height: Float, scale: Float,
+      chain: NativeSwiftChainFrames? = nil
+    ) -> Bool {
+      if let chain, let position = chainPosition, let frame = chain.frame(at: position) {
+        // A scroll before this position clips it to its viewport, as its content is drawn there.
+        return ([frame] + chain.viewports(at: position)).allSatisfy { frame in
+          let minX = frame.x + offsetX * scale
+          let minY = frame.y + offsetY * scale
+          return x >= minX && x < minX + frame.width && y >= minY && y < minY + frame.height
+        }
+      }
       let minX = (left + offsetX) * scale
       let minY = (top + offsetY) * scale
       let maxX = width - (right - offsetX) * scale
       let maxY = height - (bottom - offsetY) * scale
       return x >= minX && x < maxX && y >= minY && y < maxY
     }
-
-    /// The part of the layout box both this box and `other` cover, whatever offsets moved each:
-    /// a box's edges are its insets moved by its offset, so the overlap's are the larger of each.
-    func intersection(_ other: Box) -> Box {
-      Box(
-        left: max(left + offsetX, other.left + other.offsetX),
-        top: max(top + offsetY, other.top + other.offsetY),
-        right: max(right - offsetX, other.right - other.offsetX),
-        bottom: max(bottom - offsetY, other.bottom - other.offsetY))
-    }
   }
 
   public let gesture: NativeSwiftGestureKind
   /// The box at the handler.
   public let box: Box
-  /// What every clip written before the handler leaves, if any clip is: the intersection of the
-  /// boxes at each, as nested clips cut a canvas. The handler answers only where both contain the
-  /// point.
-  public let clip: Box?
+  /// The box at every clip written before the handler, in wire order. The handler answers only
+  /// where its box and all of these contain the point, as nested clips cut a canvas.
+  public let clips: [Box]
 
-  public func contains(x: Float, y: Float, width: Float, height: Float, scale: Float) -> Bool {
-    box.contains(x: x, y: y, width: width, height: height, scale: scale)
-      && clip?.contains(x: x, y: y, width: width, height: height, scale: scale) ?? true
+  public init(gesture: NativeSwiftGestureKind, box: Box, clips: [Box] = []) {
+    self.gesture = gesture
+    self.box = box
+    self.clips = clips
+  }
+
+  public func contains(
+    x: Float, y: Float, width: Float, height: Float, scale: Float,
+    chain: NativeSwiftChainFrames? = nil
+  ) -> Bool {
+    box.contains(x: x, y: y, width: width, height: height, scale: scale, chain: chain)
+      && clips.allSatisfy {
+        $0.contains(x: x, y: y, width: width, height: height, scale: scale, chain: chain)
+      }
   }
 }
 

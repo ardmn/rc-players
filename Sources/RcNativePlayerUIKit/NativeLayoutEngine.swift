@@ -89,6 +89,9 @@ struct NativeLayoutNode: Equatable {
   var measureVersion: Int = NativeSwiftMeasureVersion.enforceConstraints
   /// The size-affecting modifiers in declaration order, which measure version 5 evaluates.
   var layoutModifiers: [NativeSwiftLayoutModifier] = []
+  /// Whether a press handler answers on this component, so its layout keeps where each element of
+  /// its modifier chain sits (`NativeSwiftChainFrames`).
+  var hasPressRegions: Bool = false
   /// The line an align-by modifier lines this component up by in a row or column.
   var alignBy: CGFloat? = nil
 }
@@ -135,6 +138,7 @@ extension NativeLayoutNode {
     layoutComputes = snapshot.layoutComputes
     measureVersion = snapshot.measureVersion
     layoutModifiers = snapshot.layoutModifiers
+    hasPressRegions = !snapshot.pressRegions.isEmpty
     alignBy = snapshot.alignBy.map { CGFloat($0) }
     hasCanvasContent =
       snapshot.kind == .canvas
@@ -244,6 +248,9 @@ struct NativeLayoutArrangement<Item: AnyObject> {
   /// modifier chain left its content (padding, and the centring of a coerced size). Nil leaves it
   /// at the padded bounds.
   var contentFrame: CGRect? = nil
+  /// Where each element of the container's modifier chain sits, for its press regions, under
+  /// measure version 5 when it has any.
+  var chainFrames: NativeSwiftChainFrames? = nil
 }
 
 struct NativeLayoutEngine {

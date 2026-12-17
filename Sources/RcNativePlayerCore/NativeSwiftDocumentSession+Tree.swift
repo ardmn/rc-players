@@ -383,21 +383,24 @@ extension NativeSwiftDocumentSession {
       if case .scroll = modifier { return true }
       return false
     }.map { resolvedLayoutModifier($0, values: values) }
-    snapshot.pressRegions = resolvedPressRegions(node.pressSteps, values: values)
+    snapshot.pressRegions = resolvedPressRegions(
+      node.pressSteps, values: values, chainIsAsWritten: node.stateIndexID == nil)
     return snapshot
   }
 
   /// `NativeSwiftPressRegion`s from a component's press steps, with the frame's values. A value
   /// that is not a finite number moves nothing, as a padding or offset that does not resolve.
+  /// `chainIsAsWritten` is false when the snapshot's `layoutModifiers` drop some of the wire's, so
+  /// a position counted on the wire names no element of the chain the host lays out.
   private func resolvedPressRegions(
-    _ steps: [ParsedPressStep], values: [Int: Float]
+    _ steps: [ParsedPressStep], values: [Int: Float], chainIsAsWritten: Bool
   ) -> [NativeSwiftPressRegion] {
     func finite(_ word: UInt32) -> Float {
       let value = NativeSwiftFloatExpression.resolve(word, values: values)
       return value.isFinite ? value : 0
     }
     var box = NativeSwiftPressRegion.Box()
-    var clip: NativeSwiftPressRegion.Box?
+    var clips: [NativeSwiftPressRegion.Box] = []
     var regions: [NativeSwiftPressRegion] = []
     for step in steps {
       switch step {
@@ -409,10 +412,12 @@ extension NativeSwiftDocumentSession {
       case .offset(let x, let y):
         box.offsetX += finite(x)
         box.offsetY += finite(y)
-      case .clip:
-        clip = clip?.intersection(box) ?? box
-      case .handler(let gesture):
-        regions.append(NativeSwiftPressRegion(gesture: gesture, box: box, clip: clip))
+      case .clip(let position):
+        box.chainPosition = chainIsAsWritten ? position : nil
+        clips.append(box)
+      case .handler(let gesture, let position):
+        box.chainPosition = chainIsAsWritten ? position : nil
+        regions.append(NativeSwiftPressRegion(gesture: gesture, box: box, clips: clips))
       }
     }
     return regions

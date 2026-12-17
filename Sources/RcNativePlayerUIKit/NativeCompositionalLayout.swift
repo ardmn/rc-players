@@ -73,16 +73,20 @@ final class NativeCompositionalMeasurement {
   let children: [Child]
   /// The scroll the chain measured, if any.
   let scroll: (direction: NativeSwiftScrollDirection, host: CGFloat, content: CGFloat)?
+  /// Where each element of the chain sits, for a component with press handlers.
+  let chainFrames: NativeSwiftChainFrames?
 
   init(
     size: CGSize, contentFrame: CGRect, isSelfHidden: Bool, children: [Child],
-    scroll: (direction: NativeSwiftScrollDirection, host: CGFloat, content: CGFloat)?
+    scroll: (direction: NativeSwiftScrollDirection, host: CGFloat, content: CGFloat)?,
+    chainFrames: NativeSwiftChainFrames? = nil
   ) {
     self.size = size
     self.contentFrame = contentFrame
     self.isSelfHidden = isSelfHidden
     self.children = children
     self.scroll = scroll
+    self.chainFrames = chainFrames
   }
 }
 
@@ -350,7 +354,40 @@ extension NativeLayoutEngine {
     let children = inner.place(CGSize(width: contentW, height: contentH), size)
     return NativeCompositionalMeasurement(
       size: size, contentFrame: content, isSelfHidden: inner.isSelfHidden, children: children,
-      scroll: scroll)
+      scroll: scroll,
+      chainFrames: node.hasPressRegions
+        ? Self.chainFrames(kinds, received, contentW: contentW, contentH: contentH) : nil)
+  }
+
+  /// Where each element of the chain this pass measured sits, which is where a press handler
+  /// written at that point answers (`NativeSwiftPressRegion`). Nil for a chain holding a modifier
+  /// the frames do not model.
+  private static func chainFrames(
+    _ kinds: [ChainKind], _ received: [NativeLayoutConstraints], contentW: CGFloat,
+    contentH: CGFloat
+  ) -> NativeSwiftChainFrames? {
+    var steps: [NativeSwiftChainFrames.Step] = []
+    steps.reserveCapacity(kinds.count)
+    for (kind, bounds) in zip(kinds, received) {
+      let link: NativeSwiftChainFrames.Link
+      switch kind {
+      case .padding(let left, let top, let right, let bottom):
+        link = .padding(
+          left: Float(left), top: Float(top), right: Float(right), bottom: Float(bottom))
+      case .dimension:
+        link = .dimension
+      case .scroll:
+        link = .scroll
+      case .pass:
+        return nil
+      }
+      steps.append(
+        NativeSwiftChainFrames.Step(
+          link: link, minWidth: Float(bounds.minWidth), maxWidth: Float(bounds.maxWidth),
+          minHeight: Float(bounds.minHeight), maxHeight: Float(bounds.maxHeight)))
+    }
+    return NativeSwiftChainFrames(
+      steps: steps, contentWidth: Float(contentW), contentHeight: Float(contentH))
   }
 
   /// What a layout manager's `measureInnerCompositional` produced: its size, whether it hid
@@ -1329,6 +1366,7 @@ extension NativeLayoutEngine {
     let measurement = committedMeasurement(of: item, in: bounds)
     let content = measurement.contentFrame.offsetBy(dx: bounds.minX, dy: bounds.minY)
     result.contentFrame = content
+    result.chainFrames = measurement.chainFrames
     if measurement.isSelfHidden { result.containerIsHidden = true }
     let items = Self.flattenedLayoutItems(of: item)
     for (child, state) in zip(items, measurement.children) {

@@ -62,6 +62,7 @@
 		100000000000000000000044 /* NativeSwiftLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000044 /* NativeSwiftLayout.swift */; };
 		100000000000000000000045 /* NativeSwiftDocumentSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000045 /* NativeSwiftDocumentSession.swift */; };
 		100000000000000000000110 /* NativeSwiftColorMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000110 /* NativeSwiftColorMath.swift */; };
+		1000000000000000C4A1F00D /* NativeSwiftChainFrames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000C4A1F00D /* NativeSwiftChainFrames.swift */; };
 		100000000000000000000111 /* NativeSwiftDocumentSession+Input.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000111 /* NativeSwiftDocumentSession+Input.swift */; };
 		100000000000000000000112 /* NativeSwiftDocumentSession+NamedValues.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000112 /* NativeSwiftDocumentSession+NamedValues.swift */; };
 		100000000000000000000113 /* NativeSwiftDocumentSession+Probes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000113 /* NativeSwiftDocumentSession+Probes.swift */; };
@@ -176,6 +177,7 @@
 		200000000000000000000044 /* NativeSwiftLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftLayout.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftLayout.swift"; sourceTree = "<group>"; };
 		200000000000000000000045 /* NativeSwiftDocumentSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftDocumentSession.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession.swift"; sourceTree = "<group>"; };
 		200000000000000000000110 /* NativeSwiftColorMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftColorMath.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftColorMath.swift"; sourceTree = "<group>"; };
+		2000000000000000C4A1F00D /* NativeSwiftChainFrames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftChainFrames.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftChainFrames.swift"; sourceTree = "<group>"; };
 		200000000000000000000111 /* NativeSwiftDocumentSession+Input.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+Input.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+Input.swift"; sourceTree = "<group>"; };
 		200000000000000000000112 /* NativeSwiftDocumentSession+NamedValues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+NamedValues.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+NamedValues.swift"; sourceTree = "<group>"; };
 		200000000000000000000113 /* NativeSwiftDocumentSession+Probes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+Probes.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+Probes.swift"; sourceTree = "<group>"; };
@@ -330,6 +332,7 @@
 				200000000000000000000044 /* NativeSwiftLayout.swift */,
 				200000000000000000000045 /* NativeSwiftDocumentSession.swift */,
 				200000000000000000000110 /* NativeSwiftColorMath.swift */,
+				2000000000000000C4A1F00D /* NativeSwiftChainFrames.swift */,
 				200000000000000000000111 /* NativeSwiftDocumentSession+Input.swift */,
 				200000000000000000000112 /* NativeSwiftDocumentSession+NamedValues.swift */,
 				200000000000000000000113 /* NativeSwiftDocumentSession+Probes.swift */,
@@ -508,6 +511,7 @@
 				100000000000000000000044 /* NativeSwiftLayout.swift in Sources */,
 				100000000000000000000045 /* NativeSwiftDocumentSession.swift in Sources */,
 				100000000000000000000110 /* NativeSwiftColorMath.swift in Sources */,
+				1000000000000000C4A1F00D /* NativeSwiftChainFrames.swift in Sources */,
 				100000000000000000000111 /* NativeSwiftDocumentSession+Input.swift in Sources */,
 				100000000000000000000112 /* NativeSwiftDocumentSession+NamedValues.swift in Sources */,
 				100000000000000000000113 /* NativeSwiftDocumentSession+Probes.swift in Sources */,

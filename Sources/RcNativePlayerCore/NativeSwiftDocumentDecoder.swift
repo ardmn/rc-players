@@ -1481,7 +1481,7 @@ enum NativeSwiftDocumentDecoder {
         // component clips at all.
         let node = try currentNode(stack, input: input)
         node.clipsToBounds = true
-        node.pressSteps.append(.clip)
+        node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count))
       case NativeSwiftWireOpcode.modifierGraphicsLayer:  // Graphics layer
         // INT length, then that many [INT tag, value] pairs. The tag's low 10 bits are the
         // attribute id and bits 10-11 its data type: 1 is a float, anything else an int.
@@ -1503,11 +1503,11 @@ enum NativeSwiftDocumentDecoder {
           try input.word(
             NativeSwiftWireField.cornerRadius)
         }
-        node.pressSteps.append(.clip)
+        node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count))
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try currentNode(stack, input: input)
         node.isClickable = true
-        node.pressSteps.append(.handler(.tap))
+        node.pressSteps.append(.handler(.tap, chainPosition: node.layoutModifiers.count))
         modifierContainers.append(ParsedModifierContainer(node: node, gesture: .tap))
       case NativeSwiftWireOpcode.modifierMultiClick:  // Multi-click modifier.
         let node = try currentNode(stack, input: input)
@@ -1520,7 +1520,7 @@ enum NativeSwiftDocumentDecoder {
         default: throw input.malformed("Unknown multi-click type \(raw)")
         }
         node.isClickable = true
-        node.pressSteps.append(.handler(gesture))
+        node.pressSteps.append(.handler(gesture, chainPosition: node.layoutModifiers.count))
         modifierContainers.append(ParsedModifierContainer(node: node, gesture: gesture))
       case NativeSwiftWireOpcode.modifierTouchDown, NativeSwiftWireOpcode.modifierTouchUp,
         NativeSwiftWireOpcode.modifierTouchCancel:
@@ -1531,7 +1531,7 @@ enum NativeSwiftDocumentDecoder {
           ? .touchDown
           : (opcode == NativeSwiftWireOpcode.modifierTouchUp ? .touchUp : .touchCancel)
         node.isClickable = true
-        node.pressSteps.append(.handler(gesture))
+        node.pressSteps.append(.handler(gesture, chainPosition: node.layoutModifiers.count))
         modifierContainers.append(ParsedModifierContainer(node: node, gesture: gesture))
       case NativeSwiftWireOpcode.matrixSave:  // Matrix save
         try drawingNode().commands.append(
@@ -3546,8 +3546,9 @@ enum ParsedLayoutModifier {
 enum ParsedPressStep {
   case padding(ParsedInsetWords)
   case offset(x: UInt32, y: UInt32)
-  case clip
-  case handler(NativeSwiftGestureKind)
+  /// `chainPosition` counts the layout modifiers written before it (`NativeSwiftChainFrames`).
+  case clip(chainPosition: Int)
+  case handler(NativeSwiftGestureKind, chainPosition: Int)
 }
 
 /// One component of a decoded document.
