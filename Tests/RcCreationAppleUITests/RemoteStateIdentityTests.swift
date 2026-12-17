@@ -1,0 +1,576 @@
+import RcCreation
+import RcCreationAppleUI
+import RcWireOperations
+import Testing
+
+/// `@RemoteState` follows SwiftUI's `@State` identity. Each expected screen is what the same views
+/// show in SwiftUI mounted in NSHostingView (macOS 27.2.1, state written from inside the view)
+/// after the same taps: the probes in external-reviews/pr94-blind-spec/probe-output.txt and
+/// external-reviews/pr94-enum-probe/out.txt.
+@Suite struct RemoteStateIdentityTests {
+  /// Each insertion owns its state, and a binding passed down writes the owner's.
+  @Test(arguments: [
+    StateScenario(
+      "two insertions of one view value keep two states",
+      taps: [("Row", 0)], controls: ["Row: On", "Row: Off"]
+    ) {
+      let row = SwitchRow(title: "Row")
+      return AnyRemoteView(
+        RemoteVStack(spacing: 0) {
+          row
+          row
+        })
+    },
+    StateScenario(
+      "children called with `$isOn:` write the owner's state for every reader",
+      taps: [("Second", 0)], controls: ["First: On", "Second: On"],
+      texts: ["First", "Second", "Owner sees on"]
+    ) { AnyRemoteView(SharedSwitchRows()) },
+    StateScenario(
+      "hiding and showing a branch keeps the parent's and a mounted sibling's state",
+      taps: [("Sibling", 0), ("Parent", 0), ("Show", 0), ("Show", 0)],
+      controls: ["Show: On", "Sibling: On", "Branch: Off", "Parent: On"]
+    ) { AnyRemoteView(BranchingScreen()) },
+    StateScenario(
+      "two properties set from one wrapper value are two states",
+      taps: [("First 0", 0)], texts: ["First 1", "Second 0"]
+    ) { AnyRemoteView(TwoCountersFromOneWrapper()) },
+    StateScenario(
+      "a custom mirror that hides the state changes nothing",
+      taps: [("Shown 0", 0)], texts: ["Shown 1"]
+    ) { AnyRemoteView(CounterShownIf(showsCounter: true)) },
+    StateScenario(
+      "state installs whichever value of the type is written first",
+      taps: [("Shown 0", 0)], texts: ["Placeholder", "Shown 1"]
+    ) {
+      AnyRemoteView(
+        RemoteVStack(spacing: 0) {
+          CounterShownIf(showsCounter: false)
+          CounterShownIf(showsCounter: true)
+        })
+    },
+  ])
+  func stateFollowsSwiftUIIdentity(_ scenario: StateScenario) throws {
+    try scenario.expectScreenAfterTaps()
+  }
+
+  /// SwiftUI installs `@State` in a view modifier, a button style and an enum view's payload,
+  /// once per insertion (probes: "view modifier applied twice", "button style applied twice",
+  /// and an enum view's direct, tuple, multi-payload and indirect payloads: all written).
+  @Test(arguments: [
+    StateScenario(
+      "one view modifier value applied twice keeps two states",
+      taps: [("Modifier", 0)], controls: ["Modifier: On", "Modifier: Off"]
+    ) {
+      let modifier = SwitchBelow()
+      return AnyRemoteView(
+        RemoteVStack(spacing: 0) {
+          RemoteText("A").modifier(modifier)
+          RemoteText("B").modifier(modifier)
+        })
+    },
+    StateScenario(
+      "one button style drawing two buttons keeps a state per button",
+      taps: [("Taps 0", 0)], texts: ["A", "Taps 1", "B", "Taps 0"]
+    ) {
+      AnyRemoteView(
+        RemoteVStack(spacing: 0) {
+          RemoteButton("A")
+          RemoteButton("B")
+        }
+        .buttonStyle(CountingButtonStyle()))
+    },
+    StateScenario(
+      "an enum view's payload state, inserted twice, keeps two states",
+      taps: [("Case 0", 0)], texts: ["Case 1", "Case 0"]
+    ) {
+      let counter = CounterCase.counter(RemoteState(wrappedValue: 0))
+      return AnyRemoteView(
+        RemoteVStack(spacing: 0) {
+          counter
+          counter
+        })
+    },
+    StateScenario(
+      "state in a tuple payload is installed",
+      taps: [("Tuple 0", 0)], texts: ["Tuple 1"]
+    ) { AnyRemoteView(TuplePayload.counter(RemoteState(wrappedValue: 0), title: "Tuple")) },
+    StateScenario(
+      "each case of a multi-payload enum installs its own payload",
+      taps: [("Flag", 0), ("Count 0", 0)], controls: ["Flag: On", "Count 1: ?"]
+    ) {
+      AnyRemoteView(
+        RemoteVStack(spacing: 0) {
+          SettingCase.flag(RemoteState(wrappedValue: false), title: "Flag")
+          SettingCase.count(RemoteState(wrappedValue: 0))
+          SettingCase.none
+        })
+    },
+    StateScenario(
+      "state in an indirect case's payload is installed",
+      taps: [("Boxed 0", 0)], texts: ["Boxed 1"]
+    ) { AnyRemoteView(BoxedCounter.counter(RemoteState(wrappedValue: 0))) },
+  ])
+  func stateInstalledWhereSwiftUIInstallsIt(_ scenario: StateScenario) throws {
+    try scenario.expectScreenAfterTaps()
+  }
+
+  /// Actions and controls write state, and play-time conditions, switches and text read it.
+  @Test(arguments: [
+    StateScenario(
+      "integer, float and string slots are written by their bindings",
+      taps: [("Add", 0), ("Add", 0), ("Rename", 0)],
+      texts: ["Add", "Rename", "Count 2", "Level 1.00", "Name Renamed"]
+    ) { AnyRemoteView(Counters()) },
+    StateScenario(
+      "state drives play-time switches and negation, and actions write it",
+      taps: [("Next", 0), ("Flip", 0)], texts: ["Next", "Flip", "Tab 1", "Flipped off"]
+    ) { AnyRemoteView(TabsAndNegation()) },
+  ])
+  func actionsAndControlsWriteState(_ scenario: StateScenario) throws {
+    try scenario.expectScreenAfterTaps()
+  }
+
+  /// SwiftUI accepts state it never installs: a read gives the initial value and a write is
+  /// dropped (probes: "optional State field", "tuple State field", "plain struct field holding
+  /// a State", "State inside a plain struct payload", "read outside body", "write outside body").
+  @Test(arguments: [
+    StateScenario(
+      "a binding taken outside the view's body",
+      taps: [("Leaked", 0)], controls: ["Leaked: On"]
+    ) { AnyRemoteView(RemoteToggle("Leaked", isOn: LeakedState().binding)) },
+    StateScenario(
+      "state inside an optional field", taps: [("Field 0", 0)], texts: ["Field 0"]
+    ) {
+      AnyRemoteView(
+        CounterInside(field: Optional(StateFields.counter)) { $0 ?? StateFields.counter })
+    },
+    StateScenario(
+      "state in a tuple field", taps: [("Field 0", 0)], texts: ["Field 0"]
+    ) { AnyRemoteView(CounterInside(field: (StateFields.counter, 1)) { $0.0 }) },
+    StateScenario(
+      "state in a plain struct field", taps: [("Field 0", 0)], texts: ["Field 0"]
+    ) { AnyRemoteView(CounterInside(field: CounterModel()) { $0.count }) },
+    StateScenario(
+      "state in a plain struct inside an enum view's payload",
+      taps: [("Field 0", 0)], texts: ["Field 0"]
+    ) { AnyRemoteView(ModelCase.model(CounterModel())) },
+  ])
+  func uninstalledStateReadsItsInitialValueAndDropsWrites(_ scenario: StateScenario) throws {
+    try scenario.expectScreenAfterTaps()
+  }
+
+  /// Storage starts from a constant, so an initial value the player computes is refused.
+  @Test(arguments: [
+    RefusedState(
+      testDescription: "a wrapper's initial value computed while the document plays",
+      error: .nonConstantInitialState(declaredAt: ComputedInitial.declaredAt)
+    ) { AnyRemoteView(ComputedInitial()) },
+    RefusedState(
+      testDescription: "a directly stored state's computed initial value",
+      error: .nonConstantInitialState(declaredAt: DirectComputedInitial.declaredAt)
+    ) { AnyRemoteView(DirectComputedInitial()) },
+  ])
+  func computedInitialStateIsRefused(_ refused: RefusedState) {
+    refused.expectRefusal()
+  }
+
+  /// A binding that escapes one document's encoding names storage only that document has.
+  @Test func bindingCapturedInAnotherDocumentIsRefused() throws {
+    let capture = BindingCapture()
+    _ = try RemoteDocument.stateTestScreen { BindingOwner(capture: capture) }.encode()
+    let binding = try #require(capture.binding)
+
+    #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: BindingOwner.declaredAt)) {
+      try RemoteDocument.stateTestScreen { RemoteText("\(binding.wrappedValue)") }.encode()
+    }
+  }
+
+  /// The storage has no name, so a host can neither see nor write it, and encoding is
+  /// deterministic.
+  @Test func localStateIsUnnamedAndEncodesDeterministically() throws {
+    func document() -> RemoteDocument {
+      RemoteDocument.stateTestScreen {
+        RemoteVStack(spacing: 0) {
+          SwitchRow(title: "Left")
+          SwitchRow(title: "Right")
+        }
+      }
+    }
+
+    let bytes = try document().encode()
+
+    #expect(try bytes == document().encode())
+    #expect(
+      !(try WireDocument.load(from: bytes).operations.contains { $0.opCode == .namedVariable }))
+  }
+
+  /// A row looks for a spacer in a stateful view's body before that view's state is installed,
+  /// and writes it as the same spacer written in place: the gap as padding (AndroidX
+  /// RowLayout.java:395-404 at eea249910d72 shares leftover space without it), one slot.
+  @Test func rowFindsASpacerInAStatefulBody() throws {
+    let spacerInChild = RemoteDocument.stateTestScreen {
+      RemoteHStack(spacing: RowWithShownSpacer.gap) {
+        ShownSpacer()
+        RemoteText("Fixed")
+      }
+    }
+
+    #expect(
+      try spacerInChild.encode() == RemoteDocument.stateTestScreen { RowWithShownSpacer() }.encode()
+    )
+  }
+
+  /// SwiftUI: a removed branch's state is destroyed, so the reinserted child starts fresh
+  /// (probe: "branch hidden then shown").
+  @Test func branchReinsertedAtPlayTimeStartsFresh() throws {
+    let probe = try ControlSessionProbe(RemoteDocument.stateTestScreen { BranchingScreen() })
+    try probe.tap("Branch")
+
+    try probe.tap("Show")
+    try probe.tap("Show")
+
+    let toggles = try probe.controls()
+    withKnownIssue("StateLayout branch reset needs a player change on the native and CMP players") {
+      #expect(toggles.contains("Branch: Off"))
+    }
+  }
+}
+
+/// A screen of views, the taps on it, and the controls and texts SwiftUI shows after them.
+struct StateScenario: Sendable, CustomTestStringConvertible {
+  let testDescription: String
+  let taps: [(title: String, occurrence: Int)]
+  let controls: [String]?
+  let texts: [String]?
+  let content: @Sendable () -> AnyRemoteView
+
+  init(
+    _ testDescription: String, taps: [(title: String, occurrence: Int)],
+    controls: [String]? = nil, texts: [String]? = nil,
+    content: @escaping @Sendable () -> AnyRemoteView
+  ) {
+    (self.testDescription, self.taps, self.content) = (testDescription, taps, content)
+    (self.controls, self.texts) = (controls, texts)
+  }
+}
+
+extension StateScenario {
+  /// Plays the content, taps in order, and expects SwiftUI's controls and texts.
+  func expectScreenAfterTaps() throws {
+    let probe = try ControlSessionProbe(RemoteDocument.stateTestScreen { content() })
+
+    for (title, occurrence) in taps { try probe.tap(title, occurrence: occurrence) }
+
+    if let controls { #expect(try probe.controls() == controls) }
+    if let texts { #expect(try probe.texts() == texts) }
+  }
+}
+
+/// Content whose state the writer refuses, and the error naming why.
+struct RefusedState: Sendable, CustomTestStringConvertible {
+  let testDescription: String
+  let error: RemoteEncodingError
+  let content: @Sendable () -> AnyRemoteView
+
+  func expectRefusal() {
+    #expect(throws: error) { try RemoteDocument.stateTestScreen { content() }.encode() }
+  }
+}
+
+/// A switch and a line of text shown while it is on.
+private struct SwitchRow: RemoteView {
+  let title: RemoteString
+  @RemoteState private var isOn = false
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteToggle(title, isOn: $isOn)
+      RemoteIf(isOn) { RemoteText("\(title) is on") }
+    }
+  }
+}
+
+/// A child taking a wrapped parameter (SE-0293), so `$isOn:` calls `init(projectedValue:)`.
+private struct BoundSwitch: RemoteView {
+  let title: RemoteString
+  @RemoteBinding private var isOn: RemoteBool
+
+  init(title: RemoteString, @RemoteBinding isOn: RemoteBool) {
+    self.title = title
+    self._isOn = _isOn
+  }
+
+  var body: some RemoteView { RemoteToggle(title, isOn: $isOn) }
+}
+
+private struct SharedSwitchRows: RemoteView {
+  @RemoteState private var isOn = false
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      BoundSwitch(title: "First", $isOn: $isOn)
+      BoundSwitch(title: "Second", $isOn: $isOn)
+      RemoteIf(isOn) { RemoteText("Owner sees on") }
+    }
+  }
+}
+
+private struct BranchingScreen: RemoteView {
+  @RemoteState private var showsBranch = true
+  @RemoteState private var parentIsOn = false
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteToggle("Show", isOn: $showsBranch)
+      SwitchRow(title: "Sibling")
+      RemoteIf(showsBranch) { SwitchRow(title: "Branch") }
+      RemoteToggle("Parent", isOn: $parentIsOn)
+    }
+  }
+}
+
+private struct Counters: RemoteView {
+  /// A binary fraction, so two taps from 0.5 print exactly "1.00".
+  static let levelStep = 0.25
+
+  @RemoteState private var count = 0
+  @RemoteState private var level = 0.5
+  @RemoteState private var name = "Initial"
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteButton(
+        "Add", action: $count.set(to: count + 1),
+        $level.set(to: level + RemoteFloat(Self.levelStep)))
+      RemoteButton("Rename", action: $name.set(to: "Renamed"))
+      RemoteText("Count \(count)")
+      RemoteText("Level \(level, decimals: 2)")
+      RemoteText("Name \(name)")
+    }
+  }
+}
+
+/// Two counters whose wrappers are copies of one value, as the SwiftUI probe sets them.
+private struct TwoCountersFromOneWrapper: RemoteView {
+  @RemoteState private var first: RemoteInt
+  @RemoteState private var second: RemoteInt
+
+  init() {
+    let zero = RemoteState(wrappedValue: RemoteInt(0))
+    _first = zero
+    _second = zero
+  }
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteButton("First \(first)", action: $first.set(to: first + 1))
+      RemoteButton("Second \(second)", action: $second.set(to: second + 1))
+    }
+  }
+}
+
+/// A flexible spacer shown while its own state is on.
+private struct ShownSpacer: RemoteView {
+  @RemoteState private var isShown = true
+
+  var body: some RemoteView { RemoteSpacer().visible(if: isShown) }
+}
+
+/// A ``ShownSpacer`` written in place, with its state on the row's owner.
+private struct RowWithShownSpacer: RemoteView {
+  /// A nonzero gap, which a row with a flexible child writes as padding.
+  static let gap = 8.0
+
+  @RemoteState private var isShown = true
+
+  var body: some RemoteView {
+    RemoteHStack(spacing: Self.gap) {
+      RemoteSpacer().visible(if: isShown)
+      RemoteText("Fixed")
+    }
+  }
+}
+
+/// A counter shown only for one value, behind a custom mirror that hides its state.
+private struct CounterShownIf: RemoteView, CustomReflectable {
+  let showsCounter: Bool
+  @RemoteState private var count = 0
+
+  var body: some RemoteView {
+    if showsCounter {
+      RemoteButton("Shown \(count)", action: $count.set(to: count + 1))
+    } else {
+      RemoteText("Placeholder")
+    }
+  }
+
+  var customMirror: Mirror { Mirror(self, children: ["kind": "debug"]) }
+}
+
+private struct TabsAndNegation: RemoteView {
+  @RemoteState private var tab = 0
+  @RemoteState private var flipped = true
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteButton("Next", action: $tab.set(to: tab + 1))
+      RemoteButton("Flip", action: $flipped.toggle())
+      RemoteSwitch(tab, in: 0..<2) { index in RemoteText("Tab \(index)") }
+      RemoteIf(!flipped) { RemoteText("Flipped off") }
+    }
+  }
+}
+
+/// A modifier adding a switch of its own below the content.
+private struct SwitchBelow: RemoteViewModifier {
+  @RemoteState private var isOn = false
+
+  func body(content: Content) -> some RemoteView {
+    RemoteVStack(spacing: 0) {
+      content
+      RemoteToggle("Modifier", isOn: $isOn)
+    }
+  }
+}
+
+/// A style that counts the taps on a counter it draws below each button.
+private struct CountingButtonStyle: RemoteButtonStyle {
+  @RemoteState private var taps = 0
+
+  func makeBody(configuration: Configuration) -> some RemoteView {
+    RemoteVStack(spacing: 0) {
+      configuration.label
+      RemoteText("Taps \(taps)").onTapGesture($taps.set(to: taps + 1))
+    }
+  }
+}
+
+/// A view whose only case carries its counter.
+private enum CounterCase: RemoteView {
+  case counter(RemoteState<RemoteInt>)
+
+  var body: some RemoteView {
+    switch self {
+    case .counter(let count):
+      RemoteButton(
+        "Case \(count.wrappedValue)", action: count.projectedValue.set(to: count.wrappedValue + 1))
+    }
+  }
+}
+
+/// A counter carried in a tuple payload, after a title.
+private enum TuplePayload: RemoteView {
+  case counter(RemoteState<RemoteInt>, title: String)
+
+  var body: some RemoteView {
+    switch self {
+    case .counter(let count, let title):
+      RemoteButton(
+        "\(title) \(count.wrappedValue)",
+        action: count.projectedValue.set(to: count.wrappedValue + 1))
+    }
+  }
+}
+
+/// Cases with different payloads and one without, so the enum may keep its tag in the payloads'
+/// spare bits.
+private enum SettingCase: RemoteView {
+  case flag(RemoteState<RemoteBool>, title: String)
+  case count(RemoteState<RemoteInt>)
+  case none
+
+  var body: some RemoteView {
+    switch self {
+    case .flag(let isOn, let title): RemoteToggle(RemoteString(title), isOn: isOn.projectedValue)
+    case .count(let count):
+      RemoteButton(
+        "Count \(count.wrappedValue)", action: count.projectedValue.set(to: count.wrappedValue + 1))
+    case .none: EmptyRemoteView()
+    }
+  }
+}
+
+/// A counter in a boxed payload.
+private indirect enum BoxedCounter: RemoteView {
+  case counter(RemoteState<RemoteInt>)
+
+  var body: some RemoteView {
+    switch self {
+    case .counter(let count):
+      RemoteButton(
+        "Boxed \(count.wrappedValue)", action: count.projectedValue.set(to: count.wrappedValue + 1))
+    }
+  }
+}
+
+private struct LeakedState {
+  @RemoteState private var isOn = true
+
+  var binding: RemoteBinding<RemoteBool> { $isOn }
+}
+
+/// A counter the views below hold in places that are not state declarations.
+private enum StateFields {
+  static let counter = RemoteState(wrappedValue: RemoteInt(0))
+}
+
+/// A counter button over a counter held inside another field type, which SwiftUI does not
+/// install.
+private struct CounterInside<Field: Sendable>: RemoteView {
+  let field: Field
+  let counter: @Sendable (Field) -> RemoteState<RemoteInt>
+
+  var body: some RemoteView {
+    let count = counter(field)
+    RemoteButton(
+      "Field \(count.wrappedValue)", action: count.projectedValue.set(to: count.wrappedValue + 1))
+  }
+}
+
+/// A plain struct, not a view, holding a counter.
+private struct CounterModel: Sendable {
+  let count = RemoteState(wrappedValue: RemoteInt(0))
+}
+
+/// A view whose payload is a plain struct holding a counter.
+private enum ModelCase: RemoteView {
+  case model(CounterModel)
+
+  var body: some RemoteView {
+    switch self {
+    case .model(let model): CounterInside(field: model) { $0.count }
+    }
+  }
+}
+
+private struct ComputedInitial: RemoteView {
+  static let declaredAt = "\(#fileID):\(#line + 1)"
+  @RemoteState private var isOn = RemoteBool(RemoteVariable("host", default: true)) && true
+
+  var body: some RemoteView { RemoteToggle("Computed", isOn: $isOn) }
+}
+
+/// A `RemoteState` stored without the wrapper syntax, starting from a host variable.
+private struct DirectComputedInitial: RemoteView {
+  static let declaredAt = "\(#fileID):\(#line + 1)"
+  let counter = RemoteState(wrappedValue: RemoteInt(RemoteVariable("initialCount", default: 1)))
+
+  var body: some RemoteView { RemoteText("\(counter.wrappedValue)") }
+}
+
+/// The binding a ``BindingOwner`` handed out while one document was encoded, on the test's thread.
+private final class BindingCapture: @unchecked Sendable {
+  var binding: RemoteBinding<RemoteInt>?
+}
+
+private struct BindingOwner: RemoteView {
+  static let declaredAt = "\(#fileID):\(#line + 1)"
+  @RemoteState private var count = 0
+  let capture: BindingCapture
+
+  var body: some RemoteView {
+    let _ = capture.binding = $count
+    RemoteText("\(count)")
+  }
+}
