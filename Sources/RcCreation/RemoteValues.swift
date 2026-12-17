@@ -103,22 +103,6 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
       case .sign: FloatExpressionOperator.idSign
       }
     }
-
-    /// The operation as the players' `FloatExpression` evaluates it: Java orders -0 below 0 in
-    /// `min` and `max`. A unary operator reads `lhs`.
-    func valueAtLoad(_ lhs: Float, _ rhs: Float) -> Float {
-      switch self {
-      case .add: lhs + rhs
-      case .subtract: lhs - rhs
-      case .multiply: lhs * rhs
-      case .divide: lhs / rhs
-      case .modulo: lhs.truncatingRemainder(dividingBy: rhs)
-      case .minimum: RcFloatArithmetic.minimum(lhs, rhs)
-      case .maximum: RcFloatArithmetic.maximum(lhs, rhs)
-      case .absolute: Swift.abs(lhs)
-      case .sign: RcFloatArithmetic.sign(lhs)
-      }
-    }
   }
 
   let node: Node
@@ -136,27 +120,29 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     node = .variable(name: variable.name, defaultValue: Float(variable.defaultValue))
   }
 
-  public static func + (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteFloat { fold(.add, lhs, rhs) }
+  public static func + (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteFloat {
+    fold(.add, lhs, rhs, +)
+  }
   public static func - (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteFloat {
-    fold(.subtract, lhs, rhs)
+    fold(.subtract, lhs, rhs, -)
   }
   public static func * (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteFloat {
-    fold(.multiply, lhs, rhs)
+    fold(.multiply, lhs, rhs, *)
   }
   public static func / (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteFloat {
-    fold(.divide, lhs, rhs)
+    fold(.divide, lhs, rhs, /)
   }
   /// The remainder of dividing by `rhs`, as `truncatingRemainder(dividingBy:)`.
   public static func % (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteFloat {
-    fold(.modulo, lhs, rhs)
+    fold(.modulo, lhs, rhs) { $0.truncatingRemainder(dividingBy: $1) }
   }
   public static prefix func - (operand: RemoteFloat) -> RemoteFloat { -1 * operand }
 
   public static func min(_ lhs: RemoteFloat, _ rhs: RemoteFloat) -> RemoteFloat {
-    fold(.minimum, lhs, rhs)
+    fold(.minimum, lhs, rhs, Swift.min)
   }
   public static func max(_ lhs: RemoteFloat, _ rhs: RemoteFloat) -> RemoteFloat {
-    fold(.maximum, lhs, rhs)
+    fold(.maximum, lhs, rhs, Swift.max)
   }
 
   /// The magnitude of this value.
@@ -198,11 +184,12 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     return nil
   }
 
-  private static func fold(_ operation: Operator, _ lhs: RemoteFloat, _ rhs: RemoteFloat)
-    -> RemoteFloat
-  {
+  private static func fold(
+    _ operation: Operator, _ lhs: RemoteFloat, _ rhs: RemoteFloat,
+    _ evaluate: (Float, Float) -> Float
+  ) -> RemoteFloat {
     if let left = lhs.constant, let right = rhs.constant {
-      return RemoteFloat(operation.valueAtLoad(left, right))
+      return RemoteFloat(evaluate(left, right))
     }
     return RemoteFloat(node: .binary(operation, lhs.node, rhs.node))
   }
