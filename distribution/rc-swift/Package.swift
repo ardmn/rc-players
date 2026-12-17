@@ -25,10 +25,11 @@ var products: [Product] = [
 var creationHostDependencies: [Target.Dependency] = ["RcCreation", "RcNativePlayerCore"]
 
 var targets: [Target] = [
-  .target(name: "RcNativePlayerCore"),
+  .target(name: "RcNumerics"),
+  .target(name: "RcNativePlayerCore", dependencies: ["RcNumerics"]),
   .target(name: "RcWireOperations"),
   .target(name: "RcSwiftRuntime"),
-  .target(name: "RcCreation", dependencies: ["RcWireOperations", "RcSwiftRuntime"]),
+  .target(name: "RcCreation", dependencies: ["RcWireOperations", "RcSwiftRuntime", "RcNumerics"]),
   .target(name: "RcCreationFoundation", dependencies: ["RcCreation"]),
   .target(name: "RcCreationAppleUI", dependencies: ["RcCreation", "RcCreationFoundation"]),
 ]

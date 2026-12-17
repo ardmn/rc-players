@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(RcNumerics)
+  import RcNumerics
+#endif
 
 /// Retained document state with synchronous, internally serialized access across tasks.
 ///
@@ -158,7 +161,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       switch constant {
       case .float(let id, let value):
         floats[id] = value
-        integers[id] = nativeSwiftIntegerView(value)
+        integers[id] = RcFloatConversion.integerView(value)
       case .integer(let id, let value):
         guard integers[id] != value else { continue }
         integers[id] = value
@@ -536,7 +539,7 @@ extension NativeSwiftDocumentSession {
   private func loadLayoutFloats(_ valuesByVariable: [Int: Float]) -> Bool {
     for (variableID, value) in valuesByVariable {
       floats[variableID] = value
-      integers[variableID] = nativeSwiftIntegerView(value)
+      integers[variableID] = RcFloatConversion.integerView(value)
     }
     return !valuesByVariable.isEmpty
   }

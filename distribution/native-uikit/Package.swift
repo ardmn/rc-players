@@ -11,7 +11,8 @@ let package = Package(
   ],
   targets: [
     .target(name: "RcPlayerAppleFonts", resources: [.copy("PrivacyInfo.xcprivacy")]),
-    .target(name: "RcNativePlayerCore"),
+    .target(name: "RcNumerics"),
+    .target(name: "RcNativePlayerCore", dependencies: ["RcNumerics"]),
     .target(
       name: "RcNativePlayerUIKit",
       dependencies: ["RcNativePlayerCore", "RcPlayerAppleFonts"],
@@ -19,7 +20,7 @@ let package = Package(
     ),
     .testTarget(
       name: "RcNativePlayerCoreTests",
-      dependencies: ["RcNativePlayerCore"],
+      dependencies: ["RcNativePlayerCore", "RcNumerics"],
       resources: [.copy("Fixtures")]
     ),
     .testTarget(

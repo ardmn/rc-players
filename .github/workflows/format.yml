@@ -60,6 +60,7 @@ jobs:
             --configuration .swift-format \
             --recursive \
             Sources/RcNativePlayerCore \
+            Sources/RcNumerics \
             Sources/RcNativePlayerUIKit \
             Sources/RcCreation \
             Sources/RcCreationFoundation \

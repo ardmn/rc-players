@@ -276,8 +276,9 @@ jobs:
   # The pure-Swift document core on Linux. It imports Foundation alone, so the one part of the native
   # player that every Apple host sits on can be tested on the cheap lane, in minutes, instead of
   # only behind the macOS job's packaging gate. Off Apple platforms `Package.swift` declares only
-  # the pure-Swift targets — `RcNativePlayerCore`, the `RcCreation` authoring API and their tests —
-  # so nothing here resolves the XCFramework or compiles a UIKit/AppKit/CoreGraphics target.
+  # the portable targets — `RcNativePlayerCore`, the `RcCreation` authoring API with its C shim,
+  # and their tests — so nothing here resolves the XCFramework or compiles a UIKit/AppKit/CoreGraphics
+  # target.
   # `RcCreationTests` reads every document it writes back through the core, and
   # `RcWireOperationsTests` round-trips the catalog corpus through upstream's generated Swift
   # bindings (`RcWireOperations`, Foundation-free), so both run here too. The fuzz suite is skipped for the same reason the
@@ -308,6 +309,7 @@ jobs:
               .github/workflows/ci.yml \
               Package.swift \
               Sources/RcNativePlayerCore \
+              Sources/RcNumerics \
               Tests/RcNativePlayerCoreTests \
               Sources/RcCreation \
               Sources/RcSwiftRuntime \

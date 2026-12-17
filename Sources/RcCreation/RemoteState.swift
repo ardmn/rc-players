@@ -18,7 +18,7 @@ import RcWireOperations
 /// Each insertion of a view gets its own storage per stored `RemoteState` property, as in SwiftUI.
 /// Read the value in a remote condition or expression; pass `$isOn` to a toggle or a child's
 /// ``RemoteBinding``, or write it with `$isOn.toggle()` and `$isOn.set(to:)`. The storage has no
-/// name, so hosts cannot see it: share host values through ``RemoteVariable``.
+/// name, so hosts cannot look it up by name: share host values through ``RemoteVariable``.
 ///
 /// The storage starts from the initial value as it reads when the document loads, as SwiftUI reads
 /// a `State`'s initial value once: other state reads its initial value and a host variable its
@@ -34,9 +34,10 @@ import RcWireOperations
 public struct RemoteState<Value: RemoteBindingValue>: Sendable {
   /// The value the state starts from, which it reads until the writer installs it.
   private let initialValue: Value
-  /// `initialValue` when the document loads, which the wire declares, or `nil` where only the
-  /// playing player knows it.
-  private let initial: RemoteStateInitial?
+  /// `initialValue` when the document loads, as a writer folds it, or `nil` where only the playing
+  /// player knows it.
+  private let initialAtLoad:
+    @Sendable (Value, RemoteWriter) throws(RemoteEncodingError) -> RemoteStateInitial?
   /// `file:line`, for errors about the declaration.
   private let declaredAt: String
   /// This insertion's storage, once the writer installs the property.
@@ -45,10 +46,13 @@ public struct RemoteState<Value: RemoteBindingValue>: Sendable {
   private let storedValue: @Sendable (RemoteStateSlot) -> Value
 
   private init(
-    _ initialValue: Value, initial: RemoteStateInitial?, fileID: String, line: Int,
-    storedValue: @escaping @Sendable (RemoteStateSlot) -> Value
+    _ initialValue: Value,
+    initialAtLoad:
+      @escaping @Sendable (Value, RemoteWriter) throws(RemoteEncodingError) -> RemoteStateInitial?,
+    fileID: String, line: Int, storedValue: @escaping @Sendable (RemoteStateSlot) -> Value
   ) {
-    (self.initialValue, self.initial, self.storedValue) = (initialValue, initial, storedValue)
+    (self.initialValue, self.initialAtLoad, self.storedValue) =
+      (initialValue, initialAtLoad, storedValue)
     declaredAt = "\(fileID):\(line)"
   }
 
@@ -67,7 +71,7 @@ extension RemoteState where Value == RemoteBool {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var isOn = false`.
   public init(wrappedValue: RemoteBool, fileID: String = #fileID, line: Int = #line) {
     self.init(
-      wrappedValue, initial: wrappedValue.int.node.valueAtLoad.map(RemoteStateInitial.integer),
+      wrappedValue, initialAtLoad: RemoteStateInitial.atLoad(_:in:),
       fileID: fileID, line: line, storedValue: RemoteBool.init(state:))
   }
 }
@@ -76,7 +80,7 @@ extension RemoteState where Value == RemoteInt {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var count = 0`.
   public init(wrappedValue: RemoteInt, fileID: String = #fileID, line: Int = #line) {
     self.init(
-      wrappedValue, initial: wrappedValue.node.valueAtLoad.map(RemoteStateInitial.integer),
+      wrappedValue, initialAtLoad: RemoteStateInitial.atLoad(_:in:),
       fileID: fileID, line: line, storedValue: RemoteInt.init(state:))
   }
 }
@@ -89,7 +93,7 @@ extension RemoteState where Value == RemoteFloat {
   @_disfavoredOverload
   public init(wrappedValue: RemoteFloat, fileID: String = #fileID, line: Int = #line) {
     self.init(
-      wrappedValue, initial: wrappedValue.node.valueAtLoad.map(RemoteStateInitial.float),
+      wrappedValue, initialAtLoad: RemoteStateInitial.atLoad(_:in:),
       fileID: fileID, line: line, storedValue: RemoteFloat.init(state:))
   }
 }
@@ -98,7 +102,7 @@ extension RemoteState where Value == RemoteString {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var name = "Home"`.
   public init(wrappedValue: RemoteString, fileID: String = #fileID, line: Int = #line) {
     self.init(
-      wrappedValue, initial: wrappedValue.node.valueAtLoad.map(RemoteStateInitial.string),
+      wrappedValue, initialAtLoad: RemoteStateInitial.atLoad(_:in:),
       fileID: fileID, line: line, storedValue: RemoteString.init(state:))
   }
 }
@@ -117,7 +121,7 @@ extension RemoteState: RemoteStateProperty {
   {
     let state = field.assumingMemoryBound(to: Self.self)
     let declaredAt = state.pointee.declaredAt
-    guard let initial = state.pointee.initial else {
+    guard let initial = try state.pointee.initialAtLoad(state.pointee.initialValue, writer) else {
       throw RemoteEncodingError.computedInitialState(declaredAt: declaredAt)
     }
     let wireID = try writer.declareStateSlot { (id) throws(RemoteEncodingError) in

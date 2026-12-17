@@ -16,6 +16,16 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     case visibility(RemoteVisibility)
     /// A case of a ``RemoteStateValue`` enum, by type name and position.
     case state(type: String, ordinal: Int)
+
+    /// The variable's default as its integer slot holds it.
+    func wireValue() throws(RemoteEncodingError) -> Int32 {
+      switch self {
+      case .int(let int): try RemoteWriter.int32(int)
+      case .bool(let bool): bool ? 1 : 0
+      case .visibility(let visibility): visibility.wire
+      case .state(_, let ordinal): try RemoteWriter.int32(ordinal)
+      }
+    }
   }
 
   /// Values are `Int` while the document is written and checked against 32 bits when it is

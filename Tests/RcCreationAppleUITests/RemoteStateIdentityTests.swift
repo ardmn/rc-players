@@ -312,8 +312,7 @@ import Testing
     }
   }
 
-  /// The storage has no name, so a host can neither see nor write it, and encoding is
-  /// deterministic.
+  /// The storage has no name, so a host cannot reach it by name, and encoding is deterministic.
   @Test func localStateIsUnnamedAndEncodesDeterministically() throws {
     func document() -> RemoteDocument {
       RemoteDocument.stateTestScreen {
@@ -791,7 +790,7 @@ private struct DirectComputedInitial: RemoteView {
   var body: some RemoteView { RemoteText("\(counter.wrappedValue)") }
 }
 
-/// The binding a ``BindingOwner`` handed out while one document was encoded, on the test's thread.
+/// The binding a ``BindingOwner`` handed out while one document was encoded, on the writer's thread.
 private final class BindingCapture: @unchecked Sendable {
   var binding: RemoteBinding<RemoteInt>?
 }

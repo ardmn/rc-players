@@ -99,9 +99,12 @@ var targets: [Target] = [
   // `ProcessInfo.systemUptime`; the fonts target uses no required-reason API.
   .target(name: "RcPlayerAppleFonts", resources: [.copy("PrivacyInfo.xcprivacy")]),
   .target(name: "RcComposePlayerSwiftUI", dependencies: swiftUIDependencies),
-  .target(name: "RcNativePlayerCore"),
+  .target(name: "RcNativePlayerCore", dependencies: ["RcNumerics"]),
+  // The players' number formatting and arithmetic, which RcCreation folds with. The Xcode sample
+  // and the script builds compile its sources into the player's module, hence `canImport`.
+  .target(name: "RcNumerics"),
   // Writes through the generated bindings: every operation it emits is a `WireOperation`.
-  .target(name: "RcCreation", dependencies: ["RcWireOperations", "RcSwiftRuntime"]),
+  .target(name: "RcCreation", dependencies: ["RcWireOperations", "RcSwiftRuntime", "RcNumerics"]),
   // RcCreation's state lookup steps on the Swift runtime: strips a type descriptor's pointer
   // authentication, calls enum value witnesses, makes a box unique. In C, as only clang signs and
   // authenticates pointers on arm64e.
@@ -143,7 +146,7 @@ var targets: [Target] = [
   // The document core's suite is its own target so it also runs on Linux.
   .testTarget(
     name: "RcNativePlayerCoreTests",
-    dependencies: ["RcNativePlayerCore"],
+    dependencies: ["RcNativePlayerCore", "RcNumerics"],
     resources: [.copy("Fixtures")]
   ),
   // Documents the UIKit and overlay suites both build, written once. Test-only: no product
@@ -182,7 +185,7 @@ if coreOnly {
     "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",
-    "RcSwiftRuntime",
+    "RcSwiftRuntime", "RcNumerics",
   ]
   products = products.filter {
     [

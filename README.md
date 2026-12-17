@@ -261,8 +261,8 @@ back as a correct component tree with their drawing marked rather than written.
 The `RcCreation` SwiftPM product writes documents from Swift in SwiftUI's shape: `RemoteView` structs
 with a `body`, modifiers on any view, stacks, string interpolation, typed variables the host writes
 later, adaptive colours and text styles. Every operation goes through the generated `RcWireOperations`
-bindings, and encoding throws a typed `RemoteEncodingError`. Pure Swift with no player dependency, so
-it builds on Linux too. Its tests read every document back through the native player core. Design and
+bindings, and encoding throws a typed `RemoteEncodingError`. Swift with a small C runtime shim and
+no player dependency, so it builds on Linux too. Its tests read every document back through the native player core. Design and
 coverage: [`docs/design/RC_SWIFT_CREATION.md`](docs/design/RC_SWIFT_CREATION.md).
 
 ```swift

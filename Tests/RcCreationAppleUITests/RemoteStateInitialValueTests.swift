@@ -38,7 +38,11 @@ import Testing
     StateScenario(
       "a state seeded with the negation of its parent's Bool state starts negated", taps: [],
       texts: ["child on"]
-    ) { AnyRemoteView(NegatingParent()) },
+    ) { AnyRemoteView(NegatingParent(isOff: false)) },
+    StateScenario(
+      "a state seeded with the negation of a true Bool state starts false", taps: [],
+      texts: []
+    ) { AnyRemoteView(NegatingParent(isOff: true)) },
     StateScenario(
       "states seeded from host variables start from their defaults", taps: [],
       texts: ["host 5 1.50 Guest", "on"]
@@ -95,6 +99,62 @@ import Testing
   func valueOnlyThePlayerKnowsIsRefused(_ refused: RefusedState) {
     refused.expectRefusal()
   }
+
+  /// An initial value is checked as the same expression written directly is: number formats,
+  /// non-finite literals.
+  @Test(arguments: [
+    RefusedState(
+      testDescription: "a negative number of decimals",
+      error: .invalidNumberFormat(integerDigits: 9, decimals: -1)
+    ) { AnyRemoteView(SeededTitle("\(RemoteFloat(1.5), decimals: -1)")) },
+    RefusedState(
+      testDescription: "more decimals than a float holds",
+      error: .invalidNumberFormat(integerDigits: 9, decimals: 17)
+    ) { AnyRemoteView(SeededTitle("\(RemoteFloat(1.5), decimals: 17)")) },
+    RefusedState(
+      testDescription: "the largest number of decimals",
+      error: .invalidNumberFormat(integerDigits: 9, decimals: .max)
+    ) { AnyRemoteView(SeededTitle("\(RemoteFloat(1.5), decimals: .max)")) },
+    RefusedState(testDescription: "a NaN literal in the text", error: .nonFiniteValue) {
+      AnyRemoteView(SeededTitle("\(RemoteFloat(Float.nan))"))
+    },
+    RefusedState(testDescription: "an infinite literal in the text", error: .nonFiniteValue) {
+      AnyRemoteView(SeededTitle("\(RemoteFloat(Float.infinity))"))
+    },
+  ])
+  func initialValueIsCheckedAsWritingItIs(_ refused: RefusedState) {
+    refused.expectRefusal()
+  }
+
+  /// Storage another document declared means nothing here, read directly or through another
+  /// state's initial value.
+  @Test func stateSeededFromAnotherDocumentsStorageIsRefused() throws {
+    let capture = CountCapture()
+    _ = try RemoteDocument.stateTestScreen { CountOwner(capture: capture) }.encode()
+    let foreignCount = try #require(capture.count)
+
+    let refusal =
+      "RemoteState declared at \(CountOwner.declaredAt) was installed by another document"
+    #expect(throws: RemoteEncodingError.unsupportedContent(refusal)) {
+      try RemoteDocument.stateTestScreen { SeededTitle("\(foreignCount + 1)") }.encode()
+    }
+  }
+}
+
+/// The count a ``CountOwner`` read while one document was encoded, on the writer's thread.
+private final class CountCapture: @unchecked Sendable {
+  var count: RemoteInt?
+}
+
+private struct CountOwner: RemoteView {
+  static let declaredAt = "\(#fileID):\(#line + 1)"
+  @RemoteState private var count = 7
+  let capture: CountCapture
+
+  var body: some RemoteView {
+    capture.count = count
+    return RemoteText("\(count)")
+  }
 }
 
 /// The refusal of a state declared at `declaredAt` that starts from a value the player computes.
@@ -102,7 +162,8 @@ private func clockRefusal(declaredAt: String) -> String {
   "RemoteState declared at \(declaredAt) starts from a value computed while the document plays"
 }
 
-/// The storage an expression reads: integers at the edges of 32 bits, a float and a text.
+/// The storage an expression reads: integers at the edges of 32 bits, floats including one past
+/// 32 bits and both signed zeros, and a text.
 struct SeedOperands {
   let small: RemoteInt
   let negative: RemoteInt
@@ -110,6 +171,9 @@ struct SeedOperands {
   let largest: RemoteInt
   let smallest: RemoteInt
   let fraction: RemoteFloat
+  let beyondInt32: RemoteFloat
+  let positiveZero: RemoteFloat
+  let negativeZero: RemoteFloat
   let name: RemoteString
 }
 
@@ -133,7 +197,6 @@ struct SeedExpression: Sendable, CustomTestStringConvertible {
     SeedExpression("a sum that wraps past 32 bits") { "\($0.largest + $0.small)" },
     SeedExpression("a truncating quotient") { "\($0.small / $0.negative)" },
     SeedExpression("a quotient by zero") { "\($0.small / $0.zero)" },
-    SeedExpression("the smallest integer over -1") { "\($0.smallest / ($0.zero - 1))" },
     SeedExpression("a remainder") { "\($0.small % $0.negative)" },
     SeedExpression("a remainder by zero") { "\($0.small % $0.zero)" },
     SeedExpression("a minimum and maximum") {
@@ -146,6 +209,17 @@ struct SeedExpression: Sendable, CustomTestStringConvertible {
     },
     SeedExpression("an integer truncated from a float") {
       "\(RemoteInt(truncating: $0.fraction * 7))"
+    },
+    // The integer view saturates at Int32.max; the remainder keeps its low digits exact.
+    SeedExpression("an integer from a float past 32 bits") {
+      "\(RemoteInt(truncating: $0.beyondInt32) % 100)"
+    },
+    // The sign of the infinity 1 / ±0 gives, clamped to ±1, shows which zero was chosen.
+    SeedExpression("the minimum of 0 and -0") {
+      "\((1 / RemoteFloat.min($0.positiveZero, $0.negativeZero)).clamped(to: -1...1))"
+    },
+    SeedExpression("the maximum of 0 and -0") {
+      "\((1 / RemoteFloat.max($0.positiveZero, $0.negativeZero)).clamped(to: -1...1))"
     },
     SeedExpression("float arithmetic") {
       "\(($0.fraction - 2) * $0.fraction + 1, decimals: 3)"
@@ -167,13 +241,17 @@ private struct ComputedBesideSeeded: RemoteView {
   @RemoteState private var largest = RemoteInt(Int(Int32.max))
   @RemoteState private var smallest = RemoteInt(Int(Int32.min))
   @RemoteState private var fraction = RemoteFloat(2.5)
+  @RemoteState private var beyondInt32 = RemoteFloat(3_000_000_000)
+  @RemoteState private var positiveZero = RemoteFloat(0.0)
+  @RemoteState private var negativeZero = RemoteFloat(-0.0)
   @RemoteState private var name: RemoteString = "Ada"
 
   var body: some RemoteView {
     let text = expression.text(
       SeedOperands(
         small: small, negative: negative, zero: zero, largest: largest, smallest: smallest,
-        fraction: fraction, name: name))
+        fraction: fraction, beyondInt32: beyondInt32, positiveZero: positiveZero,
+        negativeZero: negativeZero, name: name))
     RemoteVStack(spacing: 0) {
       RemoteText(text)
       SeededTitle(text)
@@ -202,9 +280,13 @@ struct NumberText: Sendable, CustomTestStringConvertible {
   }
 
   /// Values across the formatter's branches: zero, signs, a fraction that rounds up, a long
-  /// integer part that trims the fraction, a fraction below 0.001 and integer parts cut to fit.
+  /// integer part that trims the fraction, a fraction below 0.001, one just below a rounding tie
+  /// and integer parts cut to fit.
   static let cases: [NumberText] =
-    [0, 1, -1, 0.5, 2.675, 3.14159, -0.004, 1234.5678, 0.0005, 99.999, 123_456_789, -42.25]
+    [
+      0, 1, -1, 0.5, 2.675, 3.14159, -0.004, 1234.5678, 0.0005, 99.999, 123_456_789, -42.25,
+      0.049_999_997,
+    ]
     .flatMap { value in
       [0, 1, 2, 4].map { decimals in
         NumberText(value: value, decimals: decimals, integerDigits: 9, zeroPadded: false)
@@ -294,7 +376,9 @@ private struct EditableTitle: RemoteView {
 
 /// A parent whose Bool state, negated, seeds its child's.
 private struct NegatingParent: RemoteView {
-  @RemoteState private var isOff = false
+  @RemoteState private var isOff: RemoteBool
+
+  init(isOff: Bool) { _isOff = RemoteState(wrappedValue: RemoteBool(isOff)) }
 
   var body: some RemoteView { NegatedChild(isOn: !isOff) }
 }

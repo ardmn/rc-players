@@ -1,3 +1,4 @@
+import RcNumerics
 import RcWireOperations
 
 /// A type a ``RemoteVariable`` can hold: `Double`, `Int`, `Bool`, `String`, ``RemoteColorValue``,
@@ -102,6 +103,22 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
       case .sign: FloatExpressionOperator.idSign
       }
     }
+
+    /// The operation as the players' `FloatExpression` evaluates it: Java orders -0 below 0 in
+    /// `min` and `max`. A unary operator reads `lhs`.
+    func valueAtLoad(_ lhs: Float, _ rhs: Float) -> Float {
+      switch self {
+      case .add: lhs + rhs
+      case .subtract: lhs - rhs
+      case .multiply: lhs * rhs
+      case .divide: lhs / rhs
+      case .modulo: lhs.truncatingRemainder(dividingBy: rhs)
+      case .minimum: RcFloatArithmetic.minimum(lhs, rhs)
+      case .maximum: RcFloatArithmetic.maximum(lhs, rhs)
+      case .absolute: Swift.abs(lhs)
+      case .sign: RcFloatArithmetic.sign(lhs)
+      }
+    }
   }
 
   let node: Node
@@ -119,29 +136,27 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     node = .variable(name: variable.name, defaultValue: Float(variable.defaultValue))
   }
 
-  public static func + (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteFloat {
-    fold(.add, lhs, rhs, +)
-  }
+  public static func + (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteFloat { fold(.add, lhs, rhs) }
   public static func - (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteFloat {
-    fold(.subtract, lhs, rhs, -)
+    fold(.subtract, lhs, rhs)
   }
   public static func * (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteFloat {
-    fold(.multiply, lhs, rhs, *)
+    fold(.multiply, lhs, rhs)
   }
   public static func / (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteFloat {
-    fold(.divide, lhs, rhs, /)
+    fold(.divide, lhs, rhs)
   }
   /// The remainder of dividing by `rhs`, as `truncatingRemainder(dividingBy:)`.
   public static func % (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteFloat {
-    fold(.modulo, lhs, rhs) { $0.truncatingRemainder(dividingBy: $1) }
+    fold(.modulo, lhs, rhs)
   }
   public static prefix func - (operand: RemoteFloat) -> RemoteFloat { -1 * operand }
 
   public static func min(_ lhs: RemoteFloat, _ rhs: RemoteFloat) -> RemoteFloat {
-    fold(.minimum, lhs, rhs, Swift.min)
+    fold(.minimum, lhs, rhs)
   }
   public static func max(_ lhs: RemoteFloat, _ rhs: RemoteFloat) -> RemoteFloat {
-    fold(.maximum, lhs, rhs, Swift.max)
+    fold(.maximum, lhs, rhs)
   }
 
   /// The magnitude of this value.
@@ -183,12 +198,11 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     return nil
   }
 
-  private static func fold(
-    _ operation: Operator, _ lhs: RemoteFloat, _ rhs: RemoteFloat,
-    _ evaluate: (Float, Float) -> Float
-  ) -> RemoteFloat {
+  private static func fold(_ operation: Operator, _ lhs: RemoteFloat, _ rhs: RemoteFloat)
+    -> RemoteFloat
+  {
     if let left = lhs.constant, let right = rhs.constant {
-      return RemoteFloat(evaluate(left, right))
+      return RemoteFloat(operation.valueAtLoad(left, right))
     }
     return RemoteFloat(node: .binary(operation, lhs.node, rhs.node))
   }
@@ -387,4 +401,32 @@ public enum RemoteVisibility: Hashable, Sendable, RemoteVariableValue {
 /// An axis of a canvas's size.
 enum RemoteCanvasAxis: Hashable, Sendable {
   case width, height
+}
+
+/// How `TEXT_FROM_FLOAT` formats a ``RemoteString`` number: zeros after the point, so the fraction
+/// always has `decimals` digits as `String(format: "%.2f")` prints it; before it, only when asked
+/// (a clock's `07`).
+struct RemoteNumberFormat {
+  let digitsBefore: Int16
+  let digitsAfter: Int16
+  let flags: Int32
+
+  /// Refuses counts outside 0 to 16.
+  init(integerDigits: Int, decimals: Int, zeroPadded: Bool) throws(RemoteEncodingError) {
+    guard (0...16).contains(integerDigits), (0...16).contains(decimals) else {
+      throw RemoteEncodingError.invalidNumberFormat(
+        integerDigits: integerDigits, decimals: decimals)
+    }
+
+    (digitsBefore, digitsAfter) = (Int16(integerDigits), Int16(decimals))
+    flags =
+      (zeroPadded ? TextFromFloat.padPreZero : TextFromFloat.padPreNone)
+      | TextFromFloat.padAfterZero
+  }
+
+  /// `number` as the players format it.
+  func text(_ number: Float) -> String {
+    RcNumberFormatter.format(
+      number, digitsBefore: Int(digitsBefore), digitsAfter: Int(digitsAfter), flags: Int(flags))
+  }
 }

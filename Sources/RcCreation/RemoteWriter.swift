@@ -297,21 +297,15 @@ package final class RemoteWriter {
         declare(.textData(TextData(textId: id, text: defaultValue)))
       }
     case .number(let number, let integerDigits, let decimals, let zeroPadded):
-      guard (0...16).contains(integerDigits), (0...16).contains(decimals) else {
-        throw RemoteEncodingError.invalidNumberFormat(
-          integerDigits: integerDigits, decimals: decimals)
-      }
+      let format = try RemoteNumberFormat(
+        integerDigits: integerDigits, decimals: decimals, zeroPadded: zeroPadded)
       let word = try floatWord(RemoteFloat(node: number))
       id = newDataID()
-      // Zeros after the point, so the fraction always has `decimals` digits, as
-      // `String(format: "%.2f")` prints it; before it, only when asked (a clock's `07`).
       declare(
         .textFromFloat(
           TextFromFloat(
-            textId: id, value: word, digitsBefore: Int16(integerDigits),
-            digitsAfter: Int16(decimals),
-            flags: (zeroPadded ? TextFromFloat.padPreZero : TextFromFloat.padPreNone)
-              | TextFromFloat.padAfterZero)))
+            textId: id, value: word, digitsBefore: format.digitsBefore,
+            digitsAfter: format.digitsAfter, flags: format.flags)))
     case .concatenation(let lhs, let rhs):
       let first = try stringID(RemoteString(node: lhs))
       let second = try stringID(RemoteString(node: rhs))
@@ -344,15 +338,14 @@ package final class RemoteWriter {
     case .constant(let value):
       return intID(try Self.int32(value))
     case .variable(let name, let declaration):
-      let (value, declared): (Int32, VariableDeclaration)
-      switch declaration {
-      case .int(let int): (value, declared) = (try Self.int32(int), .int(int))
-      case .bool(let bool): (value, declared) = (bool ? 1 : 0, .bool(bool))
-      case .state(let type, let ordinal):
-        (value, declared) = (try Self.int32(ordinal), .state(type: type, ordinal: ordinal))
-      case .visibility(let visibility):
-        (value, declared) = (visibility.wire, .visibility(visibility))
-      }
+      let value = try declaration.wireValue()
+      let declared: VariableDeclaration =
+        switch declaration {
+        case .int(let int): .int(int)
+        case .bool(let bool): .bool(bool)
+        case .state(let type, let ordinal): .state(type: type, ordinal: ordinal)
+        case .visibility(let visibility): .visibility(visibility)
+        }
       id = try variableID(name, declared, type: NamedVariable.int) { id in
         declare(.integerConstant(IntegerConstant(id: id, value: value)))
       }
