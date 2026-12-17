@@ -159,16 +159,22 @@ import Testing
     try scenario.expectScreenAfterTaps()
   }
 
-  /// Storage starts from a constant, so an initial value the player computes is refused.
+  /// Storage starts from a constant, so an initial value the player computes is refused, naming
+  /// the declaration, whether or not the state is installed.
   @Test(arguments: [
     RefusedState(
       testDescription: "a wrapper's initial value computed while the document plays",
-      error: .nonConstantInitialState(declaredAt: ComputedInitial.declaredAt)
+      error: .unsupportedContent(computedInitialRefusal(declaredAt: ComputedInitial.declaredAt))
     ) { AnyRemoteView(ComputedInitial()) },
     RefusedState(
       testDescription: "a directly stored state's computed initial value",
-      error: .nonConstantInitialState(declaredAt: DirectComputedInitial.declaredAt)
+      error: .unsupportedContent(
+        computedInitialRefusal(declaredAt: DirectComputedInitial.declaredAt))
     ) { AnyRemoteView(DirectComputedInitial()) },
+    RefusedState(
+      testDescription: "a computed initial value of state that is never installed",
+      error: .unsupportedContent(computedInitialRefusal(declaredAt: ComputedModel.declaredAt))
+    ) { AnyRemoteView(CounterInside(field: ComputedModel()) { $0.count }) },
   ])
   func computedInitialStateIsRefused(_ refused: RefusedState) {
     refused.expectRefusal()
@@ -180,7 +186,9 @@ import Testing
     _ = try RemoteDocument.stateTestScreen { BindingOwner(capture: capture) }.encode()
     let binding = try #require(capture.binding)
 
-    #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: BindingOwner.declaredAt)) {
+    let refusal =
+      "RemoteState declared at \(BindingOwner.declaredAt) was installed by another document"
+    #expect(throws: RemoteEncodingError.unsupportedContent(refusal)) {
       try RemoteDocument.stateTestScreen { RemoteText("\(binding.wrappedValue)") }.encode()
     }
   }
@@ -234,6 +242,11 @@ import Testing
       #expect(toggles.contains("Branch: Off"))
     }
   }
+}
+
+/// The refusal of a state declared at `declaredAt` whose initial value the player computes.
+private func computedInitialRefusal(declaredAt: String) -> String {
+  "RemoteState declared at \(declaredAt) starts from a value computed while the document plays"
 }
 
 /// A screen of views, the taps on it, and the controls and texts SwiftUI shows after them.
@@ -530,6 +543,12 @@ private struct CounterInside<Field: Sendable>: RemoteView {
 /// A plain struct, not a view, holding a counter.
 private struct CounterModel: Sendable {
   let count = RemoteState(wrappedValue: RemoteInt(0))
+}
+
+/// A plain struct, not a view, holding a counter that starts from a host variable.
+private struct ComputedModel: Sendable {
+  static let declaredAt = "\(#fileID):\(#line + 1)"
+  let count = RemoteState(wrappedValue: RemoteInt(RemoteVariable("initialCount", default: 1)))
 }
 
 /// A view whose payload is a plain struct holding a counter.

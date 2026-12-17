@@ -11,100 +11,124 @@ public struct RemoteBinding<Value: RemoteBindingValue>: Sendable {
   public var projectedValue: RemoteBinding<Value> { self }
 
   private let ownerValue: Value
-  /// The host variable the owner keeps the value in, or `nil` for a ``RemoteState``.
-  private let variable: RemoteVariable<Value.RemoteBindingHostValue>?
-  /// The integer the owner's value reads, for a value of an integer kind: what a switch reads and
-  /// flips.
-  private let integerNode: RemoteInt.Node?
+  /// Where the owner keeps the value, which the binding's actions write.
+  let owner: RemoteBindingOwner<Value.RemoteBindingHostValue>
 
-  private init(
-    _ ownerValue: Value, variable: RemoteVariable<Value.RemoteBindingHostValue>?,
-    integerNode: RemoteInt.Node?
-  ) {
-    (self.ownerValue, self.variable, self.integerNode) = (ownerValue, variable, integerNode)
+  private init(_ ownerValue: Value, owner: RemoteBindingOwner<Value.RemoteBindingHostValue>) {
+    (self.ownerValue, self.owner) = (ownerValue, owner)
   }
 
   /// The binding a view received as `$isOn`, as SwiftUI's `Binding.init(projectedValue:)`.
   public init(projectedValue: RemoteBinding<Value>) { self = projectedValue }
 }
 
+/// Where a binding's owner keeps its value.
+enum RemoteBindingOwner<Host: RemoteVariableValue>: Sendable {
+  /// A host's named variable.
+  case variable(RemoteVariable<Host>)
+  /// A view's ``RemoteState``.
+  case state(RemoteStateHandle<Host>)
+}
+
 extension RemoteBinding where Value == RemoteBool {
   /// A binding to a host's named variable.
   public init(_ variable: RemoteVariable<Bool>) {
-    let isOn = RemoteBool(variable)
-    self.init(isOn, variable: variable, integerNode: isOn.int.node)
+    self.init(RemoteBool(variable), owner: .variable(variable))
   }
 
-  /// A binding to the ``RemoteState`` `value` reads.
-  init(state value: RemoteBool) { self.init(value, variable: nil, integerNode: value.int.node) }
+  /// A binding to a view's state.
+  init(state: RemoteStateHandle<Bool>) {
+    let read = state.read { isOn in RemoteInt.Node.constant(isOn ? 1 : 0) }
+    self.init(RemoteBool(int: RemoteInt(node: .state(read))), owner: .state(state))
+  }
 
   /// Flips the owner: what a switch does when tapped.
   public func toggle() -> RemoteAction {
-    variable.map(RemoteAction.toggle)
-      ?? RemoteAction(kind: .setIntTo(ownerValue.int.node, (!ownerValue).int))
+    switch owner {
+    case .variable(let variable): .toggle(variable)
+    case .state: RemoteAction(kind: .setIntTo(ownerValue.int.node, (!ownerValue).int))
+    }
   }
 
   /// Writes the Swift constant `value` to the owner.
   public func set(to value: Bool) -> RemoteAction {
-    variable.map { .set($0, to: value) }
-      ?? RemoteAction(kind: .setIntTo(ownerValue.int.node, RemoteBool(value).int))
+    switch owner {
+    case .variable(let variable): .set(variable, to: value)
+    case .state: RemoteAction(kind: .setIntTo(ownerValue.int.node, RemoteBool(value).int))
+    }
   }
 }
 
 extension RemoteBinding where Value.RemoteBindingHostValue == Bool {
   /// This binding as a ``RemoteBool`` one, which every binding of a `Bool` owner is.
   package var boolBinding: RemoteBinding<RemoteBool> {
-    if let variable { return RemoteBinding<RemoteBool>(variable) }
-    guard let integerNode else { preconditionFailure("a Bool owner's value is an integer") }
-    return RemoteBinding<RemoteBool>(state: RemoteBool(int: RemoteInt(node: integerNode)))
+    switch owner {
+    case .variable(let variable): RemoteBinding<RemoteBool>(variable)
+    case .state(let state): RemoteBinding<RemoteBool>(state: state)
+    }
   }
 }
 
 extension RemoteBinding where Value == RemoteInt {
   /// A binding to a host's named variable.
   public init(_ variable: RemoteVariable<Int>) {
-    let number = RemoteInt(variable)
-    self.init(number, variable: variable, integerNode: number.node)
+    self.init(RemoteInt(variable), owner: .variable(variable))
   }
 
-  /// A binding to the ``RemoteState`` `value` reads.
-  init(state value: RemoteInt) { self.init(value, variable: nil, integerNode: value.node) }
+  /// A binding to a view's state.
+  init(state: RemoteStateHandle<Int>) {
+    let read = state.read { count in RemoteInt.Node.constant(count) }
+    self.init(RemoteInt(node: .state(read)), owner: .state(state))
+  }
 
   /// Writes `value`, evaluated when the action runs, to the owner.
   public func set(to value: RemoteInt) -> RemoteAction {
-    RemoteAction(kind: .setIntTo(ownerValue.node, value))
+    switch owner {
+    case .variable(let variable): .set(variable, to: value)
+    case .state: RemoteAction(kind: .setIntTo(ownerValue.node, value))
+    }
   }
 }
 
 extension RemoteBinding where Value == RemoteFloat {
   /// A binding to a host's named variable.
   public init(_ variable: RemoteVariable<Double>) {
-    self.init(RemoteFloat(variable), variable: variable, integerNode: nil)
+    self.init(RemoteFloat(variable), owner: .variable(variable))
   }
 
-  /// A binding to the ``RemoteState`` `value` reads.
-  init(state value: RemoteFloat) { self.init(value, variable: nil, integerNode: nil) }
+  /// A binding to a view's state.
+  init(state: RemoteStateHandle<Double>) {
+    let read = state.read { level in RemoteFloat.Node.constant(Float(level)) }
+    self.init(RemoteFloat(node: .state(read)), owner: .state(state))
+  }
 
   /// Writes `value`, evaluated when the action runs, to the owner.
   public func set(to value: RemoteFloat) -> RemoteAction {
-    variable.map { .set($0, to: value) }
-      ?? RemoteAction(kind: .setFloatState(ownerValue.node, value))
+    switch owner {
+    case .variable(let variable): .set(variable, to: value)
+    case .state: RemoteAction(kind: .setFloatState(ownerValue.node, value))
+    }
   }
 }
 
 extension RemoteBinding where Value == RemoteString {
   /// A binding to a host's named variable.
   public init(_ variable: RemoteVariable<String>) {
-    self.init(RemoteString(variable), variable: variable, integerNode: nil)
+    self.init(RemoteString(variable), owner: .variable(variable))
   }
 
-  /// A binding to the ``RemoteState`` `value` reads.
-  init(state value: RemoteString) { self.init(value, variable: nil, integerNode: nil) }
+  /// A binding to a view's state.
+  init(state: RemoteStateHandle<String>) {
+    let read = state.read { text in RemoteString.Node.constant(text) }
+    self.init(RemoteString(node: .state(read)), owner: .state(state))
+  }
 
   /// Writes the Swift string `value` to the owner.
   public func set(to value: String) -> RemoteAction {
-    variable.map { .set($0, to: value) }
-      ?? RemoteAction(kind: .setStringState(ownerValue.node, value))
+    switch owner {
+    case .variable(let variable): .set(variable, to: value)
+    case .state: RemoteAction(kind: .setStringState(ownerValue.node, value))
+    }
   }
 }
 

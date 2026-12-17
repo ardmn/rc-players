@@ -244,9 +244,9 @@ name.
   or enum view that holds it, found from the type's field metadata (not `Mirror`) by offset, so two
   insertions are independent and a `$isOn` passed to a child writes the owner's storage. State
   SwiftUI never installs (in an optional, tuple or plain struct field, read outside `body`) reads
-  its initial value and its writes are dropped, as in SwiftUI. Storage from another document throws
-  `RemoteEncodingError.stateOutsideView`; a computed initial value throws
-  `nonConstantInitialState`. Known limitation: SwiftUI resets a removed branch's state, but storage
+  its initial value and its writes are dropped, as in SwiftUI. Storage read in another document,
+  and an initial value the player computes, throw `RemoteEncodingError.unsupportedContent` naming
+  the declaration's `file:line`, so main's error cases stay as they are. Known limitation: SwiftUI resets a removed branch's state, but storage
   under a `RemoteSwitch` state keeps its value when the player leaves that state and comes back.
 - **One wire layer.** RcCreation writes `WireDocument` through `RcWireOperations`, the generated
   bindings; its only other dependency, `RcSwiftRuntime`, strips a type descriptor's pointer
