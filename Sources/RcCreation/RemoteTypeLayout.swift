@@ -207,20 +207,13 @@ struct RemoteStateLayout {
   private static func unshareBox(at field: UnsafeMutableRawPointer, holding payload: Any.Type)
     -> UnsafeMutableRawPointer
   {
-    let shared = field.load(as: UnsafeRawPointer.self)
-    let unshared = rc_swift_alloc_box(unsafeBitCast(payload, to: UnsafeRawPointer.self))
-    copy(payload, from: rc_swift_project_box(shared), to: unshared.buffer)
-    rc_swift_release(shared)
-    field.storeBytes(of: unshared.object, as: UnsafeRawPointer.self)
-    return unshared.buffer
+    rc_swift_make_box_unique(
+      field, unsafeBitCast(payload, to: UnsafeRawPointer.self), alignmentMask(of: payload))
   }
 
-  /// Initializes `destination` with a copy of the `Payload` at `source`.
-  private static func copy<Payload>(
-    _ type: Payload.Type, from source: UnsafeRawPointer, to destination: UnsafeMutableRawPointer
-  ) {
-    destination.initializeMemory(
-      as: Payload.self, repeating: source.assumingMemoryBound(to: Payload.self).pointee, count: 1)
+  /// The mask `swift_makeBoxUnique` rounds a box's header up with: `Payload`'s alignment less one.
+  private static func alignmentMask<Payload>(of type: Payload.Type) -> Int {
+    MemoryLayout<Payload>.alignment - 1
   }
 
   private static func stateFields(_ fields: [RemoteStoredField]) -> [RemoteStateField] {
