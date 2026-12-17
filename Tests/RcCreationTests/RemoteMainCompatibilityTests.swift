@@ -7,6 +7,10 @@ import Testing
 @Suite struct RemoteMainCompatibilityTests {
   @Test(arguments: MainDocument.all)
   func documentEncodesAsMainDoes(_ document: MainDocument) {
+    #if _pointerBitWidth(_32)
+      // Every Int fits on the wire on this platform.
+      if case .integerBeyondInt32 = document.view { return }
+    #endif
     let encoded = Result { () throws(RemoteEncodingError) in try document.view.encode() }
 
     switch (encoded, document.main) {

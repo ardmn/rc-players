@@ -249,14 +249,61 @@ import Testing
     refused.expectRefusal()
   }
 
+  /// A variable's name fixes its kind, whichever read comes first: an enum case, another enum's
+  /// case, 1, `true` and `.visible` all write 1, yet only the same declaration matches.
+  @Test(arguments: [false, true])
+  func sameWireIntegerDoesNotEraseTheDeclaration(foldFirst: Bool) throws {
+    enum Tab: RemoteStateValue { case home, settings }
+    enum Sort: RemoteStateValue { case oldest, newest }
+    let tab = RemoteInt(RemoteVariable("choice", default: Tab.settings))
+    let sort = RemoteInt(RemoteVariable("choice", default: Sort.newest))
+    let number = RemoteInt(RemoteVariable("choice", default: 1))
+    let flag = RemoteBool(RemoteVariable("choice", default: true))
+    let visibility = RemoteVariable("choice", default: RemoteVisibility.visible)
+    let conflict = RemoteEncodingError.conflictingVariable(name: "choice")
+
+    func document(_ seed: RemoteInt, _ other: some RemoteView) -> RemoteDocument {
+      RemoteDocument.stateTestScreen {
+        RemoteVStack {
+          if foldFirst {
+            SeededCount(seed)
+            other
+          } else {
+            other
+            SeededCount(seed)
+          }
+        }
+      }
+    }
+
+    let matching = try ControlSessionProbe(document(tab, RemoteText("\(tab)")))
+    #expect(try matching.texts() == ["1", "1"])
+    #expect(throws: conflict) { try document(tab, RemoteText("\(sort)")).encode() }
+    #expect(throws: conflict) { try document(tab, RemoteText("\(number)")).encode() }
+    #expect(throws: conflict) {
+      try document(number, RemoteText("Flag").visible(if: flag)).encode()
+    }
+    #expect(throws: conflict) {
+      try document(number, RemoteText("Label").visibility(visibility)).encode()
+    }
+  }
+
   /// The wire carries signed 32-bit integers (AndroidX 4cd983e99fe1 `WireBuffer.java:455`,
   /// `writeInt(int)`): one past either end is refused, as a literal and as a host default,
   /// folded into a state's initial value or read directly.
-  @Test(arguments: [Int(Int32.min) - 1, Int(Int32.max) + 1])
-  func integerOutsideTheWireRangeIsRefused(_ integer: Int) {
+  @Test(arguments: [Int64(Int32.min) - 1, Int64(Int32.max) + 1])
+  func integerOutsideTheWireRangeIsRefused(_ candidate: Int64) {
+    // A 32-bit Int has no values outside the wire range.
+    guard let integer = Int(exactly: candidate) else { return }
+    let uninstalled = RemoteState(wrappedValue: RemoteInt(integer))
     let host = RemoteInt(RemoteVariable("seed", default: integer))
     let refusal = RemoteEncodingError.integerOutOfRange(integer)
 
+    #expect(throws: refusal) {
+      try RemoteDocument.stateTestScreen {
+        RemoteSwitch(uninstalled.wrappedValue, in: 0..<1) { _ in RemoteText("Zero") }
+      }.encode()
+    }
     #expect(throws: refusal) {
       try RemoteDocument.stateTestScreen { SeededCount(RemoteInt(integer)) }.encode()
     }

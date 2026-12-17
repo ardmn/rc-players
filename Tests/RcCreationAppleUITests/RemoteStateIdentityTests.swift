@@ -238,10 +238,6 @@ import Testing
     RefusedState(
       testDescription: "an installed float state starting as NaN", error: .nonFiniteValue
     ) { AnyRemoteView(InstalledLevel(level: .nan)) },
-    RefusedState(
-      testDescription: "a never-installed integer state outside 32 bits",
-      error: .integerOutOfRange(Int.max)
-    ) { AnyRemoteView(CountFromUninstalled(count: .max)) },
   ])
   func initialValueTheWireCannotHoldIsRefused(_ refused: RefusedState) {
     refused.expectRefusal()
@@ -830,16 +826,6 @@ private struct WidthFromUninstalled: RemoteView {
   var body: some RemoteView {
     let state = RemoteState(wrappedValue: RemoteFloat(width))
     RemoteText("Sized").frame(width: state.wrappedValue)
-  }
-}
-
-/// A label chosen by an integer state that nothing installs, starting at `count`.
-private struct CountFromUninstalled: RemoteView {
-  let count: Int
-
-  var body: some RemoteView {
-    let state = RemoteState(wrappedValue: RemoteInt(count))
-    RemoteSwitch(state.wrappedValue, in: 0..<1) { _ in RemoteText("Zero") }
   }
 }
 
