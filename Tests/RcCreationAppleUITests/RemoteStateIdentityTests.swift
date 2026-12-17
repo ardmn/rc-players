@@ -369,7 +369,8 @@ import Testing
 
 /// The refusal of a state declared at `declaredAt` whose initial value the player computes.
 private func computedInitialRefusal(declaredAt: String) -> String {
-  "RemoteState declared at \(declaredAt) starts from a value computed while the document plays"
+  "RemoteState declared at \(declaredAt) starts from a time-varying value (the clock, a "
+    + "canvas's size or a scroll position) that no document operation captures at load"
 }
 
 /// A screen of views, the taps on it, and the controls and texts SwiftUI shows after them.

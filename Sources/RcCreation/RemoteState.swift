@@ -22,8 +22,14 @@ import RcWireOperations
 ///
 /// The storage starts from the initial value as it reads when the document loads, as SwiftUI reads
 /// a `State`'s initial value once: other state reads its initial value and a host variable its
-/// default. State starting from what only the playing player knows, such as the clock, a canvas's
-/// size or a scroll position, is refused when installed.
+/// default.
+///
+/// Two limits come from what document operations can express; installing such state throws:
+/// - An initial value that reads a time-varying value (the clock, a canvas's size, a scroll
+///   position) is refused, naming the declaration's `file:line`: no operation captures it once at
+///   load.
+/// - Initial text over 4000 UTF-8 bytes is refused with `lengthOutOfRange`, as a literal
+///   ``RemoteText`` of that length is: one text constant holds at most that many.
 ///
 /// The writer installs state where SwiftUI installs `State`: in a view's stored properties, in a
 /// ``RemoteViewModifier``, in a ``RemoteButtonStyle`` and in an enum view's case payload. Elsewhere,
@@ -160,12 +166,12 @@ extension RemoteEncodingError {
     .unsupportedContent("RemoteState declared at \(declaredAt) was installed by another document")
   }
 
-  /// A ``RemoteState`` installed with a value only the playing player knows: its storage starts
-  /// from the value at load.
+  /// A ``RemoteState`` whose initial value reads a time-varying value, which no document
+  /// operation captures once at load.
   static func computedInitialState(declaredAt: String) -> Self {
     .unsupportedContent(
-      "RemoteState declared at \(declaredAt) starts from a value computed while the document plays"
-    )
+      "RemoteState declared at \(declaredAt) starts from a time-varying value (the clock, a "
+        + "canvas's size or a scroll position) that no document operation captures at load")
   }
 }
 

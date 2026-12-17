@@ -248,18 +248,22 @@ name.
   writes are dropped, as in SwiftUI. Storage starts from the initial value at load, folded to one
   constant as the player would compute it: other state reads its initial value, a host variable its
   default, and arithmetic and number text follow the player's `IntegerExpression` and
-  `TEXT_FROM_FLOAT`. Storage read in another document, and installing state that starts from what
-  only the playing player knows (the clock, a canvas's size, a scroll position), throw
+  `TEXT_FROM_FLOAT`. Storage read in another document throws
   `RemoteEncodingError.unsupportedContent` naming the declaration's `file:line`, so main's error
-  cases stay as they are. Known limitation: SwiftUI
+  cases stay as they are. Limits of what document operations express, each refused at install:
+  an initial value that reads a time-varying value (the clock, a canvas's size, a scroll
+  position) throws `unsupportedContent` naming the declaration's `file:line`, as no operation
+  captures it once at load; initial text over 4000 UTF-8 bytes (AndroidX
+  `Limits.MAX_STRING_SIZE`) throws the `lengthOutOfRange` a literal `RemoteText` of that length
+  throws. Known limitation: SwiftUI
   resets a removed branch's state, but storage under a `RemoteSwitch` state keeps its value when
   the player leaves that state and comes back.
 - **One wire layer.** RcCreation writes `WireDocument` through `RcWireOperations`, the generated
   bindings. It also depends on `RcNumerics`, the players' number formatting and arithmetic, which
   a state's initial value folds with, and on the C target `RcSwiftRuntime`, which does the state
   lookup's runtime steps: it strips a type descriptor's pointer authentication, calls enum value
-  witnesses and makes an indirect payload's box unique, which needs clang on arm64e. The native player core
-  still has its own decoder; moving it onto the bindings is its own change.
+  witnesses and makes an indirect payload's box unique, which needs clang on arm64e. The native
+  player core still has its own decoder; moving it onto the bindings is its own change.
 
 ## Verification
 

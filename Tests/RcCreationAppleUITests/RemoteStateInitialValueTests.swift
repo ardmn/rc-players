@@ -126,6 +126,34 @@ import Testing
     refused.expectRefusal()
   }
 
+  /// A text constant holds at most 4000 UTF-8 bytes (AndroidX `Limits.MAX_STRING_SIZE`): an
+  /// initial text joined from two host texts is accepted up to that, and past it refused as a
+  /// literal ``RemoteText`` of the same length is.
+  @Test(arguments: [(secondBytes: 2000, isAccepted: true), (secondBytes: 2001, isAccepted: false)])
+  func initialTextIsLimitedAsALiteralTextIs(secondBytes: Int, isAccepted: Bool) {
+    let first = String(repeating: "a", count: 2000)
+    let second = String(repeating: "b", count: secondBytes)
+
+    let joined = Result {
+      try ControlSessionProbe(RemoteDocument.stateTestScreen { JoinedTitle(first, second) })
+        .texts()
+    }
+    let literal = Result {
+      try ControlSessionProbe(RemoteDocument.stateTestScreen { RemoteText(first + second) })
+        .texts()
+    }
+
+    switch (joined, literal) {
+    case (.success(let joinedTexts), .success(let literalTexts)):
+      #expect(isAccepted)
+      #expect(joinedTexts == literalTexts)
+    case (.failure(let joinedError), .failure(let literalError)):
+      #expect(!isAccepted)
+      #expect(joinedError as? RemoteEncodingError == literalError as? RemoteEncodingError)
+    default: Issue.record("the joined title gives \(joined), the literal \(literal)")
+    }
+  }
+
   /// Storage another document declared means nothing here, read directly or through another
   /// state's initial value.
   @Test(arguments: ForeignSeed.allCases)
@@ -188,7 +216,8 @@ private struct StorageOwner: RemoteView {
 
 /// The refusal of a state declared at `declaredAt` that starts from a value the player computes.
 private func clockRefusal(declaredAt: String) -> String {
-  "RemoteState declared at \(declaredAt) starts from a value computed while the document plays"
+  "RemoteState declared at \(declaredAt) starts from a time-varying value (the clock, a "
+    + "canvas's size or a scroll position) that no document operation captures at load"
 }
 
 /// The storage an expression reads: integers at the edges of 32 bits and of a float's precision,
@@ -411,6 +440,19 @@ private struct EditableTitle: RemoteView {
   init(_ seed: RemoteString) { _title = RemoteState(wrappedValue: seed) }
 
   var body: some RemoteView { RemoteButton(title, action: $title.set(to: "updated")) }
+}
+
+/// A title state joining two host texts.
+private struct JoinedTitle: RemoteView {
+  @RemoteState private var title: RemoteString
+
+  init(_ first: String, _ second: String) {
+    _title = RemoteState(
+      wrappedValue: RemoteString(RemoteVariable("first", default: first))
+        + RemoteString(RemoteVariable("second", default: second)))
+  }
+
+  var body: some RemoteView { RemoteText(title) }
 }
 
 /// A parent whose Bool state, negated, seeds its child's.
