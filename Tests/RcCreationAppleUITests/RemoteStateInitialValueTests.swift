@@ -423,9 +423,10 @@ import Testing
     return try #require(outcome.texts).get()
   }
 
-  /// Room to release a 50 000-node expression in Debug: eight times the main thread's stack,
-  /// 8 MB on macOS, on which it overflowed.
-  private static let deepReleaseStackBytes = Thread.main.stackSize * 8
+  /// The main thread's stack on macOS, 8 MiB, on which releasing a 50 000-node expression overflowed.
+  private static let mainThreadStackBytes = 8_388_608
+  /// Room to release a 50 000-node expression in Debug: eight times what overflowed.
+  private static let deepReleaseStackBytes = mainThreadStackBytes * 8
 
   /// `termCount` reads of host variable "term", defaulting to 1, added left to right.
   private static func sum(ofOnes termCount: Int) -> RemoteInt {
