@@ -48,17 +48,17 @@ package final class RemoteWriter {
   /// A float default, matching another as `Float ==` does (0 matches -0) except that NaN matches
   /// NaN of any payload, so a name declared with NaN matches itself.
   struct FloatDefault: Hashable {
-    let value: Float
+    let number: Float
 
-    init(_ value: Float) { self.value = value }
+    init(_ number: Float) { self.number = number }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-      lhs.value == rhs.value || (lhs.value.isNaN && rhs.value.isNaN)
+      lhs.number == rhs.number || (lhs.number.isNaN && rhs.number.isNaN)
     }
 
     /// Every NaN hashes as `Float.nan`; `Float` itself hashes 0 and -0 alike.
     func hash(into hasher: inout Hasher) {
-      hasher.combine(value.isNaN ? .nan : value)
+      hasher.combine(number.isNaN ? .nan : number)
     }
   }
 
