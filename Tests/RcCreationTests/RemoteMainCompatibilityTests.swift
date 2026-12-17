@@ -280,16 +280,16 @@ enum CompatibilityView: Sendable {
         RemoteText(RemoteVariable("S", default: "xyz"))
       }
     case .integerBeyondInt32: RemoteButton("Range", action: Self.count.set(to: RemoteInt(Int.max)))
-    case .action(let value): RemoteButton("Zero", action: Self.level.set(to: value))
-    case .text(let value): RemoteText(RemoteString(value, decimals: 1))
-    case .condition(let value):
-      RemoteIf((1 / value) < 0) {
+    case .action(let number): RemoteButton("Zero", action: Self.level.set(to: number))
+    case .text(let number): RemoteText(RemoteString(number, decimals: 1))
+    case .condition(let number):
+      RemoteIf((1 / number) < 0) {
         RemoteText("minus")
       } else: {
         RemoteText("plus")
       }
-    case .minimumWidth(let value): RemoteText("Size").frame(width: .min(1 / value, 1))
-    case .maximumWidth(let value): RemoteText("Size").frame(width: .max(1 / value, 0))
+    case .minimumWidth(let number): RemoteText("Size").frame(width: .min(1 / number, 1))
+    case .maximumWidth(let number): RemoteText("Size").frame(width: .max(1 / number, 0))
     }
   }
 }
