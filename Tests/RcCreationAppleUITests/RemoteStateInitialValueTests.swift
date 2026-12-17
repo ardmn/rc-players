@@ -1,5 +1,6 @@
 import RcCreation
 import RcCreationAppleUI
+import RcWireOperations
 import Testing
 
 /// A state's initial value is what it holds when the document loads, as SwiftUI reads a `State`'s
@@ -48,6 +49,18 @@ import Testing
       "a state seeded from -0 state reads it as AndroidX stores it", taps: [],
       texts: ["sign 1"]
     ) { AnyRemoteView(NegativeZeroParent()) },
+    // AndroidX's SIGN takes a fractional difference to ±1 before its integer view is read
+    // (androidx 4cd983e9, AnimatedFloatExpression.java:923; b11 ran it on the JVM).
+    StateScenario(
+      "a state seeded with x < 0 for x = -0.5 holds", taps: [], texts: ["outside"]
+    ) { AnyRemoteView(OutsideUnitRange(-0.5, -0.5)) },
+    StateScenario(
+      "a state seeded with x > 1 for x = 1.5 holds", taps: [], texts: ["outside"]
+    ) { AnyRemoteView(OutsideUnitRange(1.5, 1.5)) },
+    StateScenario(
+      "a state seeded with x outside 0...1 for x = 0.5 does not hold", taps: [],
+      texts: ["inside"]
+    ) { AnyRemoteView(OutsideUnitRange(0.5, 0.5)) },
     // SwiftUI: `State(initialValue: (x < 0) || (x > 1))` with x = NaN is false (b8 NanState).
     StateScenario(
       "a NaN variable read twice in an initial value is one variable", taps: [],
@@ -272,6 +285,82 @@ import Testing
     #expect(try folded.encode() == literal.encode())
   }
 
+  /// A name has one default on the wire, the first read's: Swift's `==` matches "é" with "e" and
+  /// a combining accent, but AndroidX compares UTF-16 code units (`String.equals`), so whichever
+  /// read comes first, directly or in an initial value, every reader shows its spelling (b11).
+  @Test(arguments: SpellingOrder.allCases)
+  func textVariableReadsTheFirstReadsSpelling(_ order: SpellingOrder) throws {
+    let first = RemoteString(RemoteVariable("name", default: order.firstSpelling))
+    let second = RemoteString(RemoteVariable("name", default: order.secondSpelling))
+    let document = RemoteDocument.stateTestScreen {
+      if order.foldsFirst {
+        RemoteVStack {
+          SeededTitle(first)
+          RemoteText(second)
+        }
+      } else {
+        RemoteVStack {
+          RemoteText(first)
+          SeededTitle(second)
+        }
+      }
+    }
+
+    let texts = try ControlSessionProbe(document).texts()
+
+    #expect(
+      texts.map { Array($0.utf8) } == Array(repeating: Array(order.firstSpelling.utf8), count: 2))
+  }
+
+  /// A float variable folded first and read later with the other zero is declared with the folded
+  /// read's default, as a text variable keeps its first read's spelling.
+  @Test func floatVariableFoldedFirstIsDeclaredWithItsDefault() throws {
+    let folded = RemoteFloat(RemoteVariable("x", default: -0.0))
+    let read = RemoteFloat(RemoteVariable("x", default: 0.0))
+    let document = RemoteDocument.stateTestScreen {
+      RemoteVStack {
+        SeededLevel(folded)
+        RemoteText("\(read, decimals: 1)")
+      }
+    }
+
+    let operations = try WireDocument.load(from: document.encode()).operations
+    let variableID = operations.compactMap { operation -> Int32? in
+      if case .namedVariable(let variable) = operation, variable.name == "x" {
+        variable.varId
+      } else {
+        nil
+      }
+    }
+    let declaredDefaults = operations.compactMap { operation -> UInt32? in
+      if case .floatConstant(let constant) = operation, variableID.contains(constant.id) {
+        constant.value.bitPattern
+      } else {
+        nil
+      }
+    }
+
+    #expect(declaredDefaults == [(-0.0 as Float).bitPattern])
+  }
+
+  /// The initial text is measured in the first read's spelling: two bytes of "é" and 3998 more
+  /// fit the 4000-byte text limit, which "e" and a combining accent, three bytes, would pass (b11).
+  @Test func initialTextFitsTheLimitInTheFirstReadsSpelling() throws {
+    let declared = RemoteString(RemoteVariable("name", default: SpellingOrder.composed))
+    let reread = RemoteString(RemoteVariable("name", default: SpellingOrder.decomposed))
+    let suffix = String(repeating: "x", count: 4000 - SpellingOrder.composed.utf8.count)
+    let document = RemoteDocument.stateTestScreen {
+      RemoteVStack {
+        RemoteText(declared)
+        SeededTitle(reread + RemoteString(suffix))
+      }
+    }
+
+    let texts = try ControlSessionProbe(document).texts()
+
+    #expect(texts.last.map { Array($0.utf8) } == Array((SpellingOrder.composed + suffix).utf8))
+  }
+
   /// A float initial value folding to NaN or an infinity is refused: the format has no such
   /// constant, as AndroidX reads a NaN's low bits as an id (androidx 4cd983e9, Utils.java:44-47)
   /// and the player rejects an infinite one (b10).
@@ -451,6 +540,31 @@ private struct ComputedBesideSeeded: RemoteView {
     RemoteVStack(spacing: 0) {
       RemoteText(text)
       SeededTitle(text)
+    }
+  }
+}
+
+/// Two spellings of "é" read under one variable name, and which read comes first.
+enum SpellingOrder: CaseIterable, Sendable {
+  case composedReadThenFolded, decomposedReadThenFolded, composedFoldedThenRead
+  case decomposedFoldedThenRead
+
+  static let composed = "\u{e9}"
+  static let decomposed = "e\u{301}"
+
+  var foldsFirst: Bool { self == .composedFoldedThenRead || self == .decomposedFoldedThenRead }
+
+  var firstSpelling: String {
+    switch self {
+    case .composedReadThenFolded, .composedFoldedThenRead: Self.composed
+    case .decomposedReadThenFolded, .decomposedFoldedThenRead: Self.decomposed
+    }
+  }
+
+  var secondSpelling: String {
+    switch self {
+    case .composedReadThenFolded, .composedFoldedThenRead: Self.decomposed
+    case .decomposedReadThenFolded, .decomposedFoldedThenRead: Self.composed
     }
   }
 }

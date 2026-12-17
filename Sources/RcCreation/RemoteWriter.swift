@@ -187,13 +187,35 @@ package final class RemoteWriter {
 
   /// Refuses a use of `name` as `declaration` unlike another: a name is one variable, or a host
   /// write could reach only one of them. Declares nothing.
+  ///
+  /// - Returns: The name's first declaration, which every reader uses: declarations that match
+  ///   can still differ, as 0 and -0 do, or two spellings of one text.
+  @discardableResult
   func checkVariable(_ name: String, _ declaration: VariableDeclaration)
-    throws(RemoteEncodingError)
+    throws(RemoteEncodingError) -> VariableDeclaration
   {
-    if let existing = variableDeclarations[name], existing != declaration {
-      throw RemoteEncodingError.conflictingVariable(name: name)
+    if let first = variableDeclarations[name] {
+      guard first == declaration else { throw RemoteEncodingError.conflictingVariable(name: name) }
+      return first
     }
     variableDeclarations[name] = declaration
+    return declaration
+  }
+
+  /// The default float variable `name` holds: the first read's, once `number` is checked against it.
+  func floatDefault(_ name: String, _ number: Float) throws(RemoteEncodingError) -> Float {
+    guard case .float(let first) = try checkVariable(name, .float(FloatDefault(number))) else {
+      throw RemoteEncodingError.conflictingVariable(name: name)
+    }
+    return first.number
+  }
+
+  /// The default text variable `name` holds: the first read's, once `text` is checked against it.
+  func textDefault(_ name: String, _ text: String) throws(RemoteEncodingError) -> String {
+    guard case .string(let first) = try checkVariable(name, .string(text)) else {
+      throw RemoteEncodingError.conflictingVariable(name: name)
+    }
+    return first
   }
 
   /// The wire word for `value`: the literal itself for a constant, else a reference to the
@@ -239,10 +261,11 @@ package final class RemoteWriter {
       id = newDataID()
       declare(.floatConstant(FloatConstant(id: id, value: literal)))
     case .variable(let name, let defaultValue):
+      let firstDefault = try floatDefault(name, defaultValue)
       // The format has no non-finite constant: a NaN reads as an id, infinity is rejected.
-      id = try variableID(name, .float(FloatDefault(defaultValue)), type: NamedVariable.float) {
+      id = try variableID(name, .float(FloatDefault(firstDefault)), type: NamedVariable.float) {
         (id) throws(RemoteEncodingError) in
-        declare(.floatConstant(FloatConstant(id: id, value: try Self.finite(defaultValue))))
+        declare(.floatConstant(FloatConstant(id: id, value: try Self.finite(firstDefault))))
       }
     case .unary, .binary:
       var words: [Float] = []
@@ -328,8 +351,9 @@ package final class RemoteWriter {
     case .variable(let name, let defaultValue):
       // A variable's text needs a definition of its own: a constant shared with another view
       // would change both when the host writes the name.
-      id = try variableID(name, .string(defaultValue), type: NamedVariable.string) { id in
-        declare(.textData(TextData(textId: id, text: defaultValue)))
+      let firstDefault = try textDefault(name, defaultValue)
+      id = try variableID(name, .string(firstDefault), type: NamedVariable.string) { id in
+        declare(.textData(TextData(textId: id, text: firstDefault)))
       }
     case .number(let number, let integerDigits, let decimals, let zeroPadded):
       let format = try RemoteNumberFormat(
