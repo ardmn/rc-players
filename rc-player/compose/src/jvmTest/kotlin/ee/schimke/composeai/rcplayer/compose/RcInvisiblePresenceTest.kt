@@ -98,6 +98,57 @@ class RcInvisiblePresenceTest {
     }
 
   @Test
+  fun aFadeOutTurnedBackMidWayReversesFromWhereItWas() =
+    runSkikoComposeUiTest(size = Size(ROW_WIDTH, ROW_HEIGHT), density = Density(1f)) {
+      setContent { RcComposePlayer(rowDocument()) }
+      waitForIdle()
+      mainClock.autoAdvance = false
+      press(TO_INVISIBLE_X)
+      mainClock.advanceTimeBy(FADE_MILLIS / 2)
+      val mid = frame().alphaAt(COMPONENT_X)
+      assertTrue(mid in 0.2f..0.8f, "half way through the fade out, alpha $mid")
+      // Back to VISIBLE before the fade out has finished: the fade turns round where it is, as
+      // AndroidX's presence track restarts from the presented alpha, rather than snapping.
+      // Compose's
+      // Transition makes the interrupted target its current state, so the presence never reads
+      // as settled while it turns round.
+      press(TO_VISIBLE_X)
+      mainClock.advanceTimeByFrame()
+      val turned = frame().alphaAt(COMPONENT_X)
+      assertTrue(turned in mid - 0.15f..mid + 0.15f, "turned round at $mid, alpha $turned")
+      mainClock.advanceTimeBy(FADE_MILLIS / 4)
+      val rising = frame().alphaAt(COMPONENT_X)
+      assertTrue(rising > turned && rising < 1f, "fading back in from $turned, alpha $rising")
+      mainClock.advanceTimeBy(FADE_MILLIS * 2)
+      assertEquals(1f, frame().alphaAt(COMPONENT_X), "faded back in")
+    }
+
+  @Test
+  fun aFadeInTurnedBackMidWayReversesFromWhereItWas() =
+    runSkikoComposeUiTest(size = Size(ROW_WIDTH, ROW_HEIGHT), density = Density(1f)) {
+      setContent { RcComposePlayer(rowDocument()) }
+      waitForIdle()
+      mainClock.autoAdvance = false
+      press(TO_INVISIBLE_X)
+      mainClock.advanceTimeBy(FADE_MILLIS * 2)
+      assertEquals(0f, frame().alphaAt(COMPONENT_X), "faded out")
+      press(TO_VISIBLE_X)
+      mainClock.advanceTimeBy(FADE_MILLIS / 2)
+      val mid = frame().alphaAt(COMPONENT_X)
+      assertTrue(mid in 0.2f..0.8f, "half way through the fade in, alpha $mid")
+      // Back to INVISIBLE before the fade in has finished: it fades out from where it was.
+      press(TO_INVISIBLE_X)
+      mainClock.advanceTimeByFrame()
+      val turned = frame().alphaAt(COMPONENT_X)
+      assertTrue(turned in mid - 0.15f..mid + 0.15f, "turned round at $mid, alpha $turned")
+      mainClock.advanceTimeBy(FADE_MILLIS / 4)
+      val falling = frame().alphaAt(COMPONENT_X)
+      assertTrue(falling < turned && falling > 0f, "fading back out from $turned, alpha $falling")
+      mainClock.advanceTimeBy(FADE_MILLIS * 2)
+      assertEquals(0f, frame().alphaAt(COMPONENT_X), "faded back out")
+    }
+
+  @Test
   fun invisibleToGoneLetsTheSpaceGoAtOnce() =
     runSkikoComposeUiTest(size = Size(ROW_WIDTH, ROW_HEIGHT), density = Density(1f)) {
       setContent { RcComposePlayer(rowDocument(initial = INVISIBLE, holdExit = true)) }
