@@ -189,6 +189,21 @@ import Testing
     try scenario.expectScreenAfterTaps()
   }
 
+  /// SwiftUI drops a write to state it never installed, so such writes add nothing to a tap.
+  @Test func writesToNeverInstalledStateAddNothingToATap() throws {
+    let model = SettersModel()
+    let writes = [
+      StateFields.counter.projectedValue.set(to: 1), model.level.projectedValue.set(to: 1),
+      model.name.projectedValue.set(to: "Renamed"), model.isOn.projectedValue.set(to: true),
+      model.isOn.projectedValue.toggle(),
+    ]
+
+    let tapWithWrites = RemoteDocument.stateTestScreen { RemoteText("Tap").onTapGesture(writes) }
+    let tapWithoutActions = RemoteDocument.stateTestScreen { RemoteText("Tap").onTapGesture([]) }
+
+    #expect(try tapWithWrites.encode() == tapWithoutActions.encode())
+  }
+
   /// Storage starts from a constant, so installing state whose initial value the player computes
   /// is refused, naming the declaration.
   @Test(arguments: [
