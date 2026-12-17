@@ -18,11 +18,7 @@
       let kotlinReadout = try ScrollMetricsDocument.list.kotlinReadout
       #expect(published.offset == kotlinReadout.offset)
       #expect(published.contentLength == kotlinReadout.contentLength)
-      withKnownIssue(
-        "The native column gives a scroll below a sibling the column's whole height, not what the sibling leaves, so its viewport is longer than the Kotlin player's"
-      ) {
-        #expect(published.maximumOffset == kotlinReadout.maximumOffset)
-      }
+      #expect(published.maximumOffset == kotlinReadout.maximumOffset)
     }
 
     /// A wider viewport is a new layout: the travel shrinks by what the viewport gained (AndroidX
