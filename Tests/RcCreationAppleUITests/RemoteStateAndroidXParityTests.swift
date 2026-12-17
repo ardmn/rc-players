@@ -80,128 +80,78 @@ struct NumberParity: Sendable, CustomTestStringConvertible {
 
   var testDescription: String { "\(number), \(decimals) decimals, \(integerDigits) digits" }
 
-  static let cases: [NumberParity] = [
-    // Both digit counts at 0 and 16, the ends of the accepted range (JVM `Endpoints.java`).
-    NumberParity(7.5, decimals: 0, integerDigits: 0, zeroPadded: true, androidX: ""),
-    NumberParity(
-      7.5, decimals: 16, integerDigits: 0, zeroPadded: true, androidX: ".5000000000000000"),
-    NumberParity(
-      7.5, decimals: 0, integerDigits: 16, zeroPadded: true, androidX: "0000000000000007"),
-    NumberParity(
-      7.5, decimals: 16, integerDigits: 16, zeroPadded: true,
-      androidX: "0000000000000007.5000000000000000"),
-    NumberParity(0.0, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "0"),
-    NumberParity(0.0, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "0.0"),
-    NumberParity(0.0, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "0.00"),
-    NumberParity(0.0, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "0.0000"),
-    NumberParity(0.0, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "0.000000"),
-    NumberParity(1.0, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "1"),
-    NumberParity(1.0, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "1.0"),
-    NumberParity(1.0, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "1.00"),
-    NumberParity(1.0, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "1.0000"),
-    NumberParity(1.0, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "1.000000"),
-    NumberParity(-1.0, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "-1"),
-    NumberParity(-1.0, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "-1.0"),
-    NumberParity(-1.0, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "-1.00"),
-    NumberParity(-1.0, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "-1.0000"),
-    NumberParity(-1.0, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "-1.000000"),
-    NumberParity(0.5, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "0"),
-    NumberParity(0.5, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "0.5"),
-    NumberParity(0.5, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "0.50"),
-    NumberParity(0.5, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "0.5000"),
-    NumberParity(0.5, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "0.500000"),
-    NumberParity(2.675, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "2"),
-    NumberParity(2.675, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "2.7"),
-    NumberParity(2.675, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "2.67"),
-    NumberParity(2.675, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "2.6750"),
-    NumberParity(2.675, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "2.675000"),
-    NumberParity(3.14159, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "3"),
-    NumberParity(3.14159, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "3.1"),
-    NumberParity(3.14159, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "3.14"),
-    NumberParity(3.14159, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "3.1416"),
-    NumberParity(3.14159, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "3.141590"),
-    NumberParity(-0.004, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "-0"),
-    NumberParity(-0.004, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "-0.0"),
-    NumberParity(-0.004, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "-0.00"),
-    NumberParity(-0.004, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "-0.0040"),
-    NumberParity(-0.004, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "-0.004000"),
-    NumberParity(1234.5677, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "1234"),
-    NumberParity(1234.5677, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "1234.6"),
-    NumberParity(1234.5677, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "1234.57"),
-    NumberParity(
-      1234.5677, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "1234.5677"),
-    NumberParity(
-      1234.5677, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "1234.567750"),
-    NumberParity(5.0e-4, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "0"),
-    NumberParity(5.0e-4, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "0.0"),
-    NumberParity(5.0e-4, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "0.00"),
-    NumberParity(5.0e-4, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "0.0E-4"),
-    NumberParity(5.0e-4, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "0.0E-400"),
-    NumberParity(99.999, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "99"),
-    NumberParity(99.999, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "99.0"),
-    NumberParity(99.999, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "99.00"),
-    NumberParity(99.999, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "99.9990"),
-    NumberParity(99.999, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "99.999001"),
-    NumberParity(
-      1.23456792e8, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "123456792"),
-    NumberParity(
-      1.23456792e8, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "123456792.0"),
-    NumberParity(
-      1.23456792e8, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "123456792.00"),
-    NumberParity(
-      1.23456792e8, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "123456792.0000"),
-    NumberParity(
-      1.23456792e8, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "123456792.000000"),
-    NumberParity(-42.25, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "-42"),
-    NumberParity(-42.25, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "-42.3"),
-    NumberParity(-42.25, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "-42.25"),
-    NumberParity(-42.25, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "-42.2500"),
-    NumberParity(-42.25, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "-42.250000"),
-    NumberParity(0.049999997, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "0"),
-    NumberParity(0.049999997, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "0.0"),
-    NumberParity(0.049999997, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "0.05"),
-    NumberParity(0.049999997, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "0.0500"),
-    NumberParity(
-      0.049999997, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "0.050000"),
-    NumberParity(0.95, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "0"),
-    NumberParity(0.95, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "0.0"),
-    NumberParity(0.95, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "0.95"),
-    NumberParity(0.95, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "0.9500"),
-    NumberParity(0.95, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "0.950000"),
-    NumberParity(9.995, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "9"),
-    NumberParity(9.995, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "9.0"),
-    NumberParity(9.995, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "9.99"),
-    NumberParity(9.995, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "9.9950"),
-    NumberParity(9.995, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "9.995000"),
-    NumberParity(12345.678, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "12345"),
-    NumberParity(12345.678, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "12345.7"),
-    NumberParity(12345.678, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "12345.68"),
-    NumberParity(
-      12345.678, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "12345.6777"),
-    NumberParity(
-      12345.678, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "12345.677700"),
-    NumberParity(1.0e-7, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "0"),
-    NumberParity(1.0e-7, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "0.0"),
-    NumberParity(1.0e-7, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "0.00"),
-    NumberParity(1.0e-7, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "0.0000"),
-    NumberParity(1.0e-7, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "0.000000"),
-    NumberParity(3.0e9, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "000000000"),
-    NumberParity(3.0e9, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "000000000.0"),
-    NumberParity(3.0e9, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "000000000.00"),
-    NumberParity(
-      3.0e9, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "000000000.0000"),
-    NumberParity(
-      3.0e9, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "000000000.000000"),
-    NumberParity(-0.0, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "0"),
-    NumberParity(-0.0, decimals: 1, integerDigits: 9, zeroPadded: false, androidX: "0.0"),
-    NumberParity(-0.0, decimals: 2, integerDigits: 9, zeroPadded: false, androidX: "0.00"),
-    NumberParity(-0.0, decimals: 4, integerDigits: 9, zeroPadded: false, androidX: "0.0000"),
-    NumberParity(-0.0, decimals: 6, integerDigits: 9, zeroPadded: false, androidX: "0.000000"),
-    NumberParity(7.0, decimals: 0, integerDigits: 2, zeroPadded: true, androidX: "07"),
-    NumberParity(1234.5, decimals: 1, integerDigits: 2, zeroPadded: false, androidX: "34.5"),
-    NumberParity(-3.5, decimals: 2, integerDigits: 4, zeroPadded: true, androidX: "-0003.50"),
-    NumberParity(0.049999997, decimals: 1, integerDigits: 2, zeroPadded: false, androidX: "0.0"),
-  ]
+  static let cases: [NumberParity] =
+    [
+      // Both digit counts at 0 and 16, the ends of the accepted range (JVM `Endpoints.java`).
+      NumberParity(7.5, decimals: 0, integerDigits: 0, zeroPadded: true, androidX: ""),
+      NumberParity(
+        7.5, decimals: 16, integerDigits: 0, zeroPadded: true, androidX: ".5000000000000000"),
+      NumberParity(
+        7.5, decimals: 0, integerDigits: 16, zeroPadded: true, androidX: "0000000000000007"),
+      NumberParity(
+        7.5, decimals: 16, integerDigits: 16, zeroPadded: true,
+        androidX: "0000000000000007.5000000000000000"),
+      NumberParity(7.0, decimals: 0, integerDigits: 2, zeroPadded: true, androidX: "07"),
+      NumberParity(
+        FormatterInput.integerPartCutToTwoDigits, decimals: 1, integerDigits: 2, zeroPadded: false,
+        androidX: "34.5"),
+      NumberParity(-3.5, decimals: 2, integerDigits: 4, zeroPadded: true, androidX: "-0003.50"),
+      NumberParity(
+        FormatterInput.justBelowTieAtOneDecimal, decimals: 1, integerDigits: 2, zeroPadded: false,
+        androidX: "0.0"),
+    ]
+    + sweep(0.0, androidX: ["0", "0.0", "0.00", "0.0000", "0.000000"])
+    + sweep(1.0, androidX: ["1", "1.0", "1.00", "1.0000", "1.000000"])
+    + sweep(-1.0, androidX: ["-1", "-1.0", "-1.00", "-1.0000", "-1.000000"])
+    + sweep(0.5, androidX: ["0", "0.5", "0.50", "0.5000", "0.500000"])
+    + sweep(
+      FormatterInput.belowTieAtTwoDecimals, androidX: ["2", "2.7", "2.67", "2.6750", "2.675000"])
+    + sweep(
+      FormatterInput.moreDigitsThanShown, androidX: ["3", "3.1", "3.14", "3.1416", "3.141590"])
+    + sweep(
+      FormatterInput.negativeRoundingToZero,
+      androidX: ["-0", "-0.0", "-0.00", "-0.0040", "-0.004000"])
+    + sweep(
+      FormatterInput.fractionAfterFourDigits,
+      androidX: ["1234", "1234.6", "1234.57", "1234.5677", "1234.567750"])
+    + sweep(
+      FormatterInput.belowOneThousandth, androidX: ["0", "0.0", "0.00", "0.0E-4", "0.0E-400"])
+    + sweep(
+      FormatterInput.justBelowHundred, androidX: ["99", "99.0", "99.00", "99.9990", "99.999001"])
+    + sweep(
+      FormatterInput.beyondFloatPrecision,
+      androidX: ["123456792", "123456792.0", "123456792.00", "123456792.0000", "123456792.000000"])
+    + sweep(
+      FormatterInput.negativeTieAtOneDecimal,
+      androidX: ["-42", "-42.3", "-42.25", "-42.2500", "-42.250000"])
+    + sweep(
+      FormatterInput.justBelowTieAtOneDecimal, androidX: ["0", "0.0", "0.05", "0.0500", "0.050000"])
+    + sweep(FormatterInput.tieAtOneDecimal, androidX: ["0", "0.0", "0.95", "0.9500", "0.950000"])
+    + sweep(FormatterInput.tieAtTwoDecimals, androidX: ["9", "9.0", "9.99", "9.9950", "9.995000"])
+    + sweep(
+      FormatterInput.fiveDigitIntegerPart,
+      androidX: ["12345", "12345.7", "12345.68", "12345.6777", "12345.677700"])
+    + sweep(
+      FormatterInput.farBelowOneThousandth, androidX: ["0", "0.0", "0.00", "0.0000", "0.000000"])
+    + sweep(
+      FormatterInput.beyondInt32,
+      androidX: ["000000000", "000000000.0", "000000000.00", "000000000.0000", "000000000.000000"])
+    + sweep(-0.0, androidX: ["0", "0.0", "0.00", "0.0000", "0.000000"])
+
+  /// The decimals each swept number is formatted with, at ``sweptIntegerDigits``.
+  static let sweptDecimals = [0, 1, 2, 4, 6]
+  /// Integer digits wide enough for every swept number but ``FormatterInput/beyondInt32``.
+  static let sweptIntegerDigits = 9
+
+  /// `number` formatted with each of ``sweptDecimals``, unpadded, and AndroidX's text for each.
+  static func sweep(_ number: Float, androidX: [String]) -> [NumberParity] {
+    zip(sweptDecimals, androidX).map { decimals, text in
+      NumberParity(
+        number, decimals: decimals, integerDigits: sweptIntegerDigits, zeroPadded: false,
+        androidX: text)
+    }
+  }
+
 }
 
 /// An integer operation over two host variables, so nothing folds before the writer, and
@@ -296,4 +246,38 @@ struct NaNParity: Sendable, CustomTestStringConvertible {
       testDescription: "max(7, NaN)", expression: { RemoteInt(truncating: .max(7, $0)) },
       androidX: 0),
   ]
+}
+
+/// Numbers the formatter tests share, each at an edge of how AndroidX's `StringUtils` formats.
+enum FormatterInput {
+  /// Stored as 2.67499995, so two decimals round down to "2.67".
+  static let belowTieAtTwoDecimals: Float = 2.675
+  /// More fraction digits than any swept format shows.
+  static let moreDigitsThanShown: Float = 3.14159
+  /// A negative that rounds to "-0".
+  static let negativeRoundingToZero: Float = -0.004
+  /// Stored as 1234.5677490234375: a fraction past a float's precision at four integer digits.
+  static let fractionAfterFourDigits: Float = 1234.5678
+  /// Below 0.001, which AndroidX writes with an exponent ("0.0E-4").
+  static let belowOneThousandth: Float = 0.0005
+  /// Rounds up to 100 at two decimals or fewer.
+  static let justBelowHundred: Float = 99.999
+  /// Past a float's 24-bit significand: stored as 123456792.
+  static let beyondFloatPrecision: Float = 123_456_789
+  /// A negative value exactly at a tie at one decimal.
+  static let negativeTieAtOneDecimal: Float = -42.25
+  /// The float just below 0.05, a tie at one decimal.
+  static let justBelowTieAtOneDecimal: Float = 0.049_999_997
+  /// A tie at one decimal as written, stored just below it (0.949999988).
+  static let tieAtOneDecimal: Float = 0.95
+  /// A tie at two decimals as written, stored just below it (9.99499988).
+  static let tieAtTwoDecimals: Float = 9.995
+  /// Five integer digits: stored as 12345.677734375.
+  static let fiveDigitIntegerPart: Float = 12345.678
+  /// Far below 0.001: zero at every swept format.
+  static let farBelowOneThousandth: Float = 1.0e-7
+  /// Past Int32 and past the nine integer digits swept.
+  static let beyondInt32: Float = 3.0e9
+  /// An integer part longer than the two digits it is cut to.
+  static let integerPartCutToTwoDigits: Float = 1234.5
 }

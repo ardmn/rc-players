@@ -147,6 +147,34 @@ extension RemoteState: RemoteStateProperty {
 }
 
 extension RemoteWriter {
+  /// The ids AndroidX keeps state under: it drops a write to any id from this on (androidx
+  /// 4cd983e9, Limits.java:39 `MAX_STATE_DATA`, RemoteComposeState.java:295, 347).
+  static let stateIDLimit: Int32 = 10_000
+
+  /// The id of new unnamed ``RemoteState`` storage, declared as `declaration` makes it for that id;
+  /// refused, naming `declaredAt`, where AndroidX would not keep it.
+  func declareStateSlot(
+    declaredAt: String, _ declaration: (Int32) throws(RemoteEncodingError) -> WireOperation
+  ) throws(RemoteEncodingError) -> Int32 {
+    guard nextDataID < Self.stateIDLimit else {
+      throw RemoteEncodingError.stateBeyondIDLimit(declaredAt: declaredAt, id: nextDataID)
+    }
+    let slotID = newDataID()
+    declare(try declaration(slotID))
+    return slotID
+  }
+
+  /// Writes the `body` of a copy of `view` that holds this insertion's ``RemoteState`` storage.
+  func writeBody(of view: some RemoteView) throws(RemoteEncodingError) {
+    var inserted = view
+    try installStates(in: &inserted)
+    if let maker = inserted as? any RemoteStateInstallingBody {
+      try write(maker.body(installingStatesBy: self))
+    } else {
+      try write(inserted.body)
+    }
+  }
+
   /// Gives each ``RemoteState`` stored in `owner` new storage for this insertion, as SwiftUI
   /// installs a view's state: by field offset, so two fields holding copies of one wrapper stay
   /// two states, and a custom `Mirror` plays no part.
@@ -164,6 +192,29 @@ extension RemoteWriter {
       throw RemoteEncodingError.stateFromAnotherDocument(declaredAt: slot.declaredAt)
     }
     return slot.wireID
+  }
+
+  /// The action writing `newValue`, a constant or an expression, to the float `target` reads.
+  func floatChange(of target: RemoteFloat.Node, to newValue: RemoteFloat)
+    throws(RemoteEncodingError) -> WireOperation
+  {
+    let target = try floatID(target)
+    if let constant = newValue.constant {
+      return .valueFloatChangeActionOperation(
+        ValueFloatChangeActionOperation(targetValueId: target, value: try Self.finite(constant)))
+    }
+    return .valueFloatExpressionChangeActionOperation(
+      ValueFloatExpressionChangeActionOperation(
+        targetValueId: target, valueExpressionId: try floatExpressionID(newValue.node)))
+  }
+
+  /// The action writing the string `newText` to the text `target` reads.
+  func stringChange(of target: RemoteString.Node, to newText: String)
+    throws(RemoteEncodingError) -> WireOperation
+  {
+    let target = try stringID(RemoteString(node: target))
+    return .valueStringChangeActionOperation(
+      ValueStringChangeActionOperation(targetValueId: target, valueId: textID(newText)))
   }
 }
 

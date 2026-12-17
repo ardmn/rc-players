@@ -52,28 +52,6 @@ enum RemoteStateInitial: Hashable, Sendable {
   }
 }
 
-extension RemoteWriter {
-  /// The default float variable `name` holds: the first read's, once `number` is checked against it.
-  func floatDefault(_ name: String, _ number: Float) throws(RemoteEncodingError) -> Float {
-    guard case .float(let first) = try checkVariable(name, .float(FloatDefault(number))) else {
-      throw RemoteEncodingError.conflictingVariable(name: name)
-    }
-    return first.number
-  }
-
-  /// The default text variable `name` holds: the first read's, once `text` is checked against it.
-  func textDefault(_ name: String, _ text: String) throws(RemoteEncodingError) -> String {
-    guard case .string(let first) = try checkVariable(name, .string(text)) else {
-      throw RemoteEncodingError.conflictingVariable(name: name)
-    }
-    return first
-  }
-
-  /// `number` as AndroidX stores it at load: -0 is kept as 0, as the store starts at 0 and only
-  /// writes a value unequal to it (androidx 4cd983e9, RemoteComposeState.java:294-305).
-  static func stored(_ number: Float) -> Float { number == 0 ? 0 : number }
-}
-
 /// A node of any kind the fold reads.
 private enum FoldNode {
   case integer(RemoteInt.Node)
@@ -103,6 +81,10 @@ private enum FoldValue {
 
 // What each node holds when the document loads, checked as writing it is.
 extension RemoteWriter {
+  /// `number` as AndroidX stores it at load: -0 is kept as 0, as the store starts at 0 and only
+  /// writes a value unequal to it (androidx 4cd983e9, RemoteComposeState.java:294-305).
+  static func stored(_ number: Float) -> Float { number == 0 ? 0 : number }
+
   /// The integer `node` reads when the document loads.
   func valueAtLoad(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> Int32? {
     try fold(.integer(node)).integer
@@ -248,8 +230,8 @@ extension RemoteInt.Operator {
     case .multiply: lhs &* rhs
     case .divide: RcIntegerArithmetic.quotient(lhs, rhs)
     case .remainder: RcIntegerArithmetic.remainder(lhs, rhs)
-    case .minimum: Swift.min(lhs, rhs)
-    case .maximum: Swift.max(lhs, rhs)
+    case .minimum: min(lhs, rhs)
+    case .maximum: max(lhs, rhs)
     case .absolute: RcIntegerArithmetic.magnitude(lhs)
     case .sign: RcIntegerArithmetic.sign(lhs)
     }

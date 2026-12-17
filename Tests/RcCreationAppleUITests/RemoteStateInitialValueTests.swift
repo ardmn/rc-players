@@ -89,13 +89,13 @@ import Testing
   /// A number formatted into a state's initial text reads as the player formats the same number
   /// from storage: the player's `TEXT_FROM_FLOAT` is the reference.
   @Test(arguments: NumberText.cases)
-  func formattedInitialTextMatchesThePlayer(_ number: NumberText) throws {
+  func formattedInitialTextMatchesThePlayer(_ numberText: NumberText) throws {
     let formattedByPlayer = try ControlSessionProbe(
-      RemoteDocument.stateTestScreen { PlayerFormattedNumber(number: number) }
+      RemoteDocument.stateTestScreen { PlayerFormattedNumber(numberText: numberText) }
     ).texts()
 
     let folded = try ControlSessionProbe(
-      RemoteDocument.stateTestScreen { FoldedNumberTitle(number: number) }
+      RemoteDocument.stateTestScreen { FoldedNumberTitle(numberText: numberText) }
     ).texts()
 
     #expect(folded == formattedByPlayer)
@@ -317,71 +317,6 @@ import Testing
     }
   }
 
-  /// A text constant holds at most 4000 UTF-8 bytes (AndroidX `Limits.MAX_STRING_SIZE`): an
-  /// initial text joined from two host texts is accepted up to that, and past it refused as a
-  /// literal ``RemoteText`` of the same length is.
-  @Test(arguments: [(secondBytes: 2000, isAccepted: true), (secondBytes: 2001, isAccepted: false)])
-  func initialTextIsLimitedAsALiteralTextIs(secondBytes: Int, isAccepted: Bool) {
-    let first = String(repeating: "a", count: 2000)
-    let second = String(repeating: "b", count: secondBytes)
-
-    let joined = Result {
-      try ControlSessionProbe(RemoteDocument.stateTestScreen { JoinedTitle(first, second) })
-        .texts()
-    }
-    let literal = Result {
-      try ControlSessionProbe(RemoteDocument.stateTestScreen { RemoteText(first + second) })
-        .texts()
-    }
-
-    switch (joined, literal) {
-    case (.success(let joinedTexts), .success(let literalTexts)):
-      #expect(isAccepted)
-      #expect(joinedTexts == literalTexts)
-    case (.failure(let joinedError), .failure(let literalError)):
-      #expect(!isAccepted)
-      #expect(joinedError as? RemoteEncodingError == literalError as? RemoteEncodingError)
-    default: Issue.record("the joined title gives \(joined), the literal \(literal)")
-    }
-  }
-
-  /// Text doubled past the 4000-byte limit is refused with its whole UTF-8 length, as a literal
-  /// text of that length is: a 4000-byte host text doubled 14 times is 65 536 000 bytes. A host
-  /// text, since `+` joins two literal texts as it builds them.
-  @Test func oversizedInitialTextIsRefusedWithItsWholeLength() {
-    let doublings = 14
-    let full = RemoteString(
-      RemoteVariable("full", default: String(repeating: "x", count: WireLimits.maxStringSize)))
-    let doubled = (0..<doublings).reduce(full) { text, _ in text + text }
-    let refusal = RemoteEncodingError.wire(
-      .lengthOutOfRange(
-        field: "utf8", length: WireLimits.maxStringSize << doublings, min: nil,
-        max: WireLimits.maxStringSize))
-
-    #expect(throws: refusal) {
-      try RemoteDocument.stateTestScreen { SeededTitle(doubled) }.encode()
-    }
-  }
-
-  /// Oversized text is measured in UTF-8 bytes, as the limit is: "é" is 2 bytes and "🚀" 4
-  /// (RFC 3629), so 4000 bytes of "a" with both are 4006 bytes, not 4002 characters.
-  @Test func oversizedInitialTextIsMeasuredInUTF8Bytes() {
-    let full = RemoteString(
-      RemoteVariable("full", default: String(repeating: "a", count: WireLimits.maxStringSize)))
-    let accented = RemoteString(RemoteVariable("accented", default: "é"))
-    let refusal = RemoteEncodingError.wire(
-      .lengthOutOfRange(
-        field: "utf8", length: WireLimits.maxStringSize + Self.accentAndRocketBytes, min: nil,
-        max: WireLimits.maxStringSize))
-
-    #expect(throws: refusal) {
-      try RemoteDocument.stateTestScreen { SeededTitle(full + accented + "🚀") }.encode()
-    }
-  }
-
-  /// UTF-8 bytes of "é" (2) and "🚀" (4), RFC 3629.
-  private static let accentAndRocketBytes = 6
-
   /// A variable only an initial value reads is checked but not declared: only the folded value
   /// reaches the wire, so the document is the one a literal initial writes. 5000 such states would
   /// pass AndroidX's 10000 state ids if each variable took ids of its own.
@@ -424,33 +359,6 @@ import Testing
     #expect(try folded.encode() == literal.encode())
   }
 
-  /// A name has one default on the wire, the first read's: Swift's `==` matches "é" with "e" and
-  /// a combining accent, but AndroidX compares UTF-16 code units (`String.equals`), so whichever
-  /// read comes first, directly or in an initial value, every reader shows its spelling (b11).
-  @Test(arguments: SpellingOrder.allCases)
-  func textVariableReadsTheFirstReadsSpelling(_ order: SpellingOrder) throws {
-    let first = RemoteString(RemoteVariable("name", default: order.firstSpelling))
-    let second = RemoteString(RemoteVariable("name", default: order.secondSpelling))
-    let document = RemoteDocument.stateTestScreen {
-      if order.foldsFirst {
-        RemoteVStack {
-          SeededTitle(first)
-          RemoteText(second)
-        }
-      } else {
-        RemoteVStack {
-          RemoteText(first)
-          SeededTitle(second)
-        }
-      }
-    }
-
-    let texts = try ControlSessionProbe(document).texts()
-
-    #expect(
-      texts.map { Array($0.utf8) } == Array(repeating: Array(order.firstSpelling.utf8), count: 2))
-  }
-
   /// A float variable folded first and read later with the other zero is declared with the folded
   /// read's default, as a text variable keeps its first read's spelling.
   @Test func floatVariableFoldedFirstIsDeclaredWithItsDefault() throws {
@@ -480,41 +388,6 @@ import Testing
     }
 
     #expect(declaredDefaults == [(-0.0 as Float).bitPattern])
-  }
-
-  /// The writer reads a concatenation left to right. AndroidX sees one variable with the first
-  /// spelling, so the same name read twice contributes 2 + 2 bytes, not 3 + 3.
-  @Test func firstReadInsideOneFoldDeterminesTheSpelling() throws {
-    let first = RemoteString(RemoteVariable("name", default: SpellingOrder.composed))
-    let second = RemoteString(RemoteVariable("name", default: SpellingOrder.decomposed))
-    let expectedPrefix = SpellingOrder.composed + SpellingOrder.composed
-    let suffix = String(repeating: "x", count: 4000 - expectedPrefix.utf8.count)
-    let document = RemoteDocument.stateTestScreen {
-      SeededTitle(first + second + RemoteString(suffix))
-    }
-
-    let texts = try ControlSessionProbe(document).texts()
-
-    #expect(texts == [expectedPrefix + suffix])
-    #expect(texts.first.map { Array($0.utf8) } == Array((expectedPrefix + suffix).utf8))
-  }
-
-  /// The initial text is measured in the first read's spelling: two bytes of "é" and 3998 more
-  /// fit the 4000-byte text limit, which "e" and a combining accent, three bytes, would pass (b11).
-  @Test func initialTextFitsTheLimitInTheFirstReadsSpelling() throws {
-    let declared = RemoteString(RemoteVariable("name", default: SpellingOrder.composed))
-    let reread = RemoteString(RemoteVariable("name", default: SpellingOrder.decomposed))
-    let suffix = String(repeating: "x", count: 4000 - SpellingOrder.composed.utf8.count)
-    let document = RemoteDocument.stateTestScreen {
-      RemoteVStack {
-        RemoteText(declared)
-        SeededTitle(reread + RemoteString(suffix))
-      }
-    }
-
-    let texts = try ControlSessionProbe(document).texts()
-
-    #expect(texts.last.map { Array($0.utf8) } == Array((SpellingOrder.composed + suffix).utf8))
   }
 
   /// A sum of host variables folds to what the player computes for the same sum written
@@ -740,7 +613,7 @@ private struct ComputedBesideSeeded: RemoteView {
   @RemoteState private var beyondFloatPrecision = RemoteInt(
     (1 << (Float.significandBitCount + 1)) + 1)
   @RemoteState private var fraction = RemoteFloat(2.5)
-  @RemoteState private var beyondInt32 = RemoteFloat(3_000_000_000)
+  @RemoteState private var beyondInt32 = RemoteFloat(3_000_000_000.0)
   @RemoteState private var positiveZero = RemoteFloat(0.0)
   @RemoteState private var negativeZero = RemoteFloat(-0.0)
   @RemoteState private var name: RemoteString = "Ada"
@@ -755,31 +628,6 @@ private struct ComputedBesideSeeded: RemoteView {
     RemoteVStack(spacing: 0) {
       RemoteText(text)
       SeededTitle(text)
-    }
-  }
-}
-
-/// Two spellings of "é" read under one variable name, and which read comes first.
-enum SpellingOrder: CaseIterable, Sendable {
-  case composedReadThenFolded, decomposedReadThenFolded, composedFoldedThenRead
-  case decomposedFoldedThenRead
-
-  static let composed = "\u{e9}"
-  static let decomposed = "e\u{301}"
-
-  var foldsFirst: Bool { self == .composedFoldedThenRead || self == .decomposedFoldedThenRead }
-
-  var firstSpelling: String {
-    switch self {
-    case .composedReadThenFolded, .composedFoldedThenRead: Self.composed
-    case .decomposedReadThenFolded, .decomposedFoldedThenRead: Self.decomposed
-    }
-  }
-
-  var secondSpelling: String {
-    switch self {
-    case .composedReadThenFolded, .composedFoldedThenRead: Self.decomposed
-    case .decomposedReadThenFolded, .decomposedFoldedThenRead: Self.composed
     }
   }
 }
@@ -820,7 +668,7 @@ private struct SeededLevel: RemoteView {
 }
 
 /// A text state shown as it starts.
-private struct SeededTitle: RemoteView {
+struct SeededTitle: RemoteView {
   @RemoteState private var title: RemoteString
 
   static let declaredAt = "\(#fileID):\(#line + 1)"
@@ -831,13 +679,13 @@ private struct SeededTitle: RemoteView {
 
 /// A number and the format a text gives it.
 struct NumberText: Sendable, CustomTestStringConvertible {
-  let value: Double
+  let number: Float
   let decimals: Int
   let integerDigits: Int
   let zeroPadded: Bool
 
   var testDescription: String {
-    "\(value), \(decimals) decimals, \(integerDigits) digits\(zeroPadded ? ", zero-padded" : "")"
+    "\(number), \(decimals) decimals, \(integerDigits) digits\(zeroPadded ? ", zero-padded" : "")"
   }
 
   /// Values across the formatter's branches: zero, signs, a fraction that rounds up, a long
@@ -845,35 +693,44 @@ struct NumberText: Sendable, CustomTestStringConvertible {
   /// and integer parts cut to fit.
   static let cases: [NumberText] =
     [
-      0, 1, -1, 0.5, 2.675, 3.14159, -0.004, 1234.5678, 0.0005, 99.999, 123_456_789, -42.25,
-      0.049_999_997,
+      0, 1, -1, 0.5, FormatterInput.belowTieAtTwoDecimals, FormatterInput.moreDigitsThanShown,
+      FormatterInput.negativeRoundingToZero, FormatterInput.fractionAfterFourDigits,
+      FormatterInput.belowOneThousandth, FormatterInput.justBelowHundred,
+      FormatterInput.beyondFloatPrecision, FormatterInput.negativeTieAtOneDecimal,
+      FormatterInput.justBelowTieAtOneDecimal,
     ]
-    .flatMap { value in
+    .flatMap { number in
       [0, 1, 2, 4].map { decimals in
-        NumberText(value: value, decimals: decimals, integerDigits: 9, zeroPadded: false)
+        NumberText(
+          number: number, decimals: decimals,
+          integerDigits: NumberParity.sweptIntegerDigits, zeroPadded: false)
       }
     }
     + [
-      NumberText(value: 7, decimals: 0, integerDigits: 2, zeroPadded: true),
-      NumberText(value: 1234.5, decimals: 1, integerDigits: 2, zeroPadded: false),
-      NumberText(value: -3.5, decimals: 2, integerDigits: 4, zeroPadded: true),
-      NumberText(value: 12345.678, decimals: 6, integerDigits: 9, zeroPadded: false),
+      NumberText(number: 7, decimals: 0, integerDigits: 2, zeroPadded: true),
+      NumberText(
+        number: FormatterInput.integerPartCutToTwoDigits, decimals: 1, integerDigits: 2,
+        zeroPadded: false),
+      NumberText(number: -3.5, decimals: 2, integerDigits: 4, zeroPadded: true),
+      NumberText(
+        number: FormatterInput.fiveDigitIntegerPart, decimals: 6,
+        integerDigits: NumberParity.sweptIntegerDigits, zeroPadded: false),
     ]
 }
 
 /// A number the player formats from installed float storage.
 private struct PlayerFormattedNumber: RemoteView {
-  let number: NumberText
+  let numberText: NumberText
   @RemoteState private var stored: RemoteFloat
 
-  init(number: NumberText) {
-    self.number = number
-    _stored = RemoteState(wrappedValue: RemoteFloat(number.value))
+  init(numberText: NumberText) {
+    self.numberText = numberText
+    _stored = RemoteState(wrappedValue: RemoteFloat(numberText.number))
   }
 
   var body: some RemoteView {
     RemoteText(
-      "\(stored, decimals: number.decimals, integerDigits: number.integerDigits, zeroPadded: number.zeroPadded)"
+      "\(stored, decimals: numberText.decimals, integerDigits: numberText.integerDigits, zeroPadded: numberText.zeroPadded)"
     )
   }
 }
@@ -882,10 +739,10 @@ private struct PlayerFormattedNumber: RemoteView {
 private struct FoldedNumberTitle: RemoteView {
   @RemoteState private var title: RemoteString
 
-  init(number: NumberText) {
+  init(numberText: NumberText) {
     _title = RemoteState(
       wrappedValue:
-        "\(RemoteFloat(number.value), decimals: number.decimals, integerDigits: number.integerDigits, zeroPadded: number.zeroPadded)"
+        "\(RemoteFloat(numberText.number), decimals: numberText.decimals, integerDigits: numberText.integerDigits, zeroPadded: numberText.zeroPadded)"
     )
   }
 
@@ -933,19 +790,6 @@ private struct EditableTitle: RemoteView {
   init(_ seed: RemoteString) { _title = RemoteState(wrappedValue: seed) }
 
   var body: some RemoteView { RemoteButton(title, action: $title.set(to: "updated")) }
-}
-
-/// A title state joining two host texts.
-private struct JoinedTitle: RemoteView {
-  @RemoteState private var title: RemoteString
-
-  init(_ first: String, _ second: String) {
-    _title = RemoteState(
-      wrappedValue: RemoteString(RemoteVariable("first", default: first))
-        + RemoteString(RemoteVariable("second", default: second)))
-  }
-
-  var body: some RemoteView { RemoteText(title) }
 }
 
 /// State seeded with whether variable `x` lies outside 0...1, read once with each default.

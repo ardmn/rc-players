@@ -13,7 +13,7 @@ package final class RemoteWriter {
   private(set) var declarations: [WireOperation] = []
   private(set) var body: [WireOperation] = []
 
-  private var nextDataID = IdEncoding.startId
+  private(set) var nextDataID = IdEncoding.startId
   private var nextComponentID: Int32 = 0
 
   private var textIDs: [String: Int32] = [:]
@@ -28,7 +28,7 @@ package final class RemoteWriter {
   private var variableIDs: [String: Int32] = [:]
   /// The type and value each variable name is used with, declared or only folded into a state's
   /// initial value.
-  private var variableDeclarations: [String: VariableDeclaration] = [:]
+  var variableDeclarations: [String: VariableDeclaration] = [:]
   /// This writer's identity in the ``RemoteState`` storage it declares, which other writers refuse.
   let stateOwner = RemoteStateOwner()
   /// Where each type written so far keeps its ``RemoteState`` properties.
@@ -44,22 +44,6 @@ package final class RemoteWriter {
     case bool(Bool)
     case state(type: String, ordinal: Int)
     case color(RemoteColorValue)
-  }
-  /// A float default, matching another as `Float ==` does (0 matches -0) except that NaN matches
-  /// NaN of any payload, so a name declared with NaN matches itself.
-  struct FloatDefault: Hashable {
-    let number: Float
-
-    init(_ number: Float) { self.number = number }
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-      lhs.number == rhs.number || (lhs.number.isNaN && rhs.number.isNaN)
-    }
-
-    /// Every NaN hashes as `Float.nan`; `Float` itself hashes 0 and -0 alike.
-    func hash(into hasher: inout Hasher) {
-      hasher.combine(number.isNaN ? .nan : number)
-    }
   }
 
   /// The environment the view being written reads.
@@ -97,29 +81,12 @@ package final class RemoteWriter {
     return nextComponentID
   }
 
-  private func newDataID() -> Int32 {
+  func newDataID() -> Int32 {
     defer { nextDataID += 1 }
     return nextDataID
   }
 
-  private func declare(_ operation: WireOperation) { declarations.append(operation) }
-
-  /// The ids AndroidX keeps state under: it drops a write to any id from this on (androidx
-  /// 4cd983e9, Limits.java:39 `MAX_STATE_DATA`, RemoteComposeState.java:295, 347).
-  static let stateIDLimit: Int32 = 10_000
-
-  /// The id of new unnamed ``RemoteState`` storage, declared as `declaration` makes it for that id;
-  /// refused, naming `declaredAt`, where AndroidX would not keep it.
-  func declareStateSlot(
-    declaredAt: String, _ declaration: (Int32) throws(RemoteEncodingError) -> WireOperation
-  ) throws(RemoteEncodingError) -> Int32 {
-    guard nextDataID < Self.stateIDLimit else {
-      throw RemoteEncodingError.stateBeyondIDLimit(declaredAt: declaredAt, id: nextDataID)
-    }
-    let slotID = newDataID()
-    declare(try declaration(slotID))
-    return slotID
-  }
+  func declare(_ operation: WireOperation) { declarations.append(operation) }
 
   private func emit(_ operation: WireOperation) { body.append(operation) }
 
@@ -183,23 +150,6 @@ package final class RemoteWriter {
     declare(.namedVariable(NamedVariable(varId: id, varType: type, name: name)))
     variableIDs[name] = id
     return id
-  }
-
-  /// Refuses a use of `name` as `declaration` unlike another: a name is one variable, or a host
-  /// write could reach only one of them. Declares nothing.
-  ///
-  /// - Returns: The name's first declaration, which every reader uses: declarations that match
-  ///   can still differ, as 0 and -0 do, or two spellings of one text.
-  @discardableResult
-  func checkVariable(_ name: String, _ declaration: VariableDeclaration)
-    throws(RemoteEncodingError) -> VariableDeclaration
-  {
-    if let first = variableDeclarations[name] {
-      guard first == declaration else { throw RemoteEncodingError.conflictingVariable(name: name) }
-      return first
-    }
-    variableDeclarations[name] = declaration
-    return declaration
   }
 
   /// The wire word for `value`: the literal itself for a constant, else a reference to the
@@ -536,17 +486,6 @@ package final class RemoteWriter {
       try writeBody(of: view)
     } else {
       throw RemoteEncodingError.unsupportedContent(String(describing: type(of: content)))
-    }
-  }
-
-  /// Writes the `body` of a copy of `view` that holds this insertion's ``RemoteState`` storage.
-  private func writeBody(of view: some RemoteView) throws(RemoteEncodingError) {
-    var inserted = view
-    try installStates(in: &inserted)
-    if let maker = inserted as? any RemoteStateInstallingBody {
-      try write(maker.body(installingStatesBy: self))
-    } else {
-      try write(inserted.body)
     }
   }
 
@@ -1365,32 +1304,9 @@ package final class RemoteWriter {
     }
   }
 
-  /// The action writing `newValue`, a constant or an expression, to the float `target` reads.
-  private func floatChange(of target: RemoteFloat.Node, to newValue: RemoteFloat)
-    throws(RemoteEncodingError) -> WireOperation
-  {
-    let target = try floatID(target)
-    if let constant = newValue.constant {
-      return .valueFloatChangeActionOperation(
-        ValueFloatChangeActionOperation(targetValueId: target, value: try Self.finite(constant)))
-    }
-    return .valueFloatExpressionChangeActionOperation(
-      ValueFloatExpressionChangeActionOperation(
-        targetValueId: target, valueExpressionId: try floatExpressionID(newValue.node)))
-  }
-
-  /// The action writing the string `newText` to the text `target` reads.
-  private func stringChange(of target: RemoteString.Node, to newText: String)
-    throws(RemoteEncodingError) -> WireOperation
-  {
-    let target = try stringID(RemoteString(node: target))
-    return .valueStringChangeActionOperation(
-      ValueStringChangeActionOperation(targetValueId: target, valueId: textID(newText)))
-  }
-
   /// The id of a `FloatExpression` for `node`, as an action's source must be: a bare reference
   /// (a variable, a system value) is wrapped in a one-word expression that reads it.
-  private func floatExpressionID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
+  func floatExpressionID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
     switch node {
     case .unary, .binary: return try floatID(node)
     default:
