@@ -261,6 +261,27 @@ import Testing
     #expect(try ControlSessionProbe(folded).texts() == ["level 1.00"])
   }
 
+  /// A text variable only an initial value reads adds nothing either: the document is the one
+  /// the literal default writes (b10).
+  @Test func textVariableReadOnlyByAnInitialAddsNothingToTheDocument() throws {
+    let hostName = RemoteString(RemoteVariable("hostName", default: "Guest"))
+
+    let folded = RemoteDocument.stateTestScreen { SeededTitle(hostName) }
+    let literal = RemoteDocument.stateTestScreen { SeededTitle("Guest") }
+
+    #expect(try folded.encode() == literal.encode())
+  }
+
+  /// A float initial value folding to NaN or an infinity is refused: the format has no such
+  /// constant, as AndroidX reads a NaN's low bits as an id (androidx 4cd983e9, Utils.java:44-47)
+  /// and the player rejects an infinite one (b10).
+  @Test(arguments: NonFiniteSeed.allCases)
+  func initialValueFoldingToANonFiniteFloatIsRefused(_ seed: NonFiniteSeed) {
+    let document = RemoteDocument.stateTestScreen { SeededLevel(seed.level) }
+
+    #expect(throws: RemoteEncodingError.nonFiniteValue) { try document.encode() }
+  }
+
   /// Storage another document declared means nothing here, read directly or through another
   /// state's initial value.
   @Test(arguments: ForeignSeed.allCases)
@@ -430,6 +451,23 @@ private struct ComputedBesideSeeded: RemoteView {
     RemoteVStack(spacing: 0) {
       RemoteText(text)
       SeededTitle(text)
+    }
+  }
+}
+
+/// A float expression over host variables that folds to a value no float constant holds.
+enum NonFiniteSeed: CaseIterable, Sendable {
+  case zeroOverZero, oneOverZero, minusOneOverZero, idBoxingDefault
+
+  var level: RemoteFloat {
+    let zero = RemoteFloat(RemoteVariable("zero", default: 0.0))
+    return switch self {
+    case .zeroOverZero: zero / zero
+    case .oneOverZero: 1 / zero
+    case .minusOneOverZero: -1 / zero
+    // A NaN whose payload AndroidX reads as id 42 (u9), read only by the initial value.
+    case .idBoxingDefault:
+      RemoteFloat(RemoteVariable("boxed", default: Double(Float(nan: 42, signaling: false))))
     }
   }
 }
