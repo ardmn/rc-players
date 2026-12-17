@@ -18,4 +18,16 @@ void rc_swift_enum_inject_tag(void *_Nonnull value, unsigned tag, const void *_N
 /// The value inside the box an indirect enum case holds.
 void *_Nonnull rc_swift_project_box(const void *_Nonnull box);
 
+/// A new box: the heap object, retained once, and its uninitialized value.
+typedef struct {
+  const void *_Nonnull object;
+  void *_Nonnull buffer;
+} RcSwiftBox;
+
+/// A new box for a value of type `metadata`.
+RcSwiftBox rc_swift_alloc_box(const void *_Nonnull metadata);
+
+/// Releases one reference to the heap object `object`.
+void rc_swift_release(const void *_Nonnull object);
+
 #endif

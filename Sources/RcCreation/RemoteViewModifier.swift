@@ -58,7 +58,7 @@ extension RemoteModifiedByViewModifier: RemoteStateInstallingBody {
 }
 
 /// A view whose `body` comes from a value that owns state as a view does, which the writer
-/// installs before making the body: a view modifier, a button style.
+/// installs before making the body: a view modifier.
 protocol RemoteStateInstallingBody {
   func body(installingStatesBy writer: RemoteWriter) throws(RemoteEncodingError)
     -> any RemoteStackContent

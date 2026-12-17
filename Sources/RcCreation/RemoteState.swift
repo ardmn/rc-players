@@ -57,7 +57,7 @@ public struct RemoteState<Value: RemoteBindingValue>: Sendable {
 extension RemoteState where Value == RemoteBool {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var isOn = false`.
   public init(wrappedValue: RemoteBool, fileID: String = #fileID, line: Int = #line) {
-    let initial = RemoteStateInitial(wrappedValue.int.node)
+    let initial = RemoteStateInitial(wrappedValue.int.node.resolvingUninstalledState)
     let isOn: Bool? = if case .integer(let integer) = initial { integer != 0 } else { nil }
     self.init(
       initial, initialValue: isOn, fileID: fileID, line: line, binding: RemoteBinding.init(state:))
@@ -67,7 +67,7 @@ extension RemoteState where Value == RemoteBool {
 extension RemoteState where Value == RemoteInt {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var count = 0`.
   public init(wrappedValue: RemoteInt, fileID: String = #fileID, line: Int = #line) {
-    let initial = RemoteStateInitial(wrappedValue.node)
+    let initial = RemoteStateInitial(wrappedValue.node.resolvingUninstalledState)
     let count: Int? = if case .integer(let integer) = initial { integer } else { nil }
     self.init(
       initial, initialValue: count, fileID: fileID, line: line, binding: RemoteBinding.init(state:))
@@ -81,7 +81,7 @@ extension RemoteState where Value == RemoteFloat {
   /// default literal type would.
   @_disfavoredOverload
   public init(wrappedValue: RemoteFloat, fileID: String = #fileID, line: Int = #line) {
-    let level = wrappedValue.constant
+    let level = RemoteFloat(node: wrappedValue.node.resolvingUninstalledState).constant
     self.init(
       level.map(RemoteStateInitial.float), initialValue: level.map(Double.init), fileID: fileID,
       line: line, binding: RemoteBinding.init(state:))
@@ -91,10 +91,47 @@ extension RemoteState where Value == RemoteFloat {
 extension RemoteState where Value == RemoteString {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var name = "Home"`.
   public init(wrappedValue: RemoteString, fileID: String = #fileID, line: Int = #line) {
-    let text: String? = if case .constant(let text) = wrappedValue.node { text } else { nil }
+    let text: String? =
+      if case .constant(let text) = wrappedValue.node.resolvingUninstalledState { text } else {
+        nil
+      }
     self.init(
       text.map(RemoteStateInitial.string), initialValue: text, fileID: fileID, line: line,
       binding: RemoteBinding.init(state:))
+  }
+}
+
+// A read of never-installed state stands for its constant, so another state can start from it.
+extension RemoteInt.Node {
+  /// This value, or the constant it reads where it is never-installed state.
+  var resolvingUninstalledState: Self {
+    if case .state(let read) = self, read.slot == nil, let initial = read.initial {
+      initial
+    } else {
+      self
+    }
+  }
+}
+
+extension RemoteFloat.Node {
+  /// This value, or the constant it reads where it is never-installed state.
+  var resolvingUninstalledState: Self {
+    if case .state(let read) = self, read.slot == nil, let initial = read.initial {
+      initial
+    } else {
+      self
+    }
+  }
+}
+
+extension RemoteString.Node {
+  /// This value, or the constant it reads where it is never-installed state.
+  var resolvingUninstalledState: Self {
+    if case .state(let read) = self, read.slot == nil, let initial = read.initial {
+      initial
+    } else {
+      self
+    }
   }
 }
 
@@ -207,7 +244,7 @@ enum RemoteStateInitial: Sendable {
 
 /// A ``RemoteState`` as a binding writes it: its declaration, its storage once installed, and its
 /// initial value unless the player computes it.
-struct RemoteStateHandle<Host: RemoteVariableValue>: Hashable, Sendable {
+struct RemoteStateHandle<Host: RemoteVariableValue>: Sendable {
   /// `file:line`, for errors about the declaration.
   let declaredAt: String
   var slot: RemoteStateSlot?

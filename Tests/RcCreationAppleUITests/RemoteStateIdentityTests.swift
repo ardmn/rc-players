@@ -12,7 +12,7 @@ import Testing
     StateScenario(
       "two insertions of one view value keep two states",
       taps: [("Row", 0)], controls: ["Row: On", "Row: Off"]
-    ) {
+    ) { () -> AnyRemoteView in
       let row = SwitchRow(title: "Row")
       return AnyRemoteView(
         RemoteVStack(spacing: 0) {
@@ -60,7 +60,7 @@ import Testing
     StateScenario(
       "one view modifier value applied twice keeps two states",
       taps: [("Modifier", 0)], controls: ["Modifier: On", "Modifier: Off"]
-    ) {
+    ) { () -> AnyRemoteView in
       let modifier = SwitchBelow()
       return AnyRemoteView(
         RemoteVStack(spacing: 0) {
@@ -82,7 +82,7 @@ import Testing
     StateScenario(
       "an enum view's payload state, inserted twice, keeps two states",
       taps: [("Case 0", 0)], texts: ["Case 1", "Case 0"]
-    ) {
+    ) { () -> AnyRemoteView in
       let counter = CounterCase.counter(RemoteState(wrappedValue: 0))
       return AnyRemoteView(
         RemoteVStack(spacing: 0) {
@@ -125,6 +125,18 @@ import Testing
       "state drives play-time switches and negation, and actions write it",
       taps: [("Next", 0), ("Flip", 0)], texts: ["Next", "Flip", "Tab 1", "Flipped off"]
     ) { AnyRemoteView(TabsAndNegation()) },
+    StateScenario(
+      "a Bool binding's set(to: true) writes true", taps: [("On", 0)],
+      texts: ["On", "Off", "Lit"]
+    ) { AnyRemoteView(BoolSetters()) },
+    StateScenario(
+      "a Bool binding's set(to: false) writes false", taps: [("On", 0), ("Off", 0)],
+      texts: ["On", "Off"]
+    ) { AnyRemoteView(BoolSetters()) },
+    StateScenario(
+      "state seeded from never-installed state starts from that state's constant",
+      taps: [("Count 3", 0)], texts: ["Count 4", "Level 0.50", "Name Seed", "Seeded on"]
+    ) { AnyRemoteView(SeededFromUninstalled()) },
   ])
   func actionsAndControlsWriteState(_ scenario: StateScenario) throws {
     try scenario.expectScreenAfterTaps()
@@ -154,6 +166,11 @@ import Testing
       "state in a plain struct inside an enum view's payload",
       taps: [("Field 0", 0)], texts: ["Field 0"]
     ) { AnyRemoteView(ModelCase.model(CounterModel())) },
+    StateScenario(
+      "float, string and Bool writes to never-installed state",
+      taps: [("Level", 0), ("Name", 0), ("Light", 0)],
+      texts: ["Level", "Name", "Light", "Level 0.50", "Name Initial"]
+    ) { AnyRemoteView(UninstalledSetters()) },
   ])
   func uninstalledStateReadsItsInitialValueAndDropsWrites(_ scenario: StateScenario) throws {
     try scenario.expectScreenAfterTaps()
@@ -178,6 +195,42 @@ import Testing
   ])
   func computedInitialStateIsRefused(_ refused: RefusedState) {
     refused.expectRefusal()
+  }
+
+  /// A state's initial value is checked as the same value written directly is, installed or not.
+  @Test(arguments: [
+    RefusedState(
+      testDescription: "a never-installed float state starting as NaN", error: .nonFiniteValue
+    ) { AnyRemoteView(WidthFromUninstalled(width: .nan)) },
+    RefusedState(
+      testDescription: "a never-installed float state starting as infinity",
+      error: .nonFiniteValue
+    ) { AnyRemoteView(WidthFromUninstalled(width: .infinity)) },
+    RefusedState(
+      testDescription: "an installed float state starting as NaN", error: .nonFiniteValue
+    ) { AnyRemoteView(InstalledLevel(level: .nan)) },
+    RefusedState(
+      testDescription: "a never-installed integer state outside 32 bits",
+      error: .integerOutOfRange(Int.max)
+    ) { AnyRemoteView(CounterInside(field: StateFields.outOfRange) { $0 }) },
+  ])
+  func initialValueTheWireCannotHoldIsRefused(_ refused: RefusedState) {
+    refused.expectRefusal()
+  }
+
+  /// Encoding installs state in its own copy: a boxed payload the caller still holds keeps its
+  /// initial value, and encoding the same view again writes the same document.
+  @Test func encodingLeavesAnIndirectPayloadUntouched() throws {
+    let view = BoxedCounter.counter(RemoteState(wrappedValue: 0))
+    let first = try RemoteDocument.stateTestScreen { view }.encode()
+
+    let second = try RemoteDocument.stateTestScreen { view }.encode()
+    guard case .counter(let counter) = view else { return }
+    let outside = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { RemoteText("Outside \(counter.wrappedValue)") })
+
+    #expect(second == first)
+    #expect(try outside.texts() == ["Outside 0"])
   }
 
   /// A binding that escapes one document's encoding names storage only that document has.
@@ -525,6 +578,8 @@ private struct LeakedState {
 /// A counter the views below hold in places that are not state declarations.
 private enum StateFields {
   static let counter = RemoteState(wrappedValue: RemoteInt(0))
+  /// A counter starting outside the 32 bits the wire carries.
+  static let outOfRange = RemoteState(wrappedValue: RemoteInt(Int.max))
 }
 
 /// A counter button over a counter held inside another field type, which SwiftUI does not
@@ -549,6 +604,100 @@ private struct CounterModel: Sendable {
 private struct ComputedModel: Sendable {
   static let declaredAt = "\(#fileID):\(#line + 1)"
   let count = RemoteState(wrappedValue: RemoteInt(RemoteVariable("initialCount", default: 1)))
+}
+
+/// Buttons writing a constant to a Bool state, and a text shown while it holds.
+private struct BoolSetters: RemoteView {
+  @RemoteState private var isOn = false
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteButton("On", action: $isOn.set(to: true))
+      RemoteButton("Off", action: $isOn.set(to: false))
+      RemoteIf(isOn) { RemoteText("Lit") }
+    }
+  }
+}
+
+/// States of each value type, in a plain struct that is never installed.
+private struct SettersModel: Sendable {
+  let level = RemoteState(wrappedValue: RemoteFloat(0.5))
+  let name = RemoteState(wrappedValue: RemoteString("Initial"))
+  let isOn = RemoteState(wrappedValue: RemoteBool(false))
+}
+
+/// Buttons writing never-installed states, which SwiftUI drops.
+private struct UninstalledSetters: RemoteView {
+  /// A binary fraction, so a write that lands would print exactly.
+  static let levelStep = 0.25
+
+  let model = SettersModel()
+
+  var body: some RemoteView {
+    let (level, name, isOn) = (model.level, model.name, model.isOn)
+    RemoteVStack(spacing: 0) {
+      RemoteButton(
+        "Level",
+        action: level.projectedValue.set(to: level.wrappedValue + RemoteFloat(Self.levelStep)))
+      RemoteButton("Name", action: name.projectedValue.set(to: "Renamed"))
+      RemoteButton("Light", action: isOn.projectedValue.set(to: true))
+      RemoteText("Level \(level.wrappedValue, decimals: 2)")
+      RemoteText("Name \(name.wrappedValue)")
+      RemoteIf(isOn.wrappedValue) { RemoteText("Lit") }
+    }
+  }
+}
+
+/// Never-installed states whose values seed another view's states.
+private struct SeedModel: Sendable {
+  let count = RemoteState(wrappedValue: RemoteInt(3))
+  let level = RemoteState(wrappedValue: RemoteFloat(0.5))
+  let name = RemoteState(wrappedValue: RemoteString("Seed"))
+  let isOn = RemoteState(wrappedValue: RemoteBool(true))
+}
+
+/// States starting from the values of never-installed states, as `State(initialValue:)` would.
+private struct SeededFromUninstalled: RemoteView {
+  @RemoteState private var count: RemoteInt
+  @RemoteState private var level: RemoteFloat
+  @RemoteState private var name: RemoteString
+  @RemoteState private var isOn: RemoteBool
+
+  init() {
+    let seeds = SeedModel()
+    _count = RemoteState(wrappedValue: seeds.count.wrappedValue)
+    _level = RemoteState(wrappedValue: seeds.level.wrappedValue)
+    _name = RemoteState(wrappedValue: seeds.name.wrappedValue)
+    _isOn = RemoteState(wrappedValue: seeds.isOn.wrappedValue)
+  }
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteButton("Count \(count)", action: $count.set(to: count + 1))
+      RemoteText("Level \(level, decimals: 2)")
+      RemoteText("Name \(name)")
+      RemoteIf(isOn) { RemoteText("Seeded on") }
+    }
+  }
+}
+
+/// A frame whose width is a never-installed state's value.
+private struct WidthFromUninstalled: RemoteView {
+  let width: Double
+
+  var body: some RemoteView {
+    let state = RemoteState(wrappedValue: RemoteFloat(width))
+    RemoteText("Sized").frame(width: state.wrappedValue)
+  }
+}
+
+/// An installed float state shown as text.
+private struct InstalledLevel: RemoteView {
+  @RemoteState private var level: RemoteFloat
+
+  init(level: Double) { _level = RemoteState(wrappedValue: RemoteFloat(level)) }
+
+  var body: some RemoteView { RemoteText("Level \(level, decimals: 2)") }
 }
 
 /// A view whose payload is a plain struct holding a counter.

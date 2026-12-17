@@ -19,6 +19,8 @@ public struct RemoteBinding<Value: RemoteBindingValue>: Sendable {
   }
 
   /// The binding a view received as `$isOn`, as SwiftUI's `Binding.init(projectedValue:)`.
+  /// Disfavoured so an unapplied `RemoteBinding<Value>.init` still names the variable init.
+  @_disfavoredOverload
   public init(projectedValue: RemoteBinding<Value>) { self = projectedValue }
 }
 

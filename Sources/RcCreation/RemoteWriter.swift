@@ -186,7 +186,11 @@ package final class RemoteWriter {
     case .declared(let declared), .system(let declared):
       return declared
     case .state(let read):
-      return try stateID(read) { (initial) throws(RemoteEncodingError) in try floatID(initial) }
+      return try stateID(read) { (initial) throws(RemoteEncodingError) -> Int32 in
+        // Checked as the same constant written directly is.
+        if let literal = RemoteFloat(node: initial).constant { _ = try Self.finite(literal) }
+        return try floatID(initial)
+      }
     case .canvasSize, .canvasPixels:
       throw RemoteEncodingError.canvasSizeOutsideCanvas
     case .scroll(let position, let value):

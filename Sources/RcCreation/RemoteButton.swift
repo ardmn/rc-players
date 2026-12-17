@@ -109,18 +109,14 @@ extension RemoteButtonStyle {
 
 /// A button as its style draws it: the view the writer installs the style's state in, once per
 /// button, as SwiftUI does.
-struct RemoteStyledButton: RemoteView, RemoteContentWrapping, RemoteStateInstallingBody {
+struct RemoteStyledButton: RemoteView, RemotePrimitive {
+  typealias Body = Never
+
   let style: any RemoteButtonStyle
   let configuration: RemoteButtonStyleConfiguration
 
-  var body: AnyRemoteView { style.body(configuration: configuration) }
-
-  var wrappedContent: any RemoteStackContent { body }
-
-  func body(installingStatesBy writer: RemoteWriter) throws(RemoteEncodingError)
-    -> any RemoteStackContent
-  {
-    try installedBody(of: style, by: writer)
+  func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    try writer.write(try installedBody(of: style, by: writer))
   }
 
   private func installedBody(of style: some RemoteButtonStyle, by writer: RemoteWriter)

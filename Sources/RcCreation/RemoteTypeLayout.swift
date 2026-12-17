@@ -33,7 +33,8 @@ enum RemoteTypeLayout {
       tag, record in
       record.type.map { payload in
         RemoteEnumCase(
-          tag: UInt32(tag), isIndirect: record.isIndirect, elements: elements(of: payload))
+          tag: UInt32(tag), payload: payload, isIndirect: record.isIndirect,
+          elements: elements(of: payload))
       }
     }
   }
@@ -86,7 +87,7 @@ enum RemoteTypeLayout {
     guard let records = relativeTarget(at: descriptor + fieldDescriptorOffset) else { return [] }
     let recordSize = Int(records.load(fromByteOffset: recordSizeOffset, as: UInt16.self))
     let count = Int(records.load(fromByteOffset: recordCountOffset, as: UInt32.self))
-    return (0..<count).map { index in
+    return (0..<count).map { (index) -> FieldRecord in
       let record = records + recordsOffset + index * recordSize
       return FieldRecord(
         type: fieldType(record: record, metadata: metadata, descriptor: descriptor),
@@ -101,7 +102,7 @@ enum RemoteTypeLayout {
       return [RemoteStoredField(offset: 0, type: payload)]
     }
     let count = Int(metadata.load(fromByteOffset: tupleElementCountOffset, as: UInt.self))
-    return (0..<count).map { index in
+    return (0..<count).map { (index) -> RemoteStoredField in
       let element = metadata + tupleElementsOffset + index * tupleElementSize
       return RemoteStoredField(
         offset: Int(element.load(fromByteOffset: wordSize, as: UInt32.self)),
@@ -159,6 +160,7 @@ struct RemoteStoredField {
 /// boxed (`indirect`), and the payload's elements.
 struct RemoteEnumCase {
   let tag: UInt32
+  let payload: Any.Type
   let isIndirect: Bool
   let elements: [RemoteStoredField]
 }
@@ -167,13 +169,17 @@ struct RemoteEnumCase {
 /// of each enum case.
 struct RemoteStateLayout {
   private let fields: [RemoteStateField]
-  private let casesByTag: [UInt32: (isIndirect: Bool, fields: [RemoteStateField])]
+  /// The ``RemoteState`` fields of each enum case's payload, and the payload's type if it is boxed.
+  private let casesByTag: [UInt32: (boxedPayload: Any.Type?, fields: [RemoteStateField])]
 
   init(of type: Any.Type) {
     fields = Self.stateFields(RemoteTypeLayout.storedFields(of: type))
-    casesByTag = RemoteTypeLayout.casePayloads(of: type).reduce(into: [:]) { cases, enumCase in
+    casesByTag = RemoteTypeLayout.casePayloads(of: type).reduce(into: [:]) {
+      (cases, enumCase) -> Void in
       let fields = Self.stateFields(enumCase.elements)
-      if !fields.isEmpty { cases[enumCase.tag] = (enumCase.isIndirect, fields) }
+      if !fields.isEmpty {
+        cases[enumCase.tag] = (enumCase.isIndirect ? enumCase.payload : nil, fields)
+      }
     }
   }
 
@@ -190,9 +196,31 @@ struct RemoteStateLayout {
     guard let payload = casesByTag[tag] else { return }
     rc_swift_enum_project_payload(value, metadata)
     defer { rc_swift_enum_inject_tag(value, tag, metadata) }
-    let storage =
-      payload.isIndirect ? rc_swift_project_box(value.load(as: UnsafeRawPointer.self)) : value
-    for field in payload.fields { try field.type.install(at: storage + field.offset, by: writer) }
+    let storage = payload.boxedPayload.map { boxed in Self.unshareBox(at: value, holding: boxed) }
+    for field in payload.fields {
+      try field.type.install(at: (storage ?? value) + field.offset, by: writer)
+    }
+  }
+
+  /// Gives the boxed payload at `field` a box of its own and returns its value: every copy of an
+  /// indirect case shares one box, which installing state must not write.
+  private static func unshareBox(at field: UnsafeMutableRawPointer, holding payload: Any.Type)
+    -> UnsafeMutableRawPointer
+  {
+    let shared = field.load(as: UnsafeRawPointer.self)
+    let unshared = rc_swift_alloc_box(unsafeBitCast(payload, to: UnsafeRawPointer.self))
+    copy(payload, from: rc_swift_project_box(shared), to: unshared.buffer)
+    rc_swift_release(shared)
+    field.storeBytes(of: unshared.object, as: UnsafeRawPointer.self)
+    return unshared.buffer
+  }
+
+  /// Initializes `destination` with a copy of the `Payload` at `source`.
+  private static func copy<Payload>(
+    _ type: Payload.Type, from source: UnsafeRawPointer, to destination: UnsafeMutableRawPointer
+  ) {
+    destination.initializeMemory(
+      as: Payload.self, repeating: source.assumingMemoryBound(to: Payload.self).pointee, count: 1)
   }
 
   private static func stateFields(_ fields: [RemoteStoredField]) -> [RemoteStateField] {
