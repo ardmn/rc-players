@@ -53,6 +53,22 @@ enum RemoteStateInitial: Hashable, Sendable {
 }
 
 extension RemoteWriter {
+  /// The default float variable `name` holds: the first read's, once `number` is checked against it.
+  func floatDefault(_ name: String, _ number: Float) throws(RemoteEncodingError) -> Float {
+    guard case .float(let first) = try checkVariable(name, .float(FloatDefault(number))) else {
+      throw RemoteEncodingError.conflictingVariable(name: name)
+    }
+    return first.number
+  }
+
+  /// The default text variable `name` holds: the first read's, once `text` is checked against it.
+  func textDefault(_ name: String, _ text: String) throws(RemoteEncodingError) -> String {
+    guard case .string(let first) = try checkVariable(name, .string(text)) else {
+      throw RemoteEncodingError.conflictingVariable(name: name)
+    }
+    return first
+  }
+
   /// `number` as AndroidX stores it at load: -0 is kept as 0, as the store starts at 0 and only
   /// writes a value unequal to it (androidx 4cd983e9, RemoteComposeState.java:294-305).
   static func stored(_ number: Float) -> Float { number == 0 ? 0 : number }

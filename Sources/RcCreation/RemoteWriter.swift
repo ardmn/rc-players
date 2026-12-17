@@ -202,22 +202,6 @@ package final class RemoteWriter {
     return declaration
   }
 
-  /// The default float variable `name` holds: the first read's, once `number` is checked against it.
-  func floatDefault(_ name: String, _ number: Float) throws(RemoteEncodingError) -> Float {
-    guard case .float(let first) = try checkVariable(name, .float(FloatDefault(number))) else {
-      throw RemoteEncodingError.conflictingVariable(name: name)
-    }
-    return first.number
-  }
-
-  /// The default text variable `name` holds: the first read's, once `text` is checked against it.
-  func textDefault(_ name: String, _ text: String) throws(RemoteEncodingError) -> String {
-    guard case .string(let first) = try checkVariable(name, .string(text)) else {
-      throw RemoteEncodingError.conflictingVariable(name: name)
-    }
-    return first
-  }
-
   /// The wire word for `value`: the literal itself for a constant, else a reference to the
   /// variable or expression that computes it.
   func floatWord(_ value: RemoteFloat) throws(RemoteEncodingError) -> Float {
