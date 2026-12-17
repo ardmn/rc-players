@@ -35,9 +35,9 @@ import PackageDescription
 /// Kotlin/Native XCFramework. SwiftPM resolves every declared binary target before compilation, so
 /// a conditional import alone cannot provide this mode.
 ///
-/// Off Apple platforms the package is the pure-Swift document core and its tests alone: every
-/// other target imports CoreGraphics, CoreText, UIKit or AppKit, and a remote binary target cannot
-/// be resolved there at all. The manifest is compiled for the host, so `os()` decides it. This is
+/// Off Apple platforms the package is the document core and its tests alone, Swift but for one
+/// small C target: every other target imports CoreGraphics, CoreText, UIKit or AppKit, and a
+/// remote binary target cannot be resolved there at all. The manifest is compiled for the host, so `os()` decides it. This is
 /// what lets the Linux CI job run `swift test --filter RcNativePlayerCoreTests`, which otherwise
 /// builds every test target in the package, not just the filtered one.
 #if os(Linux) || os(Windows)
@@ -52,8 +52,9 @@ var products: [Product] = [
   .library(name: "RcPlayerAppleFonts", targets: ["RcPlayerAppleFonts"]),
   .library(name: "RcComposePlayerSwiftUI", targets: ["RcComposePlayerSwiftUI"]),
   .library(name: "RcNativePlayerCore", targets: ["RcNativePlayerCore"]),
-  // Authoring `.rc` documents from Swift, in SwiftUI's shape: views, modifiers and stacks. Pure
-  // Swift with no player dependency, so it builds on every platform, Linux included.
+  // Authoring `.rc` documents from Swift, in SwiftUI's shape: views, modifiers and stacks. Swift
+  // and one small C target, with no player dependency, so it builds on every platform, Linux
+  // included.
   .library(name: "RcCreation", targets: ["RcCreation"]),
   // Apple's counterparts of AndroidX's remote-foundation and remote-material3, on RcCreation:
   // system colours, symbols, icons and images; then HIG controls and WidgetKit-style widgets.
@@ -101,8 +102,9 @@ var targets: [Target] = [
   .target(name: "RcNativePlayerCore"),
   // Writes through the generated bindings: every operation it emits is a `WireOperation`.
   .target(name: "RcCreation", dependencies: ["RcWireOperations", "RcSwiftRuntime"]),
-  // Strips a type descriptor's pointer authentication and calls enum value witnesses for
-  // RcCreation's state lookup: the steps that must be in C, as only clang does so on arm64e.
+  // RcCreation's state lookup steps on the Swift runtime: strips a type descriptor's pointer
+  // authentication, calls enum value witnesses, makes a box unique. In C, as only clang signs and
+  // authenticates pointers on arm64e.
   .target(name: "RcSwiftRuntime"),
   .target(name: "RcCreationFoundation", dependencies: ["RcCreation"]),
   .target(name: "RcCreationAppleUI", dependencies: ["RcCreation", "RcCreationFoundation"]),

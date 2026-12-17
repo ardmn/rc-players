@@ -1,6 +1,6 @@
 # rc-swift
 
-Pure-Swift distribution of the Remote Compose native Apple player and Swift Creation APIs.
+Source-only distribution of the Remote Compose native Apple player and Swift Creation APIs.
 
 This repository is an automated Swift Package Manager mirror published from
 [yschimke/rc-players](https://github.com/yschimke/rc-players) on every release. Issues and pull
@@ -10,9 +10,9 @@ Unlike `yschimke/rc-players`'s root package, `rc-swift` declares no Kotlin/Nativ
 binary target:
 
 - Resolves directly in Xcode and `Package.swift` without downloading `RcComposePlayer.xcframework`.
-- Compiles the pure-Swift document core (`RcNativePlayerCore`) and authoring libraries
-  (`RcCreation`, `RcCreationFoundation`, `RcCreationAppleUI`, `RcCreationHost`) on Linux as well as
-  Apple platforms.
+- Compiles the pure-Swift document core (`RcNativePlayerCore`) and the authoring libraries
+  (`RcCreation`, with its small C target `RcSwiftRuntime`, `RcCreationFoundation`,
+  `RcCreationAppleUI`, `RcCreationHost`) on Linux as well as Apple platforms.
 
 ## Installation
 

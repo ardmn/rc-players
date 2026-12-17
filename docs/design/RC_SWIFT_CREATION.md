@@ -156,8 +156,8 @@ name.
   | --- | --- |
   | ![](../../renders/swift-creation/background-before-cmp-jvm.png) | ![](../../renders/swift-creation/background-cmp-jvm.png) |
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
-  stack's builder accepts it. Actions write `RemoteVariable`s, directly or through a
-  `RemoteBinding`, so an expression or a constant cannot be a target. A literal colour
+  stack's builder accepts it. Actions write `RemoteVariable`s or `@RemoteState` storage, directly
+  or through a `RemoteBinding`, so an expression or a constant cannot be a target. A literal colour
   (`RemoteColorValue`) is the only one with `opacity(_:)`.
   Visibility is an enum. What only encoding can check (two variables with one name and different
   defaults, a font weight outside 1...1000, a non-positive flex weight, an expression longer than a
@@ -243,15 +243,18 @@ name.
   gives each `@RemoteState` new unnamed storage each time it writes the view, modifier, button style
   or enum view that holds it, found from the type's field metadata (not `Mirror`) by offset, so two
   insertions are independent and a `$isOn` passed to a child writes the owner's storage. State
-  SwiftUI never installs (in an optional, tuple or plain struct field, read outside `body`) reads
-  its initial value and its writes are dropped, as in SwiftUI. Storage read in another document,
-  and an initial value the player computes, throw `RemoteEncodingError.unsupportedContent` naming
-  the declaration's `file:line`, so main's error cases stay as they are. Known limitation: SwiftUI resets a removed branch's state, but storage
-  under a `RemoteSwitch` state keeps its value when the player leaves that state and comes back.
+  SwiftUI never installs (in an optional, tuple or plain struct field, read outside `body`) is its
+  initial value, so expressions and layout over it fold as over a literal, and its binding's
+  writes are dropped, as in SwiftUI. Storage read in another document, and installing state whose
+  initial value the player computes, throw `RemoteEncodingError.unsupportedContent` naming the
+  declaration's `file:line`, so main's error cases stay as they are. Known limitation: SwiftUI
+  resets a removed branch's state, but storage under a `RemoteSwitch` state keeps its value when
+  the player leaves that state and comes back.
 - **One wire layer.** RcCreation writes `WireDocument` through `RcWireOperations`, the generated
-  bindings; its only other dependency, `RcSwiftRuntime`, strips a type descriptor's pointer
-  authentication and calls enum value witnesses for the state lookup, which needs C on arm64e. The native player core still has its
-  own decoder; moving it onto the bindings is its own change.
+  bindings. Its only other dependency, the C target `RcSwiftRuntime`, does the state lookup's
+  runtime steps: it strips a type descriptor's pointer authentication, calls enum value witnesses
+  and makes an indirect payload's box unique, which needs clang on arm64e. The native player core
+  still has its own decoder; moving it onto the bindings is its own change.
 
 ## Verification
 

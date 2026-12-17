@@ -1,6 +1,6 @@
 // swift-tools-version:6.0
 //
-// Pure-Swift distribution of the Remote Compose native player and Creation APIs, synced from
+// Source-only distribution of the Remote Compose native player and Creation APIs, synced from
 // https://github.com/yschimke/rc-players on every release.
 //
 // Unlike `yschimke/rc-players`'s root manifest, this package declares no Kotlin/Native XCFramework

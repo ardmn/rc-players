@@ -31,8 +31,8 @@ extension String: RemoteVariableValue {
 
 /// A value the host writes by name while the document plays, starting from a default.
 ///
-/// A variable is the only thing an action can write (``RemoteAction``'s `set(_:to:)`), so writing
-/// to a constant or an expression is a type error rather than a document that ignores the write.
+/// An action writes only a variable (``RemoteAction``'s `set(_:to:)`) or a ``RemoteState``, so
+/// writing to a constant or an expression is a type error rather than a document that ignores it.
 ///
 /// ```swift
 /// let progress = RemoteVariable("progress", default: 0.62)
