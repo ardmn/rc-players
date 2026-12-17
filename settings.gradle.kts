@@ -396,6 +396,17 @@ include(":rc-codegen")
 
 project(":rc-codegen").projectDir = file("rc-codegen")
 
+// Ahead-of-time `.rc` documents: the build-time compiler that turns a document into a Kotlin player
+// function, and the sample that compiles corpus documents with it and measures the options. Neither
+// is published. See docs/design/RC_AOT_PLAYER.md.
+include(":rc-player-aot")
+
+project(":rc-player-aot").projectDir = file("rc-player/aot")
+
+include(":rc-player-aot-sample")
+
+project(":rc-player-aot-sample").projectDir = file("rc-player/aot-sample")
+
 // Snapshot the project paths that carry ktfmt (every project except the root, which applies no
 // convention plugin) for the root build's `ktfmtCheckAll` / `ktfmtFormatAll` aggregate tasks. We
 // gather the paths here in settings — where every project is already known — and hand them to the
@@ -415,3 +426,4 @@ val ktfmtProjectPaths = buildList {
 }
 
 System.setProperty("composeai.ktfmtProjectPaths", ktfmtProjectPaths.joinToString(","))
+
